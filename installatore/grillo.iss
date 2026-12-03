@@ -95,6 +95,19 @@ begin
   Result := '';
 end;
 
+// Impostazioni, memoria delle app, log e chiavi si tolgono solo con una scelta esplicita: la risposta predefinita
+// è «No» (anche in silenzio), così chi disinstalla per reinstallare non perde le sue chiavi. Per toglierle senza
+// domande: unins000.exe /VERYSILENT /PULISCIDATI=si
+function VuoleTogliereDati(): Boolean;
+begin
+  if ExpandConstant('{param:PULISCIDATI|no}') = 'si' then
+    Result := True
+  else
+    Result := SuppressibleMsgBox('Tolgo anche le impostazioni, la memoria delle app, i log e le chiavi salvate di Grillo? ' +
+                                 'Rispondi No se vuoi reinstallare Grillo e ritrovarle.',
+                                 mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Python: String;
@@ -103,8 +116,7 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     Ferma(ExpandConstant('{app}'));
-    if SuppressibleMsgBox('Tolgo anche le impostazioni, la memoria delle app, i log e le chiavi salvate di Grillo?',
-                          mbConfirmation, MB_YESNO, IDYES) = IDYES then
+    if VuoleTogliereDati() then
     begin
       Python := ExpandConstant('{app}\python\python.exe');
       if FileExists(Python) then

@@ -38,7 +38,9 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
   `python -m avvio`), «Impostazioni di Grillo» e «Disinstalla Grillo»;
 - una casella, accesa di base, per l'avvio di Grillo all'accesso a Windows, e una per avviarlo alla fine;
 - la disinstallazione (`unins000.exe`) toglie la cartella, e chiede se togliere anche impostazioni, memoria delle
-  app e chiavi nella Gestione credenziali, come fa oggi la disinstallazione di Grillo.
+  app e chiavi nella Gestione credenziali. **La risposta predefinita è «No», anche in modalità silenziosa:** chi
+  disinstalla per reinstallare, o uno strumento che lo fa in silenzio, non perde le sue chiavi. Per toglierle senza
+  domande: `unins000.exe /VERYSILENT /PULISCIDATI=si`.
 
 **La build** (`.github/workflows/rilascio.yml`), che `tools/pubblica_release.py` avvia dopo aver creato la bozza di release:
 1. runner Windows di GitHub, Python 3.12, librerie dal file di versioni bloccate;
@@ -102,6 +104,8 @@ fattori sono del proprietario del repo, non si fanno da un programma.
   download dei modelli da lì può fallire: lo script ripete e controlla le dimensioni.
 - Il disinstallatore `unins000.exe` non sarà firmato (si genera durante la compilazione, prima della firma
   remota): è un limite noto.
+- **Da provare con un lettore di schermo:** la domanda della disinstallazione deve essere letta per intero, avere
+  «No» come risposta predefinita e non togliere niente se si preme Invio o si chiude la finestra.
 - Le pagine di Inno sono collaudate, ma la combinazione con il nostro avvio (collegamenti, aggiornatore,
   disinstallazione dei dati) non è provata finché non la si prova su Windows con un lettore di schermo.
 - SignPath può rifiutare o chiedere modifiche alla richiesta; senza firma l'installatore resta utilizzabile
