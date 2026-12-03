@@ -255,7 +255,7 @@ def prove() -> None:
     d._salva()
     from grillo import dizionario
 
-    passo("dizionario: si salva e avvisa", dizionario.leggi_voci()[0]["detto"] == "ti elle ci o" and "dizionario" in ui.cambiate)
+    passo("dizionario: si salva e avvisa", dizionario.leggi_voci()[0]["detto"] == "a ci emme e" and "dizionario" in ui.cambiate)
 
     g = guida.Guida(ui)
     g.velocita.setValue(-2)
