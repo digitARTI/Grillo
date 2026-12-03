@@ -1,0 +1,430 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Eventi di Windows per il lettore di schermo: chi ha il focus, com'è fatto, cosa dicono le app.
+
+- Segnali: gli eventi classici di Windows (WinEvent). Dicono solo «il focus è cambiato» o «qui è
+  cambiato qualcosa», ma arrivano 2-5 ms dopo il tasto. Sono loro a far partire la lettura.
+- L'elemento si descrive poi con UI Automation (focus_ora: circa 10 ms).
+- Annunci: notifiche delle applicazioni, aree vive e notifiche di Windows, da UI Automation.
+
+Questo modulo vale per il processo del lettore, non per l'assistente: imposta COM multithread
+per tutto il processo (vedi sotto).
+"""
+
+import ctypes
+import logging
+import sys
+import threading
+import time
+from ctypes import wintypes
+from typing import Callable
+
+# comtypes e pythoncom, quando vengono caricati, inizializzano COM sul thread che li carica, e di
+# norma in modalità «apartment»: lì gli eventi di UI Automation arrivano solo se il thread smaltisce
+# messaggi. I thread del lettore aspettano su code, quindi gli eventi non arrivavano mai (e senza
+# errori: l'iscrizione riesce). Con questo valore, letto da entrambe le librerie, ogni thread nasce
+# multithread e gli eventi arrivano sui thread di COM. Va impostato prima di caricarle.
+sys.coinit_flags = 0  # COINIT_MULTITHREADED
+
+log = logging.getLogger("grillo.eventi")
+
+# Coordinate in pixel veri anche con lo schermo scalato, come fa screen.py per l'assistente: senza,
+# i rettangoli di UI Automation non combaciano con la cattura dello schermo e l'OCR legge la zona
+# sbagliata (misurato al 125%). Va detto a Windows presto, prima di chiedere qualsiasi rettangolo.
+try:
+    if not ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+except Exception:
+    pass
+
+# Proprietà lette insieme all'elemento. Quelle «c'è il pattern» servono perché una proprietà non
+# supportata torna col valore predefinito: senza controllare, ogni elemento sarebbe «non attivata».
+PROPRIETA = {
+    "nome": 30005, "tipo": 30003, "tipo_locale": 30004, "rect": 30001, "abilitato": 30010,
+    "password": 30019, "aiuto": 30013, "classe": 30012, "hwnd": 30020, "pid": 30002,
+    "ha_valore": 30043, "valore": 30045, "sola_lettura": 30046,
+    "ha_spunta": 30041, "spunta": 30086,
+    "ha_espansione": 30028, "espansione": 30070,
+    "ha_selezione": 30036, "selezionato": 30079,
+    "ha_intervallo": 30033, "intervallo": 30047,
+    "posizione": 30152, "quanti": 30153,
+    "rid": 30000,  # identificativo dell'elemento: serve a ritrovarlo nell'indice di una pagina web
+    "id_auto": 30011,  # AutomationId: stabile tra un avvio e l'altro, serve alle etichette imparate
+}
+BARRA_DI_STATO = 50017
+TESTO_PATTERN = 10014
+_local = threading.local()
+
+
+_unico = None            # l'oggetto UI Automation, uno per tutto il processo
+_richiesta = None        # la richiesta con cache delle PROPRIETA
+_blocco = threading.Lock()
+
+
+def uia():
+    """L'oggetto UI Automation, uno solo per tutto il processo (è quello che Microsoft raccomanda).
+    Tutti i thread che lo usano sono multithread per COM, quindi lo possono condividere."""
+    global _unico, _richiesta
+    if not getattr(_local, "com", False):
+        import comtypes
+
+        try:
+            comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        except OSError:
+            pass  # thread già inizializzato in un altro modo: va bene lo stesso
+        _local.com = True
+    if _unico is None:
+        with _blocco:
+            if _unico is None:
+                import comtypes.client
+
+                comtypes.client.GetModule("UIAutomationCore.dll")
+                from comtypes.gen import UIAutomationClient as U
+
+                try:  # la versione con le notifiche (Windows 10 1709 e successivi)
+                    nuovo = comtypes.client.CreateObject(U.CUIAutomation8, interface=U.IUIAutomation5)
+                except Exception:
+                    nuovo = comtypes.client.CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
+                richiesta = nuovo.CreateCacheRequest()
+                for pid in PROPRIETA.values():
+                    richiesta.AddProperty(pid)
+                _richiesta, _unico = richiesta, nuovo
+    return _unico
+
+
+def cache():
+    uia()
+    return _richiesta
+
+
+def descrivi(el) -> dict:
+    """Le proprietà di un elemento letto con la cache, in un dizionario semplice (vedi lettore.frase)."""
+    d = {}
+    for nome, pid in PROPRIETA.items():
+        try:
+            d[nome] = el.GetCachedPropertyValue(pid)
+        except Exception:
+            d[nome] = None
+    d["nome"] = " ".join(str(d["nome"] or "").split())
+    r = d["rect"]
+    try:  # arriva come quattro numeri: sinistra, alto, larghezza, altezza
+        d["rect"] = tuple(int(v) for v in r) if r is not None else ()
+    except (TypeError, ValueError):
+        d["rect"] = ()
+    return d
+
+
+def focus_ora() -> dict | None:
+    """L'elemento che ha il focus adesso (una chiamata verso l'applicazione: 5-30 ms)."""
+    try:
+        return descrivi(uia().GetFocusedElementBuildCache(cache()))
+    except Exception:
+        return None
+
+
+def selezione() -> str:
+    """Il testo selezionato nell'elemento che ha il focus, se espone il testo."""
+    try:
+        from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
+
+        el = uia().GetFocusedElement()
+        pattern = el.GetCurrentPattern(TESTO_PATTERN)
+        if not pattern:
+            return ""
+        zone = pattern.QueryInterface(IUIAutomationTextPattern).GetSelection()
+        return " ".join(zone.GetElement(i).GetText(2000) for i in range(zone.Length)).strip()
+    except Exception:
+        return ""
+
+
+CARATTERE, PAROLA, RIGA = 0, 2, 3  # unità di testo di UI Automation
+
+
+def _testo_del_focus():
+    """Il testo dell'elemento che ha il focus (TextPattern) e il punto dove sta il cursore."""
+    from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
+
+    pattern = uia().GetFocusedElement().GetCurrentPattern(TESTO_PATTERN)
+    if not pattern:
+        return None, None
+    testo = pattern.QueryInterface(IUIAutomationTextPattern)
+    zone = testo.GetSelection()
+    return testo, (zone.GetElement(0) if zone.Length else None)
+
+
+def testo_al_cursore(unita: int) -> str | None:
+    """Il carattere, la parola o la riga dove sta il cursore. None se l'elemento non espone il testo."""
+    try:
+        _, qui = _testo_del_focus()
+        if qui is None:
+            return None
+        zona = qui.Clone()
+        zona.ExpandToEnclosingUnit(unita)
+        return zona.GetText(2000) or ""
+    except Exception:
+        return None
+
+
+def riga_e_posizione() -> tuple[str, int] | None:
+    """La riga dove sta il cursore e quanti caratteri ci sono prima di lui (per l'eco di Backspace)."""
+    try:
+        _, qui = _testo_del_focus()
+        if qui is None:
+            return None
+        riga = qui.Clone()
+        riga.ExpandToEnclosingUnit(RIGA)
+        prima = riga.Clone()
+        prima.MoveEndpointByRange(1, qui, 0)  # la fine di «prima» all'inizio del cursore
+        return riga.GetText(4000) or "", len(prima.GetText(4000) or "")
+    except Exception:
+        return None
+
+
+def testo_da_qui(limite: int = 30000) -> str | None:
+    """Dal cursore alla fine del testo, per la lettura continua."""
+    try:
+        testo, qui = _testo_del_focus()
+        if testo is None:
+            return None
+        tutto = testo.DocumentRange
+        if qui is not None:
+            zona = qui.Clone()
+            zona.MoveEndpointByRange(1, tutto, 1)  # la fine della zona alla fine del documento
+            tutto = zona
+        return tutto.GetText(limite) or ""
+    except Exception:
+        return None
+
+
+def testo_documento(limite: int = 12000) -> str | None:
+    """Tutto il testo dell'elemento che ha il focus, dall'inizio (per riassumerlo). None se non lo espone."""
+    try:
+        testo, _ = _testo_del_focus()
+        return None if testo is None else testo.DocumentRange.GetText(limite) or ""
+    except Exception:
+        return None
+
+
+# --- navigazione a oggetti: ci si muove nell'albero degli elementi senza spostare il focus ---
+
+def elemento_focus():
+    try:
+        return uia().GetFocusedElementBuildCache(cache())
+    except Exception:
+        return None
+
+
+def cammina(el, verso: str):
+    """verso: su (contenitore), giu (primo contenuto), dx (successivo), sx (precedente). None se non c'è."""
+    try:
+        w = uia().ControlViewWalker
+        passo = {"su": w.GetParentElementBuildCache, "giu": w.GetFirstChildElementBuildCache,
+                 "dx": w.GetNextSiblingElementBuildCache, "sx": w.GetPreviousSiblingElementBuildCache}[verso]
+        return passo(el, cache()) or None
+    except Exception:
+        return None
+
+
+def attiva(el) -> bool:
+    """Fa quello che farebbe Invio o un clic: premere, spuntare, scegliere, aprire; se no dà il focus."""
+    from comtypes.gen import UIAutomationClient as U
+
+    for pid, interfaccia, metodo in ((10000, U.IUIAutomationInvokePattern, "Invoke"),
+                                     (10015, U.IUIAutomationTogglePattern, "Toggle"),
+                                     (10010, U.IUIAutomationSelectionItemPattern, "Select"),
+                                     (10005, U.IUIAutomationExpandCollapsePattern, "Expand")):
+        try:
+            pattern = el.GetCurrentPattern(pid)
+            if pattern:
+                getattr(pattern.QueryInterface(interfaccia), metodo)()
+                return True
+        except Exception:
+            continue
+    try:
+        el.SetFocus()
+        return True
+    except Exception:
+        return False
+
+
+def aggiorna(el):
+    """Lo stesso elemento, riletto adesso (dopo averlo attivato lo stato è cambiato)."""
+    try:
+        return el.BuildUpdatedCache(cache())
+    except Exception:
+        return el
+
+
+def cerca(hwnd: int, testo: str, limite: int = 2000) -> list:
+    """Gli elementi visibili della finestra il cui nome contiene il testo, nell'ordine della finestra."""
+    try:
+        u = uia()
+        visibili = u.CreateAndCondition(u.CreatePropertyCondition(30022, False), u.ControlViewCondition)
+        trovati = u.ElementFromHandle(hwnd).FindAllBuildCache(4, visibili, cache())
+        voluto = testo.casefold()
+        out = []
+        for i in range(min(trovati.Length, limite)):
+            el = trovati.GetElement(i)
+            if voluto in (el.CachedName or "").casefold():
+                out.append(el)
+        return out
+    except Exception as e:
+        log.info("Ricerca non riuscita nella finestra %s: %s", hwnd, e)
+        return []
+
+
+def discendenti(hwnd: int, limite: int = 400) -> list[dict]:
+    """Gli elementi visibili di una finestra, nell'ordine in cui li espone (per leggerla tutta)."""
+    try:
+        u = uia()
+        radice = u.ElementFromHandle(hwnd)
+        visibili = u.CreateAndCondition(u.CreatePropertyCondition(30022, False), u.ContentViewCondition)
+        trovati = radice.FindAllBuildCache(4, visibili, cache())  # 4 = tutti i discendenti
+        return [descrivi(trovati.GetElement(i)) for i in range(min(trovati.Length, limite))]
+    except Exception as e:
+        log.info("Non riesco a leggere la finestra %s: %s", hwnd, e)
+        return []
+
+
+def barra_di_stato(hwnd: int) -> str:
+    try:
+        u = uia()
+        barra = u.ElementFromHandle(hwnd).FindFirst(4, u.CreatePropertyCondition(30003, BARRA_DI_STATO))
+        if not barra:
+            return ""
+        figli = barra.FindAllBuildCache(4, u.CreateTrueCondition(), cache())
+        nomi = [descrivi(figli.GetElement(i))["nome"] for i in range(figli.Length)]
+        return ", ".join(dict.fromkeys(n for n in nomi if n)) or (barra.CurrentName or "")
+    except Exception:
+        return ""
+
+
+_WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
+                                   wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
+_PRIMO_PIANO, _FOCUS = 0x0003, 0x8005
+# selezione (tre varianti), stato, nome, valore: una voce scelta con le frecce, una spunta, un cursore
+_CAMBI = {0x8006, 0x8007, 0x8008, 0x800A, 0x800C, 0x800E}
+# il cursore del testo che si sposta: «posizione» dell'oggetto cursore, o la selezione del testo
+_POSIZIONE, _CURSORE_TESTO, _SELEZIONE_TESTO = 0x800B, -8, 0x8014
+
+
+class Segnali:
+    """Chiama su_segnale("focus" | "cambio" | "cursore", istante) dagli eventi classici di Windows.
+
+    Arrivano a raffica (una barra di avanzamento manda «valore» di continuo): qui non si filtra,
+    chi ascolta decide se in quel momento gli interessano."""
+
+    def __init__(self, su_segnale: Callable[[str, float], None]):
+        self.su_segnale = su_segnale
+        self.pronto = threading.Event()
+        threading.Thread(target=self._gira, name="eventi-windows", daemon=True).start()
+
+    def _gira(self) -> None:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.SetWinEventHook.restype = ctypes.c_void_p
+
+        def evento(hook, tipo, hwnd, oggetto, figlio, thread, ms):
+            if tipo in (_FOCUS, _PRIMO_PIANO):
+                self.su_segnale("focus", time.perf_counter())
+            elif tipo == _SELEZIONE_TESTO or (tipo == _POSIZIONE and oggetto == _CURSORE_TESTO):
+                self.su_segnale("cursore", time.perf_counter())
+            elif tipo in _CAMBI:
+                self.su_segnale("cambio", time.perf_counter())
+
+        self._proc = _WINEVENTPROC(evento)  # tenuto in vita: Windows lo richiama
+        # 0: fuori dal processo delle applicazioni, gli eventi arrivano qui come messaggi
+        ganci = [user32.SetWinEventHook(a, b, None, self._proc, 0, 0, 0)
+                 for a, b in ((_PRIMO_PIANO, _PRIMO_PIANO), (_FOCUS, _SELEZIONE_TESTO))]
+        if not all(ganci):
+            log.error("Eventi di Windows non agganciati (errore %d)", ctypes.get_last_error())
+        else:
+            log.info("In ascolto degli eventi di Windows")
+        self.pronto.set()
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+
+
+class Annunci:
+    """Chiama su_annuncio(testo, pid, istante) per quello che le applicazioni dicono da sole.
+
+    Tre fonti, tutte eventi di UI Automation (misurato: qui arrivano, a differenza del focus):
+    - le notifiche che un'app manda apposta per i lettori di schermo (la Calcolatrice dice il
+      risultato, Teams e Outlook gli avvisi);
+    - le aree vive, cioè le zone di una finestra o di una pagina che si aggiornano da sole;
+    - le notifiche di Windows, che compaiono come una finestra con tutto il testo nel nome.
+    pid è il processo che parla (0 per le notifiche di Windows, che valgono sempre): chi ascolta
+    decide se in quel momento gli interessa."""
+
+    _VIVA, _ALLARME, _FINESTRA = 20024, 20023, 20016
+
+    def __init__(self, su_annuncio: Callable[[str, int, float], None]):
+        self.su_annuncio = su_annuncio
+        self.pronto = threading.Event()
+        threading.Thread(target=self._gira, name="annunci-uia", daemon=True).start()
+
+    def _gira(self) -> None:
+        import comtypes
+
+        try:
+            u, richiesta = uia(), cache()
+            from comtypes.gen import UIAutomationClient as U
+
+            tutto = u.CreateTrueCondition()
+            annunci = self
+
+            def testo_di(el) -> str:
+                """Il nome dell'elemento; se è vuoto (aree vive delle pagine), quello che contiene."""
+                nome = " ".join((el.CachedName or "").split())
+                if nome:
+                    return nome
+                dentro = el.FindAllBuildCache(4, tutto, richiesta)
+                pezzi = [" ".join((dentro.GetElement(i).CachedName or "").split())
+                         for i in range(min(dentro.Length, 40))]
+                return " ".join(dict.fromkeys(p for p in pezzi if p))[:600]
+
+            class Eventi(comtypes.COMObject):
+                _com_interfaces_ = [U.IUIAutomationEventHandler]
+
+                def HandleAutomationEvent(self, sender, eventId):
+                    t = time.perf_counter()
+                    try:
+                        log.debug("Evento %s da «%s» (%s)", eventId, (sender.CachedName or "")[:60],
+                                  sender.CachedClassName)
+                        if eventId == annunci._FINESTRA:
+                            if "Toast" not in (sender.CachedClassName or ""):
+                                return 0  # si aprono finestre di continuo: interessano solo le notifiche
+                            annunci.su_annuncio(testo_di(sender), 0, t)
+                        else:
+                            annunci.su_annuncio(testo_di(sender), int(sender.CachedProcessId or 0), t)
+                    except Exception as e:  # l'elemento può sparire mentre lo si legge
+                        log.debug("Annuncio non letto: %s", e)
+                    return 0
+
+            class Notifiche(comtypes.COMObject):
+                _com_interfaces_ = [U.IUIAutomationNotificationEventHandler]
+
+                def HandleNotificationEvent(self, sender, kind, processing, testo, attivita):
+                    t = time.perf_counter()
+                    try:
+                        log.debug("Notifica «%s» (%s)", (testo or "")[:60], attivita)
+                        annunci.su_annuncio(" ".join((testo or "").split()), int(sender.CachedProcessId or 0), t)
+                    except Exception as e:
+                        log.debug("Notifica non letta: %s", e)
+                    return 0
+
+            self._gestori = (Eventi(), Notifiche())  # devono restare vivi quanto le iscrizioni
+            radice = u.GetRootElement()
+            for evento in (self._VIVA, self._ALLARME, self._FINESTRA):
+                u.AddAutomationEventHandler(evento, radice, 7, richiesta, self._gestori[0])  # 7: tutto il desktop
+            try:
+                u.AddNotificationEventHandler(radice, 7, richiesta, self._gestori[1])
+            except AttributeError:  # Windows troppo vecchio: restano aree vive e notifiche di Windows
+                log.warning("Questo Windows non ha le notifiche di UI Automation")
+            log.info("In ascolto di notifiche e aree vive")
+        except Exception:
+            log.exception("Non riesco a iscrivermi a notifiche e aree vive")
+        self.pronto.set()
+        while True:
+            time.sleep(3600)

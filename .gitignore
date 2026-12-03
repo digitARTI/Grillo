@@ -1,0 +1,20 @@
+.venv/
+.env
+modelli/
+__pycache__/
+firmware/.pio/
+backup/
+logs/
+vendor/
+memoria/
+banco/schermate/
+banco/groundcua/
+dist/
+overlay.ini
+banco/llm/risultati/
+banco/temi/
+banco/pc/
+
+# risultati di tools/diagnosi_app.py: possono contenere testi letti dallo schermo
+tools/diagnosi-*.txt
+

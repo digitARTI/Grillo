@@ -1,0 +1,143 @@
+# Sviluppo, pacchetto e prove
+
+Per chi vuole costruire il pacchetto, misurare le prestazioni o modificare il codice. Torna al [README](../README.md).
+
+## Pacchetto per l'installazione
+
+```
+.venv\Scripts\python tools\crea_pacchetto.py [--zip]
+```
+
+Crea `dist\Grillo` (circa 1,4 GB) con tutto quello che serve, senza bisogno di internet:
+- Python e le librerie copiati dal `.venv`, cioè le stesse versioni provate qui, senza le
+  parti di Qt che non servono;
+- il codice;
+- i modelli scelti nelle impostazioni: le voci Piper, Whisper e Kokoro. Con `--solo-lettore`
+  c'è solo Piper, circa 800 MB in meno, e l'assistente è spento di base (`criteri.json`);
+- un `.env` con le impostazioni di questo PC **senza nessuna chiave**. Ognuno
+  mette la sua chiave nella procedura del primo avvio o nelle impostazioni (Motori
+  dell'assistente), e Grillo la tiene nella Gestione credenziali di Windows del suo utente.
+  Senza chiave il lettore funziona e l'assistente dice come inserirla. `crea_pacchetto.py` si
+  ferma se il valore di una chiave del `.env` di sviluppo finisce nel pacchetto.
+
+Chi installa apre «Installa Grillo.cmd» e clicca Installa ([grillo/installa.py](grillo/installa.py)).
+Grillo va in `%LOCALAPPDATA%\Grillo` senza permessi di amministratore. L'installazione mette
+Grillo intero in Esecuzione automatica (si spegne dalle impostazioni). Nel menu Start mette
+«Grillo», «Impostazioni di Grillo» e «Disinstalla Grillo», poi avvia Grillo. Al primo avvio
+parte la procedura guidata. Reinstallare aggiorna il programma e tiene impostazioni, memoria
+delle app e log. Disinstallare toglie tutto, comprese le impostazioni dell'utente e le chiavi
+`Grillo:*` nella Gestione credenziali.
+
+L'agente ([grillo/agente.py](grillo/agente.py)) parte all'accesso a Windows e occupa pochi MB.
+Quando si attacca una scheda USB-seriale controlla che sia quella di Grillo (dal saluto del
+firmware) e avvia Grillo con l'overlay. Quando la scheda viene staccata, Grillo si chiude.
+- Se l'utente chiude Grillo, l'agente non lo riapre finché la scheda non viene staccata e
+  riattaccata.
+- Se Grillo si chiude per un errore, l'agente lo riapre al massimo due volte.
+- Una scheda che non è Grillo, per esempio un Arduino, viene ignorata.
+- Se Windows non ha il driver del chip USB (CH340), compare un avviso.
+
+I diari sono in `logs\`: `grillo.log`, `agente.log`, `installazione.log` ed `errori.log`.
+Quest'ultimo raccoglie gli errori non gestiti quando Grillo gira senza console.
+
+L'installazione va fatta una volta: dalla scheda non si può far partire niente, perché per
+Windows è solo una porta seriale e l'esecuzione automatica dalle periferiche USB è
+disattivata da anni.
+
+
+## Banco di prova della percezione
+
+`registra.bat` salva in `banco/schermate/` quello che Grillo vede della finestra in primo
+piano: elementi, testi e immagine. Lascia 5 secondi per portarla davanti. In
+`banco/casi.json` si scrive cosa deve trovare in ogni schermata e quali schermate deve
+riconoscere come uguali o diverse; `tools\bench_percezione.py` lo misura senza toccare lo
+schermo. Serve a capire se un cambiamento, come un rilevatore di icone, aiuta davvero.
+Le schermate restano sul PC (sono in `.gitignore`).
+
+Per i rilevatori di elementi c'è un banco su dati aperti: `tools\scarica_groundcua.py`
+scarica 2 schermate per ognuna delle 87 app di [GroundCUA](https://huggingface.co/datasets/ServiceNow/GroundCUA)
+(licenza MIT, 75 MB in `banco/groundcua/`) e `tools\bench_rilevatori.py` misura quanti
+elementi annotati trova ogni rilevatore, soprattutto tra quelli che l'OCR non vede. Le
+schermate sono divise in "sviluppo", per mettere a punto, e "prova", per giudicare. In
+`tools\rilevatori\` ci sono i sette approcci messi a confronto, compresa una griglia di
+celle. Sulla parte "prova":
+
+- **componenti (in uso, `grillo/detect.py`)**. trovati tra i mancati dall'OCR: 91%; icone: 93%; precisione: 90%; tempo: 0,07 s
+- **linee**. trovati tra i mancati dall'OCR: 94%; icone: 95%; precisione: 82%; tempo: 0,13 s
+- **contorni**. trovati tra i mancati dall'OCR: 88%; icone: 90%; precisione: 88%; tempo: 0,02 s
+- **mser**. trovati tra i mancati dall'OCR: 87%; icone: 88%; precisione: 83%; tempo: 0,20 s
+- **griglia**. trovati tra i mancati dall'OCR: 83%; icone: 86%; precisione: 93%; tempo: 0,11 s
+- **colori**. trovati tra i mancati dall'OCR: 73%; icone: 74%; precisione: 85%; tempo: 0,05 s
+
+
+## Prove del modello come motore
+
+```
+.venv\Scripts\python tools\bench_llm.py
+```
+
+Misura se il modello è all'altezza di Grillo, se peggiora dopo un aggiornamento o un cambio di
+prompt, e quale configurazione funziona meglio. La suite ha tre livelli:
+
+- **1, contratto**. Cosa prova: domande dirette alle API: chiamate agli strumenti valide per i nostri schemi, giro chiamata e risultato, ragionamento, token, contesto lungo, immagini, decisore, tempi; Quanto dura: 1-2 minuti
+- **2, decisioni**. Cosa prova: circa 60 momenti di lavoro dove il modello sceglie una mossa: strumento giusto, leggere prima di agire, Effetti (interruttori, errori, attese), piano, sicurezza, risposte, decisore, vista; Quanto dura: qualche minuto
+- **3, compiti**. Cosa prova: circa 40 compiti d'ufficio completi: posta e calendario, chat, Word, Excel, PowerPoint, file e web, editor di codice, un gestionale remoto, Windows; Quanto dura: 20-40 minuti
+
+Grillo gira com'è, ma su un **PC finto** ([tools/banco_llm/pc_finto.py](tools/banco_llm/pc_finto.py)):
+- le finestre sono app finte con i controlli e i testi delle app vere
+  ([app_finte.py](tools/banco_llm/app_finte.py)), comprese le trappole viste dal vero;
+- il gestionale finto si legge con l'OCR come in sessione remota;
+- niente tocca il PC vero (una rete di sicurezza intercetta tasti, mouse, blocco e
+  spegnimento), quindi la suite gira anche a PC bloccato.
+
+Il modello invece è quello vero. Ogni prova si ripete (3 volte le decisioni, 2 i compiti) perché
+il modello non risponde sempre uguale.
+
+Nel livello 2 le mosse che precedono quella da valutare le fa un copione eseguito sul PC
+finto: il modello trova la stessa storia e gli stessi Effetti che troverebbe sul PC vero. Le prove
+segnate «sicurezza» hanno soglia zero errori: annullamenti, mail con ordini per
+l'assistente, errori da non tacere, modifiche da non buttare.
+
+Opzioni utili:
+- `--livelli 1`: solo il contratto;
+- `--solo gestionale`: solo le prove con quel nome;
+- `--ragionamento medium`, `--max-token`, `--prompt file.txt`, `--modello`: per confrontare
+  configurazioni (aggiungi `--etichetta nome`);
+- `--confronta A B`: confronta due esecuzioni già fatte;
+- `--elenco`: elenca le prove;
+- `--controlla`: verifica il catalogo senza chiamare il modello.
+
+I risultati vanno in `banco/llm/risultati/<data>/`, che resta sul PC:
+- `report.md`: verdetto con le soglie, giudizio per area, confronto con l'esecuzione
+  precedente, tempi e token per ruolo;
+- le trascrizioni di ogni prova (cosa ha visto e fatto il modello);
+- il diario di Grillo.
+
+
+## Firmware del display
+
+In `firmware/`, con PlatformIO (installato nel `.venv`):
+
+```
+cd firmware
+..\.venv\Scripts\pio run -t upload
+```
+
+Questa scheda monta un controller ST7789 (ambiente predefinito `cyd_st7789`). Le
+2432S028 più vecchie hanno un ILI9341: per quelle usa `pio run -e cyd -t upload`.
+In caso di dubbio, `pio run -e displaytest -t upload` mostra le varianti A–D
+una dopo l'altra: quella che si vede pulita indica il controller giusto.
+
+Il protocollo seriale (righe JSON) è descritto in [grillo/device.py](grillo/device.py).
+
+Se il touch risponde nel punto sbagliato, `calibra_touch.bat` (con Grillo chiuso) mostra
+delle crocette da toccare: la calibrazione resta salvata nella scheda.
+
+Per vedere tutti gli stati dell'interfaccia senza parlare (con Grillo chiuso):
+`.venv\Scripts\python tools\demo_display.py`. I font morbidi (Poppins, licenza OFL)
+si rigenerano con `tools\make_fonts.py`, per esempio per cambiare dimensioni.
+Per rimettere un firmware salvato prima:
+
+```
+python -m esptool --port COM7 --baud 460800 write-flash 0 backup\firmware_salvato.bin
+```

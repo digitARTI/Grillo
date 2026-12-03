@@ -1,0 +1,1120 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Lettore di schermo di Grillo (fase A): dice dove si è mentre ci si sposta con la tastiera.
+
+    python -m grillo --lettore
+
+Non usa nessun modello di linguaggio e funziona senza rete: eventi di Windows e tasti diventano
+frasi, e la voce veloce (parlato.py) le dice subito. I comandi si danno tenendo premuto il
+tasto Grillo (Ins o Bloc Maiusc) e seguono dove possibile quelli di NVDA, così chi viene da lì
+non deve reimparare. L'elenco è in COMANDI; tasto Grillo + 1 lo legge.
+"""
+
+import ctypes
+import datetime as dt
+import logging
+import os
+import queue
+import re
+import threading
+import time
+from ctypes import wintypes
+
+from . import capire, eventi, revisione, web
+from .dizionario import Pronuncia
+from .etichette import ETICHETTE
+from .impostazioni import leggi
+from .parlato import Voce, segnale_errore
+from . import comandi
+from .comandi import COMANDI
+from .tasti import ALT, CTRL, MAIUSC, VK, WIN, Tasti
+
+log = logging.getLogger("grillo.lettore")
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+# Come si chiama ad alta voce ogni tipo di controllo. Quelli che mancano non si dicono: di una
+# voce d'elenco o di un testo basta il nome.
+RUOLI = {50000: "pulsante", 50001: "calendario", 50002: "casella di controllo", 50003: "casella combinata",
+         50004: "campo di testo", 50005: "collegamento", 50006: "immagine", 50008: "elenco", 50009: "menu",
+         50010: "barra dei menu", 50012: "barra di avanzamento", 50013: "pulsante di opzione",
+         50014: "barra di scorrimento", 50015: "cursore", 50016: "casella numerica", 50017: "barra di stato",
+         50018: "schede", 50019: "scheda", 50021: "barra degli strumenti", 50022: "suggerimento", 50023: "albero",
+         50026: "gruppo", 50028: "griglia", 50030: "documento", 50031: "pulsante con menu", 50032: "finestra",
+         50034: "intestazione", 50035: "intestazione", 50036: "tabella", 50037: "barra del titolo"}
+_CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
+_VOCI = {50007, 50024, 50029}           # voci di elenco, di albero, righe
+_SCRIVIBILI = {_CAMPO, _DOCUMENTO}
+_CONTENITORI = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
+
+CARATTERI = {" ": "spazio", ".": "punto", ",": "virgola", ";": "punto e virgola", ":": "due punti",
+             "!": "punto esclamativo", "?": "punto interrogativo", "-": "trattino", "_": "trattino basso",
+             "'": "apostrofo", '"': "virgolette", "(": "aperta tonda", ")": "chiusa tonda", "[": "aperta quadra",
+             "]": "chiusa quadra", "{": "aperta graffa", "}": "chiusa graffa", "/": "barra", "\\": "barra rovesciata",
+             "@": "chiocciola", "#": "cancelletto", "*": "asterisco", "+": "più", "=": "uguale", "<": "minore",
+             ">": "maggiore", "&": "e commerciale", "%": "percento", "€": "euro", "$": "dollaro", "|": "barra verticale"}
+GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
+        "novembre", "dicembre"]
+
+DOPO_IL_TASTO = 0.12  # secondi: rete di sicurezza se dopo un tasto non arriva nessun evento
+DOPO_UN_CAMBIO = 0.5  # secondi dopo un tasto in cui un «qui è cambiato qualcosa» va guardato
+RIPETUTO = 2.0        # secondi entro cui lo stesso avviso non si ripete
+DOPO_IL_CURSORE = 0.06  # secondi: se Windows non dice che il cursore si è mosso, si legge lo stesso
+
+# Tasti che spostano il cursore nel testo -> cosa leggere dopo (con Ctrl, senza Ctrl).
+_SPOSTA = {0x25: (eventi.PAROLA, eventi.CARATTERE), 0x27: (eventi.PAROLA, eventi.CARATTERE),
+           0x26: (eventi.RIGA, eventi.RIGA), 0x28: (eventi.RIGA, eventi.RIGA),
+           0x21: (eventi.RIGA, eventi.RIGA), 0x22: (eventi.RIGA, eventi.RIGA),
+           0x24: (eventi.RIGA, eventi.CARATTERE), 0x23: (eventi.RIGA, eventi.CARATTERE),
+           0x2E: (eventi.CARATTERE, eventi.CARATTERE)}
+_SELEZIONE = -1  # al posto dell'unità di testo: dopo Maiuscolo + freccia si legge la selezione
+_CANCELLATO = -2  # dopo Backspace: si dice il carattere che è sparito dalla riga
+
+
+def _cancellato(prima: tuple[str, int] | None, dopo: tuple[str, int] | None) -> str | None:
+    """Il carattere tolto da Backspace, se la riga di adesso è quella di prima senza esattamente il
+    carattere prima del cursore. Altrimenti None: meglio tacere che dire un carattere sbagliato."""
+    if not prima or not dopo:
+        return None
+    (r0, p0), (r1, p1) = prima, dopo
+    if p0 >= 1 and p1 == p0 - 1 and r1 == r0[:p0 - 1] + r0[p0:]:
+        return r0[p0 - 1]
+    return None
+_FRASI = re.compile(r"(?<=[.!?;:])\s+|[\r\n]+")
+
+
+def stati(d: dict) -> list[str]:
+    """Lo stato di un elemento, a parole: è quello che si ripete quando cambia (una spunta, un valore)."""
+    tipo, out = d.get("tipo"), []
+    if d.get("ha_spunta"):
+        s = d.get("spunta")
+        if tipo == _CASELLA:
+            out.append({0: "non selezionata", 1: "selezionata"}.get(s, "selezionata in parte"))
+        else:
+            out.append("premuto" if s == 1 else "non premuto")
+    if d.get("ha_selezione"):
+        if tipo in (_SCHEDA, _OPZIONE):
+            out.append("selezionato" if d.get("selezionato") else "non selezionato")
+        elif tipo in _VOCI and not d.get("selezionato"):
+            out.append("non selezionato")
+    if d.get("ha_espansione") and d.get("espansione") in (0, 1):
+        out.append("espanso" if d["espansione"] == 1 else "compresso")
+    if d.get("password"):
+        out.append("password")
+    elif tipo in (_CAMPO, _COMBINATA) and d.get("ha_valore"):
+        # Di un documento no: il «valore» è tutto il testo, e arrivandoci si sentirebbe l'inizio
+        # della pagina a ogni cambio di finestra. Il testo si legge con le frecce e con i comandi.
+        valore = " ".join(str(d.get("valore") or "").split())
+        out.append(valore[:200] if valore else "vuoto")
+    elif d.get("ha_intervallo") and isinstance(d.get("intervallo"), (int, float)):
+        out.append(f"{d['intervallo']:g}".replace(".", ","))
+    if tipo in _SCRIVIBILI and d.get("sola_lettura") and d.get("ha_valore"):
+        out.append("sola lettura")
+    if d.get("abilitato") is False:
+        out.append("non disponibile")
+    return out
+
+
+def frase(d: dict) -> str:
+    """Come si annuncia un elemento: nome, tipo, stato, posizione. Es. «Invia, pulsante». Un'etichetta
+    imparata (Grillo+E) vale come nome."""
+    parti = [ETICHETTE.nome(d) or d.get("nome") or ""]
+    ruolo = RUOLI.get(d.get("tipo"))
+    if ruolo:
+        parti.append(ruolo)
+    elif not parti[0]:
+        parti.append(str(d.get("tipo_locale") or "elemento"))
+    parti += stati(d)
+    try:
+        if int(d.get("posizione") or 0) > 0 and int(d.get("quanti") or 0) > 0:
+            parti.append(f"{int(d['posizione'])} di {int(d['quanti'])}")
+    except (TypeError, ValueError):
+        pass
+    return ", ".join(p for p in parti if p)
+
+
+def stesso(a: dict | None, b: dict | None) -> bool:
+    return bool(a and b) and all(a.get(k) == b.get(k) for k in ("tipo", "nome", "rect", "hwnd", "pid"))
+
+
+def carattere(c: str) -> str:
+    if c in CARATTERI:
+        return CARATTERI[c]
+    return f"{c} maiuscola" if c.isupper() else c
+
+
+def ora() -> str:
+    n = dt.datetime.now()
+    return f"Sono le {n.hour} e {n.minute:02d}, {GIORNI[n.weekday()]} {n.day} {MESI[n.month - 1]}"
+
+
+def _titolo(hwnd: int) -> str:
+    buf = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(hwnd, buf, 512)
+    return buf.value.strip()
+
+
+class Lettore:
+    def __init__(self, voce: Voce | None = None, anche_finti: bool = False):
+        self.voce = voce or Voce()
+        if self.voce.pronuncia is None:
+            self.voce.pronuncia = Pronuncia()
+        # Lettere, cifre e simboli pronti in anticipo: l'eco dei caratteri non aspetta la sintesi.
+        self.voce.prepara([carattere(c) for c in "abcdefghijklmnopqrstuvwxyz0123456789"]
+                          + list(CARATTERI.values()) + ["vuoto", "fine", "a capo", "asterisco"])
+        self.eco_caratteri = leggi("tastiera.eco_caratteri")
+        self.eco_parole = leggi("tastiera.eco_parole")
+        self.comandi = comandi.attivi()    # i tasti di base con quelli scelti dall'utente (tasti.json)
+        # Con Grillo intero (nucleo.py): il canale verso gli altri processi, e se l'assistente c'è.
+        self.canale = None
+        self.assistente_vivo = False
+        self.interfaccia_viva = False
+        self._parlo = False                # Grillo+V tenuto: l'assistente sta ascoltando
+        self._conferma: float | None = None  # quando è stata chiesta la conferma che aspetta un tasto
+        self._riga: tuple[str, int] | None = None  # la riga del cursore e la sua posizione, per Backspace
+        self._da_etichettare: dict | None = None   # l'elemento a cui si sta dando un nome (Grillo+E)
+        self._proposta: tuple[dict, str] | None = None  # il nome proposto dalla vista (Grillo+Maiuscolo+E)
+        self._rev = None                   # revisione dello schermo: (finestra, rettangolo, elementi, righe)
+        self._rev_i = 0                    # l'elemento della revisione dove si è arrivati
+        self._esci_a = 0.0                 # il primo Grillo+Q: al secondo si chiude
+        self.chiuso = threading.Event()
+        self._q: queue.Queue = queue.Queue()
+        self._ultimo: dict | None = None   # l'elemento annunciato per ultimo
+        self._ultimo_a = 0.0
+        self._finestra = 0
+        self._parola = ""
+        self._tasto_a = 0.0                # quando è stato premuto l'ultimo tasto
+        self._verifica = 0.0               # quando riguardare il focus (0: non serve)
+        self._guardato = 0.0               # quando si è guardato il focus l'ultima volta
+        self._leggi: tuple[int, float] | None = None  # dopo una freccia nel testo: (unità, quando)
+        self._nav = None                   # oggetto della navigazione a oggetti (None: il focus)
+        self._attivo: tuple[float, list[str]] | None = None  # oggetto appena attivato: (quando, stato di prima)
+        self._trovati: list = []           # risultati dell'ultima ricerca
+        self._trovato = 0
+        self._cerca = ""
+        self._zitto = False                # l'ultima attivazione non vuole «Fatto» (viene da una pagina web)
+        self._scrivo = "cerca"             # a cosa serve quello che si sta scrivendo al lettore
+        self._richiesta = 0                # l'ultima cosa chiesta al modello: le risposte vecchie si buttano
+        self.segnali = eventi.Segnali(self._su_segnale)
+        self._annunciati: dict[str, float] = {}  # testo -> quando è stato detto, per non ripeterlo
+        self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)))
+        self.tasti = Tasti(self._su_tasto, lambda c, m, vk: self._q.put(("comando", c, m, vk, time.perf_counter())), anche_finti,
+                           lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
+        self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
+        self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
+        threading.Thread(target=self._gira, name="lettore", daemon=True).start()
+
+    def pronto(self, secondi: float = 15.0) -> bool:
+        return all(e.wait(secondi) for e in (self.voce._pronta, self.segnali.pronto, self.annunci.pronto,
+                                             self.tasti.pronto))
+
+    def _su_segnale(self, tipo: str, t: float) -> None:
+        # I «cambi» arrivano a raffica da tutto il desktop: contano solo subito dopo un tasto.
+        if tipo == "cursore":
+            if self._leggi:
+                self._q.put(("cursore", t))
+        elif tipo == "focus" or t - self._tasto_a < DOPO_UN_CAMBIO:
+            self._q.put(("guarda", t))
+
+    # --- tastiera (thread del hook: solo cose immediate) ------------------------------------
+
+    def _su_tasto(self, vk: int, ch: str) -> None:
+        if vk in MAIUSC | ALT | WIN:
+            return  # da soli non dicono niente e non interrompono: servono a comporre altri tasti
+        self.voce.taci()
+        self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.tasti._giu & CTRL),
+                     bool(self.tasti._giu & MAIUSC)))
+
+    # --- il lavoro -------------------------------------------------------------------------
+
+    def _gira(self) -> None:
+        while not self.chiuso.is_set():
+            adesso = time.perf_counter()
+            scadenze = [s for s in (self._verifica, self._leggi[1] + DOPO_IL_CURSORE if self._leggi else 0.0,
+                                    self._attivo[0] + DOPO_IL_TASTO if self._attivo else 0.0) if s]
+            try:
+                ev = self._q.get(timeout=max(0.0, min(scadenze) - adesso) if scadenze else 1.0)
+            except queue.Empty:
+                adesso = time.perf_counter()
+                try:
+                    if self._leggi and adesso >= self._leggi[1] + DOPO_IL_CURSORE:
+                        self._cursore(adesso)
+                    if self._attivo and adesso >= self._attivo[0] + DOPO_IL_TASTO:
+                        self._attivato()
+                    if self._verifica and adesso >= self._verifica:
+                        self._verifica = 0.0
+                        self._riguarda()
+                except Exception:
+                    log.exception("Errore del lettore dopo l'attesa")
+                continue
+            try:
+                getattr(self, "_" + ev[0])(*ev[1:])
+            except Exception:
+                log.exception("Errore del lettore su %s", ev[0])
+
+    def _guarda(self, t: float) -> None:
+        """Windows dice che il focus o l'elemento sono cambiati: si va a vedere, una volta per raffica."""
+        if t < self._guardato:
+            return  # segnale più vecchio dell'ultima occhiata: già visto
+        self._guardato = time.perf_counter()
+        self._riguarda()
+        if not self._verifica:
+            # A volte l'evento arriva un attimo prima che il focus sia davvero sul nuovo elemento.
+            self._verifica = time.perf_counter() + 0.06
+
+    def _annuncio(self, testo: str, pid: int, t: float) -> None:
+        """Qualcosa che un'applicazione dice da sola: una notifica, un'area che si aggiorna."""
+        if not testo:
+            log.debug("Annuncio senza testo (processo %d)", pid)
+            return
+        if pid:  # le notifiche di Windows (pid 0) valgono sempre; il resto solo dall'app che si sta usando
+            davanti = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(davanti))
+            if pid != davanti.value:
+                log.debug("Annuncio da un'app non in primo piano (%d, davanti c'è %d): %s", pid, davanti.value,
+                          testo[:80])
+                return
+        adesso = time.perf_counter()
+        self._annunciati = {k: v for k, v in self._annunciati.items() if adesso - v < RIPETUTO}
+        if testo in self._annunciati:
+            return  # lo stesso avviso arriva spesso da due strade, o due volte di fila
+        self._annunciati[testo] = adesso
+        log.info("Annuncio: %s", testo[:120])
+        # In coda a quello che sta dicendo: un avviso non deve tagliare la frase che si sta ascoltando.
+        self.voce.di(testo[:600], interrompi=False, da=t)
+
+    def _cursore(self, t: float) -> None:
+        """Il cursore del testo si è mosso dopo una freccia: si legge quello che c'è lì."""
+        if not self._leggi:
+            return
+        (unita, quando), self._leggi = self._leggi, None
+        if unita == _SELEZIONE:
+            scelto = eventi.selezione()
+            if not scelto:
+                detto = "nessuna selezione"
+            elif len(scelto) <= 200:
+                detto = f"selezionato {scelto}"
+            else:
+                detto = f"selezionati {len(scelto)} caratteri"
+            self.voce.di(detto, da=quando)
+            return
+        if unita == _CANCELLATO:
+            prima, self._riga = self._riga, eventi.riga_e_posizione()
+            via = _cancellato(prima, self._riga)
+            if via:
+                self.voce.di("a capo" if via in "\r\n" else carattere(via), da=quando)
+            return
+        testo = eventi.testo_al_cursore(unita)
+        if testo is None:
+            return  # l'elemento non espone il testo: non c'è niente da leggere
+        if unita == eventi.CARATTERE:
+            detto = "a capo" if testo in ("\r", "\n", "\r\n") else carattere(testo) if testo else "fine"
+        else:
+            detto = testo.strip() or "vuoto"
+        self.voce.di(detto, da=quando)
+        self._riga = eventi.riga_e_posizione()  # dopo aver parlato: la copia per l'eco di Backspace
+
+    def _focus(self, d: dict, t: float) -> None:
+        self._verifica = 0.0
+        self._nav = None  # la navigazione a oggetti riparte da dove va il focus
+        if self.web.su_focus(d, user32.GetForegroundWindow()):
+            self._ultimo, self._ultimo_a = d, t
+            return  # il focus l'ha spostato il lettore navigando nella pagina: l'ha già detto
+        if stesso(d, self._ultimo) and t - self._ultimo_a < 0.3 and stati(d) == stati(self._ultimo):
+            return  # lo stesso evento arrivato due volte
+        da = self._tasto_a if t - self._tasto_a < 1.0 else t
+        finestra = user32.GetForegroundWindow()
+        testo = frase(d)
+        if finestra != self._finestra:
+            self._finestra = finestra
+            titolo = _titolo(finestra)
+            if titolo and titolo != d.get("nome"):
+                testo = f"{titolo}. {testo}"
+        self._ultimo, self._ultimo_a = d, t
+        log.info("Focus: %s", testo)
+        self.voce.di(testo, da=da)
+        # Dopo aver parlato: la riga dove sta il cursore, per dire che cosa cancella Backspace.
+        self._riga = eventi.riga_e_posizione() if d.get("tipo") in _SCRIVIBILI and not d.get("password") else None
+
+    def _tasto(self, vk: int, ch: str, t: float, ctrl: bool = False, maiusc: bool = False) -> None:
+        self._tasto_a = t
+        self._leggi = None
+        if not ch and vk in _SPOSTA and self._ultimo and self._ultimo.get("tipo") in _SCRIVIBILI:
+            # Con Maiuscolo le frecce selezionano: si dice la selezione, non quello che c'è al cursore.
+            self._leggi = (_SELEZIONE if maiusc and vk != 0x2E else _SPOSTA[vk][0 if ctrl else 1], t)
+        if vk in CTRL:
+            return  # Ctrl da solo è «taci», già fatto
+        scrive = bool(self._ultimo) and self._ultimo.get("tipo") in _SCRIVIBILI
+        if ch:
+            if self._ultimo and self._ultimo.get("password"):
+                self.voce.di("asterisco", da=t)
+            elif ch.isalnum():
+                self._parola += ch
+                if self.eco_caratteri:
+                    self.voce.di(carattere(ch), da=t)
+            else:
+                parola, self._parola = self._parola, ""
+                if parola and self.eco_parole:
+                    self.voce.di(parola, da=t)
+                elif self.eco_caratteri:
+                    self.voce.di(carattere(ch), da=t)
+            if scrive:
+                if self._riga is not None:  # la copia della riga segue quello che si scrive
+                    r, p = self._riga
+                    self._riga = (r[:p] + ch + r[p:], p + 1)
+                return  # in un campo il valore cambia a ogni lettera: non va riletto
+        elif vk == 0x08:
+            # Backspace. Leggere il carattere dal documento prima che sparisca vorrebbe dire fermare il
+            # tasto finché l'app non risponde. Se lo si è appena scritto si sa già; se no, dopo il tasto si
+            # confronta la riga con la copia di prima (vedi _cursore e _cancellato).
+            password = bool(self._ultimo) and self._ultimo.get("password")
+            if self._parola and scrive and self.eco_caratteri and not password:
+                self.voce.di(carattere(self._parola[-1]), da=t)
+                if self._riga is not None and self._riga[1] > 0:
+                    r, p = self._riga
+                    self._riga = (r[:p - 1] + r[p:], p - 1)
+            elif scrive and self.eco_caratteri and not password and self._riga is not None:
+                self._leggi = (_CANCELLATO, t)
+            self._parola = self._parola[:-1]
+        else:
+            self._parola = ""
+            if vk not in _SPOSTA:
+                self._riga = None  # Invio, Tab, incolla...: la copia della riga non vale più
+        self._verifica = t + DOPO_IL_TASTO
+
+    def _riguarda(self) -> None:
+        """Dopo un tasto senza cambio di focus: una spunta, un valore o una voce possono essere cambiati."""
+        d = eventi.focus_ora()
+        if not d:
+            return
+        if not stesso(d, self._ultimo):
+            self._focus(d, time.perf_counter())
+            return
+        # Anche se l'elemento è lo stesso: una finestra del browser arriva in primo piano dopo che
+        # il suo focus è già stato annunciato, e la pagina va agganciata lo stesso.
+        self.web.su_focus(d, user32.GetForegroundWindow())
+        prima = stati(self._ultimo) if d.get("tipo") not in _SCRIVIBILI else stati(d)
+        nuovi = [s for s in stati(d) if s not in prima]
+        self._ultimo = d
+        if nuovi:
+            log.info("Cambiato: %s", nuovi)
+            self.voce.di(", ".join(nuovi), da=self._tasto_a)
+
+    # --- pagine web (web.py) ------------------------------------------------------------------
+
+    def _indice(self, hwnd: int, indice) -> None:
+        self.web.pronto(hwnd, indice, eventi.focus_ora())
+
+    def _rapido(self, ctrl_alt: bool, maiusc: bool, vk: int, t: float) -> None:
+        """Un tasto senza tasto Grillo che in una pagina web va al lettore (H, K, frecce, Invio...)."""
+        self._tasto_a, self._leggi, self._parola = t, None, ""
+        self.voce.origine = t
+        da_attivare = self.web.rapido(ctrl_alt, maiusc, vk, t)
+        if da_attivare is not None:
+            self._nav = da_attivare
+            self.oggetto_attiva()
+            # In una pagina la conferma è quello che la pagina fa (si apre un collegamento, compare
+            # un messaggio): «Fatto» si direbbe sopra, e coprirebbe proprio quel messaggio.
+            self._zitto = True
+
+    def cambia_modalita(self) -> None:
+        self.web.cambia()
+
+    # --- comandi (tasto Grillo + ...) --------------------------------------------------------
+
+    def _comando(self, ctrl: bool, maiusc: bool, vk: int, t: float) -> None:
+        nome = self.comandi.get((ctrl, maiusc, vk))
+        if nome:
+            self.voce.origine = t  # il ritardo si conta dal tasto, non da quando la frase è pronta
+            log.info("Comando: %s", nome[0])
+            getattr(self, nome[0])()
+
+    def leggi_focus(self) -> None:
+        d = eventi.focus_ora()
+        self._ultimo = d or self._ultimo
+        self.voce.di(frase(d) if d else "Nessun elemento ha il focus")
+
+    def leggi_titolo(self) -> None:
+        self.voce.di(_titolo(user32.GetForegroundWindow()) or "Finestra senza titolo")
+
+    def dove_sono(self) -> None:
+        d = eventi.focus_ora()
+        titolo = _titolo(user32.GetForegroundWindow()) or "finestra senza titolo"
+        self.voce.di(f"{titolo}. {frase(d)}" if d else titolo)
+
+    def leggi_finestra(self) -> None:
+        finestra = user32.GetForegroundWindow()
+        self.voce.di(_titolo(finestra) or "Finestra senza titolo")
+        prima, dette = "", 0
+        for d in eventi.discendenti(finestra):
+            # Senza nome per UI Automation ma con un'etichetta imparata (Grillo+E): si legge lo stesso.
+            if not (d["nome"] or ETICHETTE.nome(d)) or d.get("tipo") in _CONTENITORI:
+                continue
+            testo = frase(d)
+            if testo != prima:
+                self.voce.di(testo, interrompi=False)
+                dette += 1
+            prima = testo
+        if dette < capire.POCO:
+            # La finestra non espone niente (un'app remota, un programma disegnato a mano): invece
+            # del silenzio si leggono le scritte dai pixel.
+            self._ocr(finestra)
+
+    def leggi_ocr(self) -> None:
+        self.voce.di("Leggo dallo schermo")
+        self._ocr(user32.GetForegroundWindow())
+
+    def _ocr(self, finestra: int) -> None:
+        def lavoro(hwnd: int) -> str:
+            try:
+                righe = capire.testo_ocr(hwnd)
+            except Exception as e:
+                log.warning("OCR non riuscito: %s", e)
+                return "Non riesco a leggere lo schermo."
+            return "\n".join(righe) or "Sullo schermo non leggo scritte."
+
+        self._in_sottofondo(lavoro, finestra)
+
+    # --- funzioni intelligenti (capire.py): lente, in un thread a parte ---------------------------
+
+    def _in_sottofondo(self, lavoro, finestra: int, t: float | None = None) -> None:
+        self._richiesta += 1
+        n, t = self._richiesta, t or self.voce.origine or time.perf_counter()
+
+        def gira() -> None:
+            try:
+                risposta = lavoro(finestra)
+            except Exception:
+                log.exception("Errore in una funzione intelligente")
+                risposta = "Qualcosa è andato storto."
+            self._q.put(("risposta", n, risposta, t))
+
+        threading.Thread(target=gira, name="capire", daemon=True).start()
+
+    def _risposta(self, n: int, testo: str, t: float) -> None:
+        if n != self._richiesta:
+            return  # nel frattempo è stato chiesto altro
+        # In coda, non sopra quello che si sta ascoltando; a frasi, così Ctrl le ferma subito.
+        for f in (f.strip() for f in _FRASI.split(testo)):
+            if f:
+                self.voce.di(f, interrompi=False, da=t)
+
+    def descrivi_schermata(self) -> None:
+        self.voce.di("Guardo la schermata")
+        if self.assistente_vivo:
+            return self._capire_remoto("descrivi")
+        self._in_sottofondo(lambda hwnd: capire.descrivi(hwnd, self.web), user32.GetForegroundWindow())
+
+    def riassumi(self) -> None:
+        self.voce.di("Riassumo")
+        if self.assistente_vivo:
+            return self._capire_remoto("riassumi")
+        self._in_sottofondo(lambda hwnd: capire.riassumi(hwnd, self.web), user32.GetForegroundWindow())
+
+    def _capire_remoto(self, tipo: str) -> None:
+        """Con Grillo intero: il materiale lo raccoglie il lettore, al modello chiede l'assistente."""
+        def lavoro(hwnd: int) -> str:
+            if tipo == "descrivi":
+                dati = {"titolo": capire.titolo(hwnd), "immagine": capire._immagine(hwnd)}
+            else:
+                scritto, _ = capire.testo(hwnd, self.web)
+                if not scritto.strip():
+                    return "Qui non trovo testo da riassumere."
+                dati = {"titolo": capire.titolo(hwnd), "testo": scritto}
+            r = self.canale.chiedi({"t": "capire", "a": "assistente", "tipo": tipo, **dati}, attesa=200)
+            return (r or {}).get("testo") or "L'assistente non ha risposto."
+
+        self._in_sottofondo(lavoro, user32.GetForegroundWindow())
+
+    def chiedi(self) -> None:
+        self._cerca, self._scrivo = "", "domanda"
+        self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        if self.assistente_vivo:
+            self.voce.di("Domanda all'assistente. Scrivi e premi Invio.")
+        else:
+            self.voce.di("Domanda sulla schermata. Scrivi e premi Invio.")
+
+    # --- l'assistente, con Grillo intero (nucleo.py) -------------------------------------------
+
+    def _c_e_assistente(self) -> bool:
+        if self.canale and self.assistente_vivo:
+            return True
+        self.voce.di("L'assistente non è attivo")
+        return False
+
+    def parla_assistente(self) -> None:
+        """Grillo+V tenuto: l'assistente ascolta finché non si lascia V."""
+        if not self._c_e_assistente():
+            return
+        self.voce.taci()  # il microfono non deve sentire la voce di Grillo
+        self._parlo = True
+        self.canale.invia({"t": "talk", "a": "assistente", "s": "down"})
+
+    def _rilascio(self, vk: int, t: float) -> None:
+        if vk == VK["v"] and self._parlo:
+            self._parlo = False
+            self.canale.invia({"t": "talk", "a": "assistente", "s": "up"})
+
+    def ripeti_risposta(self) -> None:
+        if self._c_e_assistente():
+            self.canale.invia({"t": "ripeti", "a": "assistente"})
+
+    def annulla(self) -> None:
+        if self._c_e_assistente():
+            self.voce.taci()
+            self.canale.invia({"t": "cancel", "a": "assistente"})
+            self.voce.di("Fermo l'assistente")
+
+    def menu(self) -> None:
+        if not (self.canale and self.interfaccia_viva):
+            self.voce.di("Il menu di Grillo non è disponibile")
+            return
+        self.canale.invia({"t": "apri", "a": "interfaccia", "cosa": "menu"})
+
+    def _canale(self, msg: dict) -> None:
+        """Un messaggio del canale che tocca lo schermo o i tasti: arriva nel thread del lettore."""
+        t = msg.get("t")
+        if t == "conferma":
+            self._chiedi_conferma(msg.get("testo", ""))
+        elif t == "conferma_chiusa":
+            if self._conferma is not None:
+                self._conferma = None
+                self.tasti.cattura = None
+                self.voce.di("Confermato" if msg.get("ok") else "Tempo scaduto, non ho fatto niente"
+                             if msg.get("scaduta") else "Annullato", forza=True)
+        elif t == "contesto?":
+            self.canale.rispondi(msg, **self.contesto())
+        elif t == "comando":
+            nome = msg.get("nome", "")
+            if nome in {c[0] for c in COMANDI.values()} and nome not in ("chiudi", "parla_assistente"):
+                self.voce.origine = time.perf_counter()
+                getattr(self, nome)()
+
+    def _chiedi_conferma(self, testo: str) -> None:
+        """Un'azione rischiosa dell'assistente: la domanda si dice subito e si aspetta S o N."""
+        self._conferma = time.perf_counter()
+        self._testo_conferma = testo
+        self.tasti.cattura = lambda vk, ch: self._q.put(("tasto_conferma", vk, time.perf_counter()))
+        self.voce.di(f"Conferma richiesta. {testo}. Premi S per sì, N per no.", forza=True)
+
+    def _tasto_conferma(self, vk: int, t: float) -> None:
+        if self._conferma is None:
+            return
+        if t - self._conferma < 0.4:
+            return  # premuto prima di aver sentito la domanda: non vale
+        if vk == VK["s"]:
+            ok = True
+        elif vk in (VK["n"], VK["esc"]):
+            ok = False
+        else:
+            self.voce.di(f"{getattr(self, '_testo_conferma', '')}. Premi S per sì, N per no.", forza=True)  # ripete la domanda
+            return
+        self._conferma = None
+        self.tasti.cattura = None
+        self.voce.di("Confermato" if ok else "Annullato", forza=True)
+        self.canale.invia({"t": "confirm", "a": "assistente", "v": ok, "src": "nucleo"})
+
+    def contesto(self) -> dict:
+        """Quello che il lettore sa già: finestra, focus e, in una pagina web, i titoli e dove si è."""
+        finestra = user32.GetForegroundWindow()
+        d = eventi.focus_ora()
+        out = {"finestra": _titolo(finestra), "focus": frase(d) if d else ""}
+        p, indice = self.web, self.web.indice
+        if indice is not None and indice.hwnd == finestra:
+            voci = indice.voci
+            out["pagina"] = {"titolo": indice.titolo, "modalita": "scrittura" if p.scrittura else "navigazione",
+                             "titoli": [p._detto(v) for v in voci if v.livello][:40],
+                             "qui": p._detto(voci[p.cursore]) if 0 <= p.cursore < len(voci) else ""}
+        return out
+
+    def leggi_stato(self) -> None:
+        self.voce.di(eventi.barra_di_stato(user32.GetForegroundWindow()) or "Nessuna barra di stato")
+
+    def leggi_selezione(self) -> None:
+        testo = eventi.selezione()
+        self.voce.di(f"Selezionato: {testo}" if testo else "Nessuna selezione")
+
+    def leggi_riga(self) -> None:
+        testo = eventi.testo_al_cursore(eventi.RIGA)
+        self.voce.di("Qui non c'è testo da leggere" if testo is None else testo.strip() or "vuoto")
+
+    def leggi_da_qui(self) -> None:
+        if self.web.leggi_da_qui():
+            return  # in una pagina web si legge dall'elemento dove si è arrivati
+        testo = eventi.testo_da_qui()
+        if testo is None:
+            return self.leggi_finestra()  # senza testo vero, «tutto» è la finestra
+        frasi = [f.strip() for f in _FRASI.split(testo) if f.strip()]
+        self.voce.di(frasi[0] if frasi else "vuoto")
+        for f in frasi[1:]:
+            self.voce.di(f, interrompi=False)
+
+    # navigazione a oggetti: Maiuscolo + frecce, senza spostare il focus
+
+    def _oggetto(self):
+        if self._nav is None:
+            self._nav = eventi.elemento_focus()
+        return self._nav
+
+    def _vai(self, verso: str, niente: str) -> None:
+        qui = self._oggetto()
+        nuovo = eventi.cammina(qui, verso) if qui is not None else None
+        if nuovo is None:
+            self.voce.di(niente)
+            return
+        self._nav = nuovo
+        self.voce.di(frase(eventi.descrivi(nuovo)))
+
+    def oggetto_successivo(self) -> None:
+        self._vai("dx", "Nessun elemento successivo")
+
+    def oggetto_precedente(self) -> None:
+        self._vai("sx", "Nessun elemento precedente")
+
+    def oggetto_contenitore(self) -> None:
+        self._vai("su", "Nessun contenitore")
+
+    def oggetto_contenuto(self) -> None:
+        self._vai("giu", "Non contiene altro")
+
+    def oggetto_corrente(self) -> None:
+        qui = self._oggetto()
+        self.voce.di(frase(eventi.descrivi(qui)) if qui is not None else "Nessun elemento")
+
+    def oggetto_attiva(self) -> None:
+        qui = self._oggetto()
+        if qui is None or not eventi.attiva(qui):
+            self.voce.di("Non riesco ad attivarlo")
+            return
+        # Il risultato si dice tra un attimo (_attivato): la spunta deve avere il tempo di cambiare,
+        # e se attivando il focus si sposta lì, lo annuncia già il focus.
+        self._attivo = (time.perf_counter(), stati(eventi.descrivi(qui)))
+        self._zitto = False
+        # Vale come un tasto: se il focus si sposta sul posto prima che lo stato cambi, il cambio
+        # che arriva subito dopo va detto lo stesso.
+        self._tasto_a = self._attivo[0]
+        self._verifica = self._tasto_a + DOPO_IL_TASTO
+
+    def _attivato(self) -> None:
+        (quando, prima), self._attivo = self._attivo, None
+        if self._ultimo_a > quando or self._nav is None:
+            return
+        self._nav = eventi.aggiorna(self._nav)
+        d = eventi.descrivi(self._nav)
+        dopo = stati(d)
+        if stesso(d, self._ultimo):
+            # Ha anche il focus, quindi il cambio lo vede pure il controllo dopo il tasto: lo dice
+            # chi arriva per primo, una volta sola.
+            detto = dopo != prima and stati(self._ultimo) == dopo
+            self._ultimo = d
+            if detto:
+                return
+        cambiato = ", ".join(s for s in dopo if s not in prima)
+        if not cambiato and self._zitto:
+            return
+        # In coda: se nel frattempo l'applicazione ha annunciato qualcosa, non va tagliato.
+        self.voce.di(cambiato or "Fatto", interrompi=False, da=quando)
+        return
+        self.voce.di(", ".join(s for s in dopo if s not in prima) or "Fatto", da=quando)
+
+    # etichette imparate e immagini (fase D)
+
+    def _elemento_qui(self) -> dict | None:
+        """L'elemento dove si è arrivati (navigazione a oggetti, se no il focus), descritto."""
+        qui = self._oggetto()
+        return eventi.descrivi(qui) if qui is not None else None
+
+    def etichetta(self) -> None:
+        d = self._elemento_qui()
+        if not d:
+            self.voce.di("Nessun elemento")
+            return
+        self._da_etichettare = d
+        self._cerca, self._scrivo = "", "etichetta"
+        self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        attuale = ETICHETTE.nome(d)
+        self.voce.di(f"Nome per {frase(d)}. " + ("Scrivi il nuovo nome, oppure Invio da solo per togliere "
+                                               "quello di adesso." if attuale else "Scrivi e premi Invio."))
+
+    def etichetta_vista(self) -> None:
+        d = self._elemento_qui()
+        if not d or len(d.get("rect") or ()) != 4:
+            self.voce.di("Nessun elemento da guardare")
+            return
+        self.voce.di("Chiedo il nome alla vista")
+        ruolo = RUOLI.get(d.get("tipo"), "")
+        self._richiesta += 1
+        n = self._richiesta
+
+        def gira() -> None:
+            try:
+                immagine = capire.immagine_zona(d["rect"])
+                if self.assistente_vivo and self.canale:
+                    r = self.canale.chiedi({"t": "capire", "a": "assistente", "tipo": "nome", "ruolo": ruolo,
+                                            "immagine": immagine}, attesa=120)
+                    nome = (r or {}).get("testo", "")
+                else:
+                    nome = capire.nome_da(ruolo, immagine)
+            except Exception:
+                log.exception("Nome dalla vista non riuscito")
+                nome = ""
+            self._q.put(("proposta_nome", n, d, nome))
+
+        threading.Thread(target=gira, name="capire", daemon=True).start()
+
+    def _proposta_nome(self, n: int, d: dict, nome: str) -> None:
+        if n != self._richiesta:
+            return
+        if not nome:
+            self.voce.di("La vista non sa che cosa sia. Con Grillo più E puoi scrivere tu il nome.")
+            return
+        self._proposta, self._scrivo = (d, nome), "proposta"
+        self.tasti.cattura = lambda vk, c: self._q.put(("cattura", vk, c, time.perf_counter()))
+        self.voce.di(f"La vista propone: {nome}. Invio per salvarlo, Esc per lasciar stare.")
+
+    def descrivi_immagine(self) -> None:
+        d = self._elemento_qui()
+        if not d or len(d.get("rect") or ()) != 4:
+            self.voce.di("Nessun elemento da guardare")
+            return
+        self.voce.di("Guardo l'immagine")
+        finestra = user32.GetForegroundWindow()
+
+        def lavoro(hwnd: int) -> str:
+            immagine, titolo = capire.immagine_zona(d["rect"]), capire.titolo(hwnd)
+            if self.assistente_vivo and self.canale:
+                r = self.canale.chiedi({"t": "capire", "a": "assistente", "tipo": "immagine", "titolo": titolo,
+                                        "immagine": immagine}, attesa=200)
+                return (r or {}).get("testo") or "L'assistente non ha risposto."
+            return capire.descrivi_immagine_da(titolo, immagine)
+
+        self._in_sottofondo(lavoro, finestra)
+
+    # revisione dello schermo: le finestre fatte solo di pixel, rese navigabili (revisione.py)
+
+    def revisione(self) -> None:
+        finestra = user32.GetForegroundWindow()
+        self.voce.di("Rivedo lo schermo")
+        self._richiesta += 1
+        n = self._richiesta
+
+        def gira() -> None:
+            try:
+                rect = revisione.area(finestra)
+                elementi = revisione.leggi(rect, con_ruoli=True)
+            except Exception:
+                log.exception("Revisione dello schermo non riuscita")
+                rect, elementi = None, None
+            self._q.put(("revisione_pronta", n, finestra, rect, elementi))
+
+        threading.Thread(target=gira, name="revisione", daemon=True).start()
+
+    def _revisione_pronta(self, n: int, finestra: int, rect, elementi) -> None:
+        if n != self._richiesta:
+            return
+        if elementi is None:
+            self.voce.di("Non riesco a leggere lo schermo")
+            return
+        if not elementi:
+            self.voce.di("Sullo schermo non trovo niente")
+            return
+        if user32.GetForegroundWindow() != finestra:
+            self.voce.di("La finestra è cambiata: revisione annullata")
+            return
+        self._rev = (finestra, rect, elementi, revisione.righe(elementi))
+        self._rev_i = 0
+        self._cerca, self._scrivo = "", "revisione"
+        self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        self.voce.di(f"Revisione, {len(elementi)} elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire.")
+        self.voce.di(self._frase_rev(0), interrompi=False)
+
+    def _frase_rev(self, i: int) -> str:
+        _, rect, elementi, _ = self._rev
+        e = elementi[i]
+        if e.testo:
+            # Il ruolo dalle regole (ruoli.py), quando ne è sicura una; il testo semplice non lo dice.
+            if not e.ruolo or e.ruolo == "testo":
+                return e.testo
+            return ", ".join(p for p in (e.testo, e.ruolo, e.stato) if p)
+        # Un'icona si riconosce meglio dalla scritta che le sta accanto che dalla posizione.
+        cx, cy = e.centro
+        h = e.rect[3] - e.rect[1]
+        vicine = [s for s in elementi if s.testo and abs(s.centro[1] - cy) <= max(h, s.rect[3] - s.rect[1])
+                  and min(abs(s.rect[0] - e.rect[2]), abs(e.rect[0] - s.rect[2])) <= 3 * max(h, 16)]
+        if vicine:
+            s = min(vicine, key=lambda s: abs(s.centro[0] - cx))
+            return f"{e.ruolo or e.tipo}, {'prima di' if s.centro[0] > cx else 'dopo'} {s.testo}"
+        return f"{e.ruolo or e.tipo}, {revisione.zona(e.rect, rect)}"
+
+    def _vai_rev(self, i: int, niente: str = "") -> None:
+        _, _, elementi, _ = self._rev
+        if not 0 <= i < len(elementi):
+            self.voce.di(niente or ("Inizio" if i < 0 else "Fine"))
+            return
+        self._rev_i = i
+        self.voce.di(self._frase_rev(i))
+
+    def _esci_rev(self, detto: str = "") -> None:
+        self.tasti.cattura = None
+        self._rev = None
+        if detto:
+            self.voce.di(detto)
+
+    def _tasto_rev(self, vk: int, ch: str) -> None:
+        finestra, _, elementi, riga = self._rev
+        if vk == 0x1B:
+            return self._esci_rev("Revisione chiusa")
+        if user32.GetForegroundWindow() != finestra:
+            return self._esci_rev("La finestra è cambiata: revisione chiusa")
+        i = self._rev_i
+        maiusc, ctrl = bool(self.tasti._giu & MAIUSC), bool(self.tasti._giu & CTRL)
+        if vk in (VK["giu"], VK["destra"]) or (vk == VK["tab"] and not maiusc):
+            self._vai_rev(i + 1)
+        elif vk in (VK["su"], VK["sinistra"]) or vk == VK["tab"]:
+            self._vai_rev(i - 1)
+        elif vk == VK["inizio"]:
+            self._vai_rev(0)
+        elif vk == VK["fine"]:
+            self._vai_rev(len(elementi) - 1)
+        elif vk == VK["paggiu"]:  # la prima cosa della riga dopo
+            self._vai_rev(next((j for j in range(i, len(elementi)) if riga[j] > riga[i]), len(elementi)),
+                          "Ultima riga")
+        elif vk == VK["pagsu"]:  # la prima cosa della riga prima (o di questa, se non si è all'inizio)
+            r = riga[i] - 1 if i == 0 or riga[i - 1] != riga[i] else riga[i]
+            self._vai_rev(next((j for j in range(len(elementi)) if riga[j] == r), -1), "Prima riga")
+        elif vk in (VK["invio"], 0x5D):  # Invio: clic; Maiuscolo+Invio: doppio clic; tasto menu: destro
+            e = elementi[i]
+            perche = revisione.clicca(e, finestra, quante=2 if maiusc else 1, destro=vk == 0x5D)
+            if perche:
+                return self.voce.di(perche)
+            # Si esce: dopo il clic si scrive nell'app (un campo) o la schermata cambia.
+            self._esci_rev(("Doppio clic su " if maiusc else "Clic destro su " if vk == 0x5D else "Clic su ")
+                           + self._frase_rev(i))
+        elif vk == VK["spazio"] and not ctrl:  # solo il mouse sopra: per i suggerimenti che compaiono
+            user32.SetCursorPos(*elementi[i].centro)
+            self.voce.di("Mouse qui")
+        elif ch and ch.strip():  # una lettera: la prossima scritta che comincia così
+            c = ch.lower()
+            n = len(elementi)
+            j = next((k % n for k in range(i + 1, i + 1 + n) if elementi[k % n].testo.lower().startswith(c)), None)
+            if j is None:
+                self.voce.di(f"Niente che comincia con {carattere(ch)}")
+            else:
+                self._vai_rev(j)
+
+    # ricerca a voce: si scrive al lettore, non nel documento
+
+    def cerca(self) -> None:
+        self._cerca, self._scrivo = "", "cerca"
+        self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        self.voce.di("Cerca. Scrivi e premi Invio.")
+
+    def _cattura(self, vk: int, ch: str, t: float) -> None:
+        self.voce.origine = t
+        if self._scrivo == "revisione":
+            if self._rev:
+                self._tasto_rev(vk, ch)
+            else:
+                self.tasti.cattura = None
+            return
+        if self._scrivo == "proposta":  # la vista ha proposto un nome: Invio lo salva, Esc no
+            if vk in (0x0D, 0x1B):
+                self.tasti.cattura = None
+                d, nome = self._proposta
+                if vk == 0x0D and ETICHETTE.imposta(d, nome):
+                    self.voce.di(f"Etichetta salvata: {nome}")
+                else:
+                    self.voce.di("Etichetta non salvata")
+            return
+        if vk == 0x1B:
+            self.tasti.cattura = None
+            self.voce.di({"cerca": "Ricerca annullata", "etichetta": "Etichetta annullata"}.get(self._scrivo,
+                                                                                               "Domanda annullata"))
+        elif vk == 0x0D and self._scrivo == "etichetta":
+            self.tasti.cattura = None
+            nome = self._cerca.strip()
+            if not ETICHETTE.imposta(self._da_etichettare, nome):
+                self.voce.di("Non riesco a riconoscere questo elemento: etichetta non salvata")
+            else:
+                self.voce.di(f"Etichetta salvata: {nome}" if nome else "Etichetta tolta")
+        elif vk == 0x0D and self._scrivo == "domanda":
+            self.tasti.cattura = None
+            domanda = self._cerca.strip()
+            if not domanda:
+                self.voce.di("Domanda annullata")
+                return
+            if self.assistente_vivo and self.canale:
+                # Con Grillo intero la domanda va all'assistente, che può anche agire (con conferma).
+                self.voce.di("Chiedo all'assistente")
+                self.canale.invia({"t": "typed", "a": "assistente", "msg": domanda})
+                return
+            self.voce.di("Cerco la risposta")
+            self._in_sottofondo(lambda hwnd: capire.rispondi(hwnd, domanda, self.web), user32.GetForegroundWindow(), t)
+        elif vk == 0x0D:
+            self.tasti.cattura = None
+            self._trovati = eventi.cerca(user32.GetForegroundWindow(), self._cerca) if self._cerca else []
+            self._trovato = -1
+            if self._trovati:
+                self.cerca_successivo()
+            else:
+                self.voce.di(f"Nessun elemento con {self._cerca}" if self._cerca else "Ricerca annullata")
+        elif vk == 0x08:
+            self._cerca = self._cerca[:-1]
+            self.voce.di(self._cerca or "vuoto")
+        elif ch:
+            self._cerca += ch
+            self.voce.di(carattere(ch))
+
+    def _risultato(self, passo: int) -> None:
+        if not self._trovati:
+            self.voce.di("Nessuna ricerca fatta")
+            return
+        self._trovato = (self._trovato + passo) % len(self._trovati)
+        self._nav = self._trovati[self._trovato]
+        self.voce.di(f"{frase(eventi.descrivi(self._nav))}, {self._trovato + 1} di {len(self._trovati)}")
+
+    def cerca_successivo(self) -> None:
+        self._risultato(+1)
+
+    def cerca_precedente(self) -> None:
+        self._risultato(-1)
+
+    def leggi_ora(self) -> None:
+        self.voce.di(ora())
+
+    def piu_veloce(self) -> None:
+        self.voce.di(f"Velocità {self.voce.cambia_velocita(+1)}")
+
+    def piu_lento(self) -> None:
+        self.voce.di(f"Velocità {self.voce.cambia_velocita(-1)}")
+
+    def piu_forte(self) -> None:
+        self.voce.di(f"Volume {self.voce.cambia_volume(+10)}")
+
+    def piu_piano(self) -> None:
+        self.voce.di(f"Volume {self.voce.cambia_volume(-10)}")
+
+    def cambia_eco_caratteri(self) -> None:
+        self.eco_caratteri = not self.eco_caratteri
+        self.voce.di("Eco dei caratteri " + ("attivo" if self.eco_caratteri else "spento"))
+
+    def cambia_eco_parole(self) -> None:
+        self.eco_parole = not self.eco_parole
+        self.voce.di("Eco delle parole " + ("attivo" if self.eco_parole else "spento"))
+
+    def cambia_voce(self) -> None:
+        if self.voce.attiva:
+            self.voce.di("Voce spenta")
+            self.voce.aspetta(3)
+        self.voce.attiva = not self.voce.attiva
+        if self.voce.attiva:
+            self.voce.di("Voce attiva")
+
+    def aiuto(self) -> None:
+        self.voce.di("Comandi del lettore, con il tasto Grillo premuto.")
+        for _, tasto, cosa in self.comandi.values():
+            if tasto:  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
+                self.voce.di(f"{tasto}: {cosa}.", interrompi=False)
+        self.voce.di("Control da solo: silenzio.", interrompi=False)
+
+    def chiudi(self, da_fuori: bool = False) -> None:
+        if self.canale and not da_fuori:
+            # Grillo intero: si chiude tutto, e per sbaglio sarebbe grave (è l'unico lettore di schermo
+            # acceso). Serve un secondo Grillo+Q entro 3 secondi.
+            adesso = time.monotonic()
+            if adesso - self._esci_a > 3:
+                self._esci_a = adesso
+                self.voce.di("Per chiudere Grillo premi di nuovo Grillo più Q")
+                return
+            self.canale.invia({"t": "esci", "a": "supervisore"})  # il supervisore ci rimanda «esci»
+            return
+        self.voce.di("Grillo chiuso" if self.canale else "Lettore chiuso")
+        self.voce.aspetta(2 if self.canale else 3)  # il supervisore dà 3 secondi a tutti per chiudersi
+        self.tasti.chiudi()
+        self.chiuso.set()
+
+
+def lettore_presente(si: bool) -> bool:
+    """Dice a Windows se c'è un lettore di schermo acceso, e restituisce com'era prima.
+
+    Alcune applicazioni (i browser, Office) espongono tutto il loro contenuto solo se lo sanno.
+    È un'impostazione di sistema che resta anche dopo la chiusura: chi la accende deve rimetterla
+    com'era (potrebbe essere già accesa per un altro lettore)."""
+    prima = wintypes.BOOL()
+    user32.SystemParametersInfoW(0x0046, 0, ctypes.byref(prima), 0)
+    user32.SystemParametersInfoW(0x0047, int(si), None, 2)
+    return bool(prima.value)
+
+
+def _altri_lettori() -> list[str]:
+    import psutil
+
+    noti = {"nvda.exe": "NVDA", "narrator.exe": "Assistente vocale", "jfw.exe": "JAWS"}
+    return sorted({noti[p.info["name"].lower()] for p in psutil.process_iter(["name"])
+                   if (p.info["name"] or "").lower() in noti})
+
+
+def main(con_canale: bool = False) -> None:
+    """Il lettore da solo (python -m grillo --lettore: non servono chiavi né rete), oppure il nucleo
+    di Grillo intero (con_canale: lo avvia il supervisore, vedi nucleo.py)."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # vive quanto il processo
+    if ctypes.get_last_error() == 183:
+        print("Il lettore di Grillo è già aperto.")
+        return
+    prima = lettore_presente(True)
+    lettore = Lettore()
+    nucleo = None
+    if con_canale:
+        from .nucleo import Nucleo
+
+        nucleo = Nucleo(lettore)
+    pronto, fine = False, time.monotonic() + 15
+    while not lettore.chiuso.is_set() and time.monotonic() < fine:  # anche «esci» mentre si prepara
+        if lettore.pronto(0.2):
+            pronto = True
+            break
+    if not pronto and not lettore.chiuso.is_set():
+        log.error("Il lettore non è partito del tutto: guarda il diario")
+        segnale_errore()
+    if nucleo:
+        nucleo.pronto()
+    if lettore.chiuso.is_set():
+        lettore_presente(prima)
+        return
+    altri = _altri_lettori() if leggi("generale.avvisa_altri_lettori") else []
+    if not con_canale:
+        saluto = "Lettore di Grillo attivo. Tasto Grillo più 1 per i comandi."
+    elif os.environ.get("GRILLO_RIAVVIO"):
+        saluto = "Il lettore di Grillo si è riavviato."
+    else:
+        saluto = "Grillo attivo. Tasto Grillo più 1 per i comandi, più N per il menu."
+    if not getattr(lettore.tasti, "ok", True):
+        saluto = "Attenzione: la tastiera di Grillo non funziona. Chiudi Grillo e riaprilo."
+    if altri:
+        saluto += f" Attenzione: è aperto anche {' e '.join(altri)}, le due voci si sovrappongono."
+    lettore.voce.di(saluto)
+    print(f"Lettore di Grillo attivo. Tasto Grillo ({lettore.tasti.nome_grillo}) + 1: comandi; + Q: chiudi.")
+    try:
+        noti, ultimo = set(altri), time.monotonic()
+        while not lettore.chiuso.wait(0.5):
+            if time.monotonic() - ultimo > 30 and leggi("generale.avvisa_altri_lettori"):
+                ultimo = time.monotonic()
+                try:  # un altro lettore aperto dopo Grillo: lo si dice una volta, non a ogni giro
+                    nuovi = set(_altri_lettori()) - noti
+                    if nuovi:
+                        noti |= nuovi
+                        lettore.voce.di(f"Attenzione: è stato aperto anche {' e '.join(sorted(nuovi))}, "
+                                        "le due voci si sovrappongono.", forza=True)
+                except Exception:
+                    log.debug("Controllo degli altri lettori fallito", exc_info=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        lettore_presente(prima)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
+    main()

@@ -1,0 +1,112 @@
+# Il lettore di schermo
+
+Come funziona il lettore di Grillo e come si usa con la tastiera. Torna al [README](../README.md).
+
+## Avvio e comandi
+
+`python -m grillo --lettore` avvia solo il lettore: niente assistente, niente chiavi, niente rete.
+Annuncia l'elemento che prende il focus mentre ci si sposta con Tab, frecce e Alt+Tab, dice cosa
+cambia dopo un tasto (una spunta, un valore) e fa l'eco di lettere e parole mentre si scrive.
+
+I comandi si danno tenendo premuto il **tasto Grillo** (Ins o Bloc Maiusc; premuto due volte di
+fila fa il suo mestiere normale) e seguono quelli di NVDA dove esistono:
+
+- **Tab**: legge l'elemento che ha il focus
+- **T**: titolo della finestra
+- **B**: tutta la finestra
+- **Fine**: barra di stato
+- **Maiusc + S**: testo selezionato
+- **L, oppure freccia su**: la riga dove sta il cursore
+- **A, oppure freccia giù**: tutto il testo da qui in poi
+- **Maiusc + frecce destra e sinistra**: elemento successivo e precedente, senza spostare il focus
+- **Maiusc + frecce su e giù**: il contenitore, il primo elemento contenuto
+- **Maiusc + O**: l'elemento dove si è arrivati
+- **Invio**: attiva l'elemento dove si è arrivati
+- **Ctrl + F**: cerca un elemento per nome: si scrive e si preme Invio
+- **F3, Maiusc + F3**: risultato successivo e precedente
+- **Canc**: dove sono
+- **F12**: ora e data
+- **Ctrl + frecce su e giù**: velocità della voce
+- **Ctrl + frecce destra e sinistra**: volume
+- **2, 3**: eco dei caratteri, eco delle parole
+- **S**: voce accesa o spenta
+- **1**: elenco dei comandi
+- **Q**: chiude il lettore
+
+Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
+
+- La voce (`grillo/parlato.py`) è sintetizzata in memoria e suonata a bassa latenza. Il motore si
+  sceglie con `LETTORE_MOTORE` nel `.env`:
+  - `piper` (predefinito): voce neurale in locale, quella di `PIPER_VOICE` o un'altra indicata
+    con `LETTORE_PIPER`. Primo suono dopo 40-160 ms sulle frasi del lettore, fino a 450 ms su una
+    frase lunga senza virgole. Si carica in 5-7 s all'avvio. Se il modello non è in
+    `modelli/piper` il lettore usa la voce di Windows.
+  - `windows`: la voce di Windows, la più pronta (circa 50 ms). `LETTORE_VOCE` (un pezzo del
+    nome, es. `Elsa`) sceglie quale.
+  `LETTORE_VELOCITA` (da -10 a 10) e `LETTORE_VOLUME` valgono per tutti e due.
+- Nei campi e nei documenti le frecce leggono quello che c'è al cursore: il carattere con destra
+  e sinistra, la parola con Ctrl, la riga con su e giù.
+- Dice da solo quello che le applicazioni annunciano: le notifiche di Windows, gli avvisi che
+  le app mandano ai lettori di schermo (il risultato della Calcolatrice) e le aree di una finestra
+  o di una pagina che si aggiornano. Dalle app solo se sono in primo piano, e in coda alla frase
+  in corso.
+- `tools/bench_lettore_app.py` fa la stessa prova su applicazioni vere: Blocco note, Esplora
+  file, Calcolatrice, una pagina in Edge e una notifica di Windows.
+- Il lettore si fa svegliare dagli eventi classici di Windows, che arrivano pochi millisecondi
+  dopo il tasto, e descrive l'elemento con UI Automation (`grillo/eventi.py`).
+- `tools/bench_lettore.py` apre una finestra di prova, ci manda tasti veri e misura cosa viene
+  detto e dopo quanto. Per una ventina di secondi tiene tastiera e primo piano: non va lanciato
+  mentre si lavora (si interrompe da solo se la finestra perde il primo piano).
+- **Pagine web** (Edge e Chrome, [grillo/web.py](grillo/web.py)): in navigazione i tasti a una
+  lettera come in NVDA, cioè H titoli, K collegamenti, F campi, B pulsanti, D punti di
+  riferimento, con Maiuscolo all'indietro. Le frecce si muovono un elemento alla volta.
+  - La pagina si legge in due tempi. Prima l'inizio, così i tasti funzionano subito: sulla
+    pagina di prova da 2002 elementi dopo 137 ms in Edge e 246 ms in Chrome, contro 592 e 934
+    con una lettura sola.
+  - Poi tutto il resto, in sottofondo.
+  - Un tasto che cerca oltre la parte già letta dice «Leggo il resto della pagina» e risponde
+    appena c'è.
+  - Misure senza tasti: `tools\misura_pagina.py`.
+- **Backspace** dice il carattere cancellato anche quando non lo si è appena scritto.
+  - Il lettore tiene una copia della riga, presa quando arriva sul campo e dopo ogni freccia, e
+    la aggiorna a ogni lettera scritta.
+  - Dopo il tasto rilegge la riga.
+  - Se è sparito esattamente un carattere prima del cursore, lo dice; altrimenti tace.
+- **Etichette imparate** ([grillo/etichette.py](grillo/etichette.py)): per i controlli che non
+  hanno un nome, come le icone.
+  - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.
+  - Grillo+Maiuscolo+E chiede il nome alla vista sul ritaglio dell'elemento: Invio lo salva.
+  - Da lì il lettore usa quel nome. Le etichette stanno in `etichette.json` accanto alle
+    impostazioni.
+  - Un elemento si riconosce da programma, tipo e AutomationId; se l'AutomationId manca, da
+    classe e posizione nella finestra.
+- **Grillo+Maiuscolo+D** descrive l'immagine o l'elemento dove sei arrivato, mandando alla vista
+  il suo ritaglio.
+- **Revisione dello schermo, Grillo+Maiuscolo+R** ([grillo/revisione.py](grillo/revisione.py)):
+  per le finestre che UI Automation non vede dentro, come un'app in sessione remota (per esempio un gestionale), un
+  programma Java o uno disegnato a mano. Lì il lettore trova solo pixel: Grillo+B ne legge le
+  scritte di fila, ma non ci si può fermare su una e cliccarla.
+  - Le scritte (OCR di Windows) e gli elementi senza testo (icone, caselle, campi vuoti) diventano
+    un elenco nell'ordine di lettura. Tutto sul PC e senza modello: 0,2-1 s a schermata.
+  - Il ruolo si dice solo quando lo riconosce una regola fissa ([grillo/ruoli.py](grillo/ruoli.py)):
+    pulsante, campo, casella o opzione con lo stato (selezionata), tendina. Un'icona si nomina
+    dalla scritta accanto («icona, prima di Stampa»).
+  - Tasti, finché si è in revisione: frecce giù e su (o Tab e Maiuscolo+Tab) l'elemento dopo e
+    prima; Inizio e Fine il primo e l'ultimo; Pag giù e Pag su la riga dopo e prima; una lettera
+    la prossima scritta che comincia così; Spazio porta solo il mouse sopra (per i suggerimenti);
+    Invio clicca, Maiuscolo+Invio fa doppio clic, il tasto menu clic destro; Esc esce.
+  - Dopo un clic si esce dalla revisione, perché la schermata cambia o si scrive nell'app: per
+    rivederla si ripremono Grillo+Maiuscolo+R. Si esce anche se cambia la finestra in primo piano.
+  - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:
+    `tools\prova_revisione.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
+- **Tasti personalizzabili**: nella finestra «Comandi da tastiera» (menu di Grillo) scegli un
+  comando, «Cambia il tasto» e premi il nuovo tasto.
+  - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
+  - Le scelte stanno in `tasti.json`, e il lettore le usa subito.
+- Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
+  `uiAccess`).
+- **App che il lettore non legge**: `tools\diagnosi.bat` (o `tools\diagnosi_app.py`) si lancia con
+  Grillo aperto. Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
+  processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
+  di Windows e di UI Automation. I testi dello schermo sono mascherati (`--testi` li mostra); la
+  tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).

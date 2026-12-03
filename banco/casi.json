@@ -1,0 +1,9 @@
+[
+ {"schermata": "prova__dettaglio-1",
+  "trova": ["Salva ore", "Annulla", "Ticket 4821", "Cliente Alfa", "Impostazioni"],
+  "stessa_di": ["prova__dettaglio-salvato"],
+  "diversa_da": ["prova__elenco-1"]},
+ {"schermata": "prova__elenco-1",
+  "trova": ["Nuovo ticket", "4822", "Cliente Beta", "Cliente Gamma"],
+  "diversa_da": ["prova__dettaglio-salvato"]}
+]

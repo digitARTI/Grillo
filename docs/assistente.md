@@ -1,0 +1,263 @@
+# L'assistente e l'applicazione intera
+
+Come lavorano insieme lettore, assistente e interfaccia, e che cosa sa fare l'assistente. Torna al [README](../README.md).
+
+## Grillo intero
+
+```
+.venv\Scripts\python -m grillo
+```
+
+Il supervisore avvia il lettore, l'interfaccia e, quando il lettore è pronto, l'assistente. Se
+uno cade lo riavvia, al massimo 3 volte in 5 minuti: un processo caduto torna in meno di mezzo
+secondo. Il lettore lo dice. Se cade il supervisore, gli altri si chiudono.
+
+Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
+
+- **Grillo+V, tenuto**: parla all'assistente finché lo tieni (suono quando ascolta e quando pensa)
+- **Grillo+G**: domanda scritta all'assistente, che può anche agire
+- **Grillo+D, Grillo+R**: descrive o riassume la schermata (il lettore raccoglie, l'assistente chiede al modello)
+- **Grillo+H**: ridice l'ultima risposta
+- **Grillo+Esc**: ferma il lavoro dell'assistente
+- **Grillo+N**: il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, diagnostica
+- **Grillo+Q due volte**: chiude Grillo
+- **Control, o qualsiasi tasto**: zittisce lettura e risposta
+
+- **Una voce sola.** Le risposte dell'assistente suonano dal nucleo, su un canale a parte. Se il
+  lettore deve dire qualcosa (un focus, una notifica), la risposta si ferma e poi riprende. Un
+  tasto dell'utente la zittisce, e Grillo+H la ripete.
+- **Conferme a voce.** Un'azione rischiosa si annuncia subito: S conferma, N o Esc annulla. I
+  tasti premuti entro 0,4 s dalla domanda non valgono. Si può rispondere anche dall'overlay o
+  dalla scheda.
+- **Comandi detti.** «Leggi il titolo», «dove sono», «che ore sono», «riassumi» e simili vanno
+  dritti al lettore, senza modello ([grillo/instrada.py](grillo/instrada.py)).
+  - Prima conta una grammatica fissa.
+  - Poi un classificatore locale (`multilingual-e5-small` int8, in `modelli\classificatore`)
+    riconosce gli stessi comandi detti con parole proprie, come «mi leggi il titolo per
+    favore», in 3-6 ms.
+  - Un comando passa solo se tutte le sue parole stanno negli esempi di quel comando: così
+    «rallenta il video» o «che ore sono a Tokyo» vanno al cervello.
+  - Nel dubbio la frase va sempre al cervello.
+  - Banco: `tools\bench_instrada.py`.
+- **Contesto.** L'assistente ha lo strumento `contesto_lettore`: finestra, focus e titoli della
+  pagina presi dal lettore, senza rileggere la finestra. C'è solo con il lettore acceso, quindi
+  la suite di prova non lo vede.
+- **Suoni** al posto di «Ci penso»: ascolto, penso, errore (generale.suoni).
+
+Altri avvii: `python -m grillo --impostazioni` apre le impostazioni (nel Grillo aperto, se c'è).
+`--lettore` avvia solo il lettore, ed è quello dei banchi. `--console` e `--overlay` avviano solo
+l'assistente, come prima. I diari, uno per processo, sono in `logs\`: `supervisore.log`,
+`lettore.log`, `assistente.log` e `interfaccia.log`. Con `GRILLO_MUTO=1` la voce non esce dalle
+casse, per le prove.
+
+Prove senza tasti veri:
+- `tools\prova_unica.py`: canale, voce a due canali, comandi detti, dizionario;
+- `tools\prova_unica.py --intero`: Grillo intero con il modello, dove la prova fa l'interfaccia;
+- `tools\prova_finestre.py`: le finestre, offscreen.
+
+Con tasti veri, lontano dalla tastiera: `tools\bench_impostazioni.py`, che percorre le
+impostazioni con il lettore di Grillo.
+
+
+## L'assistente da solo
+
+```
+avvia.bat
+```
+
+La prima volta scarica in `modelli/` il modello Whisper (`small`, ~480 MB), la voce Kokoro
+(`if_sara`, ~350 MB) e la voce Piper di ripiego.
+
+Si usa così:
+
+- **sul display**: tieni premuto lo schermo mentre parli, lascia quando hai finito.
+  Toccarlo mentre Grillo parla lo interrompe, toccarlo mentre lavora sul PC lo ferma.
+- **nella console**: Invio per iniziare e finire di parlare, oppure scrivi la domanda.
+  `s`/`n` per confermare, `/stop` per fermare il lavoro in corso, `/nuova` per azzerare
+  la conversazione (a lavoro finito), `/esci` per chiudere. Se il testo da confermare è
+  più lungo di quello che il display riesce a mostrare, la conferma vale solo dalla console
+  (o dall'overlay).
+
+
+## Overlay sul PC
+
+```
+.venv\Scripts\python -m grillo --overlay
+```
+
+Al posto della console compare una piccola scheda di vetro in basso a destra, sempre in primo
+piano ([grillo/overlay.py](grillo/overlay.py)): la sfera con lo stato, una riga di notifiche
+(cliccandola si legge per intero) e i controlli minimi:
+- **microfono**: un clic per iniziare e uno per finire, oppure tienilo premuto mentre parli;
+- **Stop** mentre Grillo lavora o parla;
+- **Conferma / Annulla** con il testo intero dell'azione rischiosa;
+- **⋯**: Scrivi a Grillo, Nuova conversazione, Esci.
+
+Si trascina dove si vuole e se lo ricorda (`overlay.ini`). Segue il tema chiaro o scuro di
+Windows. Il vetro sfocato lo disegna l'overlay, perché su molti PC gli «effetti di
+trasparenza» di Windows sono spenti.
+
+L'overlay non prende mai il primo piano, quindi cliccarlo non toglie a Grillo la finestra su
+cui lavora. Non compare nemmeno nelle catture dello schermo: Grillo non lo legge con l'OCR e
+non lo manda al modello. Per lo stesso motivo **non si vede condividendo lo schermo in Teams**.
+Se Grillo deve cliccare col mouse un punto coperto dall'overlay, l'overlay si nasconde per
+un paio di secondi. Per vederne tutti gli stati senza Grillo:
+`.venv\Scripts\python tools\demo_overlay.py`.
+
+
+## Cosa sa fare
+
+- **Aprire programmi, cartelle, file e siti; ricerche web**: no
+- **Elencare e portare in primo piano le finestre (senza cambiarne dimensione e posizione)**: no
+- **Premere tasti e scorciatoie, scrivere testo nella finestra attiva**: no
+- **Leggere i controlli e i testi della finestra attiva, cliccare i controlli**: no
+- **Leggere e cliccare le app in sessione remota (OCR), guardare lo schermo con il modello**: no
+- **Aspettare che un'app carichi o risponda**: no
+- **Ricordare schermate, effetti delle azioni e note sulle app**: no
+- **Cliccare pulsanti come Invia, Elimina, Paga, Pubblica, Esci, o la X che chiude una finestra**: **sì**
+- **Premere Invio dopo un testo scritto o incollato di almeno 3 parole (cioè inviare un messaggio), Invio o spazio su un pulsante come Invia, e le scorciatoie alt+s, ctrl+invio, alt+f4, ctrl+w, shift+canc**: **sì**
+- **Cercare file nelle cartelle utente**: no
+- **CPU, RAM, disco, batteria**: no
+- **Volume, play/pausa, brano successivo/precedente**: no
+- **Leggere e scrivere negli appunti, incollare testo**: no
+- **Timer e promemoria a voce**: no
+- **Bloccare il PC**: no
+- **Chiudere programmi (in modo ordinato: se c'è da salvare, il programma lo chiede)**: **sì**
+- **Spegnere, riavviare, sospendere**: **sì**
+- **Comandi PowerShell**: **sì**
+
+Per aggiungere uno strumento basta una funzione con `@tool` in [grillo/tools.py](grillo/tools.py).
+
+
+## Come vede quello che fa
+
+`leggi_schermo` legge con UI Automation (in locale) i controlli e i testi della finestra
+attiva. Ogni controllo ha un numero `[N]` che resta lo stesso finché il controllo non
+cambia, e `clicca` lo usa per sapere esattamente cosa cliccare. `leggi_testo` legge tutto
+quello che c'è scritto, per esempio la risposta di un assistente in una finestra o una mail.
+
+Dopo ogni azione (clic, tasti, testo, apertura di app e finestre) Grillo rilegge la finestra
+e riceve l'**Effetto**, cioè cosa è comparso o sparito, se è cambiata la finestra attiva e
+qual è il campo attivo. Se non cambia niente, glielo dice. Tiene anche un diario dei
+tentativi della richiesta:
+- se un'azione fallisce di nuovo, viene avvisato di cambiare strada;
+- se un clic disfa il precedente sullo stesso controllo, scopre che è un interruttore;
+- le azioni che non hanno funzionato gli vengono ricordate a ogni passaggio.
+
+**App in sessione remota** (RemoteApp, Desktop remoto, Citrix): sul PC sono
+solo immagini, e UI Automation non vede niente dentro. Per queste finestre, e per quelle
+che UI Automation vede vuote, Grillo cattura la finestra e la legge dai pixel, in locale:
+- **scritte** con l'OCR ([grillo/ocr.py](grillo/ocr.py)), come elementi `[N] scritta «...»`.
+  Il motore si sceglie con `OCR_ENGINE` nel `.env`: `windows`, il predefinito, è veloce
+  (0,2-0,5 s) ma salta cifre e simboli isolati; `rapidocr` (PaddleOCR PP-OCRv5, Apache 2.0)
+  legge anche quelli ma impiega 1-3 s;
+- **elementi senza testo** (icone, caselle, campi vuoti) con un rilevatore classico, senza
+  addestramento ([grillo/detect.py](grillo/detect.py), 0,07 s), come `[N] icona` o
+  `[N] riquadro`.
+
+Tutti si cliccano per numero con il mouse. Prima del clic Grillo porta davanti la finestra e
+controlla che l'elemento sia ancora lì. Sulle schermate annotate di GroundCUA (87 app) l'OCR
+da solo trova il 47% degli elementi; con il rilevatore si arriva al 95%. Per sapere cosa
+sono le icone, o per capire una schermata, c'è `guarda_schermo`: manda al modello l'immagine
+della finestra con i numeri disegnati sopra e una domanda precisa. L'immagine esce dal PC
+verso il servizio che hai scelto. Per aspettare che un'app carichi o risponda c'è `aspetta`, che torna
+al primo cambiamento. Mentre aspetta l'effetto di un'azione in un'app remota, Grillo guarda
+solo un'impronta leggera dei pixel e rifà l'OCR una volta sola, quando l'immagine si è fermata.
+
+Dopo due colpi a vuoto ragiona più a lungo. Dopo sei di fila, dopo 16 passaggi sullo
+stesso passo del piano o dopo 10 minuti, si ferma e chiede aiuto invece di insistere.
+
+
+## Mappa delle app
+
+Grillo ricorda le app che usa ([grillo/memory.py](grillo/memory.py)), in `memoria/<app>.json`,
+solo sul PC:
+- **schermate**: si riconoscono dagli elementi stabili (pulsanti, schede, menu, campi,
+  titolo), non dai dati come mail, righe e numeri. Gli elementi presenti in almeno metà
+  delle visite formano il nucleo, e una schermata è riconosciuta quando ce n'è almeno il
+  55%. Vale anche per le app remote lette con l'OCR, dove il titolo non cambia mai (es.
+  «gestionale · elenco ticket»);
+- **transizioni**: da quella schermata, quell'azione ha portato lì, con quell'effetto e
+  quegli esiti. Dei testi scritti e dei campi compilati non resta niente, solo la loro
+  lunghezza;
+- **note**: quello che il modello ha capito di un'app, salvato con `annota_app`.
+
+Al massimo 80 schermate e 400 transizioni per app: oltre, si dimenticano le meno usate.
+
+A ogni passaggio il modello riceve la sezione «Dove sei», per esempio: "sei in «posta in
+arrivo» di olk; le altre volte, da qui, «Chat» ha aperto il pannello e
+«Assistente» a sinistra ha portato in «error»". È un indizio, non una scorciatoia: l'Effetto
+verifica sempre. Per fargli dimenticare un'app basta cancellarne il file.
+
+
+## Richieste lunghe
+
+Quando una richiesta contiene più azioni ("apri la posta, chiedi il riepilogo,
+poi apri il gestionale e inserisci le ore") Grillo scrive prima un piano con `crea_piano`, poi
+lo segue un passo alla volta segnando ogni passo con `passo_fatto` e il suo esito. Il
+piano aggiornato gli viene ripresentato a ogni passaggio, le letture vecchie dello schermo
+vengono accorciate e il limite di passaggi cresce con il numero di passi (fino a 60).
+Se si ferma a metà, il piano resta per 15 minuti: basta dire "continua".
+
+
+## Decisore rapido
+
+Se il modello descrive il controllo a parole invece di dare il numero, `clicca` scarta i
+candidati lontani dalla richiesta e, se resta un dubbio, chiede a un decisore di scegliere
+tra al massimo 20, con anche l'opzione "nessuno di questi". Si sceglie con l'impostazione
+«Motore del decisore» (`DECIDER` nel `.env`):
+
+- **`locale`**. Dove gira: sul PC; Note: predefinito ([grillo/decisore_locale.py](grillo/decisore_locale.py)): un reranker, il testo dello schermo non esce. Se non è sicuro risponde «nessuno» e i candidati tornano al cervello
+- **`llm`**. Dove gira: il motore scelto (vedi sotto); Note: `DECIDER_PROVIDER` e `DECIDER_MODEL` per usarne uno diverso dal cervello
+- **`jev`**. Dove gira: cloud TypeSafe; Note: il testo dello schermo esce dal PC: serve il consenso di chi gestisce i dati e `TYPESAFE_API_KEY`
+
+Il decisore sul PC è `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` in ONNX int8 (Apache-2.0,
+113 MB più il tokenizzatore, in `modelli\decisore`). Per ogni candidato dà un punteggio alla
+coppia «obiettivo, controllo», e sceglie solo se il primo arriva almeno a 0,5 e stacca il
+secondo di 0,1.
+
+Sui casi di `tools\bench_decisore_locale.py`, con la regola sulle parole davanti:
+
+- **sola regola**. Casi decisi sul PC (taratura): 30/72; (ufficiali): 15/20; Clic sbagliati: 0; Tempo: sotto 1 ms
+- **con mMiniLM**. Casi decisi sul PC (taratura): 35/72; (ufficiali): 18/20; Clic sbagliati: 0; Tempo: 73 ms
+- **con bge-reranker-v2-m3**. Casi decisi sul PC (taratura): 33/72; (ufficiali): 17/20; Clic sbagliati: 0; Tempo: 555 ms, scartato
+
+`tools\bench_decider.py locale llm jev` confronta i motori su casi finti, senza toccare lo
+schermo.
+
+Prima del decisore c'è la regola sulle parole ([grillo/scelta.py](grillo/scelta.py)).
+- È accesa di base: si spegne dalle impostazioni (Funzioni intelligenti) o con
+  `GRILLO_SCELTA_LOCALE=0`.
+- Se un candidato solo ha tutte le parole della richiesta, lo sceglie subito. Per esempio «la
+  mail di Giulia sul preventivo», oppure «pulsante «Salva»» per «Salva (Ctrl+S)».
+- Nel dubbio decide il decisore, che è anche l'unico a poter rispondere «nessuno di questi».
+- `tools\bench_scelta.py` la prova senza rete.
+
+
+## Motore (provider)
+
+Il cervello, la vista e il decisore parlano l'API «chat completions» di OpenAI, quindi il
+servizio si può cambiare dalle impostazioni (sezione «Configurazione»; in sviluppo dal `.env`)
+senza toccare il codice (`grillo/provider.py`):
+
+- **`openai`**. Servizio: OpenAI; Chiave: `OPENAI_API_KEY`
+- **`openrouter`**. Servizio: OpenRouter; Chiave: `OPENROUTER_API_KEY`
+- **`deepseek`**. Servizio: DeepSeek; Chiave: `DEEPSEEK_API_KEY`
+- **`groq`, `mistral`, `gemini`**. Servizio: gli endpoint compatibili dei rispettivi servizi; Chiave: `GROQ_API_KEY`...
+- **`ollama`, `lmstudio`**. Servizio: un modello sul PC; Chiave: nessuna
+- **`compatibile`**. Servizio: qualsiasi altro servizio: serve `LLM_BASE_URL`; Chiave: `LLM_API_KEY`
+
+- Solo con le API e le loro chiavi, non con gli abbonamenti (per esempio ChatGPT o Codex con
+  l'abbonamento). Per OpenAI serve una chiave API, servizio `openai`.
+- Il modello va indicato con `LLM_MODEL`. Nella procedura del primo avvio e
+  nelle impostazioni non serve scriverlo a mano: quando ci sono indirizzo e chiave, Grillo chiede
+  al servizio l'elenco dei modelli (`GET /models`, `provider.cerca_modelli`) e lo mette nel campo
+  Modello. Toglie embedding, voce e immagini; propone il predefinito del servizio, o l'unico
+  modello se ce n'è uno solo.
+- Il modello deve saper chiamare gli strumenti; per `guarda_schermo` deve leggere le immagini.
+  Se il cervello non le legge, si indica un altro motore per la vista: `VISION_PROVIDER`,
+  `VISION_MODEL`, `VISION_API_KEY`. Lo stesso vale per il decisore con `DECIDER_`.
+- I servizi non accettano tutti gli stessi parametri (`reasoning_effort`, `max_tokens`): al
+  primo rifiuto Grillo toglie o rinomina il parametro e se lo ricorda.
+- La suite di prova serve anche a collaudare un motore nuovo: stesse prove, stesse soglie.
+- Con un motore in cloud il testo dello schermo e le immagini escono dal PC.
