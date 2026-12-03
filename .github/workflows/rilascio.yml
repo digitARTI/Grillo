@@ -67,7 +67,7 @@ jobs:
         run: |
           $v = $env:VERSIONE.TrimStart('v')
           .venv\Scripts\python tools\crea_pacchetto.py --commit $env:GITHUB_SHA
-          choco install innosetup --no-progress -y
+          choco install innosetup --version 6.7.1 --no-progress -y   # fissata: è l'unico pezzo che non viene dal repo
           .venv\Scripts\python tools\crea_installatore.py $v
 
       - name: Installatore, non firmato
@@ -96,13 +96,15 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           # Le bozze non si trovano per tag: si cerca l'identificativo, e il file si carica con curl (1,6 GB).
-          $id = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"${{ inputs.tag }}\" and .draft) | .id"
-          if (-not $id) { throw "Nessuna bozza di release con il tag ${{ inputs.tag }}: la crea tools/pubblica_release.py" }
+          # (le bozze sono le più recenti: basta la prima pagina dell'elenco)
+          $id = (gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json) | Where-Object { $_.draft -and $_.tag_name -eq $env:TAG } | Select-Object -First 1 -ExpandProperty id
+          if (-not $id) { throw "Nessuna bozza di release con il tag $env:TAG: la crea tools/pubblica_release.py" }
           $file = Get-ChildItem dist\firmato\Grillo-Setup-*.exe
           curl.exe --fail -sS -X POST -H "Authorization: Bearer $env:GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@$($file.FullName)" "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$id/assets?name=$($file.Name)"
-          Write-Host "Aggiunto $($file.Name) alla bozza ${{ inputs.tag }}: pubblicala a mano quando è tutto a posto."
+          Write-Host "Aggiunto $($file.Name) alla bozza $env:TAG: pubblicala a mano quando è tutto a posto."
 
       - name: Senza firma
         if: ${{ env.FIRMA == '' }}

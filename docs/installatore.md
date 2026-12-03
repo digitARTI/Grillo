@@ -62,7 +62,7 @@ si scarica al primo avvio invece di stare nel pacchetto.
 confronta ogni file con il suo SHA-256 in `modelli.sha256`: un file diverso ferma la build. Per aggiornare un
 modello si cambia il commit in `REVISIONI` e si rigenera la lista con `--genera-hash`, controllando il diff.
 
-**La CI.** Parte solo a mano (`workflow_dispatch`): mai da pull request o da fork, quindi il segreto di SignPath non
+**La CI.** La versione di Inno Setup è fissata (6.7.1, la stessa dell'immagine del runner). Parte solo a mano (`workflow_dispatch`): mai da pull request o da fork, quindi il segreto di SignPath non
 è disponibile a codice di altri. Le azioni sono fissate per commit, il token ha permessi di sola lettura tranne
 `contents: write` nel solo lavoro che aggiunge il file alla bozza.
 
