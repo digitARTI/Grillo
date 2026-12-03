@@ -32,6 +32,7 @@ COMANDI = {
     (False, False, VK["d"]): ("descrivi_schermata", "D", "descrive la schermata, con il modello"),
     (False, True, VK["d"]): ("descrivi_immagine", "Maiuscolo più D",
                              "descrive l'immagine o l'elemento dove sono arrivato, con il modello"),
+    (False, False, VK["u"]): ("aggiorna", "U", "controlla se c'è una versione nuova di Grillo e la installa"),
     (False, False, VK["e"]): ("etichetta", "E", "dai un nome all'elemento dove sono arrivato"),
     (False, True, VK["e"]): ("etichetta_vista", "Maiuscolo più E",
                              "chiede alla vista il nome dell'elemento dove sono arrivato"),

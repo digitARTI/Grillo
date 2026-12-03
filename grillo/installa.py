@@ -147,6 +147,10 @@ def install(src: Path, dst: Path, links: Path | None, progress, avvia: bool = Tr
             for f in [pool.submit(_copy, path, target, step) for path, target, _ in todo]:
                 f.result()
         log.info("Copiati in %.0f s", time.monotonic() - t0)
+        # Un pacchetto completo riparte da zero: gli avanzi degli aggiornamenti del solo codice non servono più.
+        shutil.rmtree(dst / "grillo.vecchia", ignore_errors=True)
+        shutil.rmtree(dst / "grillo.guasta", ignore_errors=True)
+        shutil.rmtree(dst / "aggiornamenti", ignore_errors=True)
         # I .pyc delle librerie non sono nel pacchetto: farli adesso dimezza il primo avvio
         # di Grillo (da circa un minuto a mezzo), quando il collega attacca la scheda e aspetta.
         progress(1, "Preparo Python per il primo avvio…")
@@ -164,14 +168,14 @@ def install(src: Path, dst: Path, links: Path | None, progress, avvia: bool = Tr
     if not avvia:
         return
     progress(1, "Avvio Grillo…")
-    subprocess.Popen([str(dst / "python" / "pythonw.exe"), *FLAGS, "-m", "grillo"], cwd=dst, close_fds=True,
+    subprocess.Popen([str(dst / "python" / "pythonw.exe"), *FLAGS, "-m", "avvio"], cwd=dst, close_fds=True,
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
 
 
 # (dove, nome, argomenti di pythonw, descrizione)
 COLLEGAMENTI = (
-    ("avvio", "Grillo.lnk", "-E -s -m grillo", "Grillo: lettore di schermo e assistente, all'accesso a Windows"),
-    ("menu", "Grillo.lnk", "-E -s -m grillo", "Grillo: lettore di schermo e assistente"),
+    ("avvio", "Grillo.lnk", "-E -s -m avvio", "Grillo: lettore di schermo e assistente, all'accesso a Windows"),
+    ("menu", "Grillo.lnk", "-E -s -m avvio", "Grillo: lettore di schermo e assistente"),
     ("menu", "Impostazioni di Grillo.lnk", "-E -s -m grillo --impostazioni", "Le impostazioni di Grillo"),
     ("menu", "Disinstalla Grillo.lnk", "-E -s -m grillo.installa --rimuovi", "Toglie Grillo da questo PC"),
 )

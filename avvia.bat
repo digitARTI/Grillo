@@ -10,7 +10,7 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-".venv\Scripts\python.exe" -m grillo
+".venv\Scripts\python.exe" -m avvio
 if errorlevel 1 (
     echo Grillo si e' fermato con un errore. Il dettaglio e' nella cartella logs.
     pause

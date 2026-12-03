@@ -40,6 +40,8 @@ VOCI_MENU = [
     ("voce", "&Voce in pausa"),
     ("diagnostica", "Dia&gnostica…"),
     ("guida", "&Procedura guidata…"),
+    ("aggiorna", "&Aggiorna Grillo"),
+    ("indietro", "&Torna alla versione precedente"),
     ("esci", "&Esci da Grillo"),
 ]
 
@@ -205,6 +207,9 @@ class Interfaccia(QObject):
                 impostazioni.IMPOSTAZIONI.imposta("aspetto.overlay", self.overlay is not None)
             except Exception as e:
                 log.warning("Overlay: impostazione non salvata (%s)", e)
+            return
+        if cosa in ("aggiorna", "indietro"):
+            self.invia("supervisore", {"t": "aggiorna" if cosa == "aggiorna" else "torna_indietro"})
             return
         if cosa == "voce":
             self.invia("nucleo", {"t": "comando", "nome": "cambia_voce"})

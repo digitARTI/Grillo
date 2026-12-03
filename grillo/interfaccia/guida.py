@@ -104,6 +104,11 @@ class Guida(QWizard):
         self.avvio = QCheckBox("Avvia Grillo all'acce&sso a Windows")
         self.avvio.setChecked(leggi("generale.avvio_con_windows"))
         p.forma.addRow(self.avvio)
+        self.aggiorna = QCheckBox("&Controlla ogni giorno se c'è una versione nuova di Grillo")
+        self.aggiorna.setChecked(leggi("aggiornamenti.modo") != "spento")
+        nomina(self.aggiorna, "Controlla ogni giorno se c'è una versione nuova di Grillo",
+               "Una richiesta anonima a GitHub, senza dati su di te. Non installa niente senza che tu lo chieda.")
+        p.forma.addRow(self.aggiorna)
         self.addPage(p)
 
         p = _PaginaAssistente(self, "L'assistente", "L'assistente capisce quello che chiedi a voce e lo fa sul PC: "
@@ -259,6 +264,7 @@ class Guida(QWizard):
         servizio = self.servizio.currentData()
         out = {"tastiera.tasto_grillo": self.tasto.currentData(), "lettore.velocita": self.velocita.value(),
                "generale.avvio_con_windows": self.avvio.isChecked(),
+               "aggiornamenti.modo": "chiedi" if self.aggiorna.isChecked() else "spento",
                "generale.avvia_assistente": self.assistente.isChecked(),
                "motori.cervello.servizio": servizio, "ascolto.microfono": self.microfono.currentData()}
         return {**out, **self._motore()}

@@ -121,6 +121,10 @@ class Remoto:
 
     def state(self, s: str, msg: str = "", icon: str = "") -> None:
         self._a("interfaccia", {"t": "stato", "s": s, "msg": msg, "icona": icon})
+        occupato = s in ("listening", "thinking", "speaking", "confirm")
+        if occupato != getattr(self, "_occupato", False):  # il supervisore non riavvia mentre l'assistente lavora
+            self._occupato = occupato
+            self._a("supervisore", {"t": "occupato", "v": occupato})
         if s == "listening":
             self._suono("ascolto")
         elif s == "thinking" and self._fase not in ("thinking", "confirm"):

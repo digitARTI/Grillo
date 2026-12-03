@@ -155,6 +155,17 @@ def valori(tmp: Path) -> None:
           imp3.valore("tastiera.tasto_grillo") == "ins" and "_criteri" in imp3.problemi, imp3.problemi.get("_criteri", ""))
 
 
+def aggiornamenti(tmp: Path) -> None:
+    imp = nuove(tmp / "ag1")
+    prova("aggiornamenti: predefinito «chiedi»", imp.valore("aggiornamenti.modo") == "chiedi")
+    imp = nuove(tmp / "ag2", macchina={"bloccate": {"aggiornamenti.modo": "spento"}})
+    prova("aggiornamenti: l'amministratore può spegnerli", imp.valore("aggiornamenti.modo") == "spento"
+          and imp.origine("aggiornamenti.modo") == "bloccata")
+    imp = nuove(tmp / "ag3", utente={"aggiornamenti.modo": "tutto"})
+    prova("aggiornamenti: una scelta che non esiste vale il predefinito", imp.valore("aggiornamenti.modo") == "chiedi"
+          and "aggiornamenti.modo" in imp.problemi)
+
+
 def scrittura(tmp: Path) -> None:
     c = CassaforteFinta()
     imp = nuove(tmp / "s1", macchina={"bloccate": {"motori.cervello.servizio": "openai"}}, cassaforte=c)
@@ -346,6 +357,7 @@ def main() -> None:
         scrittura(tmp)
         file_rovinato(tmp)
         motori(tmp)
+        aggiornamenti(tmp)
         importazione(tmp)
         avvio_installato(tmp)
     credenziali_vere()

@@ -335,6 +335,7 @@ def main() -> None:
     log(f"  {n} librerie")
     log("Codice di Grillo")
     shutil.copytree(ROOT / "grillo", out / "grillo", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(ROOT / "avvio.py", out / "avvio.py")  # fuori da grillo\\: gli aggiornamenti non lo sostituiscono
     log("Modelli" + (" (solo il lettore)" if args.solo_lettore else ""))
     copy_models(out / "modelli", args.solo_lettore)
     write_env(out)

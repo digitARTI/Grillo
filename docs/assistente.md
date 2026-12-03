@@ -18,6 +18,7 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
 - **Grillo+G**: domanda scritta all'assistente, che può anche agire
 - **Grillo+D, Grillo+R**: descrive o riassume la schermata (il lettore raccoglie, l'assistente chiede al modello)
 - **Grillo+H**: ridice l'ultima risposta
+- **Grillo+U**: controlla se c'è una versione nuova di Grillo e la installa (vedi [aggiornamenti](aggiornamenti.md))
 - **Grillo+Esc**: ferma il lavoro dell'assistente
 - **Grillo+N**: il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, diagnostica
 - **Grillo+Q due volte**: chiude Grillo

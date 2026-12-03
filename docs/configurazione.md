@@ -55,6 +55,12 @@ limiti si porta al limite, e il diario lo dice. Fa eccezione il servizio dei mot
 ferma l'assistente come prima.
 
 
+## Aggiornamenti
+
+L'impostazione `aggiornamenti.modo` (categoria Aggiornamenti) vale `chiedi`, `avvisa` o `spento`. Un amministratore può
+fissarla con i criteri: `{"bloccate": {"aggiornamenti.modo": "spento"}}`. Il resto è in
+[aggiornamenti.md](aggiornamenti.md).
+
 ## Log
 
 Ogni domanda, passaggio del modello (tempo, ragionamento, strumenti scelti) e

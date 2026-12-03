@@ -38,7 +38,7 @@ Dal prompt dei comandi, nella cartella di Grillo:
 ```
 py -3.12 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python -m grillo
+.venv\Scripts\python -m avvio
 ```
 
 La prima volta Grillo scarica in `modelli\` il modello di trascrizione Whisper (circa 480 MB), la
@@ -65,6 +65,7 @@ due volte di fila, fa il suo mestiere normale.
 - Tasto Grillo + G: scrivi una domanda all'assistente.
 - Tasto Grillo + D: descrive la schermata. Tasto Grillo + R: la riassume.
 - Tasto Grillo + H: ripete l'ultima risposta.
+- Tasto Grillo + U: controlla se c'è una versione nuova e la installa.
 - Tasto Grillo + Esc: ferma il lavoro dell'assistente.
 - Tasto Grillo + N: il menu di Grillo.
 - Tasto Grillo + 1: l'elenco dei comandi del lettore.
@@ -83,6 +84,11 @@ dalla finestra «Comandi da tastiera», nel menu di Grillo.
   della finestra che l'assistente sta usando e, solo quando serve, un'immagine della finestra.
   Con Ollama o LM Studio non esce niente.
 - Grillo ricorda le app che usa in `memoria\`, solo sul PC e senza i testi scritti.
+- **Aggiornamenti.** Una volta al giorno Grillo chiede a GitHub se c'è una versione nuova: una richiesta anonima
+  a `api.github.com`, con il solo nome del programma e la versione. È la prima richiesta di rete che Grillo
+  fa senza che tu la chieda. Non installa niente senza che tu lo voglia, e si può spegnere
+  dalle impostazioni (categoria Aggiornamenti) o dalla procedura guidata. Vedi
+  [docs/aggiornamenti.md](docs/aggiornamenti.md).
 
 ## Se usi già un altro lettore di schermo
 
@@ -106,6 +112,7 @@ avvisa a voce all'avvio se trova un altro lettore già aperto.
   strumenti, conferme, servizi supportati.
 - [Configurazione e diari](docs/configurazione.md): impostazioni, chiavi, criteri
   dell'amministratore, file di log.
+- [Aggiornamenti dalle release](docs/aggiornamenti.md): come funzionano, come si pubblica una release firmata.
 - [Accessibilità: stato e lavoro da fare](docs/accessibilita.md): che cosa è stato controllato e che cosa manca.
 - [Sviluppo, pacchetto e prove](docs/sviluppo.md): costruire il pacchetto, banchi di prova,
   firmware del display.

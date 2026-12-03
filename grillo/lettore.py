@@ -565,6 +565,16 @@ class Lettore:
             self.canale.invia({"t": "cancel", "a": "assistente"})
             self.voce.di("Fermo l'assistente")
 
+    def aggiorna(self) -> None:
+        if not (self.canale and self.interfaccia_viva):
+            self.voce.di("Gli aggiornamenti si fanno solo con Grillo avviato normalmente")
+            return
+        if self._conferma is not None:
+            self.voce.di("C'è una domanda in attesa: rispondi prima, poi riprova", forza=True)
+            return
+        self.voce.di("Controllo gli aggiornamenti")
+        self.canale.invia({"t": "aggiorna", "a": "supervisore"})
+
     def menu(self) -> None:
         if not (self.canale and self.interfaccia_viva):
             self.voce.di("Il menu di Grillo non è disponibile")

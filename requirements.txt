@@ -22,3 +22,4 @@ winrt-Windows.Foundation
 winrt-Windows.Foundation.Collections
 rapidocr
 PySide6-Essentials
+pynacl

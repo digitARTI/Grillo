@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 
-from . import canale
+from . import aggiorna, aggiornatore, canale
 from .config import INSTANCE_MUTEX, ROOT
 from .impostazioni import leggi
 
@@ -50,6 +50,24 @@ class Supervisore:
         self.nucleo_pronto = threading.Event()
         self._lock = threading.Lock()
         self.centrale = canale.Centrale(self._messaggio)
+        self.occupato = False  # l'assistente sta ascoltando, pensando, parlando o aspetta una conferma
+        self._avviso = os.environ.pop("GRILLO_AVVISO", "")  # lo dice avvio.py (aggiornato, ritorno indietro...)
+        self.aggiornatore = aggiornatore.Aggiornatore(
+            self._dici, lambda: self.occupato, self.rilancia, self.esci, self._sano, aggiorna._radice())
+
+    def _sano(self) -> bool:
+        # Contano il lettore e l'interfaccia: un assistente che cade per cause sue (microfono, servizio spento)
+        # non è un aggiornamento rotto.
+        return not any(f.rinuncia for chi, f in self.figli.items() if chi != "assistente") and (
+            "nucleo" not in self.processi or self.nucleo_pronto.is_set())
+
+    def rilancia(self) -> None:
+        """Un Grillo nuovo parte quando questo si è chiuso (avvio.py lo aspetta): dopo un aggiornamento."""
+        opzioni = (["-E"] if sys.flags.ignore_environment else []) + (["-s"] if sys.flags.no_user_site else [])
+        subprocess.Popen([sys.executable, *opzioni, "-m", "avvio", "--dopo", str(os.getpid())],
+                         cwd=str(aggiorna._radice()), close_fds=True,
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        self.esci.set()
 
     @staticmethod
     def _da_avviare() -> list[str]:
@@ -121,6 +139,9 @@ class Supervisore:
             if len(recenti) > RIAVVII:
                 f.rinuncia = True
                 f.processo = None
+                if chi != "assistente" and aggiorna.in_prova(aggiorna._radice()):  # appena aggiornato e già rotto
+                    threading.Thread(target=self.aggiornatore.fallisci, daemon=True).start()
+                    continue
                 self._dici(f"{CHI_DICE[chi]} di Grillo continua a chiudersi: non lo riavvio più. "
                            "Guarda la diagnostica nel menu di Grillo.")
                 self._manda_pid()
@@ -185,6 +206,12 @@ class Supervisore:
         elif t == "riavvia":
             chi = msg.get("chi") or ""
             threading.Thread(target=self.riavvia, args=(chi,), daemon=True).start()
+        elif t == "occupato":
+            self.occupato = bool(msg.get("v"))
+        elif t == "aggiorna":
+            threading.Thread(target=self.aggiornatore.richiesta, name="aggiorna", daemon=True).start()
+        elif t == "torna_indietro":
+            threading.Thread(target=self.aggiornatore.indietro, name="indietro", daemon=True).start()
         elif t == "ferma":
             threading.Thread(target=self.ferma, args=(msg.get("chi") or "",), daemon=True).start()
         elif t == "stato?":
@@ -217,6 +244,9 @@ class Supervisore:
             with self._lock:
                 self.avvia(chi)
         threading.Thread(target=self._impostazioni_dal_menu_start, name="evento-impostazioni", daemon=True).start()
+        threading.Thread(target=self.aggiornatore.ciclo, name="aggiornamenti", daemon=True).start()
+        if self._avviso:
+            self._dici(self._avviso)
         try:
             while not self.esci.wait(0.5):
                 with self._lock:

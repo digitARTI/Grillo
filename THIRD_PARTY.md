@@ -29,6 +29,7 @@ la certezza c'è scritto «da verificare».
 - pillow 13.0.0: MIT-CMU
 - winrt-runtime 4.2.1 e gli altri `winrt-*`: MIT (controllato su winrt-runtime, gli altri da verificare)
 - rapidocr 3.10.0: Apache-2.0
+- pynacl 1.6.2: Apache-2.0 (verifica la firma degli aggiornamenti)
 - PySide6-Essentials 6.12.1 (Qt per Python): LGPL-3.0, oppure GPL-2.0 o GPL-3.0, a scelta. Il pacchetto per
   l'installazione include le librerie Qt come file separati e sostituibili, come richiede la LGPL.
 
