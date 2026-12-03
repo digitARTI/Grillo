@@ -28,6 +28,7 @@ import argparse
 import math
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from importlib import metadata
@@ -99,6 +100,17 @@ Se usi già NVDA, JAWS o Narrator
 Anche loro usano Ins e, a volte, Bloc Maiusc. Tieni acceso un lettore solo, oppure scegli per
 Grillo un solo tasto diverso da quello dell'altro lettore: impostazioni, categoria Tastiera,
 Tasto Grillo.
+
+Se Windows blocca l'installazione
+Un file preso da internet può avere il segno «da fuori», e Windows può avvisare («Windows ha protetto il PC»).
+Prima di estrarre lo zip: selezionalo, premi Alt e Invio, vai con Tab alla casella «Annulla blocco»
+(Sblocca), premila con Spazio e conferma con Invio. Se l'avviso compare lo stesso, scegli con Tab
+«Ulteriori informazioni» e Invio, poi «Esegui comunque» e Invio. L'antivirus può chiedere conferma:
+il programma non è firmato digitalmente, perché è un pacchetto di prova.
+
+Versione di prova
+Questo è un pacchetto di prova. Quando uscirà una versione ufficiale, Grillo te lo dirà a voce
+(tasto Grillo e U per aggiornare).
 
 Le azioni rischiose
 Inviare, chiudere, cancellare e i comandi: l'assistente li fa solo dopo la tua conferma. Grillo
@@ -223,7 +235,8 @@ def secret_names() -> set[str]:
     from grillo.impostazioni import SCHEMA
 
     nomi = {e for imp in SCHEMA.values() if imp.tipo == "segreto" for e in imp.env}
-    nomi |= {k for k in dotenv_values(ROOT / ".env") if SECRET_NAME.search(k)}
+    nomi |= {k for k in dotenv_values(ROOT / ".env" if (ROOT / ".env").exists() else ROOT / ".env.example")
+             if SECRET_NAME.search(k)}
     return nomi
 
 
@@ -232,10 +245,11 @@ def write_env(dst: Path) -> None:
     (procedura del primo avvio o impostazioni), che finisce nella Gestione credenziali del suo utente."""
     from grillo.impostazioni import _PER_VARIABILE  # le variabili che Grillo conosce
 
-    values = dotenv_values(ROOT / ".env")
+    sorgente = ROOT / ".env" if (ROOT / ".env").exists() else ROOT / ".env.example"  # chi clona non ha un .env
+    values = dotenv_values(sorgente)
     segreti = secret_names()
     out, tolte, vecchie = [], [], []
-    for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
+    for line in sorgente.read_text(encoding="utf-8").splitlines():
         corpo = line.strip().lstrip("#").strip()  # anche le righe commentate: una chiave vecchia resta una chiave
         key = corpo.split("=", 1)[0].strip().removeprefix("export ").strip()
         if "=" in corpo and (key in segreti or SECRET_NAME.search(key)):
@@ -314,6 +328,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Crea il pacchetto di Grillo per i colleghi.")
     parser.add_argument("--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="cartella del pacchetto")
     parser.add_argument("--zip", action="store_true", help="crea anche lo .zip accanto alla cartella")
+    parser.add_argument("--commit", default="", help="il commit di github.com/digitARTI/Grillo da cui nasce il codice "
+                        "(per CODICE_SORGENTE.txt; di base quello di questa cartella, se è un repository)")
     parser.add_argument("--solo-lettore", action="store_true",
                         help="senza Whisper e Kokoro, con l'assistente spento di base (si accende dalle impostazioni)")
     args = parser.parse_args()
@@ -341,6 +357,15 @@ def main() -> None:
     write_env(out)
     if args.solo_lettore:
         (out / "criteri.json").write_text('{"predefinite": {"generale.avvia_assistente": false}}\n', encoding="utf-8")
+    for nome in ("LICENSE", "THIRD_PARTY.md"):  # obblighi della GPL e della LGPL: la licenza viaggia con i file
+        shutil.copy2(ROOT / nome, out / nome)
+    commit = args.commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    from grillo import versione
+
+    (out / "CODICE_SORGENTE.txt").write_text(
+        f"Grillo {versione.VERSIONE}\r\nIl codice sorgente di questo pacchetto è su https://github.com/digitARTI/Grillo\r\n"
+        f"commit {commit or 'sconosciuto'}\r\nLicenza: GNU General Public License versione 3 o successiva (file LICENSE).\r\n"
+        "Le licenze di librerie e modelli sono in THIRD_PARTY.md.\r\n", encoding="utf-8")
     (out / "Installa Grillo.cmd").write_text(INSTALL_CMD.replace("\n", "\r\n"), encoding="ascii")
     (out / "LEGGIMI.txt").write_text(README.replace("\n", "\r\n"), encoding="utf-8-sig")
     for part in ("python", "grillo", "modelli"):

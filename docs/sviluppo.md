@@ -4,6 +4,11 @@ Per chi vuole costruire il pacchetto, misurare le prestazioni o modificare il co
 
 ## Pacchetto per l'installazione
 
+Prima di costruire il pacchetto servono i modelli in `modelli\`: `tools\scarica_modelli.py` li scarica tutti
+(voci Piper e Kokoro, Whisper, classificatore dei comandi detti e decisore), con un controllo di dimensione, e non
+riscarica quelli già presenti. Il pacchetto contiene anche `LICENSE`, `THIRD_PARTY.md` e `CODICE_SORGENTE.txt`,
+con il commit da cui nasce (`--commit SHA` se non si costruisce da un clone).
+
 ```
 .venv\Scripts\python tools\crea_pacchetto.py [--zip]
 ```
