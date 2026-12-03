@@ -86,7 +86,7 @@ var
 begin
   Python := Cartella + '\python\python.exe';
   if FileExists(Python) then
-    Exec(Python, '-E -s -m grillo.installa --ferma --cartella "' + Cartella + '"', Cartella, SW_HIDE, ewWaitUntilTerminated, Codice);
+    Exec(Python, '-E -s -m grillo.installa_passi --ferma --cartella "' + Cartella + '"', Cartella, SW_HIDE, ewWaitUntilTerminated, Codice);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -120,7 +120,7 @@ begin
     begin
       Python := ExpandConstant('{app}\python\python.exe');
       if FileExists(Python) then
-        Exec(Python, '-E -s -m grillo.installa --pulisci-dati --cartella "' + ExpandConstant('{app}') + '"',
+        Exec(Python, '-E -s -m grillo.installa_passi --pulisci-dati --cartella "' + ExpandConstant('{app}') + '"',
              ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Codice);
     end;
   end;

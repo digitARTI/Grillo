@@ -28,13 +28,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import psutil
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QLinearGradient, QPainter, QPainterPath
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout
 
 from . import overlay as ui
 from .config import ROOT
+from .installa_passi import is_grillo_dir, stop_running, togli_dati_utente
 
 log = logging.getLogger("grillo.installa")
 
@@ -62,32 +62,8 @@ def shortcut_dirs(override: Path | None) -> tuple[Path, Path]:
     return Path(shell.SpecialFolders("Startup")), Path(shell.SpecialFolders("Programs")) / "Grillo"
 
 
-def is_grillo_dir(folder: Path) -> bool:
-    """Una cartella dove è installato Grillo: solo lì si chiudono processi e si cancella."""
-    return (folder / "grillo" / "installa.py").is_file() and (folder / "python" / "pythonw.exe").is_file()
 
 
-def stop_running(folder: Path) -> int:
-    """Chiude Grillo e l'agente che girano da quella cartella (tranne questo processo)."""
-    if not is_grillo_dir(folder):
-        return 0
-    folder = folder.resolve()
-    found = []
-    for p in psutil.process_iter(["exe"]):
-        try:
-            exe = p.info["exe"]
-            if p.pid != os.getpid() and exe and Path(exe).resolve().is_relative_to(folder):
-                p.terminate()
-                found.append(p)
-        except (psutil.Error, OSError, ValueError):
-            continue
-    _, alive = psutil.wait_procs(found, timeout=5)
-    for p in alive:
-        try:
-            p.kill()
-        except psutil.Error:
-            pass
-    return len(found)
 
 
 def _copy(src: Path, dst: Path, step) -> None:
@@ -227,29 +203,9 @@ def remove(dst: Path, links: Path | None) -> None:
     (startup / "Grillo.lnk").unlink(missing_ok=True)
     shutil.rmtree(menu, ignore_errors=True)
     if links is None:  # nelle prove con --collegamenti i dati veri dell'utente restano
-        _togli_dati_utente()
+        togli_dati_utente()
 
 
-def _togli_dati_utente() -> None:
-    """Impostazioni, dizionario e cronologia in %APPDATA%\\Grillo, e le chiavi Grillo:* della Gestione
-    credenziali: dopo la disinstallazione non resta niente."""
-    cartella = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Grillo"
-    if cartella.name == "Grillo" and cartella.is_dir():
-        shutil.rmtree(cartella, ignore_errors=True)
-        log.info("Tolta %s", cartella)
-    try:
-        import pywintypes
-        import win32cred
-
-        try:
-            nomi = [c["TargetName"] for c in win32cred.CredEnumerate("Grillo:*", 0)]
-        except pywintypes.error:
-            nomi = []
-        for nome in nomi:
-            win32cred.CredDelete(nome, win32cred.CRED_TYPE_GENERIC, 0)
-        log.info("Tolte %d chiavi dalla Gestione credenziali", len(nomi))
-    except Exception as e:
-        log.warning("Chiavi non tolte dalla Gestione credenziali: %s", e)
 
 
 def delete_later(dst: Path) -> None:
@@ -482,9 +438,6 @@ def main() -> None:
     parser.add_argument("--collegamenti", type=Path, help="dove mettere i collegamenti (per le prove)")
     parser.add_argument("--subito", action="store_true", help="senza aspettare il clic, e chiude alla fine")
     parser.add_argument("--non-avviare", action="store_true", help="non avvia Grillo alla fine (per le prove)")
-    parser.add_argument("--ferma", action="store_true", help="chiude Grillo se gira da --cartella (lo chiama l'installatore)")
-    parser.add_argument("--pulisci-dati", action="store_true", help="toglie impostazioni, memoria e chiavi dell'utente "
-                        "(lo chiama la disinstallazione dell'installatore)")
     args = parser.parse_args()
     try:  # il diario dell'installazione, accanto a quello di Grillo
         (args.cartella / "logs").mkdir(parents=True, exist_ok=True)
@@ -492,12 +445,6 @@ def main() -> None:
                             format="%(asctime)s %(levelname)s %(message)s")
     except OSError:
         pass
-    if args.ferma:  # senza finestre: servono all'installatore di Inno (installatore/grillo.iss)
-        log.info("Fermo Grillo in %s: %d processi", args.cartella, stop_running(args.cartella))
-        return
-    if args.pulisci_dati:
-        _togli_dati_utente()
-        return
     log.info("%s da %s verso %s", "Disinstallo" if args.rimuovi else "Installo", ROOT, args.cartella)
     app = ui.app()
     w = Window(args.rimuovi, ROOT, args.cartella, args.collegamenti, args.subito)
