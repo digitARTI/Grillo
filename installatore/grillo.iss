@@ -61,6 +61,9 @@ Type: filesandordirs; Name: "{app}\modelli"
 Type: filesandordirs; Name: "{app}\grillo.vecchia"
 Type: filesandordirs; Name: "{app}\grillo.guasta"
 Type: filesandordirs; Name: "{app}\aggiornamenti"
+; Chi aveva installato dal vecchio zip («Installa Grillo.cmd») ha un avvio automatico che lancia «-m grillo»: via, così
+; vale la scelta di questa installazione (la casella sotto lo rimette, con «-m avvio»).
+Type: files; Name: "{userstartup}\Grillo.lnk"
 
 [Icons]
 Name: "{group}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Grillo: lettore di schermo e assistente"

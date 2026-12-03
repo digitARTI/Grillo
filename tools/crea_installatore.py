@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+LIMITE = 2 * 2**30 - 64 * 2**20  # un asset di release non supera 2 GiB: qui un margine di 64 MiB
 
 
 def trova_iscc() -> str | None:
@@ -56,7 +57,12 @@ def main() -> int:
     if r.returncode or not exe.is_file():
         print("La compilazione non è riuscita.")
         return r.returncode or 1
-    print(f"Pronto: {exe} ({exe.stat().st_size / 2**30:.2f} GB), non firmato.")
+    dimensione = exe.stat().st_size
+    print(f"Pronto: {exe} ({dimensione / 2**30:.2f} GiB), non firmato.")
+    if dimensione > LIMITE:
+        print(f"ATTENZIONE: GitHub accetta asset di al massimo 2 GiB e questo ne ha {dimensione / 2**30:.2f}. "
+              "Va ridotto (per esempio i modelli più grandi scaricati al primo avvio) prima di pubblicarlo.")
+        return 1
     return 0
 
 

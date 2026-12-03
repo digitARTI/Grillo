@@ -132,7 +132,8 @@ Grillo fa senza che l'utente la chieda: il README, sezione Privacy, lo dice chia
 2. Se `requirements.txt` o i modelli sono cambiati, alza `BASE` in `grillo/versione.py`; il codice nuovo
    che richiede librerie nuove lo dice con i `pacchetti_minimi` del manifesto.
 3. `python tools/pubblica_release.py 0.2.0 --chiave ~/.grillo-firma/uso.key --prova` costruisce e controlla
-   tutto in `dist/release/`. Senza `--prova` crea anche la release su GitHub con `gh`.
+   tutto in `dist/release/`. Senza `--prova` crea una **bozza** di release su GitHub e avvia la build
+   dell'installatore firmato ([installatore.md](installatore.md)); la release si pubblica a mano alla fine.
 4. Committa `grillo/versione.py` con il numero nuovo.
 
 ## Prova su Windows (da fare)

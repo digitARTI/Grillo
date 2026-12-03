@@ -6,7 +6,8 @@
 
 VERSIONE deve essere più alta di quella in grillo/versione.py. Costruisce in dist/release/ lo zip dei file di
 grillo\\ che git conosce (con la versione nuova), il manifesto e la firma; poi salva la versione con un commit,
-fa il push e crea `gh release create vVERSIONE --target <commit>`. Con --prova costruisce e controlla tutto
+fa il push, crea la BOZZA `gh release create vVERSIONE --draft --target <commit>` e avvia la CI, che aggiunge
+l'installatore firmato. La release si pubblica a mano, alla fine. Con --prova costruisce e controlla tutto
 senza toccare niente. Senza --prova l'albero deve essere pulito. Rifiuta di partire se il file della chiave sta
 dentro il repository, e di caricare se un file della release contiene i byte della chiave segreta.
 """
@@ -120,8 +121,17 @@ def main() -> int:
             print("Il commit o il push non sono andati a buon fine: non pubblico la release.")
             return 1
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    return subprocess.run(["gh", "release", "create", f"v{a.versione}", *map(str, file), "--title", f"Grillo {a.versione}",
-                           "--target", sha, "--notes", a.note or f"Grillo {a.versione}"]).returncode
+    # Una BOZZA: nessuno vede la versione nuova (nemmeno l'aggiornatore) finché non la pubblichi tu a mano, dopo
+    # che la CI ha aggiunto anche l'installatore firmato.
+    r = subprocess.run(["gh", "release", "create", f"v{a.versione}", *map(str, file), "--draft", "--title", f"Grillo {a.versione}",
+                        "--target", sha, "--notes", a.note or f"Grillo {a.versione}"])
+    if r.returncode:
+        return r.returncode
+    r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"versione={a.versione}", "-f", f"tag=v{a.versione}",
+                        "-f", f"commit={sha}"])
+    print("\nBozza creata. La CI sta costruendo e firmando l'installatore (venti o trenta minuti): `gh run list --workflow=rilascio.yml`.\n"
+          "Quando ha finito, apri la bozza su GitHub, controlla i file e premi «Publish release».")
+    return r.returncode
 
 
 if __name__ == "__main__":

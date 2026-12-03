@@ -5,31 +5,40 @@
 # quella chiave resta sul computer del proprietario (tools/pubblica_release.py).
 name: Installatore
 
+# Parte solo a mano, dal proprietario del repo (o da tools/pubblica_release.py, con il suo accesso): mai da pull
+# request né da fork, quindi il segreto di SignPath non è mai disponibile a codice di altri.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       versione:
-        description: "Versione di prova, nella forma 1.2.3 (l'installatore non si carica sulla release)"
+        description: "Versione nella forma 1.2.3"
         default: "0.1.0"
+      tag:
+        description: "Tag della bozza di release a cui aggiungere l'installatore firmato (vuoto: solo prova, niente caricamento)"
+        default: ""
+      commit:
+        description: "Commit da cui costruire (vuoto: l'ultimo di main)"
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   installatore:
     runs-on: windows-2022
     timeout-minutes: 120
+    permissions:
+      contents: write   # serve solo per aggiungere l'installatore alla bozza di release
     env:
-      VERSIONE: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.versione }}
+      VERSIONE: ${{ inputs.versione }}
       FIRMA: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      # Le azioni sono fissate per commit (il tag è nel commento): un tag spostato non cambia la build.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
-          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.sha }}
+          ref: ${{ inputs.commit || github.sha }}
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5
         with:
           python-version: "3.12"
 
@@ -49,7 +58,9 @@ jobs:
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Seconds 20
           }
-          if ($LASTEXITCODE -ne 0) { throw "Modelli non scaricati" }
+          if ($LASTEXITCODE -ne 0) { throw "Modelli non scaricati, o diversi da modelli.sha256" }
+          # faster-whisper deve ritrovare il modello bloccato nella cache, senza rete
+          .venv\Scripts\python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='modelli/whisper', local_files_only=True); print('whisper ok')"
 
       - name: Pacchetto e installatore
         shell: pwsh
@@ -61,7 +72,7 @@ jobs:
 
       - name: Installatore, non firmato
         id: carica
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: installatore-non-firmato
           path: dist/installatore/Grillo-Setup-*.exe
@@ -70,7 +81,7 @@ jobs:
       - name: Firma con SignPath
         id: firma
         if: ${{ env.FIRMA != '' }}
-        uses: signpath/github-action-submit-signing-request@v1
+        uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e  # v1
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -80,12 +91,18 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: dist/firmato
 
-      - name: Aggiungi alla release
-        if: ${{ github.event_name == 'release' && env.FIRMA != '' }}
+      - name: Aggiungi alla bozza di release
+        if: ${{ inputs.tag != '' && env.FIRMA != '' }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" (Get-ChildItem dist\firmato\Grillo-Setup-*.exe) --clobber
+        run: |
+          # Le bozze non si trovano per tag: si cerca l'identificativo, e il file si carica con curl (1,6 GB).
+          $id = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"${{ inputs.tag }}\" and .draft) | .id"
+          if (-not $id) { throw "Nessuna bozza di release con il tag ${{ inputs.tag }}: la crea tools/pubblica_release.py" }
+          $file = Get-ChildItem dist\firmato\Grillo-Setup-*.exe
+          curl.exe --fail -sS -X POST -H "Authorization: Bearer $env:GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@$($file.FullName)" "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$id/assets?name=$($file.Name)"
+          Write-Host "Aggiunto $($file.Name) alla bozza ${{ inputs.tag }}: pubblicala a mano quando è tutto a posto."
 
       - name: Senza firma
         if: ${{ env.FIRMA == '' }}

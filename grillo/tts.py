@@ -18,11 +18,12 @@ from .config import CONFIG
 
 log = logging.getLogger("grillo.tts")
 
-_PIPER_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/{lang}/{loc}/{name}/{q}/{voice}{ext}"
-_KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/{name}"
-# fp32 e non int8: l'int8 è più piccolo ma qui è 3 volte più lento, perché onnxruntime su CPU
-# non ha una versione veloce delle sue convoluzioni a 8 bit (ConvInteger).
-_KOKORO_MODEL, _KOKORO_VOICES = "kokoro-v1.0.onnx", "voices-v1.0.bin"
+from .url_modelli import KOKORO_MODELLO as _KOKORO_MODEL  # noqa: E402
+from .url_modelli import KOKORO_URL as _KOKORO_URL  # noqa: E402
+from .url_modelli import KOKORO_VOCI as _KOKORO_VOICES  # noqa: E402
+from .url_modelli import PIPER_URL  # noqa: E402
+
+_PIPER_URL = PIPER_URL.replace("{revisione}", "main")  # a runtime, per chi scarica la voce al primo avvio
 
 
 def _sentences(text: str) -> list[str]:

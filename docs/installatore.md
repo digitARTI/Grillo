@@ -40,15 +40,36 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 - la disinstallazione (`unins000.exe`) toglie la cartella, e chiede se togliere anche impostazioni, memoria delle
   app e chiavi nella Gestione credenziali, come fa oggi la disinstallazione di Grillo.
 
-**La build** (`.github/workflows/rilascio.yml`), quando si pubblica una release su GitHub:
+**La build** (`.github/workflows/rilascio.yml`), che `tools/pubblica_release.py` avvia dopo aver creato la bozza di release:
 1. runner Windows di GitHub, Python 3.12, librerie dal file di versioni bloccate;
 2. `tools/scarica_modelli.py`, `tools/crea_pacchetto.py` e la compilazione con `iscc`;
 3. l'installatore va a SignPath con l'azione ufficiale, che lo firma e lo restituisce;
-4. il file firmato si aggiunge alla release (`gh release upload`), accanto agli asset dell'aggiornamento
-   firmato con la chiave Ed25519, che continua a pubblicarsi dal computer del proprietario con
-   `tools/pubblica_release.py`: quella chiave non va mai in CI.
+4. il file firmato si aggiunge alla **bozza** di release, accanto ai tre file dell'aggiornamento firmato con la chiave
+   Ed25519, che continua a prepararsi dal computer del proprietario con `tools/pubblica_release.py`: quella chiave
+   non va mai in CI.
 
-**Le versioni bloccate.** `requirements-windows.lock` elenca ogni libreria con la versione esatta (generato con
+**L'ordine di pubblicazione.** Nessuno vede la versione nuova finché il proprietario non preme «Publish release» sulla
+bozza: né gli utenti, né l'aggiornatore (che legge solo le release pubblicate). Così un aggiornamento che richiede
+il pacchetto completo (`BASE` più alta) non viene annunciato prima che l'installatore ci sia, e se la build o la
+firma falliscono non è uscito niente. Lo script crea la bozza con i tre file dell'aggiornamento e avvia la CI con
+il commit esatto; la CI aggiunge l'installatore firmato; il proprietario controlla e pubblica.
+
+**La dimensione.** Un asset di una release non supera 2 GiB: l'installatore è di circa 1,5 GiB. `crea_installatore.py`
+si ferma, con un messaggio, se supera 2 GiB meno 64 MiB. Se un modello in più lo facesse sforare, quello più grande
+si scarica al primo avvio invece di stare nel pacchetto.
+
+**I modelli bloccati.** `tools/scarica_modelli.py` scarica ogni repository di Hugging Face a un commit preciso e
+confronta ogni file con il suo SHA-256 in `modelli.sha256`: un file diverso ferma la build. Per aggiornare un
+modello si cambia il commit in `REVISIONI` e si rigenera la lista con `--genera-hash`, controllando il diff.
+
+**La CI.** Parte solo a mano (`workflow_dispatch`): mai da pull request o da fork, quindi il segreto di SignPath non
+è disponibile a codice di altri. Le azioni sono fissate per commit, il token ha permessi di sola lettura tranne
+`contents: write` nel solo lavoro che aggiunge il file alla bozza.
+
+**Chi ha già installato dallo zip.** L'installatore va nella stessa cartella e nei collegamenti con gli stessi nomi: li
+sostituisce. L'avvio automatico del vecchio installatore (`-m grillo`) si toglie e, con la casella accesa, si rimette
+con `-m avvio`. Impostazioni, memoria e log restano. La vecchia disinstallazione dal menu Start è sostituita da
+quella di Inno. Da provare su Windows. `requirements-windows.lock` elenca ogni libreria con la versione esatta (generato con
 `pip install --dry-run --report` per Windows e Python 3.12). `crea_pacchetto.py` ne controlla la coerenza.
 `tools/genera_terze_parti.py` rigenera `THIRD_PARTY.md` dal file; la CI controlla che le due cose combacino.
 
@@ -90,8 +111,12 @@ fattori sono del proprietario del repo, non si fanno da un programma.
 
 - **Provare la build senza pubblicare:** da GitHub, scheda Actions, «Installatore», «Run workflow». Produce
   l'installatore non firmato nell'artefatto della build (14 giorni). Il segreto `SIGNPATH_API_TOKEN` non serve.
+- **Pubblicare una versione:** `tools/pubblica_release.py X.Y.Z --chiave ~/.grillo-firma/uso.key`. Crea la bozza e
+  avvia la CI; quando `gh run list --workflow=rilascio.yml` dice che è finita, apri la bozza e pubblicala.
 - **Provarlo in locale su Windows:** `winget install JRSoftware.InnoSetup`, poi `tools\crea_pacchetto.py`
   e `tools\crea_installatore.py X.Y.Z`.
+- **L'avvio automatico** è acceso di base nell'installatore (scelta del proprietario); chi usa già NVDA o JAWS lo
+  toglie nella pagina dell'installatore o nelle impostazioni.
 - **Attivare la firma:** (1) verifica a due fattori su GitHub; (2) richiesta a SignPath Foundation (progetto,
   repository, [politica di firma](../CODE_SIGNING_POLICY.md)); (3) in SignPath un progetto `grillo` con la politica
   `release-signing` e l'organizzazione collegata a GitHub; (4) nel repo il segreto `SIGNPATH_API_TOKEN` e la
