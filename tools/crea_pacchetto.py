@@ -170,6 +170,27 @@ def closure(names: list[str]) -> dict[str, metadata.Distribution]:
     return found
 
 
+def controlla_lock() -> list[str]:
+    """Le librerie di questo .venv sono quelle di requirements-windows.lock? Le differenze, una per riga."""
+    lock = ROOT / "requirements-windows.lock"
+    if not lock.exists():
+        return []
+    diverse = []
+    for riga in lock.read_text(encoding="utf-8").splitlines():
+        riga = riga.strip()
+        if not riga or riga.startswith("#"):
+            continue
+        nome, voluta = riga.split("==")
+        try:
+            trovata = metadata.version(nome)
+        except metadata.PackageNotFoundError:
+            diverse.append(f"{nome}: manca (serve {voluta})")
+            continue
+        if trovata.split("!")[-1] != voluta.split("!")[-1]:
+            diverse.append(f"{nome}: c'è {trovata}, serve {voluta}")
+    return diverse
+
+
 def copy_libraries(site: Path) -> int:
     dists = closure(requirements())
     count = 0
@@ -330,9 +351,16 @@ def main() -> None:
     parser.add_argument("--zip", action="store_true", help="crea anche lo .zip accanto alla cartella")
     parser.add_argument("--commit", default="", help="il commit di github.com/digitARTI/Grillo da cui nasce il codice "
                         "(per CODICE_SORGENTE.txt; di base quello di questa cartella, se è un repository)")
+    parser.add_argument("--ignora-lock", action="store_true",
+                        help="costruisce anche se le librerie del .venv non sono quelle di requirements-windows.lock")
     parser.add_argument("--solo-lettore", action="store_true",
                         help="senza Whisper e Kokoro, con l'assistente spento di base (si accende dalle impostazioni)")
     args = parser.parse_args()
+    if not args.ignora_lock:
+        diverse = controlla_lock()
+        if diverse:
+            raise SystemExit("Il .venv non è quello di requirements-windows.lock (installalo con "
+                             "`pip install -r requirements-windows.lock`, o usa --ignora-lock):\n  " + "\n  ".join(diverse))
     out: Path = args.uscita.resolve()
     if out.exists():
         if any(out.iterdir()) and not (out / "Installa Grillo.cmd").exists():

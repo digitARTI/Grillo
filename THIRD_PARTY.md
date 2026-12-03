@@ -23,6 +23,9 @@ viaggiano dentro il pacchetto, nelle cartelle `*.dist-info` di `python\Lib\site-
 
 ## Librerie Python (le 73 del pacchetto, dirette e indirette)
 
+Generato da `requirements-windows.lock` con `tools/genera_terze_parti.py`: non si modifica a mano.
+
+<!-- inizio-librerie -->
 - annotated-types 0.8.0: MIT
 - anyio 4.16.0: MIT
 - attrs 26.1.0: MIT
@@ -72,7 +75,7 @@ viaggiano dentro il pacchetto, nelle cartelle `*.dist-info` di `python\Lib\site-
 - PyNaCl 1.6.2: Apache-2.0
 - pyperclip 1.11.0: BSD
 - pyserial 3.5: BSD
-- PySide6-Essentials 6.12.1: LGPL-3.0 (si sceglie questa tra LGPL-3.0, GPL-2.0 e GPL-3.0)
+- PySide6_Essentials 6.12.1: LGPL-3.0 (si sceglie questa tra LGPL-3.0, GPL-2.0 e GPL-3.0)
 - python-dotenv 1.2.4: BSD-3-Clause
 - pywin32 312: PSF
 - PyYAML 6.0.4: MIT
@@ -96,6 +99,7 @@ viaggiano dentro il pacchetto, nelle cartelle `*.dist-info` di `python\Lib\site-
 - winrt-Windows.Graphics.Imaging 10.0.28000.2957: MIT
 - winrt-Windows.Media.Ocr 10.0.28000.2957: MIT
 - winrt-Windows.Storage.Streams 10.0.28000.2957: MIT
+<!-- fine-librerie -->
 
 ## Modelli (scaricati con `tools\scarica_modelli.py` o messi nel pacchetto in `modelli\`)
 

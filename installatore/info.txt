@@ -1,0 +1,11 @@
+﻿Grillo è un lettore di schermo e un assistente vocale per Windows. È software libero, con licenza GNU GPL versione 3 o successiva.
+
+Questa installazione è per il tuo utente: non servono permessi di amministratore. Grillo va in %LOCALAPPDATA%\Grillo, nel menu Start trovi «Grillo», «Impostazioni di Grillo» e «Disinstalla Grillo». Se lo scegli, parte da solo quando accedi a Windows.
+
+Alla fine puoi avviare Grillo. Al primo avvio una procedura guidata chiede le poche cose che servono: tasto Grillo, velocità della voce, assistente e microfono. Senza chiave dell'assistente Grillo funziona lo stesso come lettore di schermo. Le chiavi restano nella Gestione credenziali di Windows, non in un file.
+
+Una volta al giorno Grillo chiede in modo anonimo a GitHub se c'è una versione nuova: una richiesta senza dati su di te, che si spegne dalle impostazioni. Non installa niente senza che tu lo chieda.
+
+Se usi già NVDA, JAWS o Narrator: usano gli stessi tasti di Grillo, Ins e Bloc Maiusc. Tieni acceso un solo lettore, oppure scegli per Grillo il tasto Applicazioni o Bloc Scorr nelle impostazioni.
+
+Il codice sorgente e le licenze di tutte le componenti sono su https://github.com/digitARTI/Grillo e nei file LICENSE e THIRD_PARTY.md dentro la cartella di installazione.

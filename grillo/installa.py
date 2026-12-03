@@ -482,6 +482,9 @@ def main() -> None:
     parser.add_argument("--collegamenti", type=Path, help="dove mettere i collegamenti (per le prove)")
     parser.add_argument("--subito", action="store_true", help="senza aspettare il clic, e chiude alla fine")
     parser.add_argument("--non-avviare", action="store_true", help="non avvia Grillo alla fine (per le prove)")
+    parser.add_argument("--ferma", action="store_true", help="chiude Grillo se gira da --cartella (lo chiama l'installatore)")
+    parser.add_argument("--pulisci-dati", action="store_true", help="toglie impostazioni, memoria e chiavi dell'utente "
+                        "(lo chiama la disinstallazione dell'installatore)")
     args = parser.parse_args()
     try:  # il diario dell'installazione, accanto a quello di Grillo
         (args.cartella / "logs").mkdir(parents=True, exist_ok=True)
@@ -489,6 +492,12 @@ def main() -> None:
                             format="%(asctime)s %(levelname)s %(message)s")
     except OSError:
         pass
+    if args.ferma:  # senza finestre: servono all'installatore di Inno (installatore/grillo.iss)
+        log.info("Fermo Grillo in %s: %d processi", args.cartella, stop_running(args.cartella))
+        return
+    if args.pulisci_dati:
+        _togli_dati_utente()
+        return
     log.info("%s da %s verso %s", "Disinstallo" if args.rimuovi else "Installo", ROOT, args.cartella)
     app = ui.app()
     w = Window(args.rimuovi, ROOT, args.cartella, args.collegamenti, args.subito)

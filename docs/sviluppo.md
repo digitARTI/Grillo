@@ -50,6 +50,11 @@ Windows è solo una porta seriale e l'esecuzione automatica dalle periferiche US
 disattivata da anni.
 
 
+## L'installatore firmato
+
+L'installatore (`installatore/grillo.iss`, Inno Setup) e la sua build in GitHub Actions sono descritti in
+[installatore.md](installatore.md). In locale: `tools\crea_pacchetto.py` poi `tools\crea_installatore.py X.Y.Z`.
+
 ## Banco di prova della percezione
 
 `registra.bat` salva in `banco/schermate/` quello che Grillo vede della finestra in primo

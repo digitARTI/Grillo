@@ -31,7 +31,14 @@ davvero un lettore di schermo ogni giorno: ogni segnalazione è benvenuta (vedi 
   DeepSeek, Groq, Mistral, Gemini, un altro servizio compatibile) oppure un modello sul proprio
   PC con Ollama o LM Studio. Il lettore funziona anche senza chiavi e senza rete.
 
-## Installazione dal codice sorgente
+## Installazione
+
+Quando c'è una release, il modo normale è scaricare `Grillo-Setup-X.Y.Z.exe` dalla
+[pagina delle release](https://github.com/digitARTI/Grillo/releases) e aprirlo: l'installazione è per il tuo utente, senza
+permessi di amministratore, e usa le pagine standard di Windows. L'installatore è firmato (vedi
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)); finché la reputazione non è costruita, Windows può comunque avvisare.
+
+### Dal codice sorgente
 
 Dal prompt dei comandi, nella cartella di Grillo:
 
@@ -127,3 +134,5 @@ tastiera e deve dire con la voce quello che succede.
 Grillo è software libero, distribuito con la licenza GNU General Public License versione 3 o
 successiva. Il testo è nel file [LICENSE](LICENSE). Le licenze di librerie, voci e modelli che
 Grillo usa sono elencate in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).

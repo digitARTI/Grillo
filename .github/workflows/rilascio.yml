@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+# L'installatore di Grillo: costruito dal codice pubblico, firmato da SignPath e aggiunto alla release.
+# Progetto: docs/installatore.md. La firma dell'aggiornamento del solo codice (chiave Ed25519) NON si fa qui:
+# quella chiave resta sul computer del proprietario (tools/pubblica_release.py).
+name: Installatore
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      versione:
+        description: "Versione di prova, nella forma 1.2.3 (l'installatore non si carica sulla release)"
+        default: "0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  installatore:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      VERSIONE: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.versione }}
+      FIRMA: ${{ secrets.SIGNPATH_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Librerie, alle versioni bloccate
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --disable-pip-version-check -r requirements-windows.lock
+          .venv\Scripts\python tools\genera_terze_parti.py --controlla
+
+      - name: Modelli
+        shell: pwsh
+        run: |
+          # Il download da Hugging Face può cadere a metà: ogni file si controlla, e si riprova.
+          foreach ($i in 1..3) {
+            .venv\Scripts\python tools\scarica_modelli.py
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Modelli non scaricati" }
+
+      - name: Pacchetto e installatore
+        shell: pwsh
+        run: |
+          $v = $env:VERSIONE.TrimStart('v')
+          .venv\Scripts\python tools\crea_pacchetto.py --commit $env:GITHUB_SHA
+          choco install innosetup --no-progress -y
+          .venv\Scripts\python tools\crea_installatore.py $v
+
+      - name: Installatore, non firmato
+        id: carica
+        uses: actions/upload-artifact@v4
+        with:
+          name: installatore-non-firmato
+          path: dist/installatore/Grillo-Setup-*.exe
+          retention-days: 14
+
+      - name: Firma con SignPath
+        id: firma
+        if: ${{ env.FIRMA != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: grillo
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.carica.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/firmato
+
+      - name: Aggiungi alla release
+        if: ${{ github.event_name == 'release' && env.FIRMA != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" (Get-ChildItem dist\firmato\Grillo-Setup-*.exe) --clobber
+
+      - name: Senza firma
+        if: ${{ env.FIRMA == '' }}
+        shell: pwsh
+        run: |
+          Write-Host "::warning::Nessun segreto SIGNPATH_API_TOKEN, quindi l'installatore resta nell'artefatto della build, non firmato e non caricato sulla release."
