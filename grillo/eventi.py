@@ -19,7 +19,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import menu
+from . import fuoco, menu
 
 # comtypes e pythoncom, quando vengono caricati, inizializzano COM sul thread che li carica, e di
 # norma in modalità «apartment»: lì gli eventi di UI Automation arrivano solo se il thread smaltisce
@@ -116,10 +116,45 @@ def descrivi(el) -> dict:
     return d
 
 
+_ultimo_focus = None  # (elemento, finestra in primo piano in quel momento) dell'ultimo evento di focus di UIA
+
+
+def _davanti() -> int:
+    return int(ctypes.windll.user32.GetForegroundWindow() or 0)
+
+
+def segna_focus(elemento, finestra: int | None = None) -> None:
+    """Ricorda l'elemento di un evento di focus di UI Automation (vedi fuoco.py e Annunci)."""
+    global _ultimo_focus
+    _ultimo_focus = (elemento, _davanti() if finestra is None else finestra)
+
+
+def _col_focus():
+    """L'elemento che ha il focus, letto con la cache. Dentro una pagina ospitata (WhatsApp) Windows
+    risponde col pannello che la ospita: allora vale l'elemento dell'ultimo evento (vedi fuoco.py)."""
+    el = uia().GetFocusedElementBuildCache(cache())
+    ultimo = _ultimo_focus
+    if ultimo is None:
+        return el
+    try:
+        if fuoco.meglio_l_evento(_poco(el), _poco(ultimo[0]), ultimo[1], _davanti()):
+            return ultimo[0]
+    except Exception:
+        pass  # l'elemento dell'evento non c'è più: resta la risposta di Windows
+    return el
+
+
+def _poco(el) -> dict | None:
+    """Tipo e nome di un elemento, quanto basta a fuoco.py."""
+    if not el:
+        return None
+    return {"tipo": el.GetCachedPropertyValue(PROPRIETA["tipo"]), "nome": el.GetCachedPropertyValue(PROPRIETA["nome"])}
+
+
 def focus_ora() -> dict | None:
     """L'elemento che ha il focus adesso (una chiamata verso l'applicazione: 5-30 ms)."""
     try:
-        return descrivi(uia().GetFocusedElementBuildCache(cache()))
+        return descrivi(_col_focus())
     except Exception:
         return None
 
@@ -129,7 +164,7 @@ def selezione() -> str:
     try:
         from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
 
-        el = uia().GetFocusedElement()
+        el = _col_focus()
         pattern = el.GetCurrentPattern(TESTO_PATTERN)
         if not pattern:
             return ""
@@ -146,7 +181,7 @@ def _testo_del_focus():
     """Il testo dell'elemento che ha il focus (TextPattern) e il punto dove sta il cursore."""
     from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
 
-    pattern = uia().GetFocusedElement().GetCurrentPattern(TESTO_PATTERN)
+    pattern = _col_focus().GetCurrentPattern(TESTO_PATTERN)
     if not pattern:
         return None, None
     testo = pattern.QueryInterface(IUIAutomationTextPattern)
@@ -211,7 +246,7 @@ def testo_documento(limite: int = 12000) -> str | None:
 
 def elemento_focus():
     try:
-        return uia().GetFocusedElementBuildCache(cache())
+        return _col_focus()
     except Exception:
         return None
 
@@ -369,8 +404,12 @@ class Annunci:
 
     _VIVA, _ALLARME, _FINESTRA = 20024, 20023, 20016
 
-    def __init__(self, su_annuncio: Callable[[str, int, float], None]):
+    def __init__(self, su_annuncio: Callable[[str, int, float], None],
+                 su_focus: Callable[[float], None] | None = None):
         self.su_annuncio = su_annuncio
+        # su_focus(istante): UI Automation dice che il focus è cambiato. Serve dove alla domanda «chi
+        # ha il focus?» Windows risponde male e l'elemento giusto sta solo nell'evento (vedi fuoco.py).
+        self.su_focus = su_focus
         self.pronto = threading.Event()
         threading.Thread(target=self._gira, name="annunci-uia", daemon=True).start()
 
@@ -424,7 +463,20 @@ class Annunci:
                         log.debug("Notifica non letta: %s", e)
                     return 0
 
-            self._gestori = (Eventi(), Notifiche())  # devono restare vivi quanto le iscrizioni
+            class Focus(comtypes.COMObject):
+                _com_interfaces_ = [U.IUIAutomationFocusChangedEventHandler]
+
+                def HandleFocusChangedEvent(self, sender):
+                    t = time.perf_counter()
+                    try:
+                        segna_focus(sender)
+                        if annunci.su_focus:
+                            annunci.su_focus(t)
+                    except Exception as e:
+                        log.debug("Evento di focus non letto: %s", e)
+                    return 0
+
+            self._gestori = (Eventi(), Notifiche(), Focus())  # devono restare vivi quanto le iscrizioni
             radice = u.GetRootElement()
             for evento in (self._VIVA, self._ALLARME, self._FINESTRA):
                 u.AddAutomationEventHandler(evento, radice, 7, richiesta, self._gestori[0])  # 7: tutto il desktop
@@ -432,6 +484,10 @@ class Annunci:
                 u.AddNotificationEventHandler(radice, 7, richiesta, self._gestori[1])
             except AttributeError:  # Windows troppo vecchio: restano aree vive e notifiche di Windows
                 log.warning("Questo Windows non ha le notifiche di UI Automation")
+            try:
+                u.AddFocusChangedEventHandler(richiesta, self._gestori[2])
+            except Exception as e:  # senza, resta il focus chiesto a Windows: come prima
+                log.warning("Eventi di focus di UI Automation non agganciati: %s", e)
             log.info("In ascolto di notifiche e aree vive")
         except Exception:
             log.exception("Non riesco a iscrivermi a notifiche e aree vive")

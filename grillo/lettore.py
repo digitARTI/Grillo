@@ -199,7 +199,8 @@ class Lettore:
         self.segnali = eventi.Segnali(self._su_segnale, lambda d, t: self._q.put(("menu", d, t)))
         self._annunciati: dict[str, float] = {}  # testo -> quando è stato detto, per non ripeterlo
         self._detti_da_app: dict[str, float] = {}  # lo stesso per quello che le app dicono a NVDA o a JAWS
-        self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)))
+        self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)),
+                                      lambda t: self._q.put(("guarda", t)))
         # Quello che le applicazioni dicono direttamente a NVDA e a JAWS (Sonarpad, per esempio).
         # con_ricevitori falso (banchi e prove del lettore): restano spenti, e il PC di prova non si
         # ritrova il servizio di NVDA aperto e il nome di JAWS registrato.

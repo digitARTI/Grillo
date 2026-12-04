@@ -71,6 +71,10 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
   scorciatoia, «non disponibile» e la posizione: «Nuovo, Ctrl+N, 1 di 12».
+- **Pagine ospitate dentro un'app** (WhatsApp, [grillo/fuoco.py](grillo/fuoco.py)): in un'app che
+  mostra una pagina web dentro una finestra moderna, alla domanda «chi ha il focus?» Windows
+  risponde con il pannello che ospita la pagina, senza nome. Lì Grillo usa l'elemento portato
+  dall'evento di focus di UI Automation (il pulsante, la chat, il campo).
 - **Backspace** dice il carattere cancellato anche quando non lo si è appena scritto.
   - Il lettore tiene una copia della riga, presa quando arriva sul campo e dopo ogni freccia, e
     la aggiorna a ogni lettera scritta.
