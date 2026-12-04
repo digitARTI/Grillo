@@ -309,11 +309,11 @@ def test_a_pezzi():
 def test_arretrato_un_flusso_continuo_non_si_accumula():
     a = r.Arretrato()
     adesso, accettati = 0.0, 0
-    for _ in range(180):                             # un minuto: tre messaggi da due secondi al secondo
+    for _ in range(900):                             # cinque minuti: tre messaggi da due secondi al secondo
         accettati += a.accetta("x" * 30, adesso, generazione=1)
         adesso += 1 / 3
-    assert a.secondi(adesso) <= r.ATTESA + 5         # mai più di mezzo minuto di voce in attesa
-    assert 20 <= accettati < 120
+    assert a.secondi(adesso) <= r.ATTESA + 5         # mai più di ATTESA secondi di voce in attesa
+    assert 100 <= accettati < 450
 
 
 def test_arretrato_un_messaggio_lungo_passa_e_un_tasto_azzera():
@@ -321,6 +321,20 @@ def test_arretrato_un_messaggio_lungo_passa_e_un_tasto_azzera():
     assert a.accetta("x" * 5000, 0.0, generazione=1)     # da solo passa, anche se dura minuti
     assert not a.accetta("dopo", 0.1, generazione=1)     # dietro non si accoda altro
     assert a.accetta("dopo", 0.2, generazione=2)         # un tasto ha zittito la voce: si riparte
+
+
+def test_arretrato_un_articolo_a_paragrafi_passa_tutto():
+    a = r.Arretrato()                                    # un'app che legge: sei paragrafi in un secondo
+    assert all(a.accetta("x" * 500, i * 0.1, generazione=1) for i in range(6))
+
+
+def test_arretrato_la_voce_ferma_azzera_la_stima():
+    a = r.Arretrato()
+    assert a.accetta("x" * 5000, 0.0, generazione=1)     # stimato cinque minuti e mezzo
+    assert not a.accetta("dopo", 100.0, generazione=1)
+    # La voce ha finito prima della stima (o era spenta): non c'è niente in attesa, si accetta.
+    assert a.accetta("dopo", 100.0, generazione=1, ferma=True)
+    assert a.secondi(100.0) < 1
 
 
 def test_doppioni_tanti_messaggi_diversi_non_costano():

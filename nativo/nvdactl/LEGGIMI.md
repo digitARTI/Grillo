@@ -13,8 +13,8 @@ uscire.
 | File | Che cos'è | Licenza |
 |---|---|---|
 | `nvdaController.idl`, `nvdaController.acf` | Le interfacce di NVDA, copiate senza modifiche da `nvaccess/nvda` (`nvdaHelper/interfaces/nvdaController/`, ramo `master`, 2026-12-04) | LGPL 2.1, di NV Access |
-| `nvdactl.c` | Il programma | GPL-3.0, di Grillo |
-| `compila.ps1` | Lo script di compilazione | GPL-3.0, di Grillo |
+| `nvdactl.c` | Il programma | GPL-3.0-or-later, di Grillo |
+| `compila.ps1` | Lo script di compilazione | GPL-3.0-or-later, di Grillo |
 
 Il codice del servizio dentro NVDA (`rpcSrv.cpp`, `nvdaController.cpp`, GPL v2) non è stato copiato.
 

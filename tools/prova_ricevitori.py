@@ -130,6 +130,18 @@ def prova(args: argparse.Namespace, passi: list[dict]) -> None:
         detto = detto_da(n)
         passo("Non interrompe", detto == [lunga, "arrivo dopo"] and voce._gen == generazione, detto)
 
+        # Un'app che legge un testo lo manda un paragrafo per volta, tutto subito: non se ne perde.
+        paragrafi = [f"n:paragrafo numero {i}: " + "parole di un articolo da leggere, " * 15 for i in range(6)]
+        app(*paragrafi)
+        time.sleep(0.5)
+        passati = sum(1 for riga in open(DIARIO, encoding="utf-8") if "Detto da un'app" in riga and "paragrafo" in riga)
+        voce.taci()            # non serve ascoltarli tutti
+        fermo = time.perf_counter() + 1.0
+        while voce.parla() and time.perf_counter() < fermo:
+            time.sleep(0.01)
+        passo("Articolo a paragrafi: passa tutto", passati == 6 and all(len(p) > 450 for p in paragrafi),
+              [f"passati {passati} su 6"])
+
         n = len(voce.detto)
         raffica = [f"n:raffica numero {i}, una frase abbastanza lunga da durare qualche secondo quando viene detta"
                    for i in range(50)]

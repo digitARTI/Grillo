@@ -138,7 +138,11 @@ riavvia NVDA.
 
 - Qualsiasi programma del PC può parlare a questi due canali, come succede con NVDA. Per questo di ogni
   messaggio si dicono al massimo 5000 caratteri, e se un'app parla più in fretta di quanto si riesca a
-  dire (oltre mezzo minuto di voce in attesa) i messaggi in più si perdono.
+  dire (oltre tre minuti circa di voce in attesa) i messaggi in più si perdono. Un tasto ferma la
+  voce e svuota l'attesa.
+- Un messaggio di un'app aspetta in coda la fine di quello che Grillo sta dicendo, ma viene
+  interrotto, come ogni lettura, se subito dopo Grillo ha altro da leggere (per esempio un cambio
+  di fuoco). Con NVDA succede lo stesso.
 - Per JAWS funzionano le app che lo chiamano per nome; quelle che caricano la sua DLL di solito
   provano anche NVDA.
 - Le librerie che riconoscono NVDA o JAWS dalla loro finestra, prima di parlare, non trovano Grillo.

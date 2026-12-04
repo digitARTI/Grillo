@@ -33,7 +33,7 @@ GREZZO = 4 * LUNGO  # caratteri di un messaggio che si guardano prima di pulirlo
 RIGA = 4 * GREZZO + 64  # byte di una riga del programma di NVDA (UTF-8: fino a 4 byte per carattere)
 PEZZO = 300      # caratteri di un pezzo dato alla voce: fra un pezzo e l'altro un tasto la ferma
 IN_CODA = 20     # messaggi non ancora presi dal lettore: oltre, i nuovi si scartano
-ATTESA = 30.0    # secondi di voce delle app già in attesa oltre i quali non se ne accoda altra
+ATTESA = 180.0   # secondi di voce delle app già in attesa oltre i quali non se ne accoda altra
 CAR_AL_SECONDO = 15.0  # quanto dura, a spanne, un testo detto
 DOPPIONE = 0.5   # secondi entro cui lo stesso testo arrivato dall'altro canale è lo stesso messaggio
 AVVISO = 5.0     # secondi fra due righe di diario sui messaggi scartati
@@ -85,7 +85,9 @@ class Arretrato:
     Un messaggio si accetta se dietro non ci sono già più di ATTESA secondi: un'app che parla più
     in fretta di quanto si riesca a dire non accumula minuti di ritardo. Un messaggio lungo, da
     solo, passa. Quando la voce viene zittita (un tasto: cambia la sua generazione) si riparte da
-    zero. Si usa solo dal thread del lettore."""
+    zero, e così quando la voce è ferma: la durata è una stima, e se ha già finito (o è spenta)
+    in attesa non c'è niente. ATTESA è larga apposta: un'app che legge un testo lo manda un
+    paragrafo per volta, tutto subito, e non deve perderne. Si usa solo dal thread del lettore."""
 
     def __init__(self, attesa: float = ATTESA, car_al_secondo: float = CAR_AL_SECONDO):
         self.attesa, self.car_al_secondo = attesa, car_al_secondo
@@ -95,7 +97,10 @@ class Arretrato:
     def secondi(self, adesso: float) -> float:
         return max(0.0, self._fine - adesso)
 
-    def accetta(self, testo: str, adesso: float, generazione: int) -> bool:
+    def accetta(self, testo: str, adesso: float, generazione: int, ferma: bool = False) -> bool:
+        """ferma: la voce in questo momento non sta dicendo né preparando niente."""
+        if ferma:
+            self._fine = adesso
         if generazione != self._generazione:
             self._generazione, self._fine = generazione, adesso
         if self.secondi(adesso) > self.attesa:
