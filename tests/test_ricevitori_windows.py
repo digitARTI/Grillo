@@ -52,6 +52,13 @@ def _cliente(*testi):
     return fatto.stdout
 
 
+def _aspetta(condizione, secondi=5.0):
+    fine = time.monotonic() + secondi
+    while not condizione() and time.monotonic() < fine:
+        time.sleep(0.02)
+    return condizione()
+
+
 def _secondi(uscita):
     return float(uscita.rsplit("secondi", 1)[1])
 
@@ -144,7 +151,7 @@ def test_nvda_programma_vero_e_client_vero():
     try:
         assert n.avvia()
         assert chiama("prova nvda") == ["0", "0"]
-        time.sleep(0.3)
+        assert _aspetta(lambda: visti)
         assert [(e[1], e[2]) for e in visti] == [("prova nvda", "nvda")]
         assert not r.RicevitoreNvda(r.Ingresso(lambda e: None)).avvia()   # il nome è già preso
         n.ferma()
@@ -179,7 +186,8 @@ def test_jaws_un_app_che_tiene_l_oggetto_non_parla_piu_a_grillo_spento(jaws):
         j.ferma()                                    # Grillo si fa da parte (JAWS aperto, o impostazione spenta)
         app.stdin.write("dopo\n")
         app.stdin.flush()
-        assert app.stdout.readline().strip() != "True"   # falso o errore: per l'app qui JAWS non c'è più
+        # Falso (l'oggetto risponde ancora) o errore COM (non c'è più): in tutti e due i casi, per l'app, JAWS qui non c'è.
+        assert app.stdout.readline().strip() in ("False", "ERRORE com_error")
         assert [e[1] for e in visti] == ["prima"]
     finally:
         app.kill()
@@ -218,7 +226,225 @@ def test_nvda_da_un_applicazione_a_32_bit():
         uscita = _ps32("[IntPtr]::Size; $c = Add-Type -MemberDefinition '" + firma + "' -Name Nvda32 -PassThru; "
                        "$c::nvdaController_testIfRunning(); $c::nvdaController_speakText('da trentadue')")
         assert uscita == ["4", "0", "0"]
-        time.sleep(0.3)
+        assert _aspetta(lambda: visti)
         assert [(e[1], e[2]) for e in visti] == [("da trentadue", "nvda")]
     finally:
         n.ferma()
+
+
+# --- il programma di NVDA vero, senza client: nome, chiusura, caduta del lettore ----------------
+
+# Un lettore finto in un altro processo: tiene acceso il programma di NVDA finché non lo si uccide.
+PADRE_NVDA = r"""
+import time
+from grillo import ricevitori as r
+n = r.RicevitoreNvda(r.Ingresso(lambda e: None))
+print("avviato", n.avvia(), flush=True)
+time.sleep(60)
+"""
+
+
+def _nvda_muto():
+    return r.RicevitoreNvda(r.Ingresso(lambda e: None))
+
+
+def test_nvda_il_nome_e_di_uno_solo_e_si_libera():
+    primo, secondo = _nvda_muto(), _nvda_muto()
+    try:
+        assert primo.avvia() and primo.attivo
+        assert not secondo.avvia() and "1740" in secondo.motivo   # il nome del servizio è già preso
+        primo.ferma()
+        assert not primo.attivo
+        assert secondo.avvia()                       # chiuso il programma, il nome è libero subito
+    finally:
+        primo.ferma()
+        secondo.ferma()
+
+
+def test_nvda_lettore_caduto_il_programma_esce_e_libera_il_nome():
+    padre = subprocess.Popen([sys.executable, "-c", PADRE_NVDA], stdout=subprocess.PIPE, text=True)
+    dopo = _nvda_muto()
+    try:
+        assert padre.stdout.readline().strip() == "avviato True"
+        assert not dopo.avvia()                      # finché il lettore vive il nome è suo
+        padre.kill()
+        padre.wait(5)
+        assert _aspetta(dopo.avvia, 5.0)             # caduto il lettore, il programma esce da solo
+    finally:
+        padre.kill()
+        dopo.ferma()
+
+
+def test_jaws_registrazione_fallita_non_lascia_chiavi(monkeypatch):
+    import pythoncom
+
+    def rotto(*a):
+        raise RuntimeError("finto")
+
+    monkeypatch.setattr(pythoncom, "CoRegisterClassObject", rotto)
+    j = r.RicevitoreJaws(r.Ingresso(lambda e: None))
+    try:
+        assert not j.avvia() and "finto" in j.motivo
+        assert not _registrato()
+    finally:
+        j.ferma()
+
+
+def test_processi_aperti_solo_di_questa_sessione():
+    io = os.path.basename(sys.executable).lower()
+    assert io in r.processi_aperti()
+    assert io not in r.processi_aperti(sessione=0x7FFFFFF0)   # una sessione che non esiste: non siamo lì
+
+
+# --- il programma di NVDA vero con il client vero e ingresso ostile -------------------------------
+
+CLIENTE_OSTILE = r"""
+import ctypes, sys, threading
+d = ctypes.WinDLL(sys.argv[1])
+d.nvdaController_speakText.argtypes = [ctypes.c_wchar_p]
+d.nvdaController_speakSsml.argtypes = [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+modo = sys.argv[2]
+if modo == "ssml":
+    ssml = "<speak>uno <mark name='m'/>due &amp; tre</speak>"
+    print(d.nvdaController_speakSsml(ssml, -1, 0, 1), d.nvdaController_speakSsml(ssml.replace("uno", "quattro"), -1, 0, 0))
+elif modo == "enorme":
+    print(d.nvdaController_speakText("x" * 200_000), d.nvdaController_speakText("dopo"))
+elif modo == "surrogato":
+    print(d.nvdaController_speakText("mezzo \ud83d carattere"), d.nvdaController_speakText("dopo"))
+elif modo == "insieme":
+    esiti = []
+    def parla(n):
+        for i in range(50):
+            esiti.append(d.nvdaController_speakText(f"filo {n} messaggio {i} " + "abc " * 40))
+    fili = [threading.Thread(target=parla, args=(n,)) for n in range(8)]
+    [f.start() for f in fili]
+    [f.join() for f in fili]
+    print(len(esiti), sum(1 for e in esiti if e))
+"""
+
+
+class Tutto:
+    """Un ingresso senza limiti, per vedere tutto quello che il programma di NVDA passa."""
+
+    def __init__(self):
+        self.visti = []
+
+    def testo(self, grezzo, canale, ssml=False):
+        self.visti.append(r.senza_ssml(grezzo) if ssml else r.pulisci(grezzo))
+
+
+@pytest.fixture
+def nvda_vero():
+    tutto = Tutto()
+    n = r.RicevitoreNvda(tutto)
+    assert n.avvia()
+    yield n, tutto.visti
+    n.ferma()
+
+
+def _ostile(modo):
+    return subprocess.run([sys.executable, "-c", CLIENTE_OSTILE, CLIENT_NVDA, modo], capture_output=True, text=True,
+                          timeout=60).stdout.split()
+
+
+con_client = pytest.mark.skipif(not os.path.exists(CLIENT_NVDA), reason="manca GRILLO_CLIENT_NVDA")
+
+
+@con_client
+def test_nvda_speak_ssml_con_il_client_vero(nvda_vero):
+    n, visti = nvda_vero
+    assert _ostile("ssml") == ["0", "0"]             # asincrono e sincrono: tutti e due tornano subito
+    assert _aspetta(lambda: len(visti) == 2)
+    assert visti == ["uno due & tre", "quattro due & tre"] and n.attivo
+
+
+@con_client
+def test_nvda_un_messaggio_enorme_si_taglia_e_il_programma_resta(nvda_vero):
+    n, visti = nvda_vero
+    assert _ostile("enorme") == ["0", "0"]
+    assert _aspetta(lambda: len(visti) == 2)
+    assert visti == ["x" * r.LUNGO, "dopo"] and n.attivo
+
+
+@con_client
+def test_nvda_un_mezzo_carattere_non_rompe_niente(nvda_vero):
+    n, visti = nvda_vero
+    assert _ostile("surrogato")[-1] == "0"           # quello dopo arriva comunque
+    assert _aspetta(lambda: "dopo" in visti)
+    assert n.attivo and all("\ud83d" not in v for v in visti)
+    if len(visti) == 2:
+        assert visti[0].startswith("mezzo") and visti[0].endswith("carattere")
+
+
+@con_client
+def test_nvda_tante_chiamate_insieme_arrivano_intere(nvda_vero):
+    import re
+
+    n, visti = nvda_vero
+    assert _ostile("insieme") == ["400", "0"]        # 8 fili per 50 messaggi, nessun errore
+    assert _aspetta(lambda: len(visti) == 400, 10.0)
+    giusto = re.compile(r"filo \d messaggio \d+ (abc ){39}abc")
+    assert all(giusto.fullmatch(v) for v in visti)   # nessuna riga mescolata con un'altra
+    assert len(set(visti)) == 400 and n.attivo
+
+
+# --- come il lettore dice quello che riceve (Lettore._detto_da_app, senza avviare un lettore) -----
+
+class VoceFinta:
+    """Segna quello che le viene chiesto di dire. Con tasto=True, dopo il primo pezzo arriva un tasto."""
+
+    def __init__(self, tasto=False):
+        self.gen, self.tasto, self.detti = 0, tasto, []
+
+    def generazione(self):
+        return self.gen
+
+    def parla(self):
+        return False
+
+    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None):
+        self.detti.append((testo, generazione))
+        if self.tasto:
+            self.gen += 1
+
+
+@pytest.fixture
+def lettore_finto():
+    from types import SimpleNamespace
+
+    modulo = pytest.importorskip("grillo.lettore")
+    finto = SimpleNamespace(voce=VoceFinta(), ingresso=SimpleNamespace(detto=lambda: None), _arretrato=r.Arretrato(),
+                            _annunciati={}, _detti_da_app={})
+    return modulo.Lettore, finto
+
+
+def test_lettore_un_tasto_a_meta_ferma_anche_i_pezzi_dopo(lettore_finto):
+    Lettore, finto = lettore_finto
+    finto.voce = VoceFinta(tasto=True)
+    Lettore._detto_da_app(finto, "parole da dire " * 80, "nvda", time.perf_counter())
+    assert len(finto.voce.detti) >= 4
+    # Tutti i pezzi con la generazione di prima del tasto: la voce, che ora ne ha un'altra, li scarta.
+    assert {g for _, g in finto.voce.detti} == {0}
+
+
+def test_lettore_dopo_un_messaggio_lungo_il_seguente_passa(lettore_finto):
+    Lettore, finto = lettore_finto
+    t = time.perf_counter()
+    Lettore._detto_da_app(finto, "x" * 4000, "nvda", t)
+    prima = len(finto.voce.detti)
+    Lettore._detto_da_app(finto, "dopo", "nvda", t)   # la voce è ferma: niente in attesa
+    assert finto.voce.detti[prima:] == [("dopo", 0)]
+
+
+def test_lettore_avviso_e_messaggio_uguali_si_dicono_una_volta(lettore_finto):
+    Lettore, finto = lettore_finto
+    t = time.perf_counter()
+    Lettore._detto_da_app(finto, "Copiato", "nvda", t)
+    Lettore._annuncio(finto, "Copiato", 0, t)         # la stessa frase come notifica di Windows
+    assert [d[0] for d in finto.voce.detti] == ["Copiato"]
+    Lettore._annuncio(finto, "Salvato", 0, t)
+    Lettore._detto_da_app(finto, "Salvato", "jaws", t)
+    assert [d[0] for d in finto.voce.detti] == ["Copiato", "Salvato"]
+    Lettore._detto_da_app(finto, "Riga 3", "nvda", t)
+    Lettore._detto_da_app(finto, "Riga 3", "nvda", t)   # l'app l'ha detto due volte apposta: due volte
+    assert [d[0] for d in finto.voce.detti][2:] == ["Riga 3", "Riga 3"]
