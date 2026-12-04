@@ -109,3 +109,10 @@ def scelte_piper(presenti: list[str], attuale: str = "", vuota: str | None = Non
 
 def indice_piper(righe: list[tuple[str, str]], attuale: str) -> int:
     return next((i for i, (valore, _) in enumerate(righe) if valore == attuale), 0)
+
+
+def piper_del_pacchetto(scelte) -> list[str]:
+    """Le voci Piper da mettere nel pacchetto: tutte quelle del catalogo, nel loro ordine, più quelle
+    scelte nelle impostazioni di chi costruisce il pacchetto (una voce messa a mano)."""
+    note = list(_etichette())
+    return note + sorted(n for n in set(scelte) if n and n not in note)
