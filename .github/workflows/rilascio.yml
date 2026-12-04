@@ -97,6 +97,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
+          COMMIT: ${{ inputs.commit || github.sha }}
         run: |
           # Con la firma di SignPath si carica il file firmato; senza, quello costruito qui, con «non-firmato» nel nome
           # e il suo SHA-256 accanto, così chi lo scarica può controllarlo. Le bozze non si trovano per tag: si cerca
@@ -106,7 +107,7 @@ jobs:
           $nome = if ($firmato) { $file.Name } else { $file.BaseName + '-non-firmato.exe' }
           $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
           $bozza = (gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json) | Where-Object { $_.draft -and $_.tag_name -eq $env:TAG } | Select-Object -First 1
-          if (-not $bozza) { throw "Nessuna bozza di release con il tag $env:TAG: la crea tools/pubblica_release.py" }
+          if (-not $bozza) { throw "Nessuna bozza di release con il tag ${env:TAG}: la crea tools/pubblica_release.py" }
           $id = $bozza.id
           $sha = Join-Path $env:RUNNER_TEMP "$nome.sha256"
           [IO.File]::WriteAllText($sha, "$hash  $nome`n")
@@ -115,8 +116,12 @@ jobs:
           }
           $stato = if ($firmato) { "firmato da SignPath Foundation" } else { "NON firmato: Windows può avvisare (vedi il README, sezione Installazione)" }
           $note = "$($bozza.body)`n`n**Installatore** ``$nome`` ($stato)`nSHA-256: ``$hash``"
-          gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$id" -f body="$note" | Out-Null
-          Write-Host "Aggiunto $nome (e il suo .sha256) alla bozza $env:TAG: pubblicala a mano quando è tutto a posto."
+          # Attenzione: un PATCH del solo testo fa perdere il tag alla bozza (diventa «untagged-…» e, pubblicandola,
+          # GitHub creerebbe un tag sbagliato). Si ripetono sempre tag e commit.
+          gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$id" -f body="$note" -f tag_name="$env:TAG" -f target_commitish="$env:COMMIT" | Out-Null
+          $dopo = gh api "repos/$env:GITHUB_REPOSITORY/releases/$id" --jq .tag_name
+          if ($dopo -ne $env:TAG) { throw "La bozza ha perso il tag: ora è $dopo, doveva restare ${env:TAG}" }
+          Write-Host "Aggiunto $nome (e il suo .sha256) alla bozza ${env:TAG}: pubblicala a mano quando è tutto a posto."
 
       - name: Senza firma
         if: ${{ env.FIRMA == '' }}
