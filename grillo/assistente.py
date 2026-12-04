@@ -204,7 +204,7 @@ def main(Grillo) -> None:
                 os._exit(0)
         elif t == "impostazioni_cambiate":
             impostazioni.IMPOSTAZIONI.ricarica()
-            if "dizionario" in (msg.get("chiavi") or []):
+            if {"dizionario", "lettore.parole_inglesi"} & set(msg.get("chiavi") or []):
                 pronuncia.carica()
         elif t == "capire":
             threading.Thread(target=capisci, args=(msg,), name="capire", daemon=True).start()

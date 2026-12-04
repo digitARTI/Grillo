@@ -105,10 +105,11 @@ class Interfaccia(QObject):
     def invia(self, a: str, msg: dict) -> None:
         self.col.invia({**msg, "a": a})
 
-    def dici(self, testo: str) -> None:
+    def dici(self, testo: str, grezzo: bool = False) -> None:
         """Lo dice il lettore di Grillo (le finestre di Grillo parlano con la sua voce) e, per gli
-        altri lettori di schermo, lo annuncia anche come evento di accessibilità."""
-        self.invia("nucleo", {"t": "parla", "canale": "avvisi", "testo": testo})
+        altri lettori di schermo, lo annuncia anche come evento di accessibilità.
+        grezzo: senza passare dal dizionario di pronuncia."""
+        self.invia("nucleo", {"t": "parla", "canale": "avvisi", "testo": testo, "grezzo": grezzo})
         annuncia_qt(testo)
 
     def _messaggio(self, msg: dict, dati: bytes) -> None:
@@ -267,7 +268,7 @@ class _SoloImpostazioni:
     def invia(self, a: str, msg: dict) -> None:
         pass
 
-    def dici(self, testo: str) -> None:
+    def dici(self, testo: str, grezzo: bool = False) -> None:
         annuncia_qt(testo)  # senza il lettore di Grillo, l'unica via è un altro lettore di schermo
 
     def impostazioni_cambiate(self, chiavi: list[str]) -> list[str]:

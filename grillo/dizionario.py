@@ -6,6 +6,10 @@ Sta in dizionario.json accanto alle impostazioni dell'utente, come elenco di voc
     [{"scritto": "ACME", "detto": "a ci emme e", "maiuscole": false}, ...]
 «maiuscole» vero: la parola si sostituisce solo scritta esattamente così (utile per le sigle che
 sono anche parole). Vale per la voce del lettore e per quella dell'assistente.
+
+Sotto quello dell'utente c'è un elenco integrato, risorse/pronuncia_inglese.json, nello stesso formato:
+le parole inglesi più comuni nei programmi, riscritte perché una voce italiana le dica bene. Una parola
+dell'utente vince sempre su quella integrata; l'elenco si spegne con lettore.parole_inglesi.
 """
 
 import json
@@ -18,22 +22,21 @@ from . import impostazioni
 
 log = logging.getLogger("grillo.dizionario")
 
+INTEGRATO = Path(__file__).parent / "risorse" / "pronuncia_inglese.json"
+
 
 def file() -> Path | None:
     utente = impostazioni.IMPOSTAZIONI.file_utente
     return utente.parent / "dizionario.json" if utente else None
 
 
-def leggi_voci(f: Path | None = None) -> list[dict]:
-    f = f or file()
-    if f is None:
-        return []
+def _leggi(f: Path, cosa: str) -> list[dict]:
     try:
         dati = json.loads(f.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return []
     except (OSError, ValueError) as e:
-        log.warning("Dizionario di pronuncia illeggibile (%s): lo ignoro", e)
+        log.warning("%s illeggibile (%s): lo ignoro", cosa, e)
         return []
     voci = []
     for v in dati if isinstance(dati, list) else []:
@@ -41,6 +44,26 @@ def leggi_voci(f: Path | None = None) -> list[dict]:
             voci.append({"scritto": str(v["scritto"]).strip(), "detto": str(v.get("detto", "")).strip(),
                          "maiuscole": bool(v.get("maiuscole"))})
     return voci
+
+
+def leggi_voci(f: Path | None = None) -> list[dict]:
+    f = f or file()
+    return _leggi(f, "Dizionario di pronuncia") if f else []
+
+
+def leggi_integrate(f: Path | None = None) -> list[dict]:
+    """Le parole dell'elenco integrato. Se il file manca o è rotto si parla lo stesso, senza."""
+    f = f or INTEGRATO
+    if not f.exists():
+        log.warning("Elenco integrato di pronuncia non trovato (%s): ne faccio a meno", f)
+        return []
+    return _leggi(f, "Elenco integrato di pronuncia")
+
+
+def unisci(integrate: list[dict], utente: list[dict]) -> list[dict]:
+    """Le voci integrate che l'utente non ha ridefinito, poi le sue: a parità di parola vince lui."""
+    sue = {v["scritto"].casefold() for v in utente}
+    return [v for v in integrate if v["scritto"].casefold() not in sue] + list(utente)
 
 
 def salva_voci(voci: list[dict], f: Path | None = None) -> None:
@@ -56,11 +79,16 @@ def salva_voci(voci: list[dict], f: Path | None = None) -> None:
 class Pronuncia:
     """pronuncia(testo) -> testo con le parole del dizionario sostituite. Si ricarica quando cambia."""
 
-    def __init__(self, voci: list[dict] | None = None):
-        self.carica(voci)
+    def __init__(self, voci: list[dict] | None = None, integrate: list[dict] | None = None):
+        self.carica(voci, integrate)
 
-    def carica(self, voci: list[dict] | None = None) -> None:
-        voci = leggi_voci() if voci is None else voci
+    def carica(self, voci: list[dict] | None = None, integrate: list[dict] | None = None) -> None:
+        """Senza argomenti legge dal disco il dizionario dell'utente e, se è acceso, l'elenco integrato.
+        Con le voci date usa quelle (e le integrate date, se ci sono) senza toccare il disco."""
+        if voci is None:
+            voci = leggi_voci()
+            integrate = leggi_integrate() if impostazioni.leggi("lettore.parole_inglesi") else []
+        voci = unisci(integrate or [], voci)
         esatte = {v["scritto"]: v["detto"] for v in voci if v["maiuscole"]}
         libere = {v["scritto"].lower(): v["detto"] for v in voci if not v["maiuscole"]}
         self._esatte = self._libere = None

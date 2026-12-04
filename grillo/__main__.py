@@ -76,7 +76,7 @@ class Grillo:
         self.transcribe = Transcriber()  # trascrizione e voce sempre sul PC
         self.speaker = Speaker(on_level=self._level, uscita=uscita)
         # La voce comincia a prepararsi mentre il modello scrive ancora la risposta.
-        self.brain = llm.Brain(api, confirm=self._confirm, on_tool=self._on_tool, on_text=self.speaker.prefetch)
+        self.brain = llm.Brain(api, confirm=self._confirm, on_tool=self._on_tool, on_text=self._anticipa)
         tools.on_timer = self._reminder
 
         self._lock = threading.Lock()
@@ -92,6 +92,11 @@ class Grillo:
             self._spawn(self._watch_board)
 
     # --- eventi (display e console) -------------------------------------------
+
+    def _anticipa(self, parziale: str | None) -> None:
+        """Il testo che il modello sta scrivendo va alla voce già passato dal dizionario di pronuncia,
+        come lo sarà in say(): se no le frasi preparate in anticipo non sono quelle che poi si dicono."""
+        self.speaker.prefetch(self.pronuncia(parziale) if self.pronuncia and parziale else parziale)
 
     def handle(self, ev: dict) -> None:
         t = ev.get("t")
