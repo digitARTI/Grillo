@@ -327,7 +327,12 @@ def attiva(el) -> bool:
         try:
             pattern = el.GetCurrentPattern(pid)
             if pattern:
-                getattr(pattern.QueryInterface(interfaccia), metodo)()
+                pattern = pattern.QueryInterface(interfaccia)
+                if pid == 10005 and pattern.CurrentExpandCollapseState == 1:
+                    # Già aperto: attivarlo lo chiude. Un pulsante che apre e chiude una sezione di una
+                    # pagina web espone solo questo, e altrimenti si poteva soltanto aprire.
+                    metodo = "Collapse"
+                getattr(pattern, metodo)()
                 return True
         except Exception:
             continue
