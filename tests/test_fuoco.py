@@ -159,3 +159,16 @@ def test_un_elemento_senza_nome_puo_prendere_il_testo_classico():
     assert not f.vuole_testo_classico({"tipo": 50025, "nome": "Tela", "ha_valore": False})
     assert not f.vuole_testo_classico({"tipo": 50004, "nome": "", "ha_valore": True})
     assert not f.vuole_testo_classico({"tipo": 50000, "nome": ""})
+
+
+# --- il titolo della scrivania: Windows la chiama «Program Manager» ---
+
+def test_la_scrivania_si_chiama_desktop():
+    assert f.titolo_da_dire("Program Manager", "Progman") == "Desktop"
+    assert f.titolo_da_dire("", "WorkerW") == "Desktop"
+
+
+def test_le_altre_finestre_tengono_il_loro_titolo():
+    assert f.titolo_da_dire("Senza nome - Blocco note", "Notepad") == "Senza nome - Blocco note"
+    assert f.titolo_da_dire("Program Manager", "Notepad") == "Program Manager"   # un documento che si chiama così
+    assert f.titolo_da_dire("", "") == ""

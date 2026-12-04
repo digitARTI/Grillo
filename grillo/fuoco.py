@@ -110,3 +110,12 @@ def cosa_e_la_scelta(ruolo, tipo_a_fuoco) -> str | None:
     if ruolo == _RUOLO_VOCE_D_ELENCO and tipo_a_fuoco in _CAMPI:
         return "voce"
     return None
+
+
+_SCRIVANIE = {"Progman", "WorkerW"}   # le finestre che fanno da sfondo: icone e immagine della scrivania
+
+
+def titolo_da_dire(titolo: str, classe: str) -> str:
+    """Il titolo di una finestra come lo si dice. La scrivania per Windows si intitola «Program Manager»,
+    un nome rimasto da Windows 3: si dice «Desktop», come la chiama Windows in ogni altro posto."""
+    return "Desktop" if classe in _SCRIVANIE else titolo
