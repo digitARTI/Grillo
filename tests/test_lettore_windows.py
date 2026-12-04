@@ -89,6 +89,8 @@ def finto(lettore, monkeypatch):
                         _scheda=None, _scelta_detta=None, _muto_da=0.0, _vk=0, _leggi=None,
                         _finestra=lettore.user32.GetForegroundWindow())
     f._focus = lambda d, t: L._focus(f, d, t)
+    f._focus_ora = lambda: L._focus_ora(f)
+    f.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
     f.risposta = dict(OK)
     monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: f.risposta and dict(f.risposta))
     monkeypatch.setattr(lettore.eventi, "riga_e_posizione", lambda: None)
@@ -188,3 +190,43 @@ def test_lo_stesso_paragrafo_cambiato_scrivendo_non_si_rilegge(finto):
     f.risposta = dict(par, nome="terza riga", rid=(42, 3, 8), rect=(0, 20, 300, 20))
     L._riguarda(f)
     assert f.voce.detti[-1] == "terza riga"             # un altro paragrafo: si legge
+
+
+# --- programmi Java: Windows dà la cornice, l'elemento lo dà il ponte (java.py) ---
+
+CORNICE = {"nome": "audit-grillo swing", "tipo": 50032, "classe": "SunAwtFrame", "rect": (0, 0, 400, 500), "hwnd": 77,
+           "pid": 5, "abilitato": True}
+
+
+def test_di_una_finestra_java_si_dice_l_elemento_che_da_il_ponte(finto):
+    L, f = finto
+    f.risposta = dict(CORNICE)
+    chieste = []
+    casella = {"java": True, "nome": "Accetto la prova", "tipo": 50002, "ha_spunta": True, "spunta": 0, "hwnd": 77,
+               "pid": 0, "rect": (5, 40, 120, 20), "abilitato": True}
+    f.java.focus_ora = lambda hwnd: chieste.append(hwnd) or dict(casella)
+    L._riguarda(f)
+    assert chieste == [77] and f.voce.detti == ["Accetto la prova, casella di controllo, non selezionata"]
+    casella["spunta"] = 1
+    L._riguarda(f)
+    assert f.voce.detti[-1] == "selezionata"            # lo stato che cambia dopo Spazio
+
+
+def test_se_il_ponte_non_risponde_resta_la_cornice_e_appena_partito_si_riprova(finto, lettore, monkeypatch):
+    L, f = finto
+    f.risposta = dict(CORNICE)
+    f.java.pronto_da = time.perf_counter()
+    assert L._focus_ora(f)["tipo"] == 50032 and f._verifica > 0
+    f.java.pronto_da, f._verifica = 0.0, 0.0
+    assert L._focus_ora(f)["tipo"] == 50032 and f._verifica == 0.0   # ponte spento: non si insiste
+
+
+def test_con_un_menu_di_java_aperto_non_si_torna_al_focus_di_prima(finto):
+    L, f = finto
+    voce = {"java": True, "menu_java": True, "nome": "Apri", "tipo": 50011, "di_menu": [], "hwnd": 0, "pid": 0,
+            "rect": (0, 0, 80, 20), "abilitato": True, "posizione": 2, "quanti": 4}
+    L._menu_java(f, dict(voce), time.perf_counter())
+    f.java.menu_aperto = lambda: True
+    f.risposta = dict(CORNICE)
+    L._riguarda(f)
+    assert f.voce.detti == ["Apri, 2 di 4"]
