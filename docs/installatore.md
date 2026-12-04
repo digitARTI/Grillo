@@ -1,6 +1,6 @@
 # Installatore firmato (progetto)
 
-Stato: fasi 1-3 realizzate (versioni bloccate, script Inno, build in CI); la firma e la prova su Windows sono del proprietario. Torna al [README](../README.md).
+Stato: realizzato e provato su Windows (installazione e disinstallazione silenziose). **Senza firma** per ora: SignPath non ha accettato la richiesta; le release hanno l'installatore `-non-firmato`, con il suo SHA-256. La prova con un lettore di schermo è del proprietario. Torna al [README](../README.md).
 
 ## Perché
 
@@ -121,6 +121,11 @@ fattori sono del proprietario del repo, non si fanno da un programma.
   e `tools\crea_installatore.py X.Y.Z`.
 - **L'avvio automatico** è acceso di base nell'installatore (scelta del proprietario); chi usa già NVDA o JAWS lo
   toglie nella pagina dell'installatore o nelle impostazioni.
+- **Senza firma (oggi):** la CI carica sulla bozza `Grillo-Setup-X.Y.Z-non-firmato.exe` e il suo `.sha256`, e scrive l'hash
+  nelle note. Il README spiega come superare gli avvisi di Windows. Per costruire la reputazione: pubblicare release, farsi
+  conoscere nella comunità, mandare ogni file a Microsoft come falso positivo se l'antivirus lo blocca, e in futuro
+  valutare winget. Con una firma commerciale (per esempio Certum Open Source, per le persone fisiche) o con SignPath
+  accettato, basta il segreto e la CI firma da sola.
 - **Attivare la firma:** (1) verifica a due fattori su GitHub; (2) richiesta a SignPath Foundation (progetto,
   repository, [politica di firma](../CODE_SIGNING_POLICY.md)); (3) in SignPath un progetto `grillo` con la politica
   `release-signing` e l'organizzazione collegata a GitHub; (4) nel repo il segreto `SIGNPATH_API_TOKEN` e la

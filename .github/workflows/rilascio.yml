@@ -92,22 +92,34 @@ jobs:
           output-artifact-directory: dist/firmato
 
       - name: Aggiungi alla bozza di release
-        if: ${{ inputs.tag != '' && env.FIRMA != '' }}
+        if: ${{ inputs.tag != '' }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          # Le bozze non si trovano per tag: si cerca l'identificativo, e il file si carica con curl (1,6 GB).
-          # (le bozze sono le più recenti: basta la prima pagina dell'elenco)
-          $id = (gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json) | Where-Object { $_.draft -and $_.tag_name -eq $env:TAG } | Select-Object -First 1 -ExpandProperty id
-          if (-not $id) { throw "Nessuna bozza di release con il tag $env:TAG: la crea tools/pubblica_release.py" }
-          $file = Get-ChildItem dist\firmato\Grillo-Setup-*.exe
-          curl.exe --fail -sS -X POST -H "Authorization: Bearer $env:GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@$($file.FullName)" "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$id/assets?name=$($file.Name)"
-          Write-Host "Aggiunto $($file.Name) alla bozza $env:TAG: pubblicala a mano quando è tutto a posto."
+          # Con la firma di SignPath si carica il file firmato; senza, quello costruito qui, con «non-firmato» nel nome
+          # e il suo SHA-256 accanto, così chi lo scarica può controllarlo. Le bozze non si trovano per tag: si cerca
+          # l'identificativo, e i file si caricano con curl (1,6 GB).
+          $firmato = $env:FIRMA -ne ''
+          $file = if ($firmato) { Get-ChildItem dist\firmato\Grillo-Setup-*.exe } else { Get-ChildItem dist\installatore\Grillo-Setup-*.exe }
+          $nome = if ($firmato) { $file.Name } else { $file.BaseName + '-non-firmato.exe' }
+          $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+          $bozza = (gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json) | Where-Object { $_.draft -and $_.tag_name -eq $env:TAG } | Select-Object -First 1
+          if (-not $bozza) { throw "Nessuna bozza di release con il tag $env:TAG: la crea tools/pubblica_release.py" }
+          $id = $bozza.id
+          $sha = Join-Path $env:RUNNER_TEMP "$nome.sha256"
+          [IO.File]::WriteAllText($sha, "$hash  $nome`n")
+          foreach ($f in @(@($file.FullName, $nome), @($sha, "$nome.sha256"))) {
+            curl.exe --fail -sS -X POST -H "Authorization: Bearer $env:GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@$($f[0])" "https://uploads.github.com/repos/$env:GITHUB_REPOSITORY/releases/$id/assets?name=$($f[1])"
+          }
+          $stato = if ($firmato) { "firmato da SignPath Foundation" } else { "NON firmato: Windows può avvisare (vedi il README, sezione Installazione)" }
+          $note = "$($bozza.body)`n`n**Installatore** ``$nome`` ($stato)`nSHA-256: ``$hash``"
+          gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$id" -f body="$note" | Out-Null
+          Write-Host "Aggiunto $nome (e il suo .sha256) alla bozza $env:TAG: pubblicala a mano quando è tutto a posto."
 
       - name: Senza firma
         if: ${{ env.FIRMA == '' }}
         shell: pwsh
         run: |
-          Write-Host "::warning::Nessun segreto SIGNPATH_API_TOKEN, quindi l'installatore resta nell'artefatto della build, non firmato e non caricato sulla release."
+          Write-Host "::warning::Nessun segreto SIGNPATH_API_TOKEN: l'installatore non è firmato (se c'è un tag, va alla bozza con «non-firmato» nel nome)."

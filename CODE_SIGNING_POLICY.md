@@ -1,10 +1,16 @@
 # Politica di firma del codice
 
-Grillo è software libero (GPL-3.0-or-later). Gli installatori di Windows di Grillo sono firmati con il
-certificato della SignPath Foundation. Torna al [README](README.md).
+Grillo è software libero (GPL-3.0-or-later). Torna al [README](README.md).
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+**Stato attuale: gli installatori NON sono ancora firmati.** La richiesta alla SignPath Foundation non è stata
+accettata (il progetto è nuovo e ha ancora poca reputazione pubblica); si riprova quando ci saranno una storia di
+release e degli utenti. Le release hanno un installatore con `-non-firmato` nel nome, con il suo SHA-256 nelle note.
+Questa politica descrive come si firmerà quando la firma ci sarà. Il flusso di build e firma è già pronto in
+[.github/workflows/rilascio.yml](.github/workflows/rilascio.yml) e si attiva da solo con il segreto
+`SIGNPATH_API_TOKEN`.
+
+Quando la firma sarà attiva, qui comparirà la riga richiesta: «Free code signing provided by SignPath.io,
+certificate by SignPath Foundation».
 
 ## Che cosa si firma
 

@@ -35,8 +35,18 @@ davvero un lettore di schermo ogni giorno: ogni segnalazione è benvenuta (vedi 
 
 Quando c'è una release, il modo normale è scaricare `Grillo-Setup-X.Y.Z.exe` dalla
 [pagina delle release](https://github.com/digitARTI/Grillo/releases) e aprirlo: l'installazione è per il tuo utente, senza
-permessi di amministratore, e usa le pagine standard di Windows. L'installatore è firmato (vedi
-[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)); finché la reputazione non è costruita, Windows può comunque avvisare.
+permessi di amministratore, e usa le pagine standard di Windows. L'installatore **non è ancora firmato digitalmente**
+(vedi [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)): il nome del file finisce con `-non-firmato` e Windows, o
+l'antivirus, possono avvisare. Come fare, da tastiera:
+
+- Dopo il download seleziona il file, premi Alt e Invio, vai con Tab alla casella «Annulla blocco» (o «Sblocca»),
+  premi Spazio e poi Invio. Così Windows non lo tratta più come file preso da internet.
+- Se compare lo stesso «Windows ha protetto il PC», premi Tab fino a «Ulteriori informazioni» e Invio, poi
+  Tab fino a «Esegui comunque» e Invio.
+- Per controllare che il file sia quello giusto, confronta l'impronta SHA-256 scritta nelle note della release (e nel
+  file `.sha256` accanto) con quella del file: `certutil -hashfile Grillo-Setup-X.Y.Z-non-firmato.exe SHA256`.
+
+Questi passi non sono ancora stati provati con un lettore di schermo.
 
 ### Dal codice sorgente
 
@@ -134,5 +144,3 @@ tastiera e deve dire con la voce quello che succede.
 Grillo è software libero, distribuito con la licenza GNU General Public License versione 3 o
 successiva. Il testo è nel file [LICENSE](LICENSE). Le licenze di librerie, voci e modelli che
 Grillo usa sono elencate in [THIRD_PARTY.md](THIRD_PARTY.md).
-
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
