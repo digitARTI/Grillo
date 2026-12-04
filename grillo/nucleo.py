@@ -78,7 +78,7 @@ class Nucleo:
             l.tasti.cambia_tasto(leggi("tastiera.tasto_grillo"))
         if "web.rileggi_dopo" in chiavi:
             web.VECCHIO = leggi("web.rileggi_dopo")
-        if "dizionario" in chiavi and voce.pronuncia is not None:
+        if chiavi & {"dizionario", "lettore.parole_inglesi"} and voce.pronuncia is not None:
             voce.pronuncia.carica()
         if "tasti" in chiavi:
             from . import comandi

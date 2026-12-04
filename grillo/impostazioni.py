@@ -212,6 +212,10 @@ def _schema() -> dict[str, Impostazione]:
     add("lettore.voce_windows", "testo", "", "Voce di Windows", "voce_lettore",
         "Un pezzo del nome della voce, per esempio Elsa. Vuoto: la prima voce italiana.",
         processo="lettore", env=("LETTORE_VOCE",))
+    add("lettore.parole_inglesi", "si_no", True, "Parole inglesi comuni dette bene", "voce_lettore",
+        "Grillo conosce le parole inglesi più usate nei programmi, come download e browser, e le fa dire bene "
+        "alla voce italiana. Vale anche per la voce dell'assistente. Le parole del tuo dizionario di pronuncia "
+        "vincono sempre.", processo="tutti", subito=True)
     add("lettore.velocita", "intero", 3, "Velocità", "voce_lettore", "Da -10 a 10.", processo="lettore",
         subito=True, env=("LETTORE_VELOCITA",), minimo=-10, massimo=10)
     add("lettore.volume", "intero", 100, "Volume", "voce_lettore", "Da 0 a 100.", processo="lettore",
