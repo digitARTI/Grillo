@@ -62,6 +62,7 @@ def prova(args: argparse.Namespace, passi: list[dict]) -> None:
     logging.basicConfig(level=logging.WARNING)
     faulthandler.dump_traceback_later(180, exit=True)  # se si pianta dice dove, invece di restare appesa
     from grillo import ricevitori
+    from grillo.dizionario import Pronuncia
     from grillo.lettore import Lettore
     from grillo.parlato import Voce
 
@@ -76,7 +77,9 @@ def prova(args: argparse.Namespace, passi: list[dict]) -> None:
         fatto = subprocess.run([sys.executable, "-c", APP, client, *mosse], capture_output=True, text=True, timeout=60)
         return fatto.stdout.split("\n")[:-1]
 
-    lettore = Lettore(voce=Voce(muta=not args.suona))
+    voce = Voce(muta=not args.suona)
+    voce.pronuncia = Pronuncia([])  # le frasi attese sono quelle scritte: niente parole inglesi riscritte
+    lettore = Lettore(voce=voce)
     voce = lettore.voce
     try:
         if not lettore.pronto():

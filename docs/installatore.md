@@ -42,6 +42,19 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
   disinstalla per reinstallare, o uno strumento che lo fa in silenzio, non perde le sue chiavi. Per toglierle senza
   domande: `unins000.exe /VERYSILENT /PULISCIDATI=si`.
 
+**La voce dell'installatore** (`installatore/voce.iss`, incluso in `grillo.iss`). Chi installa Grillo per la prima
+volta spesso non ha ancora un lettore di schermo. L'installatore e il disinstallatore dicono da soli, con la voce
+italiana di Windows (SAPI, nessun file in più), a che pagina si è e che cosa premere:
+- all'apertura la versione e «Invio per andare avanti, Esc per annullare»; poi ogni pagina (cartella, opzioni con
+  lo stato della casella dell'avvio automatico, «tutto pronto»), l'avanzamento a quarti durante la copia, la
+  preparazione di Python e la fine;
+- nella disinstallazione la conferma, la domanda sui dati («la risposta già scelta è No») e «Grillo è stato tolto»;
+- **tace se un lettore di schermo è aperto** (NVDA, JAWS, Assistente vocale, o un lettore che si dichiara a Windows,
+  Grillo compreso finché non viene fermato) e in modalità silenziosa;
+- per provarlo senza ascoltare: `/VOCELOG=file` scrive ogni frase in quel file, a volume zero, anche con `/VERYSILENT`.
+- Limiti: non segue ogni Tab dentro una pagina e non dice i messaggi d'errore di Inno; gli avvisi di Windows prima
+  dell'installatore (SmartScreen) non dipendono da Grillo.
+
 **La build** (`.github/workflows/rilascio.yml`), che `tools/pubblica_release.py` avvia dopo aver creato la bozza di release:
 1. runner Windows di GitHub, Python 3.12, librerie dal file di versioni bloccate;
 2. `tools/scarica_modelli.py`, `tools/crea_pacchetto.py` e la compilazione con `iscc`;
