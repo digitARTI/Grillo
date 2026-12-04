@@ -183,7 +183,9 @@ def ora() -> str:
 def _titolo(hwnd: int) -> str:
     buf = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(hwnd, buf, 512)
-    return buf.value.strip()
+    classe = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(hwnd, classe, 64)
+    return fuoco.titolo_da_dire(buf.value.strip(), classe.value)
 
 
 class Lettore:
