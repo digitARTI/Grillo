@@ -3,5 +3,5 @@
 """La versione di Grillo. BASE sale quando cambiano requirements.txt o i modelli: un aggiornamento
 del solo codice (vedi aggiorna.py) funziona solo tra versioni della stessa BASE."""
 
-VERSIONE = "0.1.6"
+VERSIONE = "0.1.7"
 BASE = 2
