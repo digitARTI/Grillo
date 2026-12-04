@@ -20,6 +20,13 @@ viaggiano dentro il pacchetto, nelle cartelle `*.dist-info` di `python\Lib\site-
 - **Componenti LGPL**: Qt (PySide6 e shiboken6) e l'FFmpeg dentro OpenCV. Sono file DLL separati e
   sostituibili nel pacchetto; non vanno mescolati nel codice di Grillo.
 - **MPL-2.0** (certifi, tqdm): i file di quelle librerie non sono modificati.
+- **Interfacce di NVDA** (`nativo/nvdactl/nvdaController.idl` e `.acf`): di NV Access, LGPL-2.1, copiate
+  senza modifiche da https://github.com/nvaccess/nvda (`nvdaHelper/interfaces/nvdaController/`).
+  `nativo/grillo_nvdactl.exe` è compilato da quelle e da `nativo/nvdactl/nvdactl.c` (di Grillo,
+  GPL-3.0-or-later) con MinGW-w64: dentro ci sono le parti di avvio di MinGW-w64 (dominio pubblico e
+  licenze permissive) e di libgcc (GPL-3.0 con l'eccezione per le librerie di supporto). Il codice del
+  servizio dentro NVDA, che è GPL-2.0, non è stato copiato. Come si ricompila:
+  `nativo/nvdactl/LEGGIMI.md`.
 
 ## Librerie Python (le 73 del pacchetto, dirette e indirette)
 

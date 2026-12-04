@@ -554,7 +554,7 @@ def giro(args: argparse.Namespace, passi: list[dict]) -> None:
     if args.dettagli:
         logging.getLogger("grillo.web").setLevel(logging.INFO)
     sys.stdout.reconfigure(line_buffering=True)  # i risultati si vedono anche se la prova si pianta dopo
-    lettore = Lettore(voce=Voce(muta=not args.suona), anche_finti=True)
+    lettore = Lettore(voce=Voce(muta=not args.suona), anche_finti=True, con_ricevitori=False)
     if not lettore.pronto():
         sys.exit("Il lettore non è partito")
     prima = lettore_presente(True)  # come fa il lettore vero all'avvio; il finally qui sotto lo rimette

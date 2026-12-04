@@ -202,6 +202,12 @@ def remove(dst: Path, links: Path | None) -> None:
     startup, menu = shortcut_dirs(links)
     (startup / "Grillo.lnk").unlink(missing_ok=True)
     shutil.rmtree(menu, ignore_errors=True)
+    try:  # il nome di JAWS che il lettore registra per sé mentre è aperto (ricevitori.py)
+        from . import ricevitori
+
+        ricevitori.togli_registrazione()
+    except Exception as e:
+        log.warning("Registrazione di JAWS non tolta: %s", e)
     if links is None:  # nelle prove con --collegamenti i dati veri dell'utente restano
         togli_dati_utente()
 

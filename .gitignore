@@ -18,3 +18,6 @@ banco/pc/
 # risultati di tools/diagnosi_app.py: possono contenere testi letti dallo schermo
 tools/diagnosi-*.txt
 
+
+# nativo/nvdactl: file generati dalla compilazione
+nativo/nvdactl/obj/

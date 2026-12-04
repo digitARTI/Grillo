@@ -110,3 +110,39 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
   di Windows e di UI Automation. I testi dello schermo sono mascherati (`--testi` li mostra); la
   tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
+
+## App che parlano solo a NVDA o a JAWS
+
+Alcune applicazioni pensate per chi non vede (Sonarpad, per esempio) non descrivono a Windows quello
+che succede: lo dicono direttamente al lettore di schermo che conoscono. Con un altro lettore
+resterebbero mute. Grillo si mette al posto di chi riceve, su due canali:
+
+- **NVDA**: il servizio locale a cui parla `nvdaControllerClient.dll`. Lo ospita un piccolo programma
+  a parte, `nativo\grillo_nvdactl.exe`, che il lettore avvia e chiude
+  ([come è fatto](../nativo/nvdactl/LEGGIMI.md)).
+- **JAWS**: l'oggetto `FreedomSci.JawsApi`, per le app che lo chiamano per nome. Grillo lo registra
+  solo per il tuo utente e solo mentre è aperto.
+
+Quello che arriva viene detto in coda a ciò che Grillo sta dicendo, senza interromperlo; un tasto lo
+ferma come ogni altra lettura. Lo stesso messaggio mandato a tutti e due i canali si dice una volta sola.
+
+**Si spegne** dalle impostazioni, categoria Generale: «Ricevi i messaggi destinati a NVDA» e «Ricevi i
+messaggi destinati a JAWS».
+
+**Con NVDA o JAWS veri.** Se NVDA o JAWS sono aperti (o JAWS è installato) Grillo si fa da parte, per
+lasciare a loro i messaggi. Questo comportamento è provato solo in automatico, non con NVDA e JAWS veri:
+se dopo aver avviato NVDA le app non gli parlano più, spegni «Ricevi i messaggi destinati a NVDA» e
+riavvia NVDA.
+
+**Limiti.**
+
+- Qualsiasi programma del PC può parlare a questi due canali, come succede con NVDA. Per questo di ogni
+  messaggio si dicono al massimo 5000 caratteri, e se un'app parla più in fretta di quanto si riesca a
+  dire (oltre mezzo minuto di voce in attesa) i messaggi in più si perdono.
+- Per JAWS funzionano le app che lo chiamano per nome; quelle che caricano la sua DLL di solito
+  provano anche NVDA.
+- Le librerie che riconoscono NVDA o JAWS dalla loro finestra, prima di parlare, non trovano Grillo.
+- Le richieste di tacere e i messaggi per il braille vengono accettati e ignorati.
+- Chi ha installato Grillo prima di questa funzione e l'ha solo aggiornato non ha
+  `grillo_nvdactl.exe` (un aggiornamento porta solo il codice): il canale di NVDA gli resta spento
+  finché non reinstalla. Quello di JAWS funziona.

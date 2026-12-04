@@ -20,7 +20,7 @@ import threading
 import time
 from ctypes import wintypes
 
-from . import capire, eventi, revisione, web
+from . import capire, eventi, revisione, ricevitori, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
 from .impostazioni import leggi
@@ -155,7 +155,7 @@ def _titolo(hwnd: int) -> str:
 
 
 class Lettore:
-    def __init__(self, voce: Voce | None = None, anche_finti: bool = False):
+    def __init__(self, voce: Voce | None = None, anche_finti: bool = False, con_ricevitori: bool = True):
         self.voce = voce or Voce()
         if self.voce.pronuncia is None:
             self.voce.pronuncia = Pronuncia()
@@ -198,6 +198,14 @@ class Lettore:
         self.segnali = eventi.Segnali(self._su_segnale)
         self._annunciati: dict[str, float] = {}  # testo -> quando è stato detto, per non ripeterlo
         self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)))
+        # Quello che le applicazioni dicono direttamente a NVDA e a JAWS (Sonarpad, per esempio).
+        # con_ricevitori falso (banchi e prove del lettore): restano spenti, e il PC di prova non si
+        # ritrova il servizio di NVDA aperto e il nome di JAWS registrato.
+        self.ricevitori = ricevitori.Ricevitori(
+            self._q.put, lambda canale: con_ricevitori and leggi(f"lettore.ricevi_{canale}"),
+            ogni=ricevitori.OGNI if con_ricevitori else 0)
+        self.ingresso = self.ricevitori.ingresso
+        self._arretrato = ricevitori.Arretrato()  # quanta voce delle app aspetta ancora (solo dal thread del lettore)
         self.tasti = Tasti(self._su_tasto, lambda c, m, vk: self._q.put(("comando", c, m, vk, time.perf_counter())), anche_finti,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
@@ -282,6 +290,20 @@ class Lettore:
         log.info("Annuncio: %s", testo[:120])
         # In coda a quello che sta dicendo: un avviso non deve tagliare la frase che si sta ascoltando.
         self.voce.di(testo[:600], interrompi=False, da=t)
+
+    def _detto_da_app(self, testo: str, canale: str, t: float) -> None:
+        """Quello che un'applicazione ha detto a NVDA o a JAWS, ricevuto da Grillo (ricevitori.py).
+
+        Non passa da _annuncio: l'app ha chiesto apposta di parlare, quindi vale anche se non è in
+        primo piano e anche se ripete la stessa frase, come farebbe con il lettore a cui si rivolge."""
+        self.ingresso.detto()
+        if not self._arretrato.accetta(testo, time.perf_counter(), self.voce.generazione()):
+            # Un'app che parla più in fretta di quanto si riesca a dire: il resto si perde.
+            log.debug("Troppa voce in attesa, scartato (%s): %s", canale, testo[:80])
+            return
+        log.info("Detto da un'app (%s): %s", canale, testo[:120])
+        for pezzo in ricevitori.a_pezzi(testo):   # a pezzi: fra uno e l'altro un tasto ferma la voce
+            self.voce.di(pezzo, interrompi=False, da=t)
 
     def _cursore(self, t: float) -> None:
         """Il cursore del testo si è mosso dopo una freccia: si legge quello che c'è lì."""
@@ -1038,6 +1060,9 @@ class Lettore:
                 return
             self.canale.invia({"t": "esci", "a": "supervisore"})  # il supervisore ci rimanda «esci»
             return
+        # Lascia liberi il servizio di NVDA e il nome di JAWS. In un thread suo: se un ricevitore sta
+        # partendo proprio ora la chiusura aspetterebbe, e il supervisore dà 3 secondi in tutto.
+        threading.Thread(target=self.ricevitori.chiudi, name="ricevitori-chiudi", daemon=True).start()
         self.voce.di("Grillo chiuso" if self.canale else "Lettore chiuso")
         self.voce.aspetta(2 if self.canale else 3)  # il supervisore dà 3 secondi a tutti per chiudersi
         self.tasti.chiudi()
@@ -1074,6 +1099,10 @@ def main(con_canale: bool = False) -> None:
         print("Il lettore di Grillo è già aperto.")
         return
     prima = lettore_presente(True)
+    try:
+        ricevitori.togli_registrazione()  # i resti di una caduta: il nome di JAWS senza nessuno dietro
+    except Exception:
+        log.exception("Registrazione di JAWS rimasta da prima non tolta")
     lettore = Lettore()
     nucleo = None
     if con_canale:
@@ -1122,6 +1151,9 @@ def main(con_canale: bool = False) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        ultimo = threading.Thread(target=lettore.ricevitori.chiudi, name="ricevitori-chiudi", daemon=True)
+        ultimo.start()
+        ultimo.join(1.0)  # di solito è già fatto da chiudi(); comunque non si resta appesi qui
         lettore_presente(prima)
 
 

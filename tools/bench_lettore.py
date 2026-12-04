@@ -207,7 +207,7 @@ def prova(args: argparse.Namespace, risultato: dict) -> None:
     # con UI Automation una finestra del proprio processo si blocca insieme a lei.
     figlio = subprocess.Popen([sys.executable, __file__, "--finestra"])
     try:
-        lettore = Lettore(voce=Voce(muta=not args.suona), anche_finti=True)
+        lettore = Lettore(voce=Voce(muta=not args.suona), anche_finti=True, con_ricevitori=False)
         if not lettore.pronto():
             sys.exit("Il lettore non è partito")
         hwnd, fine = 0, time.monotonic() + 15

@@ -145,7 +145,7 @@ def prova(passi: list[tuple]) -> None:
     threading.Thread(target=lambda: [clic.put(r.strip()) for r in figlio.stdout], daemon=True).start()
     errore = ""
     try:
-        lettore = Lettore(voce=Voce(muta=True), anche_finti=True)
+        lettore = Lettore(voce=Voce(muta=True), anche_finti=True, con_ricevitori=False)
         if not lettore.pronto():
             sys.exit("Il lettore non è partito")
         hwnd, fine = 0, time.monotonic() + 15

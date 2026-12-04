@@ -50,6 +50,24 @@ Windows è solo una porta seriale e l'esecuzione automatica dalle periferiche US
 disattivata da anni.
 
 
+## Prove automatiche e programma di NVDA
+
+Le prove con pytest stanno in `tests\`:
+
+```
+python -m pytest tests -q
+```
+
+`test_ricevitori.py` gira ovunque. `test_ricevitori_windows.py` gira solo su Windows (COM, registro, il
+programma di NVDA): per le prove che usano il vero client di NVDA servono le variabili
+`GRILLO_CLIENT_NVDA` e `GRILLO_CLIENT_NVDA_32`, con il percorso di `nvdaControllerClient.dll` a 64 e a
+32 bit (si scaricano da NV Access, pacchetto «controller client»); senza, quelle prove si saltano.
+`tools\prova_ricevitori.py` avvia un lettore vero, muto e senza mandare tasti, e gli parla come farebbe
+un'applicazione.
+
+`nativo\grillo_nvdactl.exe` è nel repo già compilato. Per rifarlo dopo aver cambiato
+`nativo\nvdactl\nvdactl.c` serve MSYS2 con gcc e `widl`: vedi `nativo\nvdactl\LEGGIMI.md`.
+
 ## L'installatore firmato
 
 L'installatore (`installatore/grillo.iss`, Inno Setup) e la sua build in GitHub Actions sono descritti in

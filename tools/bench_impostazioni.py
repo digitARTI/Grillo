@@ -59,7 +59,7 @@ def main() -> None:
     figlio = subprocess.Popen([sys.executable, "-m", "grillo", "--impostazioni"], cwd=ROOT)
     passi = []
     try:
-        lettore = Lettore(voce=Voce(muta=True), anche_finti=True)
+        lettore = Lettore(voce=Voce(muta=True), anche_finti=True, con_ricevitori=False)
         if not lettore.pronto():
             sys.exit("Il lettore non è partito")
         hwnd, fine = 0, time.monotonic() + 30

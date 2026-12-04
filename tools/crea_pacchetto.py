@@ -380,6 +380,10 @@ def main() -> None:
     log("Codice di Grillo")
     shutil.copytree(ROOT / "grillo", out / "grillo", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(ROOT / "avvio.py", out / "avvio.py")  # fuori da grillo\\: gli aggiornamenti non lo sostituiscono
+    # Il programma che riceve i messaggi destinati a NVDA (grillo/ricevitori.py): fuori da grillo\\ anche lui,
+    # perché un aggiornamento non può contenere programmi.
+    (out / "nativo").mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "nativo" / "grillo_nvdactl.exe", out / "nativo" / "grillo_nvdactl.exe")
     log("Modelli" + (" (solo il lettore)" if args.solo_lettore else ""))
     copy_models(out / "modelli", args.solo_lettore)
     write_env(out)
