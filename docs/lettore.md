@@ -97,6 +97,17 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
 - **Come si dicono alcuni elementi**: gli interruttori delle finestre moderne sono «interruttore,
   attivato» o «disattivato»; le voci d'albero con la casella «spuntato» o «non spuntato»; una voce di
   menu che ne apre un altro è «sottomenu»; una casella combinata moderna dice la voce scelta.
+- **Programmi Java (Swing)** ([grillo/java.py](grillo/java.py)): di una finestra Swing Windows vede
+  solo la cornice. Il resto Grillo lo chiede a Java attraverso il suo «ponte» (Java Access Bridge),
+  la libreria `windowsaccessbridge-64.dll` che sta nella cartella `bin` di ogni Java: la carica da lì
+  la prima volta che arriva su una finestra Java.
+  - Si leggono campi di testo (con le frecce: carattere, parola, riga), caselle, pulsanti di opzione,
+    caselle combinate col loro valore, elenchi e schede con la posizione, menu e sottomenu.
+  - Il ponte deve essere acceso per l'utente: Pannello di controllo, Accessibilità, «Attiva Java
+    Access Bridge», oppure `jabswitch -enable` dalla cartella `bin` di Java. Se è spento, di un
+    programma Java si sente solo il titolo: resta la revisione dello schermo.
+  - Limiti: le voci di una tendina aperta non si sentono finché non si sceglie; negli alberi si
+    sente il nodo scelto ma non sempre i figli; l'eco di Backspace non dice il carattere cancellato.
 - **Aree di testo nelle pagine web**: freccia su e giù leggono la riga del cursore
   ([grillo/righe.py](grillo/righe.py)), anche se il browser come «riga» restituisce tutto il campo.
 - **Backspace** dice il carattere cancellato anche quando non lo si è appena scritto.
@@ -116,7 +127,7 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   il suo ritaglio.
 - **Revisione dello schermo, Grillo+Maiuscolo+R** ([grillo/revisione.py](grillo/revisione.py)):
   per le finestre che UI Automation non vede dentro, come un'app in sessione remota (per esempio un gestionale), un
-  programma Java o uno disegnato a mano. Lì il lettore trova solo pixel: Grillo+B ne legge le
+  programma Java senza il suo ponte acceso o uno disegnato a mano. Lì il lettore trova solo pixel: Grillo+B ne legge le
   scritte di fila, ma non ci si può fermare su una e cliccarla.
   - Le scritte (OCR di Windows) e gli elementi senza testo (icone, caselle, campi vuoti) diventano
     un elenco nell'ordine di lettura. Tutto sul PC e senza modello: 0,2-1 s a schermata.
