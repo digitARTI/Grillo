@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import impostazioni as I
+from .. import voci
 
 log = logging.getLogger("grillo.interfaccia")
 
@@ -172,6 +173,18 @@ class FinestraImpostazioni(QDialog):
             for s, nome in zip(imp.scelte, imp.nomi_scelte or imp.scelte):
                 w.addItem(nome, s)
             w.setCurrentIndex(max(0, imp.scelte.index(valore) if valore in imp.scelte else 0))
+        elif imp.chiave == "lettore.voce_windows":
+            # Un elenco delle voci installate, non un campo dove scriverne il nome (vedi voci.py).
+            w = QComboBox()
+            try:
+                installate = voci.elenco()
+            except Exception:
+                installate = []
+            righe = voci.scelte(installate, str(valore or ""))
+            for salvato, nome in righe:
+                w.addItem(nome, salvato)
+            w.setCurrentIndex(voci.indice(righe, str(valore or "")))
+            aiuto = (aiuto + " " if aiuto else "") + f"{len(righe) - 1} voci in elenco."
         elif imp.tipo == "intero":
             w = QSpinBox()
             w.setRange(int(imp.minimo if imp.minimo is not None else -10**6),
