@@ -402,7 +402,7 @@ class VoceFinta:
     def parla(self):
         return False
 
-    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None):
+    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None, scritto=False):
         self.detti.append((testo, generazione))
         if self.tasto:
             self.gen += 1

@@ -122,3 +122,22 @@ def test_riscrivere_prima_o_dopo_la_divisione_in_frasi_e_lo_stesso():
     testo = "Apri il browser e scarica il file. Poi fai l'update: serve il Wi-Fi! Chiudi Word, e basta."
     dividi = lambda t: [x for x in re.split(r"(?<=[.!?;:])\s+", t) if x.strip()]  # noqa: E731  come tts._sentences
     assert dividi(p(testo)) == [p(x) for x in dividi(testo)]
+
+
+def test_nei_testi_scritti_le_integrate_tacciono():
+    # in un campo o in un documento si deve sentire quello che c'è scritto
+    p = d.Pronuncia([], INT)
+    assert p("Il download è finito", integrate=False) == "Il download è finito"
+    assert p("Il download è finito") == "Il daunlod è finito"
+
+
+def test_nei_testi_scritti_il_dizionario_dell_utente_vale():
+    utente = [{"scritto": "ACME", "detto": "a ci emme e", "maiuscole": True},
+              {"scritto": "browser", "detto": "navigatore", "maiuscole": False}]
+    p = d.Pronuncia(utente, INT)
+    assert p("ACME: download dal browser", integrate=False) == "a ci emme e: download dal navigatore"
+    assert p("ACME: download dal browser") == "a ci emme e: daunlod dal navigatore"
+
+
+def test_nei_testi_scritti_senza_dizionario_utente_non_cambia_niente():
+    assert d.Pronuncia([], INT)("Update e browser", integrate=False) == "Update e browser"

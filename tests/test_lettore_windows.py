@@ -77,7 +77,7 @@ class VoceFinta:
     def __init__(self):
         self.detti = []
 
-    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None):
+    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None, scritto=False):
         self.detti.append(testo)
 
 

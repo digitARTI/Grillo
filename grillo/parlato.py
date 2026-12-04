@@ -104,17 +104,19 @@ class Voce:
     # --- da fuori ---------------------------------------------------------------------
 
     def di(self, testo: str, interrompi: bool = True, da: float | None = None, forza: bool = False,
-           generazione: int | None = None, grezzo: bool = False) -> None:
+           generazione: int | None = None, grezzo: bool = False, scritto: bool = False) -> None:
         """da: quando è nato il motivo per parlare (il tasto, l'evento), per misurare il ritardo vero.
         interrompi zittisce la lettura di prima, non la risposta dell'assistente: quella si ferma
         mentre il lettore parla e poi riprende (la zittisce solo taci, cioè un tasto dell'utente).
         forza: parla anche a voce spenta (Grillo più S), per le cose da cui dipende l'utente.
         generazione: quella letta da chi parla prima di cominciare (generazione()); se nel frattempo
         la lettura è stata zittita la frase non si dice. Serve a chi accoda più pezzi di fila.
-        grezzo: senza dizionario di pronuncia (per far sentire una parola del dizionario stesso)."""
+        grezzo: senza dizionario di pronuncia (per far sentire una parola del dizionario stesso).
+        scritto: è il testo di un campo o di un documento. Vale solo il dizionario dell'utente, senza
+        le parole inglesi integrate: lì si deve sentire quello che c'è scritto."""
         testo = " ".join(str(testo).split())
         if self.pronuncia and testo and not grezzo:
-            testo = self.pronuncia(testo)
+            testo = self.pronuncia(testo, integrate=not scritto)
         if interrompi:
             self.taci_lettura()
         da, self.origine = da or self.origine, None
