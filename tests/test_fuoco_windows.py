@@ -164,3 +164,35 @@ def test_un_paragrafo_che_non_ha_piu_il_focus_non_vale(eventi, monkeypatch):
     _col_focus_su(eventi, monkeypatch, Elemento(tipo=50032, nome="Senza nome 1 — LibreOffice Writer"))
     eventi.segna_focus(Paragrafo("seconda riga", a_fuoco=False), 100)
     assert eventi.focus_ora()["tipo"] == 50032
+
+
+# --- attivare un elemento che si apre e si chiude (un pulsante «Dettagli» in una pagina web) ---
+
+class ApreEChiude:
+    """Un elemento finto che espone solo «espandi e comprimi»."""
+
+    def __init__(self, aperto):
+        self.CurrentExpandCollapseState = int(aperto)
+        self.fatto = []
+
+    def GetCurrentPattern(self, pid):
+        return self if pid == 10005 else None
+
+    def QueryInterface(self, interfaccia):
+        return self
+
+    def Expand(self):
+        self.fatto.append("espandi")
+
+    def Collapse(self):
+        self.fatto.append("comprimi")
+
+
+def test_attivare_un_elemento_chiuso_lo_apre(eventi):
+    el = ApreEChiude(aperto=False)
+    assert eventi.attiva(el) and el.fatto == ["espandi"]
+
+
+def test_attivare_un_elemento_aperto_lo_chiude(eventi):
+    el = ApreEChiude(aperto=True)
+    assert eventi.attiva(el) and el.fatto == ["comprimi"]
