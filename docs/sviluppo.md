@@ -65,6 +65,10 @@ programma di NVDA): per le prove che usano il vero client di NVDA servono le var
 `tools\prova_ricevitori.py` avvia un lettore vero, muto e senza mandare tasti, e gli parla come farebbe
 un'applicazione.
 
+GitHub lancia `tests\` su Windows a ogni modifica (`.github/workflows/prove.yml`), senza la libreria
+client di NVDA: le prove che la usano (SSML, messaggi enormi, chiamate insieme, 32 bit) lì si saltano e
+vanno lanciate a mano prima di un rilascio.
+
 `nativo\grillo_nvdactl.exe` è nel repo già compilato. Per rifarlo dopo aver cambiato
 `nativo\nvdactl\nvdactl.c` serve MSYS2 con gcc e `widl`: vedi `nativo\nvdactl\LEGGIMI.md`.
 

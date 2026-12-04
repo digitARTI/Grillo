@@ -103,11 +103,14 @@ class Voce:
 
     # --- da fuori ---------------------------------------------------------------------
 
-    def di(self, testo: str, interrompi: bool = True, da: float | None = None, forza: bool = False) -> None:
+    def di(self, testo: str, interrompi: bool = True, da: float | None = None, forza: bool = False,
+           generazione: int | None = None) -> None:
         """da: quando è nato il motivo per parlare (il tasto, l'evento), per misurare il ritardo vero.
         interrompi zittisce la lettura di prima, non la risposta dell'assistente: quella si ferma
         mentre il lettore parla e poi riprende (la zittisce solo taci, cioè un tasto dell'utente).
-        forza: parla anche a voce spenta (Grillo più S), per le cose da cui dipende l'utente."""
+        forza: parla anche a voce spenta (Grillo più S), per le cose da cui dipende l'utente.
+        generazione: quella letta da chi parla prima di cominciare (generazione()); se nel frattempo
+        la lettura è stata zittita la frase non si dice. Serve a chi accoda più pezzi di fila."""
         testo = " ".join(str(testo).split())
         if self.pronuncia and testo:
             testo = self.pronuncia(testo)
@@ -115,7 +118,7 @@ class Voce:
             self.taci_lettura()
         da, self.origine = da or self.origine, None
         if testo and (self.attiva or forza):
-            self._coda.put((self._gen, testo, da or time.perf_counter(), None))
+            self._coda.put((self._gen if generazione is None else generazione, testo, da or time.perf_counter(), None))
 
     def di_assistente(self, testo: str, n: int) -> None:
         """Una risposta dell'assistente detta con questa voce, sul canale dell'assistente."""

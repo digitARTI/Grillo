@@ -48,9 +48,32 @@ def pulisci(testo: str | None) -> str:
     return " ".join(_CONTROLLO.sub("", (testo or "")[:GREZZO]).split())[:LUNGO]
 
 
+def _senza_commenti(testo: str) -> str:
+    """Via i commenti «<!-- ... -->» (uno non chiuso arriva fino in fondo). Una sola passata."""
+    pezzi, da = [], 0
+    while True:
+        inizio = testo.find("<!--", da)
+        if inizio < 0:
+            pezzi.append(testo[da:])
+            break
+        pezzi.append(testo[da:inizio])
+        fine = testo.find("-->", inizio + 4)
+        if fine < 0:
+            break
+        da = fine + 3
+    return " ".join(pezzi)
+
+
 def senza_ssml(ssml: str | None) -> str:
     """Il testo di un messaggio SSML: via i marcatori, sciolte le entità. Non solleva su SSML rotto."""
-    return pulisci(html.unescape(_MARCATORE.sub(" ", (ssml or "")[:GREZZO])))
+    intero = ssml or ""
+    testo = intero[:GREZZO]
+    if len(intero) > GREZZO:   # tagliato: un marcatore rimasto a metà in fondo non è testo da dire
+        ultimo = testo.rfind("<")
+        if ultimo >= 0 and ">" not in testo[ultimo:]:
+            testo = testo[:ultimo]
+    testo = _senza_commenti(testo).replace("<![CDATA[", " ").replace("]]>", " ")   # il contenuto di CDATA resta
+    return pulisci(html.unescape(_MARCATORE.sub(" ", testo)))
 
 
 def a_pezzi(testo: str, massimo: int = PEZZO) -> list[str]:
@@ -158,13 +181,14 @@ class Ingresso:
         self._avviso_a = 0.0
         self._blocco = threading.Lock()
 
-    def testo(self, grezzo: str | None, canale: str) -> None:
+    def testo(self, grezzo: str | None, canale: str, ssml: bool = False) -> None:
+        """ssml: grezzo è SSML, da cui togliere i marcatori (si fa qui, dopo il controllo della coda)."""
         t = time.perf_counter()
         with self._blocco:
             if self._in_coda >= IN_CODA:   # prima di ogni altro lavoro: una raffica non deve costare
                 self._scarta(canale, t)
                 return
-        testo = pulisci(grezzo)
+        testo = senza_ssml(grezzo) if ssml else pulisci(grezzo)
         if not testo or not self._doppioni.nuovo(testo, canale, t):
             return
         with self._blocco:
@@ -227,7 +251,7 @@ class RicevitoreNvda:
         lettura.start()
         lettura.join(PRONTO)
         risposta = pulisci(prima[0].decode("utf-8", "replace"))[:80] if prima else ""
-        if risposta != "pronto":
+        if risposta.split(" ")[0] != "pronto":   # dopo «pronto» un programma più nuovo può aggiungere altro
             # «errore 1740»: il nome del servizio è di un altro processo (NVDA, un altro Grillo).
             self.motivo = risposta or "nessuna risposta dal programma"
             self._chiudi(figlio)
@@ -256,7 +280,7 @@ class RicevitoreNvda:
                 if tipo == "testo":
                     self.ingresso.testo(testo, "nvda")
                 elif tipo == "ssml":
-                    self.ingresso.testo(senza_ssml(testo), "nvda")
+                    self.ingresso.testo(testo, "nvda", ssml=True)
         except Exception as e:
             log.warning("Ricevitore di NVDA: lettura interrotta (%s)", type(e).__name__)
         finally:
@@ -450,10 +474,14 @@ class RicevitoreJaws:
             pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
             try:
                 togli_registrazione()
-                self._registra()
-                fabbrica = pythoncom.MakePyFactory(CLSID_GRILLO_JAWS)
-                gettone = pythoncom.CoRegisterClassObject(
-                    CLSID_GRILLO_JAWS, fabbrica, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.REGCLS_MULTIPLEUSE)
+                try:
+                    self._registra()
+                    fabbrica = pythoncom.MakePyFactory(CLSID_GRILLO_JAWS)
+                    gettone = pythoncom.CoRegisterClassObject(
+                        CLSID_GRILLO_JAWS, fabbrica, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.REGCLS_MULTIPLEUSE)
+                except Exception:
+                    togli_registrazione()   # niente chiavi a metà: nessuno le servirebbe
+                    raise
                 try:
                     _ingresso_jaws = self.ingresso
                     self.motivo = ""
@@ -495,8 +523,12 @@ STABILE = 60.0   # acceso da tanto: se cade si riparte dall'attesa più corta
 _toolhelp = None  # (kernel32, la struttura): si prepara una volta sola
 
 
-def processi_aperti() -> set[str]:
-    """I nomi (minuscoli) dei programmi aperti. Con l'elenco di Windows: pochi millisecondi."""
+def processi_aperti(sessione: int | None = None) -> set[str]:
+    """I nomi (minuscoli) dei programmi aperti in questa sessione. Con l'elenco di Windows: pochi millisecondi.
+
+    Solo questa sessione (sessione si passa nelle prove): il lettore di un altro utente collegato
+    allo stesso PC ha il suo servizio e il suo registro, e non è un motivo per farsi da parte.
+    Un programma di cui non si riesce a sapere la sessione si conta: meglio farsi da parte per niente."""
     global _toolhelp
     import ctypes
     from ctypes import wintypes
@@ -513,8 +545,12 @@ def processi_aperti() -> set[str]:
         kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
         kernel32.Process32FirstW.argtypes = kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Voce)]
         kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.ProcessIdToSessionId.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
         _toolhelp = (kernel32, Voce)
     kernel32, Voce = _toolhelp
+    di = wintypes.DWORD()
+    if sessione is None and kernel32.ProcessIdToSessionId(kernel32.GetCurrentProcessId(), ctypes.byref(di)):
+        sessione = di.value
     foto = kernel32.CreateToolhelp32Snapshot(2, 0)   # TH32CS_SNAPPROCESS
     if foto in (None, wintypes.HANDLE(-1).value):
         return set()
@@ -523,7 +559,9 @@ def processi_aperti() -> set[str]:
     try:
         va = kernel32.Process32FirstW(foto, ctypes.byref(voce))
         while va:
-            nomi.add(voce.szExeFile.lower())
+            if (sessione is None or not kernel32.ProcessIdToSessionId(voce.th32ProcessID, ctypes.byref(di))
+                    or di.value == sessione):
+                nomi.add(voce.szExeFile.lower())
             va = kernel32.Process32NextW(foto, ctypes.byref(voce))
     finally:
         kernel32.CloseHandle(foto)

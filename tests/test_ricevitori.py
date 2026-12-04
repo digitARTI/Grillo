@@ -342,7 +342,7 @@ def test_doppioni_tanti_messaggi_diversi_non_costano():
     t = time.perf_counter()
     for i in range(20_000):
         d.nuovo(f"messaggio {i}", "nvda", 10.0 + i * 1e-5)
-    assert time.perf_counter() - t < 0.5
+    assert time.perf_counter() - t < 3.0             # largo: conta che non sia quadratico
     assert len(d._quando) <= 20_000 and d.nuovo("messaggio 1", "nvda", 20.0) and len(d._quando) == 1
 
 
@@ -398,3 +398,43 @@ def test_nvda_non_scrive_nel_diario_a_ogni_tentativo(tmp_path, caplog):
         for _ in range(5):
             assert not n.avvia()
     assert not caplog.records and n.motivo           # il motivo lo scrive il sorvegliante, una volta
+
+
+def test_ssml_con_commenti_e_cdata():
+    assert r.senza_ssml("<speak><!-- nota > per chi legge -->uno<![CDATA[ due ]]> tre</speak>") == "uno due tre"
+    assert r.senza_ssml("<speak>prima<!-- mai chiuso") == "prima"
+    assert r.senza_ssml("<!--" * 50_000 + "fine") is not None       # non quadratico
+
+
+def test_ssml_tagliato_a_meta_marcatore_non_dice_il_marcatore():
+    ssml = "parola" + " " * 19_986 + '<break time="500ms"/> fine'    # il taglio a GREZZO cade dentro il marcatore
+    assert len(ssml) > r.GREZZO and "<" in ssml[:r.GREZZO][-10:]
+    detto = r.senza_ssml(ssml)
+    assert "<" not in detto and "break" not in detto
+    assert r.senza_ssml("due < tre") == "due < tre"                  # non tagliato: un «<» da solo resta
+
+
+def test_ingresso_pieno_non_lavora_nemmeno_l_ssml(monkeypatch):
+    lavorati = []
+    i = r.Ingresso(lambda e: None)
+    for n in range(r.IN_CODA):
+        i.testo(f"<speak>riga {n}</speak>", "nvda", ssml=True)
+    monkeypatch.setattr(r, "senza_ssml", lambda ssml: lavorati.append(ssml) or "")
+    i.testo("<speak>in più</speak>", "nvda", ssml=True)
+    assert not lavorati                                # coda piena: scartato prima di ogni lavoro
+
+
+def test_ingresso_ssml(tmp_path):
+    visti = []
+    r.Ingresso(visti.append).testo("<speak>uno <mark name='m'/>due</speak>", "nvda", ssml=True)
+    assert [e[1] for e in visti] == ["uno due"]
+
+
+def test_nvda_pronto_con_una_versione_dopo(tmp_path):
+    # Un programma più nuovo può aggiungere qualcosa dopo «pronto»: il codice di oggi lo accetta.
+    visti = []
+    n = r.RicevitoreNvda(r.Ingresso(visti.append), _figlio(tmp_path, ["pronto 2", "novita\tignorata", "testo\tuno"]))
+    assert n.avvia()
+    assert _aspetta(lambda: len(visti) == 1) and visti[0][1] == "uno"
+    n.ferma()
+    assert not r.RicevitoreNvda(r.Ingresso(visti.append), _figlio(tmp_path, ["prontissimo"])).avvia()

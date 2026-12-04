@@ -197,6 +197,7 @@ class Lettore:
         self._richiesta = 0                # l'ultima cosa chiesta al modello: le risposte vecchie si buttano
         self.segnali = eventi.Segnali(self._su_segnale)
         self._annunciati: dict[str, float] = {}  # testo -> quando è stato detto, per non ripeterlo
+        self._detti_da_app: dict[str, float] = {}  # lo stesso per quello che le app dicono a NVDA o a JAWS
         self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)))
         # Quello che le applicazioni dicono direttamente a NVDA e a JAWS (Sonarpad, per esempio).
         # con_ricevitori falso (banchi e prove del lettore): restano spenti, e il PC di prova non si
@@ -286,6 +287,8 @@ class Lettore:
         self._annunciati = {k: v for k, v in self._annunciati.items() if adesso - v < RIPETUTO}
         if testo in self._annunciati:
             return  # lo stesso avviso arriva spesso da due strade, o due volte di fila
+        if adesso - self._detti_da_app.get(ricevitori.pulisci(testo), -RIPETUTO) < RIPETUTO:
+            return  # l'app l'ha appena detto anche a NVDA o a JAWS: una volta basta
         self._annunciati[testo] = adesso
         log.info("Annuncio: %s", testo[:120])
         # In coda a quello che sta dicendo: un avviso non deve tagliare la frase che si sta ascoltando.
@@ -297,14 +300,21 @@ class Lettore:
         Non passa da _annuncio: l'app ha chiesto apposta di parlare, quindi vale anche se non è in
         primo piano e anche se ripete la stessa frase, come farebbe con il lettore a cui si rivolge."""
         self.ingresso.detto()
-        if not self._arretrato.accetta(testo, time.perf_counter(), self.voce.generazione(),
-                                       ferma=not self.voce.parla()):
+        adesso = time.perf_counter()
+        if any(adesso - quando < RIPETUTO and ricevitori.pulisci(avviso) == testo
+               for avviso, quando in self._annunciati.items()):
+            return  # appena detto come avviso dell'app: una volta basta
+        self._detti_da_app = {k: v for k, v in self._detti_da_app.items() if adesso - v < RIPETUTO}
+        self._detti_da_app[testo] = adesso
+        # Letta una volta sola: se un tasto zittisce la voce a metà dei pezzi, quelli dopo non si dicono.
+        generazione = self.voce.generazione()
+        if not self._arretrato.accetta(testo, adesso, generazione, ferma=not self.voce.parla()):
             # Un'app che parla più in fretta di quanto si riesca a dire: il resto si perde.
             log.info("Troppa voce in attesa, scartato (%s): %s", canale, testo[:80])
             return
         log.info("Detto da un'app (%s): %s", canale, testo[:120])
         for pezzo in ricevitori.a_pezzi(testo):   # a pezzi: fra uno e l'altro un tasto ferma la voce
-            self.voce.di(pezzo, interrompi=False, da=t)
+            self.voce.di(pezzo, interrompi=False, da=t, generazione=generazione)
 
     def _cursore(self, t: float) -> None:
         """Il cursore del testo si è mosso dopo una freccia: si legge quello che c'è lì."""
