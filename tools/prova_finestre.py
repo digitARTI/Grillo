@@ -177,6 +177,20 @@ def prove() -> None:
     passo("impostazioni: ogni chiave dello schema ha il suo controllo", not mancano, ", ".join(mancano) or
           f"{len(w.controlli)} controlli, {w.categorie.count()} categorie")
     passo("impostazioni: tutti i controlli hanno un nome", not senza_nome(w), ", ".join(senza_nome(w)))
+    voce = w.controlli["lettore.voce_windows"]
+    passo("impostazioni: la voce di Windows si sceglie da un elenco, con la predefinita per prima",
+          isinstance(voce, QComboBox) and not voce.isEditable() and voce.count() >= 2 and voce.itemData(0) == ""
+          and voce.currentIndex() == 0, f"{voce.count() - 1} voci" if isinstance(voce, QComboBox) else type(voce).__name__)
+    if isinstance(voce, QComboBox) and voce.count() >= 2:
+        voce.setCurrentIndex(1)
+        passo("impostazioni: scelta una voce, il valore da salvare è il suo nome",
+              w._valore("lettore.voce_windows") == voce.itemText(1) != "", str(w._valore("lettore.voce_windows")))
+        voce.setCurrentIndex(0)
+    piper = w.controlli["lettore.voce_piper"]
+    nomi = [piper.itemText(i) for i in range(piper.count())] if isinstance(piper, QComboBox) else []
+    passo("impostazioni: la voce Piper del lettore si sceglie da un elenco, con «la stessa dell'assistente» per prima",
+          isinstance(piper, QComboBox) and not piper.isEditable() and nomi[:1] == ["La stessa dell'assistente"]
+          and piper.itemData(0) == "" and isinstance(w.controlli["assistente.voce_piper"], QComboBox), ", ".join(nomi))
     dopo = w.categorie.nextInFocusChain()
     while dopo is not w.categorie and not (dopo.focusPolicy() & 0x1 and dopo.isEnabled()):
         dopo = dopo.nextInFocusChain()

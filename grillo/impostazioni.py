@@ -207,10 +207,11 @@ def _schema() -> dict[str, Impostazione]:
         "Windows.", processo="lettore", env=("LETTORE_MOTORE",), scelte=("piper", "windows"),
         nomi_scelte=("Piper", "Windows"), alias={"sapi": "windows", "onecore": "windows"})
     add("lettore.voce_piper", "testo", "", "Voce Piper", "voce_lettore",
-        "Il nome del modello in modelli\\piper, per esempio it_IT-paola-medium. Vuoto: la voce Piper "
-        "dell'assistente.", processo="lettore", env=("LETTORE_PIPER",))
+        "Vale quando il motore è Piper. Si sceglie tra le voci che ci sono in modelli\\piper: Paola, Serena e "
+        "Ugo stanno nel pacchetto.", processo="lettore", env=("LETTORE_PIPER",))
     add("lettore.voce_windows", "testo", "", "Voce di Windows", "voce_lettore",
-        "Un pezzo del nome della voce, per esempio Elsa. Vuoto: la prima voce italiana.",
+        "Vale quando il motore è Windows. Si sceglie tra le voci installate: quelle di Windows e le SAPI5 a "
+        "64 bit di altri programmi. Predefinita: la prima voce italiana.",
         processo="lettore", env=("LETTORE_VOCE",))
     add("lettore.velocita", "intero", 3, "Velocità", "voce_lettore", "Da -10 a 10.", processo="lettore",
         subito=True, env=("LETTORE_VELOCITA",), minimo=-10, massimo=10)
@@ -231,7 +232,7 @@ def _schema() -> dict[str, Impostazione]:
     add("assistente.voce_kokoro", "testo", "if_sara", "Voce Kokoro", "voce_assistente",
         "Per esempio if_sara o im_nicola.", env=("KOKORO_VOICE",))
     add("assistente.voce_piper", "testo", "it_IT-paola-medium", "Voce Piper", "voce_assistente",
-        "Il nome del modello in modelli\\piper.", env=("PIPER_VOICE",))
+        "Si sceglie tra le voci che ci sono in modelli\\piper.", env=("PIPER_VOICE",))
 
     # --- Tastiera -------------------------------------------------------------------------------
     add("tastiera.tasto_grillo", "testo", "entrambi", "Tasto Grillo", "tastiera",

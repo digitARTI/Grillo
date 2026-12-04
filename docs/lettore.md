@@ -79,6 +79,13 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   mostra una pagina web dentro una finestra moderna, alla domanda «chi ha il focus?» Windows
   risponde con il pannello che ospita la pagina, senza nome. Lì Grillo usa l'elemento portato
   dall'evento di focus di UI Automation (il pulsante, la chat, il campo).
+- **Voci Piper**: nel pacchetto ci sono Paola (predefinita), Serena e Ugo. Si scelgono dalle
+  impostazioni, «Voce Piper», che elenca le voci presenti in `modelli\piper`; una voce messa lì a mano
+  (file `.onnx` e `.onnx.json`) compare con il nome del file.
+- **Voci di Windows** ([grillo/voci.py](grillo/voci.py)): con il motore «Windows», nelle impostazioni
+  la voce si sceglie da un elenco di quelle installate: le voci di Windows e le SAPI5 a 64 bit di
+  altri programmi, di qualsiasi lingua, prima le italiane. Le SAPI5 a 32 bit non compaiono: Grillo è
+  a 64 bit e non le può caricare.
 - **Backspace** dice il carattere cancellato anche quando non lo si è appena scritto.
   - Il lettore tiene una copia della riga, presa quando arriva sul campo e dopo ogni freccia, e
     la aggiorna a ogni lettera scritta.

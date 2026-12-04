@@ -39,12 +39,12 @@ import time
 import numpy as np
 
 from . import eventi  # noqa: F401  imposta COM multithread prima che si carichi pythoncom
+from . import voci
 from .impostazioni import leggi
 
 log = logging.getLogger("grillo.parlato")
 
-_VOCI = (r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices",
-         r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech\Voices")
+_VOCI = tuple(rf"{radice}\{percorso}" for radice, percorso in voci.CATEGORIE)  # le stesse dell'elenco delle impostazioni
 _ITALIANO = "410"
 _NON_XML = 16        # il testo si legge così com'è, anche se contiene < e >
 _SOGLIA = 250        # ampiezza sotto la quale è silenzio (campioni a 16 bit)
@@ -397,19 +397,27 @@ class Voce:
             yield _ricampiona(_rifila(pcm, da, respiro=not (attaccato and n == 0)), da, hz)
 
     def _scegli(self, com):
-        """La voce chiesta con lettore.voce_windows (un pezzo del nome), altrimenti la prima italiana."""
-        voluta, italiane = leggi("lettore.voce_windows").lower(), []
+        """La voce chiesta con lettore.voce_windows (il nome, o un pezzo del nome), altrimenti la prima italiana."""
+        gettoni, italiane = [], []
         for categoria in _VOCI:
             try:
                 cat = com.Dispatch("SAPI.SpObjectTokenCategory")
                 cat.SetId(categoria, False)
                 for t in cat.EnumerateTokens():
-                    if voluta and voluta in t.GetDescription().lower():
-                        return t
+                    gettoni.append(t)
                     if t.GetAttribute("Language").lower() == _ITALIANO:
                         italiane.append(t)
             except Exception:
                 continue
+        voluta = leggi("lettore.voce_windows")
+        if voluta:
+            try:
+                trovata = voci.trova([t.GetDescription() for t in gettoni], voluta)
+            except Exception:
+                trovata = None
+            if trovata is not None:
+                return gettoni[trovata]
+            log.warning("La voce «%s» non c'è: uso la prima italiana", voluta)
         if not italiane:
             log.warning("Nessuna voce italiana di Windows: uso quella predefinita")
         return italiane[0] if italiane else None
