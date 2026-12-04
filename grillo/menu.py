@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Le voci dei menu classici di Windows (la finestra «#32768»: menu a tendina e menu del tasto destro).
+"""Le voci dei menu classici di Windows (la finestra «#32768»: menu a tendina e menu del tasto destro)
+e quelle dell'elenco aperto di una casella combinata classica (la finestra «ComboLBox»).
 
 Con uno di questi menu aperto, UI Automation continua a dire che il focus è sulla voce della barra
 («File»): la voce su cui si è davvero sta solo nell'evento classico di Windows, che porta la
@@ -16,47 +17,67 @@ import threading
 
 log = logging.getLogger("grillo.menu")
 
-VOCE_DI_MENU = 50011
-CLASSE = "#32768"
+VOCE_DI_MENU, VOCE_DI_ELENCO = 50011, 50007
+CLASSE = "#32768"       # il menu classico
+TENDINA = "ComboLBox"   # l'elenco aperto di una casella combinata classica: UI Automation resta sulla casella
 # Stati e ruoli di MSAA che servono qui
 NON_DISPONIBILE, SPUNTATA, HA_SOTTOMENU = 0x1, 0x10, 0x40000000
-_RUOLO_VOCE, _RUOLO_SEPARATORE = 12, 21
+_RUOLO_VOCE, _RUOLO_SEPARATORE, _RUOLO_IN_ELENCO = 12, 21, 34
+_RUOLI = {CLASSE: _RUOLO_VOCE, TENDINA: _RUOLO_IN_ELENCO}
 _QUANTE = 80  # oltre, la posizione non si conta: ogni voce è una chiamata verso l'applicazione
 _local = threading.local()
 
 
-def voce(nome, stato, posizione: int = 0, quanti: int = 0, hwnd: int = 0, pid: int = 0) -> dict | None:
-    """La descrizione di una voce di menu, o None se non ha un nome (un separatore).
+def voce(nome, stato, posizione: int = 0, quanti: int = 0, hwnd: int = 0, pid: int = 0,
+         tipo: int = VOCE_DI_MENU, classe: str = CLASSE) -> dict | None:
+    """La descrizione di una voce di menu o di tendina, o None se non ha un nome (un separatore).
 
-    nome è quello di MSAA: «Nuovo<TAB>Ctrl+N». La scorciatoia, «spuntata» e «sottomenu» vanno in
-    di_menu, che il lettore dice dopo il nome (vedi lettore.stati)."""
-    testo, _, scorciatoia = str(nome or "").partition("\t")
-    testo = " ".join(testo.replace("&&", "\0").replace("&", "").replace("\0", "&").split())
+    Di un menu, nome è quello di MSAA: «Nuovo<TAB>Ctrl+N». La scorciatoia, «spuntata» e «sottomenu»
+    vanno in di_menu, che il lettore dice dopo il nome (vedi lettore.stati). Di una tendina il nome
+    resta com'è. classe_menu è la finestra da cui viene: serve a sapere quando si è chiusa."""
+    in_piu = []
+    stato = stato if isinstance(stato, int) else 0
+    if tipo == VOCE_DI_MENU:
+        testo, _, scorciatoia = str(nome or "").partition("\t")
+        testo = testo.replace("&&", "\0").replace("&", "").replace("\0", "&")
+        in_piu = [parola for bit, parola in ((SPUNTATA, "spuntata"), (HA_SOTTOMENU, "sottomenu")) if stato & bit]
+        if scorciatoia.strip():
+            in_piu.append(" ".join(scorciatoia.split()))
+    else:
+        testo = str(nome or "")
+    testo = " ".join(testo.split())
     if not testo:
         return None
-    stato = stato if isinstance(stato, int) else 0
-    in_piu = [parola for bit, parola in ((SPUNTATA, "spuntata"), (HA_SOTTOMENU, "sottomenu")) if stato & bit]
-    if scorciatoia.strip():
-        in_piu.append(" ".join(scorciatoia.split()))
-    return {"menu": True, "nome": testo, "tipo": VOCE_DI_MENU, "di_menu": in_piu,
+    return {"menu": True, "classe_menu": classe, "nome": testo, "tipo": tipo, "di_menu": in_piu,
             "abilitato": not stato & NON_DISPONIBILE, "posizione": posizione, "quanti": quanti,
             "rect": (), "hwnd": hwnd, "pid": pid}
 
 
+def classe_nota(hwnd) -> str:
+    """«#32768» o «ComboLBox» se la finestra è un menu classico o una tendina, altrimenti una stringa vuota."""
+    if not hwnd:
+        return ""
+    b = ctypes.create_unicode_buffer(16)
+    if ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(hwnd), b, 16) <= 0:
+        return ""
+    return b.value if b.value in _RUOLI else ""
+
+
 def e_popup(hwnd) -> bool:
     """Vero se la finestra è un menu classico aperto."""
-    b = ctypes.create_unicode_buffer(16)
-    return bool(hwnd) and ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(hwnd), b, 16) > 0 and b.value == CLASSE
+    return classe_nota(hwnd) == CLASSE
 
 
-def aperto() -> bool:
-    """Vero se in questo momento c'è un menu classico visibile (Windows ne tiene anche di nascosti)."""
+def aperto(classe: str | None = None) -> bool:
+    """Vero se in questo momento c'è un menu classico (o una tendina) visibile: Windows ne tiene anche
+    di nascosti."""
+    classe = classe or CLASSE
     u = ctypes.windll.user32
     u.FindWindowExW.restype = ctypes.c_void_p
     u.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
     h = None
     for _ in range(64):
-        h = u.FindWindowExW(None, h, CLASSE, None)
+        h = u.FindWindowExW(None, h, classe, None)
         if not h:
             return False
         if u.IsWindowVisible(ctypes.c_void_p(h)):
@@ -82,11 +103,13 @@ def _msaa():
 
 
 def leggi(hwnd, oggetto: int, figlio: int) -> dict | None:
-    """La voce di menu di un evento di focus (finestra, oggetto, figlio), o None se non si legge.
+    """La voce di menu o di tendina di un evento di focus o di selezione (finestra, oggetto, figlio),
+    o None se non si legge.
 
     Va chiamata dal thread che riceve l'evento, subito: il menu può chiudersi un attimo dopo."""
     try:
-        if not e_popup(hwnd):
+        classe = classe_nota(hwnd)
+        if not classe:
             return None
         import comtypes.automation
 
@@ -97,13 +120,15 @@ def leggi(hwnd, oggetto: int, figlio: int) -> dict | None:
                                                                ctypes.byref(var))
         if esito != 0 or not acc:
             return None
-        if acc.accRole(var) != _RUOLO_VOCE:
+        if acc.accRole(var) != _RUOLI[classe]:
             return None
         posizione = quanti = 0
-        if figlio > 0:  # le voci sono figli «semplici» del menu: si contano saltando i separatori
+        if figlio > 0:  # le voci sono figli «semplici» della finestra
             try:
                 tutte = int(acc.accChildCount)
-                if 0 < tutte <= _QUANTE:
+                if classe == TENDINA:
+                    posizione, quanti = (figlio, tutte) if figlio <= tutte else (0, 0)
+                elif 0 < tutte <= _QUANTE:  # nei menu si contano saltando i separatori
                     for i in range(1, tutte + 1):
                         if acc.accRole(i) != _RUOLO_SEPARATORE:
                             quanti += 1
@@ -114,7 +139,7 @@ def leggi(hwnd, oggetto: int, figlio: int) -> dict | None:
         pid = ctypes.c_ulong()
         ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
         return voce(acc.accName(var), acc.accState(var), posizione, quanti if posizione else 0, int(hwnd or 0),
-                    pid.value)
+                    pid.value, tipo=VOCE_DI_MENU if classe == CLASSE else VOCE_DI_ELENCO, classe=classe)
     except Exception as e:  # il menu si è chiuso, o l'applicazione non risponde: si torna al modo solito
         log.debug("Voce di menu non letta: %s", e)
         return None

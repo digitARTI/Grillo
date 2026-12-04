@@ -59,6 +59,7 @@ MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", 
 DOPO_IL_TASTO = 0.12  # secondi: rete di sicurezza se dopo un tasto non arriva nessun evento
 DOPO_UN_CAMBIO = 0.5  # secondi dopo un tasto in cui un «qui è cambiato qualcosa» va guardato
 RIPETUTO = 2.0        # secondi entro cui lo stesso avviso non si ripete
+MENTRE_COMPARE = 0.6  # secondi in cui lo stesso elemento, se cambia solo posto sullo schermo, non si ripete
 DOPO_IL_CURSORE = 0.06  # secondi: se Windows non dice che il cursore si è mosso, si legge lo stesso
 
 # Tasti che spostano il cursore nel testo -> cosa leggere dopo (con Ctrl, senza Ctrl).
@@ -134,8 +135,9 @@ def frase(d: dict) -> str:
     return ", ".join(p for p in parti if p)
 
 
-def stesso(a: dict | None, b: dict | None) -> bool:
-    return bool(a and b) and all(a.get(k) == b.get(k) for k in ("tipo", "nome", "rect", "hwnd", "pid"))
+def stesso(a: dict | None, b: dict | None, rettangolo: bool = True) -> bool:
+    chiavi = ("tipo", "nome", "rect", "hwnd", "pid") if rettangolo else ("tipo", "nome", "hwnd", "pid")
+    return bool(a and b) and all(a.get(k) == b.get(k) for k in chiavi)
 
 
 def carattere(c: str) -> str:
@@ -355,8 +357,14 @@ class Lettore:
         if self.web.su_focus(d, user32.GetForegroundWindow()):
             self._ultimo, self._ultimo_a = d, t
             return  # il focus l'ha spostato il lettore navigando nella pagina: l'ha già detto
+        if d.get("tipo") == 50010 or (d.get("tipo") == 50032 and d.get("classe") == "Popup"):
+            return  # la barra dei menu, o la finestra che ospita un menu moderno: subito dopo arriva la voce
         if stesso(d, self._ultimo) and t - self._ultimo_a < 0.3 and stati(d) == stati(self._ultimo):
             return  # lo stesso evento arrivato due volte
+        if (stesso(d, self._ultimo, rettangolo=False) and t - self._ultimo_a < MENTRE_COMPARE
+                and stati(d) == stati(self._ultimo) and d.get("posizione") == self._ultimo.get("posizione")):
+            self._ultimo = d  # lo stesso elemento che si sposta: un menu che compare con un'animazione
+            return
         da = self._tasto_a if t - self._tasto_a < 1.0 else t
         finestra = user32.GetForegroundWindow()
         testo = frase(d)
@@ -433,10 +441,15 @@ class Lettore:
 
     def _riguarda(self) -> None:
         """Dopo un tasto senza cambio di focus: una spunta, un valore o una voce possono essere cambiati."""
-        if self._ultimo and self._ultimo.get("menu") and menu.aperto():
-            return  # con un menu classico aperto UI Automation dice ancora la voce della barra: vale l'evento
+        if self._ultimo and self._ultimo.get("menu") and menu.aperto(self._ultimo.get("classe_menu")):
+            return  # con un menu classico o una tendina aperti UI Automation resta su barra o casella: vale l'evento
         d = eventi.focus_ora()
         if not d:
+            return
+        u = self._ultimo
+        if (u and u.get("classe_menu") == menu.TENDINA and d.get("tipo") == _COMBINATA
+                and " ".join(str(d.get("valore") or "").split()) == u.get("nome")):
+            self._ultimo = d  # la voce scelta è già stata detta: la casella, che ora ha quel valore, non si rilegge
             return
         if not stesso(d, self._ultimo):
             self._focus(d, time.perf_counter())

@@ -38,3 +38,18 @@ def test_voce_senza_nome_non_c_e():
 
 def test_voce_stato_non_numerico():
     assert m.voce("Apri", None)["abilitato"] is True
+
+
+def test_voce_di_una_tendina():
+    d = m.voce("Arial Black", 0, 2, 250, tipo=m.VOCE_DI_ELENCO, classe=m.TENDINA)
+    assert d["nome"] == "Arial Black" and d["tipo"] == m.VOCE_DI_ELENCO and d["di_menu"] == []
+    assert (d["posizione"], d["quanti"], d["classe_menu"]) == (2, 250, m.TENDINA)
+
+
+def test_in_una_tendina_il_nome_resta_com_e():
+    # In un elenco «&» e il tabulatore non sono scorciatoie: fanno parte del nome.
+    assert m.voce("Franklin & Gothic", 0, tipo=m.VOCE_DI_ELENCO, classe=m.TENDINA)["nome"] == "Franklin & Gothic"
+
+
+def test_la_voce_di_menu_ricorda_la_sua_finestra():
+    assert m.voce("Nuovo", 0)["classe_menu"] == m.CLASSE
