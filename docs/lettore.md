@@ -71,6 +71,10 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
   scorciatoia, «non disponibile» e la posizione: «Nuovo, Ctrl+N, 1 di 12».
+  - Lo stesso vale per l'elenco di una casella combinata classica: con le frecce si sente ogni voce
+    con la posizione («Arial Black, 2 di 146»), a elenco aperto o chiuso.
+  - Un elemento che si sposta sullo schermo mentre un menu compare non si ripete, e non si annunciano
+    la barra dei menu da sola né la finestra che ospita un menu moderno: subito dopo arriva la voce.
 - **Pagine ospitate dentro un'app** (WhatsApp, [grillo/fuoco.py](grillo/fuoco.py)): in un'app che
   mostra una pagina web dentro una finestra moderna, alla domanda «chi ha il focus?» Windows
   risponde con il pannello che ospita la pagina, senza nome. Lì Grillo usa l'elemento portato

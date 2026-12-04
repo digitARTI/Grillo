@@ -338,7 +338,7 @@ def barra_di_stato(hwnd: int) -> str:
 
 _WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
                                    wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
-_PRIMO_PIANO, _FOCUS = 0x0003, 0x8005
+_PRIMO_PIANO, _FOCUS, _SELEZIONE = 0x0003, 0x8005, 0x8006
 # selezione (tre varianti), stato, nome, valore: una voce scelta con le frecce, una spunta, un cursore
 _CAMBI = {0x8006, 0x8007, 0x8008, 0x800A, 0x800C, 0x800E}
 # il cursore del testo che si sposta: «posizione» dell'oggetto cursore, o la selezione del testo
@@ -363,7 +363,9 @@ class Segnali:
         user32.SetWinEventHook.restype = ctypes.c_void_p
 
         def evento(hook, tipo, hwnd, oggetto, figlio, thread, ms):
-            if tipo == _FOCUS and self.su_menu and menu.e_popup(hwnd):
+            # Menu classici e tendine: il focus (e, nelle tendine, la selezione) portano la voce vera.
+            if tipo in (_FOCUS, _SELEZIONE) and self.su_menu and (
+                    menu.classe_nota(hwnd) == menu.TENDINA or (tipo == _FOCUS and menu.e_popup(hwnd))):
                 # La voce si legge qui e subito: più tardi UI Automation direbbe la voce della barra.
                 voce = menu.leggi(hwnd, oggetto, figlio)
                 if voce:
