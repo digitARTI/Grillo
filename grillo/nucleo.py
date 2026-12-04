@@ -43,7 +43,7 @@ class Nucleo:
             if msg.get("canale") == "assistente":
                 voce.di_assistente(msg.get("testo", ""), msg["id"])
             else:  # avvisi: in coda, senza tagliare quello che si sta ascoltando
-                voce.di(msg.get("testo", ""), interrompi=False)
+                voce.di(msg.get("testo", ""), interrompi=False, grezzo=bool(msg.get("grezzo")))
         elif t == "parla_audio":
             voce.suona_assistente(msg["id"], np.frombuffer(dati, np.int16), int(msg["hz"]))
         elif t == "taci_assistente":
@@ -78,7 +78,7 @@ class Nucleo:
             l.tasti.cambia_tasto(leggi("tastiera.tasto_grillo"))
         if "web.rileggi_dopo" in chiavi:
             web.VECCHIO = leggi("web.rileggi_dopo")
-        if "dizionario" in chiavi and voce.pronuncia is not None:
+        if chiavi & {"dizionario", "lettore.parole_inglesi"} and voce.pronuncia is not None:
             voce.pronuncia.carica()
         if "tasti" in chiavi:
             from . import comandi

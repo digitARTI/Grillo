@@ -274,7 +274,8 @@ class FinestraDizionario(QDialog):
     def _ascolta(self) -> None:
         i = self.tabella.currentRow()
         if i >= 0 and self.tabella.item(i, 1):
-            self.ui.dici(self.tabella.item(i, 1).text() or self.tabella.item(i, 0).text())
+            # grezzo: si deve sentire quello che c'è scritto nella casella, non una sua riscrittura
+            self.ui.dici(self.tabella.item(i, 1).text() or self.tabella.item(i, 0).text(), grezzo=True)
 
     def _salva(self) -> None:
         try:

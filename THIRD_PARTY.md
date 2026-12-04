@@ -114,9 +114,15 @@ Generato da `requirements-windows.lock` con `tools/genera_terze_parti.py`: non s
 - Kokoro-82M (voce dell'assistente): Apache-2.0 (scheda `hexgrad/Kokoro-82M` e README di kokoro-onnx). I file
   `kokoro-v1.0.onnx` e `voices-v1.0.bin` sono quelli pubblicati dal progetto kokoro-onnx (MIT) nella sua
   release `model-files-v1.0`.
-- Voce Piper `it_IT-paola-medium` (predefinita): dati di addestramento CC0, secondo la scheda della voce.
+- Voci Piper nel pacchetto (elenco in `grillo/url_modelli.py`, scaricate a una revisione fissata):
+  - `it_IT-paola-medium` (predefinita), dalla raccolta `rhasspy/piper-voices`: dati di addestramento CC0,
+    secondo la scheda della voce.
+  - `it_IT-serena-medium`, dalla raccolta `rhasspy/piper-voices`: dati di addestramento
+    `committa/serena-synthetic-it-27h`, CC-BY-4.0, secondo la scheda della voce.
+  - `it_IT-ugo-medium`, di Einrich99 (`Einrich99/PiperTTS-UGO-Italian` su Hugging Face): CC-BY-4.0, come
+    dichiarato dall'autore; derivata dalla voce inglese «lessac» di Piper.
   **Le altre voci Piper hanno licenze diverse** (per esempio `it_IT-riccardo-x_low` rimanda al dataset
-  M-AILABS: «See URL»). Chi cambia voce legge la scheda di quella voce prima di distribuirla.
+  M-AILABS). Chi aggiunge una voce legge la sua scheda prima di distribuirla.
 - multilingual-e5-small (`intfloat/multilingual-e5-small`, classificatore dei comandi detti): MIT.
 - mmarco-mMiniLMv2-L12-H384-v1 (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, decisore sul PC): Apache-2.0.
 - Modelli di OCR di RapidOCR: derivati dai modelli PaddleOCR (Baidu), Apache-2.0, come dichiarato nel file

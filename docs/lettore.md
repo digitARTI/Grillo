@@ -110,11 +110,29 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
     sente il nodo scelto ma non sempre i figli; l'eco di Backspace non dice il carattere cancellato.
 - **Aree di testo nelle pagine web**: freccia su e giù leggono la riga del cursore
   ([grillo/righe.py](grillo/righe.py)), anche se il browser come «riga» restituisce tutto il campo.
+- **Voci Piper**: nel pacchetto ci sono Paola (predefinita), Serena e Ugo. Si scelgono dalle
+  impostazioni, «Voce Piper», che elenca le voci presenti in `modelli\piper`; una voce messa lì a mano
+  (file `.onnx` e `.onnx.json`) compare con il nome del file.
+- **Voci di Windows** ([grillo/voci.py](grillo/voci.py)): con il motore «Windows», nelle impostazioni
+  la voce si sceglie da un elenco di quelle installate: le voci di Windows e le SAPI5 a 64 bit di
+  altri programmi, di qualsiasi lingua, prima le italiane. Le SAPI5 a 32 bit non compaiono: Grillo è
+  a 64 bit e non le può caricare.
 - **Backspace** dice il carattere cancellato anche quando non lo si è appena scritto.
   - Il lettore tiene una copia della riga, presa quando arriva sul campo e dopo ogni freccia, e
     la aggiorna a ogni lettera scritta.
   - Dopo il tasto rilegge la riga.
   - Se è sparito esattamente un carattere prima del cursore, lo dice; altrimenti tace.
+- **Parole inglesi** ([grillo/dizionario.py](grillo/dizionario.py)): una voce italiana legge
+  «download» o «browser» con le regole italiane, e non si capiscono.
+  - Grillo ha un elenco integrato di parole inglesi comuni nei programmi, già riscritte perché la
+    voce le dica bene («download» diventa «daunlod»). Sta in
+    `grillo/risorse/pronuncia_inglese.json` e arriva con gli aggiornamenti. Le parole sono state
+    scelte anche tra i prestiti dall'inglese elencati da Wikizionario.
+  - Il dizionario di pronuncia dell'utente vince sempre: per togliere una riscrittura basta
+    aggiungere lì la parola con «detto» uguale a «scritto».
+  - Le parole che esistono anche in italiano (come, sale, fine) non sono nell'elenco.
+  - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`lettore.parole_inglesi`).
+    Vale anche per la voce dell'assistente.
 - **Etichette imparate** ([grillo/etichette.py](grillo/etichette.py)): per i controlli che non
   hanno un nome, come le icone.
   - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.

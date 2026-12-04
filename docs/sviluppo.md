@@ -64,6 +64,9 @@ programma di NVDA): per le prove che usano il vero client di NVDA servono le var
 32 bit (si scaricano da NV Access, pacchetto «controller client»); senza, quelle prove si saltano.
 `tools\prova_ricevitori.py` avvia un lettore vero, muto e senza mandare tasti, e gli parla come farebbe
 un'applicazione.
+`tools\prova_parole.py` fa ascoltare le parole inglesi dell'elenco integrato
+(`grillo\risorse\pronuncia_inglese.json`), prima com'è scritta e poi riscritta, e raccoglie quelle da
+rivedere: le riscritture si giudicano solo a orecchio, e vanno risentite con ogni voce.
 
 GitHub lancia `tests\` su Windows a ogni modifica (`.github/workflows/prove.yml`), senza la libreria
 client di NVDA: le prove che la usano (SSML, messaggi enormi, chiamate insieme, 32 bit) lì si saltano e

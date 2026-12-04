@@ -79,6 +79,9 @@ Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: 
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+// La voce dell'installatore: a che pagina si è e che cosa premere, per chi non ha ancora un lettore di schermo.
+#include "voce.iss"
+
 procedure Ferma(Cartella: String);
 var
   Python: String;
@@ -92,20 +95,63 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Ferma(ExpandConstant('{app}'));  // Grillo aperto tiene in uso i suoi file
+  GrilloFermato := True;           // da qui, se leggeva Grillo, non legge più nessuno: parla l'installatore
   Result := '';
+end;
+
+procedure InitializeWizard();
+begin
+  VoceInizio();
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  VocePagina(CurPageID, '{#Versione}');
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  VoceAvanzamento(CurProgress, MaxProgress);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    VoceDopoLaCopia();
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  VoceAnnulla();
+end;
+
+procedure DeinitializeSetup();
+begin
+  VoceAspetta(5000);  // l'ultima frase finisce anche se la finestra si chiude subito
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  VoceDisinstallazione();
+  Result := True;
 end;
 
 // Impostazioni, memoria delle app, log e chiavi si tolgono solo con una scelta esplicita: la risposta predefinita
 // è «No» (anche in silenzio), così chi disinstalla per reinstallare non perde le sue chiavi. Per toglierle senza
 // domande: unins000.exe /VERYSILENT /PULISCIDATI=si
+const
+  DOMANDA_DATI = 'Tolgo anche le impostazioni, la memoria delle app, i log e le chiavi salvate di Grillo? ' +
+                 'Rispondi No se vuoi reinstallare Grillo e ritrovarle.';
+
 function VuoleTogliereDati(): Boolean;
 begin
   if ExpandConstant('{param:PULISCIDATI|no}') = 'si' then
     Result := True
   else
-    Result := SuppressibleMsgBox('Tolgo anche le impostazioni, la memoria delle app, i log e le chiavi salvate di Grillo? ' +
-                                 'Rispondi No se vuoi reinstallare Grillo e ritrovarle.',
-                                 mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+  begin
+    VoceDomandaDati(DOMANDA_DATI);
+    Result := SuppressibleMsgBox(DOMANDA_DATI, mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -113,9 +159,12 @@ var
   Python: String;
   Codice: Integer;
 begin
+  if CurUninstallStep = usDone then
+    VoceTolto();
   if CurUninstallStep = usUninstall then
   begin
     Ferma(ExpandConstant('{app}'));
+    GrilloFermato := True;
     if VuoleTogliereDati() then
     begin
       Python := ExpandConstant('{app}\python\python.exe');
