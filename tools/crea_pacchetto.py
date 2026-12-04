@@ -9,7 +9,7 @@ Nel pacchetto:
              di requirements.txt e le loro dipendenze copiate dal .venv: le stesse versioni
              provate qui, senza scaricare niente (la rete aziendale a volte blocca i download);
 - grillo\\    il codice, con l'icona;
-- modelli\\   le voci Piper del lettore e dell'assistente, il Whisper e Kokoro scelti nelle
+- modelli\\   le voci Piper del catalogo (Paola, Serena, Ugo) e quelle scelte, il Whisper e Kokoro scelti nelle
              impostazioni, il classificatore dei comandi detti (e5-small int8, 130 MB) e il
              decisore sul PC (mMiniLM int8, 130 MB); con --solo-lettore solo Piper: circa 1 GB in meno;
 - .env       le impostazioni del .env di questo PC **senza chiavi** (dal 19/11/2026, decisione del
@@ -296,12 +296,13 @@ def write_env(dst: Path) -> None:
 def copy_models(dst: Path, solo_lettore: bool = False) -> None:
     from grillo.impostazioni import leggi  # le stesse impostazioni con cui gira Grillo qui
 
-    voci = {leggi("assistente.voce_piper"), leggi("lettore.voce_piper") or leggi("assistente.voce_piper")}
-    for voice in sorted(voci):
+    from grillo.voci import piper_del_pacchetto  # tutte le voci che le impostazioni fanno scegliere
+
+    for voice in piper_del_pacchetto({leggi("assistente.voce_piper"), leggi("lettore.voce_piper")}):
         for ext in (".onnx", ".onnx.json"):
             src = ROOT / "modelli" / "piper" / (voice + ext)
             if not src.exists():
-                raise SystemExit(f"Manca la voce Piper {src.name} in modelli/piper: avvia Grillo una volta")
+                raise SystemExit(f"Manca la voce Piper {src.name} in modelli/piper: lancia tools/scarica_modelli.py")
             (dst / "piper").mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst / "piper" / src.name)
     if solo_lettore:

@@ -92,3 +92,17 @@ def test_ogni_voce_del_pacchetto_ha_revisione_e_hash_fissati():
         assert voce["repo"] in scarica_modelli.REVISIONI
         for ext in (".onnx", ".onnx.json"):
             assert f"  piper/{voce['nome']}{ext}\n" in lista
+
+
+def test_nel_pacchetto_vanno_tutte_le_voci_del_catalogo_e_quelle_scelte():
+    # Non solo la voce in uso: le impostazioni fanno scegliere Paola, Serena e Ugo, e devono esserci tutte.
+    nomi = v.piper_del_pacchetto({"it_IT-paola-medium", ""})
+    assert nomi == ["it_IT-paola-medium", "it_IT-serena-medium", "it_IT-ugo-medium"]
+    assert v.piper_del_pacchetto({"en_US-amy-low"})[-1] == "en_US-amy-low" and len(v.piper_del_pacchetto({"en_US-amy-low"})) == 4
+
+
+def test_il_pacchetto_usa_l_elenco_delle_voci():
+    import pathlib
+
+    codice = (pathlib.Path(__file__).resolve().parent.parent / "tools" / "crea_pacchetto.py").read_text(encoding="utf-8")
+    assert "piper_del_pacchetto(" in codice
