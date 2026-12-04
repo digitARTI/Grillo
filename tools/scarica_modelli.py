@@ -17,6 +17,7 @@ rigenera la lista con --genera-hash, controllando il diff di modelli.sha256. Le 
 import argparse
 import hashlib
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -33,6 +34,7 @@ REVISIONI = {  # commit dei repository di Hugging Face, al 2026-12-03
     "intfloat/multilingual-e5-small": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
     "Systran/faster-whisper-small": "536b0662742c02347bc0e980a01041f333bce120",
     "rhasspy/piper-voices": "9642c3d66c983be64ac78d7c95eaa30aee17f638",
+    "Einrich99/PiperTTS-UGO-Italian": "9866449b3c8ff677289816ffbb784709a5662a43",  # al 2026-12-04
 }
 # (repo, file nel repo, dove va sotto modelli\)
 DECISORE = [("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", f, f"decisore/mmarco-mMiniLMv2-L12/{f}")
@@ -42,7 +44,18 @@ CLASSIFICATORE = [("intfloat/multilingual-e5-small", f, f"classificatore/multili
 WHISPER_FILE = ["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"]  # come faster-whisper
 
 
-def scarica(url: str, percorso: Path) -> None:
+def scarica(url: str, percorso: Path, tentativi: int = 3) -> None:
+    """Scarica un file, riprovando se la rete cade: da un runner o da casa capita che un download si interrompa."""
+    for n in range(1, tentativi + 1):
+        try:
+            return _scarica(url, percorso)
+        except (OSError, TimeoutError) as e:
+            if n == tentativi:
+                raise SystemExit(f"{percorso.name}: non riesco a scaricarlo ({type(e).__name__}: {e}).")
+            print(f"  {percorso.name}: {type(e).__name__}, riprovo ({n} di {tentativi - 1})…", flush=True)
+
+
+def _scarica(url: str, percorso: Path) -> None:
     if percorso.exists() and percorso.stat().st_size > 0:
         print(f"  c'è già: {percorso.name}")
         return
@@ -136,6 +149,11 @@ def main() -> int:
         for ext in (".onnx", ".onnx.json"):
             scarica(U.PIPER_URL.format(revisione=REVISIONI["rhasspy/piper-voices"], lang=loc.split("_")[0], loc=loc, name=nome,
                                        q=q, voice=voce, ext=ext), MODELLI / "piper" / (voce + ext))
+    print("Voci Piper del pacchetto")
+    for voce in U.VOCI_PIPER:  # quelle che le impostazioni fanno scegliere (vedi grillo/voci.py)
+        for chiave, ext in (("onnx", ".onnx"), ("json", ".onnx.json")):
+            scarica(HF.format(repo=voce["repo"], revisione=REVISIONI[voce["repo"]], file=urllib.parse.quote(voce[chiave])),
+                    MODELLI / "piper" / (voce["nome"] + ext))
     if not a.solo_lettore:
         print("Voce Kokoro")
         for nome in (U.KOKORO_MODELLO, U.KOKORO_VOCI):

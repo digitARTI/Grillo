@@ -185,6 +185,20 @@ class FinestraImpostazioni(QDialog):
                 w.addItem(nome, salvato)
             w.setCurrentIndex(voci.indice(righe, str(valore or "")))
             aiuto = (aiuto + " " if aiuto else "") + f"{len(righe) - 1} voci in elenco."
+        elif imp.chiave in ("lettore.voce_piper", "assistente.voce_piper"):
+            # Le voci Piper che ci sono in modelli\\piper, con il loro nome (vedi voci.py).
+            w = QComboBox()
+            try:
+                from ..config import CONFIG
+
+                presenti = voci.piper_presenti(CONFIG.models_dir / "piper")
+            except Exception:
+                presenti = []
+            righe = voci.scelte_piper(presenti, str(valore or ""),
+                                      vuota="La stessa dell'assistente" if imp.chiave == "lettore.voce_piper" else None)
+            for salvato, nome in righe:
+                w.addItem(nome, salvato)
+            w.setCurrentIndex(voci.indice_piper(righe, str(valore or "")))
         elif imp.tipo == "intero":
             w = QSpinBox()
             w.setRange(int(imp.minimo if imp.minimo is not None else -10**6),

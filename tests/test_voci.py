@@ -49,3 +49,46 @@ def test_su_windows_c_e_almeno_una_voce_con_nome_e_lingua():
     elenco = v.elenco()
     assert elenco and all(e["nome"] and isinstance(e["lingua"], str) for e in elenco)
     assert len({e["nome"] for e in elenco}) == len(elenco)
+
+
+# --- le voci Piper del pacchetto ---------------------------------------------------------------
+
+def test_le_voci_piper_si_leggono_con_il_loro_nome():
+    righe = v.scelte_piper(["it_IT-serena-medium", "it_IT-paola-medium"], "it_IT-paola-medium")
+    assert righe == [("it_IT-paola-medium", "Paola"), ("it_IT-serena-medium", "Serena")]
+    assert v.indice_piper(righe, "it_IT-serena-medium") == 1
+
+
+def test_una_voce_piper_messa_a_mano_resta_con_il_nome_del_file():
+    righe = v.scelte_piper(["en_US-amy-low", "it_IT-ugo-medium"], "")
+    assert righe == [("it_IT-ugo-medium", "Ugo"), ("en_US-amy-low", "en_US-amy-low")]
+
+
+def test_per_il_lettore_la_prima_scelta_e_la_voce_dell_assistente():
+    righe = v.scelte_piper(["it_IT-paola-medium"], "", vuota="La stessa dell'assistente")
+    assert righe[0] == ("", "La stessa dell'assistente") and v.indice_piper(righe, "") == 0
+
+
+def test_una_voce_piper_scelta_che_manca_resta_in_elenco():
+    righe = v.scelte_piper(["it_IT-paola-medium"], "it_IT-ugo-medium")
+    assert righe[-1] == ("it_IT-ugo-medium", "Ugo (non installata)") and v.indice_piper(righe, "it_IT-ugo-medium") == 1
+
+
+def test_ogni_voce_del_pacchetto_ha_revisione_e_hash_fissati():
+    import pathlib
+    import re
+    import sys
+
+    radice = pathlib.Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(radice / "tools"))
+    import scarica_modelli
+    from grillo import url_modelli
+
+    lista = (radice / "modelli.sha256").read_text(encoding="utf-8")
+    nomi = [voce["nome"] for voce in url_modelli.VOCI_PIPER]
+    assert len(nomi) == len(set(nomi)) == 3 and nomi[0] == "it_IT-paola-medium"
+    for voce in url_modelli.VOCI_PIPER:
+        assert re.fullmatch(r"it_IT-[a-z]+-(x_low|medium)", voce["nome"]) and voce["etichetta"] and voce["licenza"]
+        assert voce["repo"] in scarica_modelli.REVISIONI
+        for ext in (".onnx", ".onnx.json"):
+            assert f"  piper/{voce['nome']}{ext}\n" in lista

@@ -186,6 +186,11 @@ def prove() -> None:
         passo("impostazioni: scelta una voce, il valore da salvare è il suo nome",
               w._valore("lettore.voce_windows") == voce.itemText(1) != "", str(w._valore("lettore.voce_windows")))
         voce.setCurrentIndex(0)
+    piper = w.controlli["lettore.voce_piper"]
+    nomi = [piper.itemText(i) for i in range(piper.count())] if isinstance(piper, QComboBox) else []
+    passo("impostazioni: la voce Piper del lettore si sceglie da un elenco, con «la stessa dell'assistente» per prima",
+          isinstance(piper, QComboBox) and not piper.isEditable() and nomi[:1] == ["La stessa dell'assistente"]
+          and piper.itemData(0) == "" and isinstance(w.controlli["assistente.voce_piper"], QComboBox), ", ".join(nomi))
     dopo = w.categorie.nextInFocusChain()
     while dopo is not w.categorie and not (dopo.focusPolicy() & 0x1 and dopo.isEnabled()):
         dopo = dopo.nextInFocusChain()

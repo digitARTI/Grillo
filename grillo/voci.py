@@ -76,3 +76,36 @@ def elenco() -> list[dict]:
                     viste.add(nome)
                     out.append({"nome": nome, "lingua": lingua.split(";")[0].strip().lower()})
     return out
+
+
+# --- le voci Piper (file in modelli\piper) -------------------------------------------------------
+
+def _etichette() -> dict[str, str]:
+    from .url_modelli import VOCI_PIPER
+
+    return {voce["nome"]: voce["etichetta"] for voce in VOCI_PIPER}
+
+
+def piper_presenti(cartella) -> list[str]:
+    """I nomi delle voci Piper che ci sono davvero in una cartella: i file .onnx con la loro configurazione."""
+    try:
+        return sorted(p.name[:-5] for p in cartella.glob("*.onnx") if (cartella / (p.name + ".json")).is_file())
+    except OSError:
+        return []
+
+
+def scelte_piper(presenti: list[str], attuale: str = "", vuota: str | None = None) -> list[tuple[str, str]]:
+    """Le righe dell'elenco delle voci Piper, come (nome del file, come si legge): prima quelle del
+    pacchetto nel loro ordine, poi quelle messe a mano. vuota, se c'è, è la prima riga e vale «nessuna
+    scelta» (per il lettore: la stessa voce dell'assistente). Una voce scelta che manca resta in fondo."""
+    etichette = _etichette()
+    note = [n for n in etichette if n in presenti]
+    righe = [("", vuota)] if vuota is not None else []
+    righe += [(n, etichette[n]) for n in note] + [(n, n) for n in sorted(set(presenti) - set(note), key=str.casefold)]
+    if attuale and attuale not in presenti:
+        righe.append((attuale, f"{etichette.get(attuale, attuale)} (non installata)"))
+    return righe
+
+
+def indice_piper(righe: list[tuple[str, str]], attuale: str) -> int:
+    return next((i for i, (valore, _) in enumerate(righe) if valore == attuale), 0)
