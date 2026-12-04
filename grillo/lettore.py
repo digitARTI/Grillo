@@ -20,7 +20,7 @@ import threading
 import time
 from ctypes import wintypes
 
-from . import capire, eventi, menu, revisione, ricevitori, web
+from . import capire, eventi, fuoco, menu, revisione, ricevitori, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
 from .impostazioni import leggi
@@ -42,6 +42,7 @@ RUOLI = {50000: "pulsante", 50001: "calendario", 50002: "casella di controllo", 
          50026: "gruppo", 50028: "griglia", 50030: "documento", 50031: "pulsante con menu", 50032: "finestra",
          50034: "intestazione", 50035: "intestazione", 50036: "tabella", 50037: "barra del titolo"}
 _CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
+_VOCE_DI_MENU = 50011
 _VOCI = {50007, 50024, 50029}           # voci di elenco, di albero, righe
 _SCRIVIBILI = {_CAMPO, _DOCUMENTO}
 _CONTENITORI = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
@@ -60,6 +61,9 @@ DOPO_IL_TASTO = 0.12  # secondi: rete di sicurezza se dopo un tasto non arriva n
 DOPO_UN_CAMBIO = 0.5  # secondi dopo un tasto in cui un «qui è cambiato qualcosa» va guardato
 RIPETUTO = 2.0        # secondi entro cui lo stesso avviso non si ripete
 MENTRE_COMPARE = 0.6  # secondi in cui lo stesso elemento, se cambia solo posto sullo schermo, non si ripete
+SENZA_RISPOSTA = 3.0  # secondi in cui si riprova se alla domanda «chi ha il focus?» Windows risponde con la scrivania
+DI_PASSAGGIO = 0.25   # secondi che il focus deve restare su una finestra o un pannello perché si dica (fuoco.py)
+DOPO_LA_SCELTA = 0.08  # secondi: un suggerimento scelto si dice se intanto il focus non è andato altrove
 DOPO_IL_CURSORE = 0.06  # secondi: se Windows non dice che il cursore si è mosso, si legge lo stesso
 
 # Tasti che spostano il cursore nel testo -> cosa leggere dopo (con Ctrl, senza Ctrl).
@@ -68,6 +72,7 @@ _SPOSTA = {0x25: (eventi.PAROLA, eventi.CARATTERE), 0x27: (eventi.PAROLA, eventi
            0x21: (eventi.RIGA, eventi.RIGA), 0x22: (eventi.RIGA, eventi.RIGA),
            0x24: (eventi.RIGA, eventi.CARATTERE), 0x23: (eventi.RIGA, eventi.CARATTERE),
            0x2E: (eventi.CARATTERE, eventi.CARATTERE)}
+_FRECCE = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # frecce, pagina su e giù, inizio e fine
 _SELEZIONE = -1  # al posto dell'unità di testo: dopo Maiuscolo + freccia si legge la selezione
 _CANCELLATO = -2  # dopo Backspace: si dice il carattere che è sparito dalla riga
 
@@ -84,13 +89,26 @@ def _cancellato(prima: tuple[str, int] | None, dopo: tuple[str, int] | None) -> 
 _FRASI = re.compile(r"(?<=[.!?;:])\s+|[\r\n]+")
 
 
+def _interruttore(d: dict) -> bool:
+    """Gli interruttori delle finestre moderne (Impostazioni di Windows): per UI Automation sono pulsanti."""
+    return bool(d.get("ha_spunta")) and str(d.get("classe") or "").endswith("ToggleSwitch")
+
+
 def stati(d: dict) -> list[str]:
     """Lo stato di un elemento, a parole: è quello che si ripete quando cambia (una spunta, un valore)."""
     tipo, out = d.get("tipo"), []
-    if d.get("ha_spunta"):
+    if d.get("ha_spunta") and tipo == _OPZIONE:
+        # Un pulsante di opzione è «selezionato» o no. Firefox ne espone anche la spunta: una volta basta.
+        if not d.get("ha_selezione"):
+            out.append("selezionato" if d.get("spunta") == 1 else "non selezionato")
+    elif d.get("ha_spunta"):
         s = d.get("spunta")
         if tipo == _CASELLA:
             out.append({0: "non selezionata", 1: "selezionata"}.get(s, "selezionata in parte"))
+        elif _interruttore(d):
+            out.append("attivato" if s == 1 else "disattivato")
+        elif tipo in _VOCI:  # una voce d'albero o d'elenco con la sua casella (Opzioni cartella)
+            out.append({0: "non spuntato", 1: "spuntato"}.get(s, "spuntato in parte"))
         else:
             out.append("premuto" if s == 1 else "non premuto")
     if d.get("ha_selezione"):
@@ -99,7 +117,9 @@ def stati(d: dict) -> list[str]:
         elif tipo in _VOCI and not d.get("selezionato"):
             out.append("non selezionato")
     if d.get("ha_espansione") and d.get("espansione") in (0, 1):
-        out.append("espanso" if d["espansione"] == 1 else "compresso")
+        # Una voce di menu che si apre è un «sottomenu», aperto o chiuso: così non cambia stato mentre
+        # il menu si apre e si chiude, e non si sente «espanso» e subito dopo «compresso».
+        out.append("sottomenu" if tipo == _VOCE_DI_MENU else "espanso" if d["espansione"] == 1 else "compresso")
     if d.get("password"):
         out.append("password")
     elif tipo in (_CAMPO, _COMBINATA) and d.get("ha_valore"):
@@ -117,11 +137,19 @@ def stati(d: dict) -> list[str]:
     return out
 
 
+def cambi(d: dict, nuovi: list[str], freccia: bool) -> list[str]:
+    """Quali cambi di stato dire dopo un tasto. Una voce d'elenco che perde la selezione perché con una
+    freccia ci si è spostati sulla successiva non si dice: subito dopo arriva la voce nuova."""
+    if freccia and d.get("tipo") in _VOCI and nuovi == ["non selezionato"]:
+        return []
+    return nuovi
+
+
 def frase(d: dict) -> str:
     """Come si annuncia un elemento: nome, tipo, stato, posizione. Es. «Invia, pulsante». Un'etichetta
     imparata (Grillo+E) vale come nome."""
     parti = [ETICHETTE.nome(d) or d.get("nome") or ""]
-    ruolo = RUOLI.get(d.get("tipo"))
+    ruolo = "interruttore" if _interruttore(d) else RUOLI.get(d.get("tipo"))
     if ruolo:
         parti.append(ruolo)
     elif not parti[0]:
@@ -187,8 +215,11 @@ class Lettore:
         self._finestra = 0
         self._parola = ""
         self._tasto_a = 0.0                # quando è stato premuto l'ultimo tasto
+        self._vk = 0                       # e quale
+        self._muto_da = 0.0                # da quando alla domanda «chi ha il focus?» non arriva risposta
         self._verifica = 0.0               # quando riguardare il focus (0: non serve)
         self._guardato = 0.0               # quando si è guardato il focus l'ultima volta
+        self._rimandato: tuple[dict, float] | None = None  # un elemento di passaggio, e da quando lo si vede
         self._leggi: tuple[int, float] | None = None  # dopo una freccia nel testo: (unità, quando)
         self._nav = None                   # oggetto della navigazione a oggetti (None: il focus)
         self._attivo: tuple[float, list[str]] | None = None  # oggetto appena attivato: (quando, stato di prima)
@@ -198,7 +229,11 @@ class Lettore:
         self._zitto = False                # l'ultima attivazione non vuole «Fatto» (viene da una pagina web)
         self._scrivo = "cerca"             # a cosa serve quello che si sta scrivendo al lettore
         self._richiesta = 0                # l'ultima cosa chiesta al modello: le risposte vecchie si buttano
-        self.segnali = eventi.Segnali(self._su_segnale, lambda d, t: self._q.put(("menu", d, t)))
+        self._scelta_detta: tuple[str, float] | None = None  # un suggerimento scelto: si dice se il focus non si muove
+        self._scheda: tuple[str, float] | None = None       # la scheda appena scelta: la dice il prossimo focus
+        self.segnali = eventi.Segnali(self._su_segnale, lambda d, t: self._q.put(("menu", d, t)),
+                                      lambda nome, ruolo, t: self._q.put(("scelta", nome, ruolo, t)),
+                                      lambda: time.perf_counter() - self._tasto_a < DOPO_UN_CAMBIO)
         self._annunciati: dict[str, float] = {}  # testo -> quando è stato detto, per non ripeterlo
         self._detti_da_app: dict[str, float] = {}  # lo stesso per quello che le app dicono a NVDA o a JAWS
         self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)),
@@ -244,7 +279,8 @@ class Lettore:
         while not self.chiuso.is_set():
             adesso = time.perf_counter()
             scadenze = [s for s in (self._verifica, self._leggi[1] + DOPO_IL_CURSORE if self._leggi else 0.0,
-                                    self._attivo[0] + DOPO_IL_TASTO if self._attivo else 0.0) if s]
+                                    self._attivo[0] + DOPO_IL_TASTO if self._attivo else 0.0,
+                                    self._scelta_detta[1] + DOPO_LA_SCELTA if self._scelta_detta else 0.0) if s]
             try:
                 ev = self._q.get(timeout=max(0.0, min(scadenze) - adesso) if scadenze else 1.0)
             except queue.Empty:
@@ -254,6 +290,8 @@ class Lettore:
                         self._cursore(adesso)
                     if self._attivo and adesso >= self._attivo[0] + DOPO_IL_TASTO:
                         self._attivato()
+                    if self._scelta_detta and adesso >= self._scelta_detta[1] + DOPO_LA_SCELTA:
+                        self._suggerimento()
                     if self._verifica and adesso >= self._verifica:
                         self._verifica = 0.0
                         self._riguarda()
@@ -324,7 +362,13 @@ class Lettore:
         """Il cursore del testo si è mosso dopo una freccia: si legge quello che c'è lì."""
         if not self._leggi:
             return
-        (unita, quando), self._leggi = self._leggi, None
+        unita, quando = self._leggi
+        if (unita == eventi.RIGA and self._vk in (0x26, 0x28) and (self._ultimo or {}).get("tipo") == _CAMPO
+                and time.perf_counter() < quando + DOPO_IL_CURSORE):
+            # Freccia su o giù in un campo di una riga: se sotto c'è un elenco di suggerimenti, tra un
+            # attimo arriva la voce scelta (vedi _scelta), e la riga del campo, che non è cambiata, non serve.
+            return
+        self._leggi = None
         if unita == _SELEZIONE:
             scelto = eventi.selezione()
             if not scelto:
@@ -351,8 +395,23 @@ class Lettore:
         self.voce.di(detto, da=quando)
         self._riga = eventi.riga_e_posizione()  # dopo aver parlato: la copia per l'eco di Backspace
 
+    def _scelta(self, nome: str, ruolo: int, t: float) -> None:
+        """Windows dice che qualcosa è stato scelto, subito dopo un tasto (vedi fuoco.cosa_e_la_scelta)."""
+        cosa = fuoco.cosa_e_la_scelta(ruolo, (self._ultimo or {}).get("tipo"))
+        if cosa == "scheda":
+            self._scheda = (nome, t)
+        elif cosa == "voce":
+            self._scelta_detta, self._leggi = (nome, t), None  # al posto della riga del campo
+
+    def _suggerimento(self) -> None:
+        """Il suggerimento scelto con le frecce sotto un campo: il focus è rimasto nel campo, lo si dice."""
+        (nome, t), self._scelta_detta = self._scelta_detta, None
+        log.info("Scelta: %s", nome)
+        self.voce.di(nome, da=self._tasto_a if t - self._tasto_a < 1.0 else t)
+
     def _focus(self, d: dict, t: float) -> None:
         self._verifica = 0.0
+        self._scelta_detta = None  # il focus si è mosso: la voce scelta la dice lui
         self._nav = None  # la navigazione a oggetti riparte da dove va il focus
         if self.web.su_focus(d, user32.GetForegroundWindow()):
             self._ultimo, self._ultimo_a = d, t
@@ -361,9 +420,12 @@ class Lettore:
             return  # la barra dei menu, o la finestra che ospita un menu moderno: subito dopo arriva la voce
         if stesso(d, self._ultimo) and t - self._ultimo_a < 0.3 and stati(d) == stati(self._ultimo):
             return  # lo stesso evento arrivato due volte
-        if (stesso(d, self._ultimo, rettangolo=False) and t - self._ultimo_a < MENTRE_COMPARE
-                and stati(d) == stati(self._ultimo) and d.get("posizione") == self._ultimo.get("posizione")):
-            self._ultimo = d  # lo stesso elemento che si sposta: un menu che compare con un'animazione
+        if (stesso(d, self._ultimo, rettangolo=False) and stati(d) == stati(self._ultimo)
+                and d.get("posizione") == self._ultimo.get("posizione")
+                and (t - self._ultimo_a < MENTRE_COMPARE or fuoco.stesso_elemento(d, self._ultimo))):
+            # Lo stesso elemento che si sposta: un menu che compare con un'animazione, un pannello che
+            # si chiude scorrendo (le impostazioni rapide). Non è un elemento nuovo.
+            self._ultimo = d
             return
         da = self._tasto_a if t - self._tasto_a < 1.0 else t
         finestra = user32.GetForegroundWindow()
@@ -373,6 +435,9 @@ class Lettore:
             titolo = _titolo(finestra)
             if titolo and titolo != d.get("nome"):
                 testo = f"{titolo}. {testo}"
+        scheda, self._scheda = self._scheda, None
+        if (scheda and t - scheda[1] < DOPO_UN_CAMBIO and d.get("tipo") != _SCHEDA and scheda[0] != d.get("nome")):
+            testo = f"scheda {scheda[0]}. {testo}"  # Ctrl+Tab: in quale pagina si è finiti
         self._ultimo, self._ultimo_a = d, t
         log.info("Focus: %s", testo)
         self.voce.di(testo, da=da)
@@ -394,14 +459,15 @@ class Lettore:
         self.voce.di(testo, da=da)
 
     def _tasto(self, vk: int, ch: str, t: float, ctrl: bool = False, maiusc: bool = False) -> None:
-        self._tasto_a = t
+        self._tasto_a, self._vk = t, vk
         self._leggi = None
         if not ch and vk in _SPOSTA and self._ultimo and self._ultimo.get("tipo") in _SCRIVIBILI:
             # Con Maiuscolo le frecce selezionano: si dice la selezione, non quello che c'è al cursore.
             self._leggi = (_SELEZIONE if maiusc and vk != 0x2E else _SPOSTA[vk][0 if ctrl else 1], t)
         if vk in CTRL:
             return  # Ctrl da solo è «taci», già fatto
-        scrive = bool(self._ultimo) and self._ultimo.get("tipo") in _SCRIVIBILI
+        # (in un paragrafo di LibreOffice si scrive, anche se per UI Automation non è un campo: vedi eventi.focus_ora)
+        scrive = bool(self._ultimo) and (self._ultimo.get("tipo") in _SCRIVIBILI or bool(self._ultimo.get("paragrafo")))
         if ch:
             if self._ultimo and self._ultimo.get("password"):
                 self.voce.di("asterisco", da=t)
@@ -445,20 +511,48 @@ class Lettore:
             return  # con un menu classico o una tendina aperti UI Automation resta su barra o casella: vale l'evento
         d = eventi.focus_ora()
         if not d:
+            # L'applicazione non risponde (sta partendo, è occupata): si riprova per un po', invece di
+            # tacere finché non arriva un altro evento.
+            adesso = time.perf_counter()
+            self._muto_da = self._muto_da or adesso
+            if adesso - self._muto_da < SENZA_RISPOSTA:
+                self._verifica = adesso + 0.1
             return
+        self._muto_da = 0.0
         u = self._ultimo
         if (u and u.get("classe_menu") == menu.TENDINA and d.get("tipo") == _COMBINATA
                 and " ".join(str(d.get("valore") or "").split()) == u.get("nome")):
             self._ultimo = d  # la voce scelta è già stata detta: la casella, che ora ha quel valore, non si rilegge
             return
-        if not stesso(d, self._ultimo):
-            self._focus(d, time.perf_counter())
+        if (d.get("paragrafo") and u and u.get("paragrafo") and d.get("rid") and d.get("rid") == u.get("rid")):
+            self._ultimo = d  # lo stesso paragrafo, cambiato scrivendo o cancellando: non si rilegge
             return
+        if not stesso(d, self._ultimo):
+            adesso = time.perf_counter()
+            # Elementi che di solito non restano: una finestra che si apre o si chiude, la casella tra una
+            # voce e l'altra della sua tendina aperta (vedi fuoco.py). Si dicono solo se il focus resta lì;
+            # la scrivania intera mai, ma si torna a guardare finché Windows non sa rispondere meglio.
+            scrivania = fuoco.radice(d)
+            if scrivania or fuoco.di_passaggio(d) or fuoco.di_ritorno(self._ultimo, d):
+                if not (self._rimandato and stesso(d, self._rimandato[0])):
+                    self._rimandato = (d, adesso)
+                da = adesso - self._rimandato[1]
+                if scrivania:
+                    if da < SENZA_RISPOSTA:
+                        self._verifica = adesso + 0.1
+                    return
+                if da < DI_PASSAGGIO:
+                    self._verifica = self._rimandato[1] + DI_PASSAGGIO
+                    return
+            self._rimandato = None
+            self._focus(d, adesso)
+            return
+        self._rimandato = None
         # Anche se l'elemento è lo stesso: una finestra del browser arriva in primo piano dopo che
         # il suo focus è già stato annunciato, e la pagina va agganciata lo stesso.
         self.web.su_focus(d, user32.GetForegroundWindow())
         prima = stati(self._ultimo) if d.get("tipo") not in _SCRIVIBILI else stati(d)
-        nuovi = [s for s in stati(d) if s not in prima]
+        nuovi = cambi(d, [s for s in stati(d) if s not in prima], self._vk in _FRECCE)
         self._ultimo = d
         if nuovi:
             log.info("Cambiato: %s", nuovi)

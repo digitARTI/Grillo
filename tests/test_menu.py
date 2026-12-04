@@ -53,3 +53,10 @@ def test_in_una_tendina_il_nome_resta_com_e():
 
 def test_la_voce_di_menu_ricorda_la_sua_finestra():
     assert m.voce("Nuovo", 0)["classe_menu"] == m.CLASSE
+
+
+def test_scelta_valida_ha_un_nome_e_un_ruolo_che_interessa():
+    assert m.scelta_valida("Dimensione puntatore  mouse", 34) == ("Dimensione puntatore mouse", 34)
+    assert m.scelta_valida("Cartelle", 37) == ("Cartelle", 37)
+    assert m.scelta_valida("", 34) is None and m.scelta_valida(None, 37) is None
+    assert m.scelta_valida("File", 12) is None

@@ -19,7 +19,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import fuoco, menu
+from . import fuoco, menu, righe
 
 # comtypes e pythoncom, quando vengono caricati, inizializzano COM sul thread che li carica, e di
 # norma in modalità «apartment»: lì gli eventi di UI Automation arrivano solo se il thread smaltisce
@@ -54,7 +54,9 @@ PROPRIETA = {
     "id_auto": 30011,  # AutomationId: stabile tra un avvio e l'altro, serve alle etichette imparate
 }
 BARRA_DI_STATO = 50017
-TESTO_PATTERN = 10014
+TESTO_PATTERN, SELEZIONE_PATTERN = 10014, 10001
+COMBINATA = 50003
+VALORE_CLASSICO = 30093  # il «valore» dell'accessibilità classica (MSAA), visto da UI Automation
 _local = threading.local()
 
 
@@ -116,6 +118,7 @@ def descrivi(el) -> dict:
     return d
 
 
+_da_elenco = None     # l'elemento di un evento usato al posto della risposta di Windows perché voce di un elenco aperto
 _ultimo_focus = None  # (elemento, finestra in primo piano in quel momento) dell'ultimo evento di focus di UIA
 
 
@@ -132,12 +135,25 @@ def segna_focus(elemento, finestra: int | None = None) -> None:
 def _col_focus():
     """L'elemento che ha il focus, letto con la cache. Dentro una pagina ospitata (WhatsApp) Windows
     risponde col pannello che la ospita: allora vale l'elemento dell'ultimo evento (vedi fuoco.py)."""
+    global _da_elenco
+    _da_elenco = None
     el = uia().GetFocusedElementBuildCache(cache())
     ultimo = _ultimo_focus
     if ultimo is None:
         return el
     try:
-        if fuoco.meglio_l_evento(_poco(el), _poco(ultimo[0]), ultimo[1], _davanti()):
+        chiesto, evento = _poco(el), _poco(ultimo[0])
+        if fuoco.meglio_l_evento(chiesto, evento, ultimo[1], _davanti()):
+            return ultimo[0]
+        # Un elenco aperto (tendina di Qt 5, menu di un'intestazione): la voce sta solo nell'evento. Vale
+        # finché ha ancora il focus: chiuso l'elenco non lo ha più, o non esiste più.
+        if (ultimo[1] == _davanti() and fuoco.voce_di_un_elenco_aperto(chiesto, evento)
+                and ultimo[0].CurrentHasKeyboardFocus):
+            _da_elenco = ultimo[0]
+            return ultimo[0]
+        # LibreOffice: Windows risponde con la finestra intera, l'evento porta il paragrafo o la cella.
+        if (ultimo[1] == _davanti() and fuoco.dentro_la_finestra(chiesto, evento)
+                and ultimo[0].CurrentHasKeyboardFocus):
             return ultimo[0]
     except Exception:
         pass  # l'elemento dell'evento non c'è più: resta la risposta di Windows
@@ -154,9 +170,41 @@ def _poco(el) -> dict | None:
 def focus_ora() -> dict | None:
     """L'elemento che ha il focus adesso (una chiamata verso l'applicazione: 5-30 ms)."""
     try:
-        return descrivi(_col_focus())
+        el = _col_focus()
+        d = descrivi(el)
     except Exception:
         return None
+    if d.get("tipo") == COMBINATA and not d.get("ha_valore"):
+        # Le caselle combinate delle finestre moderne (Impostazioni di Windows) non hanno un «valore»:
+        # la voce scelta sta nella selezione. Una chiamata in più, solo per loro.
+        scelta = _voce_scelta(el)
+        if scelta:
+            d["ha_valore"], d["valore"] = True, scelta
+    if el is _da_elenco:
+        d["elenco_aperto"] = True  # vedi fuoco.di_ritorno
+    if fuoco.vuole_testo_classico(d):
+        # Il paragrafo di LibreOffice Writer: il testo sta solo nel «valore» dell'accessibilità classica.
+        try:
+            testo = " ".join(str(el.GetCurrentPropertyValue(VALORE_CLASSICO) or "").split())
+        except Exception:
+            testo = ""
+        if testo:
+            d["nome"], d["paragrafo"] = testo[:2000], True
+    return d
+
+
+def _voce_scelta(el) -> str:
+    """Il nome della voce scelta in un elemento che espone la selezione, o una stringa vuota."""
+    try:
+        pattern = el.GetCurrentPattern(SELEZIONE_PATTERN)
+        if not pattern:
+            return ""
+        from comtypes.gen.UIAutomationClient import IUIAutomationSelectionPattern
+
+        scelte = pattern.QueryInterface(IUIAutomationSelectionPattern).GetCurrentSelection()
+        return " ".join(str(scelte.GetElement(0).CurrentName or "").split()) if scelte.Length else ""
+    except Exception:
+        return ""
 
 
 def selezione() -> str:
@@ -197,7 +245,13 @@ def testo_al_cursore(unita: int) -> str | None:
             return None
         zona = qui.Clone()
         zona.ExpandToEnclosingUnit(unita)
-        return zona.GetText(2000) or ""
+        testo = zona.GetText(2000) or ""
+        if unita == RIGA and ("\n" in testo.rstrip("\r\n") or "\r" in testo.rstrip("\r\n")):
+            # Un'area di testo in una pagina web: come «riga» arriva tutto il campo (vedi righe.py).
+            prima = zona.Clone()
+            prima.MoveEndpointByRange(1, qui, 0)  # la fine di «prima» all'inizio del cursore
+            testo = righe.riga_al(testo, len(prima.GetText(2000) or ""))
+        return testo
     except Exception:
         return None
 
@@ -352,9 +406,16 @@ class Segnali:
     chi ascolta decide se in quel momento gli interessano."""
 
     def __init__(self, su_segnale: Callable[[str, float], None],
-                 su_menu: Callable[[dict, float], None] | None = None):
+                 su_menu: Callable[[dict, float], None] | None = None,
+                 su_scelta: Callable[[str, int, float], None] | None = None,
+                 vuole_scelta: Callable[[], bool] | None = None):
         self.su_segnale = su_segnale
         self.su_menu = su_menu  # su_menu(voce, istante): il focus è su una voce di un menu classico
+        # su_scelta(nome, ruolo, istante): qualcosa è stato scelto senza prendere il focus (un suggerimento
+        # sotto un campo, la scheda di una finestra). Si legge solo quando vuole_scelta() dice di sì: ogni
+        # lettura è una chiamata verso l'applicazione, e gli elenchi mandano «scelta» a ogni freccia.
+        self.su_scelta = su_scelta
+        self.vuole_scelta = vuole_scelta
         self.pronto = threading.Event()
         threading.Thread(target=self._gira, name="eventi-windows", daemon=True).start()
 
@@ -371,6 +432,10 @@ class Segnali:
                 if voce:
                     self.su_menu(voce, time.perf_counter())
                     return
+            if tipo == _SELEZIONE and self.su_scelta and self.vuole_scelta and self.vuole_scelta():
+                scelta = menu.scelta(hwnd, oggetto, figlio)
+                if scelta:
+                    self.su_scelta(scelta[0], scelta[1], time.perf_counter())
             if tipo in (_FOCUS, _PRIMO_PIANO):
                 self.su_segnale("focus", time.perf_counter())
             elif tipo == _SELEZIONE_TESTO or (tipo == _POSIZIONE and oggetto == _CURSORE_TESTO):
