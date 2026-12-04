@@ -198,6 +198,10 @@ class Voce:
         with self._lock:
             return bool(len(self._audio)) or self._coda.unfinished_tasks > 0
 
+    def generazione(self) -> int:
+        """Cambia ogni volta che la lettura viene zittita: quello che era in attesa non si dirà più."""
+        return self._gen
+
     def suona(self) -> bool:
         """C'è dell'audio che sta uscendo (parla dice anche se ne sta arrivando altro)."""
         with self._lock:

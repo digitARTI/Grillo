@@ -180,6 +180,13 @@ def _schema() -> dict[str, Impostazione]:
     add("generale.avvisa_altri_lettori", "si_no", True, "Avvisa se è aperto un altro lettore di schermo",
         "generale", "All'avvio Grillo dice se sono aperti anche NVDA, JAWS o l'Assistente vocale: le due voci "
         "si sovrapporrebbero.", processo="lettore")
+    add("lettore.ricevi_nvda", "si_no", True, "Ricevi i messaggi destinati a NVDA", "generale",
+        "Alcune applicazioni non descrivono a Windows quello che succede: lo dicono direttamente a NVDA. "
+        "Acceso, Grillo riceve quei messaggi e li legge. Se NVDA è aperto Grillo si fa da parte.",
+        processo="lettore")
+    add("lettore.ricevi_jaws", "si_no", True, "Ricevi i messaggi destinati a JAWS", "generale",
+        "Come sopra, per le applicazioni che parlano a JAWS. Se JAWS è installato o aperto Grillo si fa "
+        "da parte.", processo="lettore")
     add("generale.avvia_lettore", "si_no", True, "Avvia il lettore di schermo", "generale",
         "Spento, Grillo è solo l'assistente: non legge lo schermo mentre ti sposti con la tastiera.",
         processo="supervisore")
