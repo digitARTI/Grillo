@@ -297,9 +297,10 @@ class Lettore:
         Non passa da _annuncio: l'app ha chiesto apposta di parlare, quindi vale anche se non è in
         primo piano e anche se ripete la stessa frase, come farebbe con il lettore a cui si rivolge."""
         self.ingresso.detto()
-        if not self._arretrato.accetta(testo, time.perf_counter(), self.voce.generazione()):
+        if not self._arretrato.accetta(testo, time.perf_counter(), self.voce.generazione(),
+                                       ferma=not self.voce.parla()):
             # Un'app che parla più in fretta di quanto si riesca a dire: il resto si perde.
-            log.debug("Troppa voce in attesa, scartato (%s): %s", canale, testo[:80])
+            log.info("Troppa voce in attesa, scartato (%s): %s", canale, testo[:80])
             return
         log.info("Detto da un'app (%s): %s", canale, testo[:120])
         for pezzo in ricevitori.a_pezzi(testo):   # a pezzi: fra uno e l'altro un tasto ferma la voce
