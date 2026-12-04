@@ -76,7 +76,9 @@ ITALIANE = {"come", "sale", "fine", "more", "pace", "dove", "cane", "mare", "mal
             "nove", "date", "mine", "pile", "code", "tale", "tende", "estate", "camera", "piano", "data",
             "video", "radio", "menu", "audio", "in", "a", "i", "o", "e", "no", "me", "re", "su",
             "mobile", "remote", "mute", "core", "paste", "mode", "quote", "state", "macro", "volume",
-            "gemini", "beta", "drone", "invite", "serie", "are", "idea", "per", "pin", "bar"}
+            "gemini", "beta", "drone", "invite", "serie", "are", "idea", "per", "pin", "bar",
+            # si dicono all'italiana o alla francese: «site in via Roma», «il water», «uno stage», «Rossi junior»
+            "site", "water", "stage", "junior"}
 
 
 def test_elenco_abbastanza_ricco():
@@ -105,3 +107,18 @@ def test_non_si_fa_sentire():
     for _ in range(100):
         p(frase)
     assert (time.perf_counter() - inizio) / 100 < 0.002  # 2 ms su una frase di 200 caratteri
+
+
+def test_riscrivere_due_volte_non_cambia_niente():
+    # con «la voce del lettore» la risposta dell'assistente passa dal dizionario due volte
+    p = d.Pronuncia([], d.leggi_integrate())
+    cambiate = {v["scritto"]: p(p(v["scritto"])) for v in d.leggi_integrate() if p(p(v["scritto"])) != v["detto"]}
+    assert not cambiate
+
+
+def test_riscrivere_prima_o_dopo_la_divisione_in_frasi_e_lo_stesso():
+    # la voce dell'assistente prepara le frasi in anticipo: devono essere le stesse che poi dirà
+    p = d.Pronuncia([], d.leggi_integrate())
+    testo = "Apri il browser e scarica il file. Poi fai l'update: serve il Wi-Fi! Chiudi Word, e basta."
+    dividi = lambda t: [x for x in re.split(r"(?<=[.!?;:])\s+", t) if x.strip()]  # noqa: E731  come tts._sentences
+    assert dividi(p(testo)) == [p(x) for x in dividi(testo)]

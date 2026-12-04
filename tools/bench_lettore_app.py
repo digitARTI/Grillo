@@ -38,6 +38,7 @@ import win32gui  # noqa: E402
 
 from bench_lettore import CTRL, DESTRA, GIU, INS, MAIUSC, in_primo_piano, tasto  # noqa: E402
 from grillo import eventi  # noqa: E402
+from grillo.dizionario import Pronuncia  # noqa: E402
 from grillo.lettore import Lettore, lettore_presente  # noqa: E402
 from grillo.parlato import Voce  # noqa: E402
 
@@ -554,7 +555,9 @@ def giro(args: argparse.Namespace, passi: list[dict]) -> None:
     if args.dettagli:
         logging.getLogger("grillo.web").setLevel(logging.INFO)
     sys.stdout.reconfigure(line_buffering=True)  # i risultati si vedono anche se la prova si pianta dopo
-    lettore = Lettore(voce=Voce(muta=not args.suona), anche_finti=True, con_ricevitori=False)
+    voce = Voce(muta=not args.suona)
+    voce.pronuncia = Pronuncia([])  # le frasi attese sono quelle scritte: niente parole inglesi riscritte
+    lettore = Lettore(voce=voce, anche_finti=True, con_ricevitori=False)
     if not lettore.pronto():
         sys.exit("Il lettore non è partito")
     prima = lettore_presente(True)  # come fa il lettore vero all'avvio; il finally qui sotto lo rimette
