@@ -22,7 +22,7 @@ CLASSE = "#32768"       # il menu classico
 TENDINA = "ComboLBox"   # l'elenco aperto di una casella combinata classica: UI Automation resta sulla casella
 # Stati e ruoli di MSAA che servono qui
 NON_DISPONIBILE, SPUNTATA, HA_SOTTOMENU = 0x1, 0x10, 0x40000000
-_RUOLO_VOCE, _RUOLO_SEPARATORE, _RUOLO_IN_ELENCO = 12, 21, 34
+_RUOLO_VOCE, _RUOLO_SEPARATORE, _RUOLO_IN_ELENCO, _RUOLO_SCHEDA = 12, 21, 34, 37
 _RUOLI = {CLASSE: _RUOLO_VOCE, TENDINA: _RUOLO_IN_ELENCO}
 _QUANTE = 80  # oltre, la posizione non si conta: ogni voce è una chiamata verso l'applicazione
 _local = threading.local()
@@ -102,6 +102,38 @@ def _msaa():
     return _local.tipo
 
 
+def _da_evento(hwnd, oggetto: int, figlio: int):
+    """(oggetto accessibile, figlio) di un evento classico di Windows, o (None, None)."""
+    import comtypes.automation
+
+    acc = ctypes.POINTER(_msaa())()
+    var = comtypes.automation.VARIANT()
+    esito = ctypes.windll.oleacc.AccessibleObjectFromEvent(ctypes.c_void_p(hwnd), ctypes.c_ulong(oggetto & 0xFFFFFFFF),
+                                                           ctypes.c_ulong(figlio & 0xFFFFFFFF), ctypes.byref(acc),
+                                                           ctypes.byref(var))
+    return (acc, var) if esito == 0 and acc else (None, None)
+
+
+def scelta_valida(nome, ruolo) -> tuple[str, int] | None:
+    """(nome, ruolo) di una «scelta» che al lettore può interessare: una voce d'elenco o una scheda con
+    un nome. Che cosa farne lo decide fuoco.cosa_e_la_scelta."""
+    testo = " ".join(str(nome or "").split())
+    return (testo, ruolo) if testo and ruolo in (_RUOLO_IN_ELENCO, _RUOLO_SCHEDA) else None
+
+
+def scelta(hwnd, oggetto: int, figlio: int) -> tuple[str, int] | None:
+    """Nome e ruolo di chi è stato scelto in un evento classico «scelta», o None se non interessa o non
+    si legge. Come leggi(), va chiamata subito dal thread che riceve l'evento."""
+    try:
+        acc, var = _da_evento(hwnd, oggetto, figlio)
+        if acc is None:
+            return None
+        return scelta_valida(acc.accName(var), acc.accRole(var))
+    except Exception as e:
+        log.debug("Scelta non letta: %s", e)
+        return None
+
+
 def leggi(hwnd, oggetto: int, figlio: int) -> dict | None:
     """La voce di menu o di tendina di un evento di focus o di selezione (finestra, oggetto, figlio),
     o None se non si legge.
@@ -111,14 +143,8 @@ def leggi(hwnd, oggetto: int, figlio: int) -> dict | None:
         classe = classe_nota(hwnd)
         if not classe:
             return None
-        import comtypes.automation
-
-        acc = ctypes.POINTER(_msaa())()
-        var = comtypes.automation.VARIANT()
-        esito = ctypes.windll.oleacc.AccessibleObjectFromEvent(ctypes.c_void_p(hwnd), ctypes.c_ulong(oggetto & 0xFFFFFFFF),
-                                                               ctypes.c_ulong(figlio & 0xFFFFFFFF), ctypes.byref(acc),
-                                                               ctypes.byref(var))
-        if esito != 0 or not acc:
+        acc, var = _da_evento(hwnd, oggetto, figlio)
+        if acc is None:
             return None
         if acc.accRole(var) != _RUOLI[classe]:
             return None

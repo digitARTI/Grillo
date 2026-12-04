@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Prove di come il lettore dice un elemento (frase e stati): serve Windows, perché lettore.py lo carica.
+
+Si lanciano su Windows (python -m pytest tests/test_lettore_windows.py); altrove si saltano.
+"""
+
+import sys
+import time
+from types import SimpleNamespace
+
+import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
+
+
+@pytest.fixture(scope="module")
+def lettore():
+    return pytest.importorskip("grillo.lettore")
+
+
+def test_un_interruttore_si_chiama_interruttore_ed_e_attivato_o_disattivato(lettore):
+    d = {"nome": "Ancoraggio finestre", "tipo": 50000, "classe": "ToggleSwitch", "ha_spunta": True, "spunta": 1}
+    assert lettore.frase(d) == "Ancoraggio finestre, interruttore, attivato"
+    assert lettore.frase({**d, "spunta": 0}) == "Ancoraggio finestre, interruttore, disattivato"
+
+
+def test_un_pulsante_a_due_stati_resta_premuto_o_non_premuto(lettore):
+    d = {"nome": "Grassetto", "tipo": 50000, "classe": "Button", "ha_spunta": True, "spunta": 1}
+    assert lettore.frase(d) == "Grassetto, pulsante, premuto"
+
+
+def test_una_voce_di_albero_con_la_spunta_e_spuntata_non_premuta(lettore):
+    d = {"nome": "Mostra file nascosti", "tipo": 50024, "ha_spunta": True, "spunta": 1, "posizione": 1, "quanti": 22}
+    assert lettore.frase(d) == "Mostra file nascosti, spuntato, 1 di 22"
+    assert lettore.stati({**d, "spunta": 0}) == ["non spuntato"]
+
+
+def test_una_voce_di_menu_che_si_apre_e_un_sottomenu_e_non_cambia_stato_aprendosi(lettore):
+    d = {"nome": "File", "tipo": 50011, "ha_espansione": True, "espansione": 0, "posizione": 1, "quanti": 6}
+    assert lettore.frase(d) == "File, sottomenu, 1 di 6"
+    assert lettore.stati({**d, "espansione": 1}) == lettore.stati(d)
+
+
+def test_una_voce_di_menu_senza_sottomenu_non_dice_niente_in_piu(lettore):
+    assert lettore.frase({"nome": "Trova", "tipo": 50011, "ha_espansione": True, "espansione": 3}) == "Trova"
+
+
+def test_una_casella_combinata_dice_la_voce_scelta(lettore):
+    d = {"nome": "Mostra schede", "tipo": 50003, "ha_espansione": True, "espansione": 0, "ha_valore": True,
+         "valore": "3 schede più recenti"}
+    assert lettore.frase(d) == "Mostra schede, casella combinata, compresso, 3 schede più recenti"
+
+
+def test_un_pulsante_di_opzione_dice_solo_se_e_selezionato(lettore):
+    # Firefox espone dei pulsanti di opzione sia la spunta sia la selezione: una volta basta
+    d = {"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 0, "ha_selezione": True, "selezionato": False}
+    assert lettore.stati(d) == ["non selezionato"]
+    assert lettore.stati({"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 1}) == ["selezionato"]
+
+
+def test_una_voce_che_perde_la_selezione_per_una_freccia_non_si_annuncia(lettore):
+    assert lettore.cambi({"tipo": 50007}, ["non selezionato"], freccia=True) == []
+    assert lettore.cambi({"tipo": 50007}, ["non selezionato"], freccia=False) == ["non selezionato"]
+    assert lettore.cambi({"tipo": 50002}, ["non selezionata"], freccia=True) == ["non selezionata"]
+    assert lettore.cambi({"tipo": 50007}, ["spuntato"], freccia=True) == ["spuntato"]
+
+
+# --- il lettore intero, finto: che cosa dice quando il focus cambia (vedi anche test_menu_windows.py) ---
+
+OK = {"nome": "OK", "tipo": 50000, "rect": (10, 10, 60, 20), "hwnd": 5, "pid": 1, "abilitato": True}
+FINESTRA = {"nome": "Opzioni", "tipo": 50032, "rect": (0, 0, 400, 300), "hwnd": 4, "pid": 1, "abilitato": True}
+CAMPO = {"nome": "Cerca", "tipo": 50004, "rect": (0, 0, 100, 20), "hwnd": 6, "pid": 1, "ha_valore": True, "valore": "mouse"}
+
+
+class VoceFinta:
+    def __init__(self):
+        self.detti = []
+
+    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None):
+        self.detti.append(testo)
+
+
+@pytest.fixture
+def finto(lettore, monkeypatch):
+    L = lettore.Lettore
+    f = SimpleNamespace(voce=VoceFinta(), web=SimpleNamespace(su_focus=lambda d, fin: False), _ultimo=None,
+                        _ultimo_a=0.0, _tasto_a=0.0, _verifica=0.0, _nav=None, _riga=None, _rimandato=None,
+                        _scheda=None, _scelta_detta=None, _muto_da=0.0, _vk=0, _leggi=None,
+                        _finestra=lettore.user32.GetForegroundWindow())
+    f._focus = lambda d, t: L._focus(f, d, t)
+    f.risposta = dict(OK)
+    monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: f.risposta and dict(f.risposta))
+    monkeypatch.setattr(lettore.eventi, "riga_e_posizione", lambda: None)
+    monkeypatch.setattr(lettore.menu, "aperto", lambda classe=None: False)
+    return L, f
+
+
+def test_una_finestra_di_passaggio_non_si_dice_se_subito_dopo_arriva_l_elemento(finto):
+    L, f = finto
+    f.risposta = dict(FINESTRA)
+    L._riguarda(f)
+    assert f.voce.detti == [] and f._verifica > 0     # si tornerà a guardare
+    f.risposta = dict(OK)
+    L._riguarda(f)
+    assert f.voce.detti == ["OK, pulsante"]
+
+
+def test_una_finestra_su_cui_il_focus_resta_si_dice(finto, lettore, monkeypatch):
+    L, f = finto
+    f.risposta = dict(FINESTRA)
+    L._riguarda(f)
+    monkeypatch.setattr(lettore, "DI_PASSAGGIO", 0.0)
+    L._riguarda(f)
+    assert f.voce.detti == ["Opzioni, finestra"]
+
+
+def test_la_scrivania_intera_non_si_dice_mai_ma_si_riprova(finto, lettore, monkeypatch):
+    L, f = finto
+    f.risposta = {"nome": "Desktop 1", "tipo": 50033, "classe": "#32769", "rect": (0, 0, 1920, 1080), "hwnd": 9, "pid": 4}
+    L._riguarda(f)
+    assert f.voce.detti == [] and f._verifica > 0
+    monkeypatch.setattr(lettore, "SENZA_RISPOSTA", 0.0)
+    f._verifica = 0.0
+    L._riguarda(f)
+    assert f.voce.detti == [] and f._verifica == 0.0   # dopo un po' si smette di riprovare
+
+
+def test_se_l_applicazione_non_risponde_si_riprova(finto):
+    L, f = finto
+    f.risposta = None
+    L._riguarda(f)
+    assert f.voce.detti == [] and f._verifica > 0
+    f.risposta = dict(OK)
+    L._riguarda(f)
+    assert f.voce.detti == ["OK, pulsante"] and f._muto_da == 0.0
+
+
+def test_dopo_ctrl_tab_si_dice_in_quale_scheda_si_e_finiti(finto):
+    L, f = finto
+    adesso = time.perf_counter()
+    f._ultimo, f._tasto_a = dict(FINESTRA), adesso
+    L._scelta(f, "Cartelle", 37, adesso)
+    L._riguarda(f)
+    assert f.voce.detti == ["scheda Cartelle. OK, pulsante"]
+    f.risposta = dict(OK, nome="Annulla")
+    L._riguarda(f)
+    assert f.voce.detti[-1] == "Annulla, pulsante"     # una volta sola
+
+
+def test_un_suggerimento_scelto_sotto_un_campo_si_dice_se_il_focus_resta_nel_campo(finto):
+    L, f = finto
+    adesso = time.perf_counter()
+    f._ultimo, f._tasto_a, f._leggi = dict(CAMPO), adesso, (3, adesso)
+    L._scelta(f, "Dimensione puntatore mouse", 34, adesso)
+    assert f._leggi is None                              # la riga del campo non si legge
+    L._suggerimento(f)
+    assert f.voce.detti == ["Dimensione puntatore mouse"] and f._scelta_detta is None
+
+
+def test_una_voce_scelta_che_prende_anche_il_focus_la_dice_il_focus(finto):
+    L, f = finto
+    adesso = time.perf_counter()
+    f._ultimo, f._tasto_a = dict(CAMPO), adesso
+    L._scelta(f, "due.txt", 34, adesso)
+    f.risposta = {"nome": "due.txt", "tipo": 50007, "rect": (0, 0, 10, 10), "hwnd": 7, "pid": 1, "posizione": 2, "quanti": 4}
+    L._riguarda(f)
+    assert f.voce.detti == ["due.txt, 2 di 4"] and f._scelta_detta is None
+
+
+def test_lo_stesso_elemento_che_si_sposta_dopo_tanto_non_si_ripete(finto):
+    L, f = finto
+    aereo = {"nome": "Modalità aereo", "tipo": 50000, "rect": (10, 10, 50, 20), "hwnd": 8, "pid": 2, "rid": (42, 8, 3)}
+    L._focus(f, dict(aereo), time.perf_counter() - 5)
+    L._focus(f, dict(aereo, rect=(10, 90, 50, 20)), time.perf_counter())
+    assert f.voce.detti == ["Modalità aereo, pulsante"]
+
+
+def test_lo_stesso_paragrafo_cambiato_scrivendo_non_si_rilegge(finto):
+    L, f = finto
+    par = {"nome": "seconda riga", "tipo": 50025, "rect": (0, 0, 300, 20), "hwnd": 3, "pid": 9, "rid": (42, 3, 7),
+           "paragrafo": True}
+    f.risposta = dict(par)
+    L._riguarda(f)
+    f.risposta = dict(par, nome="seconda rig")
+    L._riguarda(f)
+    assert f.voce.detti == ["seconda riga"]
+    f.risposta = dict(par, nome="terza riga", rid=(42, 3, 8), rect=(0, 20, 300, 20))
+    L._riguarda(f)
+    assert f.voce.detti[-1] == "terza riga"             # un altro paragrafo: si legge

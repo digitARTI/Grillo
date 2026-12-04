@@ -79,6 +79,26 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   mostra una pagina web dentro una finestra moderna, alla domanda «chi ha il focus?» Windows
   risponde con il pannello che ospita la pagina, senza nome. Lì Grillo usa l'elemento portato
   dall'evento di focus di UI Automation (il pulsante, la chat, il campo).
+- **Quando la risposta di Windows non basta** ([grillo/fuoco.py](grillo/fuoco.py)): la stessa regola,
+  «vale l'elemento dell'evento di focus, se ha ancora il focus», copre altri casi trovati provando
+  una famiglia di programmi alla volta.
+  - Menu ed elenchi aperti di **Qt 5** (VLC), menu di **Chrome**, menu delle intestazioni di colonna:
+    Windows risponde con la barra dei menu, la casella o la pagina, e la voce sta solo nell'evento.
+  - **LibreOffice**: Windows risponde con la finestra intera. Così si leggono i menu del tasto destro
+    e le finestre di dialogo; il testo del documento e le celle no (vedi i limiti più sotto).
+  - Elementi **di passaggio**: mentre una finestra si apre o si chiude il focus tocca per un attimo
+    la finestra stessa, un pannello o l'elemento della finestra di sotto. Si dicono solo se il focus
+    resta lì un quarto di secondo; la scrivania intera, che Windows dà quando non sa rispondere, mai.
+  - Un elemento che si sposta sullo schermo (un pannello che si chiude scorrendo) non si ripete.
+- **Quello che è stato scelto senza prendere il focus** arriva solo come evento classico «scelta»:
+  - i suggerimenti sotto una casella di ricerca (Impostazioni di Windows): con le frecce si sente
+    la voce scelta, non la riga del campo;
+  - la scheda di una finestra a schede: dopo Ctrl+Tab si sente «scheda Cartelle» prima del controllo.
+- **Come si dicono alcuni elementi**: gli interruttori delle finestre moderne sono «interruttore,
+  attivato» o «disattivato»; le voci d'albero con la casella «spuntato» o «non spuntato»; una voce di
+  menu che ne apre un altro è «sottomenu»; una casella combinata moderna dice la voce scelta.
+- **Aree di testo nelle pagine web**: freccia su e giù leggono la riga del cursore
+  ([grillo/righe.py](grillo/righe.py)), anche se il browser come «riga» restituisce tutto il campo.
 - **Voci Piper**: nel pacchetto ci sono Paola (predefinita), Serena e Ugo. Si scelgono dalle
   impostazioni, «Voce Piper», che elenca le voci presenti in `modelli\piper`; una voce messa lì a mano
   (file `.onnx` e `.onnx.json`) compare con il nome del file.
@@ -135,6 +155,12 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   - Le scelte stanno in `tasti.json`, e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
   `uiAccess`).
+  - **LibreOffice**: del documento di Writer e delle celle di Calc non si legge il testo mentre ci
+    si sposta (servirebbe IAccessible2, che Grillo non usa ancora). Si leggono menu del tasto
+    destro e finestre di dialogo; la barra dei menu solo se LibreOffice ha già attivato la sua
+    accessibilità. L'eco di quello che si scrive funziona.
+  - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
+    di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
 - **App che il lettore non legge**: `tools\diagnosi.bat` (o `tools\diagnosi_app.py`) si lancia con
   Grillo aperto. Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
