@@ -19,6 +19,8 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
+from . import menu
+
 # comtypes e pythoncom, quando vengono caricati, inizializzano COM sul thread che li carica, e di
 # norma in modalità «apartment»: lì gli eventi di UI Automation arrivano solo se il thread smaltisce
 # messaggi. I thread del lettore aspettano su code, quindi gli eventi non arrivavano mai (e senza
@@ -314,8 +316,10 @@ class Segnali:
     Arrivano a raffica (una barra di avanzamento manda «valore» di continuo): qui non si filtra,
     chi ascolta decide se in quel momento gli interessano."""
 
-    def __init__(self, su_segnale: Callable[[str, float], None]):
+    def __init__(self, su_segnale: Callable[[str, float], None],
+                 su_menu: Callable[[dict, float], None] | None = None):
         self.su_segnale = su_segnale
+        self.su_menu = su_menu  # su_menu(voce, istante): il focus è su una voce di un menu classico
         self.pronto = threading.Event()
         threading.Thread(target=self._gira, name="eventi-windows", daemon=True).start()
 
@@ -324,6 +328,12 @@ class Segnali:
         user32.SetWinEventHook.restype = ctypes.c_void_p
 
         def evento(hook, tipo, hwnd, oggetto, figlio, thread, ms):
+            if tipo == _FOCUS and self.su_menu and menu.e_popup(hwnd):
+                # La voce si legge qui e subito: più tardi UI Automation direbbe la voce della barra.
+                voce = menu.leggi(hwnd, oggetto, figlio)
+                if voce:
+                    self.su_menu(voce, time.perf_counter())
+                    return
             if tipo in (_FOCUS, _PRIMO_PIANO):
                 self.su_segnale("focus", time.perf_counter())
             elif tipo == _SELEZIONE_TESTO or (tipo == _POSIZIONE and oggetto == _CURSORE_TESTO):

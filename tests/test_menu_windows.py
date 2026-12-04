@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Prove dei menu classici che hanno bisogno di Windows: come il lettore dice una voce di menu.
+
+Si lanciano su Windows (python -m pytest tests/test_menu_windows.py); altrove si saltano.
+"""
+
+import sys
+import time
+from types import SimpleNamespace
+
+import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
+
+from grillo import menu as m  # noqa: E402
+
+FILE = {"nome": "File", "tipo": 50011, "rect": (0, 0, 40, 20), "hwnd": 1, "pid": 1, "ha_espansione": True,
+        "espansione": 1, "posizione": 1, "quanti": 8}
+
+
+class VoceFinta:
+    def __init__(self):
+        self.detti = []
+
+    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None):
+        self.detti.append(testo)
+
+
+@pytest.fixture
+def lettore(monkeypatch):
+    modulo = pytest.importorskip("grillo.lettore")
+    L = modulo.Lettore
+    finto = SimpleNamespace(voce=VoceFinta(), web=SimpleNamespace(su_focus=lambda d, f: False), _ultimo=None,
+                            _ultimo_a=0.0, _tasto_a=0.0, _verifica=0.0, _nav=None, _riga=None,
+                            _finestra=modulo.user32.GetForegroundWindow())
+    finto._focus = lambda d, t: L._focus(finto, d, t)
+    monkeypatch.setattr(modulo.eventi, "focus_ora", lambda: dict(FILE))
+    monkeypatch.setattr(modulo.eventi, "riga_e_posizione", lambda: None)
+    return modulo, L, finto
+
+
+def test_frase_di_una_voce_di_menu(lettore):
+    modulo, _, _ = lettore
+    assert modulo.frase(m.voce("Nuovo\tCtrl+N", 0, 1, 12)) == "Nuovo, Ctrl+N, 1 di 12"
+    assert modulo.frase(m.voce("Dividi documento", m.NON_DISPONIBILE, 5, 12)) == "Dividi documento, non disponibile, 5 di 12"
+    assert modulo.frase(m.voce("File recenti", m.HA_SOTTOMENU, 10, 12)) == "File recenti, sottomenu, 10 di 12"
+
+
+def test_il_lettore_dice_la_voce_di_menu(lettore):
+    _, L, finto = lettore
+    d = m.voce("Apri...\tCtrl+O", 0, 2, 12)
+    L._menu(finto, d, time.perf_counter())
+    assert finto.voce.detti == ["Apri..., Ctrl+O, 2 di 12"] and finto._ultimo is d
+
+
+def test_la_stessa_voce_arrivata_due_volte_si_dice_una_volta(lettore):
+    _, L, finto = lettore
+    t = time.perf_counter()
+    L._menu(finto, m.voce("Apri", 0, 2, 12), t)
+    L._menu(finto, m.voce("Apri", 0, 2, 12), t + 0.01)
+    assert finto.voce.detti == ["Apri, 2 di 12"]
+
+
+def test_due_voci_con_lo_stesso_nome_si_dicono_tutte_e_due(lettore):
+    _, L, finto = lettore
+    t = time.perf_counter()
+    L._menu(finto, m.voce("Vuoto", 0, 2, 5), t)
+    L._menu(finto, m.voce("Vuoto", 0, 3, 5), t + 0.01)
+    assert finto.voce.detti == ["Vuoto, 2 di 5", "Vuoto, 3 di 5"]
+
+
+def test_con_il_menu_aperto_non_si_torna_alla_voce_della_barra(lettore, monkeypatch):
+    # UI Automation, a menu aperto, continua a dire che il focus è su «File»: non va ripetuto a ogni freccia.
+    modulo, L, finto = lettore
+    monkeypatch.setattr(modulo.menu, "aperto", lambda: True)
+    L._menu(finto, m.voce("Nuovo", 0, 1, 12), time.perf_counter())
+    L._riguarda(finto)
+    assert finto.voce.detti == ["Nuovo, 1 di 12"]
+
+
+def test_chiuso_il_menu_si_torna_a_leggere_il_focus(lettore, monkeypatch):
+    modulo, L, finto = lettore
+    monkeypatch.setattr(modulo.menu, "aperto", lambda: False)
+    L._menu(finto, m.voce("Nuovo", 0, 1, 12), time.perf_counter())
+    L._riguarda(finto)
+    assert finto.voce.detti[-1].startswith("File")
+
+
+def test_nessun_menu_aperto_su_un_pc_fermo():
+    assert m.aperto() is False
+
+
+def test_leggi_non_si_rompe_su_una_finestra_che_non_e_un_menu():
+    import ctypes
+
+    assert m.e_popup(ctypes.windll.user32.GetDesktopWindow()) is False
+    assert m.leggi(ctypes.windll.user32.GetDesktopWindow(), -4, 1) is None

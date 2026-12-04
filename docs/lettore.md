@@ -67,6 +67,10 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   - Un tasto che cerca oltre la parte già letta dice «Leggo il resto della pagina» e risponde
     appena c'è.
   - Misure senza tasti: `tools\misura_pagina.py`.
+- **Menu classici di Windows** ([grillo/menu.py](grillo/menu.py)): le voci dei menu a tendina e del
+  tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
+  continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
+  scorciatoia, «non disponibile» e la posizione: «Nuovo, Ctrl+N, 1 di 12».
 - **Backspace** dice il carattere cancellato anche quando non lo si è appena scritto.
   - Il lettore tiene una copia della riga, presa quando arriva sul campo e dopo ogni freccia, e
     la aggiorna a ogni lettera scritta.

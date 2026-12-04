@@ -20,7 +20,7 @@ import threading
 import time
 from ctypes import wintypes
 
-from . import capire, eventi, revisione, ricevitori, web
+from . import capire, eventi, menu, revisione, ricevitori, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
 from .impostazioni import leggi
@@ -110,6 +110,7 @@ def stati(d: dict) -> list[str]:
         out.append(f"{d['intervallo']:g}".replace(".", ","))
     if tipo in _SCRIVIBILI and d.get("sola_lettura") and d.get("ha_valore"):
         out.append("sola lettura")
+    out += d.get("di_menu") or []  # di una voce di menu classico: spuntata, sottomenu, la scorciatoia
     if d.get("abilitato") is False:
         out.append("non disponibile")
     return out
@@ -195,7 +196,7 @@ class Lettore:
         self._zitto = False                # l'ultima attivazione non vuole «Fatto» (viene da una pagina web)
         self._scrivo = "cerca"             # a cosa serve quello che si sta scrivendo al lettore
         self._richiesta = 0                # l'ultima cosa chiesta al modello: le risposte vecchie si buttano
-        self.segnali = eventi.Segnali(self._su_segnale)
+        self.segnali = eventi.Segnali(self._su_segnale, lambda d, t: self._q.put(("menu", d, t)))
         self._annunciati: dict[str, float] = {}  # testo -> quando è stato detto, per non ripeterlo
         self._detti_da_app: dict[str, float] = {}  # lo stesso per quello che le app dicono a NVDA o a JAWS
         self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)))
@@ -369,6 +370,20 @@ class Lettore:
         # Dopo aver parlato: la riga dove sta il cursore, per dire che cosa cancella Backspace.
         self._riga = eventi.riga_e_posizione() if d.get("tipo") in _SCRIVIBILI and not d.get("password") else None
 
+    def _menu(self, d: dict, t: float) -> None:
+        """Una voce di un menu classico (vedi menu.py): arriva già descritta dall'evento di Windows."""
+        self._verifica = 0.0
+        self._nav = None
+        u = self._ultimo
+        if (u and u.get("menu") and t - self._ultimo_a < 0.3
+                and all(u.get(k) == d.get(k) for k in ("nome", "posizione", "hwnd", "di_menu", "abilitato"))):
+            return  # lo stesso evento arrivato due volte
+        da = self._tasto_a if t - self._tasto_a < 1.0 else t
+        self._ultimo, self._ultimo_a, self._riga = d, t, None
+        testo = frase(d)
+        log.info("Menu: %s", testo)
+        self.voce.di(testo, da=da)
+
     def _tasto(self, vk: int, ch: str, t: float, ctrl: bool = False, maiusc: bool = False) -> None:
         self._tasto_a = t
         self._leggi = None
@@ -417,6 +432,8 @@ class Lettore:
 
     def _riguarda(self) -> None:
         """Dopo un tasto senza cambio di focus: una spunta, un valore o una voce possono essere cambiati."""
+        if self._ultimo and self._ultimo.get("menu") and menu.aperto():
+            return  # con un menu classico aperto UI Automation dice ancora la voce della barra: vale l'evento
         d = eventi.focus_ora()
         if not d:
             return
