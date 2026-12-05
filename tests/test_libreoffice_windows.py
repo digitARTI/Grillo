@@ -65,7 +65,17 @@ def lo(lettore_finto, monkeypatch):
     stato = SimpleNamespace(oggetto=OggettoFinto())
     monkeypatch.setattr(m, "_oggetto", lambda finestra=None: stato.oggetto)
     l._parola, l._riga, l._leggi, l._formati, l._vk, l._tasto_a, l._verifica = "", None, None, None, 0, 0.0, 0.0
+    from grillo import eventi
+
+    monkeypatch.setattr(eventi, "ultimo_focus_classico", (5, -4, -1124, time.perf_counter()))
     return l, m, stato
+
+
+def _paragrafo_nuovo():
+    """Il focus classico passa a un altro paragrafo (dopo il tasto)."""
+    from grillo import eventi
+
+    eventi.ultimo_focus_classico = (5, -4, -919, time.perf_counter())
 
 
 def test_il_programma_di_libreoffice_sceglie_il_modulo(moduli_registro):
@@ -130,6 +140,7 @@ def test_il_paragrafo_vuoto_si_dice_vuoto(lo):
 def test_freccia_giu_al_paragrafo_dopo_dice_la_riga_non_il_paragrafo(lo):
     l, m, stato = lo
     m.tasto(0x28, 3)
+    _paragrafo_nuovo()
     assert m.su_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is True
     assert l._leggi and l._leggi[0] == 3                       # la riga, letta dal cursore
     l._leggi = None
@@ -140,6 +151,7 @@ def test_freccia_giu_al_paragrafo_dopo_dice_la_riga_non_il_paragrafo(lo):
 def test_con_tab_il_paragrafo_si_dice(lo):
     l, m, stato = lo
     m.tasto(0x09, None)
+    _paragrafo_nuovo()
     assert m.su_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is False
 
 
@@ -147,6 +159,7 @@ def test_molto_dopo_la_freccia_il_paragrafo_si_dice(lo, monkeypatch):
     l, m, stato = lo
     m.tasto(0x28, 3)
     m._tasto = (0x28, 3, time.perf_counter() - 1.0)
+    _paragrafo_nuovo()
     assert m.su_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is False
 
 
@@ -182,16 +195,15 @@ def test_senza_ia2_su_e_giu_e_le_frecce_fanno_come_prima(lo):
     l, m, stato = lo
     stato.oggetto = None
     m.tasto(0x28, 3)
+    _paragrafo_nuovo()
     assert m.su_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is False
     assert not m.legge_al_cursore({"paragrafo": True}) and not m.segue_cursore_barra({"paragrafo": True})
 
 
-def test_se_la_riga_del_paragrafo_nuovo_e_gia_stata_letta_non_si_ridice(lo, monkeypatch):
-    from grillo import eventi
-
+def test_se_la_riga_del_paragrafo_nuovo_e_gia_stata_letta_non_si_ridice(lo):
     l, m, stato = lo
-    monkeypatch.setattr(eventi, "ultimo_focus_classico", (5, -4, -919, time.perf_counter()))
     m.tasto(0x28, 3)
+    _paragrafo_nuovo()
     assert m.testo_al_cursore({"paragrafo": True}, 3) == "Seconda parola qui"   # _cursore è passato dopo il focus
     l._leggi = None
     # Il paragrafo intero non si dice (vero), e la riga, già detta, non si chiede di nuovo.
@@ -201,6 +213,7 @@ def test_se_la_riga_del_paragrafo_nuovo_e_gia_stata_letta_non_si_ridice(lo, monk
 def test_maiuscolo_giu_oltre_il_paragrafo_dice_la_selezione(lo):
     l, m, stato = lo
     m.tasto(0x28, -1)                                            # -1: la selezione (lettore._SELEZIONE)
+    _paragrafo_nuovo()
     assert m.su_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is True
     assert l._leggi[0] == -1
 
@@ -208,5 +221,14 @@ def test_maiuscolo_giu_oltre_il_paragrafo_dice_la_selezione(lo):
 def test_destra_in_fondo_al_paragrafo_dice_il_carattere_non_il_paragrafo(lo):
     l, m, stato = lo
     m.tasto(0x27, 0)                                             # 0: il carattere
+    _paragrafo_nuovo()
     assert m.su_focus({"paragrafo": True, "nome": "Seconda parola qui"}, 1) is True
     assert l._leggi[0] == 0
+
+
+def test_se_il_focus_non_cambia_paragrafo_non_si_rilegge(lo):
+    # Maiuscolo+Inizio: LibreOffice manda anche «selezione cambiata» sullo stesso paragrafo, e il lettore
+    # riguarda il focus. Non è un paragrafo nuovo: la selezione, già detta, non si ridice.
+    l, m, stato = lo
+    m.tasto(0x24, -1)                                    # l'evento di focus resta quello di prima
+    assert m.su_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is False and l._leggi is None

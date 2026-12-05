@@ -31,6 +31,7 @@ class ModuloLibreOffice(Modulo):
         self._tasto: tuple[int, int | None, float] = (0, None, 0.0)  # l'ultimo tasto, cosa legge, quando
         self._riarmato = 0.0        # il tasto per cui la lettura è già stata richiesta (su_focus si chiama due volte)
         self._letto: tuple | None = None  # (evento di focus, tasto) da cui si è letto al cursore l'ultima volta
+        self._evento_al_tasto = None  # l'evento di focus quando è stato premuto l'ultimo tasto
         self._cache: tuple | None = None  # (evento di focus, oggetto IA2)
 
     # --- l'oggetto IA2 del focus ----------------------------------------------------------------------
@@ -97,17 +98,18 @@ class ModuloLibreOffice(Modulo):
         Una volta per tasto, e non se l'ha già letto dal paragrafo nuovo."""
         _vk, unita, quando = self._tasto
         adesso = time.perf_counter()
-        if (unita is None or adesso - quando > DOPO_LA_FRECCIA or self._riarmato == quando
-                or not self._paragrafo(d)):
-            return False
-        self._riarmato = quando
         evento = self._evento()
+        if (unita is None or adesso - quando > DOPO_LA_FRECCIA or self._riarmato == quando
+                or evento == self._evento_al_tasto or not self._paragrafo(d)):
+            return False  # niente tasto che legge, o il focus è ancora sul paragrafo di prima
+        self._riarmato = quando
         if self._letto != (evento, quando):
             self.l.rileggi(unita, adesso)
         return True
 
     def tasto(self, vk: int, unita: int | None = None) -> None:
         self._tasto = (vk, unita, time.perf_counter())
+        self._evento_al_tasto = self._evento()
 
     def _evento(self):
         from .. import eventi
