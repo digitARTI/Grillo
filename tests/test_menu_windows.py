@@ -14,6 +14,12 @@ import pytest
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 from grillo import menu as m  # noqa: E402
+from grillo.i18n import _ as tr  # noqa: E402
+
+
+def pos(posizione, quanti):
+    """«2 di 12» in italiano, «2 of 12» in inglese: come il lettore dice la posizione."""
+    return tr("{position} of {total}").format(position=posizione, total=quanti)
 
 FILE = {"nome": "File", "tipo": 50011, "rect": (0, 0, 40, 20), "hwnd": 1, "pid": 1, "ha_espansione": True,
         "espansione": 1, "posizione": 1, "quanti": 8}
@@ -48,43 +54,47 @@ def lettore(monkeypatch):
     return modulo, L, finto
 
 
-def test_frase_di_una_voce_di_menu(lettore):
+def test_frase_di_una_voce_di_menu(language, lettore):
     modulo, _, _ = lettore
-    assert modulo.frase(m.voce("Nuovo\tCtrl+N", 0, 1, 12)) == "Nuovo, Ctrl+N, 1 di 12"
-    assert modulo.frase(m.voce("Dividi documento", m.NON_DISPONIBILE, 5, 12)) == "Dividi documento, non disponibile, 5 di 12"
-    assert modulo.frase(m.voce("File recenti", m.HA_SOTTOMENU, 10, 12)) == "File recenti, sottomenu, 10 di 12"
+    if language == "it":  # ancora: il catalogo italiano
+        assert modulo.frase(m.voce("File recenti", m.HA_SOTTOMENU, 10, 12)) == "File recenti, sottomenu, 10 di 12"
+        assert modulo.frase(m.voce("Dividi documento", m.NON_DISPONIBILE, 5, 12)) == \
+            "Dividi documento, non disponibile, 5 di 12"
+    assert modulo.frase(m.voce("Nuovo\tCtrl+N", 0, 1, 12)) == f"Nuovo, Ctrl+N, {pos(1, 12)}"
+    assert modulo.frase(m.voce("Dividi documento", m.NON_DISPONIBILE, 5, 12)) == f"Dividi documento, {tr('unavailable')}, {pos(5, 12)}"
+    assert modulo.frase(m.voce("File recenti", m.HA_SOTTOMENU, 10, 12)) == f"File recenti, {tr('submenu')}, {pos(10, 12)}"
 
 
-def test_il_lettore_dice_la_voce_di_menu(lettore):
+def test_il_lettore_dice_la_voce_di_menu(language, lettore):
     _, L, finto = lettore
     d = m.voce("Apri...\tCtrl+O", 0, 2, 12)
     L._menu(finto, d, time.perf_counter())
-    assert finto.voce.detti == ["Apri..., Ctrl+O, 2 di 12"] and finto._ultimo is d
+    assert finto.voce.detti == [f"Apri..., Ctrl+O, {pos(2, 12)}"] and finto._ultimo is d
 
 
-def test_la_stessa_voce_arrivata_due_volte_si_dice_una_volta(lettore):
+def test_la_stessa_voce_arrivata_due_volte_si_dice_una_volta(language, lettore):
     _, L, finto = lettore
     t = time.perf_counter()
     L._menu(finto, m.voce("Apri", 0, 2, 12), t)
     L._menu(finto, m.voce("Apri", 0, 2, 12), t + 0.01)
-    assert finto.voce.detti == ["Apri, 2 di 12"]
+    assert finto.voce.detti == [f"Apri, {pos(2, 12)}"]
 
 
-def test_due_voci_con_lo_stesso_nome_si_dicono_tutte_e_due(lettore):
+def test_due_voci_con_lo_stesso_nome_si_dicono_tutte_e_due(language, lettore):
     _, L, finto = lettore
     t = time.perf_counter()
     L._menu(finto, m.voce("Vuoto", 0, 2, 5), t)
     L._menu(finto, m.voce("Vuoto", 0, 3, 5), t + 0.01)
-    assert finto.voce.detti == ["Vuoto, 2 di 5", "Vuoto, 3 di 5"]
+    assert finto.voce.detti == [f"Vuoto, {pos(2, 5)}", f"Vuoto, {pos(3, 5)}"]
 
 
-def test_con_il_menu_aperto_non_si_torna_alla_voce_della_barra(lettore, monkeypatch):
+def test_con_il_menu_aperto_non_si_torna_alla_voce_della_barra(language, lettore, monkeypatch):
     # UI Automation, a menu aperto, continua a dire che il focus è su «File»: non va ripetuto a ogni freccia.
     modulo, L, finto = lettore
     monkeypatch.setattr(modulo.menu, "aperto", lambda classe=None: True)
     L._menu(finto, m.voce("Nuovo", 0, 1, 12), time.perf_counter())
     L._riguarda(finto)
-    assert finto.voce.detti == ["Nuovo, 1 di 12"]
+    assert finto.voce.detti == [f"Nuovo, {pos(1, 12)}"]
 
 
 def test_chiuso_il_menu_si_torna_a_leggere_il_focus(lettore, monkeypatch):
@@ -99,22 +109,22 @@ def test_nessun_menu_aperto_su_un_pc_fermo():
     assert m.aperto() is False and m.aperto(m.TENDINA) is False
 
 
-def test_la_voce_di_una_tendina_si_dice_con_la_posizione(lettore):
+def test_la_voce_di_una_tendina_si_dice_con_la_posizione(language, lettore):
     _, L, finto = lettore
     L._menu(finto, m.voce("Bahnschrift", 0, 3, 250, tipo=m.VOCE_DI_ELENCO, classe=m.TENDINA), time.perf_counter())
-    assert finto.voce.detti == ["Bahnschrift, 3 di 250"]
+    assert finto.voce.detti == [f"Bahnschrift, {pos(3, 250)}"]
 
 
-def test_con_la_tendina_aperta_non_si_ripete_la_casella(lettore, monkeypatch):
+def test_con_la_tendina_aperta_non_si_ripete_la_casella(language, lettore, monkeypatch):
     modulo, L, finto = lettore
     viste = []
     monkeypatch.setattr(modulo.menu, "aperto", lambda classe=None: viste.append(classe) or True)
     L._menu(finto, m.voce("Arial", 0, 1, 250, tipo=m.VOCE_DI_ELENCO, classe=m.TENDINA), time.perf_counter())
     L._riguarda(finto)
-    assert finto.voce.detti == ["Arial, 1 di 250"] and viste == [m.TENDINA]
+    assert finto.voce.detti == [f"Arial, {pos(1, 250)}"] and viste == [m.TENDINA]
 
 
-def test_lo_stesso_elemento_che_si_sposta_non_si_ripete(lettore):
+def test_lo_stesso_elemento_che_si_sposta_non_si_ripete(language, lettore):
     # Un menu che compare con un'animazione: stesso elemento, rettangolo diverso, a pochi centesimi.
     _, L, finto = lettore
     t = time.perf_counter()
@@ -122,7 +132,7 @@ def test_lo_stesso_elemento_che_si_sposta_non_si_ripete(lettore):
     L._focus(finto, dict(voce, rect=(10, 500, 200, 30)), t)
     L._focus(finto, dict(voce, rect=(10, 480, 200, 30)), t + 0.1)
     L._focus(finto, dict(voce, rect=(10, 470, 200, 30)), t + 0.2)
-    assert finto.voce.detti == ["App installate, 1 di 17"]
+    assert finto.voce.detti == [f"App installate, {pos(1, 17)}"]
 
 
 def test_lo_stesso_elemento_dopo_un_po_si_ripete(lettore):
@@ -152,14 +162,14 @@ CASELLA = {"nome": "Tipo di carattere:", "tipo": 50003, "rect": (0, 0, 100, 20),
            "ha_valore": True, "valore": "Arial Black", "ha_espansione": True, "espansione": 0}
 
 
-def test_scelta_una_voce_a_tendina_chiusa_la_casella_non_si_ripete(lettore, monkeypatch):
+def test_scelta_una_voce_a_tendina_chiusa_la_casella_non_si_ripete(language, lettore, monkeypatch):
     # Con le frecce su una casella chiusa arriva la voce scelta: la casella, che ora ha quel valore, non va riletta.
     modulo, L, finto = lettore
     monkeypatch.setattr(modulo.menu, "aperto", lambda classe=None: False)
     monkeypatch.setattr(modulo.eventi, "focus_ora", lambda: dict(CASELLA))
     L._menu(finto, m.voce("Arial Black", 0, 2, 146, tipo=m.VOCE_DI_ELENCO, classe=m.TENDINA), time.perf_counter())
     L._riguarda(finto)
-    assert finto.voce.detti == ["Arial Black, 2 di 146"] and finto._ultimo["tipo"] == 50003
+    assert finto.voce.detti == [f"Arial Black, {pos(2, 146)}"] and finto._ultimo["tipo"] == 50003
 
 
 def test_chiusa_la_tendina_senza_scegliere_la_casella_si_rilegge(lettore, monkeypatch):

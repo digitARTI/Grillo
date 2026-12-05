@@ -7,10 +7,13 @@ Si lanciano su Windows (python -m pytest tests/test_comandi_windows.py); altrove
 """
 
 import sys
+from functools import reduce
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+from grillo.i18n import _ as tr
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
@@ -25,9 +28,19 @@ def test_chiave_senza_alt_e_a_tre(c):
     assert c.chiave(False, False, 0x27, True) == (False, False, 0x27, True)
 
 
-def test_nome_con_alt(c):
-    assert c.nome_tasto((False, False, 0x27, True)) == "Alt più freccia destra"
-    assert c.nome_tasto((True, True, 0x4B, True)) == "Control più Maiuscolo più Alt più K"
+def _piu(*parti):
+    """I nomi uniti da «plus» nella lingua di Grillo, come comandi._piu."""
+    return reduce(lambda a, b: tr("{first} plus {second}").format(first=a, second=b), parti)
+
+
+def test_nome_con_alt(c, language):
+    assert c.nome_tasto((False, False, 0x27, True)) == _piu(tr("Alt"), tr("right arrow"))
+    assert c.nome_tasto((True, True, 0x4B, True)) == _piu(tr("Control"), tr("Shift"), tr("Alt"), "K")
+    if language == "it":  # ancora: il catalogo italiano
+        assert c.nome_tasto((False, False, 0x27, True)) == "Alt più freccia destra"
+        assert c.nome_tasto((True, True, 0x4B, True)) == "Control più Maiuscolo più Alt più K"
+    else:
+        assert c.nome_tasto((False, False, 0x27, True)) == "Alt plus right arrow"
 
 
 def test_tasti_del_rotore(c):
@@ -55,20 +68,21 @@ def test_il_lettore_ha_i_metodi_del_rotore():
 
 # --- finestra «Comandi da tastiera» ---------------------------------------------------------------
 
-def test_ogni_comando_ha_un_argomento(c):
+def test_ogni_comando_ha_un_argomento(c, language):
     nei_rami = [m for _, metodi in c.CATEGORIE for m in metodi]
     assert sorted(nei_rami) == sorted(c.principali())  # tutti, una volta sola
 
 
-def test_argomenti_con_nome_e_non_vuoti(c):
+def test_argomenti_con_nome_e_non_vuoti(c, language):
     nomi = [nome for nome, _ in c.CATEGORIE]
     assert len(nomi) == len(set(nomi)) and all(nome and metodi for nome, metodi in c.CATEGORIE)
 
 
-def test_ogni_comando_ha_una_spiegazione(c):
+def test_ogni_comando_ha_una_spiegazione(c, language):
     assert set(c.SPIEGAZIONI) == set(c.principali())
     for metodo, testo in c.SPIEGAZIONI.items():
         assert testo.strip() and testo.endswith("."), metodo
+        assert "{" not in testo, metodo  # nessun segnaposto rimasto
 
 
 # --- la finestra e la documentazione dicono le stesse cose -------------------------------------------
@@ -100,16 +114,18 @@ def test_i_tasti_senza_grillo_sono_nella_documentazione(c):
     assert not mancano, mancano
 
 
-def test_ogni_ramo_senza_grillo_ha_voci(c):
-    assert [r[0] for r in c.SENZA_GRILLO][0].startswith("Pagine web")
+def test_ogni_ramo_senza_grillo_ha_voci(c, language):
+    assert [r[0] for r in c.SENZA_GRILLO][0] == tr("Web pages, without the Grillo key")
+    if language == "it":  # ancora: il catalogo italiano
+        assert [r[0] for r in c.SENZA_GRILLO][0].startswith("Pagine web")
     for argomento, dove, elenco, _ in c.SENZA_GRILLO:
         assert argomento and dove.endswith(".") and elenco, argomento
         assert all(tasti and cosa for tasti, cosa in elenco), argomento
 
 
-def test_argomento_di(c):
-    assert c.argomento_di("leggi_titolo") == "Lettura"
-    assert c.argomento_di("rotore_giu") == "Rotore"
+def test_argomento_di(c, language):
+    assert c.argomento_di("leggi_titolo") == tr("Reading")
+    assert c.argomento_di("rotore_giu") == tr("Rotor")
     assert c.argomento_di("non_esiste") is None
 
 # --- Alt tenuto dopo un comando -------------------------------------------------------------------
@@ -189,45 +205,23 @@ def test_con_anche_finti_il_tasto_neutro_non_e_un_comando(tasti):
     assert 0xFF not in t._giu and 0xFF not in t._mangiati
 
 
-# --- in inglese -----------------------------------------------------------------------------------------
+# --- in ogni lingua --------------------------------------------------------------------------------------
 
-@pytest.fixture
-def english():
-    from grillo import i18n
-
-    i18n.set_language("en")
-    try:
-        yield
-    finally:
-        i18n.set_language("it")
-
-
-def test_in_inglese_le_tabelle_si_fanno_nella_lingua_di_grillo(c, english):
-    assert c.nome_tasto((False, False, 0x27, True)) == "Alt plus right arrow"
-    assert c.nome_tasto((True, True, 0x4B, True)) == "Control plus Shift plus Alt plus K"
-    assert c.nome_tasto(None) == "no key"
+def test_le_tabelle_si_fanno_nella_lingua_di_grillo(c, language):
+    assert c.nome_tasto(None) == tr("no key")
     assert c.principali()["leggi_ocr"] == (False, True, 0x42)
-    assert c.COMANDI[(False, True, 0x42)] == ("leggi_ocr", "Shift plus B", "the text in the window, read from the pixels")
-    assert c.CATEGORIE[0][0] == "Reading"
-    assert c.SENZA_GRILLO[0][0] == "Web pages, without the Grillo key"
+    assert c.COMANDI[(False, True, 0x42)] == ("leggi_ocr", tr("Shift plus B"),
+                                              tr("the text in the window, read from the pixels"))
+    assert c.CATEGORIE[0][0] == tr("Reading")
+    assert c.SENZA_GRILLO[0][0] == tr("Web pages, without the Grillo key")
+    if language == "en":
+        assert c.COMANDI[(False, True, 0x42)] == ("leggi_ocr", "Shift plus B",
+                                                  "the text in the window, read from the pixels")
+        assert c.nome_tasto(None) == "no key"
 
 
-def test_in_inglese_ogni_comando_ha_spiegazione_e_argomento(c, english):
-    assert sorted(m for _, metodi in c.CATEGORIE for m in metodi) == sorted(c.principali())
-    assert set(c.SPIEGAZIONI) == set(c.principali())
+def test_gli_argomenti_citati_nelle_spiegazioni_esistono(c, language):
     titoli = {r[0] for r in c.SENZA_GRILLO}
-    for metodo, testo in c.SPIEGAZIONI.items():
-        assert testo.strip() and testo.endswith("."), metodo
-        assert "{" not in testo, metodo  # nessun segnaposto rimasto
-    for argomento, dove, elenco, _ in c.SENZA_GRILLO:
-        assert dove.endswith(".") and elenco, argomento
-    # gli argomenti nominati nelle spiegazioni esistono
+    virgolette = ("«{}»" if language == "it" else '"{}"')
     for metodo in ("revisione", "modalita_touchpad"):
-        citati = {t for t in titoli if f'"{t}"' in c.SPIEGAZIONI[metodo]}
-        assert citati, metodo
-
-
-def test_gli_argomenti_citati_esistono_anche_in_italiano(c):
-    titoli = {r[0] for r in c.SENZA_GRILLO}
-    for metodo in ("revisione", "modalita_touchpad"):
-        assert any(f"«{t}»" in c.SPIEGAZIONI[metodo] for t in titoli), metodo
+        assert any(virgolette.format(t) in c.SPIEGAZIONI[metodo] for t in titoli), metodo

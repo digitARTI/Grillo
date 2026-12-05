@@ -2,6 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """Prove della logica del rotore: quali modi valgono in quale contesto e come si gira."""
 
+from grillo.i18n import _
 from grillo.rotore import MODI, Rotore
 
 
@@ -48,14 +49,20 @@ def test_modo_non_valido_nel_nuovo_contesto_passa_al_primo_valido_e_si_ricorda_i
     assert r.scelto().chiave == "titoli"
 
 
-def test_ordine_e_nomi_dei_modi():
+def test_ordine_e_nomi_dei_modi(language):
     assert [m.chiave for m in MODI] == [
         "titoli", "collegamenti", "campi", "pulsanti", "riferimenti",
         "caratteri", "parole", "righe",
         "velocita", "volume", "eco_caratteri", "eco_parole",
     ]
-    assert [m.nome for m in MODI][4] == "Punti di riferimento"
-    assert [m.nome for m in MODI][-1] == "Eco delle parole"
+    assert [m.nome for m in MODI][4] == _("Landmarks")
+    assert [m.nome for m in MODI][-1] == _("Word echo")
+    if language == "it":  # ancora: i nomi italiani di sempre
+        assert [m.nome for m in MODI][4] == "Punti di riferimento"
+        assert [m.nome for m in MODI][-1] == "Eco delle parole"
+        assert [m.nome for m in MODI][0] == "Titoli"
+    else:
+        assert [m.nome for m in MODI][4] == "Landmarks" and [m.nome for m in MODI][0] == "Headings"
 
 
 def test_contesto_mai_impostato_vale_altro():

@@ -11,6 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from grillo.i18n import _
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 
@@ -19,23 +21,40 @@ def lettore():
     return pytest.importorskip("grillo.lettore")
 
 
-def test_un_interruttore_si_chiama_interruttore_ed_e_attivato_o_disattivato(lettore):
+def pos(posizione, quanti):
+    """«1 di 22» in italiano, «1 of 22» in inglese: come il lettore dice la posizione."""
+    return _("{position} of {total}").format(position=posizione, total=quanti)
+
+
+def bloccata(chiave):
+    """Il testo detto quando i criteri dell'IT fissano un'impostazione, con la sua etichetta nella lingua di Grillo."""
+    from grillo import impostazioni
+
+    etichetta = impostazioni.SCHEMA[chiave].testo_etichetta()
+    return _("{label}: set by the IT policies").format(label=etichetta)
+
+
+def test_un_interruttore_si_chiama_interruttore_ed_e_attivato_o_disattivato(language, lettore):
     d = {"nome": "Ancoraggio finestre", "tipo": 50000, "classe": "ToggleSwitch", "ha_spunta": True, "spunta": 1}
-    assert lettore.frase(d) == "Ancoraggio finestre, interruttore, attivato"
-    assert lettore.frase({**d, "spunta": 0}) == "Ancoraggio finestre, interruttore, disattivato"
+    assert lettore.frase(d) == f"Ancoraggio finestre, {_('switch')}, {_('switched on')}"
+    assert lettore.frase({**d, "spunta": 0}) == f"Ancoraggio finestre, {_('switch')}, {_('switched off')}"
+    if language == "it":  # ancora: il catalogo italiano
+        assert lettore.frase(d) == "Ancoraggio finestre, interruttore, attivato"
 
 
-def test_le_parti_di_un_elemento_sono_quelle_della_frase_con_il_loro_campo(lettore):
+def test_le_parti_di_un_elemento_sono_quelle_della_frase_con_il_loro_campo(language, lettore):
     d = {"nome": "Mostra file nascosti", "tipo": 50024, "ha_spunta": True, "spunta": 1, "posizione": 1, "quanti": 22}
-    assert lettore.parti(d) == [("nome", "Mostra file nascosti"), ("stato", "spuntato"), ("posizione", "1 di 22")]
+    assert lettore.parti(d) == [("nome", "Mostra file nascosti"), ("stato", _("marked")), ("posizione", pos(1, 22))]
     d = {"nome": "Ricordami", "tipo": 50002, "ha_spunta": True, "spunta": 0}
-    assert lettore.parti(d) == [("nome", "Ricordami"), ("ruolo", "casella di controllo"), ("stato", "non selezionata")]
-    assert lettore.frase(d) == "Ricordami, casella di controllo, non selezionata"
+    assert lettore.parti(d) == [("nome", "Ricordami"), ("ruolo", _("check box")), ("stato", _("not checked"))]
+    assert lettore.frase(d) == f"Ricordami, {_('check box')}, {_('not checked')}"
+    if language == "it":  # ancora: il catalogo italiano
+        assert lettore.frase(d) == "Ricordami, casella di controllo, non selezionata"
 
 
-def test_un_elemento_senza_nome_ne_ruolo_ha_il_tipo_come_ruolo(lettore):
+def test_un_elemento_senza_nome_ne_ruolo_ha_il_tipo_come_ruolo(language, lettore):
     assert lettore.parti({"tipo": 50025, "tipo_locale": "riquadro"}) == [("ruolo", "riquadro")]
-    assert lettore.frase({"tipo": 50025}) == "elemento"
+    assert lettore.frase({"tipo": 50025}) == _("element")
 
 
 def test_scrivendo_in_un_campo_la_barra_segue_la_riga(lettore_finto, display_finto):
@@ -60,20 +79,22 @@ def test_in_una_password_la_barra_non_mostra_la_riga(lettore_finto, display_fint
     assert display_finto.scritte == []
 
 
-def test_un_pulsante_a_due_stati_resta_premuto_o_non_premuto(lettore):
+def test_un_pulsante_a_due_stati_resta_premuto_o_non_premuto(language, lettore):
     d = {"nome": "Grassetto", "tipo": 50000, "classe": "Button", "ha_spunta": True, "spunta": 1}
-    assert lettore.frase(d) == "Grassetto, pulsante, premuto"
+    assert lettore.frase(d) == f"Grassetto, {_('button')}, {_('pressed')}"
 
 
-def test_una_voce_di_albero_con_la_spunta_e_spuntata_non_premuta(lettore):
+def test_una_voce_di_albero_con_la_spunta_e_spuntata_non_premuta(language, lettore):
     d = {"nome": "Mostra file nascosti", "tipo": 50024, "ha_spunta": True, "spunta": 1, "posizione": 1, "quanti": 22}
-    assert lettore.frase(d) == "Mostra file nascosti, spuntato, 1 di 22"
-    assert lettore.stati({**d, "spunta": 0}) == ["non spuntato"]
+    assert lettore.frase(d) == f"Mostra file nascosti, {_('marked')}, {pos(1, 22)}"
+    assert lettore.stati({**d, "spunta": 0}) == [_("not marked")]
+    if language == "it":  # ancora: il catalogo italiano
+        assert lettore.frase(d) == "Mostra file nascosti, spuntato, 1 di 22"
 
 
-def test_una_voce_di_menu_che_si_apre_e_un_sottomenu_e_non_cambia_stato_aprendosi(lettore):
+def test_una_voce_di_menu_che_si_apre_e_un_sottomenu_e_non_cambia_stato_aprendosi(language, lettore):
     d = {"nome": "File", "tipo": 50011, "ha_espansione": True, "espansione": 0, "posizione": 1, "quanti": 6}
-    assert lettore.frase(d) == "File, sottomenu, 1 di 6"
+    assert lettore.frase(d) == f"File, {_('submenu')}, {pos(1, 6)}"
     assert lettore.stati({**d, "espansione": 1}) == lettore.stati(d)
 
 
@@ -81,24 +102,26 @@ def test_una_voce_di_menu_senza_sottomenu_non_dice_niente_in_piu(lettore):
     assert lettore.frase({"nome": "Trova", "tipo": 50011, "ha_espansione": True, "espansione": 3}) == "Trova"
 
 
-def test_una_casella_combinata_dice_la_voce_scelta(lettore):
+def test_una_casella_combinata_dice_la_voce_scelta(language, lettore):
     d = {"nome": "Mostra schede", "tipo": 50003, "ha_espansione": True, "espansione": 0, "ha_valore": True,
          "valore": "3 schede più recenti"}
-    assert lettore.frase(d) == "Mostra schede, casella combinata, compresso, 3 schede più recenti"
+    assert lettore.frase(d) == \
+        f"Mostra schede, {_('combo box')}, {_('collapsed')}, 3 schede più recenti"
 
 
-def test_un_pulsante_di_opzione_dice_solo_se_e_selezionato(lettore):
+def test_un_pulsante_di_opzione_dice_solo_se_e_selezionato(language, lettore):
     # Firefox espone dei pulsanti di opzione sia la spunta sia la selezione: una volta basta
     d = {"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 0, "ha_selezione": True, "selezionato": False}
-    assert lettore.stati(d) == ["non selezionato"]
-    assert lettore.stati({"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 1}) == ["selezionato"]
+    assert lettore.stati(d) == [_("not selected")]
+    assert lettore.stati({"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 1}) == [_("selected")]
 
 
-def test_una_voce_che_perde_la_selezione_per_una_freccia_non_si_annuncia(lettore):
-    assert lettore.cambi({"tipo": 50007}, ["non selezionato"], freccia=True) == []
-    assert lettore.cambi({"tipo": 50007}, ["non selezionato"], freccia=False) == ["non selezionato"]
-    assert lettore.cambi({"tipo": 50002}, ["non selezionata"], freccia=True) == ["non selezionata"]
-    assert lettore.cambi({"tipo": 50007}, ["spuntato"], freccia=True) == ["spuntato"]
+def test_una_voce_che_perde_la_selezione_per_una_freccia_non_si_annuncia(language, lettore):
+    non_selezionato, non_selezionata, spuntato = _("not selected"), _("not checked"), _("marked")
+    assert lettore.cambi({"tipo": 50007}, [non_selezionato], freccia=True) == []
+    assert lettore.cambi({"tipo": 50007}, [non_selezionato], freccia=False) == [non_selezionato]
+    assert lettore.cambi({"tipo": 50002}, [non_selezionata], freccia=True) == [non_selezionata]
+    assert lettore.cambi({"tipo": 50007}, [spuntato], freccia=True) == [spuntato]
 
 
 # --- il lettore intero, finto: che cosa dice quando il focus cambia (vedi anche test_menu_windows.py) ---
@@ -354,11 +377,11 @@ def test_in_un_campo_di_una_riga_si_aspetta_la_voce_dei_suggerimenti(freccia, mo
 
 # --- velocità, volume ed eco si salvano (le fixture sono in conftest.py) ---
 
-def test_velocita_si_salva(lettore_finto, impostazioni_tmp):
+def test_velocita_si_salva(language, lettore_finto, impostazioni_tmp):
     lettore_finto.piu_veloce()
     assert impostazioni_tmp.valore("lettore.velocita") == 4  # predefinito 3
     assert lettore_finto.voce.velocita == 4
-    assert lettore_finto.voce.detto[-1] == "Velocità 4"
+    assert lettore_finto.voce.detto[-1] == _("Speed {value}").format(value=4)
 
 
 def test_la_velocita_salvata_resta_nel_file(lettore_finto, impostazioni_tmp):
@@ -368,18 +391,18 @@ def test_la_velocita_salvata_resta_nel_file(lettore_finto, impostazioni_tmp):
 
 
 def test_velocita_non_supera_i_limiti(lettore_finto, impostazioni_tmp):
-    for _ in range(20):
+    for __ in range(20):
         lettore_finto.piu_veloce()
     assert impostazioni_tmp.valore("lettore.velocita") == 10
     assert lettore_finto.velocita_di(+1) == 10
 
 
-def test_volume_non_scende_sotto_10(lettore_finto, impostazioni_tmp):
-    for _ in range(20):
+def test_volume_non_scende_sotto_10(language, lettore_finto, impostazioni_tmp):
+    for __ in range(20):
         lettore_finto.piu_piano()
     assert impostazioni_tmp.valore("lettore.volume") == 10
     assert lettore_finto.voce.volume == 10
-    assert lettore_finto.voce.detto[-1] == "Volume 10"
+    assert lettore_finto.voce.detto[-1] == _("Volume {value}").format(value=10)
 
 
 def test_volume_di_sale_a_passi_di_10(lettore_finto, impostazioni_tmp):
@@ -388,28 +411,31 @@ def test_volume_di_sale_a_passi_di_10(lettore_finto, impostazioni_tmp):
     assert impostazioni_tmp.valore("lettore.volume") == 80
 
 
-def test_eco_si_salva_e_si_puo_forzare(lettore_finto, impostazioni_tmp):
+def test_eco_si_salva_e_si_puo_forzare(language, lettore_finto, impostazioni_tmp):
     lettore_finto.cambia_eco_caratteri()
     assert lettore_finto.eco_caratteri is False
     assert impostazioni_tmp.valore("tastiera.eco_caratteri") is False
-    assert lettore_finto.voce.detto[-1] == "Eco dei caratteri spento"
+    assert lettore_finto.voce.detto[-1] == _("Character echo off")
     assert lettore_finto.eco("parole") is False
     assert impostazioni_tmp.valore("tastiera.eco_parole") is False
     assert lettore_finto.eco("parole", True) is True
     assert lettore_finto.eco_parole is True
-    assert lettore_finto.voce.detto[-1] != "Eco delle parole attivo"  # eco() non parla: parlano i comandi
+    assert lettore_finto.voce.detto[-1] != _("Word echo on")  # eco() non parla: parlano i comandi
 
 
-def test_eco_dei_tasti_dice_la_stessa_frase_di_prima(lettore_finto):
+def test_eco_dei_tasti_dice_la_stessa_frase_di_prima(language, lettore_finto):
     lettore_finto.cambia_eco_parole()
     lettore_finto.cambia_eco_parole()
-    assert lettore_finto.voce.detto == ["Eco delle parole spento", "Eco delle parole attivo"]
+    assert lettore_finto.voce.detto == [_("Word echo off"), _("Word echo on")]
+    if language == "it":  # ancora: il catalogo italiano
+        assert lettore_finto.voce.detto == ["Eco delle parole spento", "Eco delle parole attivo"]
 
 
-def test_impostazione_bloccata_non_cambia_e_lo_dice(lettore_finto, criteri_bloccano_velocita):
+def test_impostazione_bloccata_non_cambia_e_lo_dice(language, lettore_finto, criteri_bloccano_velocita):
     lettore_finto.piu_veloce()
-    assert "la fissano i criteri" in lettore_finto.voce.detto[-1]
-    assert lettore_finto.voce.detto == ["Velocità: la fissano i criteri dell'IT"]
+    assert lettore_finto.voce.detto == [bloccata("lettore.velocita")]
+    if language == "it":  # ancora: il catalogo italiano
+        assert lettore_finto.voce.detto == ["Velocità: la fissano i criteri dell'IT"]
     assert lettore_finto.voce.velocita == 3
     assert lettore_finto.cambia_impostazione("lettore.velocita", 7) is None
     assert lettore_finto.velocita_di(+1) is None
@@ -428,7 +454,7 @@ def test_l_interfaccia_si_avvisa_del_cambio(lettore_finto):
     assert lettore_finto.inviati == [{"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": ["lettore.volume"]}]
 
 
-def test_volume_ed_eco_bloccati_restituiscono_none(lettore_finto, impostazioni_tmp, tmp_path):
+def test_volume_ed_eco_bloccati_restituiscono_none(language, lettore_finto, impostazioni_tmp, tmp_path):
     import json
     (tmp_path / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.volume": 50, "tastiera.eco_parole": True}}),
                                            encoding="utf-8")
@@ -438,7 +464,8 @@ def test_volume_ed_eco_bloccati_restituiscono_none(lettore_finto, impostazioni_t
     lettore_finto.piu_piano()
     lettore_finto.cambia_eco_parole()
     assert len(lettore_finto.voce.detto) == 4
-    assert all("la fissano i criteri" in d for d in lettore_finto.voce.detto)  # e nient'altro
+    coda = _("{label}: set by the IT policies").format(label="X").split("X", 1)[1]
+    assert all(d.endswith(coda) for d in lettore_finto.voce.detto)  # e nient'altro
 
 
 def test_il_nucleo_applica_come_i_tasti(lettore_finto):
@@ -504,64 +531,64 @@ def test_nella_barra_degli_indirizzi_non_e_la_pagina(lettore_finto, davanti):
     assert l.contesto_rotore() == "altro"
 
 
-def test_giro_dice_nome_e_valore(lettore_finto):
+def test_giro_dice_nome_e_valore(language, lettore_finto):
     lettore_finto.rotore.contesto("altro")
     lettore_finto.rotore_destra()          # da velocità a volume
-    assert lettore_finto.voce.detto[-1] == "Volume, 100"
+    assert lettore_finto.voce.detto[-1] == f"{_('Volume')}, 100"
 
 
-def test_girando_all_indietro_si_dice_l_eco(lettore_finto):
+def test_girando_all_indietro_si_dice_l_eco(language, lettore_finto):
     lettore_finto.rotore_sinistra()        # da velocità all'ultimo: l'eco delle parole
-    assert lettore_finto.voce.detto[-1] == "Eco delle parole, attivo"
+    assert lettore_finto.voce.detto[-1] == f"{_('Word echo')}, {_('on')}"
 
 
-def test_girando_su_un_modo_che_non_e_un_impostazione_si_dice_solo_il_nome(lettore_finto, davanti):
+def test_girando_su_un_modo_che_non_e_un_impostazione_si_dice_solo_il_nome(language, lettore_finto, davanti):
     lettore_finto._ultimo = {"tipo": 50004}
     lettore_finto.rotore_destra()          # da caratteri a parole
-    assert lettore_finto.voce.detto == ["Parole"]
+    assert lettore_finto.voce.detto == [_("Words")]
 
 
-def test_su_giu_sulla_velocita_salva(lettore_finto, impostazioni_tmp):
+def test_su_giu_sulla_velocita_salva(language, lettore_finto, impostazioni_tmp):
     lettore_finto.rotore_giu()             # sul modo velocità: giù = più lento
     assert impostazioni_tmp.valore("lettore.velocita") == 2
     lettore_finto.rotore_su()
     lettore_finto.rotore_su()
     assert impostazioni_tmp.valore("lettore.velocita") == 4
-    assert lettore_finto.voce.detto == ["Velocità 2", "Velocità 3", "Velocità 4"]
+    assert lettore_finto.voce.detto == [_("Speed {value}").format(value=v) for v in (2, 3, 4)]
 
 
-def test_su_giu_sul_volume(lettore_finto, impostazioni_tmp):
+def test_su_giu_sul_volume(language, lettore_finto, impostazioni_tmp):
     lettore_finto.rotore_destra()
     lettore_finto.rotore_giu()
     assert impostazioni_tmp.valore("lettore.volume") == 90
-    assert lettore_finto.voce.detto[-1] == "Volume 90"
+    assert lettore_finto.voce.detto[-1] == _("Volume {value}").format(value=90)
 
 
-def test_su_e_giu_sull_eco_lo_cambiano(lettore_finto, impostazioni_tmp):
+def test_su_e_giu_sull_eco_lo_cambiano(language, lettore_finto, impostazioni_tmp):
     lettore_finto.rotore_destra()
     lettore_finto.rotore_destra()          # eco dei caratteri
     lettore_finto.rotore_su()
     assert impostazioni_tmp.valore("tastiera.eco_caratteri") is False
     lettore_finto.rotore_giu()
     assert impostazioni_tmp.valore("tastiera.eco_caratteri") is True
-    assert lettore_finto.voce.detto[-2:] == ["Eco dei caratteri spento", "Eco dei caratteri attivo"]
+    assert lettore_finto.voce.detto[-2:] == [_("Character echo off"), _("Character echo on")]
 
 
-def test_impostazione_bloccata_il_rotore_non_aggiunge_niente(lettore_finto, criteri_bloccano_velocita):
+def test_impostazione_bloccata_il_rotore_non_aggiunge_niente(language, lettore_finto, criteri_bloccano_velocita):
     lettore_finto.rotore_su()
-    assert lettore_finto.voce.detto == ["Velocità: la fissano i criteri dell'IT"]
+    assert lettore_finto.voce.detto == [bloccata("lettore.velocita")]
 
 
-def test_il_disco_sa_dove_e_il_rotore(lettore_finto):
+def test_il_disco_sa_dove_e_il_rotore(language, lettore_finto):
     lettore_finto.canale = SimpleNamespace(invia=lettore_finto.inviati.append)
     lettore_finto.rotore_destra()
-    modi = ["Velocità", "Volume", "Eco dei caratteri", "Eco delle parole"]
+    modi = [_("Speed"), _("Volume"), _("Character echo"), _("Word echo")]
     assert lettore_finto.inviati == [{"t": "rotore", "a": "interfaccia", "modi": modi, "scelto": 1, "valore": "100"}]
     lettore_finto.rotore_giu()
     assert lettore_finto.inviati[-1] == {"t": "rotore", "a": "interfaccia", "modi": modi, "scelto": 1, "valore": "90"}
 
 
-def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
+def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(language, lettore_finto, davanti):
     from grillo.tasti import VK
 
     chiesti = []
@@ -571,23 +598,22 @@ def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
     lettore_finto.rotore_destra()          # collegamenti
     lettore_finto.rotore_su()              # collegamenti, indietro
     assert chiesti == [(VK["h"], False), (VK["k"], True)]
-    assert lettore_finto.voce.detto == ["Collegamenti"]  # quello che si trova lo dice la pagina
+    assert lettore_finto.voce.detto == [_("Links")]  # quello che si trova lo dice la pagina
 
 
-def test_il_disco_compare_anche_muovendosi_nella_pagina_e_nel_testo(lettore_finto, davanti, tasti_mandati,
-                                                                     alt_tenuto):
+def test_il_disco_compare_anche_muovendosi_nella_pagina_e_nel_testo(language, lettore_finto, davanti, tasti_mandati, alt_tenuto):
     l = lettore_finto
     l.canale = SimpleNamespace(invia=l.inviati.append)
     l.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
                             dal_rotore=lambda vk, indietro, t: None)
     l.rotore_giu()                         # titoli, avanti
     assert l.inviati[-1]["t"] == "rotore" and l.inviati[-1]["valore"] == ""
-    assert l.inviati[-1]["modi"][l.inviati[-1]["scelto"]] == "Titoli"
+    assert l.inviati[-1]["modi"][l.inviati[-1]["scelto"]] == _("Headings")
     l.web.dentro = False
     l._ultimo = {"tipo": 50004}
     del l.inviati[:]
     l.rotore_giu()                         # caratteri, avanti
-    assert len(l.inviati) == 1 and l.inviati[0]["modi"][l.inviati[0]["scelto"]] == "Caratteri"
+    assert len(l.inviati) == 1 and l.inviati[0]["modi"][l.inviati[0]["scelto"]] == _("Characters")
 
 
 def test_caratteri_manda_la_freccia_e_chiede_la_lettura(lettore_finto, tasti_mandati, lettore, davanti, alt_tenuto):
@@ -616,8 +642,7 @@ def test_in_un_paragrafo_di_libreoffice_come_la_freccia_vera(lettore_finto, tast
     assert lettore_finto._leggi is None and lettore_finto._vk == 0x27
 
 
-def test_parole_e_righe_mandano_ctrl_freccia_e_freccia_su(lettore_finto, tasti_mandati, lettore, davanti,
-                                                          alt_tenuto):
+def test_parole_e_righe_mandano_ctrl_freccia_e_freccia_su(lettore_finto, tasti_mandati, lettore, davanti, alt_tenuto):
     lettore_finto._ultimo = {"tipo": 50004}
     lettore_finto.rotore_destra()          # parole
     del tasti_mandati[:]

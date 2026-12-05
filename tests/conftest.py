@@ -16,6 +16,23 @@ import pytest
 os.environ["GRILLO_LANGUAGE"] = "it"
 
 
+@pytest.fixture(params=("it", "en"))
+def language(request, monkeypatch):
+    """Esegue la prova una volta in italiano e una in inglese («it», «en»): la lingua vale per tutto Grillo
+    (variabile d'ambiente e i18n.set_language) e alla fine torna l'italiano, come per le altre prove.
+    Le asserzioni sui testi detti confrontano con `_("msgid inglese")`, che dà il testo giusto in entrambe;
+    qualche asserzione con l'italiano scritto per esteso, solo con `language == "it"`, fa da ancora: un
+    catalogo rotto non passa in silenzio."""
+    from grillo import i18n
+
+    monkeypatch.setenv("GRILLO_LANGUAGE", request.param)
+    i18n.set_language(request.param)
+    try:
+        yield request.param
+    finally:
+        i18n.set_language("it")
+
+
 @pytest.fixture
 def impostazioni_tmp(tmp_path, monkeypatch):
     """Impostazioni vere, ma su file in tmp_path (GRILLO_IMPOSTAZIONI e GRILLO_CRITERI): niente

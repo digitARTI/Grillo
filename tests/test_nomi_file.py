@@ -94,15 +94,20 @@ def test_il_testo_scritto_resta_com_e():
     assert d.Pronuncia([], [])("relazione.pdf", integrate=False) == "relazione.pdf"
 
 
-@pytest.mark.parametrize("lingua, scritto, detto", [
-    ("it", "IMG_20240312_154502.jpg", "i emme gi 12 marzo 2024 ore 15 e 45 e 2 punto gei peg"),
-    ("it", "relazione_v1.0.3.pdf", "relazione versione 1 punto 0 punto 3 punto pi di effe"),
-    ("it", "Screenshot 2024-03-12.png", "Screenshot 12 marzo 2024 punto pi enne gi"),
-    ("en", "IMG_20240312_154502.jpg", "eye em gee March 12, 2024 at 15:45:02 dot jay peg"),
-    ("en", "report_v1.0.3.pdf", "report version 1 dot 0 dot 3 dot P D F"),
-    ("en", "Screenshot 2024-03-12.png", "Screenshot March 12, 2024 dot P N G"),
-    ("it", "foto_99-99-2024.jpg", "foto 99 99 2024 punto gei peg"),
-    ("en", "foto_31-02-2024.jpg", "foto 31 0 2 2024 dot jay peg"),
-])
-def test_in_ogni_lingua(lingua, scritto, detto):
-    assert n(scritto, lingua) == detto
+DETTI = {
+    "it": [("IMG_20240312_154502.jpg", "i emme gi 12 marzo 2024 ore 15 e 45 e 2 punto gei peg"),
+           ("relazione_v1.0.3.pdf", "relazione versione 1 punto 0 punto 3 punto pi di effe"),
+           ("Screenshot 2024-03-12.png", "Screenshot 12 marzo 2024 punto pi enne gi"),
+           ("foto_99-99-2024.jpg", "foto 99 99 2024 punto gei peg")],
+    "en": [("IMG_20240312_154502.jpg", "eye em gee March 12, 2024 at 15:45:02 dot jay peg"),
+           ("report_v1.0.3.pdf", "report version 1 dot 0 dot 3 dot P D F"),
+           ("Screenshot 2024-03-12.png", "Screenshot March 12, 2024 dot P N G"),
+           ("foto_31-02-2024.jpg", "foto 31 0 2 2024 dot jay peg")],
+}
+
+
+def test_in_ogni_lingua(language):
+    """Senza dire la lingua, i nomi si dicono in quella di Grillo (i18n)."""
+    for scritto, detto in DETTI[language]:
+        assert n(scritto) == detto
+        assert n(scritto, language) == detto  # e dicendola è lo stesso
