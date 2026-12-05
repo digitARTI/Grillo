@@ -17,7 +17,7 @@ class Config:
     # Trascrizione e voce sono sempre sul PC: l'audio non va a nessun servizio in rete.
     whisper_model: str = leggi("ascolto.whisper")
 
-    tts_backend: str = leggi("assistente.motore_voce")      # kokoro | piper | windows | lettore
+    tts_backend: str = leggi("assistente.motore_voce")      # kokoro | piper | lettore («windows» di prima vale lettore)
     kokoro_voice: str = leggi("assistente.voce_kokoro")
     piper_voice: str = leggi("assistente.voce_piper")
 

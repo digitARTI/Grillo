@@ -33,8 +33,7 @@ REVISIONI = {  # commit dei repository di Hugging Face, al 2026-12-03
     "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1": "1427fd652930e4ba29e8149678df786c240d8825",
     "intfloat/multilingual-e5-small": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
     "Systran/faster-whisper-small": "536b0662742c02347bc0e980a01041f333bce120",
-    "rhasspy/piper-voices": "9642c3d66c983be64ac78d7c95eaa30aee17f638",
-    "Einrich99/PiperTTS-UGO-Italian": "9866449b3c8ff677289816ffbb784709a5662a43",  # al 2026-12-04
+    **U.REVISIONI_PIPER,  # le voci Piper: le stesse che usa Grillo per scaricare quelle che mancano
 }
 # (repo, file nel repo, dove va sotto modelli\)
 DECISORE = [("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", f, f"decisore/mmarco-mMiniLMv2-L12/{f}")

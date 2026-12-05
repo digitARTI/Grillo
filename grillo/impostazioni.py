@@ -203,16 +203,25 @@ def _schema() -> dict[str, Impostazione]:
 
     # --- Voce del lettore -----------------------------------------------------------------------
     add("lettore.motore", "testo", "piper", "Motore della voce", "voce_lettore",
-        "Piper è una voce neurale sul PC, più naturale; Windows è la più pronta. Se Piper non c'è si usa "
-        "Windows.", processo="lettore", env=("LETTORE_MOTORE",), scelte=("piper", "windows"),
-        nomi_scelte=("Piper", "Windows"), alias={"sapi": "windows", "onecore": "windows"})
+        "Piper: voce neurale sul PC, la più naturale. Windows OneCore: le voci moderne di Windows, le più "
+        "pronte. Windows SAPI5: le voci «Desktop» di Microsoft. SAPI5 personalizzate: quelle installate da "
+        "altri programmi, come Eloquence o Vocalizer. Se il motore scelto non ha voci, o Piper non c'è, si usa "
+        "Windows OneCore.", processo="lettore", env=("LETTORE_MOTORE",),
+        scelte=("piper", "onecore", "sapi5", "sapi5_altre"),
+        nomi_scelte=("Piper", "Windows OneCore", "Windows SAPI5", "SAPI5 personalizzate"),
+        alias={"windows": "onecore", "sapi": "sapi5", "sapi5_custom": "sapi5_altre", "personalizzate": "sapi5_altre"})
     add("lettore.voce_piper", "testo", "", "Voce Piper", "voce_lettore",
-        "Vale quando il motore è Piper. Si sceglie tra le voci che ci sono in modelli\\piper: Paola, Serena e "
-        "Ugo stanno nel pacchetto.", processo="lettore", env=("LETTORE_PIPER",))
-    add("lettore.voce_windows", "testo", "", "Voce di Windows", "voce_lettore",
-        "Vale quando il motore è Windows. Si sceglie tra le voci installate: quelle di Windows e le SAPI5 a "
-        "64 bit di altri programmi. Predefinita: la prima voce italiana.",
+        "Si sceglie tra le voci che ci sono in modelli\\piper: Paola, Serena e Ugo stanno nel pacchetto.",
+        processo="lettore", env=("LETTORE_PIPER",))
+    add("lettore.voce_onecore", "testo", "", "Voce Windows OneCore", "voce_lettore",
+        "Si sceglie tra le voci moderne installate in Windows. Predefinita: la prima voce italiana.",
         processo="lettore", env=("LETTORE_VOCE",))
+    add("lettore.voce_sapi5", "testo", "", "Voce Windows SAPI5", "voce_lettore",
+        "Si sceglie tra le voci SAPI5 di Microsoft installate. Predefinita: la prima voce italiana.",
+        processo="lettore")
+    add("lettore.voce_sapi5_altre", "testo", "", "Voce SAPI5 personalizzata", "voce_lettore",
+        "Si sceglie tra le voci SAPI5 a 64 bit installate da altri programmi. Predefinita: la prima voce "
+        "italiana.", processo="lettore")
     add("lettore.parole_inglesi", "si_no", True, "Parole inglesi comuni dette bene", "voce_lettore",
         "Grillo conosce le parole inglesi più usate nei programmi, come download e browser, e le fa dire bene "
         "alla voce italiana. Vale anche per la voce dell'assistente. Le parole del tuo dizionario di pronuncia "
@@ -222,21 +231,23 @@ def _schema() -> dict[str, Impostazione]:
     add("lettore.volume", "intero", 100, "Volume", "voce_lettore", "Da 0 a 100.", processo="lettore",
         subito=True, env=("LETTORE_VOLUME",), minimo=0, massimo=100)
     add("lettore.fili_piper", "intero", 0, "Thread di Piper", "voce_lettore",
-        "Quanti core usa Piper per sintetizzare; 0: tutti. A PC tranquillo tutti è più veloce (misurato il "
+        "Vale con il motore Piper. Quanti core usa per sintetizzare; 0: tutti. A PC tranquillo tutti è più veloce (misurato il "
         "18/11/2026: 70 ms contro 95 con 2 per «Invia, pulsante»); con poche, il resto del processore resta "
         "all'app che si sta leggendo.", processo="lettore", minimo=0, massimo=16, avanzata=True)
 
     # --- Voce dell'assistente -------------------------------------------------------------------
     # Voce e trascrizione solo sul PC (decisione del 20/11/2026): niente audio verso servizi in rete.
     add("assistente.motore_voce", "testo", "kokoro", "Motore della voce", "voce_assistente",
-        "Tutte sul PC: Kokoro è la più naturale, Piper parte prima, Windows è la voce del sistema, «la voce "
-        "del lettore» risponde con la stessa voce, che parte subito.",
-        env=("TTS_BACKEND",), scelte=("kokoro", "piper", "windows", "lettore"),
-        nomi_scelte=("Kokoro", "Piper", "Windows", "La voce del lettore"))
+        "Tutte sul PC: Kokoro è la più naturale, Piper parte prima, «la voce del lettore» risponde con il "
+        "motore e la voce scelti per il lettore (anche Windows OneCore o SAPI5), e parte subito.",
+        env=("TTS_BACKEND",), scelte=("kokoro", "piper", "lettore"),
+        nomi_scelte=("Kokoro", "Piper", "La voce del lettore"),
+        alias={"windows": "lettore"})  # la voce di Windows dell'assistente la diceva comunque il lettore
     add("assistente.voce_kokoro", "testo", "if_sara", "Voce Kokoro", "voce_assistente",
-        "Per esempio if_sara o im_nicola.", env=("KOKORO_VOICE",))
+        "Le voci italiane di Kokoro: Sara o Nicola.", env=("KOKORO_VOICE",))
     add("assistente.voce_piper", "testo", "it_IT-paola-medium", "Voce Piper", "voce_assistente",
-        "Si sceglie tra le voci che ci sono in modelli\\piper.", env=("PIPER_VOICE",))
+        "Si sceglie tra le voci che ci sono in modelli\\piper. Serve anche quando Kokoro non parte, e al "
+        "lettore quando la sua voce Piper è «come l'assistente».", env=("PIPER_VOICE",))
 
     # --- Tastiera -------------------------------------------------------------------------------
     add("tastiera.tasto_grillo", "testo", "entrambi", "Tasto Grillo", "tastiera",
@@ -443,6 +454,22 @@ class Impostazioni:
 
     def bloccata(self, chiave: str) -> bool:
         return chiave in self._bloccate and SCHEMA[chiave].tipo != "segreto"
+
+    def utente_grezzo(self, chiave: str) -> Any:
+        """Il valore com'è scritto nel file dell'utente, anche per una chiave che non è più nello schema."""
+        with self._lock:
+            return self._utente.get(chiave)
+
+    def chiavi_utente(self) -> list[str]:
+        with self._lock:
+            return list(self._utente)
+
+    def dimentica(self, chiave: str) -> None:
+        """Toglie dal file dell'utente una chiave, anche una che non è più nello schema (migrazioni)."""
+        with self._lock:
+            if self._utente.pop(chiave, None) is not None:
+                self._salva()
+        self.problemi.pop(chiave, None)
 
     def tutte(self) -> dict[str, Any]:
         return {k: self.valore(k) for k in SCHEMA}

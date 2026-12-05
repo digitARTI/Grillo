@@ -13,9 +13,10 @@ import logging
 import re
 import threading
 
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QEventLoop, QObject, Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton,
+                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QProgressDialog,
+                               QPushButton,
                                QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import impostazioni as I
@@ -26,6 +27,22 @@ log = logging.getLogger("grillo.interfaccia")
 _SEGRETO_C_E = "(impostata: scrivi qui solo per cambiarla)"
 _SEGRETO_MANCA = "(non impostata)"
 _MODELLO = re.compile(r"(motori|servizi)\.[a-z]+\.modello")  # i campi del modello, con la ricerca dei modelli
+# I campi che valgono solo con un certo motore: si vedono solo quando quel motore è scelto.
+DIPENDE = {
+    "lettore.voce_piper": ("lettore.motore", {"piper"}),
+    "lettore.fili_piper": ("lettore.motore", {"piper"}),
+    **{chiave: ("lettore.motore", {f}) for f, chiave in voci.FAMIGLIE.items()},
+    "assistente.voce_kokoro": ("assistente.motore_voce", {"kokoro"}),
+    "assistente.voce_piper": ("assistente.motore_voce", {"piper"}),
+    "decisore.modello_locale": ("decisore.motore", {"locale"}),
+    "decisore.attesa": ("decisore.motore", {"llm", "jev"}),
+    "decisore.typesafe_indirizzo": ("decisore.motore", {"jev"}),
+    "decisore.typesafe_chiave": ("decisore.motore", {"jev"}),
+    "decisore.jev_modello": ("decisore.motore", {"jev"}),
+    # Il servizio del ruolo decisore lo usa solo il decisore «Il motore del decisore».
+    **{f"motori.decisore.{campo}": ("decisore.motore", {"llm"})
+       for campo in ("servizio", "modello", "indirizzo", "chiave", "ragionamento")},
+}
 
 
 def nomina(w, nome: str, descrizione: str = "") -> None:
@@ -37,6 +54,8 @@ def nomina(w, nome: str, descrizione: str = "") -> None:
 
 class _Esito(QObject):
     pronto = Signal(str)
+    avanza = Signal(int)          # lo scaricamento di una voce, da 0 a 100
+    voci_finite = Signal(str)     # «» se è andato bene, altrimenti l'errore da dire
     modelli = Signal(str, list, str, bool)  # servizio, modelli, errore, annuncia
 
 
@@ -56,6 +75,9 @@ class FinestraImpostazioni(QDialog):
         self.esito_modelli: list[str] = []  # le ultime frasi dette dalla ricerca dei modelli (per le prove)
 
         I.IMPOSTAZIONI.ricarica()
+        self._migra_voce()
+        self._installate: list[dict] | None = None
+        self.riavviati: list[str] = []  # i processi riavviati dall'ultimo Applica
         radice = QVBoxLayout(self)
         corpo = QHBoxLayout()
         self.categorie = QListWidget()
@@ -94,6 +116,11 @@ class FinestraImpostazioni(QDialog):
         self.categorie.currentRowChanged.connect(self.pagine.setCurrentIndex)
         self.categorie.setCurrentRow(0)
         self._mostra_avanzate(False)
+        # Cambiato un motore o un servizio, i campi che dipendono da lui compaiono o spariscono subito.
+        for motore in {m for m, _ in DIPENDE.values()} | {f"motori.{r}.servizio" for r in I.RUOLI}:
+            w = self.controlli.get(motore)
+            if isinstance(w, QComboBox):
+                w.currentIndexChanged.connect(lambda _=0: self._mostra_avanzate(self.avanzate.isChecked()))
         self._collega_ricerca_modelli()
         self.categorie.setFocus()
 
@@ -173,18 +200,24 @@ class FinestraImpostazioni(QDialog):
             for s, nome in zip(imp.scelte, imp.nomi_scelte or imp.scelte):
                 w.addItem(nome, s)
             w.setCurrentIndex(max(0, imp.scelte.index(valore) if valore in imp.scelte else 0))
-        elif imp.chiave == "lettore.voce_windows":
-            # Un elenco delle voci installate, non un campo dove scriverne il nome (vedi voci.py).
+        elif imp.chiave in voci.FAMIGLIE.values():
+            # Le voci installate di questo motore, da un elenco (vedi voci.py).
+            famiglia = next(f for f, k in voci.FAMIGLIE.items() if k == imp.chiave)
+            righe = voci.scelte(self._voci_installate(), str(valore or ""), famiglia)
             w = QComboBox()
-            try:
-                installate = voci.elenco()
-            except Exception:
-                installate = []
-            righe = voci.scelte(installate, str(valore or ""))
             for salvato, nome in righe:
                 w.addItem(nome, salvato)
             w.setCurrentIndex(voci.indice(righe, str(valore or "")))
-            aiuto = (aiuto + " " if aiuto else "") + f"{len(righe) - 1} voci in elenco."
+            quante = sum(1 for salvato, nome in righe[1:] if not nome.endswith("(non trovata)"))
+            aiuto = (aiuto + " " if aiuto else "") + (f"{quante} voci in elenco." if quante else
+                                                      "Nessuna voce installata: si usa Windows OneCore.")
+        elif imp.chiave == "assistente.voce_kokoro":
+            w = QComboBox()
+            for salvato, nome in voci.VOCI_KOKORO:
+                w.addItem(nome, salvato)
+            if valore and valore not in [v for v, _ in voci.VOCI_KOKORO]:
+                w.addItem(str(valore), str(valore))  # scritta a mano prima: non si perde
+            w.setCurrentIndex(max(0, w.findData(str(valore or ""))))
         elif imp.chiave in ("lettore.voce_piper", "assistente.voce_piper"):
             # Le voci Piper che ci sono in modelli\\piper, con il loro nome (vedi voci.py).
             w = QComboBox()
@@ -194,8 +227,14 @@ class FinestraImpostazioni(QDialog):
                 presenti = voci.piper_presenti(CONFIG.models_dir / "piper")
             except Exception:
                 presenti = []
-            righe = voci.scelte_piper(presenti, str(valore or ""),
-                                      vuota="La stessa dell'assistente" if imp.chiave == "lettore.voce_piper" else None)
+            vuota = None
+            if imp.chiave == "lettore.voce_piper":
+                # «Come l'assistente» va detta con il nome: la voce Piper dell'assistente è su un'altra pagina,
+                # e si vede solo se anche l'assistente usa Piper.
+                sua = str(I.IMPOSTAZIONI.valore("assistente.voce_piper") or "")
+                nome_suo = dict(voci.scelte_piper(presenti, sua)).get(sua, sua).replace(" (non installata)", "").replace(" " + voci.DA_SCARICARE, "")
+                vuota = f"Come la voce Piper dell'assistente ({nome_suo})" if sua else "Come la voce Piper dell'assistente"
+            righe = voci.scelte_piper(presenti, str(valore or ""), vuota=vuota)
             for salvato, nome in righe:
                 w.addItem(nome, salvato)
             w.setCurrentIndex(voci.indice_piper(righe, str(valore or "")))
@@ -261,11 +300,41 @@ class FinestraImpostazioni(QDialog):
         v.addStretch(1)
         return pagina
 
+    def _voci_installate(self) -> list[dict]:
+        if self._installate is None:
+            try:
+                self._installate = voci.elenco()
+            except Exception:
+                self._installate = []
+        return self._installate
+
+    def _migra_voce(self) -> None:
+        """Le scelte di prima (motore «Windows», una voce sola) nei motori nuovi, se il lettore non l'ha già fatto."""
+        try:
+            if voci.VECCHIA in I.IMPOSTAZIONI.chiavi_utente():
+                cambiate = voci.migra(I.IMPOSTAZIONI, voci.elenco())
+                if cambiate:
+                    log.info("Scelte della voce di prima portate nei motori nuovi: %s", ", ".join(cambiate))
+        except Exception:
+            log.exception("Non riesco a portare la voce di Windows scelta prima")
+
+    def _scelto(self, chiave: str):
+        """Il valore scelto adesso nella finestra (quello salvato, se il campo è fissato)."""
+        w = self.controlli.get(chiave)
+        if w is None or w.property("fissata"):
+            return I.IMPOSTAZIONI.valore(chiave)
+        return self._valore(chiave)
+
     def _mostra_avanzate(self, si: bool) -> None:
-        servizi_usati = {self._valore(f"motori.{r}.servizio") for r in I.RUOLI}
+        ruoli = [r for r in I.RUOLI if r != "decisore" or self._scelto("decisore.motore") == "llm"]
+        servizi_usati = {self._servizio_di(r) for r in ruoli}
 
         def visibile(chiave: str) -> bool:
             imp = I.SCHEMA[chiave]
+            if chiave in DIPENDE:
+                motore, valgono = DIPENDE[chiave]
+                if self._scelto(motore) not in valgono:
+                    return False  # anche con le avanzate: vale solo con l'altro motore
             if si:
                 return True
             if chiave.startswith("servizi."):
@@ -274,7 +343,7 @@ class FinestraImpostazioni(QDialog):
 
         for chiavi in self._pagine_chiavi:
             # Una pagina con sole impostazioni avanzate (Pagine web) le mostra comunque: vuota non serve.
-            tutte = not any(visibile(k) for k in chiavi)
+            tutte = not any(visibile(k) for k in chiavi) and not any(k in DIPENDE for k in chiavi)
             for k in chiavi:
                 forma, w = self._righe[k]
                 forma.setRowVisible(w, tutte or visibile(k))
@@ -300,10 +369,92 @@ class FinestraImpostazioni(QDialog):
         w.setPlaceholderText(_SEGRETO_MANCA + " (si cancella con Applica)")
         self.ui.dici("La chiave si cancella quando premi Applica")
 
+    _VOCI_PIPER = ("lettore.voce_piper", "assistente.voce_piper")
+
+    def _voci_da_scaricare(self) -> set[str]:
+        """Le voci Piper scelte che non ci sono ancora sul PC: chiede e le scarica (con l'avanzamento, che si
+        può annullare). Restituisce le chiavi da non salvare: rifiutate o non scaricate."""
+        from .. import scarica_voci
+
+        servono: dict[str, dict] = {}
+        for k in self._VOCI_PIPER:
+            w = self.controlli.get(k)
+            nome = self._valore(k) if w is not None and not w.property("fissata") else None
+            voce = scarica_voci.del_catalogo(nome) if nome and nome != I.IMPOSTAZIONI.valore(k) else None
+            if voce and not scarica_voci.presente(voce, scarica_voci.cartella()):
+                servono[k] = voce
+        if not servono:
+            return set()
+        voci_ = list({v["nome"]: v for v in servono.values()}.values())
+        quali, mb = scarica_voci.nomi(voci_), scarica_voci.megabyte(voci_)
+        r = QMessageBox.question(self, "Voce da scaricare",
+                                 f"{'La voce' if len(voci_) == 1 else 'Le voci'} {quali} non {'è' if len(voci_) == 1 else 'sono'} "
+                                 f"sul PC. {'La' if len(voci_) == 1 else 'Le'} scarico adesso da Hugging Face? Sono circa {mb} "
+                                 "megabyte.", QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        errore = "no" if r != QMessageBox.Yes else self._scarica(voci_, quali)
+        if not errore:
+            return set()
+        for k in servono:  # torna la voce di prima: quella nuova non c'è
+            w = self.controlli[k]
+            w.setCurrentIndex(max(0, w.findData(str(I.IMPOSTAZIONI.valore(k) or ""))))
+        if errore != "no":
+            QMessageBox.warning(self, "Voce non scaricata", errore)
+        return set(servono)
+
+    def _scarica(self, voci_: list[dict], quali: str) -> str:
+        """Scarica le voci in un thread, con una finestra di avanzamento. «» se è andata bene, se no l'errore."""
+        from .. import scarica_voci
+
+        attesa = QProgressDialog(f"Scarico {quali}…", "Annulla", 0, 100, self)
+        attesa.setWindowTitle("Scarico la voce")
+        attesa.setWindowModality(Qt.WindowModal)
+        attesa.setMinimumDuration(0)
+        nomina(attesa, f"Scarico {quali}")
+        fermo = threading.Event()
+        attesa.canceled.connect(fermo.set)
+        giro = QEventLoop()
+        esito: list[str] = []
+
+        def finito(e: str) -> None:
+            esito.append(e)
+            giro.quit()
+
+        self._esito.avanza.connect(attesa.setValue)
+        self._esito.voci_finite.connect(finito)
+
+        def lavora() -> None:
+            try:
+                scarica_voci.scarica_tutte(voci_, avanzamento=lambda x: self._esito.avanza.emit(int(x * 100)),
+                                           fermo=fermo.is_set)
+                self._esito.voci_finite.emit("")
+            except scarica_voci.ErroreVoce as e:
+                self._esito.voci_finite.emit(str(e))
+            except Exception as e:
+                log.exception("Scaricamento delle voci")
+                self._esito.voci_finite.emit(f"Non riesco a scaricare la voce: {type(e).__name__}.")
+
+        self.ui.dici(f"Scarico {quali}")
+        threading.Thread(target=lavora, name="scarica-voci", daemon=True).start()
+        if not esito:
+            giro.exec()
+        self._esito.avanza.disconnect(attesa.setValue)
+        self._esito.voci_finite.disconnect(finito)
+        attesa.close()
+        if not esito[0]:
+            scaricate = {v["nome"] for v in voci_}
+            for k in self._VOCI_PIPER:  # non sono più «da scaricare»
+                w = self.controlli.get(k)
+                for i in range(w.count() if isinstance(w, QComboBox) else 0):
+                    if w.itemData(i) in scaricate:
+                        w.setItemText(i, w.itemText(i).replace(" " + voci.DA_SCARICARE, ""))
+            self.ui.dici(f"{'Voce scaricata' if len(voci_) == 1 else 'Voci scaricate'}: {quali}")
+        return esito[0]
+
     def applica(self) -> bool:
         cambiate, errori = [], []
+        salta = self._voci_da_scaricare()
         for chiave, w in self.controlli.items():
-            if w.property("fissata"):
+            if w.property("fissata") or chiave in salta:
                 continue
             imp, nuovo = I.SCHEMA[chiave], self._valore(chiave)
             try:
@@ -325,6 +476,7 @@ class FinestraImpostazioni(QDialog):
             except Exception as e:
                 errori.append(f"{imp.etichetta}: {type(e).__name__}: {e}")
         self.cancella.clear()
+        self.riavviati = []
         if errori:
             QMessageBox.warning(self, "Impostazioni non salvate", "\n".join(errori))
         if cambiate:
@@ -342,6 +494,7 @@ class FinestraImpostazioni(QDialog):
         if r == QMessageBox.Yes:
             for c in chi:
                 self.ui.invia("supervisore", {"t": "riavvia", "chi": c})
+            self.riavviati = list(chi)
 
     def _ok(self) -> None:
         if self.applica():
@@ -350,7 +503,9 @@ class FinestraImpostazioni(QDialog):
     # --- modelli dei servizi -------------------------------------------------------------------
 
     def _servizio_di(self, ruolo: str) -> str:
-        return self._valore(f"motori.{ruolo}.servizio") or self._valore("motori.cervello.servizio") or ""
+        # _scelto, non _valore: un servizio fissato dall'IT è un campo di testo con il nome che si legge
+        # («OpenAI»), non la scelta («openai»).
+        return self._scelto(f"motori.{ruolo}.servizio") or self._scelto("motori.cervello.servizio") or ""
 
     def _collega_ricerca_modelli(self) -> None:
         """La ricerca parte da sola quando cambia un servizio o si finisce di scrivere un indirizzo o una chiave."""
@@ -436,7 +591,16 @@ class FinestraImpostazioni(QDialog):
     # --- prove ---------------------------------------------------------------------------------
 
     def _ascolta(self) -> None:
-        self.applica()
+        da_riavviare = {k for k in self.controlli if k.startswith("lettore.") and not I.SCHEMA[k].subito
+                        and not self.controlli[k].property("fissata") and self._valore(k) != I.IMPOSTAZIONI.valore(k)}
+        if not self.applica():
+            return
+        if "nucleo" in self.riavviati:
+            return  # il lettore riparte e lo dice con la voce nuova: una frase adesso la direbbe la vecchia
+        if da_riavviare:
+            self.ui.dici("Questa è ancora la voce di prima: il motore e la voce nuovi si sentono dopo il riavvio "
+                         "del lettore.")
+            return
         self.ui.dici("Questa è la voce del lettore di Grillo, alla velocità che hai scelto.")
 
     def _prova_motore(self) -> None:

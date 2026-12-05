@@ -21,9 +21,6 @@ log = logging.getLogger("grillo.tts")
 from .url_modelli import KOKORO_MODELLO as _KOKORO_MODEL  # noqa: E402
 from .url_modelli import KOKORO_URL as _KOKORO_URL  # noqa: E402
 from .url_modelli import KOKORO_VOCI as _KOKORO_VOICES  # noqa: E402
-from .url_modelli import PIPER_URL  # noqa: E402
-
-_PIPER_URL = PIPER_URL.replace("{revisione}", "main")  # a runtime, per chi scarica la voce al primo avvio
 
 
 def _sentences(text: str) -> list[str]:
@@ -145,15 +142,12 @@ class Speaker:
             log.warning("piper-tts non installato: uso la voce di Windows")
             return
         voice = CONFIG.piper_voice  # es. it_IT-paola-medium
-        loc, name, q = voice.split("-")
         folder = CONFIG.models_dir / "piper"
-        folder.mkdir(parents=True, exist_ok=True)
-        for ext in (".onnx", ".onnx.json"):
-            path = folder / (voice + ext)
-            if not path.exists():
-                url = _PIPER_URL.format(lang=loc.split("_")[0], loc=loc, name=name, q=q, voice=voice, ext=ext)
-                log.info("Scarico la voce %s%s...", voice, ext)
-                urllib.request.urlretrieve(url, path)
+        # Niente scaricamento qui: una voce che manca si scarica, controllata, quando la si sceglie nelle
+        # impostazioni o con Grillo più U (scarica_voci.py).
+        if not all((folder / (voice + ext)).is_file() for ext in (".onnx", ".onnx.json")):
+            log.warning("Manca la voce Piper %s in %s: si scarica dalle impostazioni o con Grillo più U", voice, folder)
+            return
         self._piper = PiperVoice.load(str(folder / (voice + ".onnx")))
 
     def _say_piper(self, text: str) -> None:
