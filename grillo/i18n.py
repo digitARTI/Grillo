@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The languages Grillo speaks and writes: English (the source strings) and Italian.
+
+Messages are written in English inside _() or ngettext(); the Italian text comes from the gettext
+catalog in grillo/locale/it/LC_MESSAGES/grillo.mo (made from grillo.po by tools/i18n.py compile).
+Log messages stay in plain English and do not go through _().
+
+The language is decided on first use and then kept until restart:
+
+1. the GRILLO_LANGUAGE environment variable (en or it), for development and tests;
+2. the general.language setting, when it is en or it;
+3. otherwise ("auto") the Windows display language: Italian if it is Italian, English for any other.
+
+Only the standard library at run time: Babel is needed only by tools/i18n.py.
+"""
+
+import gettext
+import logging
+import os
+import threading
+from pathlib import Path
+
+log = logging.getLogger("grillo.i18n")
+
+LANGUAGES = ("en", "it")
+DOMAIN = "grillo"
+LOCALE_DIR = Path(__file__).resolve().parent / "locale"
+_ITALIAN = 0x10  # primary language id of Italian in a Windows LANGID (Italy, Switzerland, ...)
+
+_lock = threading.Lock()
+_language: str | None = None
+_translations: gettext.NullTranslations | None = None
+
+
+def _ui_language() -> int:
+    """GetUserDefaultUILanguage(): the LANGID of the Windows display language. Fails off Windows."""
+    import ctypes
+
+    return ctypes.windll.kernel32.GetUserDefaultUILanguage()
+
+
+def windows_language() -> str:
+    """"it" if the Windows display language is Italian (any country), otherwise "en"; "en" off Windows."""
+    try:
+        langid = int(_ui_language())
+    except Exception:
+        return "en"
+    return "it" if langid & 0x3FF == _ITALIAN else "en"
+
+
+def _decide() -> tuple[str, bool]:
+    """(language, final). Not final when the settings could not be read yet (for example while
+    grillo.impostazioni itself is still being imported): the next call decides again."""
+    env = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
+    if env in LANGUAGES:
+        return env, True
+    if env:
+        log.warning("GRILLO_LANGUAGE=%r is not a supported language, ignored", env)
+    try:
+        from grillo.impostazioni import IMPOSTAZIONI  # lazy: impostazioni will use _() itself
+
+        choice = IMPOSTAZIONI.valore("general.language")
+    except Exception:
+        return windows_language(), False
+    if choice in LANGUAGES:
+        return choice, True
+    return windows_language(), True
+
+
+def _load(code: str) -> gettext.NullTranslations:
+    if code == "en":
+        return gettext.NullTranslations()  # the English source strings as they are
+    try:
+        return gettext.translation(DOMAIN, str(LOCALE_DIR), languages=[code])
+    except OSError:
+        log.warning("Catalog for %s not found in %s: using English", code, LOCALE_DIR)
+        return gettext.NullTranslations()
+
+
+def _active() -> gettext.NullTranslations:
+    global _language, _translations
+    if _translations is not None:
+        return _translations
+    with _lock:
+        if _translations is not None:
+            return _translations
+        code, final = _decide()
+        translations = _load(code)
+        if final:
+            _language, _translations = code, translations
+            log.info("Language: %s", code)
+        return translations
+
+
+def current_language() -> str:
+    """"en" or "it": the language Grillo uses, decided on first use."""
+    if _language is not None:
+        return _language
+    _active()
+    return _language if _language is not None else _decide()[0]
+
+
+def set_language(code: str) -> None:
+    """Switch language now. Only for tests and benches: Grillo itself changes it at restart."""
+    global _language, _translations
+    if code not in LANGUAGES:
+        raise ValueError(f"unsupported language: {code!r}")
+    with _lock:
+        _language, _translations = code, _load(code)
+
+
+def _reset() -> None:
+    """Forget the language: the next call decides it again (for tests)."""
+    global _language, _translations
+    with _lock:
+        _language, _translations = None, None
+
+
+def _(text: str) -> str:
+    """The message in the active language. With English it is `text` itself."""
+    return _active().gettext(text)
+
+
+def ngettext(singular: str, plural: str, n: int) -> str:
+    """The singular or plural form for n, in the active language."""
+    return _active().ngettext(singular, plural, n)
+
+
+def _catalog_check_messages() -> tuple[str, str]:
+    """Messages that tests/test_i18n.py looks up in the Italian catalog. Never called: written here
+    so that tools/i18n.py extract finds them and update keeps them in grillo.po."""
+    return _("Grillo is ready"), ngettext("{n} item", "{n} items", 2)

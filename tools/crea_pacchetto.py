@@ -8,7 +8,7 @@ Nel pacchetto:
 - python\\    il Python del .venv (3.12) senza test, tkinter e documentazione, con le librerie
              di requirements.txt e le loro dipendenze copiate dal .venv: le stesse versioni
              provate qui, senza scaricare niente (la rete aziendale a volte blocca i download);
-- grillo\\    il codice, con l'icona;
+- grillo\\    il codice, con l'icona e le traduzioni compilate (locale\\*\\LC_MESSAGES\\grillo.mo);
 - modelli\\   le voci Piper del catalogo (Paola, Serena, Ugo) e quelle scelte, il Whisper e Kokoro scelti nelle
              impostazioni, il classificatore dei comandi detti (e5-small int8, 130 MB) e il
              decisore sul PC (mMiniLM int8, 130 MB); con --solo-lettore solo Piper: circa 1 GB in meno;
@@ -380,6 +380,10 @@ def main() -> None:
     n = copy_libraries(out / "python" / "Lib" / "site-packages")
     log(f"  {n} librerie")
     log("Codice di Grillo")
+    # Con il codice anche le traduzioni compilate (grillo/locale/*/LC_MESSAGES/grillo.mo, nel repo):
+    # senza, Grillo parlerebbe solo inglese.
+    if not list((ROOT / "grillo" / "locale").glob("*/LC_MESSAGES/grillo.mo")):
+        raise SystemExit("Mancano le traduzioni compilate in grillo/locale: lancia tools/i18n.py compile")
     shutil.copytree(ROOT / "grillo", out / "grillo", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(ROOT / "avvio.py", out / "avvio.py")  # fuori da grillo\\: gli aggiornamenti non lo sostituiscono
     # Il programma che riceve i messaggi destinati a NVDA (grillo/ricevitori.py): fuori da grillo\\ anche lui,

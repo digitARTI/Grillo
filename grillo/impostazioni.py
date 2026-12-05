@@ -178,6 +178,10 @@ def _schema() -> dict[str, Impostazione]:
         "Grillo controlla ogni giorno se su GitHub c'è una versione nuova (una richiesta anonima, senza dati su di te). "
         "Chiedi: lo dice e aspetta che premi tasto Grillo più U. Avvisa: lo dice e basta. Spento: non controlla.",
         processo="supervisore", scelte=("chiedi", "avvisa", "spento"), nomi_scelte=("Chiedi", "Solo avviso", "Spento"))
+    add("general.language", "testo", "auto", "Lingua di Grillo", "generale",
+        "La lingua in cui Grillo parla e scrive. Automatica: italiano se Windows è in italiano, altrimenti "
+        "inglese. Vale dal prossimo avvio di Grillo.", processo="supervisore",
+        scelte=("auto", "en", "it"), nomi_scelte=("Automatica (lingua di Windows)", "English", "Italiano"))
     add("generale.avvisa_altri_lettori", "si_no", True, "Avvisa se è aperto un altro lettore di schermo",
         "generale", "All'avvio Grillo dice se sono aperti anche NVDA, JAWS o l'Assistente vocale: le due voci "
         "si sovrapporrebbero.", processo="lettore")

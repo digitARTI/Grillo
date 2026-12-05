@@ -6,9 +6,14 @@ Le fixture che toccano lettore.py servono Windows: altrove, chi le usa si salta 
 """
 
 import json
+import os
 from types import SimpleNamespace
 
 import pytest
+
+# Le prove parlano italiano, prima di ogni import di grillo: le asserzioni sui messaggi italiani
+# restano una guardia della traduzione (grillo/i18n.py).
+os.environ["GRILLO_LANGUAGE"] = "it"
 
 
 @pytest.fixture
