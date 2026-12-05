@@ -74,6 +74,7 @@ CATEGORIE = {
     "tastiera": "Tastiera",
     "presentazione": "Presentazione degli elementi",
     "web": "Pagine web",
+    "braille": "Braille",
     "motori": "Motori dell'assistente",
     "decisore": "Decisore",
     "ascolto": "Ascolto",
@@ -228,8 +229,8 @@ def _schema() -> dict[str, Impostazione]:
         "vincono sempre.", processo="tutti", subito=True)
     add("lettore.velocita", "intero", 3, "Velocità", "voce_lettore", "Da -10 a 10.", processo="lettore",
         subito=True, env=("LETTORE_VELOCITA",), minimo=-10, massimo=10)
-    add("lettore.volume", "intero", 100, "Volume", "voce_lettore", "Da 0 a 100.", processo="lettore",
-        subito=True, env=("LETTORE_VOLUME",), minimo=0, massimo=100)
+    add("lettore.volume", "intero", 100, "Volume", "voce_lettore", "Da 10 a 100.", processo="lettore",
+        subito=True, env=("LETTORE_VOLUME",), minimo=10, massimo=100)  # col silenzio non si torna indietro a voce
     add("lettore.fili_piper", "intero", 0, "Thread di Piper", "voce_lettore",
         "Vale con il motore Piper. Quanti core usa per sintetizzare; 0: tutti. A PC tranquillo tutti è più veloce (misurato il "
         "18/11/2026: 70 ms contro 95 con 2 per «Invia, pulsante»); con poche, il resto del processore resta "
@@ -263,6 +264,49 @@ def _schema() -> dict[str, Impostazione]:
     add("web.rileggi_dopo", "decimale", 5.0, "Rileggi la pagina dopo (secondi)", "web",
         "A un tasto, se la lettura della pagina è più vecchia di così, si rifà in sottofondo.",
         processo="lettore", subito=True, minimo=1, massimo=60, avanzata=True)
+
+    # --- Braille --------------------------------------------------------------------------------
+    add("braille.attivo", "si_no", True, "Usa una barra braille", "braille",
+        "Acceso, Grillo cerca una barra braille HID (Orbit Reader, Mantis Q40, Focus 40, Brailliant in modalità "
+        "OpenBraille e le altre dello standard) e la collega da sola, anche se la attacchi dopo. Dice quando la "
+        "barra si collega e quando si stacca.", processo="lettore", subito=True)
+    add("braille.produttori", "si_no", True, "Driver dei produttori (sperimentali)", "braille",
+        "Acceso, Grillo riconosce da solo anche le barre con il protocollo del produttore, via USB e via Bluetooth "
+        "(se sono abbinate in Windows): Help Tech (Handy Tech), Eurobraille, Baum e Orbit, HumanWare Brailliant. "
+        "Prova solo i dispositivi che riconosce per marca e modello. Sono portati da NVDA ma non ancora provati con "
+        "una barra vera: se la tua barra è una di queste e qualcosa non va, manda il diario dalla Diagnostica.",
+        processo="lettore", subito=True)
+    add("braille.driver", "testo", "auto", "Tipo di barra", "braille",
+        "Automatico: Grillo la cerca da solo tra le barre HID e, con i driver sperimentali accesi, tra quelle dei "
+        "produttori. Scegli la famiglia per una barra che non trova da sola, per esempio collegata via Bluetooth: "
+        "allora serve anche la porta qui sotto.", processo="lettore", subito=True,
+        scelte=("auto", "hid", "handytech", "eurobraille", "baum", "brailliant", "brltty"),
+        nomi_scelte=("Automatico", "Standard HID", "Help Tech (Handy Tech)", "Eurobraille", "Baum e Orbit",
+                     "HumanWare Brailliant", "Attraverso BRLTTY"))
+    add("braille.brltty", "si_no", True, "Usa BRLTTY se c'è", "braille",
+        "Se sul PC gira BRLTTY (il programma libero che conosce quasi tutte le barre) e Grillo non trova la barra da "
+        "solo, la usa attraverso BRLTTY: così funzionano anche barre che Grillo non sa usare direttamente. "
+        "Sperimentale.", processo="lettore", subito=True)
+    add("braille.porta", "testo", "auto", "Porta della barra", "braille",
+        "Per una barra Help Tech, Eurobraille, Baum o Brailliant collegata via Bluetooth o con un cavo seriale: la "
+        "porta COM che Windows le dà (in Impostazioni di Windows, Bluetooth e dispositivi, Altre impostazioni "
+        "Bluetooth, Porte COM). auto: Grillo la cerca da solo tra quelle USB.", processo="lettore", subito=True,
+        formato=r"auto|COM\d{1,3}", normalizza=_porta)
+    add("braille.tabella", "testo", "it-it-comp6", "Tabella braille", "braille",
+        "Come si scrive il testo in braille. Le tabelle di liblouis sono quelle di NVDA; quella di riserva serve "
+        "se liblouis manca e fa un carattere per cella.", processo="lettore", subito=True,
+        scelte=("it-it-comp6", "it-it-comp8", "grillo8"),
+        nomi_scelte=("Italiano 6 punti", "Italiano 8 punti, braille informatico", "Italiano 8 punti, di riserva"))
+    add("braille.tempo_messaggi", "decimale", 4.0, "Durata dei messaggi (secondi)", "braille",
+        "Quanto resta sulla barra un avviso, prima che torni quello che c'era. Un tasto di instradamento lo "
+        "chiude prima.", processo="lettore", subito=True, minimo=1, massimo=30)
+    add("braille.formattazione", "si_no", False, "Formattazione sui punti 7 e 8", "braille",
+        "Acceso, nei documenti il testo in grassetto, corsivo o sottolineato ha i punti 7 e 8, come la selezione "
+        "(come gli attributi di JAWS). Costa una domanda in più all'applicazione a ogni riga.",
+        processo="lettore", subito=True)
+    add("braille.cursore_lampeggia", "si_no", True, "Il cursore lampeggia", "braille",
+        "Il cursore sono i punti 7 e 8 della sua cella. Acceso lampeggia, spento resta fisso.",
+        processo="lettore", subito=True)
 
     # --- Motori dell'assistente: un servizio per ruolo... ---------------------------------------
     nomi_servizi = tuple(v["nome"] for v in SERVIZI.values())

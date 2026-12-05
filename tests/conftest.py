@@ -55,6 +55,12 @@ class _VoceFinta:
     def _sveglia(self):
         pass
 
+    def taci(self):
+        self.taciuta = True
+
+    def generazione(self):
+        return 0
+
     def cambia_velocita(self, passo):
         return self._Voce.cambia_velocita(self, passo)
 
@@ -62,10 +68,36 @@ class _VoceFinta:
         return self._Voce.cambia_volume(self, passo)
 
 
+class _DisplayFinto:
+    """Una barra braille di 20 celle che ricorda le righe scritte (vedi braille.Display)."""
+
+    def __init__(self, celle=20):
+        self.celle = celle
+        self.scritte = []
+
+    def scrivi(self, celle, cursore):
+        assert len(celle) == self.celle  # la riga si scrive sempre intera, con gli spazi in fondo
+        self.scritte.append(("".join(celle), cursore))
+
+    @property
+    def riga(self):
+        return self.scritte[-1][0].rstrip()
+
+    @property
+    def cursore(self):
+        return self.scritte[-1][1]
+
+
+@pytest.fixture
+def display_finto():
+    return _DisplayFinto()
+
+
 @pytest.fixture
 def lettore_finto(impostazioni_tmp):
     """Un Lettore senza avviare niente: voce finta, nessun canale, eco come da impostazioni, rotore nuovo."""
     lettore = pytest.importorskip("grillo.lettore")
+    from grillo.braille import Braille
     from grillo.rotore import Rotore
 
     l = lettore.Lettore.__new__(lettore.Lettore)
@@ -75,6 +107,17 @@ def lettore_finto(impostazioni_tmp):
     l.eco_caratteri = impostazioni_tmp.valore("tastiera.eco_caratteri")
     l.eco_parole = impostazioni_tmp.valore("tastiera.eco_parole")
     l.rotore = Rotore()
+    l.braille = Braille(None)  # nessuna barra: tiene lo stato e non mostra niente
+    l.barre = None
+    from grillo import braille_tasti
+
+    l._mappa_barra = braille_tasti.mappa(None, lettore._metodi_comandi())
+    l._scrittura = braille_tasti.Scrittura(l._indietro)
+    l._studio, l._intestazione, l._conferma = False, "", None
+    l._eco, l._assistente = None, ("", 0.0)
+    l._formattazione, l._formati = False, None
+    l._barra_cursore = False
+    l._riga = None
     l.web = SimpleNamespace(indice=None, scrittura=False, dentro=False)  # nessuna pagina web davanti
     l._ultimo = None
     return l

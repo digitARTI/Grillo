@@ -100,6 +100,43 @@ def test_cambiata_la_velocita_le_frasi_preparate_prima_si_lasciano(voce):
     assert [k[:2] for k in voce._cache] == [("spazio", 3)]
 
 
+def _uscita(parlato):
+    import threading
+
+    import numpy as np
+
+    V = parlato.Voce
+    v = SimpleNamespace(_lock=threading.Lock(), _audio=np.zeros(0, np.int16), _attesa=None, _segni=[],
+                        _ass=collections.deque(), _detti=None, misure=[], fasi=[], _uscita=0.0, _gen=0)
+    v.suona = lambda n: V._suona(v, np.zeros((n, 1), np.int16), n)
+    v.taci = lambda: V.taci_lettura(v)
+    return v, np
+
+
+def test_al_via_si_chiama_quando_la_frase_comincia_a_suonare_non_prima(parlato):
+    v, np = _uscita(parlato)
+    partite = []
+    v._audio = np.ones(100, np.int16)                       # la frase prima, ancora da suonare
+    v._segni = [[0, lambda: partite.append("prima")], [100, lambda: partite.append("seconda")]]
+    v._audio = np.concatenate((v._audio, np.ones(50, np.int16)))
+    v.suona(60)
+    assert partite == ["prima"]
+    v.suona(39)
+    assert partite == ["prima"]                              # mancava ancora un campione
+    v.suona(10)
+    assert partite == ["prima", "seconda"] and v._segni == []
+
+
+def test_zittita_la_lettura_le_frasi_in_coda_non_partono_piu(parlato):
+    v, np = _uscita(parlato)
+    partite = []
+    v._audio = np.ones(100, np.int16)
+    v._segni = [[50, lambda: partite.append("x")]]
+    v.taci()
+    v.suona(200)
+    assert partite == [] and v._segni == []
+
+
 # --- quali voci prova il lettore, e in che ordine ------------------------------------------------
 
 class GettoneFinto:

@@ -8,36 +8,141 @@ Come funziona il lettore di Grillo e come si usa con la tastiera. Torna al [READ
 Annuncia l'elemento che prende il focus mentre ci si sposta con Tab, frecce e Alt+Tab, dice cosa
 cambia dopo un tasto (una spunta, un valore) e fa l'eco di lettere e parole mentre si scrive.
 
-I comandi si danno tenendo premuto il **tasto Grillo** (Ins o Bloc Maiusc; premuto due volte di
-fila fa il suo mestiere normale) e seguono quelli di NVDA dove esistono:
+I comandi si danno tenendo premuto il **tasto Grillo** e seguono quelli di NVDA dove esistono. Il tasto
+Grillo è Ins o Bloc Maiusc; dalle impostazioni (categoria Tastiera, «Tasto Grillo») si può tenere uno solo
+dei due, oppure scegliere il tasto Applicazioni o Bloc Scorr, che NVDA, JAWS e Narrator non usano. Premuto
+due volte di fila fa il suo mestiere normale.
 
-- **Tab**: legge l'elemento che ha il focus
-- **T**: titolo della finestra
-- **B**: tutta la finestra
-- **Fine**: barra di stato
-- **Maiusc + S**: testo selezionato
+Sono gli stessi della finestra dei comandi (Grillo + 1), divisi per argomento allo stesso modo; lì ogni
+comando ha anche una breve spiegazione, e il tasto si può cambiare.
+
+**Lettura**
+
+- **Tab**: l'elemento che ha il focus
+- **T**: il titolo della finestra
+- **B**: tutta la finestra (se il programma non dice niente al lettore, le scritte lette dai pixel)
 - **L, oppure freccia su**: la riga dove sta il cursore
-- **A, oppure freccia giù**: tutto il testo da qui in poi
-- **Maiusc + frecce destra e sinistra**: elemento successivo e precedente, senza spostare il focus
-- **Maiusc + frecce su e giù**: il contenitore, il primo elemento contenuto
-- **Maiusc + O**: l'elemento dove si è arrivati
-- **Invio**: attiva l'elemento dove si è arrivati
-- **Ctrl + F**: cerca un elemento per nome: si scrive e si preme Invio
-- **F3, Maiusc + F3**: risultato successivo e precedente
-- **Canc**: dove sono
-- **F12**: ora e data
-- **Ctrl + frecce su e giù**: velocità della voce
-- **Ctrl + frecce destra e sinistra**: volume
-- **2, 3**: eco dei caratteri, eco delle parole
-- **Alt + frecce destra e sinistra**: gira il [rotore](#rotore) al modo dopo e prima
-- **Alt + frecce su e giù**: nel modo scelto, va al precedente e al successivo (o cambia il valore)
-- **Maiuscolo + T**: il rotore sul touchpad, entra ed esce
-- **S**: voce accesa o spenta
-- **1**: la finestra dei comandi, divisi per argomento e con una breve spiegazione (con il solo
-  lettore, senza interfaccia, li dice a voce)
-- **Q**: chiude il lettore
+- **A, oppure freccia giù**: tutto il testo da qui in poi; un tasto qualsiasi lo ferma
+- **Maiuscolo + S**: il testo selezionato
+- **Fine**: la barra di stato
+- **Canc**: dove sono, cioè il titolo della finestra e l'elemento, insieme
+- **F12**: l'ora e la data
 
-Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
+**Spostarsi tra gli elementi** (senza spostare il focus)
+
+- **Maiuscolo + freccia destra**: l'elemento successivo
+- **Maiuscolo + freccia sinistra**: l'elemento precedente
+- **Maiuscolo + freccia su**: il contenitore
+- **Maiuscolo + freccia giù**: il primo elemento contenuto
+- **Maiuscolo + O**: rilegge l'elemento dove si è arrivati
+- **Invio**: attiva l'elemento dove si è arrivati, come un clic
+- **Spazio**: nelle pagine web, passa dalla navigazione alla scrittura nei campi e viceversa
+
+**Cercare**
+
+- **Control + F**: cerca un elemento per nome: si scrive una parte del nome e si preme Invio
+- **F3**: il risultato successivo
+- **Maiuscolo + F3**: il risultato precedente
+
+**Rotore** (vedi [Rotore](#rotore))
+
+- **Alt + freccia destra**: gira il rotore al modo dopo
+- **Alt + freccia sinistra**: gira il rotore al modo prima
+- **Alt + freccia su**: nel modo scelto, va al precedente (o alza il valore)
+- **Alt + freccia giù**: nel modo scelto, va al successivo (o abbassa il valore)
+- **Maiuscolo + T**: il rotore sul touchpad, entra ed esce
+
+**Schermo letto dai pixel ed etichette**
+
+- **Maiuscolo + B**: le scritte della finestra lette dai pixel (OCR di Windows)
+- **Maiuscolo + R**: la [revisione dello schermo](#tasti-senza-il-tasto-grillo): scritte e icone dai pixel, da
+  scorrere e cliccare
+- **E**: dà un nome all'elemento dove si è arrivati, per esempio un'icona senza nome
+- **Maiuscolo + E**: come E, ma il nome lo propone il modello guardando l'elemento
+
+**Voce ed eco** (velocità, volume ed eco restano salvati anche alla prossima volta)
+
+- **S**: voce accesa o spenta
+- **Control + freccia su**: voce più veloce
+- **Control + freccia giù**: voce più lenta
+- **Control + freccia destra**: volume più alto
+- **Control + freccia sinistra**: volume più basso
+- **2**: eco dei caratteri, accesa o spenta
+- **3**: eco delle parole, accesa o spenta
+
+**Assistente e modello** (vedi [assistente.md](assistente.md))
+
+- **V, tenuto premuto**: parla all'assistente finché lo tieni
+- **G**: una domanda o una richiesta scritta all'assistente, che guarda la schermata
+- **H**: ridice l'ultima risposta dell'assistente
+- **Esc**: ferma il lavoro dell'assistente
+- **D**: descrive la schermata, con il modello
+- **Maiuscolo + D**: descrive l'immagine o l'elemento dove si è arrivati, con il modello
+- **R**: riassume la pagina o il documento, con il modello
+
+**Grillo**
+
+- **1**: la finestra dei comandi (con il solo lettore, senza interfaccia, li dice a voce)
+- **N**: il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, voce in pausa,
+  diagnostica, procedura guidata, aggiornamento, ritorno alla versione precedente, uscita
+- **U**: controlla se c'è una versione nuova di Grillo e la installa (vedi [aggiornamenti.md](aggiornamenti.md))
+- **Q**: chiude Grillo; va premuto due volte entro tre secondi, per non chiuderlo per sbaglio (con il
+  solo lettore basta una volta)
+
+### Tasti senza il tasto Grillo
+
+Questi tasti non si cambiano. La finestra dei comandi li mostra in fondo, negli stessi gruppi.
+
+**Pagine web, senza tasto Grillo** (in Edge e Chrome, in modalità di navigazione; con Maiuscolo le
+lettere vanno all'indietro)
+
+- **H**: il titolo successivo
+- **1 … 6**: il titolo di quel livello
+- **K**: il collegamento successivo
+- **F**: il campo successivo
+- **E**: il campo di testo successivo
+- **B**: il pulsante successivo
+- **X**: la casella di controllo successiva
+- **C**: la casella combinata successiva
+- **R**: il pulsante di opzione successivo
+- **T**: la tabella successiva
+- **D**: il punto di riferimento successivo
+- **G**: l'immagine successiva
+- **L**: l'elenco successivo
+- **Freccia su e giù**: un elemento alla volta
+- **Invio, Spazio**: attiva l'elemento
+- **Control più Alt più frecce**: nelle tabelle, una cella alla volta
+- **Esc**: dalla modalità di scrittura torna alla navigazione
+
+**Revisione dello schermo, senza tasto Grillo** (dopo Grillo + Maiuscolo + R, finché non si esce)
+
+- **Freccia giù, freccia su**: l'elemento dopo e quello prima (anche Tab e Maiuscolo + Tab)
+- **Inizio, Fine**: il primo e l'ultimo elemento
+- **Pagina giù, Pagina su**: la riga dopo e quella prima
+- **Una lettera**: la prossima scritta che comincia così
+- **Spazio**: porta solo il mouse sopra l'elemento, per i suggerimenti che compaiono
+- **Invio**: clicca l'elemento
+- **Maiuscolo più Invio**: doppio clic
+- **Tasto Applicazioni**: clic destro
+- **Esc**: esce dalla revisione
+
+**Rotore sul touchpad, gesti** (dopo Grillo + Maiuscolo + T; dettagli in [Il rotore sul
+touchpad](#il-rotore-sul-touchpad))
+
+- **Due dita che ruotano**: girano il rotore, un modo ogni 30 gradi circa: in senso orario in avanti
+- **Un dito in su o in giù**: come Grillo + Alt + freccia su o giù
+- **Un dito a destra o a sinistra**: l'elemento dopo o prima
+- **Doppio tocco**: attiva l'elemento
+- **Tocco con due dita**: fa tacere la voce
+- **Esc**: esce dalla modalità touchpad
+
+**Sempre, senza tasto Grillo**
+
+- **Control**: fa tacere la voce (anche ogni altro tasto interrompe la frase in corso)
+- **Tasto Grillo due volte**: fa il suo mestiere normale, per esempio Bloc Maiusc
+- **Control più Alt più G**: avvia Grillo quando è spento, da qualsiasi punto (c'è dopo l'installazione)
+- **S, oppure N o Esc**: in una conferma dell'assistente: conferma, oppure annulla
+- **Frecce nei campi di testo**: il carattere a destra e sinistra, la riga su e giù, la parola con Control
 
 - La voce (`grillo/parlato.py`) è sintetizzata in memoria e suonata a bassa latenza. Il motore si
   sceglie con `LETTORE_MOTORE` nel `.env`:
@@ -70,7 +175,8 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   più giri.
 - **Pagine web** (Edge e Chrome, [grillo/web.py](grillo/web.py)): in navigazione i tasti a una
   lettera come in NVDA, cioè H titoli, K collegamenti, F campi, B pulsanti, D punti di
-  riferimento, con Maiuscolo all'indietro. Le frecce si muovono un elemento alla volta.
+  riferimento, con Maiuscolo all'indietro (l'elenco completo è in [Tasti senza il tasto
+  Grillo](#tasti-senza-il-tasto-grillo)). Le frecce si muovono un elemento alla volta.
   - La pagina si legge in due tempi. Prima l'inizio, così i tasti funzionano subito: sulla
     pagina di prova da 2002 elementi dopo 137 ms in Edge e 246 ms in Chrome, contro 592 e 934
     con una lettura sola.
@@ -151,6 +257,17 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
     scrivi, la riga, la selezione e «leggi da qui» usano solo il dizionario dell'utente.
   - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`lettore.parole_inglesi`).
     Vale anche per la voce dell'assistente.
+- **Nomi di file** ([grillo/nomi_file.py](grillo/nomi_file.py)): Piper, a differenza delle voci
+  di Windows, non normalizza il testo, e «IMG_20240312_154502.jpg» gli arriva come una parola sola.
+  - Si riscrive solo quello che sembra un nome di file: una parola con un'estensione nota o con un
+    trattino basso, più le date scritte 2024-03-12.
+  - Il nome si spezza su trattini, punti, CamelCase e tra lettere e cifre; le date diventano
+    «12 marzo 2024», «v2» diventa «versione 2», i numeri lunghi o con zeri davanti si dicono cifra
+    per cifra, le sigle (IMG, CV) e le parole senza vocali lettera per lettera.
+  - L'estensione si dice dopo «punto» («punto pi di effe»), anche doppia (.tar.gz, .xml.p7m). Le
+    estensioni stanno nel modulo e non nel dizionario perché molte sono anche parole (app, log, c).
+  - Vale per tutte le voci, prima del dizionario, ma come le parole inglesi non per il testo di un
+    campo o di un documento.
 - **Etichette imparate** ([grillo/etichette.py](grillo/etichette.py)): per i controlli che non
   hanno un nome, come le icone.
   - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.
@@ -179,11 +296,12 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:
     `tools\prova_revisione.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
 - **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
-  comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, schermo dai pixel,
-  voce, assistente, Grillo) e i tasti delle pagine web. Ogni voce dice cosa fa, il tasto e una breve
-  spiegazione; la stessa spiegazione è scritta sotto l'albero.
+  comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, rotore, schermo dai pixel,
+  voce, assistente, Grillo) e, in fondo, i [tasti senza il tasto Grillo](#tasti-senza-il-tasto-grillo):
+  pagine web, revisione dello schermo, gesti del touchpad e quelli che valgono sempre. Ogni voce dice
+  cosa fa, il tasto e una breve spiegazione; la stessa spiegazione è scritta sotto l'albero.
 - **Tasti personalizzabili**: nella finestra dei comandi scegli un comando, «Cambia il tasto» e
-  premi il nuovo tasto. I tasti delle pagine web non si cambiano.
+  premi il nuovo tasto. I tasti senza il tasto Grillo non si cambiano.
   - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
   - Le scelte stanno in `tasti.json`, e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
@@ -328,7 +446,166 @@ riavvia NVDA.
 - Per JAWS funzionano le app che lo chiamano per nome; quelle che caricano la sua DLL di solito
   provano anche NVDA.
 - Le librerie che riconoscono NVDA o JAWS dalla loro finestra, prima di parlare, non trovano Grillo.
-- Le richieste di tacere e i messaggi per il braille vengono accettati e ignorati.
+- Le richieste di tacere vengono accettate e ignorate. I messaggi per il braille (`brailleMessage` di NVDA,
+  `BrailleString` di JAWS) vanno sulla barra braille come avvisi, senza voce; quelli di NVDA solo con il
+  `grillo_nvdactl.exe` della versione 0.1.14 o dopo, che arriva reinstallando.
 - Chi ha installato Grillo prima di questa funzione e l'ha solo aggiornato non ha
   `grillo_nvdactl.exe` (un aggiornamento porta solo il codice): il canale di NVDA gli resta spento
   finché non reinstalla. Quello di JAWS funziona.
+
+## Barra braille
+
+Grillo mostra sulla barra braille quello che dice: l'elemento che ha il focus, la riga del cursore nei
+campi e nei documenti, le pagine web, quello che rispondono i comandi e l'assistente, gli avvisi delle
+applicazioni. Si può usare anche con la voce spenta.
+
+**Collegarla.** Di solito non c'è niente da fare: basta attaccarla. Grillo la cerca da solo ogni pochi secondi,
+dice «Barra braille collegata» con il nome e il numero di celle, e «Barra braille scollegata» quando si stacca;
+se la riattacchi la riprende.
+
+- **Via USB** trova le barre dello **standard HID braille**, che Windows riconosce senza driver del produttore
+  (Orbit Reader 20 e 40 impostate come HID, Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, Brailliant in
+  modalità OpenBraille), e quelle di quattro famiglie con il **protocollo del produttore**: Help Tech (Handy Tech:
+  Active Braille, Activator, Actilino, Basic Braille, Braille Star e le altre), Eurobraille (Esys, Esytime,
+  b.note, b.book), Baum e quelle che usano il suo protocollo (VarioUltra, Pronto, Refreshabraille, Orbit Reader in
+  modalità Baum), HumanWare Brailliant (anche APH Mantis Q40 e Chameleon 20, BrailleOne, NLS eReader) nel
+  protocollo HumanWare.
+- **Via Bluetooth** basta abbinarla una volta in Windows (Impostazioni, Bluetooth e dispositivi, Aggiungi
+  dispositivo): Grillo la riconosce dal nome con cui si presenta, come NVDA. Se è spenta o lontana riprova ogni
+  mezzo minuto, così si collega da sola quando la accendi.
+- **Con BRLTTY.** Se sul PC è installato e acceso [BRLTTY](https://brltty.app), il programma libero che conosce
+  quasi tutte le barre, e Grillo non trova la barra da solo, la usa attraverso BRLTTY: così funzionano anche
+  quelle che Grillo non sa usare direttamente (Focus vecchie, HIMS, ALVA, Papenmeier, Seika e le altre). I tasti
+  sono quelli che BRLTTY ha per quella barra. È sperimentale: provato con un BRLTTY finto, non con quello vero.
+- Se colleghi una barra che Grillo riconosce ma non sa ancora usare (una Focus vecchia, un'ALVA), lo dice.
+- Se la barra è già aperta da un altro lettore di schermo (NVDA, JAWS, l'Assistente vocale), Grillo lo dice una
+  volta e la prende da solo appena l'altro la lascia. Se l'Assistente vocale di Windows la tiene anche da chiuso,
+  nelle Impostazioni di Windows, in Accessibilità, Assistente vocale, Braille, scegli un altro driver o spegni il
+  braille.
+- **Se non la trova**, nelle impostazioni Braille scegli «Tipo di barra» e, per una barra Bluetooth o su cavo
+  seriale, «Porta della barra» (la porta COM la mostra Windows in Bluetooth e dispositivi, Altre impostazioni
+  Bluetooth, Porte COM). Le Help Tech più vecchie con un cavo USB-seriale FTDI vanno scelte così: quel chip sta in
+  tante altre schede (come quella di Grillo), che Grillo non deve disturbare cercando da solo.
+
+**Driver dei produttori: sperimentali.** Sono portati da NVDA, ma **nessuno è ancora stato provato con una barra
+vera**. Sono accesi di base e provano solo i dispositivi che riconoscono per marca e modello; si spengono con
+«Driver dei produttori (sperimentali)». Se la tua barra è una di queste e qualcosa non va, manda il diario
+della barra (qui sotto, «Se la barra non va»).
+
+**Barre a più righe.** Le barre HID con più righe (APH/HumanWare Monarch, Dot Pad e le altre che si presentano
+come HID braille) si usano tutte: Grillo dice quante righe e quante celle hanno, e il testo continua da una riga
+all'altra senza spezzare le parole: una parola che non ci sta comincia sulla riga dopo. I tasti di instradamento
+valgono su tutte le righe. Non c'è ancora una vera disposizione in due dimensioni (tabelle in colonne, una riga di
+stato fissa) né la grafica tattile: vanno disegnate con chi usa queste barre.
+
+**Che cosa si vede.**
+
+- Un elemento: il nome per intero, il ruolo e lo stato abbreviati. «Invia pls», «Volume crs 40»; le caselle
+  con un disegno a punti, come in NVDA: ⣏⣿⣹ selezionata, ⣏⠀⣹ no, ⣏⠤⣹ in parte. Le abbreviazioni sono
+  provvisorie e si cambiano (qui sotto, «Come si presenta un elemento»). Quando cambia uno stato (una spunta,
+  un valore) la barra si aggiorna; la navigazione a oggetti va anche sulla barra.
+- In un campo o in un documento: la riga del cursore, con il cursore sui punti 7 e 8 della sua cella. La
+  barra segue il cursore anche quando lo sposta il mouse o l'applicazione. Delle password si vede solo
+  l'elemento, mai il testo.
+- Quando si cambia finestra, il suo titolo in fondo all'elemento.
+- In una pagina web in navigazione: l'elemento dove si arriva con le frecce, H, K e gli altri tasti; resta finché
+  non ci si sposta.
+- Quello che risponde un comando (titolo, dove sono, ora, barra di stato, OCR, revisione dello schermo) e le
+  descrizioni delle funzioni intelligenti: come avviso, che dura secondo quanto è lungo e si allunga mentre lo
+  scorri; quelli lunghi restano da leggere scorrendo.
+- La risposta dell'assistente, mentre la voce la dice: si scorre, e quello che arriva dopo non sposta la lettura.
+- Un avviso di un'applicazione, anche quelli mandati alla barra di NVDA o di JAWS: resta per il tempo scelto nelle impostazioni (4 secondi), poi torna quello
+  che c'era, anche se nel frattempo è cambiato.
+- La barra non dipende dalla voce: con la voce zittita continua a mostrare tutto.
+
+**Tasti della barra.** Quelli di base seguono NVDA; si cambiano in `braille_tasti.json` (qui sotto).
+
+| Tasto | Che cosa fa |
+|---|---|
+| Scorri avanti / indietro | La parte dopo o prima della riga. In fondo a una riga di testo passa all'inizio della riga dopo; all'inizio, alla fine della riga prima |
+| Tasto di instradamento sopra una cella | Nel testo porta il cursore su quel carattere; su un avviso lo chiude. In modalità studio dice il carattere |
+| Joystick, d-pad o bilanciere su e giù; spazio+punto 1, spazio+punto 4 | Freccia su e giù |
+| Joystick o d-pad a sinistra e a destra; spazio+punto 3, spazio+punto 6 | Freccia a sinistra e a destra |
+| Centro del joystick o del d-pad, bilanciere premuto; punto 8 | Invio |
+| Spazio+punti 4-6 / spazio+punti 1-3 | Tab / Maiuscolo+Tab |
+| Spazio+punti 1-5 | Esc |
+| Spazio+punti 1-3-4 | Alt |
+| Spazio+punti 3-4 / spazio+punti 1-4-5 | Windows / Windows+D |
+| Spazio+punti 2-3-4-5 | Alt+Tab |
+| Spazio+punti 1-2-3-4-5-6 | Leggi da qui (lettura continua) |
+| Spazio+punti 1-3-4-5 | Il menu di Grillo |
+| Spazio+punti 2-3-4 (s di studio) | Modalità studio sì e no |
+
+**Scrivere dalla barra.** I punti senza spazio scrivono, con la tabella scelta: come dalla tastiera del PC, con
+l'eco dei caratteri e delle parole. Spazio da solo è lo spazio, punto 7 da solo cancella l'ultima lettera, punto 8
+Invio. A 6 punti un segno (maiuscola, numero) si scrive insieme alla cella dopo. Il braille italiano a 6 punti dà a
+«à» e «[» la stessa cella, e anche a «ì» e «/»: dopo una lettera Grillo scrive la lettera accentata («città»,
+«lunedì»), all'inizio di una parola il simbolo; per scrivere simboli è meglio la tabella a 8 punti.
+
+**Modalità studio.** Come in JAWS: un tasto di instradamento dice il carattere sotto la cella invece di spostare
+il cursore, per imparare o controllare un segno.
+
+**Lettura continua.** Con «leggi da qui» la barra mostra la frase che la voce sta dicendo, e passa alla successiva
+quando la voce ci arriva.
+
+**Selezione, formattazione e tabelle.** Nel testo la parte selezionata ha i punti 7 e 8. Con «Formattazione sui
+punti 7 e 8» accesa (spenta di base), li hanno anche grassetto, corsivo e sottolineato, come gli attributi di
+JAWS. In una cella di tabella (Excel, Word,
+pagine web) la barra mostra l'intestazione della colonna quando si cambia colonna.
+
+**Conferme dell'assistente.** Quando l'assistente chiede una conferma la domanda resta sulla barra finché non si
+risponde: s o n scritte sulla tastiera braille valgono come S e N.
+
+**Cambiare i tasti.** Nel file `braille_tasti.json`, accanto a `braille.json`, una combinazione per riga: i nomi
+dei tasti uniti da «+» (`punto1`…`punto8`, `spazio`, `avanti`, `indietro`, `joystick_su`… e, per le barre dei
+produttori, i nomi che si leggono nel diario della barra) e l'azione. Per esempio:
+
+```json
+{
+  "spazio+punto1+punto4": "comando:leggi_focus",
+  "bilanciere_su": "barra:indietro",
+  "punto8": null
+}
+```
+
+Le azioni sono `barra:avanti`, `barra:indietro`, `barra:studio`, `tasti:` con una combinazione (`tasti:ctrl+s`,
+`tasti:alt+f4`) e `comando:` con il nome di un comando di Grillo (quelli della finestra dei comandi; il nome è nel
+diario della barra quando un tasto non ha comando). `null` toglie una combinazione. Il file si rilegge come
+`braille.json`.
+
+**Impostazioni**, categoria Braille: usare o no la barra, i driver dei produttori, il tipo di barra e la porta
+(per quelle che non si trovano da sole), la tabella (italiano a 6 punti, italiano a 8 punti di braille
+informatico, o la tabella a 8 punti di riserva), la durata degli avvisi, il cursore che lampeggia. Valgono
+subito. Le tabelle sono quelle di [liblouis](../nativo/liblouis/LEGGIMI.md), le stesse di
+NVDA; senza liblouis (un aggiornamento del solo codice non la porta) Grillo usa la tabella a 8 punti di
+riserva.
+
+**Come si presenta un elemento.** Quello che va sulla barra per un elemento, l'ordine e le abbreviazioni si
+scelgono nel file `braille.json`, accanto alle impostazioni (nella stessa cartella di `tasti.json`). Tutto è
+facoltativo; quello che manca resta com'è. Per esempio:
+
+```json
+{
+  "ordine": ["nome", "ruolo", "stato", "posizione"],
+  "ruoli": {"pulsante": "btn", "collegamento": ""},
+  "stati": {"non selezionato": ""},
+  "per_ruolo": {"collegamento": {"ordine": ["ruolo", "nome"]}},
+  "app": {"excel": {"ordine": ["nome", "stato"]}}
+}
+```
+
+- `ordine`: i pezzi (`intestazione`, `nome`, `ruolo`, `stato`, `posizione`, `contesto`) e la loro sequenza; uno
+  che manca non si mostra. `intestazione` è quella della colonna in una tabella, `contesto` il titolo della
+  finestra quando si cambia finestra.
+- `ruoli`, `stati`: come si scrive un ruolo o uno stato, con il nome che dice la voce; `""` lo toglie.
+- `per_ruolo`: un ordine diverso per un ruolo. Per gli elementi di cui la voce non dice il ruolo (una voce di
+  elenco) vale il nome che gli dà Windows.
+- `app`: le stesse regole, solo per un programma (il nome dell'eseguibile senza `.exe`).
+
+Il file si rilegge quando cambi un'impostazione del braille o riavvii il lettore (Diagnostica, «Riavvia il
+lettore»). Se qualcosa non va, `logs\braille.log` dice che cosa è stato scartato e perché.
+
+**Se la barra non va.** Grillo scrive tutto quello che vede della barra in `logs\braille.log`: la barra
+trovata, quante celle ha, i tasti che dichiara, ogni tasto premuto. Nel menu di Grillo, Diagnostica, il
+diario «braille» si legge e «Copia il rapporto» lo mette negli appunti insieme agli altri: è quello da mandare
+con la segnalazione.

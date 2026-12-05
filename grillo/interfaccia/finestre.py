@@ -95,7 +95,7 @@ class FinestraComandi(QDialog):
     def __init__(self, ui):
         super().__init__()
         from .. import comandi
-        from ..comandi import TASTI_WEB
+        from ..comandi import SENZA_GRILLO
         from ..tasti import TASTI_GRILLO
 
         self.ui, self.c = ui, comandi
@@ -105,7 +105,9 @@ class FinestraComandi(QDialog):
         nome_tasto = TASTI_GRILLO[leggi("tastiera.tasto_grillo")][1]
         intro = QLabel(f"Tieni premuto il tasto Grillo ({nome_tasto}) e premi il tasto del comando. I comandi sono "
                        "divisi per argomento: frecce su e giù per muoverti, destra e sinistra per aprire e "
-                       "chiudere un argomento. Per cambiare un tasto scegli il comando e premi «Cambia il tasto».")
+                       "chiudere un argomento. Per cambiare un tasto scegli il comando e premi «Cambia il tasto». In fondo ci "
+                       "sono i tasti senza il tasto Grillo e i gesti del touchpad, che non si cambiano. Premuto due "
+                       "volte di fila, il tasto Grillo fa il suo mestiere normale.")
         intro.setWordWrap(True)
         v.addWidget(intro)
         self.albero = QTreeWidget()
@@ -123,14 +125,14 @@ class FinestraComandi(QDialog):
                 voce = QTreeWidgetItem(ramo)
                 voce.setData(0, Qt.UserRole, metodo)
                 self.voci[metodo] = voce
-        # I tasti delle pagine web non hanno il tasto Grillo e non si cambiano: solo da leggere.
-        ramo = QTreeWidgetItem(self.albero, ["Pagine web, senza tasto Grillo"])
-        for tasti, cosa in TASTI_WEB:
-            voce = QTreeWidgetItem(ramo, [cosa, tasti])
-            voce.setData(0, Qt.AccessibleTextRole, f"{cosa}: {tasti}")
-            indietro = " Con Maiuscolo va all'indietro." if len(tasti) == 1 else ""
-            voce.setData(0, Qt.UserRole + 1, f"Nelle pagine web, in modalità di navigazione.{indietro} Questo tasto "
-                                              "non si cambia.")
+        # I tasti senza tasto Grillo (pagine web, revisione, gesti, sempre) non si cambiano: solo da leggere.
+        for argomento, dove, elenco, con_maiuscolo in SENZA_GRILLO:
+            ramo = QTreeWidgetItem(self.albero, [argomento])
+            for tasti, cosa in elenco:
+                voce = QTreeWidgetItem(ramo, [cosa, tasti])
+                voce.setData(0, Qt.AccessibleTextRole, f"{cosa}: {tasti}")
+                indietro = " Con Maiuscolo va all'indietro." if con_maiuscolo and len(tasti) == 1 else ""
+                voce.setData(0, Qt.UserRole + 1, f"{dove}{indietro} Questo tasto non si cambia.")
         self.albero.expandAll()
         v.addWidget(self.albero, 1)
         self.spiegazione = QLabel()
@@ -190,7 +192,7 @@ class FinestraComandi(QDialog):
         metodo = voce.data(0, Qt.UserRole) if voce is not None else None
         if voce is not None and not metodo:
             self.ui.dici("Questo è un argomento: scegli uno dei suoi comandi" if voce.parent() is None
-                         else "I tasti delle pagine web non si cambiano")
+                         else "I tasti senza il tasto Grillo non si cambiano")
         return metodo
 
     def applica(self, metodo: str, tasto) -> bool:
@@ -399,7 +401,7 @@ class _Stato(QObject):
 
 
 class FinestraDiagnostica(QDialog):
-    DIARI = ("supervisore", "lettore", "assistente", "interfaccia")
+    DIARI = ("supervisore", "lettore", "braille", "assistente", "interfaccia")
 
     def __init__(self, ui):
         super().__init__()

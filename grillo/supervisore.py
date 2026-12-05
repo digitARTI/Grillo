@@ -28,6 +28,8 @@ RIAVVII = 3          # riavvii permessi per processo...
 FINESTRA = 300.0     # ...in questi secondi
 USCITA = 3.0         # secondi che un processo ha per chiudersi da solo prima di essere fermato
 ATTESA_NUCLEO = 20.0  # secondi al massimo che l'assistente aspetta il lettore pronto, all'avvio
+BLOCCATO = 30.0      # secondi senza «vivo» dal thread del lettore oltre i quali il nucleo si ferma e si riavvia
+SALTO = 5.0          # un giro di controllo più lontano di così dal precedente: il PC era sospeso
 CHI_DICE = {"nucleo": "Il lettore", "assistente": "L'assistente", "interfaccia": "L'interfaccia"}
 EVENTO_IMPOSTAZIONI = "Local\\GrilloApriImpostazioni"  # il collegamento «Impostazioni di Grillo» lo accende
 
@@ -51,6 +53,7 @@ class Figlio:
         self.collegato = False
         self.rinuncia = False          # caduto troppe volte: non si riavvia più da solo
         self.ultimo_codice: int | None = None
+        self.battito = 0.0             # l'ultimo «vivo» (time.monotonic); 0: non ancora, o non lo manda
 
 
 class Supervisore:
@@ -62,6 +65,7 @@ class Supervisore:
         self._lock = threading.Lock()
         self.centrale = canale.Centrale(self._messaggio)
         self.occupato = False  # l'assistente sta ascoltando, pensando, parlando o aspetta una conferma
+        self._giro_a = time.monotonic()  # l'ultimo giro di controllo (per accorgersi della sospensione)
         self._avviso = os.environ.pop("GRILLO_AVVISO", "")  # lo dice avvio.py (aggiornato, ritorno indietro...)
         self.aggiornatore = aggiornatore.Aggiornatore(
             self._dici, lambda: self.occupato, self.rilancia, self.esci, self._sano, aggiorna._radice())
@@ -108,6 +112,7 @@ class Supervisore:
         f.processo = subprocess.Popen(self._comando(chi), cwd=ROOT, env=ambiente)
         f.avvii.append(time.monotonic())
         f.collegato = False
+        f.battito = 0.0
         log.info("Avviato %s (processo %d)%s", chi, f.processo.pid, " di nuovo" if riavvio else "")
         self._manda_pid()
 
@@ -136,12 +141,23 @@ class Supervisore:
         self.centrale.invia("interfaccia", {"t": "avviso", "msg": testo})
 
     def _guarda(self) -> None:
-        """Un giro di controllo: chi è caduto si riavvia (entro 3 secondi dal crollo)."""
+        """Un giro di controllo: chi è caduto si riavvia (entro 3 secondi dal crollo); il lettore fermo
+        (niente «vivo» da BLOCCATO secondi) si ferma, e al giro dopo si riavvia come se fosse caduto."""
+        adesso = time.monotonic()
+        if adesso - self._giro_a > SALTO:  # il PC si è appena svegliato: i battiti di prima non dicono niente
+            for f in self.figli.values():
+                if f.battito:
+                    f.battito = adesso
+        self._giro_a = adesso
         for chi, f in self.figli.items():
             if self.esci.is_set() or f.processo is None or f.rinuncia:
                 continue
             codice = f.processo.poll()
             if codice is None:
+                if f.battito and adesso - f.battito > BLOCCATO:
+                    log.error("%s non risponde da %.0f s: lo fermo per riavviarlo", chi, adesso - f.battito)
+                    f.battito = 0.0
+                    f.processo.kill()
                 continue
             f.ultimo_codice = codice
             adesso = time.monotonic()
@@ -211,6 +227,9 @@ class Supervisore:
         elif t == "scollegato":
             if da in self.figli:
                 self.figli[da].collegato = False
+        elif t == "vivo":
+            if da in self.figli:
+                self.figli[da].battito = time.monotonic()
         elif t == "pronto" and da == "nucleo":
             self.nucleo_pronto.set()
         elif t == "esci":
