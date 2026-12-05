@@ -257,6 +257,17 @@ touchpad](#il-rotore-sul-touchpad))
     scrivi, la riga, la selezione e «leggi da qui» usano solo il dizionario dell'utente.
   - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`lettore.parole_inglesi`).
     Vale anche per la voce dell'assistente.
+- **Nomi di file** ([grillo/nomi_file.py](grillo/nomi_file.py)): Piper, a differenza delle voci
+  di Windows, non normalizza il testo, e «IMG_20240312_154502.jpg» gli arriva come una parola sola.
+  - Si riscrive solo quello che sembra un nome di file: una parola con un'estensione nota o con un
+    trattino basso, più le date scritte 2024-03-12.
+  - Il nome si spezza su trattini, punti, CamelCase e tra lettere e cifre; le date diventano
+    «12 marzo 2024», «v2» diventa «versione 2», i numeri lunghi o con zeri davanti si dicono cifra
+    per cifra, le sigle (IMG, CV) e le parole senza vocali lettera per lettera.
+  - L'estensione si dice dopo «punto» («punto pi di effe»), anche doppia (.tar.gz, .xml.p7m). Le
+    estensioni stanno nel modulo e non nel dizionario perché molte sono anche parole (app, log, c).
+  - Vale per tutte le voci, prima del dizionario, ma come le parole inglesi non per il testo di un
+    campo o di un documento.
 - **Etichette imparate** ([grillo/etichette.py](grillo/etichette.py)): per i controlli che non
   hanno un nome, come le icone.
   - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.
