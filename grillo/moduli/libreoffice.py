@@ -45,7 +45,8 @@ class ModuloLibreOffice(Modulo):
             return None
         user32 = ctypes.windll.user32
         davanti = finestra or user32.GetForegroundWindow()
-        if user32.GetAncestor(evento[0], 2) != user32.GetAncestor(davanti, 2):  # GA_ROOT
+        radice = user32.GetAncestor(evento[0], 2)  # GA_ROOT; 0 per una finestra che non c'è più
+        if not radice or radice != user32.GetAncestor(davanti, 2):
             return None
         if self._cache and self._cache[0] == evento[:3]:
             return self._cache[1]
