@@ -86,7 +86,8 @@ def test_jaws_say_string_arriva_a_grillo(jaws):
     _, visti = jaws
     uscita = _cliente("      Copiato", "")
     assert uscita.count("SayString True") == 2 and "RunFunction True" in uscita and "ERRORE" not in uscita
-    assert [(e[1], e[2]) for e in visti] == [("Copiato", "jaws")]   # il vuoto risponde vero e non si dice
+    # Il vuoto risponde vero e non si dice; BrailleString("x") arriva per la barra.
+    assert [(e[0], e[1], e[2]) for e in visti] == [("detto_da_app", "Copiato", "jaws"), ("braille_da_app", "x", "jaws")]
 
 
 def test_jaws_fermato_non_resta_registrato(jaws):
@@ -135,7 +136,9 @@ CLIENTE_NVDA = r'''
 import ctypes, sys
 d = ctypes.WinDLL(sys.argv[1])
 d.nvdaController_speakText.argtypes = [ctypes.c_wchar_p]
-print(d.nvdaController_testIfRunning(), d.nvdaController_speakText(sys.argv[2]) if len(sys.argv) > 2 else "-")
+d.nvdaController_brailleMessage.argtypes = [ctypes.c_wchar_p]
+f = d.nvdaController_brailleMessage if len(sys.argv) > 3 else d.nvdaController_speakText
+print(d.nvdaController_testIfRunning(), f(sys.argv[2]) if len(sys.argv) > 2 else "-")
 '''
 
 
@@ -153,6 +156,9 @@ def test_nvda_programma_vero_e_client_vero():
         assert chiama("prova nvda") == ["0", "0"]
         assert _aspetta(lambda: visti)
         assert [(e[1], e[2]) for e in visti] == [("prova nvda", "nvda")]
+        assert chiama("riga 3", "braille") == ["0", "0"]   # brailleMessage: arriva come braille, non come voce
+        assert _aspetta(lambda: len(visti) == 2)
+        assert visti[1][:3] == ("braille_da_app", "riga 3", "nvda")
         assert not r.RicevitoreNvda(r.Ingresso(lambda e: None)).avvia()   # il nome è già preso
         n.ferma()
         assert chiama()[0] != "0"                    # chiuso il programma, il nome è libero

@@ -438,3 +438,32 @@ def test_nvda_pronto_con_una_versione_dopo(tmp_path):
     assert _aspetta(lambda: len(visti) == 1) and visti[0][1] == "uno"
     n.ferma()
     assert not r.RicevitoreNvda(r.Ingresso(visti.append), _figlio(tmp_path, ["prontissimo"])).avvia()
+
+
+def test_braille_string_di_jaws():
+    assert r.braille_string('BrailleString("Salvato")') == "Salvato"
+    assert r.braille_string(' BrailleString ( "a \\"b\\" c\\\\" ) ') == 'a "b" c\\'
+    assert r.braille_string("BrailleString(\"\")") == ""
+    for no in ('SayString("x")', 'BrailleString("x") + Beep()', "BrailleString(x)", None, 3,
+               'BrailleString("' + "x" * (r.GREZZO + 100) + '")'):
+        assert r.braille_string(no) is None
+
+
+def test_il_braille_delle_app_va_in_coda_come_la_voce_ma_per_conto_suo():
+    visti = []
+    i = r.Ingresso(visti.append)
+    i.testo("Salvato", "nvda")
+    i.braille("Salvato", "nvda")      # lo stesso testo, ma per la barra: non è un doppione della voce
+    i.braille("Salvato", "jaws")      # questo sì, dall'altro canale
+    i.braille("  ", "jaws")
+    assert [(e[0], e[1], e[2]) for e in visti] == [("detto_da_app", "Salvato", "nvda"),
+                                                   ("braille_da_app", "Salvato", "nvda")]
+
+
+def test_nvda_riceve_il_braille(tmp_path):
+    visti = []
+    n = r.RicevitoreNvda(r.Ingresso(visti.append), _figlio(tmp_path, ["pronto", "braille\tRiga 3 \x07colonna 5"]))
+    assert n.avvia()
+    assert _aspetta(lambda: len(visti) == 1)
+    assert visti[0][:3] == ("braille_da_app", "Riga 3 colonna 5", "nvda")
+    n.ferma()
