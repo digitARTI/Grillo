@@ -208,16 +208,19 @@ I modi che ci sono dipendono da dove si è:
 - **Sempre**: velocità, volume, eco dei caratteri, eco delle parole. Il valore si sente a ogni passo.
   Eco dei caratteri e delle parole si accendono e spengono con su e giù.
 
-Se il modo scelto vale anche nel posto dove si passa (velocità, volume, eco) resta quello; altrimenti il rotore torna all'ultimo che si era scelto lì.
+Il rotore ricorda il modo scelto in ogni tipo di posto. Se il modo scelto vale anche nel posto dove
+si passa (velocità, volume, eco) resta quello; altrimenti si torna all'ultimo scelto lì, e in un
+posto dove non si è mai stati si parte dal primo modo.
 
 - Quello che si cambia dal rotore si **salva**, come con le impostazioni: la velocità e il volume
   restano alla prossima volta. Lo stesso vale ora per Grillo + Ctrl + frecce (velocità e volume) e
   per Grillo + 2 e 3 (eco). Se una impostazione è fissata dai criteri dell'IT, Grillo lo dice e il
   valore non cambia.
-- Le frecce che il rotore manda all'applicazione sono mandate con Alt ancora premuto: Grillo
-  premette un tasto neutro, così lasciare Alt dopo un comando del rotore **non apre il menu**
-  dell'applicazione.
-- **A schermo**: per chi vede, al centro della finestra in primo piano compare un disco con i modi,
+- Le frecce che il rotore manda all'applicazione arrivano **senza Alt**: Grillo toglie Alt prima di
+  mandarle, altrimenti nel browser Alt + freccia sinistra vorrebbe dire «indietro». Quando poi si
+  lascia Alt dopo un comando del rotore, Grillo manda prima un tasto che non fa niente, così Windows
+  **non apre il menu** dell'applicazione.
+- **A schermo**: per chi vede, al centro dello schermo che contiene la finestra in primo piano compare un disco con i modi,
   quello scelto in evidenza e il suo valore. Sparisce da solo dopo un secondo e mezzo, non prende il
   primo piano, non si clicca e non compare nelle catture dello schermo
   ([grillo/interfaccia/disco.py](../grillo/interfaccia/disco.py)). Per vederlo senza Grillo:
@@ -248,14 +251,14 @@ Limiti:
 - Serve **Windows 11** e un **touchpad di precisione**. Altrimenti Grillo dice «La modalità touchpad
   vuole Windows 11» oppure «Nessun touchpad di precisione: il rotore si usa da tastiera», e il rotore
   resta quello da tastiera.
-- Mentre è accesa Grillo spegne i gesti del touchpad di Windows (scorrimento, pizzico, due dita), per
-  non averli addosso ai suoi, e li rimette com'erano quando esce. Se Grillo cade mentre è accesa,
+- Mentre è accesa Grillo spegne i gesti del touchpad di Windows (tocco, tocco e trascina, tocco con due
+  dita, scorrimento, zoom), per non averli addosso ai suoi, e li rimette com'erano quando esce. Se Grillo cade mentre è accesa,
   li rimette al prossimo avvio.
 - I gesti di Windows a **tre e quattro dita** (cambio di desktop, finestre aperte) restano accesi e
   scattano comunque. Grillo li ignora.
 - **Non è ancora stata provata su un touchpad vero**: la logica è provata in automatico, il resto no.
   Per provarla: `tools\prova_rotore.py` (Windows 11, Grillo chiuso) accende la modalità, chiede di
-  toccare, ruotare e scorrere, e a fine prova dice quanti quadri di dita sono arrivati, i gesti
+  toccare, ruotare e scorrere, e a fine prova scrive sullo schermo quanti quadri di dita sono arrivati, i gesti
   riconosciuti e i clic arrivati a un pulsante (devono essere zero). Dura al massimo 60 secondi, Esc per finire.
 
 ## App che parlano solo a NVDA o a JAWS
