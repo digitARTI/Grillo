@@ -58,8 +58,10 @@ class Modulo:
         modulo la tiene per sé; altrimenti il lettore la dice come avviso."""
         return False
 
-    def tasto(self, vk: int) -> None:
-        """L'utente ha premuto un tasto (nel thread del lettore, dopo che la voce è già stata zittita)."""
+    def tasto(self, vk: int, unita: int | None = None) -> None:
+        """L'utente ha premuto un tasto (nel thread del lettore, dopo che la voce è già stata zittita).
+        unita: che cosa il lettore leggerà al cursore dopo questo tasto (carattere, parola, riga, la
+        selezione), o None se niente."""
 
     def menu_aperto(self, ultimo: dict | None) -> bool:
         """Vero se l'ultimo elemento detto è la voce di un menu ancora aperto: allora vale lui, non quello
@@ -105,8 +107,8 @@ class Modulo:
         return d.get("tipo") in SCRIVIBILI or bool(d.get("paragrafo"))
 
     def legge_al_cursore(self, d: dict) -> bool:
-        """Vero se dopo una freccia si legge al cursore. Nel paragrafo di Writer no: lo dice il focus, che
-        passa al paragrafo nuovo."""
+        """Vero se dopo una freccia si legge al cursore. Di base nel paragrafo di Writer no (lo dice il focus,
+        che passa al paragrafo nuovo): sì con il modulo LibreOffice, che lo legge con IAccessible2."""
         return d.get("tipo") in SCRIVIBILI
 
     # --- il rotore e la lettura continua ------------------------------------------------------------------

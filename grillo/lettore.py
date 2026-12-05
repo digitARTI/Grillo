@@ -997,11 +997,11 @@ class Lettore:
         if ctrl and vk in (0x42, 0x49, 0x55):
             self._formati = None     # Ctrl+B, I, U: la formattazione della riga cambia, il testo no
         self._tasto_a, self._vk = t, vk
-        self.modulo.tasto(vk)
         self._leggi = None
         if not ch and vk in _SPOSTA and self._ultimo and self.modulo.legge_al_cursore(self._ultimo):
             # Con Maiuscolo le frecce selezionano: si dice la selezione, non quello che c'è al cursore.
             self._leggi = (_SELEZIONE if maiusc and vk != 0x2E else _SPOSTA[vk][0 if ctrl else 1], t)
+        self.modulo.tasto(vk, self._leggi[0] if self._leggi else None)
         if vk in CTRL:
             return  # Ctrl da solo è «taci», già fatto
         # (anche in un paragrafo di LibreOffice si scrive, anche se per UI Automation non è un campo: vedi Modulo.si_scrive)
@@ -1189,10 +1189,11 @@ class Lettore:
             frecce, ctrl, unita = _ROTORE_TESTO[modo.chiave]
             vk = frecce[0 if su else 1]
             # Il tasto mandato è «finto» e il lettore non lo vede: qui si fa quello che _tasto fa per una
-            # freccia vera, prima di mandarlo (l'evento del cursore può arrivare subito). Come lì, in un
-            # paragrafo di LibreOffice non si legge al cursore: lo dice il focus, che passa al paragrafo nuovo.
+            # freccia vera, prima di mandarlo (l'evento del cursore può arrivare subito), compreso dire al
+            # modulo che tasto è (in LibreOffice decide che cosa dire se il cursore cambia paragrafo).
             self._tasto_a, self._vk, self._parola = t, vk, ""
             self._leggi = (unita, t) if self.modulo.legge_al_cursore(self._ultimo or {}) else None
+            self.modulo.tasto(vk, self._leggi[0] if self._leggi else None)
             self._rotore_freccia(vk, ctrl)
             self._rotore_mostra()
 
@@ -1981,6 +1982,11 @@ class Lettore:
         if "etichette" in chiavi:
             ETICHETTE.carica()
         log.info("Impostazioni applicate: %s", ", ".join(sorted(chiavi)) or "-")
+
+    def rileggi(self, unita: int, t: float) -> None:
+        """Chiede di leggere al cursore (carattere, parola, riga, la selezione) come dopo una freccia: per i
+        moduli, quando il cursore è arrivato dove il lettore non se l'aspettava (un altro paragrafo)."""
+        self._leggi = (unita, t)
 
     def _tastiera_rimessa(self) -> None:
         """Windows aveva staccato il gancio della tastiera e la guardia l'ha rimesso (guardia_tasti.py)."""

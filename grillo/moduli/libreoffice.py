@@ -19,9 +19,7 @@ import time
 from . import Modulo
 
 PARAGRAFO, CELLA = 1054, 29  # ruoli IA2 (IA2_ROLE_PARAGRAPH; ROLE_SYSTEM_CELL)
-SU_GIU = {0x26, 0x28, 0x21, 0x22}  # frecce su e giù, pagina su e giù
 DOPO_LA_FRECCIA = 0.5  # secondi in cui il paragrafo nuovo è quello dove la freccia ha portato il cursore
-_RIGA = 3  # l'unità «riga» del lettore (eventi.RIGA)
 
 
 class ModuloLibreOffice(Modulo):
@@ -30,8 +28,9 @@ class ModuloLibreOffice(Modulo):
 
     def __init__(self, lettore):
         super().__init__(lettore)
-        self._tasto = (0, 0.0)      # l'ultimo tasto e quando
-        self._riarmato = 0.0        # il tasto per cui la riga è già stata chiesta (su_focus si chiama due volte)
+        self._tasto: tuple[int, int | None, float] = (0, None, 0.0)  # l'ultimo tasto, cosa legge, quando
+        self._riarmato = 0.0        # il tasto per cui la lettura è già stata richiesta (su_focus si chiama due volte)
+        self._letto: tuple | None = None  # (evento di focus, tasto) da cui si è letto al cursore l'ultima volta
         self._cache: tuple | None = None  # (evento di focus, oggetto IA2)
 
     # --- l'oggetto IA2 del focus ----------------------------------------------------------------------
@@ -39,6 +38,7 @@ class ModuloLibreOffice(Modulo):
     def _oggetto(self, finestra: int | None = None):
         """L'oggetto IA2 dell'ultimo focus classico, se è nella finestra in primo piano; altrimenti None."""
         from .. import eventi, ia2
+        from . import programmi
 
         evento = eventi.ultimo_focus_classico
         if not evento:
@@ -50,8 +50,11 @@ class ModuloLibreOffice(Modulo):
             return None
         if self._cache and self._cache[0] == evento[:3]:
             return self._cache[1]
+        if ia2.tipi(programmi.cartella_della_finestra(davanti)) is None:
+            return None
         oggetto = ia2.da_evento(*evento[:3])
-        self._cache = (evento[:3], oggetto)
+        if oggetto is not None:  # un fallimento può essere passeggero: non si ricorda
+            self._cache = (evento[:3], oggetto)
         return oggetto
 
     def _ruolo(self, oggetto) -> int | None:
@@ -68,7 +71,8 @@ class ModuloLibreOffice(Modulo):
         return o if o is not None and ia2.ha_il_cursore(o) else None
 
     def _paragrafo(self, d: dict) -> bool:
-        return bool(d.get("paragrafo"))
+        """Un paragrafo di Writer che si può leggere con IA2 (senza IA2 vale il comportamento di prima)."""
+        return bool(d.get("paragrafo")) and self._oggetto() is not None
 
     # --- il focus ---------------------------------------------------------------------------------------
 
@@ -88,18 +92,28 @@ class ModuloLibreOffice(Modulo):
         return d
 
     def su_focus(self, d: dict, finestra: int) -> bool:
-        vk, quando = self._tasto
+        """Un tasto che sposta il cursore lo ha portato in un altro paragrafo: invece del paragrafo intero si
+        dice quello che il lettore leggeva per quel tasto (la riga, il carattere, la parola, la selezione).
+        Una volta per tasto, e non se l'ha già letto dal paragrafo nuovo."""
+        _vk, unita, quando = self._tasto
         adesso = time.perf_counter()
-        if (self._paragrafo(d) and vk in SU_GIU and adesso - quando < DOPO_LA_FRECCIA
-                and self._riarmato != quando):
-            # La freccia ha portato il cursore in un altro paragrafo: si dice la riga, non il paragrafo intero.
-            self._riarmato = quando
-            self.l._leggi = (_RIGA, adesso)
-            return True
-        return False
+        if (unita is None or adesso - quando > DOPO_LA_FRECCIA or self._riarmato == quando
+                or not self._paragrafo(d)):
+            return False
+        self._riarmato = quando
+        evento = self._evento()
+        if self._letto != (evento, quando):
+            self.l.rileggi(unita, adesso)
+        return True
 
-    def tasto(self, vk: int) -> None:
-        self._tasto = (vk, time.perf_counter())
+    def tasto(self, vk: int, unita: int | None = None) -> None:
+        self._tasto = (vk, unita, time.perf_counter())
+
+    def _evento(self):
+        from .. import eventi
+
+        e = eventi.ultimo_focus_classico
+        return e[:3] if e else None
 
     # --- il testo ---------------------------------------------------------------------------------------
 
@@ -112,10 +126,11 @@ class ModuloLibreOffice(Modulo):
     def testo_al_cursore(self, d: dict, unita: int) -> str | None:
         from .. import ia2
 
-        o = self._oggetto()
+        o = self._col_cursore()
         if o is None:
             return super().testo_al_cursore(d, unita)
-        return ia2.testo_al_cursore(o, unita) if ia2.ha_il_cursore(o) else None
+        self._letto = (self._evento(), self._tasto[2])
+        return ia2.testo_al_cursore(o, unita)
 
     def riga_e_posizione(self, d: dict) -> tuple[str, int] | None:
         from .. import ia2
@@ -124,7 +139,10 @@ class ModuloLibreOffice(Modulo):
         return ia2.riga_e_posizione(o) if o is not None else super().riga_e_posizione(d)
 
     def riga_con_selezione(self, d: dict):
-        r = self.riga_e_posizione(d) if self._col_cursore() is not None else None
+        from .. import ia2
+
+        o = self._col_cursore()
+        r = ia2.riga_e_posizione(o) if o is not None else None
         return (r[0], r[1], None) if r else super().riga_con_selezione(d)
 
     def selezione(self, d: dict) -> str:

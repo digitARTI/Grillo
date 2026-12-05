@@ -524,6 +524,13 @@ ultimo_focus_classico: tuple[int, int, int, float] | None = None
 _CODA_EVENTI = 500  # eventi in attesa oltre i quali, con il lettore di eventi fermo, i nuovi si buttano
 
 
+def _nella_finestra_davanti(hwnd) -> bool:
+    """Vero se la finestra sta dentro quella in primo piano (due chiamate locali: va bene nel callback)."""
+    u = ctypes.windll.user32
+    radice = u.GetAncestor(hwnd, 2)  # GA_ROOT
+    return bool(radice) and radice == u.GetAncestor(u.GetForegroundWindow(), 2)
+
+
 class Segnali:
     """Chiama su_segnale("focus" | "cambio" | "cursore", istante) dagli eventi classici di Windows.
 
@@ -558,6 +565,8 @@ class Segnali:
             return  # il mouse o una finestra che si sposta
         if tipo == _FOCUS:
             ultimo_focus_classico = (int(hwnd or 0), oggetto, figlio, time.perf_counter())
+        elif tipo in (IA2_CURSORE, IA2_SELEZIONE_TESTO) and not _nella_finestra_davanti(hwnd):
+            return  # gli eventi IA2 arrivano da tutti i processi: conta solo l'app che si sta usando
         try:
             self._coda.put_nowait((tipo, hwnd, oggetto, figlio, time.perf_counter()))
         except queue.Full:

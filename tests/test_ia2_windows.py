@@ -87,3 +87,15 @@ def test_senza_libreria_di_libreoffice_non_c_e_ia2(ia2, monkeypatch):
 def test_la_selezione_fatta_all_indietro_si_legge_lo_stesso(ia2):
     # Maiuscolo+Inizio: LibreOffice dà gli estremi dalla fine all'inizio.
     assert ia2.selezione(FintoTesto(testo="Prima riga del documento", selezioni=[(24, 0)])) == "Prima riga del documento"
+
+
+
+def test_in_fondo_al_testo_il_carattere_e_vuoto(ia2):
+    # LibreOffice può sollevare chiedendo il carattere dopo l'ultimo: il lettore dirà «fine».
+    class Fondo(FintoTesto):
+        def textAtOffset(self, off, confine):
+            if off >= self.nCharacters:
+                raise ValueError("oltre la fine")
+            return super().textAtOffset(off, confine)
+
+    assert ia2.testo_al_cursore(Fondo(testo="abc", cursore=3), 0) == ""

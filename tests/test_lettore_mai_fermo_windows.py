@@ -332,3 +332,14 @@ def test_dopo_la_sospensione_del_pc_il_lettore_non_si_ferma(supervisore):
     s._giro_a = time.monotonic() - 3600
     s._guarda()
     assert uccisi == [] and time.monotonic() - f.battito < 1
+
+
+
+def test_il_cursore_di_iaccessible2_di_un_app_dietro_non_conta(eventi, monkeypatch):
+    # Chrome o Firefox in secondo piano mandano 0x11B anche loro: non devono far leggere l'app davanti.
+    s = _segnali(eventi)
+    monkeypatch.setattr(eventi, "_nella_finestra_davanti", lambda hwnd: hwnd == 1)
+    s.evento(eventi.IA2_CURSORE, 2, -4, 5)
+    assert s._coda.empty()
+    s.evento(eventi.IA2_CURSORE, 1, -4, 5)
+    assert s._coda.qsize() == 1

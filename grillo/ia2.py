@@ -26,6 +26,7 @@ CONFINI = {0: 0, 2: 1, 3: 4}
 _CARTELLE = [os.path.join(os.environ.get(v, ""), "LibreOffice", "program")
              for v in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)") if os.environ.get(v)]
 _tipi: list = []  # [modulo o None] dopo il primo tentativo
+_provate: set[str] = set()  # le cartelle dei programmi già provate senza successo
 
 
 def attributi(testo: str) -> dict[str, str]:
@@ -54,12 +55,16 @@ def attributi(testo: str) -> dict[str, str]:
     return out
 
 
-def tipi():
-    """Le interfacce IA2 (il modulo generato da comtypes), o None se LibreOffice non c'è. Una volta sola."""
-    if _tipi:
+def tipi(cartella: str | None = None):
+    """Le interfacce IA2 (il modulo generato da comtypes), o None se LibreOffice non c'è. cartella: dove sta
+    il programma di LibreOffice in primo piano (anche fuori da Programmi): si prova anche lì, una volta."""
+    if _tipi and (_tipi[0] is not None or not cartella or cartella in _provate):
         return _tipi[0]
+    if cartella:
+        _provate.add(cartella)
+    _tipi.clear()
     trovato = None
-    for cartella in _CARTELLE:
+    for cartella in ([cartella] if cartella else []) + _CARTELLE:
         dll = os.path.join(cartella, "UAccCOM.dll")
         if os.path.isfile(dll):
             try:
@@ -118,7 +123,12 @@ def testo_al_cursore(oggetto, unita: int) -> str | None:
         qui = t.caretOffset
         if qui < 0:
             return None
-        return t.textAtOffset(qui, CONFINI[unita])[2] or ""
+        try:
+            return t.textAtOffset(qui, CONFINI[unita])[2] or ""
+        except Exception:
+            if qui >= t.nCharacters:
+                return ""  # dopo l'ultimo carattere (LibreOffice può sollevare): il lettore dirà «fine»
+            raise
     except Exception as e:
         log.debug("Testo IA2 al cursore non letto: %s", e)
         return None

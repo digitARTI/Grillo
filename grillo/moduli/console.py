@@ -337,7 +337,7 @@ class ModuloConsole(Modulo):
     def lasciato(self) -> None:
         self._richieste.put(("lascia",))
 
-    def tasto(self, vk: int) -> None:
+    def tasto(self, vk: int, unita: int | None = None) -> None:
         self._tasto = (vk, time.perf_counter())
         self.generazione += 1
         self.raccoglitore.svuota()  # un tasto zittisce: l'output in attesa non si dice più
