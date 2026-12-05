@@ -33,10 +33,11 @@ EXCLUDED = ("grillo/languages/it.py",)
 
 _ACCENTED = "àèéìòóùÀÈÉÌÒÓÙ"
 # Whole words, case-insensitive. Left out on purpose because they are English words too:
-# in, come, a, no, mi (as "Mi" in names), lo, le, da.
+# in, come, a, no, lo, le, da, per, un, con, mi, ci, ti, di ("Items per page", "Un-mute", "Pro and con",
+# "mi/h", "CI build").
 _MARKERS = (
-    "il la della non per che sono una questo quando di con sul nel nella delle dello degli dei dal alla allo "
-    "gli mi ti ci sei un uno hai ho vuoi qui cosa dove nessun nessuna nessuno tutti tutto errore apri chiudi "
+    "il la della non che sono una questo quando sul nel nella delle dello degli dei dal alla allo "
+    "gli sei uno hai ho vuoi qui cosa dove nessun nessuna nessuno tutti tutto errore apri chiudi "
     "salva annulla annullato fatto pulsante voce pagina finestra riga testo nuova nuovo ferma avvia premi "
     "leggi scegli imposta impostazioni attiva disattiva attivo attivato disattivato elenco scheda campo "
     "selezionato avanti indietro prossimo precedente copiato incolla taglia cerca trovato trovata "

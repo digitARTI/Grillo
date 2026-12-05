@@ -45,14 +45,17 @@ def test_no_untranslated():
 
 
 def test_msgids_are_english():
-    """The message ids (in _()/ngettext() and in grillo.pot) are English: Italian goes in it.po."""
+    """The message ids (in _()/ngettext() and in grillo.pot) are English: Italian goes in it.po.
+
+    A rare false positive can go in untranslated_allowlist.txt (path:line  # reason)."""
+    allowed = _allowed()
     hits = []
     for path in sorted((ROOT / "grillo").rglob("*.py")):
         rel = path.relative_to(ROOT).as_posix()
         if rel in chk.EXCLUDED:
             continue
         for line, text in chk.msgids(path.read_text(encoding="utf-8")):
-            if chk.has_italian(text):
+            if chk.has_italian(text) and f"{rel}:{line}" not in allowed:
                 hits.append(f"{rel}:{line}: {text!r}")
     from babel.messages.pofile import read_po
 
@@ -147,7 +150,8 @@ def test_reviewer_examples_are_italian():
               "Nuova conversazione", "Voce del lettore"]:
         assert chk.has_italian(s), s
     for s in ["Button", "Done", "Cancelled", "No text", "Copied", "Error", "Stop Grillo", "New conversation",
-              "Reader voice", "Come back", "In progress", "Settings"]:
+              "Reader voice", "Come back", "In progress", "Settings", "Items per page", "Un-mute",
+              "Pro and con", "mi/h", "CI build"]:
         assert not chk.has_italian(s), s
 
 
