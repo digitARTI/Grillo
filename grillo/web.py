@@ -27,11 +27,9 @@ stessa pagina il primo passo non serve: c'è già quello vecchio.
 
 import ctypes
 import logging
-import os
 import queue
 import threading
 import time
-from ctypes import wintypes
 from typing import Callable
 
 from . import eventi
@@ -40,11 +38,6 @@ from .tasti import VK
 
 log = logging.getLogger("grillo.web")
 user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-kernel32.OpenProcess.restype = ctypes.c_void_p
-kernel32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.LPWSTR,
-                                                ctypes.POINTER(wintypes.DWORD)]
-kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 
 BROWSER = {"msedge.exe", "chrome.exe"}
 VECCHIO = leggi("web.rileggi_dopo")  # secondi dopo i quali, a un tasto, l'indice si rifà (in sottofondo)
@@ -111,27 +104,6 @@ def titolo_finestra(hwnd: int) -> str:
     buf = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(hwnd, buf, 512)
     return buf.value.strip()
-
-
-_programmi: dict[int, str] = {}
-
-
-def e_browser(hwnd: int) -> bool:
-    """La finestra è di Edge o di Chrome. Non basta la classe: è la stessa di Teams e di VS Code."""
-    pid = wintypes.DWORD()
-    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    if pid.value not in _programmi:
-        nome = ""
-        h = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if h:
-            buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
-            if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
-                nome = os.path.basename(buf.value).lower()
-            kernel32.CloseHandle(h)
-        if len(_programmi) > 200:
-            _programmi.clear()
-        _programmi[pid.value] = nome
-    return _programmi[pid.value] in BROWSER
 
 
 _richiesta = None
@@ -418,11 +390,8 @@ class Pagina:
         return mio
 
     def su_focus(self, d: dict, finestra: int) -> bool:
-        """Chiamata ogni volta che il lettore guarda il focus. True se l'annuncio va saltato (vedi _valuta)."""
-        if not e_browser(finestra):
-            if self.dentro or self.tasti.rapidi:
-                self.fuori()
-            return False
+        """Chiamata ogni volta che il lettore guarda il focus in un browser (moduli/web.py). True se l'annuncio va
+        saltato (vedi _valuta)."""
         indice = self.indice
         if indice is None or indice.hwnd != finestra or indice.titolo != titolo_finestra(finestra):
             self.fuori()

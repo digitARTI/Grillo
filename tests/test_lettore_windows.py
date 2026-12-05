@@ -133,6 +133,11 @@ def finto(lettore, monkeypatch):
     f._scrittura, f._intestazione = SimpleNamespace(fine=lambda: None), ""
     f._formati_della = lambda *a, **k: None
     f.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
+    from grillo.moduli import Registro
+
+    f.moduli = Registro.di_serie(f, nome_finestra=lambda hwnd: "")
+    f.modulo = f.moduli.predefinito
+    f._modulo_del_focus = lambda d: L._modulo_del_focus(f, d)
     f.risposta = dict(OK)
     monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: f.risposta and dict(f.risposta))
     monkeypatch.setattr(lettore.eventi, "riga_e_posizione", lambda: None)
@@ -266,6 +271,8 @@ def test_lo_stesso_paragrafo_cambiato_scrivendo_non_si_rilegge(finto):
 
 CORNICE = {"nome": "audit-grillo swing", "tipo": 50032, "classe": "SunAwtFrame", "rect": (0, 0, 400, 500), "hwnd": 77,
            "pid": 5, "abilitato": True}
+CASELLA_JAVA = {"java": True, "nome": "Accetto la prova", "tipo": 50002, "ha_spunta": True, "spunta": 0, "hwnd": 77,
+                "pid": 0, "rect": (5, 40, 120, 20), "abilitato": True}
 
 
 def test_di_una_finestra_java_si_dice_l_elemento_che_da_il_ponte(finto):
@@ -297,6 +304,19 @@ def test_con_un_menu_di_java_aperto_non_si_torna_al_focus_di_prima(finto):
             "rect": (0, 0, 80, 20), "abilitato": True, "posizione": 2, "quanti": 4}
     L._menu_java(f, dict(voce), time.perf_counter())
     f.java.menu_aperto = lambda: True
+    f.risposta = dict(CORNICE)
+    L._riguarda(f)
+    assert f.voce.detti == ["Apri, 2 di 4"]
+
+
+def test_con_un_menu_di_java_aperto_il_ponte_che_risponde_l_elemento_di_prima_non_si_ascolta(finto):
+    # Il ponte risponde davvero: per Java il focus resta sulla casella di prima, ma il menu è aperto.
+    L, f = finto
+    voce = {"java": True, "menu_java": True, "nome": "Apri", "tipo": 50011, "di_menu": [], "classe": "Java",
+            "hwnd": 77, "pid": 0, "rect": (0, 0, 80, 20), "abilitato": True, "posizione": 2, "quanti": 4}
+    L._menu_java(f, dict(voce), time.perf_counter())
+    f.java.menu_aperto = lambda: True
+    f.java.focus_ora = lambda hwnd: dict(CASELLA_JAVA, classe="Java")
     f.risposta = dict(CORNICE)
     L._riguarda(f)
     assert f.voce.detti == ["Apri, 2 di 4"]
@@ -478,6 +498,8 @@ def alt_tenuto(lettore_finto):
 
 
 def test_contesto_web_testo_altro(lettore_finto, davanti):
+    from grillo.moduli.web import ModuloWeb
+
     l = lettore_finto
     assert l.contesto_rotore() == "altro"
     l._ultimo = {"tipo": 50004}
@@ -485,6 +507,7 @@ def test_contesto_web_testo_altro(lettore_finto, davanti):
     l._ultimo = {"tipo": 50020, "paragrafo": True}  # un paragrafo di LibreOffice
     assert l.contesto_rotore() == "testo"
     l._ultimo = {"tipo": 50000}
+    l.modulo = ModuloWeb(l)  # il focus è passato nella pagina del browser
     l.web.indice, l.web.dentro = SimpleNamespace(hwnd=7), True
     assert l.contesto_rotore() == "web"
     l.web.scrittura = True
@@ -562,11 +585,13 @@ def test_il_disco_sa_dove_e_il_rotore(lettore_finto):
 
 
 def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
+    from grillo.moduli.web import ModuloWeb
     from grillo.tasti import VK
 
     chiesti = []
     lettore_finto.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
                                         dal_rotore=lambda vk, indietro, t: chiesti.append((vk, indietro)))
+    lettore_finto.modulo = ModuloWeb(lettore_finto)  # il focus è nella pagina del browser
     lettore_finto.rotore_giu()             # titoli, avanti
     lettore_finto.rotore_destra()          # collegamenti
     lettore_finto.rotore_su()              # collegamenti, indietro
@@ -576,10 +601,13 @@ def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
 
 def test_il_disco_compare_anche_muovendosi_nella_pagina_e_nel_testo(lettore_finto, davanti, tasti_mandati,
                                                                      alt_tenuto):
+    from grillo.moduli.web import ModuloWeb
+
     l = lettore_finto
     l.canale = SimpleNamespace(invia=l.inviati.append)
     l.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
                             dal_rotore=lambda vk, indietro, t: None)
+    l.modulo = ModuloWeb(l)                # il focus è nella pagina del browser
     l.rotore_giu()                         # titoli, avanti
     assert l.inviati[-1]["t"] == "rotore" and l.inviati[-1]["valore"] == ""
     assert l.inviati[-1]["modi"][l.inviati[-1]["scelto"]] == "Titoli"
