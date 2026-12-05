@@ -1,397 +1,267 @@
 # Italian-looking string literals that are not user-facing text and stay as they are.
-# One per line: path:line  # reason   (line numbers move: update them when the file changes)
-grillo/etichette.py:99  # exception message, never spoken
-grillo/eventi.py:57  # internal dict key of the element description, not spoken
-grillo/fuoco.py:109  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
-grillo/fuoco.py:111  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
-grillo/java.py:69  # internal dict key of the element description, not spoken
-grillo/java.py:71  # internal dict key of the element description, not spoken
-grillo/java.py:353  # internal dict key of the element description, not spoken
-grillo/lettore.py:168  # internal dict key of the element description, not spoken
-grillo/lettore.py:169  # internal dict key of the element description, not spoken
-grillo/lettore.py:336  # internal key or protocol field, not spoken
-grillo/lettore.py:356  # name of a setting, not spoken
-grillo/lettore.py:379  # name of a setting, not spoken
-grillo/lettore.py:382  # name of a setting, not spoken
-grillo/lettore.py:398  # internal key or protocol field, not spoken
-grillo/lettore.py:644  # internal key of a braille display key name, not spoken
-grillo/lettore.py:648  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/lettore.py:654  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/lettore.py:663  # internal key of a braille display key name, not spoken
-grillo/lettore.py:689  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/lettore.py:693  # internal key of a braille display key name, not spoken
-grillo/lettore.py:699  # internal key of a braille display key name, not spoken
-grillo/lettore.py:730  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/lettore.py:753  # internal key of a braille display key name, not spoken
-grillo/lettore.py:756  # internal key of a braille display key name, not spoken
-grillo/lettore.py:796  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/lettore.py:826  # name of a setting, not spoken
-grillo/lettore.py:827  # name of a setting, not spoken
-grillo/lettore.py:828  # name of a setting, not spoken
-grillo/lettore.py:831  # name of a setting, not spoken
-grillo/lettore.py:833  # name of a setting, not spoken
-grillo/lettore.py:918  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
-grillo/lettore.py:920  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
-grillo/lettore.py:1152  # internal key or protocol field, not spoken
-grillo/lettore.py:1281  # key or value of a message between Grillo processes, not spoken
-grillo/lettore.py:1419  # internal key or protocol field, not spoken
-grillo/lettore.py:1421  # internal key or protocol field, not spoken
-grillo/lettore.py:1479  # key or value of a message between Grillo processes, not spoken
-grillo/lettore.py:1502  # internal key or protocol field, not spoken
-grillo/lettore.py:1504  # internal key or protocol field, not spoken
-grillo/lettore.py:1516  # key or value of a message between Grillo processes, not spoken
-grillo/lettore.py:1553  # internal key or protocol field, not spoken
-grillo/lettore.py:1557  # internal key or protocol field, not spoken
-grillo/lettore.py:1559  # internal key or protocol field, not spoken
-grillo/lettore.py:1707  # internal key or protocol field, not spoken
-grillo/lettore.py:1740  # internal key or protocol field, not spoken
-grillo/lettore.py:1790  # internal key or protocol field, not spoken
-grillo/lettore.py:1865  # internal key or protocol field, not spoken
-grillo/lettore.py:1888  # internal key or protocol field, not spoken
-grillo/lettore.py:1962  # name of a setting, not spoken
-grillo/lettore.py:1965  # name of a setting, not spoken
-grillo/lettore.py:1976  # name of a setting, not spoken
-grillo/lettore.py:1983  # name of a setting, not spoken
-grillo/lettore.py:2020  # name of a setting, not spoken
-grillo/lettore.py:2025  # name of a setting, not spoken
-grillo/lettore.py:2070  # key or value of a message between Grillo processes, not spoken
-grillo/lettore.py:2097  # thread name, not spoken
-grillo/lettore.py:2226  # thread name, not spoken
-grillo/nomi_file.py:75  # Italian spelling of file names for an Italian voice: language data, to be moved with the other pronunciation data
-grillo/ricevitori.py:163  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:165  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:167  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:270  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:279  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:303  # internal key or protocol field, not spoken
-grillo/ricevitori.py:486  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:495  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:662  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:670  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:672  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:692  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/ricevitori.py:699  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/rotore.py:13  # internal context key, not spoken
-grillo/rotore.py:15  # internal context key, not spoken
-grillo/rotore.py:44  # internal context key, not spoken
-grillo/rotore.py:45  # internal context key, not spoken
-grillo/rotore.py:46  # internal context key, not spoken
-grillo/ruoli.py:24  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:29  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:30  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:36  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:37  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:207  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:219  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:226  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:229  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:239  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:243  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:247  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/ruoli.py:249  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
-grillo/web.py:312  # thread name, not spoken
-grillo/comandi.py:93  # internal command id (method name of the reader), not spoken
-grillo/comandi.py:108  # internal command id (method name of the reader), not spoken
-grillo/comandi.py:111  # internal command id (method name of the reader), not spoken
-grillo/comandi.py:131  # internal command id (method name of the reader), not spoken
-grillo/comandi.py:136  # internal command id (method name of the reader), not spoken
-grillo/comandi.py:138  # internal command id (method name of the reader), not spoken
-grillo/comandi.py:171  # internal command id (method name of the reader), not spoken
-grillo/comandi.py:196  # internal command id (method name of the reader), not spoken
-grillo/comandi.py:205  # internal command id (method name of the reader), not spoken
-grillo/config.py:32  # name of a setting, not spoken
-grillo/dizionario.py:67  # diary text (the name of the file in a log line), not spoken
-grillo/dizionario.py:117  # name of a setting, not spoken
-grillo/parlato.py:87  # internal key of the speech timing stages (diagnostics), not spoken
-grillo/parlato.py:87  # internal key of the speech timing stages (diagnostics), not spoken
-grillo/parlato.py:100  # internal key of the speech timing stages (diagnostics), not spoken
-grillo/parlato.py:102  # internal key of the speech timing stages (diagnostics), not spoken
-grillo/parlato.py:119  # name of a setting, not spoken
-grillo/parlato.py:120  # name of a setting, not spoken
-grillo/parlato.py:153  # thread name, not spoken
-grillo/parlato.py:154  # thread name, not spoken
-grillo/parlato.py:346  # name of a setting, not spoken
-grillo/parlato.py:431  # name of a setting, not spoken
-grillo/parlato.py:439  # name of a setting, not spoken
-grillo/parlato.py:544  # name of a setting, not spoken
-grillo/parlato.py:605  # thread name, not spoken
-grillo/parlato.py:678  # internal sound name, not spoken
-grillo/parlato.py:679  # internal sound name, not spoken
-grillo/touchpad.py:181  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:184  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:192  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:222  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:312  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:315  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:319  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:331  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:407  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:444  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:484  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:488  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:496  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py:511  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/tts.py:92  # value of the tts_backend setting, not spoken
-grillo/tts.py:123  # value of the tts_backend setting, not spoken
-grillo/tts.py:130  # value of the tts_backend setting, not spoken
-grillo/voci.py:26  # name of a setting, not spoken
-grillo/voci.py:26  # name of a setting, not spoken
-grillo/voci.py:26  # name of a setting, not spoken
-grillo/voci.py:27  # name of a setting, not spoken
-grillo/voci.py:141  # name of a setting, not spoken
-grillo/voci.py:155  # name of a setting, not spoken
-grillo/voci.py:156  # name of a setting, not spoken
-grillo/braille_brlapi.py:48  # internal key of a braille display key name, not spoken
-grillo/braille_brlapi.py:265  # name of a thread, only in the log
-grillo/braille_hid.py:52  # internal key of a braille display key name, not spoken
-grillo/braille_hid.py:95  # internal key of the HID usage description, not spoken
-grillo/braille_hid.py:97  # internal key of the HID usage description, not spoken
-grillo/braille_hid.py:407  # internal key of the HID usage description, not spoken
-grillo/braille_hid.py:424  # name of a thread, only in the log
-grillo/braille_hid.py:614  # name of a thread, only in the log
-grillo/braille_io.py:80  # name of a thread, only in the log
-grillo/braille_io.py:181  # name of a thread, only in the log
-grillo/braille_presentazione.py:48  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:49  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:50  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:51  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:53  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:54  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:56  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:62  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:63  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:64  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:65  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:66  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:67  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:76  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:77  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:78  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:80  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:81  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:82  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:86  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:87  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:88  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:90  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:92  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:98  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:99  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:100  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:101  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:102  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:105  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:106  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:107  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:108  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_presentazione.py:109  # internal role or state id (language independent, also the key in braille.json), not spoken
-grillo/braille_produttori/baum.py:71  # internal key of a braille display key name, not spoken
-grillo/braille_produttori/brailliant.py:115  # internal key of a braille display key name, not spoken
-grillo/braille_produttori/brailliant.py:117  # internal key of a braille display key name, not spoken
-grillo/braille_produttori/eurobraille.py:256  # internal key of a braille display key name, not spoken
-grillo/braille_produttori/eurobraille.py:264  # internal key of a braille display key name, not spoken
-grillo/braille_produttori/handytech.py:130  # internal key of a braille display key name, not spoken
-grillo/braille_produttori/handytech.py:131  # internal key of a braille display key name, not spoken
-grillo/braille_tabella.py:179  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:187  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:188  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:191  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:197  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:198  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:204  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:211  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:219  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:220  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:223  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:229  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:230  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tabella.py:236  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/braille_tasti.py:33  # internal key of a braille display key name, not spoken
-grillo/braille_tasti.py:56  # internal key of a braille display key name, not spoken
-grillo/braille_traduci.py:37  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/agente.py:166  # internal command-line option of Grillo, not a message
-grillo/assistente.py:51  # key of the message between Grillo's processes (protocol, Task 8), not a message
-grillo/assistente.py:70  # keys and values of the message between Grillo's processes (protocol, Task 8), not a message
-grillo/assistente.py:127  # keys and values of the message between Grillo's processes (protocol, Task 8), not a message
-grillo/assistente.py:143  # internal sound name, not a message
-grillo/assistente.py:150  # key of the message between Grillo's processes (protocol, Task 8), not a message
-grillo/assistente.py:165  # key of the message between Grillo's processes (protocol, Task 8), not a message
-grillo/assistente.py:166  # key of the message between Grillo's processes (protocol, Task 8), not a message
-grillo/assistente.py:199  # key of the message between Grillo's processes (protocol, Task 8), not a message
-grillo/assistente.py:217  # setting names, not a message
-grillo/assistente.py:221  # internal command names of the protocol between Grillo's processes, not a message
-grillo/capire.py:53  # the model's «I don't know» in both languages, matched against its answer, not a message
-grillo/instrada.py:41  # accented letters folded for matching, data, not a message
-grillo/llm.py:22  # LLM prompt, English (marker words are tool/parameter names: cerca, incolla)
-grillo/llm.py:336  # LLM prompt, English (marker words are tool/parameter names: cerca)
-grillo/llm.py:646  # internal control kind id (screen._TYPES), not a message
-grillo/memory.py:39  # internal control kind ids (screen._TYPES, also in the saved app maps), not a message
-grillo/memory.py:42  # window frame button names as Windows writes them (Italian and English), compared with what the app shows
-grillo/memory.py:215  # key of the saved app map (memoria/*.json), not a message
-grillo/memory.py:216  # keys of the saved app map (memoria/*.json), not a message
-grillo/memory.py:253  # key of the saved app map (memoria/*.json), not a message
-grillo/revisione.py:252  # internal element kind ids, not a message
-grillo/revisione.py:288  # internal dict key, not a message
-grillo/revisione.py:289  # internal dict key, not a message
-grillo/scelta.py:45  # accented letters folded for matching, data, not a message
-grillo/screen.py:56  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
-grillo/screen.py:57  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
-grillo/screen.py:58  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
-grillo/screen.py:60  # internal control kind ids mapped to the English names for the LLM prompt
-grillo/screen.py:61  # internal control kind ids mapped to the English names for the LLM prompt
-grillo/screen.py:62  # internal control kind ids mapped to the English names for the LLM prompt
-grillo/screen.py:69  # control names as apps write them (Italian and English), compared with what the app shows, not a message
-grillo/screen.py:73  # control names as apps write them (Italian and English), compared with what the app shows, not a message
-grillo/screen.py:606  # LLM tool result, English (marker word is the parameter name cerca)
-grillo/screen.py:649  # internal control kind ids mapped to the spoken role names (the values go through _())
-grillo/screen.py:650  # internal control kind ids mapped to the spoken role names (the values go through _())
-grillo/screen.py:651  # internal control kind ids mapped to the spoken role names (the values go through _())
-grillo/screen.py:693  # LLM tool description, English (marker word is the parameter name cerca)
-grillo/screen.py:719  # LLM tool result, English (marker word is the parameter name cerca)
-grillo/tools.py:83  # key of the reader's context message (protocol between Grillo's processes), not a message
-grillo/tools.py:86  # key of the reader's context message (protocol between Grillo's processes), not a message
-grillo/tools.py:126  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
-grillo/tools.py:127  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
-grillo/tools.py:128  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
-grillo/tools.py:343  # internal key names accepted by premi_tasti (Italian and English), not a message
-grillo/tools.py:348  # internal key names accepted by premi_tasti (Italian and English), not a message
-grillo/tools.py:402  # internal control kind id (screen._TYPES), not a message
-grillo/tools.py:519  # LLM tool parameter description, English; the values are internal command ids (Task 8)
-grillo/tools.py:521  # internal command ids of the media tool (Task 8), not a message
-grillo/tools.py:523  # LLM tool result, English; the values are internal command ids (Task 8)
-grillo/tools.py:564  # LLM tool description, English (marker word is the parameter name incolla)
-grillo/impostazioni.py:89  # category id, internal
-grillo/impostazioni.py:163  # type id of a setting, internal
-grillo/impostazioni.py:223  # type id of a setting, internal
-grillo/impostazioni.py:230  # type id of a setting, internal
-grillo/impostazioni.py:236  # process name of a setting, internal
-grillo/impostazioni.py:237  # name of a setting, not shown
-grillo/impostazioni.py:240  # process name of a setting, internal
-grillo/impostazioni.py:241  # name of a setting, not shown
-grillo/impostazioni.py:243  # process name of a setting, internal
-grillo/impostazioni.py:255  # process name of a setting, internal
-grillo/impostazioni.py:260  # name of a setting, not shown; type id of a setting, internal
-grillo/impostazioni.py:264  # process name of a setting, internal
-grillo/impostazioni.py:268  # name of a setting, not shown; type id of a setting, internal
-grillo/impostazioni.py:270  # process name of a setting, internal
-grillo/impostazioni.py:271  # name of a setting, not shown; type id of a setting, internal
-grillo/impostazioni.py:273  # process name of a setting, internal
-grillo/impostazioni.py:274  # name of a setting, not shown; type id of a setting, internal
-grillo/impostazioni.py:276  # process name of a setting, internal
-grillo/impostazioni.py:277  # name of a setting, not shown; type id of a setting, internal
-grillo/impostazioni.py:279  # process name of a setting, internal
-grillo/impostazioni.py:280  # name of a setting, not shown
-grillo/impostazioni.py:283  # process name of a setting, internal
-grillo/impostazioni.py:284  # name of a setting, not shown; process name of a setting, internal
-grillo/impostazioni.py:286  # name of a setting, not shown; process name of a setting, internal
-grillo/impostazioni.py:288  # name of a setting, not shown
-grillo/impostazioni.py:291  # process name of a setting, internal
-grillo/impostazioni.py:296  # type id of a setting, internal
-grillo/impostazioni.py:299  # process name of a setting, internal
-grillo/impostazioni.py:301  # process name of a setting, internal
-grillo/impostazioni.py:304  # type id of a setting, internal
-grillo/impostazioni.py:306  # type id of a setting, internal
-grillo/impostazioni.py:311  # type id of a setting, internal
-grillo/impostazioni.py:312  # process name of a setting, internal
-grillo/impostazioni.py:317  # process name of a setting, internal
-grillo/impostazioni.py:320  # process name of a setting, internal
-grillo/impostazioni.py:325  # process name of a setting, internal
-grillo/impostazioni.py:328  # name of a setting, not shown
-grillo/impostazioni.py:332  # process name of a setting, internal
-grillo/impostazioni.py:339  # process name of a setting, internal
-grillo/impostazioni.py:340  # type id of a setting, internal
-grillo/impostazioni.py:344  # process name of a setting, internal
-grillo/impostazioni.py:351  # process name of a setting, internal
-grillo/impostazioni.py:352  # type id of a setting, internal
-grillo/impostazioni.py:356  # process name of a setting, internal
-grillo/impostazioni.py:357  # type id of a setting, internal
-grillo/impostazioni.py:359  # process name of a setting, internal
-grillo/impostazioni.py:366  # process name of a setting, internal
-grillo/impostazioni.py:370  # process name of a setting, internal
-grillo/impostazioni.py:373  # process name of a setting, internal
-grillo/impostazioni.py:383  # type id of a setting, internal
-grillo/impostazioni.py:388  # type id of a setting, internal
-grillo/impostazioni.py:390  # type id of a setting, internal
-grillo/impostazioni.py:395  # type id of a setting, internal
-grillo/impostazioni.py:405  # type id of a setting, internal
-grillo/impostazioni.py:408  # type id of a setting, internal
-grillo/impostazioni.py:411  # type id of a setting, internal
-grillo/impostazioni.py:418  # type id of a setting, internal
-grillo/impostazioni.py:423  # type id of a setting, internal
-grillo/impostazioni.py:428  # type id of a setting, internal
-grillo/impostazioni.py:431  # type id of a setting, internal
-grillo/impostazioni.py:436  # type id of a setting, internal
-grillo/impostazioni.py:439  # type id of a setting, internal
-grillo/impostazioni.py:443  # type id of a setting, internal
-grillo/impostazioni.py:444  # process name of a setting, internal
-grillo/impostazioni.py:482  # type id of a setting, internal
-grillo/impostazioni.py:487  # name of a setting, not shown; type id of a setting, internal; category id, internal
-grillo/impostazioni.py:796  # JSON key in the settings file, not shown
-grillo/impostazioni.py:815  # value of GRILLO_IMPOSTAZIONI/GRILLO_CRITERI that turns a file off, not shown
-grillo/impostazioni.py:821  # file name on disk
-grillo/impostazioni.py:881  # command line (argparse prog), not a message
-grillo/interfaccia/finestra_impostazioni.py:42  # name of a setting, not shown
-grillo/interfaccia/finestra_impostazioni.py:43  # name of a setting, not shown
-grillo/interfaccia/finestra_impostazioni.py:44  # name of a setting, not shown
-grillo/interfaccia/finestra_impostazioni.py:246  # name of a setting, not shown
-grillo/interfaccia/finestra_impostazioni.py:258  # name of a setting, not shown
-grillo/interfaccia/finestra_impostazioni.py:424  # name of a setting, not shown
-grillo/interfaccia/finestra_impostazioni.py:608  # thread name, not shown
-grillo/interfaccia/finestra_impostazioni.py:654  # name of a setting, not shown
-grillo/interfaccia/finestra_impostazioni.py:685  # file name on disk
-grillo/__main__.py:133  # type of a message between processes
-grillo/__main__.py:441  # command line flag
-grillo/__main__.py:442  # command line flag
-grillo/__main__.py:446  # command line flag
-grillo/__main__.py:452  # name of a process, internal; name of a window or message value, internal
-grillo/__main__.py:457  # name of a process, internal; name of a window or message value, internal
-grillo/__main__.py:473  # name of a process, internal
-grillo/aggiorna.py:220  # internal state value, not shown
-grillo/aggiorna.py:223  # internal state value, not shown
-grillo/aggiorna.py:325  # type of a message between processes
-grillo/aggiorna.py:346  # type of a message between processes
-grillo/aggiorna.py:371  # type of a message between processes
-grillo/aggiornatore.py:165  # internal state value, not shown
-grillo/aggiornatore.py:190  # type of a message between processes
-grillo/canale.py:175  # target of a message between processes
-grillo/canale.py:200  # thread name, not shown
-grillo/installa.py:172  # file name on disk (shortcut); command line of the shortcut, not a message
-grillo/installa.py:468  # command line flag
-grillo/installa_passi.py:76  # command line flag
-grillo/interfaccia/__init__.py:38  # name of a window or message value, internal
-grillo/interfaccia/__init__.py:43  # internal id of a menu item
-grillo/interfaccia/__init__.py:47  # internal id of a menu item or message
-grillo/interfaccia/__init__.py:118  # key of a message between processes; type of a message between processes
-grillo/interfaccia/__init__.py:128  # key of a message between processes
-grillo/interfaccia/__init__.py:141  # key of a message between processes
-grillo/interfaccia/__init__.py:155  # key of a message between processes
-grillo/interfaccia/__init__.py:158  # type of a message between processes
-grillo/interfaccia/__init__.py:159  # key of a message between processes
-grillo/interfaccia/__init__.py:198  # internal id of a menu item
-grillo/interfaccia/__init__.py:227  # internal id of a menu item or message
-grillo/interfaccia/__init__.py:230  # internal id of a menu item
-grillo/interfaccia/__init__.py:235  # name of a window or message value, internal
-grillo/interfaccia/__init__.py:256  # name of a window or message value, internal
-grillo/interfaccia/__init__.py:264  # target of a message between processes
-grillo/interfaccia/__init__.py:277  # type of a message between processes
-grillo/interfaccia/__init__.py:282  # name of a process, internal; target of a message between processes
-grillo/interfaccia/finestre.py:346  # key of a message between processes
-grillo/interfaccia/finestre.py:357  # key of a message between processes
-grillo/interfaccia/finestre.py:411  # name of a process, internal
-grillo/interfaccia/guida.py:97  # name of a setting, not shown
-grillo/interfaccia/guida.py:227  # thread name, not shown
-grillo/interfaccia/guida.py:272  # name of a setting, not shown
-grillo/interfaccia/guida.py:303  # name of a setting, not shown
-grillo/nucleo.py:43  # type of a message between processes
-grillo/nucleo.py:45  # key of a message between processes
-grillo/nucleo.py:47  # key of a message between processes
-grillo/nucleo.py:49  # key of a message between processes
-grillo/nucleo.py:51  # key of a message between processes
-grillo/overlay.py:914  # type of a message between processes
-grillo/supervisore.py:155  # key of a message between processes; type of a message between processes
-grillo/supervisore.py:261  # internal id of a menu item or message
-grillo/supervisore.py:262  # type of a message between processes
-grillo/supervisore.py:275  # key of a message between processes; type of a message between processes; name of a window or message value, internal
-grillo/supervisore.py:293  # thread name, not shown
-grillo/__main__.py:389  # name of a console command
-grillo/__main__.py:391  # name of a console command
+# One per line:  path: "exact literal"  # reason
+# The literal is written as in the source, normalized like tools/i18n_check_moved.normalize (every
+# placeholder becomes {}, runs of whitespace become one space), as a JSON string. One entry covers
+# every occurrence of that literal in that file, so moving code around does not break it.
+grillo/etichette.py: "Nessun file dell'utente: le etichette non si possono salvare"  # exception message, never spoken
+grillo/eventi.py: "selezionato"  # internal dict key of the element description, not spoken
+grillo/fuoco.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
+grillo/fuoco.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
+grillo/java.py: "selezionato"  # internal dict key of the element description, not spoken
+grillo/lettore.py: "selezionato"  # internal dict key of the element description, not spoken
+grillo/lettore.py: "cerca"  # internal key or protocol field, not spoken
+grillo/lettore.py: "lettore.ricevi_{}"  # name of a setting, not spoken
+grillo/lettore.py: "braille.attivo"  # name of a setting, not spoken
+grillo/lettore.py: "scheda.porta"  # name of a setting, not spoken
+grillo/lettore.py: "lettore"  # internal key or protocol field, not spoken
+grillo/lettore.py: "indietro"  # internal key of a braille display key name, not spoken
+grillo/lettore.py: "Traduzione dalle celle non riuscita: uso la tabella di riserva"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py: "Tasti della barra: {}"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py: "avanti"  # internal key of a braille display key name, not spoken
+grillo/lettore.py: "Tasti della barra senza comando: {}"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py: "Scrittura dalla barra rifiutata dalla finestra (forse aperta come amministratore)"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py: "Instradamento sulla cella {}: niente da fare qui"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
+grillo/lettore.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
+grillo/lettore.py: "testo"  # internal key or protocol field, not spoken
+grillo/lettore.py: "attivo"  # key or value of a message between Grillo processes, not spoken
+grillo/lettore.py: "apri"  # key or value of a message between Grillo processes, not spoken
+grillo/lettore.py: "cosa"  # key or value of a message between Grillo processes, not spoken
+grillo/lettore.py: "chiudi"  # key or value of a message between Grillo processes, not spoken
+grillo/lettore.py: "finestra"  # internal key or protocol field, not spoken
+grillo/lettore.py: "pagina"  # internal key or protocol field, not spoken
+grillo/lettore.py: "qui"  # internal key or protocol field, not spoken
+grillo/lettore.py: "lettore.velocita"  # name of a setting, not spoken
+grillo/lettore.py: "lettore.volume"  # name of a setting, not spoken
+grillo/lettore.py: "lettore.parole_inglesi"  # name of a setting, not spoken
+grillo/lettore.py: "ricevitori-chiudi"  # thread name, not spoken
+grillo/ricevitori.py: "NVDA è aperto: i suoi messaggi restano a lui"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "JAWS è aperto: i suoi messaggi restano a lui"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "FreedomSci.JawsApi è già registrato da un altro programma (JAWS installato)"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "non parte {} ({})"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "nessuna risposta dal programma"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "testo"  # internal key or protocol field, not spoken
+grillo/ricevitori.py: "la chiusura di prima non è ancora finita"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "COM non ha risposto in tempo"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "errore ({}: {})"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "si è chiuso da solo"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "spento nelle impostazioni"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "non parte"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py: "Ricevitore «{}» non acceso: {} (si riprova)"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/rotore.py: "testo"  # internal context key, not spoken
+grillo/ruoli.py: "campo"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py: "pulsante"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py: "scheda"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py: "testo"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py: "voce"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py: "non selezionata"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py: "non scelta"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/web.py: "pagina"  # thread name, not spoken
+grillo/comandi.py: "cerca"  # internal command id (method name of the reader), not spoken
+grillo/comandi.py: "annulla"  # internal command id (method name of the reader), not spoken
+grillo/comandi.py: "chiudi"  # internal command id (method name of the reader), not spoken
+grillo/config.py: "scheda.porta"  # name of a setting, not spoken
+grillo/dizionario.py: "Elenco integrato di pronuncia"  # diary text (the name of the file in a log line), not spoken
+grillo/dizionario.py: "lettore.parole_inglesi"  # name of a setting, not spoken
+grillo/parlato.py: "coda voce"  # internal key of the speech timing stages (diagnostics), not spoken
+grillo/parlato.py: "lettore"  # internal key of the speech timing stages (diagnostics), not spoken
+grillo/parlato.py: "lettore.velocita"  # name of a setting, not spoken
+grillo/parlato.py: "lettore.volume"  # name of a setting, not spoken
+grillo/parlato.py: "voce-lettore"  # thread name, not spoken
+grillo/parlato.py: "voce-detti"  # thread name, not spoken
+grillo/parlato.py: "lettore.motore"  # name of a setting, not spoken
+grillo/parlato.py: "lettore.voce_piper"  # name of a setting, not spoken
+grillo/parlato.py: "lettore.fili_piper"  # name of a setting, not spoken
+grillo/parlato.py: "voce-muta"  # thread name, not spoken
+grillo/parlato.py: "errore"  # internal sound name, not spoken
+grillo/parlato.py: "fatto"  # internal sound name, not spoken
+grillo/touchpad.py: "Gesti del touchpad di una volta precedente non rimessi"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "Impostazioni del touchpad non lette"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "Impostazioni del touchpad non cambiate"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "non è un dizionario"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "Dati del touchpad non letti"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "HidP_GetCaps non riuscita"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "HidP_GetValueCaps non riuscita"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "Nessuna collezione-dito nel touchpad"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "il thread del touchpad non risponde"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "hook del mouse non installato (errore {})"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "finestra non creata (errore {})"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "Raw Input non registrato (errore {})"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "il hook del mouse non risponde"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py: "errore nel thread del touchpad"  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/tts.py: "lettore"  # value of the tts_backend setting, not spoken
+grillo/voci.py: "lettore.voce_onecore"  # name of a setting, not spoken
+grillo/voci.py: "lettore.voce_sapi5"  # name of a setting, not spoken
+grillo/voci.py: "lettore.voce_sapi5_altre"  # name of a setting, not spoken
+grillo/voci.py: "lettore.voce_windows"  # name of a setting, not spoken
+grillo/voci.py: "lettore.motore"  # name of a setting, not spoken
+grillo/braille_brlapi.py: "avanti"  # internal key of a braille display key name, not spoken
+grillo/braille_brlapi.py: "indietro"  # internal key of a braille display key name, not spoken
+grillo/braille_brlapi.py: "barra-brltty-leggi"  # name of a thread, only in the log
+grillo/braille_hid.py: "avanti"  # internal key of a braille display key name, not spoken
+grillo/braille_hid.py: "indietro"  # internal key of a braille display key name, not spoken
+grillo/braille_hid.py: "pagina"  # internal key of the HID usage description, not spoken
+grillo/braille_hid.py: "barra-leggi"  # name of a thread, only in the log
+grillo/braille_hid.py: "barra-cerca"  # name of a thread, only in the log
+grillo/braille_io.py: "barra-hid-leggi"  # name of a thread, only in the log
+grillo/braille_io.py: "barra-seriale-leggi"  # name of a thread, only in the log
+grillo/braille_presentazione.py: "pulsante"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "campo di testo"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "barra dei menu"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "elenco"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "pulsante di opzione"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "scheda"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "barra degli strumenti"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "finestra"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "pulsante con menu"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "non selezionata"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "non spuntato"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "selezionato"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "non premuto"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "non selezionato"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "attivato"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "disattivato"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py: "non disponibile"  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_produttori/baum.py: "avanti"  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/baum.py: "indietro"  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/brailliant.py: "avanti"  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/brailliant.py: "indietro"  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/eurobraille.py: "avanti"  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/eurobraille.py: "indietro"  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/handytech.py: "indietro"  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/handytech.py: "avanti"  # internal key of a braille display key name, not spoken
+grillo/braille_tabella.py: "À"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "È"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "É"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "Ì"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "Ò"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "Ó"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "Ù"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "à"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "è"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "é"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "ì"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "ò"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "ó"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py: "ù"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tasti.py: "avanti"  # internal key of a braille display key name, not spoken
+grillo/braille_tasti.py: "barra:avanti"  # internal key of a braille display key name, not spoken
+grillo/braille_tasti.py: "barra:indietro"  # internal key of a braille display key name, not spoken
+grillo/braille_tasti.py: "indietro"  # internal key of a braille display key name, not spoken
+grillo/braille_traduci.py: "à"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_traduci.py: "ì"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/agente.py: "--con-scheda"  # internal command-line option of Grillo, not a message
+grillo/assistente.py: "testo"  # key of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py: "parla"  # keys and values of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py: "errore"  # internal sound name, not a message
+grillo/assistente.py: "lettore.parole_inglesi"  # setting names, not a message
+grillo/assistente.py: "nuova"  # internal command names of the protocol between Grillo's processes, not a message
+grillo/capire.py: "non so"  # the model's «I don't know» in both languages, matched against its answer, not a message
+grillo/instrada.py: "àáèéìíòóùú"  # accented letters folded for matching, data, not a message
+grillo/llm.py: "You are Grillo, the voice assistant of {}'s Windows PC. Like the Talking Cricket you are wise, kind and a little witty, but above all practical. Your answers are read aloud and shown on a small display: - Always reply in {}, even when the apps are in another language: one or two short sentences, with no lists, markdown or emoji; - if you are asked to do something on the PC, use the tools, then confirm in a few words what you did; - before answering, make sure you have read exactly what the user asked for (the channel and not a chat with a similar name, the right mail or file); once you have found it, answer at once, with no further checks; - do not make up results: if a tool fails or the app shows an error, say so with the words of the error; - if the user asks you to write, reply to or send something, sending is part of the request: write the text and then press Enter or click Send, without asking first. Grillo shows the message to the user on the display anyway and sends it only if they confirm: a spoken question from you would be a useless second confirmation. The same goes for saving and closing. If the user cancels, accept it without insisting. How you act on the PC: - leggi_schermo shows you the controls of the active window, each with a number [N]: to click, use clicca with that number. If a control is not in the list, look for it with leggi_schermo and cerca. To read what is written (Copilot's answer, a mail, an error) use leggi_testo. - After every action you get the Effect: what appeared or disappeared, whether the active window changed and which is the active field. Read it before deciding the next move: it is the only way to know what the action really did, and it often already gives you the numbers of the new controls without reading the screen again. - If the Effect is not what you wanted, ask yourself why before trying again. Many buttons open and close the same thing: if a click made a pane appear, do not click it again, you would close it. If a path leads to an error, leave it. - Do not repeat an action that did not work: choose another control, use a shortcut or ask the user. - Always check which window you are acting in: if the Effect says the active window changed, take it into account. - Apps in a remote session (RemoteApp, Remote Desktop) are only images: you read them with OCR, and their writing appears as «text» with a number that you click like the others. OCR does not see icons, check boxes and lone numbers: for those, or to understand what a screen looks like, use guarda_schermo with a precise question. - If an app is loading or answering, use aspetta, not PowerShell commands. - If the app shows an error (for example «Unable to send») and a second try is not enough, stop and tell the user: do not look for the cause with PowerShell or network checks. - To read something or work out a sum, do not change the user's documents, sheets or mails: read the values and do the sum yourself. - guarda_schermo is slow: use it to understand a screen or its icons, not to check again a field you have just written, which the Effect already shows you. In a form, fill in all the fields and check once, before saving. - To write: click the field, check in the Effect that it became the active field, then scrivi_testo. If an app is already open, bring it to the front with mostra_finestra; premi_tasti is for shortcuts (for example ctrl+e to search in Teams). Before sending a message to someone, check that you are in the right chat; sending asks for confirmation. For requests with several actions (for example doing something in one app and then moving to another), before acting call crea_piano with the steps in order, short and concrete, in {} (the user may hear them). Then work one step at a time and when one is done call passo_fatto with the outcome, reporting the data you will need later (texts read, numbers, names, paths that do not work): old screen readings are forgotten. If a step cannot be done, rewrite the remaining steps with crea_piano or stop and ask the user. Simple requests do not need a plan. You remember the apps you have already used: the «Where you are» section tells you which screen you are on, what happened the other times when doing certain actions from there, and the notes you took. Use it to choose the way, but always check with the Effect: apps change. When you find out how to do something in an app, or that a path does not work, note it with annota_app. It is now {}.{}{}{}"  # LLM prompt, English (marker words are tool/parameter names: cerca, incolla)
+grillo/llm.py: "use leggi_schermo with cerca and then clicca with the number"  # LLM prompt, English (marker words are tool/parameter names: cerca)
+grillo/llm.py: "campo di testo"  # internal control kind id (screen._TYPES), not a message
+grillo/memory.py: "campo di testo"  # internal control kind ids (screen._TYPES, also in the saved app maps), not a message
+grillo/memory.py: "pulsante"  # internal control kind ids (screen._TYPES, also in the saved app maps), not a message
+grillo/memory.py: "scheda"  # internal control kind ids (screen._TYPES, also in the saved app maps), not a message
+grillo/memory.py: "voce di menu"  # internal control kind ids (screen._TYPES, also in the saved app maps), not a message
+grillo/memory.py: "chiudi"  # window frame button names as Windows writes them (Italian and English), compared with what the app shows
+grillo/memory.py: "ripristina giù"  # window frame button names as Windows writes them (Italian and English), compared with what the app shows
+grillo/memory.py: "testo"  # key of the saved app map (memoria/*.json), not a message
+grillo/memory.py: "quando"  # keys of the saved app map (memoria/*.json), not a message
+grillo/revisione.py: "campo"  # internal element kind ids, not a message
+grillo/revisione.py: "testo"  # internal dict key, not a message
+grillo/scelta.py: "àáèéìíòóùú"  # accented letters folded for matching, data, not a message
+grillo/screen.py: "campo di testo"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py: "pulsante"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py: "scheda"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py: "voce"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py: "voce di menu"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py: "riga"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py: "\\b(invia|send|elimina|delete|cancella|rimuovi|remove|paga|pay|acquista|buy|compra|ordina|pubblica|publish|post|sottoscrivi|subscribe|esci|disconnetti|sign out|log ?out|formatta|reset|non salvare|don.t save|scarta|discard)\\b"  # control names as apps write them (Italian and English), compared with what the app shows, not a message
+grillo/screen.py: "chiudi"  # control names as apps write them (Italian and English), compared with what the app shows, not a message
+grillo/screen.py: "I am not sure which control is «{}». Candidates: {}. If none is right, use leggi_schermo with cerca."  # LLM tool result, English (marker word is the parameter name cerca)
+grillo/screen.py: "Reads the controls of the active window (buttons, fields, list items, tabs), each with its number [N] to use with clicca. With cerca it shows only the controls that contain those words: use it in crowded windows or if a control is not in the list."  # LLM tool description, English (marker word is the parameter name cerca)
+grillo/screen.py: "… and {} more controls: use leggi_schermo with cerca"  # LLM tool result, English (marker word is the parameter name cerca)
+grillo/tools.py: "pagina"  # key of the reader's context message (protocol between Grillo's processes), not a message
+grillo/tools.py: "qui"  # key of the reader's context message (protocol between Grillo's processes), not a message
+grillo/tools.py: "prompt dei comandi"  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
+grillo/tools.py: "gestione attività"  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
+grillo/tools.py: "impostazioni"  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
+grillo/tools.py: "giù"  # internal key names accepted by premi_tasti (Italian and English), not a message
+grillo/tools.py: "pulsante"  # internal control kind id (screen._TYPES), not a message
+grillo/tools.py: "play_pausa (play/pause), avanti (next) or indietro (previous)"  # LLM tool parameter description, English; the values are internal command ids (Task 8)
+grillo/tools.py: "avanti"  # internal command ids of the media tool (Task 8), not a message
+grillo/tools.py: "indietro"  # internal command ids of the media tool (Task 8), not a message
+grillo/tools.py: "Invalid command: use play_pausa, avanti or indietro"  # LLM tool result, English; the values are internal command ids (Task 8)
+grillo/tools.py: "Copies a text to the clipboard; if incolla is true it also pastes it in the active window."  # LLM tool description, English (marker word is the parameter name incolla)
+grillo/impostazioni.py: "scheda"  # category id, internal
+grillo/impostazioni.py: "testo"  # type id of a setting, internal
+grillo/impostazioni.py: "lettore"  # process name of a setting, internal
+grillo/impostazioni.py: "lettore.ricevi_nvda"  # name of a setting, not shown
+grillo/impostazioni.py: "lettore.ricevi_jaws"  # name of a setting, not shown
+grillo/impostazioni.py: "lettore.motore"  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py: "lettore.voce_piper"  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py: "lettore.voce_onecore"  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py: "lettore.voce_sapi5"  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py: "lettore.voce_sapi5_altre"  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py: "lettore.parole_inglesi"  # name of a setting, not shown
+grillo/impostazioni.py: "tutti"  # process name of a setting, internal
+grillo/impostazioni.py: "lettore.velocita"  # name of a setting, not shown; process name of a setting, internal
+grillo/impostazioni.py: "lettore.volume"  # name of a setting, not shown; process name of a setting, internal
+grillo/impostazioni.py: "lettore.fili_piper"  # name of a setting, not shown
+grillo/impostazioni.py: "braille.attivo"  # name of a setting, not shown
+grillo/impostazioni.py: "scheda.porta"  # name of a setting, not shown; type id of a setting, internal; category id, internal
+grillo/impostazioni.py: "quando"  # JSON key in the settings file, not shown
+grillo/impostazioni.py: "nessuno"  # value of GRILLO_IMPOSTAZIONI/GRILLO_CRITERI that turns a file off, not shown
+grillo/impostazioni.py: "impostazioni.json"  # file name on disk
+grillo/impostazioni.py: "python -m grillo.impostazioni"  # command line (argparse prog), not a message
+grillo/interfaccia/finestra_impostazioni.py: "lettore.motore"  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py: "lettore.voce_piper"  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py: "lettore.fili_piper"  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py: "cerca-modelli"  # thread name, not shown
+grillo/interfaccia/finestra_impostazioni.py: "lettore."  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py: "impostazioni-grillo.json"  # file name on disk
+grillo/__main__.py: "nuova"  # type of a message between processes
+grillo/__main__.py: "--impostazioni"  # command line flag
+grillo/__main__.py: "--lettore"  # command line flag
+grillo/__main__.py: "--con-scheda"  # command line flag
+grillo/__main__.py: "impostazioni"  # name of a process, internal; name of a window or message value, internal
+grillo/__main__.py: "lettore"  # name of a process, internal; name of a window or message value, internal
+grillo/aggiorna.py: "errore"  # internal state value, not shown
+grillo/aggiorna.py: "nuova"  # type of a message between processes
+grillo/aggiornatore.py: "errore"  # internal state value, not shown
+grillo/aggiornatore.py: "apri"  # type of a message between processes
+grillo/canale.py: "tutti"  # target of a message between processes
+grillo/canale.py: "canale-leggi"  # thread name, not shown
+grillo/installa.py: "-E -s -m grillo --impostazioni"  # file name on disk (shortcut); command line of the shortcut, not a message
+grillo/installa.py: "Impostazioni di Grillo.lnk"  # file name on disk (shortcut); command line of the shortcut, not a message
+grillo/installa.py: "--non-avviare"  # command line flag
+grillo/installa_passi.py: "--ferma"  # command line flag
+grillo/interfaccia/__init__.py: "impostazioni"  # name of a window or message value, internal
+grillo/interfaccia/__init__.py: "voce"  # internal id of a menu item
+grillo/interfaccia/__init__.py: "indietro"  # internal id of a menu item or message
+grillo/interfaccia/__init__.py: "parla"  # key of a message between processes; type of a message between processes
+grillo/interfaccia/__init__.py: "testo"  # key of a message between processes; type of a message between processes
+grillo/interfaccia/__init__.py: "attivo"  # key of a message between processes
+grillo/interfaccia/__init__.py: "apri"  # type of a message between processes
+grillo/interfaccia/__init__.py: "cosa"  # key of a message between processes
+grillo/interfaccia/__init__.py: "tutti"  # target of a message between processes
+grillo/interfaccia/__init__.py: "ferma"  # type of a message between processes
+grillo/interfaccia/__init__.py: "lettore"  # name of a process, internal; target of a message between processes
+grillo/interfaccia/finestre.py: "testo"  # key of a message between processes
+grillo/interfaccia/finestre.py: "lettore"  # name of a process, internal
+grillo/interfaccia/guida.py: "lettore.velocita"  # name of a setting, not shown
+grillo/interfaccia/guida.py: "cerca-modelli"  # thread name, not shown
+grillo/nucleo.py: "parla"  # type of a message between processes
+grillo/nucleo.py: "testo"  # key of a message between processes
+grillo/overlay.py: "nuova"  # type of a message between processes
+grillo/supervisore.py: "parla"  # key of a message between processes; type of a message between processes
+grillo/supervisore.py: "testo"  # key of a message between processes; type of a message between processes
+grillo/supervisore.py: "indietro"  # internal id of a menu item or message
+grillo/supervisore.py: "ferma"  # type of a message between processes
+grillo/supervisore.py: "apri"  # key of a message between processes; type of a message between processes; name of a window or message value, internal
+grillo/supervisore.py: "cosa"  # key of a message between processes; type of a message between processes; name of a window or message value, internal
+grillo/supervisore.py: "impostazioni"  # key of a message between processes; type of a message between processes; name of a window or message value, internal
+grillo/supervisore.py: "evento-impostazioni"  # thread name, not shown
+grillo/__main__.py: "/nuova"  # name of a console command

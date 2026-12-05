@@ -2,6 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """Guard against Italian text left in the code, and tests of tools/i18n_check_moved.py."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -16,13 +17,20 @@ import i18n_check_moved as chk  # noqa: E402
 ALLOWLIST = Path(__file__).with_name("untranslated_allowlist.txt")
 
 
-def _allowed() -> set[str]:
+def parse_allowlist(text: str) -> set[tuple[str, str]]:
+    """Entries are  path: "literal"  # reason  (the literal as a JSON string, normalized)."""
     out = set()
-    for raw in ALLOWLIST.read_text(encoding="utf-8").splitlines():
-        entry = raw.split("#", 1)[0].strip()
-        if entry:
-            out.add(entry)
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        rel, _, rest = raw.partition(": ")
+        literal, _ = json.JSONDecoder().raw_decode(rest.lstrip())
+        out.add((rel.strip(), literal))
     return out
+
+
+def _allowed() -> set[tuple[str, str]]:
+    return parse_allowlist(ALLOWLIST.read_text(encoding="utf-8"))
 
 
 def untranslated() -> list[str]:
@@ -33,7 +41,7 @@ def untranslated() -> list[str]:
         if rel in chk.EXCLUDED:
             continue
         for line, text in chk.literals(path.read_text(encoding="utf-8"), translated=False):
-            if chk.has_italian(text) and f"{rel}:{line}" not in allowed:
+            if chk.has_italian(text) and (rel, chk.normalize(text)) not in allowed:
                 hits.append(f"{rel}:{line}: {text!r}")
     return hits
 
@@ -46,7 +54,7 @@ def test_no_untranslated():
 def test_msgids_are_english():
     """The message ids (in _()/ngettext() and in grillo.pot) are English: Italian goes in it.po.
 
-    A rare false positive can go in untranslated_allowlist.txt (path:line  # reason)."""
+    A rare false positive can go in untranslated_allowlist.txt (path: "literal"  # reason)."""
     allowed = _allowed()
     hits = []
     for path in sorted((ROOT / "grillo").rglob("*.py")):
@@ -54,7 +62,7 @@ def test_msgids_are_english():
         if rel in chk.EXCLUDED:
             continue
         for line, text in chk.msgids(path.read_text(encoding="utf-8")):
-            if chk.has_italian(text) and f"{rel}:{line}" not in allowed:
+            if chk.has_italian(text) and (rel, chk.normalize(text)) not in allowed:
                 hits.append(f"{rel}:{line}: {text!r}")
     from babel.messages.pofile import read_po
 
@@ -66,6 +74,16 @@ def test_msgids_are_english():
 
 
 # --- the helper and the moved-strings checker -------------------------------------------------
+
+def test_allowlist_keys_on_text_not_on_line():
+    entries = parse_allowlist('# c\n\na.py: "Non è {}"  # why # more\n')
+    assert entries == {("a.py", "Non è {}")}
+    src = 'x = "Non è %s"\n'
+    moved = "\n\n# moved down\n" + src
+    for source in (src, moved):
+        (line, text), = chk.literals(source, translated=False)
+        assert ("a.py", chk.normalize(text)) in entries
+
 
 def test_has_italian():
     assert chk.has_italian("Già fatto")
