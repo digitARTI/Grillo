@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Callable
 
 from .gesti import Dita
+from .i18n import _
 
 log = logging.getLogger("grillo.touchpad")
 
@@ -41,8 +42,6 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 hid = ctypes.WinDLL("hid")
 
-VUOLE_11 = "La modalità touchpad vuole Windows 11"
-NIENTE_TOUCHPAD = "Nessun touchpad di precisione: il rotore si usa da tastiera"
 
 _SPI_GET, _SPI_SET = 0x00AE, 0x00AF            # SPI_GETTOUCHPADPARAMETERS, SPI_SETTOUCHPADPARAMETERS
 _SPIF_SENDCHANGE = 0x02                       # senza SPIF_UPDATEINIFILE: il profilo dell'utente non si tocca
@@ -199,16 +198,16 @@ def _rimetti(salvati: dict) -> bool:
     Se Windows non risponde il file resta, e ci si riprova al prossimo avvio."""
     p = _leggi_parametri()
     if p is None:
-        log.error("Gesti del touchpad non rimessi: impostazioni non lette")
+        log.error("Touchpad gestures not restored: settings could not be read")
         return False
     for n in GESTI_WINDOWS:
         if n in salvati:
             setattr(p, n, int(bool(salvati[n])))
     if not _scrivi_parametri(p):
-        log.error("Gesti del touchpad non rimessi")
+        log.error("Touchpad gestures not restored")
         return False
     _file().unlink(missing_ok=True)
-    log.info("Gesti del touchpad rimessi com'erano")
+    log.info("Touchpad gestures restored")
     return True
 
 
@@ -222,7 +221,7 @@ def ripristina_se_serve() -> bool:
         if not isinstance(salvati, dict):
             raise ValueError("non è un dizionario")
     except (OSError, ValueError):
-        log.exception("File di ripristino del touchpad rovinato: lo tolgo")
+        log.exception("Touchpad restore file is damaged: removing it")
         f.unlink(missing_ok=True)
         return False
     return _rimetti(salvati)
@@ -231,10 +230,10 @@ def ripristina_se_serve() -> bool:
 def disponibile() -> str | None:
     """None se la modalità touchpad si può usare, altrimenti la frase che dice perché no."""
     if sys.getwindowsversion().build < 22000:
-        return VUOLE_11
+        return _("Touchpad mode needs Windows 11")
     p = _leggi_parametri()
     if p is None or not p.touchpadPresent:
-        return NIENTE_TOUCHPAD
+        return _("No precision touchpad: use the rotor from the keyboard")
     return None
 
 
@@ -331,8 +330,8 @@ class _Dispositivo:
         if not self.dita:
             raise OSError("Nessuna collezione-dito nel touchpad")
         for lc, (x0, x1, y0, y1), con_fiducia in self.dita:  # per la prova dal vivo: un touchpad nuovo, una volta
-            log.info("Touchpad %#x, collezione-dito %d: x da %d a %d, y da %d a %d%s", h, lc, x0, x1, y0, y1,
-                     ", con fiducia" if con_fiducia else "")
+            log.info("Touchpad %#x, finger collection %d: x from %d to %d, y from %d to %d%s", h, lc, x0, x1, y0, y1,
+                     ", with confidence" if con_fiducia else "")
         self.montaggio = Montaggio()
 
     def _ha(self, lc: int, uso: int) -> bool:
@@ -408,7 +407,7 @@ class Touchpad:
             errore = self._errore or "il thread del touchpad non risponde"
             self.spegni()
             raise OSError(errore)
-        log.info("Modalità touchpad accesa")
+        log.info("Touchpad mode on")
 
     def spegni(self) -> None:
         """Toglie hook e Raw Input e rimette i gesti di Windows. Si può chiamare più volte, da ogni thread."""
@@ -451,7 +450,7 @@ class Touchpad:
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
                 pass
         except Exception:
-            log.exception("Errore nel thread del hook del mouse")
+            log.exception("Error in the mouse hook thread")
         finally:
             self.attivo = False
             if hook:
@@ -508,7 +507,7 @@ class Touchpad:
                     self._input(msg.lParam)
                 user32.DispatchMessageW(ctypes.byref(msg))  # WM_INPUT vuole DefWindowProc per liberare i dati
         except Exception:
-            log.exception("Errore nel thread del touchpad")
+            log.exception("Error in the touchpad thread")
             self._errore = self._errore or "errore nel thread del touchpad"
         finally:
             self.attivo = False
@@ -520,7 +519,7 @@ class Touchpad:
                 user32.DestroyWindow(hwnd)
             self._pronto.set()
             if partito and not self._fermo:
-                log.error("Il thread del touchpad si è fermato da sé: touchpad normale")
+                log.error("The touchpad thread stopped by itself: back to the normal touchpad")
                 self._rimetti()
                 if self.su_caduta:
                     self.su_caduta()
@@ -552,13 +551,13 @@ class Touchpad:
                 if dita is not None:
                     self.su_dita(dict(dita), t)
         except Exception:
-            log.exception("Rapporto del touchpad non decodificato")
+            log.exception("Touchpad report could not be decoded")
 
     def _dispositivo(self, h: int) -> _Dispositivo | None:
         if h not in self._dispositivi:
             try:
                 self._dispositivi[h] = _Dispositivo(h)
             except OSError:
-                log.exception("Touchpad %#x non usabile", h)
+                log.exception("Touchpad %#x is not usable", h)
                 self._dispositivi[h] = None  # una volta sola: non si riprova a ogni rapporto
         return self._dispositivi[h]

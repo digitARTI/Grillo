@@ -73,7 +73,7 @@ def segnale_errore() -> None:
         for _ in range(3):
             winsound.Beep(300, 250)
     except Exception:
-        log.debug("Nemmeno il segnale sonoro è disponibile", exc_info=True)
+        log.debug("Not even the beep is available", exc_info=True)
 
 
 # Le tappe dal tasto al suono, in ordine. La loro somma è la misura intera (Voce.misure):
@@ -268,7 +268,7 @@ class Voce:
                 try:
                     self.su_detto(n, esito)
                 except Exception:
-                    log.exception("Errore nell'avviso di fine risposta")
+                    log.exception("Error in the end-of-answer notice")
 
     def parla(self) -> bool:
         # Conta anche la frase che si sta sintetizzando: con la voce neurale dura decimi di secondo,
@@ -331,22 +331,22 @@ class Voce:
                     try:
                         flusso.close()
                     except Exception:
-                        log.debug("Flusso audio non chiuso", exc_info=True)
+                        log.debug("Audio stream not closed", exc_info=True)
                 if tentativi == 0:
-                    log.exception("La voce del lettore non parte: riprovo")
+                    log.exception("The reader voice does not start: trying again")
                     segnale_errore()
                     self._pronta.set()  # chi aspetta la voce non resta fermo
                 else:
-                    log.warning("La voce del lettore non parte ancora (tentativo %d)", tentativi + 1)
+                    log.warning("The reader voice still does not start (attempt %d)", tentativi + 1)
                 time.sleep(ATTESE_VOCE[min(tentativi, len(ATTESE_VOCE) - 1)])
                 tentativi += 1
         if tentativi:
-            log.info("La voce del lettore è partita al tentativo %d", tentativi + 1)
+            log.info("The reader voice started at attempt %d", tentativi + 1)
             self.taci_lettura()  # le frasi accumulate intanto sono vecchie
         piper = self._carica_piper() if leggi("lettore.motore") == "piper" else None
         self.motore = "piper" if piper else self._famiglia
         self._hz = hz
-        log.info("Voce del lettore: %s, %d Hz, uscita %.0f ms", self._piper_nome if piper else voce.Voice.GetDescription(),
+        log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_nome if piper else voce.Voice.GetDescription(),
                  hz, self._uscita * 1000)
         self._pronta.set()
 
@@ -402,7 +402,7 @@ class Voce:
                             self.detto.append(testo)
                     primo = False
             except Exception:
-                log.exception("Sintesi non riuscita per %r", testo[:80])
+                log.exception("Speech synthesis failed for %r", testo[:80])
             if assistente:
                 with self._lock:
                     if finita and gen == self._gen_ass:
@@ -421,7 +421,7 @@ class Voce:
         try:
             self._pezzo(piper, testo, self.velocita, True, hz, fisso=True)
         except Exception as e:
-            log.debug("Frase breve %r non preparata: %s", testo, e)
+            log.debug("Short phrase %r not prepared: %s", testo, e)
 
     def _carica_piper(self):
         """La voce neurale, se c'è il modello (lettore.voce_piper, altrimenti quello dell'assistente).
@@ -439,10 +439,10 @@ class Voce:
             piper = self._piper_con_fili(PiperVoice, modello, leggi("lettore.fili_piper"))
             self._piper_cfg, self._piper_nome = SynthesisConfig, f"Piper {nome}"
             list(piper.synthesize("pronto"))  # la prima sintesi costa di più: meglio pagarla all'avvio
-            log.info("Piper %s caricato in %.1f s", nome, time.perf_counter() - t0)
+            log.info("Piper %s loaded in %.1f s", nome, time.perf_counter() - t0)
             return piper
         except Exception as e:
-            log.warning("Voce neurale non disponibile (%s: %s): uso la voce di Windows", type(e).__name__, e)
+            log.warning("Neural voice not available (%s: %s): using the Windows voice", type(e).__name__, e)
             return None
 
     @staticmethod
@@ -525,9 +525,9 @@ class Voce:
             from .impostazioni import IMPOSTAZIONI
 
             if (cambiate := voci.migra(IMPOSTAZIONI, voci.elenco())):
-                log.info("Scelte della voce di prima portate nei motori nuovi: %s", ", ".join(cambiate))
+                log.info("Earlier voice choices moved to the new engines: %s", ", ".join(cambiate))
         except Exception:
-            log.exception("Non riesco a portare la voce di Windows scelta prima")
+            log.exception("Cannot move the Windows voice chosen before")
         gettoni: dict[str, list] = {f: [] for f in voci.FAMIGLIE}
         for n, categoria in enumerate(_VOCI):
             try:
@@ -544,7 +544,7 @@ class Voce:
         motore = leggi("lettore.motore")
         famiglia = motore if motore in voci.FAMIGLIE else "onecore"
         if not gettoni[famiglia]:
-            log.warning("Nessuna voce per il motore %s: uso Windows OneCore", famiglia)
+            log.warning("No voice for the engine %s: using Windows OneCore", famiglia)
             famiglia = "onecore" if gettoni["onecore"] else next((f for f in gettoni if gettoni[f]), famiglia)
         self._famiglia = famiglia
         scelti = gettoni[famiglia]
@@ -556,7 +556,7 @@ class Voce:
                 trovata = None
             if trovata is not None:
                 return scelti[trovata]
-            log.warning("La voce «%s» non c'è: uso la prima italiana", voluta)
+            log.warning("The voice '%s' is not there: using the first voice of the language", voluta)
 
         def italiana(t) -> bool:  # della lingua di Grillo (grillo/languages): italiana se è l'italiano
             try:
@@ -566,7 +566,7 @@ class Voce:
 
         italiane = [t for t in scelti if italiana(t)] or [t for f in gettoni.values() for t in f if italiana(t)]
         if not italiane:
-            log.warning("Nessuna voce italiana di Windows: uso la prima del motore")
+            log.warning("No Windows voice for the language: using the first of the engine")
         return italiane[0] if italiane else (scelti[0] if scelti else None)
 
     def _apri(self):
@@ -588,8 +588,8 @@ class Voce:
                 self._uscita = float(flusso.latency)
                 return flusso, hz, formato
             except Exception as e:
-                log.info("Uscita audio %s a %d Hz non disponibile (%s)", device, hz, e)
-        log.warning("Nessuna uscita audio: il lettore resta muto")
+                log.info("Audio output %s at %d Hz not available (%s)", device, hz, e)
+        log.warning("No audio output: the reader stays silent")
         segnale_errore()
         return self._finto(22050), 22050, 22
 
@@ -642,7 +642,7 @@ class Voce:
             try:
                 f()
             except Exception:
-                log.exception("al_via non riuscita")
+                log.exception("al_via failed")
         if attesa:
             adesso = time.perf_counter()
             self.misure.append((attesa[0], (adesso - attesa[1] + self._uscita) * 1000))

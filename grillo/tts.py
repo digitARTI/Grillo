@@ -126,7 +126,7 @@ class Speaker:
             try:
                 return self._say_kokoro(text)
             except Exception as e:
-                log.warning("Kokoro non riuscito (%s: %s): uso Piper", type(e).__name__, e)
+                log.warning("Kokoro failed (%s: %s): using Piper", type(e).__name__, e)
         if CONFIG.tts_backend in ("piper", "kokoro", "lettore"):
             if not self._piper:
                 self._load_piper()
@@ -142,14 +142,14 @@ class Speaker:
         try:
             from piper import PiperVoice
         except ImportError:
-            log.warning("piper-tts non installato: uso la voce di Windows")
+            log.warning("piper-tts not installed: using the Windows voice")
             return
         voice = CONFIG.piper_voice  # es. it_IT-paola-medium (la predefinita della lingua, se non è scelta)
         folder = CONFIG.models_dir / "piper"
         # Niente scaricamento qui: una voce che manca si scarica, controllata, quando la si sceglie nelle
         # impostazioni o con Grillo più U (scarica_voci.py).
         if not all((folder / (voice + ext)).is_file() for ext in (".onnx", ".onnx.json")):
-            log.warning("Manca la voce Piper %s in %s: si scarica dalle impostazioni o con Grillo più U", voice, folder)
+            log.warning("The Piper voice %s is missing in %s: download it from the settings or with Grillo plus U", voice, folder)
             return
         self._piper = PiperVoice.load(str(folder / (voice + ".onnx")))
 
@@ -170,7 +170,7 @@ class Speaker:
         try:
             from kokoro_onnx import Kokoro
         except ImportError:
-            log.warning("kokoro-onnx non installato: uso Piper")
+            log.warning("kokoro-onnx not installed: using Piper")
             return
         # phonemizer avvisa a ogni parola inglese che toglie i marcatori di lingua: è voluto (vedi sotto)
         logging.getLogger("phonemizer").setLevel(logging.ERROR)
@@ -180,14 +180,14 @@ class Speaker:
             for name in (_KOKORO_MODEL, _KOKORO_VOICES):
                 path = folder / name
                 if not path.exists():
-                    log.info("Scarico %s...", name)
+                    log.info("Downloading %s...", name)
                     part = path.with_name(name + ".part")  # un download interrotto non lascia un file rotto
                     urllib.request.urlretrieve(_KOKORO_URL.format(name=name), part)
                     part.replace(path)
             self._kokoro = Kokoro(str(folder / _KOKORO_MODEL), str(folder / _KOKORO_VOICES))
             self._kokoro_audio("Pronto.")  # il primo giro è lento: meglio all'avvio che alla prima risposta
         except Exception as e:
-            log.warning("Kokoro non disponibile (%s: %s): uso Piper", type(e).__name__, e)
+            log.warning("Kokoro not available (%s: %s): using Piper", type(e).__name__, e)
             self._kokoro = None
             return
         threading.Thread(target=self._kokoro_worker, daemon=True, name="kokoro").start()
@@ -248,7 +248,7 @@ class Speaker:
                 if job.error:
                     if not played:
                         raise job.error  # niente detto ancora: say() ripete tutto con Piper
-                    log.warning("Kokoro si è fermato a metà (%s: %s)", type(job.error).__name__, job.error)
+                    log.warning("Kokoro stopped halfway (%s: %s)", type(job.error).__name__, job.error)
                     return
                 if job.audio is not None:
                     self._play(*job.audio)

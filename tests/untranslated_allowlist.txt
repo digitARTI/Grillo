@@ -57,7 +57,6 @@ grillo/lettore.py:2025  # name of a setting, not spoken
 grillo/lettore.py:2070  # key or value of a message between Grillo processes, not spoken
 grillo/lettore.py:2097  # thread name, not spoken
 grillo/lettore.py:2226  # thread name, not spoken
-grillo/nomi_file.py:54  # Italian spelling of file names for an Italian voice: language data, to be moved with the other pronunciation data
 grillo/nomi_file.py:75  # Italian spelling of file names for an Italian voice: language data, to be moved with the other pronunciation data
 grillo/ricevitori.py:163  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
 grillo/ricevitori.py:165  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
@@ -91,3 +90,54 @@ grillo/ruoli.py:243  # internal role/state key of the role rules (spoken through
 grillo/ruoli.py:247  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
 grillo/ruoli.py:249  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
 grillo/web.py:312  # thread name, not spoken
+grillo/comandi.py:93  # internal command id (method name of the reader), not spoken
+grillo/comandi.py:108  # internal command id (method name of the reader), not spoken
+grillo/comandi.py:111  # internal command id (method name of the reader), not spoken
+grillo/comandi.py:131  # internal command id (method name of the reader), not spoken
+grillo/comandi.py:136  # internal command id (method name of the reader), not spoken
+grillo/comandi.py:138  # internal command id (method name of the reader), not spoken
+grillo/comandi.py:171  # internal command id (method name of the reader), not spoken
+grillo/comandi.py:196  # internal command id (method name of the reader), not spoken
+grillo/comandi.py:205  # internal command id (method name of the reader), not spoken
+grillo/config.py:32  # name of a setting, not spoken
+grillo/dizionario.py:67  # diary text (the name of the file in a log line), not spoken
+grillo/dizionario.py:117  # name of a setting, not spoken
+grillo/parlato.py:87  # internal key of the speech timing stages (diagnostics), not spoken
+grillo/parlato.py:87  # internal key of the speech timing stages (diagnostics), not spoken
+grillo/parlato.py:100  # internal key of the speech timing stages (diagnostics), not spoken
+grillo/parlato.py:102  # internal key of the speech timing stages (diagnostics), not spoken
+grillo/parlato.py:119  # name of a setting, not spoken
+grillo/parlato.py:120  # name of a setting, not spoken
+grillo/parlato.py:153  # thread name, not spoken
+grillo/parlato.py:154  # thread name, not spoken
+grillo/parlato.py:346  # name of a setting, not spoken
+grillo/parlato.py:431  # name of a setting, not spoken
+grillo/parlato.py:439  # name of a setting, not spoken
+grillo/parlato.py:544  # name of a setting, not spoken
+grillo/parlato.py:605  # thread name, not spoken
+grillo/parlato.py:678  # internal sound name, not spoken
+grillo/parlato.py:679  # internal sound name, not spoken
+grillo/touchpad.py:181  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:184  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:192  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:222  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:312  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:315  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:319  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:331  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:407  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:444  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:484  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:488  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:496  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/touchpad.py:511  # exception message, only written to the log (to be rewritten in English with the other diary text)
+grillo/tts.py:92  # value of the tts_backend setting, not spoken
+grillo/tts.py:123  # value of the tts_backend setting, not spoken
+grillo/tts.py:130  # value of the tts_backend setting, not spoken
+grillo/voci.py:26  # name of a setting, not spoken
+grillo/voci.py:26  # name of a setting, not spoken
+grillo/voci.py:26  # name of a setting, not spoken
+grillo/voci.py:27  # name of a setting, not spoken
+grillo/voci.py:141  # name of a setting, not spoken
+grillo/voci.py:155  # name of a setting, not spoken
+grillo/voci.py:156  # name of a setting, not spoken

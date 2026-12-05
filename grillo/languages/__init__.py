@@ -15,6 +15,21 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True, eq=False)
+class FileNameWords:
+    """How a voice of the language says the parts of a file name (grillo/nomi_file.py)."""
+
+    extensions: dict[str, str]  # "pdf" -> how to say it (only after a dot: many are also words)
+    letters: dict[str, str]     # a letter -> its name, for acronyms and words without vowels
+    months: tuple[str, ...]     # January..December, as said in a date
+    vowels: str                 # the letters that make a word sayable
+    dot: str                    # the word for "." before an extension and between version numbers
+    version: str                # "version {number}": {number} is the digits joined with the dot word
+    date: str                   # {day} {month} {year}
+    time: str                   # {hour} {minute} (ints)
+    seconds: str                # added to time when there are seconds: {second} (int)
+
+
+@dataclass(frozen=True, eq=False)
 class LanguageProfile:
     code: str                       # "en" | "it", as in grillo.i18n.LANGUAGES
     whisper: str                    # the language Whisper transcribes
@@ -43,6 +58,7 @@ class LanguageProfile:
     # control types, verbs and objects (needed neither to choose nor enough to choose).
     control_stopwords: frozenset[str]
     control_generic: frozenset[str]
+    file_names: FileNameWords       # how file names are said (nomi_file.py)
 
 
 _loaded: dict[str, LanguageProfile] = {}

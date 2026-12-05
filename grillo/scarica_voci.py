@@ -22,6 +22,7 @@ from typing import Callable
 from urllib.parse import quote, urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .i18n import _
 from .url_modelli import HF_URL, REVISIONI_PIPER, VOCI_PIPER, VOCI_PIPER_INGLESI
 
 log = logging.getLogger("grillo.scarica_voci")
@@ -94,19 +95,19 @@ def _ammesso(indirizzo: str) -> bool:
 class _SoloAmmessi(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not _ammesso(urljoin(req.full_url, newurl)):
-            raise ErroreVoce("L'indirizzo della voce non è tra quelli ammessi")
+            raise ErroreVoce(_("The voice address is not one of the allowed ones"))
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _apri(indirizzo: str):
     if not _ammesso(indirizzo):
-        raise ErroreVoce("L'indirizzo della voce non è tra quelli ammessi")
+        raise ErroreVoce(_("The voice address is not one of the allowed ones"))
     from .versione import VERSIONE
 
     r = build_opener(_SoloAmmessi()).open(Request(indirizzo, headers={"User-Agent": f"Grillo/{VERSIONE}"}), timeout=30)
     if not _ammesso(r.geturl()):
         r.close()
-        raise ErroreVoce("L'indirizzo della voce non è tra quelli ammessi")
+        raise ErroreVoce(_("The voice address is not one of the allowed ones"))
     return r
 
 
@@ -133,7 +134,7 @@ def scarica(voce: dict, dove: Path | None = None, avanzamento: Callable[[float],
                 with apri(url(voce, chiave)) as r, open(parte, "wb") as f:
                     while blocco := r.read(1 << 16):
                         if fermo and fermo():
-                            raise ErroreVoce(f"Scaricamento di {voce['etichetta']} interrotto")
+                            raise ErroreVoce(_("Download of {voice} stopped").format(voice=voce["etichetta"]))
                         n += len(blocco)
                         if n > atteso:
                             break
@@ -142,17 +143,18 @@ def scarica(voce: dict, dove: Path | None = None, avanzamento: Callable[[float],
                         if avanzamento:
                             avanzamento((fatto + n) / totale)
             except OSError as e:
-                raise ErroreVoce(f"Non riesco a scaricare la voce {voce['etichetta']}: controlla la connessione "
-                                 "e riprova.") from e
+                raise ErroreVoce(_("Cannot download the voice {voice}: check the connection and try again.")
+                                 .format(voice=voce["etichetta"])) from e
             if n != atteso or h.hexdigest() != voce["sha256"][chiave]:
-                log.warning("Voce %s%s: %d byte su %d, SHA-256 %s", voce["nome"], ext, n, atteso, h.hexdigest())
-                raise ErroreVoce(f"La voce {voce['etichetta']} scaricata non supera il controllo: la scarto.")
+                log.warning("Voice %s%s: %d bytes of %d, SHA-256 %s", voce["nome"], ext, n, atteso, h.hexdigest())
+                raise ErroreVoce(_("The downloaded voice {voice} fails the check: discarding it.")
+                                 .format(voice=voce["etichetta"]))
             fatto += n
         for parte, finale in pronti:  # prima l'.onnx, poi il .json
             os.replace(parte, finale)
-        log.info("Voce %s scaricata e controllata", voce["nome"])
+        log.info("Voice %s downloaded and checked", voce["nome"])
     finally:
-        for parte, _ in pronti:
+        for parte, __ in pronti:
             parte.unlink(missing_ok=True)
 
 

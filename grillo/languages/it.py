@@ -5,7 +5,7 @@ comandi detti e le parole neutre da grillo/instrada.py, le parole della scelta l
 il sì e il no da grillo/impostazioni.py, voci e tabella braille dalle predefinite delle impostazioni.
 Le misure (tools/bench_instrada.py) valgono per questi dati: cambiandoli si rifà il banco."""
 
-from . import LanguageProfile
+from . import FileNameWords, LanguageProfile
 
 # frase intera (dopo la pulizia) -> metodo del lettore (lettore.COMANDI)
 _FRASI = {
@@ -117,6 +117,73 @@ inserisci inserire chiedi chiedere fai fare metti mettere avvia avviare serve bi
 _OGGETTI = frozenset("""mail email posta messaggio messaggi documento documenti file pagina testo chat conversazione
 programma app applicazione cartella sito""".split())
 
+# Nomi di file detti bene (nomi_file.py): dati spostati da lì così come erano.
+# Estensioni comuni e come dirle. Solo dopo un punto: molte sono anche parole («app», «log», «go»).
+# «com» manca apposta, perché è la fine degli indirizzi web.
+_ESTENSIONI = {
+    # documenti
+    "pdf": "pi di effe", "doc": "doc", "docx": "doc ics", "dot": "dot", "dotx": "dot ics",
+    "odt": "o di ti", "ods": "o di esse", "odp": "o di pi", "odg": "o di gi", "rtf": "erre ti effe",
+    "txt": "ti ics ti", "md": "emme di", "epub": "i pab", "mobi": "mobi", "pages": "peigis",
+    "xls": "ics elle esse", "xlsx": "ics elle esse ics", "xlsm": "ics elle esse emme", "csv": "ci esse vu",
+    "ppt": "pi pi ti", "pptx": "pi pi ti ics", "pps": "pi pi esse", "ppsx": "pi pi esse ics",
+    "p7m": "pi sette emme", "p7s": "pi sette esse", "xml": "ics emme elle", "json": "geison",
+    "yaml": "iamel", "yml": "iamel", "toml": "tomel", "ini": "ini", "cfg": "config", "conf": "conf",
+    "log": "log", "srt": "esse erre ti",
+    # posta e contatti
+    "eml": "e emme elle", "msg": "emme esse gi", "pst": "pi esse ti", "ics": "i ci esse",
+    "vcf": "vu ci effe",
+    # immagini
+    "jpg": "gei peg", "jpeg": "gei peg", "png": "pi enne gi", "gif": "gif", "bmp": "bi emme pi",
+    "tif": "tiff", "tiff": "tiff", "svg": "esse vu gi", "webp": "web pi", "heic": "eic",
+    "ico": "icona", "psd": "pi esse di", "raw": "rou", "dng": "di enne gi",
+    # audio e video
+    "mp3": "emme pi tre", "mp4": "emme pi quattro", "m4a": "emme quattro a", "wav": "uav",
+    "flac": "flac", "ogg": "ogg", "aac": "a a ci", "wma": "vu emme a", "opus": "opus",
+    "avi": "avi", "mkv": "emme cappa vu", "mov": "mov", "wmv": "vu emme vu", "webm": "web emme",
+    "m4v": "emme quattro vu",
+    # archivi e immagini disco
+    "zip": "zip", "rar": "rar", "7z": "sette zeta", "tar": "tar", "gz": "gi zeta", "tgz": "ti gi zeta",
+    "bz2": "bi zeta due", "xz": "ics zeta", "iso": "iso", "img": "i emme gi", "dmg": "di emme gi",
+    "cab": "cab",
+    # programmi e sistema
+    "exe": "e ics e", "msi": "emme esse i", "msix": "emme esse i ics", "appx": "app ics",
+    "dll": "di elle elle", "sys": "sis", "bat": "bat", "cmd": "ci emme di", "ps1": "pi esse uno",
+    "vbs": "vu bi esse", "reg": "reg", "lnk": "collegamento", "url": "u erre elle", "apk": "a pi cappa",
+    "jar": "giar", "deb": "deb", "rpm": "erre pi emme", "bak": "bak", "tmp": "temp", "old": "old",
+    # codice
+    "py": "pai", "pyw": "pai vu", "ipynb": "i pai enne bi", "js": "gei esse", "mjs": "emme gei esse",
+    "ts": "ti esse", "tsx": "ti esse ics", "jsx": "gei esse ics", "html": "acca ti emme elle",
+    "htm": "acca ti emme", "css": "ci esse esse", "php": "pi acca pi", "java": "giava",
+    "class": "class", "c": "ci", "h": "acca", "cpp": "ci pi pi", "hpp": "acca pi pi", "cs": "ci esse",
+    "rs": "erre esse", "rb": "erre bi", "sh": "esse acca", "lua": "lua", "sql": "esse cu elle",
+    "db": "di bi", "sqlite": "esse cu lait", "mdb": "emme di bi", "accdb": "a ci ci di bi",
+    "onnx": "o enne enne ics",
+    # caratteri
+    "ttf": "ti ti effe", "otf": "o ti effe", "woff": "uof", "woff2": "uof due",
+}
+
+_LETTERE = {
+    "a": "a", "b": "bi", "c": "ci", "d": "di", "e": "e", "f": "effe", "g": "gi", "h": "acca", "i": "i",
+    "j": "i lunga", "k": "cappa", "l": "elle", "m": "emme", "n": "enne", "o": "o", "p": "pi", "q": "cu",
+    "r": "erre", "s": "esse", "t": "ti", "u": "u", "v": "vu", "w": "doppia vu", "x": "ics", "y": "ipsilon",
+    "z": "zeta",
+}
+_MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
+         "ottobre", "novembre", "dicembre")
+
+_NOMI_FILE = FileNameWords(
+    extensions=_ESTENSIONI,
+    letters=_LETTERE,
+    months=_MESI,
+    vowels="aeiouyàèéìíòóùú",
+    dot="punto",
+    version="versione {number}",
+    date="{day} {month} {year}",
+    time="ore {hour} e {minute}",
+    seconds=" e {second}",
+)
+
 PROFILE = LanguageProfile(
     code="it",
     whisper="it",
@@ -140,4 +207,5 @@ PROFILE = LanguageProfile(
     no_words=frozenset({"no", "falso"}),
     control_stopwords=_VUOTE,
     control_generic=_TIPI_E_VERBI | _OGGETTI,
+    file_names=_NOMI_FILE,
 )

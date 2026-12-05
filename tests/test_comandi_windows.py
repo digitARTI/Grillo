@@ -187,3 +187,47 @@ def test_con_anche_finti_il_tasto_neutro_non_e_un_comando(tasti):
     assert not premi(0xFF, True, FINTO) and not premi(0xFF, False, FINTO)
     assert comandi == [(False, False, DESTRA, True)]
     assert 0xFF not in t._giu and 0xFF not in t._mangiati
+
+
+# --- in inglese -----------------------------------------------------------------------------------------
+
+@pytest.fixture
+def english():
+    from grillo import i18n
+
+    i18n.set_language("en")
+    try:
+        yield
+    finally:
+        i18n.set_language("it")
+
+
+def test_in_inglese_le_tabelle_si_fanno_nella_lingua_di_grillo(c, english):
+    assert c.nome_tasto((False, False, 0x27, True)) == "Alt plus right arrow"
+    assert c.nome_tasto((True, True, 0x4B, True)) == "Control plus Shift plus Alt plus K"
+    assert c.nome_tasto(None) == "no key"
+    assert c.principali()["leggi_ocr"] == (False, True, 0x42)
+    assert c.COMANDI[(False, True, 0x42)] == ("leggi_ocr", "Shift plus B", "the text in the window, read from the pixels")
+    assert c.CATEGORIE[0][0] == "Reading"
+    assert c.SENZA_GRILLO[0][0] == "Web pages, without the Grillo key"
+
+
+def test_in_inglese_ogni_comando_ha_spiegazione_e_argomento(c, english):
+    assert sorted(m for _, metodi in c.CATEGORIE for m in metodi) == sorted(c.principali())
+    assert set(c.SPIEGAZIONI) == set(c.principali())
+    titoli = {r[0] for r in c.SENZA_GRILLO}
+    for metodo, testo in c.SPIEGAZIONI.items():
+        assert testo.strip() and testo.endswith("."), metodo
+        assert "{" not in testo, metodo  # nessun segnaposto rimasto
+    for argomento, dove, elenco, _ in c.SENZA_GRILLO:
+        assert dove.endswith(".") and elenco, argomento
+    # gli argomenti nominati nelle spiegazioni esistono
+    for metodo in ("revisione", "modalita_touchpad"):
+        citati = {t for t in titoli if f'"{t}"' in c.SPIEGAZIONI[metodo]}
+        assert citati, metodo
+
+
+def test_gli_argomenti_citati_esistono_anche_in_italiano(c):
+    titoli = {r[0] for r in c.SENZA_GRILLO}
+    for metodo in ("revisione", "modalita_touchpad"):
+        assert any(f"«{t}»" in c.SPIEGAZIONI[metodo] for t in titoli), metodo

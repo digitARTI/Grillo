@@ -21,13 +21,77 @@ msgstr ""
 msgid " and "
 msgstr " e "
 
+#: grillo/voci.py
+msgid "(to download)"
+msgstr "(da scaricare)"
+
+#: grillo/comandi.py
+msgid "A letter"
+msgstr "Una lettera"
+
 #: grillo/lettore.py
 msgid "A question is waiting: answer it first, then try again"
 msgstr "C'è una domanda in attesa: rispondi prima, poi riprova"
 
+#: grillo/comandi.py
+msgid "A, or down arrow"
+msgstr "A, oppure freccia giù"
+
+#: grillo/comandi.py
+msgid "Activates the element you have reached by exploring, as if you clicked it."
+msgstr "Attiva l'elemento dove sei arrivato esplorando, come se lo cliccassi."
+
+#: grillo/comandi.py
+msgid "After Grillo plus Shift plus R, until you leave."
+msgstr "Dopo Grillo più Maiuscolo più R, finché non esci."
+
+#: grillo/comandi.py
+msgid "After Grillo plus Shift plus T, on the touchpad."
+msgstr "Dopo Grillo più Maiuscolo più T, sul touchpad."
+
+#: grillo/comandi.py
+msgid "After a search, goes back to the previous result."
+msgstr "Dopo una ricerca, torna al risultato precedente."
+
+#: grillo/comandi.py
+msgid "After a search, goes to the next result."
+msgstr "Dopo una ricerca, va al risultato successivo."
+
+#: grillo/comandi.py
+msgid "Alt"
+msgstr "Alt"
+
+#: grillo/comandi.py
+msgid "Alt plus down arrow"
+msgstr "Alt più freccia giù"
+
+#: grillo/comandi.py
+msgid "Alt plus left arrow"
+msgstr "Alt più freccia sinistra"
+
+#: grillo/comandi.py
+msgid "Alt plus right arrow"
+msgstr "Alt più freccia destra"
+
+#: grillo/comandi.py
+msgid "Alt plus up arrow"
+msgstr "Alt più freccia su"
+
+#: grillo/comandi.py
+msgid "Always, without the Grillo key"
+msgstr "Sempre, senza tasto Grillo"
+
+#: grillo/comandi.py
+msgid "Applications key"
+msgstr "Tasto Applicazioni"
+
 #: grillo/lettore.py
 msgid "April"
 msgstr "aprile"
+
+#: grillo/comandi.py
+msgid "Arrow keys in text fields"
+msgstr "Frecce nei campi di testo"
 
 #: grillo/lettore.py
 msgid "Asking the assistant"
@@ -36,6 +100,10 @@ msgstr "Chiedo all'assistente"
 #: grillo/lettore.py
 msgid "Asking vision for the name"
 msgstr "Chiedo il nome alla vista"
+
+#: grillo/comandi.py
+msgid "Assistant and model"
+msgstr "Assistente e modello"
 
 #: grillo/lettore.py
 msgid "August"
@@ -56,6 +124,10 @@ msgstr "Pulsanti"
 #: grillo/lettore.py
 msgid "Cancelled"
 msgstr "Annullato"
+
+#: grillo/scarica_voci.py
+msgid "Cannot download the voice {voice}: check the connection and try again."
+msgstr "Non riesco a scaricare la voce {voice}: controlla la connessione e riprova."
 
 #: grillo/tasti.py
 msgid "Caps Lock"
@@ -81,9 +153,17 @@ msgstr "Caratteri"
 msgid "Checking for updates"
 msgstr "Controllo gli aggiornamenti"
 
+#: grillo/comandi.py
+msgid "Checks for a new version of Grillo and, if there is one, installs it."
+msgstr "Controlla se c'è una versione nuova di Grillo e, se c'è, la installa."
+
 #: grillo/lettore.py
 msgid "Click on"
 msgstr "Clic su"
+
+#: grillo/comandi.py
+msgid "Closes Grillo. Asks you to press it a second time, so you do not close it by mistake."
+msgstr "Chiude Grillo. Chiede di premerlo una seconda volta, per non chiuderlo per sbaglio."
 
 #: grillo/lettore.py
 msgid "Confirmation needed. {question}. Press Y for yes, N for no."
@@ -93,9 +173,67 @@ msgstr "Conferma richiesta. {question}. Premi S per sì, N per no."
 msgid "Confirmed"
 msgstr "Confermato"
 
+#: grillo/comandi.py
+msgid "Control"
+msgstr "Control"
+
+#: grillo/comandi.py
+msgid "Control plus Alt plus G"
+msgstr "Control più Alt più G"
+
+#: grillo/comandi.py
+msgid "Control plus Alt plus arrow keys"
+msgstr "Control più Alt più frecce"
+
+#: grillo/comandi.py
+msgid "Control plus F"
+msgstr "Control più F"
+
+#: grillo/comandi.py
+msgid "Control plus down arrow"
+msgstr "Control più freccia giù"
+
+#: grillo/comandi.py
+msgid "Control plus left arrow"
+msgstr "Control più freccia sinistra"
+
+#: grillo/comandi.py
+msgid "Control plus right arrow"
+msgstr "Control più freccia destra"
+
+#: grillo/comandi.py
+msgid "Control plus up arrow"
+msgstr "Control più freccia su"
+
 #: grillo/lettore.py
 msgid "December"
 msgstr "dicembre"
+
+#: grillo/voci.py
+msgid "Default: the first voice in your language"
+msgstr "Predefinita: la prima voce italiana"
+
+#: grillo/comandi.py
+msgid "Delete"
+msgstr "Canc"
+
+#: grillo/comandi.py
+msgid ""
+"Does backwards what the rotor says: the previous heading or link, the character before, or raises"
+" the speed or the volume or turns the echo on and off. What you change stays saved."
+msgstr ""
+"Fa all'indietro quello che dice il rotore: il titolo o il collegamento precedente, il carattere "
+"prima, oppure alza la velocità o il volume o accende e spegne l'eco. Quello che cambi resta "
+"salvato."
+
+#: grillo/comandi.py
+msgid ""
+"Does forwards what the rotor says: the next heading or link, the character after, or lowers the "
+"speed or the volume or turns the echo on and off. What you change stays saved."
+msgstr ""
+"Fa in avanti quello che dice il rotore: il titolo o il collegamento successivo, il carattere "
+"dopo, oppure abbassa la velocità o il volume o accende e spegne l'eco. Quello che cambi resta "
+"salvato."
 
 #: grillo/lettore.py
 msgid "Done"
@@ -105,13 +243,49 @@ msgstr "Fatto"
 msgid "Double click on"
 msgstr "Doppio clic su"
 
-#: grillo/lettore.py
+#: grillo/comandi.py
+msgid "Double tap"
+msgstr "Doppio tocco"
+
+#: grillo/comandi.py
+msgid "Down arrow, up arrow"
+msgstr "Freccia giù, freccia su"
+
+#: grillo/scarica_voci.py
+msgid "Download of {voice} stopped"
+msgstr "Scaricamento di {voice} interrotto"
+
+#: grillo/comandi.py grillo/lettore.py
 msgid "End"
 msgstr "Fine"
 
 #: grillo/web.py
 msgid "End of page"
 msgstr "Fine della pagina"
+
+#: grillo/comandi.py
+msgid "Enter"
+msgstr "Invio"
+
+#: grillo/comandi.py
+msgid "Enter, Space"
+msgstr "Invio, Spazio"
+
+#: grillo/comandi.py
+msgid "Enters the element you have reached and goes to the first one it contains."
+msgstr "Entra nell'elemento dove sei arrivato e va al primo che contiene."
+
+#: grillo/comandi.py
+msgid ""
+"Explores the window without moving focus: goes to the element after the one you have reached and "
+"reads it."
+msgstr ""
+"Esplora la finestra senza spostare il focus: va all'elemento dopo quello dove sei arrivato e lo "
+"legge."
+
+#: grillo/comandi.py
+msgid "Explores the window without moving focus: goes to the element before and reads it."
+msgstr "Esplora la finestra senza spostare il focus: va all'elemento prima e lo legge."
 
 #: grillo/lettore.py
 msgid "February"
@@ -129,6 +303,18 @@ msgstr "Prima riga"
 msgid "Friday"
 msgstr "venerdì"
 
+#: grillo/comandi.py
+msgid ""
+"Gives a name to an element that has none, like an icon: type the name and press Enter. From then "
+"on the reader uses it."
+msgstr ""
+"Dai un nome a un elemento che non ce l'ha, come un'icona: scrivi il nome e premi Invio. Da lì il "
+"lettore usa quello."
+
+#: grillo/comandi.py
+msgid "Grillo"
+msgstr "Grillo"
+
 #: grillo/lettore.py
 msgid "Grillo closed"
 msgstr "Grillo chiuso"
@@ -141,6 +327,10 @@ msgstr "Grillo attivo. Tasto Grillo più 1 per i comandi, più N per il menu."
 msgid "Grillo is ready"
 msgstr "Grillo è pronto"
 
+#: grillo/comandi.py
+msgid "Grillo key twice"
+msgstr "Tasto Grillo due volte"
+
 #: grillo/lettore.py
 msgid "Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close."
 msgstr "Lettore di Grillo attivo. Tasto Grillo ({key}) + 1: comandi; + Q: chiudi."
@@ -149,9 +339,29 @@ msgstr "Lettore di Grillo attivo. Tasto Grillo ({key}) + 1: comandi; + Q: chiudi
 msgid "Grillo reader on. Press Grillo plus 1 for commands."
 msgstr "Lettore di Grillo attivo. Tasto Grillo più 1 per i comandi."
 
+#: grillo/comandi.py
+msgid "Has the model summarize the page or document in front of you."
+msgstr "Fa riassumere al modello la pagina o il documento che hai davanti."
+
 #: grillo/rotore.py
 msgid "Headings"
 msgstr "Titoli"
+
+#: grillo/comandi.py
+msgid ""
+"Hold down the Grillo key and V, say what you want and let go: the assistant listens and answers, "
+"and can also act for you."
+msgstr ""
+"Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e risponde,"
+" e può anche agire per te."
+
+#: grillo/comandi.py
+msgid "Home"
+msgstr "Inizio"
+
+#: grillo/comandi.py
+msgid "Home, End"
+msgstr "Inizio, Fine"
 
 #: grillo/lettore.py
 msgid "I can't activate it"
@@ -181,6 +391,16 @@ msgstr "Non riesco a riconoscere questo elemento: etichetta non salvata"
 msgid "I can't see any text on the screen."
 msgstr "Sullo schermo non leggo scritte."
 
+#: grillo/comandi.py
+msgid "In a field or a document, reads all the text from the cursor on. Any key stops it."
+msgstr ""
+"In un campo o in un documento, legge tutto il testo dal cursore in poi. Un tasto qualsiasi lo "
+"ferma."
+
+#: grillo/comandi.py
+msgid "In a field or a document, reads the line with the cursor."
+msgstr "In un campo o in un documento, legge la riga dove sta il cursore."
+
 #: grillo/tasti.py
 msgid "Insert"
 msgstr "Ins"
@@ -204,6 +424,10 @@ msgstr "luglio"
 #: grillo/lettore.py
 msgid "June"
 msgstr "giugno"
+
+#: grillo/comandi.py
+msgid "L, or up arrow"
+msgstr "L, oppure freccia su"
 
 #: grillo/lettore.py
 msgid "Label cancelled"
@@ -229,6 +453,18 @@ msgstr "Punti di riferimento"
 msgid "Last line"
 msgstr "Ultima riga"
 
+#: grillo/comandi.py
+msgid ""
+"Leaves the element you have reached and goes to the one that contains it, for example from the "
+"button to its box."
+msgstr ""
+"Esce dall'elemento dove sei arrivato e va a quello che lo contiene, per esempio dal pulsante al "
+"suo riquadro."
+
+#: grillo/comandi.py
+msgid "Like Grillo plus E, but the model suggests the name by looking at the element: Enter saves it."
+msgstr "Come Grillo più E, ma il nome lo propone il modello guardando l'elemento: Invio lo salva."
+
 #: grillo/rotore.py
 msgid "Lines"
 msgstr "Righe"
@@ -249,6 +485,10 @@ msgstr "Guardo la schermata"
 msgid "Looking for the answer"
 msgstr "Cerco la risposta"
 
+#: grillo/comandi.py
+msgid "Lowers the volume of the voice. It stays so next time too."
+msgstr "Abbassa il volume della voce. Resta così anche alla prossima volta."
+
 #: grillo/lettore.py
 msgid "March"
 msgstr "marzo"
@@ -264,6 +504,10 @@ msgstr "lunedì"
 #: grillo/lettore.py
 msgid "Mouse here"
 msgstr "Mouse qui"
+
+#: grillo/comandi.py
+msgid "Moving between elements"
+msgstr "Spostarsi tra gli elementi"
 
 #: grillo/lettore.py
 msgid "Name for {element}."
@@ -297,6 +541,10 @@ msgstr "Nessun elemento con {text}"
 msgid "No next element"
 msgstr "Nessun elemento successivo"
 
+#: grillo/touchpad.py
+msgid "No precision touchpad: use the rotor from the keyboard"
+msgstr "Nessun touchpad di precisione: il rotore si usa da tastiera"
+
 #: grillo/lettore.py
 msgid "No previous element"
 msgstr "Nessun elemento precedente"
@@ -312,6 +560,14 @@ msgstr "Nessuna selezione"
 #: grillo/lettore.py
 msgid "No status bar"
 msgstr "Nessuna barra di stato"
+
+#: grillo/dizionario.py
+msgid "No user file: the dictionary cannot be saved"
+msgstr "Nessun file dell'utente: il dizionario non si può salvare"
+
+#: grillo/comandi.py
+msgid "No user file: the keys cannot be saved"
+msgstr "Nessun file dell'utente: i tasti non si possono salvare"
 
 #: grillo/lettore.py
 msgid "Normal touchpad"
@@ -333,9 +589,53 @@ msgstr "novembre"
 msgid "October"
 msgstr "ottobre"
 
+#: grillo/comandi.py
+msgid "On web pages, in browse mode."
+msgstr "Nelle pagine web, in modalità di navigazione."
+
+#: grillo/comandi.py
+msgid ""
+"On web pages, switches from browse mode, where letters jump between headings and links, to focus "
+"mode, where you type in fields, and back."
+msgstr ""
+"Nelle pagine web passa dalla navigazione, dove le lettere saltano tra titoli e collegamenti, alla"
+" scrittura nei campi, e viceversa."
+
+#: grillo/comandi.py
+msgid "One finger right or left"
+msgstr "Un dito a destra o a sinistra"
+
+#: grillo/comandi.py
+msgid "One finger up or down"
+msgstr "Un dito in su o in giù"
+
+#: grillo/comandi.py
+msgid ""
+"Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
+"diagnostics, setup guide, update, going back to the previous version, exit."
+msgstr ""
+"Apre il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, voce in pausa, "
+"diagnostica, procedura guidata, aggiornamento, ritorno alla versione precedente, uscita."
+
+#: grillo/comandi.py
+msgid "Opens this window, with all the commands divided by topic."
+msgstr "Apre questa finestra, con tutti i comandi divisi per argomento."
+
+#: grillo/comandi.py
+msgid "Page down"
+msgstr "Pagina giù"
+
+#: grillo/comandi.py
+msgid "Page down, Page up"
+msgstr "Pagina giù, Pagina su"
+
 #: grillo/web.py
 msgid "Page loading"
 msgstr "Pagina in caricamento"
+
+#: grillo/comandi.py
+msgid "Page up"
+msgstr "Pagina su"
 
 #: grillo/lettore.py
 msgid "Question about the screen. Type and press Enter."
@@ -349,6 +649,10 @@ msgstr "Domanda annullata"
 msgid "Question for the assistant. Type and press Enter."
 msgstr "Domanda all'assistente. Scrivi e premi Invio."
 
+#: grillo/comandi.py
+msgid "Raises the volume of the voice. It stays so next time too."
+msgstr "Alza il volume della voce. Resta così anche alla prossima volta."
+
 #: grillo/lettore.py
 msgid "Reader closed"
 msgstr "Lettore chiuso"
@@ -357,6 +661,10 @@ msgstr "Lettore chiuso"
 msgid "Reader commands, with the Grillo key held down."
 msgstr "Comandi del lettore, con il tasto Grillo premuto."
 
+#: grillo/comandi.py
+msgid "Reading"
+msgstr "Lettura"
+
 #: grillo/lettore.py
 msgid "Reading from the screen"
 msgstr "Leggo dallo schermo"
@@ -364,6 +672,36 @@ msgstr "Leggo dallo schermo"
 #: grillo/web.py
 msgid "Reading the rest of the page"
 msgstr "Leggo il resto della pagina"
+
+#: grillo/comandi.py
+msgid ""
+"Reads again the element you have reached by exploring, which can be different from the one with "
+"focus."
+msgstr "Rilegge l'elemento dove sei arrivato esplorando, che può essere diverso da quello con il focus."
+
+#: grillo/comandi.py
+msgid "Reads in a row all the elements with a name in the window in front."
+msgstr "Legge di fila tutti gli elementi con un nome della finestra in primo piano."
+
+#: grillo/comandi.py
+msgid "Reads the status bar at the bottom of the window, where programs show page, line or notices."
+msgstr "Legge la barra di stato in fondo alla finestra, dove i programmi mostrano pagina, riga o avvisi."
+
+#: grillo/comandi.py
+msgid "Reads the text you selected, for example with Shift and the arrow keys."
+msgstr "Legge il testo che hai selezionato, per esempio con Maiuscolo e le frecce."
+
+#: grillo/comandi.py
+msgid ""
+"Recognizes the text drawn in the window and reads it in a row. Useful when the program tells the "
+"reader nothing."
+msgstr ""
+"Riconosce le scritte disegnate nella finestra e le legge di fila. Serve quando il programma non "
+"dice niente al lettore."
+
+#: grillo/comandi.py
+msgid "Repeats the name, type and state of the element you are on, for example a button or a field."
+msgstr "Ripete il nome, il tipo e lo stato dell'elemento su cui sei, per esempio un pulsante o un campo."
 
 #: grillo/lettore.py
 msgid "Review closed"
@@ -383,6 +721,14 @@ msgstr "Rivedo lo schermo"
 msgid "Right click on"
 msgstr "Clic destro su"
 
+#: grillo/comandi.py
+msgid "Rotor"
+msgstr "Rotore"
+
+#: grillo/comandi.py
+msgid "Rotor on the touchpad, gestures"
+msgstr "Rotore sul touchpad, gesti"
+
 #: grillo/lettore.py
 msgid "Rotor on the touchpad, the mouse is frozen too. Esc to leave"
 msgstr "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
@@ -390,6 +736,30 @@ msgstr "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
 #: grillo/lettore.py
 msgid "Saturday"
 msgstr "sabato"
+
+#: grillo/comandi.py
+msgid "Says the assistant's last answer again."
+msgstr "Ridice l'ultima risposta dell'assistente."
+
+#: grillo/comandi.py
+msgid "Says the title of the window in front: useful to know which program you are in."
+msgstr "Dice il titolo della finestra in primo piano: utile per sapere in che programma sei."
+
+#: grillo/comandi.py
+msgid "Says the window title and the element you are on, together."
+msgstr "Dice il titolo della finestra e l'elemento su cui sei, insieme."
+
+#: grillo/comandi.py
+msgid "Says today's time and date."
+msgstr "Dice l'ora e la data di oggi."
+
+#: grillo/comandi.py
+msgid "Screen read from pixels, and labels"
+msgstr "Schermo letto dai pixel ed etichette"
+
+#: grillo/comandi.py
+msgid "Screen review, without the Grillo key"
+msgstr "Revisione dello schermo, senza tasto Grillo"
 
 #: grillo/tasti.py
 msgid "Scroll Lock"
@@ -403,17 +773,93 @@ msgstr "Ricerca annullata"
 msgid "Search. Type and press Enter."
 msgstr "Cerca. Scrivi e premi Invio."
 
+#: grillo/comandi.py
+msgid "Searches the window for an element by name: type a part of the name and press Enter."
+msgstr "Cerca nella finestra un elemento per nome: scrivi una parte del nome e premi Invio."
+
+#: grillo/comandi.py
+msgid "Searching"
+msgstr "Cercare"
+
 #: grillo/lettore.py
 msgid "Selected: {text}"
 msgstr "Selezionato: {text}"
+
+#: grillo/comandi.py
+msgid "Sends the model only the image or element you have reached and describes it to you."
+msgstr "Manda al modello solo l'immagine o l'elemento dove sei arrivato e te lo descrive."
+
+#: grillo/comandi.py
+msgid "Sends the screen to the model and tells you what is there."
+msgstr "Manda la schermata al modello e ti dice cosa c'è."
 
 #: grillo/lettore.py
 msgid "September"
 msgstr "settembre"
 
+#: grillo/comandi.py
+msgid "Shift"
+msgstr "Maiuscolo"
+
+#: grillo/comandi.py
+msgid "Shift plus B"
+msgstr "Maiuscolo più B"
+
+#: grillo/comandi.py
+msgid "Shift plus D"
+msgstr "Maiuscolo più D"
+
+#: grillo/comandi.py
+msgid "Shift plus E"
+msgstr "Maiuscolo più E"
+
+#: grillo/comandi.py
+msgid "Shift plus Enter"
+msgstr "Maiuscolo più Invio"
+
+#: grillo/comandi.py
+msgid "Shift plus F3"
+msgstr "Maiuscolo più F3"
+
+#: grillo/comandi.py
+msgid "Shift plus O"
+msgstr "Maiuscolo più O"
+
+#: grillo/comandi.py
+msgid "Shift plus R"
+msgstr "Maiuscolo più R"
+
+#: grillo/comandi.py
+msgid "Shift plus S"
+msgstr "Maiuscolo più S"
+
+#: grillo/comandi.py
+msgid "Shift plus T"
+msgstr "Maiuscolo più T"
+
+#: grillo/comandi.py
+msgid "Shift plus down arrow"
+msgstr "Maiuscolo più freccia giù"
+
+#: grillo/comandi.py
+msgid "Shift plus left arrow"
+msgstr "Maiuscolo più freccia sinistra"
+
+#: grillo/comandi.py
+msgid "Shift plus right arrow"
+msgstr "Maiuscolo più freccia destra"
+
+#: grillo/comandi.py
+msgid "Shift plus up arrow"
+msgstr "Maiuscolo più freccia su"
+
 #: grillo/lettore.py
 msgid "Something went wrong."
 msgstr "Qualcosa è andato storto."
+
+#: grillo/comandi.py
+msgid "Space"
+msgstr "Spazio"
 
 #: grillo/lettore.py
 msgid "Speech off"
@@ -443,6 +889,10 @@ msgstr "Inizio della pagina"
 msgid "Stopping the assistant"
 msgstr "Fermo l'assistente"
 
+#: grillo/comandi.py
+msgid "Stops what the assistant is doing."
+msgstr "Ferma quello che l'assistente sta facendo."
+
 #: grillo/lettore.py
 msgid "Study mode off"
 msgstr "Modalità studio spenta"
@@ -462,6 +912,10 @@ msgstr "domenica"
 #: grillo/web.py
 msgid "Table edge"
 msgstr "Bordo della tabella"
+
+#: grillo/comandi.py
+msgid "Tap with two fingers"
+msgstr "Tocco con due dita"
 
 #: grillo/lettore.py
 msgid "The Grillo keyboard had come unhooked: it works again now."
@@ -487,6 +941,22 @@ msgstr "L'assistente non ha risposto."
 msgid "The assistant is not on"
 msgstr "L'assistente non è attivo"
 
+#: grillo/scarica_voci.py
+msgid "The downloaded voice {voice} fails the check: discarding it."
+msgstr "La voce {voice} scaricata non supera il controllo: la scarto."
+
+#: grillo/scarica_voci.py
+msgid "The voice address is not one of the allowed ones"
+msgstr "L'indirizzo della voce non è tra quelli ammessi"
+
+#: grillo/comandi.py
+msgid "The voice speaks faster. It stays so next time too."
+msgstr "La voce parla più in fretta. Resta così anche alla prossima volta."
+
+#: grillo/comandi.py
+msgid "The voice speaks slower. It stays so next time too."
+msgstr "La voce parla più lentamente. Resta così anche alla prossima volta."
+
 #: grillo/lettore.py
 msgid "The window has changed: review cancelled"
 msgstr "La finestra è cambiata: revisione annullata"
@@ -511,6 +981,10 @@ msgstr "Qui non c'è testo da leggere"
 msgid "There is no web page here"
 msgstr "Qui non c'è una pagina web"
 
+#: grillo/comandi.py
+msgid "They always work, while Grillo is on."
+msgstr "Valgono sempre, con Grillo acceso."
+
 #: grillo/lettore.py
 msgid "This window does not accept typing from the display"
 msgstr "Questa finestra non accetta la scrittura dalla barra"
@@ -531,9 +1005,71 @@ msgstr "Per chiudere Grillo premi di nuovo Grillo più Q"
 msgid "Touchpad mode did not start"
 msgstr "La modalità touchpad non è partita"
 
+#: grillo/touchpad.py
+msgid "Touchpad mode needs Windows 11"
+msgstr "La modalità touchpad vuole Windows 11"
+
 #: grillo/lettore.py
 msgid "Tuesday"
 msgstr "martedì"
+
+#: grillo/comandi.py
+msgid "Turns on or off reading every character as you type. It stays so next time too."
+msgstr "Accende o spegne la lettura di ogni carattere mentre scrivi. Resta così anche alla prossima volta."
+
+#: grillo/comandi.py
+msgid "Turns on or off reading every word when you finish typing it. It stays so next time too."
+msgstr ""
+"Accende o spegne la lettura di ogni parola quando la finisci di scrivere. Resta così anche alla "
+"prossima volta."
+
+#: grillo/comandi.py
+msgid "Turns the reader's voice off or on again."
+msgstr "Spegne o riaccende la voce del lettore."
+
+#: grillo/comandi.py
+msgid ""
+"Turns the rotor on the touchpad on and off, with the VoiceOver gestures: the gestures are in the "
+"topic \"Rotor on the touchpad, gestures\". While it is on, the touchpad and the mouse do not move"
+" the pointer: Esc to leave. It needs Windows 11 and a precision touchpad."
+msgstr ""
+"Accende e spegne il rotore sul touchpad, con i gesti di VoiceOver: i gesti sono nell'argomento "
+"«Rotore sul touchpad, gesti». Finché è acceso il touchpad e il mouse non muovono il puntatore: "
+"Esc per uscire. Serve Windows 11 e un touchpad di precisione."
+
+#: grillo/comandi.py
+msgid ""
+"Turns the rotor to the next mode, for example from Headings to Links, and says the name of the "
+"mode. The modes depend on where you are: on web pages headings, links, fields, buttons and "
+"landmarks; in text fields characters, words and lines; always speed, volume and echo. It uses the"
+" left Alt: the right Alt is AltGr."
+msgstr ""
+"Gira il rotore al modo dopo, per esempio da Titoli a Collegamenti, e dice il nome del modo. I "
+"modi dipendono da dove sei: nelle pagine web titoli, collegamenti, campi, pulsanti e punti di "
+"riferimento; nei campi di testo caratteri, parole e righe; sempre velocità, volume ed eco. Si usa"
+" Alt sinistro: Alt destro è AltGr."
+
+#: grillo/comandi.py
+msgid "Turns the rotor to the previous mode and says the name of the mode."
+msgstr "Gira il rotore al modo prima e dice il nome del modo."
+
+#: grillo/comandi.py
+msgid ""
+"Turns the window into a list of text and icons recognized from the pixels, to move through with "
+"the arrow keys and click with Enter. Esc leaves. All its keys are in the topic \"Screen review, "
+"without the Grillo key\"."
+msgstr ""
+"Trasforma la finestra in un elenco di scritte e icone riconosciute dai pixel, da scorrere con le "
+"frecce e cliccare con Invio. Esc esce. Tutti i suoi tasti sono nell'argomento «Revisione dello "
+"schermo, senza tasto Grillo»."
+
+#: grillo/comandi.py
+msgid "Two fingers turning"
+msgstr "Due dita che ruotano"
+
+#: grillo/comandi.py
+msgid "Type a question or a request to the assistant, who looks at the screen to answer."
+msgstr "Scrivi una domanda o una richiesta all'assistente, che guarda la schermata per rispondere."
 
 #: grillo/lettore.py
 msgid "Type and press Enter."
@@ -547,9 +1083,17 @@ msgstr "Scrivi il nuovo nome, oppure Invio da solo per togliere quello di adesso
 msgid "Untitled window"
 msgstr "Finestra senza titolo"
 
+#: grillo/comandi.py
+msgid "Up and down arrow"
+msgstr "Freccia su e giù"
+
 #: grillo/lettore.py
 msgid "Updates only work when Grillo is started normally"
 msgstr "Gli aggiornamenti si fanno solo con Grillo avviato normalmente"
+
+#: grillo/comandi.py
+msgid "V, held down"
+msgstr "V, tenuto premuto"
 
 #: grillo/lettore.py
 msgid "Vision does not know what it is. Press Grillo plus E to type the name yourself."
@@ -558,6 +1102,10 @@ msgstr "La vista non sa che cosa sia. Con Grillo più E puoi scrivere tu il nome
 #: grillo/lettore.py
 msgid "Vision suggests: {name}. Enter to save it, Esc to leave it."
 msgstr "La vista propone: {name}. Invio per salvarlo, Esc per lasciar stare."
+
+#: grillo/comandi.py
+msgid "Voice and echo"
+msgstr "Voce ed eco"
 
 #: grillo/rotore.py
 msgid "Volume"
@@ -583,6 +1131,10 @@ msgid_plural "Warning: {names} are also open, the two voices overlap."
 msgstr[0] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
 msgstr[1] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
 
+#: grillo/comandi.py
+msgid "Web pages, without the Grillo key"
+msgstr "Pagine web, senza tasto Grillo"
+
 #: grillo/lettore.py
 msgid "Wednesday"
 msgstr "mercoledì"
@@ -603,13 +1155,33 @@ msgstr "Eco delle parole attivo"
 msgid "Words"
 msgstr "Parole"
 
+#: grillo/comandi.py
+msgid "Y, or N or Esc"
+msgstr "S, oppure N o Esc"
+
 #: grillo/web.py
 msgid "You are not in a table"
 msgstr "Non sei in una tabella"
 
+#: grillo/comandi.py
+msgid "a question about the screen, with the model"
+msgstr "una domanda sulla schermata, con il modello"
+
 #: grillo/web.py
 msgid "above"
 msgstr "prima"
+
+#: grillo/comandi.py
+msgid "activates the element"
+msgstr "attiva l'elemento"
+
+#: grillo/comandi.py
+msgid "activates the element I have reached"
+msgstr "attiva l'elemento dove sono arrivato"
+
+#: grillo/comandi.py
+msgid "all the text from here on"
+msgstr "tutto il testo da qui in poi"
 
 #: grillo/lettore.py
 msgid "and sign"
@@ -619,12 +1191,24 @@ msgstr "e commerciale"
 msgid "apostrophe"
 msgstr "apostrofo"
 
+#: grillo/comandi.py
+msgid "apostrophe key"
+msgstr "à"
+
+#: grillo/comandi.py
+msgid "asks vision for the name of the element I have reached"
+msgstr "chiede alla vista il nome dell'elemento dove sono arrivato"
+
 #: grillo/lettore.py
 msgid "at"
 msgstr "chiocciola"
 
 #: grillo/lettore.py
 msgid "backslash"
+msgstr "barra rovesciata"
+
+#: grillo/comandi.py
+msgid "backslash key"
 msgstr "barra rovesciata"
 
 #: grillo/web.py
@@ -655,6 +1239,10 @@ msgstr "{letter} maiuscola"
 msgid "caption"
 msgstr "scritta"
 
+#: grillo/comandi.py
+msgid "character echo"
+msgstr "eco dei caratteri"
+
 #: grillo/lettore.py
 msgid "check box"
 msgstr "casella di controllo"
@@ -663,9 +1251,17 @@ msgstr "casella di controllo"
 msgid "checked"
 msgstr "selezionata"
 
+#: grillo/comandi.py
+msgid "checks for a new version of Grillo and installs it"
+msgstr "controlla se c'è una versione nuova di Grillo e la installa"
+
 #: grillo/ruoli.py
 msgid "chosen"
 msgstr "scelta"
+
+#: grillo/comandi.py
+msgid "clicks the element"
+msgstr "clicca l'elemento"
 
 #: grillo/lettore.py
 msgid "close brace"
@@ -675,9 +1271,17 @@ msgstr "chiusa graffa"
 msgid "close bracket"
 msgstr "chiusa quadra"
 
+#: grillo/comandi.py
+msgid "close bracket key"
+msgstr "ì"
+
 #: grillo/lettore.py
 msgid "close parenthesis"
 msgstr "chiusa tonda"
+
+#: grillo/comandi.py
+msgid "closes Grillo"
+msgstr "chiude Grillo"
 
 #: grillo/lettore.py
 msgid "collapsed"
@@ -699,6 +1303,10 @@ msgstr "casella combinata"
 msgid "comma"
 msgstr "virgola"
 
+#: grillo/comandi.py
+msgid "comma key"
+msgstr "virgola"
+
 #: grillo/web.py
 msgid "complementary"
 msgstr "complementare"
@@ -707,9 +1315,21 @@ msgstr "complementare"
 msgid "dash"
 msgstr "trattino"
 
+#: grillo/comandi.py
+msgid "describes the image or element I have reached, with the model"
+msgstr "descrive l'immagine o l'elemento dove sono arrivato, con il modello"
+
+#: grillo/comandi.py
+msgid "describes the screen, with the model"
+msgstr "descrive la schermata, con il modello"
+
 #: grillo/lettore.py
 msgid "document"
 msgstr "documento"
+
+#: grillo/comandi.py
+msgid "does its normal job, for example Caps Lock"
+msgstr "fa il suo mestiere normale, per esempio Bloc Maiusc"
 
 #: grillo/lettore.py
 msgid "dollar"
@@ -718,6 +1338,14 @@ msgstr "dollaro"
 #: grillo/lettore.py
 msgid "dot"
 msgstr "punto"
+
+#: grillo/comandi.py
+msgid "double click"
+msgstr "doppio clic"
+
+#: grillo/comandi.py
+msgid "down arrow"
+msgstr "freccia giù"
 
 #: grillo/ruoli.py
 msgid "drop-down"
@@ -747,6 +1375,10 @@ msgstr "fine"
 msgid "equals"
 msgstr "uguale"
 
+#: grillo/comandi.py
+msgid "equals key"
+msgstr "più"
+
 #: grillo/lettore.py
 msgid "euro"
 msgstr "euro"
@@ -759,6 +1391,10 @@ msgstr "punto esclamativo"
 msgid "expanded"
 msgstr "espanso"
 
+#: grillo/comandi.py
+msgid "faster voice"
+msgstr "voce più veloce"
+
 #: grillo/ruoli.py
 msgid "field"
 msgstr "campo"
@@ -770,6 +1406,26 @@ msgstr "piè di pagina"
 #: grillo/web.py
 msgid "form"
 msgstr "modulo"
+
+#: grillo/comandi.py
+msgid "from focus mode goes back to browse mode"
+msgstr "dalla modalità di scrittura torna alla navigazione"
+
+#: grillo/comandi.py
+msgid "give a name to the element I have reached"
+msgstr "dai un nome all'elemento dove sono arrivato"
+
+#: grillo/comandi.py
+msgid "goes to the next one, following the rotor"
+msgstr "va al successivo, secondo il rotore"
+
+#: grillo/comandi.py
+msgid "goes to the previous one, following the rotor"
+msgstr "va al precedente, secondo il rotore"
+
+#: grillo/comandi.py
+msgid "grave accent key"
+msgstr "ò"
 
 #: grillo/lettore.py
 msgid "greater than"
@@ -807,17 +1463,49 @@ msgstr "icona"
 msgid "image"
 msgstr "immagine"
 
+#: grillo/comandi.py
+msgid "in an assistant confirmation: confirms, or cancels"
+msgstr "in una conferma dell'assistente: conferma, oppure annulla"
+
+#: grillo/comandi.py
+msgid "in tables, one cell at a time"
+msgstr "nelle tabelle, una cella alla volta"
+
 #: grillo/ruoli.py
 msgid "item"
 msgstr "voce"
+
+#: grillo/comandi.py
+msgid "key {code}"
+msgstr "tasto {code}"
 
 #: grillo/web.py
 msgid "landmark"
 msgstr "punto di riferimento"
 
+#: grillo/comandi.py
+msgid "leaves the review"
+msgstr "esce dalla revisione"
+
+#: grillo/comandi.py
+msgid "leaves touchpad mode"
+msgstr "esce dalla modalità touchpad"
+
+#: grillo/comandi.py
+msgid "left arrow"
+msgstr "freccia sinistra"
+
 #: grillo/lettore.py
 msgid "less than"
 msgstr "minore"
+
+#: grillo/comandi.py
+msgid "less than key"
+msgstr "minore"
+
+#: grillo/comandi.py
+msgid "like Grillo plus Alt plus up or down arrow"
+msgstr "come Grillo più Alt più freccia su o giù"
 
 #: grillo/lettore.py
 msgid "link"
@@ -826,6 +1514,14 @@ msgstr "collegamento"
 #: grillo/lettore.py
 msgid "list"
 msgstr "elenco"
+
+#: grillo/comandi.py
+msgid "louder volume"
+msgstr "volume più alto"
+
+#: grillo/comandi.py
+msgid "lower volume"
+msgstr "volume più basso"
 
 #: grillo/web.py
 msgid "main"
@@ -846,6 +1542,10 @@ msgstr "barra dei menu"
 #: grillo/lettore.py
 msgid "menu button"
 msgstr "pulsante con menu"
+
+#: grillo/comandi.py
+msgid "minus key"
+msgstr "meno"
 
 #: grillo/web.py
 msgid "more buttons"
@@ -899,6 +1599,10 @@ msgstr "altri pulsanti di opzione"
 msgid "more tables"
 msgstr "altre tabelle"
 
+#: grillo/comandi.py
+msgid "moves only the mouse over the element"
+msgstr "porta solo il mouse sopra l'elemento"
+
 #: grillo/web.py
 msgid "navigation"
 msgstr "navigazione"
@@ -906,6 +1610,10 @@ msgstr "navigazione"
 #: grillo/lettore.py
 msgid "new line"
 msgstr "a capo"
+
+#: grillo/comandi.py
+msgid "no key"
+msgstr "nessun tasto"
 
 #: grillo/lettore.py
 msgid "no selection"
@@ -939,6 +1647,14 @@ msgstr "spento"
 msgid "on"
 msgstr "attivo"
 
+#: grillo/comandi.py
+msgid "on web pages, browse mode or focus mode"
+msgstr "nelle pagine web, navigazione o scrittura"
+
+#: grillo/comandi.py
+msgid "one element at a time"
+msgstr "un elemento alla volta"
+
 #: grillo/lettore.py
 msgid "open brace"
 msgstr "aperta graffa"
@@ -946,6 +1662,10 @@ msgstr "aperta graffa"
 #: grillo/lettore.py
 msgid "open bracket"
 msgstr "aperta quadra"
+
+#: grillo/comandi.py
+msgid "open bracket key"
+msgstr "apostrofo"
 
 #: grillo/lettore.py
 msgid "open parenthesis"
@@ -966,6 +1686,10 @@ msgstr "password"
 #: grillo/lettore.py
 msgid "percent"
 msgstr "percento"
+
+#: grillo/comandi.py
+msgid "period key"
+msgstr "punto"
 
 #: grillo/lettore.py
 msgid "plus"
@@ -999,6 +1723,22 @@ msgstr "sola lettura"
 msgid "region"
 msgstr "regione"
 
+#: grillo/comandi.py
+msgid "repeats the assistant's last answer"
+msgstr "ridice l'ultima risposta dell'assistente"
+
+#: grillo/comandi.py
+msgid "right arrow"
+msgstr "freccia destra"
+
+#: grillo/comandi.py
+msgid "right click"
+msgstr "clic destro"
+
+#: grillo/comandi.py
+msgid "rotor on the touchpad: enter and leave"
+msgstr "rotore sul touchpad: entra ed esce"
+
 #: grillo/web.py
 msgid "row {number}"
 msgstr "riga {number}"
@@ -1007,6 +1747,10 @@ msgstr "riga {number}"
 msgid "row {row}, column {column}"
 msgstr "riga {row}, colonna {column}"
 
+#: grillo/comandi.py
+msgid "screen review: text and icons from the pixels, to move through and click"
+msgstr "revisione dello schermo: scritte e icone dai pixel, da scorrere e cliccare"
+
 #: grillo/lettore.py
 msgid "scroll bar"
 msgstr "barra di scorrimento"
@@ -1014,6 +1758,10 @@ msgstr "barra di scorrimento"
 #: grillo/web.py
 msgid "search"
 msgstr "ricerca"
+
+#: grillo/comandi.py
+msgid "searches for an element by name"
+msgstr "cerca un elemento per nome"
 
 #: grillo/lettore.py
 msgid "selected"
@@ -1027,17 +1775,41 @@ msgstr "selezionato {text}"
 msgid "semicolon"
 msgstr "punto e virgola"
 
+#: grillo/comandi.py
+msgid "semicolon key"
+msgstr "è"
+
+#: grillo/comandi.py
+msgid "silences the voice"
+msgstr "fa tacere la voce"
+
+#: grillo/comandi.py
+msgid "silences the voice (any other key also stops the sentence)"
+msgstr "fa tacere la voce (anche ogni altro tasto interrompe la frase)"
+
 #: grillo/lettore.py
 msgid "slash"
 msgstr "barra"
+
+#: grillo/comandi.py
+msgid "slash key"
+msgstr "ù"
 
 #: grillo/lettore.py
 msgid "slider"
 msgstr "cursore"
 
+#: grillo/comandi.py
+msgid "slower voice"
+msgstr "voce più lenta"
+
 #: grillo/lettore.py
 msgid "space"
 msgstr "spazio"
+
+#: grillo/comandi.py
+msgid "speech on or off"
+msgstr "voce accesa o spenta"
 
 #: grillo/lettore.py
 msgid "spin box"
@@ -1047,9 +1819,17 @@ msgstr "casella numerica"
 msgid "star"
 msgstr "asterisco"
 
+#: grillo/comandi.py
+msgid "starts Grillo when it is off, from anywhere"
+msgstr "avvia Grillo quando è spento, da qualsiasi punto"
+
 #: grillo/lettore.py
 msgid "status bar"
 msgstr "barra di stato"
+
+#: grillo/comandi.py
+msgid "stops the assistant's work"
+msgstr "ferma il lavoro dell'assistente"
 
 #: grillo/lettore.py
 msgid "study"
@@ -1062,6 +1842,10 @@ msgstr "studio spento"
 #: grillo/java.py grillo/lettore.py grillo/menu.py
 msgid "submenu"
 msgstr "sottomenu"
+
+#: grillo/comandi.py
+msgid "summarizes the page or document, with the model"
+msgstr "riassume la pagina o il documento, con il modello"
 
 #: grillo/lettore.py
 msgid "switch"
@@ -1091,6 +1875,10 @@ msgstr "scheda {name}. {text}"
 msgid "table"
 msgstr "tabella"
 
+#: grillo/comandi.py
+msgid "talk to the assistant while you hold it"
+msgstr "parla all'assistente finché lo tieni"
+
 #: grillo/ruoli.py
 msgid "text"
 msgstr "testo"
@@ -1098,6 +1886,150 @@ msgstr "testo"
 #: grillo/tasti.py
 msgid "the Applications key"
 msgstr "il tasto Applicazioni"
+
+#: grillo/comandi.py
+msgid "the Grillo menu: settings, history, exit"
+msgstr "il menu di Grillo: impostazioni, cronologia, uscita"
+
+#: grillo/comandi.py
+msgid "the character to the right and left, the line up and down, the word with Control"
+msgstr "il carattere a destra e sinistra, la riga su e giù, la parola con Control"
+
+#: grillo/comandi.py
+msgid "the commands window"
+msgstr "la finestra dei comandi"
+
+#: grillo/comandi.py
+msgid "the container"
+msgstr "il contenitore"
+
+#: grillo/comandi.py
+msgid "the element I have reached"
+msgstr "l'elemento dove sono arrivato"
+
+#: grillo/comandi.py
+msgid "the element after and the one before (also Tab and Shift plus Tab)"
+msgstr "l'elemento dopo e quello prima (anche Tab e Maiuscolo più Tab)"
+
+#: grillo/comandi.py
+msgid "the element after or before"
+msgstr "l'elemento dopo o prima"
+
+#: grillo/comandi.py
+msgid "the element that has focus"
+msgstr "l'elemento che ha il focus"
+
+#: grillo/comandi.py
+msgid "the first and the last element"
+msgstr "il primo e l'ultimo elemento"
+
+#: grillo/comandi.py
+msgid "the first element inside"
+msgstr "il primo elemento contenuto"
+
+#: grillo/comandi.py
+msgid "the heading of that level"
+msgstr "il titolo di quel livello"
+
+#: grillo/comandi.py
+msgid "the line after and the one before"
+msgstr "la riga dopo e quella prima"
+
+#: grillo/comandi.py
+msgid "the line with the cursor"
+msgstr "la riga dove sta il cursore"
+
+#: grillo/comandi.py
+msgid "the next button"
+msgstr "il pulsante successivo"
+
+#: grillo/comandi.py
+msgid "the next check box"
+msgstr "la casella di controllo successiva"
+
+#: grillo/comandi.py
+msgid "the next combo box"
+msgstr "la casella combinata successiva"
+
+#: grillo/comandi.py
+msgid "the next element"
+msgstr "l'elemento successivo"
+
+#: grillo/comandi.py
+msgid "the next field"
+msgstr "il campo successivo"
+
+#: grillo/comandi.py
+msgid "the next heading"
+msgstr "il titolo successivo"
+
+#: grillo/comandi.py
+msgid "the next image"
+msgstr "l'immagine successiva"
+
+#: grillo/comandi.py
+msgid "the next landmark"
+msgstr "il punto di riferimento successivo"
+
+#: grillo/comandi.py
+msgid "the next link"
+msgstr "il collegamento successivo"
+
+#: grillo/comandi.py
+msgid "the next list"
+msgstr "l'elenco successivo"
+
+#: grillo/comandi.py
+msgid "the next radio button"
+msgstr "il pulsante di opzione successivo"
+
+#: grillo/comandi.py
+msgid "the next result"
+msgstr "il risultato successivo"
+
+#: grillo/comandi.py
+msgid "the next table"
+msgstr "la tabella successiva"
+
+#: grillo/comandi.py
+msgid "the next text field"
+msgstr "il campo di testo successivo"
+
+#: grillo/comandi.py
+msgid "the next text that starts like this"
+msgstr "la prossima scritta che comincia così"
+
+#: grillo/comandi.py
+msgid "the previous element"
+msgstr "l'elemento precedente"
+
+#: grillo/comandi.py
+msgid "the previous result"
+msgstr "il risultato precedente"
+
+#: grillo/comandi.py
+msgid "the selected text"
+msgstr "il testo selezionato"
+
+#: grillo/comandi.py
+msgid "the status bar"
+msgstr "la barra di stato"
+
+#: grillo/comandi.py
+msgid "the text in the window, read from the pixels"
+msgstr "le scritte della finestra lette dai pixel"
+
+#: grillo/comandi.py
+msgid "the time and date"
+msgstr "l'ora e la data"
+
+#: grillo/comandi.py
+msgid "the whole window"
+msgstr "tutta la finestra"
+
+#: grillo/comandi.py
+msgid "the window title"
+msgstr "il titolo della finestra"
 
 #: grillo/ruoli.py
 msgid "tick box"
@@ -1123,6 +2055,18 @@ msgstr "suggerimento"
 msgid "tree view"
 msgstr "albero"
 
+#: grillo/comandi.py
+msgid "turn the rotor, one mode every 30 degrees or so: clockwise goes forward"
+msgstr "girano il rotore, un modo ogni 30 gradi circa: in senso orario in avanti"
+
+#: grillo/comandi.py
+msgid "turns the rotor back"
+msgstr "gira il rotore indietro"
+
+#: grillo/comandi.py
+msgid "turns the rotor forward"
+msgstr "gira il rotore in avanti"
+
 #: grillo/web.py
 msgid "typing mode"
 msgstr "modalità scrittura"
@@ -1143,13 +2087,29 @@ msgstr "elemento senza nome"
 msgid "untitled window"
 msgstr "finestra senza titolo"
 
+#: grillo/comandi.py
+msgid "up arrow"
+msgstr "freccia su"
+
 #: grillo/lettore.py
 msgid "vertical bar"
 msgstr "barra verticale"
 
+#: grillo/comandi.py
+msgid "where I am"
+msgstr "dove sono"
+
 #: grillo/lettore.py
 msgid "window"
 msgstr "finestra"
+
+#: grillo/comandi.py
+msgid "word echo"
+msgstr "eco delle parole"
+
+#: grillo/comandi.py
+msgid "{first} plus {second}"
+msgstr "{first} più {second}"
 
 #: grillo/lettore.py
 msgid "{item}, {number} of {total}"
@@ -1212,4 +2172,12 @@ msgstr "{question}. Premi S per sì, N per no."
 #: grillo/lettore.py
 msgid "{rows} rows of {cells} cells"
 msgstr "{rows} righe da {cells} celle"
+
+#: grillo/voci.py
+msgid "{voice} (not found)"
+msgstr "{voice} (non trovata)"
+
+#: grillo/voci.py
+msgid "{voice} (not installed)"
+msgstr "{voice} (non installata)"
 

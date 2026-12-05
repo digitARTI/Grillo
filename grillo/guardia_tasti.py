@@ -141,12 +141,12 @@ class Guardia:
                 return False
             (g0, v0), (g1, v1) = self._conti[0], self._conti[-1]
             if self.tasti.staccato(g1 - g0, v1 - v0, time.monotonic()) and primo_piano_normale():
-                log.warning("Il gancio della tastiera non sente più i tasti: lo rimetto")
+                log.warning("The keyboard hook no longer hears the keys: installing it again")
                 self.tasti.rimetti()
                 self._conti.clear()  # si ricomincia a contare col gancio nuovo
                 return True
         except Exception:
-            log.exception("Controllo del gancio della tastiera non riuscito")
+            log.exception("Keyboard hook check failed")
         return False
 
     def _gira(self) -> None:
@@ -156,15 +156,15 @@ class Guardia:
         user32.RegisterClassW(ctypes.byref(classe))
         hwnd = user32.CreateWindowExW(0, nome, "", 0, 0, 0, 0, 0, _HWND_MESSAGE, None, istanza, None)
         if not hwnd:
-            log.warning("Guardia della tastiera senza finestra (errore %d)", ctypes.get_last_error())
+            log.warning("Keyboard guard without a window (error %d)", ctypes.get_last_error())
             return
         tastiera = _RAWINPUTDEVICE(0x01, 0x06, _RIDEV_INPUTSINK, hwnd)  # desktop generico, tastiera
         if not user32.RegisterRawInputDevices(ctypes.byref(tastiera), 1, ctypes.sizeof(tastiera)):
-            log.warning("Guardia della tastiera senza raw input (errore %d)", ctypes.get_last_error())
+            log.warning("Keyboard guard without raw input (error %d)", ctypes.get_last_error())
             return
         user32.SetTimer(hwnd, 1, _OGNI_MS, None)
         self.attiva = True
-        log.info("Guardia della tastiera attiva")
+        log.info("Keyboard guard on")
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             user32.TranslateMessage(ctypes.byref(msg))
@@ -176,5 +176,5 @@ def avvia(tasti) -> Guardia | None:
         tasti.guardia = Guardia(tasti)
         return tasti.guardia
     except Exception:
-        log.exception("Guardia della tastiera non avviata")
+        log.exception("Keyboard guard did not start")
         return None

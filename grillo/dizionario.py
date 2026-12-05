@@ -23,6 +23,7 @@ import re
 from pathlib import Path
 
 from . import impostazioni
+from .i18n import _
 from .languages import profile
 from .nomi_file import normalizza as _nomi_file
 
@@ -42,7 +43,7 @@ def _leggi(f: Path, cosa: str) -> list[dict]:
     except FileNotFoundError:
         return []
     except (OSError, ValueError) as e:
-        log.warning("%s illeggibile (%s): lo ignoro", cosa, e)
+        log.warning("%s unreadable (%s): ignoring it", cosa, e)
         return []
     voci = []
     for v in dati if isinstance(dati, list) else []:
@@ -61,7 +62,7 @@ def leggi_integrate(f: Path | None = None) -> list[dict]:
     """Le parole dell'elenco integrato. Se il file manca o è rotto si parla lo stesso, senza."""
     f = f or INTEGRATO
     if not f.exists():
-        log.warning("Elenco integrato di pronuncia non trovato (%s): ne faccio a meno", f)
+        log.warning("Built-in pronunciation list not found (%s): going without it", f)
         return []
     return _leggi(f, "Elenco integrato di pronuncia")
 
@@ -75,7 +76,7 @@ def unisci(integrate: list[dict], utente: list[dict]) -> list[dict]:
 def salva_voci(voci: list[dict], f: Path | None = None) -> None:
     f = f or file()
     if f is None:
-        raise RuntimeError("Nessun file dell'utente: il dizionario non si può salvare")
+        raise RuntimeError(_("No user file: the dictionary cannot be saved"))
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_name(f.name + ".tmp")
     tmp.write_text(json.dumps(voci, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

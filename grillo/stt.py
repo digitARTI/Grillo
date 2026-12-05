@@ -61,7 +61,7 @@ class Transcriber:
     def _load_whisper(self) -> None:
         from faster_whisper import WhisperModel
 
-        log.info("Carico Whisper '%s' (la prima volta lo scarica)...", CONFIG.whisper_model)
+        log.info("Loading Whisper '%s' (the first time it downloads it)...", CONFIG.whisper_model)
         folder = CONFIG.models_dir / "whisper"
         # Se c'è già (per esempio nel pacchetto per i colleghi) non chiede niente a internet:
         # in azienda il controllo degli aggiornamenti può restare appeso a lungo.

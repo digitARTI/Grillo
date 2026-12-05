@@ -4,7 +4,7 @@
 speakers say them. The measures are in tools/bench_instrada.py (GRILLO_LANGUAGE=en): changing these
 lists means running the bench again."""
 
-from . import LanguageProfile
+from . import FileNameWords, LanguageProfile
 
 # The whole phrase (after cleaning: lower case, no punctuation, apostrophes as spaces) -> reader method.
 _PHRASES = {
@@ -117,6 +117,73 @@ label open click press use select choose go pass enter return show see find writ
 need mail email message messages document documents file page text chat conversation program app application folder
 site website""".split())
 
+# File names said well (nomi_file.py). Extensions only after a dot: many are also words ("app", "log").
+# "com" is missing on purpose: it ends web addresses.
+_EXTENSIONS = {
+    # documents
+    "pdf": "P D F", "doc": "doc", "docx": "doc X", "dot": "dot", "dotx": "dot X",
+    "odt": "O D T", "ods": "O D S", "odp": "O D P", "odg": "O D G", "rtf": "R T F",
+    "txt": "T X T", "md": "markdown", "epub": "ee pub", "mobi": "mobi", "pages": "pages",
+    "xls": "X L S", "xlsx": "X L S X", "xlsm": "X L S M", "csv": "C S V",
+    "ppt": "P P T", "pptx": "P P T X", "pps": "P P S", "ppsx": "P P S X",
+    "p7m": "P 7 M", "p7s": "P 7 S", "xml": "X M L", "json": "jason",
+    "yaml": "yammel", "yml": "yammel", "toml": "tomel", "ini": "I N I", "cfg": "config", "conf": "conf",
+    "log": "log", "srt": "S R T",
+    # mail and contacts
+    "eml": "E M L", "msg": "M S G", "pst": "P S T", "ics": "I C S",
+    "vcf": "V C F",
+    # images
+    "jpg": "jay peg", "jpeg": "jay peg", "png": "P N G", "gif": "gif", "bmp": "B M P",
+    "tif": "tiff", "tiff": "tiff", "svg": "S V G", "webp": "web P", "heic": "heek",
+    "ico": "icon", "psd": "P S D", "raw": "raw", "dng": "D N G",
+    # audio and video
+    "mp3": "M P 3", "mp4": "M P 4", "m4a": "M 4 A", "wav": "wave",
+    "flac": "flac", "ogg": "ogg", "aac": "A A C", "wma": "W M A", "opus": "opus",
+    "avi": "A V I", "mkv": "M K V", "mov": "mov", "wmv": "W M V", "webm": "web M",
+    "m4v": "M 4 V",
+    # archives and disk images
+    "zip": "zip", "rar": "rar", "7z": "7 zip", "tar": "tar", "gz": "G Z", "tgz": "T G Z",
+    "bz2": "B Z 2", "xz": "X Z", "iso": "I S O", "img": "I M G", "dmg": "D M G",
+    "cab": "cab",
+    # programs and system
+    "exe": "E X E", "msi": "M S I", "msix": "M S I X", "appx": "app X",
+    "dll": "D L L", "sys": "sys", "bat": "bat", "cmd": "C M D", "ps1": "P S 1",
+    "vbs": "V B S", "reg": "reg", "lnk": "shortcut", "url": "U R L", "apk": "A P K",
+    "jar": "jar", "deb": "deb", "rpm": "R P M", "bak": "bak", "tmp": "temp", "old": "old",
+    # code
+    "py": "pie", "pyw": "pie W", "ipynb": "I pie N B", "js": "J S", "mjs": "M J S",
+    "ts": "T S", "tsx": "T S X", "jsx": "J S X", "html": "H T M L",
+    "htm": "H T M", "css": "C S S", "php": "P H P", "java": "java",
+    "class": "class", "c": "C", "h": "H", "cpp": "C P P", "hpp": "H P P", "cs": "C S",
+    "rs": "R S", "rb": "R B", "sh": "S H", "lua": "lua", "sql": "sequel",
+    "db": "D B", "sqlite": "S Q lite", "mdb": "M D B", "accdb": "A C C D B",
+    "onnx": "onyx",
+    # fonts
+    "ttf": "T T F", "otf": "O T F", "woff": "woff", "woff2": "woff 2",
+}
+
+_LETTERS = {
+    "a": "ay", "b": "bee", "c": "see", "d": "dee", "e": "ee", "f": "eff", "g": "gee", "h": "aitch", "i": "eye",
+    "j": "jay", "k": "kay", "l": "el", "m": "em", "n": "en", "o": "oh", "p": "pee", "q": "cue",
+    "r": "ar", "s": "ess", "t": "tee", "u": "you", "v": "vee", "w": "double you", "x": "ex", "y": "why",
+    "z": "zee",
+}
+
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September",
+           "October", "November", "December")
+
+_FILE_NAMES = FileNameWords(
+    extensions=_EXTENSIONS,
+    letters=_LETTERS,
+    months=_MONTHS,
+    vowels="aeiouy",
+    dot="dot",
+    version="version {number}",
+    date="{month} {day}, {year}",
+    time="at {hour}:{minute:02d}",
+    seconds=":{second:02d}",
+)
+
 PROFILE = LanguageProfile(
     code="en",
     whisper="en",
@@ -142,4 +209,5 @@ PROFILE = LanguageProfile(
     no_words=frozenset({"no", "false", "off"}),
     control_stopwords=_CONTROL_STOPWORDS,
     control_generic=_CONTROL_GENERIC,
+    file_names=_FILE_NAMES,
 )

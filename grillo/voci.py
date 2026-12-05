@@ -15,9 +15,9 @@ e non le può caricare.
 scelte(), indice(), trova(), famiglia() e migra() sono logica pura; elenco() legge il registro di Windows.
 """
 
+from .i18n import _
 from .languages import is_voice_language, profile
 
-PREDEFINITA = ("", "Predefinita: la prima voce italiana")
 # Dove Windows elenca le voci: lo stesso ordine con cui le cerca parlato.py.
 CATEGORIE = (("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech_OneCore\Voices"),
              ("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech\Voices"),
@@ -25,7 +25,25 @@ CATEGORIE = (("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech_OneCore\Voices")
 # I motori del lettore che usano le voci di Windows, con l'impostazione della loro voce.
 FAMIGLIE = {"onecore": "lettore.voce_onecore", "sapi5": "lettore.voce_sapi5", "sapi5_altre": "lettore.voce_sapi5_altre"}
 VECCHIA = "lettore.voce_windows"  # fino alla 0.1.9: una voce sola, di qualunque famiglia
-DA_SCARICARE = "(da scaricare)"  # una voce Piper del catalogo che non c'è ancora sul PC
+
+
+def _predefinita() -> tuple[str, str]:
+    return ("", _("Default: the first voice in your language"))
+
+
+def _da_scaricare() -> str:
+    return _("(to download)")  # una voce Piper del catalogo che non c'è ancora sul PC
+
+
+def __getattr__(nome: str):
+    """PREDEFINITA e DA_SCARICARE sono testi detti: si fanno quando servono, nella lingua di Grillo."""
+    if nome == "PREDEFINITA":
+        return _predefinita()
+    if nome == "DA_SCARICARE":
+        return _da_scaricare()
+    raise AttributeError(f"module {__name__!r} has no attribute {nome!r}")
+
+
 # Le voci di Kokoro (la voce dell'assistente) che Grillo propone, con il nome che si legge: quelle della
 # lingua di Grillo le dice voci_kokoro().
 VOCI_KOKORO = (("if_sara", "Sara"), ("im_nicola", "Nicola"), ("af_heart", "Heart"), ("am_michael", "Michael"))
@@ -66,9 +84,9 @@ def scelte(voci: list[dict], attuale: str = "", famiglia: str | None = None) -> 
     nomi = sorted({e["nome"] for e in voci if e.get("nome")}, key=str.casefold)
     italiane = {e["nome"] for e in voci if is_voice_language(str(e.get("lingua") or "").lower())}  # della lingua
     ordinati = [n for n in nomi if n in italiane] + [n for n in nomi if n not in italiane]
-    righe = [PREDEFINITA] + [(n, n) for n in ordinati]
+    righe = [_predefinita()] + [(n, n) for n in ordinati]
     if attuale and trova(ordinati, attuale) is None:
-        righe.append((attuale, f"{attuale} (non trovata)"))
+        righe.append((attuale, _("{voice} (not found)").format(voice=attuale)))
     return righe
 
 
@@ -76,7 +94,7 @@ def indice(righe: list[tuple[str, str]], attuale: str) -> int:
     """La riga che corrisponde al valore salvato (che può essere un pezzo del nome)."""
     if not attuale:
         return 0
-    trovata = trova([valore for valore, _ in righe[1:]], attuale)
+    trovata = trova([valore for valore, __ in righe[1:]], attuale)
     return 0 if trovata is None else trovata + 1
 
 
@@ -165,15 +183,15 @@ def scelte_piper(presenti: list[str], attuale: str = "", vuota: str | None = Non
     lettore: la stessa voce dell'assistente). Una voce scelta che non è nel catalogo e manca resta in fondo."""
     etichette = _etichette()
     righe = [("", vuota)] if vuota is not None else []
-    righe += [(n, e if n in presenti else f"{e} {DA_SCARICARE}") for n, e in etichette.items()]
+    righe += [(n, e if n in presenti else f"{e} {_da_scaricare()}") for n, e in etichette.items()]
     righe += [(n, n) for n in sorted(set(presenti) - set(etichette), key=str.casefold)]
     if attuale and attuale not in presenti and attuale not in etichette:
-        righe.append((attuale, f"{attuale} (non installata)"))
+        righe.append((attuale, _("{voice} (not installed)").format(voice=attuale)))
     return righe
 
 
 def indice_piper(righe: list[tuple[str, str]], attuale: str) -> int:
-    return next((i for i, (valore, _) in enumerate(righe) if valore == attuale), 0)
+    return next((i for i, (valore, __) in enumerate(righe) if valore == attuale), 0)
 
 
 def piper_del_pacchetto(scelte) -> list[str]:
