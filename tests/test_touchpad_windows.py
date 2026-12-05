@@ -16,6 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from grillo.i18n import _
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 GESTI = ("tapEnabled", "tapAndDragEnabled", "twoFingerTapEnabled", "panEnabled", "zoomEnabled")
@@ -190,14 +192,18 @@ def test_se_windows_non_risponde_il_file_resta(tp, finto):
 
 # --- disponibile ---
 
-def test_disponibile_su_windows_10(tp, finto, monkeypatch):
+def test_disponibile_su_windows_10(language, tp, finto, monkeypatch):
     monkeypatch.setattr(sys, "getwindowsversion", lambda: SimpleNamespace(build=19045))
-    assert tp.disponibile() == "La modalità touchpad vuole Windows 11"
+    assert tp.disponibile() == _("Touchpad mode needs Windows 11")
+    if language == "it":  # ancora
+        assert tp.disponibile() == "La modalità touchpad vuole Windows 11"
 
 
-def test_disponibile_senza_touchpad_di_precisione(tp, monkeypatch):
+def test_disponibile_senza_touchpad_di_precisione(language, tp, monkeypatch):
     monkeypatch.setattr(sys, "getwindowsversion", lambda: SimpleNamespace(build=22631))
-    frase = "Nessun touchpad di precisione: il rotore si usa da tastiera"
+    frase = _("No precision touchpad: use the rotor from the keyboard")
+    if language == "it":  # ancora
+        assert frase == "Nessun touchpad di precisione: il rotore si usa da tastiera"
     monkeypatch.setattr(tp, "user32", User32Finto(tp, presente=False))
     assert tp.disponibile() == frase
     monkeypatch.setattr(tp, "user32", User32Finto(tp, get_ok=False))
@@ -430,18 +436,22 @@ def _svuota(l):
         getattr(l, "_" + ev[0])(*ev[1:])
 
 
-def test_la_modalita_touchpad_entra_ed_esce_con_lo_stesso_tasto(lettore_tp):
+def test_la_modalita_touchpad_entra_ed_esce_con_lo_stesso_tasto(language, lettore_tp):
     l = lettore_tp
     l.modalita_touchpad()
     assert l.touchpad.attivo and l.tasti.su_esc is not None
-    assert l.voce.detto[0] == "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
+    assert l.voce.detto[0] == _("Rotor on the touchpad, the mouse is frozen too. Esc to leave")
+    if language == "it":  # ancora
+        assert l.voce.detto[0] == "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
     tp = l.touchpad
     l.modalita_touchpad()
     assert tp.spento == 1 and l.touchpad is None and l.tasti.su_esc is None
-    assert l.voce.detto[-1] == "Touchpad normale"
+    assert l.voce.detto[-1] == _("Normal touchpad")
+    if language == "it":  # ancora
+        assert l.voce.detto[-1] == "Touchpad normale"
 
 
-def test_la_modalita_touchpad_esce_con_esc(lettore_tp):
+def test_la_modalita_touchpad_esce_con_esc(language, lettore_tp):
     l = lettore_tp
     l.modalita_touchpad()
     tp = l.touchpad
@@ -449,10 +459,12 @@ def test_la_modalita_touchpad_esce_con_esc(lettore_tp):
     assert not tp.attivo and tp.spento == 0
     _svuota(l)
     assert tp.spento == 1 and l.touchpad is None and l.tasti.su_esc is None
-    assert l.voce.detto[-1] == "Touchpad normale"
+    assert l.voce.detto[-1] == _("Normal touchpad")
+    if language == "it":  # ancora
+        assert l.voce.detto[-1] == "Touchpad normale"
 
 
-def test_grillo_maiuscolo_t_sblocca_il_mouse_gia_dal_hook(lettore_tp):
+def test_grillo_maiuscolo_t_sblocca_il_mouse_gia_dal_hook(language, lettore_tp):
     # Il thread del lettore può essere fermo (UI Automation su un'app appesa): il mouse non deve aspettarlo.
     l = lettore_tp
     l.modalita_touchpad()
@@ -463,7 +475,9 @@ def test_grillo_maiuscolo_t_sblocca_il_mouse_gia_dal_hook(lettore_tp):
     assert not tp.attivo and tp.spento == 0
     _svuota(l)
     assert tp.spento == 1 and l.touchpad is None
-    assert l.voce.detto[-1] == "Touchpad normale"
+    assert l.voce.detto[-1] == _("Normal touchpad")
+    if language == "it":  # ancora
+        assert l.voce.detto[-1] == "Touchpad normale"
 
 
 def test_senza_modalita_touchpad_il_comando_va_solo_in_coda(lettore_tp):
@@ -473,7 +487,7 @@ def test_senza_modalita_touchpad_il_comando_va_solo_in_coda(lettore_tp):
     assert ev[:4] == ("comando", False, True, 0x54) and ev[5] is False and l._q.empty()
 
 
-def test_la_modalita_touchpad_esce_se_il_thread_cade(lettore_tp):
+def test_la_modalita_touchpad_esce_se_il_thread_cade(language, lettore_tp):
     l = lettore_tp
     l.modalita_touchpad()
     tp = l.touchpad
@@ -481,7 +495,9 @@ def test_la_modalita_touchpad_esce_se_il_thread_cade(lettore_tp):
     tp.su_caduta()
     _svuota(l)
     assert l.touchpad is None and l.tasti.su_esc is None and tp.spento == 1
-    assert l.voce.detto[-1] == "Touchpad normale"
+    assert l.voce.detto[-1] == _("Normal touchpad")
+    if language == "it":  # ancora
+        assert l.voce.detto[-1] == "Touchpad normale"
 
 
 def test_un_esc_o_una_caduta_di_una_volta_vecchia_non_spegne_la_nuova(lettore_tp):
@@ -509,14 +525,16 @@ def test_chiudere_il_lettore_spegne_il_touchpad(lettore_tp):
     assert tp.spento == 1 and l.touchpad is None
 
 
-def test_la_modalita_touchpad_non_disponibile_lo_dice(lettore_tp, monkeypatch):
+def test_la_modalita_touchpad_non_disponibile_lo_dice(language, lettore_tp, monkeypatch):
     lettore = pytest.importorskip("grillo.lettore")
-    monkeypatch.setattr(lettore.touchpad, "disponibile", lambda: "La modalità touchpad vuole Windows 11")
+    monkeypatch.setattr(lettore.touchpad, "disponibile", lambda: _("Touchpad mode needs Windows 11"))
     lettore_tp.modalita_touchpad()
-    assert lettore_tp.voce.detto == ["La modalità touchpad vuole Windows 11"] and lettore_tp.touchpad is None
+    assert lettore_tp.voce.detto == [_("Touchpad mode needs Windows 11")] and lettore_tp.touchpad is None
+    if language == "it":  # ancora
+        assert lettore_tp.voce.detto == ["La modalità touchpad vuole Windows 11"]
 
 
-def test_la_modalita_touchpad_che_non_parte_lo_dice(lettore_tp, monkeypatch):
+def test_la_modalita_touchpad_che_non_parte_lo_dice(language, lettore_tp, monkeypatch):
     lettore = pytest.importorskip("grillo.lettore")
 
     class Rotto(TouchpadFinto):
@@ -525,7 +543,9 @@ def test_la_modalita_touchpad_che_non_parte_lo_dice(lettore_tp, monkeypatch):
 
     monkeypatch.setattr(lettore.touchpad, "Touchpad", Rotto)
     lettore_tp.modalita_touchpad()
-    assert lettore_tp.voce.detto == ["La modalità touchpad non è partita"]
+    assert lettore_tp.voce.detto == [_("Touchpad mode did not start")]
+    if language == "it":  # ancora
+        assert lettore_tp.voce.detto == ["La modalità touchpad non è partita"]
     assert lettore_tp.touchpad is None and lettore_tp.tasti.su_esc is None
 
 

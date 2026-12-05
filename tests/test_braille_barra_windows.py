@@ -9,6 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from grillo.i18n import _
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 
@@ -292,13 +294,15 @@ def test_lo_spazio_sinistro_e_destro_valgono_come_lo_spazio(scritto):
     assert mandati == [(0, " "), ("premi", "esc")]
 
 
-def test_una_finestra_che_rifiuta_i_tasti_si_dice_e_la_riga_non_cambia(scritto, monkeypatch):
+def test_una_finestra_che_rifiuta_i_tasti_si_dice_e_la_riga_non_cambia(language, scritto, monkeypatch):
     from grillo import braille_tasti
 
     l, mandati, Gesto = scritto
     monkeypatch.setattr(braille_tasti, "scrivi", lambda testo, cancella=0: False)
     l._barra_tasti(Gesto(_punti(1)), time.perf_counter())
-    assert l._riga == ("", 0) and l.voce.detto[-1] == "Questa finestra non accetta la scrittura dalla barra"
+    assert l._riga == ("", 0) and l.voce.detto[-1] == _("This window does not accept typing from the display")
+    if language == "it":  # ancora
+        assert l.voce.detto[-1] == "Questa finestra non accetta la scrittura dalla barra"
 
 
 def test_durante_una_conferma_un_avviso_non_copre_la_domanda_e_la_si_puo_scorrere(con_barra):

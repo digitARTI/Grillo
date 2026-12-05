@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from grillo.i18n import _
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 
@@ -118,7 +120,7 @@ def test_una_finestra_letta_dopo_un_altra_richiesta_non_si_dice(finto, monkeypat
     assert l.voce.detto == ["Documenti"]
 
 
-def test_la_ricerca_si_fa_in_sottofondo_e_poi_si_dice(finto, monkeypatch):
+def test_la_ricerca_si_fa_in_sottofondo_e_poi_si_dice(language, finto, monkeypatch):
     modulo, l = finto
     trovato = object()
 
@@ -134,11 +136,14 @@ def test_la_ricerca_si_fa_in_sottofondo_e_poi_si_dice(finto, monkeypatch):
     modulo.Lettore._cattura(l, 0x0D, "", time.perf_counter())
     assert time.perf_counter() - inizio < 0.2
     _prossimo(l)
-    assert l._nav is trovato and l.voce.detto[-1] == "Salva, 1 di 1"
+    assert l._nav is trovato and l.voce.detto[-1] == _("{item}, {number} of {total}").format(item="Salva", number=1, total=1)
     l._cerca = "niente"
     modulo.Lettore._cattura(l, 0x0D, "", time.perf_counter())
     _prossimo(l)
-    assert l.voce.detto[-1] == "Nessun elemento con niente"
+    assert l.voce.detto[-1] == _("No element with {text}").format(text="niente")
+    if language == "it":  # ancora
+        assert l.voce.detto[-1] == "Nessun elemento con niente"
+        assert l.voce.detto[-2] == "Salva, 1 di 1"
 
 
 # --- il nucleo passa dalla coda del lettore ---------------------------------------------------------
