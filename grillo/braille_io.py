@@ -325,8 +325,9 @@ class Trovato:
         return f"{self.tipo} {self.vid:04X}:{self.pid:04X} {self.nome!r} {self.dove}"
 
 
-def hid_presenti(salta: set[str] | None = None) -> list[Trovato]:
-    """I dispositivi HID, con VID, PID e pagina. Quelli in `salta` non si aprono nemmeno."""
+def hid_presenti(salta: set[str] | None = None, falliti: set[str] | None = None) -> list[Trovato]:
+    """I dispositivi HID, con VID, PID e pagina. Quelli in `salta` non si aprono nemmeno; quelli che non si
+    aprono finiscono in `falliti`."""
     hid, _, k32 = h._win()
     out = []
     for p in h.percorsi():
@@ -334,6 +335,8 @@ def hid_presenti(salta: set[str] | None = None) -> list[Trovato]:
             continue
         hd, _ = h._apri(p, 0)
         if hd is None:
+            if falliti is not None:
+                falliti.add(p)
             continue
         try:
             d = h._Descrittore(hd)
@@ -386,6 +389,25 @@ def indirizzo_bluetooth(hwid: str) -> str | None:
     if not m or int(m.group(1), 16) == 0:
         return None
     return m.group(1)
+
+
+def porte_presenti() -> tuple[list[Trovato], list[Trovato]]:
+    """Le porte seriali USB (con VID e PID) e quelle Bluetooth (con il nome), chiedendo a Windows una volta sola:
+    l'elenco delle porte è lento."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return [], []
+    usb, bt = [], []
+    for p in list_ports.comports():
+        indirizzo = indirizzo_bluetooth(p.hwid)
+        if indirizzo:
+            t = Trovato("seriale", 0, 0, p.device, nome_bluetooth(indirizzo))
+            t.bluetooth = True
+            bt.append(t)
+        elif p.vid is not None and p.pid is not None:
+            usb.append(Trovato("seriale", p.vid, p.pid, p.device, p.product or p.description or ""))
+    return usb, bt
 
 
 def bluetooth_presenti() -> list[Trovato]:

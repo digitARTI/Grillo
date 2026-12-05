@@ -50,7 +50,8 @@ STATI_DETTI = ("selezionata", "non selezionata", "selezionata in parte", "selezi
                "disattivato", "espanso", "compresso", "non disponibile", "sola lettura", "sottomenu")
 _CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
 _VOCE_DI_MENU = 50011
-_CELLA = 50029                          # DataItem: le celle di Excel, di Word e delle tabelle web
+_CELLA = 50029
+ECO_AVVISO, ECO_LUNGO = 600, 5000   # caratteri: un avviso sulla barra, e al massimo quello che si mette sulla barra                          # DataItem: le celle di Excel, di Word e delle tabelle web
 _VOCI = {50007, 50024, 50029}           # voci di elenco, di albero, righe
 _SCRIVIBILI = {_CAMPO, _DOCUMENTO}
 _CONTENITORI = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
@@ -548,6 +549,9 @@ class Lettore:
 
     def _barra(self, barra: "braille_hid.Barra | None") -> None:
         """Una barra si è collegata, o si è staccata (None)."""
+        if barra is not None and (self.barre is None or barra is not self.barre.barra):
+            barra.chiudi()   # di una ricerca già fermata (cambio di impostazioni): non è più quella giusta
+            return
         if barra is not None and not self._riga_al_braille() and self._ultimo:
             self._elemento_al_braille(self._ultimo)  # subito dove si è, senza aspettare un tasto
         self.braille.collega(barra)
@@ -787,11 +791,13 @@ class Lettore:
         finally:
             detto, self._eco = self._eco, None
             if detto and self.braille.versione == prima:
-                testo = " ".join(" ".join(detto).split())
-                if lettura:
+                testo = " ".join(" ".join(detto).split())[:ECO_LUNGO]
+                if lettura or len(testo) > ECO_AVVISO:
+                    # Lungo (leggi da qui in una pagina, una finestra intera): da leggere scorrendo, non un avviso
+                    # che copre tutto per minuti.
                     self.braille.lettura(testo)
                 else:
-                    durata = min(120.0, max(self.braille.durata_messaggi, len(testo) / 8))
+                    durata = min(60.0, max(self.braille.durata_messaggi, len(testo) / 8))
                     self.braille.messaggio(testo, time.perf_counter(), durata)
 
     def _risposta_assistente(self, testo: str) -> None:
@@ -802,7 +808,7 @@ class Lettore:
         if not testo:
             return
         if self._assistente[0] and adesso - self._assistente[1] < 15:
-            testo = f"{self._assistente[0]} {testo}"[-20000:]
+            testo = f"{self._assistente[0]} {testo}"[:20000]
         self._assistente = (testo, adesso)
         self.braille.lettura(testo, continua=True)
 
@@ -1332,6 +1338,7 @@ class Lettore:
             return
         self.voce.taci()  # il microfono non deve sentire la voce di Grillo
         self._parlo = True
+        self._assistente = ("", 0.0)   # una domanda nuova: la risposta che arriva è nuova, non il seguito
         self.canale.invia({"t": "talk", "a": "assistente", "s": "down"})
 
     def _rilascio(self, vk: int, t: float) -> None:

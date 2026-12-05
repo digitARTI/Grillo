@@ -590,6 +590,9 @@ class Cercatore:
         self._detto_porta = False
         self._bt_dopo: dict[str, float] = {}     # porte Bluetooth: quando riprovarle (una barra spenta si accende dopo)
         self._non_supportate: set[tuple[int, int]] = set()   # già dette, finché restano collegate
+        self._visti_usb: set[tuple[int, int]] = set()
+        self._usb_dopo = 0.0
+        self._hid_dopo: dict[str, float] = {}   # dispositivi HID che non si aprono: si riprovano ogni tanto
         self._moduli: list | None = None
         self._scartati_prod: set[str] = set()
         self._tentativi: dict[str, int] = {}    # barre dei produttori che non hanno risposto, e quante volte
@@ -699,10 +702,17 @@ class Cercatore:
             return
         from . import braille_io
 
-        presenti = set(braille_io.usb_presenti())
+        adesso = time.monotonic()
+        if adesso < self._usb_dopo:
+            return
+        self._usb_dopo = adesso + 10.0   # l'elenco di tutti i dispositivi USB costa: non a ogni giro
+        presenti = {vp for vp in braille_io.usb_presenti() if vp[0] in braille_io.NON_SUPPORTATE}
         self._non_supportate &= presenti
+        visti_prima, self._visti_usb = self._visti_usb, presenti
         for vid, pid in sorted(presenti - self._non_supportate):
-            if vid in braille_io.NON_SUPPORTATE:
+            # Solo se c'era già al giro prima e intanto non si è collegata: una Focus recente appena attaccata
+            # compare come USB un attimo prima della sua parte HID, che Grillo poi usa.
+            if (vid, pid) in visti_prima:
                 self._non_supportate.add((vid, pid))
                 log.info("Barra non supportata collegata: %04X:%04X", vid, pid)
                 self._manda(("barra_avviso", f"Hai collegato una barra {braille_io.NON_SUPPORTATE[vid]}"))
@@ -747,8 +757,13 @@ class Cercatore:
         with self._blocco:
             self._perse_presto.clear()   # solo quelle perse durante questo giro contano
         moduli_scelti = self._moduli_caricati(solo)
-        trovati = (braille_io.hid_presenti(self._scartati_prod) + braille_io.seriali_presenti()
-                   + braille_io.bluetooth_presenti())
+        adesso = time.monotonic()
+        salta = self._scartati_prod | {p for p, quando in self._hid_dopo.items() if adesso < quando}
+        falliti: set[str] = set()
+        seriali, bluetooth = braille_io.porte_presenti()
+        trovati = braille_io.hid_presenti(salta, falliti) + seriali + bluetooth
+        for p in falliti:
+            self._hid_dopo[p] = adesso + 30.0
         presenti = {t.dove for t in trovati} | set(percorsi())
         self._scartati_prod &= presenti
         adesso = time.monotonic()
@@ -759,7 +774,10 @@ class Cercatore:
                 continue
             moduli = braille_produttori.per(t, moduli_scelti)
             if not moduli:
-                self._scartati_prod.add(t.dove)   # non è di nessuna famiglia: non si riapre finché resta attaccato
+                if t.bluetooth and not t.nome:
+                    self._bt_dopo[t.dove] = adesso + 30.0   # il nome dell'abbinamento non si legge ancora: dopo
+                else:
+                    self._scartati_prod.add(t.dove)   # non è di nessuna famiglia: non si riapre finché resta attaccato
                 continue
             log.info("Possibile barra %s: %s", "/".join(m.NOME for m in moduli), t)
             riprova = False

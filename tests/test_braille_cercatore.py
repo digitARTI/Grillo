@@ -36,10 +36,9 @@ def cercatore(monkeypatch):
     trovati = [braille_io.Trovato("hid", 0x1234, 0x0001, "hid-barra", "Barra finta", 0xFF00),
                braille_io.Trovato("hid", 0x046D, 0xC52B, "hid-mouse", "Mouse", 0x01),
                braille_io.Trovato("seriale", 0x0403, 0x6001, "COM7", "FTDI")]
-    monkeypatch.setattr(braille_io, "hid_presenti", lambda salta=None: [t for t in trovati
-                                                                       if t.tipo == "hid" and t.dove not in (salta or ())])
-    monkeypatch.setattr(braille_io, "seriali_presenti", lambda: [t for t in trovati if t.tipo == "seriale"])
-    monkeypatch.setattr(braille_io, "bluetooth_presenti", lambda: [])
+    monkeypatch.setattr(braille_io, "hid_presenti", lambda salta=None, falliti=None: [
+        t for t in trovati if t.tipo == "hid" and t.dove not in (salta or ())])
+    monkeypatch.setattr(braille_io, "porte_presenti", lambda: ([t for t in trovati if t.tipo == "seriale"], []))
     monkeypatch.setattr(braille_hid, "percorsi", lambda: [t.dove for t in trovati if t.tipo == "hid"])
     monkeypatch.setattr(braille_produttori, "driver", lambda: [modulo])
     DriverFinto.esito, DriverFinto.creati = "ok", []
@@ -133,9 +132,8 @@ def test_una_barra_bluetooth_si_riconosce_dal_nome_e_spenta_si_riprova_ogni_tant
     bt.bluetooth = True
     modulo = SimpleNamespace(NOME="Eurobraille", DISPOSITIVI=[], NOMI_BLUETOOTH=("Esys",), Driver=DriverFinto)
     monkeypatch.setattr(braille_produttori, "driver", lambda: [modulo])
-    monkeypatch.setattr(braille_io, "hid_presenti", lambda salta=None: [])
-    monkeypatch.setattr(braille_io, "seriali_presenti", lambda: [])
-    monkeypatch.setattr(braille_io, "bluetooth_presenti", lambda: [bt])
+    monkeypatch.setattr(braille_io, "hid_presenti", lambda salta=None, falliti=None: [])
+    monkeypatch.setattr(braille_io, "porte_presenti", lambda: ([], [bt]))
     c._moduli = None
     DriverFinto.esito = "muta"                        # abbinata ma spenta
     c._prova_produttori()
@@ -150,7 +148,19 @@ def test_una_barra_bluetooth_si_riconosce_dal_nome_e_spenta_si_riprova_ogni_tant
 def test_una_barra_riconosciuta_ma_non_supportata_si_dice_una_volta(cercatore, monkeypatch):
     c, arrivati = cercatore
     monkeypatch.setattr(braille_io, "usb_presenti", lambda: [(0x0F4E, 0x0111), (0x046D, 0xC52B)])
-    c._avvisa_non_supportate()
-    c._avvisa_non_supportate()
+    for _ in range(4):
+        c._usb_dopo = 0.0
+        c._avvisa_non_supportate()
     avvisi = [m[1] for m in arrivati if m[0] == "barra_avviso"]
+    # Al primo giro no: una Focus recente compare un attimo come USB prima di essere una barra HID.
     assert len(avvisi) == 1 and avvisi[0].startswith("Hai collegato una barra Focus di Freedom Scientific")
+
+
+def test_un_nome_bluetooth_che_non_si_legge_ancora_si_riprova_dopo(cercatore, monkeypatch):
+    c, arrivati = cercatore
+    bt = braille_io.Trovato("seriale", 0, 0, "COM9", "")
+    bt.bluetooth = True
+    monkeypatch.setattr(braille_io, "hid_presenti", lambda salta=None, falliti=None: [])
+    monkeypatch.setattr(braille_io, "porte_presenti", lambda: ([], [bt]))
+    c._prova_produttori()
+    assert "COM9" not in c._scartati_prod and c._bt_dopo["COM9"] > 0

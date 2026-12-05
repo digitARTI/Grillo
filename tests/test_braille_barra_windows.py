@@ -126,6 +126,7 @@ def test_la_barra_collegata_e_scollegata_si_dice(lettore_finto, display_finto):
     from types import SimpleNamespace
 
     barra = SimpleNamespace(nome="Orbit Reader 20", celle=20, scrivi=display_finto.scrivi)
+    lettore_finto.barre = SimpleNamespace(barra=barra)
     lettore_finto._barra(barra)
     assert lettore_finto.voce.detto[-1] == "Barra braille collegata: Orbit Reader 20, 20 celle"
     lettore_finto._barra(None)
@@ -307,6 +308,7 @@ def test_una_barra_a_piu_righe_si_dice_con_righe_e_celle_e_il_testo_le_riempie(l
     barra = SimpleNamespace(nome="Monarch", celle=10 * 32, righe=10, scrivi=lambda c, cur: scritte.append((c, cur)))
     lettore_finto._riga = ("x" * 40, 35)
     lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto.barre = SimpleNamespace(barra=barra)
     lettore_finto._barra(barra)
     assert lettore_finto.voce.detto[-1] == "Barra braille collegata: Monarch, 10 righe da 32 celle"
     celle, cursore = scritte[-1]
@@ -346,3 +348,33 @@ def test_l_elenco_usb_e_le_porte_bluetooth_si_leggono_senza_errori():
     usb = braille_io.usb_presenti()
     assert usb and all(isinstance(v, int) and isinstance(p, int) for v, p in usb)   # almeno l'hub USB c'è sempre
     assert all(t.bluetooth and t.dove.upper().startswith("COM") for t in braille_io.bluetooth_presenti())
+
+
+def test_una_barra_di_una_ricerca_gia_fermata_si_chiude_e_non_si_usa(lettore_finto):
+    chiusa = []
+    vecchia = SimpleNamespace(nome="Vecchia", celle=20, scrivi=lambda c, cur: None, chiudi=lambda: chiusa.append(1))
+    lettore_finto.barre = SimpleNamespace(barra=None)
+    lettore_finto._barra(vecchia)
+    assert chiusa == [1] and lettore_finto.braille.display is None and lettore_finto.voce.detto == []
+
+
+def test_quello_che_un_comando_dice_di_lungo_va_sulla_barra_da_leggere_non_come_avviso(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._eco = None
+
+    def dice_tanto():
+        for i in range(100):
+            l.voce.di(f"riga {i} della pagina")
+            l._eco.append(f"riga {i} della pagina")
+
+    l._con_eco(dice_tanto)
+    assert not l.braille.ha_messaggio() and display.riga.startswith("riga 0 della pagin")
+
+
+def test_una_domanda_nuova_all_assistente_fa_ripartire_la_risposta(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._assistente = ("", 0.0)
+    l._risposta_assistente("Risposta di prima.")
+    l._assistente = ("", 0.0)          # come fa Grillo+V quando si comincia a parlare
+    l._risposta_assistente("Nuova.")
+    assert display.riga == "Nuova."
