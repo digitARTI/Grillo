@@ -379,3 +379,45 @@ def test_una_domanda_nuova_all_assistente_fa_ripartire_la_risposta(con_barra):
     l._assistente = ("", 0.0)          # come fa Grillo+V quando si comincia a parlare
     l._risposta_assistente("Nuova.")
     assert display.riga == "Nuova."
+
+
+def test_con_la_formattazione_accesa_il_grassetto_della_riga_va_sulla_barra(con_barra, monkeypatch):
+    from grillo import braille
+
+    l, display, frecce, Gesto = con_barra
+    l.braille = braille.Braille(display, evidenzia=str.upper)
+    chieste = []
+    monkeypatch.setattr(l_eventi(), "formattazione_riga", lambda: chieste.append(1) or [(5, 10)])
+    l._formattazione, l._formati = True, None
+    l._riga = ("ciao mondo", 0)
+    l._formati_della("ciao mondo")
+    l._riga_al_braille()
+    assert display.riga == "ciao MONDO"
+    l._riga_al_braille()
+    assert len(chieste) == 1                     # la stessa riga non si richiede
+
+
+def l_eventi():
+    from grillo import eventi
+
+    return eventi
+
+
+def test_senza_brltty_il_tentativo_fallisce_subito():
+    from grillo import braille_brlapi
+
+    t = time.perf_counter()
+    with pytest.raises(OSError):
+        braille_brlapi.Driver(lambda g: None, lambda d: None)
+    assert time.perf_counter() - t < 2.0     # la ricerca ogni 3 secondi non deve rallentare
+
+
+def test_una_conferma_si_da_anche_con_la_s_tradotta_da_brltty(con_barra):
+    l, display, frecce, Gesto = con_barra
+    inviati = []
+    l.canale = SimpleNamespace(invia=inviati.append)
+    l.tasti = SimpleNamespace(cattura=None)
+    l._chiedi_conferma("Spengo il PC")
+    l._conferma -= 1.0
+    l._barra_tasti(Gesto(frozenset({"carattere:s"})), time.perf_counter())
+    assert inviati and inviati[0]["v"] is True

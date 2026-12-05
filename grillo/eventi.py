@@ -289,6 +289,57 @@ def riga_con_selezione() -> tuple[str, int, tuple[int, int] | None] | None:
         return None
 
 
+_FORMATO = 1                                    # TextUnit_Format: un tratto con la stessa formattazione
+_GRASSETTO, _CORSIVO, _SOTTOLINEATO = 40007, 40014, 40030   # FontWeight, IsItalic, UnderlineStyle
+
+
+def _formattato(zona) -> bool:
+    """Grassetto (peso 600 o più), corsivo o sottolineato. Un valore misto non è un numero: non conta."""
+    try:
+        peso = zona.GetAttributeValue(_GRASSETTO)
+        if isinstance(peso, int) and not isinstance(peso, bool) and peso >= 600:
+            return True
+        if zona.GetAttributeValue(_CORSIVO) is True:
+            return True
+        sotto = zona.GetAttributeValue(_SOTTOLINEATO)
+        return isinstance(sotto, int) and not isinstance(sotto, bool) and sotto != 0
+    except Exception:
+        return False
+
+
+def formattazione_riga(massimo: int = 200) -> list[tuple[int, int]]:
+    """I tratti della riga del cursore in grassetto, corsivo o sottolineato, come (da, a) nella riga. Si va di
+    tratto di formattazione in tratto (di solito pochi per riga); [] se l'applicazione non lo dice."""
+    try:
+        _, qui = _testo_del_focus()
+        if qui is None:
+            return []
+        riga = qui.Clone()
+        riga.ExpandToEnclosingUnit(RIGA)
+        lunga = len(riga.GetText(4000) or "")
+        pezzo = riga.Clone()
+        pezzo.MoveEndpointByRange(1, pezzo, 0)   # vuoto, all'inizio della riga
+        out, pos = [], 0
+        for _ in range(massimo):
+            pezzo.ExpandToEnclosingUnit(_FORMATO)
+            if pezzo.CompareEndpoints(0, riga, 0) < 0:
+                pezzo.MoveEndpointByRange(0, riga, 0)   # un tratto che comincia nella riga prima
+            if pezzo.CompareEndpoints(1, riga, 1) > 0:
+                pezzo.MoveEndpointByRange(1, riga, 1)   # o che finisce in quella dopo
+            n = len(pezzo.GetText(4000) or "")
+            if n <= 0:
+                break
+            if _formattato(pezzo):
+                out.append((pos, pos + n))
+            pos += n
+            if pos >= lunga:
+                break
+            pezzo.MoveEndpointByRange(0, pezzo, 1)      # vuoto, alla fine di questo tratto
+        return out
+    except Exception:
+        return []
+
+
 TABELLA_CELLA_PATTERN = 10013   # TableItemPattern: le intestazioni della cella
 
 

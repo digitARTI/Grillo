@@ -280,9 +280,13 @@ def _schema() -> dict[str, Impostazione]:
         "Automatico: Grillo la cerca da solo tra le barre HID e, con i driver sperimentali accesi, tra quelle dei "
         "produttori. Scegli la famiglia per una barra che non trova da sola, per esempio collegata via Bluetooth: "
         "allora serve anche la porta qui sotto.", processo="lettore", subito=True,
-        scelte=("auto", "hid", "handytech", "eurobraille", "baum", "brailliant"),
+        scelte=("auto", "hid", "handytech", "eurobraille", "baum", "brailliant", "brltty"),
         nomi_scelte=("Automatico", "Standard HID", "Help Tech (Handy Tech)", "Eurobraille", "Baum e Orbit",
-                     "HumanWare Brailliant"))
+                     "HumanWare Brailliant", "Attraverso BRLTTY"))
+    add("braille.brltty", "si_no", True, "Usa BRLTTY se c'è", "braille",
+        "Se sul PC gira BRLTTY (il programma libero che conosce quasi tutte le barre) e Grillo non trova la barra da "
+        "solo, la usa attraverso BRLTTY: così funzionano anche barre che Grillo non sa usare direttamente. "
+        "Sperimentale.", processo="lettore", subito=True)
     add("braille.porta", "testo", "auto", "Porta della barra", "braille",
         "Per una barra Help Tech, Eurobraille, Baum o Brailliant collegata via Bluetooth o con un cavo seriale: la "
         "porta COM che Windows le dà (in Impostazioni di Windows, Bluetooth e dispositivi, Altre impostazioni "
@@ -296,6 +300,10 @@ def _schema() -> dict[str, Impostazione]:
     add("braille.tempo_messaggi", "decimale", 4.0, "Durata dei messaggi (secondi)", "braille",
         "Quanto resta sulla barra un avviso, prima che torni quello che c'era. Un tasto di instradamento lo "
         "chiude prima.", processo="lettore", subito=True, minimo=1, massimo=30)
+    add("braille.formattazione", "si_no", False, "Formattazione sui punti 7 e 8", "braille",
+        "Acceso, nei documenti il testo in grassetto, corsivo o sottolineato ha i punti 7 e 8, come la selezione "
+        "(come gli attributi di JAWS). Costa una domanda in più all'applicazione a ogni riga.",
+        processo="lettore", subito=True)
     add("braille.cursore_lampeggia", "si_no", True, "Il cursore lampeggia", "braille",
         "Il cursore sono i punti 7 e 8 della sua cella. Acceso lampeggia, spento resta fisso.",
         processo="lettore", subito=True)
