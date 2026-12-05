@@ -264,6 +264,8 @@
   "caldi": "warm",
   "calendario": "calendar",
   "camminatore": "walker",
+  "campo_pieno": "full_field",
+  "campo_vuoto": "empty_field",
   "capire": "understand",
   "caratteristiche": "features",
   "caricato": "loaded",

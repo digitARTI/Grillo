@@ -16,6 +16,7 @@ change (docs/compat-contracts.md); they never appear in the area files.
 """
 
 import argparse
+import ast
 import json
 import re
 import sys
@@ -237,6 +238,32 @@ def looks_italian(name, words=None):
     return any(italian_part(p, words) for p in split_name(name))
 
 
+def defined_names(text):
+    """(names the file binds, names bound by an import without "as"): defs, classes, parameters, assignments,
+    attributes it sets, imports, global/nonlocal, except and match names."""
+    defined, imported = set(), set()
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defined.add(node.name)
+        elif isinstance(node, ast.arg):
+            defined.add(node.arg)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            defined.add(node.id)
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
+            defined.add(node.attr)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            for a in node.names:
+                bound = a.asname or a.name.split(".")[0]
+                defined.add(bound)
+                if not a.asname:
+                    imported.add(bound)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            defined.update(node.names)
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            defined.add(node.name)
+    return defined, imported
+
+
 def skeleton(root=ROOT, area_dir=AREA_DIR):
     root, area_dir = Path(root), Path(area_dir)
     keep = set(read_keep(area_dir))
@@ -252,8 +279,8 @@ def skeleton(root=ROOT, area_dir=AREA_DIR):
         if area is None:
             continue
         text = ri.read_text(f)[0]
-        fn = ri.file_names(text)
-        for n in fn.defined - fn.imported:
+        defined, imported = defined_names(text)
+        for n in defined - imported:
             if n.startswith("__") and n.endswith("__") or n in keep or n == "_":
                 continue
             if looks_italian(n, words):

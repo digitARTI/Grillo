@@ -233,9 +233,30 @@ def keys_by_meaning(e):
     e.rename_in("grillo/lettore.py", "Lettore._cursore", {"via": "deleted"}, why="the character Backspace removed")
 
 
+def console_by_meaning(e):
+    """grillo/moduli/console.py (merged from main after the map was made): names whose map entry means
+    something else there."""
+    c = "grillo/moduli/console.py"
+    e.rename_in(c, "", {"USCITA": "OUTPUT_ACTIVITY"}, why="the Windows Terminal notification activity (USCITA is EXIT_TIME elsewhere)")
+    e.sub("tests/test_console_windows.py", r"\bconsole\.USCITA\b", "console.OUTPUT_ACTIVITY", count=3, regex=True,
+          why="console.USCITA -> OUTPUT_ACTIVITY")
+    e.rename_in(c, "Raccoglitore", {"_ultimo": "_last_at"}, attrs=True,
+                why="the time of the last line (_ultimo is the last element in the reader)")
+    e.rename_in(c, "ModuloConsole", {"_richiesta": "_handle_request"}, attrs=True,
+                why="handles one request of the console thread (_richiesta is a request counter in the reader)")
+    # Raccoglitore.tempo(now): the lines, when it is time to say them (tempo is a timestamp elsewhere)
+    e.sub(c, "    def tempo(self, adesso", "    def ready_lines(self, adesso", why="Raccoglitore.tempo -> ready_lines")
+    e.sub(c, "self.raccoglitore.tempo(", "self.raccoglitore.ready_lines(", why="Raccoglitore.tempo -> ready_lines")
+    e.sub("tests/test_console.py", r"\br\.tempo\(", "r.ready_lines(", count=8, regex=True,
+          why="Raccoglitore.tempo -> ready_lines")
+    e.sub("tests/test_console_windows.py", r"\.raccoglitore\.tempo\(", ".raccoglitore.ready_lines(", count=6,
+          regex=True, why="Raccoglitore.tempo -> ready_lines")
+
+
 def pre(e):
     dict_keywords(e)
     keys_by_meaning(e)
+    console_by_meaning(e)
     kwargs_as_dict(e, "grillo/assistente.py", "rispondi")
     kwargs_as_dict(e, "tools/prova_unica.py", "rispondi")
     e.rename_in("grillo/decider.py", "choose", {"engine": "used_engine", "choice": "chosen"},
@@ -637,6 +658,8 @@ def reader_jobs(e, active):
     e.sub(t, 'ENQUEUERS = {"put", "_manda", "accoda", "_consegna"}',
           "ENQUEUERS = {" + ", ".join(json.dumps(active.get(o, o)) for o in olds) + "}", why="enqueuing calls")
     e.sub(t, 'JOB_KEYWORD = "evento"', f'JOB_KEYWORD = "{active["evento"]}"', why="the job keyword")
+    e.sub(t, 'OTHER_QUEUES = {"_richieste"}', f'OTHER_QUEUES = {{"{active["_richieste"]}"}}',
+          why="the console thread's queue")
 
 
 def check_tables(e, active):
