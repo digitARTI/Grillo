@@ -46,10 +46,11 @@ kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 
 _GIU = (0x0100, 0x0104)  # WM_KEYDOWN, WM_SYSKEYDOWN
 _RIMETTI = 0x8001        # WM_APP + 1: al thread del hook, «rimetti il gancio»
-# Il gancio si considera staccato se la tastiera (vista col raw input) ha mandato un tasto e il gancio
-# non ne ha visto nessuno da MARGINE secondi prima a CONTROLLO secondi dopo. Si rimette al massimo
-# una volta ogni RIMETTI_OGNI secondi.
-MARGINE, CONTROLLO, RIMETTI_OGNI = 0.25, 0.5, 10.0
+# Il gancio si considera staccato se negli ultimi due controlli della guardia (uno al secondo) la tastiera,
+# vista col raw input, ha mandato almeno MINIMO eventi (un tasto premuto e lasciato ne fa due) e il gancio
+# nessuno. Su due secondi, un tasto a cavallo tra un controllo e l'altro non basta a sbagliare.
+# Si rimette al massimo una volta ogni RIMETTI_OGNI secondi.
+MINIMO, RIMETTI_OGNI = 3, 10.0
 _FINTO = 0x10            # tasto mandato da un programma (anche da Grillo quando scrive)
 # Il tasto Grillo (tastiera.tasto_grillo nelle impostazioni) -> (tasti, come si chiamano a voce)
 TASTI_GRILLO = {"entrambi": ((0x2D, 0x14), "Ins o Bloc Maiusc"), "ins": ((0x2D,), "Ins"),
@@ -100,7 +101,7 @@ class Tasti:
         # Windows stacca senza dirlo un gancio che risponde troppo piano (LowLevelHooksTimeout): da lì
         # Grillo non sentirebbe più i tasti. su_rimesso() quando la guardia l'ha rimesso e funziona.
         self.su_rimesso: Callable[[], None] | None = None
-        self._visto = 0.0          # quando il gancio ha visto l'ultimo tasto (time.monotonic)
+        self.visti = 0             # gli eventi che il gancio ha visto (li conta la guardia)
         self._rimesso_a = 0.0      # quando la guardia l'ha rimesso l'ultima volta
         self._da_dire = False      # rimesso: si dice al primo tasto che il gancio vede di nuovo
         self._thread = threading.Thread(target=self._gira, name="tasti", daemon=True)
@@ -137,11 +138,10 @@ class Tasti:
         self._rimesso_a = time.monotonic()
         user32.PostThreadMessageW(self._thread.ident, _RIMETTI, 0, 0)
 
-    def staccato(self, tasto_a: float, adesso: float) -> bool:
-        """Vero se la tastiera ha mandato un tasto (tasto_a, dal raw input) che il gancio non ha visto,
-        ed è passato abbastanza tempo per esserne sicuri. Non dice niente sul primo piano: vedi guardia."""
-        return (self.ok and tasto_a > 0 and adesso - tasto_a >= CONTROLLO and self._visto < tasto_a - MARGINE
-                and adesso - self._rimesso_a >= RIMETTI_OGNI)
+    def staccato(self, grezzi: int, visti: int, adesso: float) -> bool:
+        """Vero se in una finestra di controllo la tastiera ha mandato grezzi eventi (dal raw input) e il
+        gancio ne ha visti visti. Non dice niente sul primo piano: vedi guardia_tasti."""
+        return self.ok and grezzi >= MINIMO and visti == 0 and adesso - self._rimesso_a >= RIMETTI_OGNI
 
     def chiudi(self) -> None:
         user32.PostThreadMessageW(self._thread.ident, 0x0012, 0, 0)  # WM_QUIT
@@ -152,7 +152,7 @@ class Tasti:
         self._grillo = 0
 
     def _hook(self, code: int, wparam: int, lparam: int) -> int:
-        self._visto = time.monotonic()
+        self.visti += 1
         if self._da_dire:
             self._da_dire = False
             if self.su_rimesso:

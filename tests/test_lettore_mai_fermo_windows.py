@@ -194,35 +194,61 @@ def tasti_mod():
     return pytest.importorskip("grillo.tasti")
 
 
-def _tasti_finti(tasti_mod, visto):
+def _tasti_finti(tasti_mod):
     t = tasti_mod.Tasti.__new__(tasti_mod.Tasti)
-    t.ok, t._visto, t._rimesso_a = True, visto, 0.0
+    t.ok, t.visti, t._rimesso_a = True, 0, 0.0
     return t
 
 
 def test_il_gancio_e_staccato_se_la_tastiera_manda_tasti_che_non_vede(tasti_mod):
-    adesso = 1000.0
-    vivo = _tasti_finti(tasti_mod, visto=adesso - 0.6)       # ha visto lo stesso tasto
-    morto = _tasti_finti(tasti_mod, visto=adesso - 30.0)     # non vede niente da mezzo minuto
-    tasto = adesso - 0.6
-    assert not vivo.staccato(tasto, adesso)
-    assert morto.staccato(tasto, adesso)
-    assert not morto.staccato(adesso - 0.1, adesso)          # troppo presto per dirlo
-    assert not morto.staccato(0.0, adesso)                   # nessun tasto dalla tastiera
-    morto._rimesso_a = adesso - 2                            # appena rimesso: si aspetta
-    assert not morto.staccato(tasto, adesso)
+    t, adesso = _tasti_finti(tasti_mod), 1000.0
+    assert t.staccato(4, 0, adesso)                 # due tasti dalla tastiera, nessuno al gancio
+    assert not t.staccato(4, 4, adesso)             # il gancio li ha visti
+    assert not t.staccato(2, 0, adesso)             # un tasto solo, magari a cavallo di due controlli
+    assert not t.staccato(0, 0, adesso)             # nessuno scrive
+    t._rimesso_a = adesso - 2                       # appena rimesso: si aspetta
+    assert not t.staccato(4, 0, adesso)
 
 
-def test_la_guardia_rimette_il_gancio_solo_con_un_programma_normale_davanti(monkeypatch):
-    guardia = pytest.importorskip("grillo.guardia_tasti")
-    rimessi = []
+def _guardia(guardia, tasti_mod, rimessi):
     g = guardia.Guardia.__new__(guardia.Guardia)
-    g.tasto_a = 1.0
-    g.tasti = SimpleNamespace(staccato=lambda tasto_a, adesso: True, rimetti=lambda: rimessi.append(1))
-    monkeypatch.setattr(guardia, "primo_piano_normale", lambda: False)  # amministratore o desktop sicuro
-    assert not g.controlla() and rimessi == []
+    g.grezzi = 0
+    g._conti = guardia.collections.deque(maxlen=3)
+    t = _tasti_finti(tasti_mod)
+    t.rimetti = lambda: rimessi.append(1)
+    g.tasti = t
+    return g, t
+
+
+def _secondo(g, t, grezzi, visti):
+    """Un secondo di tastiera: tanti eventi dal raw input e tanti visti dal gancio, poi il controllo."""
+    g.grezzi += grezzi
+    t.visti += visti
+    return g.controlla()
+
+
+def test_la_guardia_rimette_il_gancio_mentre_si_scrive_e_una_volta_sola(tasti_mod, monkeypatch):
+    guardia = pytest.importorskip("grillo.guardia_tasti")
     monkeypatch.setattr(guardia, "primo_piano_normale", lambda: True)
-    assert g.controlla() and rimessi == [1]
+    rimessi = []
+    g, t = _guardia(guardia, tasti_mod, rimessi)
+    for _ in range(5):
+        assert not _secondo(g, t, 6, 6)             # si scrive, e il gancio sente tutto
+    _secondo(g, t, 6, 0)                            # Windows lo stacca: si continua a scrivere
+    assert _secondo(g, t, 6, 0) and rimessi == [1]  # dopo due secondi, mentre si scrive ancora
+    for _ in range(30):
+        _secondo(g, t, 0, 0)                        # nessuno scrive più: niente da rimettere
+    assert rimessi == [1]
+
+
+def test_la_guardia_non_rimette_il_gancio_con_un_amministratore_davanti(tasti_mod, monkeypatch):
+    guardia = pytest.importorskip("grillo.guardia_tasti")
+    monkeypatch.setattr(guardia, "primo_piano_normale", lambda: False)
+    rimessi = []
+    g, t = _guardia(guardia, tasti_mod, rimessi)
+    for _ in range(5):
+        _secondo(g, t, 6, 0)
+    assert rimessi == []
 
 
 def test_il_primo_piano_si_controlla_senza_errori():

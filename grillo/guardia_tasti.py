@@ -15,6 +15,7 @@ tasti al gancio di un programma normale (UIPI). Lì il gancio non è staccato, e
 niente: per questo il primo piano si controlla prima di rimettere.
 """
 
+import collections
 import ctypes
 import logging
 import threading
@@ -117,25 +118,32 @@ def primo_piano_normale() -> bool:
 class Guardia:
     def __init__(self, tasti):
         self.tasti = tasti
-        self.tasto_a = 0.0  # quando la tastiera ha mandato l'ultimo tasto, visto dal raw input
+        self.grezzi = 0  # gli eventi della tastiera visti dal raw input
+        # (grezzi, visti dal gancio) a ogni controllo: la finestra è tra il più vecchio e l'ultimo
+        self._conti: collections.deque = collections.deque(maxlen=3)
         self.attiva = False
         self._proc = _WNDPROC(self._finestra)  # tenuto in vita: Windows lo richiama
         threading.Thread(target=self._gira, name="tasti-guardia", daemon=True).start()
 
     def _finestra(self, hwnd, msg, wparam, lparam):
         if msg == _WM_INPUT:
-            self.tasto_a = time.monotonic()
+            self.grezzi += 1
         elif msg == _WM_TIMER:
             self.controlla()
             return 0
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
     def controlla(self) -> bool:
-        """Rimette il gancio se si è staccato; vero se l'ha chiesto."""
+        """Un controllo (uno al secondo): rimette il gancio se si è staccato; vero se l'ha chiesto."""
         try:
-            if self.tasti.staccato(self.tasto_a, time.monotonic()) and primo_piano_normale():
+            self._conti.append((self.grezzi, self.tasti.visti))
+            if len(self._conti) < self._conti.maxlen:
+                return False
+            (g0, v0), (g1, v1) = self._conti[0], self._conti[-1]
+            if self.tasti.staccato(g1 - g0, v1 - v0, time.monotonic()) and primo_piano_normale():
                 log.warning("Il gancio della tastiera non sente più i tasti: lo rimetto")
                 self.tasti.rimetti()
+                self._conti.clear()  # si ricomincia a contare col gancio nuovo
                 return True
         except Exception:
             log.exception("Controllo del gancio della tastiera non riuscito")
