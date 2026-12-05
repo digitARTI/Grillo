@@ -382,7 +382,7 @@ class Lettore:
                 detto = f"selezionato {scelto}"
             else:
                 detto = f"selezionati {len(scelto)} caratteri"
-            self.voce.di(detto, da=quando)
+            self.voce.di(detto, da=quando, scritto=True)
             return
         if unita == _CANCELLATO:
             prima, self._riga = self._riga, eventi.riga_e_posizione()
@@ -400,7 +400,7 @@ class Lettore:
             detto = "a capo" if testo in ("\r", "\n", "\r\n") else carattere(testo) if testo else "fine"
         else:
             detto = testo.strip() or "vuoto"
-        self.voce.di(detto, da=quando)
+        self.voce.di(detto, da=quando, scritto=True)
         self._riga = eventi.riga_e_posizione()  # dopo aver parlato: la copia per l'eco di Backspace
 
     def _scelta(self, nome: str, ruolo: int, t: float) -> None:
@@ -486,7 +486,7 @@ class Lettore:
             else:
                 parola, self._parola = self._parola, ""
                 if parola and self.eco_parole:
-                    self.voce.di(parola, da=t)
+                    self.voce.di(parola, da=t, scritto=True)
                 elif self.eco_caratteri:
                     self.voce.di(carattere(ch), da=t)
             if scrive:
@@ -826,11 +826,11 @@ class Lettore:
 
     def leggi_selezione(self) -> None:
         testo = eventi.selezione()
-        self.voce.di(f"Selezionato: {testo}" if testo else "Nessuna selezione")
+        self.voce.di(f"Selezionato: {testo}" if testo else "Nessuna selezione", scritto=True)
 
     def leggi_riga(self) -> None:
         testo = eventi.testo_al_cursore(eventi.RIGA)
-        self.voce.di("Qui non c'è testo da leggere" if testo is None else testo.strip() or "vuoto")
+        self.voce.di("Qui non c'è testo da leggere" if testo is None else testo.strip() or "vuoto", scritto=True)
 
     def leggi_da_qui(self) -> None:
         if self.web.leggi_da_qui():
@@ -839,9 +839,9 @@ class Lettore:
         if testo is None:
             return self.leggi_finestra()  # senza testo vero, «tutto» è la finestra
         frasi = [f.strip() for f in _FRASI.split(testo) if f.strip()]
-        self.voce.di(frasi[0] if frasi else "vuoto")
+        self.voce.di(frasi[0] if frasi else "vuoto", scritto=True)
         for f in frasi[1:]:
-            self.voce.di(f, interrompi=False)
+            self.voce.di(f, interrompi=False, scritto=True)
 
     # navigazione a oggetti: Maiuscolo + frecce, senza spostare il focus
 

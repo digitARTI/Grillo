@@ -51,7 +51,7 @@ class VoceFinta:
     def __init__(self):
         self.detto: list[str] = []
 
-    def di(self, testo: str, interrompi: bool = True, da: float | None = None) -> None:
+    def di(self, testo: str, interrompi: bool = True, da: float | None = None, scritto: bool = False) -> None:
         self.detto.append(testo)
 
     def parla(self) -> bool:

@@ -10,6 +10,7 @@ sono anche parole). Vale per la voce del lettore e per quella dell'assistente.
 Sotto quello dell'utente c'è un elenco integrato, risorse/pronuncia_inglese.json, nello stesso formato:
 le parole inglesi più comuni nei programmi, riscritte perché una voce italiana le dica bene. Una parola
 dell'utente vince sempre su quella integrata; l'elenco si spegne con lettore.parole_inglesi.
+Il testo di un campo o di un documento si legge senza l'elenco integrato (vedi Voce.di, scritto=True).
 """
 
 import json
@@ -76,6 +77,24 @@ def salva_voci(voci: list[dict], f: Path | None = None) -> None:
     os.replace(tmp, f)
 
 
+def _regole(voci: list[dict]) -> list[tuple]:
+    """Le voci pronte per sostituire: prima quelle da scrivere esattamente così, poi le altre."""
+    esatte = {v["scritto"]: v["detto"] for v in voci if v["maiuscole"]}
+    libere = {v["scritto"].lower(): v["detto"] for v in voci if not v["maiuscole"]}
+    regole = []
+    for parole, opzioni, chiave in ((esatte, 0, str), (libere, re.I, str.lower)):
+        if parole:
+            regole.append((re.compile(r"(?<!\w)(" + "|".join(map(re.escape, sorted(parole, key=len, reverse=True)))
+                                      + r")(?!\w)", opzioni), parole, chiave))
+    return regole
+
+
+def _applica(regole: list[tuple], testo: str) -> str:
+    for regola, parole, chiave in regole:
+        testo = regola.sub(lambda m: parole[chiave(m.group(1))], testo)
+    return testo
+
+
 class Pronuncia:
     """pronuncia(testo) -> testo con le parole del dizionario sostituite. Si ricarica quando cambia."""
 
@@ -88,22 +107,10 @@ class Pronuncia:
         if voci is None:
             voci = leggi_voci()
             integrate = leggi_integrate() if impostazioni.leggi("lettore.parole_inglesi") else []
-        voci = unisci(integrate or [], voci)
-        esatte = {v["scritto"]: v["detto"] for v in voci if v["maiuscole"]}
-        libere = {v["scritto"].lower(): v["detto"] for v in voci if not v["maiuscole"]}
-        self._esatte = self._libere = None
-        if esatte:
-            self._esatte = (re.compile(r"(?<!\w)(" + "|".join(map(re.escape, sorted(esatte, key=len, reverse=True)))
-                                       + r")(?!\w)"), esatte)
-        if libere:
-            self._libere = (re.compile(r"(?<!\w)(" + "|".join(map(re.escape, sorted(libere, key=len, reverse=True)))
-                                       + r")(?!\w)", re.I), libere)
+        # insieme, in un colpo solo: chi parla intanto vede o le regole di prima o quelle nuove
+        self._tutte, self._sue = _regole(unisci(integrate or [], voci)), _regole(voci)
 
-    def __call__(self, testo: str) -> str:
-        if self._esatte:
-            regola, voci = self._esatte
-            testo = regola.sub(lambda m: voci[m.group(1)], testo)
-        if self._libere:
-            regola, voci = self._libere
-            testo = regola.sub(lambda m: voci[m.group(1).lower()], testo)
-        return testo
+    def __call__(self, testo: str, integrate: bool = True) -> str:
+        """integrate=False: solo il dizionario dell'utente. Serve per il testo di un campo o di un
+        documento, dove una parola inglese riscritta nasconderebbe quello che c'è scritto davvero."""
+        return _applica(self._tutte if integrate else self._sue, testo)

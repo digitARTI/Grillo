@@ -131,6 +131,9 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   - Il dizionario di pronuncia dell'utente vince sempre: per togliere una riscrittura basta
     aggiungere lì la parola con «detto» uguale a «scritto».
   - Le parole che esistono anche in italiano (come, sale, fine) non sono nell'elenco.
+  - Vale per la navigazione: nomi dei controlli, menu, titoli, avvisi, pagine web. Il testo di
+    un campo o di un documento si legge com'è scritto: le frecce, l'eco delle parole mentre
+    scrivi, la riga, la selezione e «leggi da qui» usano solo il dizionario dell'utente.
   - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`lettore.parole_inglesi`).
     Vale anche per la voce dell'assistente.
 - **Etichette imparate** ([grillo/etichette.py](grillo/etichette.py)): per i controlli che non
