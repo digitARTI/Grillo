@@ -52,6 +52,7 @@ TASTI_GRILLO = {"entrambi": ((0x2D, 0x14), "Ins o Bloc Maiusc"), "ins": ((0x2D,)
                 "applicazioni": ((0x5D,), "il tasto Applicazioni"), "bloccscorr": ((0x91,), "Bloc Scorr")}
 CTRL, MAIUSC, ALT, WIN = {0x11, 0xA2, 0xA3}, {0x10, 0xA0, 0xA1}, {0x12, 0xA4, 0xA5}, {0x5B, 0x5C}
 _ALTGR = 0xA5
+_NEUTRO = 0xFF           # un codice che non è nessun tasto: manda a vuoto Alt (vedi Tasti._tasto)
 DOPPIO = 0.5             # secondi entro cui il secondo colpo del tasto Grillo lo fa passare
 
 # Nomi dei tasti usati nei comandi (vedi lettore.COMANDI).
@@ -62,11 +63,11 @@ VK = {"tab": 0x09, "invio": 0x0D, "esc": 0x1B, "spazio": 0x20, "pagsu": 0x21, "p
 
 
 class Tasti:
-    """su_tasto(vk, carattere): un tasto arrivato all'applicazione. su_comando(ctrl, maiusc, vk):
+    """su_tasto(vk, carattere): un tasto arrivato all'applicazione. su_comando(ctrl, maiusc, vk, alt):
     un tasto premuto insieme al tasto Grillo. Tutte e due chiamate dal thread del hook: devono
     solo mettere in coda."""
 
-    def __init__(self, su_tasto: Callable[[int, str], None], su_comando: Callable[[bool, bool, int], None],
+    def __init__(self, su_tasto: Callable[[int, str], None], su_comando: Callable[[bool, bool, int, bool], None],
                  anche_finti: bool = False, su_rapido: Callable[[bool, bool, int], None] | None = None):
         self.su_tasto, self.su_comando, self.su_rapido = su_tasto, su_comando, su_rapido
         # Nelle pagine web: i tasti (con Ctrl+Alt, tasto) che vanno al lettore invece che al browser,
@@ -86,6 +87,7 @@ class Tasti:
         self._mangiati: set[int] = set()
         self._ultimo_colpo = (0, 0.0)
         self._lascia = 0           # tasti Grillo che stiamo mandando noi e devono passare
+        self._alt_dato = False     # un comando è stato dato con Alt tenuto: al rilascio Alt non deve aprire il menu
         self.ok = False            # vero quando Windows ci ha dato il gancio della tastiera
         self._thread = threading.Thread(target=self._gira, name="tasti", daemon=True)
         self._thread.start()
@@ -138,8 +140,18 @@ class Tasti:
                 if not self._usato:
                     self._colpo(vk)
             return True
+        if k.flags & _FINTO and vk == _NEUTRO:
+            return False  # il tasto neutro che mandiamo noi (vedi sotto): non è di nessuno
         if not giu:
             self._giu.discard(vk)
+            if vk in ALT and self._alt_dato and not k.flags & _FINTO:
+                # Alt tenuto durante un comando, e rilasciato senza altro in mezzo: Windows aprirebbe il menu
+                # dell'applicazione. Un tasto che non fa niente, prima di lasciarlo passare, lo impedisce
+                # (lo stesso trucco di NVDA). Un Alt su mandato da noi (flag «finto») non conta.
+                self._alt_dato = False
+                user32.keybd_event(_NEUTRO, 0, 0, 0)
+                user32.keybd_event(_NEUTRO, 0, 2, 0)
+                return False
             if vk in self._mangiati:
                 self._mangiati.discard(vk)
                 if self.su_rilascio:
@@ -159,8 +171,10 @@ class Tasti:
                 return False  # i modificatori passano: servono a comporre il comando
             self._usato = True
             self._mangiati.add(vk)
+            alt = bool(self._giu & ALT)
+            self._alt_dato = self._alt_dato or alt
             if not ripetuto:
-                self.su_comando(bool(self._giu & CTRL), bool(self._giu & MAIUSC), vk)
+                self.su_comando(bool(self._giu & CTRL), bool(self._giu & MAIUSC), vk, alt)
             return True
         rapidi = self.rapidi
         if rapidi and self.su_rapido and vk not in CTRL | MAIUSC | ALT | WIN and not self._giu & WIN:

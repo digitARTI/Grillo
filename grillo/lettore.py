@@ -254,7 +254,7 @@ class Lettore:
             ogni=ricevitori.OGNI if con_ricevitori else 0)
         self.ingresso = self.ricevitori.ingresso
         self._arretrato = ricevitori.Arretrato()  # quanta voce delle app aspetta ancora (solo dal thread del lettore)
-        self.tasti = Tasti(self._su_tasto, lambda c, m, vk: self._q.put(("comando", c, m, vk, time.perf_counter())), anche_finti,
+        self.tasti = Tasti(self._su_tasto, lambda c, m, vk, alt: self._q.put(("comando", c, m, vk, time.perf_counter(), alt)), anche_finti,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
         self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
@@ -619,10 +619,26 @@ class Lettore:
     def cambia_modalita(self) -> None:
         self.web.cambia()
 
+    # Il rotore: i corpi arrivano coi compiti seguenti.
+    def rotore_destra(self) -> None:
+        self.voce.di("Rotore non ancora pronto")
+
+    def rotore_sinistra(self) -> None:
+        self.voce.di("Rotore non ancora pronto")
+
+    def rotore_su(self) -> None:
+        self.voce.di("Rotore non ancora pronto")
+
+    def rotore_giu(self) -> None:
+        self.voce.di("Rotore non ancora pronto")
+
+    def modalita_touchpad(self) -> None:
+        self.voce.di("Touchpad non ancora pronto")
+
     # --- comandi (tasto Grillo + ...) --------------------------------------------------------
 
-    def _comando(self, ctrl: bool, maiusc: bool, vk: int, t: float) -> None:
-        nome = self.comandi.get((ctrl, maiusc, vk))
+    def _comando(self, ctrl: bool, maiusc: bool, vk: int, t: float, alt: bool = False) -> None:
+        nome = self.comandi.get(comandi.chiave(ctrl, maiusc, vk, alt))
         if nome:
             self.voce.origine = t  # il ritardo si conta dal tasto, non da quando la frase è pronta
             log.info("Comando: %s", nome[0])
