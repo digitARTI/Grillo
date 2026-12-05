@@ -194,3 +194,22 @@ def test_una_domanda_resta_anche_se_arriva_un_avviso_e_un_instradamento_non_la_c
     b.chiudi_messaggio()
     b.messaggio("Nuova email", 2.0)
     assert display.riga == "Nuova email"
+
+
+def test_una_risposta_che_arriva_a_pezzi_non_sposta_chi_sta_leggendo(b, display):
+    b.lettura("La prima frase della risposta è lunga")
+    b.avanti()
+    letta = display.riga
+    b.lettura("La prima frase della risposta è lunga. E poi la seconda.", continua=True)
+    assert display.riga.startswith(letta) and display.riga != letta   # stessa finestra, con il testo arrivato
+    b.lettura("Un'altra cosa", continua=True)          # non prosegue: si riparte dall'inizio
+    assert display.riga == "Un'altra cosa"
+
+
+def test_ogni_cosa_nuova_sulla_barra_fa_salire_la_versione(b):
+    v = b.versione
+    b.elemento([("nome", "Invia")])
+    b.testo("ciao", 0)
+    b.lettura("frase")
+    b.messaggio("avviso", 0.0)                          # gli avvisi no: stanno sopra
+    assert b.versione == v + 3

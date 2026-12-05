@@ -42,6 +42,10 @@ class AudioNelNucleo:
     def attiva(self) -> bool:
         return self.nucleo
 
+    def mostra(self, testo: str) -> None:
+        """Il testo che l'assistente sta per dire, per la barra braille del lettore (con qualunque voce)."""
+        self.col.invia({"t": "braille_assistente", "a": "nucleo", "testo": str(testo)[:5000]})
+
     def suona(self, audio: np.ndarray, rate: int, stop: threading.Event, on_level=None) -> None:
         n = next(self._numeri)
         fatto = self._attese[n] = threading.Event()

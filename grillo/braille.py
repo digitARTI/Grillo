@@ -24,6 +24,7 @@ sempre una riga intera, il cursore è l'indice della cella dove sta o None. Con 
 mostra niente, ma si tiene lo stato: quando una barra si collega, sa già che cosa mostrare.
 """
 
+import time
 from typing import Callable, Protocol
 
 from .braille_presentazione import Presentazione
@@ -95,6 +96,7 @@ class Braille:
         self._inizio_messaggio = 0
         self._fine_messaggio: float | None = None
         self._fisso = False                     # il messaggio resta finché non lo si chiude (una domanda)
+        self.versione = 0                       # sale a ogni elemento, riga o lettura nuova (vedi lettore._eco)
 
     @property
     def celle(self) -> int:
@@ -137,6 +139,7 @@ class Braille:
         presentazione (braille_presentazione.py)."""
         testo = self.presentazione.testo(parti, app, tipo)
         self._sotto, self._inizio = _Regione(testo, self.traduci), 0
+        self.versione += 1
         self._mostra()
 
     def testo(self, riga: str, posizione: int, selezione: tuple[int, int] | None = None) -> None:
@@ -144,11 +147,18 @@ class Braille:
         da quale a quale carattere della riga è selezionato (punti 7 e 8)."""
         self._sotto = _Regione(riga, self.traduci, posizione, selezione)
         self._inizio = self._finestra_con(self._sotto.cursore)
+        self.versione += 1
         self._mostra()
 
-    def lettura(self, testo: str) -> None:
-        """La frase che la voce sta leggendo nella lettura continua: dall'inizio, senza cursore."""
-        self._sotto, self._inizio = _Regione(testo, self.traduci), 0
+    def lettura(self, testo: str, continua: bool = False) -> None:
+        """Un testo da leggere scorrendo, senza cursore: la frase della lettura continua, quello che dice un
+        comando, la risposta dell'assistente. Dall'inizio; con continua, se il testo nuovo prosegue quello
+        di prima (una risposta che arriva a pezzi), la finestra resta dove l'utente l'ha portata."""
+        resta = (continua and self._sotto is not None and not self._sotto.con_cursore
+                 and testo.startswith(self._sotto.testo))
+        inizio = self._inizio if resta else 0
+        self._sotto, self._inizio = _Regione(testo, self.traduci), inizio
+        self.versione += 1
         self._mostra()
 
     def messaggio(self, testo: str, adesso: float, durata: float | None = None) -> None:
@@ -224,6 +234,8 @@ class Braille:
             return False
         if self._messaggio:
             self._inizio_messaggio = nuovo
+            if self._fine_messaggio is not None:   # chi sta leggendo un avviso lungo ha il tempo di finirlo
+                self._fine_messaggio = max(self._fine_messaggio, time.perf_counter() + self.durata_messaggi)
         else:
             self._inizio = nuovo
         self._mostra()

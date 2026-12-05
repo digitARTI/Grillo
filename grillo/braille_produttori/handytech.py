@@ -55,6 +55,9 @@ _FTDI, _GOHUBS, _HT = 0x0403, 0x0921, 0x1FE4
 # I convertitori HID-seriale: barre vecchie con un'interfaccia seriale dentro.
 CONVERTITORI = {(_HT, 0x0003), (_HT, 0x0074), (_HT, 0x0044)}  # adattatore, Braille Star 40, Easy Braille
 
+# I nomi Bluetooth che riconosce NVDA (registerAutomaticDetection): la porta seriale Bluetooth si sceglie da qui.
+NOMI_BLUETOOTH = ("Actilino AL", "Active Braille AB", "Active Star AS", "Basic Braille BB", "Basic Braille Plus BP",
+                  "Braille Star 40 BS", "Braillino BL", "Braille Wave BW", "Easy Braille EBR", "Activator", "myBraille")
 DISPOSITIVI = [
     ("seriale", _FTDI, 0x6001),   # chip FTDI
     ("seriale", _GOHUBS, 0x1200), # chip GoHubs

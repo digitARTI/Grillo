@@ -65,3 +65,10 @@ def test_si_legge_dal_file_e_un_file_rotto_lascia_la_presentazione_di_base(tmp_p
     assert Presentazione.da_file(f).testo(CASELLA) == "Ricordami csl ⣏⠀⣹"
     assert Presentazione.da_file(tmp_path / "manca.json").testo(LINK) == "Home lnk"
     assert Presentazione.da_file(None).testo(LINK) == "Home lnk"
+
+
+def test_il_titolo_della_finestra_nuova_va_in_fondo():
+    p = Presentazione()
+    assert p.testo([("nome", "Invia"), ("ruolo", "pulsante"), ("contesto", "Posta - Outlook")]) == \
+        "Invia pls Posta - Outlook"
+    assert p.testo([("intestazione", "Prezzo"), ("nome", "12,50")]) == "Prezzo 12,50"

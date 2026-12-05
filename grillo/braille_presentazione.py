@@ -35,7 +35,8 @@ from pathlib import Path
 
 log = logging.getLogger("grillo.barra")
 
-PEZZI = ("intestazione", "nome", "ruolo", "stato", "posizione")  # intestazione: della colonna, in una tabella
+# intestazione: della colonna, in una tabella; contesto: il titolo della finestra quando si cambia finestra.
+PEZZI = ("intestazione", "nome", "ruolo", "stato", "posizione", "contesto")
 
 # Le abbreviazioni dei ruoli che il lettore dice (lettore.RUOLI). Provvisorie: vanno scelte con chi legge il
 # braille ogni giorno, e ognuno può cambiarle in braille.json.

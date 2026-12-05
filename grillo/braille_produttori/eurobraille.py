@@ -36,6 +36,8 @@ NOME = "Eurobraille"
 # registerAutomaticDetection di NVDA: HID per Esys/Esytime, seriale (USB CDC) per b.note e b.book.
 _HID_PID = (0x1122, 0x1123, 0x1124, 0x1125, 0x1126, 0x1127, 0x1128, 0x1129, 0x112A, 0x112B, 0x112C,
             0x112D, 0x112E, 0x112F, 0x1130, 0x1131, 0x1132)
+# Il nome Bluetooth che riconosce NVDA: la porta seriale Bluetooth si sceglie da qui.
+NOMI_BLUETOOTH = ("Esys",)
 DISPOSITIVI = ([("hid", 0xC251, pid) for pid in _HID_PID]
                + [("seriale", 0x28AC, pid) for pid in (0x0012, 0x0013, 0x0020, 0x0021)])
 
