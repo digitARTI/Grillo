@@ -20,13 +20,15 @@ import threading
 import time
 from ctypes import wintypes
 
-from . import capire, eventi, fuoco, java, menu, revisione, ricevitori, web
+from . import capire, eventi, fuoco, java, menu, revisione, ricevitori, touchpad, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
+from .gesti import Gesti
+from . import comandi, impostazioni
 from .impostazioni import leggi
-from .parlato import Voce, segnale_errore
-from . import comandi
+from .parlato import VELOCITA, VOLUME, Voce, segnale_errore
 from .comandi import COMANDI
+from .rotore import Modo, Rotore
 from .tasti import ALT, CTRL, MAIUSC, VK, WIN, Tasti
 
 log = logging.getLogger("grillo.lettore")
@@ -70,6 +72,7 @@ SENZA_RISPOSTA = 3.0  # secondi in cui si riprova se alla domanda «chi ha il fo
 DI_PASSAGGIO = 0.25   # secondi che il focus deve restare su una finestra o un pannello perché si dica (fuoco.py)
 DOPO_LA_SCELTA = 0.08  # secondi: un suggerimento scelto si dice se intanto il focus non è andato altrove
 DOPO_IL_CURSORE = 0.06  # secondi: se Windows non dice che il cursore si è mosso, si legge lo stesso
+COL_FOCUS = 0.5       # secondi: quanto aspetta il testo di una finestra di Grillo il focus con cui dirsi
 
 # Tasti che spostano il cursore nel testo -> cosa leggere dopo (con Ctrl, senza Ctrl).
 _SPOSTA = {0x25: (eventi.PAROLA, eventi.CARATTERE), 0x27: (eventi.PAROLA, eventi.CARATTERE),
@@ -82,6 +85,23 @@ _DA_EVENTO = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio"}
 _FRECCE = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # frecce, pagina su e giù, inizio e fine
 _SELEZIONE = -1  # al posto dell'unità di testo: dopo Maiuscolo + freccia si legge la selezione
 _CANCELLATO = -2  # dopo Backspace: si dice il carattere che è sparito dalla riga
+
+# Il rotore (Grillo+Alt+frecce): cosa fanno su e giù in ogni modo (le chiavi di rotore.MODI).
+_ROTORE_WEB = {"titoli": VK["h"], "collegamenti": VK["k"], "campi": VK["f"], "pulsanti": VK["b"],
+               "riferimenti": VK["d"]}  # come il tasto nella pagina: su con Maiuscolo, giù senza
+# (tasto su, tasto giù), con Ctrl, cosa leggere dopo
+_ROTORE_TESTO = {"caratteri": ((0x25, 0x27), False, eventi.CARATTERE),
+                 "parole": ((0x25, 0x27), True, eventi.PAROLA),
+                 "righe": ((0x26, 0x28), False, eventi.RIGA)}
+# (comando per su, comando per giù): giù abbassa, come in VoiceOver; l'eco su e giù lo cambiano
+_ROTORE_IMPOSTAZIONI = {"velocita": ("piu_veloce", "piu_lento"), "volume": ("piu_forte", "piu_piano"),
+                        "eco_caratteri": ("cambia_eco_caratteri",) * 2, "eco_parole": ("cambia_eco_parole",) * 2}
+# I gesti della modalità touchpad (gesti.py): sempre, solo in una pagina in navigazione, altrove.
+_GESTI_ROTORE = {"gira+": "rotore_destra", "gira-": "rotore_sinistra", "su": "rotore_su", "giu": "rotore_giu"}
+_GESTI_PAGINA = {"destra": VK["giu"], "sinistra": VK["su"], "doppio_tocco": VK["invio"]}
+_GESTI_OGGETTI = {"destra": "oggetto_successivo", "sinistra": "oggetto_precedente", "doppio_tocco": "oggetto_attiva"}
+_NEUTRO = 0xFF  # un codice che non è nessun tasto (come in tasti.py): Alt lasciato dopo non apre il menu
+_ESTESO, _SU_TASTO = 1, 2  # KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP
 
 
 def _cancellato(prima: tuple[str, int] | None, dopo: tuple[str, int] | None) -> str | None:
@@ -246,6 +266,7 @@ class Lettore:
         self._richiesta = 0                # l'ultima cosa chiesta al modello: le risposte vecchie si buttano
         self._scelta_detta: tuple[str, float] | None = None  # un suggerimento scelto: si dice se il focus non si muove
         self._scheda: tuple[str, float] | None = None       # la scheda appena scelta: la dice il prossimo focus
+        self._col_focus: tuple[str, float] | None = None    # il testo di una pagina di Grillo: lo dice il prossimo focus
         self.segnali = eventi.Segnali(self._su_segnale, lambda d, t: self._q.put(("menu", d, t)),
                                       lambda nome, ruolo, t: self._q.put(("scelta", nome, ruolo, t)),
                                       lambda: time.perf_counter() - self._tasto_a < DOPO_UN_CAMBIO)
@@ -263,9 +284,12 @@ class Lettore:
             ogni=ricevitori.OGNI if con_ricevitori else 0)
         self.ingresso = self.ricevitori.ingresso
         self._arretrato = ricevitori.Arretrato()  # quanta voce delle app aspetta ancora (solo dal thread del lettore)
-        self.tasti = Tasti(self._su_tasto, lambda c, m, vk: self._q.put(("comando", c, m, vk, time.perf_counter())), anche_finti,
+        self.tasti = Tasti(self._su_tasto, self._su_comando, anche_finti,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
+        self.rotore = Rotore()
+        self.touchpad: touchpad.Touchpad | None = None  # la modalità touchpad, se accesa
+        self._gesti: Gesti | None = None
         self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
         threading.Thread(target=self._gira, name="lettore", daemon=True).start()
 
@@ -283,6 +307,15 @@ class Lettore:
 
     # --- tastiera (thread del hook: solo cose immediate) ------------------------------------
 
+    def _su_comando(self, ctrl: bool, maiusc: bool, vk: int, alt: bool) -> None:
+        t = time.perf_counter()
+        tp = self.touchpad
+        if tp is not None and self.comandi.get(comandi.chiave(ctrl, maiusc, vk, alt), ("",))[0] == "modalita_touchpad":
+            # Esce dalla modalità touchpad: il mouse si sblocca subito, anche se il thread del lettore è fermo
+            # su un'applicazione che non risponde. Il resto (gesti di Windows, voce) lo fa il comando dalla coda.
+            tp.attivo = False
+        self._q.put(("comando", ctrl, maiusc, vk, t, alt))
+
     def _su_tasto(self, vk: int, ch: str) -> None:
         if vk in MAIUSC | ALT | WIN:
             return  # da soli non dicono niente e non interrompono: servono a comporre altri tasti
@@ -297,7 +330,9 @@ class Lettore:
             adesso = time.perf_counter()
             scadenze = [s for s in (self._verifica, self._leggi[1] + DOPO_IL_CURSORE if self._leggi else 0.0,
                                     self._attivo[0] + DOPO_IL_TASTO if self._attivo else 0.0,
-                                    self._scelta_detta[1] + DOPO_LA_SCELTA if self._scelta_detta else 0.0) if s]
+                                    self._scelta_detta[1] + DOPO_LA_SCELTA if self._scelta_detta else 0.0,
+                                    self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
+                                    (self._gesti.scadenza() or 0.0) if self._gesti else 0.0) if s]
             try:
                 ev = self._q.get(timeout=max(0.0, min(scadenze) - adesso) if scadenze else 1.0)
             except queue.Empty:
@@ -313,6 +348,10 @@ class Lettore:
                     if self._verifica and adesso >= self._verifica:
                         self._verifica = 0.0
                         self._riguarda()
+                    if self._col_focus and adesso >= self._col_focus[1] + COL_FOCUS:
+                        self._senza_focus()
+                    if self._gesti:
+                        self._gesti.tempo(adesso)
                 except Exception:
                     log.exception("Errore del lettore dopo l'attesa")
                 continue
@@ -406,7 +445,7 @@ class Lettore:
                 detto = f"selezionato {scelto}"
             else:
                 detto = f"selezionati {len(scelto)} caratteri"
-            self.voce.di(detto, da=quando)
+            self.voce.di(detto, da=quando, scritto=True)
             return
         if unita == _CANCELLATO:
             prima, self._riga = self._riga, eventi.riga_e_posizione()
@@ -424,7 +463,7 @@ class Lettore:
             detto = "a capo" if testo in ("\r", "\n", "\r\n") else carattere(testo) if testo else "fine"
         else:
             detto = testo.strip() or "vuoto"
-        self.voce.di(detto, da=quando)
+        self.voce.di(detto, da=quando, scritto=True)
         self._riga = eventi.riga_e_posizione()  # dopo aver parlato: la copia per l'eco di Backspace
 
     def _scelta(self, nome: str, ruolo: int, t: float) -> None:
@@ -462,6 +501,10 @@ class Lettore:
         da = self._tasto_a if t - self._tasto_a < 1.0 else t
         finestra = user32.GetForegroundWindow()
         testo = frase(d)
+        if self._col_focus:  # la pagina di Grillo appena comparsa: prima di che cosa ha il focus
+            pagina, self._col_focus = self._col_focus[0], None
+            # Il focus sull'etichetta della pagina, che si chiama come il titolo: già detto, non si ripete.
+            testo = pagina if pagina.startswith(f"{testo}. ") else f"{pagina.rstrip('. ')}. {testo}"
         if finestra != self._finestra:
             self._finestra = finestra
             titolo = _titolo(finestra)
@@ -510,7 +553,7 @@ class Lettore:
             else:
                 parola, self._parola = self._parola, ""
                 if parola and self.eco_parole:
-                    self.voce.di(parola, da=t)
+                    self.voce.di(parola, da=t, scritto=True)
                 elif self.eco_caratteri:
                     self.voce.di(carattere(ch), da=t)
             if scrive:
@@ -628,10 +671,177 @@ class Lettore:
     def cambia_modalita(self) -> None:
         self.web.cambia()
 
+    # --- il rotore (Grillo+Alt+frecce; i modi sono in rotore.py) -------------------------------
+
+    def contesto_rotore(self) -> str:
+        """«web» in una pagina in modalità navigazione, «testo» dove si scrive, altrimenti «altro»."""
+        # Il focus dentro la pagina (non nella barra degli indirizzi) della finestra in primo piano.
+        pagina = (self.web.dentro and self.web.indice is not None
+                  and self.web.indice.hwnd == user32.GetForegroundWindow())
+        if pagina and not self.web.scrittura:
+            return "web"
+        u = self._ultimo or {}
+        if u.get("tipo") in _SCRIVIBILI or u.get("paragrafo") or (pagina and self.web.scrittura):
+            return "testo"
+        return "altro"
+
+    def rotore_destra(self) -> None:
+        self._rotore_gira(+1)
+
+    def rotore_sinistra(self) -> None:
+        self._rotore_gira(-1)
+
+    def rotore_su(self) -> None:
+        self._rotore_muovi(True)
+
+    def rotore_giu(self) -> None:
+        self._rotore_muovi(False)
+
+    def _rotore_gira(self, passo: int) -> None:
+        self.rotore.contesto(self.contesto_rotore())
+        modo = self.rotore.gira(passo)
+        valore = self._rotore_valore(modo)
+        self.voce.di(f"{modo.nome}, {valore}" if valore else modo.nome)
+        self._rotore_mostra(valore)
+
+    def _rotore_muovi(self, su: bool) -> None:
+        """Su e giù nel modo scelto. Le impostazioni dicono il valore nuovo (o il blocco, e basta);
+        nella pagina e nel testo si dice solo quello a cui si arriva."""
+        self.rotore.contesto(self.contesto_rotore())
+        modo = self.rotore.scelto()
+        t = time.perf_counter()
+        if modo.chiave in _ROTORE_IMPOSTAZIONI:
+            getattr(self, _ROTORE_IMPOSTAZIONI[modo.chiave][0 if su else 1])()
+            self._rotore_mostra(self._rotore_valore(modo))
+        elif modo.chiave in _ROTORE_WEB:
+            self._tasto_a, self._leggi, self._parola = t, None, ""
+            self.web.dal_rotore(_ROTORE_WEB[modo.chiave], su, t)
+            self._rotore_mostra()
+        else:
+            frecce, ctrl, unita = _ROTORE_TESTO[modo.chiave]
+            vk = frecce[0 if su else 1]
+            # Il tasto mandato è «finto» e il lettore non lo vede: qui si fa quello che _tasto fa per una
+            # freccia vera, prima di mandarlo (l'evento del cursore può arrivare subito). Come lì, in un
+            # paragrafo di LibreOffice non si legge al cursore: lo dice il focus, che passa al paragrafo nuovo.
+            self._tasto_a, self._vk, self._parola = t, vk, ""
+            self._leggi = (unita, t) if (self._ultimo or {}).get("tipo") in _SCRIVIBILI else None
+            self._rotore_freccia(vk, ctrl)
+            self._rotore_mostra()
+
+    def _rotore_freccia(self, vk: int, ctrl: bool) -> None:
+        """Manda una freccia all'applicazione. Se l'utente tiene ancora Alt (Grillo+Alt+freccia), prima Alt su,
+        preceduto da un tasto neutro perché l'applicazione non apra la barra dei menu; dai gesti del touchpad
+        Alt non c'è e la freccia va da sola. Tutti tasti «finti»: il hook li lascia passare senza contarli
+        (vedi tasti.Tasti._tasto)."""
+        def premi(vk: int, flag: int = 0) -> None:  # con il codice di scansione, come un tasto vero
+            user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flag, 0)
+
+        giu = self.tasti._giu
+        if any(a in giu for a in ALT):  # Alt dell'utente, come lo vede il hook
+            premi(_NEUTRO)
+            premi(_NEUTRO, _SU_TASTO)
+            premi(0x12, _SU_TASTO)
+        if ctrl:
+            premi(0x11)
+        premi(vk, _ESTESO)
+        premi(vk, _ESTESO | _SU_TASTO)
+        if ctrl:
+            premi(0x11, _SU_TASTO)
+
+    def _rotore_valore(self, modo: Modo) -> str:
+        """Il valore di adesso di un modo che è un'impostazione («3», «100», «attivo»); "" per gli altri."""
+        if modo.chiave == "velocita":
+            return str(self.voce.velocita)
+        if modo.chiave == "volume":
+            return str(self.voce.volume)
+        if modo.impostazione:
+            return "attivo" if getattr(self, modo.chiave) else "spento"
+        return ""
+
+    def _rotore_mostra(self, valore: str = "") -> None:
+        """Il disco dell'interfaccia: i modi del contesto, quello scelto e il suo valore."""
+        if self.canale:
+            validi = self.rotore.validi()
+            self.canale.invia({"t": "rotore", "a": "interfaccia", "modi": [m.nome for m in validi],
+                               "scelto": validi.index(self.rotore.scelto()), "valore": valore})
+
+    # --- la modalità touchpad (Grillo+Maiuscolo+T; touchpad.py e gesti.py) -------------------
+
+    def modalita_touchpad(self) -> None:
+        """Entra o esce. Le dita arrivano dal thread del touchpad in coda (_dita) e i gesti si fanno qui."""
+        if self.touchpad is not None:
+            self._esci_touchpad()
+            return
+        perche = touchpad.disponibile()
+        if perche:
+            self.voce.di(perche)
+            return
+        # Gli eventi portano con sé il loro touchpad: uno vecchio (di una volta già finita) non spegne quello nuovo.
+        tp = touchpad.Touchpad(lambda d, t: self._q.put(("dita", d, t)),
+                               lambda: self._q.put(("esci_touchpad", tp)))
+        try:
+            tp.accendi()
+        except Exception:
+            log.exception("Modalità touchpad non partita")
+            self.voce.di("La modalità touchpad non è partita")
+            return
+        self.touchpad, self._gesti = tp, Gesti(self._gesto)
+        self.tasti.su_esc = lambda: self._esc_touchpad(tp)
+        self._touchpad_mostra(True)
+        self.voce.di("Rotore sul touchpad, anche il mouse è fermo. Esc per uscire")
+        if leggi("generale.suoni"):
+            self.voce.suono("rotore")
+
+    def _esc_touchpad(self, tp: "touchpad.Touchpad") -> None:
+        """Esc nella modalità touchpad, dal thread del hook: il mouse si sblocca subito (anche se il thread del
+        lettore è fermo su un'applicazione che non risponde), il resto passa dalla coda."""
+        tp.attivo = False
+        self._q.put(("esci_touchpad", tp))
+
+    def _spegni_touchpad(self) -> bool:
+        """Spegne la modalità touchpad se è accesa (tasto, Esc, caduta del suo thread, chiusura)."""
+        tp, self.touchpad, self._gesti = self.touchpad, None, None
+        self.tasti.su_esc = None
+        if tp is None:
+            return False
+        tp.spegni()
+        self._touchpad_mostra(False)
+        return True
+
+    def _touchpad_mostra(self, attivo: bool) -> None:
+        """L'interfaccia tiene l'etichetta «Rotore» finché la modalità touchpad è accesa."""
+        if self.canale:
+            self.canale.invia({"t": "touchpad", "a": "interfaccia", "attivo": attivo})
+
+    def _esci_touchpad(self, tp: "touchpad.Touchpad | None" = None) -> None:
+        if tp is not None and tp is not self.touchpad:
+            return  # un Esc o una caduta di una modalità touchpad già finita
+        if self._spegni_touchpad():
+            self.voce.di("Touchpad normale")
+
+    def _dita(self, dita: dict, t: float) -> None:
+        g = self._gesti  # una volta sola: la modalità può spegnersi intanto
+        if g:
+            g.quadro(dita, t)
+
+    def _gesto(self, nome: str) -> None:
+        """Un gesto riconosciuto (gesti.py): fa quello che fanno i tasti, come in VoiceOver."""
+        t = time.perf_counter()
+        self.voce.origine = t
+        log.info("Gesto: %s", nome)
+        if nome == "tocco_due":
+            self.voce.taci()  # come Ctrl da solo
+        elif nome in _GESTI_ROTORE:
+            getattr(self, _GESTI_ROTORE[nome])()
+        elif nome in _GESTI_PAGINA and self.contesto_rotore() == "web":
+            self._rapido(False, False, _GESTI_PAGINA[nome], t)  # come il tasto vero nella pagina
+        elif nome in _GESTI_OGGETTI:
+            getattr(self, _GESTI_OGGETTI[nome])()
+
     # --- comandi (tasto Grillo + ...) --------------------------------------------------------
 
-    def _comando(self, ctrl: bool, maiusc: bool, vk: int, t: float) -> None:
-        nome = self.comandi.get((ctrl, maiusc, vk))
+    def _comando(self, ctrl: bool, maiusc: bool, vk: int, t: float, alt: bool = False) -> None:
+        nome = self.comandi.get(comandi.chiave(ctrl, maiusc, vk, alt))
         if nome:
             self.voce.origine = t  # il ritardo si conta dal tasto, non da quando la frase è pronta
             log.info("Comando: %s", nome[0])
@@ -789,10 +999,29 @@ class Lettore:
             return
         self.canale.invia({"t": "apri", "a": "interfaccia", "cosa": "menu"})
 
+    def _parla_col_focus(self, testo: str) -> None:
+        """Il testo di una pagina di Grillo che compare (la procedura guidata). Detto da solo, il focus che
+        arriva subito dopo sulla pagina nuova lo zittirebbe: lo dice il focus, prima dell'elemento. Se il
+        focus non si muove (resta su Avanti), lo si dice da solo dopo COL_FOCUS."""
+        testo = " ".join(str(testo).split())
+        if not testo:
+            return
+        if self._col_focus:
+            self._senza_focus()  # la pagina di prima non ha avuto il suo focus: si dice adesso
+        self._col_focus = (testo, time.perf_counter())
+        self._annunciati[testo] = time.perf_counter()  # lo stesso testo arriva anche come annuncio di Qt
+
+    def _senza_focus(self) -> None:
+        testo, self._col_focus = self._col_focus[0], None
+        log.info("Pagina: %s", testo)
+        self.voce.di(testo, interrompi=False)
+
     def _canale(self, msg: dict) -> None:
         """Un messaggio del canale che tocca lo schermo o i tasti: arriva nel thread del lettore."""
         t = msg.get("t")
-        if t == "conferma":
+        if t == "parla_col_focus":
+            self._parla_col_focus(msg.get("testo", ""))
+        elif t == "conferma":
             self._chiedi_conferma(msg.get("testo", ""))
         elif t == "conferma_chiusa":
             if self._conferma is not None:
@@ -850,11 +1079,11 @@ class Lettore:
 
     def leggi_selezione(self) -> None:
         testo = eventi.selezione()
-        self.voce.di(f"Selezionato: {testo}" if testo else "Nessuna selezione")
+        self.voce.di(f"Selezionato: {testo}" if testo else "Nessuna selezione", scritto=True)
 
     def leggi_riga(self) -> None:
         testo = eventi.testo_al_cursore(eventi.RIGA)
-        self.voce.di("Qui non c'è testo da leggere" if testo is None else testo.strip() or "vuoto")
+        self.voce.di("Qui non c'è testo da leggere" if testo is None else testo.strip() or "vuoto", scritto=True)
 
     def leggi_da_qui(self) -> None:
         if self.web.leggi_da_qui():
@@ -863,9 +1092,9 @@ class Lettore:
         if testo is None:
             return self.leggi_finestra()  # senza testo vero, «tutto» è la finestra
         frasi = [f.strip() for f in _FRASI.split(testo) if f.strip()]
-        self.voce.di(frasi[0] if frasi else "vuoto")
+        self.voce.di(frasi[0] if frasi else "vuoto", scritto=True)
         for f in frasi[1:]:
-            self.voce.di(f, interrompi=False)
+            self.voce.di(f, interrompi=False, scritto=True)
 
     # navigazione a oggetti: Maiuscolo + frecce, senza spostare il focus
 
@@ -1200,25 +1429,75 @@ class Lettore:
     def leggi_ora(self) -> None:
         self.voce.di(ora())
 
+    def applica_impostazione(self, chiave: str, valore) -> None:
+        """Mette in pratica il valore di un'impostazione del lettore: la usano questo modulo (tasti e rotore)
+        e il nucleo (quando la cambia l'interfaccia)."""
+        if chiave == "lettore.velocita":
+            self.voce.velocita = valore
+            self.voce.cambia_velocita(0)  # rifà le frasi brevi alla nuova velocità
+        elif chiave == "lettore.volume":
+            self.voce.volume = valore
+        elif chiave == "tastiera.eco_caratteri":
+            self.eco_caratteri = valore
+        elif chiave == "tastiera.eco_parole":
+            self.eco_parole = valore
+
+    def cambia_impostazione(self, chiave: str, valore):
+        """Salva un'impostazione che si cambia dai tasti o dal rotore, la applica e avvisa l'interfaccia.
+        Restituisce il valore salvato; None se la fissano i criteri dell'IT (e lo dice).
+        Senza file dell'utente (--lettore in prova) la applica e basta."""
+        try:
+            v = impostazioni.IMPOSTAZIONI.imposta(chiave, valore)
+        except impostazioni.Bloccata as e:
+            self.voce.di(str(e))
+            return None
+        except RuntimeError:
+            v = impostazioni.SCHEMA[chiave].converti(valore)[0]
+        self.applica_impostazione(chiave, v)
+        if self.canale:
+            self.canale.invia({"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": [chiave]})
+        return v
+
+    def velocita_di(self, passo: int) -> int | None:
+        """Cambia la velocità (da -10 a 10) e la salva; restituisce quella di adesso, None se bloccata."""
+        lo, hi = VELOCITA
+        return self.cambia_impostazione("lettore.velocita", max(lo, min(hi, self.voce.velocita + passo)))
+
+    def volume_di(self, passo: int) -> int | None:
+        """Cambia il volume (da 10 a 100) e lo salva; restituisce quello di adesso, None se bloccato."""
+        lo, hi = VOLUME
+        return self.cambia_impostazione("lettore.volume", max(lo, min(hi, self.voce.volume + passo)))
+
+    def eco(self, quale: str, acceso: bool | None = None) -> bool | None:
+        """L'eco dei «caratteri» o delle «parole»: lo accende o spegne (senza argomento, lo inverte) e lo salva.
+        Restituisce com'è adesso, None se bloccato."""
+        if acceso is None:
+            acceso = not getattr(self, f"eco_{quale}")
+        return self.cambia_impostazione(f"tastiera.eco_{quale}", acceso)
+
     def piu_veloce(self) -> None:
-        self.voce.di(f"Velocità {self.voce.cambia_velocita(+1)}")
+        if (v := self.velocita_di(+1)) is not None:
+            self.voce.di(f"Velocità {v}")
 
     def piu_lento(self) -> None:
-        self.voce.di(f"Velocità {self.voce.cambia_velocita(-1)}")
+        if (v := self.velocita_di(-1)) is not None:
+            self.voce.di(f"Velocità {v}")
 
     def piu_forte(self) -> None:
-        self.voce.di(f"Volume {self.voce.cambia_volume(+10)}")
+        if (v := self.volume_di(+10)) is not None:
+            self.voce.di(f"Volume {v}")
 
     def piu_piano(self) -> None:
-        self.voce.di(f"Volume {self.voce.cambia_volume(-10)}")
+        if (v := self.volume_di(-10)) is not None:
+            self.voce.di(f"Volume {v}")
 
     def cambia_eco_caratteri(self) -> None:
-        self.eco_caratteri = not self.eco_caratteri
-        self.voce.di("Eco dei caratteri " + ("attivo" if self.eco_caratteri else "spento"))
+        if (v := self.eco("caratteri")) is not None:
+            self.voce.di("Eco dei caratteri " + ("attivo" if v else "spento"))
 
     def cambia_eco_parole(self) -> None:
-        self.eco_parole = not self.eco_parole
-        self.voce.di("Eco delle parole " + ("attivo" if self.eco_parole else "spento"))
+        if (v := self.eco("parole")) is not None:
+            self.voce.di("Eco delle parole " + ("attivo" if v else "spento"))
 
     def cambia_voce(self) -> None:
         if self.voce.attiva:
@@ -1229,9 +1508,14 @@ class Lettore:
             self.voce.di("Voce attiva")
 
     def aiuto(self) -> None:
+        """Apre la finestra dei comandi, divisi per argomento e con i tasti da cambiare. Senza interfaccia
+        (solo il lettore, o l'interfaccia caduta) li dice a voce, uno dopo l'altro."""
+        if self.canale and self.interfaccia_viva:
+            self.canale.invia({"t": "apri", "a": "interfaccia", "cosa": "comandi"})
+            return
         self.voce.di("Comandi del lettore, con il tasto Grillo premuto.")
-        for _, tasto, cosa in self.comandi.values():
-            if tasto:  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
+        for metodo, tasto, cosa in self.comandi.values():
+            if tasto and metodo != "aiuto":  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
                 self.voce.di(f"{tasto}: {cosa}.", interrompi=False)
         self.voce.di("Control da solo: silenzio.", interrompi=False)
 
@@ -1249,6 +1533,7 @@ class Lettore:
         # Lascia liberi il servizio di NVDA e il nome di JAWS. In un thread suo: se un ricevitore sta
         # partendo proprio ora la chiusura aspetterebbe, e il supervisore dà 3 secondi in tutto.
         threading.Thread(target=self.ricevitori.chiudi, name="ricevitori-chiudi", daemon=True).start()
+        self._spegni_touchpad()  # prima di tutto: il mouse non resta mai fermo
         self.voce.di("Grillo chiuso" if self.canale else "Lettore chiuso")
         self.voce.aspetta(2 if self.canale else 3)  # il supervisore dà 3 secondi a tutti per chiudersi
         self.tasti.chiudi()
@@ -1289,6 +1574,10 @@ def main(con_canale: bool = False) -> None:
         ricevitori.togli_registrazione()  # i resti di una caduta: il nome di JAWS senza nessuno dietro
     except Exception:
         log.exception("Registrazione di JAWS rimasta da prima non tolta")
+    try:
+        touchpad.ripristina_se_serve()  # Grillo caduto in modalità touchpad: i gesti di Windows tornano
+    except Exception:
+        log.exception("Gesti del touchpad rimasti da prima non rimessi")
     lettore = Lettore()
     nucleo = None
     if con_canale:
@@ -1337,6 +1626,10 @@ def main(con_canale: bool = False) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        try:
+            lettore._spegni_touchpad()
+        except Exception:
+            log.exception("Modalità touchpad non spenta")
         ultimo = threading.Thread(target=lettore.ricevitori.chiudi, name="ricevitori-chiudi", daemon=True)
         ultimo.start()
         ultimo.join(1.0)  # di solito è già fatto da chiudi(); comunque non si resta appesi qui

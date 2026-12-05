@@ -51,6 +51,7 @@ _ITALIANO = "410"
 _NON_XML = 16        # il testo si legge così com'è, anche se contiene < e >
 _SOGLIA = 250        # ampiezza sotto la quale è silenzio (campioni a 16 bit)
 VELOCITA = (-10, 10)
+VOLUME = (10, 100)  # col silenzio non si saprebbe come tornare
 _LUNGO, _INIZIO = 7, 4  # un pezzo con più di 7 parole parte dalle prime 4
 PREPARA_DOPO = 2.0      # secondi di silenzio dopo i quali la voce prepara una frase breve in anticipo
 # Pezzi di frase sintetizzati con Piper tenuti in memoria: tornando su un elemento (Tab avanti e
@@ -150,17 +151,19 @@ class Voce:
     # --- da fuori ---------------------------------------------------------------------
 
     def di(self, testo: str, interrompi: bool = True, da: float | None = None, forza: bool = False,
-           generazione: int | None = None, grezzo: bool = False) -> None:
+           generazione: int | None = None, grezzo: bool = False, scritto: bool = False) -> None:
         """da: quando è nato il motivo per parlare (il tasto, l'evento), per misurare il ritardo vero.
         interrompi zittisce la lettura di prima, non la risposta dell'assistente: quella si ferma
         mentre il lettore parla e poi riprende (la zittisce solo taci, cioè un tasto dell'utente).
         forza: parla anche a voce spenta (Grillo più S), per le cose da cui dipende l'utente.
         generazione: quella letta da chi parla prima di cominciare (generazione()); se nel frattempo
         la lettura è stata zittita la frase non si dice. Serve a chi accoda più pezzi di fila.
-        grezzo: senza dizionario di pronuncia (per far sentire una parola del dizionario stesso)."""
+        grezzo: senza dizionario di pronuncia (per far sentire una parola del dizionario stesso).
+        scritto: è il testo di un campo o di un documento. Vale solo il dizionario dell'utente, senza
+        le parole inglesi integrate: lì si deve sentire quello che c'è scritto."""
         testo = " ".join(str(testo).split())
         if self.pronuncia and testo and not grezzo:
-            testo = self.pronuncia(testo)
+            testo = self.pronuncia(testo, integrate=not scritto)
         if interrompi:
             self.taci_lettura()
         da, self.origine = da or self.origine, None
@@ -284,7 +287,7 @@ class Voce:
         return self.velocita
 
     def cambia_volume(self, passo: int) -> int:
-        self.volume = max(10, min(100, self.volume + passo))  # con i tasti non si arriva al silenzio: non si saprebbe come tornare
+        self.volume = max(VOLUME[0], min(VOLUME[1], self.volume + passo))  # con i tasti non si arriva al silenzio
         return self.volume
 
     # --- thread della voce ------------------------------------------------------------
@@ -631,6 +634,7 @@ _SUONI = {  # (frequenza, millisecondi) uno dopo l'altro
     "penso": ((523, 70),),
     "errore": ((440, 110), (330, 160)),
     "fatto": ((880, 60),),
+    "rotore": ((784, 50), (988, 60)),   # entrata nella modalità touchpad
 }
 
 

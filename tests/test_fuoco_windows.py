@@ -28,6 +28,11 @@ class Elemento:
 @pytest.fixture
 def eventi(monkeypatch):
     modulo = pytest.importorskip("grillo.eventi")
+    # Le interfacce di UI Automation comtypes le genera la prima volta che servono: nel lettore lo fa
+    # eventi.uia(), che qui è finto. Su un PC appena preparato (la CI) senza questo mancherebbero.
+    import comtypes.client
+
+    comtypes.client.GetModule("UIAutomationCore.dll")
     pannello = Elemento(tipo=50033, nome="", classe="Microsoft.UI.Content.DesktopChildSiteBridge")
     finta = type("Uia", (), {"GetFocusedElementBuildCache": lambda self, c: pannello})()
     monkeypatch.setattr(modulo, "uia", lambda: finta)

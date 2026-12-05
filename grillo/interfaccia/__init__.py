@@ -7,7 +7,8 @@ Un processo Qt a sé, perché una finestra nel processo che legge lo schermo blo
 - la finestra delle impostazioni, costruita dallo schema (finestra_impostazioni.py);
 - la procedura del primo avvio (guida.py);
 - comandi da tastiera, dizionario di pronuncia, cronologia e diagnostica (finestre.py);
-- l'overlay di vetro per chi vede (overlay.py), spento all'inizio.
+- l'overlay di vetro per chi vede (overlay.py), spento all'inizio;
+- il disco del rotore per chi vede (disco.py), che compare solo quando il rotore gira.
 
 Regole per chi non vede (il lettore di Grillo legge queste finestre come le altre app): solo
 controlli standard, ognuno con il suo nome; Tab in ordine; Invio conferma, Esc chiude.
@@ -24,6 +25,7 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .. import canale, impostazioni, overlay
+from .disco import Disco
 from ..impostazioni import leggi
 
 log = logging.getLogger("grillo.interfaccia")
@@ -91,6 +93,7 @@ class Interfaccia(QObject):
         self._stato = ("avvio", "")
         self._finestre: dict = {}
         self.overlay = None
+        self.disco = Disco()  # nascosto finché il rotore non gira
         self.col = canale.Collegamento("interfaccia", lambda m, d: self.arrivato.emit(m, d),
                                        su_chiuso=lambda: self.arrivato.emit({"t": "esci"}, b""))
         self.arrivato.connect(self._messaggio)
@@ -105,11 +108,14 @@ class Interfaccia(QObject):
     def invia(self, a: str, msg: dict) -> None:
         self.col.invia({**msg, "a": a})
 
-    def dici(self, testo: str, grezzo: bool = False) -> None:
+    def dici(self, testo: str, grezzo: bool = False, col_focus: bool = False) -> None:
         """Lo dice il lettore di Grillo (le finestre di Grillo parlano con la sua voce) e, per gli
         altri lettori di schermo, lo annuncia anche come evento di accessibilità.
-        grezzo: senza passare dal dizionario di pronuncia."""
-        self.invia("nucleo", {"t": "parla", "canale": "avvisi", "testo": testo, "grezzo": grezzo})
+        grezzo: senza passare dal dizionario di pronuncia.
+        col_focus: il testo di una pagina che sta comparendo: il lettore lo dice insieme al focus che
+        arriva subito dopo, che altrimenti lo zittirebbe."""
+        self.invia("nucleo", {"t": "parla", "canale": "avvisi", "testo": testo, "grezzo": grezzo,
+                              "col_focus": col_focus})
         annuncia_qt(testo)
 
     def _messaggio(self, msg: dict, dati: bytes) -> None:
@@ -140,6 +146,14 @@ class Interfaccia(QObject):
             if ov:
                 ov.step_aside(int(msg.get("x", 0)), int(msg.get("y", 0)))
             self.col.rispondi(msg, ok=True)
+        elif t == "rotore":
+            self.disco.mostra(msg.get("modi") or [], int(msg.get("scelto", 0)), msg.get("valore", ""))
+        elif t == "rotore_via":
+            self.disco.nascondi()
+        elif t == "touchpad":
+            self.disco.touchpad(bool(msg.get("attivo")))
+        elif t == "impostazioni_cambiate":
+            self.impostazioni_da_fuori(msg.get("chiavi") or [])
         elif t == "apri":
             self.apri(msg.get("cosa", "menu"))
         elif t == "pid":
@@ -234,6 +248,14 @@ class Interfaccia(QObject):
 
     # --- impostazioni cambiate -----------------------------------------------------------------
 
+    def impostazioni_da_fuori(self, chiavi: list[str]) -> None:
+        """Le ha salvate un altro processo (il lettore, dal rotore o dai suoi tasti): si rilegge il file, e una
+        finestra delle impostazioni aperta mostra i valori nuovi, così il suo Applica non rimette i vecchi."""
+        impostazioni.IMPOSTAZIONI.ricarica()
+        w = self._finestre.get("impostazioni")
+        if w is not None and w.isVisible():
+            w.aggiorna(chiavi)
+
     def impostazioni_cambiate(self, chiavi: list[str]) -> list[str]:
         """Le applica qui e le annuncia agli altri. Restituisce i processi da riavviare perché valgano."""
         if not chiavi:
@@ -268,7 +290,7 @@ class _SoloImpostazioni:
     def invia(self, a: str, msg: dict) -> None:
         pass
 
-    def dici(self, testo: str, grezzo: bool = False) -> None:
+    def dici(self, testo: str, grezzo: bool = False, col_focus: bool = False) -> None:
         annuncia_qt(testo)  # senza il lettore di Grillo, l'unica via è un altro lettore di schermo
 
     def impostazioni_cambiate(self, chiavi: list[str]) -> list[str]:

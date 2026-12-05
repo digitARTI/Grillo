@@ -77,7 +77,7 @@ class VoceFinta:
     def __init__(self):
         self.detti = []
 
-    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None):
+    def di(self, testo, interrompi=True, da=None, forza=False, generazione=None, scritto=False):
         self.detti.append(testo)
 
 
@@ -86,10 +86,12 @@ def finto(lettore, monkeypatch):
     L = lettore.Lettore
     f = SimpleNamespace(voce=VoceFinta(), web=SimpleNamespace(su_focus=lambda d, fin: False), _ultimo=None,
                         _ultimo_a=0.0, _tasto_a=0.0, _verifica=0.0, _nav=None, _riga=None, _rimandato=None,
-                        _scheda=None, _scelta_detta=None, _muto_da=0.0, _vk=0, _leggi=None,
+                        _scheda=None, _scelta_detta=None, _muto_da=0.0, _vk=0, _leggi=None, _col_focus=None,
+                        _annunciati={},
                         _finestra=lettore.user32.GetForegroundWindow())
     f._focus = lambda d, t: L._focus(f, d, t)
     f._focus_ora = lambda: L._focus_ora(f)
+    f._senza_focus = lambda: L._senza_focus(f)
     f.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
     f.risposta = dict(OK)
     monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: f.risposta and dict(f.risposta))
@@ -148,6 +150,34 @@ def test_dopo_ctrl_tab_si_dice_in_quale_scheda_si_e_finiti(finto):
     f.risposta = dict(OK, nome="Annulla")
     L._riguarda(f)
     assert f.voce.detti[-1] == "Annulla, pulsante"     # una volta sola
+
+
+def test_il_testo_di_una_pagina_di_grillo_lo_dice_il_focus_che_arriva_dopo(finto):
+    # La procedura guidata dice la pagina nuova, e subito dopo il focus ci arriva: detta a parte, il
+    # focus (che interrompe) la zittiva e restavano solo il titolo della finestra e il pulsante.
+    L, f = finto
+    L._parla_col_focus(f, "Benvenuto in Grillo. Grillo legge lo schermo.")
+    assert f.voce.detti == []
+    L._riguarda(f)
+    assert f.voce.detti == ["Benvenuto in Grillo. Grillo legge lo schermo. OK, pulsante"]
+    assert f._col_focus is None
+    L._riguarda(f)
+    assert len(f.voce.detti) == 1                        # una volta sola
+
+
+def test_l_etichetta_della_pagina_che_prende_il_focus_non_ripete_il_titolo(finto):
+    L, f = finto
+    f.risposta = {"nome": "Il tasto Grillo", "tipo": 50020, "rect": (0, 0, 300, 40), "hwnd": 5, "pid": 1}
+    L._parla_col_focus(f, "Il tasto Grillo. Tenuto premuto dà i comandi.")
+    L._riguarda(f)
+    assert f.voce.detti == ["Il tasto Grillo. Tenuto premuto dà i comandi."]
+
+
+def test_il_testo_di_una_pagina_senza_focus_nuovo_si_dice_da_solo(finto):
+    L, f = finto
+    L._parla_col_focus(f, "Il microfono.")
+    L._senza_focus(f)
+    assert f.voce.detti == ["Il microfono."] and f._col_focus is None
 
 
 def test_un_suggerimento_scelto_sotto_un_campo_si_dice_se_il_focus_resta_nel_campo(finto):
@@ -280,3 +310,332 @@ def test_in_un_campo_di_una_riga_si_aspetta_la_voce_dei_suggerimenti(freccia, mo
     L._cursore(f, adesso)
     L._cursore(f, adesso)  # un secondo evento del cursore per lo stesso tasto: non si richiede il testo
     assert f.voce.detti == [] and f._leggi is not None and len(chiesto) == 1
+
+
+# --- velocità, volume ed eco si salvano (le fixture sono in conftest.py) ---
+
+def test_velocita_si_salva(lettore_finto, impostazioni_tmp):
+    lettore_finto.piu_veloce()
+    assert impostazioni_tmp.valore("lettore.velocita") == 4  # predefinito 3
+    assert lettore_finto.voce.velocita == 4
+    assert lettore_finto.voce.detto[-1] == "Velocità 4"
+
+
+def test_la_velocita_salvata_resta_nel_file(lettore_finto, impostazioni_tmp):
+    lettore_finto.piu_lento()
+    impostazioni_tmp.ricarica()
+    assert impostazioni_tmp.valore("lettore.velocita") == 2
+
+
+def test_velocita_non_supera_i_limiti(lettore_finto, impostazioni_tmp):
+    for _ in range(20):
+        lettore_finto.piu_veloce()
+    assert impostazioni_tmp.valore("lettore.velocita") == 10
+    assert lettore_finto.velocita_di(+1) == 10
+
+
+def test_volume_non_scende_sotto_10(lettore_finto, impostazioni_tmp):
+    for _ in range(20):
+        lettore_finto.piu_piano()
+    assert impostazioni_tmp.valore("lettore.volume") == 10
+    assert lettore_finto.voce.volume == 10
+    assert lettore_finto.voce.detto[-1] == "Volume 10"
+
+
+def test_volume_di_sale_a_passi_di_10(lettore_finto, impostazioni_tmp):
+    lettore_finto.volume_di(-30)
+    assert lettore_finto.volume_di(+10) == 80
+    assert impostazioni_tmp.valore("lettore.volume") == 80
+
+
+def test_eco_si_salva_e_si_puo_forzare(lettore_finto, impostazioni_tmp):
+    lettore_finto.cambia_eco_caratteri()
+    assert lettore_finto.eco_caratteri is False
+    assert impostazioni_tmp.valore("tastiera.eco_caratteri") is False
+    assert lettore_finto.voce.detto[-1] == "Eco dei caratteri spento"
+    assert lettore_finto.eco("parole") is False
+    assert impostazioni_tmp.valore("tastiera.eco_parole") is False
+    assert lettore_finto.eco("parole", True) is True
+    assert lettore_finto.eco_parole is True
+    assert lettore_finto.voce.detto[-1] != "Eco delle parole attivo"  # eco() non parla: parlano i comandi
+
+
+def test_eco_dei_tasti_dice_la_stessa_frase_di_prima(lettore_finto):
+    lettore_finto.cambia_eco_parole()
+    lettore_finto.cambia_eco_parole()
+    assert lettore_finto.voce.detto == ["Eco delle parole spento", "Eco delle parole attivo"]
+
+
+def test_impostazione_bloccata_non_cambia_e_lo_dice(lettore_finto, criteri_bloccano_velocita):
+    lettore_finto.piu_veloce()
+    assert "la fissano i criteri" in lettore_finto.voce.detto[-1]
+    assert lettore_finto.voce.detto == ["Velocità: la fissano i criteri dell'IT"]
+    assert lettore_finto.voce.velocita == 3
+    assert lettore_finto.cambia_impostazione("lettore.velocita", 7) is None
+    assert lettore_finto.velocita_di(+1) is None
+    assert lettore_finto.voce.velocita == 3
+
+
+def test_senza_file_dell_utente_si_applica_senza_salvare(lettore_finto, impostazioni_tmp):
+    impostazioni_tmp.file_utente = None
+    assert lettore_finto.cambia_impostazione("lettore.velocita", 5) == 5
+    assert lettore_finto.voce.velocita == 5
+
+
+def test_l_interfaccia_si_avvisa_del_cambio(lettore_finto):
+    lettore_finto.canale = SimpleNamespace(invia=lettore_finto.inviati.append)
+    lettore_finto.piu_forte()
+    assert lettore_finto.inviati == [{"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": ["lettore.volume"]}]
+
+
+def test_volume_ed_eco_bloccati_restituiscono_none(lettore_finto, impostazioni_tmp, tmp_path):
+    import json
+    (tmp_path / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.volume": 50, "tastiera.eco_parole": True}}),
+                                           encoding="utf-8")
+    impostazioni_tmp.ricarica()
+    assert lettore_finto.volume_di(-10) is None
+    assert lettore_finto.eco("parole", False) is None
+    lettore_finto.piu_piano()
+    lettore_finto.cambia_eco_parole()
+    assert len(lettore_finto.voce.detto) == 4
+    assert all("la fissano i criteri" in d for d in lettore_finto.voce.detto)  # e nient'altro
+
+
+def test_il_nucleo_applica_come_i_tasti(lettore_finto):
+    lettore_finto.applica_impostazione("lettore.velocita", 7)
+    lettore_finto.applica_impostazione("lettore.volume", 40)
+    lettore_finto.applica_impostazione("tastiera.eco_parole", False)
+    assert (lettore_finto.voce.velocita, lettore_finto.voce.volume, lettore_finto.eco_parole) == (7, 40, False)
+
+
+# --- il rotore da tastiera (Grillo+Alt+frecce) ---
+
+@pytest.fixture
+def davanti(lettore, monkeypatch):
+    """La finestra in primo piano è la 7."""
+    monkeypatch.setattr(lettore.user32, "GetForegroundWindow", lambda: 7)
+
+
+@pytest.fixture
+def tasti_mandati(lettore, monkeypatch):
+    """I tasti che il lettore manda con keybd_event: (vk, flag); i codici di scansione in mandati.scan."""
+    mandati = []
+    mandati_scan = {}
+
+    def manda(vk, scan, flag, extra):
+        mandati.append((vk, flag))
+        mandati_scan[vk] = scan
+
+    monkeypatch.setattr(lettore.user32, "keybd_event", manda)
+    monkeypatch.setattr(lettore, "_scan_mandati", mandati_scan, raising=False)
+    return mandati
+
+
+@pytest.fixture
+def alt_tenuto(lettore_finto):
+    """L'utente tiene Alt sinistro (Grillo+Alt+freccia): il hook lo vede giù."""
+    lettore_finto.tasti = SimpleNamespace(_giu={0xA4})
+
+
+def test_contesto_web_testo_altro(lettore_finto, davanti):
+    l = lettore_finto
+    assert l.contesto_rotore() == "altro"
+    l._ultimo = {"tipo": 50004}
+    assert l.contesto_rotore() == "testo"
+    l._ultimo = {"tipo": 50020, "paragrafo": True}  # un paragrafo di LibreOffice
+    assert l.contesto_rotore() == "testo"
+    l._ultimo = {"tipo": 50000}
+    l.web.indice, l.web.dentro = SimpleNamespace(hwnd=7), True
+    assert l.contesto_rotore() == "web"
+    l.web.scrittura = True
+    assert l.contesto_rotore() == "testo"
+    l.web.indice.hwnd = 8  # la pagina è di un'altra finestra
+    assert l.contesto_rotore() == "altro"
+
+
+def test_nella_barra_degli_indirizzi_non_e_la_pagina(lettore_finto, davanti):
+    l = lettore_finto
+    l.web.indice, l.web.dentro = SimpleNamespace(hwnd=7), False  # il focus è fuori dalla pagina
+    l._ultimo = {"tipo": 50004}                                   # nella barra degli indirizzi
+    assert l.contesto_rotore() == "testo"
+    l._ultimo = {"tipo": 50000}                                   # su un pulsante del browser
+    assert l.contesto_rotore() == "altro"
+    l.web.scrittura = True                                        # rimasta da prima: non conta
+    assert l.contesto_rotore() == "altro"
+
+
+def test_giro_dice_nome_e_valore(lettore_finto):
+    lettore_finto.rotore.contesto("altro")
+    lettore_finto.rotore_destra()          # da velocità a volume
+    assert lettore_finto.voce.detto[-1] == "Volume, 100"
+
+
+def test_girando_all_indietro_si_dice_l_eco(lettore_finto):
+    lettore_finto.rotore_sinistra()        # da velocità all'ultimo: l'eco delle parole
+    assert lettore_finto.voce.detto[-1] == "Eco delle parole, attivo"
+
+
+def test_girando_su_un_modo_che_non_e_un_impostazione_si_dice_solo_il_nome(lettore_finto, davanti):
+    lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto.rotore_destra()          # da caratteri a parole
+    assert lettore_finto.voce.detto == ["Parole"]
+
+
+def test_su_giu_sulla_velocita_salva(lettore_finto, impostazioni_tmp):
+    lettore_finto.rotore_giu()             # sul modo velocità: giù = più lento
+    assert impostazioni_tmp.valore("lettore.velocita") == 2
+    lettore_finto.rotore_su()
+    lettore_finto.rotore_su()
+    assert impostazioni_tmp.valore("lettore.velocita") == 4
+    assert lettore_finto.voce.detto == ["Velocità 2", "Velocità 3", "Velocità 4"]
+
+
+def test_su_giu_sul_volume(lettore_finto, impostazioni_tmp):
+    lettore_finto.rotore_destra()
+    lettore_finto.rotore_giu()
+    assert impostazioni_tmp.valore("lettore.volume") == 90
+    assert lettore_finto.voce.detto[-1] == "Volume 90"
+
+
+def test_su_e_giu_sull_eco_lo_cambiano(lettore_finto, impostazioni_tmp):
+    lettore_finto.rotore_destra()
+    lettore_finto.rotore_destra()          # eco dei caratteri
+    lettore_finto.rotore_su()
+    assert impostazioni_tmp.valore("tastiera.eco_caratteri") is False
+    lettore_finto.rotore_giu()
+    assert impostazioni_tmp.valore("tastiera.eco_caratteri") is True
+    assert lettore_finto.voce.detto[-2:] == ["Eco dei caratteri spento", "Eco dei caratteri attivo"]
+
+
+def test_impostazione_bloccata_il_rotore_non_aggiunge_niente(lettore_finto, criteri_bloccano_velocita):
+    lettore_finto.rotore_su()
+    assert lettore_finto.voce.detto == ["Velocità: la fissano i criteri dell'IT"]
+
+
+def test_il_disco_sa_dove_e_il_rotore(lettore_finto):
+    lettore_finto.canale = SimpleNamespace(invia=lettore_finto.inviati.append)
+    lettore_finto.rotore_destra()
+    modi = ["Velocità", "Volume", "Eco dei caratteri", "Eco delle parole"]
+    assert lettore_finto.inviati == [{"t": "rotore", "a": "interfaccia", "modi": modi, "scelto": 1, "valore": "100"}]
+    lettore_finto.rotore_giu()
+    assert lettore_finto.inviati[-1] == {"t": "rotore", "a": "interfaccia", "modi": modi, "scelto": 1, "valore": "90"}
+
+
+def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
+    from grillo.tasti import VK
+
+    chiesti = []
+    lettore_finto.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
+                                        dal_rotore=lambda vk, indietro, t: chiesti.append((vk, indietro)))
+    lettore_finto.rotore_giu()             # titoli, avanti
+    lettore_finto.rotore_destra()          # collegamenti
+    lettore_finto.rotore_su()              # collegamenti, indietro
+    assert chiesti == [(VK["h"], False), (VK["k"], True)]
+    assert lettore_finto.voce.detto == ["Collegamenti"]  # quello che si trova lo dice la pagina
+
+
+def test_il_disco_compare_anche_muovendosi_nella_pagina_e_nel_testo(lettore_finto, davanti, tasti_mandati,
+                                                                     alt_tenuto):
+    l = lettore_finto
+    l.canale = SimpleNamespace(invia=l.inviati.append)
+    l.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
+                            dal_rotore=lambda vk, indietro, t: None)
+    l.rotore_giu()                         # titoli, avanti
+    assert l.inviati[-1]["t"] == "rotore" and l.inviati[-1]["valore"] == ""
+    assert l.inviati[-1]["modi"][l.inviati[-1]["scelto"]] == "Titoli"
+    l.web.dentro = False
+    l._ultimo = {"tipo": 50004}
+    del l.inviati[:]
+    l.rotore_giu()                         # caratteri, avanti
+    assert len(l.inviati) == 1 and l.inviati[0]["modi"][l.inviati[0]["scelto"]] == "Caratteri"
+
+
+def test_caratteri_manda_la_freccia_e_chiede_la_lettura(lettore_finto, tasti_mandati, lettore, davanti, alt_tenuto):
+    lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto.rotore_giu()             # caratteri: avanti
+    # Prima un tasto neutro e Alt su (l'utente tiene ancora Alt), poi la freccia destra (tasto esteso).
+    assert tasti_mandati == [(0xFF, 0), (0xFF, 2), (0x12, 2), (0x27, 1), (0x27, 3)]
+    assert lettore_finto._leggi[0] == lettore.eventi.CARATTERE
+    assert lettore_finto.voce.detto == []  # il carattere lo legge _cursore
+    # Con il codice di scansione, come i tasti veri (quelli che non sono nessun tasto: 0).
+    assert lettore._scan_mandati == {0xFF: 0, 0x12: 0x38, 0x27: 0x4D}
+
+
+def test_senza_alt_tenuto_va_solo_la_freccia(lettore_finto, tasti_mandati, davanti):
+    # Dai gesti del touchpad Alt non è giù: niente Alt su né tasto neutro.
+    lettore_finto.tasti = SimpleNamespace(_giu=set())
+    lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto.rotore_giu()
+    assert tasti_mandati == [(0x27, 1), (0x27, 3)]
+
+
+def test_in_un_paragrafo_di_libreoffice_come_la_freccia_vera(lettore_finto, tasti_mandati, davanti, alt_tenuto):
+    lettore_finto._ultimo = {"tipo": 50020, "paragrafo": True}
+    lettore_finto.rotore_giu()             # caratteri: la freccia va, ma non si legge al cursore (lo fa _tasto)
+    assert tasti_mandati[3:] == [(0x27, 1), (0x27, 3)]
+    assert lettore_finto._leggi is None and lettore_finto._vk == 0x27
+
+
+def test_parole_e_righe_mandano_ctrl_freccia_e_freccia_su(lettore_finto, tasti_mandati, lettore, davanti,
+                                                          alt_tenuto):
+    lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto.rotore_destra()          # parole
+    del tasti_mandati[:]
+    lettore_finto.rotore_su()
+    assert tasti_mandati[3:] == [(0x11, 0), (0x25, 1), (0x25, 3), (0x11, 2)]
+    assert lettore_finto._leggi[0] == lettore.eventi.PAROLA
+    lettore_finto.rotore_destra()          # righe
+    del tasti_mandati[:]
+    lettore_finto.rotore_su()
+    assert tasti_mandati[3:] == [(0x26, 1), (0x26, 3)] and lettore_finto._vk == 0x26
+    assert lettore_finto._leggi[0] == lettore.eventi.RIGA
+
+
+# --- il disco dell'interfaccia sa quando il touchpad è acceso ---
+
+class _TouchpadFinto:
+    def __init__(self, su_dita, su_caduta=None):
+        self.attivo = False
+
+    def accendi(self):
+        self.attivo = True
+
+    def spegni(self):
+        self.attivo = False
+
+
+@pytest.fixture
+def lettore_con_canale(lettore_finto, lettore, monkeypatch):
+    monkeypatch.setattr(lettore.touchpad, "disponibile", lambda: None)
+    monkeypatch.setattr(lettore.touchpad, "Touchpad", _TouchpadFinto)
+    l = lettore_finto
+    l.touchpad, l._gesti = None, None
+    l.tasti = SimpleNamespace(su_esc=None, chiudi=lambda: None, _giu=set())
+    l.voce.suono = lambda nome: None
+    l.canale = SimpleNamespace(invia=l.inviati.append)
+    return l
+
+
+def test_il_touchpad_acceso_e_spento_lo_sa_l_interfaccia(lettore_con_canale):
+    l = lettore_con_canale
+    l.modalita_touchpad()
+    assert l.inviati == [{"t": "touchpad", "a": "interfaccia", "attivo": True}]
+    l.modalita_touchpad()
+    assert l.inviati[1:] == [{"t": "touchpad", "a": "interfaccia", "attivo": False}]
+
+
+def test_il_touchpad_spento_da_esc_o_dalla_chiusura_lo_sa_l_interfaccia(lettore_con_canale):
+    l = lettore_con_canale
+    l.modalita_touchpad()
+    l._esci_touchpad(l.touchpad)             # Esc o caduta del thread
+    l.modalita_touchpad()
+    l._spegni_touchpad()                     # chiusura del lettore
+    assert [m["attivo"] for m in l.inviati] == [True, False, True, False]
+
+
+def test_senza_canale_il_touchpad_non_manda_niente(lettore_con_canale):
+    l = lettore_con_canale
+    l.canale = None
+    l.modalita_touchpad()
+    l.modalita_touchpad()
+    assert l.inviati == []

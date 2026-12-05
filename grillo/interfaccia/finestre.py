@@ -11,7 +11,8 @@ import time
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QHBoxLayout,
                                QHeaderView, QLabel, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit,
-                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+                               QPushButton, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem,
+                               QVBoxLayout)
 
 from .. import dizionario, impostazioni
 from ..config import ROOT
@@ -66,8 +67,8 @@ class CatturaTasto(QDialog):
         self.setWindowTitle("Nuovo tasto")
         nomina(self, "Nuovo tasto")
         v = QVBoxLayout(self)
-        self.testo = (f"Nuovo tasto per «{comando}». Premi il tasto da usare insieme al tasto Grillo, anche con Control "
-                      "o Maiuscolo. Esc annulla.")
+        self.testo = (f"Nuovo tasto per «{comando}». Premi il tasto da usare insieme al tasto Grillo, anche con Control, "
+                      "Maiuscolo o Alt. Esc annulla.")
         spiega = QLabel(self.testo)
         spiega.setWordWrap(True)
         spiega.setFocusPolicy(Qt.StrongFocus)  # prende i tasti, e il lettore lo legge arrivandoci
@@ -77,7 +78,7 @@ class CatturaTasto(QDialog):
         ui.dici(self.testo)
 
     def keyPressEvent(self, e) -> None:
-        from ..comandi import NON_ASSEGNABILI
+        from ..comandi import NON_ASSEGNABILI, chiave
 
         vk = e.nativeVirtualKey()
         if e.key() == Qt.Key_Escape:
@@ -85,9 +86,8 @@ class CatturaTasto(QDialog):
             return
         if vk in NON_ASSEGNABILI or e.key() in (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta):
             return  # un modificatore da solo: si aspetta il tasto vero
-        if e.modifiers() & Qt.AltModifier:
-            return  # con il tasto Grillo, Alt non arriva al lettore
-        self.tasto = (bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier), int(vk))
+        self.tasto = chiave(bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier), int(vk),
+                            bool(e.modifiers() & Qt.AltModifier))
         self.accept()
 
 
@@ -103,49 +103,95 @@ class FinestraComandi(QDialog):
         nomina(self, "Comandi da tastiera di Grillo")
         v = QVBoxLayout(self)
         nome_tasto = TASTI_GRILLO[leggi("tastiera.tasto_grillo")][1]
-        intro = QLabel(f"Tieni premuto il tasto Grillo ({nome_tasto}) e premi il tasto del comando. Per cambiare un "
-                       "tasto scegli il comando e premi «Cambia il tasto». Nelle pagine web, in navigazione, valgono "
-                       "anche i tasti della seconda tabella, senza tasto Grillo.")
+        intro = QLabel(f"Tieni premuto il tasto Grillo ({nome_tasto}) e premi il tasto del comando. I comandi sono "
+                       "divisi per argomento: frecce su e giù per muoverti, destra e sinistra per aprire e "
+                       "chiudere un argomento. Per cambiare un tasto scegli il comando e premi «Cambia il tasto».")
         intro.setWordWrap(True)
         v.addWidget(intro)
-        self.metodi = list(comandi.principali())
-        self.tabella = QTableWidget(len(self.metodi), 2)
-        nomina(self.tabella, "Comandi del lettore")
-        self.tabella.setHorizontalHeaderLabels(["Tasti", "Cosa fa"])
-        self.tabella.verticalHeader().setVisible(False)
-        self.tabella.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.tabella.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.tabella.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.tabella.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        v.addWidget(self.tabella)
+        self.albero = QTreeWidget()
+        nomina(self.albero, "Comandi di Grillo")
+        self.albero.setColumnCount(2)
+        self.albero.setHeaderLabels(["Comando", "Tasti"])
+        self.albero.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.albero.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.albero.header().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.albero.header().setStretchLastSection(False)
+        self.voci: dict[str, QTreeWidgetItem] = {}  # metodo -> la sua voce nell'albero
+        for argomento, metodi in comandi.CATEGORIE:
+            ramo = QTreeWidgetItem(self.albero, [argomento])
+            for metodo in metodi:
+                voce = QTreeWidgetItem(ramo)
+                voce.setData(0, Qt.UserRole, metodo)
+                self.voci[metodo] = voce
+        # I tasti delle pagine web non hanno il tasto Grillo e non si cambiano: solo da leggere.
+        ramo = QTreeWidgetItem(self.albero, ["Pagine web, senza tasto Grillo"])
+        for tasti, cosa in TASTI_WEB:
+            voce = QTreeWidgetItem(ramo, [cosa, tasti])
+            voce.setData(0, Qt.AccessibleTextRole, f"{cosa}: {tasti}")
+            indietro = " Con Maiuscolo va all'indietro." if len(tasti) == 1 else ""
+            voce.setData(0, Qt.UserRole + 1, f"Nelle pagine web, in modalità di navigazione.{indietro} Questo tasto "
+                                              "non si cambia.")
+        self.albero.expandAll()
+        v.addWidget(self.albero, 1)
+        self.spiegazione = QLabel()
+        self.spiegazione.setWordWrap(True)
+        # Solo per chi guarda: chi usa il lettore sente la spiegazione già sulla voce dell'albero, e qui
+        # con Tab sentirebbe solo il nome dell'etichetta (il lettore di Grillo non legge il suo testo).
+        self.spiegazione.setFocusPolicy(Qt.NoFocus)
+        v.addWidget(self.spiegazione)
+        self.albero.currentItemChanged.connect(self._mostra_spiegazione)
         riga = QHBoxLayout()
         for b in (_pulsante("C&ambia il tasto…", self._cambia, "Il comando scelto avrà un altro tasto"),
                   _pulsante("&Ripristina questo", self._ripristina, "Il comando scelto torna al suo tasto di base"),
                   _pulsante("Ripristina &tutti", self._ripristina_tutti, "Tutti i comandi tornano ai tasti di base")):
             riga.addWidget(b)
         v.addLayout(riga)
-        v.addWidget(self._tabella("Tasti nelle pagine web", TASTI_WEB))
         v.addWidget(_pulsante("&Chiudi", self.close))
         self.resize(760, 640)
         self._riempi()
-        self.tabella.setCurrentCell(0, 0)
+        self.albero.setCurrentItem(self.albero.topLevelItem(0).child(0))
+        self.albero.setFocus()
 
     def _riempi(self) -> None:
+        """Scrive tasti e spiegazioni nelle voci che ci sono già: l'albero non si rifà, così dopo un cambio
+        si resta sulla stessa voce e il lettore non perde il punto."""
         scelte = self.c.personalizzati()
         tasti = {m: t for t, (m, detto, _) in self.c.attivi(scelte).items() if detto}
         cosa = self.c.descrizioni()
-        for i, metodo in enumerate(self.metodi):
+        for metodo, voce in self.voci.items():
             t = tasti.get(metodo)
             nome = f"Grillo più {self.c.nome_tasto(t)}" if t else "nessun tasto"
             if metodo in scelte:
                 nome += " (cambiato)"
-            self.tabella.setItem(i, 0, QTableWidgetItem(nome))
-            self.tabella.setItem(i, 1, QTableWidgetItem(cosa.get(metodo, metodo)))
-        self.tabella.resizeColumnToContents(0)
+            spiega = self.c.SPIEGAZIONI.get(metodo, "")
+            voce.setText(0, cosa.get(metodo, metodo))
+            voce.setText(1, nome)
+            voce.setToolTip(0, spiega)
+            voce.setData(0, Qt.UserRole + 1, spiega)
+            # Il lettore dice una colonna sola: nella prima mettiamo tutto, spiegazione compresa (un tasto
+            # qualsiasi la interrompe). Non come descrizione: il lettore di Grillo non la legge.
+            voce.setData(0, Qt.AccessibleTextRole, f"{cosa.get(metodo, metodo)}, {nome}. {spiega}")
+        self.albero.resizeColumnToContents(1)
+        self._mostra_spiegazione(self.albero.currentItem())
+
+    def _mostra_spiegazione(self, voce: QTreeWidgetItem | None, *_) -> None:
+        if voce is None:
+            testo = ""
+        elif voce.parent() is None:
+            testo = f"{voce.text(0)}: {voce.childCount()} comandi."
+        else:
+            testo = voce.data(0, Qt.UserRole + 1) or ""
+        self.spiegazione.setText(testo)
+        self.spiegazione.setAccessibleName(testo or "Spiegazione del comando scelto")
 
     def _metodo(self) -> str | None:
-        i = self.tabella.currentRow()
-        return self.metodi[i] if 0 <= i < len(self.metodi) else None
+        """Il comando scelto; None su un argomento o su un tasto delle pagine web, che non si cambiano."""
+        voce = self.albero.currentItem()
+        metodo = voce.data(0, Qt.UserRole) if voce is not None else None
+        if voce is not None and not metodo:
+            self.ui.dici("Questo è un argomento: scegli uno dei suoi comandi" if voce.parent() is None
+                         else "I tasti delle pagine web non si cambiano")
+        return metodo
 
     def applica(self, metodo: str, tasto) -> bool:
         """Dà il tasto al comando; se lo aveva un altro, chiede prima di toglierglielo. True se fatto."""
@@ -197,21 +243,6 @@ class FinestraComandi(QDialog):
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if r == QMessageBox.Yes:
             self._salva({}, "Tutti i tasti di base ripristinati")
-
-    @staticmethod
-    def _tabella(nome: str, righe: list[tuple[str, str]]) -> QTableWidget:
-        t = QTableWidget(len(righe), 2)
-        nomina(t, nome)
-        t.setHorizontalHeaderLabels(["Tasti", "Cosa fa"])
-        t.verticalHeader().setVisible(False)
-        t.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        t.setSelectionBehavior(QAbstractItemView.SelectRows)
-        for i, (tasti, cosa) in enumerate(righe):
-            t.setItem(i, 0, QTableWidgetItem(tasti))
-            t.setItem(i, 1, QTableWidgetItem(cosa))
-        t.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
-        t.resizeColumnToContents(0)
-        return t
 
 
 class FinestraDizionario(QDialog):

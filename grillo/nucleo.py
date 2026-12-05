@@ -40,7 +40,9 @@ class Nucleo:
     def _messaggio(self, msg: dict, dati: bytes) -> None:
         t, voce = msg.get("t"), self.l.voce
         if t == "parla":
-            if msg.get("canale") == "assistente":
+            if msg.get("col_focus"):  # lo dice il lettore insieme al focus che sta per arrivare
+                self.l._q.put(("canale", {"t": "parla_col_focus", "testo": msg.get("testo", "")}))
+            elif msg.get("canale") == "assistente":
                 voce.di_assistente(msg.get("testo", ""), msg["id"])
             else:  # avvisi: in coda, senza tagliare quello che si sta ascoltando
                 voce.di(msg.get("testo", ""), interrompi=False, grezzo=bool(msg.get("grezzo")))
@@ -65,15 +67,9 @@ class Nucleo:
     def _impostazioni(self, chiavi: set[str]) -> None:
         impostazioni.IMPOSTAZIONI.ricarica()
         voce, l = self.l.voce, self.l
-        if "lettore.velocita" in chiavi:
-            voce.velocita = leggi("lettore.velocita")
-            voce.cambia_velocita(0)  # rifà le frasi brevi alla nuova velocità
-        if "lettore.volume" in chiavi:
-            voce.volume = leggi("lettore.volume")
-        if "tastiera.eco_caratteri" in chiavi:
-            l.eco_caratteri = leggi("tastiera.eco_caratteri")
-        if "tastiera.eco_parole" in chiavi:
-            l.eco_parole = leggi("tastiera.eco_parole")
+        for chiave in ("lettore.velocita", "lettore.volume", "tastiera.eco_caratteri", "tastiera.eco_parole"):
+            if chiave in chiavi:
+                l.applica_impostazione(chiave, leggi(chiave))
         if "tastiera.tasto_grillo" in chiavi:
             l.tasti.cambia_tasto(leggi("tastiera.tasto_grillo"))
         if "web.rileggi_dopo" in chiavi:

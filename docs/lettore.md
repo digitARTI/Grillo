@@ -29,8 +29,12 @@ fila fa il suo mestiere normale) e seguono quelli di NVDA dove esistono:
 - **Ctrl + frecce su e giù**: velocità della voce
 - **Ctrl + frecce destra e sinistra**: volume
 - **2, 3**: eco dei caratteri, eco delle parole
+- **Alt + frecce destra e sinistra**: gira il [rotore](#rotore) al modo dopo e prima
+- **Alt + frecce su e giù**: nel modo scelto, va al precedente e al successivo (o cambia il valore)
+- **Maiuscolo + T**: il rotore sul touchpad, entra ed esce
 - **S**: voce accesa o spenta
-- **1**: elenco dei comandi
+- **1**: la finestra dei comandi, divisi per argomento e con una breve spiegazione (con il solo
+  lettore, senza interfaccia, li dice a voce)
 - **Q**: chiude il lettore
 
 Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
@@ -142,6 +146,9 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   - Il dizionario di pronuncia dell'utente vince sempre: per togliere una riscrittura basta
     aggiungere lì la parola con «detto» uguale a «scritto».
   - Le parole che esistono anche in italiano (come, sale, fine) non sono nell'elenco.
+  - Vale per la navigazione: nomi dei controlli, menu, titoli, avvisi, pagine web. Il testo di
+    un campo o di un documento si legge com'è scritto: le frecce, l'eco delle parole mentre
+    scrivi, la riga, la selezione e «leggi da qui» usano solo il dizionario dell'utente.
   - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`lettore.parole_inglesi`).
     Vale anche per la voce dell'assistente.
 - **Etichette imparate** ([grillo/etichette.py](grillo/etichette.py)): per i controlli che non
@@ -171,8 +178,12 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
     rivederla si ripremono Grillo+Maiuscolo+R. Si esce anche se cambia la finestra in primo piano.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:
     `tools\prova_revisione.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
-- **Tasti personalizzabili**: nella finestra «Comandi da tastiera» (menu di Grillo) scegli un
-  comando, «Cambia il tasto» e premi il nuovo tasto.
+- **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
+  comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, schermo dai pixel,
+  voce, assistente, Grillo) e i tasti delle pagine web. Ogni voce dice cosa fa, il tasto e una breve
+  spiegazione; la stessa spiegazione è scritta sotto l'albero.
+- **Tasti personalizzabili**: nella finestra dei comandi scegli un comando, «Cambia il tasto» e
+  premi il nuovo tasto. I tasti delle pagine web non si cambiano.
   - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
   - Le scelte stanno in `tasti.json`, e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
@@ -188,6 +199,99 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
   di Windows e di UI Automation. I testi dello schermo sono mascherati (`--testi` li mostra); la
   tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
+
+## Rotore
+
+Come quello di VoiceOver: si gira tra alcuni «modi» e poi, con su e giù, si fa quel modo. Si dà
+con il tasto Grillo premuto, come gli altri comandi, e con **Alt sinistro**: Alt destro, sulle
+tastiere italiane, è AltGr.
+
+- **Grillo + Alt + frecce destra e sinistra**: gira il rotore al modo dopo e prima. Dice il nome del
+  modo e, per le impostazioni, il valore («Velocità, 3»). Dopo l'ultimo si torna al primo.
+- **Grillo + Alt + frecce su e giù**: fa quello che dice il modo, indietro con su e avanti con giù.
+  Per le impostazioni, su alza e giù abbassa.
+
+I modi che ci sono dipendono da dove si è:
+
+- **In una pagina web in navigazione**: titoli, collegamenti, campi, pulsanti, punti di riferimento.
+  Su e giù vanno al precedente e al successivo, come H, K, F, B e D con e senza Maiuscolo.
+- **In un campo di testo** (o in una pagina in modalità scrittura): caratteri, parole, righe. Su e
+  giù sono la freccia a sinistra e a destra (caratteri), Ctrl più freccia (parole), freccia su e giù
+  (righe), e si sente quello che si leggerebbe con quel tasto.
+- **Sempre**: velocità, volume, eco dei caratteri, eco delle parole. Il valore si sente a ogni passo.
+  Eco dei caratteri e delle parole si accendono e spengono con su e giù.
+
+Il rotore ricorda il modo scelto in ogni tipo di posto. Se il modo scelto vale anche nel posto dove
+si passa (velocità, volume, eco) resta quello; altrimenti si torna all'ultimo scelto lì, e in un
+posto dove non si è mai stati si parte dal primo modo.
+
+- Quello che si cambia dal rotore si **salva**, come con le impostazioni: la velocità e il volume
+  restano alla prossima volta. Lo stesso vale ora per Grillo + Ctrl + frecce (velocità e volume) e
+  per Grillo + 2 e 3 (eco). Se una impostazione è fissata dai criteri dell'IT, Grillo lo dice e il
+  valore non cambia.
+- Le frecce che il rotore manda all'applicazione arrivano **senza Alt**: Grillo toglie Alt prima di
+  mandarle, altrimenti nel browser Alt + freccia sinistra vorrebbe dire «indietro». A ogni comando
+  dato con Alt tenuto, Grillo manda subito (mentre Alt è ancora giù) un tasto che non fa niente,
+  così quando si lascia Alt Windows **non apre il menu** dell'applicazione.
+- **A schermo**: per chi vede, al centro dello schermo che contiene la finestra in primo piano compare un disco con i modi,
+  quello scelto in evidenza e il suo valore. Sparisce da solo dopo un secondo e mezzo, non prende il
+  primo piano, non si clicca e non compare nelle catture dello schermo
+  ([grillo/interfaccia/disco.py](../grillo/interfaccia/disco.py)). Per vederlo senza Grillo:
+  `tools\demo_disco.py`.
+
+Come provarlo, a mano (Grillo aperto):
+
+- Blocco note: Grillo + Alt + freccia destra, poi lascia Alt. La barra dei menu non si attiva (il
+  prossimo tasto scrive nel documento, non apre un menu).
+- Blocco note con del testo, rotore su «Caratteri»: Grillo + Alt + freccia giù. Il cursore va avanti
+  di un carattere, il carattere si sente, e non si apre nessun menu.
+- Edge su una pagina con dei titoli, rotore su «Titoli»: Grillo + Alt + freccia giù, poi lascia Alt.
+  Si va al titolo dopo e lasciare Alt non torna alla pagina di prima.
+
+### Il rotore sul touchpad
+
+**Grillo + Maiuscolo + T** accende la modalità touchpad, e la spegne. Dice «Rotore sul touchpad,
+anche il mouse è fermo. Esc per uscire»; quando esce, «Touchpad normale». Si esce anche con **Esc**.
+Con Esc e con Grillo + Maiuscolo + T il mouse si sblocca subito, anche se il lettore è occupato
+con un'applicazione che non risponde.
+
+Finché è accesa il touchpad non muove più il puntatore e non clicca: serve solo per i gesti.
+Anche il mouse resta fermo. Per chi vede, in un angolo dello schermo resta una piccola etichetta
+«Rotore».
+
+Gesti:
+
+- **Due dita che ruotano**: gira il rotore, un passo ogni 30 gradi circa (come Grillo + Alt + freccia
+  destra o sinistra: in senso orario in avanti).
+- **Un dito che scorre in su o in giù**: come Grillo + Alt + freccia su o giù.
+- **Un dito che scorre a destra o a sinistra**: l'elemento successivo o precedente. Dentro una
+  pagina in navigazione è la freccia giù o su; altrove, come Grillo + Maiuscolo + freccia destra o
+  sinistra (senza spostare il focus).
+- **Doppio tocco** con un dito: attiva l'elemento (Invio nella pagina, altrove come Grillo + Invio).
+- **Tocco con due dita**: fa tacere la voce, come Ctrl.
+
+Limiti:
+
+- Serve **Windows 11** e un **touchpad di precisione**. Altrimenti Grillo dice «La modalità touchpad
+  vuole Windows 11» oppure «Nessun touchpad di precisione: il rotore si usa da tastiera», e il rotore
+  resta quello da tastiera.
+- Mentre è accesa Grillo spegne i gesti del touchpad di Windows (tocco, tocco e trascina, tocco con due
+  dita, scorrimento, zoom), per non averli addosso ai suoi, e li rimette com'erano quando esce. Se Grillo cade mentre è accesa,
+  li rimette al prossimo avvio.
+- I gesti di Windows a **tre e quattro dita** (cambio di desktop, finestre aperte) restano accesi e
+  scattano comunque. Grillo li ignora.
+- Con in primo piano una finestra avviata **come amministratore**, lì il blocco del mouse ed Esc non
+  funzionano, se Grillo non è anche lui amministratore; i tocchi restano spenti, perché i gesti di
+  Windows sono spenti per tutte le finestre.
+- Il file di ripristino dei gesti di Windows (`%APPDATA%\Grillo\touchpad_ripristino.json`), se è
+  rimasto da una caduta, rimette i gesti com'erano allora: se nel frattempo li hai cambiati nelle
+  impostazioni di Windows, tornano come prima.
+- Nei banchi di prova che fanno reagire Grillo anche ai tasti mandati da un programma
+  (`anche_finti`), lo spostamento nel testo dal rotore (caratteri, parole, righe) non funziona.
+- **Non è ancora stata provata su un touchpad vero**: la logica è provata in automatico, il resto no.
+  Per provarla: `tools\prova_rotore.py` (Windows 11, Grillo chiuso) accende la modalità, chiede di
+  toccare, ruotare e scorrere, e a fine prova scrive sullo schermo quanti quadri di dita sono arrivati, i gesti
+  riconosciuti e i clic arrivati a un pulsante (devono essere zero). Dura al massimo 60 secondi, Esc per finire.
 
 ## App che parlano solo a NVDA o a JAWS
 

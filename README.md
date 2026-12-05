@@ -89,6 +89,8 @@ due volte di fila, fa il suo mestiere normale.
 - Tasto Grillo + U: controlla se c'è una versione nuova e la installa.
 - Tasto Grillo + Esc: ferma il lavoro dell'assistente.
 - Tasto Grillo + N: il menu di Grillo.
+- Tasto Grillo + Alt + frecce: il rotore, per girare tra titoli, collegamenti, velocità e altro
+  (anche sul touchpad con Grillo + Maiuscolo + T). Vedi [docs/lettore.md](docs/lettore.md#rotore).
 - Tasto Grillo + 1: l'elenco dei comandi del lettore.
 - Tasto Grillo + Q, due volte: chiude Grillo.
 - Ctrl, o qualsiasi altro tasto: fa tacere la voce.
