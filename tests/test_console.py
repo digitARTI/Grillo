@@ -158,3 +158,25 @@ def test_output_che_scavalca_lo_schermo_su_righe_riempite():
     prima = schermo(*pieno(), P + "dir")
     dopo = schermo(*[f"file {i}" for i in range(29)], P)
     assert righe_nuove(prima, dopo, cursore=29, segna_oltre=True) == [OLTRE, *[f"file {i}" for i in range(29)], P]
+
+
+def test_una_riga_spezzata_tra_due_pezzi_si_ricompone():
+    # Windows Terminal può spezzare una riga tra un avviso e l'altro.
+    r = Raccoglitore()
+    r.aggiungi_testo("vgasys.fon\nvga", 0.0)
+    r.aggiungi_testo("syse.fon\nvgasysg.fon\n", 0.05)
+    assert r.tempo(0.3) == ["vgasys.fon", "vgasyse.fon", "vgasysg.fon"]
+
+
+def test_l_ultimo_pezzo_senza_a_capo_si_dice_lo_stesso():
+    r = Raccoglitore()
+    r.aggiungi_testo("ciao\nC:\\>", 0.0)
+    assert r.tempo(0.3) == ["ciao", "C:\\>"]
+
+
+def test_svuotare_butta_anche_il_pezzo_a_meta():
+    r = Raccoglitore()
+    r.aggiungi_testo("mez", 0.0)
+    r.svuota()
+    r.aggiungi_testo("zo\n", 1.0)
+    assert r.tempo(2.0) == ["zo"]

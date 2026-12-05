@@ -103,6 +103,7 @@ class Raccoglitore:
     def __init__(self):
         self._lock = threading.Lock()
         self._righe: list[str] = []
+        self._resto = ""  # un pezzo di riga senza a capo: aspetta il pezzo seguente
         self._primo = self._ultimo = 0.0
 
     def aggiungi(self, righe: list[str], adesso: float) -> None:
@@ -112,19 +113,33 @@ class Raccoglitore:
             self._righe.extend(righe)
             self._ultimo = adesso
 
+    def aggiungi_testo(self, testo: str, adesso: float) -> None:
+        """Un pezzo di output così com'è arriva (Windows Terminal può spezzare una riga tra un avviso e
+        l'altro): le righe intere vanno in coda, l'ultimo pezzo senza a capo aspetta il seguente."""
+        with self._lock:
+            if not self._righe and not self._resto:
+                self._primo = adesso
+            righe = (self._resto + testo.replace("\r\n", "\n")).split("\n")
+            self._resto = righe.pop()
+            self._righe.extend(righe)
+            self._ultimo = adesso
+
     def tempo(self, adesso: float) -> list[str] | None:
         """Le righe da dire se è il momento (vedi da_dire), altrimenti None."""
         with self._lock:
-            if not self._righe:
+            if not self._righe and not self._resto:
                 return None
             if adesso - self._ultimo < CALMA and adesso - self._primo < ATTESA_MASSIMA:
                 return None
             righe, self._righe = self._righe, []
-        return da_dire(righe)
+            if adesso - self._ultimo >= CALMA and self._resto:  # calmo: il pezzo a metà non avrà seguito
+                righe.append(self._resto)
+                self._resto = ""
+        return da_dire(righe) or None
 
     def svuota(self) -> None:
         with self._lock:
-            self._righe = []
+            self._righe, self._resto = [], ""
 
 
 # --- il modulo -------------------------------------------------------------------------------------
@@ -297,7 +312,7 @@ class ModuloConsole(Modulo):
         vk, quando = self._tasto
         if vk in (0x26, 0x28) and t - quando < RICHIAMATO and "\n" not in testo.strip():
             return True  # il comando richiamato con le frecce: la riga la legge già il cursore
-        self.raccoglitore.aggiungi(testo.splitlines(), t)
+        self.raccoglitore.aggiungi_testo(testo, t)
         self._avvia()
         return True
 
