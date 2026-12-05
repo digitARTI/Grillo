@@ -135,3 +135,54 @@ def test_zittita_la_lettura_le_frasi_in_coda_non_partono_piu(parlato):
     v.taci()
     v.suona(200)
     assert partite == [] and v._segni == []
+
+
+# --- quali voci prova il lettore, e in che ordine ------------------------------------------------
+
+class GettoneFinto:
+    def __init__(self, nome, lingua="410", produttore="Microsoft"):
+        self.nome, self.attributi = nome, {"Language": lingua, "Vendor": produttore}
+
+    def GetDescription(self):
+        return self.nome
+
+    def GetAttribute(self, a):
+        return self.attributi[a]
+
+
+def com_finto(per_categoria):
+    """com.Dispatch("SAPI.SpObjectTokenCategory") con le voci date per categoria (0 OneCore, 1 e 2 SAPI5)."""
+    class Categoria:
+        def SetId(self, cat, _):
+            self.n = parlato_mod().__dict__["_VOCI"].index(cat)
+
+        def EnumerateTokens(self):
+            return per_categoria.get(self.n, [])
+    return SimpleNamespace(Dispatch=lambda _nome: Categoria())
+
+
+def parlato_mod():
+    import grillo.parlato as p
+    return p
+
+
+def test_il_lettore_prova_prima_la_scelta_poi_le_italiane_poi_le_altre(parlato, monkeypatch):
+    cosimo, elsa_d, zira = GettoneFinto("Cosimo"), GettoneFinto("Elsa Desktop"), GettoneFinto("Zira", "409")
+    rotta = GettoneFinto("Rotta SAPI5", produttore="Altri")
+    valori = {"lettore.motore": "sapi5_altre", "lettore.voce_sapi5_altre": "Rotta"}
+    monkeypatch.setattr(parlato, "leggi", lambda k: valori.get(k, ""))
+    monkeypatch.setattr(parlato.voci, "migra", lambda *_: [])
+    monkeypatch.setattr(parlato.voci, "elenco", lambda: [])
+    v = parlato.Voce.__new__(parlato.Voce)
+    candidati = v._scegli(com_finto({0: [cosimo], 1: [zira, elsa_d], 2: [rotta]}))
+    assert [(t.nome, f) for t, f in candidati] == [("Rotta SAPI5", "sapi5_altre"), ("Cosimo", "onecore"),
+                                                    ("Elsa Desktop", "sapi5"), ("Zira", "sapi5")]
+
+
+def test_un_motore_senza_voci_ripiega_su_onecore(parlato, monkeypatch):
+    monkeypatch.setattr(parlato, "leggi", lambda k: {"lettore.motore": "sapi5_altre"}.get(k, ""))
+    monkeypatch.setattr(parlato.voci, "migra", lambda *_: [])
+    monkeypatch.setattr(parlato.voci, "elenco", lambda: [])
+    v = parlato.Voce.__new__(parlato.Voce)
+    candidati = v._scegli(com_finto({0: [GettoneFinto("Cosimo")], 1: [GettoneFinto("Elsa Desktop")]}))
+    assert [f for _, f in candidati] == ["onecore", "sapi5"]

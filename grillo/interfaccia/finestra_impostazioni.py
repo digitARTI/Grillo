@@ -209,7 +209,7 @@ class FinestraImpostazioni(QDialog):
                 w.addItem(nome, salvato)
             w.setCurrentIndex(voci.indice(righe, str(valore or "")))
             quante = sum(1 for salvato, nome in righe[1:] if not nome.endswith("(non trovata)"))
-            aiuto = (aiuto + " " if aiuto else "") + (f"{quante} voci in elenco." if quante else
+            aiuto = (aiuto + " " if aiuto else "") + (f"{quante} {'voce' if quante == 1 else 'voci'} in elenco." if quante else
                                                       "Nessuna voce installata: si usa Windows OneCore.")
         elif imp.chiave == "assistente.voce_kokoro":
             w = QComboBox()
