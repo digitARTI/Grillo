@@ -740,7 +740,7 @@ class Lettore:
         self._tasto_a, self._vk, self._parola = t, vk, ""
         if vk == 0x0D:
             self._riga = None   # Invio: la riga non è più quella (come dalla tastiera)
-        scrivibile = (self._ultimo or {}).get("tipo") in _SCRIVIBILI
+        scrivibile = self.modulo.legge_al_cursore(self._ultimo or {})
         self._leggi = (_SPOSTA[vk][1], t) if parla and scrivibile and vk in _SPOSTA else None
         if vk == 0x0D:  # Invio non è un tasto esteso (lo sarebbe quello del tastierino)
             user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, 0, 0)
@@ -922,7 +922,7 @@ class Lettore:
         log.info("Focus: %s", testo)
         self.voce.di(testo, da=da)
         # Dopo aver parlato: la riga dove sta il cursore, per dire che cosa cancella Backspace.
-        self._riga = eventi.riga_e_posizione() if d.get("tipo") in _SCRIVIBILI and not d.get("password") else None
+        self._riga = eventi.riga_e_posizione() if self.modulo.segue_cursore_barra(d) else None
         # Sulla barra: in un campo la riga col cursore, altrimenti l'elemento.
         if not self._riga_al_braille():
             self._elemento_al_braille(d, con_intestazione=True, contesto=contesto)
@@ -949,6 +949,7 @@ class Lettore:
         if ctrl and vk in (0x42, 0x49, 0x55):
             self._formati = None     # Ctrl+B, I, U: la formattazione della riga cambia, il testo no
         self._tasto_a, self._vk = t, vk
+        self.modulo.tasto(vk)
         self._leggi = None
         if not ch and vk in _SPOSTA and self._ultimo and self.modulo.legge_al_cursore(self._ultimo):
             # Con Maiuscolo le frecce selezionano: si dice la selezione, non quello che c'è al cursore.
@@ -1065,7 +1066,7 @@ class Lettore:
         # il suo focus è già stato annunciato, e la pagina va agganciata lo stesso.
         self._modulo_del_focus(d)
         self.modulo.su_focus(d, user32.GetForegroundWindow())
-        prima = stati(self._ultimo) if d.get("tipo") not in _SCRIVIBILI else stati(d)
+        prima = stati(self._ultimo) if not self.modulo.legge_al_cursore(d) else stati(d)
         nuovi = cambi(d, [s for s in stati(d) if s not in prima], self._vk in _FRECCE)
         self._ultimo = d
         if nuovi:

@@ -53,6 +53,9 @@ class Modulo:
     def lasciato(self) -> None:
         """Il focus è passato a un elemento di un altro modulo."""
 
+    def tasto(self, vk: int) -> None:
+        """L'utente ha premuto un tasto (nel thread del lettore, dopo che la voce è già stata zittita)."""
+
     def menu_aperto(self, ultimo: dict | None) -> bool:
         """Vero se l'ultimo elemento detto è la voce di un menu ancora aperto: allora vale lui, non quello
         che dice UI Automation (che resta sulla barra dei menu o sulla casella)."""
@@ -131,7 +134,9 @@ class Registro:
             classe_finestra = classe_finestra or programmi.classe_della_finestra
         elif classe_finestra is None:
             classe_finestra = lambda hwnd: ""  # noqa: E731
+        from .console import ModuloConsole
         from .java import ModuloJava
         from .web import ModuloWeb
 
-        return cls([ModuloJava(lettore), ModuloWeb(lettore)], Modulo(lettore), nome_finestra, classe_finestra)
+        return cls([ModuloJava(lettore), ModuloConsole(lettore), ModuloWeb(lettore)], Modulo(lettore),
+                   nome_finestra, classe_finestra)

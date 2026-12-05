@@ -89,3 +89,39 @@ class Raccoglitore:
     def svuota(self) -> None:
         with self._lock:
             self._righe = []
+
+
+# --- il modulo -------------------------------------------------------------------------------------
+
+from . import Modulo  # noqa: E402  (dopo la parte pura, che non ha bisogno del registro)
+
+TERMINALE = "TermControl"  # la classe dell'area del testo di Windows Terminal
+
+
+class ModuloConsole(Modulo):
+    """La console classica (finestra ConsoleWindowClass: l'elemento è un documento senza classe, e Windows dà
+    il processo del programma che ci gira, non conhost) e Windows Terminal (elemento TermControl, di tipo
+    «testo»: per il lettore lì non si scriveva)."""
+
+    nome = "console"
+    classi = (TERMINALE,)
+    classi_finestra = ("ConsoleWindowClass",)
+
+    def __init__(self, lettore):
+        super().__init__(lettore)
+        self.raccoglitore = Raccoglitore()
+
+    def _terminale(self, d: dict) -> bool:
+        return d.get("classe") == TERMINALE
+
+    def si_scrive(self, d: dict) -> bool:
+        return self._terminale(d) or super().si_scrive(d)
+
+    def legge_al_cursore(self, d: dict) -> bool:
+        return self._terminale(d) or super().legge_al_cursore(d)
+
+    def segue_cursore_barra(self, d: dict) -> bool:
+        return (self._terminale(d) and not d.get("password")) or super().segue_cursore_barra(d)
+
+    def tasto(self, vk: int) -> None:
+        self.raccoglitore.svuota()  # un tasto zittisce: l'output in attesa non si dice più
