@@ -7,9 +7,9 @@ in modo diverso (chi ha davvero il focus, il testo al cursore, la barra braille,
 modulo predefinito (`Modulo`) fa quello che il lettore fa per tutti; un modulo per una famiglia di
 applicazioni eredita e sostituisce solo i punti che gli servono.
 
-Chi sceglie il modulo è solo il `Registro`: prima la classe dell'elemento (`classi`, per esempio Java, che
-gira dentro processi qualsiasi), poi il programma della finestra in primo piano (`programmi`), altrimenti
-il predefinito. Per aggiungere una famiglia: un file qui accanto con la sua sottoclasse, e una riga in
+Chi sceglie il modulo è solo il `Registro`: prima l'elemento stesso (`vale_per`, di base la sua classe in
+`classi`: per esempio Java, che gira dentro processi qualsiasi), poi il programma della finestra in primo
+piano (`programmi`), altrimenti il predefinito. Per aggiungere una famiglia: un file qui accanto con la sua sottoclasse, e una riga in
 `Registro.di_serie`.
 
 Qui non si carica niente di Windows finché un punto non lo chiede: il registro si prova anche altrove.
@@ -31,6 +31,12 @@ class Modulo:
 
     def __init__(self, lettore):
         self.l = lettore
+
+    def vale_per(self, d: dict) -> bool:
+        """Vero se l'elemento è di questo modulo per quello che è, prima del programma in primo piano: di
+        base, se la sua classe comincia con uno dei prefissi di `classi`."""
+        classe = str(d.get("classe") or "")
+        return any(classe.startswith(c) for c in self.classi)
 
     # --- il focus ---------------------------------------------------------------------------------
 
@@ -94,9 +100,8 @@ class Registro:
         self.moduli, self.predefinito, self._nome_finestra = moduli, predefinito, nome_finestra
 
     def per(self, d: dict | None, finestra: int) -> Modulo:
-        classe = str((d or {}).get("classe") or "")
         for m in self.moduli:
-            if any(classe.startswith(c) for c in m.classi):
+            if m.vale_per(d or {}):
                 return m
         if any(m.programmi for m in self.moduli):
             programma = self._nome_finestra(finestra)

@@ -246,3 +246,35 @@ def test_il_rotore_nel_testo_chiede_al_modulo_se_leggere_al_cursore(lettore_fint
     l.modulo = Finto(moduli, legge_al_cursore=lambda d: False).m
     l.rotore_giu()                      # nel testo: caratteri, avanti
     assert l._leggi is None
+
+
+# --- Java dal ponte: il modulo resta Java anche quando l'elemento viene da Java -------------------------
+
+CAMPO_JAVA = {"java": True, "nome": "Nome", "tipo": 50004, "classe": "Java", "hwnd": 77, "pid": 0,
+              "rect": (5, 10, 120, 20), "abilitato": True}
+
+
+def test_l_elemento_che_viene_dal_ponte_resta_del_modulo_java(moduli):
+    f = _finto(moduli, programma="javaw")
+    assert f.moduli.per(dict(CAMPO_JAVA), 0).nome == "java"
+
+
+def test_nel_campo_di_java_la_freccia_si_legge_dal_ponte(lettore_finto, lettore, monkeypatch):
+    l = _tastiera(lettore_finto)
+    l.java = SimpleNamespace(testo_al_cursore=lambda unita: "b", menu_aperto=lambda: False)
+    monkeypatch.setattr(lettore.eventi, "testo_al_cursore", lambda unita: None)   # la cornice non sa niente
+    monkeypatch.setattr(lettore.eventi, "riga_e_posizione", lambda: None)
+    l._modulo_del_focus(dict(CAMPO_JAVA))
+    l._ultimo = dict(CAMPO_JAVA)
+    l._leggi = (lettore.eventi.CARATTERE, 1.0)
+    l._cursore(1.0)
+    assert l.voce.detto == ["b"]
+
+
+def test_nel_campo_di_java_la_barra_non_segue_il_cursore(lettore_finto):
+    fatti = []
+    lettore_finto._riga_e_selezione_al_braille = lambda: fatti.append(1)
+    lettore_finto._modulo_del_focus(dict(CAMPO_JAVA))
+    lettore_finto._ultimo = dict(CAMPO_JAVA)
+    lettore_finto._cursore_barra(0.0)
+    assert fatti == []

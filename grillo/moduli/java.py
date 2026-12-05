@@ -18,6 +18,11 @@ class ModuloJava(Modulo):
     nome = "java"
     classi = ("SunAwt",)
 
+    def vale_per(self, d: dict) -> bool:
+        # La cornice che vede Windows (SunAwt...), oppure un elemento che il ponte ha già descritto (classe
+        # «Java», vedi java.descrizione): è quello che il lettore annuncia quando il ponte risponde.
+        return bool(d.get("java")) or super().vale_per(d)
+
     def focus_ora(self, d: dict, finestra: int) -> dict | None:
         """L'elemento che ha il focus per Java; se il ponte è appena partito e non sa ancora rispondere, la
         cornice e un'altra occhiata tra poco."""

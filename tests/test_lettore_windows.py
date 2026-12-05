@@ -271,6 +271,8 @@ def test_lo_stesso_paragrafo_cambiato_scrivendo_non_si_rilegge(finto):
 
 CORNICE = {"nome": "audit-grillo swing", "tipo": 50032, "classe": "SunAwtFrame", "rect": (0, 0, 400, 500), "hwnd": 77,
            "pid": 5, "abilitato": True}
+CASELLA_JAVA = {"java": True, "nome": "Accetto la prova", "tipo": 50002, "ha_spunta": True, "spunta": 0, "hwnd": 77,
+                "pid": 0, "rect": (5, 40, 120, 20), "abilitato": True}
 
 
 def test_di_una_finestra_java_si_dice_l_elemento_che_da_il_ponte(finto):
@@ -302,6 +304,19 @@ def test_con_un_menu_di_java_aperto_non_si_torna_al_focus_di_prima(finto):
             "rect": (0, 0, 80, 20), "abilitato": True, "posizione": 2, "quanti": 4}
     L._menu_java(f, dict(voce), time.perf_counter())
     f.java.menu_aperto = lambda: True
+    f.risposta = dict(CORNICE)
+    L._riguarda(f)
+    assert f.voce.detti == ["Apri, 2 di 4"]
+
+
+def test_con_un_menu_di_java_aperto_il_ponte_che_risponde_l_elemento_di_prima_non_si_ascolta(finto):
+    # Il ponte risponde davvero: per Java il focus resta sulla casella di prima, ma il menu è aperto.
+    L, f = finto
+    voce = {"java": True, "menu_java": True, "nome": "Apri", "tipo": 50011, "di_menu": [], "classe": "Java",
+            "hwnd": 77, "pid": 0, "rect": (0, 0, 80, 20), "abilitato": True, "posizione": 2, "quanti": 4}
+    L._menu_java(f, dict(voce), time.perf_counter())
+    f.java.menu_aperto = lambda: True
+    f.java.focus_ora = lambda hwnd: dict(CASELLA_JAVA, classe="Java")
     f.risposta = dict(CORNICE)
     L._riguarda(f)
     assert f.voce.detti == ["Apri, 2 di 4"]
