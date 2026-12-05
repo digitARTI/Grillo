@@ -756,6 +756,7 @@ class Lettore:
             return
         self.touchpad, self._gesti = tp, Gesti(self._gesto)
         self.tasti.su_esc = lambda: self._q.put(("esci_touchpad", tp))
+        self._touchpad_mostra(True)
         self.voce.di("Rotore sul touchpad, anche il mouse è fermo")
         if leggi("generale.suoni"):
             self.voce.suono("rotore")
@@ -767,7 +768,13 @@ class Lettore:
         if tp is None:
             return False
         tp.spegni()
+        self._touchpad_mostra(False)
         return True
+
+    def _touchpad_mostra(self, attivo: bool) -> None:
+        """L'interfaccia tiene l'etichetta «Rotore» finché la modalità touchpad è accesa."""
+        if self.canale:
+            self.canale.invia({"t": "touchpad", "a": "interfaccia", "attivo": attivo})
 
     def _esci_touchpad(self, tp: "touchpad.Touchpad | None" = None) -> None:
         if tp is not None and tp is not self.touchpad:

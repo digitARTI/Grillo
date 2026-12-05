@@ -528,3 +528,53 @@ def test_parole_e_righe_mandano_ctrl_freccia_e_freccia_su(lettore_finto, tasti_m
     lettore_finto.rotore_su()
     assert tasti_mandati[3:] == [(0x26, 1), (0x26, 3)] and lettore_finto._vk == 0x26
     assert lettore_finto._leggi[0] == lettore.eventi.RIGA
+
+
+# --- il disco dell'interfaccia sa quando il touchpad è acceso ---
+
+class _TouchpadFinto:
+    def __init__(self, su_dita, su_caduta=None):
+        self.attivo = False
+
+    def accendi(self):
+        self.attivo = True
+
+    def spegni(self):
+        self.attivo = False
+
+
+@pytest.fixture
+def lettore_con_canale(lettore_finto, lettore, monkeypatch):
+    monkeypatch.setattr(lettore.touchpad, "disponibile", lambda: None)
+    monkeypatch.setattr(lettore.touchpad, "Touchpad", _TouchpadFinto)
+    l = lettore_finto
+    l.touchpad, l._gesti = None, None
+    l.tasti = SimpleNamespace(su_esc=None, chiudi=lambda: None)
+    l.voce.suono = lambda nome: None
+    l.canale = SimpleNamespace(invia=l.inviati.append)
+    return l
+
+
+def test_il_touchpad_acceso_e_spento_lo_sa_l_interfaccia(lettore_con_canale):
+    l = lettore_con_canale
+    l.modalita_touchpad()
+    assert l.inviati == [{"t": "touchpad", "a": "interfaccia", "attivo": True}]
+    l.modalita_touchpad()
+    assert l.inviati[1:] == [{"t": "touchpad", "a": "interfaccia", "attivo": False}]
+
+
+def test_il_touchpad_spento_da_esc_o_dalla_chiusura_lo_sa_l_interfaccia(lettore_con_canale):
+    l = lettore_con_canale
+    l.modalita_touchpad()
+    l._esci_touchpad(l.touchpad)             # Esc o caduta del thread
+    l.modalita_touchpad()
+    l._spegni_touchpad()                     # chiusura del lettore
+    assert [m["attivo"] for m in l.inviati] == [True, False, True, False]
+
+
+def test_senza_canale_il_touchpad_non_manda_niente(lettore_con_canale):
+    l = lettore_con_canale
+    l.canale = None
+    l.modalita_touchpad()
+    l.modalita_touchpad()
+    assert l.inviati == []
