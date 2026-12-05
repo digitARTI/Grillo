@@ -85,7 +85,7 @@ class Louis:
         self.tabella = str(cartella / "tables" / TABELLE[tabella]).encode("mbcs" if sys.platform == "win32" else "utf-8")
         self._dll.lou_getTable.restype = ctypes.c_void_p
         if not self._dll.lou_getTable(self.tabella):
-            raise OSError(f"liblouis non carica la tabella {TABELLE[tabella]}")
+            raise OSError(f"liblouis cannot load table {TABELLE[tabella]}")
         log.info("liblouis %s con %s", self.versione, TABELLE[tabella])
 
     def __call__(self, testo: str) -> tuple[list[int], list[int], list[int]]:
@@ -105,7 +105,7 @@ class Louis:
         ok = self._dll.lou_translate(self.tabella, ingresso, ctypes.byref(lin), uscita, ctypes.byref(lout), None,
                                      None, da_testo, a_testo, None, _DOTS_IO)
         if not ok:
-            raise OSError("lou_translate non riuscita")
+            raise OSError("lou_translate failed")
         m = lout.value
         celle = [uscita[j] & 0xFF if uscita[j] & _LOU_DOTS else SCONOSCIUTO for j in range(m)]
         return celle, [min(da_testo[i], max(0, m - 1)) for i in range(n)], [a_testo[j] for j in range(m)]
@@ -122,7 +122,7 @@ class Louis:
         ok = self._dll.lou_backTranslateString(self.tabella, ingresso, ctypes.byref(lin), uscita, ctypes.byref(lout),
                                                None, None, _DOTS_IO | _NO_UNDEFINED)
         if not ok:
-            raise OSError("lou_backTranslateString non riuscita")
+            raise OSError("lou_backTranslateString failed")
         testo = "".join(map(chr, uscita[:lout.value]))
         return _DOPO_LETTERA.sub(lambda m: _ACCENTATE_6[m.group()], testo) if self.sei_punti else testo
 

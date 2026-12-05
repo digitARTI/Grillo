@@ -109,6 +109,10 @@ msgstr "Assistente e modello"
 msgid "August"
 msgstr "agosto"
 
+#: grillo/braille_hid.py
+msgid "BRLTTY is not answering: check that it is installed and on. I will keep trying"
+msgstr "BRLTTY non risponde: controlla che sia installato e acceso. Continuo a provare"
+
 #: grillo/lettore.py
 msgid "Braille display connected: {name}, {size}"
 msgstr "Barra braille collegata: {name}, {size}"
@@ -116,6 +120,10 @@ msgstr "Barra braille collegata: {name}, {size}"
 #: grillo/lettore.py
 msgid "Braille display disconnected"
 msgstr "Barra braille scollegata"
+
+#: grillo/braille_hid.py
+msgid "Braille display {name} is in use by another program"
+msgstr "La barra braille {name} è usata da un altro programma"
 
 #: grillo/rotore.py
 msgid "Buttons"
@@ -568,6 +576,10 @@ msgstr "Nessun file dell'utente: il dizionario non si può salvare"
 #: grillo/comandi.py
 msgid "No user file: the keys cannot be saved"
 msgstr "Nessun file dell'utente: i tasti non si possono salvare"
+
+#: grillo/braille_hid.py
+msgid "No {name} display answers on port {port}. I will keep trying"
+msgstr "Nessuna barra {name} risponde sulla porta {port}. Continuo a provare"
 
 #: grillo/lettore.py
 msgid "Normal touchpad"
@@ -1163,6 +1175,18 @@ msgstr "S, oppure N o Esc"
 msgid "You are not in a table"
 msgstr "Non sei in una tabella"
 
+#: grillo/braille_io.py
+msgid ""
+"You connected a Freedom Scientific Focus. For now Grillo only uses it if it is a recent model set"
+" to HID braille"
+msgstr ""
+"Hai collegato una barra Focus di Freedom Scientific: per ora Grillo la usa solo se è un modello "
+"recente impostato come HID braille"
+
+#: grillo/braille_io.py
+msgid "You connected an Optelec ALVA. Grillo cannot use it yet"
+msgstr "Hai collegato una barra ALVA di Optelec: Grillo non la sa ancora usare"
+
 #: grillo/comandi.py
 msgid "a question about the screen, with the model"
 msgstr "una domanda sulla schermata, con il modello"
@@ -1223,11 +1247,11 @@ msgstr "riquadro"
 msgid "browse mode"
 msgstr "modalità navigazione"
 
-#: grillo/lettore.py grillo/ruoli.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py
 msgid "button"
 msgstr "pulsante"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "calendar"
 msgstr "calendario"
 
@@ -1243,11 +1267,11 @@ msgstr "scritta"
 msgid "character echo"
 msgstr "eco dei caratteri"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "check box"
 msgstr "casella di controllo"
 
-#: grillo/lettore.py grillo/ruoli.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py
 msgid "checked"
 msgstr "selezionata"
 
@@ -1283,7 +1307,7 @@ msgstr "chiusa tonda"
 msgid "closes Grillo"
 msgstr "chiude Grillo"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "collapsed"
 msgstr "compresso"
 
@@ -1295,7 +1319,7 @@ msgstr "due punti"
 msgid "column {number}"
 msgstr "colonna {number}"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "combo box"
 msgstr "casella combinata"
 
@@ -1323,7 +1347,7 @@ msgstr "descrive l'immagine o l'elemento dove sono arrivato, con il modello"
 msgid "describes the screen, with the model"
 msgstr "descrive la schermata, con il modello"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "document"
 msgstr "documento"
 
@@ -1351,7 +1375,7 @@ msgstr "freccia giù"
 msgid "drop-down"
 msgstr "tendina"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "edit"
 msgstr "campo di testo"
 
@@ -1387,7 +1411,7 @@ msgstr "euro"
 msgid "exclamation mark"
 msgstr "punto esclamativo"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "expanded"
 msgstr "espanso"
 
@@ -1431,19 +1455,19 @@ msgstr "ò"
 msgid "greater than"
 msgstr "maggiore"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "grid"
 msgstr "griglia"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "group"
 msgstr "gruppo"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "half checked"
 msgstr "selezionata in parte"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "half marked"
 msgstr "spuntato in parte"
 
@@ -1451,7 +1475,7 @@ msgstr "spuntato in parte"
 msgid "hash"
 msgstr "cancelletto"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "header"
 msgstr "intestazione"
 
@@ -1459,7 +1483,7 @@ msgstr "intestazione"
 msgid "icon"
 msgstr "icona"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "image"
 msgstr "immagine"
 
@@ -1507,11 +1531,11 @@ msgstr "minore"
 msgid "like Grillo plus Alt plus up or down arrow"
 msgstr "come Grillo più Alt più freccia su o giù"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "link"
 msgstr "collegamento"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "list"
 msgstr "elenco"
 
@@ -1527,19 +1551,19 @@ msgstr "volume più basso"
 msgid "main"
 msgstr "principale"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "marked"
 msgstr "spuntato"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "menu"
 msgstr "menu"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "menu bar"
 msgstr "barra dei menu"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "menu button"
 msgstr "pulsante con menu"
 
@@ -1619,7 +1643,7 @@ msgstr "nessun tasto"
 msgid "no selection"
 msgstr "nessuna selezione"
 
-#: grillo/lettore.py grillo/ruoli.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py
 msgid "not checked"
 msgstr "non selezionata"
 
@@ -1627,15 +1651,15 @@ msgstr "non selezionata"
 msgid "not chosen"
 msgstr "non scelta"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "not marked"
 msgstr "non spuntato"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "not pressed"
 msgstr "non premuto"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "not selected"
 msgstr "non selezionato"
 
@@ -1695,11 +1719,11 @@ msgstr "punto"
 msgid "plus"
 msgstr "più"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "pressed"
 msgstr "premuto"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "progress bar"
 msgstr "barra di avanzamento"
 
@@ -1711,11 +1735,11 @@ msgstr "punto interrogativo"
 msgid "quote"
 msgstr "virgolette"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "radio button"
 msgstr "pulsante di opzione"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "read only"
 msgstr "sola lettura"
 
@@ -1751,7 +1775,7 @@ msgstr "riga {row}, colonna {column}"
 msgid "screen review: text and icons from the pixels, to move through and click"
 msgstr "revisione dello schermo: scritte e icone dai pixel, da scorrere e cliccare"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "scroll bar"
 msgstr "barra di scorrimento"
 
@@ -1763,7 +1787,7 @@ msgstr "ricerca"
 msgid "searches for an element by name"
 msgstr "cerca un elemento per nome"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "selected"
 msgstr "selezionato"
 
@@ -1795,7 +1819,7 @@ msgstr "barra"
 msgid "slash key"
 msgstr "ù"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "slider"
 msgstr "cursore"
 
@@ -1811,7 +1835,7 @@ msgstr "spazio"
 msgid "speech on or off"
 msgstr "voce accesa o spenta"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "spin box"
 msgstr "casella numerica"
 
@@ -1823,7 +1847,7 @@ msgstr "asterisco"
 msgid "starts Grillo when it is off, from anywhere"
 msgstr "avvia Grillo quando è spento, da qualsiasi punto"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "status bar"
 msgstr "barra di stato"
 
@@ -1839,7 +1863,7 @@ msgstr "studio"
 msgid "study off"
 msgstr "studio spento"
 
-#: grillo/java.py grillo/lettore.py grillo/menu.py
+#: grillo/braille_presentazione.py grillo/java.py grillo/lettore.py grillo/menu.py
 msgid "submenu"
 msgstr "sottomenu"
 
@@ -1847,23 +1871,23 @@ msgstr "sottomenu"
 msgid "summarizes the page or document, with the model"
 msgstr "riassume la pagina o il documento, con il modello"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "switch"
 msgstr "interruttore"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "switched off"
 msgstr "disattivato"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "switched on"
 msgstr "attivato"
 
-#: grillo/lettore.py grillo/ruoli.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py
 msgid "tab"
 msgstr "scheda"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "tab control"
 msgstr "schede"
 
@@ -1871,7 +1895,7 @@ msgstr "schede"
 msgid "tab {name}. {text}"
 msgstr "scheda {name}. {text}"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "table"
 msgstr "tabella"
 
@@ -2039,19 +2063,19 @@ msgstr "casella"
 msgid "ticked"
 msgstr "spuntata"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "title bar"
 msgstr "barra del titolo"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "tool bar"
 msgstr "barra degli strumenti"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "tool tip"
 msgstr "suggerimento"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "tree view"
 msgstr "albero"
 
@@ -2071,7 +2095,7 @@ msgstr "gira il rotore in avanti"
 msgid "typing mode"
 msgstr "modalità scrittura"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "unavailable"
 msgstr "non disponibile"
 
@@ -2099,7 +2123,7 @@ msgstr "barra verticale"
 msgid "where I am"
 msgstr "dove sono"
 
-#: grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py
 msgid "window"
 msgstr "finestra"
 

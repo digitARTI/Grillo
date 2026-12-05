@@ -211,9 +211,9 @@ def test_una_active_braille_hid_dice_le_celle_vere_e_scrive_in_rapporti(porte_fi
 
 
 def test_una_barra_che_non_risponde_non_si_collega(porte_finte):
-    with pytest.raises(OSError, match="nessuna risposta"):
+    with pytest.raises(OSError, match="no response"):
         ht.Driver(Trovato("seriale", 0x0403, 0x6001, "SILENZIO"), lambda _: None, lambda _: None)
     assert _Seriale.ultima.chiusa
-    with pytest.raises(OSError, match="nessuna risposta"):
+    with pytest.raises(OSError, match="no response"):
         ht.Driver(Trovato("hid", 0x1FE4, 0x0054, "SILENZIO"), lambda _: None, lambda _: None)
     assert _Hid.ultima.chiusa

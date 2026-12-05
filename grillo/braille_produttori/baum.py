@@ -262,7 +262,7 @@ class Driver(braille_io.DriverBarra):
             raise
         if not self._celle:
             porta.chiudi()
-            raise OSError("nessuna risposta")
+            raise OSError("no response")
         self.celle = self._celle
         self.nome = self._id or f"Baum {trovato.nome}".strip()
         log.info("Baum: trovata %s con %d celle (%s %s)", self.nome, self.celle, trovato.tipo, trovato.dove)

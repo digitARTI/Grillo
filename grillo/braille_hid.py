@@ -32,6 +32,8 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
+from .i18n import _
+
 log = logging.getLogger("grillo.barra")
 
 PAGINA = 0x41
@@ -60,7 +62,7 @@ class Gesto:
 
     def __str__(self) -> str:
         nomi = sorted(self.tasti) + [f"instrada{c + 1}" for c in self.celle]
-        return "+".join(nomi) or "nessuno"
+        return "+".join(nomi) or "none"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -294,7 +296,7 @@ def _win():
 
 def percorsi() -> list[str]:
     """I percorsi di tutti i dispositivi HID presenti."""
-    hid, setup, _ = _win()
+    hid, setup, __ = _win()
     guid = _GUID()
     hid.HidD_GetHidGuid(ctypes.byref(guid))
     h = setup.SetupDiGetClassDevsW(ctypes.byref(guid), None, None, _DIGCF)
@@ -323,7 +325,7 @@ def percorsi() -> list[str]:
 
 
 def _apri(percorso: str, accesso: int, flag: int = 0) -> tuple[int | None, int]:
-    _, _, k32 = _win()
+    __, __, k32 = _win()
     h = k32.CreateFileW(percorso, accesso, _CONDIVISO, None, _OPEN_EXISTING, flag, None)
     if not h or h == _INVALIDO:
         return None, ctypes.get_last_error()
@@ -331,7 +333,7 @@ def _apri(percorso: str, accesso: int, flag: int = 0) -> tuple[int | None, int]:
 
 
 def _stringa(h: int, f: str) -> str:
-    hid, _, _ = _win()
+    hid, __, __ = _win()
     buf = ctypes.create_unicode_buffer(256)
     return buf.value.strip() if getattr(hid, f)(h, buf, ctypes.sizeof(buf)) else ""
 
@@ -340,20 +342,20 @@ class _Descrittore:
     """Quello che hid.dll sa di un dispositivo: capacità, celle, pulsanti."""
 
     def __init__(self, h: int):
-        hid, _, _ = _win()
+        hid, __, __ = _win()
         self.pp = ctypes.c_void_p()
         if not hid.HidD_GetPreparsedData(h, ctypes.byref(self.pp)):
-            raise OSError("HidD_GetPreparsedData non riuscita")
+            raise OSError("HidD_GetPreparsedData failed")
         self.caps = HIDP_CAPS()
         if hid.HidP_GetCaps(self.pp, ctypes.byref(self.caps)) != _HIDP_OK:
             self.libera()
-            raise OSError("HidP_GetCaps non riuscita")
+            raise OSError("HidP_GetCaps failed")
 
     def braille(self) -> bool:
         return self.caps.UsagePage == PAGINA
 
     def valori(self, tipo: int) -> list:
-        hid, _, _ = _win()
+        hid, __, __ = _win()
         n = self.caps.NumberOutputValueCaps if tipo == _OUTPUT else self.caps.NumberInputValueCaps
         if not n:
             return []
@@ -363,7 +365,7 @@ class _Descrittore:
         return list(arr[:quanti.value])
 
     def bottoni(self) -> list:
-        hid, _, _ = _win()
+        hid, __, __ = _win()
         n = self.caps.NumberInputButtonCaps
         if not n:
             return []
@@ -391,7 +393,7 @@ class Barra:
         righe = [v for v in d.valori(_OUTPUT) if v.UsagePage == PAGINA and v.LinkUsage == RIGA
                  and v.u.UsageMin in (CELLA_8, CELLA_6) and v.ReportCount > 0]
         if not righe:
-            raise OSError("la barra non ha righe di celle nel descrittore")
+            raise OSError("the display has no cell rows in its descriptor")
         # Le barre a più righe (Monarch, Dot Pad come HID): tutte le righe, se hanno le stesse celle (come NVDA);
         # il testo continua da una riga all'altra.
         uguali = [r for r in righe if r.ReportCount == righe[0].ReportCount]
@@ -479,7 +481,7 @@ class Barra:
             self._manda_rapporto(rid, pezzi)
 
     def _manda_rapporto(self, rid: int, pezzi: list) -> None:
-        hid, _, k32 = _win()
+        hid, __, k32 = _win()
         n = self._d.caps.OutputReportByteLength
         rapporto = (ctypes.c_ubyte * n)()
         rapporto[0] = rid
@@ -496,7 +498,7 @@ class Barra:
                      ctypes.get_last_error())
             self._usa_set_report = True
         if not hid.HidD_SetOutputReport(self._hs, rapporto, n):
-            raise OSError(f"HidD_SetOutputReport non riuscita (errore {ctypes.get_last_error()})")
+            raise OSError(f"HidD_SetOutputReport failed (error {ctypes.get_last_error()})")
 
     # --- lettura ---------------------------------------------------------------------------------
 
@@ -508,7 +510,7 @@ class Barra:
 
     def _rapporto(self, buf, n: int, ov: _OVERLAPPED) -> int | None:
         """Un rapporto in buf: quanti byte. None se la barra è chiusa o persa."""
-        _, _, k32 = _win()
+        __, __, k32 = _win()
         letti = wintypes.DWORD()
         if not k32.ReadFile(self._hl, buf, n, None, ctypes.byref(ov)):
             err = ctypes.get_last_error()
@@ -530,7 +532,7 @@ class Barra:
         return letti.value
 
     def _leggi_finche_aperta(self) -> None:
-        hid, _, k32 = _win()
+        hid, __, k32 = _win()
         n = self._d.caps.InputReportByteLength
         if not n:
             log.info("La barra non manda rapporti di tasti")
@@ -549,7 +551,7 @@ class Barra:
             k32.CloseHandle(evento)
 
     def _interpreta(self, buf, letti: int, quanti_max: int) -> None:
-        hid, _, _ = _win()
+        hid, __, __ = _win()
         dati = (HIDP_DATA * quanti_max)()
         quanti = wintypes.ULONG(quanti_max)
         st = hid.HidP_GetData(_INPUT, dati, ctypes.byref(quanti), self._d.pp, buf, letti)
@@ -645,7 +647,7 @@ class Cercatore:
             return
         if self.driver == "auto" and self.produttori and self._prova_produttori():
             return
-        hid, _, k32 = _win()
+        hid, __, k32 = _win()
         presenti = percorsi()
         self._scartati &= set(presenti)
         self._occupati &= set(presenti)
@@ -682,7 +684,7 @@ class Cercatore:
                 self._brltty_dopo = time.monotonic() + 30.0
 
     def _collega(self, p: str, nome: str) -> bool:
-        _, _, k32 = _win()
+        __, __, k32 = _win()
         hs, err = _apri(p, _GENERIC_READ | _GENERIC_WRITE)
         hl = None
         if hs is not None:
@@ -693,7 +695,7 @@ class Cercatore:
             log.warning("Non riesco ad aprire %s (errore %d)", nome, err)
             if err in (_ERRORE_CONDIVISIONE, _ERRORE_ACCESSO) and p not in self._occupati:
                 self._occupati.add(p)
-                self._manda(("barra_avviso", f"La barra braille {nome} è usata da un altro programma"))
+                self._manda(("barra_avviso", _("Braille display {name} is in use by another program").format(name=nome)))
             return False
         try:
             d = _Descrittore(hs)
@@ -716,11 +718,10 @@ class Cercatore:
         try:
             barra = braille_brlapi.Driver(self._gesto, self._persa, self.lampeggia)
         except Exception as e:
-            (log.warning if dillo and not self._brltty_detto else log.debug)("BRLTTY non disponibile: %s", e)
+            (log.warning if dillo and not self._brltty_detto else log.debug)("BRLTTY not available: %s", e)
             if dillo and not self._brltty_detto:
                 self._brltty_detto = True
-                self._manda(("barra_avviso", "BRLTTY non risponde: controlla che sia installato e acceso. "
-                                             "Continuo a provare"))
+                self._manda(("barra_avviso", _("BRLTTY is not answering: check that it is installed and on. I will keep trying")))
             return False
         self._brltty_detto = False
         return self._tieni(barra)
@@ -744,7 +745,7 @@ class Cercatore:
             if (vid, pid) in visti_prima:
                 self._non_supportate.add((vid, pid))
                 log.info("Barra non supportata collegata: %04X:%04X", vid, pid)
-                self._manda(("barra_avviso", f"Hai collegato una barra {braille_io.NON_SUPPORTATE[vid]}"))
+                self._manda(("barra_avviso", braille_io.avviso_non_supportata(vid)))
 
     def _moduli_caricati(self, solo: str | None = None) -> list:
         from . import braille_produttori
@@ -772,8 +773,8 @@ class Cercatore:
             (log.debug if self._detto_porta else log.warning)("Driver %s sulla porta %s: %s", m.NOME, self.porta, e)
             if not self._detto_porta:
                 self._detto_porta = True
-                self._manda(("barra_avviso", f"Nessuna barra {m.NOME} risponde sulla porta {self.porta}. "
-                                             "Continuo a provare"))
+                self._manda(("barra_avviso", _("No {name} display answers on port {port}. I will keep trying").format(
+                    name=m.NOME, port=self.porta)))
             return False
         self._detto_porta = False
         return self._tieni(barra)
@@ -820,8 +821,8 @@ class Cercatore:
                         if t.dove not in self._occupati:
                             self._occupati.add(t.dove)
                             self._manda(("barra_avviso",
-                                         f"La barra braille {t.nome or m.NOME} è usata da un altro programma"))
-                    elif "risposta" in str(e):
+                                         _("Braille display {name} is in use by another program").format(name=t.nome or m.NOME)))
+                    elif "no response" in str(e):
                         riprova = True   # appena attaccata, o ancora accesa a metà: si riprova qualche volta
                     continue
                 except Exception:

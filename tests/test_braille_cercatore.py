@@ -21,7 +21,7 @@ class DriverFinto:
         if DriverFinto.esito == "occupata":
             raise OSError(32, "occupata")
         if DriverFinto.esito == "muta":
-            raise OSError("nessuna risposta")
+            raise OSError("no response")
         if DriverFinto.esito == "persa":
             su_persa(self)   # staccata mentre si collegava
 

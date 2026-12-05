@@ -212,7 +212,7 @@ def test_seriale_celle_scrittura_e_tasti(finte):
 
 def test_seriale_muta_nessuna_risposta(finte, monkeypatch):
     monkeypatch.setattr(SerialeFinta, "risponde", False)
-    with pytest.raises(OSError, match="nessuna risposta"):
+    with pytest.raises(OSError, match="no response"):
         _apri(braille_io.Trovato("seriale", 0x1C71, 0xC021, "COM4", ""), finte)
     porta = SerialeFinta.ultima
     assert porta.chiusa

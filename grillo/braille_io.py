@@ -27,6 +27,7 @@ from ctypes import wintypes
 from typing import Callable
 
 from . import braille_hid as h
+from .i18n import _
 
 log = logging.getLogger("grillo.barra")
 
@@ -48,16 +49,16 @@ class _Attesa:
 
 class PortaHid:
     def __init__(self, percorso: str, ricevi: Callable[[bytes], None], persa: Callable[[], None] | None = None):
-        hid, _, k32 = h._win()
+        hid, __, k32 = h._win()
         self.percorso = percorso
         self._ricevi, self._persa = ricevi, persa
         self._hs, err = h._apri(percorso, h._GENERIC_READ | h._GENERIC_WRITE)
         if self._hs is None:
-            raise OSError(err, f"apertura di {percorso} non riuscita")
+            raise OSError(err, f"could not open {percorso}")
         self._hl, err = h._apri(percorso, h._GENERIC_READ, h._SOVRAPPOSTO)
         if self._hl is None:
             k32.CloseHandle(self._hs)
-            raise OSError(err, f"apertura in lettura di {percorso} non riuscita")
+            raise OSError(err, f"could not open {percorso} for reading")
         try:
             self._d = h._Descrittore(self._hs)
         except OSError:
@@ -79,7 +80,7 @@ class PortaHid:
         threading.Thread(target=self._leggi, name="barra-hid-leggi", daemon=True).start()
 
     def scrivi(self, dati: bytes) -> None:
-        _, _, k32 = h._win()
+        __, __, k32 = h._win()
         dati = bytes(dati)
         if self.dim_scrittura and len(dati) < self.dim_scrittura:
             dati = dati + bytes(self.dim_scrittura - len(dati))
@@ -89,13 +90,13 @@ class PortaHid:
             # chiama imposta_rapporto_uscita). Un rapporto che la barra non conosce dà errore e basta.
             scritti = wintypes.DWORD()
             if not k32.WriteFile(self._hs, buf, len(dati), ctypes.byref(scritti), None):
-                raise OSError(ctypes.get_last_error(), "scrittura sulla barra non riuscita")
+                raise OSError(ctypes.get_last_error(), "write to the display failed")
 
     def imposta_rapporto_uscita(self, dati: bytes) -> None:
         dati = bytes(dati).ljust(self.dim_scrittura, b"\0")
         buf = (ctypes.c_ubyte * len(dati)).from_buffer_copy(dati)
         if not h._win()[0].HidD_SetOutputReport(self._hs, buf, len(dati)):
-            raise OSError(ctypes.get_last_error(), "HidD_SetOutputReport non riuscita")
+            raise OSError(ctypes.get_last_error(), "HidD_SetOutputReport failed")
 
     def leggi_feature(self, numero: int | bytes) -> bytes:
         hid = h._win()[0]
@@ -105,7 +106,7 @@ class PortaHid:
         buf = (ctypes.c_ubyte * max(1, self.dim_feature))()
         buf[0] = numero[0] if isinstance(numero, (bytes, bytearray)) else numero
         if not hid.HidD_GetFeature(self._hs, buf, len(buf)):
-            raise OSError(ctypes.get_last_error(), "HidD_GetFeature non riuscita")
+            raise OSError(ctypes.get_last_error(), "HidD_GetFeature failed")
         return bytes(buf)
 
     def imposta_feature(self, dati: bytes) -> None:
@@ -116,7 +117,7 @@ class PortaHid:
         dati = bytes(dati).ljust(self.dim_feature, b"\0")
         buf = (ctypes.c_ubyte * len(dati)).from_buffer_copy(dati)
         if not hid.HidD_SetFeature(self._hs, buf, len(buf)):
-            raise OSError(ctypes.get_last_error(), "HidD_SetFeature non riuscita")
+            raise OSError(ctypes.get_last_error(), "HidD_SetFeature failed")
 
     def aspetta(self, secondi: float) -> bool:
         return self._attesa.aspetta(secondi)
@@ -125,7 +126,7 @@ class PortaHid:
         self._chiusa = True   # il thread di lettura se ne accorge entro mezzo secondo e chiude tutto
 
     def _leggi(self) -> None:
-        _, _, k32 = h._win()
+        __, __, k32 = h._win()
         n = self.dim_lettura
         evento = k32.CreateEventW(None, True, False, None)
         buf = (ctypes.c_ubyte * max(1, n))()
@@ -136,7 +137,7 @@ class PortaHid:
                 if not k32.ReadFile(self._hl, buf, n, None, ctypes.byref(ov)):
                     err = ctypes.get_last_error()
                     if err != h._IN_CORSO:
-                        self._fine(f"lettura non riuscita (errore {err})")
+                        self._fine(f"read failed (error {err})")
                         return
                 while k32.WaitForSingleObject(evento, 500) == h._ATTESA_SCADUTA:
                     if self._chiusa:
@@ -144,7 +145,7 @@ class PortaHid:
                         k32.GetOverlappedResult(self._hl, ctypes.byref(ov), ctypes.byref(letti), True)
                         return
                 if not k32.GetOverlappedResult(self._hl, ctypes.byref(ov), ctypes.byref(letti), False):
-                    self._fine(f"lettura non riuscita (errore {ctypes.get_last_error()})")
+                    self._fine(f"read failed (error {ctypes.get_last_error()})")
                     return
                 try:
                     self._ricevi(bytes(buf[:letti.value]))
@@ -328,12 +329,12 @@ class Trovato:
 def hid_presenti(salta: set[str] | None = None, falliti: set[str] | None = None) -> list[Trovato]:
     """I dispositivi HID, con VID, PID e pagina. Quelli in `salta` non si aprono nemmeno; quelli che non si
     aprono finiscono in `falliti`."""
-    hid, _, k32 = h._win()
+    hid, __, k32 = h._win()
     out = []
     for p in h.percorsi():
         if salta and p in salta:
             continue
-        hd, _ = h._apri(p, 0)
+        hd, __ = h._apri(p, 0)
         if hd is None:
             if falliti is not None:
                 falliti.add(p)
@@ -372,7 +373,7 @@ def nome_bluetooth(indirizzo: str) -> str:
 
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
                             rf"SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices\{indirizzo.lower()}") as k:
-            grezzo, _ = winreg.QueryValueEx(k, "Name")
+            grezzo, __ = winreg.QueryValueEx(k, "Name")
         if isinstance(grezzo, bytes):
             grezzo = grezzo.split(b"\0", 1)[0].decode("utf-8", "replace")
         return str(grezzo).strip()
@@ -427,15 +428,20 @@ def bluetooth_presenti() -> list[Trovato]:
 
 
 # Barre che Grillo riconosce ma non sa ancora usare: lo si dice appena le si collega, invece di tacere.
-NON_SUPPORTATE = {
-    0x0F4E: "Focus di Freedom Scientific: per ora Grillo la usa solo se è un modello recente impostato come HID braille",
-    0x0798: "ALVA di Optelec: Grillo non la sa ancora usare",
-}
+NON_SUPPORTATE = {0x0F4E: "Freedom Scientific Focus", 0x0798: "Optelec ALVA"}   # i VID e i modelli
+
+
+def avviso_non_supportata(vid: int) -> str:
+    """Che cosa si dice di una barra riconosciuta ma non supportata (vedi NON_SUPPORTATE)."""
+    if vid == 0x0F4E:
+        return _("You connected a Freedom Scientific Focus. For now Grillo only uses it if it is a recent "
+                 "model set to HID braille")
+    return _("You connected an Optelec ALVA. Grillo cannot use it yet")
 
 
 def usb_presenti() -> list[tuple[int, int]]:
     """VID e PID di tutti i dispositivi USB collegati (anche quelli senza driver, che non sono HID)."""
-    _, setup, _ = h._win()
+    __, setup, __ = h._win()
     if not hasattr(setup, "_istanza_pronta"):
         setup.SetupDiGetClassDevsW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.HWND, ctypes.c_uint32]
         setup.SetupDiEnumDeviceInfo.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]

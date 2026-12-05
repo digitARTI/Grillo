@@ -90,15 +90,15 @@ def combinazione(testo: str) -> list[tuple[int, bool]] | None:
 def valida(azione, comandi: set[str]) -> str | None:
     """Perché un'azione non va (None se va)."""
     if not isinstance(azione, str) or ":" not in azione:
-        return "un'azione si scrive «barra:…», «tasti:…» o «comando:…»"
+        return "an action is written \"barra:...\", \"tasti:...\" or \"comando:...\""
     tipo, cosa = azione.split(":", 1)
     if tipo == "barra":
-        return None if cosa in AZIONI_BARRA else f"«{cosa}» non è un'azione della barra ({', '.join(sorted(AZIONI_BARRA))})"
+        return None if cosa in AZIONI_BARRA else f"\"{cosa}\" is not a display action ({', '.join(sorted(AZIONI_BARRA))})"
     if tipo == "tasti":
-        return None if combinazione(cosa) else f"tasti sconosciuti in «{cosa}»"
+        return None if combinazione(cosa) else f"unknown keys in \"{cosa}\""
     if tipo == "comando":
-        return None if cosa in comandi else f"«{cosa}» non è un comando di Grillo"
-    return f"tipo di azione sconosciuto «{tipo}»"
+        return None if cosa in comandi else f"\"{cosa}\" is not a Grillo command"
+    return f"unknown action type \"{tipo}\""
 
 
 def mappa(f: Path | None, comandi: set[str], base: dict[str, str] = BASE) -> dict[str, str]:
@@ -110,10 +110,10 @@ def mappa(f: Path | None, comandi: set[str], base: dict[str, str] = BASE) -> dic
     try:
         dati = json.loads(f.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as e:
-        log.warning("%s illeggibile (%s): uso i tasti di base della barra", f.name, e)
+        log.warning("%s unreadable (%s): using the default display keys", f.name, e)
         return out
     if not isinstance(dati, dict):
-        log.warning("%s: deve essere un dizionario {combinazione: azione}", f.name)
+        log.warning("%s: must be a dictionary {combination: action}", f.name)
         return out
     for gesto, azione in dati.items():
         k = chiave(str(gesto).split("+"))
@@ -122,10 +122,10 @@ def mappa(f: Path | None, comandi: set[str], base: dict[str, str] = BASE) -> dic
             continue
         perche = valida(azione, comandi)
         if perche:
-            log.warning("%s, «%s»: %s", f.name, gesto, perche)
+            log.warning("%s, \"%s\": %s", f.name, gesto, perche)
         else:
             out[k] = azione
-    log.info("Tasti della barra da %s", f)
+    log.info("Display keys from %s", f)
     return out
 
 

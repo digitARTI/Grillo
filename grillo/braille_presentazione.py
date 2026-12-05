@@ -33,32 +33,111 @@ import json
 import logging
 from pathlib import Path
 
+from .i18n import _, current_language
+
 log = logging.getLogger("grillo.barra")
 
 # intestazione: della colonna, in una tabella; contesto: il titolo della finestra quando si cambia finestra.
 PEZZI = ("intestazione", "nome", "ruolo", "stato", "posizione", "contesto")
 
-# Le abbreviazioni dei ruoli che il lettore dice (lettore.RUOLI). Provvisorie: vanno scelte con chi legge il
-# braille ogni giorno, e ognuno può cambiarle in braille.json.
-RUOLI = {
-    "pulsante": "pls", "calendario": "cal", "casella di controllo": "csl", "casella combinata": "cmb",
-    "campo di testo": "cmp", "collegamento": "lnk", "immagine": "img", "elenco": "lst", "menu": "mnu",
-    "barra dei menu": "bmnu", "barra di avanzamento": "avz", "pulsante di opzione": "opz",
-    "barra di scorrimento": "scr", "cursore": "crs", "casella numerica": "num", "barra di stato": "bst",
-    "schede": "sch", "scheda": "sch", "barra degli strumenti": "bstr", "suggerimento": "sgg", "albero": "alb",
-    "gruppo": "grp", "griglia": "grg", "documento": "doc", "pulsante con menu": "plsmnu", "finestra": "fin",
-    "intestazione": "int", "tabella": "tab", "barra del titolo": "btit", "interruttore": "intr",
+# Ruoli e stati hanno un id interno uguale per ogni lingua (il nome italiano di sempre, quello che si può
+# scrivere in braille.json) e un testo detto, che cambia con la lingua. Il lettore passa il testo detto; qui
+# si risale all'id e si cerca l'abbreviazione di quella lingua.
+def _ruoli_detti() -> dict[str, str]:
+    """id del ruolo -> come lo dice il lettore (stessi testi di lettore.RUOLI e interruttore)."""
+    return {"pulsante": _("button"), "calendario": _("calendar"), "casella di controllo": _("check box"),
+            "casella combinata": _("combo box"), "campo di testo": _("edit"), "collegamento": _("link"),
+            "immagine": _("image"), "elenco": _("list"), "menu": _("menu"), "barra dei menu": _("menu bar"),
+            "barra di avanzamento": _("progress bar"), "pulsante di opzione": _("radio button"),
+            "barra di scorrimento": _("scroll bar"), "cursore": _("slider"), "casella numerica": _("spin box"),
+            "barra di stato": _("status bar"), "schede": _("tab control"), "scheda": _("tab"),
+            "barra degli strumenti": _("tool bar"), "suggerimento": _("tool tip"), "albero": _("tree view"),
+            "gruppo": _("group"), "griglia": _("grid"), "documento": _("document"),
+            "pulsante con menu": _("menu button"), "finestra": _("window"), "intestazione": _("header"),
+            "tabella": _("table"), "barra del titolo": _("title bar"), "interruttore": _("switch")}
+
+
+def _stati_detti() -> dict[str, str]:
+    """id dello stato -> come lo dice il lettore (lettore.stati)."""
+    return {"selezionata": _("checked"), "non selezionata": _("not checked"),
+            "selezionata in parte": _("half checked"), "spuntato": _("marked"), "non spuntato": _("not marked"),
+            "spuntato in parte": _("half marked"), "selezionato": _("selected"),
+            "non selezionato": _("not selected"), "premuto": _("pressed"), "non premuto": _("not pressed"),
+            "attivato": _("switched on"), "disattivato": _("switched off"), "espanso": _("expanded"),
+            "compresso": _("collapsed"), "non disponibile": _("unavailable"), "sola lettura": _("read only"),
+            "sottomenu": _("submenu")}
+
+
+# Le abbreviazioni per lingua, per id. Provvisorie: vanno scelte con chi legge il braille ogni giorno, e
+# ognuno può cambiarle in braille.json. Caselle e spunte con i pittogrammi di NVDA in italiano; in inglese
+# le sigle di NVDA.
+RUOLI_ABBREVIATI = {
+    "it": {
+        "pulsante": "pls", "calendario": "cal", "casella di controllo": "csl", "casella combinata": "cmb",
+        "campo di testo": "cmp", "collegamento": "lnk", "immagine": "img", "elenco": "lst", "menu": "mnu",
+        "barra dei menu": "bmnu", "barra di avanzamento": "avz", "pulsante di opzione": "opz",
+        "barra di scorrimento": "scr", "cursore": "crs", "casella numerica": "num", "barra di stato": "bst",
+        "schede": "sch", "scheda": "sch", "barra degli strumenti": "bstr", "suggerimento": "sgg",
+        "albero": "alb", "gruppo": "grp", "griglia": "grg", "documento": "doc", "pulsante con menu": "plsmnu",
+        "finestra": "fin", "intestazione": "int", "tabella": "tab", "barra del titolo": "btit",
+        "interruttore": "intr",
+    },
+    "en": {
+        "pulsante": "btn", "calendario": "cal", "casella di controllo": "chk", "casella combinata": "cbo",
+        "campo di testo": "edt", "collegamento": "lnk", "immagine": "img", "elenco": "lst", "menu": "mnu",
+        "barra dei menu": "mnubar", "barra di avanzamento": "prgbar", "pulsante di opzione": "rbtn",
+        "barra di scorrimento": "scrbar", "cursore": "sld", "casella numerica": "spn",
+        "barra di stato": "stbar", "schede": "tabctl", "scheda": "tab", "barra degli strumenti": "tlbar",
+        "suggerimento": "tip", "albero": "tree", "gruppo": "grp", "griglia": "grd", "documento": "doc",
+        "pulsante con menu": "mnubtn", "finestra": "wnd", "intestazione": "hdr", "tabella": "tbl",
+        "barra del titolo": "ttlbar", "interruttore": "sw",
+    },
 }
-# Gli stati (lettore.STATI_DETTI). Caselle e spunte con i pittogrammi di NVDA: una casella vuota, piena o a
-# metà si riconosce con il dito più in fretta di una parola.
-STATI = {
-    "selezionata": "⣏⣿⣹", "non selezionata": "⣏⠀⣹", "selezionata in parte": "⣏⠤⣹",
-    "spuntato": "⣏⣿⣹", "non spuntato": "⣏⠀⣹", "spuntato in parte": "⣏⠤⣹",
-    "selezionato": "sel", "non selezionato": "nsel",
-    "premuto": "prm", "non premuto": "nprm", "attivato": "on", "disattivato": "off",
-    "espanso": "+", "compresso": "-", "non disponibile": "ndisp", "sola lettura": "sl", "sottomenu": "smnu",
+STATI_ABBREVIATI = {
+    "it": {
+        "selezionata": "⣏⣿⣹", "non selezionata": "⣏⠀⣹", "selezionata in parte": "⣏⠤⣹",
+        "spuntato": "⣏⣿⣹", "non spuntato": "⣏⠀⣹", "spuntato in parte": "⣏⠤⣹",
+        "selezionato": "sel", "non selezionato": "nsel",
+        "premuto": "prm", "non premuto": "nprm", "attivato": "on", "disattivato": "off",
+        "espanso": "+", "compresso": "-", "non disponibile": "ndisp", "sola lettura": "sl", "sottomenu": "smnu",
+    },
+    "en": {
+        "selezionata": "(x)", "non selezionata": "( )", "selezionata in parte": "(-)",
+        "spuntato": "(x)", "non spuntato": "( )", "spuntato in parte": "(-)",
+        "selezionato": "sel", "non selezionato": "nsel",
+        "premuto": "prs", "non premuto": "nprs", "attivato": "on", "disattivato": "off",
+        "espanso": "+", "compresso": "-", "non disponibile": "unav", "sola lettura": "ro", "sottomenu": "submnu",
+    },
 }
-BASE = {"ordine": list(PEZZI), "ruoli": RUOLI, "stati": STATI, "per_ruolo": {}, "app": {}}
+# Come il lettore scrive «3 di 7» (_("{position} of {total}")) e come si abbrevia sulla barra.
+POSIZIONE_DETTA = {"it": " di ", "en": " of "}
+_inversi: dict[str, tuple[dict[str, str], dict[str, str]]] = {}
+
+
+def _inverso() -> tuple[dict[str, str], dict[str, str]]:
+    """(testo detto -> id del ruolo, testo detto -> id dello stato) nella lingua di Grillo."""
+    lingua = current_language()
+    if lingua not in _inversi:
+        _inversi[lingua] = ({t: i for i, t in _ruoli_detti().items()}, {t: i for i, t in _stati_detti().items()})
+    return _inversi[lingua]
+
+
+def _lingua() -> str:
+    return current_language() if current_language() in RUOLI_ABBREVIATI else "en"
+
+
+def _abbrevia(t: str, utente: dict, base: dict, inverso: dict) -> str:
+    """Il testo detto -> la sua abbreviazione: prima la regola dell'utente (per testo detto o per id), poi quella
+    di base per l'id; un testo che non è un ruolo o uno stato noto resta com'è."""
+    if t in utente:
+        return utente[t]
+    i = inverso.get(t)
+    if i is None:
+        return t
+    return utente[i] if i in utente else base.get(i, t)
+
+
+BASE = {"ordine": list(PEZZI), "ruoli": {}, "stati": {}, "per_ruolo": {}, "app": {}}
 
 
 def _unisci(base: dict, sopra: dict) -> dict:
@@ -79,22 +158,22 @@ def valida(dati) -> tuple[dict, list[str]]:
 
     def ordine(v, dove: str) -> list[str] | None:
         if not isinstance(v, list) or not all(isinstance(p, str) for p in v):
-            avvisi.append(f"{dove}: «ordine» deve essere un elenco di nomi")
+            avvisi.append(f"{dove}: \"ordine\" must be a list of names")
             return None
         ignoti = [p for p in v if p not in PEZZI]
         if ignoti:
-            avvisi.append(f"{dove}: pezzi sconosciuti {ignoti} (validi: {', '.join(PEZZI)})")
+            avvisi.append(f"{dove}: unknown parts {ignoti} (valid: {', '.join(PEZZI)})")
         return [p for p in v if p in PEZZI]
 
     def testi(v, dove: str) -> dict[str, str]:
         if not isinstance(v, dict):
-            avvisi.append(f"{dove}: deve essere un dizionario di testi")
+            avvisi.append(f"{dove}: must be a dictionary of texts")
             return {}
         return {str(k): v[k] for k in v if isinstance(v[k], str)}
 
     def regole(d, dove: str, con_app: bool) -> dict:
         if not isinstance(d, dict):
-            avvisi.append(f"{dove}: deve essere un dizionario")
+            avvisi.append(f"{dove}: must be a dictionary")
             return {}
         out: dict = {}
         if "ordine" in d and (o := ordine(d["ordine"], dove)) is not None:
@@ -113,7 +192,7 @@ def valida(dati) -> tuple[dict, list[str]]:
                           for a, r in (d["app"].items() if isinstance(d["app"], dict) else ())}
         for k in d:
             if k not in ("ordine", "ruoli", "stati", "per_ruolo") + (("app",) if con_app else ()):
-                avvisi.append(f"{dove}: chiave sconosciuta «{k}»")
+                avvisi.append(f"{dove}: unknown key \"{k}\"")
         return out
 
     return regole(dati, "braille.json", True), avvisi
@@ -130,12 +209,12 @@ class Presentazione:
         try:
             dati = json.loads(f.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as e:
-            log.warning("%s illeggibile (%s): uso la presentazione di base", f.name, e)
+            log.warning("%s unreadable (%s): using the default presentation", f.name, e)
             return cls()
         regole, avvisi = valida(dati)
         for a in avvisi:
             log.warning("%s", a)
-        log.info("Presentazione braille da %s", f)
+        log.info("Braille presentation from %s", f)
         return cls(regole)
 
     def servono_app(self) -> bool:
@@ -148,19 +227,22 @@ class Presentazione:
         r = self.regole
         if app and app.lower() in r.get("app", {}):
             r = _unisci(r, r["app"][app.lower()])
+        ruoli_inv, stati_inv = _inverso()
+        lingua = _lingua()
         ruolo = next((t for c, t in parti if c == "ruolo"), tipo or "elemento")
-        ordine = r.get("per_ruolo", {}).get(ruolo, {}).get("ordine", r["ordine"])
+        per_ruolo = r.get("per_ruolo", {})
+        ordine = (per_ruolo.get(ruolo) or per_ruolo.get(ruoli_inv.get(ruolo), {})).get("ordine", r["ordine"])
         out = []
         for pezzo in ordine:
             for campo, t in parti:
                 if campo != pezzo or not t:
                     continue
                 if campo == "ruolo":
-                    t = r["ruoli"].get(t, t)
+                    t = _abbrevia(t, r["ruoli"], RUOLI_ABBREVIATI[lingua], ruoli_inv)
                 elif campo == "stato":
-                    t = r["stati"].get(t, t)
+                    t = _abbrevia(t, r["stati"], STATI_ABBREVIATI[lingua], stati_inv)
                 elif campo == "posizione":
-                    t = t.replace(" di ", "/")
+                    t = t.replace(POSIZIONE_DETTA[lingua], "/")
                 if t:
                     out.append(t)
         return " ".join(out)

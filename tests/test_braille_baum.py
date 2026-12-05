@@ -160,6 +160,6 @@ def test_una_barra_hid_si_presenta_e_scrive_le_celle_nel_rapporto(porte):
 
 def test_una_barra_che_tace_non_si_collega(porte, monkeypatch):
     monkeypatch.setattr(_Finta, "risponde", False)
-    with pytest.raises(OSError, match="nessuna risposta"):
+    with pytest.raises(OSError, match="no response"):
         baum.Driver(Trovato("seriale", 0x0904, 0x2001, "COM7"), lambda g: None, lambda b: None)
     assert _Finta.ultima.chiusa

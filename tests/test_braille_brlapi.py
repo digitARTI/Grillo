@@ -130,13 +130,13 @@ def test_con_la_chiave_di_brltty(monkeypatch):
 def test_senza_la_chiave_che_brltty_vuole_non_ci_si_collega(monkeypatch):
     monkeypatch.setattr(b, "chiave", lambda: None)
     srv = Brltty(auth=(b.AUTH_CHIAVE,))
-    with pytest.raises(OSError, match="chiave"):
+    with pytest.raises(OSError, match="key"):
         b.Driver(lambda g: None, lambda d: None, collegamento=srv.client)
 
 
 def test_brltty_senza_barra_non_e_una_barra():
     srv = Brltty(celle=0)
-    with pytest.raises(OSError, match="non ha una barra"):
+    with pytest.raises(OSError, match="no display"):
         b.Driver(lambda g: None, lambda d: None, collegamento=srv.client)
 
 

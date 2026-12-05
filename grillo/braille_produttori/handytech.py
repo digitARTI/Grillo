@@ -368,8 +368,8 @@ class Driver(DriverBarra):
                     break
             if not (self._celle and self._modello):
                 if self._sconosciuto is not None:
-                    raise OSError(f"modello 0x{self._sconosciuto:02X} non supportato")
-                raise OSError("nessuna risposta")
+                    raise OSError(f"model 0x{self._sconosciuto:02X} not supported")
+                raise OSError("no response")
             if not self._modello.vecchio:
                 self._manda_pacchetto(pacchetto_esteso(HT_EXTPKT_GET_PROTOCOL_PROPERTIES, b"", self._modello.id))
                 porta.aspetta(ATTESA)

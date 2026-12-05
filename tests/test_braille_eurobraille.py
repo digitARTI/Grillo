@@ -211,7 +211,7 @@ def test_un_bnote_seriale_si_riconosce_byte_per_byte_e_usa_il_joystick(porta):
 
 def test_una_barra_che_non_risponde_non_si_collega(porta):
     cls = porta("seriale", [])
-    with pytest.raises(OSError, match="nessuna risposta"):
+    with pytest.raises(OSError, match="no response"):
         _driver("seriale", "COM3")
     assert cls.ultima.chiusa
     assert len(cls.ultima.scritti) == 6   # tre volte l'identificazione e la visualizzazione spenta

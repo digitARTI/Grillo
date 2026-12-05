@@ -240,7 +240,7 @@ class Driver(braille_io.DriverBarra):
         self._celle_init = 0
         self._porta = None   # il thread di lettura può partire prima che l'apertura torni
         if self._hid and not hid_accettato(trovato):
-            raise OSError(f"collezione HID con pagina {trovato.pagina:#x}: non è quella HumanWare")
+            raise OSError(f"HID collection with page {trovato.pagina:#x}: not a HumanWare one")
         if self._hid:
             self._porta = braille_io.PortaHid(trovato.dove, self._ricevi_hid, self._persa)
         else:
@@ -261,7 +261,7 @@ class Driver(braille_io.DriverBarra):
             raise
         if not celle:
             self._porta.chiudi()
-            raise OSError("nessuna risposta")
+            raise OSError("no response")
         self.celle = celle
         self.nome = MODELLI.get(trovato.pid) or SERIALI.get(trovato.pid) or trovato.nome or NOME
         log.info("Brailliant: %s, %d celle (%s su %s)", self.nome, celle, trovato.tipo, trovato.dove)

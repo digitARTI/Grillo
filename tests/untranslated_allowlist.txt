@@ -141,3 +141,71 @@ grillo/voci.py:27  # name of a setting, not spoken
 grillo/voci.py:141  # name of a setting, not spoken
 grillo/voci.py:155  # name of a setting, not spoken
 grillo/voci.py:156  # name of a setting, not spoken
+grillo/braille_brlapi.py:48  # internal key of a braille display key name, not spoken
+grillo/braille_brlapi.py:265  # name of a thread, only in the log
+grillo/braille_hid.py:52  # internal key of a braille display key name, not spoken
+grillo/braille_hid.py:95  # internal key of the HID usage description, not spoken
+grillo/braille_hid.py:97  # internal key of the HID usage description, not spoken
+grillo/braille_hid.py:407  # internal key of the HID usage description, not spoken
+grillo/braille_hid.py:424  # name of a thread, only in the log
+grillo/braille_hid.py:614  # name of a thread, only in the log
+grillo/braille_io.py:80  # name of a thread, only in the log
+grillo/braille_io.py:181  # name of a thread, only in the log
+grillo/braille_presentazione.py:48  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:49  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:50  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:51  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:53  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:54  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:56  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:62  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:63  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:64  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:65  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:66  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:67  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:76  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:77  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:78  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:80  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:81  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:82  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:86  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:87  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:88  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:90  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:92  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:98  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:99  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:100  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:101  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:102  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:105  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:106  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:107  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:108  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_presentazione.py:109  # internal role or state id (language independent, also the key in braille.json), not spoken
+grillo/braille_produttori/baum.py:71  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/brailliant.py:115  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/brailliant.py:117  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/eurobraille.py:256  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/eurobraille.py:264  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/handytech.py:130  # internal key of a braille display key name, not spoken
+grillo/braille_produttori/handytech.py:131  # internal key of a braille display key name, not spoken
+grillo/braille_tabella.py:179  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:187  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:188  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:191  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:197  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:198  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:204  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:211  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:219  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:220  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:223  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:229  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:230  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tabella.py:236  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/braille_tasti.py:33  # internal key of a braille display key name, not spoken
+grillo/braille_tasti.py:56  # internal key of a braille display key name, not spoken
+grillo/braille_traduci.py:37  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)

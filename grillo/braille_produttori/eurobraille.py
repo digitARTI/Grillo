@@ -312,7 +312,7 @@ class Driver(io.DriverBarra):
             raise
         if not (self.celle and self._tipo):
             porta.chiudi()
-            raise OSError("nessuna risposta")
+            raise OSError("no response")
         self.nome = f"Eurobraille {self._tipo}"
         self._stato = StatoTasti(iris=self._tipo.startswith("Iris"))
         log.info("Eurobraille: trovata %s (%s, %s), %d celle, protocollo %s, ACK %s", self._tipo,

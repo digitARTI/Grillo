@@ -121,7 +121,7 @@ class _Socket:
         while len(dati) < n:
             pezzo = self._s.recv(n - len(dati))
             if not pezzo:
-                raise ConnectionError("BRLTTY ha chiuso il collegamento")
+                raise ConnectionError("BRLTTY closed the connection")
             dati += pezzo
         return dati
 
@@ -142,19 +142,19 @@ class _Pipa:
     def __init__(self, nome: str):
         from . import braille_hid as h
 
-        _, _, k32 = h._win()
+        __, __, k32 = h._win()
         self._k32, self._h = k32, None
-        for _ in range(3):
+        for __ in range(3):
             hd = k32.CreateFileW(nome, h._GENERIC_READ | h._GENERIC_WRITE, 0, None, h._OPEN_EXISTING, h._SOVRAPPOSTO,
                                  None)
             err = ctypes.get_last_error()
             if hd and hd != h._INVALIDO:
                 break
             if err != 231:   # ERROR_PIPE_BUSY: un'altra istanza la sta aprendo, si riprova
-                raise OSError(err, f"{nome} non c'è: BRLTTY non è in esecuzione")
+                raise OSError(err, f"{nome} not found: BRLTTY is not running")
             time.sleep(0.2)
         else:
-            raise OSError(231, f"{nome} è occupata")
+            raise OSError(231, f"{nome} is busy")
         self._h, self._hmod = hd, h
         self._in_corso = 0                 # operazioni avviate: chiudi aspetta che finiscano
         self._blocco = threading.Lock()
@@ -165,7 +165,7 @@ class _Pipa:
         h, k32 = self._hmod, self._k32
         with self._blocco:
             if self._h is None:
-                raise ConnectionError("pipe di BRLTTY chiusa")
+                raise ConnectionError("BRLTTY pipe closed")
             self._in_corso += 1
             handle = self._h
         evento = k32.CreateEventW(None, True, False, None)
@@ -175,11 +175,11 @@ class _Pipa:
             if not funzione(handle, buf, n, None, ctypes.byref(ov)):
                 err = ctypes.get_last_error()
                 if err != h._IN_CORSO:
-                    raise ConnectionError(f"pipe di BRLTTY: errore {err}")
+                    raise ConnectionError(f"BRLTTY pipe: error {err}")
                 if limite_ms is not None and k32.WaitForSingleObject(evento, limite_ms) == h._ATTESA_SCADUTA:
                     k32.CancelIoEx(handle, ctypes.byref(ov))
             if not k32.GetOverlappedResult(handle, ctypes.byref(ov), ctypes.byref(fatti), True):
-                raise ConnectionError(f"pipe di BRLTTY: errore {ctypes.get_last_error()}")
+                raise ConnectionError(f"BRLTTY pipe: error {ctypes.get_last_error()}")
             return fatti.value
         finally:
             k32.CloseHandle(evento)
@@ -192,14 +192,14 @@ class _Pipa:
             buf = (ctypes.c_ubyte * (n - len(dati)))()
             letti = self._fai(self._k32.ReadFile, buf, n - len(dati))
             if not letti:
-                raise ConnectionError("BRLTTY ha chiuso il collegamento")
+                raise ConnectionError("BRLTTY closed the connection")
             dati += bytes(buf[:letti])
         return dati
 
     def scrivi(self, dati: bytes) -> None:
         buf = (ctypes.c_ubyte * len(dati)).from_buffer_copy(dati)
         if self._fai(self._k32.WriteFile, buf, len(dati), limite_ms=2000) < len(dati):
-            raise ConnectionError("BRLTTY non prende quello che si scrive")
+            raise ConnectionError("BRLTTY does not accept what is written")
 
     def chiudi(self) -> None:
         """Annulla quello che è in corso, aspetta che finisca (al massimo un secondo), poi chiude."""
@@ -284,13 +284,13 @@ class Driver(DriverBarra):
                 return dati
             if tipo in (P_ERRORE, P_ECCEZIONE):
                 codice = struct.unpack(">I", dati[:4])[0] if len(dati) >= 4 else -1
-                raise OSError(f"BRLTTY risponde con un errore ({codice})")
+                raise OSError(f"BRLTTY answers with an error ({codice})")
             log.debug("BRLTTY: pacchetto %c ignorato in attesa di %c", tipo & 0xFF, atteso)
 
     def _saluta(self) -> None:
         versione = struct.unpack(">I", self._aspetta(P_VERSIONE)[:4])[0]
         if versione < VERSIONE:
-            raise OSError(f"BRLTTY parla il protocollo {versione}: serve almeno l'{VERSIONE}")
+            raise OSError(f"BRLTTY speaks protocol {versione}: at least {VERSIONE} is needed")
         self._manda_pacchetto(P_VERSIONE, struct.pack(">I", VERSIONE))
         tipi = self._aspetta(P_AUTH)
         modi = [struct.unpack(">I", tipi[i:i + 4])[0] for i in range(0, len(tipi) - 3, 4)]
@@ -311,11 +311,11 @@ class Driver(DriverBarra):
                 fatto = True
                 break
         if not fatto:
-            raise OSError("BRLTTY vuole una chiave (brlapi.key) che Grillo non trova")
+            raise OSError("BRLTTY wants a key (brlapi.key) that Grillo cannot find")
         self._manda_pacchetto(P_DIMENSIONI)
         x, y = struct.unpack(">II", self._aspetta(P_DIMENSIONI)[:8])
         if not x:
-            raise OSError("BRLTTY non ha una barra collegata")
+            raise OSError("BRLTTY has no display connected")
         self._manda_pacchetto(P_NOME)
         driver = self._aspetta(P_NOME).split(b"\0", 1)[0].decode("ascii", "replace")
         self._manda_pacchetto(P_TTY, tty())
