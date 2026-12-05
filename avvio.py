@@ -12,6 +12,7 @@ grillo\aggiorna.py dal suo percorso (e, se quello non si carica, quello della ve
 """
 
 import importlib.util
+import json
 import os
 import runpy
 import subprocess
@@ -21,6 +22,69 @@ from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent
 MUTEX = "Local\\Grillo"  # lo stesso di grillo/config.py (INSTANCE_MUTEX): c'è finché Grillo è aperto
+
+
+def _json(percorso: Path) -> dict:
+    try:
+        dati = json.loads(percorso.read_text(encoding="utf-8"))
+        return dati if isinstance(dati, dict) else {}
+    except Exception:
+        return {}
+
+
+def _windows_it() -> bool:
+    try:
+        import ctypes
+
+        return ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x10
+    except Exception:
+        return False
+
+
+def lingua() -> str:
+    """«it» o «en»: GRILLO_LANGUAGE, poi general.language (come grillo/impostazioni.py: criteri bloccati
+    dell'IT, file dell'utente, criteri predefiniti), poi la lingua di Windows. Solo libreria standard: non
+    importa niente da grillo\\, che a metà aggiornamento può essere a pezzi. Non solleva mai."""
+    scelta = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
+    if scelta in ("en", "it"):
+        return scelta
+    try:
+        def file(variabile: str, normale: Path) -> Path | None:
+            v = os.environ.get(variabile, "").strip()
+            return normale if not v else (None if v.lower() == "nessuno" else Path(v))
+
+        appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+        programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
+        utente = file("GRILLO_IMPOSTAZIONI", appdata / "Grillo" / "impostazioni.json")
+        macchina = file("GRILLO_CRITERI", programdata / "Grillo" / "criteri.json")
+        criteri = [_json(f) for f in (RADICE / "criteri.json", macchina) if f is not None]  # l'ultimo vince
+        livelli = [(c.get("bloccate") or {}) for c in criteri]
+        valori = (_json(utente).get("valori") if utente is not None else None) or {}
+        predefinite = [c.get("predefinite") or {} for c in criteri]
+        for fonte in (*reversed(livelli), valori, *reversed(predefinite)):
+            if isinstance(fonte, dict) and "general.language" in fonte:
+                scelta = str(fonte["general.language"]).strip().lower()
+                if scelta in ("en", "it"):
+                    return scelta
+                break  # «auto» o un valore che non va: lingua di Windows
+    except Exception:
+        pass
+    return "it" if _windows_it() else "en"
+
+
+# I testi di questo file (en, it): non si può usare il catalogo di grillo\\ prima di averlo sistemato.
+TESTI = {
+    "recuperata": {"en": "The update did not finish: I put the previous version back.",
+                   "it": "L'aggiornamento non è finito: ho rimesso la versione precedente."},
+    "aggiornato": {"en": "Grillo is updated to version {version}.",
+                   "it": "Grillo è aggiornato alla versione {version}."},
+    "non_applicato": {"en": "I could not apply the update. I will try again at the next start.",
+                      "it": "Non sono riuscito ad applicare l'aggiornamento. Riprovo al prossimo avvio."},
+}
+
+
+def messaggio(chiave: str, **campi) -> str:
+    return TESTI[chiave][lingua()].format(**campi)
 
 
 def _carica(cartella: str):
@@ -47,7 +111,7 @@ def _recupera() -> None:
         for tentativo in range(5):
             try:
                 os.replace(vecchia, grillo)
-                os.environ["GRILLO_AVVISO"] = "L'aggiornamento non è finito: ho rimesso la versione precedente."
+                os.environ["GRILLO_AVVISO"] = messaggio("recuperata")
                 return
             except OSError:
                 time.sleep(1)
@@ -94,6 +158,7 @@ def main() -> None:
             pass
         del sys.argv[i:i + 2]
     agg = None
+    os.environ.setdefault("GRILLO_LANGUAGE", lingua())  # anche aggiorna.py e i processi figli la seguono
     if not _gia_aperto():
         _recupera()
         agg = _aggiorna()
@@ -102,11 +167,11 @@ def main() -> None:
             try:
                 versione = agg.applica(RADICE)
                 if versione:
-                    avviso = f"Grillo è aggiornato alla versione {versione}."
+                    avviso = messaggio("aggiornato", version=versione)
             except Exception as e:
                 # Solo i testi pensati per essere detti arrivano all'utente; il resto è un errore tecnico.
                 avviso = str(e) if type(e).__name__ == "ErroreAggiornamento" else \
-                    "Non sono riuscito ad applicare l'aggiornamento. Riprovo al prossimo avvio."
+                    messaggio("non_applicato")
             try:
                 avviso = agg.all_avvio(RADICE) or avviso
             except Exception:

@@ -43,8 +43,10 @@ def installazione(tmp: Path, main_nuovo: str, nome: str):
     A.prepara(z, d, r)
     return r
 
-def lancia(r: Path):
-    subprocess.run([sys.executable, "-m", "avvio"], cwd=r, env={k: v for k, v in os.environ.items() if k != "GRILLO_AVVISO"}, timeout=60)
+def lancia(r: Path, lingua: str = "it"):
+    env = {k: v for k, v in os.environ.items() if k != "GRILLO_AVVISO"}
+    env["GRILLO_LANGUAGE"] = lingua
+    subprocess.run([sys.executable, "-m", "avvio"], cwd=r, env=env, timeout=60)
     time.sleep(2)  # il lancio dopo il ritorno indietro è staccato
     p = r / "log.txt"
     return p.read_text() if p.exists() else ""
@@ -54,6 +56,9 @@ with tempfile.TemporaryDirectory() as t:
     r = installazione(t, "import os\nopen(r'@LOG@','a').write('nuova avviso=' + os.environ.get('GRILLO_AVVISO','') + '\\n')\n", "buona")
     log = lancia(r)
     esito("nuova avviso=Grillo è aggiornato alla versione 0.2.0" in log and (r / "grillo.vecchia").is_dir(), "versione nuova applicata e annunciata:" + " " + log.strip())
+    r = installazione(t, "import os\nopen(r'@LOG@','a').write('nuova avviso=' + os.environ.get('GRILLO_AVVISO','') + '\\n')\n", "buona-en")
+    log = lancia(r, "en")
+    esito("nuova avviso=Grillo is updated to version 0.2.0" in log and (r / "grillo.vecchia").is_dir(), "in inglese, annunciata in inglese:" + " " + log.strip())
     r = installazione(t, "def (:\n", "rotta")
     log = lancia(r)
     esito("vecchia" in log and not (r / "grillo.guasta").exists() and "0.2.0" in A.scartate(r), "versione nuova rotta: torna la vecchia e riparte:" + " " + log.strip())
