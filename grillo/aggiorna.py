@@ -57,6 +57,9 @@ else:
             return gettext.translation("grillo", str(Path(__file__).resolve().parent / "locale"), languages=[lingua])
         except OSError:
             return gettext.NullTranslations()
+        except Exception as e:  # a damaged .mo (struct.error...): untranslated texts, but this file still loads
+            logging.getLogger("grillo.aggiorna").warning("Update texts not translated: %s: %s", type(e).__name__, e)
+            return gettext.NullTranslations()
 
     _catalogo = _carica_catalogo()
 

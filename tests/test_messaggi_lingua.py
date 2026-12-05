@@ -122,6 +122,31 @@ def test_il_ritorno_indietro_parla_nella_lingua_anche_senza_locale_dopo_lo_scamb
     assert r.stdout.splitlines() == [atteso, "False"]  # la vecchia è al suo posto, senza locale
 
 
+def test_aggiorna_si_carica_anche_con_un_catalogo_rovinato(tmp_path):
+    """Un grillo.mo tagliato a metà non deve impedire ad avvio.py di caricare aggiorna.py: i testi restano
+    in inglese e la causa va nel diario."""
+    import shutil
+
+    cartella = tmp_path / "grillo"
+    shutil.copytree(ROOT / "grillo" / "locale", cartella / "locale")
+    shutil.copy2(ROOT / "grillo" / "aggiorna.py", cartella / "aggiorna.py")
+    mo = cartella / "locale" / "it" / "LC_MESSAGES" / "grillo.mo"
+    mo.write_bytes(mo.read_bytes()[:30])
+    codice = (
+        "import importlib.util, logging, sys\n"
+        "logging.basicConfig(level=logging.WARNING, stream=sys.stdout, format='%(message)s')\n"
+        "spec = importlib.util.spec_from_file_location('grillo_aggiorna', sys.argv[1])\n"
+        "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+        "print(m._('The update signature is not valid'))\n")
+    env = {**os.environ, "GRILLO_LANGUAGE": "it", "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run([sys.executable, "-c", codice, str(cartella / "aggiorna.py")], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    righe = r.stdout.splitlines()
+    assert righe[-1] == "The update signature is not valid"
+    assert any(x.startswith("Update texts not translated:") for x in righe[:-1])
+
+
 @pytest.mark.parametrize("lingua, risposte", [
     ("it", {"s": True, "sì": True, "si": True, " SI ": True, "n": False, "no": False, "boh": None, "": None}),
     ("en", {"y": True, "yes": True, "Yes": True, "n": False, "no": False, "o": None, "si": None}),
