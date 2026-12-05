@@ -32,6 +32,17 @@ CHI_DICE = {"nucleo": "Il lettore", "assistente": "L'assistente", "interfaccia":
 EVENTO_IMPOSTAZIONI = "Local\\GrilloApriImpostazioni"  # il collegamento «Impostazioni di Grillo» lo accende
 
 
+def ripristina_touchpad() -> None:
+    """Il nucleo è caduto in modalità touchpad e non ripartirà: i gesti di Windows tornano da qui. Non
+    solleva mai: il supervisore deve restare in piedi."""
+    try:
+        from . import touchpad  # solo qui: user32 e hid.dll, niente di pesante, ma servono solo ora
+
+        touchpad.ripristina_se_serve()
+    except Exception:
+        log.exception("Gesti del touchpad non rimessi")
+
+
 class Figlio:
     def __init__(self, chi: str):
         self.chi = chi
@@ -139,6 +150,8 @@ class Supervisore:
             if len(recenti) > RIAVVII:
                 f.rinuncia = True
                 f.processo = None
+                if chi == "nucleo":
+                    ripristina_touchpad()  # il lettore non torna a rimettere i gesti del touchpad
                 if chi != "assistente" and aggiorna.in_prova(aggiorna._radice()):  # appena aggiornato e già rotto
                     threading.Thread(target=self.aggiornatore.fallisci, daemon=True).start()
                     continue
@@ -269,6 +282,7 @@ class Supervisore:
             except subprocess.TimeoutExpired:
                 log.warning("%s non si chiude: lo fermo", f.chi)
                 f.processo.kill()
+        ripristina_touchpad()  # un lettore fermato a forza non ha rimesso i gesti del touchpad
 
 
 def gia_aperto() -> bool:

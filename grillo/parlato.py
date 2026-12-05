@@ -49,6 +49,7 @@ _ITALIANO = "410"
 _NON_XML = 16        # il testo si legge così com'è, anche se contiene < e >
 _SOGLIA = 250        # ampiezza sotto la quale è silenzio (campioni a 16 bit)
 VELOCITA = (-10, 10)
+VOLUME = (10, 100)  # col silenzio non si saprebbe come tornare
 _LUNGO, _INIZIO = 7, 4  # un pezzo con più di 7 parole parte dalle prime 4
 PREPARA_DOPO = 2.0      # secondi di silenzio dopo i quali la voce prepara una frase breve in anticipo
 _PAROLE = re.compile(r"[^\s\\/]+[\\/]?|[\\/]")
@@ -276,7 +277,7 @@ class Voce:
         return self.velocita
 
     def cambia_volume(self, passo: int) -> int:
-        self.volume = max(10, min(100, self.volume + passo))  # con i tasti non si arriva al silenzio: non si saprebbe come tornare
+        self.volume = max(VOLUME[0], min(VOLUME[1], self.volume + passo))  # con i tasti non si arriva al silenzio
         return self.volume
 
     # --- thread della voce ------------------------------------------------------------
@@ -574,6 +575,7 @@ _SUONI = {  # (frequenza, millisecondi) uno dopo l'altro
     "penso": ((523, 70),),
     "errore": ((440, 110), (330, 160)),
     "fatto": ((880, 60),),
+    "rotore": ((784, 50), (988, 60)),   # entrata nella modalità touchpad
 }
 
 

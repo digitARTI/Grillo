@@ -484,20 +484,15 @@ class Pagina:
         """Un tasto preso dal lettore dentro una pagina. Restituisce l'elemento da attivare, se il
         tasto era Invio o Spazio: l'attivazione e il suo esito li dice il lettore."""
         self._sospeso = self._continua = None  # un tasto nuovo prende il posto di quello in attesa
-        indice = self.indice
-        if indice is None or user32.GetForegroundWindow() != indice.hwnd:
-            self.fuori()
+        indice = self._davanti()
+        if indice is None:
             return None
         if vk == _ESC:
             self.scrittura, self._a_mano = False, False
             self._tasti()
             self.voce.di("modalità navigazione", da=t)
             return None
-        if titolo_finestra(indice.hwnd) != indice.titolo:
-            self.voce.di("Pagina in caricamento", da=t)
-            self.indice, self.cursore = None, -1
-            self.fuori()
-            self._richiedi(indice.hwnd)
+        if self._cambiata(indice, t):
             return None
         voci = indice.voci
         da_attivare = None
@@ -525,17 +520,55 @@ class Pagina:
             else:
                 self.voce.di("Inizio della pagina" if vk == _SU else "Fine della pagina", da=t)
         elif vk in QUALI:
-            altri, vale = QUALI[vk]
-            pos = self._cerca(lambda i: vale(voci[i]), maiusc)
-            if pos is not None:
-                self._arriva(pos, t)
-            elif not maiusc and not indice.completo:
-                self._aspetta(indice, t, lambda: self.rapido(ctrl_alt, maiusc, vk, t))
-            else:
-                self.voce.di(f"Non ci sono {altri} {'prima' if maiusc else 'più avanti'}", da=t)
+            self.vai_tipo(vk, maiusc, t)
+        self._se_vecchio(indice)
+        return da_attivare
+
+    # I controlli di rapido, che valgono anche per il rotore (dal_rotore).
+    def _davanti(self) -> Indice | None:
+        """L'indice, se è della finestra in primo piano; altrimenti si esce dalla pagina."""
+        indice = self.indice
+        if indice is None or user32.GetForegroundWindow() != indice.hwnd:
+            self.fuori()
+            return None
+        return indice
+
+    def _cambiata(self, indice: Indice, t: float) -> bool:
+        """Il titolo della finestra è cambiato (si è andati a un'altra pagina): l'indice non vale più."""
+        if titolo_finestra(indice.hwnd) == indice.titolo:
+            return False
+        self.voce.di("Pagina in caricamento", da=t)
+        self.indice, self.cursore = None, -1
+        self.fuori()
+        self._richiedi(indice.hwnd)
+        return True
+
+    def _se_vecchio(self, indice: Indice) -> None:
         if time.perf_counter() - indice.quando > VECCHIO:
             self._richiedi(indice.hwnd)
-        return da_attivare
+
+    def dal_rotore(self, vk_tipo: int, indietro: bool, t: float) -> None:
+        """Il rotore su un tipo (titoli, collegamenti...): come il tasto, con gli stessi controlli della pagina."""
+        self._sospeso = self._continua = None
+        indice = self._davanti()
+        if indice is None or self._cambiata(indice, t):
+            return
+        self.vai_tipo(vk_tipo, indietro, t)
+        self._se_vecchio(indice)
+
+    def vai_tipo(self, vk_tipo: int, indietro: bool, t: float) -> None:
+        """Al prossimo (o al precedente) elemento di un tipo: il tasto di QUALI (H, K, ...), o il rotore.
+        In avanti, oltre la parte della pagina già letta, aspetta il resto invece di dire «non ci sono»."""
+        self._sospeso = self._continua = None
+        indice = self.indice
+        altri, vale = QUALI[vk_tipo]
+        pos = self._cerca(lambda i: vale(indice.voci[i]), indietro)
+        if pos is not None:
+            self._arriva(pos, t)
+        elif not indietro and not indice.completo:
+            self._aspetta(indice, t, lambda: self.vai_tipo(vk_tipo, indietro, t))
+        else:
+            self.voce.di(f"Non ci sono {altri} {'prima' if indietro else 'più avanti'}", da=t)
 
     def _aspetta(self, indice: Indice, t: float, rifai: Callable[[], object]) -> None:
         """Si è arrivati in fondo all'indice parziale: all'indietro c'è tutto (l'indice parziale è
