@@ -66,6 +66,37 @@ def segnale_errore() -> None:
     except Exception:
         log.debug("Nemmeno il segnale sonoro è disponibile", exc_info=True)
 
+
+# Le tappe dal tasto al suono, in ordine. La loro somma è la misura intera (Voce.misure):
+# - evento: dal tasto all'evento classico di Windows che sveglia il lettore;
+# - lettore: dall'evento (o dal tasto) a quando il thread del lettore lo prende dalla sua coda;
+# - descrizione: UI Automation e composizione della frase, fino alla richiesta alla voce;
+# - coda voce: dalla richiesta a quando il thread della voce la prende;
+# - sintesi: fino al primo pezzo di audio pronto;
+# - consegna: fino a quando la scheda audio lo chiede (un giro del suo buffer);
+# - uscita: la latenza che il flusso audio dichiara, fino alle casse.
+FASI = ("evento", "lettore", "descrizione", "coda voce", "sintesi", "consegna", "uscita")
+
+
+def fasi(da: float, tappe: dict, adesso: float, uscita: float) -> dict[str, float | None]:
+    """Il ritardo di una frase diviso in FASI, in millisecondi. None: quella tappa qui non c'è (l'eco
+    di un tasto non aspetta nessun evento di Windows) e il suo tempo finisce nella fase dopo."""
+    def ms(a, b):
+        return (b - a) * 1000 if a is not None and b is not None else None
+
+    segnale, lavoro = tappe.get("segnale"), tappe.get("lavoro")
+    presa, pronta = tappe.get("presa"), tappe.get("sintetizzata")
+    return {
+        "evento": ms(da, segnale),
+        "lettore": ms(segnale if segnale is not None else da, lavoro),
+        "descrizione": ms(lavoro if lavoro is not None else da, tappe.get("richiesta")),
+        "coda voce": ms(tappe.get("richiesta"), presa),
+        "sintesi": ms(presa, pronta),
+        "consegna": ms(pronta, adesso),
+        "uscita": uscita * 1000,
+    }
+
+
 class Voce:
     """di() mette in coda una frase, taci() butta tutto. Si può chiamare da qualsiasi thread."""
 
@@ -81,6 +112,11 @@ class Voce:
         self.su_detto = None   # (numero, «finito» o «interrotto») di un pezzo dell'assistente
         # (testo, millisecondi dalla richiesta al primo suono): per i log e per il banco di prova
         self.misure: collections.deque = collections.deque(maxlen=500)
+        # Le stesse misure divise per fase (testo, {fase: millisecondi}), nello stesso ordine: vedi FASI
+        self.fasi: collections.deque = collections.deque(maxlen=500)
+        # (quando il lettore ha cominciato il lavoro in corso, l'evento di Windows che l'ha svegliato o None):
+        # lo dice il lettore con segna(), serve solo a dividere il ritardo in fasi
+        self._tappe: tuple[float, float | None] = (0.0, None)
         self.detto: collections.deque = collections.deque(maxlen=500)  # le frasi, nell'ordine
         self.origine: float | None = None  # il tasto che ha chiesto la prossima frase, se si sa
         self._coda: queue.Queue = queue.Queue()
@@ -91,7 +127,7 @@ class Voce:
         # La risposta dell'assistente: [numero, audio] a pezzi, e [numero, None] alla fine di ognuna.
         self._ass: collections.deque = collections.deque()
         self._detti: queue.Queue = queue.Queue()
-        self._attesa: tuple[str, float] | None = None  # frase in coda che non ha ancora suonato
+        self._attesa: tuple[str, float, dict] | None = None  # frase in coda che non ha ancora suonato, e le sue tappe
         self._uscita = 0.0                # latenza dichiarata dal flusso audio, in secondi
         self._hz = 0                      # frequenza del flusso audio, quando la voce è pronta
         self._cache: dict[tuple[str, int], np.ndarray] = {}  # frasi brevi già sintetizzate con Piper
@@ -119,7 +155,21 @@ class Voce:
             self.taci_lettura()
         da, self.origine = da or self.origine, None
         if testo and (self.attiva or forza):
-            self._coda.put((self._gen if generazione is None else generazione, testo, da or time.perf_counter(), None))
+            adesso = time.perf_counter()
+            da = da or adesso
+            tappe = {"richiesta": adesso}
+            lavoro, segnale = self._tappe
+            if da <= lavoro <= adesso:  # il lavoro del lettore che ha portato a questa frase, non uno di prima
+                tappe["lavoro"] = lavoro
+                if segnale is not None and da <= segnale <= lavoro:
+                    tappe["segnale"] = segnale
+            self._coda.put((self._gen if generazione is None else generazione, testo, da, None, tappe))
+
+    def segna(self, lavoro: float, segnale: float | None = None) -> None:
+        """Il lettore comincia a occuparsi di qualcosa (lavoro) perché è arrivato un evento di Windows
+        (segnale, None se è un tasto o una scadenza). Non cambia cosa si dice: serve a dividere il
+        ritardo in fasi (vedi FASI e tools/bench_lettore.py)."""
+        self._tappe = (lavoro, segnale)
 
     def di_assistente(self, testo: str, n: int) -> None:
         """Una risposta dell'assistente detta con questa voce, sul canale dell'assistente."""
@@ -129,7 +179,7 @@ class Voce:
         if not testo or not self.attiva:
             self._detti.put((n, "finito"))
             return
-        self._coda.put((self._gen_ass, testo, time.perf_counter(), n))
+        self._coda.put((self._gen_ass, testo, time.perf_counter(), n, {}))
 
     def suona_assistente(self, n: int, pcm: np.ndarray, hz: int) -> None:
         """Audio già pronto dell'assistente (Kokoro): si porta alla frequenza del flusso e va in coda."""
@@ -185,7 +235,7 @@ class Voce:
 
     def _sveglia(self) -> None:
         """Un elemento vuoto in coda: la voce, ferma ad aspettare, si accorge che c'è da preparare."""
-        self._coda.put((None, "", 0.0, None))
+        self._coda.put((None, "", 0.0, None, {}))
 
     def _annuncia_detti(self) -> None:
         while True:
@@ -276,11 +326,12 @@ class Voce:
                 # Con la voce ferma da un po' prepara le frasi brevi, una alla volta: mai mentre si sta
                 # usando il lettore, dove ruberebbe il processore alla frase vera (misurato con 0,3 s di
                 # attesa: un tasto arrivato durante una preparazione aspettava fino a 130 ms in più).
-                gen, testo, da, n = self._coda.get(timeout=PREPARA_DOPO if piper and self._da_preparare else None)
+                gen, testo, da, n, tappe = self._coda.get(timeout=PREPARA_DOPO if piper and self._da_preparare else None)
             except queue.Empty:
                 self._prepara_una(piper, hz)
                 continue
             fatta = True
+            tappe["presa"] = time.perf_counter()
             assistente = n is not None
             if gen != (self._gen_ass if assistente else self._gen):
                 if assistente:
@@ -299,7 +350,8 @@ class Voce:
                             self._ass.append([n, pcm])
                             continue
                         if primo and not len(self._audio) and self._attesa is None:
-                            self._attesa = (testo, da)
+                            tappe["sintetizzata"] = time.perf_counter()
+                            self._attesa = (testo, da, tappe)
                         self._audio = np.concatenate((self._audio, pcm))
                         if primo:
                             self.detto.append(testo)
@@ -487,7 +539,9 @@ class Voce:
         for n in finiti:
             self._detti.put((n, "finito"))
         if attesa:
-            self.misure.append((attesa[0], (time.perf_counter() - attesa[1] + self._uscita) * 1000))
+            adesso = time.perf_counter()
+            self.misure.append((attesa[0], (adesso - attesa[1] + self._uscita) * 1000))
+            self.fasi.append((attesa[0], fasi(attesa[1], attesa[2], adesso, self._uscita)))
         out[:len(pezzo)] = pezzo[:, None]
         out[len(pezzo):] = 0
 

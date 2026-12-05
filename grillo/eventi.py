@@ -287,6 +287,13 @@ def testo_da_qui(limite: int = 30000) -> str | None:
         return None
 
 
+def piu_righe(limite: int = 4000) -> bool:
+    """Il testo dell'elemento che ha il focus va a capo almeno una volta (nei primi limite caratteri).
+    Una casella di ricerca, l'unica con un elenco di suggerimenti sotto, ha sempre una riga sola."""
+    testo = (testo_documento(limite) or "").rstrip("\r\n")
+    return "\n" in testo or "\r" in testo
+
+
 def testo_documento(limite: int = 12000) -> str | None:
     """Tutto il testo dell'elemento che ha il focus, dall'inizio (per riassumerlo). None se non lo espone."""
     try:

@@ -56,7 +56,11 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   dopo il tasto, e descrive l'elemento con UI Automation (`grillo/eventi.py`).
 - `tools/bench_lettore.py` apre una finestra di prova, ci manda tasti veri e misura cosa viene
   detto e dopo quanto. Per una ventina di secondi tiene tastiera e primo piano: non va lanciato
-  mentre si lavora (si interrompe da solo se la finestra perde il primo piano).
+  mentre si lavora (si interrompe da solo se la finestra perde il primo piano). Alla fine divide
+  il ritardo in fasi (evento di Windows, coda del lettore, UI Automation, coda della voce, sintesi,
+  consegna alla scheda audio, uscita) con mediana, p95, p99 e massimo per ognuna: così si vede
+  dove va il tempo. Con una ventina di passi p99 e massimo quasi coincidono: per le code servono
+  più giri.
 - **Pagine web** (Edge e Chrome, [grillo/web.py](grillo/web.py)): in navigazione i tasti a una
   lettera come in NVDA, cioè H titoli, K collegamenti, F campi, B pulsanti, D punti di
   riferimento, con Maiuscolo all'indietro. Le frecce si muovono un elemento alla volta.

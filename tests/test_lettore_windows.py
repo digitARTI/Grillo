@@ -230,3 +230,53 @@ def test_con_un_menu_di_java_aperto_non_si_torna_al_focus_di_prima(finto):
     f.risposta = dict(CORNICE)
     L._riguarda(f)
     assert f.voce.detti == ["Apri, 2 di 4"]
+
+
+def test_le_fasi_di_una_frase_sommano_al_ritardo_intero():
+    from grillo.parlato import FASI, fasi
+
+    tappe = {"segnale": 1.004, "lavoro": 1.006, "richiesta": 1.018, "presa": 1.019, "sintetizzata": 1.089}
+    f = fasi(1.0, tappe, 1.099, 0.012)
+    assert tuple(f) == FASI
+    assert f["evento"] == pytest.approx(4) and f["descrizione"] == pytest.approx(12) and f["sintesi"] == pytest.approx(70)
+    assert sum(f.values()) == pytest.approx((1.099 - 1.0 + 0.012) * 1000)
+
+
+def test_senza_evento_di_windows_il_tempo_va_alla_fase_dopo():
+    from grillo.parlato import fasi
+
+    f = fasi(1.0, {"lavoro": 1.002, "richiesta": 1.003, "presa": 1.003, "sintetizzata": 1.033}, 1.040, 0.0)
+    assert f["evento"] is None and f["lettore"] == pytest.approx(2)
+    assert sum(v for v in f.values() if v is not None) == pytest.approx(40)
+
+
+@pytest.fixture
+def freccia(finto, monkeypatch, lettore):
+    """Il lettore finto subito dopo freccia giù in un campo: arriva l'evento del cursore."""
+    L, f = finto
+    f._ultimo, f._vk, f._righe = dict(CAMPO), 0x28, None
+    f._piu_righe = lambda quando: L._piu_righe(f, quando)
+    f.java = SimpleNamespace(testo_al_cursore=lambda unita: None)
+    monkeypatch.setattr(lettore.eventi, "testo_al_cursore", lambda unita: "Seconda riga qui")
+    return L, f
+
+
+def test_in_un_campo_che_va_a_capo_la_riga_si_legge_subito(freccia, monkeypatch, lettore):
+    L, f = freccia
+    chiesto = []
+    monkeypatch.setattr(lettore.eventi, "piu_righe", lambda: chiesto.append(1) or True)
+    adesso = time.perf_counter()
+    f._leggi = (lettore.eventi.RIGA, adesso)
+    L._cursore(f, adesso)
+    assert f.voce.detti == ["Seconda riga qui"] and f._leggi is None
+
+
+def test_in_un_campo_di_una_riga_si_aspetta_la_voce_dei_suggerimenti(freccia, monkeypatch, lettore):
+    L, f = freccia
+    chiesto = []
+    monkeypatch.setattr(lettore.eventi, "piu_righe", lambda: chiesto.append(1) or False)
+    adesso = time.perf_counter()
+    f._leggi = (lettore.eventi.RIGA, adesso)
+    L._cursore(f, adesso)
+    L._cursore(f, adesso)  # un secondo evento del cursore per lo stesso tasto: non si richiede il testo
+    assert f.voce.detti == [] and f._leggi is not None and len(chiesto) == 1
