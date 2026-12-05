@@ -183,6 +183,7 @@ def test_messaggio_rotore_arriva_al_disco(interfaccia_finta):
 
 
 def test_la_demo_parte_e_finisce(tmp_path):
+    pytest.importorskip("PySide6")  # la demo apre il disco con Qt: nelle prove di GitHub PySide6 non c'è
     import subprocess
     from pathlib import Path
 
