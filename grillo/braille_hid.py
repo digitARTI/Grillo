@@ -582,11 +582,13 @@ class Cercatore:
 
     def __init__(self, manda: Callable[[tuple], None], lampeggia: bool = True, ogni: float = OGNI,
                  produttori: bool = False, escludi: set[str] | None = None, driver: str = "auto",
-                 porta: str = "auto"):
+                 porta: str = "auto", brltty: bool = False):
         self._manda, self.lampeggia, self._ogni = manda, lampeggia, ogni
         self.produttori = produttori       # prima i driver dei produttori (braille_produttori/, sperimentali)
         # Scelti a mano (braille.driver, braille.porta): solo quella famiglia, e su quella porta se c'è.
         self.driver, self.porta = driver or "auto", (porta or "auto").upper()
+        self.brltty = brltty               # ultimo tentativo: BRLTTY, se gira sul PC (braille_brlapi.py)
+        self._brltty_detto = False
         self._detto_porta = False
         self._bt_dopo: dict[str, float] = {}     # porte Bluetooth: quando riprovarle (una barra spenta si accende dopo)
         self._non_supportate: set[tuple[int, int]] = set()   # già dette, finché restano collegate
@@ -631,6 +633,9 @@ class Cercatore:
             self._sveglia.clear()
 
     def _cerca(self) -> None:
+        if self.driver == "brltty":
+            self._prova_brltty(dillo=True)
+            return
         if self.driver not in ("auto", "hid"):
             if self.porta != "AUTO":
                 self._prova_porta()
@@ -670,6 +675,8 @@ class Cercatore:
                      attr.VersionNumber, p)
             if self._collega(p, nome):
                 return
+        if self.driver == "auto" and self.brltty and self.barra is None and not self._ferma.is_set():
+            self._prova_brltty()
 
     def _collega(self, p: str, nome: str) -> bool:
         _, _, k32 = _win()
@@ -694,6 +701,25 @@ class Cercatore:
             k32.CloseHandle(hl)
             self._scartati.add(p)
             return False
+        return self._tieni(barra)
+
+    def _prova_brltty(self, dillo: bool = False) -> bool:
+        """BRLTTY, se gira: la barra che tiene lui (le famiglie che Grillo non sa usare da solo). Senza BRLTTY la
+        pipe non c'è e il tentativo costa pochissimo."""
+        from . import braille_brlapi
+
+        with self._blocco:
+            self._perse_presto.clear()
+        try:
+            barra = braille_brlapi.Driver(self._gesto, self._persa, self.lampeggia)
+        except Exception as e:
+            (log.warning if dillo and not self._brltty_detto else log.debug)("BRLTTY non disponibile: %s", e)
+            if dillo and not self._brltty_detto:
+                self._brltty_detto = True
+                self._manda(("barra_avviso", "BRLTTY non risponde: controlla che sia installato e acceso. "
+                                             "Continuo a provare"))
+            return False
+        self._brltty_detto = False
         return self._tieni(barra)
 
     def _avvisa_non_supportate(self) -> None:

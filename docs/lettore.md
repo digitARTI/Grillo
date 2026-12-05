@@ -462,6 +462,10 @@ se la riattacchi la riprende.
 - **Via Bluetooth** basta abbinarla una volta in Windows (Impostazioni, Bluetooth e dispositivi, Aggiungi
   dispositivo): Grillo la riconosce dal nome con cui si presenta, come NVDA. Se è spenta o lontana riprova ogni
   mezzo minuto, così si collega da sola quando la accendi.
+- **Con BRLTTY.** Se sul PC è installato e acceso [BRLTTY](https://brltty.app), il programma libero che conosce
+  quasi tutte le barre, e Grillo non trova la barra da solo, la usa attraverso BRLTTY: così funzionano anche
+  quelle che Grillo non sa usare direttamente (Focus vecchie, HIMS, ALVA, Papenmeier, Seika e le altre). I tasti
+  sono quelli che BRLTTY ha per quella barra. È sperimentale: provato con un BRLTTY finto, non con quello vero.
 - Se colleghi una barra che Grillo riconosce ma non sa ancora usare (una Focus vecchia, un'ALVA), lo dice.
 - Se la barra è già aperta da un altro lettore di schermo (NVDA, JAWS, l'Assistente vocale), Grillo lo dice una
   volta e la prende da solo appena l'altro la lascia. Se l'Assistente vocale di Windows la tiene anche da chiuso,
@@ -479,9 +483,9 @@ della barra (qui sotto, «Se la barra non va»).
 
 **Barre a più righe.** Le barre HID con più righe (APH/HumanWare Monarch, Dot Pad e le altre che si presentano
 come HID braille) si usano tutte: Grillo dice quante righe e quante celle hanno, e il testo continua da una riga
-all'altra, come in NVDA. I tasti di instradamento valgono su tutte le righe. Non c'è ancora una vera disposizione
-in due dimensioni (tabelle in colonne, una riga di stato fissa) né la grafica tattile: arriveranno quando ci sarà
-una barra così per provarle.
+all'altra senza spezzare le parole: una parola che non ci sta comincia sulla riga dopo. I tasti di instradamento
+valgono su tutte le righe. Non c'è ancora una vera disposizione in due dimensioni (tabelle in colonne, una riga di
+stato fissa) né la grafica tattile: vanno disegnate con chi usa queste barre.
 
 **Che cosa si vede.**
 
@@ -533,7 +537,9 @@ il cursore, per imparare o controllare un segno.
 **Lettura continua.** Con «leggi da qui» la barra mostra la frase che la voce sta dicendo, e passa alla successiva
 quando la voce ci arriva.
 
-**Selezione e tabelle.** Nel testo la parte selezionata ha i punti 7 e 8. In una cella di tabella (Excel, Word,
+**Selezione, formattazione e tabelle.** Nel testo la parte selezionata ha i punti 7 e 8. Con «Formattazione sui
+punti 7 e 8» accesa (spenta di base), li hanno anche grassetto, corsivo e sottolineato, come gli attributi di
+JAWS. In una cella di tabella (Excel, Word,
 pagine web) la barra mostra l'intestazione della colonna quando si cambia colonna.
 
 **Conferme dell'assistente.** Quando l'assistente chiede una conferma la domanda resta sulla barra finché non si
