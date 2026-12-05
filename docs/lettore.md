@@ -33,7 +33,8 @@ fila fa il suo mestiere normale) e seguono quelli di NVDA dove esistono:
 - **Alt + frecce su e giù**: nel modo scelto, va al precedente e al successivo (o cambia il valore)
 - **Maiuscolo + T**: il rotore sul touchpad, entra ed esce
 - **S**: voce accesa o spenta
-- **1**: elenco dei comandi
+- **1**: la finestra dei comandi, divisi per argomento e con una breve spiegazione (con il solo
+  lettore, senza interfaccia, li dice a voce)
 - **Q**: chiude il lettore
 
 Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
@@ -170,8 +171,12 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
     rivederla si ripremono Grillo+Maiuscolo+R. Si esce anche se cambia la finestra in primo piano.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:
     `tools\prova_revisione.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
-- **Tasti personalizzabili**: nella finestra «Comandi da tastiera» (menu di Grillo) scegli un
-  comando, «Cambia il tasto» e premi il nuovo tasto.
+- **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
+  comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, schermo dai pixel,
+  voce, assistente, Grillo) e i tasti delle pagine web. Ogni voce dice cosa fa, il tasto e una breve
+  spiegazione; la stessa spiegazione è scritta sotto l'albero.
+- **Tasti personalizzabili**: nella finestra dei comandi scegli un comando, «Cambia il tasto» e
+  premi il nuovo tasto. I tasti delle pagine web non si cambiano.
   - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
   - Le scelte stanno in `tasti.json`, e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve

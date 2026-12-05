@@ -74,7 +74,7 @@ COMANDI = {
     (False, False, VK["h"]): ("ripeti_risposta", "H", "ridice l'ultima risposta dell'assistente"),
     (False, False, VK["esc"]): ("annulla", "Esc", "ferma il lavoro dell'assistente"),
     (False, False, VK["n"]): ("menu", "N", "il menu di Grillo: impostazioni, cronologia, uscita"),
-    (False, False, VK["1"]): ("aiuto", "1", "questo elenco"),
+    (False, False, VK["1"]): ("aiuto", "1", "la finestra dei comandi"),
     (False, False, VK["q"]): ("chiudi", "Q", "chiude Grillo"),
     (False, False, VK["destra"], True): ("rotore_destra", "Alt più freccia destra", "gira il rotore in avanti"),
     (False, False, VK["sinistra"], True): ("rotore_sinistra", "Alt più freccia sinistra", "gira il rotore indietro"),
@@ -82,6 +82,89 @@ COMANDI = {
     (False, False, VK["giu"], True): ("rotore_giu", "Alt più freccia giù", "va al successivo, secondo il rotore"),
     (False, True, VK["t"]): ("modalita_touchpad", "Maiuscolo più T", "rotore sul touchpad: entra ed esce"),
 }
+
+# Gli argomenti della finestra «Comandi da tastiera», in ordine: ogni comando principale sta in uno.
+CATEGORIE: list[tuple[str, list[str]]] = [
+    ("Lettura", ["leggi_focus", "leggi_titolo", "leggi_finestra", "leggi_riga", "leggi_da_qui", "leggi_selezione",
+                 "leggi_stato", "dove_sono", "leggi_ora"]),
+    ("Spostarsi tra gli elementi", ["oggetto_successivo", "oggetto_precedente", "oggetto_contenitore",
+                                    "oggetto_contenuto", "oggetto_corrente", "oggetto_attiva", "cambia_modalita"]),
+    ("Cercare", ["cerca", "cerca_successivo", "cerca_precedente"]),
+    ("Rotore", ["rotore_destra", "rotore_sinistra", "rotore_su", "rotore_giu", "modalita_touchpad"]),
+    ("Schermo letto dai pixel ed etichette", ["leggi_ocr", "revisione", "etichetta", "etichetta_vista"]),
+    ("Voce ed eco", ["cambia_voce", "piu_veloce", "piu_lento", "piu_forte", "piu_piano", "cambia_eco_caratteri",
+                     "cambia_eco_parole"]),
+    ("Assistente e modello", ["parla_assistente", "chiedi", "ripeti_risposta", "annulla", "descrivi_schermata",
+                              "descrivi_immagine", "riassumi"]),
+    ("Grillo", ["aiuto", "menu", "aggiorna", "chiudi"]),
+]
+
+# Una spiegazione breve per comando: la finestra la mostra sotto l'elenco e il lettore la dice arrivandoci.
+SPIEGAZIONI = {
+    "leggi_focus": "Ripete il nome, il tipo e lo stato dell'elemento su cui sei, per esempio un pulsante o un campo.",
+    "leggi_titolo": "Dice il titolo della finestra in primo piano: utile per sapere in che programma sei.",
+    "leggi_finestra": "Legge di fila tutti gli elementi con un nome della finestra in primo piano.",
+    "leggi_riga": "In un campo o in un documento, legge la riga dove sta il cursore.",
+    "leggi_da_qui": "In un campo o in un documento, legge tutto il testo dal cursore in poi. Un tasto qualsiasi "
+                    "lo ferma.",
+    "leggi_selezione": "Legge il testo che hai selezionato, per esempio con Maiuscolo e le frecce.",
+    "leggi_stato": "Legge la barra di stato in fondo alla finestra, dove i programmi mostrano pagina, riga o "
+                   "avvisi.",
+    "dove_sono": "Dice il titolo della finestra e l'elemento su cui sei, insieme.",
+    "leggi_ora": "Dice l'ora e la data di oggi.",
+    "oggetto_successivo": "Esplora la finestra senza spostare il focus: va all'elemento dopo quello dove sei "
+                          "arrivato e lo legge.",
+    "oggetto_precedente": "Esplora la finestra senza spostare il focus: va all'elemento prima e lo legge.",
+    "oggetto_contenitore": "Esce dall'elemento dove sei arrivato e va a quello che lo contiene, per esempio dal "
+                           "pulsante al suo riquadro.",
+    "oggetto_contenuto": "Entra nell'elemento dove sei arrivato e va al primo che contiene.",
+    "oggetto_corrente": "Rilegge l'elemento dove sei arrivato esplorando, che può essere diverso da quello con il "
+                        "focus.",
+    "oggetto_attiva": "Attiva l'elemento dove sei arrivato esplorando, come se lo cliccassi.",
+    "cambia_modalita": "Nelle pagine web passa dalla navigazione, dove le lettere saltano tra titoli e "
+                       "collegamenti, alla scrittura nei campi, e viceversa.",
+    "cerca": "Cerca nella finestra un elemento per nome: scrivi una parte del nome e premi Invio.",
+    "cerca_successivo": "Dopo una ricerca, va al risultato successivo.",
+    "cerca_precedente": "Dopo una ricerca, torna al risultato precedente.",
+    "leggi_ocr": "Riconosce le scritte disegnate nella finestra e le legge di fila. Serve quando il programma non "
+                 "dice niente al lettore.",
+    "revisione": "Trasforma la finestra in un elenco di scritte e icone riconosciute dai pixel, da scorrere con le "
+                 "frecce e cliccare con Invio. Esc esce.",
+    "etichetta": "Dai un nome a un elemento che non ce l'ha, come un'icona: scrivi il nome e premi Invio. Da lì il "
+                 "lettore usa quello.",
+    "etichetta_vista": "Come Grillo più E, ma il nome lo propone il modello guardando l'elemento: Invio lo salva.",
+    "cambia_voce": "Spegne o riaccende la voce del lettore.",
+    "piu_veloce": "La voce parla più in fretta.",
+    "piu_lento": "La voce parla più lentamente.",
+    "piu_forte": "Alza il volume della voce.",
+    "piu_piano": "Abbassa il volume della voce.",
+    "cambia_eco_caratteri": "Accende o spegne la lettura di ogni carattere mentre scrivi.",
+    "cambia_eco_parole": "Accende o spegne la lettura di ogni parola quando la finisci di scrivere.",
+    "parla_assistente": "Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e "
+                        "risponde, e può anche agire per te.",
+    "chiedi": "Scrivi una domanda o una richiesta all'assistente, che guarda la schermata per rispondere.",
+    "ripeti_risposta": "Ridice l'ultima risposta dell'assistente.",
+    "annulla": "Ferma quello che l'assistente sta facendo.",
+    "descrivi_schermata": "Manda la schermata al modello e ti dice cosa c'è.",
+    "descrivi_immagine": "Manda al modello solo l'immagine o l'elemento dove sei arrivato e te lo descrive.",
+    "riassumi": "Fa riassumere al modello la pagina o il documento che hai davanti.",
+    "aiuto": "Apre questa finestra, con tutti i comandi divisi per argomento.",
+    "menu": "Apre il menu di Grillo: impostazioni, comandi, dizionario, cronologia, uscita.",
+    "aggiorna": "Controlla se c'è una versione nuova di Grillo e, se c'è, la installa.",
+    "chiudi": "Chiude Grillo. Chiede di premerlo una seconda volta, per non chiuderlo per sbaglio.",
+    "rotore_destra": "Gira il rotore al modo dopo, per esempio da Titoli a Collegamenti, e dice il nome del modo. "
+                     "I modi dipendono da dove sei.",
+    "rotore_sinistra": "Gira il rotore al modo prima e dice il nome del modo.",
+    "rotore_su": "Fa all'indietro quello che dice il rotore: il titolo o il collegamento precedente, il carattere "
+                 "prima, oppure alza la velocità o il volume.",
+    "rotore_giu": "Fa in avanti quello che dice il rotore: il titolo o il collegamento successivo, il carattere "
+                  "dopo, oppure abbassa la velocità o il volume.",
+    "modalita_touchpad": "Accende e spegne il rotore sul touchpad: due dita che ruotano girano il rotore.",
+}
+
+
+def argomento_di(metodo: str) -> str | None:
+    return next((nome for nome, metodi in CATEGORIE if metodo in metodi), None)
 
 
 # --- tasti scelti dall'utente ---------------------------------------------------------------------

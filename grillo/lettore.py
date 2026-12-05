@@ -1508,9 +1508,14 @@ class Lettore:
             self.voce.di("Voce attiva")
 
     def aiuto(self) -> None:
+        """Apre la finestra dei comandi, divisi per argomento e con i tasti da cambiare. Senza interfaccia
+        (solo il lettore, o l'interfaccia caduta) li dice a voce, uno dopo l'altro."""
+        if self.canale and self.interfaccia_viva:
+            self.canale.invia({"t": "apri", "a": "interfaccia", "cosa": "comandi"})
+            return
         self.voce.di("Comandi del lettore, con il tasto Grillo premuto.")
-        for _, tasto, cosa in self.comandi.values():
-            if tasto:  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
+        for metodo, tasto, cosa in self.comandi.values():
+            if tasto and metodo != "aiuto":  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
                 self.voce.di(f"{tasto}: {cosa}.", interrompi=False)
         self.voce.di("Control da solo: silenzio.", interrompi=False)
 

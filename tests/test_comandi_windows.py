@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove dei comandi con Alt e dei tasti del rotore: comandi importa tasti, che carica user32, quindi serve Windows.
+"""Prove dei comandi: argomenti e spiegazioni della finestra «Comandi da tastiera», comandi con Alt e tasti del
+rotore. comandi importa tasti, che carica user32, quindi serve Windows.
 
 Si lanciano su Windows (python -m pytest tests/test_comandi_windows.py); altrove si saltano.
 """
@@ -49,6 +50,30 @@ def test_il_lettore_ha_i_metodi_del_rotore():
     for m in ("rotore_destra", "rotore_sinistra", "rotore_su", "rotore_giu", "modalita_touchpad"):
         assert callable(getattr(lettore.Lettore, m))
 
+
+
+# --- finestra «Comandi da tastiera» ---------------------------------------------------------------
+
+def test_ogni_comando_ha_un_argomento(c):
+    nei_rami = [m for _, metodi in c.CATEGORIE for m in metodi]
+    assert sorted(nei_rami) == sorted(c.principali())  # tutti, una volta sola
+
+
+def test_argomenti_con_nome_e_non_vuoti(c):
+    nomi = [nome for nome, _ in c.CATEGORIE]
+    assert len(nomi) == len(set(nomi)) and all(nome and metodi for nome, metodi in c.CATEGORIE)
+
+
+def test_ogni_comando_ha_una_spiegazione(c):
+    assert set(c.SPIEGAZIONI) == set(c.principali())
+    for metodo, testo in c.SPIEGAZIONI.items():
+        assert testo.strip() and testo.endswith("."), metodo
+
+
+def test_argomento_di(c):
+    assert c.argomento_di("leggi_titolo") == "Lettura"
+    assert c.argomento_di("rotore_giu") == "Rotore"
+    assert c.argomento_di("non_esiste") is None
 
 # --- Alt tenuto dopo un comando -------------------------------------------------------------------
 

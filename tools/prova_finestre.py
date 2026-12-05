@@ -36,7 +36,7 @@ for nome in ("OPENAI_API_KEY", "LLM_API_KEY"):  # come sul PC di un collega: il 
     os.environ[nome] = ""
 
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit,  # noqa: E402
-                               QListWidget, QPlainTextEdit, QTableWidget, QWidget)
+                               QListWidget, QPlainTextEdit, QTableWidget, QTreeWidget, QWidget)
 
 from grillo import impostazioni as I  # noqa: E402
 from grillo import overlay  # noqa: E402
@@ -77,7 +77,8 @@ class FintaUi:
 
 def senza_nome(w: QWidget) -> list[str]:
     """I controlli che prendono il focus e non hanno un nome da dire."""
-    tipi = (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QPlainTextEdit, QTableWidget)
+    tipi = (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QPlainTextEdit, QTableWidget,
+            QTreeWidget)
     out = []
     for c in w.findChildren(QWidget):
         if isinstance(c, tipi) and c.focusPolicy() != 0 and not (c.accessibleName() or getattr(c, "text", lambda: "")()):
@@ -247,10 +248,20 @@ def prove() -> None:
     from grillo import comandi
 
     c = finestre.FinestraComandi(ui)
+    rami = [c.albero.topLevelItem(i).text(0) for i in range(c.albero.topLevelItemCount())]
+    passo("comandi: divisi per argomento, più le pagine web", rami[:-1] == [n for n, _ in comandi.CATEGORIE]
+          and rami[-1].startswith("Pagine web"), ", ".join(rami))
+    voce = c.voci["leggi_titolo"]
+    c.albero.setCurrentItem(voce)
+    passo("comandi: la voce dice tasto e spiegazione", "Grillo più T" in voce.data(0, Qt.AccessibleTextRole)
+          and comandi.SPIEGAZIONI["leggi_titolo"] in voce.data(0, Qt.AccessibleTextRole)
+          and c.spiegazione.text() == comandi.SPIEGAZIONI["leggi_titolo"])
     fatto = c.applica("leggi_titolo", (True, False, 0x4B))  # Control+K: libero
     passo("comandi: un tasto nuovo si salva e il lettore lo sa", fatto and "tasti" in ui.cambiate
           and comandi.personalizzati().get("leggi_titolo") == (True, False, 0x4B)
-          and "Control più K" in c.tabella.item(c.metodi.index("leggi_titolo"), 0).text())
+          and "Control più K" in voce.text(1) and c.albero.currentItem() is voce)
+    c.albero.setCurrentItem(c.albero.topLevelItem(0))
+    passo("comandi: un argomento non si cambia", c._metodo() is None)
     cat = finestre.CatturaTasto(ui, "il titolo della finestra")
     cat.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key_Shift, Qt.ShiftModifier, 0, 0x10, 0, ""))
     shift_solo = cat.tasto is None
