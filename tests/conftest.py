@@ -5,10 +5,30 @@
 Le fixture che toccano lettore.py servono Windows: altrove, chi le usa si salta insieme al suo file.
 """
 
+import importlib
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
+
+
+def importa_o_salta(nome: str, minversion: str | None = None, reason: str | None = None):
+    """Come pytest.importorskip, ma solo per le librerie esterne: se a non caricarsi è un modulo di Grillo
+    (un nome sbagliato, un import rotto) la prova fallisce invece di saltare. Su GitHub le prove girano
+    senza PySide6 e il programma di NVDA, e quelle si devono saltare; un errore dentro Grillo no."""
+    try:
+        return importlib.import_module(nome)
+    except ImportError as e:
+        if (e.name or "").split(".")[0] == "grillo":
+            raise
+        pytest.skip(reason or f"non si carica {nome!r}: {e}")
+
+
+if sys.platform == "win32":
+    # Le prove usano pytest.importorskip in tanti posti: su Windows vale la regola qui sopra. Altrove i
+    # moduli di Windows non si caricano per niente, e le prove di Windows si saltano già da sole.
+    pytest.importorskip = importa_o_salta
 
 
 @pytest.fixture
