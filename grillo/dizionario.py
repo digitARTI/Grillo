@@ -10,7 +10,9 @@ sono anche parole). Vale per la voce del lettore e per quella dell'assistente.
 Sotto quello dell'utente c'è un elenco integrato, risorse/pronuncia_inglese.json, nello stesso formato:
 le parole inglesi più comuni nei programmi, riscritte perché una voce italiana le dica bene. Una parola
 dell'utente vince sempre su quella integrata; l'elenco si spegne con lettore.parole_inglesi.
-Il testo di un campo o di un documento si legge senza l'elenco integrato (vedi Voce.di, scritto=True).
+Prima delle parole, i nomi di file si spezzano perché la voce li dica bene (vedi nomi_file).
+Il testo di un campo o di un documento si legge senza l'elenco integrato e senza toccare i nomi di file
+(vedi Voce.di, scritto=True).
 """
 
 import json
@@ -20,6 +22,7 @@ import re
 from pathlib import Path
 
 from . import impostazioni
+from .nomi_file import normalizza as _nomi_file
 
 log = logging.getLogger("grillo.dizionario")
 
@@ -112,5 +115,8 @@ class Pronuncia:
 
     def __call__(self, testo: str, integrate: bool = True) -> str:
         """integrate=False: solo il dizionario dell'utente. Serve per il testo di un campo o di un
-        documento, dove una parola inglese riscritta nasconderebbe quello che c'è scritto davvero."""
-        return _applica(self._tutte if integrate else self._sue, testo)
+        documento, dove una parola inglese riscritta nasconderebbe quello che c'è scritto davvero.
+        Con integrate anche i nomi di file si spezzano in parole (nomi_file), prima del dizionario."""
+        if not integrate:
+            return _applica(self._sue, testo)
+        return _applica(self._tutte, _nomi_file(testo))
