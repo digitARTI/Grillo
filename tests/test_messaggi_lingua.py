@@ -91,6 +91,37 @@ def test_aggiorna_caricato_da_solo_come_fa_avvio(lingua, atteso):
     assert r.stdout.splitlines() == [atteso, "False"]
 
 
+@pytest.mark.parametrize("lingua, atteso", [
+    ("it", "L'aggiornamento non è partito: ho rimesso la versione precedente."),
+    ("en", "The update did not start: I put the previous version back."),
+])
+def test_il_ritorno_indietro_parla_nella_lingua_anche_senza_locale_dopo_lo_scambio(tmp_path, lingua, atteso):
+    """avvio.py carica aggiorna.py dal suo percorso e chiama fallita(): lo scambio rimette in grillo\\ la versione
+    vecchia, che può non avere locale\\ (0.1.19 e prima). La frase detta dopo lo scambio resta nella lingua giusta."""
+    import shutil
+
+    radice = tmp_path / "Grillo"
+    (radice / "grillo").mkdir(parents=True)
+    shutil.copy2(ROOT / "grillo" / "aggiorna.py", radice / "grillo" / "aggiorna.py")
+    shutil.copytree(ROOT / "grillo" / "locale", radice / "grillo" / "locale")
+    (radice / "grillo.vecchia").mkdir()
+    (radice / "grillo.vecchia" / "aggiorna.py").write_text("# la versione vecchia, senza locale\n", encoding="utf-8")
+    (radice / "aggiornamenti").mkdir()
+    (radice / "aggiornamenti" / "in_prova.json").write_text('{"versione": "9.9.9", "avvii": 0}', encoding="utf-8")
+    codice = (
+        "import importlib.util, pathlib, sys\n"
+        "radice = pathlib.Path(sys.argv[1])\n"
+        "spec = importlib.util.spec_from_file_location('grillo_aggiorna', radice / 'grillo' / 'aggiorna.py')\n"
+        "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n"
+        "print(m.fallita(radice))\n"
+        "print((radice / 'grillo' / 'locale').exists())\n")
+    env = {**os.environ, "GRILLO_LANGUAGE": lingua, "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run([sys.executable, "-c", codice, str(radice)], cwd=tmp_path, env=env, capture_output=True,
+                       text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [atteso, "False"]  # la vecchia è al suo posto, senza locale
+
+
 @pytest.mark.parametrize("lingua, risposte", [
     ("it", {"s": True, "sì": True, "si": True, " SI ": True, "n": False, "no": False, "boh": None, "": None}),
     ("en", {"y": True, "yes": True, "Yes": True, "n": False, "no": False, "o": None, "si": None}),

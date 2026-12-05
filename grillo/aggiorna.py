@@ -36,29 +36,31 @@ if __package__:
 else:
     # Loaded by path from avvio.py, before the grillo package is in place: nothing of the package may
     # be imported (it would stay in memory across the folder swap). The catalog is read directly, in
-    # the language of GRILLO_LANGUAGE or of Windows.
-    _catalogo = None
+    # the language of GRILLO_LANGUAGE or of Windows. It is read now, while this file is loaded: a rollback
+    # swaps grillo\ with an older version that may have no locale\ at all (0.1.19 and before), and the
+    # texts said after the swap must still be in the user's language.
+    def _carica_catalogo():
+        import gettext
+
+        lingua = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
+        if lingua not in ("en", "it"):
+            try:
+                import ctypes
+
+                lingua = "it" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x10 else "en"
+            except Exception:
+                lingua = "en"
+        try:
+            if lingua == "en":
+                raise OSError
+            # GNUTranslations reads the whole .mo into memory: nothing stays open in the folder.
+            return gettext.translation("grillo", str(Path(__file__).resolve().parent / "locale"), languages=[lingua])
+        except OSError:
+            return gettext.NullTranslations()
+
+    _catalogo = _carica_catalogo()
 
     def _(text: str) -> str:
-        global _catalogo
-        if _catalogo is None:
-            import gettext
-
-            lingua = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
-            if lingua not in ("en", "it"):
-                try:
-                    import ctypes
-
-                    lingua = "it" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x10 else "en"
-                except Exception:
-                    lingua = "en"
-            try:
-                if lingua == "en":
-                    raise OSError
-                _catalogo = gettext.translation("grillo", str(Path(__file__).resolve().parent / "locale"),
-                                                languages=[lingua])
-            except OSError:
-                _catalogo = gettext.NullTranslations()
         return _catalogo.gettext(text)
 
 log = logging.getLogger("grillo.aggiorna")
