@@ -10,6 +10,7 @@ import numpy as np
 import sounddevice as sd
 
 from .config import CONFIG
+from .languages import profile
 
 log = logging.getLogger("grillo.stt")
 
@@ -71,5 +72,5 @@ class Transcriber:
     def __call__(self, audio: np.ndarray) -> str:
         if len(audio) < RATE * 0.4:  # meno di 0,4 s: pressione accidentale
             return ""
-        segments, _ = self._whisper.transcribe(audio, language="it", beam_size=1, vad_filter=True)
+        segments, _ = self._whisper.transcribe(audio, language=profile().whisper, beam_size=1, vad_filter=True)
         return " ".join(s.text.strip() for s in segments).strip()

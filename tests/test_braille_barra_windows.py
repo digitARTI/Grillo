@@ -230,6 +230,18 @@ def test_liblouis_italiano_torna_indietro_uguale(tabella, testo):
     assert t.indietro(t(testo)[0]) == testo
 
 
+@pytest.mark.parametrize("tabella", ["en-ueb-g1", "en-us-comp8"])
+@pytest.mark.parametrize("testo", ["abcdefghij", "Hello World", "the quick brown fox", "what's this?"])
+def test_liblouis_inglese_carica_e_torna_indietro_uguale(tabella, testo):
+    from grillo.braille_traduci import Louis, scegli
+
+    t = Louis(tabella)
+    celle, da, _ = t(testo)
+    assert celle and len(da) == len(testo)
+    assert t.indietro(celle) == testo
+    assert isinstance(scegli(tabella)[0], Louis)
+
+
 @pytest.mark.parametrize("testo", CASI_ITALIANI)
 def test_scrivendo_una_cella_alla_volta_si_arriva_allo_stesso_testo(testo):
     from grillo.braille_tasti import Scrittura

@@ -183,9 +183,10 @@ def test_ogni_voce_del_pacchetto_ha_revisione_e_hash_fissati():
 
 def test_nel_pacchetto_vanno_tutte_le_voci_del_catalogo_e_quelle_scelte():
     # Non solo la voce in uso: le impostazioni fanno scegliere Paola, Serena e Ugo, e devono esserci tutte.
+    # Il pacchetto è uno per tutte le lingue: c'è anche la voce inglese predefinita.
     nomi = v.piper_del_pacchetto({"it_IT-paola-medium", ""})
-    assert nomi == ["it_IT-paola-medium", "it_IT-serena-medium", "it_IT-ugo-medium"]
-    assert v.piper_del_pacchetto({"en_US-amy-low"})[-1] == "en_US-amy-low" and len(v.piper_del_pacchetto({"en_US-amy-low"})) == 4
+    assert nomi == ["it_IT-paola-medium", "it_IT-serena-medium", "it_IT-ugo-medium", "en_US-ljspeech-medium"]
+    assert v.piper_del_pacchetto({"en_US-amy-low"})[-1] == "en_US-amy-low" and len(v.piper_del_pacchetto({"en_US-amy-low"})) == 5
 
 
 def test_il_pacchetto_usa_l_elenco_delle_voci():

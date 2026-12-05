@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .impostazioni import ROOT, leggi
+from .languages import profile
 
 INSTANCE_MUTEX = "Local\\Grillo"  # c'è finché Grillo è aperto (lo guarda anche l'agente)
 
@@ -18,8 +19,9 @@ class Config:
     whisper_model: str = leggi("ascolto.whisper")
 
     tts_backend: str = leggi("assistente.motore_voce")      # kokoro | piper | lettore («windows» di prima vale lettore)
-    kokoro_voice: str = leggi("assistente.voce_kokoro")
-    piper_voice: str = leggi("assistente.voce_piper")
+    # «» vuol dire la voce predefinita della lingua: si decide quando serve (kokoro_voice, piper_voice).
+    kokoro_voice_scelta: str = leggi("assistente.voce_kokoro")
+    piper_voice_scelta: str = leggi("assistente.voce_piper")
 
     decider: str = leggi("decisore.motore")                 # llm (il motore del ruolo «decisore») | jev
     decider_timeout: float = leggi("decisore.attesa")       # secondi
@@ -32,6 +34,14 @@ class Config:
     attesa_conferma: int = leggi("sicurezza.attesa_conferma")  # secondi
 
     models_dir: Path = ROOT / "modelli"
+
+    @property
+    def kokoro_voice(self) -> str:
+        return self.kokoro_voice_scelta or profile().kokoro_voices[0]
+
+    @property
+    def piper_voice(self) -> str:
+        return self.piper_voice_scelta or profile().piper_voice
 
     @property
     def typesafe_api_key(self) -> str:

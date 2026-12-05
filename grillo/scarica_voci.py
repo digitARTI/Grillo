@@ -4,9 +4,9 @@ r"""Le voci Piper del catalogo che mancano sul PC, scaricate e controllate.
 
 Gli aggiornamenti portano solo il codice (aggiorna.py): chi ha installato Grillo prima che una voce
 entrasse nel pacchetto non l'avrebbe mai. Il codice nuovo sa quali voci ci sono nel catalogo
-(url_modelli.VOCI_PIPER) e come devono essere i loro file (SHA-256 e dimensione): quelle che mancano in
-modelli\piper si scaricano da Hugging Face, ferme alla revisione del catalogo. Un file che non combacia si
-scarta: la fiducia è la stessa del codice firmato che porta gli SHA-256.
+(url_modelli.CATALOGO_PIPER, per lingua) e come devono essere i loro file (SHA-256 e dimensione): quelle
+della lingua di Grillo che mancano in modelli\piper si scaricano da Hugging Face, ferme alla revisione del
+catalogo. Un file che non combacia si scarta: la fiducia è la stessa del codice firmato che porta gli SHA-256.
 
 Quando: con Grillo più U (aggiornatore.py), se gli aggiornamenti non sono spenti, o quando si sceglie una
 voce «da scaricare» nelle impostazioni. Mai da solo senza che l'utente lo chieda.
@@ -22,7 +22,7 @@ from typing import Callable
 from urllib.parse import quote, urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .url_modelli import HF_URL, REVISIONI_PIPER, VOCI_PIPER
+from .url_modelli import HF_URL, REVISIONI_PIPER, VOCI_PIPER, VOCI_PIPER_INGLESI
 
 log = logging.getLogger("grillo.scarica_voci")
 
@@ -54,13 +54,21 @@ def presente(voce: dict, dove: Path) -> bool:
     return True
 
 
+def catalogo(lingua: str | None = None) -> tuple[dict, ...]:
+    """Le voci del catalogo nella lingua di Grillo (o in quella indicata): quelle da scaricare se mancano."""
+    from .i18n import current_language
+
+    return {"it": VOCI_PIPER, "en": VOCI_PIPER_INGLESI}[lingua or current_language()]
+
+
 def mancanti(dove: Path | None = None) -> list[dict]:
     dove = cartella() if dove is None else dove
-    return [v for v in VOCI_PIPER if not presente(v, dove)]
+    return [v for v in catalogo() if not presente(v, dove)]
 
 
 def del_catalogo(nome: str) -> dict | None:
-    return next((v for v in VOCI_PIPER if v["nome"] == nome), None)
+    """La voce del catalogo con quel nome, di qualunque lingua (si può scegliere anche una voce di un'altra)."""
+    return next((v for v in VOCI_PIPER + VOCI_PIPER_INGLESI if v["nome"] == nome), None)
 
 
 def megabyte(voci: list[dict]) -> int:

@@ -15,8 +15,9 @@ e non le può caricare.
 scelte(), indice(), trova(), famiglia() e migra() sono logica pura; elenco() legge il registro di Windows.
 """
 
+from .languages import is_voice_language, profile
+
 PREDEFINITA = ("", "Predefinita: la prima voce italiana")
-ITALIANO = "410"
 # Dove Windows elenca le voci: lo stesso ordine con cui le cerca parlato.py.
 CATEGORIE = (("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech_OneCore\Voices"),
              ("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech\Voices"),
@@ -25,8 +26,15 @@ CATEGORIE = (("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech_OneCore\Voices")
 FAMIGLIE = {"onecore": "lettore.voce_onecore", "sapi5": "lettore.voce_sapi5", "sapi5_altre": "lettore.voce_sapi5_altre"}
 VECCHIA = "lettore.voce_windows"  # fino alla 0.1.9: una voce sola, di qualunque famiglia
 DA_SCARICARE = "(da scaricare)"  # una voce Piper del catalogo che non c'è ancora sul PC
-# Le voci italiane di Kokoro (la voce dell'assistente).
-VOCI_KOKORO = (("if_sara", "Sara"), ("im_nicola", "Nicola"))
+# Le voci di Kokoro (la voce dell'assistente) che Grillo propone, con il nome che si legge: quelle della
+# lingua di Grillo le dice voci_kokoro().
+VOCI_KOKORO = (("if_sara", "Sara"), ("im_nicola", "Nicola"), ("af_heart", "Heart"), ("am_michael", "Michael"))
+
+
+def voci_kokoro() -> list[tuple[str, str]]:
+    """Le voci Kokoro della lingua di Grillo, come (valore da salvare, come si legge), la predefinita prima."""
+    nomi = dict(VOCI_KOKORO)
+    return [(v, nomi.get(v, v)) for v in profile().kokoro_voices]
 
 
 def famiglia(categoria: int, produttore: str = "") -> str:
@@ -56,7 +64,7 @@ def scelte(voci: list[dict], attuale: str = "", famiglia: str | None = None) -> 
     if famiglia is not None:
         voci = [e for e in voci if e.get("famiglia") == famiglia]
     nomi = sorted({e["nome"] for e in voci if e.get("nome")}, key=str.casefold)
-    italiane = {e["nome"] for e in voci if str(e.get("lingua") or "").lower() == ITALIANO}
+    italiane = {e["nome"] for e in voci if is_voice_language(str(e.get("lingua") or "").lower())}  # della lingua
     ordinati = [n for n in nomi if n in italiane] + [n for n in nomi if n not in italiane]
     righe = [PREDEFINITA] + [(n, n) for n in ordinati]
     if attuale and trova(ordinati, attuale) is None:
@@ -134,10 +142,12 @@ def migra(imp, installate: list[dict]) -> list[str]:
 
 # --- le voci Piper (file in modelli\piper) -------------------------------------------------------
 
-def _etichette() -> dict[str, str]:
-    from .url_modelli import VOCI_PIPER
+def _etichette(tutte: bool = False) -> dict[str, str]:
+    """Le voci del catalogo nella lingua di Grillo (tutte: di tutte le lingue), nome -> come si legge."""
+    from .url_modelli import CATALOGO_PIPER, TUTTE_LE_VOCI_PIPER
 
-    return {voce["nome"]: voce["etichetta"] for voce in VOCI_PIPER}
+    voci = TUTTE_LE_VOCI_PIPER if tutte else CATALOGO_PIPER[profile().code]
+    return {voce["nome"]: voce["etichetta"] for voce in voci}
 
 
 def piper_presenti(cartella) -> list[str]:
@@ -167,7 +177,7 @@ def indice_piper(righe: list[tuple[str, str]], attuale: str) -> int:
 
 
 def piper_del_pacchetto(scelte) -> list[str]:
-    """Le voci Piper da mettere nel pacchetto: tutte quelle del catalogo, nel loro ordine, più quelle
-    scelte nelle impostazioni di chi costruisce il pacchetto (una voce messa a mano)."""
-    note = list(_etichette())
+    """Le voci Piper da mettere nel pacchetto: tutte quelle del catalogo, di tutte le lingue, nel loro ordine,
+    più quelle scelte nelle impostazioni di chi costruisce il pacchetto (una voce messa a mano)."""
+    note = list(_etichette(tutte=True))
     return note + sorted(n for n in set(scelte) if n and n not in note)

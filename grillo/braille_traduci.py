@@ -6,8 +6,8 @@ Un traduttore è una funzione testo -> (celle, da_testo, a_testo), come vuole br
 sono numeri (punto 1 = bit 0 ... punto 8 = bit 7), da_testo[i] è la cella del carattere i, a_testo[j]
 il carattere della cella j.
 
-liblouis (LGPL-2.1-or-later) sta in nativo\\liblouis: la DLL e solo le tabelle italiane con quello che
-includono. Arriva con l'installatore e non con gli aggiornamenti del solo codice (aggiorna.py rifiuta
+liblouis (LGPL-2.1-or-later) sta in nativo\\liblouis: la DLL e solo le tabelle italiane e inglesi con
+quello che includono. Arriva con l'installatore e non con gli aggiornamenti del solo codice (aggiorna.py rifiuta
 le DLL): per questo c'è la tabella di riserva (braille_tabella.py, generata da quella a 8 punti di
 liblouis), che fa un carattere, una cella.
 
@@ -25,7 +25,8 @@ from .braille_tabella import PUNTI
 log = logging.getLogger("grillo.barra")
 
 CARTELLA = Path(__file__).resolve().parents[1] / "nativo" / "liblouis"
-TABELLE = {"it-it-comp6": "it-it-comp6.utb", "it-it-comp8": "it-it-comp8.utb"}
+TABELLE = {"it-it-comp6": "it-it-comp6.utb", "it-it-comp8": "it-it-comp8.utb",
+           "en-ueb-g1": "en-ueb-g1.ctb", "en-us-comp8": "en-us-comp8.ctb"}
 RISERVA = "grillo8"
 SCONOSCIUTO = PUNTI.get("?", 0x22)
 _DOTS_IO, _LOU_DOTS = 4, 0x8000
@@ -126,9 +127,17 @@ class Louis:
         return _DOPO_LETTERA.sub(lambda m: _ACCENTATE_6[m.group()], testo) if self.sei_punti else testo
 
 
+def nome_tabella(nome: str) -> str:
+    """La tabella scelta nelle impostazioni; «» (la predefinita) è quella della lingua di Grillo."""
+    from .languages import profile
+
+    return nome or profile().braille_table
+
+
 def scegli(nome: str, cartella: Path = CARTELLA):
-    """(traduttore, descrizione) per la tabella scelta nelle impostazioni. Se liblouis non c'è o non
-    parte, la tabella di riserva, e lo si scrive nel diario."""
+    """(traduttore, descrizione) per la tabella scelta nelle impostazioni («»: quella della lingua). Se
+    liblouis non c'è o non parte, la tabella di riserva, e lo si scrive nel diario."""
+    nome = nome_tabella(nome)
     if nome in TABELLE:
         try:
             return Louis(nome, cartella), f"liblouis, {TABELLE[nome]}"

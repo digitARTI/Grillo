@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from .. import impostazioni as I
 from .. import voci
+from ..languages import profile
 
 log = logging.getLogger("grillo.interfaccia")
 
@@ -213,10 +214,14 @@ class FinestraImpostazioni(QDialog):
                                                       "Nessuna voce installata: si usa Windows OneCore.")
         elif imp.chiave == "assistente.voce_kokoro":
             w = QComboBox()
-            for salvato, nome in voci.VOCI_KOKORO:
+            della_lingua = voci.voci_kokoro()
+            # «»: la predefinita della lingua di Grillo (grillo/languages), che cambia con la lingua.
+            w.addItem(f"Predefinita: {della_lingua[0][1]}", "")
+            for salvato, nome in della_lingua:
                 w.addItem(nome, salvato)
-            if valore and valore not in [v for v, _ in voci.VOCI_KOKORO]:
-                w.addItem(str(valore), str(valore))  # scritta a mano prima: non si perde
+            if valore and valore not in [v for v, _ in della_lingua]:
+                # Un'altra voce, scelta in un'altra lingua o scritta a mano prima: non si perde.
+                w.addItem(dict(voci.VOCI_KOKORO).get(str(valore), str(valore)), str(valore))
             w.setCurrentIndex(max(0, w.findData(str(valore or ""))))
         elif imp.chiave in ("lettore.voce_piper", "assistente.voce_piper"):
             # Le voci Piper che ci sono in modelli\\piper, con il loro nome (vedi voci.py).
@@ -227,11 +232,14 @@ class FinestraImpostazioni(QDialog):
                 presenti = voci.piper_presenti(CONFIG.models_dir / "piper")
             except Exception:
                 presenti = []
-            vuota = None
+            # «»: per l'assistente la predefinita della lingua di Grillo (grillo/languages).
+            predefinita = profile().piper_voice
+            nome_predefinita = dict(voci.scelte_piper(presenti, predefinita)).get(predefinita, predefinita)
+            vuota = f"Predefinita: {nome_predefinita.replace(' ' + voci.DA_SCARICARE, '')}"
             if imp.chiave == "lettore.voce_piper":
                 # «Come l'assistente» va detta con il nome: la voce Piper dell'assistente è su un'altra pagina,
                 # e si vede solo se anche l'assistente usa Piper.
-                sua = str(I.IMPOSTAZIONI.valore("assistente.voce_piper") or "")
+                sua = str(I.IMPOSTAZIONI.valore("assistente.voce_piper") or "") or predefinita
                 nome_suo = dict(voci.scelte_piper(presenti, sua)).get(sua, sua).replace(" (non installata)", "").replace(" " + voci.DA_SCARICARE, "")
                 vuota = f"Come la voce Piper dell'assistente ({nome_suo})" if sua else "Come la voce Piper dell'assistente"
             righe = voci.scelte_piper(presenti, str(valore or ""), vuota=vuota)

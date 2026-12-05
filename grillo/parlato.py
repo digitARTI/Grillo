@@ -44,11 +44,11 @@ import numpy as np
 from . import eventi  # noqa: F401  imposta COM multithread prima che si carichi pythoncom
 from . import voci
 from .impostazioni import leggi
+from .languages import is_voice_language
 
 log = logging.getLogger("grillo.parlato")
 
 _VOCI = tuple(rf"{radice}\{percorso}" for radice, percorso in voci.CATEGORIE)  # le stesse dell'elenco delle impostazioni
-_ITALIANO = "410"
 _NON_XML = 16        # il testo si legge così com'è, anche se contiene < e >
 _SOGLIA = 250        # ampiezza sotto la quale è silenzio (campioni a 16 bit)
 VELOCITA = (-10, 10)
@@ -558,9 +558,9 @@ class Voce:
                 return scelti[trovata]
             log.warning("La voce «%s» non c'è: uso la prima italiana", voluta)
 
-        def italiana(t) -> bool:
+        def italiana(t) -> bool:  # della lingua di Grillo (grillo/languages): italiana se è l'italiano
             try:
-                return t.GetAttribute("Language").lower().split(";")[0] == _ITALIANO
+                return is_voice_language(t.GetAttribute("Language").lower().split(";")[0])
             except Exception:
                 return False
 

@@ -245,7 +245,7 @@ def main() -> None:
         return
     for nome, casi in insiemi.items():
         print(f"== {nome}")
-        scelta.parole.cache_clear()
+        scelta._parole.cache_clear()
         scelta.stessa.cache_clear()  # primo giro con le etichette nuove, il secondo già viste
         r = prova(casi, a.dettagli)
         caldi = prova(casi)["tempi"]

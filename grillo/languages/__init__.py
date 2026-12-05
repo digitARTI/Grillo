@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""What changes with the language besides the messages: speech recognition, phonemes, voices, braille
+table, and the words Grillo uses to understand what the user says or types (the grammar and the examples
+of the spoken commands, the words that do not count, yes and no).
+
+Messages go through gettext (grillo/i18n.py); this is the rest. One module per language (it.py, en.py),
+plain data, loaded on first use. profile() follows grillo.i18n.current_language(), which is decided on
+first use too: so nothing here is computed when a module is imported, and the settings keep "" for
+"the language's default" (voices, braille table) and resolve it when they are used.
+"""
+
+import importlib
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, eq=False)
+class LanguageProfile:
+    code: str                       # "en" | "it", as in grillo.i18n.LANGUAGES
+    whisper: str                    # the language Whisper transcribes
+    phonemizer: str                 # the espeak-ng language for Kokoro's phonemes
+    sapi_lcid: str                  # the Windows language id of the voices (hex, as in the registry)
+    piper_voice: str                # the default Piper voice (a file in modelli\piper, from url_modelli)
+    kokoro_voices: tuple[str, ...]  # the Kokoro voices of the language, the default first
+    braille_table: str              # the default braille table (braille_traduci.TABELLE)
+    # Spoken commands (instrada.py): the fixed grammar, "phrase|phrase" -> reader method, after cleaning
+    # (lower case, no punctuation, apostrophes as spaces, no accents).
+    command_phrases: dict[str, str]
+    command_examples: dict[str, list[str]]  # reader method -> how people say it, for the classifier
+    assistant_examples: list[str]   # requests for the assistant that look like commands but are not
+    stopwords: frozenset[str]       # words that do not say what the phrase is about
+    action_verbs: frozenset[str]    # verbs asking to do something: the phrase is for the assistant
+    fillers: tuple[str, ...]        # words dropped at the start of a phrase («Grillo», «ehm»...)
+    trailing_fillers: tuple[str, ...]  # words dropped at the end («please», «thanks»...)
+    stem_length: int                # letters of a word that must be in the examples of the command
+    yes_words: frozenset[str]       # how the language writes yes and no (settings files, answers)
+    no_words: frozenset[str]
+    # The local choice of a control (scelta.py): words that do not say which control, and generic
+    # control types, verbs and objects (needed neither to choose nor enough to choose).
+    control_stopwords: frozenset[str]
+    control_generic: frozenset[str]
+
+
+_loaded: dict[str, LanguageProfile] = {}
+
+
+def profile(code: str | None = None) -> LanguageProfile:
+    """The profile of a language; None: the language Grillo uses (grillo.i18n.current_language())."""
+    if code is None:
+        from grillo.i18n import current_language
+
+        code = current_language()
+    p = _loaded.get(code)
+    if p is None:
+        from grillo.i18n import LANGUAGES
+
+        if code not in LANGUAGES:
+            raise ValueError(f"unsupported language: {code!r}")
+        p = _loaded[code] = importlib.import_module(f"{__name__}.{code}").PROFILE
+    return p
+
+
+def all_profiles() -> list[LanguageProfile]:
+    from grillo.i18n import LANGUAGES
+
+    return [profile(code) for code in LANGUAGES]
+
+
+def _primary(lcid: str) -> int | None:
+    try:
+        return int(lcid.strip(), 16) & 0x3FF
+    except ValueError:
+        return None
+
+
+def is_voice_language(attribute: str, code: str | None = None) -> bool:
+    """A Windows voice speaks the language: its Language attribute ("410", "409;9", "809", or a tag like
+    "it-IT") has the same primary language as the profile, whatever the country (en-US, en-GB...)."""
+    p = profile(code)
+    want = _primary(p.sapi_lcid)
+    for part in str(attribute or "").lower().split(";"):
+        part = part.strip()
+        if part and (_primary(part) == want or part.split("-")[0] == p.code):
+            return True
+    return False

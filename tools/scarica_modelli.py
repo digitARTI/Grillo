@@ -141,15 +141,17 @@ def main() -> int:
     ap.add_argument("--genera-hash", action="store_true", help="riscrive modelli.sha256 con i file scaricati (senza controllare)")
     a = ap.parse_args()
     from grillo.impostazioni import leggi
+    from grillo.languages import profile
 
     print("Voci Piper")
-    for voce in sorted({leggi("assistente.voce_piper"), leggi("lettore.voce_piper") or leggi("assistente.voce_piper")}):
+    assistente = leggi("assistente.voce_piper") or profile().piper_voice  # «»: la predefinita della lingua
+    for voce in sorted({assistente, leggi("lettore.voce_piper") or assistente}):
         loc, nome, q = voce.split("-")
         for ext in (".onnx", ".onnx.json"):
             scarica(U.PIPER_URL.format(revisione=REVISIONI["rhasspy/piper-voices"], lang=loc.split("_")[0], loc=loc, name=nome,
                                        q=q, voice=voce, ext=ext), MODELLI / "piper" / (voce + ext))
     print("Voci Piper del pacchetto")
-    for voce in U.VOCI_PIPER:  # quelle che le impostazioni fanno scegliere (vedi grillo/voci.py)
+    for voce in U.TUTTE_LE_VOCI_PIPER:  # di tutte le lingue: quelle che le impostazioni fanno scegliere (grillo/voci.py)
         for chiave, ext in (("onnx", ".onnx"), ("json", ".onnx.json")):
             scarica(HF.format(repo=voce["repo"], revisione=REVISIONI[voce["repo"]], file=urllib.parse.quote(voce[chiave])),
                     MODELLI / "piper" / (voce["nome"] + ext))

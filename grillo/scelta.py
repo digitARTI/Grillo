@@ -33,6 +33,9 @@ import re
 import time
 from dataclasses import dataclass
 
+from .i18n import current_language
+from .languages import profile
+
 # Acceso o spento: l'impostazione «intelligenti.scelta_locale» se c'è, se no GRILLO_SCELTA_LOCALE
 # (1/0), se no PREDEFINITA. Accesa: nella suite (^s-decisore × 2) stesso esito con 8 chiamate al
 # decisore invece di 24, nessuna scelta locale sbagliata sui 92 casi di bench_scelta, compiti del
@@ -40,21 +43,9 @@ from dataclasses import dataclass
 PREDEFINITA = True
 
 _ACCENTI = str.maketrans("àáèéìíòóùú", "aaeeiioouu")
-# Parole che non dicono quale controllo: articoli, preposizioni, congiunzioni.
-_VUOTE = frozenset("""il lo la i gli le l un uno una di a da in con su per tra fra del dello della dei degli delle
-al allo alla ai agli alle dal dallo dalla dai dagli dalle nel nello nella nei negli nelle sul sullo sulla sui sugli
-sulle e ed o od ma che chi cui mi ti ci si me te ne se poi anche solo quale quali questo questa questi queste quello
-quella quelli quelle mio mia miei mie suo sua tuo tua dove come quando cosa qualcosa va bene non piu""".split())
-# Tipi di controllo e verbi generici: non servono e non bastano (li hanno in tanti).
-_TIPI_E_VERBI = frozenset("""pulsante pulsanti bottone tasto tasti voce voci campo casella caselle scheda schede menu
-tendina link collegamento opzione opzioni icona elemento controllo riquadro scritta sezione finestra elenco lista barra
-riga pannello area zona parte apri aprire clicca cliccare premi premere usa usare seleziona selezionare scegli
-scegliere vai andare passa passare entra entrare torna tornare mostra mostrare vedi vedere trova trovare scrivi scrivere
-inserisci inserire chiedi chiedere fai fare metti mettere avvia avviare serve bisogna""".split())
-# Oggetti generici: non servono e non bastano.
-_OGGETTI = frozenset("""mail email posta messaggio messaggi documento documenti file pagina testo chat conversazione
-programma app applicazione cartella sito""".split())
-_GENERICHE = _TIPI_E_VERBI | _OGGETTI
+# Le parole che non dicono quale controllo (articoli, preposizioni, congiunzioni) e quelle generiche,
+# che non servono e non bastano (tipi di controllo, verbi e oggetti generici: li hanno in tanti), sono
+# quelle della lingua: grillo/languages, control_stopwords e control_generic.
 
 
 def attiva() -> bool:
@@ -69,10 +60,15 @@ def attiva() -> bool:
     return PREDEFINITA if v is None else v.strip().lower() not in ("", "0", "no", "false")
 
 
-@functools.lru_cache(maxsize=20_000)  # le etichette tornano uguali a ogni lettura della finestra
 def parole(testo: str) -> tuple[str, ...]:
+    return _parole(testo, current_language())
+
+
+@functools.lru_cache(maxsize=20_000)  # le etichette tornano uguali a ogni lettura della finestra
+def _parole(testo: str, lingua: str) -> tuple[str, ...]:
+    vuote = profile(lingua).control_stopwords
     testo = testo.lower().translate(_ACCENTI)
-    return tuple(w for w in re.findall(r"[a-z]+|\d+", testo) if w.isdigit() or (len(w) > 1 and w not in _VUOTE))
+    return tuple(w for w in re.findall(r"[a-z]+|\d+", testo) if w.isdigit() or (len(w) > 1 and w not in vuote))
 
 
 @functools.lru_cache(maxsize=50_000)
@@ -112,7 +108,8 @@ def scegli(obiettivo: str, opzioni: dict[str, str], finestra: str = "") -> Scelt
         return Scelta(None, "niente da confrontare", 0.0)
     ha = {i: in_comune(obiettivo, opzioni[i]) for i in ids}
     titolo = parole(finestra)
-    distinguono = [w for w in dict.fromkeys(parole(obiettivo)) if w not in _GENERICHE]
+    generiche = profile().control_generic
+    distinguono = [w for w in dict.fromkeys(parole(obiettivo)) if w not in generiche]
     servono = [w for w in distinguono if not any(stessa(w, t) for t in titolo)]
     # Chi spiega l'obiettivo: ha tutte le parole che servono e almeno una che non sia generica.
     spiegano = [i for i in ids if all(w in ha[i] for w in servono) and ha[i] & set(distinguono)]

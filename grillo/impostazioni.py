@@ -44,6 +44,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from .languages import all_profiles
+
 log = logging.getLogger("grillo.impostazioni")
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -87,8 +89,10 @@ CATEGORIE = {
 }
 ORIGINI = ("bloccata", "ambiente", "utente", "criteri", "predefinita", "credenziali", "manca")
 
-_SI = {"si", "sì", "1", "true", "on", "yes", "vero"}
-_NO = {"no", "0", "false", "off", "falso"}
+# Il sì e il no scritti nel file: 1 e 0, e le parole di tutte le lingue (grillo/languages), perché un file
+# scritto in una lingua deve valere anche dopo che si è cambiata la lingua di Grillo.
+_SI = {"1"}.union(*(p.yes_words for p in all_profiles()))
+_NO = {"0"}.union(*(p.no_words for p in all_profiles()))
 _SI_NO_VUOTO = {**{s: "si" for s in _SI}, **{s: "no" for s in _NO}}
 
 
@@ -248,9 +252,11 @@ def _schema() -> dict[str, Impostazione]:
         env=("TTS_BACKEND",), scelte=("kokoro", "piper", "lettore"),
         nomi_scelte=("Kokoro", "Piper", "La voce del lettore"),
         alias={"windows": "lettore"})  # la voce di Windows dell'assistente la diceva comunque il lettore
-    add("assistente.voce_kokoro", "testo", "if_sara", "Voce Kokoro", "voce_assistente",
+    # Voci e tabella braille: «» è la predefinita della lingua di Grillo (grillo/languages), decisa quando
+    # si usa e non qui: quando si importa questo modulo la lingua può non essere ancora decisa.
+    add("assistente.voce_kokoro", "testo", "", "Voce Kokoro", "voce_assistente",
         "Le voci italiane di Kokoro: Sara o Nicola.", env=("KOKORO_VOICE",))
-    add("assistente.voce_piper", "testo", "it_IT-paola-medium", "Voce Piper", "voce_assistente",
+    add("assistente.voce_piper", "testo", "", "Voce Piper", "voce_assistente",
         "Si sceglie tra le voci che ci sono in modelli\\piper. Serve anche quando Kokoro non parte, e al "
         "lettore quando la sua voce Piper è «come l'assistente».", env=("PIPER_VOICE",))
 
@@ -296,11 +302,13 @@ def _schema() -> dict[str, Impostazione]:
         "porta COM che Windows le dà (in Impostazioni di Windows, Bluetooth e dispositivi, Altre impostazioni "
         "Bluetooth, Porte COM). auto: Grillo la cerca da solo tra quelle USB.", processo="lettore", subito=True,
         formato=r"auto|COM\d{1,3}", normalizza=_porta)
-    add("braille.tabella", "testo", "it-it-comp6", "Tabella braille", "braille",
+    add("braille.tabella", "testo", "", "Tabella braille", "braille",
         "Come si scrive il testo in braille. Le tabelle di liblouis sono quelle di NVDA; quella di riserva serve "
         "se liblouis manca e fa un carattere per cella.", processo="lettore", subito=True,
-        scelte=("it-it-comp6", "it-it-comp8", "grillo8"),
-        nomi_scelte=("Italiano 6 punti", "Italiano 8 punti, braille informatico", "Italiano 8 punti, di riserva"))
+        scelte=("", "it-it-comp6", "it-it-comp8", "en-ueb-g1", "en-us-comp8", "grillo8"),
+        nomi_scelte=("Predefinita della lingua", "Italiano 6 punti", "Italiano 8 punti, braille informatico",
+                     "Inglese UEB, grado 1", "Inglese americano 8 punti, braille informatico",
+                     "Italiano 8 punti, di riserva"))
     add("braille.tempo_messaggi", "decimale", 4.0, "Durata dei messaggi (secondi)", "braille",
         "Quanto resta sulla barra un avviso, prima che torni quello che c'era. Un tasto di instradamento lo "
         "chiude prima.", processo="lettore", subito=True, minimo=1, massimo=30)

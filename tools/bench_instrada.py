@@ -4,10 +4,13 @@
 
     .venv\\Scripts\\python tools\\bench_instrada.py [--modello int8|fp32|tutti]
 
+La lingua è quella di Grillo (GRILLO_LANGUAGE=it o en): esempi e regole dal suo profilo (grillo/languages),
+prove da PROVA (italiano) o PROVA_EN (inglese).
+
 Misura, per la versione int8 e per quella intera di multilingual-e5-small:
 - caricamento e memoria;
 - tempo di una frase (una alla volta, come arriva da Whisper) con 1, 2 e tutti i thread;
-- precisione sulle frasi di PROVA, che non sono negli esempi di instrada.ESEMPI:
+- precisione sulle frasi di PROVA, che non sono negli esempi della lingua (instrada.esempi_di()):
   comandi riconosciuti, comandi sbagliati, richieste per l'assistente prese per comandi.
 
 Le soglie si scelgono sugli esempi (lasciandone fuori uno alla volta), non sulle prove: le prove
@@ -29,7 +32,8 @@ import numpy as np  # noqa: E402
 import psutil  # noqa: E402
 
 from grillo import instrada  # noqa: E402
-from grillo.instrada import CERVELLO, ESEMPI, Classificatore, Embedding, _pulisci  # noqa: E402
+from grillo.i18n import current_language  # noqa: E402
+from grillo.instrada import CERVELLO, Classificatore, Embedding, _pulisci  # noqa: E402
 
 MODELLI = {"int8": "model_qint8_avx512_vnni.onnx", "fp32": "model.onnx"}
 
@@ -80,6 +84,51 @@ PROVA: dict[str, list[str]] = {
 }
 
 
+# Le stesse prove in inglese: frasi nuove per i comandi, e richieste per l'assistente che somigliano a un comando.
+PROVA_EN: dict[str, list[str]] = {
+    "leggi_titolo": ["can you read me the title please", "Grillo, which window am I in?", "what window do I have open",
+                     "what's the name of this window", "what is the title of this window"],
+    "dove_sono": ["tell me where I am now", "um where am I?", "which element am I on", "where did I end up"],
+    "leggi_ora": ["can you tell me what time it is?", "what time is it now", "what day is today", "tell me the date",
+                  "what's the time right now"],
+    "leggi_finestra": ["read me the entire window", "read all the content", "read me the whole window please",
+                       "what's written in this window"],
+    "leggi_da_qui": ["go ahead and keep reading", "carry on reading", "read from here to the end", "resume reading"],
+    "leggi_selezione": ["read the selected part", "what text did I select", "tell me the highlighted text"],
+    "leggi_stato": ["what's in the status bar", "read me the status bar", "what does the bar at the bottom say"],
+    "leggi_riga": ["reread the line", "read me this line", "what's written on this line"],
+    "descrivi_schermata": ["describe the screen for me", "what's on this screen", "tell me what you see on the screen",
+                           "what does the screen look like now"],
+    "riassumi": ["give me a summary of the page", "summarize this page for me", "what is this screen about",
+                 "in a few words what does the page say"],
+    "piu_veloce": ["can you speak faster", "speed up your voice", "talk a bit faster"],
+    "piu_lento": ["speak more slowly please", "slow down", "talk a bit slower"],
+    "piu_forte": ["speak a bit louder", "louder voice please", "raise your voice a bit"],
+    "piu_piano": ["lower your voice a bit", "speak more softly", "a bit quieter voice"],
+    "ripeti_risposta": ["repeat the answer for me", "sorry I didn't understand can you repeat", "what was that?",
+                        "repeat what you said"],
+    CERVELLO: [
+        "what time is it in Tokyo", "what time does the post office close", "what day is my birthday",
+        "read Julia's email", "read me Paul's message on Teams", "read the document Luke sent me",
+        "summarize Paul's email and reply to him", "give me a summary of yesterday's meeting",
+        "summarize the minutes file and send it to everyone", "where are my photos", "where is the contract file",
+        "where does Mark live", "open the print window", "close the Word window", "turn up the radio",
+        "turn down the computer volume", "put the volume to the max", "describe this photo of Mark",
+        "describe the chart in the sales file", "what's in the quote file", "open the document and read all of it to me",
+        "read the whole book from the beginning", "write everything in capitals", "redo the last operation",
+        "select all the text", "copy the selected line", "type weather London in the search bar",
+        "find the row with the total", "change the title of the document", "send the screenshot to Paul",
+        "go faster with the download", "slow down the video", "repeat the last message to Mark",
+        "repeat the meeting every Monday", "where can I buy a ticket", "what's the weather like in Milan",
+        "open the calendar", "write an email to the boss", "create a new folder on the desktop", "turn off the wifi",
+        "how long until Christmas", "who won the game yesterday", "set the alarm for seven",
+        "open the status bar in Word and turn on word count", "title the document Final Report",
+        "read today's news", "make the music louder", "talk to Mark on Teams",
+        "log three hours on ticket 4512", "send", "yes", "no", "ok go ahead",
+    ],
+}
+
+
 def misura_tempi(emb: Embedding, frasi: list[str]) -> list[float]:
     tempi = []
     for f in frasi:
@@ -113,7 +162,8 @@ def lascia_fuori(clf: Classificatore) -> dict:
     """Validazione incrociata sugli esempi: ognuno deciso dagli altri (somiglianze e vocabolario)."""
     sim = clf.vettori @ clf.vettori.T
     classi = np.array(clf.classi)
-    frasi = [f for elenco in ESEMPI.values() for f in elenco]
+    esempi = clf.esempi
+    frasi = [f for elenco in esempi.values() for f in elenco]
     giusti = errori = 0
     sbagli = []
     for i, (vera, frase) in enumerate(zip(classi, frasi)):
@@ -123,10 +173,11 @@ def lascia_fuori(clf: Classificatore) -> dict:
             m[i] = False
             if m.any():
                 punteggi[c] = float(sim[i][m].max())
-        senza = {c: [f for f in elenco if f != frase] for c, elenco in ESEMPI.items()}
+        senza = {c: [f for f in elenco if f != frase] for c, elenco in esempi.items()}
         ridotto = Classificatore.__new__(Classificatore)
         ridotto.soglia, ridotto.margine = clf.soglia, clf.margine
-        ridotto.radici = {c: {w[:instrada.RADICE] for f in el for w in instrada.contenuto(f)} for c, el in senza.items()}
+        ridotto.radice, ridotto.azioni = clf.radice, clf.azioni
+        ridotto.radici = {c: {w[:clf.radice] for f in el for w in instrada.contenuto(f)} for c, el in senza.items()}
         ridotto.parole = {c: {w for f in el for w in instrada._parole(f)} for c, el in senza.items()}
         d = ridotto.decidi(punteggi, frase)
         if (vera == CERVELLO and d is not None) or (vera != CERVELLO and d not in (None, vera)):
@@ -171,11 +222,14 @@ def memoria(file: str) -> str:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--modello", choices=["int8", "fp32", "tutti"], default="tutti")
+    p.add_argument("--radice", type=int, help="lettere della radice al posto di quelle del profilo (per provarne altre)")
     a = p.parse_args()
-    tutte = [f for frasi in PROVA.values() for f in frasi]
-    n_comandi = sum(len(v) for k, v in PROVA.items() if k != CERVELLO)
+    prova = PROVA if current_language() == "it" else PROVA_EN
+    print(f"Lingua: {current_language()}, radice {a.radice or instrada.profile().stem_length} lettere")
+    tutte = [f for frasi in prova.values() for f in frasi]
+    n_comandi = sum(len(v) for k, v in prova.items() if k != CERVELLO)
     gram = {f: instrada.grammatica(f) for f in tutte}
-    e = esito(PROVA, gram)
+    e = esito(prova, gram)
     print(f"Solo grammatica: {e['giusti']}/{n_comandi} comandi riconosciuti, {e['presi']} richieste per l'assistente "
           f"prese per comandi, {e['sbagliati']} scambiati")
     for nome in (["int8", "fp32"] if a.modello == "tutti" else [a.modello]):
@@ -190,6 +244,9 @@ def main() -> None:
         carica = time.perf_counter() - t0
         t0 = time.perf_counter()
         clf = Classificatore(emb)
+        if a.radice:
+            clf.radice = a.radice
+            clf.radici = {c: {w[:a.radice] for f in el for w in instrada.contenuto(f)} for c, el in clf.esempi.items()}
         esempi = time.perf_counter() - t0
         print(f"   caricato in {carica:.2f} s, {len(clf.classi)} esempi in {esempi:.2f} s, "
               f"memoria +{(proc.memory_info().rss - ram0) / 2**20:.0f} MB")
@@ -208,13 +265,13 @@ def main() -> None:
         vettori = emb([_pulisci(f) for f in tutte])
         punteggi = {f: clf.punteggi(f, v) for f, v in zip(tutte, vettori)}
         dec = {f: (gram[f] or clf.decidi(punteggi[f], f)) for f in tutte}
-        e = esito(PROVA, dec)
+        e = esito(prova, dec)
         print(f"   prove (frasi nuove), soglia {clf.soglia:.2f}, margine {clf.margine:+.2f}: {e['giusti']}/{n_comandi} "
               f"comandi riconosciuti, {e['mancati']} al cervello, {e['sbagliati']} scambiati, {e['presi']} richieste "
-              f"per l'assistente prese per comandi (su {len(PROVA[CERVELLO])})")
+              f"per l'assistente prese per comandi (su {len(prova[CERVELLO])})")
         for r in e["errori"]:
             print("     !", r)
-        mancati = [f for c, frasi in PROVA.items() if c != CERVELLO for f in frasi if dec[f] is None]
+        mancati = [f for c, frasi in prova.items() if c != CERVELLO for f in frasi if dec[f] is None]
         print("   comandi mandati al cervello:", "; ".join(mancati))
     sys.stdout.flush()
     os._exit(0)

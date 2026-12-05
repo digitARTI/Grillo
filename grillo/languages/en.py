@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""English. The same commands as it.py, with the same number of examples each, said the way English
+speakers say them. The measures are in tools/bench_instrada.py (GRILLO_LANGUAGE=en): changing these
+lists means running the bench again."""
+
+from . import LanguageProfile
+
+# The whole phrase (after cleaning: lower case, no punctuation, apostrophes as spaces) -> reader method.
+_PHRASES = {
+    "read the title|what window is this|what window am i in|which window am i in|window title|"
+    "read the window title": "leggi_titolo",
+    "where am i|where am i now|where is the focus|where s the focus": "dove_sono",
+    "what time is it|what s the time|tell me the time|what day is it|what day is it today|what s the date|"
+    "what is the date|what s the date today": "leggi_ora",
+    "read the window|read the whole window|read everything": "leggi_finestra",
+    "read from here|keep reading|continue reading|read from here on|say all": "leggi_da_qui",
+    "read the selection|what did i select|what have i selected|what is selected|what s selected": "leggi_selezione",
+    "read the status bar|status bar": "leggi_stato",
+    "read the line|read this line|what line is this|what line am i on": "leggi_riga",
+    "describe the screen|describe the window|what s on the screen|what is on the screen|"
+    "what s on screen": "descrivi_schermata",
+    "summarize|summarise|summarize the page|summarize the screen|give me a summary": "riassumi",
+    "speak faster|talk faster|faster|faster voice": "piu_veloce",
+    "speak slower|talk slower|slower|slower voice|speak more slowly": "piu_lento",
+    # Not «volume up»: people usually mean the PC's volume, which is a job for the assistant.
+    "speak louder|louder voice|raise your voice|speak up": "piu_forte",
+    "quieter voice|lower your voice|speak more quietly|speak softer": "piu_piano",
+    "repeat|repeat that|repeat the answer|what did you say|say that again": "ripeti_risposta",
+}
+
+# Words that do not say what the phrase is about: articles, question words, courtesy, «read» and «tell».
+_STOPWORDS = frozenset("""the a an of to from in on at with for by into onto over this that these those it its
+is are am was were be been being do does did can could would will shall should may might must i me my you your we us
+our he she him her they them their what which who whom how where when why there here now then just still already also
+again yet some any all whole entire everything much very too so quite really bit little please thanks thank ok okay
+hey um uh er erm well grillo sorry excuse listen tell say says said read reads reading reread give let lets want like
+s t m re ve ll d not don doesn didn isn aren cannot""".split())
+# Verbs asking to do something: a phrase with one of them is for the assistant, unless the command uses
+# it in its examples («go on reading»).
+_ACTIONS = frozenset("""select copy paste open close write type send search find click press save print delete erase
+remove create put set record translate fill change go back refresh update install shut turn switch enable disable
+lock share forward reply download upload rename schedule remind redo undo cancel play pause mute unmute start launch
+run move scroll zoom log""".split())
+
+# Examples per command, said the way a person would say them (Whisper's punctuation is not reliable).
+_EXAMPLES: dict[str, list[str]] = {
+    "leggi_titolo": ["read the title", "what window is this", "which window am i in", "window title",
+                     "what is this window called", "tell me the title", "what program am i in",
+                     "read me the window title", "which window is open right now"],
+    "dove_sono": ["where am i", "where am i now", "tell me where i am", "where is the focus", "what am i on",
+                  "what element am i on", "what has the focus", "what part of the window am i in"],
+    "leggi_ora": ["what time is it", "what's the time", "tell me the time", "what day is it today", "what day is it",
+                  "can you tell me the time", "what's the date today", "what's today's date", "tell me today's date"],
+    "leggi_finestra": ["read the window", "read the whole window", "read everything",
+                       "read me everything in the window", "what does the window say",
+                       "read all the contents of the window"],
+    "leggi_da_qui": ["read from here", "keep reading", "read from here on", "go on reading",
+                     "read the rest", "continue reading", "read from where i am"],
+    # Not «select»: it is an action verb, and «select all» is for the assistant.
+    "leggi_selezione": ["read the selection", "what have i selected", "what text is selected",
+                        "read me the selected text", "what is highlighted", "tell me what i've selected"],
+    "leggi_stato": ["read the status bar", "status bar", "what does the status bar say",
+                    "read me the status bar at the bottom"],
+    "leggi_riga": ["read the line", "what line is this", "read me the current line", "what's on this line",
+                   "read the line i'm on"],
+    "descrivi_schermata": ["describe the screen", "describe the window", "what's on the screen",
+                           "what is on the screen", "what does this window look like", "describe what you see",
+                           "what can you see on the screen"],
+    "riassumi": ["summarize", "summarize the page", "summarize the screen", "give me a summary",
+                 "what is this page about", "briefly what does this page say", "summarize the text on the screen"],
+    "piu_veloce": ["speak faster", "faster", "faster voice", "speed up the voice", "talk more quickly"],
+    "piu_lento": ["speak slower", "slower", "slower voice", "slow down the voice", "speak more slowly"],
+    "piu_forte": ["speak louder", "louder voice", "raise your voice", "i can't hear you well, speak louder"],
+    "piu_piano": ["quieter voice", "lower your voice", "speak more quietly", "speak softer"],
+    "ripeti_risposta": ["repeat", "repeat the answer", "what did you say", "can you repeat that",
+                        "say the answer again", "i didn't understand, repeat"],
+}
+# Requests for the assistant, many and varied on purpose: they keep the commands narrow.
+_ASSISTANT = [
+    "open notepad", "open word", "open google chrome", "close excel", "close this window",
+    "open the settings window", "open the documents folder", "create a new document",
+    "save the file", "print this document", "rename the file", "search for the quote file",
+    "where did i save the file", "where are my files", "where is london", "where is the train station",
+    "write an email to mark", "read mark's email", "read the last email", "read me today's emails",
+    "reply to mark that i'm coming", "forward this email to julia", "delete the email", "download the attachment",
+    "how many unread emails do i have", "summarize paul's email", "give me a summary of today's emails",
+    "summarize the document and send it to paul", "send a message to paul on teams",
+    "read the last teams message", "what's on my calendar today", "schedule a meeting tomorrow at ten",
+    "what's the weather tomorrow", "what time is it in new york", "what day is easter this year",
+    "what time does the train to boston leave", "set a timer for five minutes", "remind me to call luke",
+    "turn up the volume", "turn down the volume", "turn up the music", "pause the music",
+    "lower the brightness", "shut down the computer", "lock the pc", "turn on bluetooth",
+    "copy this text", "paste", "select all", "copy the selection", "type hello everyone",
+    "click send", "press the save button", "go to the next page", "go back",
+    "refresh the page", "search the internet for pasta recipes", "translate this sentence into italian",
+    "what is photosynthesis", "what's twenty four times seventeen", "who wrote pride and prejudice",
+    "log two hours in the timesheet", "open ticket 4512", "read ticket 4512",
+    "fill in the form with my details", "make the title bold", "change the document title",
+    "read all of mark's document", "describe the photo julia sent me",
+    "what's in the quote file", "type weather in the search bar", "find the line with the total",
+    "redo the last action", "undo", "tell me a joke", "how are you", "thank you very much",
+    "all right", "yes go ahead", "no never mind", "listen", "send me the screenshot", "share the screen",
+    "open the control panel", "install a program", "close all windows",
+    "read the wikipedia page about the moon", "go to the bank's website", "open youtube",
+]
+
+# The local choice of a control (scelta.py).
+# Words that do not say which control: articles, prepositions, conjunctions.
+_CONTROL_STOPWORDS = frozenset("""the a an of to from in on at with for by about into onto and or but nor that which
+who whom whose if then also only just this these those my your his her its our their me you it where how when what
+something anything not more ok okay""".split())
+# Control types, generic verbs and generic objects: needed neither to choose nor enough to choose.
+_CONTROL_GENERIC = frozenset("""button buttons key keys item items field fields box boxes checkbox tab tabs menu
+dropdown link links option options icon element control pane panel section window list bar row line area zone part
+label open click press use select choose go pass enter return show see find write type insert ask do make put start
+need mail email message messages document documents file page text chat conversation program app application folder
+site website""".split())
+
+PROFILE = LanguageProfile(
+    code="en",
+    whisper="en",
+    phonemizer="en-us",
+    sapi_lcid="409",
+    piper_voice="en_US-ljspeech-medium",
+    kokoro_voices=("af_heart", "am_michael"),
+    braille_table="en-ueb-g1",
+    command_phrases=_PHRASES,
+    command_examples=_EXAMPLES,
+    assistant_examples=_ASSISTANT,
+    stopwords=_STOPWORDS,
+    action_verbs=_ACTIONS,
+    fillers=("hey", "um", "uh", "er", "erm", "so", "ok", "okay", "well", "listen", "sorry", "excuse me", "grillo",
+             "please"),
+    trailing_fillers=("please", "thanks", "thank you", "grillo"),
+    # 5 like Italian. Measured with tools/bench_instrada.py on 5/12/2026: with 5, 2 errors leaving one example
+    # out at a time and 38/55 new phrases recognized; with 4, 3 errors and 39/55. Both 0 wrong, 0 false.
+    stem_length=5,
+    yes_words=frozenset({"yes", "true", "on"}),
+    no_words=frozenset({"no", "false", "off"}),
+    control_stopwords=_CONTROL_STOPWORDS,
+    control_generic=_CONTROL_GENERIC,
+)

@@ -15,6 +15,7 @@ import sounddevice as sd
 from typing import Callable
 
 from .config import CONFIG
+from .languages import is_voice_language, profile
 
 log = logging.getLogger("grillo.tts")
 
@@ -143,7 +144,7 @@ class Speaker:
         except ImportError:
             log.warning("piper-tts non installato: uso la voce di Windows")
             return
-        voice = CONFIG.piper_voice  # es. it_IT-paola-medium
+        voice = CONFIG.piper_voice  # es. it_IT-paola-medium (la predefinita della lingua, se non è scelta)
         folder = CONFIG.models_dir / "piper"
         # Niente scaricamento qui: una voce che manca si scarica, controllata, quando la si sceglie nelle
         # impostazioni o con Grillo più U (scarica_voci.py).
@@ -222,12 +223,13 @@ class Speaker:
 
         # I fonemi li facciamo noi: kokoro-onnx lascia i marcatori di lingua di espeak attorno alle
         # parole inglesi, e Kokoro li leggerebbe ("su Teams" diventava "su intimzit").
-        phonemes = phonemizer.phonemize(sentence, "it", preserve_punctuation=True, with_stress=True,
+        lingua = profile().phonemizer
+        phonemes = phonemizer.phonemize(sentence, lingua, preserve_punctuation=True, with_stress=True,
                                         language_switch="remove-flags")
         phonemes = self._kokoro.tokenizer.known(phonemes).strip()
         if not phonemes:
             return None
-        audio, rate = self._kokoro.create(phonemes, voice=CONFIG.kokoro_voice, lang="it", is_phonemes=True)
+        audio, rate = self._kokoro.create(phonemes, voice=CONFIG.kokoro_voice, lang=lingua, is_phonemes=True)
         return (np.clip(audio, -1, 1) * 32767).astype(np.int16), rate
 
     def _say_kokoro(self, text: str) -> None:
@@ -261,7 +263,7 @@ class Speaker:
 
         sapi = win32com.client.Dispatch("SAPI.SpVoice")
         for v in sapi.GetVoices():
-            if "it-IT" in v.GetAttribute("Language") or "410" in v.GetAttribute("Language"):
+            if is_voice_language(v.GetAttribute("Language")):  # la prima voce della lingua di Grillo
                 sapi.Voice = v
                 break
         sapi.Speak(text)
