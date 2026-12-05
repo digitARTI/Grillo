@@ -1,0 +1,354 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""La base comune dei driver delle barre braille con protocollo del produttore (braille_produttori/).
+
+Tre pezzi, con le stesse idee di hwIo di NVDA perché i driver si possano portare da lì:
+
+- `PortaHid`: un dispositivo HID aperto in condivisione. `ricevi(rapporto)` arriva da un thread di lettura
+  con ogni rapporto d'ingresso intero (il primo byte è il numero del rapporto); `scrivi(dati)` riempie di
+  zeri fino alla lunghezza del rapporto d'uscita (`dim_scrittura`) e lo manda; `leggi_feature`,
+  `imposta_feature`, `imposta_rapporto_uscita` come HidD_*.
+- `PortaSeriale`: una porta seriale (USB, o Bluetooth che Windows fa vedere come COM) con pyserial.
+  `ricevi(byte)` arriva con un byte alla volta, e dentro `ricevi` si può chiamare `leggi(n)` per il resto
+  del pacchetto, come in NVDA.
+- `DriverBarra`: quello che il lettore vede (`nome`, `celle`, `scrivi(celle, cursore)`, `chiudi()`,
+  `lampeggia`), con il thread di scrittura che tiene solo l'ultima riga e fa lampeggiare il cursore. Un
+  driver implementa `_manda(celle)` e chiama `_gesto(...)` e `_persa()`.
+
+Tutte e due le porte hanno `aspetta(secondi)`: True se nel frattempo è arrivato e si è letto qualcosa
+(come waitForRead di NVDA, per le domande al momento del collegamento).
+"""
+
+import ctypes
+import logging
+import threading
+from ctypes import wintypes
+from typing import Callable
+
+from . import braille_hid as h
+
+log = logging.getLogger("grillo.barra")
+
+
+class _Attesa:
+    """Il «qualcosa è arrivato» per aspetta(): si azzera prima di aspettare."""
+
+    def __init__(self):
+        self._ev = threading.Event()
+
+    def arrivato(self) -> None:
+        self._ev.set()
+
+    def aspetta(self, secondi: float) -> bool:
+        ok = self._ev.wait(secondi)
+        self._ev.clear()
+        return ok
+
+
+class PortaHid:
+    def __init__(self, percorso: str, ricevi: Callable[[bytes], None], persa: Callable[[], None] | None = None):
+        hid, _, k32 = h._win()
+        self.percorso = percorso
+        self._ricevi, self._persa = ricevi, persa
+        self._hs, err = h._apri(percorso, h._GENERIC_READ | h._GENERIC_WRITE)
+        if self._hs is None:
+            raise OSError(err, f"apertura di {percorso} non riuscita")
+        self._hl, err = h._apri(percorso, h._GENERIC_READ, h._SOVRAPPOSTO)
+        if self._hl is None:
+            k32.CloseHandle(self._hs)
+            raise OSError(err, f"apertura in lettura di {percorso} non riuscita")
+        try:
+            self._d = h._Descrittore(self._hs)
+        except OSError:
+            k32.CloseHandle(self._hs)
+            k32.CloseHandle(self._hl)
+            raise
+        c = self._d.caps
+        self.dim_lettura, self.dim_scrittura, self.dim_feature = (c.InputReportByteLength, c.OutputReportByteLength,
+                                                                  c.FeatureReportByteLength)
+        attr = h._HIDD_ATTRIBUTES(Size=ctypes.sizeof(h._HIDD_ATTRIBUTES))
+        hid.HidD_GetAttributes(self._hs, ctypes.byref(attr))
+        self.vid, self.pid = attr.VendorID, attr.ProductID
+        self.prodotto = h._stringa(self._hs, "HidD_GetProductString")
+        self._chiusa = False
+        self._attesa = _Attesa()
+        self._usa_set_report = False
+        self._blocco = threading.Lock()
+        log.info("HID %04X:%04X «%s» aperto: ingresso %d, uscita %d, feature %d byte", self.vid, self.pid,
+                 self.prodotto, self.dim_lettura, self.dim_scrittura, self.dim_feature)
+        threading.Thread(target=self._leggi, name="barra-hid-leggi", daemon=True).start()
+
+    def scrivi(self, dati: bytes) -> None:
+        _, _, k32 = h._win()
+        dati = bytes(dati)
+        if self.dim_scrittura and len(dati) < self.dim_scrittura:
+            dati = dati + bytes(self.dim_scrittura - len(dati))
+        buf = (ctypes.c_ubyte * len(dati)).from_buffer_copy(dati)
+        with self._blocco:
+            if not self._usa_set_report:
+                scritti = wintypes.DWORD()
+                if k32.WriteFile(self._hs, buf, len(dati), ctypes.byref(scritti), None):
+                    return
+                log.info("WriteFile non riuscita (errore %d): passo a HidD_SetOutputReport", ctypes.get_last_error())
+                self._usa_set_report = True
+            if not h._win()[0].HidD_SetOutputReport(self._hs, buf, len(dati)):
+                raise OSError(ctypes.get_last_error(), "scrittura sulla barra non riuscita")
+
+    def imposta_rapporto_uscita(self, dati: bytes) -> None:
+        dati = bytes(dati).ljust(self.dim_scrittura, b"\0")
+        buf = (ctypes.c_ubyte * len(dati)).from_buffer_copy(dati)
+        if not h._win()[0].HidD_SetOutputReport(self._hs, buf, len(dati)):
+            raise OSError(ctypes.get_last_error(), "HidD_SetOutputReport non riuscita")
+
+    def leggi_feature(self, numero: int | bytes) -> bytes:
+        hid = h._win()[0]
+        if not hasattr(hid.HidD_GetFeature, "argtypes") or hid.HidD_GetFeature.argtypes is None:
+            hid.HidD_GetFeature.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.ULONG]
+            hid.HidD_GetFeature.restype = wintypes.BOOLEAN
+        buf = (ctypes.c_ubyte * max(1, self.dim_feature))()
+        buf[0] = numero[0] if isinstance(numero, (bytes, bytearray)) else numero
+        if not hid.HidD_GetFeature(self._hs, buf, len(buf)):
+            raise OSError(ctypes.get_last_error(), "HidD_GetFeature non riuscita")
+        return bytes(buf)
+
+    def imposta_feature(self, dati: bytes) -> None:
+        hid = h._win()[0]
+        if not hasattr(hid.HidD_SetFeature, "argtypes") or hid.HidD_SetFeature.argtypes is None:
+            hid.HidD_SetFeature.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.ULONG]
+            hid.HidD_SetFeature.restype = wintypes.BOOLEAN
+        dati = bytes(dati).ljust(self.dim_feature, b"\0")
+        buf = (ctypes.c_ubyte * len(dati)).from_buffer_copy(dati)
+        if not hid.HidD_SetFeature(self._hs, buf, len(buf)):
+            raise OSError(ctypes.get_last_error(), "HidD_SetFeature non riuscita")
+
+    def aspetta(self, secondi: float) -> bool:
+        return self._attesa.aspetta(secondi)
+
+    def chiudi(self) -> None:
+        self._chiusa = True   # il thread di lettura se ne accorge entro mezzo secondo e chiude tutto
+
+    def _leggi(self) -> None:
+        _, _, k32 = h._win()
+        n = self.dim_lettura
+        evento = k32.CreateEventW(None, True, False, None)
+        buf = (ctypes.c_ubyte * max(1, n))()
+        letti = wintypes.DWORD()
+        try:
+            while not self._chiusa and n:
+                ov = h._OVERLAPPED(hEvent=evento)
+                if not k32.ReadFile(self._hl, buf, n, None, ctypes.byref(ov)):
+                    err = ctypes.get_last_error()
+                    if err != h._IN_CORSO:
+                        self._fine(f"lettura non riuscita (errore {err})")
+                        return
+                while k32.WaitForSingleObject(evento, 500) == h._ATTESA_SCADUTA:
+                    if self._chiusa:
+                        k32.CancelIoEx(self._hl, ctypes.byref(ov))
+                        k32.GetOverlappedResult(self._hl, ctypes.byref(ov), ctypes.byref(letti), True)
+                        return
+                if not k32.GetOverlappedResult(self._hl, ctypes.byref(ov), ctypes.byref(letti), False):
+                    self._fine(f"lettura non riuscita (errore {ctypes.get_last_error()})")
+                    return
+                try:
+                    self._ricevi(bytes(buf[:letti.value]))
+                except Exception:
+                    log.exception("Rapporto della barra non gestito: %s", bytes(buf[:letti.value]).hex())
+                self._attesa.arrivato()
+        finally:
+            k32.CloseHandle(evento)
+            k32.CloseHandle(self._hl)
+            k32.CloseHandle(self._hs)
+            self._d.libera()
+
+    def _fine(self, perche: str) -> None:
+        if not self._chiusa:
+            self._chiusa = True
+            log.warning("Barra HID %s: %s", self.percorso, perche)
+            if self._persa:
+                self._persa()
+
+
+class PortaSeriale:
+    def __init__(self, porta: str, ricevi: Callable[[bytes], None], persa: Callable[[], None] | None = None,
+                 velocita: int = 9600, parita: str = "N", attesa: float = 0.2, attesa_scrittura: float | None = None):
+        import serial  # pyserial: è già nelle dipendenze
+
+        self.porta = porta
+        self._ricevi, self._persa = ricevi, persa
+        self._s = serial.Serial(porta, baudrate=velocita, parity=parita, timeout=attesa,
+                                write_timeout=attesa_scrittura)
+        self._chiusa = False
+        self._attesa = _Attesa()
+        log.info("Porta %s aperta a %d baud, parità %s", porta, velocita, parita)
+        threading.Thread(target=self._leggi, name="barra-seriale-leggi", daemon=True).start()
+
+    def scrivi(self, dati: bytes) -> None:
+        self._s.write(bytes(dati))
+
+    def leggi(self, n: int) -> bytes:
+        """Dentro ricevi(): il resto di un pacchetto. Meno byte se non arrivano in tempo."""
+        return self._s.read(n)
+
+    def aspetta(self, secondi: float) -> bool:
+        return self._attesa.aspetta(secondi)
+
+    def chiudi(self) -> None:
+        self._chiusa = True
+        try:
+            self._s.cancel_read()
+        except Exception:
+            pass
+
+    def _leggi(self) -> None:
+        try:
+            while not self._chiusa:
+                try:
+                    b = self._s.read(1)
+                except Exception as e:
+                    if not self._chiusa:
+                        self._chiusa = True
+                        log.warning("Porta %s: lettura non riuscita (%s)", self.porta, e)
+                        if self._persa:
+                            self._persa()
+                    return
+                if not b:
+                    continue
+                try:
+                    self._ricevi(b)
+                except Exception:
+                    log.exception("Dati della barra non gestiti (porta %s)", self.porta)
+                self._attesa.arrivato()
+        finally:
+            try:
+                self._s.close()
+            except Exception:
+                pass
+
+
+class DriverBarra:
+    """La parte comune dei driver: scrittura con l'ultima riga e il cursore che lampeggia, gesti, perdita.
+
+    Un driver: nel suo __init__ chiama DriverBarra.__init__, apre la porta, scopre `nome` e `celle`, poi
+    chiama `self._parti()`. Implementa `_manda(celle)` (celle già con il cursore) e `_spegni()` (chiude la
+    porta). Quando arriva una combinazione di tasti chiama `self._gesto(nomi, celle_instradamento)`."""
+
+    nome = "barra braille"
+    celle = 0
+
+    def __init__(self, su_gesto: Callable[[h.Gesto], None], su_persa: Callable[["DriverBarra"], None],
+                 lampeggia: bool = True):
+        self._su_gesto, self._su_persa = su_gesto, su_persa
+        self.lampeggia = lampeggia
+        self._riga: tuple[list[int], int | None] | None = None
+        self._nuova = threading.Event()
+        self._chiuso = False
+        self._blocco = threading.Lock()
+
+    def _parti(self) -> None:
+        log.info("Barra %s collegata con il driver %s: %d celle", self.nome, type(self).__module__, self.celle)
+        threading.Thread(target=self._scrivi, name="barra-scrivi", daemon=True).start()
+
+    def scrivi(self, celle: list[int], cursore: int | None) -> None:
+        self._riga = (list(celle[:self.celle]) + [0] * max(0, self.celle - len(celle)), cursore)
+        self._nuova.set()
+
+    def chiudi(self) -> None:
+        with self._blocco:
+            if self._chiuso:
+                return
+            self._chiuso = True
+        self._nuova.set()
+        try:
+            self._spegni()
+        except Exception:
+            log.exception("Chiusura della barra non riuscita")
+
+    def _manda(self, celle: list[int]) -> None:
+        raise NotImplementedError
+
+    def _spegni(self) -> None:
+        raise NotImplementedError
+
+    def _gesto(self, nomi, celle=()) -> None:
+        g = h.Gesto(frozenset(nomi), tuple(sorted(celle)))
+        try:
+            self._su_gesto(g)
+        except Exception:
+            log.exception("Gesto della barra non gestito")
+
+    def _persa(self) -> None:
+        with self._blocco:
+            if self._chiuso:
+                return
+        self._su_persa(self)
+
+    def _scrivi(self) -> None:
+        acceso, ultima = True, None
+        while not self._chiuso:
+            riga = self._riga
+            lampeggia = self.lampeggia and riga is not None and riga[1] is not None
+            arrivata = self._nuova.wait(h.LAMPEGGIO if lampeggia else None)
+            self._nuova.clear()
+            if self._chiuso:
+                return
+            riga = self._riga
+            if riga is None:
+                continue
+            acceso = True if arrivata else (not acceso if lampeggia else True)
+            celle = h.con_cursore(riga[0], riga[1], acceso)
+            if celle == ultima:
+                continue
+            try:
+                self._manda(celle)
+                ultima = celle
+            except Exception as e:
+                log.warning("Scrittura sulla barra %s non riuscita: %s", self.nome, e)
+                self._persa()
+                return
+
+
+# --- che cosa c'è attaccato -------------------------------------------------------------------
+
+class Trovato:
+    """Un dispositivo USB che potrebbe essere una barra: tipo «hid» o «seriale», VID, PID, dove (il percorso
+    HID o la porta COM), il nome del prodotto e, per l'HID, la pagina di utilizzo."""
+
+    def __init__(self, tipo: str, vid: int, pid: int, dove: str, nome: str = "", pagina: int = 0):
+        self.tipo, self.vid, self.pid, self.dove, self.nome, self.pagina = tipo, vid, pid, dove, nome, pagina
+
+    def __repr__(self) -> str:
+        return f"{self.tipo} {self.vid:04X}:{self.pid:04X} {self.nome!r} {self.dove}"
+
+
+def hid_presenti(salta: set[str] | None = None) -> list[Trovato]:
+    """I dispositivi HID, con VID, PID e pagina. Quelli in `salta` non si aprono nemmeno."""
+    hid, _, k32 = h._win()
+    out = []
+    for p in h.percorsi():
+        if salta and p in salta:
+            continue
+        hd, _ = h._apri(p, 0)
+        if hd is None:
+            continue
+        try:
+            d = h._Descrittore(hd)
+            pagina = d.caps.UsagePage
+            d.libera()
+        except OSError:
+            pagina = 0
+        attr = h._HIDD_ATTRIBUTES(Size=ctypes.sizeof(h._HIDD_ATTRIBUTES))
+        hid.HidD_GetAttributes(hd, ctypes.byref(attr))
+        nome = h._stringa(hd, "HidD_GetProductString")
+        k32.CloseHandle(hd)
+        out.append(Trovato("hid", attr.VendorID, attr.ProductID, p, nome, pagina))
+    return out
+
+
+def seriali_presenti() -> list[Trovato]:
+    """Le porte seriali USB con VID e PID (pyserial). Quelle Bluetooth non hanno VID e PID: non ci sono."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return []
+    return [Trovato("seriale", p.vid, p.pid, p.device, p.product or p.description or "")
+            for p in list_ports.comports() if p.vid is not None and p.pid is not None]

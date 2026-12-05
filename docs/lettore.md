@@ -447,8 +447,17 @@ riavvia NVDA.
 Grillo mostra sulla barra braille quello che dice: l'elemento che ha il focus, la riga del cursore nei
 campi e nei documenti, gli avvisi delle applicazioni. Per ora funziona con le **barre dello standard HID
 braille**, che Windows riconosce senza driver del produttore: tra queste Orbit Reader 20 e 40 (impostate
-come HID), Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, HumanWare Brailliant in modalità OpenBraille. Le
-barre che vogliono il loro protocollo (Handy Tech, Eurobraille, Focus più vecchie, HIMS) arriveranno dopo.
+come HID), Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, HumanWare Brailliant in modalità OpenBraille.
+
+**Barre con il protocollo del produttore (sperimentale).** Con «Driver dei produttori (sperimentali)» acceso,
+nelle impostazioni Braille, Grillo prova anche le barre di quattro famiglie, collegate via USB: Help Tech
+(Handy Tech: Active Braille, Activator, Actilino, Basic Braille, Braille Star e le altre), Eurobraille (Esys,
+Esytime, b.note, b.book), Baum e quelle che usano il suo protocollo (VarioUltra, Pronto, Refreshabraille,
+Orbit Reader in modalità Baum) e HumanWare Brailliant (anche APH Mantis Q40 e Chameleon 20, BrailleOne, NLS
+eReader) nel protocollo HumanWare. I driver sono portati da NVDA, ma **nessuno è ancora stato provato con una
+barra vera**: se ne hai una, accendili, prova e manda il diario della barra. Via Bluetooth queste barre non si
+trovano ancora da sole. Focus delle generazioni vecchie e HIMS, che vogliono il driver USB del produttore, non ci
+sono.
 
 **Collegarla.** Basta attaccarla, via USB o Bluetooth se la barra si presenta come HID: Grillo la cerca da
 solo ogni pochi secondi, dice «Barra braille collegata» con il nome e il numero di celle, e «Barra braille

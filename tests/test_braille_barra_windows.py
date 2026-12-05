@@ -127,3 +127,22 @@ def test_la_barra_collegata_e_scollegata_si_dice(lettore_finto, display_finto):
     assert lettore_finto.voce.detto[-1] == "Barra braille collegata: Orbit Reader 20, 20 celle"
     lettore_finto._barra(None)
     assert lettore_finto.voce.detto[-1] == "Barra braille scollegata"
+
+
+def test_si_trovano_hid_e_porte_seriali_con_vid_e_pid():
+    from grillo import braille_io
+
+    hid = braille_io.hid_presenti()
+    assert all(t.tipo == "hid" and t.dove.startswith("\\\\?\\") for t in hid)
+    assert all(t.tipo == "seriale" for t in braille_io.seriali_presenti())
+
+
+def test_il_cercatore_con_i_driver_dei_produttori_parte_e_si_ferma_senza_barra():
+    from grillo import braille_hid, braille_produttori
+
+    assert [m.NOME for m in braille_produttori.driver()] == ["Help Tech", "Eurobraille", "Baum", "HumanWare Brailliant"]
+    arrivati = []
+    c = braille_hid.Cercatore(arrivati.append, ogni=0.2, produttori=True, escludi={"COM1"})
+    time.sleep(0.8)
+    c.ferma()
+    assert all(m[0] != "barra" or m[1] is None for m in arrivati)

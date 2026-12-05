@@ -550,8 +550,15 @@ class Barra:
 class Cercatore:
     """Cerca la barra e la tiene collegata. Parla con il lettore solo con `manda`."""
 
-    def __init__(self, manda: Callable[[tuple], None], lampeggia: bool = True, ogni: float = OGNI):
+    def __init__(self, manda: Callable[[tuple], None], lampeggia: bool = True, ogni: float = OGNI,
+                 produttori: bool = False, escludi: set[str] | None = None):
         self._manda, self.lampeggia, self._ogni = manda, lampeggia, ogni
+        self.produttori = produttori       # prima i driver dei produttori (braille_produttori/, sperimentali)
+        self._moduli: list | None = None
+        self._scartati_prod: set[str] = set()
+        # Porte da non toccare mai: la scheda di Grillo (scheda.porta). Il chip FTDI di Help Tech è anche in
+        # tante altre schede, e mandargli i comandi di una barra le disturberebbe.
+        self._escludi = {p.upper() for p in (escludi or ()) if p}
         self._ferma = threading.Event()
         self._sveglia = threading.Event()
         self.barra: Barra | None = None
@@ -580,6 +587,8 @@ class Cercatore:
             self._sveglia.clear()
 
     def _cerca(self) -> None:
+        if self.produttori and self._prova_produttori():
+            return
         hid, _, k32 = _win()
         presenti = percorsi()
         self._scartati &= set(presenti)
@@ -639,10 +648,47 @@ class Cercatore:
         self._manda(("barra", barra))
         return True
 
+    def _prova_produttori(self) -> bool:
+        """Le barre con il protocollo del produttore, riconosciute da VID e PID come fa NVDA."""
+        from . import braille_io, braille_produttori
+
+        if self._moduli is None:
+            self._moduli = braille_produttori.driver()
+            log.info("Driver dei produttori: %s", ", ".join(m.NOME for m in self._moduli) or "nessuno")
+        trovati = braille_io.hid_presenti(self._scartati_prod) + braille_io.seriali_presenti()
+        presenti = {t.dove for t in trovati} | set(percorsi())
+        self._scartati_prod &= presenti
+        for t in trovati:
+            if t.dove in self._scartati_prod or t.dove.upper() in self._escludi or self._ferma.is_set():
+                continue
+            moduli = braille_produttori.per(t, self._moduli)
+            if not moduli:
+                if t.tipo == "seriale":
+                    self._scartati_prod.add(t.dove)
+                continue
+            log.info("Possibile barra %s: %s", "/".join(m.NOME for m in moduli), t)
+            for m in moduli:
+                try:
+                    barra = m.Driver(t, self._gesto, self._persa, self.lampeggia)
+                except OSError as e:
+                    log.warning("Driver %s su %s: %s", m.NOME, t.dove, e)
+                    if e.errno in (_ERRORE_CONDIVISIONE, _ERRORE_ACCESSO) and t.dove not in self._occupati:
+                        self._occupati.add(t.dove)
+                        self._manda(("barra_avviso", f"La barra braille {t.nome or m.NOME} è usata da un altro programma"))
+                    continue
+                except Exception:
+                    log.exception("Driver %s su %s non riuscito", m.NOME, t.dove)
+                    continue
+                self.barra = barra
+                self._manda(("barra", barra))
+                return True
+            self._scartati_prod.add(t.dove)
+        return False
+
     def _gesto(self, g: Gesto) -> None:
         self._manda(("barra_tasti", g, time.perf_counter()))
 
-    def _persa(self, barra: Barra) -> None:
+    def _persa(self, barra) -> None:
         if barra is not self.barra:
             return
         self.barra = None

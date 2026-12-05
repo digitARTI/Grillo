@@ -312,7 +312,9 @@ class Lettore:
         self._app_di: dict[int, str] = {}   # pid -> nome del programma, per le regole di braille.json
         self.barre: braille_hid.Cercatore | None = None
         if leggi("braille.attivo"):
-            self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"))
+            self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"),
+                                                 produttori=leggi("braille.produttori"),
+                                                 escludi={leggi("scheda.porta")})
         self.touchpad: touchpad.Touchpad | None = None  # la modalità touchpad, se accesa
         self._gesti: Gesti | None = None
         self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
@@ -599,9 +601,13 @@ class Lettore:
                 self.barre.lampeggia = leggi("braille.cursore_lampeggia")
             if self.braille.display is not None:
                 self.braille.display.lampeggia = leggi("braille.cursore_lampeggia")
+        if "braille.produttori" in chiavi and self.barre is not None:
+            self.barre.produttori = leggi("braille.produttori")
         if "braille.attivo" in chiavi:
             if leggi("braille.attivo") and self.barre is None:
-                self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"))
+                self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"),
+                                                 produttori=leggi("braille.produttori"),
+                                                 escludi={leggi("scheda.porta")})
             elif not leggi("braille.attivo") and self.barre is not None:
                 self.barre.ferma()
                 self.barre = None

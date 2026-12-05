@@ -270,6 +270,11 @@ def _schema() -> dict[str, Impostazione]:
         "Acceso, Grillo cerca una barra braille HID (Orbit Reader, Mantis Q40, Focus 40, Brailliant in modalità "
         "OpenBraille e le altre dello standard) e la collega da sola, anche se la attacchi dopo. Dice quando la "
         "barra si collega e quando si stacca.", processo="lettore", subito=True)
+    add("braille.produttori", "si_no", False, "Driver dei produttori (sperimentali)", "braille",
+        "Acceso, Grillo prova anche le barre con il protocollo del produttore: Help Tech (Handy Tech), Eurobraille, "
+        "Baum e Orbit, HumanWare Brailliant. Sono portati da NVDA ma non ancora provati con una barra vera: se la "
+        "tua barra è una di queste, prova e manda il diario della barra dalla Diagnostica.",
+        processo="lettore", subito=True)
     add("braille.tabella", "testo", "it-it-comp6", "Tabella braille", "braille",
         "Come si scrive il testo in braille. Le tabelle di liblouis sono quelle di NVDA; quella di riserva serve "
         "se liblouis manca e fa un carattere per cella.", processo="lettore", subito=True,
