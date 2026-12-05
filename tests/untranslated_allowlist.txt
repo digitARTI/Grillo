@@ -1,0 +1,2 @@
+# Italian-looking string literals that are not user-facing text and stay as they are.
+# One per line: path:line  # reason   (line numbers move: update them when the file changes)
