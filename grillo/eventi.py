@@ -30,6 +30,12 @@ sys.coinit_flags = 0  # COINIT_MULTITHREADED
 
 log = logging.getLogger("grillo.eventi")
 
+# Millisecondi oltre i quali UI Automation smette di aspettare un'app: per collegarsi e per ogni domanda.
+# Tanti da non tagliare le letture lunghe di un'app sana (tutta la finestra di Esplora file), pochi da
+# non lasciare muto il lettore per 20 secondi con un'app bloccata.
+ATTESA_CONNESSIONE = 1500
+ATTESA_DOMANDA = 5000
+
 # Coordinate in pixel veri anche con lo schermo scalato, come fa screen.py per l'assistente: senza,
 # i rettangoli di UI Automation non combaciano con la cattura dello schermo e l'OCR legge la zona
 # sbagliata (misurato al 125%). Va detto a Windows presto, prima di chiedere qualsiasi rettangolo.
@@ -89,6 +95,13 @@ def uia():
                     nuovo = comtypes.client.CreateObject(U.CUIAutomation8, interface=U.IUIAutomation5)
                 except Exception:
                     nuovo = comtypes.client.CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
+                try:
+                    # Un'app che non risponde non deve lasciare il lettore muto: di suo Windows aspetta
+                    # fino a 20 secondi per ogni domanda, poi la domanda fallisce come ogni altro errore.
+                    nuovo.ConnectionTimeout = ATTESA_CONNESSIONE
+                    nuovo.TransactionTimeout = ATTESA_DOMANDA
+                except Exception:
+                    log.info("Tempi massimi di UI Automation non impostati", exc_info=True)
                 richiesta = nuovo.CreateCacheRequest()
                 for pid in PROPRIETA.values():
                     richiesta.AddProperty(pid)
