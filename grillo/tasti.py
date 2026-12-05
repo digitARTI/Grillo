@@ -18,6 +18,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
+from . import guardia_tasti
 from .impostazioni import leggi
 
 log = logging.getLogger("grillo.tasti")
@@ -44,6 +45,11 @@ kernel32.GetModuleHandleW.restype = ctypes.c_void_p
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 
 _GIU = (0x0100, 0x0104)  # WM_KEYDOWN, WM_SYSKEYDOWN
+_RIMETTI = 0x8001        # WM_APP + 1: al thread del hook, «rimetti il gancio»
+# Il gancio si considera staccato se la tastiera (vista col raw input) ha mandato un tasto e il gancio
+# non ne ha visto nessuno da MARGINE secondi prima a CONTROLLO secondi dopo. Si rimette al massimo
+# una volta ogni RIMETTI_OGNI secondi.
+MARGINE, CONTROLLO, RIMETTI_OGNI = 0.25, 0.5, 10.0
 _FINTO = 0x10            # tasto mandato da un programma (anche da Grillo quando scrive)
 # Il tasto Grillo (tastiera.tasto_grillo nelle impostazioni) -> (tasti, come si chiamano a voce)
 TASTI_GRILLO = {"entrambi": ((0x2D, 0x14), "Ins o Bloc Maiusc"), "ins": ((0x2D,), "Ins"),
@@ -91,12 +97,18 @@ class Tasti:
         self._ultimo_colpo = (0, 0.0)
         self._lascia = 0           # tasti Grillo che stiamo mandando noi e devono passare
         self.ok = False            # vero quando Windows ci ha dato il gancio della tastiera
+        # Windows stacca senza dirlo un gancio che risponde troppo piano (LowLevelHooksTimeout): da lì
+        # Grillo non sentirebbe più i tasti. su_rimesso() quando la guardia l'ha rimesso e funziona.
+        self.su_rimesso: Callable[[], None] | None = None
+        self._visto = 0.0          # quando il gancio ha visto l'ultimo tasto (time.monotonic)
+        self._rimesso_a = 0.0      # quando la guardia l'ha rimesso l'ultima volta
+        self._da_dire = False      # rimesso: si dice al primo tasto che il gancio vede di nuovo
         self._thread = threading.Thread(target=self._gira, name="tasti", daemon=True)
         self._thread.start()
 
     def _gira(self) -> None:
         self._proc = HOOKPROC(self._hook)  # tenuto in vita: Windows lo richiama
-        self._h = user32.SetWindowsHookExW(13, self._proc, kernel32.GetModuleHandleW(None), 0)  # WH_KEYBOARD_LL
+        self._h = self._aggancia()
         if not self._h:
             log.error("Hook di tastiera non installato (errore %d)", ctypes.get_last_error())
             self.pronto.set()
@@ -104,10 +116,32 @@ class Tasti:
         log.info("Tastiera in ascolto (tasto Grillo: %s)", self.nome_grillo)
         self.ok = True
         self.pronto.set()
+        guardia_tasti.avvia(self)
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            pass
+            if msg.message == _RIMETTI:  # dalla guardia: il gancio va rimesso, da questo thread
+                user32.UnhookWindowsHookEx(self._h)  # se Windows l'ha già tolto non fa niente
+                nuovo = self._aggancia()
+                if nuovo:
+                    self._h, self._da_dire = nuovo, True
+                    log.warning("Gancio della tastiera rimesso")
+                else:
+                    log.error("Gancio della tastiera non rimesso (errore %d)", ctypes.get_last_error())
         user32.UnhookWindowsHookEx(self._h)
+
+    def _aggancia(self):
+        return user32.SetWindowsHookExW(13, self._proc, kernel32.GetModuleHandleW(None), 0)  # WH_KEYBOARD_LL
+
+    def rimetti(self) -> None:
+        """Rimette il gancio (lo fa il suo thread, che è quello che riceve i tasti)."""
+        self._rimesso_a = time.monotonic()
+        user32.PostThreadMessageW(self._thread.ident, _RIMETTI, 0, 0)
+
+    def staccato(self, tasto_a: float, adesso: float) -> bool:
+        """Vero se la tastiera ha mandato un tasto (tasto_a, dal raw input) che il gancio non ha visto,
+        ed è passato abbastanza tempo per esserne sicuri. Non dice niente sul primo piano: vedi guardia."""
+        return (self.ok and tasto_a > 0 and adesso - tasto_a >= CONTROLLO and self._visto < tasto_a - MARGINE
+                and adesso - self._rimesso_a >= RIMETTI_OGNI)
 
     def chiudi(self) -> None:
         user32.PostThreadMessageW(self._thread.ident, 0x0012, 0, 0)  # WM_QUIT
@@ -118,6 +152,11 @@ class Tasti:
         self._grillo = 0
 
     def _hook(self, code: int, wparam: int, lparam: int) -> int:
+        self._visto = time.monotonic()
+        if self._da_dire:
+            self._da_dire = False
+            if self.su_rimesso:
+                self.su_rimesso()  # deve solo mettere in coda, come gli altri
         try:
             if code == 0 and self._tasto(wparam in _GIU, ctypes.cast(lparam, ctypes.POINTER(_KBD)).contents):
                 return 1  # mangiato: non arriva all'applicazione

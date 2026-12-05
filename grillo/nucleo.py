@@ -17,11 +17,12 @@ import logging
 
 import numpy as np
 
-from . import impostazioni, web
 from .canale import Collegamento
 from .impostazioni import leggi
 
 log = logging.getLogger("grillo.nucleo")
+
+ESCI_ENTRO = 1.0  # secondi che il thread del lettore ha per prendere «esci» (il supervisore ne dà 3 in tutto)
 
 
 class Nucleo:
@@ -60,36 +61,21 @@ class Nucleo:
             self.l.assistente_vivo = "assistente" in pid
             self.l.interfaccia_viva = "interfaccia" in pid
         elif t == "impostazioni_cambiate":
-            self._impostazioni(set(msg.get("chiavi") or []))
+            # Toccano lo stato del lettore (eco, tasti, dizionario): nel suo thread, come tutto il resto.
+            self.l._q.put(("impostazioni_cambiate", set(msg.get("chiavi") or [])))
         elif t == "esci":
+            self._esci()
+
+    def _esci(self) -> None:
+        """Chiude il lettore dal suo thread. Se quel thread è fermo su un'applicazione che non risponde,
+        dopo ESCI_ENTRO secondi lo chiude da qui: chiudersi conta più dell'ordine."""
+        self.l._q.put(("esci",))
+        if not self.l.chiudendo.wait(ESCI_ENTRO):
+            log.warning("Il thread del lettore non risponde: chiudo da qui")
             self.l.chiudi(da_fuori=True)
-
-    def _impostazioni(self, chiavi: set[str]) -> None:
-        impostazioni.IMPOSTAZIONI.ricarica()
-        voce, l = self.l.voce, self.l
-        for chiave in ("lettore.velocita", "lettore.volume", "tastiera.eco_caratteri", "tastiera.eco_parole"):
-            if chiave in chiavi:
-                l.applica_impostazione(chiave, leggi(chiave))
-        if "tastiera.tasto_grillo" in chiavi:
-            l.tasti.cambia_tasto(leggi("tastiera.tasto_grillo"))
-        if "web.rileggi_dopo" in chiavi:
-            web.VECCHIO = leggi("web.rileggi_dopo")
-        if chiavi & {"dizionario", "lettore.parole_inglesi"} and voce.pronuncia is not None:
-            voce.pronuncia.carica()
-        if "tasti" in chiavi:
-            from . import comandi
-
-            l.comandi = comandi.attivi()
-        if any(k.startswith("braille.") for k in chiavi):
-            l._q.put(("braille_impostazioni", {k for k in chiavi if k.startswith("braille.")}))
-        if "etichette" in chiavi:
-            from .etichette import ETICHETTE
-
-            ETICHETTE.carica()
-        log.info("Impostazioni applicate: %s", ", ".join(sorted(chiavi)) or "-")
 
     def _orfano(self) -> None:
         """Il supervisore non c'è più: senza di lui nessuno riavvia niente, e un Grillo nuovo avvierebbe
         un secondo lettore. Meglio chiudersi."""
         log.warning("Il supervisore è caduto: chiudo il lettore")
-        self.l.chiudi(da_fuori=True)
+        self._esci()

@@ -74,6 +74,7 @@ SENZA_RISPOSTA = 3.0  # secondi in cui si riprova se alla domanda «chi ha il fo
 DI_PASSAGGIO = 0.25   # secondi che il focus deve restare su una finestra o un pannello perché si dica (fuoco.py)
 DOPO_LA_SCELTA = 0.08  # secondi: un suggerimento scelto si dice se intanto il focus non è andato altrove
 DOPO_IL_CURSORE = 0.06  # secondi: se Windows non dice che il cursore si è mosso, si legge lo stesso
+BATTITO = 2.0         # secondi tra un «vivo» e l'altro al supervisore: se smettono, il lettore è fermo
 COL_FOCUS = 0.5       # secondi: quanto aspetta il testo di una finestra di Grillo il focus con cui dirsi
 
 # Tasti che spostano il cursore nel testo -> cosa leggere dopo (con Ctrl, senza Ctrl).
@@ -277,6 +278,7 @@ class Lettore:
         self._rev_i = 0                    # l'elemento della revisione dove si è arrivati
         self._esci_a = 0.0                 # il primo Grillo+Q: al secondo si chiude
         self.chiuso = threading.Event()
+        self.chiudendo = threading.Event()  # la chiusura è cominciata (chiuso arriva dopo, a voce finita)
         self._q: queue.Queue = queue.Queue()
         self._ultimo: dict | None = None   # l'elemento annunciato per ultimo
         self._ultimo_a = 0.0
@@ -292,6 +294,8 @@ class Lettore:
         self._nav = None                   # oggetto della navigazione a oggetti (None: il focus)
         self._attivo: tuple[float, list[str]] | None = None  # oggetto appena attivato: (quando, stato di prima)
         self._trovati: list = []           # risultati dell'ultima ricerca
+        self._battito_a = 0.0              # l'ultimo «vivo» mandato al supervisore (Grillo intero)
+        self._gen_finestra = 0             # la generazione della voce quando è stata chiesta la finestra intera
         self._trovato = 0
         self._cerca = ""
         self._zitto = False                # l'ultima attivazione non vuole «Fatto» (viene da una pagina web)
@@ -342,6 +346,7 @@ class Lettore:
         self.touchpad: touchpad.Touchpad | None = None  # la modalità touchpad, se accesa
         self._gesti: Gesti | None = None
         self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
+        self.tasti.su_rimesso = lambda: self._q.put(("tastiera_rimessa",))
         threading.Thread(target=self._gira, name="lettore", daemon=True).start()
 
     def pronto(self, secondi: float = 15.0) -> bool:
@@ -384,6 +389,10 @@ class Lettore:
     def _gira(self) -> None:
         while not self.chiuso.is_set():
             adesso = time.perf_counter()
+            if self.canale and adesso - self._battito_a >= BATTITO:
+                # Da questo thread, non da un altro: dice che il lettore lavora, non solo che il processo c'è.
+                self._battito_a = adesso
+                self.canale.invia({"t": "vivo", "a": "supervisore"})
             scadenze = [s for s in (self._verifica, self._leggi[1] + DOPO_IL_CURSORE if self._leggi else 0.0,
                                     self._attivo[0] + DOPO_IL_TASTO if self._attivo else 0.0,
                                     self._scelta_detta[1] + DOPO_LA_SCELTA if self._scelta_detta else 0.0,
@@ -1191,17 +1200,21 @@ class Lettore:
     def leggi_finestra(self) -> None:
         finestra = user32.GetForegroundWindow()
         self.voce.di(_titolo(finestra) or "Finestra senza titolo")
-        prima, dette = "", 0
-        for d in eventi.discendenti(finestra):
-            # Senza nome per UI Automation ma con un'etichetta imparata (Grillo+E): si legge lo stesso.
-            if not (d["nome"] or ETICHETTE.nome(d)) or d.get("tipo") in _CONTENITORI:
-                continue
-            testo = frase(d)
-            if testo != prima:
-                self.voce.di(testo, interrompi=False)
-                dette += 1
-            prima = testo
-        if dette < capire.POCO:
+        self._gen_finestra = self.voce.generazione()  # un tasto premuto intanto zittisce anche il resto
+        # In sottofondo: con migliaia di elementi (una cartella piena) leggerli tutti chiede dei secondi, e
+        # intanto il lettore deve continuare a rispondere ai tasti.
+        self._in_sottofondo(lambda hwnd: (hwnd, _frasi_finestra(hwnd)), finestra, evento="finestra_letta")
+
+    def _finestra_letta(self, n: int, letta: tuple[int, list[str]] | str, t: float) -> None:
+        if n != self._richiesta:
+            return  # nel frattempo è stato chiesto altro
+        if isinstance(letta, str):  # la lettura non è riuscita: lo dice
+            self.voce.di(letta, interrompi=False)
+            return
+        finestra, testi = letta
+        for testo in testi:
+            self.voce.di(testo, interrompi=False, generazione=self._gen_finestra)
+        if len(testi) < capire.POCO:
             # La finestra non espone niente (un'app remota, un programma disegnato a mano): invece
             # del silenzio si leggono le scritte dai pixel.
             self._ocr(finestra)
@@ -1223,7 +1236,9 @@ class Lettore:
 
     # --- funzioni intelligenti (capire.py): lente, in un thread a parte ---------------------------
 
-    def _in_sottofondo(self, lavoro, finestra: int, t: float | None = None) -> None:
+    def _in_sottofondo(self, lavoro, finestra: int, t: float | None = None, evento: str = "risposta") -> None:
+        """lavoro(finestra) in un thread a parte; il risultato torna nel thread del lettore come
+        (evento, numero della richiesta, risultato, istante). Solo l'ultima richiesta vale."""
         self._richiesta += 1
         n, t = self._richiesta, t or self.voce.origine or time.perf_counter()
 
@@ -1231,9 +1246,9 @@ class Lettore:
             try:
                 risposta = lavoro(finestra)
             except Exception:
-                log.exception("Errore in una funzione intelligente")
+                log.exception("Errore in un lavoro in sottofondo")
                 risposta = "Qualcosa è andato storto."
-            self._q.put(("risposta", n, risposta, t))
+            self._q.put((evento, n, risposta, t))
 
         threading.Thread(target=gira, name="capire", daemon=True).start()
 
@@ -1750,18 +1765,31 @@ class Lettore:
             self._in_sottofondo(lambda hwnd: capire.rispondi(hwnd, domanda, self.web), user32.GetForegroundWindow(), t)
         elif vk == 0x0D:
             self.tasti.cattura = None
-            self._trovati = eventi.cerca(user32.GetForegroundWindow(), self._cerca) if self._cerca else []
-            self._trovato = -1
-            if self._trovati:
-                self.cerca_successivo()
-            else:
-                self.voce.di(f"Nessun elemento con {self._cerca}" if self._cerca else "Ricerca annullata")
+            if not self._cerca:
+                self.voce.di("Ricerca annullata")
+                return
+            testo = self._cerca
+            # In sottofondo, come leggi_finestra: la ricerca guarda tutti gli elementi della finestra.
+            self._in_sottofondo(lambda hwnd: eventi.cerca(hwnd, testo), user32.GetForegroundWindow(), t,
+                                evento="ricerca_fatta")
         elif vk == 0x08:
             self._cerca = self._cerca[:-1]
             self.voce.di(self._cerca or "vuoto")
         elif ch:
             self._cerca += ch
             self.voce.di(carattere(ch))
+
+    def _ricerca_fatta(self, n: int, trovati: list | str, t: float) -> None:
+        if n != self._richiesta:
+            return
+        if isinstance(trovati, str):
+            self.voce.di(trovati)
+            return
+        self._trovati, self._trovato = trovati, -1
+        if trovati:
+            self.cerca_successivo()
+        else:
+            self.voce.di(f"Nessun elemento con {self._cerca}")
 
     def _risultato(self, passo: int) -> None:
         if not self._trovati:
@@ -1792,6 +1820,35 @@ class Lettore:
             self.eco_caratteri = valore
         elif chiave == "tastiera.eco_parole":
             self.eco_parole = valore
+
+    def _impostazioni_cambiate(self, chiavi: set[str]) -> None:
+        """L'interfaccia ha cambiato delle impostazioni (Grillo intero, dal nucleo): applica subito quelle
+        che lo permettono. Nel thread del lettore, come ogni altra cosa che tocca il suo stato."""
+        impostazioni.IMPOSTAZIONI.ricarica()
+        for chiave in ("lettore.velocita", "lettore.volume", "tastiera.eco_caratteri", "tastiera.eco_parole"):
+            if chiave in chiavi:
+                self.applica_impostazione(chiave, leggi(chiave))
+        if "tastiera.tasto_grillo" in chiavi:
+            self.tasti.cambia_tasto(leggi("tastiera.tasto_grillo"))
+        if "web.rileggi_dopo" in chiavi:
+            web.VECCHIO = leggi("web.rileggi_dopo")
+        if chiavi & {"dizionario", "lettore.parole_inglesi"} and self.voce.pronuncia is not None:
+            self.voce.pronuncia.carica()
+        if "tasti" in chiavi:
+            self.comandi = comandi.attivi()
+        if any(k.startswith("braille.") for k in chiavi):
+            self._braille_impostazioni({k for k in chiavi if k.startswith("braille.")})
+        if "etichette" in chiavi:
+            ETICHETTE.carica()
+        log.info("Impostazioni applicate: %s", ", ".join(sorted(chiavi)) or "-")
+
+    def _tastiera_rimessa(self) -> None:
+        """Windows aveva staccato il gancio della tastiera e la guardia l'ha rimesso (guardia_tasti.py)."""
+        self.voce.di("La tastiera di Grillo si era staccata: ora funziona di nuovo.", interrompi=False, forza=True)
+
+    def _esci(self) -> None:
+        """«esci» dal supervisore (Grillo intero), preso dalla coda."""
+        self.chiudi(da_fuori=True)
 
     def cambia_impostazione(self, chiave: str, valore):
         """Salva un'impostazione che si cambia dai tasti o dal rotore, la applica e avvisa l'interfaccia.
@@ -1884,6 +1941,9 @@ class Lettore:
                 return
             self.canale.invia({"t": "esci", "a": "supervisore"})  # il supervisore ci rimanda «esci»
             return
+        if self.chiudendo.is_set():
+            return  # già in corso (dalla coda, e dal nucleo se il thread del lettore sembrava fermo)
+        self.chiudendo.set()
         # Lascia liberi il servizio di NVDA e il nome di JAWS. In un thread suo: se un ricevitore sta
         # partendo proprio ora la chiusura aspetterebbe, e il supervisore dà 3 secondi in tutto.
         threading.Thread(target=self.ricevitori.chiudi, name="ricevitori-chiudi", daemon=True).start()
@@ -1894,6 +1954,19 @@ class Lettore:
         self.voce.aspetta(2 if self.canale else 3)  # il supervisore dà 3 secondi a tutti per chiudersi
         self.tasti.chiudi()
         self.chiuso.set()
+
+
+def _frasi_finestra(finestra: int) -> list[str]:
+    """Le frasi di tutta la finestra, in ordine, senza ripetere due volte di fila la stessa (in sottofondo)."""
+    out: list[str] = []
+    for d in eventi.discendenti(finestra):
+        # Senza nome per UI Automation ma con un'etichetta imparata (Grillo+E): si legge lo stesso.
+        if not (d["nome"] or ETICHETTE.nome(d)) or d.get("tipo") in _CONTENITORI:
+            continue
+        testo = frase(d)
+        if not out or testo != out[-1]:
+            out.append(testo)
+    return out
 
 
 def _file_braille(nome: str = "braille.json"):
