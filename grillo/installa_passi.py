@@ -73,9 +73,9 @@ def togli_dati_utente() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="grillo.installa_passi", description=__doc__)
-    parser.add_argument("--ferma", action="store_true", help="chiude Grillo se gira da --cartella")
-    parser.add_argument("--pulisci-dati", action="store_true", help="toglie impostazioni, memoria e chiavi dell'utente")
-    parser.add_argument("--cartella", type=Path, help="la cartella di Grillo")
+    parser.add_argument("--ferma", action="store_true", help="close Grillo if it runs from --cartella")
+    parser.add_argument("--pulisci-dati", action="store_true", help="remove the user's settings, memory and keys")
+    parser.add_argument("--cartella", type=Path, help="the Grillo folder")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.ferma and args.cartella:

@@ -20,6 +20,7 @@ import time
 
 from . import aggiorna, aggiornatore, canale
 from .config import INSTANCE_MUTEX, ROOT
+from .i18n import _
 from .impostazioni import leggi
 
 log = logging.getLogger("grillo.supervisore")
@@ -30,7 +31,6 @@ USCITA = 3.0         # secondi che un processo ha per chiudersi da solo prima di
 ATTESA_NUCLEO = 20.0  # secondi al massimo che l'assistente aspetta il lettore pronto, all'avvio
 BLOCCATO = 30.0      # secondi senza «vivo» dal thread del lettore oltre i quali il nucleo si ferma e si riavvia
 SALTO = 5.0          # un giro di controllo più lontano di così dal precedente: il PC era sospeso
-CHI_DICE = {"nucleo": "Il lettore", "assistente": "L'assistente", "interfaccia": "L'interfaccia"}
 EVENTO_IMPOSTAZIONI = "Local\\GrilloApriImpostazioni"  # il collegamento «Impostazioni di Grillo» lo accende
 
 
@@ -135,6 +135,12 @@ class Supervisore:
                         "ultimo_codice": f.ultimo_codice})
         return out
 
+    @staticmethod
+    def _chi_dice(chi: str) -> str:
+        """Who is named in a spoken message: the reader (nucleo), the assistant or the interface."""
+        return {"nucleo": _("The reader"), "assistente": _("The assistant"),
+                "interfaccia": _("The interface")}[chi]
+
     def _dici(self, testo: str) -> None:
         """Lo dice il nucleo, se c'è; lo mostra l'interfaccia."""
         self.centrale.invia("nucleo", {"t": "parla", "testo": testo, "canale": "avvisi"})
@@ -171,13 +177,13 @@ class Supervisore:
                 if chi != "assistente" and aggiorna.in_prova(aggiorna._radice()):  # appena aggiornato e già rotto
                     threading.Thread(target=self.aggiornatore.fallisci, daemon=True).start()
                     continue
-                self._dici(f"{CHI_DICE[chi]} di Grillo continua a chiudersi: non lo riavvio più. "
-                           "Guarda la diagnostica nel menu di Grillo.")
+                self._dici(_("{who} keeps closing: I am not restarting it any more. "
+                             "Look at the diagnostics in the Grillo menu.").format(who=self._chi_dice(chi)))
                 self._manda_pid()
                 continue
             self.avvia(chi, riavvio=True)
             if chi != "nucleo":  # il nucleo, ripartendo, dice da sé che si è riavviato
-                self._dici(f"{CHI_DICE[chi]} si è riavviato.")
+                self._dici(_("{who} restarted.").format(who=self._chi_dice(chi)))
 
     def riavvia(self, chi: str) -> None:
         """Dopo un cambio di impostazioni che vale al riavvio, o dalla diagnostica."""
@@ -334,8 +340,8 @@ def main() -> int:
     kernel32.CreateMutexW.restype = ctypes.c_void_p
     _mutex = kernel32.CreateMutexW(None, False, INSTANCE_MUTEX)
     if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
-        log.info("Grillo è già aperto: non ne avvio un altro")
-        print("Grillo è già aperto.")
+        log.info("Grillo is already open: not starting another one")
+        print(_("Grillo is already open."))
         return 0
     log.info("Avvio Grillo da %s", ROOT)
     return Supervisore().gira()

@@ -39,6 +39,9 @@ class LanguageProfile:
     kokoro_voices: tuple[str, ...]  # the Kokoro voices of the language, the default first
     braille_table: str              # the default braille table (braille_traduci.TABELLE)
     ocr_language: str               # the Windows OCR language asked first (BCP-47 tag)
+    # The names to try for the locale of dates and times (names of days and months), in order: the C library
+    # name, the Windows name, the BCP-47 tag. The first one the system knows is used (__main__.py).
+    time_locales: tuple[str, ...]
     # The language's name in English, for the prompts of the model: they are in English and end with
     # «Reply in {llm_language_name}.» (llm.py, capire.py, screen.py).
     llm_language_name: str

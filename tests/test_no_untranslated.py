@@ -38,7 +38,6 @@ def untranslated() -> list[str]:
     return hits
 
 
-@pytest.mark.xfail(strict=False, reason="strings are converted batch by batch (tasks 4-5)")
 def test_no_untranslated():
     hits = untranslated()
     assert not hits, f"{len(hits)} Italian literals outside _():\n" + "\n".join(hits)

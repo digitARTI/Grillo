@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import aggiorna, scarica_voci
+from .i18n import _, ngettext
 from .impostazioni import leggi
 
 log = logging.getLogger("grillo.aggiornatore")
@@ -57,7 +58,7 @@ class Aggiornatore:
         try:
             if not aggiorna.segna_fallita(self.radice):
                 return
-            self.dici("L'aggiornamento non funziona: torno alla versione precedente. Mi riavvio.")
+            self.dici(_("The update does not work: I am going back to the previous version. I am restarting."))
             self._riavvio_dopo_la_frase()
         except Exception:
             log.exception("Ritorno alla versione precedente non riuscito")
@@ -65,12 +66,12 @@ class Aggiornatore:
     def indietro(self) -> None:
         """Dal menu di Grillo: la versione precedente, se c'è."""
         if self.occupato():
-            self.dici("L'assistente sta lavorando: riprova tra poco.")
+            self.dici(_("The assistant is working: try again in a moment."))
             return
         if not aggiorna.chiedi_ritorno(self.radice):
-            self.dici("Non c'è una versione precedente a cui tornare.")
+            self.dici(_("There is no previous version to go back to."))
             return
-        self.dici("Torno alla versione precedente. Mi riavvio, torno tra pochi secondi.")
+        self.dici(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))
         self._riavvio_dopo_la_frase()
 
     def _riavvio_dopo_la_frase(self) -> None:
@@ -80,7 +81,7 @@ class Aggiornatore:
             self.rilancia()
         except Exception:
             log.exception("Riavvio non riuscito")
-            self.dici("Non sono riuscito a riavviare Grillo. Chiudilo e riaprilo tu.")
+            self.dici(_("I could not restart Grillo. Close it and open it again yourself."))
 
     # --- ogni giorno --------------------------------------------------------------------------------------
 
@@ -117,9 +118,12 @@ class Aggiornatore:
             if voci and chiave not in self._annunciate:
                 self._annunciate.add(chiave)
                 quali = scarica_voci.nomi(voci)
-                self.dici((f"È disponibile la voce {quali}." if len(voci) == 1 else f"Sono disponibili le voci {quali}.")
-                          + (f" Tasto Grillo più U per {'scaricarla' if len(voci) == 1 else 'scaricarle'}."
-                             if modo == "chiedi" else ""))
+                frase = ngettext("The voice {names} is available.", "The voices {names} are available.",
+                                 len(voci)).format(names=quali)
+                if modo == "chiedi":
+                    frase += " " + ngettext("Press Grillo plus U to download it.", "Press Grillo plus U to download them.",
+                                            len(voci))
+                self.dici(frase)
             return
         if chiave in self._annunciate:
             return
@@ -127,13 +131,16 @@ class Aggiornatore:
         if isinstance(r, str):
             self.dici(r)
         else:
-            self.dici(f"È disponibile Grillo {r.versione}." + (" Tasto Grillo più U per aggiornare." if modo == "chiedi" else ""))
+            frase = _("Grillo {version} is available.").format(version=r.versione)
+            if modo == "chiedi":
+                frase += " " + _("Press Grillo plus U to update.")
+            self.dici(frase)
 
     # --- a richiesta (tasto Grillo più U) -------------------------------------------------------------------
 
     def richiesta(self) -> None:
         if not self._lavora.acquire(blocking=False):
-            self.dici("Sto già lavorando all'aggiornamento.")
+            self.dici(_("I am already working on the update."))
             return
         try:
             self._richiesta()
@@ -142,13 +149,13 @@ class Aggiornatore:
             self.dici(str(e))
         except Exception:
             log.exception("Aggiornamento non riuscito")
-            self.dici("Non sono riuscito a scaricare l'aggiornamento. Riprova più tardi.")
+            self.dici(_("I could not download the update. Try again later."))
         finally:
             self._lavora.release()
 
     def _richiesta(self) -> None:
         if self.modo() == "spento":
-            self.dici("Gli aggiornamenti sono spenti nelle impostazioni di Grillo.")
+            self.dici(_("Updates are off in the Grillo settings."))
             return
         if (aggiorna._cart(self.radice) / "pronto.json").exists():  # già scaricato: si tratta solo di riavviare
             self._riavvia()
@@ -156,17 +163,17 @@ class Aggiornatore:
         r = self._controlla()
         if r is None:
             if aggiorna.ultimo_esito == "errore":
-                self.dici("Non riesco a controllare gli aggiornamenti adesso. Riprova più tardi.")
+                self.dici(_("I cannot check for updates now. Try again later."))
             elif not self._scarica_voci():
-                self.dici(f"Grillo è già aggiornato, versione {self._versione()}.")
+                self.dici(_("Grillo is already up to date, version {version}.").format(version=self._versione()))
             return
         if isinstance(r, str):
             self.dici(r)
             return
-        self.dici(f"Scarico Grillo {r.versione}.")
+        self.dici(_("Downloading Grillo {version}.").format(version=r.versione))
         z = aggiorna.scarica(r, aggiorna._cart(self.radice) / "scarico", self.fonte)
         aggiorna.prepara(z, r, self.radice)
-        self.dici(f"Aggiornamento pronto. {r.note}".strip())
+        self.dici(_("Update ready. {notes}").format(notes=r.note).strip())
         self._riavvia()
 
     def _scarica_voci(self) -> bool:
@@ -175,8 +182,9 @@ class Aggiornatore:
         if not voci:
             return False
         quali = scarica_voci.nomi(voci)
-        self.dici(f"Grillo è aggiornato. Scarico {'la voce' if len(voci) == 1 else 'le voci'} {quali}, "
-                  f"circa {scarica_voci.megabyte(voci)} megabyte.")
+        self.dici(ngettext("Grillo is up to date. I am downloading the voice {names}, about {mb} megabytes.",
+                           "Grillo is up to date. I am downloading the voices {names}, about {mb} megabytes.",
+                           len(voci)).format(names=quali, mb=scarica_voci.megabyte(voci)))
         try:
             scarica_voci.scarica_tutte(voci, self.cartella_voci, fermo=self.fermo.is_set,
                                        **({"apri": self.apri_voce} if self.apri_voce else {}))
@@ -184,24 +192,23 @@ class Aggiornatore:
             log.warning("Voci: %s", e)
             self.dici(str(e))
             return True
-        self.dici(f"{'Voce pronta' if len(voci) == 1 else 'Voci pronte'}: {quali}. "
-                  f"{'Si sceglie' if len(voci) == 1 else 'Si scelgono'} nelle impostazioni, Voce del lettore o Voce "
-                  "dell'assistente.")
+        self.dici(ngettext("Voice ready: {names}. You choose it in the settings, under Reader voice or Assistant voice.",
+                           "Voices ready: {names}. You choose them in the settings, under Reader voice or Assistant voice.",
+                           len(voci)).format(names=quali))
         return True
 
     def _riavvia(self) -> None:
         if self.occupato():
-            self.dici("L'aggiornamento è pronto. Quando l'assistente ha finito premi di nuovo tasto Grillo più U, "
-                      "oppure si applica al prossimo avvio.")
+            self.dici(_("The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply at the next start."))
             return
-        self.dici("Mi riavvio per aggiornarmi, torno tra pochi secondi.")
+        self.dici(_("I am restarting to update, I will be back in a few seconds."))
         if self.fermo.wait(ATTESA_RIAVVIO):  # Grillo si sta già chiudendo: niente riavvio a sorpresa
             return
         if self.occupato():  # nei secondi della frase l'utente ha ricominciato a lavorare
-            self.dici("L'assistente ha ripreso a lavorare: lo applico al prossimo avvio, o premi di nuovo tasto Grillo più U.")
+            self.dici(_("The assistant is working again: I will apply the update at the next start, or press Grillo plus U again."))
             return
         try:
             self.rilancia()
         except Exception:
             log.exception("Riavvio non riuscito")
-            self.dici("Non sono riuscito a riavviare Grillo. Chiudilo e riaprilo tu.")
+            self.dici(_("I could not restart Grillo. Close it and open it again yourself."))

@@ -79,7 +79,9 @@ def megabyte(voci: list[dict]) -> int:
 def nomi(voci: list[dict]) -> str:
     """«Serena», «Serena e Ugo», «Paola, Serena e Ugo»."""
     e = [v["etichetta"] for v in voci]
-    return " e ".join(e) if len(e) < 3 else ", ".join(e[:-1]) + " e " + e[-1]
+    if len(e) < 3:
+        return _("{first} and {second}").format(first=e[0], second=e[1]) if len(e) == 2 else "".join(e)
+    return _("{names} and {last}").format(names=", ".join(e[:-1]), last=e[-1])
 
 
 def url(voce: dict, chiave: str) -> str:

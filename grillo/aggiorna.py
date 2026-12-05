@@ -31,6 +31,36 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+if __package__:
+    from .i18n import _
+else:
+    # Loaded by path from avvio.py, before the grillo package is in place: nothing of the package may
+    # be imported (it would stay in memory across the folder swap). The catalog is read directly, in
+    # the language of GRILLO_LANGUAGE or of Windows.
+    _catalogo = None
+
+    def _(text: str) -> str:
+        global _catalogo
+        if _catalogo is None:
+            import gettext
+
+            lingua = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
+            if lingua not in ("en", "it"):
+                try:
+                    import ctypes
+
+                    lingua = "it" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x10 else "en"
+                except Exception:
+                    lingua = "en"
+            try:
+                if lingua == "en":
+                    raise OSError
+                _catalogo = gettext.translation("grillo", str(Path(__file__).resolve().parent / "locale"),
+                                                languages=[lingua])
+            except OSError:
+                _catalogo = gettext.NullTranslations()
+        return _catalogo.gettext(text)
+
 log = logging.getLogger("grillo.aggiorna")
 
 # Le chiavi pubbliche (Ed25519, in esadecimale): quella in uso e quella di riserva. Una release vale se il
@@ -79,7 +109,7 @@ class Disponibile:
 
 def numeri(v: str) -> tuple[int, ...]:
     if not re.fullmatch(r"\d+(\.\d+){0,3}", str(v).strip().lstrip("v")):
-        raise ErroreAggiornamento(f"Il numero di versione «{v}» non si capisce")
+        raise ErroreAggiornamento(_("The version number «{version}» is not valid").format(version=v))
     return tuple(int(p) for p in str(v).strip().lstrip("v").split("."))
 
 
@@ -89,14 +119,14 @@ def verifica_manifesto(dati: bytes, firma: bytes, chiavi: tuple[str, ...]) -> di
         from nacl.exceptions import BadSignatureError
         from nacl.signing import VerifyKey
     except ImportError:
-        raise ErroreAggiornamento("Manca la libreria per controllare gli aggiornamenti") from None
+        raise ErroreAggiornamento(_("The library that checks updates is missing")) from None
     for chiave in chiavi:
         try:
             VerifyKey(bytes.fromhex(chiave)).verify(dati, firma)
             return json.loads(dati)
         except (BadSignatureError, ValueError):
             continue
-    raise ErroreAggiornamento("La firma dell'aggiornamento non è valida")
+    raise ErroreAggiornamento(_("The update signature is not valid"))
 
 
 def pacchetti_ok(minimi: dict) -> bool:
@@ -134,18 +164,18 @@ class _SoloAmmessi(HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not _ammesso(newurl, self.fonte):
-            raise ErroreAggiornamento("L'indirizzo dell'aggiornamento non è tra quelli ammessi")
+            raise ErroreAggiornamento(_("The update address is not allowed"))
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _richiesta(url: str, fonte: Fonte):
     if not _ammesso(url, fonte):
-        raise ErroreAggiornamento("L'indirizzo dell'aggiornamento non è tra quelli ammessi")
+        raise ErroreAggiornamento(_("The update address is not allowed"))
     r = build_opener(_SoloAmmessi(fonte)).open(
         Request(url, headers={"User-Agent": f"Grillo/{_versione_attuale()[0]}"}), timeout=20)
     if not _ammesso(r.geturl(), fonte):  # anche dopo i reindirizzamenti
         r.close()
-        raise ErroreAggiornamento("L'indirizzo dell'aggiornamento non è tra quelli ammessi")
+        raise ErroreAggiornamento(_("The update address is not allowed"))
     return r
 
 
@@ -153,7 +183,7 @@ def _prendi(url: str, fonte: Fonte, massimo: int) -> bytes:
     with _richiesta(url, fonte) as r:
         dati = r.read(massimo + 1)
     if len(dati) > massimo:
-        raise ErroreAggiornamento("La risposta è più grande del previsto")
+        raise ErroreAggiornamento(_("The answer is bigger than expected"))
     return dati
 
 
@@ -175,16 +205,15 @@ def controlla(fonte: Fonte = FONTE, chiavi: tuple[str, ...] | None = None, ora_b
                                  _prendi(url[f"{nome}.json.sig"], fonte, 1 << 10), chiavi)
         # Si da' retta solo al manifesto firmato, non al resto di quello che dice l'API.
         if str(man["versione"]) != v:
-            raise ErroreAggiornamento("Il manifesto non corrisponde alla release")
+            raise ErroreAggiornamento(_("The manifest does not match the release"))
         if numeri(v) <= numeri(ora_versione) or v in scartate_fisse():
             return None
         base = int(man["base"])
         if base < ora_base:
             return None
         ultimo_esito = "ok"
-        piu_nuova = f"È disponibile Grillo {v}"
         if base > ora_base or not pacchetti_ok(man.get("pacchetti_minimi", {})):
-            return f"{piu_nuova}, ma serve il pacchetto completo: scaricalo dalla pagina delle release."
+            return _("Grillo {version} is available, but it needs the full package: download it from the releases page.").format(version=v)
         return Disponibile(v, str(man.get("note", "")), base, man.get("pacchetti_minimi", {}), url[f"{nome}.zip"],
                            str(man["sha256"]), int(man["dimensione"]))
     except ErroreAggiornamento as e:
@@ -211,7 +240,7 @@ def _radice() -> Path:
 def scarica(d: Disponibile, cartella: Path, fonte: Fonte = FONTE, avanzamento=None) -> Path:
     """Lo zip in cartella, controllato (dimensione e SHA-256). Un file a metà non resta."""
     if d.dimensione > MAX_ZIP:
-        raise ErroreAggiornamento("L'aggiornamento è più grande del previsto: non lo scarico")
+        raise ErroreAggiornamento(_("The update is bigger than expected: I am not downloading it"))
     cartella.mkdir(parents=True, exist_ok=True)
     parte = cartella / f"grillo-{d.versione}.zip.parte"
     h, tot = hashlib.sha256(), 0
@@ -220,13 +249,13 @@ def scarica(d: Disponibile, cartella: Path, fonte: Fonte = FONTE, avanzamento=No
             while blocco := r.read(1 << 16):
                 tot += len(blocco)
                 if tot > d.dimensione:
-                    raise ErroreAggiornamento("L'aggiornamento scaricato non corrisponde: lo scarto")
+                    raise ErroreAggiornamento(_("The downloaded update does not match: I am discarding it"))
                 h.update(blocco)
                 f.write(blocco)
                 if avanzamento:
                     avanzamento(tot / max(1, d.dimensione))
         if tot != d.dimensione or h.hexdigest() != d.sha256:
-            raise ErroreAggiornamento("L'aggiornamento scaricato non supera il controllo: lo scarto")
+            raise ErroreAggiornamento(_("The downloaded update fails the check: I am discarding it"))
         finale = cartella / f"grillo-{d.versione}.zip"
         os.replace(parte, finale)
         return finale
@@ -242,22 +271,22 @@ def controlla_zip(percorso: Path) -> None:
             for i in z.infolist():
                 p = PurePosixPath(i.filename.replace("\\", "/"))
                 if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0] != "grillo" or ":" in i.filename:
-                    raise ErroreAggiornamento("L'aggiornamento contiene un percorso non ammesso: lo scarto")
+                    raise ErroreAggiornamento(_("The update has a path that is not allowed: I am discarding it"))
                 # Windows toglie punti e spazi finali dai nomi, e certi nomi sono dispositivi.
                 if any(s != s.rstrip(". ") or s.split(".")[0].upper() in RISERVATI for s in p.parts):
-                    raise ErroreAggiornamento("L'aggiornamento contiene un nome non ammesso: lo scarto")
+                    raise ErroreAggiornamento(_("The update has a name that is not allowed: I am discarding it"))
                 if (i.external_attr >> 16) & 0o170000 == 0o120000:
-                    raise ErroreAggiornamento("L'aggiornamento contiene un collegamento: lo scarto")
+                    raise ErroreAggiornamento(_("The update has a link: I am discarding it"))
                 if PurePosixPath(p.name.rstrip(". ")).suffix.lower() in VIETATE:
-                    raise ErroreAggiornamento("L'aggiornamento contiene un programma eseguibile: lo scarto")
+                    raise ErroreAggiornamento(_("The update has a program in it: I am discarding it"))
                 totale += i.file_size
                 nomi.append(i.filename)
             if totale > MAX_DECOMPRESSO:
-                raise ErroreAggiornamento("L'aggiornamento è più grande del previsto: lo scarto")
+                raise ErroreAggiornamento(_("The update is bigger than expected: I am discarding it"))
             if "grillo/__init__.py" not in nomi:
-                raise ErroreAggiornamento("L'aggiornamento non è una versione di Grillo: lo scarto")
+                raise ErroreAggiornamento(_("The update is not a version of Grillo: I am discarding it"))
     except zipfile.BadZipFile:
-        raise ErroreAggiornamento("Il file dell'aggiornamento è rovinato: lo scarto") from None
+        raise ErroreAggiornamento(_("The update file is damaged: I am discarding it")) from None
 
 
 # --- stato sul disco --------------------------------------------------------------------------------------
@@ -335,8 +364,7 @@ def applica(radice: Path) -> str | None:
     except OSError as e:
         log.exception("Aggiornamento non applicato")
         prova.unlink(missing_ok=True)
-        raise ErroreAggiornamento("Non sono riuscito ad applicare l'aggiornamento: una cartella di Grillo era bloccata. "
-                                  "Riprovo al prossimo avvio.") from e
+        raise ErroreAggiornamento(_("I could not apply the update: a Grillo folder was locked. I will try again at the next start.")) from e
     try:
         _scrivi(_cart(radice) / "stato.json", {**_leggi(_cart(radice) / "stato.json", {}), "ultima": info["versione"]})
         pronto.unlink(missing_ok=True)
@@ -360,7 +388,7 @@ def all_avvio(radice: Path) -> str | None:
     grillo, vecchia = radice / "grillo", radice / "grillo.vecchia"
     if not grillo.exists() and vecchia.is_dir():  # l'applicazione si è interrotta tra le due rinomine
         _rinomina(vecchia, grillo)
-        return "L'aggiornamento non è finito: ho rimesso la versione precedente."
+        return _("The update did not finish: I put the previous version back.")
     prova = _cart(radice) / "in_prova.json"
     info = _leggi(prova, None)
     if not info:
@@ -380,7 +408,7 @@ def _ritorna(radice: Path, versione: str, richiesto: bool = False) -> str:
     if versione:
         _scarta(radice, versione)
     (_cart(radice) / "in_prova.json").unlink(missing_ok=True)
-    return "Ho rimesso la versione precedente." if richiesto else "L'aggiornamento non è partito: ho rimesso la versione precedente."
+    return _("I put the previous version back.") if richiesto else _("The update did not start: I put the previous version back.")
 
 
 def segna_riuscito(radice: Path) -> None:

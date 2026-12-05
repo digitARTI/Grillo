@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
 
 from .. import dizionario, impostazioni
 from ..config import ROOT
+from ..i18n import _, ngettext
 from ..impostazioni import leggi
 from .finestra_impostazioni import nomina
 
@@ -37,13 +38,13 @@ class MenuGrillo(QDialog):
         from . import VOCI_MENU
 
         self.ui = ui
-        self.setWindowTitle("Menu di Grillo")
-        nomina(self, "Menu di Grillo")
+        self.setWindowTitle(_("Grillo menu"))
+        nomina(self, _("Grillo menu"))
         v = QVBoxLayout(self)
         self.elenco = QListWidget()
-        nomina(self.elenco, "Menu di Grillo", "Frecce per scegliere, Invio per aprire, Esc per chiudere")
+        nomina(self.elenco, _("Grillo menu"), _("Arrow keys to choose, Enter to open, Escape to close"))
         for chiave, testo in VOCI_MENU:
-            voce = QListWidgetItem(testo.replace("&", "").rstrip("…"))
+            voce = QListWidgetItem(_(testo).replace("&", "").rstrip("…"))
             voce.setData(Qt.UserRole, chiave)
             self.elenco.addItem(voce)
         self.elenco.setCurrentRow(0)
@@ -64,11 +65,11 @@ class CatturaTasto(QDialog):
     def __init__(self, ui, comando: str):
         super().__init__()
         self.tasto = None
-        self.setWindowTitle("Nuovo tasto")
-        nomina(self, "Nuovo tasto")
+        self.setWindowTitle(_("New key"))
+        nomina(self, _("New key"))
         v = QVBoxLayout(self)
-        self.testo = (f"Nuovo tasto per «{comando}». Premi il tasto da usare insieme al tasto Grillo, anche con Control, "
-                      "Maiuscolo o Alt. Esc annulla.")
+        self.testo = _("New key for «{command}». Press the key to use with the Grillo key, with Control, Shift or "
+                       "Alt if you like. Escape cancels.").format(command=comando)
         spiega = QLabel(self.testo)
         spiega.setWordWrap(True)
         spiega.setFocusPolicy(Qt.StrongFocus)  # prende i tasti, e il lettore lo legge arrivandoci
@@ -99,21 +100,21 @@ class FinestraComandi(QDialog):
         from ..tasti import TASTI_GRILLO
 
         self.ui, self.c = ui, comandi
-        self.setWindowTitle("Comandi da tastiera di Grillo")
-        nomina(self, "Comandi da tastiera di Grillo")
+        self.setWindowTitle(_("Grillo keyboard commands"))
+        nomina(self, _("Grillo keyboard commands"))
         v = QVBoxLayout(self)
         nome_tasto = TASTI_GRILLO[leggi("tastiera.tasto_grillo")][1]
-        intro = QLabel(f"Tieni premuto il tasto Grillo ({nome_tasto}) e premi il tasto del comando. I comandi sono "
-                       "divisi per argomento: frecce su e giù per muoverti, destra e sinistra per aprire e "
-                       "chiudere un argomento. Per cambiare un tasto scegli il comando e premi «Cambia il tasto». In fondo ci "
-                       "sono i tasti senza il tasto Grillo e i gesti del touchpad, che non si cambiano. Premuto due "
-                       "volte di fila, il tasto Grillo fa il suo mestiere normale.")
+        intro = QLabel(_("Hold down the Grillo key ({key}) and press the key of the command. The commands are "
+                         "grouped by topic: up and down arrows to move, right and left to open and close a topic. "
+                         "To change a key, choose the command and press «Change key». At the end there are the keys "
+                         "that do not use the Grillo key and the touchpad gestures, which cannot be changed. Pressed "
+                         "twice in a row, the Grillo key does its normal job.").format(key=nome_tasto))
         intro.setWordWrap(True)
         v.addWidget(intro)
         self.albero = QTreeWidget()
-        nomina(self.albero, "Comandi di Grillo")
+        nomina(self.albero, _("Grillo commands"))
         self.albero.setColumnCount(2)
-        self.albero.setHeaderLabels(["Comando", "Tasti"])
+        self.albero.setHeaderLabels([_("Command"), _("Keys")])
         self.albero.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.albero.setSelectionMode(QAbstractItemView.SingleSelection)
         self.albero.header().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -131,8 +132,11 @@ class FinestraComandi(QDialog):
             for tasti, cosa in elenco:
                 voce = QTreeWidgetItem(ramo, [cosa, tasti])
                 voce.setData(0, Qt.AccessibleTextRole, f"{cosa}: {tasti}")
-                indietro = " Con Maiuscolo va all'indietro." if con_maiuscolo and len(tasti) == 1 else ""
-                voce.setData(0, Qt.UserRole + 1, f"{dove}{indietro} Questo tasto non si cambia.")
+                if con_maiuscolo and len(tasti) == 1:
+                    spiega = _("{where} With Shift it goes backwards. This key cannot be changed.").format(where=dove)
+                else:
+                    spiega = _("{where} This key cannot be changed.").format(where=dove)
+                voce.setData(0, Qt.UserRole + 1, spiega)
         self.albero.expandAll()
         v.addWidget(self.albero, 1)
         self.spiegazione = QLabel()
@@ -143,12 +147,12 @@ class FinestraComandi(QDialog):
         v.addWidget(self.spiegazione)
         self.albero.currentItemChanged.connect(self._mostra_spiegazione)
         riga = QHBoxLayout()
-        for b in (_pulsante("C&ambia il tasto…", self._cambia, "Il comando scelto avrà un altro tasto"),
-                  _pulsante("&Ripristina questo", self._ripristina, "Il comando scelto torna al suo tasto di base"),
-                  _pulsante("Ripristina &tutti", self._ripristina_tutti, "Tutti i comandi tornano ai tasti di base")):
+        for b in (_pulsante(_("Change &key…"), self._cambia, _("The chosen command gets another key")),
+                  _pulsante(_("&Reset this one"), self._ripristina, _("The chosen command goes back to its basic key")),
+                  _pulsante(_("Reset &all"), self._ripristina_tutti, _("All commands go back to the basic keys"))):
             riga.addWidget(b)
         v.addLayout(riga)
-        v.addWidget(_pulsante("&Chiudi", self.close))
+        v.addWidget(_pulsante(_("&Close"), self.close))
         self.resize(760, 640)
         self._riempi()
         self.albero.setCurrentItem(self.albero.topLevelItem(0).child(0))
@@ -158,13 +162,13 @@ class FinestraComandi(QDialog):
         """Scrive tasti e spiegazioni nelle voci che ci sono già: l'albero non si rifà, così dopo un cambio
         si resta sulla stessa voce e il lettore non perde il punto."""
         scelte = self.c.personalizzati()
-        tasti = {m: t for t, (m, detto, _) in self.c.attivi(scelte).items() if detto}
+        tasti = {m: t for t, (m, detto, __) in self.c.attivi(scelte).items() if detto}
         cosa = self.c.descrizioni()
         for metodo, voce in self.voci.items():
             t = tasti.get(metodo)
-            nome = f"Grillo più {self.c.nome_tasto(t)}" if t else "nessun tasto"
+            nome = _("Grillo plus {key}").format(key=self.c.nome_tasto(t)) if t else _("no key")
             if metodo in scelte:
-                nome += " (cambiato)"
+                nome += " " + _("(changed)")
             spiega = self.c.SPIEGAZIONI.get(metodo, "")
             voce.setText(0, cosa.get(metodo, metodo))
             voce.setText(1, nome)
@@ -176,23 +180,24 @@ class FinestraComandi(QDialog):
         self.albero.resizeColumnToContents(1)
         self._mostra_spiegazione(self.albero.currentItem())
 
-    def _mostra_spiegazione(self, voce: QTreeWidgetItem | None, *_) -> None:
+    def _mostra_spiegazione(self, voce: QTreeWidgetItem | None, *__) -> None:
         if voce is None:
             testo = ""
         elif voce.parent() is None:
-            testo = f"{voce.text(0)}: {voce.childCount()} comandi."
+            testo = ngettext("{topic}: {n} command.", "{topic}: {n} commands.", voce.childCount()).format(
+                topic=voce.text(0), n=voce.childCount())
         else:
             testo = voce.data(0, Qt.UserRole + 1) or ""
         self.spiegazione.setText(testo)
-        self.spiegazione.setAccessibleName(testo or "Spiegazione del comando scelto")
+        self.spiegazione.setAccessibleName(testo or _("Explanation of the chosen command"))
 
     def _metodo(self) -> str | None:
         """Il comando scelto; None su un argomento o su un tasto delle pagine web, che non si cambiano."""
         voce = self.albero.currentItem()
         metodo = voce.data(0, Qt.UserRole) if voce is not None else None
         if voce is not None and not metodo:
-            self.ui.dici("Questo è un argomento: scegli uno dei suoi comandi" if voce.parent() is None
-                         else "I tasti senza il tasto Grillo non si cambiano")
+            self.ui.dici(_("This is a topic: choose one of its commands") if voce.parent() is None
+                         else _("The keys that do not use the Grillo key cannot be changed"))
         return metodo
 
     def applica(self, metodo: str, tasto) -> bool:
@@ -201,22 +206,24 @@ class FinestraComandi(QDialog):
         cosa = self.c.descrizioni()
         altro = self.c.attivi(scelte).get(tasto)
         if altro and altro[0] != metodo:
-            r = QMessageBox.question(self, "Tasto già usato",
-                                     f"Grillo più {self.c.nome_tasto(tasto)} fa già «{cosa.get(altro[0], altro[0])}». Lo "
-                                     f"sposto qui? Quel comando resterà senza tasto finché non gliene dai uno.",
+            r = QMessageBox.question(self, _("Key already used"),
+                                     _("Grillo plus {key} already does «{command}». Do I move it here? That command "
+                                       "will have no key until you give it one.").format(
+                                         key=self.c.nome_tasto(tasto), command=cosa.get(altro[0], altro[0])),
                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if r != QMessageBox.Yes:
                 return False
             if altro[1]:  # era il tasto principale di un comando: quel comando resta senza
                 scelte[altro[0]] = None
         scelte[metodo] = tasto
-        return self._salva(scelte, f"Grillo più {self.c.nome_tasto(tasto)}: {cosa.get(metodo, metodo)}")
+        return self._salva(scelte, _("Grillo plus {key}: {command}").format(
+            key=self.c.nome_tasto(tasto), command=cosa.get(metodo, metodo)))
 
     def _salva(self, scelte: dict, detto: str) -> bool:
         try:
             self.c.salva_personalizzati(scelte)
         except Exception as e:
-            QMessageBox.warning(self, "Comandi", f"Non riesco a salvare: {e}")
+            QMessageBox.warning(self, _("Commands"), _("I cannot save: {error}").format(error=e))
             return False
         self.ui.impostazioni_cambiate(["tasti"])
         self._riempi()
@@ -236,40 +243,40 @@ class FinestraComandi(QDialog):
         scelte = self.c.personalizzati()
         if metodo and metodo in scelte:
             del scelte[metodo]
-            self._salva(scelte, "Tasto di base ripristinato")
+            self._salva(scelte, _("Basic key restored"))
         elif metodo:
-            self.ui.dici("Questo comando ha già il suo tasto di base")
+            self.ui.dici(_("This command already has its basic key"))
 
     def _ripristina_tutti(self) -> None:
-        r = QMessageBox.question(self, "Ripristina", "Tutti i comandi tornano ai tasti di base?",
+        r = QMessageBox.question(self, _("Reset"), _("Do all the commands go back to the basic keys?"),
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if r == QMessageBox.Yes:
-            self._salva({}, "Tutti i tasti di base ripristinati")
+            self._salva({}, _("All the basic keys restored"))
 
 
 class FinestraDizionario(QDialog):
     def __init__(self, ui):
         super().__init__()
         self.ui = ui
-        self.setWindowTitle("Dizionario di pronuncia di Grillo")
-        nomina(self, "Dizionario di pronuncia di Grillo")
+        self.setWindowTitle(_("Grillo pronunciation dictionary"))
+        nomina(self, _("Grillo pronunciation dictionary"))
         v = QVBoxLayout(self)
-        intro = QLabel("Le parole che la voce sbaglia e come dirle. «Solo così» vale solo per la parola scritta "
-                       "esattamente così, maiuscole comprese.")
+        intro = QLabel(_("The words the voice gets wrong, and how to say them. «Exact match» applies only to the "
+                         "word written exactly like this, capitals included."))
         intro.setWordWrap(True)
         v.addWidget(intro)
         self.tabella = QTableWidget(0, 3)
-        nomina(self.tabella, "Parole del dizionario")
-        self.tabella.setHorizontalHeaderLabels(["Scritto", "Detto", "Solo così"])
+        nomina(self.tabella, _("Dictionary words"))
+        self.tabella.setHorizontalHeaderLabels([_("Written"), _("Said"), _("Exact match")])
         self.tabella.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         for voce in dizionario.leggi_voci():
             self._riga(voce)
         v.addWidget(self.tabella, 1)
         riga = QHBoxLayout()
-        for b in (_pulsante("&Aggiungi", lambda: self._riga({"scritto": "", "detto": "", "maiuscole": False}, True)),
-                  _pulsante("&Togli", self._togli, "Toglie la parola selezionata"),
-                  _pulsante("Asc&olta", self._ascolta, "Dice come si pronuncia la parola selezionata"),
-                  _pulsante("&Salva", self._salva), _pulsante("&Chiudi", self.close)):
+        for b in (_pulsante(_("&Add"), lambda: self._riga({"scritto": "", "detto": "", "maiuscole": False}, True)),
+                  _pulsante(_("&Remove"), self._togli, _("Removes the selected word")),
+                  _pulsante(_("&Listen"), self._ascolta, _("Says how the selected word is pronounced")),
+                  _pulsante(_("&Save"), self._salva), _pulsante(_("&Close"), self.close)):
             riga.addWidget(b)
         v.addLayout(riga)
         self.resize(640, 460)
@@ -302,7 +309,7 @@ class FinestraDizionario(QDialog):
             self.tabella.removeRow(i)
             if self.tabella.rowCount():
                 self.tabella.setCurrentCell(min(i, self.tabella.rowCount() - 1), 0)
-            self.ui.dici("Parola tolta")
+            self.ui.dici(_("Word removed"))
 
     def _ascolta(self) -> None:
         i = self.tabella.currentRow()
@@ -314,10 +321,10 @@ class FinestraDizionario(QDialog):
         try:
             dizionario.salva_voci(self._voci())
         except Exception as e:
-            QMessageBox.warning(self, "Dizionario", f"Non riesco a salvare: {e}")
+            QMessageBox.warning(self, _("Dictionary"), _("I cannot save: {error}").format(error=e))
             return
         self.ui.impostazioni_cambiate(["dizionario"])
-        self.ui.dici("Dizionario salvato")
+        self.ui.dici(_("Dictionary saved"))
 
 
 class Cronologia:
@@ -361,39 +368,39 @@ class Cronologia:
             self._file.unlink(missing_ok=True)
 
     def testo(self) -> str:
-        chi = {"user": "Tu", "grillo": "Grillo"}
+        chi = {"user": _("You"), "grillo": "Grillo"}
         return "\n\n".join(f"{ora} {chi.get(ruolo, ruolo)}: {t}" for ora, ruolo, t in self.voci) or \
-            "Ancora nessuna conversazione."
+            _("No conversation yet.")
 
 
 class FinestraCronologia(QDialog):
     def __init__(self, ui):
         super().__init__()
         self.ui = ui
-        self.setWindowTitle("Cronologia della conversazione con Grillo")
-        nomina(self, "Cronologia della conversazione con Grillo")
+        self.setWindowTitle(_("History of the conversation with Grillo"))
+        nomina(self, _("History of the conversation with Grillo"))
         v = QVBoxLayout(self)
         self.testo = QPlainTextEdit(ui.cronologia.testo())
         self.testo.setReadOnly(True)
         self.testo.setTextInteractionFlags(Qt.TextSelectableByKeyboard | Qt.TextSelectableByMouse)
-        nomina(self.testo, "Conversazione")
+        nomina(self.testo, _("Conversation"))
         v.addWidget(self.testo, 1)
         riga = QHBoxLayout()
-        for b in (_pulsante("&Copia tutto", lambda: (QApplication.clipboard().setText(ui.cronologia.testo()), ui.dici("Copiato"))),
-                  _pulsante("C&ancella la cronologia", self._cancella), _pulsante("&Chiudi", self.close)):
+        for b in (_pulsante(_("Co&py all"), lambda: (QApplication.clipboard().setText(ui.cronologia.testo()), ui.dici(_("Copied")))),
+                  _pulsante(_("Clear &history"), self._cancella), _pulsante(_("&Close"), self.close)):
             riga.addWidget(b)
         v.addLayout(riga)
         self.resize(640, 520)
         self.testo.setFocus()
 
     def _cancella(self) -> None:
-        r = QMessageBox.question(self, "Cancella la cronologia", "Cancello tutta la cronologia delle conversazioni?",
+        r = QMessageBox.question(self, _("Clear the history"), _("Do I clear the whole history of the conversations?"),
                                  QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if r != QMessageBox.Yes:
             return
         self.ui.cronologia.cancella()
         self.testo.setPlainText(self.ui.cronologia.testo())
-        self.ui.dici("Cronologia cancellata")
+        self.ui.dici(_("History cleared"))
 
 
 class _Stato(QObject):
@@ -406,23 +413,23 @@ class FinestraDiagnostica(QDialog):
     def __init__(self, ui):
         super().__init__()
         self.ui = ui
-        self.setWindowTitle("Diagnostica di Grillo")
-        nomina(self, "Diagnostica di Grillo")
+        self.setWindowTitle(_("Grillo diagnostics"))
+        nomina(self, _("Grillo diagnostics"))
         self._stato = _Stato()
         self._stato.arrivato.connect(self._mostra_stato)
         v = QVBoxLayout(self)
         self.processi = QTableWidget(0, 5)
-        nomina(self.processi, "Processi di Grillo")
-        self.processi.setHorizontalHeaderLabels(["Processo", "Stato", "PID", "Avvii", "Ultimo codice"])
+        nomina(self.processi, _("Grillo processes"))
+        self.processi.setHorizontalHeaderLabels([_("Process"), _("State"), "PID", _("Starts"), _("Last code")])
         self.processi.verticalHeader().setVisible(False)
         self.processi.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.processi.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.processi.setMaximumHeight(140)
         v.addWidget(self.processi)
         riga = QHBoxLayout()
-        etichetta = QLabel("&Diario:")
+        etichetta = QLabel(_("&Log:"))
         self.diario = QComboBox()
-        nomina(self.diario, "Diario")
+        nomina(self.diario, _("Log"))
         etichetta.setBuddy(self.diario)
         self.diario.addItems(self.DIARI)
         self.diario.currentTextChanged.connect(self._mostra_diario)
@@ -432,15 +439,15 @@ class FinestraDiagnostica(QDialog):
         self.righe = QPlainTextEdit()
         self.righe.setReadOnly(True)
         self.righe.setTextInteractionFlags(Qt.TextSelectableByKeyboard | Qt.TextSelectableByMouse)
-        nomina(self.righe, "Ultime righe del diario")
+        nomina(self.righe, _("Last lines of the log"))
         v.addWidget(self.righe, 1)
         riga = QHBoxLayout()
-        for b in (_pulsante("A&ggiorna", self.aggiorna),
-                  _pulsante("Riavvia l'&assistente", lambda: self._riavvia("assistente")),
-                  _pulsante("Riavvia il &lettore", lambda: self._riavvia("nucleo")),
-                  _pulsante("Copia il &rapporto", self._copia, "Copia negli appunti stato, impostazioni e diari, "
-                            "senza le chiavi"),
-                  _pulsante("&Chiudi", self.close)):
+        for b in (_pulsante(_("Re&fresh"), self.aggiorna),
+                  _pulsante(_("Restart the &assistant"), lambda: self._riavvia("assistente")),
+                  _pulsante(_("Restart the &reader"), lambda: self._riavvia("nucleo")),
+                  _pulsante(_("Copy the re&port"), self._copia, _("Copies the state, the settings and the logs "
+                                                                "to the clipboard, without the keys")),
+                  _pulsante(_("&Close"), self.close)):
             riga.addWidget(b)
         v.addLayout(riga)
         self.resize(820, 560)
@@ -459,15 +466,16 @@ class FinestraDiagnostica(QDialog):
         processi = (r or {}).get("processi") or []
         self.processi.setRowCount(len(processi))
         for i, p in enumerate(processi):
-            stato = "fermo, troppi crolli" if p.get("rinuncia") else ("attivo" if p.get("vivo") else "fermo")
+            stato = _("stopped, too many crashes") if p.get("rinuncia") else (
+                _("running") if p.get("vivo") else _("stopped"))
             if p.get("vivo") and not p.get("collegato"):
-                stato = "attivo, non collegato"
+                stato = _("running, not connected")
             for j, valore in enumerate((p["chi"], stato, p.get("pid") or "-", p.get("avvii"),
                                         "-" if p.get("ultimo_codice") is None else p["ultimo_codice"])):
                 self.processi.setItem(i, j, QTableWidgetItem(str(valore)))
         if r is None:
             self.processi.setRowCount(1)
-            self.processi.setItem(0, 0, QTableWidgetItem("Il supervisore non risponde"))
+            self.processi.setItem(0, 0, QTableWidgetItem(_("The supervisor does not answer")))
 
     @staticmethod
     def _coda(nome: str, n: int = 60) -> str:
@@ -475,7 +483,7 @@ class FinestraDiagnostica(QDialog):
         try:
             return "\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
         except OSError:
-            return f"(nessun diario {f.name})"
+            return _("(no log {name})").format(name=f.name)
 
     def _mostra_diario(self, nome: str) -> None:
         self.righe.setPlainText(self._coda(nome))
@@ -483,20 +491,20 @@ class FinestraDiagnostica(QDialog):
 
     def _riavvia(self, chi: str) -> None:
         self.ui.invia("supervisore", {"t": "riavvia", "chi": chi})
-        self.ui.dici("Riavvio " + ("l'assistente" if chi == "assistente" else "il lettore"))
+        self.ui.dici(_("Restarting the assistant") if chi == "assistente" else _("Restarting the reader"))
 
     def _copia(self) -> None:
         I = impostazioni
-        righe = ["Rapporto di Grillo", time.strftime("%Y-%m-%d %H:%M:%S"), "", "Processi:"]
+        righe = [_("Grillo report"), time.strftime("%Y-%m-%d %H:%M:%S"), "", _("Processes:")]
         for i in range(self.processi.rowCount()):
             righe.append("  " + " | ".join((self.processi.item(i, j).text() if self.processi.item(i, j) else "")
                                            for j in range(self.processi.columnCount())))
-        righe += ["", "Impostazioni (le chiavi dicono solo se ci sono):"]
+        righe += ["", _("Settings (keys only say whether they are there):")]
         for k in I.SCHEMA:
             righe.append(f"  {k} = {I._mostra(I.IMPOSTAZIONI, k)} ({I.IMPOSTAZIONI.origine(k)})")
         for testo in I.IMPOSTAZIONI.problemi.values():
-            righe.append(f"  Problema: {testo}")
+            righe.append("  " + _("Problem: {text}").format(text=testo))
         for nome in self.DIARI:
             righe += ["", f"--- {nome}.log ---", self._coda(nome, 40)]
         QApplication.clipboard().setText("\n".join(righe))
-        self.ui.dici("Rapporto copiato negli appunti")
+        self.ui.dici(_("Report copied to the clipboard"))

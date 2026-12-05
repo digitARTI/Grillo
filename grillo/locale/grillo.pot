@@ -19,20 +19,112 @@ msgstr ""
 msgid " and "
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "&Add"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Back"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Check every day for a new version of Grillo"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "&Close"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "&Exit Grillo"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "&Export the settings…"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Finish"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Grillo key:"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "&Guided setup…"
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "&Import the settings…"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "&Key:"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "&Keyboard commands…"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "&Listen"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "&Listen to the voice"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "&Log:"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Microphone:"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Next"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "&Remove"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "&Reset this one"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "&Save"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Service:"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "&Settings…"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Speed:"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "&Test the connection"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "&Try"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "&Update Grillo"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "(changed)"
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -43,11 +135,19 @@ msgstr ""
 msgid "(empty)"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "(no key needed on this PC)"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "(no log {name})"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "(none)"
 msgstr ""
 
-#: grillo/interfaccia/finestra_impostazioni.py
+#: grillo/interfaccia/finestra_impostazioni.py grillo/interfaccia/guida.py
 msgid "(not set)"
 msgstr ""
 
@@ -55,12 +155,24 @@ msgstr ""
 msgid "(set: type here only to change it)"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "(set: write only to change it)"
+msgstr ""
+
 #: grillo/voci.py
 msgid "(to download)"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "(to write: the address of the API)"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "; discarded: {keys}"
+msgstr ""
+
+#: grillo/__main__.py
+msgid ">>> Do you confirm? {what}  [y/n]"
 msgstr ""
 
 #: grillo/comandi.py
@@ -75,6 +187,10 @@ msgstr ""
 msgid "A short sound when the assistant listens, thinks or fails, instead of words."
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "A&ddress:"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "A&pply"
 msgstr ""
@@ -85,6 +201,10 @@ msgstr ""
 
 #: grillo/comandi.py
 msgid "Activates the element you have reached by exploring, as if you clicked it."
+msgstr ""
+
+#: grillo/installa.py
+msgid "Adding Grillo to the Start menu and the desktop…"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -111,6 +231,10 @@ msgstr ""
 msgid "After a search, goes to the next result."
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "All commands go back to the basic keys"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid ""
 "All on the PC: Kokoro is the most natural, Piper starts sooner, «the reader voice» answers with "
@@ -119,6 +243,10 @@ msgstr ""
 
 #: grillo/llm.py
 msgid "All right, I will stop."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "All the basic keys restored"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -149,8 +277,16 @@ msgstr ""
 msgid "Always, without the Grillo key"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "An anonymous request to GitHub, with no data about you. It installs nothing unless you ask."
+msgstr ""
+
 #: grillo/revisione.py
 msgid "Another window is now at that point"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Answering"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -184,6 +320,10 @@ msgstr ""
 msgid "Arrow keys in text fields"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Arrow keys to choose, Enter to open, Escape to close"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid ""
 "As above, for the applications that talk to JAWS. If JAWS is installed or open, Grillo steps "
@@ -212,12 +352,20 @@ msgid ""
 "by itself when the service, the address or the key changes."
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "Asks the service which models it has and puts them in the Model list"
+msgstr ""
+
 #: grillo/comandi.py
 msgid "Assistant and model"
 msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Assistant engines"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Assistant service"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -255,6 +403,10 @@ msgstr ""
 msgid "BRLTTY is not answering: check that it is installed and on. I will keep trying"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Basic key restored"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Baum and Orbit"
 msgstr ""
@@ -265,6 +417,20 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Board"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Board connected: hold down the Grillo screen and speak"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Board disconnected: if you do not plug it back in, I close Grillo in {n} second"
+msgid_plural "Board disconnected: if you do not plug it back in, I close Grillo in {n} seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/__main__.py
+msgid "Board disconnected: you can talk to Grillo with the microphone here"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -299,11 +465,12 @@ msgstr ""
 msgid "Buttons"
 msgstr ""
 
-#: grillo/interfaccia/finestra_impostazioni.py
+#: grillo/installa.py grillo/interfaccia/finestra_impostazioni.py grillo/interfaccia/guida.py
+#: grillo/overlay.py
 msgid "Cancel"
 msgstr ""
 
-#: grillo/lettore.py
+#: grillo/__main__.py grillo/lettore.py
 msgid "Cancelled"
 msgstr ""
 
@@ -317,6 +484,10 @@ msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Categories"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Change &key…"
 msgstr ""
 
 #: grillo/rotore.py
@@ -333,6 +504,10 @@ msgstr ""
 
 #: grillo/rotore.py
 msgid "Characters"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Check every day for a new version of Grillo"
 msgstr ""
 
 #: grillo/lettore.py
@@ -379,8 +554,20 @@ msgstr ""
 msgid "Choose the brain model."
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "Choose the model with the arrow keys in the Model field."
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Clear"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Clear &history"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Clear the history"
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -391,8 +578,24 @@ msgstr ""
 msgid "Click on"
 msgstr ""
 
+#: grillo/overlay.py
+msgid "Click the microphone, or hold down the Grillo panel, and speak"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Click to finish"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Click to talk and again to finish, or hold down"
+msgstr ""
+
 #: grillo/screen.py
 msgid "Click {control} in «{window}»"
+msgstr ""
+
+#: grillo/installa.py grillo/overlay.py
+msgid "Close"
 msgstr ""
 
 #: grillo/tools.py
@@ -409,8 +612,32 @@ msgstr ""
 msgid "Closes Grillo. Asks you to press it a second time, so you do not close it by mistake."
 msgstr ""
 
+#: grillo/installa.py
+msgid "Closing Grillo and removing the shortcuts."
+msgstr ""
+
+#: grillo/installa.py
+msgid "Closing Grillo, if it is open…"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Co&py all"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Command"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Commands"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Common English words said well"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Confirm"
 msgstr ""
 
 #: grillo/lettore.py
@@ -425,7 +652,7 @@ msgstr ""
 msgid "Confirmed"
 msgstr ""
 
-#: grillo/interfaccia/finestra_impostazioni.py
+#: grillo/interfaccia/finestra_impostazioni.py grillo/interfaccia/guida.py
 msgid "Connection test"
 msgstr ""
 
@@ -459,6 +686,38 @@ msgstr ""
 
 #: grillo/comandi.py
 msgid "Control plus up arrow"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Conversation"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "Conversation &history…"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Conversation cleared."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Conversation cleared: let us start again."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Copied"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Copies the state, the settings and the logs to the clipboard, without the keys"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Copy the re&port"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Copying files… {done} of {total} MB"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -513,6 +772,22 @@ msgstr ""
 msgid "Development: {answer}"
 msgstr ""
 
+#: grillo/interfaccia/__init__.py
+msgid "Diagnosti&cs…"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Dictionary"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Dictionary saved"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Dictionary words"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Discarded: {setting}"
 msgstr ""
@@ -523,6 +798,14 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Display type"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Do I clear the whole history of the conversations?"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Do all the commands go back to the basic keys?"
 msgstr ""
 
 #: grillo/comandi.py
@@ -537,8 +820,15 @@ msgid ""
 "speed or the volume or turns the echo on and off. What you change stays saved."
 msgstr ""
 
-#: grillo/lettore.py
+#: grillo/interfaccia/guida.py grillo/lettore.py
 msgid "Done"
+msgstr ""
+
+#: grillo/installa.py
+msgid ""
+"Done! Grillo is starting and will speak shortly. At the first start a guided setup asks the few "
+"things that are needed. Grillo plus N opens the menu; Grillo is also in the Start menu, with its "
+"settings."
 msgstr ""
 
 #: grillo/lettore.py
@@ -557,6 +847,10 @@ msgstr ""
 msgid "Download of {voice} stopped"
 msgstr ""
 
+#: grillo/aggiornatore.py
+msgid "Downloading Grillo {version}."
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Downloading the voice"
 msgstr ""
@@ -571,6 +865,10 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Empty: like the service; no for the models that do not accept it."
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Empty: the current one stays, if there is one"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -632,6 +930,18 @@ msgid ""
 " you and that is all. Off: it does not check."
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Exact match"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Exit"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Explanation of the chosen command"
+msgstr ""
+
 #: grillo/comandi.py
 msgid ""
 "Explores the window without moving focus: goes to the element after the one you have reached and "
@@ -654,11 +964,11 @@ msgstr ""
 msgid "Fields"
 msgstr ""
 
-#: grillo/interfaccia/finestra_impostazioni.py
+#: grillo/interfaccia/finestra_impostazioni.py grillo/interfaccia/guida.py
 msgid "Find the &models"
 msgstr ""
 
-#: grillo/interfaccia/finestra_impostazioni.py
+#: grillo/interfaccia/finestra_impostazioni.py grillo/interfaccia/guida.py
 msgid "Find the models"
 msgstr ""
 
@@ -697,8 +1007,32 @@ msgstr ""
 msgid "From 10 to 100."
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "From minus 10 to 10. Choose, and press Try to hear it."
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "General"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Getting Python ready for the first start…"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Getting ready: loading the voice and the transcription…"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Getting ready…"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Getting the copy ready…"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Getting transcription and voice ready..."
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -711,12 +1045,64 @@ msgid ""
 "on the reader uses it."
 msgstr ""
 
+#: grillo/interfaccia/__init__.py
+msgid "Go &back to the previous version"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Go ahead and speak, then click the microphone again"
+msgstr ""
+
 #: grillo/comandi.py
 msgid "Grillo"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "Grillo can start by itself when you sign in to Windows."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Grillo cannot start. The details are in the Grillo logs folder."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Grillo cannot start: {error}"
+msgstr ""
+
 #: grillo/lettore.py
 msgid "Grillo closed"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Grillo commands"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Grillo diagnostics"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Grillo has been removed from this PC. The folder is deleted as soon as you close this window."
+msgstr ""
+
+#: grillo/installa.py
+msgid "Grillo has been uninstalled"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Grillo installed"
+msgstr ""
+
+#: grillo/__main__.py grillo/supervisore.py
+msgid "Grillo is already open."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "Grillo is already up to date, version {version}."
+msgstr ""
+
+#: grillo/installa.py
+msgid "Grillo is installed"
 msgstr ""
 
 #: grillo/lettore.py
@@ -727,12 +1113,22 @@ msgstr ""
 msgid "Grillo is ready"
 msgstr ""
 
-#: grillo/impostazioni.py
+#: grillo/aggiornatore.py
+msgid "Grillo is up to date. I am downloading the voice {names}, about {mb} megabytes."
+msgid_plural "Grillo is up to date. I am downloading the voices {names}, about {mb} megabytes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/impostazioni.py grillo/interfaccia/guida.py
 msgid "Grillo key"
 msgstr ""
 
 #: grillo/comandi.py
 msgid "Grillo key twice"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Grillo keyboard commands"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -746,12 +1142,49 @@ msgstr ""
 msgid "Grillo language"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Grillo menu"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Grillo plus {key}"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid ""
+"Grillo plus {key} already does «{command}». Do I move it here? That command will have no key "
+"until you give it one."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Grillo plus {key}: {command}"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Grillo processes"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Grillo pronunciation dictionary"
+msgstr ""
+
 #: grillo/lettore.py
 msgid "Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close."
 msgstr ""
 
 #: grillo/lettore.py
 msgid "Grillo reader on. Press Grillo plus 1 for commands."
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid ""
+"Grillo reads the screen while you move around with the keyboard, and an assistant does things for"
+" you when you ask by voice. Here you choose the few things needed to start: Next to go on, Escape"
+" to leave everything as it is."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Grillo report"
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -766,8 +1199,20 @@ msgstr ""
 msgid "Grillo sounds"
 msgstr ""
 
+#: grillo/installa.py
+msgid "Grillo uninstalled"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Grillo updates"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "Grillo {version} is available, but it needs the full package: download it from the releases page."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "Grillo {version} is available."
 msgstr ""
 
 #: grillo/agente.py
@@ -775,6 +1220,31 @@ msgid ""
 "Grillo's board is plugged in, but Windows does not have the driver for its USB chip (CH340) yet. "
 "It usually installs itself within a minute if the PC is connected to the internet; if not, ask IT"
 " to install it, then unplug the board and plug it in again."
+msgstr ""
+
+#: grillo/installa.py
+msgid ""
+"Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 1.4 GB, "
+"no administrator permissions needed).\n"
+"\n"
+"Then it starts by itself when you sign in to Windows: it reads the screen while you use the "
+"keyboard, and answers if you speak to it holding down the Grillo key (Insert) plus V."
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Grillo: first start"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Grillo: screen reader and assistant"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Grillo: screen reader and assistant (Ctrl+Alt+G)"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Grillo: screen reader and assistant, when you sign in to Windows"
 msgstr ""
 
 #: grillo/comandi.py
@@ -785,8 +1255,36 @@ msgstr ""
 msgid "Headings"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid ""
+"Held down together with another key, it gives commands to Grillo, as in NVDA. For example Grillo "
+"plus T reads the window title. If you also use NVDA, JAWS or Narrator, choose the Applications "
+"key or Scroll Lock: the other readers use Insert and Caps Lock."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "History cleared"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "History of the conversation with Grillo"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "Hold down Grillo plus V and speak, or click the microphone"
+msgstr ""
+
 #: grillo/assistente.py
 msgid "Hold down Grillo plus V and speak, or click the microphone on the overlay"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid ""
+"Hold down the Grillo key ({key}) and press the key of the command. The commands are grouped by "
+"topic: up and down arrows to move, right and left to open and close a topic. To change a key, "
+"choose the command and press «Change key». At the end there are the keys that do not use the "
+"Grillo key and the touchpad gestures, which cannot be changed. Pressed twice in a row, the Grillo"
+" key does its normal job."
 msgstr ""
 
 #: grillo/comandi.py
@@ -827,6 +1325,24 @@ msgid ""
 "used if liblouis is missing, and it does one character per cell."
 msgstr ""
 
+#: grillo/aggiornatore.py
+msgid "I am already working on the update."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "I am going back to the previous version. I am restarting, I will be back in a few seconds."
+msgstr ""
+
+#: grillo/installa.py
+msgid ""
+"I am removing Grillo from this PC: the program in {folder}, the shortcuts, the memory of the "
+"apps, the logs, your settings and the saved keys."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "I am restarting to update, I will be back in a few seconds."
+msgstr ""
+
 #: grillo/llm.py
 msgid "I am still working on the previous request: wait until I have finished."
 msgstr ""
@@ -859,8 +1375,44 @@ msgstr ""
 msgid "I can't see any text on the screen."
 msgstr ""
 
+#: grillo/aggiornatore.py
+msgid "I cannot check for updates now. Try again later."
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "I cannot download the voice."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "I cannot save: {error}"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "I cannot transcribe what you said. Try again."
+msgstr ""
+
+#: grillo/__main__.py
+msgid ""
+"I cannot use the microphone. In Settings > Privacy > Microphone, check that desktop apps can use "
+"it."
+msgstr ""
+
+#: grillo/installa.py
+msgid ""
+"I cannot write in {folder}. Close Grillo and the other programs that use that folder, then try "
+"again."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "I could not apply the update: a Grillo folder was locked. I will try again at the next start."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "I could not download the update. Try again later."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "I could not restart Grillo. Close it and open it again yourself."
 msgstr ""
 
 #: grillo/capire.py
@@ -879,8 +1431,28 @@ msgstr ""
 msgid "I got stuck: I tried several ways without success. Can you give me a hint?"
 msgstr ""
 
+#: grillo/__main__.py
+msgid "I have not answered anything yet."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "I heard nothing"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "I need your confirmation"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "I put the previous version back."
+msgstr ""
+
 #: grillo/llm.py
 msgid "I stopped at step {n} of {total}, {step}. Tell me if I should go on."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "I will stop at the next step."
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -936,8 +1508,38 @@ msgstr ""
 msgid "Insert or Caps Lock"
 msgstr ""
 
+#: grillo/installa.py
+msgid "Install"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Install Grillo"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Installing Grillo failed"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Installing Grillo. It takes about a minute."
+msgstr ""
+
+#: grillo/installa.py
+msgid "Installing Grillo…"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "It cannot be changed from here."
+msgstr ""
+
+#: grillo/installa.py
+msgid "It did not work"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid ""
+"It fills itself with the models of the service when there are an address and a key. Empty: the "
+"default of the service, if it has one."
 msgstr ""
 
 #: grillo/lettore.py
@@ -980,8 +1582,16 @@ msgstr ""
 msgid "Key ({role})"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Key already used"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Keyboard"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Keys"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -1024,8 +1634,16 @@ msgstr ""
 msgid "Language default"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Last code"
+msgstr ""
+
 #: grillo/lettore.py
 msgid "Last line"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Last lines of the log"
 msgstr ""
 
 #: grillo/comandi.py
@@ -1058,6 +1676,22 @@ msgstr ""
 msgid "Listening"
 msgstr ""
 
+#: grillo/__main__.py
+msgid "Listening..."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Listening... (Enter to finish)"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Listening…"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Log"
+msgstr ""
+
 #: grillo/lettore.py
 msgid "Looking at the image"
 msgstr ""
@@ -1076,6 +1710,10 @@ msgstr ""
 
 #: grillo/comandi.py
 msgid "Lowers the volume of the voice. It stays so next time too."
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "M&odel:"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -1098,8 +1736,12 @@ msgstr ""
 msgid "Message timeout (seconds)"
 msgstr ""
 
-#: grillo/impostazioni.py
+#: grillo/impostazioni.py grillo/interfaccia/guida.py
 msgid "Microphone"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Model"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -1110,12 +1752,20 @@ msgstr ""
 msgid "Monday"
 msgstr ""
 
+#: grillo/overlay.py
+msgid "More"
+msgstr ""
+
 #: grillo/lettore.py
 msgid "Mouse here"
 msgstr ""
 
 #: grillo/comandi.py
 msgid "Moving between elements"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "My brain is not answering, try again in a moment"
 msgstr ""
 
 #: grillo/lettore.py
@@ -1126,12 +1776,30 @@ msgstr ""
 msgid "Narrator"
 msgstr ""
 
+#: grillo/overlay.py
+msgid "New conversation"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "New key"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid ""
+"New key for «{command}». Press the key to use with the Grillo key, with Control, Shift or Alt if "
+"you like. Escape cancels."
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "No"
 msgstr ""
 
 #: grillo/lettore.py
 msgid "No container"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "No conversation yet."
 msgstr ""
 
 #: grillo/lettore.py
@@ -1214,6 +1882,10 @@ msgstr ""
 msgid "OCR engine"
 msgstr ""
 
+#: grillo/__main__.py
+msgid "OK, going ahead..."
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Object presentation"
 msgstr ""
@@ -1292,6 +1964,14 @@ msgstr ""
 msgid "Page up"
 msgstr ""
 
+#: grillo/overlay.py
+msgid "Panel disconnected"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "Pause &voice"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Piper threads"
 msgstr ""
@@ -1312,12 +1992,48 @@ msgstr ""
 msgid "Policies: {files}"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid ""
+"Press Finish to save. Grillo plus N opens the Grillo menu, with the settings and this guide; "
+"Grillo plus 1 opens the commands."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "Press Grillo plus U to download it."
+msgid_plural "Press Grillo plus U to download them."
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/aggiornatore.py
+msgid "Press Grillo plus U to update."
+msgstr ""
+
 #: grillo/tools.py
 msgid "Press {keys} in «{window}»"
 msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Problem: {problem}"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Problem: {text}"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Process"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Processes:"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Progress"
+msgstr ""
+
+#: grillo/interfaccia/__init__.py
+msgid "Pronunciation &dictionary…"
 msgstr ""
 
 #: grillo/tools.py
@@ -1342,6 +2058,20 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Rate"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Re&fresh"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Read and confirm. If you do not answer, I cancel in {n} second."
+msgid_plural "Read and confirm. If you do not answer, I cancel in {n} seconds."
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/overlay.py
+msgid "Read below what to do"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -1394,6 +2124,10 @@ msgstr ""
 msgid "Reads the text you selected, for example with Shift and the arrow keys."
 msgstr ""
 
+#: grillo/overlay.py
+msgid "Ready"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Reasoning ({role})"
 msgstr ""
@@ -1416,20 +2150,60 @@ msgstr ""
 msgid "Remember how apps are made"
 msgstr ""
 
+#: grillo/__main__.py
+msgid "Reminder: {message}"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Removes Grillo from this PC"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Removes all your choices, except the keys"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Removes the selected word"
 msgstr ""
 
 #: grillo/comandi.py
 msgid "Repeats the name, type and state of the element you are on, for example a button or a field."
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Report copied to the clipboard"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Reset"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Reset &all"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Restart needed"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Restart the &assistant"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Restart the &reader"
+msgstr ""
+
 #: grillo/tools.py
 msgid "Restart the PC"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Restarting the assistant"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Restarting the reader"
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -1474,6 +2248,10 @@ msgstr ""
 msgid "Run: {command}"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Said"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Same as Windows"
 msgstr ""
@@ -1512,6 +2290,10 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Says each word you finish. You can also change it with Grillo+3."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Says how the selected word is pronounced"
 msgstr ""
 
 #: grillo/comandi.py
@@ -1558,12 +2340,24 @@ msgstr ""
 msgid "Searching"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "Searching for the models"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Security and privacy"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "Selected {model}."
+msgstr ""
+
 #: grillo/lettore.py
 msgid "Selected: {text}"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Send"
 msgstr ""
 
 #: grillo/tools.py
@@ -1582,8 +2376,20 @@ msgstr ""
 msgid "September"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "Service address"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Service key"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Settings (*.json)"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Settings (keys only say whether they are there):"
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -1596,6 +2402,10 @@ msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Settings not saved"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Settings saved. Enjoy using Grillo."
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -1662,6 +2472,10 @@ msgstr ""
 msgid "Show the &advanced settings too"
 msgstr ""
 
+#: grillo/interfaccia/__init__.py
+msgid "Show the &overlay"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Show the glass overlay"
 msgstr ""
@@ -1682,6 +2496,10 @@ msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Some changes apply from the next start: shall I restart {what} now?"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Something did not work."
 msgstr ""
 
 #: grillo/provider.py
@@ -1736,6 +2554,10 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "Start Grillo when you &sign in to Windows"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Start Grillo when you sign in to Windows"
 msgstr ""
@@ -1752,8 +2574,32 @@ msgstr ""
 msgid "Start the screen reader"
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "Start with Windows"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Starting Grillo…"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Starts"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "State"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Stop Grillo"
+msgstr ""
+
 #: grillo/lettore.py
 msgid "Stopping the assistant"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Stopping..."
 msgstr ""
 
 #: grillo/comandi.py
@@ -1784,16 +2630,30 @@ msgstr ""
 msgid "Tap with two fingers"
 msgstr ""
 
-#: grillo/interfaccia/finestra_impostazioni.py
+#: grillo/interfaccia/guida.py
+msgid "Test the &connection"
+msgstr ""
+
+#: grillo/interfaccia/finestra_impostazioni.py grillo/interfaccia/guida.py
 msgid "Test the connection"
 msgstr ""
 
-#: grillo/interfaccia/finestra_impostazioni.py
+#: grillo/interfaccia/finestra_impostazioni.py grillo/interfaccia/guida.py
 msgid "Testing the connection"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid ""
+"The API endpoint, compatible with OpenAI. Empty: the known one of the service. Needed for «Other "
+"service compatible with OpenAI»."
 msgstr ""
 
 #: grillo/impostazioni.py
 msgid "The Applications key"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "The Grillo key"
 msgstr ""
 
 #: grillo/lettore.py
@@ -1812,8 +2672,16 @@ msgstr ""
 msgid "The Grillo reader is already open."
 msgstr ""
 
+#: grillo/installa.py
+msgid "The Grillo settings"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "The Kokoro voices of your language. Default: the first one."
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "The Windows default"
 msgstr ""
 
 #: grillo/provider.py
@@ -1824,6 +2692,14 @@ msgstr ""
 
 #: grillo/provider.py
 msgid "The address of {service} is missing: write it in the address field."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The answer is bigger than expected"
+msgstr ""
+
+#: grillo/interfaccia/guida.py grillo/supervisore.py
+msgid "The assistant"
 msgstr ""
 
 #: grillo/assistente.py
@@ -1852,10 +2728,37 @@ msgstr ""
 msgid "The assistant is still getting ready, try again shortly."
 msgstr ""
 
+#: grillo/aggiornatore.py
+msgid ""
+"The assistant is working again: I will apply the update at the next start, or press Grillo plus U"
+" again."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "The assistant is working: try again in a moment."
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid ""
 "The assistant notes the screens and the actions that worked in memoria\\ to be faster the next "
 "time."
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid ""
+"The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
+"intelligence service with your personal key, which whoever gave you Grillo gives you. Write it "
+"here and press Test the connection. The key stays in the Windows credentials of your user. If you"
+" do not need the assistant, uncheck the check box: Grillo stays a screen reader, without the "
+"network."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "The chosen command gets another key"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "The chosen command goes back to its basic key"
 msgstr ""
 
 #: grillo/provider.py
@@ -1881,6 +2784,14 @@ msgstr ""
 msgid "The decider engine"
 msgstr ""
 
+#: grillo/aggiorna.py
+msgid "The downloaded update does not match: I am discarding it"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The downloaded update fails the check: I am discarding it"
+msgstr ""
+
 #: grillo/scarica_voci.py
 msgid "The downloaded voice {voice} fails the check: discarding it."
 msgstr ""
@@ -1889,8 +2800,16 @@ msgstr ""
 msgid "The file cannot be read: {error}"
 msgstr ""
 
+#: grillo/supervisore.py
+msgid "The interface"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "The key is cleared when you press Apply"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "The key is missing"
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -1913,10 +2832,26 @@ msgstr ""
 msgid "The key to hold down for the screen reader commands, like in NVDA."
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "The keys that do not use the Grillo key cannot be changed"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid ""
 "The language Grillo speaks and writes. Automatic: Italian if Windows is in Italian, otherwise "
 "English. The change applies the next time Grillo starts."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The library that checks updates is missing"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The manifest does not match the release"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "The microphone"
 msgstr ""
 
 #: grillo/capire.py
@@ -1937,10 +2872,22 @@ msgstr ""
 msgid "The name or the number of the device. Empty: the Windows default one."
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "The one you talk to the assistant with, holding down Grillo plus V."
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid ""
 "The panel at the bottom right with the state of the assistant, the microphone and the "
 "confirmations. It is for those who see the screen; it also opens from the Grillo menu."
+msgstr ""
+
+#: grillo/installa.py
+msgid "The path is too long. Choose a folder closer to the root of the disk."
+msgstr ""
+
+#: grillo/supervisore.py
+msgid "The reader"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -1949,6 +2896,80 @@ msgstr ""
 
 #: grillo/provider.py
 msgid "The service"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "The supervisor does not answer"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "The text is long: read it and confirm it here"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "The text is long: read it and confirm it in the console (y/n)"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update address is not allowed"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update did not finish: I put the previous version back."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update did not start: I put the previous version back."
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "The update does not work: I am going back to the previous version. I am restarting."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update file is damaged: I am discarding it"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update has a link: I am discarding it"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update has a name that is not allowed: I am discarding it"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update has a path that is not allowed: I am discarding it"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update has a program in it: I am discarding it"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update is bigger than expected: I am discarding it"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update is bigger than expected: I am not downloading it"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update is not a version of Grillo: I am discarding it"
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid ""
+"The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply"
+" at the next start."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The update signature is not valid"
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "The version number «{version}» is not valid"
 msgstr ""
 
 #: grillo/scarica_voci.py
@@ -1962,6 +2983,12 @@ msgstr ""
 #: grillo/comandi.py
 msgid "The voice speaks slower. It stays so next time too."
 msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "The voice {names} is available."
+msgid_plural "The voices {names} are available."
+msgstr[0] ""
+msgstr[1] ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid ""
@@ -1981,6 +3008,12 @@ msgstr ""
 msgid "The window has changed: review closed"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid ""
+"The words the voice gets wrong, and how to say them. «Exact match» applies only to the word "
+"written exactly like this, capitals included."
+msgstr ""
+
 #: grillo/provider.py
 msgid "The {service} key ({variable}) is missing in Grillo's settings, category Assistant engines"
 msgstr ""
@@ -1997,6 +3030,14 @@ msgstr ""
 msgid "There are no {things} {where}"
 msgstr ""
 
+#: grillo/overlay.py
+msgid "There is a problem"
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "There is no previous version to go back to."
+msgstr ""
+
 #: grillo/lettore.py
 msgid "There is no text here to summarize."
 msgstr ""
@@ -2009,18 +3050,42 @@ msgstr ""
 msgid "There is no web page here"
 msgstr ""
 
+#: grillo/installa.py
+msgid "There is not enough space on the disk. Free some and try again."
+msgstr ""
+
 #: grillo/comandi.py
 msgid "They always work, while Grillo is on."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Thinking..."
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Thinking…"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "This command already has its basic key"
 msgstr ""
 
 #: grillo/capire.py
 msgid "This feature needs the model's key in Grillo's settings."
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "This is a topic: choose one of its commands"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid ""
 "This is still the old voice: you will hear the new engine and voice after the screen reader "
 "restarts."
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "This is the voice of Grillo at this speed."
 msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -2059,10 +3124,18 @@ msgstr ""
 msgid "Touchpad mode needs Windows 11"
 msgstr ""
 
+#: grillo/__main__.py
+msgid "Transcribing..."
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid ""
 "Transcription is always on the PC. base is fast, small is the compromise, medium is more accurate"
 " and slower."
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Try the speed"
 msgstr ""
 
 #: grillo/lettore.py
@@ -2135,6 +3208,26 @@ msgstr ""
 msgid "Understand screen reader commands said in your own words"
 msgstr ""
 
+#: grillo/installa.py
+msgid "Uninstall"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Uninstall Grillo"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Uninstalling Grillo failed"
+msgstr ""
+
+#: grillo/installa.py
+msgid "Uninstalling Grillo."
+msgstr ""
+
+#: grillo/installa.py
+msgid "Uninstalling Grillo…"
+msgstr ""
+
 #: grillo/lettore.py
 msgid "Untitled window"
 msgstr ""
@@ -2143,8 +3236,16 @@ msgstr ""
 msgid "Up and down arrow"
 msgstr ""
 
+#: grillo/aggiornatore.py
+msgid "Update ready. {notes}"
+msgstr ""
+
 #: grillo/impostazioni.py
 msgid "Updates"
+msgstr ""
+
+#: grillo/aggiornatore.py
+msgid "Updates are off in the Grillo settings."
 msgstr ""
 
 #: grillo/lettore.py
@@ -2157,6 +3258,10 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Use a braille display"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Use the &assistant too"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -2197,6 +3302,16 @@ msgstr ""
 msgid "Voice not downloaded"
 msgstr ""
 
+#: grillo/aggiornatore.py
+msgid "Voice ready: {names}. You choose it in the settings, under Reader voice or Assistant voice."
+msgid_plural "Voices ready: {names}. You choose them in the settings, under Reader voice or Assistant voice."
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/interfaccia/guida.py
+msgid "Voice speed"
+msgstr ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Voice to download"
 msgstr ""
@@ -2207,6 +3322,18 @@ msgstr ""
 
 #: grillo/lettore.py
 msgid "Volume {value}"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Wait until I have finished, then start a new conversation."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Wait until I have finished, then {command}."
+msgstr ""
+
+#: grillo/__main__.py
+msgid "Wait until I have finished."
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -2243,6 +3370,10 @@ msgstr ""
 
 #: grillo/lettore.py
 msgid "Wednesday"
+msgstr ""
+
+#: grillo/interfaccia/guida.py
+msgid "Welcome to Grillo"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -2319,6 +3450,12 @@ msgstr ""
 msgid "Windows is fast; RapidOCR reads small text better but is slower."
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid ""
+"Without your {service} key the assistant cannot start. You can also set it later, from the Grillo"
+" menu: Settings, Assistant engines. Do I go on without a key?"
+msgstr ""
+
 #: grillo/rotore.py
 msgid "Word echo"
 msgstr ""
@@ -2331,8 +3468,28 @@ msgstr ""
 msgid "Word echo on"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "Word removed"
+msgstr ""
+
 #: grillo/rotore.py
 msgid "Words"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Write"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Write to Grillo"
+msgstr ""
+
+#: grillo/overlay.py
+msgid "Write to Grillo and press Enter"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "Written"
 msgstr ""
 
 #: grillo/comandi.py
@@ -2341,6 +3498,10 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Yes"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "You"
 msgstr ""
 
 #: grillo/web.py
@@ -2355,6 +3516,10 @@ msgstr ""
 
 #: grillo/braille_io.py
 msgid "You connected an Optelec ALVA. Grillo cannot use it yet"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "You:     {text}"
 msgstr ""
 
 #: grillo/comandi.py
@@ -2845,7 +4010,7 @@ msgstr ""
 msgid "no"
 msgstr ""
 
-#: grillo/comandi.py
+#: grillo/comandi.py grillo/interfaccia/finestre.py
 msgid "no key"
 msgstr ""
 
@@ -2993,6 +4158,14 @@ msgstr ""
 msgid "row {row}, column {column}"
 msgstr ""
 
+#: grillo/interfaccia/finestre.py
+msgid "running"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "running, not connected"
+msgstr ""
+
 #: grillo/comandi.py
 msgid "screen review: text and icons from the pixels, to move through and click"
 msgstr ""
@@ -3083,6 +4256,14 @@ msgstr ""
 
 #: grillo/braille_presentazione.py grillo/lettore.py
 msgid "status bar"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "stopped"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "stopped, too many crashes"
 msgstr ""
 
 #: grillo/comandi.py
@@ -3417,7 +4598,7 @@ msgstr ""
 msgid "{file}: «{part}» is not an object"
 msgstr ""
 
-#: grillo/interfaccia/finestra_impostazioni.py
+#: grillo/interfaccia/finestra_impostazioni.py grillo/scarica_voci.py
 msgid "{first} and {second}"
 msgstr ""
 
@@ -3451,6 +4632,10 @@ msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "{model}, written in {setting}"
+msgstr ""
+
+#: grillo/scarica_voci.py
+msgid "{names} and {last}"
 msgstr ""
 
 #: grillo/web.py
@@ -3493,8 +4678,16 @@ msgid_plural "{n} voices in the list."
 msgstr[0] ""
 msgstr[1] ""
 
+#: grillo/installa.py
+msgid "{percent} percent."
+msgstr ""
+
 #: grillo/lettore.py
 msgid "{position} of {total}"
+msgstr ""
+
+#: grillo/installa.py
+msgid "{problem} The details are in the installazione.log file, in the Grillo logs folder."
 msgstr ""
 
 #: grillo/lettore.py
@@ -3525,6 +4718,12 @@ msgstr ""
 msgid "{service} has one model: {model}."
 msgstr ""
 
+#: grillo/interfaccia/guida.py
+msgid "{service} has {n} model."
+msgid_plural "{service} has {n} models."
+msgstr[0] ""
+msgstr[1] ""
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "{service} has {n} models: choose them with the arrows in the model fields."
 msgstr ""
@@ -3545,6 +4744,20 @@ msgstr ""
 msgid "{service}: reasoning"
 msgstr ""
 
+#: grillo/installa.py
+msgid "{title}. Press Enter to install, Escape to cancel."
+msgstr ""
+
+#: grillo/installa.py
+msgid "{title}. Press Enter to uninstall, Escape to cancel."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "{topic}: {n} command."
+msgid_plural "{topic}: {n} commands."
+msgstr[0] ""
+msgstr[1] ""
+
 #: grillo/impostazioni.py
 msgid "{value} is above the maximum: using {maximum}"
 msgstr ""
@@ -3559,6 +4772,22 @@ msgstr ""
 
 #: grillo/voci.py
 msgid "{voice} (not installed)"
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "{where} This key cannot be changed."
+msgstr ""
+
+#: grillo/interfaccia/finestre.py
+msgid "{where} With Shift it goes backwards. This key cannot be changed."
+msgstr ""
+
+#: grillo/supervisore.py
+msgid "{who} keeps closing: I am not restarting it any more. Look at the diagnostics in the Grillo menu."
+msgstr ""
+
+#: grillo/supervisore.py
+msgid "{who} restarted."
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -3589,5 +4818,13 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "«{value}» is not one of the possible choices ({choices})"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "… confirm in the console"
+msgstr ""
+
+#: grillo/__main__.py
+msgid "… confirm on the PC"
 msgstr ""
 

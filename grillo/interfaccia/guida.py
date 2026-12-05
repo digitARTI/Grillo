@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QLabel, QLineE
                                QSpinBox, QWizard, QWizardPage)
 
 from .. import impostazioni as I
+from ..i18n import _, ngettext
 from ..impostazioni import leggi
 from ..tasti import TASTI_GRILLO
 from .finestra_impostazioni import nomina
@@ -47,7 +48,7 @@ class _Pagina(QWizardPage):
         self.forma.addRow(spiega)
 
     def initializePage(self) -> None:
-        self.guida.ui.dici(f"{self.title()}. {self.testo}", col_focus=True)
+        self.guida.ui.dici(f"{self.title()}. {self.testo}", col_focus=True)  # title and text are already translated
 
 
 class _PaginaAssistente(_Pagina):
@@ -63,74 +64,76 @@ class Guida(QWizard):
     def __init__(self, ui):
         super().__init__()
         self.ui = ui
-        self.setWindowTitle("Grillo: primo avvio")
-        nomina(self, "Grillo: primo avvio")
+        self.setWindowTitle(_("Grillo: first start"))
+        nomina(self, _("Grillo: first start"))
         self.setWizardStyle(QWizard.ClassicStyle)
-        self.setButtonText(QWizard.NextButton, "&Avanti")
-        self.setButtonText(QWizard.BackButton, "&Indietro")
-        self.setButtonText(QWizard.FinishButton, "&Fine")
-        self.setButtonText(QWizard.CancelButton, "Annulla")
+        self.setButtonText(QWizard.NextButton, _("&Next"))
+        self.setButtonText(QWizard.BackButton, _("&Back"))
+        self.setButtonText(QWizard.FinishButton, _("&Finish"))
+        self.setButtonText(QWizard.CancelButton, _("Cancel"))
         self._esito = _Esito()
         self._esito.pronto.connect(self._prova_finita)
 
-        p = _Pagina(self, "Benvenuto in Grillo", "Grillo legge lo schermo mentre ti sposti con la tastiera, e un "
-                    "assistente fa le cose per te quando glielo chiedi a voce. Qui scegli le poche cose che servono "
-                    "per cominciare: Avanti per andare avanti, Esc per lasciare tutto com'è.")
+        p = _Pagina(self, _("Welcome to Grillo"), _("Grillo reads the screen while you move around with the keyboard, "
+                    "and an assistant does things for you when you ask by voice. Here you choose the few things "
+                    "needed to start: Next to go on, Escape to leave everything as it is."))
         self.addPage(p)
 
-        p = _Pagina(self, "Il tasto Grillo", "Tenuto premuto insieme a un altro tasto dà i comandi a Grillo, come "
-                    "in NVDA. Per esempio tasto Grillo più T legge il titolo della finestra. Se usi anche NVDA, JAWS o "
-                    "Narrator, scegli il tasto Applicazioni o Bloc Scorr: gli altri lettori usano Ins e Bloc Maiusc.")
+        p = _Pagina(self, _("The Grillo key"), _("Held down together with another key, it gives commands to Grillo, "
+                    "as in NVDA. For example Grillo plus T reads the window title. If you also use NVDA, JAWS or "
+                    "Narrator, choose the Applications key or Scroll Lock: the other readers use Insert and "
+                    "Caps Lock."))
         self.tasto = QComboBox()
-        for chiave, (_, nome) in TASTI_GRILLO.items():
+        for chiave, (__, nome) in TASTI_GRILLO.items():
             self.tasto.addItem(nome, chiave)
         self.tasto.setCurrentIndex(list(TASTI_GRILLO).index(leggi("tastiera.tasto_grillo")))
-        nomina(self.tasto, "Tasto Grillo")
-        p.forma.addRow("&Tasto Grillo:", self.tasto)
+        nomina(self.tasto, _("Grillo key"))
+        p.forma.addRow(_("&Grillo key:"), self.tasto)
         self.addPage(p)
 
-        p = _Pagina(self, "Velocità della voce", "Da meno 10 a 10. Scegli e premi Prova per sentirla.")
+        p = _Pagina(self, _("Voice speed"), _("From minus 10 to 10. Choose, and press Try to hear it."))
         self.velocita = QSpinBox()
         self.velocita.setRange(-10, 10)
         self.velocita.setValue(leggi("lettore.velocita"))
-        nomina(self.velocita, "Velocità della voce")
-        prova = QPushButton("&Prova")
-        nomina(prova, "Prova la velocità")
+        nomina(self.velocita, _("Voice speed"))
+        prova = QPushButton(_("&Try"))
+        nomina(prova, _("Try the speed"))
         prova.clicked.connect(self._prova_voce)
-        p.forma.addRow("&Velocità:", self.velocita)
+        p.forma.addRow(_("&Speed:"), self.velocita)
         p.forma.addRow(prova)
         self.addPage(p)
 
-        p = _Pagina(self, "Avvio con Windows", "Grillo può partire da solo quando accedi a Windows.")
-        self.avvio = QCheckBox("Avvia Grillo all'acce&sso a Windows")
+        p = _Pagina(self, _("Start with Windows"), _("Grillo can start by itself when you sign in to Windows."))
+        self.avvio = QCheckBox(_("Start Grillo when you &sign in to Windows"))
         self.avvio.setChecked(leggi("generale.avvio_con_windows"))
         p.forma.addRow(self.avvio)
-        self.aggiorna = QCheckBox("&Controlla ogni giorno se c'è una versione nuova di Grillo")
+        self.aggiorna = QCheckBox(_("&Check every day for a new version of Grillo"))
         self.aggiorna.setChecked(leggi("aggiornamenti.modo") != "spento")
-        nomina(self.aggiorna, "Controlla ogni giorno se c'è una versione nuova di Grillo",
-               "Una richiesta anonima a GitHub, senza dati su di te. Non installa niente senza che tu lo chieda.")
+        nomina(self.aggiorna, _("Check every day for a new version of Grillo"),
+               _("An anonymous request to GitHub, with no data about you. It installs nothing unless you ask."))
         p.forma.addRow(self.aggiorna)
         self.addPage(p)
 
-        p = _PaginaAssistente(self, "L'assistente", "L'assistente capisce quello che chiedi a voce e lo fa sul PC: "
-                              "serve un servizio di intelligenza artificiale con la tua chiave personale, che ti dà "
-                              "chi ti ha dato Grillo. Scrivila qui e premi Prova il collegamento. La chiave resta "
-                              "nelle credenziali di Windows del tuo utente. Se l'assistente non ti serve, togli la "
-                              "spunta: Grillo resta un lettore di schermo, senza rete.")
-        self.assistente = QCheckBox("Usa anche l'a&ssistente")
+        p = _PaginaAssistente(self, _("The assistant"), _(
+            "The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
+            "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it here "
+            "and press Test the connection. The key stays in the Windows credentials of your user. If you do not "
+            "need the assistant, uncheck the check box: Grillo stays a screen reader, without the network."))
+        self.assistente = QCheckBox(_("Use the &assistant too"))
         self.assistente.setChecked(leggi("generale.avvia_assistente"))
         imp = I.SCHEMA["motori.cervello.servizio"]
         self.servizio = QComboBox()
         for s, nome in zip(imp.scelte, imp.testi_scelte()):
             self.servizio.addItem(nome, s)
         self.servizio.setCurrentIndex(imp.scelte.index(leggi("motori.cervello.servizio")))
-        nomina(self.servizio, "Servizio dell'assistente")
+        nomina(self.servizio, _("Assistant service"))
         self.indirizzo = QLineEdit()
-        nomina(self.indirizzo, "Indirizzo del servizio", "L'endpoint delle API, compatibile con OpenAI. Vuoto: "
-               "quello noto del servizio. Serve per «Altro servizio compatibile».")
+        nomina(self.indirizzo, _("Service address"), _("The API endpoint, compatible with OpenAI. Empty: the known "
+                                                      "one of the service. Needed for «Other service compatible "
+                                                      "with OpenAI»."))
         self.chiave = QLineEdit()
         self.chiave.setEchoMode(QLineEdit.Password)
-        nomina(self.chiave, "Chiave del servizio", "Vuota: resta quella di adesso, se c'è")
+        nomina(self.chiave, _("Service key"), _("Empty: the current one stays, if there is one"))
         # Il modello si sceglie dall'elenco che il servizio dà (cercato da solo quando ci sono indirizzo e
         # chiave), oppure si scrive.
         self.modello = QComboBox()
@@ -138,8 +141,8 @@ class Guida(QWizard):
         self.modello.setInsertPolicy(QComboBox.NoInsert)
         self.modello.setEditText(leggi("motori.cervello.modello"))
         for w in (self.modello, self.modello.lineEdit()):  # anche il campo dentro l'elenco prende il focus
-            nomina(w, "Modello", "Si riempie da solo con i modelli del servizio quando ci sono indirizzo e chiave. "
-                   "Vuoto: quello predefinito del servizio, se ce l'ha.")
+            nomina(w, _("Model"), _("It fills itself with the models of the service when there are an address "
+                                    "and a key. Empty: the default of the service, if it has one."))
         self._modelli = _Modelli()
         self._modelli.trovati.connect(self._modelli_trovati)
         self._annuncia, self.esito_modelli = True, ""
@@ -147,24 +150,24 @@ class Guida(QWizard):
         self.chiave.editingFinished.connect(lambda: self.cerca_modelli(da_solo=True))
         self.indirizzo.editingFinished.connect(lambda: self.cerca_modelli(da_solo=True))
         self._segnaposto_chiave()
-        cerca = QPushButton("Cerca i &modelli")
-        nomina(cerca, "Cerca i modelli", "Chiede al servizio quali modelli ha e li mette nell'elenco Modello")
+        cerca = QPushButton(_("Find the &models"))
+        nomina(cerca, _("Find the models"), _("Asks the service which models it has and puts them in the Model list"))
         cerca.clicked.connect(lambda: self.cerca_modelli(da_solo=False))
-        prova = QPushButton("Prova il &collegamento")
-        nomina(prova, "Prova il collegamento")
+        prova = QPushButton(_("Test the &connection"))
+        nomina(prova, _("Test the connection"))
         prova.clicked.connect(self._prova_motore)
         p.forma.addRow(self.assistente)
-        p.forma.addRow("S&ervizio:", self.servizio)
-        p.forma.addRow("In&dirizzo:", self.indirizzo)
-        p.forma.addRow("C&hiave:", self.chiave)
-        p.forma.addRow("M&odello:", self.modello)
+        p.forma.addRow(_("&Service:"), self.servizio)
+        p.forma.addRow(_("A&ddress:"), self.indirizzo)
+        p.forma.addRow(_("&Key:"), self.chiave)
+        p.forma.addRow(_("M&odel:"), self.modello)
         p.forma.addRow(cerca)
         p.forma.addRow(prova)
         self.addPage(p)
 
-        p = _Pagina(self, "Il microfono", "Quello con cui parli all'assistente, tenendo premuto Grillo più V.")
+        p = _Pagina(self, _("The microphone"), _("The one you talk to the assistant with, holding down Grillo plus V."))
         self.microfono = QComboBox()
-        self.microfono.addItem("Quello predefinito di Windows", "")
+        self.microfono.addItem(_("The Windows default"), "")
         try:
             import sounddevice as sd
 
@@ -175,23 +178,23 @@ class Guida(QWizard):
             log.warning("Microfoni non elencati: %s", e)
         attuale = leggi("ascolto.microfono")
         self.microfono.setCurrentIndex(max(0, self.microfono.findData(attuale)))
-        nomina(self.microfono, "Microfono")
-        p.forma.addRow("&Microfono:", self.microfono)
+        nomina(self.microfono, _("Microphone"))
+        p.forma.addRow(_("&Microphone:"), self.microfono)
         self.addPage(p)
 
-        self.addPage(_Pagina(self, "Fatto", "Premi Fine per salvare. Tasto Grillo più N apre il menu di Grillo, con le "
-                             "impostazioni e questa procedura; tasto Grillo più 1 apre i comandi."))
+        self.addPage(_Pagina(self, _("Done"), _("Press Finish to save. Grillo plus N opens the Grillo menu, with the "
+                                              "settings and this guide; Grillo plus 1 opens the commands.")))
         self.resize(620, 420)
 
     def _segnaposto_chiave(self) -> None:
         servizio = self.servizio.currentData()
         c_e = bool(I.IMPOSTAZIONI.valore(f"servizi.{servizio}.chiave"))
-        self.chiave.setPlaceholderText("(impostata: scrivi solo per cambiarla)" if c_e else "(non impostata)")
+        self.chiave.setPlaceholderText(_("(set: write only to change it)") if c_e else _("(not set)"))
         if I.SERVIZI.get(servizio, {}).get("locale"):
-            self.chiave.setPlaceholderText("(sul PC non serve una chiave)")
+            self.chiave.setPlaceholderText(_("(no key needed on this PC)"))
         noto = I.IMPOSTAZIONI.valore(f"servizi.{servizio}.indirizzo") or I.SERVIZI.get(servizio, {}).get("url", "")
         self.indirizzo.clear()
-        self.indirizzo.setPlaceholderText(noto or "(da scrivere: l'indirizzo delle API)")
+        self.indirizzo.setPlaceholderText(noto or _("(to write: the address of the API)"))
 
     def _servizio_cambiato(self) -> None:
         self._segnaposto_chiave()
@@ -213,7 +216,7 @@ class Guida(QWizard):
         if da_solo and not pronto:
             return
         if not da_solo:
-            self.ui.dici("Cerco i modelli")
+            self.ui.dici(_("Searching for the models"))
 
         def cerca() -> None:
             from .. import provider
@@ -238,9 +241,10 @@ class Guida(QWizard):
         scelto = provider.modello_proposto(servizio, modelli, attuale)
         self.modello.setEditText(scelto)
         nome = I.nome_servizio(servizio)
-        quanti = "un modello" if len(modelli) == 1 else f"{len(modelli)} modelli"
-        self.esito_modelli = f"{nome} ha {quanti}. " + (f"Scelto {scelto}." if scelto else
-                                                         "Scegli il modello con le frecce nel campo Modello.")
+        quanti = ngettext("{service} has {n} model.", "{service} has {n} models.", len(modelli)).format(
+            service=nome, n=len(modelli))
+        self.esito_modelli = quanti + " " + (_("Selected {model}.").format(model=scelto) if scelto else
+                                             _("Choose the model with the arrow keys in the Model field."))
         if self._annuncia:
             self.ui.dici(self.esito_modelli)
 
@@ -256,9 +260,11 @@ class Guida(QWizard):
         if not self.manca_chiave():
             return True
         nome = I.nome_servizio(self.servizio.currentData())
-        r = QMessageBox.question(self, "Manca la chiave", f"Senza la tua chiave di {nome} l'assistente non può partire. "
-                                 "Puoi metterla anche dopo, dal menu di Grillo: Impostazioni, Motori dell'assistente. "
-                                 "Vado avanti senza chiave?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        r = QMessageBox.question(self, _("The key is missing"),
+                                 _("Without your {service} key the assistant cannot start. You can also set it later, "
+                                   "from the Grillo menu: Settings, Assistant engines. Do I go on without a "
+                                   "key?").format(service=nome),
+                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         return r == QMessageBox.Yes
 
     def _scelte(self) -> dict:
@@ -295,13 +301,13 @@ class Guida(QWizard):
 
     def _prova_voce(self) -> None:
         self.ui.impostazioni_cambiate(self._salva({"lettore.velocita": self.velocita.value()}))
-        self.ui.dici("Questa è la voce di Grillo a questa velocità.")
+        self.ui.dici(_("This is the voice of Grillo at this speed."))
 
     def _prova_motore(self) -> None:
         self._salva(self._motore())
         self.chiave.clear()
         self._segnaposto_chiave()
-        self.ui.dici("Provo il collegamento")
+        self.ui.dici(_("Testing the connection"))
 
         def prova() -> None:
             from .. import provider
@@ -312,7 +318,7 @@ class Guida(QWizard):
 
     def _prova_finita(self, esito: str) -> None:
         self.ui.dici(esito)
-        QMessageBox.information(self, "Prova del collegamento", esito)
+        QMessageBox.information(self, _("Connection test"), esito)
 
     def accept(self) -> None:
         cambiate = self._salva({**self._scelte(), "generale.guida_fatta": True})
@@ -321,5 +327,5 @@ class Guida(QWizard):
             if chi == "assistente" and ("generale.avvia_assistente" in cambiate or not leggi("generale.avvia_assistente")):
                 continue  # appena acceso (parte già con le scelte nuove) o spento
             self.ui.invia("supervisore", {"t": "riavvia", "chi": chi})
-        self.ui.dici("Impostazioni salvate. Buon lavoro con Grillo.")
+        self.ui.dici(_("Settings saved. Enjoy using Grillo."))
         super().accept()

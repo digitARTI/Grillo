@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabe
                                QVBoxLayout, QWidget)
 
 from .config import ROOT
+from .i18n import N_, _, ngettext
 from .impostazioni import leggi
 
 log = logging.getLogger("grillo.overlay")
@@ -164,17 +165,26 @@ def html(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-# stato -> (colore della sfera, testo accanto a «Grillo»): i colori di sistema di Apple
+# stato -> (colore della sfera, testo accanto a «Grillo», da tradurre con _() quando si mostra): i colori
+# di sistema di Apple
 STATES = {
-    "avvio": ("#8E8E93", "Mi preparo…"),
-    "idle": ("#30D158", "Pronto"),
-    "listening": ("#0A84FF", "Ti ascolto…"),
-    "thinking": ("#FFB340", "Ci penso…"),
-    "speaking": ("#30D158", "Rispondo"),
-    "confirm": ("#FF9F0A", "Serve la tua conferma"),
-    "error": ("#FF453A", "C'è un problema"),
-    "off": ("#8E8E93", "Scheda scollegata"),
+    "avvio": ("#8E8E93", N_("Getting ready…")),
+    "idle": ("#30D158", N_("Ready")),
+    "listening": ("#0A84FF", N_("Listening…")),
+    "thinking": ("#FFB340", N_("Thinking…")),
+    "speaking": ("#30D158", N_("Answering")),
+    "confirm": ("#FF9F0A", N_("I need your confirmation")),
+    "error": ("#FF453A", N_("There is a problem")),
+    "off": ("#8E8E93", N_("Panel disconnected")),
 }
+
+
+def _stato_testo(stato: str) -> str:
+    """Il testo di uno stato, nella lingua di Grillo."""
+    testo = STATES.get(stato, STATES["idle"])[1]
+    return _(testo)
+
+
 BLUE, ORANGE, RED = QColor("#0A84FF"), QColor("#FF9F0A"), QColor("#FF453A")
 
 # Icone del font di sistema (Segoe Fluent Icons su Windows 11, Segoe MDL2 Assets su Windows 10).
@@ -593,7 +603,7 @@ class Overlay(GlassCard):
         super().__init__(WIDTH, overlay=True)
         self.setWindowTitle(TITLE)
         self.on_event = on_event  # riceve gli stessi eventi del display: talk, cancel, confirm, typed...
-        self.hint = hint or "Clicca il microfono, oppure tieni premuto lo schermo di Grillo, e parla"
+        self.hint = hint or _("Click the microphone, or hold down the Grillo panel, and speak")
         self.phase = "avvio"
         self._gui_thread = threading.get_ident()
         self._events: queue.Queue[dict] = queue.Queue()
@@ -605,7 +615,7 @@ class Overlay(GlassCard):
         self._prev_fg = None       # finestra in primo piano prima di scrivere a Grillo
         self._settings = QSettings(str(ROOT / "overlay.ini"), QSettings.IniFormat)
         self._anchor = self._load_anchor()
-        self._status = STATES["avvio"][1]
+        self._status = _stato_testo("avvio")
         self._countdown = QTimer(self, interval=1000, timeout=self._tick_countdown)
         self._confirm_left = 0
 
@@ -620,7 +630,7 @@ class Overlay(GlassCard):
         self._sig_aside.connect(self._aside, Qt.BlockingQueuedConnection)
         self._sig_alone.connect(self.set_alone)
         self._on_state("avvio", "")
-        self._on_notice("Mi preparo: carico la voce e la trascrizione…")
+        self._on_notice(_("Getting ready: loading the voice and the transcription…"))
 
     # --- API (thread qualsiasi) -----------------------------------------------------------
 
@@ -678,14 +688,14 @@ class Overlay(GlassCard):
         texts.addWidget(self._title)
         texts.addWidget(self._note)
         head.addLayout(texts, 1)
-        self._mic = GlassButton(self, MIC, tip="Clicca per parlare e di nuovo per finire, oppure tieni premuto")
+        self._mic = GlassButton(self, MIC, tip=_("Click to talk and again to finish, or hold down"))
         self._mic.pressed.connect(self._mic_down)
         self._mic.released.connect(self._mic_up)
-        self._stop = GlassButton(self, STOP, tip="Ferma Grillo")
+        self._stop = GlassButton(self, STOP, tip=_("Stop Grillo"))
         self._stop.clicked.connect(lambda: self._emit({"t": "cancel"}))
-        self._more = GlassButton(self, MORE, tip="Altro")
+        self._more = GlassButton(self, MORE, tip=_("More"))
         self._more.clicked.connect(self._toggle_menu)
-        self._close = GlassButton(self, CLOSE, tip="Chiudi")
+        self._close = GlassButton(self, CLOSE, tip=_("Close"))
         self._close.clicked.connect(lambda: self._emit({"t": "esci"}))
         self._close.hide()
         for b in (self._mic, self._stop, self._more, self._close):
@@ -712,9 +722,9 @@ class Overlay(GlassCard):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         row.addStretch(1)
-        no = GlassButton(self, CLOSE, "Annulla", size=32)
+        no = GlassButton(self, CLOSE, _("Cancel"), size=32)
         no.clicked.connect(lambda: self._answer_confirm(False))
-        yes = GlassButton(self, CHECK, "Conferma", accent=ORANGE, size=32)
+        yes = GlassButton(self, CHECK, _("Confirm"), accent=ORANGE, size=32)
         yes.clicked.connect(lambda: self._answer_confirm(True))
         row.addWidget(no)
         row.addWidget(yes)
@@ -726,13 +736,13 @@ class Overlay(GlassCard):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         self._input = QLineEdit(self._input_row)
-        self._input.setAccessibleName("Scrivi a Grillo")
-        self._input.setPlaceholderText("Scrivi a Grillo e premi Invio")
+        self._input.setAccessibleName(_("Write to Grillo"))
+        self._input.setPlaceholderText(_("Write to Grillo and press Enter"))
         self._input.setFont(text_font(13))
         self._input.setFixedHeight(32)
         self._input.returnPressed.connect(self._send_input)
         self._input.installEventFilter(self)
-        send = GlassButton(self, SEND, tip="Invia", accent=BLUE, size=32)
+        send = GlassButton(self, SEND, tip=_("Send"), accent=BLUE, size=32)
         send.clicked.connect(self._send_input)
         row.addWidget(self._input, 1)
         row.addWidget(send)
@@ -743,9 +753,9 @@ class Overlay(GlassCard):
         row = QHBoxLayout(self._menu_row)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(6)
-        for glyph, label, action in ((KEYBOARD, "Scrivi", self._open_input),
-                                     (NEW, "Nuova conversazione", self._new_conversation),
-                                     (CLOSE, "Esci", lambda: self._emit({"t": "esci"}))):
+        for glyph, label, action in ((KEYBOARD, _("Write"), self._open_input),
+                                     (NEW, _("New conversation"), self._new_conversation),
+                                     (CLOSE, _("Exit"), lambda: self._emit({"t": "esci"}))):
             b = GlassButton(self, glyph, label, size=30)
             b.clicked.connect(action)
             row.addWidget(b)
@@ -777,7 +787,7 @@ class Overlay(GlassCard):
 
     def _on_state(self, s: str, msg: str) -> None:
         self.phase = s
-        label = STATES.get(s, STATES["idle"])[1]
+        label = _stato_testo(s)
         if s == "thinking" and msg:
             label = msg.rstrip(".").rstrip("…") + "…" if msg.endswith(("...", "…")) else msg
         self._status = label
@@ -797,8 +807,8 @@ class Overlay(GlassCard):
         if s != "listening":
             self._mic_toggled = False
         self._mic.accent = RED if s == "listening" else None
-        self._mic.setToolTip("Clicca per finire" if s == "listening" else
-                             "Clicca per parlare e di nuovo per finire, oppure tieni premuto")
+        self._mic.setToolTip(_("Click to finish") if s == "listening" else
+                             _("Click to talk and again to finish, or hold down"))
         self._stop.setVisible(s in ("thinking", "speaking"))
         self._mic.update()
         self._relayout()
@@ -826,7 +836,10 @@ class Overlay(GlassCard):
         if step:
             self._confirm_left = max(0, self._confirm_left - 1)
         if self._confirm_left:
-            self._note.set_text(f"Leggi e conferma. Se non rispondi, annullo tra {self._confirm_left} secondi.")
+            self._note.set_text(ngettext(
+                "Read and confirm. If you do not answer, I cancel in {n} second.",
+                "Read and confirm. If you do not answer, I cancel in {n} seconds.",
+                self._confirm_left).format(n=self._confirm_left))
         else:
             self._countdown.stop()
 
@@ -852,7 +865,7 @@ class Overlay(GlassCard):
         self._on_state("error", message)
         if self._note.truncated():  # un avviso si legge tutto, senza doverci cliccare
             self._show_detail(message, "note")
-            self._note.set_text("Leggi qui sotto cosa fare")
+            self._note.set_text(_("Read below what to do"))
 
     # --- controlli ---------------------------------------------------------------------------
 
@@ -888,7 +901,7 @@ class Overlay(GlassCard):
         if held < 0.4:  # clic: resta in ascolto fino al prossimo clic
             self._mic_toggled = True
             if self.phase == "listening":
-                self._note.set_text("Parla pure, poi clicca di nuovo il microfono")
+                self._note.set_text(_("Go ahead and speak, then click the microphone again"))
         else:           # tenuto premuto: lasciarlo finisce
             self._emit({"t": "talk", "s": "up"})
 
@@ -1011,7 +1024,7 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(prog="grillo.overlay")
-    parser.add_argument("--avviso", required=True, help="testo da mostrare")
+    parser.add_argument("--avviso", required=True, help="the text to show")
     args = parser.parse_args()
     a = app()
     ov = Overlay()

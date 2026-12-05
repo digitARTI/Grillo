@@ -25,26 +25,27 @@ from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from .. import canale, impostazioni, overlay
+from ..i18n import N_, _
 from .disco import Disco
 from ..impostazioni import leggi
 
 log = logging.getLogger("grillo.interfaccia")
 
-SUGGERIMENTO = "Tieni premuto Grillo più V e parla, oppure clicca il microfono"
+SUGGERIMENTO = N_("Hold down Grillo plus V and speak, or click the microphone")  # _(SUGGERIMENTO) where it is shown
 
-# (chiave, testo nel menu): il menu dell'icona e quello di Grillo+N sono lo stesso elenco.
+# (chiave, testo nel menu, da tradurre con _() quando si mostra): il menu dell'icona e quello di Grillo+N sono lo stesso elenco.
 VOCI_MENU = [
-    ("impostazioni", "&Impostazioni…"),
-    ("comandi", "&Comandi da tastiera…"),
-    ("dizionario", "&Dizionario di pronuncia…"),
-    ("cronologia", "C&ronologia della conversazione…"),
-    ("overlay", "Mostra l'&overlay"),
-    ("voce", "&Voce in pausa"),
-    ("diagnostica", "Dia&gnostica…"),
-    ("guida", "&Procedura guidata…"),
-    ("aggiorna", "&Aggiorna Grillo"),
-    ("indietro", "&Torna alla versione precedente"),
-    ("esci", "&Esci da Grillo"),
+    ("impostazioni", N_("&Settings…")),
+    ("comandi", N_("&Keyboard commands…")),
+    ("dizionario", N_("Pronunciation &dictionary…")),
+    ("cronologia", N_("Conversation &history…")),
+    ("overlay", N_("Show the &overlay")),
+    ("voce", N_("Pause &voice")),
+    ("diagnostica", N_("Diagnosti&cs…")),
+    ("guida", N_("&Guided setup…")),
+    ("aggiorna", N_("&Update Grillo")),
+    ("indietro", N_("Go &back to the previous version")),
+    ("esci", N_("&Exit Grillo")),
 ]
 
 
@@ -172,7 +173,7 @@ class Interfaccia(QObject):
 
     def mostra_overlay(self, si: bool) -> None:
         if si and self.overlay is None:
-            self.overlay = overlay.Overlay(on_event=self._da_overlay, hint=SUGGERIMENTO)
+            self.overlay = overlay.Overlay(on_event=self._da_overlay, hint=_(SUGGERIMENTO))
             self.overlay.show()
             self.overlay.state(*self._stato)
         elif not si and self.overlay is not None:
@@ -193,10 +194,10 @@ class Interfaccia(QObject):
         for chiave, testo in VOCI_MENU:
             if chiave == "esci":
                 menu.addSeparator()
-            a = QAction(testo.replace("…", "..."), menu)
+            a = QAction(_(testo).replace("…", "..."), menu)
             if chiave in ("overlay", "voce"):
                 a.setCheckable(True)
-            a.triggered.connect(lambda _=False, k=chiave: self.apri(k))
+            a.triggered.connect(lambda __=False, k=chiave: self.apri(k))
             menu.addAction(a)
             self._azioni[chiave] = a
         self._azioni["overlay"].setChecked(bool(self.overlay))

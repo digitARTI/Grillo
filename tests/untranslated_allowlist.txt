@@ -339,3 +339,59 @@ grillo/interfaccia/finestra_impostazioni.py:424  # name of a setting, not shown
 grillo/interfaccia/finestra_impostazioni.py:608  # thread name, not shown
 grillo/interfaccia/finestra_impostazioni.py:654  # name of a setting, not shown
 grillo/interfaccia/finestra_impostazioni.py:685  # file name on disk
+grillo/__main__.py:133  # type of a message between processes
+grillo/__main__.py:441  # command line flag
+grillo/__main__.py:442  # command line flag
+grillo/__main__.py:446  # command line flag
+grillo/__main__.py:452  # name of a process, internal; name of a window or message value, internal
+grillo/__main__.py:457  # name of a process, internal; name of a window or message value, internal
+grillo/__main__.py:473  # name of a process, internal
+grillo/aggiorna.py:220  # internal state value, not shown
+grillo/aggiorna.py:223  # internal state value, not shown
+grillo/aggiorna.py:325  # type of a message between processes
+grillo/aggiorna.py:346  # type of a message between processes
+grillo/aggiorna.py:371  # type of a message between processes
+grillo/aggiornatore.py:165  # internal state value, not shown
+grillo/aggiornatore.py:190  # type of a message between processes
+grillo/canale.py:175  # target of a message between processes
+grillo/canale.py:200  # thread name, not shown
+grillo/installa.py:172  # file name on disk (shortcut); command line of the shortcut, not a message
+grillo/installa.py:468  # command line flag
+grillo/installa_passi.py:76  # command line flag
+grillo/interfaccia/__init__.py:38  # name of a window or message value, internal
+grillo/interfaccia/__init__.py:43  # internal id of a menu item
+grillo/interfaccia/__init__.py:47  # internal id of a menu item or message
+grillo/interfaccia/__init__.py:118  # key of a message between processes; type of a message between processes
+grillo/interfaccia/__init__.py:128  # key of a message between processes
+grillo/interfaccia/__init__.py:141  # key of a message between processes
+grillo/interfaccia/__init__.py:155  # key of a message between processes
+grillo/interfaccia/__init__.py:158  # type of a message between processes
+grillo/interfaccia/__init__.py:159  # key of a message between processes
+grillo/interfaccia/__init__.py:198  # internal id of a menu item
+grillo/interfaccia/__init__.py:227  # internal id of a menu item or message
+grillo/interfaccia/__init__.py:230  # internal id of a menu item
+grillo/interfaccia/__init__.py:235  # name of a window or message value, internal
+grillo/interfaccia/__init__.py:256  # name of a window or message value, internal
+grillo/interfaccia/__init__.py:264  # target of a message between processes
+grillo/interfaccia/__init__.py:277  # type of a message between processes
+grillo/interfaccia/__init__.py:282  # name of a process, internal; target of a message between processes
+grillo/interfaccia/finestre.py:346  # key of a message between processes
+grillo/interfaccia/finestre.py:357  # key of a message between processes
+grillo/interfaccia/finestre.py:411  # name of a process, internal
+grillo/interfaccia/guida.py:97  # name of a setting, not shown
+grillo/interfaccia/guida.py:227  # thread name, not shown
+grillo/interfaccia/guida.py:272  # name of a setting, not shown
+grillo/interfaccia/guida.py:303  # name of a setting, not shown
+grillo/nucleo.py:43  # type of a message between processes
+grillo/nucleo.py:45  # key of a message between processes
+grillo/nucleo.py:47  # key of a message between processes
+grillo/nucleo.py:49  # key of a message between processes
+grillo/nucleo.py:51  # key of a message between processes
+grillo/overlay.py:914  # type of a message between processes
+grillo/supervisore.py:146  # key of a message between processes; type of a message between processes
+grillo/supervisore.py:252  # internal id of a menu item or message
+grillo/supervisore.py:253  # type of a message between processes
+grillo/supervisore.py:266  # key of a message between processes; type of a message between processes; name of a window or message value, internal
+grillo/supervisore.py:284  # thread name, not shown
+grillo/__main__.py:389  # name of a console command
+grillo/__main__.py:391  # name of a console command
