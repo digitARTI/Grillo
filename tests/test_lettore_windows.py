@@ -388,9 +388,16 @@ def davanti(lettore, monkeypatch):
 
 @pytest.fixture
 def tasti_mandati(lettore, monkeypatch):
-    """I tasti che il lettore manda con keybd_event: (vk, flag)."""
+    """I tasti che il lettore manda con keybd_event: (vk, flag); i codici di scansione in mandati.scan."""
     mandati = []
-    monkeypatch.setattr(lettore.user32, "keybd_event", lambda vk, scan, flag, extra: mandati.append((vk, flag)))
+    mandati_scan = {}
+
+    def manda(vk, scan, flag, extra):
+        mandati.append((vk, flag))
+        mandati_scan[vk] = scan
+
+    monkeypatch.setattr(lettore.user32, "keybd_event", manda)
+    monkeypatch.setattr(lettore, "_scan_mandati", mandati_scan, raising=False)
     return mandati
 
 
@@ -402,11 +409,22 @@ def test_contesto_web_testo_altro(lettore_finto, davanti):
     l._ultimo = {"tipo": 50020, "paragrafo": True}  # un paragrafo di LibreOffice
     assert l.contesto_rotore() == "testo"
     l._ultimo = {"tipo": 50000}
-    l.web.indice = SimpleNamespace(hwnd=7)
+    l.web.indice, l.web.dentro = SimpleNamespace(hwnd=7), True
     assert l.contesto_rotore() == "web"
     l.web.scrittura = True
     assert l.contesto_rotore() == "testo"
     l.web.indice.hwnd = 8  # la pagina è di un'altra finestra
+    assert l.contesto_rotore() == "altro"
+
+
+def test_nella_barra_degli_indirizzi_non_e_la_pagina(lettore_finto, davanti):
+    l = lettore_finto
+    l.web.indice, l.web.dentro = SimpleNamespace(hwnd=7), False  # il focus è fuori dalla pagina
+    l._ultimo = {"tipo": 50004}                                   # nella barra degli indirizzi
+    assert l.contesto_rotore() == "testo"
+    l._ultimo = {"tipo": 50000}                                   # su un pulsante del browser
+    assert l.contesto_rotore() == "altro"
+    l.web.scrittura = True                                        # rimasta da prima: non conta
     assert l.contesto_rotore() == "altro"
 
 
@@ -471,8 +489,8 @@ def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
     from grillo.tasti import VK
 
     chiesti = []
-    lettore_finto.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False,
-                                        vai_tipo=lambda vk, indietro, t: chiesti.append((vk, indietro)))
+    lettore_finto.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
+                                        dal_rotore=lambda vk, indietro, t: chiesti.append((vk, indietro)))
     lettore_finto.rotore_giu()             # titoli, avanti
     lettore_finto.rotore_destra()          # collegamenti
     lettore_finto.rotore_su()              # collegamenti, indietro
@@ -487,6 +505,15 @@ def test_caratteri_manda_la_freccia_e_chiede_la_lettura(lettore_finto, tasti_man
     assert tasti_mandati == [(0xFF, 0), (0xFF, 2), (0x12, 2), (0x27, 1), (0x27, 3)]
     assert lettore_finto._leggi[0] == lettore.eventi.CARATTERE
     assert lettore_finto.voce.detto == []  # il carattere lo legge _cursore
+    # Con il codice di scansione, come i tasti veri (quelli che non sono nessun tasto: 0).
+    assert lettore._scan_mandati == {0xFF: 0, 0x12: 0x38, 0x27: 0x4D}
+
+
+def test_in_un_paragrafo_di_libreoffice_come_la_freccia_vera(lettore_finto, tasti_mandati, davanti):
+    lettore_finto._ultimo = {"tipo": 50020, "paragrafo": True}
+    lettore_finto.rotore_giu()             # caratteri: la freccia va, ma non si legge al cursore (lo fa _tasto)
+    assert tasti_mandati[3:] == [(0x27, 1), (0x27, 3)]
+    assert lettore_finto._leggi is None and lettore_finto._vk == 0x27
 
 
 def test_parole_e_righe_mandano_ctrl_freccia_e_freccia_su(lettore_finto, tasti_mandati, lettore, davanti):

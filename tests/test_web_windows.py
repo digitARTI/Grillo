@@ -77,3 +77,38 @@ def test_il_tasto_h_passa_dalla_stessa_strada(pagina_finta, web, monkeypatch):
     pagina_finta.indice.voci.append(_voce(web, "Contatti", livello=2))
     pagina_finta._sospeso[2]()             # arriva il resto della pagina: il tasto si rifà
     assert pagina_finta.voce.detto[-1] == "Contatti, titolo di livello 2"
+
+
+def test_il_rotore_su_una_pagina_cambiata_non_usa_l_indice_vecchio(pagina_finta, web, monkeypatch):
+    from grillo.tasti import VK
+
+    monkeypatch.setattr(web.user32, "GetForegroundWindow", lambda: 7)
+    monkeypatch.setattr(web, "titolo_finestra", lambda hwnd: "Un'altra pagina")
+    arrivati, richiesti = [], []
+    pagina_finta._arriva = lambda pos, t, testo=None: arrivati.append(pos)
+    pagina_finta._richiedi = richiesti.append
+    pagina_finta.tasti = SimpleNamespace(rapidi=None)
+    pagina_finta.dal_rotore(VK["h"], False, 0.0)
+    assert pagina_finta.voce.detto == ["Pagina in caricamento"] and arrivati == []
+    assert pagina_finta.indice is None and richiesti == [7]
+
+
+def test_il_rotore_va_al_titolo_e_rilegge_l_indice_vecchio(pagina_finta, web, monkeypatch):
+    from grillo.tasti import VK
+
+    monkeypatch.setattr(web.user32, "GetForegroundWindow", lambda: 7)
+    monkeypatch.setattr(web, "titolo_finestra", lambda hwnd: "Pagina")
+    richiesti = []
+    pagina_finta._richiedi = richiesti.append
+    pagina_finta.indice.quando -= web.VECCHIO + 1
+    pagina_finta.dal_rotore(VK["h"], False, 0.0)
+    assert pagina_finta.voce.detto == ["Notizie, titolo di livello 2"] and richiesti == [7]
+
+
+def test_il_rotore_con_un_altra_finestra_davanti_esce_dalla_pagina(pagina_finta, web, monkeypatch):
+    from grillo.tasti import VK
+
+    monkeypatch.setattr(web.user32, "GetForegroundWindow", lambda: 8)
+    pagina_finta.tasti = SimpleNamespace(rapidi=None)
+    pagina_finta.dal_rotore(VK["h"], False, 0.0)
+    assert pagina_finta.voce.detto == [] and pagina_finta.cursore == 0

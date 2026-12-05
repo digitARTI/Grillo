@@ -638,7 +638,9 @@ class Lettore:
 
     def contesto_rotore(self) -> str:
         """«web» in una pagina in modalità navigazione, «testo» dove si scrive, altrimenti «altro»."""
-        pagina = self.web.indice is not None and self.web.indice.hwnd == user32.GetForegroundWindow()
+        # Il focus dentro la pagina (non nella barra degli indirizzi) della finestra in primo piano.
+        pagina = (self.web.dentro and self.web.indice is not None
+                  and self.web.indice.hwnd == user32.GetForegroundWindow())
         if pagina and not self.web.scrittura:
             return "web"
         u = self._ultimo or {}
@@ -676,14 +678,15 @@ class Lettore:
             self._rotore_mostra(self._rotore_valore(modo))
         elif modo.chiave in _ROTORE_WEB:
             self._tasto_a, self._leggi, self._parola = t, None, ""
-            self.web.vai_tipo(_ROTORE_WEB[modo.chiave], su, t)
+            self.web.dal_rotore(_ROTORE_WEB[modo.chiave], su, t)
         else:
             frecce, ctrl, unita = _ROTORE_TESTO[modo.chiave]
             vk = frecce[0 if su else 1]
-            # Il tasto mandato è «finto» e il lettore non lo vede: cosa leggere si dice qui, prima di
-            # mandarlo, come fa _tasto per una freccia vera (l'evento del cursore può arrivare subito).
+            # Il tasto mandato è «finto» e il lettore non lo vede: qui si fa quello che _tasto fa per una
+            # freccia vera, prima di mandarlo (l'evento del cursore può arrivare subito). Come lì, in un
+            # paragrafo di LibreOffice non si legge al cursore: lo dice il focus, che passa al paragrafo nuovo.
             self._tasto_a, self._vk, self._parola = t, vk, ""
-            self._leggi = (unita, t)
+            self._leggi = (unita, t) if (self._ultimo or {}).get("tipo") in _SCRIVIBILI else None
             self._rotore_freccia(vk, ctrl)
 
     @staticmethod
@@ -691,15 +694,18 @@ class Lettore:
         """Manda una freccia all'applicazione mentre l'utente tiene ancora Alt (e il tasto Grillo):
         prima Alt su, preceduto da un tasto neutro perché l'applicazione non apra la barra dei menu.
         Tutti tasti «finti»: il hook li lascia passare senza contarli (vedi tasti.Tasti._tasto)."""
-        user32.keybd_event(_NEUTRO, 0, 0, 0)
-        user32.keybd_event(_NEUTRO, 0, _SU_TASTO, 0)
-        user32.keybd_event(0x12, 0, _SU_TASTO, 0)
+        def premi(vk: int, flag: int = 0) -> None:  # con il codice di scansione, come un tasto vero
+            user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flag, 0)
+
+        premi(_NEUTRO)
+        premi(_NEUTRO, _SU_TASTO)
+        premi(0x12, _SU_TASTO)
         if ctrl:
-            user32.keybd_event(0x11, 0, 0, 0)
-        user32.keybd_event(vk, 0, _ESTESO, 0)
-        user32.keybd_event(vk, 0, _ESTESO | _SU_TASTO, 0)
+            premi(0x11)
+        premi(vk, _ESTESO)
+        premi(vk, _ESTESO | _SU_TASTO)
         if ctrl:
-            user32.keybd_event(0x11, 0, _SU_TASTO, 0)
+            premi(0x11, _SU_TASTO)
 
     def _rotore_valore(self, modo: Modo) -> str:
         """Il valore di adesso di un modo che è un'impostazione («3», «100», «attivo»); "" per gli altri."""

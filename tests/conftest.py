@@ -75,6 +75,6 @@ def lettore_finto(impostazioni_tmp):
     l.eco_caratteri = impostazioni_tmp.valore("tastiera.eco_caratteri")
     l.eco_parole = impostazioni_tmp.valore("tastiera.eco_parole")
     l.rotore = Rotore()
-    l.web = SimpleNamespace(indice=None, scrittura=False)  # nessuna pagina web davanti
+    l.web = SimpleNamespace(indice=None, scrittura=False, dentro=False)  # nessuna pagina web davanti
     l._ultimo = None
     return l
