@@ -194,3 +194,79 @@ def test_una_domanda_resta_anche_se_arriva_un_avviso_e_un_instradamento_non_la_c
     b.chiudi_messaggio()
     b.messaggio("Nuova email", 2.0)
     assert display.riga == "Nuova email"
+
+
+def test_una_risposta_che_arriva_a_pezzi_non_sposta_chi_sta_leggendo(b, display):
+    b.lettura("La prima frase della risposta è lunga")
+    b.avanti()
+    letta = display.riga
+    b.lettura("La prima frase della risposta è lunga. E poi la seconda.", continua=True)
+    assert display.riga.startswith(letta) and display.riga != letta   # stessa finestra, con il testo arrivato
+    b.lettura("Un'altra cosa", continua=True)          # non prosegue: si riparte dall'inizio
+    assert display.riga == "Un'altra cosa"
+
+
+def test_ogni_cosa_nuova_sulla_barra_fa_salire_la_versione(b):
+    v = b.versione
+    b.elemento([("nome", "Invia")])
+    b.testo("ciao", 0)
+    b.lettura("frase")
+    b.messaggio("avviso", 0.0)                          # gli avvisi no: stanno sopra
+    assert b.versione == v + 3
+
+
+def test_grassetto_e_selezione_hanno_tutti_e_due_i_punti_7_e_8(display_finto):
+    b = Braille(display_finto, evidenzia=str.upper)
+    b.testo("uno due tre", 0, selezione=(8, 11), formati=[(0, 3)])
+    assert display_finto.riga == "UNO due TRE"
+
+
+class _DueRighe:
+    """Una barra di 2 righe da 10 celle."""
+    celle, righe = 20, 2
+
+    def __init__(self):
+        self.scritte = []
+
+    def scrivi(self, celle, cursore):
+        assert len(celle) == 20
+        self.scritte.append(("".join(celle), cursore))
+
+    def riga(self, n):
+        return self.scritte[-1][0][n * 10:(n + 1) * 10].rstrip()
+
+
+def test_su_piu_righe_le_parole_non_si_spezzano():
+    d = _DueRighe()
+    b = Braille(d)
+    b.lettura("buongiorno a tutti voi")          # «tutti» non ci sta nella prima riga: va sotto
+    assert d.riga(0) == "buongiorno"
+    assert d.riga(1) == "a tutti"
+    b.avanti()
+    assert d.riga(0) == "voi"
+
+
+def test_su_piu_righe_cursore_e_instradamento_restano_sul_carattere_giusto():
+    d = _DueRighe()
+    b = Braille(d)
+    riga = "ciao a tutti quanti"                 # righe: «ciao a » + 3 vuote, poi «tutti »...
+    b.testo(riga, riga.index("tutti") + 1)
+    assert d.riga(0) == "ciao a" and d.riga(1) == "tutti"
+    assert d.scritte[-1][1] == 11                # la «u» di «tutti», seconda cella della seconda riga
+    assert b.instrada(11) == riga.index("tutti") + 1
+    assert b.instrada(8) == riga.index("tutti")  # una cella vuota in fondo alla riga porta alla parola dopo
+
+
+def test_una_barra_a_piu_righe_che_si_collega_rifa_l_a_capo():
+    b = Braille(None)
+    b.lettura("buongiorno a tutti voi")
+    d = _DueRighe()
+    b.collega(d)
+    assert d.riga(1) == "a tutti"
+
+
+def test_uno_spazio_selezionato_che_va_a_capo_non_segna_la_parola_dopo():
+    d = _DueRighe()
+    b = Braille(d, evidenzia=str.upper)
+    b.testo("buongiorno a tutti", 0, selezione=(10, 11))   # solo lo spazio dopo «buongiorno», saltato a capo
+    assert d.riga(0) == "buongiorno" and d.riga(1) == "a tutti"

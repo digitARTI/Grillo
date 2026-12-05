@@ -47,6 +47,8 @@ class Nucleo:
                 voce.di_assistente(msg.get("testo", ""), msg["id"])
             else:  # avvisi: in coda, senza tagliare quello che si sta ascoltando
                 voce.di(msg.get("testo", ""), interrompi=False, grezzo=bool(msg.get("grezzo")))
+        elif t == "braille_assistente":   # il testo della risposta, per la barra braille
+            self.l._q.put(("risposta_assistente", msg.get("testo", "")))
         elif t == "parla_audio":
             voce.suona_assistente(msg["id"], np.frombuffer(dati, np.int16), int(msg["hz"]))
         elif t == "taci_assistente":

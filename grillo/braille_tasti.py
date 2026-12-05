@@ -46,6 +46,9 @@ BASE: dict[str, str] = {
     "punto1+punto2+punto3+punto4+punto5+punto6+spazio": "comando:leggi_da_qui",
     "punto1+punto3+punto4+punto5+spazio": "comando:menu",
     "punto7": "tasti:backspace", "punto8": "tasti:invio",
+    # I tasti che arrivano da BRLTTY (braille_brlapi.py) con il loro nome.
+    "tasto_tab": "tasti:tab", "tasto_backspace": "tasti:backspace", "tasto_esc": "tasti:esc",
+    "tasto_inizio": "tasti:inizio", "tasto_fine": "tasti:fine", "tasto_canc": "tasti:canc",
     # Di Grillo: s come studio.
     "punto2+punto3+punto4+spazio": "barra:studio",
 }

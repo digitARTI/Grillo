@@ -41,7 +41,11 @@ GENERICI = {("seriale", 0x0403, 0x6001)}
 
 
 def per(trovato, moduli: list) -> list:
-    """I moduli che riconoscono questo dispositivo (VID, PID e tipo). I chip generici mai."""
+    """I moduli che riconoscono questo dispositivo: dal nome Bluetooth (NOMI_BLUETOOTH, i prefissi di NVDA) per
+    una porta Bluetooth, da VID, PID e tipo per l'USB. I chip generici mai."""
+    if getattr(trovato, "bluetooth", False):
+        nome = trovato.nome or ""
+        return [m for m in moduli if nome and any(nome.startswith(p) for p in getattr(m, "NOMI_BLUETOOTH", ()))]
     chiave = (trovato.tipo, trovato.vid, trovato.pid)
     if chiave in GENERICI:
         return []

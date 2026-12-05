@@ -41,6 +41,7 @@ def lettore(monkeypatch):
     finto._riga_al_braille = lambda: L._riga_al_braille(finto)
     finto._elemento_al_braille = lambda d, **k: L._elemento_al_braille(finto, d, **k)
     finto._scrittura, finto._intestazione = SimpleNamespace(fine=lambda: None), ""
+    finto._formati_della = lambda *a, **k: None
     finto.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
     monkeypatch.setattr(modulo.eventi, "focus_ora", lambda: dict(FILE))
     monkeypatch.setattr(modulo.eventi, "riga_e_posizione", lambda: None)

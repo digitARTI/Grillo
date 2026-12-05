@@ -445,27 +445,47 @@ riavvia NVDA.
 ## Barra braille
 
 Grillo mostra sulla barra braille quello che dice: l'elemento che ha il focus, la riga del cursore nei
-campi e nei documenti, gli avvisi delle applicazioni. Per ora funziona con le **barre dello standard HID
-braille**, che Windows riconosce senza driver del produttore: tra queste Orbit Reader 20 e 40 (impostate
-come HID), Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, HumanWare Brailliant in modalità OpenBraille.
+campi e nei documenti, le pagine web, quello che rispondono i comandi e l'assistente, gli avvisi delle
+applicazioni. Si può usare anche con la voce spenta.
 
-**Barre con il protocollo del produttore (sperimentale).** Con «Driver dei produttori (sperimentali)» acceso,
-nelle impostazioni Braille, Grillo prova anche le barre di quattro famiglie, collegate via USB: Help Tech
-(Handy Tech: Active Braille, Activator, Actilino, Basic Braille, Braille Star e le altre), Eurobraille (Esys,
-Esytime, b.note, b.book), Baum e quelle che usano il suo protocollo (VarioUltra, Pronto, Refreshabraille,
-Orbit Reader in modalità Baum) e HumanWare Brailliant (anche APH Mantis Q40 e Chameleon 20, BrailleOne, NLS
-eReader) nel protocollo HumanWare. I driver sono portati da NVDA, ma **nessuno è ancora stato provato con una
-barra vera**: se ne hai una, accendili, prova e manda il diario della barra. Via Bluetooth queste barre non si
-trovano ancora da sole, e nemmeno le Help Tech più vecchie collegate con un cavo USB-seriale FTDI: quel chip
-sta anche in tante altre schede (come quella di Grillo), che Grillo non deve disturbare. Focus delle generazioni vecchie e HIMS, che vogliono il driver USB del produttore, non ci
-sono.
+**Collegarla.** Di solito non c'è niente da fare: basta attaccarla. Grillo la cerca da solo ogni pochi secondi,
+dice «Barra braille collegata» con il nome e il numero di celle, e «Barra braille scollegata» quando si stacca;
+se la riattacchi la riprende.
 
-**Collegarla.** Basta attaccarla, via USB o Bluetooth se la barra si presenta come HID: Grillo la cerca da
-solo ogni pochi secondi, dice «Barra braille collegata» con il nome e il numero di celle, e «Barra braille
-scollegata» quando si stacca. Se la barra è già aperta da un altro lettore di schermo (NVDA, JAWS,
-l'Assistente vocale), Grillo lo dice una volta e la lascia stare: chiudi l'altro lettore e la prende da sola.
-Se l'Assistente vocale di Windows tiene la barra anche da chiuso, nelle Impostazioni di Windows, in
-Accessibilità, Assistente vocale, Braille, scegli un altro driver o spegni il braille.
+- **Via USB** trova le barre dello **standard HID braille**, che Windows riconosce senza driver del produttore
+  (Orbit Reader 20 e 40 impostate come HID, Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, Brailliant in
+  modalità OpenBraille), e quelle di quattro famiglie con il **protocollo del produttore**: Help Tech (Handy Tech:
+  Active Braille, Activator, Actilino, Basic Braille, Braille Star e le altre), Eurobraille (Esys, Esytime,
+  b.note, b.book), Baum e quelle che usano il suo protocollo (VarioUltra, Pronto, Refreshabraille, Orbit Reader in
+  modalità Baum), HumanWare Brailliant (anche APH Mantis Q40 e Chameleon 20, BrailleOne, NLS eReader) nel
+  protocollo HumanWare.
+- **Via Bluetooth** basta abbinarla una volta in Windows (Impostazioni, Bluetooth e dispositivi, Aggiungi
+  dispositivo): Grillo la riconosce dal nome con cui si presenta, come NVDA. Se è spenta o lontana riprova ogni
+  mezzo minuto, così si collega da sola quando la accendi.
+- **Con BRLTTY.** Se sul PC è installato e acceso [BRLTTY](https://brltty.app), il programma libero che conosce
+  quasi tutte le barre, e Grillo non trova la barra da solo, la usa attraverso BRLTTY: così funzionano anche
+  quelle che Grillo non sa usare direttamente (Focus vecchie, HIMS, ALVA, Papenmeier, Seika e le altre). I tasti
+  sono quelli che BRLTTY ha per quella barra. È sperimentale: provato con un BRLTTY finto, non con quello vero.
+- Se colleghi una barra che Grillo riconosce ma non sa ancora usare (una Focus vecchia, un'ALVA), lo dice.
+- Se la barra è già aperta da un altro lettore di schermo (NVDA, JAWS, l'Assistente vocale), Grillo lo dice una
+  volta e la prende da solo appena l'altro la lascia. Se l'Assistente vocale di Windows la tiene anche da chiuso,
+  nelle Impostazioni di Windows, in Accessibilità, Assistente vocale, Braille, scegli un altro driver o spegni il
+  braille.
+- **Se non la trova**, nelle impostazioni Braille scegli «Tipo di barra» e, per una barra Bluetooth o su cavo
+  seriale, «Porta della barra» (la porta COM la mostra Windows in Bluetooth e dispositivi, Altre impostazioni
+  Bluetooth, Porte COM). Le Help Tech più vecchie con un cavo USB-seriale FTDI vanno scelte così: quel chip sta in
+  tante altre schede (come quella di Grillo), che Grillo non deve disturbare cercando da solo.
+
+**Driver dei produttori: sperimentali.** Sono portati da NVDA, ma **nessuno è ancora stato provato con una barra
+vera**. Sono accesi di base e provano solo i dispositivi che riconoscono per marca e modello; si spengono con
+«Driver dei produttori (sperimentali)». Se la tua barra è una di queste e qualcosa non va, manda il diario
+della barra (qui sotto, «Se la barra non va»).
+
+**Barre a più righe.** Le barre HID con più righe (APH/HumanWare Monarch, Dot Pad e le altre che si presentano
+come HID braille) si usano tutte: Grillo dice quante righe e quante celle hanno, e il testo continua da una riga
+all'altra senza spezzare le parole: una parola che non ci sta comincia sulla riga dopo. I tasti di instradamento
+valgono su tutte le righe. Non c'è ancora una vera disposizione in due dimensioni (tabelle in colonne, una riga di
+stato fissa) né la grafica tattile: vanno disegnate con chi usa queste barre.
 
 **Che cosa si vede.**
 
@@ -476,6 +496,13 @@ Accessibilità, Assistente vocale, Braille, scegli un altro driver o spegni il b
 - In un campo o in un documento: la riga del cursore, con il cursore sui punti 7 e 8 della sua cella. La
   barra segue il cursore anche quando lo sposta il mouse o l'applicazione. Delle password si vede solo
   l'elemento, mai il testo.
+- Quando si cambia finestra, il suo titolo in fondo all'elemento.
+- In una pagina web in navigazione: l'elemento dove si arriva con le frecce, H, K e gli altri tasti; resta finché
+  non ci si sposta.
+- Quello che risponde un comando (titolo, dove sono, ora, barra di stato, OCR, revisione dello schermo) e le
+  descrizioni delle funzioni intelligenti: come avviso, che dura secondo quanto è lungo e si allunga mentre lo
+  scorri; quelli lunghi restano da leggere scorrendo.
+- La risposta dell'assistente, mentre la voce la dice: si scorre, e quello che arriva dopo non sposta la lettura.
 - Un avviso di un'applicazione, anche quelli mandati alla barra di NVDA o di JAWS: resta per il tempo scelto nelle impostazioni (4 secondi), poi torna quello
   che c'era, anche se nel frattempo è cambiato.
 - La barra non dipende dalla voce: con la voce zittita continua a mostrare tutto.
@@ -510,7 +537,9 @@ il cursore, per imparare o controllare un segno.
 **Lettura continua.** Con «leggi da qui» la barra mostra la frase che la voce sta dicendo, e passa alla successiva
 quando la voce ci arriva.
 
-**Selezione e tabelle.** Nel testo la parte selezionata ha i punti 7 e 8. In una cella di tabella (Excel, Word,
+**Selezione, formattazione e tabelle.** Nel testo la parte selezionata ha i punti 7 e 8. Con «Formattazione sui
+punti 7 e 8» accesa (spenta di base), li hanno anche grassetto, corsivo e sottolineato, come gli attributi di
+JAWS. In una cella di tabella (Excel, Word,
 pagine web) la barra mostra l'intestazione della colonna quando si cambia colonna.
 
 **Conferme dell'assistente.** Quando l'assistente chiede una conferma la domanda resta sulla barra finché non si
@@ -533,9 +562,10 @@ Le azioni sono `barra:avanti`, `barra:indietro`, `barra:studio`, `tasti:` con un
 diario della barra quando un tasto non ha comando). `null` toglie una combinazione. Il file si rilegge come
 `braille.json`.
 
-**Impostazioni**, categoria Braille: usare o no la barra, la tabella (italiano a 6 punti, italiano a 8 punti
-di braille informatico, o la tabella a 8 punti di riserva), la durata degli avvisi, il cursore che
-lampeggia. Valgono subito. Le tabelle sono quelle di [liblouis](../nativo/liblouis/LEGGIMI.md), le stesse di
+**Impostazioni**, categoria Braille: usare o no la barra, i driver dei produttori, il tipo di barra e la porta
+(per quelle che non si trovano da sole), la tabella (italiano a 6 punti, italiano a 8 punti di braille
+informatico, o la tabella a 8 punti di riserva), la durata degli avvisi, il cursore che lampeggia. Valgono
+subito. Le tabelle sono quelle di [liblouis](../nativo/liblouis/LEGGIMI.md), le stesse di
 NVDA; senza liblouis (un aggiornamento del solo codice non la porta) Grillo usa la tabella a 8 punti di
 riserva.
 
@@ -553,7 +583,9 @@ facoltativo; quello che manca resta com'è. Per esempio:
 }
 ```
 
-- `ordine`: i pezzi (`nome`, `ruolo`, `stato`, `posizione`) e la loro sequenza; uno che manca non si mostra.
+- `ordine`: i pezzi (`intestazione`, `nome`, `ruolo`, `stato`, `posizione`, `contesto`) e la loro sequenza; uno
+  che manca non si mostra. `intestazione` è quella della colonna in una tabella, `contesto` il titolo della
+  finestra quando si cambia finestra.
 - `ruoli`, `stati`: come si scrive un ruolo o uno stato, con il nome che dice la voce; `""` lo toglie.
 - `per_ruolo`: un ordine diverso per un ruolo. Per gli elementi di cui la voce non dice il ruolo (una voce di
   elenco) vale il nome che gli dà Windows.

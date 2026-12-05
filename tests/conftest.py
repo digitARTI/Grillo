@@ -114,6 +114,8 @@ def lettore_finto(impostazioni_tmp):
     l._mappa_barra = braille_tasti.mappa(None, lettore._metodi_comandi())
     l._scrittura = braille_tasti.Scrittura(l._indietro)
     l._studio, l._intestazione, l._conferma = False, "", None
+    l._eco, l._assistente = None, ("", 0.0)
+    l._formattazione, l._formati = False, None
     l._barra_cursore = False
     l._riga = None
     l.web = SimpleNamespace(indice=None, scrittura=False, dentro=False)  # nessuna pagina web davanti

@@ -24,6 +24,7 @@ sempre una riga intera, il cursore è l'indice della cella dove sta o None. Con 
 mostra niente, ma si tiene lo stato: quando una barra si collega, sa già che cosa mostrare.
 """
 
+import time
 from typing import Callable, Protocol
 
 from .braille_presentazione import Presentazione
@@ -49,19 +50,59 @@ class _Regione:
     """Un testo tradotto: le celle, le mappe tra caratteri e celle, la cella del cursore."""
 
     def __init__(self, testo: str, traduci: Traduttore, cursore: int | None = None,
-                 selezione: tuple[int, int] | None = None):
-        self.testo, self.posizione, self.selezione = testo, cursore, selezione
+                 selezione: tuple[int, int] | None = None, formati: list[tuple[int, int]] | None = None):
+        self.testo, self.posizione, self.selezione, self.formati = testo, cursore, selezione, formati
         self.celle, self.da_testo, self.a_testo = traduci(testo)
         self.segnate: set[int] = set()   # le celle della selezione: punti 7 e 8 (vedi Braille.evidenzia)
-        if selezione:
-            inizio, fine = max(0, selezione[0]), min(len(testo), selezione[1])
-            self.segnate = {j for j, i in enumerate(self.a_testo) if inizio <= i < fine}
+        for inizio, fine in ([selezione] if selezione else []) + list(formati or []):
+            inizio, fine = max(0, inizio), min(len(testo), fine)
+            self.segnate |= {j for j, i in enumerate(self.a_testo) if inizio <= i < fine}
         self.cursore: int | None = None   # la cella del cursore
         if cursore is not None:
             cursore = max(0, min(cursore, len(testo)))
             # In fondo alla riga il cursore sta nella cella dopo l'ultima, che resta vuota.
             self.cursore = self.da_testo[cursore] if cursore < len(testo) else len(self.celle)
         self.con_cursore = cursore is not None
+
+    def a_capo(self, colonne: int, vuota) -> None:
+        """Su una barra a più righe: le parole non si spezzano fra una riga e l'altra. Dove una parola non ci
+        sta, la riga finisce con celle vuote e la parola comincia sulla riga dopo. Le mappe tra caratteri e
+        celle, il cursore e le celle segnate seguono le celle nuove."""
+        n = len(self.celle)
+        if colonne <= 0 or n <= colonne:
+            return
+        spazi = {j for j, i in enumerate(self.a_testo) if i < len(self.testo) and self.testo[i].isspace()}
+        vecchie: list[int | None] = []   # per ogni cella nuova, quella di prima (None: riempitivo)
+        saltate: list[int] = []          # spazi a inizio riga, che non si mostrano
+        j = 0
+        while j < n:
+            if vecchie and j in spazi and len(vecchie) % colonne == 0:
+                saltate.append(j)        # la riga di sopra era piena: lo spazio fra le due righe non serve
+                j += 1
+                continue
+            fine = min(n, j + colonne)
+            if fine < n and fine not in spazi and (fine - 1) not in spazi:
+                k = max((x for x in range(j, fine) if x in spazi), default=None)
+                if k is not None:
+                    fine = k + 1          # la riga finisce con lo spazio: la parola va sotto
+            vecchie += list(range(j, fine))
+            if fine < n:
+                vecchie += [None] * (colonne - (fine - j))
+            j = fine
+        nuova_di = {v: k for k, v in enumerate(vecchie) if v is not None}
+        for v in saltate:   # uno spazio saltato porta alla prima cella della riga dopo
+            nuova_di[v] = min((k for k, w in enumerate(vecchie) if w is not None and w > v), default=len(vecchie))
+        celle = [self.celle[v] if v is not None else vuota for v in vecchie]
+        a_testo, seguente = [0] * len(vecchie), len(self.testo)
+        for k in range(len(vecchie) - 1, -1, -1):   # un riempitivo porta al carattere che viene dopo
+            if vecchie[k] is not None:
+                seguente = self.a_testo[vecchie[k]]
+            a_testo[k] = seguente
+        self.da_testo = [nuova_di[c] for c in self.da_testo]
+        if self.cursore is not None:
+            self.cursore = len(celle) if self.cursore >= n else nuova_di[self.cursore]
+        self.segnate = {nuova_di[c] for c in self.segnate if c not in saltate}
+        self.celle, self.a_testo = celle, a_testo
 
     def lunghezza(self) -> int:
         return len(self.celle) + (1 if self.cursore == len(self.celle) else 0)
@@ -95,16 +136,27 @@ class Braille:
         self._inizio_messaggio = 0
         self._fine_messaggio: float | None = None
         self._fisso = False                     # il messaggio resta finché non lo si chiude (una domanda)
+        self.versione = 0                       # sale a ogni elemento, riga o lettura nuova (vedi lettore._eco)
 
     @property
     def celle(self) -> int:
         return self.display.celle if self.display else CELLE_SENZA_DISPLAY
 
+    def _regione(self, testo: str, cursore: int | None = None, selezione=None, formati=None) -> _Regione:
+        r = _Regione(testo, self.traduci, cursore, selezione, formati)
+        righe = getattr(self.display, "righe", 1) if self.display else 1
+        if righe > 1:
+            r.a_capo(self.celle // righe, self.vuota)
+        return r
+
     # --- la barra e la traduzione ----------------------------------------------------------------
 
     def collega(self, display: Display | None) -> None:
         """Una barra si è collegata (o staccata, con None): mostra subito quello che c'è."""
+        cambiata = display is not self.display
         self.display = display
+        if cambiata:
+            self._rifai()
         if self._sotto and self._sotto.con_cursore:
             self._inizio = self._finestra_con(self._sotto.cursore)
         else:
@@ -117,11 +169,16 @@ class Braille:
         self.traduci = traduci
         if vuota is not None:
             self.vuota = vuota
-        if self._sotto:
-            self._sotto = _Regione(self._sotto.testo, traduci, self._sotto.posizione, self._sotto.selezione)
-        if self._messaggio:
-            self._messaggio = _Regione(self._messaggio.testo, traduci)
+        self._rifai()
         self.collega(self.display)
+
+    def _rifai(self) -> None:
+        """Si rifanno le regioni: un'altra tabella, o un'altra barra (con più righe l'a capo cambia)."""
+        if self._sotto:
+            s = self._sotto
+            self._sotto = self._regione(s.testo, s.posizione, s.selezione, s.formati)
+        if self._messaggio:
+            self._messaggio = self._regione(self._messaggio.testo)
 
     def con_cursore(self) -> bool:
         """Sulla barra c'è una riga di testo con il cursore (non un elemento, non un messaggio)."""
@@ -136,19 +193,29 @@ class Braille:
         """Un elemento col focus o raggiunto con la navigazione: si mostra dall'inizio, come vuole la
         presentazione (braille_presentazione.py)."""
         testo = self.presentazione.testo(parti, app, tipo)
-        self._sotto, self._inizio = _Regione(testo, self.traduci), 0
+        self._sotto, self._inizio = self._regione(testo), 0
+        self.versione += 1
         self._mostra()
 
-    def testo(self, riga: str, posizione: int, selezione: tuple[int, int] | None = None) -> None:
+    def testo(self, riga: str, posizione: int, selezione: tuple[int, int] | None = None,
+              formati: list[tuple[int, int]] | None = None) -> None:
         """La riga del cursore in un campo o in un documento, e quanti caratteri ci sono prima. selezione:
-        da quale a quale carattere della riga è selezionato (punti 7 e 8)."""
-        self._sotto = _Regione(riga, self.traduci, posizione, selezione)
+        da quale a quale carattere della riga è selezionato; formati: i tratti in grassetto, corsivo o
+        sottolineato. Le une e gli altri hanno i punti 7 e 8."""
+        self._sotto = self._regione(riga, posizione, selezione, formati)
         self._inizio = self._finestra_con(self._sotto.cursore)
+        self.versione += 1
         self._mostra()
 
-    def lettura(self, testo: str) -> None:
-        """La frase che la voce sta leggendo nella lettura continua: dall'inizio, senza cursore."""
-        self._sotto, self._inizio = _Regione(testo, self.traduci), 0
+    def lettura(self, testo: str, continua: bool = False) -> None:
+        """Un testo da leggere scorrendo, senza cursore: la frase della lettura continua, quello che dice un
+        comando, la risposta dell'assistente. Dall'inizio; con continua, se il testo nuovo prosegue quello
+        di prima (una risposta che arriva a pezzi), la finestra resta dove l'utente l'ha portata."""
+        resta = (continua and self._sotto is not None and not self._sotto.con_cursore
+                 and testo.startswith(self._sotto.testo))
+        inizio = self._inizio if resta else 0
+        self._sotto, self._inizio = self._regione(testo), inizio
+        self.versione += 1
         self._mostra()
 
     def messaggio(self, testo: str, adesso: float, durata: float | None = None) -> None:
@@ -156,7 +223,7 @@ class Braille:
         chiude con chiudi_messaggio o con un tasto di instradamento)."""
         if self._fisso and durata != 0:
             return   # c'è una domanda che aspetta risposta: un avviso non la copre (resta nel diario)
-        self._messaggio, self._inizio_messaggio = _Regione(testo, self.traduci), 0
+        self._messaggio, self._inizio_messaggio = self._regione(testo), 0
         d = self.durata_messaggi if durata is None else durata
         self._fine_messaggio = adesso + d if d else None
         self._fisso = d == 0
@@ -224,6 +291,8 @@ class Braille:
             return False
         if self._messaggio:
             self._inizio_messaggio = nuovo
+            if self._fine_messaggio is not None:   # chi sta leggendo un avviso lungo ha il tempo di finirlo
+                self._fine_messaggio = max(self._fine_messaggio, time.perf_counter() + self.durata_messaggi)
         else:
             self._inizio = nuovo
         self._mostra()

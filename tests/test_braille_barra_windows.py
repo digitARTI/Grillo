@@ -126,6 +126,7 @@ def test_la_barra_collegata_e_scollegata_si_dice(lettore_finto, display_finto):
     from types import SimpleNamespace
 
     barra = SimpleNamespace(nome="Orbit Reader 20", celle=20, scrivi=display_finto.scrivi)
+    lettore_finto.barre = SimpleNamespace(barra=barra)
     lettore_finto._barra(barra)
     assert lettore_finto.voce.detto[-1] == "Barra braille collegata: Orbit Reader 20, 20 celle"
     lettore_finto._barra(None)
@@ -300,3 +301,123 @@ def test_durante_una_conferma_un_avviso_non_copre_la_domanda_e_la_si_puo_scorrer
     assert not display.riga.startswith("Invio") and len(l.voce.detto) == detti   # scorre, non ripete
     l._barra_tasti(Gesto(frozenset(), (1,)), time.perf_counter())
     assert l._conferma is not None                                             # l'instradamento non risponde
+
+
+def test_una_barra_a_piu_righe_si_dice_con_righe_e_celle_e_il_testo_le_riempie(lettore_finto):
+    scritte = []
+    barra = SimpleNamespace(nome="Monarch", celle=10 * 32, righe=10, scrivi=lambda c, cur: scritte.append((c, cur)))
+    lettore_finto._riga = ("x" * 40, 35)
+    lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto.barre = SimpleNamespace(barra=barra)
+    lettore_finto._barra(barra)
+    assert lettore_finto.voce.detto[-1] == "Barra braille collegata: Monarch, 10 righe da 32 celle"
+    celle, cursore = scritte[-1]
+    assert len(celle) == 320 and cursore == 35    # la riga di 40 caratteri va a capo nella seconda riga della barra
+
+
+def test_quello_che_dice_un_comando_va_sulla_barra_se_il_comando_non_l_ha_gia_aggiornata(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._eco = None
+    l.braille.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
+
+    def dice(testo):
+        l.voce.di(testo)
+        l._eco.append(testo)                               # come fa la voce avvolta del lettore vero
+
+    l._con_eco(lambda: dice("Ore 10 e 30"))
+    assert display.riga == "Ore 10 e 30"
+    l.braille.chiudi_messaggio()
+    l._con_eco(lambda: (dice("Documenti"), l.braille.elemento([("nome", "Documenti")])))
+    assert display.riga == "Documenti"                     # già sulla barra: niente avviso in più
+    l._con_eco(lambda: dice("Titolo, Esempio Dominio"), lettura=True)   # una pagina web: resta
+    l.braille.tempo(time.perf_counter() + 1000)
+    assert display.riga == "Titolo, Esempio Domin"[:20]
+
+
+def test_la_risposta_dell_assistente_si_accumula_sulla_barra(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._assistente = ("", 0.0)
+    l._risposta_assistente("Ho aperto")
+    l._risposta_assistente("il Blocco note.")
+    assert display.riga == "Ho aperto il Blocco"   # la riga del finto toglie gli spazi in fondo
+
+
+def test_l_elenco_usb_e_le_porte_bluetooth_si_leggono_senza_errori():
+    from grillo import braille_io
+
+    usb = braille_io.usb_presenti()
+    # Una macchina virtuale (la CI) può non avere nessun dispositivo USB: l'elenco può essere vuoto.
+    assert isinstance(usb, list) and all(isinstance(v, int) and isinstance(p, int) for v, p in usb)
+    assert all(t.bluetooth and t.dove.upper().startswith("COM") for t in braille_io.bluetooth_presenti())
+
+
+def test_una_barra_di_una_ricerca_gia_fermata_si_chiude_e_non_si_usa(lettore_finto):
+    chiusa = []
+    vecchia = SimpleNamespace(nome="Vecchia", celle=20, scrivi=lambda c, cur: None, chiudi=lambda: chiusa.append(1))
+    lettore_finto.barre = SimpleNamespace(barra=None)
+    lettore_finto._barra(vecchia)
+    assert chiusa == [1] and lettore_finto.braille.display is None and lettore_finto.voce.detto == []
+
+
+def test_quello_che_un_comando_dice_di_lungo_va_sulla_barra_da_leggere_non_come_avviso(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._eco = None
+
+    def dice_tanto():
+        for i in range(100):
+            l.voce.di(f"riga {i} della pagina")
+            l._eco.append(f"riga {i} della pagina")
+
+    l._con_eco(dice_tanto)
+    assert not l.braille.ha_messaggio() and display.riga.startswith("riga 0 della pagin")
+
+
+def test_una_domanda_nuova_all_assistente_fa_ripartire_la_risposta(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._assistente = ("", 0.0)
+    l._risposta_assistente("Risposta di prima.")
+    l._assistente = ("", 0.0)          # come fa Grillo+V quando si comincia a parlare
+    l._risposta_assistente("Nuova.")
+    assert display.riga == "Nuova."
+
+
+def test_con_la_formattazione_accesa_il_grassetto_della_riga_va_sulla_barra(con_barra, monkeypatch):
+    from grillo import braille
+
+    l, display, frecce, Gesto = con_barra
+    l.braille = braille.Braille(display, evidenzia=str.upper)
+    chieste = []
+    monkeypatch.setattr(l_eventi(), "formattazione_riga", lambda: chieste.append(1) or [(5, 10)])
+    l._formattazione, l._formati = True, None
+    l._riga = ("ciao mondo", 0)
+    l._formati_della("ciao mondo")
+    l._riga_al_braille()
+    assert display.riga == "ciao MONDO"
+    l._riga_al_braille()
+    assert len(chieste) == 1                     # la stessa riga non si richiede
+
+
+def l_eventi():
+    from grillo import eventi
+
+    return eventi
+
+
+def test_senza_brltty_il_tentativo_fallisce_subito():
+    from grillo import braille_brlapi
+
+    t = time.perf_counter()
+    with pytest.raises(OSError):
+        braille_brlapi.Driver(lambda g: None, lambda d: None)
+    assert time.perf_counter() - t < 2.0     # la ricerca ogni 3 secondi non deve rallentare
+
+
+def test_una_conferma_si_da_anche_con_la_s_tradotta_da_brltty(con_barra):
+    l, display, frecce, Gesto = con_barra
+    inviati = []
+    l.canale = SimpleNamespace(invia=inviati.append)
+    l.tasti = SimpleNamespace(cattura=None)
+    l._chiedi_conferma("Spengo il PC")
+    l._conferma -= 1.0
+    l._barra_tasti(Gesto(frozenset({"carattere:s"})), time.perf_counter())
+    assert inviati and inviati[0]["v"] is True

@@ -50,7 +50,8 @@ STATI_DETTI = ("selezionata", "non selezionata", "selezionata in parte", "selezi
                "disattivato", "espanso", "compresso", "non disponibile", "sola lettura", "sottomenu")
 _CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
 _VOCE_DI_MENU = 50011
-_CELLA = 50029                          # DataItem: le celle di Excel, di Word e delle tabelle web
+_CELLA = 50029
+ECO_AVVISO, ECO_LUNGO = 600, 5000   # caratteri: un avviso sulla barra, e al massimo quello che si mette sulla barra                          # DataItem: le celle di Excel, di Word e delle tabelle web
 _VOCI = {50007, 50024, 50029}           # voci di elenco, di albero, righe
 _SCRIVIBILI = {_CAMPO, _DOCUMENTO}
 _CONTENITORI = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
@@ -337,17 +338,32 @@ class Lettore:
         self._scrittura = braille_tasti.Scrittura(self._indietro)   # la parola scritta dalla tastiera braille
         self._studio = False               # modalità studio: un tasto di instradamento dice il carattere
         self._intestazione = ""            # l'intestazione di colonna mostrata per ultima sulla barra
+        self._assistente: tuple[str, float] = ("", 0.0)  # la risposta dell'assistente sulla barra, e quando
+        self._formattazione = leggi("braille.formattazione")
+        self._formati: tuple[str, list] | None = None   # la formattazione chiesta per l'ultima riga
         self._app_di: dict[int, str] = {}   # pid -> nome del programma, per le regole di braille.json
         self.barre: braille_hid.Cercatore | None = None
         if leggi("braille.attivo"):
             self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"),
                                                  produttori=leggi("braille.produttori"),
-                                                 escludi={leggi("scheda.porta")})
+                                                 escludi={leggi("scheda.porta")}, driver=leggi("braille.driver"),
+                                                 porta=leggi("braille.porta"), brltty=leggi("braille.brltty"))
         self.touchpad: touchpad.Touchpad | None = None  # la modalità touchpad, se accesa
         self._gesti: Gesti | None = None
         self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
         self.tasti.su_rimesso = lambda: self._q.put(("tastiera_rimessa",))
-        threading.Thread(target=self._gira, name="lettore", daemon=True).start()
+        # Quello che Grillo dice per un comando va anche sulla barra (vedi _con_eco): la voce si avvolge qui.
+        self._eco: list[str] | None = None
+        di_vera = self.voce.di
+
+        def di_con_eco(testo, *a, **k):
+            di_vera(testo, *a, **k)
+            if self._eco is not None and testo and threading.current_thread() is self._filo:
+                self._eco.append(str(testo))
+
+        self.voce.di = di_con_eco
+        self._filo = threading.Thread(target=self._gira, name="lettore", daemon=True)
+        self._filo.start()
 
     def pronto(self, secondi: float = 15.0) -> bool:
         return all(e.wait(secondi) for e in (self.voce._pronta, self.segnali.pronto, self.annunci.pronto,
@@ -543,6 +559,8 @@ class Lettore:
             detto = testo.strip() or "vuoto"
         self.voce.di(detto, da=quando, scritto=True)
         self._riga = eventi.riga_e_posizione()  # dopo aver parlato: la copia per l'eco di Backspace
+        if self._riga:
+            self._formati_della(self._riga[0])   # la riga nuova: la sua formattazione, una volta
         self._riga_al_braille()
 
     def _cursore_barra(self, t: float) -> None:
@@ -561,18 +579,23 @@ class Lettore:
         r = eventi.riga_con_selezione()
         if r:
             self._riga = (r[0], r[1])
-            self.braille.testo(*r)
+            self.braille.testo(*r, formati=self._formati_della(r[0]))
 
     # --- la barra braille (braille.py, braille_hid.py) ------------------------------------------
 
     def _barra(self, barra: "braille_hid.Barra | None") -> None:
         """Una barra si è collegata, o si è staccata (None)."""
+        if barra is not None and (self.barre is None or barra is not self.barre.barra):
+            barra.chiudi()   # di una ricerca già fermata (cambio di impostazioni): non è più quella giusta
+            return
         if barra is not None and not self._riga_al_braille() and self._ultimo:
             self._elemento_al_braille(self._ultimo)  # subito dove si è, senza aspettare un tasto
         self.braille.collega(barra)
         if barra is not None:
-            log_barra.info("Barra braille collegata: %s, %d celle", barra.nome, barra.celle)
-            self.voce.di(f"Barra braille collegata: {barra.nome}, {barra.celle} celle", interrompi=False)
+            righe = getattr(barra, "righe", 1)
+            misura = f"{righe} righe da {barra.celle // righe} celle" if righe > 1 else f"{barra.celle} celle"
+            log_barra.info("Barra braille collegata: %s, %s", barra.nome, misura)
+            self.voce.di(f"Barra braille collegata: {barra.nome}, {misura}", interrompi=False)
         else:
             self.voce.di("Barra braille scollegata", interrompi=False)
 
@@ -609,6 +632,11 @@ class Lettore:
                 self._barra_studia(g.celle[0])
             else:
                 self._barra_instrada(g.celle[0])
+            return
+        if len(g.tasti) == 1 and next(iter(g.tasti)).startswith("carattere:"):
+            # Un carattere già tradotto da BRLTTY con la sua tabella: si scrive com'è.
+            self._scrittura.fine()
+            self._barra_scrivi(0, next(iter(g.tasti))[len("carattere:"):])
             return
         azione = self._mappa_barra.get(braille_tasti.chiave(g.tasti))
         if azione == "tasti:backspace" and self._scrittura.celle:
@@ -654,7 +682,7 @@ class Lettore:
                     self._tasto(codici[0][0], "", t, da_barra=True)   # Backspace, Tab, Esc: come dall'hook
                 self._tasto_a, self._verifica = t, t + DOPO_IL_TASTO
         elif tipo == "comando":
-            getattr(self, cosa)()
+            self._con_eco(getattr(self, cosa))
 
     def _barra_scrivi(self, cancella: int, testo: str) -> None:
         """Scrive nell'applicazione quello che arriva dalla tastiera braille. L'hook non vede i tasti mandati da
@@ -695,7 +723,12 @@ class Lettore:
         if self._mappa_barra.get(braille_tasti.chiave(g.tasti)) == "tasti:esc":
             self._tasto_conferma(VK["esc"], time.perf_counter())
             return
-        lettera = self._indietro([braille_tasti.punti(g.tasti)]).lower() if braille_tasti.solo_punti(g.tasti) else ""
+        if braille_tasti.solo_punti(g.tasti):
+            lettera = self._indietro([braille_tasti.punti(g.tasti)]).lower()
+        elif len(g.tasti) == 1 and next(iter(g.tasti)).startswith("carattere:"):
+            lettera = next(iter(g.tasti))[len("carattere:"):].lower()   # già tradotta da BRLTTY
+        else:
+            lettera = ""
         vk = {"s": VK["s"], "n": VK["n"]}.get(lettera, 0)
         self._tasto_conferma(vk, time.perf_counter())
 
@@ -740,6 +773,8 @@ class Lettore:
             traduci, come = braille_traduci.scegli(leggi("braille.tabella"))
             log_barra.info("Braille: %s", come)
             self.braille.cambia_traduttore(traduci)
+        if "braille.formattazione" in chiavi:
+            self._formattazione, self._formati = leggi("braille.formattazione"), None
         if "braille.tempo_messaggi" in chiavi:
             self.braille.durata_messaggi = leggi("braille.tempo_messaggi")
         if "braille.cursore_lampeggia" in chiavi:
@@ -747,19 +782,24 @@ class Lettore:
                 self.barre.lampeggia = leggi("braille.cursore_lampeggia")
             if self.braille.display is not None:
                 self.braille.display.lampeggia = leggi("braille.cursore_lampeggia")
-        if "braille.produttori" in chiavi and self.barre is not None:
-            self.barre.produttori = leggi("braille.produttori")
+        if chiavi & {"braille.produttori", "braille.driver", "braille.porta", "braille.brltty"} and self.barre is not None:
+            # Un'altra famiglia o un'altra porta: si ricomincia a cercare da capo.
+            self.barre.ferma()
+            self.barre = None
+            self.braille.collega(None)
+            chiavi = chiavi | {"braille.attivo"}
         if "braille.attivo" in chiavi:
             if leggi("braille.attivo") and self.barre is None:
                 self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"),
                                                  produttori=leggi("braille.produttori"),
-                                                 escludi={leggi("scheda.porta")})
+                                                 escludi={leggi("scheda.porta")}, driver=leggi("braille.driver"),
+                                                 porta=leggi("braille.porta"), brltty=leggi("braille.brltty"))
             elif not leggi("braille.attivo") and self.barre is not None:
                 self.barre.ferma()
                 self.barre = None
                 self.braille.collega(None)
 
-    def _elemento_al_braille(self, d: dict, con_intestazione: bool = False) -> None:
+    def _elemento_al_braille(self, d: dict, con_intestazione: bool = False, contesto: str = "") -> None:
         """Un elemento sulla barra, come vuole la presentazione (anche quella per programma). In una cella di
         tabella, l'intestazione della colonna quando cambia colonna (come in NVDA)."""
         pezzi = parti(d)
@@ -770,6 +810,8 @@ class Lettore:
             self._intestazione = testa
         else:
             self._intestazione = ""
+        if contesto:   # la finestra appena cambiata, dopo l'elemento (come lo dice la voce, ma in fondo)
+            pezzi.append(("contesto", contesto))
         app = ""
         if self.braille.presentazione.servono_app() and d.get("pid"):
             pid = int(d["pid"])
@@ -784,12 +826,55 @@ class Lettore:
             app = self._app_di[pid]
         self.braille.elemento(pezzi, app, str(d.get("tipo_locale") or ""))
 
+    def _con_eco(self, fai, lettura: bool = False) -> None:
+        """Fa `fai` e, se ha parlato senza toccare la barra, mette sulla barra quello che ha detto: un avviso
+        (che dura secondo quanto è lungo), o con lettura un testo che resta finché non arriva altro. Così chi
+        usa solo il braille riceve anche il titolo, l'ora, la barra di stato, l'OCR, la revisione."""
+        if self._eco is not None:   # dentro un altro: raccoglie quello di fuori
+            fai()
+            return
+        self._eco, prima = [], self.braille.versione
+        try:
+            fai()
+        finally:
+            detto, self._eco = self._eco, None
+            if detto and self.braille.versione == prima:
+                testo = " ".join(" ".join(detto).split())[:ECO_LUNGO]
+                if lettura or len(testo) > ECO_AVVISO:
+                    # Lungo (leggi da qui in una pagina, una finestra intera): da leggere scorrendo, non un avviso
+                    # che copre tutto per minuti.
+                    self.braille.lettura(testo)
+                else:
+                    durata = min(60.0, max(self.braille.durata_messaggi, len(testo) / 8))
+                    self.braille.messaggio(testo, time.perf_counter(), durata)
+
+    def _risposta_assistente(self, testo: str) -> None:
+        """Il testo di una risposta dell'assistente, che arriva a frasi mentre la voce la dice: sulla barra
+        tutta la risposta fino a qui, senza spostare chi sta già leggendo."""
+        adesso = time.perf_counter()
+        testo = " ".join(str(testo).split())[:5000]
+        if not testo:
+            return
+        if self._assistente[0] and adesso - self._assistente[1] < 15:
+            testo = f"{self._assistente[0]} {testo}"[:20000]
+        self._assistente = (testo, adesso)
+        self.braille.lettura(testo, continua=True)
+
     def _riga_al_braille(self) -> bool:
         """La riga del cursore (self._riga) sulla barra, se c'è. Di una password no: resta l'elemento."""
         if not self._riga or (self._ultimo or {}).get("password"):
             return False
-        self.braille.testo(*self._riga)
+        self.braille.testo(*self._riga, formati=self._formati_della(self._riga[0], chiedi=False))
         return True
+
+    def _formati_della(self, riga: str, chiedi: bool = True) -> list[tuple[int, int]] | None:
+        """Grassetto, corsivo e sottolineato della riga del cursore, con «braille.formattazione» accesa e la
+        barra collegata. chiedi=False (mentre si scrive): solo quelli già chiesti per questa stessa riga."""
+        if self.braille.display is None or not self._formattazione:
+            return None
+        if chiedi and (self._formati is None or self._formati[0] != riga):
+            self._formati = (riga, eventi.formattazione_riga())
+        return self._formati[1] if self._formati and self._formati[0] == riga else None
 
     def _scelta(self, nome: str, ruolo: int, t: float) -> None:
         """Windows dice che qualcosa è stato scelto, subito dopo un tasto (vedi fuoco.cosa_e_la_scelta)."""
@@ -808,6 +893,7 @@ class Lettore:
     def _focus(self, d: dict, t: float) -> None:
         self._verifica = 0.0
         self._scrittura.fine()  # la parola scritta dalla tastiera braille finisce dove era
+        self._formati = None    # un altro elemento: la formattazione si richiede
         self._scelta_detta = None  # il focus si è mosso: la voce scelta la dice lui
         self._nav = None  # la navigazione a oggetti riparte da dove va il focus
         if self.web.su_focus(d, user32.GetForegroundWindow()):
@@ -831,11 +917,13 @@ class Lettore:
             pagina, self._col_focus = self._col_focus[0], None
             # Il focus sull'etichetta della pagina, che si chiama come il titolo: già detto, non si ripete.
             testo = pagina if pagina.startswith(f"{testo}. ") else f"{pagina.rstrip('. ')}. {testo}"
+        contesto = ""
         if finestra != self._finestra:
             self._finestra = finestra
             titolo = _titolo(finestra)
             if titolo and titolo != d.get("nome"):
                 testo = f"{titolo}. {testo}"
+                contesto = titolo
         scheda, self._scheda = self._scheda, None
         if (scheda and t - scheda[1] < DOPO_UN_CAMBIO and d.get("tipo") != _SCHEDA and scheda[0] != d.get("nome")):
             testo = f"scheda {scheda[0]}. {testo}"  # Ctrl+Tab: in quale pagina si è finiti
@@ -846,7 +934,7 @@ class Lettore:
         self._riga = eventi.riga_e_posizione() if d.get("tipo") in _SCRIVIBILI and not d.get("password") else None
         # Sulla barra: in un campo la riga col cursore, altrimenti l'elemento.
         if not self._riga_al_braille():
-            self._elemento_al_braille(d, con_intestazione=True)
+            self._elemento_al_braille(d, con_intestazione=True, contesto=contesto)
 
     def _menu(self, d: dict, t: float) -> None:
         """Una voce di un menu classico (vedi menu.py): arriva già descritta dall'evento di Windows."""
@@ -867,6 +955,8 @@ class Lettore:
                da_barra: bool = False) -> None:
         if not da_barra:
             self._scrittura.fine()   # la tastiera del PC: la parola della tastiera braille è finita
+        if ctrl and vk in (0x42, 0x49, 0x55):
+            self._formati = None     # Ctrl+B, I, U: la formattazione della riga cambia, il testo no
         self._tasto_a, self._vk = t, vk
         self._leggi = None
         if not ch and vk in _SPOSTA and self._ultimo and self._ultimo.get("tipo") in _SCRIVIBILI:
@@ -994,7 +1084,11 @@ class Lettore:
         self.web.pronto(hwnd, indice, eventi.focus_ora())
 
     def _rapido(self, ctrl_alt: bool, maiusc: bool, vk: int, t: float) -> None:
-        """Un tasto senza tasto Grillo che in una pagina web va al lettore (H, K, frecce, Invio...)."""
+        """Un tasto senza tasto Grillo che in una pagina web va al lettore (H, K, frecce, Invio...). Quello che
+        si dice va anche sulla barra, come riga da leggere: è dove si è arrivati nella pagina."""
+        self._con_eco(lambda: self._rapido_web(ctrl_alt, maiusc, vk, t), lettura=True)
+
+    def _rapido_web(self, ctrl_alt: bool, maiusc: bool, vk: int, t: float) -> None:
         self._tasto_a, self._leggi, self._parola = t, None, ""
         self.voce.origine = t
         da_attivare = self.web.rapido(ctrl_alt, maiusc, vk, t)
@@ -1169,11 +1263,11 @@ class Lettore:
         if nome == "tocco_due":
             self.voce.taci()  # come Ctrl da solo
         elif nome in _GESTI_ROTORE:
-            getattr(self, _GESTI_ROTORE[nome])()
+            self._con_eco(getattr(self, _GESTI_ROTORE[nome]))
         elif nome in _GESTI_PAGINA and self.contesto_rotore() == "web":
             self._rapido(False, False, _GESTI_PAGINA[nome], t)  # come il tasto vero nella pagina
         elif nome in _GESTI_OGGETTI:
-            getattr(self, _GESTI_OGGETTI[nome])()
+            self._con_eco(getattr(self, _GESTI_OGGETTI[nome]))
 
     # --- comandi (tasto Grillo + ...) --------------------------------------------------------
 
@@ -1182,7 +1276,7 @@ class Lettore:
         if nome:
             self.voce.origine = t  # il ritardo si conta dal tasto, non da quando la frase è pronta
             log.info("Comando: %s", nome[0])
-            getattr(self, nome[0])()
+            self._con_eco(getattr(self, nome[0]))
 
     def leggi_focus(self) -> None:
         d = self._focus_ora()
@@ -1208,6 +1302,10 @@ class Lettore:
     def _finestra_letta(self, n: int, letta: tuple[int, list[str]] | str, t: float) -> None:
         if n != self._richiesta:
             return  # nel frattempo è stato chiesto altro
+        # Come se fosse ancora il comando: quello che si dice va anche sulla barra, da leggere scorrendo.
+        self._con_eco(lambda: self._di_finestra(letta), lettura=True)
+
+    def _di_finestra(self, letta: tuple[int, list[str]] | str) -> None:
         if isinstance(letta, str):  # la lettura non è riuscita: lo dice
             self.voce.di(letta, interrompi=False)
             return
@@ -1259,6 +1357,7 @@ class Lettore:
         for f in (f.strip() for f in _FRASI.split(testo)):
             if f:
                 self.voce.di(f, interrompi=False, da=t)
+        self.braille.lettura(" ".join(testo.split()) or "vuoto")   # una descrizione, l'OCR: da leggere scorrendo
 
     def descrivi_schermata(self) -> None:
         self.voce.di("Guardo la schermata")
@@ -1309,6 +1408,7 @@ class Lettore:
             return
         self.voce.taci()  # il microfono non deve sentire la voce di Grillo
         self._parlo = True
+        self._assistente = ("", 0.0)   # una domanda nuova: la risposta che arriva è nuova, non il seguito
         self.canale.invia({"t": "talk", "a": "assistente", "s": "down"})
 
     def _rilascio(self, vk: int, t: float) -> None:
@@ -1782,6 +1882,9 @@ class Lettore:
     def _ricerca_fatta(self, n: int, trovati: list | str, t: float) -> None:
         if n != self._richiesta:
             return
+        self._con_eco(lambda: self._di_ricerca(trovati))  # il risultato anche sulla barra, come un comando
+
+    def _di_ricerca(self, trovati: list | str) -> None:
         if isinstance(trovati, str):
             self.voce.di(trovati)
             return

@@ -82,3 +82,41 @@ def test_le_strutture_di_hid_dll_hanno_le_dimensioni_di_hidpi_h():
     assert ctypes.sizeof(h.HIDP_VALUE_CAPS) == 72
     assert ctypes.sizeof(h.HIDP_DATA) == 8
     assert ctypes.sizeof(h.HIDP_CAPS) == 64
+
+
+def test_le_celle_di_una_barra_a_piu_righe_vanno_riga_per_riga_nei_loro_rapporti():
+    righe = [(1, 10, h.CELLA_8, 4), (1, 11, h.CELLA_8, 4), (2, 12, h.CELLA_8, 4)]
+    assert h.per_rapporto(righe, list(range(1, 11))) == [
+        (1, [(10, h.CELLA_8, [1, 2, 3, 4]), (11, h.CELLA_8, [5, 6, 7, 8])]),
+        (2, [(12, h.CELLA_8, [9, 10, 0, 0])]),                 # quello che manca resta vuoto
+    ]
+    assert h.per_rapporto([(0, 1, h.CELLA_6, 3)], [7, 7, 7, 7]) == [(0, [(1, h.CELLA_6, [7, 7, 7])])]
+
+
+def test_su_una_barra_a_piu_righe_le_celle_dei_tasti_di_instradamento_continuano_da_una_riga_all_altra():
+    caps = [_cap(h.PAGINA, h.TASTO_INSTRADAMENTO, 200, quanti=32, collezione=9, uso_collezione=h.INSTRADAMENTO_1),
+            _cap(h.PAGINA, h.TASTO_INSTRADAMENTO, 100, quanti=32, collezione=8, uso_collezione=h.INSTRADAMENTO_1)]
+    p = h.pulsanti(caps)   # Windows le dà al contrario: la riga 1 (collezione 8) è l'ultima dell'elenco
+    assert p[100].cella == 0 and p[131].cella == 31
+    assert p[200].cella == 32 and p[231].cella == 63
+
+
+def test_l_indirizzo_bluetooth_di_una_porta_in_uscita_e_niente_per_quelle_in_ingresso():
+    from grillo import braille_io
+
+    uscita = r"BTHENUM\{00001101-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\7&1D2A3B4C&0&0007800C1234_C00000000"
+    ingresso = r"BTHENUM\{00001101-0000-1000-8000-00805F9B34FB}_LOCALMFG&0000\7&1D2A&0&000000000000_00000000"
+    assert braille_io.indirizzo_bluetooth(uscita) == "0007800C1234"
+    assert braille_io.indirizzo_bluetooth(ingresso) is None
+    assert braille_io.indirizzo_bluetooth(r"USB\VID_0403&PID_6001\A1") is None
+
+
+def test_i_nomi_bluetooth_scelgono_il_driver_giusto():
+    from grillo import braille_io, braille_produttori
+
+    moduli = braille_produttori.driver()
+    for nome, famiglia in (("Esys 40", "Eurobraille"), ("Actilino AL123", "Help Tech"), ("VarioUltra 20", "Baum"),
+                           ("Brailliant B 40", "HumanWare Brailliant"), ("Cuffie", None)):
+        t = braille_io.Trovato("seriale", 0, 0, "COM3", nome)
+        t.bluetooth = True
+        assert [m.NOME for m in braille_produttori.per(t, moduli)] == ([famiglia] if famiglia else [])

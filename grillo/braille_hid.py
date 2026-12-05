@@ -76,25 +76,43 @@ def pulsanti(caps: list[dict]) -> dict[int, Pulsante]:
 
     Windows dà le capacità in ordine inverso, e i tasti di instradamento a volte come un intervallo di usi
     (bit da 1 che Windows unisce): qualunque cosa sta in una collezione «Router Set 1» è un tasto di
-    instradamento, e la cella è la sua posizione nella collezione (lezione di NVDA, PR 18248). Gli altri
-    insiemi di instradamento (2 e 3, righe sopra) per ora si nominano e basta."""
+    instradamento (lezione di NVDA, PR 18248). La cella si conta di seguito in tutte le collezioni «Router Set 1»:
+    su una barra a più righe con una collezione per riga, la prima cella della seconda riga viene dopo l'ultima
+    della prima, come le celle che si scrivono (per_rapporto). Gli altri insiemi di instradamento (2 e 3) per ora
+    si nominano e basta."""
     out: dict[int, Pulsante] = {}
-    celle_viste: dict[int, int] = {}  # collezione -> quante celle contate
+    celle_viste = 0
     for c in reversed(caps):
         n = c["indice_max"] - c["indice_min"] + 1
         for k in range(n):
             indice = c["indice_min"] + k
             uso = c["uso_min"] + k if c["uso_max"] > c["uso_min"] else c["uso_min"]
             if c.get("uso_collezione") == INSTRADAMENTO_1 and c.get("pagina_collezione", PAGINA) == PAGINA:
-                cella = celle_viste.get(c["collezione"], 0)
-                celle_viste[c["collezione"]] = cella + 1
-                out[indice] = Pulsante(None, cella)
+                out[indice] = Pulsante(None, celle_viste)
+                celle_viste += 1
             elif c["pagina"] == PAGINA and uso in NOMI:
                 out[indice] = Pulsante(NOMI[uso])
             elif c["pagina"] == PAGINA and c.get("uso_collezione") in (INSTRADAMENTO_2, INSTRADAMENTO_3):
                 out[indice] = Pulsante(f"instradamento{c['uso_collezione'] - INSTRADAMENTO_1 + 1}_{k}")
             else:
                 out[indice] = Pulsante(f"{c['pagina']:X}:{uso:X}")
+    return out
+
+
+def per_rapporto(righe: list[tuple[int, int, int, int]], celle: list[int]) -> list[tuple[int, list]]:
+    """Le celle di tutta la barra (una riga dopo l'altra) divise per rapporto d'uscita. righe: per ogni riga del
+    descrittore (numero del rapporto, collezione, uso, quante celle), nell'ordine delle righe. Restituisce
+    [(numero del rapporto, [(collezione, uso, celle della riga), ...]), ...]: le righe che stanno nello stesso
+    rapporto si scrivono insieme (come in NVDA), le altre in rapporti a parte."""
+    out: list[tuple[int, list]] = []
+    da = 0
+    for rid, coll, uso, n in righe:
+        pezzo = list(celle[da:da + n]) + [0] * max(0, da + n - len(celle))
+        da += n
+        if out and out[-1][0] == rid:
+            out[-1][1].append((coll, uso, pezzo))
+        else:
+            out.append((rid, [(coll, uso, pezzo)]))
     return out
 
 
@@ -374,15 +392,22 @@ class Barra:
                  and v.u.UsageMin in (CELLA_8, CELLA_6) and v.ReportCount > 0]
         if not righe:
             raise OSError("la barra non ha righe di celle nel descrittore")
-        self._righe = righe
-        self.celle = righe[0].ReportCount   # più righe: per ora si usa la prima (multiriga nella fase 4)
+        # Le barre a più righe (Monarch, Dot Pad come HID): tutte le righe, se hanno le stesse celle (come NVDA);
+        # il testo continua da una riga all'altra.
+        uguali = [r for r in righe if r.ReportCount == righe[0].ReportCount]
+        if len(uguali) != len(righe):
+            log.warning("Righe di lunghezze diverse (%s): uso solo la prima", [r.ReportCount for r in righe])
+            uguali = righe[:1]
+        self._righe = uguali
+        self.righe, self.colonne = len(uguali), uguali[0].ReportCount
+        self.celle = self.righe * self.colonne
         self._significato = pulsanti([{
             "pagina": b.UsagePage, "uso_min": b.u.UsageMin, "uso_max": b.u.UsageMax if b.IsRange else b.u.UsageMin,
             "indice_min": b.u.DataIndexMin, "indice_max": b.u.DataIndexMax if b.IsRange else b.u.DataIndexMin,
             "collezione": b.LinkCollection, "uso_collezione": b.LinkUsage, "pagina_collezione": b.LinkUsagePage,
         } for b in d.bottoni()])
-        log.info("Barra %s: %d righe, %d celle, rapporti uscita %d byte, ingresso %d byte, %d tasti noti",
-                 nome, len(righe), self.celle, d.caps.OutputReportByteLength, d.caps.InputReportByteLength,
+        log.info("Barra %s: %d righe da %d celle, rapporti uscita %d byte, ingresso %d byte, %d tasti noti",
+                 nome, self.righe, self.colonne, d.caps.OutputReportByteLength, d.caps.InputReportByteLength,
                  len(self._significato))
         log.info("Tasti della barra: %s", ", ".join(
             f"{i}={p.nome or f'cella{p.cella + 1}'}" for i, p in sorted(self._significato.items())))
@@ -449,15 +474,20 @@ class Barra:
                 return
 
     def _manda(self, celle: list[int]) -> None:
+        righe = [(r.ReportID, r.LinkCollection, r.u.UsageMin, r.ReportCount) for r in self._righe]
+        for rid, pezzi in per_rapporto(righe, celle):
+            self._manda_rapporto(rid, pezzi)
+
+    def _manda_rapporto(self, rid: int, pezzi: list) -> None:
         hid, _, k32 = _win()
         n = self._d.caps.OutputReportByteLength
         rapporto = (ctypes.c_ubyte * n)()
-        rapporto[0] = self._righe[0].ReportID
-        dati = (ctypes.c_ubyte * self.celle)(*celle)
-        st = hid.HidP_SetUsageValueArray(_OUTPUT, PAGINA, self._righe[0].LinkCollection, self._righe[0].u.UsageMin,
-                                         dati, self.celle, self._d.pp, rapporto, n)
-        if st != _HIDP_OK:
-            raise OSError(f"HidP_SetUsageValueArray: 0x{st & 0xFFFFFFFF:08X}")
+        rapporto[0] = rid
+        for coll, uso, pezzo in pezzi:
+            dati = (ctypes.c_ubyte * len(pezzo))(*pezzo)
+            st = hid.HidP_SetUsageValueArray(_OUTPUT, PAGINA, coll, uso, dati, len(pezzo), self._d.pp, rapporto, n)
+            if st != _HIDP_OK:
+                raise OSError(f"HidP_SetUsageValueArray: 0x{st & 0xFFFFFFFF:08X}")
         if not self._usa_set_report:
             scritti = wintypes.DWORD()
             if k32.WriteFile(self._hs, rapporto, n, ctypes.byref(scritti), None):
@@ -551,9 +581,21 @@ class Cercatore:
     """Cerca la barra e la tiene collegata. Parla con il lettore solo con `manda`."""
 
     def __init__(self, manda: Callable[[tuple], None], lampeggia: bool = True, ogni: float = OGNI,
-                 produttori: bool = False, escludi: set[str] | None = None):
+                 produttori: bool = False, escludi: set[str] | None = None, driver: str = "auto",
+                 porta: str = "auto", brltty: bool = False):
         self._manda, self.lampeggia, self._ogni = manda, lampeggia, ogni
         self.produttori = produttori       # prima i driver dei produttori (braille_produttori/, sperimentali)
+        # Scelti a mano (braille.driver, braille.porta): solo quella famiglia, e su quella porta se c'è.
+        self.driver, self.porta = driver or "auto", (porta or "auto").upper()
+        self.brltty = brltty               # ultimo tentativo: BRLTTY, se gira sul PC (braille_brlapi.py)
+        self._brltty_detto = False
+        self._brltty_dopo = 0.0            # senza BRLTTY si riprova ogni tanto, non a ogni giro
+        self._detto_porta = False
+        self._bt_dopo: dict[str, float] = {}     # porte Bluetooth: quando riprovarle (una barra spenta si accende dopo)
+        self._non_supportate: set[tuple[int, int]] = set()   # già dette, finché restano collegate
+        self._visti_usb: set[tuple[int, int]] = set()
+        self._usb_dopo = 0.0
+        self._hid_dopo: dict[str, float] = {}   # dispositivi HID che non si aprono: si riprovano ogni tanto
         self._moduli: list | None = None
         self._scartati_prod: set[str] = set()
         self._tentativi: dict[str, int] = {}    # barre dei produttori che non hanno risposto, e quante volte
@@ -585,13 +627,23 @@ class Cercatore:
             if self.barra is None:
                 try:
                     self._cerca()
+                    self._avvisa_non_supportate()
                 except Exception:
                     log.exception("Ricerca della barra non riuscita")
             self._sveglia.wait(self._ogni)
             self._sveglia.clear()
 
     def _cerca(self) -> None:
-        if self.produttori and self._prova_produttori():
+        if self.driver == "brltty":
+            self._prova_brltty(dillo=True)
+            return
+        if self.driver not in ("auto", "hid"):
+            if self.porta != "AUTO":
+                self._prova_porta()
+            else:
+                self._prova_produttori(solo=self.driver)
+            return
+        if self.driver == "auto" and self.produttori and self._prova_produttori():
             return
         hid, _, k32 = _win()
         presenti = percorsi()
@@ -624,6 +676,10 @@ class Cercatore:
                      attr.VersionNumber, p)
             if self._collega(p, nome):
                 return
+        if (self.driver == "auto" and self.brltty and self.barra is None and not self._ferma.is_set()
+                and time.monotonic() >= self._brltty_dopo):
+            if not self._prova_brltty():
+                self._brltty_dopo = time.monotonic() + 30.0
 
     def _collega(self, p: str, nome: str) -> bool:
         _, _, k32 = _win()
@@ -650,24 +706,107 @@ class Cercatore:
             return False
         return self._tieni(barra)
 
-    def _prova_produttori(self) -> bool:
-        """Le barre con il protocollo del produttore, riconosciute da VID e PID come fa NVDA."""
+    def _prova_brltty(self, dillo: bool = False) -> bool:
+        """BRLTTY, se gira: la barra che tiene lui (le famiglie che Grillo non sa usare da solo). Senza BRLTTY la
+        pipe non c'è e il tentativo costa pochissimo."""
+        from . import braille_brlapi
+
+        with self._blocco:
+            self._perse_presto.clear()
+        try:
+            barra = braille_brlapi.Driver(self._gesto, self._persa, self.lampeggia)
+        except Exception as e:
+            (log.warning if dillo and not self._brltty_detto else log.debug)("BRLTTY non disponibile: %s", e)
+            if dillo and not self._brltty_detto:
+                self._brltty_detto = True
+                self._manda(("barra_avviso", "BRLTTY non risponde: controlla che sia installato e acceso. "
+                                             "Continuo a provare"))
+            return False
+        self._brltty_detto = False
+        return self._tieni(barra)
+
+    def _avvisa_non_supportate(self) -> None:
+        """Una barra che Grillo riconosce ma non sa usare: lo dice una volta, appena la si collega."""
+        if self.barra is not None:
+            return
+        from . import braille_io
+
+        adesso = time.monotonic()
+        if adesso < self._usb_dopo:
+            return
+        self._usb_dopo = adesso + 10.0   # l'elenco di tutti i dispositivi USB costa: non a ogni giro
+        presenti = {vp for vp in braille_io.usb_presenti() if vp[0] in braille_io.NON_SUPPORTATE}
+        self._non_supportate &= presenti
+        visti_prima, self._visti_usb = self._visti_usb, presenti
+        for vid, pid in sorted(presenti - self._non_supportate):
+            # Solo se c'era già al giro prima e intanto non si è collegata: una Focus recente appena attaccata
+            # compare come USB un attimo prima della sua parte HID, che Grillo poi usa.
+            if (vid, pid) in visti_prima:
+                self._non_supportate.add((vid, pid))
+                log.info("Barra non supportata collegata: %04X:%04X", vid, pid)
+                self._manda(("barra_avviso", f"Hai collegato una barra {braille_io.NON_SUPPORTATE[vid]}"))
+
+    def _moduli_caricati(self, solo: str | None = None) -> list:
+        from . import braille_produttori
+
+        if self._moduli is None:
+            self._moduli = braille_produttori.driver()
+            log.info("Driver dei produttori: %s", ", ".join(m.NOME for m in self._moduli) or "nessuno")
+        return [m for m in self._moduli if solo is None or m.__name__.rsplit(".", 1)[-1] == solo]
+
+    def _prova_porta(self) -> bool:
+        """La famiglia e la porta scelte a mano (una barra via Bluetooth, o su un cavo seriale): si prova quella,
+        finché la barra non risponde."""
+        from . import braille_io
+
+        moduli = self._moduli_caricati(self.driver)
+        if not moduli:
+            return False
+        m = moduli[0]
+        t = braille_io.Trovato("seriale", 0, 0, self.porta, f"{m.NOME} su {self.porta}")
+        with self._blocco:
+            self._perse_presto.clear()
+        try:
+            barra = m.Driver(t, self._gesto, self._persa, self.lampeggia)
+        except Exception as e:
+            (log.debug if self._detto_porta else log.warning)("Driver %s sulla porta %s: %s", m.NOME, self.porta, e)
+            if not self._detto_porta:
+                self._detto_porta = True
+                self._manda(("barra_avviso", f"Nessuna barra {m.NOME} risponde sulla porta {self.porta}. "
+                                             "Continuo a provare"))
+            return False
+        self._detto_porta = False
+        return self._tieni(barra)
+
+    def _prova_produttori(self, solo: str | None = None) -> bool:
+        """Le barre con il protocollo del produttore, riconosciute da VID e PID come fa NVDA. solo: una famiglia
+        scelta a mano (braille.driver)."""
         from . import braille_io, braille_produttori
 
         with self._blocco:
             self._perse_presto.clear()   # solo quelle perse durante questo giro contano
-        if self._moduli is None:
-            self._moduli = braille_produttori.driver()
-            log.info("Driver dei produttori: %s", ", ".join(m.NOME for m in self._moduli) or "nessuno")
-        trovati = braille_io.hid_presenti(self._scartati_prod) + braille_io.seriali_presenti()
+        moduli_scelti = self._moduli_caricati(solo)
+        adesso = time.monotonic()
+        salta = self._scartati_prod | {p for p, quando in self._hid_dopo.items() if adesso < quando}
+        falliti: set[str] = set()
+        seriali, bluetooth = braille_io.porte_presenti()
+        trovati = braille_io.hid_presenti(salta, falliti) + seriali + bluetooth
+        for p in falliti:
+            self._hid_dopo[p] = adesso + 30.0
         presenti = {t.dove for t in trovati} | set(percorsi())
         self._scartati_prod &= presenti
+        adesso = time.monotonic()
         for t in trovati:
             if t.dove in self._scartati_prod or t.dove.upper() in self._escludi or self._ferma.is_set():
                 continue
-            moduli = braille_produttori.per(t, self._moduli)
+            if t.bluetooth and adesso < self._bt_dopo.get(t.dove, 0.0):
+                continue
+            moduli = braille_produttori.per(t, moduli_scelti)
             if not moduli:
-                self._scartati_prod.add(t.dove)   # non è di nessuna famiglia: non si riapre finché resta attaccato
+                if t.bluetooth and not t.nome:
+                    self._bt_dopo[t.dove] = adesso + 30.0   # il nome dell'abbinamento non si legge ancora: dopo
+                else:
+                    self._scartati_prod.add(t.dove)   # non è di nessuna famiglia: non si riapre finché resta attaccato
                 continue
             log.info("Possibile barra %s: %s", "/".join(m.NOME for m in moduli), t)
             riprova = False
@@ -691,6 +830,10 @@ class Cercatore:
                 if self._tieni(barra):
                     self._tentativi.pop(t.dove, None)
                     return True
+            if t.bluetooth:
+                # Abbinata ma spenta o lontana: la porta resta, si riprova ogni tanto (aprirla costa secondi).
+                self._bt_dopo[t.dove] = time.monotonic() + 30.0
+                continue
             n = self._tentativi.get(t.dove, 0) + 1
             if riprova and n < 3 or t.dove in self._occupati:
                 self._tentativi[t.dove] = n
