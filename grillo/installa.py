@@ -6,15 +6,17 @@
     menu Start > Grillo > Disinstalla Grillo    python\\pythonw -m grillo.installa --rimuovi
 
 Copia il pacchetto in %LOCALAPPDATA%\\Grillo (niente permessi di amministratore), mette Grillo
-in Esecuzione automatica (lettore e assistente insieme, vedi supervisore.py) e nel menu Start,
-con le sue impostazioni; poi avvia Grillo. Se si attacca la scheda, la usa l'assistente.
+in Esecuzione automatica (lettore e assistente insieme, vedi supervisore.py), nel menu Start,
+con le sue impostazioni, e sul desktop; poi avvia Grillo. Il collegamento nel menu Start ha il
+tasto Ctrl+Alt+G (TASTO_AVVIO), che avvia Grillo da qualsiasi punto. Se si attacca la scheda, la
+usa l'assistente.
 Reinstallare aggiorna il programma e tiene impostazioni, memoria delle app, log e posizione
 dell'overlay. Disinstallare toglie tutto: programma, collegamenti, memoria, log, impostazioni
 dell'utente e chiavi nella Gestione credenziali.
 
 Per le prove: --cartella DIR installa altrove, --collegamenti DIR mette lì i collegamenti
-invece che in Esecuzione automatica e nel menu Start, --subito parte senza aspettare il clic
-e chiude la finestra alla fine.
+invece che in Esecuzione automatica, nel menu Start e sul desktop, --subito parte senza aspettare
+il clic e chiude la finestra alla fine.
 """
 
 import argparse
@@ -60,6 +62,12 @@ def shortcut_dirs(override: Path | None) -> tuple[Path, Path]:
         return override / "Esecuzione automatica", override / "Menu Start" / "Grillo"
     shell = _shell()
     return Path(shell.SpecialFolders("Startup")), Path(shell.SpecialFolders("Programs")) / "Grillo"
+
+
+def desktop_dir(override: Path | None) -> Path:
+    if override:
+        return override / "Desktop"
+    return Path(_shell().SpecialFolders("Desktop"))
 
 
 
@@ -135,12 +143,14 @@ def install(src: Path, dst: Path, links: Path | None, progress, avvia: bool = Tr
                         str(dst / "python" / "Lib" / "site-packages"), str(dst / "grillo")],
                        cwd=dst, creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=900)
         log.info("Python compilato in %.0f s", time.monotonic() - t0)
-    progress(1, "Aggiungo Grillo al menu Start…")
+    progress(1, "Aggiungo Grillo al menu Start e al desktop…")
     startup, menu = shortcut_dirs(links)
+    cartelle = {"avvio": startup, "menu": menu, "desktop": desktop_dir(links)}
     for folder, name, args, what in COLLEGAMENTI:
         if folder == "avvio" and not _avvio_voluto():
             continue
-        _collegamento(startup if folder == "avvio" else menu, name, args, what, dst)
+        tasto = TASTO_AVVIO if (folder, name) == ("menu", "Grillo.lnk") else ""
+        _collegamento(cartelle[folder], name, args, what, dst, tasto)
     if not avvia:
         return
     progress(1, "Avvio Grillo…")
@@ -148,20 +158,28 @@ def install(src: Path, dst: Path, links: Path | None, progress, avvia: bool = Tr
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
 
 
+# Avvia Grillo da qualsiasi punto, come Ctrl+Alt+N per NVDA. Windows legge il tasto solo dai collegamenti nel
+# menu Start e sul desktop: sta su quello del menu Start, che c'è sempre (l'icona sul desktop si può togliere).
+# Lo stesso tasto è in installatore/grillo.iss.
+TASTO_AVVIO = "CTRL+ALT+G"
+
 # (dove, nome, argomenti di pythonw, descrizione)
 COLLEGAMENTI = (
     ("avvio", "Grillo.lnk", "-E -s -m avvio", "Grillo: lettore di schermo e assistente, all'accesso a Windows"),
     ("menu", "Grillo.lnk", "-E -s -m avvio", "Grillo: lettore di schermo e assistente"),
+    ("desktop", "Grillo.lnk", "-E -s -m avvio", "Grillo: lettore di schermo e assistente (Ctrl+Alt+G)"),
     ("menu", "Impostazioni di Grillo.lnk", "-E -s -m grillo --impostazioni", "Le impostazioni di Grillo"),
     ("menu", "Disinstalla Grillo.lnk", "-E -s -m grillo.installa --rimuovi", "Toglie Grillo da questo PC"),
 )
 
 
-def _collegamento(folder: Path, name: str, args: str, what: str, dst: Path) -> None:
+def _collegamento(folder: Path, name: str, args: str, what: str, dst: Path, tasto: str = "") -> None:
     folder.mkdir(parents=True, exist_ok=True)
     lnk = _shell().CreateShortcut(str(folder / name))
     lnk.TargetPath, lnk.Arguments, lnk.WorkingDirectory = str(dst / "python" / "pythonw.exe"), args, str(dst)
     lnk.Description = what
+    if tasto:
+        lnk.Hotkey = tasto
     icon = dst / "grillo" / "risorse" / "grillo.ico"
     if icon.exists():
         lnk.IconLocation = str(icon)
@@ -201,6 +219,7 @@ def remove(dst: Path, links: Path | None) -> None:
     stop_running(dst)
     startup, menu = shortcut_dirs(links)
     (startup / "Grillo.lnk").unlink(missing_ok=True)
+    (desktop_dir(links) / "Grillo.lnk").unlink(missing_ok=True)
     shutil.rmtree(menu, ignore_errors=True)
     try:  # il nome di JAWS che il lettore registra per sé mentre è aperto (ricevitori.py)
         from . import ricevitori

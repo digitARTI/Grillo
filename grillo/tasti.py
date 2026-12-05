@@ -52,6 +52,8 @@ TASTI_GRILLO = {"entrambi": ((0x2D, 0x14), "Ins o Bloc Maiusc"), "ins": ((0x2D,)
                 "applicazioni": ((0x5D,), "il tasto Applicazioni"), "bloccscorr": ((0x91,), "Bloc Scorr")}
 CTRL, MAIUSC, ALT, WIN = {0x11, 0xA2, 0xA3}, {0x10, 0xA0, 0xA1}, {0x12, 0xA4, 0xA5}, {0x5B, 0x5C}
 _ALTGR = 0xA5
+_ESC = 0x1B
+_NEUTRO = 0xFF           # un codice che non è nessun tasto: manda a vuoto Alt (vedi Tasti._tasto)
 DOPPIO = 0.5             # secondi entro cui il secondo colpo del tasto Grillo lo fa passare
 
 # Nomi dei tasti usati nei comandi (vedi lettore.COMANDI).
@@ -62,11 +64,11 @@ VK = {"tab": 0x09, "invio": 0x0D, "esc": 0x1B, "spazio": 0x20, "pagsu": 0x21, "p
 
 
 class Tasti:
-    """su_tasto(vk, carattere): un tasto arrivato all'applicazione. su_comando(ctrl, maiusc, vk):
+    """su_tasto(vk, carattere): un tasto arrivato all'applicazione. su_comando(ctrl, maiusc, vk, alt):
     un tasto premuto insieme al tasto Grillo. Tutte e due chiamate dal thread del hook: devono
     solo mettere in coda."""
 
-    def __init__(self, su_tasto: Callable[[int, str], None], su_comando: Callable[[bool, bool, int], None],
+    def __init__(self, su_tasto: Callable[[int, str], None], su_comando: Callable[[bool, bool, int, bool], None],
                  anche_finti: bool = False, su_rapido: Callable[[bool, bool, int], None] | None = None):
         self.su_tasto, self.su_comando, self.su_rapido = su_tasto, su_comando, su_rapido
         # Nelle pagine web: i tasti (con Ctrl+Alt, tasto) che vanno al lettore invece che al browser,
@@ -80,6 +82,8 @@ class Tasti:
         # Se impostata, riceve (vk, carattere) di ogni tasto e l'applicazione non lo vede: serve
         # per scrivere qualcosa al lettore (il testo da cercare) senza scriverlo nel documento.
         self.cattura: Callable[[int, str], None] | None = None
+        # Se impostata, Esc da solo va qui e non all'applicazione; gli altri tasti passano (la modalità touchpad).
+        self.su_esc: Callable[[], None] | None = None
         self._giu: set[int] = set()
         self._grillo = 0           # il tasto Grillo tenuto premuto (0: nessuno)
         self._usato = False        # con quel tasto premuto è stato dato un comando
@@ -138,6 +142,8 @@ class Tasti:
                 if not self._usato:
                     self._colpo(vk)
             return True
+        if k.flags & _FINTO and vk == _NEUTRO:
+            return False  # il tasto neutro che mandiamo noi (vedi sotto): non è di nessuno
         if not giu:
             self._giu.discard(vk)
             if vk in self._mangiati:
@@ -159,8 +165,20 @@ class Tasti:
                 return False  # i modificatori passano: servono a comporre il comando
             self._usato = True
             self._mangiati.add(vk)
+            alt = bool(self._giu & ALT)
             if not ripetuto:
-                self.su_comando(bool(self._giu & CTRL), bool(self._giu & MAIUSC), vk)
+                if alt:
+                    # Alt tenuto: l'applicazione l'ha visto scendere e non vedrà questo tasto, così al rilascio
+                    # aprirebbe la barra dei menu. Un tasto che non fa niente, adesso che Alt è ancora giù, lo
+                    # impedisce (lo stesso trucco di NVDA). Al rilascio sarebbe tardi: quello che il hook manda
+                    # arriva dopo l'evento in corso, cioè dopo Alt su.
+                    user32.keybd_event(_NEUTRO, 0, 0, 0)
+                    user32.keybd_event(_NEUTRO, 0, 2, 0)
+                self.su_comando(bool(self._giu & CTRL), bool(self._giu & MAIUSC), vk, alt)
+            return True
+        if vk == _ESC and self.su_esc and not self._giu & (CTRL | MAIUSC | ALT | WIN):
+            self._mangiati.add(vk)
+            self.su_esc()
             return True
         rapidi = self.rapidi
         if rapidi and self.su_rapido and vk not in CTRL | MAIUSC | ALT | WIN and not self._giu & WIN:

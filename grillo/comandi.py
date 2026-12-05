@@ -7,8 +7,8 @@ tastiera»), che non deve caricare il lettore: il lettore imposta COM in modo mu
 nello stesso processo, non potrebbe più usare gli appunti.
 
 I tasti si possono cambiare (fase 5 del piano): le scelte dell'utente stanno in tasti.json accanto
-alle impostazioni, come {metodo: [control, maiuscolo, tasto]} oppure {metodo: null} per un comando
-senza tasto. attivi() mette insieme i tasti di base e quelli scelti.
+alle impostazioni, come {metodo: [control, maiuscolo, tasto]} (con Alt, un quarto elemento true)
+oppure {metodo: null} per un comando senza tasto. attivi() mette insieme i tasti di base e quelli scelti.
 """
 
 import json
@@ -19,7 +19,14 @@ from pathlib import Path
 from .tasti import VK
 
 log = logging.getLogger("grillo.comandi")
-Tasto = tuple[bool, bool, int]  # (control, maiuscolo, codice del tasto)
+# (control, maiuscolo, codice del tasto), e un quarto elemento true se c'è anche Alt: senza Alt restano
+# tre elementi, così i COMANDI di sempre e i tasti.json di oggi non cambiano.
+Tasto = tuple[bool, bool, int] | tuple[bool, bool, int, bool]
+
+
+def chiave(ctrl: bool, maiusc: bool, vk: int, alt: bool = False) -> Tasto:
+    return (ctrl, maiusc, vk, True) if alt else (ctrl, maiusc, vk)
+
 
 # (ctrl, maiusc, tasto) -> (metodo, come si dice il tasto, cosa fa). Dove esiste, è il tasto di NVDA.
 COMANDI = {
@@ -69,6 +76,11 @@ COMANDI = {
     (False, False, VK["n"]): ("menu", "N", "il menu di Grillo: impostazioni, cronologia, uscita"),
     (False, False, VK["1"]): ("aiuto", "1", "questo elenco"),
     (False, False, VK["q"]): ("chiudi", "Q", "chiude Grillo"),
+    (False, False, VK["destra"], True): ("rotore_destra", "Alt più freccia destra", "gira il rotore in avanti"),
+    (False, False, VK["sinistra"], True): ("rotore_sinistra", "Alt più freccia sinistra", "gira il rotore indietro"),
+    (False, False, VK["su"], True): ("rotore_su", "Alt più freccia su", "va al precedente, secondo il rotore"),
+    (False, False, VK["giu"], True): ("rotore_giu", "Alt più freccia giù", "va al successivo, secondo il rotore"),
+    (False, True, VK["t"]): ("modalita_touchpad", "Maiuscolo più T", "rotore sul touchpad: entra ed esce"),
 }
 
 
@@ -88,9 +100,10 @@ def nome_tasto(tasto: Tasto | None) -> str:
     """Come si dice a voce: «Control più Maiuscolo più K»."""
     if tasto is None:
         return "nessun tasto"
-    ctrl, maiusc, vk = tasto
+    ctrl, maiusc, vk, *resto = tasto
     nome = _NOMI.get(vk) or (chr(vk) if 0x30 <= vk <= 0x5A else f"tasto {vk}")
-    return " più ".join([*(["Control"] if ctrl else []), *(["Maiuscolo"] if maiusc else []), nome])
+    return " più ".join([*(["Control"] if ctrl else []), *(["Maiuscolo"] if maiusc else []),
+                         *(["Alt"] if resto and resto[0] else []), nome])
 
 
 def principali() -> dict[str, Tasto]:
@@ -127,8 +140,9 @@ def personalizzati(f: Path | None = None) -> dict[str, Tasto | None]:
             continue
         if t is None:
             out[metodo] = None
-        elif isinstance(t, list) and len(t) == 3 and isinstance(t[2], int) and t[2] not in NON_ASSEGNABILI:
-            out[metodo] = (bool(t[0]), bool(t[1]), int(t[2]))
+        elif (isinstance(t, list) and len(t) in (3, 4) and isinstance(t[2], int) and t[2] not in NON_ASSEGNABILI
+              and (len(t) == 3 or isinstance(t[3], bool))):
+            out[metodo] = chiave(bool(t[0]), bool(t[1]), int(t[2]), len(t) == 4 and t[3])
     return out
 
 

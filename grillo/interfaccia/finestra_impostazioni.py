@@ -293,6 +293,31 @@ class FinestraImpostazioni(QDialog):
             return w.text().strip()
         return None
 
+    def aggiorna(self, chiavi: list[str]) -> None:
+        """Rimette nei controlli il valore salvato di queste chiavi (cambiate da un altro processo)."""
+        for chiave in chiavi:
+            w, imp = self.controlli.get(chiave), I.SCHEMA.get(chiave)
+            if w is None or imp is None or imp.tipo == "segreto" or w.property("fissata"):
+                continue
+            valore = I.IMPOSTAZIONI.valore(chiave)
+            w.blockSignals(True)  # come aprire la finestra: non fa partire la ricerca dei modelli
+            try:
+                if isinstance(w, QCheckBox):
+                    w.setChecked(bool(valore))
+                elif isinstance(w, QComboBox):
+                    if w.isEditable():
+                        w.setEditText(str(valore))
+                    elif (i := w.findData(valore)) >= 0:
+                        w.setCurrentIndex(i)
+                elif isinstance(w, QSpinBox):
+                    w.setValue(int(valore))
+                elif isinstance(w, QDoubleSpinBox):
+                    w.setValue(float(valore))
+                elif isinstance(w, QLineEdit):
+                    w.setText(str(valore))
+            finally:
+                w.blockSignals(False)
+
     def _cancella_chiave(self, chiave: str) -> None:
         self.cancella.add(chiave)
         w = self.controlli[chiave]

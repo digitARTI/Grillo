@@ -135,17 +135,26 @@ begin
   end;
 end;
 
-function CasellaAvvio(): String;
+function Casella(Compito: String): String;
 begin
-  if WizardIsTaskSelected('avvio') then
+  if WizardIsTaskSelected(Compito) then
     Result := 'selezionata'
   else
     Result := 'non selezionata';
 end;
 
+function CasellaAvvio(): String;
+begin
+  Result := Casella('avvio');
+end;
+
 procedure VoceCasellaCambiata(Sender: TObject);
 begin
-  Di('Avvia Grillo all''accesso a Windows: ' + CasellaAvvio() + '.');
+  // Le caselle sono nell'ordine di [Tasks] in grillo.iss: 0 avvio, 1 desktop.
+  if WizardForm.TasksList.ItemIndex = 1 then
+    Di('Metti Grillo sul desktop: ' + Casella('desktop') + '.')
+  else
+    Di('Avvia Grillo all''accesso a Windows: ' + CasellaAvvio() + '.');
 end;
 
 procedure VoceInizio();
@@ -174,7 +183,7 @@ begin
       Di(Inizio + 'Cartella di installazione: ' + WizardDirValue + '. Premi Invio per tenerla.');
     wpSelectTasks:
       Di(Inizio + 'Opzioni. Avvia Grillo all''accesso a Windows: casella ' + CasellaAvvio() +
-         '. Spazio la cambia, Invio va avanti.');
+         '. Freccia giù: Metti Grillo sul desktop. Spazio cambia la casella, Invio va avanti.');
     wpReady:
       Di(Inizio + 'Tutto pronto. Premi Invio per installare, Esc per annullare.');
     wpPreparing:
@@ -182,7 +191,8 @@ begin
     wpInstalling:
       Di('Sto installando Grillo. Ci vuole qualche minuto: ti dico a che punto sono.');
     wpFinished:
-      Di('Grillo è installato. Premi Invio per chiudere. Grillo parte subito, se la casella Avvia Grillo resta selezionata.');
+      Di('Grillo è installato. Da adesso lo avvii quando vuoi con Control, Alt e G. ' +
+         'Premi Invio per chiudere. Grillo parte subito, se la casella Avvia Grillo resta selezionata.');
   end;
 end;
 
