@@ -179,7 +179,7 @@ class Guida(QWizard):
         self.addPage(p)
 
         self.addPage(_Pagina(self, "Fatto", "Premi Fine per salvare. Tasto Grillo più N apre il menu di Grillo, con le "
-                             "impostazioni e questa procedura; tasto Grillo più 1 dice tutti i comandi."))
+                             "impostazioni e questa procedura; tasto Grillo più 1 apre i comandi."))
         self.resize(620, 420)
 
     def _segnaposto_chiave(self) -> None:
