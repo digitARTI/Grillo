@@ -73,6 +73,10 @@ credenziali di Windows, nel profilo dell'utente.
 
 Per aprire le impostazioni in qualsiasi momento: tasto Grillo + N, poi «Impostazioni».
 
+Per avviare Grillo quando è spento: **Ctrl+Alt+G**, da qualsiasi punto (come Ctrl+Alt+N per NVDA). Il tasto
+c'è dopo l'installazione, con l'installatore o con «Installa Grillo.cmd»; c'è anche un'icona «Grillo» sul desktop.
+Se Grillo è già aperto, il tasto non ne apre un altro.
+
 ## Comandi principali
 
 Il **tasto Grillo** è Ins oppure Bloc Maiusc, e si tiene premuto insieme alla lettera. Premuto
@@ -85,6 +89,8 @@ due volte di fila, fa il suo mestiere normale.
 - Tasto Grillo + U: controlla se c'è una versione nuova e la installa.
 - Tasto Grillo + Esc: ferma il lavoro dell'assistente.
 - Tasto Grillo + N: il menu di Grillo.
+- Tasto Grillo + Alt + frecce: il rotore, per girare tra titoli, collegamenti, velocità e altro
+  (anche sul touchpad con Grillo + Maiuscolo + T). Vedi [docs/lettore.md](docs/lettore.md#rotore).
 - Tasto Grillo + 1: l'elenco dei comandi del lettore.
 - Tasto Grillo + Q, due volte: chiude Grillo.
 - Ctrl, o qualsiasi altro tasto: fa tacere la voce.

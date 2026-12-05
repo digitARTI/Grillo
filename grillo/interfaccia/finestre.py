@@ -67,8 +67,8 @@ class CatturaTasto(QDialog):
         self.setWindowTitle("Nuovo tasto")
         nomina(self, "Nuovo tasto")
         v = QVBoxLayout(self)
-        self.testo = (f"Nuovo tasto per «{comando}». Premi il tasto da usare insieme al tasto Grillo, anche con Control "
-                      "o Maiuscolo. Esc annulla.")
+        self.testo = (f"Nuovo tasto per «{comando}». Premi il tasto da usare insieme al tasto Grillo, anche con Control, "
+                      "Maiuscolo o Alt. Esc annulla.")
         spiega = QLabel(self.testo)
         spiega.setWordWrap(True)
         spiega.setFocusPolicy(Qt.StrongFocus)  # prende i tasti, e il lettore lo legge arrivandoci
@@ -78,7 +78,7 @@ class CatturaTasto(QDialog):
         ui.dici(self.testo)
 
     def keyPressEvent(self, e) -> None:
-        from ..comandi import NON_ASSEGNABILI
+        from ..comandi import NON_ASSEGNABILI, chiave
 
         vk = e.nativeVirtualKey()
         if e.key() == Qt.Key_Escape:
@@ -86,9 +86,8 @@ class CatturaTasto(QDialog):
             return
         if vk in NON_ASSEGNABILI or e.key() in (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta):
             return  # un modificatore da solo: si aspetta il tasto vero
-        if e.modifiers() & Qt.AltModifier:
-            return  # con il tasto Grillo, Alt non arriva al lettore
-        self.tasto = (bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier), int(vk))
+        self.tasto = chiave(bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier), int(vk),
+                            bool(e.modifiers() & Qt.AltModifier))
         self.accept()
 
 
