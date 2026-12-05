@@ -183,3 +183,14 @@ def test_il_carattere_sotto_una_cella(b, display):
     b.testo("uno due tre quattro cinque sei sette otto", 30)
     assert b.carattere_alla_cella(0) == "c" == "uno due tre quattro cinque sei sette otto"[20]
     assert b.carattere_alla_cella(25) is None
+
+
+def test_una_domanda_resta_anche_se_arriva_un_avviso_e_un_instradamento_non_la_chiude(b, display):
+    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
+    b.messaggio("Confermi? s/n", 0.0, durata=0)
+    b.messaggio("Nuova email", 1.0)
+    assert display.riga == "Confermi? s/n"
+    assert b.instrada(0) is None and display.riga == "Confermi? s/n"
+    b.chiudi_messaggio()
+    b.messaggio("Nuova email", 2.0)
+    assert display.riga == "Nuova email"

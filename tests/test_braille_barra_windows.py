@@ -71,6 +71,7 @@ def con_barra(lettore_finto, display_finto, monkeypatch):
     l.braille = braille.Braille(display_finto)
     frecce = []
     monkeypatch.setattr(type(l), "_rotore_freccia", lambda self, vk, ctrl: frecce.append(vk))
+    monkeypatch.setattr(type(l), "contesto_rotore", lambda self: "testo")
     l._ultimo, l._riga, l._parola, l._leggi = {"tipo": 50004}, None, "", None
     return l, display_finto, frecce, Gesto
 
@@ -84,8 +85,9 @@ def test_avanti_e_indietro_scorrono_la_barra(con_barra):
     assert frecce == []
 
 
-def test_in_fondo_alla_riga_avanti_va_alla_riga_dopo(con_barra):
+def test_in_fondo_alla_riga_avanti_va_alla_riga_dopo(con_barra, monkeypatch):
     l, display, frecce, Gesto = con_barra
+    monkeypatch.setattr(type(l), "_piu_righe", lambda self, quando: True)
     l._riga = ("ciao", 1)
     l._riga_al_braille()
     l._barra_tasti(Gesto(frozenset({"avanti"})), time.perf_counter())
@@ -155,7 +157,7 @@ def scritto(con_barra, monkeypatch):
 
     l, display, frecce, Gesto = con_barra
     mandati = []
-    monkeypatch.setattr(braille_tasti, "scrivi", lambda testo, cancella=0: mandati.append((cancella, testo)))
+    monkeypatch.setattr(braille_tasti, "scrivi", lambda testo, cancella=0: mandati.append((cancella, testo)) or True)
     monkeypatch.setattr(braille_tasti, "premi", lambda testo: mandati.append(("premi", testo)) or True)
     l._riga = ("", 0)
     return l, mandati, Gesto
@@ -249,3 +251,52 @@ def test_a_6_punti_un_simbolo_che_ha_la_cella_di_una_lettera_accentata_resta_sim
     t = Louis("it-it-comp6")
     assert t.indietro(t("[x] e /usr")[0]) == "[x] e /usr"
     assert t.indietro(t("città")[0]) == "città"
+
+
+def test_in_un_campo_di_una_riga_scorrere_oltre_la_fine_non_manda_frecce(con_barra, monkeypatch):
+    l, display, frecce, Gesto = con_barra
+    monkeypatch.setattr(type(l), "_piu_righe", lambda self, quando: False)   # barra degli indirizzi, ricerca
+    l._riga = ("ciao", 1)
+    l._riga_al_braille()
+    l._barra_tasti(Gesto(frozenset({"avanti"})), time.perf_counter())
+    l._barra_tasti(Gesto(frozenset({"indietro"})), time.perf_counter())
+    assert frecce == []
+
+
+def test_in_una_pagina_web_le_frecce_della_barra_sono_quelle_di_grillo(con_barra, monkeypatch):
+    l, display, frecce, Gesto = con_barra
+    rapidi = []
+    monkeypatch.setattr(type(l), "contesto_rotore", lambda self: "web")
+    monkeypatch.setattr(type(l), "_rapido", lambda self, ca, m, vk, t: rapidi.append(vk))
+    l._barra_tasti(Gesto(frozenset({"joystick_giu"})), time.perf_counter())
+    assert rapidi == [0x28] and frecce == []
+
+
+def test_lo_spazio_sinistro_e_destro_valgono_come_lo_spazio(scritto):
+    l, mandati, Gesto = scritto
+    l._barra_tasti(Gesto(frozenset({"spazio_destro"})), time.perf_counter())
+    l._barra_tasti(Gesto(_punti(1, 5) | {"spazio_sinistro"}), time.perf_counter())
+    assert mandati == [(0, " "), ("premi", "esc")]
+
+
+def test_una_finestra_che_rifiuta_i_tasti_si_dice_e_la_riga_non_cambia(scritto, monkeypatch):
+    from grillo import braille_tasti
+
+    l, mandati, Gesto = scritto
+    monkeypatch.setattr(braille_tasti, "scrivi", lambda testo, cancella=0: False)
+    l._barra_tasti(Gesto(_punti(1)), time.perf_counter())
+    assert l._riga == ("", 0) and l.voce.detto[-1] == "Questa finestra non accetta la scrittura dalla barra"
+
+
+def test_durante_una_conferma_un_avviso_non_copre_la_domanda_e_la_si_puo_scorrere(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l.canale = SimpleNamespace(invia=lambda m: None)
+    l.tasti = SimpleNamespace(cattura=None)
+    l._chiedi_conferma("Invio il messaggio a Marco con il riepilogo della riunione")
+    l.braille.messaggio("Nuova email", time.perf_counter())
+    assert display.riga.startswith("Invio il messaggio")
+    detti = len(l.voce.detto)
+    l._barra_tasti(Gesto(frozenset({"avanti"})), time.perf_counter())
+    assert not display.riga.startswith("Invio") and len(l.voce.detto) == detti   # scorre, non ripete
+    l._barra_tasti(Gesto(frozenset(), (1,)), time.perf_counter())
+    assert l._conferma is not None                                             # l'instradamento non risponde

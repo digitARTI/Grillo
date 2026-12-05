@@ -55,6 +55,12 @@ class _VoceFinta:
     def _sveglia(self):
         pass
 
+    def taci(self):
+        self.taciuta = True
+
+    def generazione(self):
+        return 0
+
     def cambia_velocita(self, passo):
         return self._Voce.cambia_velocita(self, passo)
 

@@ -94,6 +94,7 @@ class Braille:
         self._messaggio: _Regione | None = None
         self._inizio_messaggio = 0
         self._fine_messaggio: float | None = None
+        self._fisso = False                     # il messaggio resta finché non lo si chiude (una domanda)
 
     @property
     def celle(self) -> int:
@@ -153,12 +154,16 @@ class Braille:
     def messaggio(self, testo: str, adesso: float, durata: float | None = None) -> None:
         """Un avviso sopra il resto. durata: secondi (None: quella delle impostazioni; 0: finché non lo si
         chiude con chiudi_messaggio o con un tasto di instradamento)."""
+        if self._fisso and durata != 0:
+            return   # c'è una domanda che aspetta risposta: un avviso non la copre (resta nel diario)
         self._messaggio, self._inizio_messaggio = _Regione(testo, self.traduci), 0
         d = self.durata_messaggi if durata is None else durata
         self._fine_messaggio = adesso + d if d else None
+        self._fisso = d == 0
         self._mostra()
 
     def chiudi_messaggio(self) -> None:
+        self._fisso = False
         if self._messaggio is not None:
             self._chiudi_messaggio()
 
@@ -195,7 +200,8 @@ class Braille:
         if not self.display:
             return None
         if self._messaggio:
-            self._chiudi_messaggio()
+            if not self._fisso:
+                self._chiudi_messaggio()   # un avviso si chiude; una domanda resta finché non si risponde
             return None
         if not self._sotto or not self._sotto.con_cursore or not 0 <= cella < self.celle:
             return None

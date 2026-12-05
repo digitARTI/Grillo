@@ -167,7 +167,7 @@ class Scrittura:
 _SU, _ESTESO, _UNICODE = 0x0002, 0x0001, 0x0004
 
 
-def _invia(eventi: list[tuple[int, int, int]]) -> None:
+def _invia(eventi: list[tuple[int, int, int]]) -> bool:
     """eventi: (codice virtuale, scansione, flag), con SendInput in un colpo solo."""
     import ctypes
     from ctypes import wintypes
@@ -186,7 +186,7 @@ def _invia(eventi: list[tuple[int, int, int]]) -> None:
     for i, (vk, scan, flag) in enumerate(eventi):
         arr[i].type = 1   # INPUT_KEYBOARD
         arr[i].u.ki = KEYBDINPUT(vk, scan, flag, 0, 0)
-    ctypes.windll.user32.SendInput(len(eventi), arr, ctypes.sizeof(INPUT))
+    return ctypes.windll.user32.SendInput(len(eventi), arr, ctypes.sizeof(INPUT)) == len(eventi)
 
 
 def premi(testo: str) -> bool:
@@ -199,13 +199,13 @@ def premi(testo: str) -> bool:
     mappa_scan = ctypes.windll.user32.MapVirtualKeyW
     giu = [(vk, mappa_scan(vk, 0) & 0xFF, _ESTESO if est else 0) for vk, est in codici]
     su = [(vk, sc, f | _SU) for vk, sc, f in reversed(giu)]
-    _invia(giu + su)
-    return True
+    return _invia(giu + su)
 
 
-def scrivi(testo: str, cancella: int = 0) -> None:
+def scrivi(testo: str, cancella: int = 0) -> bool:
     """Cancella quanti caratteri servono (Backspace) e scrive il testo con caratteri Unicode, come una
-    tastiera che non dipende dalla lingua di Windows."""
+    tastiera che non dipende dalla lingua di Windows. False se Windows non l'ha accettato (una finestra
+    aperta come amministratore non accetta tasti da un programma che non lo è)."""
     eventi = [(0x08, 0x0E, 0), (0x08, 0x0E, _SU)] * cancella
     for ch in testo:
         if ch == "\n":
@@ -215,5 +215,4 @@ def scrivi(testo: str, cancella: int = 0) -> None:
         unita = [code] if code < 0x10000 else [0xD800 + ((code - 0x10000) >> 10), 0xDC00 + ((code - 0x10000) & 0x3FF)]
         for u in unita:
             eventi += [(0, u, _UNICODE), (0, u, _UNICODE | _SU)]
-    if eventi:
-        _invia(eventi)
+    return _invia(eventi) if eventi else True
