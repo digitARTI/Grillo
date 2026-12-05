@@ -13,6 +13,7 @@ per tutto il processo (vedi sotto).
 
 import ctypes
 import logging
+import queue
 import sys
 import threading
 import time
@@ -29,6 +30,12 @@ from . import fuoco, menu, righe
 sys.coinit_flags = 0  # COINIT_MULTITHREADED
 
 log = logging.getLogger("grillo.eventi")
+
+# Millisecondi oltre i quali UI Automation smette di aspettare un'app: per collegarsi e per ogni domanda.
+# Tanti da non tagliare le letture lunghe di un'app sana (tutta la finestra di Esplora file), pochi da
+# non lasciare muto il lettore per 20 secondi con un'app bloccata.
+ATTESA_CONNESSIONE = 1500
+ATTESA_DOMANDA = 5000
 
 # Coordinate in pixel veri anche con lo schermo scalato, come fa screen.py per l'assistente: senza,
 # i rettangoli di UI Automation non combaciano con la cattura dello schermo e l'OCR legge la zona
@@ -89,6 +96,13 @@ def uia():
                     nuovo = comtypes.client.CreateObject(U.CUIAutomation8, interface=U.IUIAutomation5)
                 except Exception:
                     nuovo = comtypes.client.CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
+                try:
+                    # Un'app che non risponde non deve lasciare il lettore muto: di suo Windows aspetta
+                    # fino a 20 secondi per ogni domanda, poi la domanda fallisce come ogni altro errore.
+                    nuovo.ConnectionTimeout = ATTESA_CONNESSIONE
+                    nuovo.TransactionTimeout = ATTESA_DOMANDA
+                except Exception:
+                    log.info("Tempi massimi di UI Automation non impostati", exc_info=True)
                 richiesta = nuovo.CreateCacheRequest()
                 for pid in PROPRIETA.values():
                     richiesta.AddProperty(pid)
@@ -271,6 +285,94 @@ def riga_e_posizione() -> tuple[str, int] | None:
         return None
 
 
+def riga_con_selezione() -> tuple[str, int, tuple[int, int] | None] | None:
+    """Come riga_e_posizione, più la parte selezionata dentro la riga (da, a), per i punti 7 e 8 della barra."""
+    try:
+        _, qui = _testo_del_focus()
+        if qui is None:
+            return None
+        riga = qui.Clone()
+        riga.ExpandToEnclosingUnit(RIGA)
+        testo = riga.GetText(4000) or ""
+        prima = riga.Clone()
+        prima.MoveEndpointByRange(1, qui, 0)  # la fine di «prima» all'inizio della selezione
+        inizio = len(prima.GetText(4000) or "")
+        lunga = len(qui.GetText(4000) or "")
+        return testo, inizio, ((inizio, min(len(testo), inizio + lunga)) if lunga else None)
+    except Exception:
+        return None
+
+
+_FORMATO = 1                                    # TextUnit_Format: un tratto con la stessa formattazione
+_GRASSETTO, _CORSIVO, _SOTTOLINEATO = 40007, 40014, 40030   # FontWeight, IsItalic, UnderlineStyle
+
+
+def _formattato(zona) -> bool:
+    """Grassetto (peso 600 o più), corsivo o sottolineato. Un valore misto non è un numero: non conta."""
+    try:
+        peso = zona.GetAttributeValue(_GRASSETTO)
+        if isinstance(peso, int) and not isinstance(peso, bool) and peso >= 600:
+            return True
+        if zona.GetAttributeValue(_CORSIVO) is True:
+            return True
+        sotto = zona.GetAttributeValue(_SOTTOLINEATO)
+        return isinstance(sotto, int) and not isinstance(sotto, bool) and sotto != 0
+    except Exception:
+        return False
+
+
+def formattazione_riga(massimo: int = 200) -> list[tuple[int, int]]:
+    """I tratti della riga del cursore in grassetto, corsivo o sottolineato, come (da, a) nella riga. Si va di
+    tratto di formattazione in tratto (di solito pochi per riga); [] se l'applicazione non lo dice."""
+    try:
+        _, qui = _testo_del_focus()
+        if qui is None:
+            return []
+        riga = qui.Clone()
+        riga.ExpandToEnclosingUnit(RIGA)
+        lunga = len(riga.GetText(4000) or "")
+        pezzo = riga.Clone()
+        pezzo.MoveEndpointByRange(1, pezzo, 0)   # vuoto, all'inizio della riga
+        out, pos = [], 0
+        for _ in range(massimo):
+            pezzo.ExpandToEnclosingUnit(_FORMATO)
+            if pezzo.CompareEndpoints(0, riga, 0) < 0:
+                pezzo.MoveEndpointByRange(0, riga, 0)   # un tratto che comincia nella riga prima
+            if pezzo.CompareEndpoints(1, riga, 1) > 0:
+                pezzo.MoveEndpointByRange(1, riga, 1)   # o che finisce in quella dopo
+            n = len(pezzo.GetText(4000) or "")
+            if n <= 0:
+                break
+            if _formattato(pezzo):
+                out.append((pos, pos + n))
+            pos += n
+            if pos >= lunga:
+                break
+            pezzo.MoveEndpointByRange(0, pezzo, 1)      # vuoto, alla fine di questo tratto
+        return out
+    except Exception:
+        return []
+
+
+TABELLA_CELLA_PATTERN = 10013   # TableItemPattern: le intestazioni della cella
+
+
+def intestazione_colonna() -> str:
+    """Il nome dell'intestazione di colonna della cella che ha il focus (Excel, Word, tabelle web); "" se non è
+    una cella o non ha intestazioni."""
+    try:
+        from comtypes.gen.UIAutomationClient import IUIAutomationTableItemPattern
+
+        p = _col_focus().GetCurrentPattern(TABELLA_CELLA_PATTERN)
+        if not p:
+            return ""
+        teste = p.QueryInterface(IUIAutomationTableItemPattern).GetCurrentColumnHeaderItems()
+        nomi = [" ".join(str(teste.GetElement(i).CurrentName or "").split()) for i in range(min(teste.Length, 3))]
+        return " ".join(n for n in nomi if n)
+    except Exception:
+        return ""
+
+
 def testo_da_qui(limite: int = 30000) -> str | None:
     """Dal cursore alla fine del testo, per la lettura continua."""
     try:
@@ -409,13 +511,22 @@ _PRIMO_PIANO, _FOCUS, _SELEZIONE = 0x0003, 0x8005, 0x8006
 _CAMBI = {0x8006, 0x8007, 0x8008, 0x800A, 0x800C, 0x800E}
 # il cursore del testo che si sposta: «posizione» dell'oggetto cursore, o la selezione del testo
 _POSIZIONE, _CURSORE_TESTO, _SELEZIONE_TESTO = 0x800B, -8, 0x8014
+# Gli intervalli di eventi agganciati: solo quelli che servono. «Posizione» arriva anche a ogni movimento
+# del mouse e di ogni finestra: il callback la scarta subito se non è il cursore del testo.
+GANCI = ((_PRIMO_PIANO, _PRIMO_PIANO), (_FOCUS, 0x8008), (0x800A, 0x800C), (0x800E, 0x800E),
+         (_SELEZIONE_TESTO, _SELEZIONE_TESTO))
+_CODA_EVENTI = 500  # eventi in attesa oltre i quali, con il lettore di eventi fermo, i nuovi si buttano
 
 
 class Segnali:
     """Chiama su_segnale("focus" | "cambio" | "cursore", istante) dagli eventi classici di Windows.
 
     Arrivano a raffica (una barra di avanzamento manda «valore» di continuo): qui non si filtra,
-    chi ascolta decide se in quel momento gli interessano."""
+    chi ascolta decide se in quel momento gli interessano.
+
+    Due thread: quello che riceve gli eventi da Windows li mette solo in coda, e non si ferma mai;
+    l'altro li legge subito, anche quando serve chiedere qualcosa all'applicazione (le voci dei menu),
+    e se l'applicazione non risponde resta fermo lui, non la ricezione degli eventi."""
 
     def __init__(self, su_segnale: Callable[[str, float], None],
                  su_menu: Callable[[dict, float], None] | None = None,
@@ -429,36 +540,63 @@ class Segnali:
         self.su_scelta = su_scelta
         self.vuole_scelta = vuole_scelta
         self.pronto = threading.Event()
+        self._coda: queue.Queue = queue.Queue(_CODA_EVENTI)
+        self._persi = 0
+        threading.Thread(target=self._leggi, name="eventi-windows-lettura", daemon=True).start()
         threading.Thread(target=self._gira, name="eventi-windows", daemon=True).start()
+
+    def evento(self, tipo: int, hwnd, oggetto: int, figlio: int) -> None:
+        """Dal callback di Windows: deve tornare subito. Nessuna chiamata verso le applicazioni."""
+        if tipo == _POSIZIONE and oggetto != _CURSORE_TESTO:
+            return  # il mouse o una finestra che si sposta
+        try:
+            self._coda.put_nowait((tipo, hwnd, oggetto, figlio, time.perf_counter()))
+        except queue.Full:
+            self._persi += 1
+            if self._persi == 1:
+                log.warning("Eventi di Windows persi: chi li legge è fermo su un'applicazione")
+
+    def _leggi(self) -> None:
+        while True:
+            tipo, hwnd, oggetto, figlio, t = self._coda.get()
+            if self._persi:
+                log.info("Eventi di Windows di nuovo letti (%d persi)", self._persi)
+                self._persi = 0
+            try:
+                self._uno(tipo, hwnd, oggetto, figlio, t)
+            except Exception:
+                log.exception("Evento di Windows non letto")
+
+    def _uno(self, tipo: int, hwnd, oggetto: int, figlio: int, t: float) -> None:
+        # Menu classici e tendine: il focus (e, nelle tendine, la selezione) portano la voce vera.
+        if tipo in (_FOCUS, _SELEZIONE) and self.su_menu and (
+                menu.classe_nota(hwnd) == menu.TENDINA or (tipo == _FOCUS and menu.e_popup(hwnd))):
+            # La voce si legge qui e subito: più tardi UI Automation direbbe la voce della barra.
+            voce = menu.leggi(hwnd, oggetto, figlio)
+            if voce:
+                self.su_menu(voce, t)
+                return
+        if tipo == _SELEZIONE and self.su_scelta and self.vuole_scelta and self.vuole_scelta():
+            scelta = menu.scelta(hwnd, oggetto, figlio)
+            if scelta:
+                self.su_scelta(scelta[0], scelta[1], t)
+        if tipo in (_FOCUS, _PRIMO_PIANO):
+            self.su_segnale("focus", t)
+        elif tipo == _SELEZIONE_TESTO or (tipo == _POSIZIONE and oggetto == _CURSORE_TESTO):
+            self.su_segnale("cursore", t)
+        elif tipo in _CAMBI:
+            self.su_segnale("cambio", t)
 
     def _gira(self) -> None:
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         user32.SetWinEventHook.restype = ctypes.c_void_p
 
         def evento(hook, tipo, hwnd, oggetto, figlio, thread, ms):
-            # Menu classici e tendine: il focus (e, nelle tendine, la selezione) portano la voce vera.
-            if tipo in (_FOCUS, _SELEZIONE) and self.su_menu and (
-                    menu.classe_nota(hwnd) == menu.TENDINA or (tipo == _FOCUS and menu.e_popup(hwnd))):
-                # La voce si legge qui e subito: più tardi UI Automation direbbe la voce della barra.
-                voce = menu.leggi(hwnd, oggetto, figlio)
-                if voce:
-                    self.su_menu(voce, time.perf_counter())
-                    return
-            if tipo == _SELEZIONE and self.su_scelta and self.vuole_scelta and self.vuole_scelta():
-                scelta = menu.scelta(hwnd, oggetto, figlio)
-                if scelta:
-                    self.su_scelta(scelta[0], scelta[1], time.perf_counter())
-            if tipo in (_FOCUS, _PRIMO_PIANO):
-                self.su_segnale("focus", time.perf_counter())
-            elif tipo == _SELEZIONE_TESTO or (tipo == _POSIZIONE and oggetto == _CURSORE_TESTO):
-                self.su_segnale("cursore", time.perf_counter())
-            elif tipo in _CAMBI:
-                self.su_segnale("cambio", time.perf_counter())
+            self.evento(tipo, hwnd, oggetto, figlio)
 
         self._proc = _WINEVENTPROC(evento)  # tenuto in vita: Windows lo richiama
         # 0: fuori dal processo delle applicazioni, gli eventi arrivano qui come messaggi
-        ganci = [user32.SetWinEventHook(a, b, None, self._proc, 0, 0, 0)
-                 for a, b in ((_PRIMO_PIANO, _PRIMO_PIANO), (_FOCUS, _SELEZIONE_TESTO))]
+        ganci = [user32.SetWinEventHook(a, b, None, self._proc, 0, 0, 0) for a, b in GANCI]
         if not all(ganci):
             log.error("Eventi di Windows non agganciati (errore %d)", ctypes.get_last_error())
         else:
@@ -490,6 +628,9 @@ class Annunci:
         # ha il focus?» Windows risponde male e l'elemento giusto sta solo nell'evento (vedi fuoco.py).
         self.su_focus = su_focus
         self.pronto = threading.Event()
+        # Gli elementi da leggere (elemento, pid, istante): leggere quello che contiene un'area viva è una
+        # chiamata verso l'applicazione, e nel gestore dell'evento fermerebbe gli eventi di tutti.
+        self._da_leggere: queue.Queue = queue.Queue(_CODA_EVENTI)
         threading.Thread(target=self._gira, name="annunci-uia", daemon=True).start()
 
     def _gira(self) -> None:
@@ -499,18 +640,8 @@ class Annunci:
             u, richiesta = uia(), cache()
             from comtypes.gen import UIAutomationClient as U
 
-            tutto = u.CreateTrueCondition()
             annunci = self
-
-            def testo_di(el) -> str:
-                """Il nome dell'elemento; se è vuoto (aree vive delle pagine), quello che contiene."""
-                nome = " ".join((el.CachedName or "").split())
-                if nome:
-                    return nome
-                dentro = el.FindAllBuildCache(4, tutto, richiesta)
-                pezzi = [" ".join((dentro.GetElement(i).CachedName or "").split())
-                         for i in range(min(dentro.Length, 40))]
-                return " ".join(dict.fromkeys(p for p in pezzi if p))[:600]
+            threading.Thread(target=self._leggi, name="annunci-lettura", daemon=True).start()
 
             class Eventi(comtypes.COMObject):
                 _com_interfaces_ = [U.IUIAutomationEventHandler]
@@ -523,9 +654,9 @@ class Annunci:
                         if eventId == annunci._FINESTRA:
                             if "Toast" not in (sender.CachedClassName or ""):
                                 return 0  # si aprono finestre di continuo: interessano solo le notifiche
-                            annunci.su_annuncio(testo_di(sender), 0, t)
+                            annunci.leggi_poi(sender, 0, t)
                         else:
-                            annunci.su_annuncio(testo_di(sender), int(sender.CachedProcessId or 0), t)
+                            annunci.leggi_poi(sender, int(sender.CachedProcessId or 0), t)
                     except Exception as e:  # l'elemento può sparire mentre lo si legge
                         log.debug("Annuncio non letto: %s", e)
                     return 0
@@ -573,3 +704,31 @@ class Annunci:
         self.pronto.set()
         while True:
             time.sleep(3600)
+
+    def leggi_poi(self, elemento, pid: int, t: float) -> None:
+        """Dal gestore dell'evento: l'elemento si legge in un altro thread."""
+        try:
+            self._da_leggere.put_nowait((elemento, pid, t))
+        except queue.Full:
+            log.debug("Annuncio perso: chi li legge è fermo su un'applicazione")
+
+    def _leggi(self) -> None:
+        u, richiesta = uia(), cache()
+        tutto = u.CreateTrueCondition()
+        while True:
+            el, pid, t = self._da_leggere.get()
+            try:
+                self.su_annuncio(_testo_di(el, tutto, richiesta), pid, t)
+            except Exception as e:  # l'elemento può sparire mentre lo si legge
+                log.debug("Annuncio non letto: %s", e)
+
+
+def _testo_di(el, tutto, richiesta) -> str:
+    """Il nome dell'elemento; se è vuoto (aree vive delle pagine), quello che contiene."""
+    nome = " ".join((el.CachedName or "").split())
+    if nome:
+        return nome
+    dentro = el.FindAllBuildCache(4, tutto, richiesta)
+    pezzi = [" ".join((dentro.GetElement(i).CachedName or "").split())
+             for i in range(min(dentro.Length, 40))]
+    return " ".join(dict.fromkeys(p for p in pezzi if p))[:600]

@@ -386,6 +386,9 @@ def main() -> None:
     # perché un aggiornamento non può contenere programmi.
     (out / "nativo").mkdir(exist_ok=True)
     shutil.copy2(ROOT / "nativo" / "grillo_nvdactl.exe", out / "nativo" / "grillo_nvdactl.exe")
+    # liblouis per il braille (grillo/braille_traduci.py): DLL separata e sostituibile (LGPL), con le tabelle
+    # italiane e la licenza. Senza, il braille usa la tabella di riserva.
+    shutil.copytree(ROOT / "nativo" / "liblouis", out / "nativo" / "liblouis", dirs_exist_ok=True)
     log("Modelli" + (" (solo il lettore)" if args.solo_lettore else ""))
     copy_models(out / "modelli", args.solo_lettore)
     write_env(out)

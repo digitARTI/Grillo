@@ -504,6 +504,7 @@ def test_chiudere_il_lettore_spegne_il_touchpad(lettore_tp):
     l.ricevitori = SimpleNamespace(chiudi=lambda: None)
     l.voce.aspetta = lambda s: None
     l.chiuso = threading.Event()
+    l.chiudendo = threading.Event()
     l.chiudi(da_fuori=True)
     assert tp.spento == 1 and l.touchpad is None
 
@@ -645,6 +646,7 @@ def supervisore(tp, monkeypatch):
     monkeypatch.setattr(tp, "ripristina_se_serve", lambda: fatti.append("ripristino"))
     s = modulo.Supervisore.__new__(modulo.Supervisore)
     s.esci = threading.Event()
+    s._giro_a = __import__("time").monotonic()
     s.centrale = SimpleNamespace(a_tutti=lambda msg: None)
     s._dici = lambda testo: None
     s._manda_pid = lambda: None

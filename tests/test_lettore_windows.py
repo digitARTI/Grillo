@@ -25,6 +25,41 @@ def test_un_interruttore_si_chiama_interruttore_ed_e_attivato_o_disattivato(lett
     assert lettore.frase({**d, "spunta": 0}) == "Ancoraggio finestre, interruttore, disattivato"
 
 
+def test_le_parti_di_un_elemento_sono_quelle_della_frase_con_il_loro_campo(lettore):
+    d = {"nome": "Mostra file nascosti", "tipo": 50024, "ha_spunta": True, "spunta": 1, "posizione": 1, "quanti": 22}
+    assert lettore.parti(d) == [("nome", "Mostra file nascosti"), ("stato", "spuntato"), ("posizione", "1 di 22")]
+    d = {"nome": "Ricordami", "tipo": 50002, "ha_spunta": True, "spunta": 0}
+    assert lettore.parti(d) == [("nome", "Ricordami"), ("ruolo", "casella di controllo"), ("stato", "non selezionata")]
+    assert lettore.frase(d) == "Ricordami, casella di controllo, non selezionata"
+
+
+def test_un_elemento_senza_nome_ne_ruolo_ha_il_tipo_come_ruolo(lettore):
+    assert lettore.parti({"tipo": 50025, "tipo_locale": "riquadro"}) == [("ruolo", "riquadro")]
+    assert lettore.frase({"tipo": 50025}) == "elemento"
+
+
+def test_scrivendo_in_un_campo_la_barra_segue_la_riga(lettore_finto, display_finto):
+    from grillo.braille import Braille
+
+    l = lettore_finto
+    l.braille = Braille(display_finto)
+    l._ultimo, l._riga, l._parola = {"tipo": 50004}, ("cia", 3), ""
+    l._tasto(0x4F, "o", 0.0)
+    assert display_finto.riga == "ciao" and display_finto.cursore == 4
+    l._tasto(0x08, "", 0.1)  # Backspace di una lettera appena scritta
+    assert display_finto.riga == "cia" and display_finto.cursore == 3
+
+
+def test_in_una_password_la_barra_non_mostra_la_riga(lettore_finto, display_finto):
+    from grillo.braille import Braille
+
+    l = lettore_finto
+    l.braille = Braille(display_finto)
+    l._ultimo, l._riga, l._parola = {"tipo": 50004, "password": True}, ("segreto", 7), ""
+    assert l._riga_al_braille() is False
+    assert display_finto.scritte == []
+
+
 def test_un_pulsante_a_due_stati_resta_premuto_o_non_premuto(lettore):
     d = {"nome": "Grassetto", "tipo": 50000, "classe": "Button", "ha_spunta": True, "spunta": 1}
     assert lettore.frase(d) == "Grassetto, pulsante, premuto"
@@ -92,6 +127,11 @@ def finto(lettore, monkeypatch):
     f._focus = lambda d, t: L._focus(f, d, t)
     f._focus_ora = lambda: L._focus_ora(f)
     f._senza_focus = lambda: L._senza_focus(f)
+    f.braille = lettore.braille.Braille(None)
+    f._riga_al_braille = lambda: L._riga_al_braille(f)
+    f._elemento_al_braille = lambda d, **k: L._elemento_al_braille(f, d, **k)
+    f._scrittura, f._intestazione = SimpleNamespace(fine=lambda: None), ""
+    f._formati_della = lambda *a, **k: None
     f.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
     f.risposta = dict(OK)
     monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: f.risposta and dict(f.risposta))

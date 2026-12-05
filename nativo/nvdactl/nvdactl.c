@@ -14,6 +14,7 @@
  *     errore <codice>        non è stato possibile aprirlo (1740: il nome è di un altro), poi esce
  *     testo<TAB><testo>      speakText
  *     ssml<TAB><ssml>        speakSsml
+ *     braille<TAB><testo>    brailleMessage
  * Esce quando lo standard input si chiude (il lettore è uscito o caduto).
  */
 #define _WIN32_WINNT 0x0A00
@@ -64,7 +65,7 @@ static void riga(const char *tipo, const wchar_t *testo) {
 error_status_t __stdcall nvdaController_testIfRunning(void) { return ERROR_SUCCESS; }
 error_status_t __stdcall nvdaController_speakText(const wchar_t *text) { riga("testo", text ? text : L""); return ERROR_SUCCESS; }
 error_status_t __stdcall nvdaController_cancelSpeech(void) { return ERROR_SUCCESS; }
-error_status_t __stdcall nvdaController_brailleMessage(const wchar_t *message) { (void)message; return ERROR_SUCCESS; }
+error_status_t __stdcall nvdaController_brailleMessage(const wchar_t *message) { riga("braille", message ? message : L""); return ERROR_SUCCESS; }
 error_status_t __stdcall nvdaController_getProcessId(unsigned long *pid) { if (pid) *pid = GetCurrentProcessId(); return ERROR_SUCCESS; }
 error_status_t __stdcall nvdaController_speakSsml(const wchar_t *ssml, const SYMBOL_LEVEL livello,
                                                   const SPEECH_PRIORITY priorita, const boolean asincrono) {

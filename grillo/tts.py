@@ -117,6 +117,8 @@ class Speaker:
         if not text:
             return
         self._stop.clear()
+        if self._uscita and hasattr(self._uscita, "mostra"):
+            self._uscita.mostra(text)   # anche sulla barra braille, qualunque voce la dica
         if CONFIG.tts_backend == "lettore" and self._uscita:
             return self._uscita.testo(text, self._stop)
         if CONFIG.tts_backend == "kokoro" and self._kokoro:
