@@ -75,6 +75,7 @@ SENZA_RISPOSTA = 3.0  # secondi in cui si riprova se alla domanda «chi ha il fo
 DI_PASSAGGIO = 0.25   # secondi che il focus deve restare su una finestra o un pannello perché si dica (fuoco.py)
 DOPO_LA_SCELTA = 0.08  # secondi: un suggerimento scelto si dice se intanto il focus non è andato altrove
 DOPO_IL_CURSORE = 0.06  # secondi: se Windows non dice che il cursore si è mosso, si legge lo stesso
+SEGUITO_CONSOLE = 10.0  # secondi entro cui un output di console nuovo prende il posto di quello non ancora detto
 BATTITO = 2.0         # secondi tra un «vivo» e l'altro al supervisore: se smettono, il lettore è fermo
 COL_FOCUS = 0.5       # secondi: quanto aspetta il testo di una finestra di Grillo il focus con cui dirsi
 
@@ -295,6 +296,7 @@ class Lettore:
         self._nav = None                   # oggetto della navigazione a oggetti (None: il focus)
         self._attivo: tuple[float, list[str]] | None = None  # oggetto appena attivato: (quando, stato di prima)
         self._trovati: list = []           # risultati dell'ultima ricerca
+        self._console_a = -SEGUITO_CONSOLE  # quando è arrivato l'ultimo output di una console
         self._battito_a = 0.0              # l'ultimo «vivo» mandato al supervisore (Grillo intero)
         self._gen_finestra = 0             # la generazione della voce quando è stata chiesta la finestra intera
         self._trovato = 0
@@ -494,9 +496,16 @@ class Lettore:
             return
         self._annuncio(" ".join(testo.split()), pid, t)
 
-    def _output_console(self, righe: list[str], t: float) -> None:
+    def _output_console(self, modulo, righe: list[str], gen: int, t: float) -> None:
         """Le righe nuove di una console (moduli/console.py), già col tetto: in coda, una frase per riga, così
-        un tasto le ferma tutte."""
+        un tasto le ferma tutte. Se dopo è stato premuto un tasto non si dicono più. Se la voce sta ancora
+        dicendo l'output di prima (un comando che non si ferma), quello lascia il posto a questo: la coda
+        non cresce più veloce di quanto si ascolta."""
+        if gen != modulo.generazione:
+            return
+        if self.voce.parla() and t - self._console_a < SEGUITO_CONSOLE:
+            self.voce.taci_lettura()
+        self._console_a = t
         for r in righe:
             self.voce.di(r, interrompi=False, scritto=True, da=t)
 

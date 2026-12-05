@@ -95,7 +95,8 @@ def test_al_focus_nel_terminale_si_copia_la_riga_del_cursore(lettore_finto, cons
 @pytest.fixture
 def con_notifiche(lettore_finto, lettore, console, monkeypatch):
     l = lettore_finto
-    l._annunciati, l._detti_da_app, l._q = {}, {}, queue.Queue()
+    l._annunciati, l._detti_da_app, l._q, l._console_a = {}, {}, queue.Queue(), -100.0
+    l.voce.parla = lambda: False
     l.modulo = console.ModuloConsole(l)
     monkeypatch.setattr(lettore, "processi_davanti", lambda: {5})
     return l
@@ -124,7 +125,8 @@ def test_una_notifica_da_un_app_dietro_non_si_dice(con_notifiche):
 
 def test_l_output_si_dice_riga_per_riga(con_notifiche):
     l = con_notifiche
-    l._output_console(["a", "b"], 1.0)
+    l._console_a = -100.0
+    l._output_console(l.modulo, ["a", "b"], l.modulo.generazione, 1.0)
     assert l.voce.detto == ["a", "b"]
 
 
@@ -134,7 +136,8 @@ def test_quando_l_output_si_calma_va_in_coda_al_lettore(con_notifiche):
     l.modulo.giro(1.05)
     assert l._q.empty()
     l.modulo.giro(1.3)
-    assert l._q.get_nowait()[:2] == ("output_console", ["ciao"])
+    evento = l._q.get_nowait()
+    assert evento[0] == "output_console" and evento[2] == ["ciao"]
 
 
 # --- l'output della console classica --------------------------------------------------------------------
@@ -165,7 +168,8 @@ def test_la_prima_lettura_fa_solo_la_copia(classica):
     m.cambiato(1.1)
     m.giro(1.3)                                   # calma passata: le righe nuove vanno al raccoglitore
     m.giro(1.6)
-    assert l._q.get_nowait()[:2] == ("output_console", ["ciao", P]) and l._q.empty()
+    evento = l._q.get_nowait()
+    assert evento[0] == "output_console" and evento[2] == ["ciao", P] and l._q.empty()
 
 
 def test_scrivere_sul_prompt_non_manda_niente(classica):
@@ -255,3 +259,46 @@ def test_dopo_la_freccia_l_output_di_piu_righe_si_dice(con_notifiche, console):
     l.modulo.tasto(0x26)
     l.modulo.avviso("uno\ndue\n", console.USCITA, time.perf_counter())
     assert l.modulo.raccoglitore.tempo(time.perf_counter() + 9) == ["uno", "due"]
+
+
+
+# --- dalla revisione finale: un tasto ferma anche l'output già in coda, e non si accumula ---------------------
+
+class VoceCheParla:
+    def __init__(self):
+        self.detto, self.zittita, self.parla_ancora = [], 0, False
+
+    def di(self, testo, **k):
+        self.detto.append(testo)
+
+    def parla(self):
+        return self.parla_ancora
+
+    def taci_lettura(self):
+        self.zittita += 1
+
+
+def test_un_tasto_ferma_anche_l_output_gia_in_coda(con_notifiche):
+    l = con_notifiche
+    l.modulo.raccoglitore.aggiungi(["ciao"], 1.0)
+    l.modulo.giro(1.3)
+    evento = l._q.get_nowait()
+    l.modulo.tasto(0x11)                       # Control, dopo che le righe erano già in coda al lettore
+    getattr(l, "_" + evento[0])(*evento[1:])
+    assert l.voce.detto == []
+
+
+def test_l_output_che_non_si_ferma_non_si_accumula_nella_voce(con_notifiche):
+    l = con_notifiche
+    l.voce = VoceCheParla()
+    l.modulo.raccoglitore.aggiungi(["a"], 1.0)
+    l.modulo.giro(1.3)
+    evento = l._q.get_nowait()
+    getattr(l, "_" + evento[0])(*evento[1:])
+    assert l.voce.zittita == 0 and l.voce.detto == ["a"]
+    l.voce.parla_ancora = True                 # sta ancora dicendo le righe di prima
+    l.modulo.raccoglitore.aggiungi(["b"], 2.0)
+    l.modulo.giro(2.3)
+    evento = l._q.get_nowait()
+    getattr(l, "_" + evento[0])(*evento[1:])
+    assert l.voce.zittita == 1 and l.voce.detto[-1] == "b"

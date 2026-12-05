@@ -97,3 +97,64 @@ def test_l_output_piu_lungo_dello_schermo_dice_che_sopra_ce_n_e_altro():
     assert righe_nuove(prima, dopo, cursore=29, segna_oltre=True) == [OLTRE, *dopo]
     assert righe_nuove(prima, dopo, cursore=29) == dopo                       # senza segno, come prima
     assert righe_nuove([P + "x"], [P + "x", "ok", P], cursore=2, segna_oltre=True) == ["ok", P]
+
+
+
+# --- dalla revisione finale: il prompt di prima si ritrova, e finché il cursore ci resta non c'è output --------
+
+L = 40  # larghezza della console nelle prove: le righe lette sono riempite di spazi fino a qui
+
+
+def schermo(*righe):
+    return [r.ljust(L) for r in righe]
+
+
+def pieno(n=29):
+    return [f"riga {i}" for i in range(n)]
+
+
+def test_richiamare_un_comando_con_le_frecce_non_e_output():
+    prima = schermo(*pieno(), P + "dir")
+    dopo = schermo(*pieno(), P + "cd foo")
+    assert righe_nuove(prima, dopo, cursore=29, segna_oltre=True) == []
+
+
+def test_correggere_in_mezzo_alla_riga_non_e_output():
+    assert righe_nuove(schermo(P + "dir"), schermo(P + "dXir"), cursore=0, segna_oltre=True) == []
+
+
+def test_cancellare_la_parte_andata_a_capo_non_e_output():
+    lungo = (P + "x" * 40)
+    prima = schermo(*pieno(5), lungo[:L], lungo[L:])
+    dopo = schermo(*pieno(5), lungo[:L - 3], "")
+    assert righe_nuove(prima, dopo, cursore=5, segna_oltre=True) == []
+
+
+def test_andare_a_capo_scrivendo_con_lo_schermo_pieno_non_e_output():
+    lungo = P + "y" * 40
+    prima = schermo(*pieno(29), lungo[:L - 1])
+    dopo = schermo(*pieno(29)[1:], lungo[:L], lungo[L:])     # il prompt va a capo: lo schermo scorre di uno
+    assert righe_nuove(prima, dopo, cursore=29, segna_oltre=True) == []
+
+
+def test_incollare_oltre_il_bordo_prima_della_lettura_non_e_output():
+    lungo = P + "z" * 50
+    prima = schermo(*pieno(5), P)
+    dopo = schermo(*pieno(5), lungo[:L], lungo[L:])
+    assert righe_nuove(prima, dopo, cursore=6, segna_oltre=True) == []
+
+
+def test_cls_su_uno_schermo_pieno_non_dice_niente():
+    assert righe_nuove(schermo(*pieno(), P + "cls"), schermo(P), cursore=0, segna_oltre=True) == []
+
+
+def test_output_dopo_un_comando_su_uno_schermo_con_righe_riempite():
+    prima = schermo(*pieno(5), P + "echo ciao")
+    dopo = schermo(*pieno(5), P + "echo ciao", "ciao", P, "", "")
+    assert righe_nuove(prima, dopo, cursore=7, segna_oltre=True) == ["ciao", P]
+
+
+def test_output_che_scavalca_lo_schermo_su_righe_riempite():
+    prima = schermo(*pieno(), P + "dir")
+    dopo = schermo(*[f"file {i}" for i in range(29)], P)
+    assert righe_nuove(prima, dopo, cursore=29, segna_oltre=True) == [OLTRE, *[f"file {i}" for i in range(29)], P]
