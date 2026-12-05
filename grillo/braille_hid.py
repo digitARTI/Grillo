@@ -550,8 +550,18 @@ class Barra:
 class Cercatore:
     """Cerca la barra e la tiene collegata. Parla con il lettore solo con `manda`."""
 
-    def __init__(self, manda: Callable[[tuple], None], lampeggia: bool = True, ogni: float = OGNI):
+    def __init__(self, manda: Callable[[tuple], None], lampeggia: bool = True, ogni: float = OGNI,
+                 produttori: bool = False, escludi: set[str] | None = None):
         self._manda, self.lampeggia, self._ogni = manda, lampeggia, ogni
+        self.produttori = produttori       # prima i driver dei produttori (braille_produttori/, sperimentali)
+        self._moduli: list | None = None
+        self._scartati_prod: set[str] = set()
+        self._tentativi: dict[str, int] = {}    # barre dei produttori che non hanno risposto, e quante volte
+        self._blocco = threading.Lock()         # self.barra fra il thread che cerca e chi la perde o ferma
+        self._perse_presto: set[int] = set()    # barre perse mentre si stavano ancora collegando
+        # Porte da non toccare mai: la scheda di Grillo (scheda.porta). Il chip FTDI di Help Tech è anche in
+        # tante altre schede, e mandargli i comandi di una barra le disturberebbe.
+        self._escludi = {p.upper() for p in (escludi or ()) if p}
         self._ferma = threading.Event()
         self._sveglia = threading.Event()
         self.barra: Barra | None = None
@@ -562,7 +572,8 @@ class Cercatore:
     def ferma(self) -> None:
         self._ferma.set()
         self._sveglia.set()
-        b, self.barra = self.barra, None
+        with self._blocco:
+            b, self.barra = self.barra, None
         if b:
             b.chiudi()
 
@@ -580,6 +591,8 @@ class Cercatore:
             self._sveglia.clear()
 
     def _cerca(self) -> None:
+        if self.produttori and self._prova_produttori():
+            return
         hid, _, k32 = _win()
         presenti = percorsi()
         self._scartati &= set(presenti)
@@ -635,17 +648,83 @@ class Cercatore:
             k32.CloseHandle(hl)
             self._scartati.add(p)
             return False
-        self.barra = barra
+        return self._tieni(barra)
+
+    def _prova_produttori(self) -> bool:
+        """Le barre con il protocollo del produttore, riconosciute da VID e PID come fa NVDA."""
+        from . import braille_io, braille_produttori
+
+        with self._blocco:
+            self._perse_presto.clear()   # solo quelle perse durante questo giro contano
+        if self._moduli is None:
+            self._moduli = braille_produttori.driver()
+            log.info("Driver dei produttori: %s", ", ".join(m.NOME for m in self._moduli) or "nessuno")
+        trovati = braille_io.hid_presenti(self._scartati_prod) + braille_io.seriali_presenti()
+        presenti = {t.dove for t in trovati} | set(percorsi())
+        self._scartati_prod &= presenti
+        for t in trovati:
+            if t.dove in self._scartati_prod or t.dove.upper() in self._escludi or self._ferma.is_set():
+                continue
+            moduli = braille_produttori.per(t, self._moduli)
+            if not moduli:
+                self._scartati_prod.add(t.dove)   # non è di nessuna famiglia: non si riapre finché resta attaccato
+                continue
+            log.info("Possibile barra %s: %s", "/".join(m.NOME for m in moduli), t)
+            riprova = False
+            for m in moduli:
+                try:
+                    barra = m.Driver(t, self._gesto, self._persa, self.lampeggia)
+                except OSError as e:
+                    log.warning("Driver %s su %s: %s", m.NOME, t.dove, e)
+                    if e.errno in (_ERRORE_CONDIVISIONE, _ERRORE_ACCESSO):
+                        riprova = True   # la tiene un altro lettore: quando la lascia, la si prende
+                        if t.dove not in self._occupati:
+                            self._occupati.add(t.dove)
+                            self._manda(("barra_avviso",
+                                         f"La barra braille {t.nome or m.NOME} è usata da un altro programma"))
+                    elif "risposta" in str(e):
+                        riprova = True   # appena attaccata, o ancora accesa a metà: si riprova qualche volta
+                    continue
+                except Exception:
+                    log.exception("Driver %s su %s non riuscito", m.NOME, t.dove)
+                    continue
+                if self._tieni(barra):
+                    self._tentativi.pop(t.dove, None)
+                    return True
+            n = self._tentativi.get(t.dove, 0) + 1
+            if riprova and n < 3 or t.dove in self._occupati:
+                self._tentativi[t.dove] = n
+            else:
+                self._tentativi.pop(t.dove, None)
+                self._scartati_prod.add(t.dove)
+        return False
+
+    def _tieni(self, barra) -> bool:
+        """La barra appena collegata diventa quella di Grillo, se nel frattempo non si è persa e nessuno ha
+        fermato la ricerca."""
+        with self._blocco:
+            persa = id(barra) in self._perse_presto
+            self._perse_presto.discard(id(barra))
+            if persa or self._ferma.is_set():
+                tieni = False
+            else:
+                self.barra, tieni = barra, True
+        if not tieni:
+            barra.chiudi()
+            return False
         self._manda(("barra", barra))
         return True
 
     def _gesto(self, g: Gesto) -> None:
         self._manda(("barra_tasti", g, time.perf_counter()))
 
-    def _persa(self, barra: Barra) -> None:
-        if barra is not self.barra:
-            return
-        self.barra = None
+    def _persa(self, barra) -> None:
+        with self._blocco:
+            if barra is not self.barra:
+                # Ancora in collegamento (o già sostituita): la ricerca la scarta appena finisce di collegarla.
+                self._perse_presto.add(id(barra))
+                return
+            self.barra = None
         barra.chiudi()
         log.info("Barra %s scollegata", barra.nome)
         self._manda(("barra", None))

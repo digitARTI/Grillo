@@ -41,7 +41,8 @@ interfaccia, quindi i numeri delle altre non cambiano.
 | `testIfRunning` | 0 |
 | `speakText` | 0, e una riga `testo<TAB>…` al lettore (al massimo i primi 20 000 caratteri) |
 | `speakSsml` | 0, e una riga `ssml<TAB>…`; livello dei simboli, priorità e segnalibri si ignorano |
-| `cancelSpeech`, `brailleMessage` | 0, senza fare niente |
+| `brailleMessage` | 0, e una riga `braille<TAB>…`: il lettore lo mostra sulla barra braille come avviso |
+| `cancelSpeech` | 0, senza fare niente |
 | `getProcessId` | il processo di questo programma |
 | `isSpeaking` | 120 (non realizzato) |
 

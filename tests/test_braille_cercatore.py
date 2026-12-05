@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Prove della ricerca delle barre dei produttori (braille_hid.Cercatore._prova_produttori), con dispositivi
+e driver finti: girano ovunque, con il thread di ricerca spento."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from grillo import braille_hid, braille_io, braille_produttori
+
+
+class DriverFinto:
+    """Un driver che fa quello che gli si dice: risponde, tace, trova la barra occupata, si perde subito."""
+    esito = "ok"
+    creati: list = []
+
+    def __init__(self, t, su_gesto, su_persa, lampeggia=True):
+        self.nome, self.celle, self.chiuso = "Finta", 40, False
+        DriverFinto.creati.append(self)
+        if DriverFinto.esito == "occupata":
+            raise OSError(32, "occupata")
+        if DriverFinto.esito == "muta":
+            raise OSError("nessuna risposta")
+        if DriverFinto.esito == "persa":
+            su_persa(self)   # staccata mentre si collegava
+
+    def chiudi(self):
+        self.chiuso = True
+
+
+@pytest.fixture
+def cercatore(monkeypatch):
+    modulo = SimpleNamespace(NOME="Finto", DISPOSITIVI=[("hid", 0x1234, 0x0001), ("seriale", 0x0403, 0x6001)],
+                             Driver=DriverFinto)
+    trovati = [braille_io.Trovato("hid", 0x1234, 0x0001, "hid-barra", "Barra finta", 0xFF00),
+               braille_io.Trovato("hid", 0x046D, 0xC52B, "hid-mouse", "Mouse", 0x01),
+               braille_io.Trovato("seriale", 0x0403, 0x6001, "COM7", "FTDI")]
+    monkeypatch.setattr(braille_io, "hid_presenti", lambda salta=None: [t for t in trovati
+                                                                       if t.tipo == "hid" and t.dove not in (salta or ())])
+    monkeypatch.setattr(braille_io, "seriali_presenti", lambda: [t for t in trovati if t.tipo == "seriale"])
+    monkeypatch.setattr(braille_hid, "percorsi", lambda: [t.dove for t in trovati if t.tipo == "hid"])
+    monkeypatch.setattr(braille_produttori, "driver", lambda: [modulo])
+    DriverFinto.esito, DriverFinto.creati = "ok", []
+    # Il thread di ricerca esce subito, anche su Windows: qui la ricerca la fanno le prove, un giro alla volta.
+    monkeypatch.setattr(braille_hid, "sys", SimpleNamespace(platform="prova"))
+    arrivati = []
+    c = braille_hid.Cercatore(arrivati.append, produttori=True)
+    return c, arrivati
+
+
+def test_si_collega_la_barra_e_non_si_toccano_mouse_e_chip_generici(cercatore):
+    c, arrivati = cercatore
+    assert c._prova_produttori()
+    assert c.barra is DriverFinto.creati[0] and arrivati == [("barra", c.barra)]
+    assert len(DriverFinto.creati) == 1   # né il mouse né il chip FTDI generico sono stati aperti
+
+
+def test_una_barra_occupata_si_dice_una_volta_e_si_riprova_finche_si_libera(cercatore):
+    c, arrivati = cercatore
+    DriverFinto.esito = "occupata"
+    for _ in range(5):
+        assert not c._prova_produttori()
+    assert [m for m in arrivati if m[0] == "barra_avviso"] == [
+        ("barra_avviso", "La barra braille Barra finta è usata da un altro programma")]
+    DriverFinto.esito = "ok"
+    assert c._prova_produttori() and c.barra is not None
+
+
+def test_una_barra_che_non_risponde_si_riprova_tre_volte_poi_si_lascia(cercatore):
+    c, _ = cercatore
+    DriverFinto.esito = "muta"
+    for _ in range(5):
+        c._prova_produttori()
+    assert len(DriverFinto.creati) == 3
+    assert "hid-barra" in c._scartati_prod
+
+
+def test_una_barra_persa_mentre_si_collegava_si_chiude_e_non_si_tiene(cercatore):
+    c, arrivati = cercatore
+    DriverFinto.esito = "persa"
+    assert not c._prova_produttori()
+    assert c.barra is None and DriverFinto.creati[0].chiuso and arrivati == []
+
+
+def test_una_ricerca_fermata_mentre_si_collegava_chiude_la_barra(cercatore, monkeypatch):
+    c, arrivati = cercatore
+    vero_init = DriverFinto.__init__
+
+    def init_e_ferma(self, *a, **k):
+        vero_init(self, *a, **k)
+        c._ferma.set()   # ferma() arriva mentre il driver si sta collegando
+
+    monkeypatch.setattr(DriverFinto, "__init__", init_e_ferma)
+    assert not c._prova_produttori()
+    assert c.barra is None and DriverFinto.creati[0].chiuso and arrivati == []
+
+
+def test_i_chip_generici_non_li_riconosce_nessun_driver():
+    t = braille_io.Trovato("seriale", 0x0403, 0x6001, "COM3")
+    assert braille_produttori.per(t, braille_produttori.driver()) == []

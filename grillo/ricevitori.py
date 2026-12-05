@@ -168,6 +168,20 @@ def puo_partire(canale: str, processi: set[str], progid_altrui: bool) -> tuple[b
     return True, ""
 
 
+_BRAILLE_STRING = re.compile(r'\s*BrailleString\s*\(\s*"((?:[^"\\]|\\.)*)"\s*\)\s*;?\s*', re.DOTALL)
+
+
+def braille_string(chiamata: str | None) -> str | None:
+    """Il testo di una chiamata JAWS «BrailleString("...")» (RunFunction), o None se non è quella.
+    Dentro le virgolette \\" e \\\\ valgono una virgoletta e una barra; il resto si prende così com'è."""
+    if not isinstance(chiamata, str) or len(chiamata) > GREZZO + 64:
+        return None
+    m = _BRAILLE_STRING.fullmatch(chiamata)
+    if not m:
+        return None
+    return re.sub(r"\\(.)", r"\1", m.group(1), flags=re.DOTALL)
+
+
 class Ingresso:
     """Il punto dove i due ricevitori consegnano il testo: da qui va nella coda del lettore.
 
@@ -176,6 +190,7 @@ class Ingresso:
     def __init__(self, metti: Callable[[tuple], None]):
         self._metti = metti
         self._doppioni = Doppioni()
+        self._doppioni_braille = Doppioni()
         self._in_coda = 0
         self._scartati = 0
         self._avviso_a = 0.0
@@ -183,20 +198,28 @@ class Ingresso:
 
     def testo(self, grezzo: str | None, canale: str, ssml: bool = False) -> None:
         """ssml: grezzo è SSML, da cui togliere i marcatori (si fa qui, dopo il controllo della coda)."""
+        self._consegna(grezzo, canale, "detto_da_app", senza_ssml if ssml else pulisci, self._doppioni)
+
+    def braille(self, grezzo: str | None, canale: str) -> None:
+        """Un messaggio per la barra braille (brailleMessage di NVDA, BrailleString di JAWS): stessi limiti
+        della voce, e la stessa coda."""
+        self._consegna(grezzo, canale, "braille_da_app", pulisci, self._doppioni_braille)
+
+    def _consegna(self, grezzo, canale: str, tipo: str, pulitore, doppioni: "Doppioni") -> None:
         t = time.perf_counter()
         with self._blocco:
             if self._in_coda >= IN_CODA:   # prima di ogni altro lavoro: una raffica non deve costare
                 self._scarta(canale, t)
                 return
-        testo = senza_ssml(grezzo) if ssml else pulisci(grezzo)
-        if not testo or not self._doppioni.nuovo(testo, canale, t):
+        testo = pulitore(grezzo)
+        if not testo or not doppioni.nuovo(testo, canale, t):
             return
         with self._blocco:
             if self._in_coda >= IN_CODA:
                 self._scarta(canale, t)
                 return
             self._in_coda += 1
-        self._metti(("detto_da_app", testo, canale, t))
+        self._metti((tipo, testo, canale, t))
 
     def _scarta(self, canale: str, t: float) -> None:
         """Una riga di diario ogni tanto, non una per messaggio: una raffica non deve riempirlo."""
@@ -281,6 +304,8 @@ class RicevitoreNvda:
                     self.ingresso.testo(testo, "nvda")
                 elif tipo == "ssml":
                     self.ingresso.testo(testo, "nvda", ssml=True)
+                elif tipo == "braille":   # da grillo_nvdactl.exe nuovo; quello vecchio non la manda
+                    self.ingresso.braille(testo, "nvda")
         except Exception as e:
             log.warning("Ricevitore di NVDA: lettura interrotta (%s)", type(e).__name__)
         finally:
@@ -347,7 +372,16 @@ class OggettoJaws:
         return None
 
     def RunFunction(self, nome=None):   # di qui passa il braille: BrailleString("...")
-        return _ingresso_jaws is not None
+        ingresso = _ingresso_jaws
+        if ingresso is None:
+            return False
+        try:
+            testo = braille_string(None if nome is None else str(nome)[:GREZZO + 64])
+            if testo is not None:
+                ingresso.braille(testo, "jaws")
+        except Exception as e:
+            log.warning("Ricevitore di JAWS: braille non letto (%s)", type(e).__name__)
+        return True
 
     def RunScript(self, nome=None):
         return _ingresso_jaws is not None

@@ -435,8 +435,9 @@ riavvia NVDA.
 - Per JAWS funzionano le app che lo chiamano per nome; quelle che caricano la sua DLL di solito
   provano anche NVDA.
 - Le librerie che riconoscono NVDA o JAWS dalla loro finestra, prima di parlare, non trovano Grillo.
-- Le richieste di tacere e i messaggi per il braille vengono accettati e ignorati: quelli per il braille
-  non arrivano ancora alla barra.
+- Le richieste di tacere vengono accettate e ignorate. I messaggi per il braille (`brailleMessage` di NVDA,
+  `BrailleString` di JAWS) vanno sulla barra braille come avvisi, senza voce; quelli di NVDA solo con il
+  `grillo_nvdactl.exe` della versione 0.1.14 o dopo, che arriva reinstallando.
 - Chi ha installato Grillo prima di questa funzione e l'ha solo aggiornato non ha
   `grillo_nvdactl.exe` (un aggiornamento porta solo il codice): il canale di NVDA gli resta spento
   finché non reinstalla. Quello di JAWS funziona.
@@ -446,8 +447,18 @@ riavvia NVDA.
 Grillo mostra sulla barra braille quello che dice: l'elemento che ha il focus, la riga del cursore nei
 campi e nei documenti, gli avvisi delle applicazioni. Per ora funziona con le **barre dello standard HID
 braille**, che Windows riconosce senza driver del produttore: tra queste Orbit Reader 20 e 40 (impostate
-come HID), Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, HumanWare Brailliant in modalità OpenBraille. Le
-barre che vogliono il loro protocollo (Handy Tech, Eurobraille, Focus più vecchie, HIMS) arriveranno dopo.
+come HID), Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, HumanWare Brailliant in modalità OpenBraille.
+
+**Barre con il protocollo del produttore (sperimentale).** Con «Driver dei produttori (sperimentali)» acceso,
+nelle impostazioni Braille, Grillo prova anche le barre di quattro famiglie, collegate via USB: Help Tech
+(Handy Tech: Active Braille, Activator, Actilino, Basic Braille, Braille Star e le altre), Eurobraille (Esys,
+Esytime, b.note, b.book), Baum e quelle che usano il suo protocollo (VarioUltra, Pronto, Refreshabraille,
+Orbit Reader in modalità Baum) e HumanWare Brailliant (anche APH Mantis Q40 e Chameleon 20, BrailleOne, NLS
+eReader) nel protocollo HumanWare. I driver sono portati da NVDA, ma **nessuno è ancora stato provato con una
+barra vera**: se ne hai una, accendili, prova e manda il diario della barra. Via Bluetooth queste barre non si
+trovano ancora da sole, e nemmeno le Help Tech più vecchie collegate con un cavo USB-seriale FTDI: quel chip
+sta anche in tante altre schede (come quella di Grillo), che Grillo non deve disturbare. Focus delle generazioni vecchie e HIMS, che vogliono il driver USB del produttore, non ci
+sono.
 
 **Collegarla.** Basta attaccarla, via USB o Bluetooth se la barra si presenta come HID: Grillo la cerca da
 solo ogni pochi secondi, dice «Barra braille collegata» con il nome e il numero di celle, e «Barra braille
@@ -458,12 +469,14 @@ Accessibilità, Assistente vocale, Braille, scegli un altro driver o spegni il b
 
 **Che cosa si vede.**
 
-- Un elemento: il nome per intero, il ruolo e lo stato abbreviati. «Invia pls», «Ricordami csl (x)»,
-  «Volume crs 40». Le abbreviazioni sono provvisorie: scrivici se ne preferisci altre.
+- Un elemento: il nome per intero, il ruolo e lo stato abbreviati. «Invia pls», «Volume crs 40»; le caselle
+  con un disegno a punti, come in NVDA: ⣏⣿⣹ selezionata, ⣏⠀⣹ no, ⣏⠤⣹ in parte. Le abbreviazioni sono
+  provvisorie e si cambiano (qui sotto, «Come si presenta un elemento»). Quando cambia uno stato (una spunta,
+  un valore) la barra si aggiorna; la navigazione a oggetti va anche sulla barra.
 - In un campo o in un documento: la riga del cursore, con il cursore sui punti 7 e 8 della sua cella. La
   barra segue il cursore anche quando lo sposta il mouse o l'applicazione. Delle password si vede solo
   l'elemento, mai il testo.
-- Un avviso di un'applicazione: resta per il tempo scelto nelle impostazioni (4 secondi), poi torna quello
+- Un avviso di un'applicazione, anche quelli mandati alla barra di NVDA o di JAWS: resta per il tempo scelto nelle impostazioni (4 secondi), poi torna quello
   che c'era, anche se nel frattempo è cambiato.
 - La barra non dipende dalla voce: con la voce zittita continua a mostrare tutto.
 
@@ -484,6 +497,29 @@ di braille informatico, o la tabella a 8 punti di riserva), la durata degli avvi
 lampeggia. Valgono subito. Le tabelle sono quelle di [liblouis](../nativo/liblouis/LEGGIMI.md), le stesse di
 NVDA; senza liblouis (un aggiornamento del solo codice non la porta) Grillo usa la tabella a 8 punti di
 riserva.
+
+**Come si presenta un elemento.** Quello che va sulla barra per un elemento, l'ordine e le abbreviazioni si
+scelgono nel file `braille.json`, accanto alle impostazioni (nella stessa cartella di `tasti.json`). Tutto è
+facoltativo; quello che manca resta com'è. Per esempio:
+
+```json
+{
+  "ordine": ["nome", "ruolo", "stato", "posizione"],
+  "ruoli": {"pulsante": "btn", "collegamento": ""},
+  "stati": {"non selezionato": ""},
+  "per_ruolo": {"collegamento": {"ordine": ["ruolo", "nome"]}},
+  "app": {"excel": {"ordine": ["nome", "stato"]}}
+}
+```
+
+- `ordine`: i pezzi (`nome`, `ruolo`, `stato`, `posizione`) e la loro sequenza; uno che manca non si mostra.
+- `ruoli`, `stati`: come si scrive un ruolo o uno stato, con il nome che dice la voce; `""` lo toglie.
+- `per_ruolo`: un ordine diverso per un ruolo. Per gli elementi di cui la voce non dice il ruolo (una voce di
+  elenco) vale il nome che gli dà Windows.
+- `app`: le stesse regole, solo per un programma (il nome dell'eseguibile senza `.exe`).
+
+Il file si rilegge quando cambi un'impostazione del braille o riavvii il lettore (Diagnostica, «Riavvia il
+lettore»). Se qualcosa non va, `logs\braille.log` dice che cosa è stato scartato e perché.
 
 **Se la barra non va.** Grillo scrive tutto quello che vede della barra in `logs\braille.log`: la barra
 trovata, quante celle ha, i tasti che dichiara, ogni tasto premuto. Nel menu di Grillo, Diagnostica, il

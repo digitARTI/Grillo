@@ -7,8 +7,8 @@ Windows, niente driver, niente tempo letto da sé. Chi la usa passa l'istante de
 (`messaggio`) e chiama `tempo` perché scadano, come con gesti.py.
 
 Tre cose possono andare sulla barra:
-- un elemento (`elemento`), dalle parti che il lettore compone con lettore.parti: il nome intero,
-  il ruolo e gli stati abbreviati, perché le celle sono poche;
+- un elemento (`elemento`), dalle parti che il lettore compone con lettore.parti, scritte come dice
+  braille_presentazione.py: di base il nome intero, il ruolo e gli stati abbreviati;
 - una riga di testo con il cursore (`testo`): la finestra si sposta perché il cursore ci stia;
 - un messaggio (`messaggio`): copre il resto per `durata_messaggi` secondi, poi torna quello di
   prima, o quello che è arrivato nel frattempo. Un tasto di instradamento lo chiude prima.
@@ -26,46 +26,17 @@ mostra niente, ma si tiene lo stato: quando una barra si collega, sa già che co
 
 from typing import Callable, Protocol
 
+from .braille_presentazione import Presentazione
+
 DURATA_MESSAGGI = 4.0   # secondi che un messaggio resta sulla barra
 CELLE_SENZA_DISPLAY = 40
 
 Traduttore = Callable[[str], tuple[list, list[int], list[int]]]
 
-# Come si scrivono in breve i ruoli e gli stati che il lettore dice per intero (lettore.RUOLI e
-# lettore.STATI_DETTI). Provvisorie: vanno scelte con chi legge il braille ogni giorno.
-RUOLI_BREVI = {
-    "pulsante": "pls", "calendario": "cal", "casella di controllo": "csl", "casella combinata": "cmb",
-    "campo di testo": "cmp", "collegamento": "lnk", "immagine": "img", "elenco": "lst", "menu": "mnu",
-    "barra dei menu": "bmnu", "barra di avanzamento": "avz", "pulsante di opzione": "opz",
-    "barra di scorrimento": "scr", "cursore": "crs", "casella numerica": "num", "barra di stato": "bst",
-    "schede": "sch", "scheda": "sch", "barra degli strumenti": "bstr", "suggerimento": "sgg", "albero": "alb",
-    "gruppo": "grp", "griglia": "grg", "documento": "doc", "pulsante con menu": "plsmnu", "finestra": "fin",
-    "intestazione": "int", "tabella": "tab", "barra del titolo": "btit", "interruttore": "intr",
-}
-STATI_BREVI = {
-    "selezionata": "(x)", "non selezionata": "( )", "selezionata in parte": "(-)",
-    "selezionato": "sel", "non selezionato": "nsel",
-    "spuntato": "(x)", "non spuntato": "( )", "spuntato in parte": "(-)",
-    "premuto": "prm", "non premuto": "nprm", "attivato": "on", "disattivato": "off",
-    "espanso": "+", "compresso": "-", "non disponibile": "ndisp", "sola lettura": "sl", "sottomenu": "smnu",
-}
-
-
 class Display(Protocol):
     celle: int
 
     def scrivi(self, celle: list, cursore: int | None) -> None: ...
-
-
-def abbrevia(campo: str, testo: str) -> str:
-    """Una parte di lettore.parti come va sulla barra."""
-    if campo == "ruolo":
-        return RUOLI_BREVI.get(testo, testo)
-    if campo == "stato":
-        return STATI_BREVI.get(testo, testo)
-    if campo == "posizione":
-        return testo.replace(" di ", "/")
-    return testo
 
 
 def un_carattere_una_cella(testo: str) -> tuple[list, list[int], list[int]]:
@@ -103,6 +74,7 @@ class Braille:
     def __init__(self, display: Display | None, traduci: Traduttore = un_carattere_una_cella,
                  durata_messaggi: float = DURATA_MESSAGGI, vuota=" "):
         self.display = display
+        self.presentazione = Presentazione()       # come si scrive un elemento (braille_presentazione.py)
         self.vuota = vuota                      # la cella senza punti: " " col traduttore di prova, 0 con liblouis
         self.traduci = traduci
         self.durata_messaggi = durata_messaggi
@@ -148,9 +120,10 @@ class Braille:
 
     # --- quello che arriva dal lettore -----------------------------------------------------------
 
-    def elemento(self, parti: list[tuple[str, str]]) -> None:
-        """Un elemento col focus o raggiunto con la navigazione: si mostra dall'inizio."""
-        testo = " ".join(abbrevia(campo, t) for campo, t in parti if t)
+    def elemento(self, parti: list[tuple[str, str]], app: str = "", tipo: str = "") -> None:
+        """Un elemento col focus o raggiunto con la navigazione: si mostra dall'inizio, come vuole la
+        presentazione (braille_presentazione.py)."""
+        testo = self.presentazione.testo(parti, app, tipo)
         self._sotto, self._inizio = _Regione(testo, self.traduci), 0
         self._mostra()
 

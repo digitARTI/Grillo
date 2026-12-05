@@ -8,7 +8,7 @@ celle si leggono come testo; il display è finto (display_finto in conftest.py).
 
 import pytest
 
-from grillo.braille import Braille, abbrevia
+from grillo.braille import Braille
 
 
 @pytest.fixture
@@ -23,20 +23,13 @@ def b(display):
 
 def test_un_elemento_si_mostra_con_ruolo_e_stati_abbreviati(b, display):
     b.elemento([("nome", "Ricordami"), ("ruolo", "casella di controllo"), ("stato", "selezionata")])
-    assert display.riga == "Ricordami csl (x)"
+    assert display.riga == "Ricordami csl ⣏⣿⣹"
     assert display.cursore is None
 
 
 def test_quello_che_non_ha_un_abbreviazione_resta_intero(b, display):
     b.elemento([("nome", "Volume"), ("ruolo", "dispositivo di scorrimento"), ("stato", "40")])
     assert display.riga == "Volume dispositivo di scorrimento 40"[:20].rstrip()
-
-
-def test_abbrevia_conosce_ruoli_e_stati_ma_non_tocca_nomi_e_posizioni():
-    assert abbrevia("ruolo", "pulsante") == "pls"
-    assert abbrevia("stato", "non selezionata") == "( )"
-    assert abbrevia("nome", "pulsante") == "pulsante"
-    assert abbrevia("posizione", "3 di 7") == "3/7"
 
 
 def test_senza_display_non_succede_niente():
