@@ -48,9 +48,14 @@ def un_carattere_una_cella(testo: str) -> tuple[list, list[int], list[int]]:
 class _Regione:
     """Un testo tradotto: le celle, le mappe tra caratteri e celle, la cella del cursore."""
 
-    def __init__(self, testo: str, traduci: Traduttore, cursore: int | None = None):
-        self.testo, self.posizione = testo, cursore
+    def __init__(self, testo: str, traduci: Traduttore, cursore: int | None = None,
+                 selezione: tuple[int, int] | None = None):
+        self.testo, self.posizione, self.selezione = testo, cursore, selezione
         self.celle, self.da_testo, self.a_testo = traduci(testo)
+        self.segnate: set[int] = set()   # le celle della selezione: punti 7 e 8 (vedi Braille.evidenzia)
+        if selezione:
+            inizio, fine = max(0, selezione[0]), min(len(testo), selezione[1])
+            self.segnate = {j for j, i in enumerate(self.a_testo) if inizio <= i < fine}
         self.cursore: int | None = None   # la cella del cursore
         if cursore is not None:
             cursore = max(0, min(cursore, len(testo)))
@@ -70,11 +75,17 @@ class _Regione:
         return None
 
 
+def punti_7_8(cella):
+    """Come si segna una cella selezionata: i punti 7 e 8 in più (le celle di prova, che sono testo, restano)."""
+    return cella | 0xC0 if isinstance(cella, int) else cella
+
+
 class Braille:
     def __init__(self, display: Display | None, traduci: Traduttore = un_carattere_una_cella,
-                 durata_messaggi: float = DURATA_MESSAGGI, vuota=" "):
+                 durata_messaggi: float = DURATA_MESSAGGI, vuota=" ", evidenzia=punti_7_8):
         self.display = display
         self.presentazione = Presentazione()       # come si scrive un elemento (braille_presentazione.py)
+        self.evidenzia = evidenzia
         self.vuota = vuota                      # la cella senza punti: " " col traduttore di prova, 0 con liblouis
         self.traduci = traduci
         self.durata_messaggi = durata_messaggi
@@ -106,7 +117,7 @@ class Braille:
         if vuota is not None:
             self.vuota = vuota
         if self._sotto:
-            self._sotto = _Regione(self._sotto.testo, traduci, self._sotto.posizione)
+            self._sotto = _Regione(self._sotto.testo, traduci, self._sotto.posizione, self._sotto.selezione)
         if self._messaggio:
             self._messaggio = _Regione(self._messaggio.testo, traduci)
         self.collega(self.display)
@@ -127,16 +138,37 @@ class Braille:
         self._sotto, self._inizio = _Regione(testo, self.traduci), 0
         self._mostra()
 
-    def testo(self, riga: str, posizione: int) -> None:
-        """La riga del cursore in un campo o in un documento, e quanti caratteri ci sono prima."""
-        self._sotto = _Regione(riga, self.traduci, posizione)
+    def testo(self, riga: str, posizione: int, selezione: tuple[int, int] | None = None) -> None:
+        """La riga del cursore in un campo o in un documento, e quanti caratteri ci sono prima. selezione:
+        da quale a quale carattere della riga è selezionato (punti 7 e 8)."""
+        self._sotto = _Regione(riga, self.traduci, posizione, selezione)
         self._inizio = self._finestra_con(self._sotto.cursore)
         self._mostra()
 
-    def messaggio(self, testo: str, adesso: float) -> None:
-        self._messaggio, self._inizio_messaggio = _Regione(testo, self.traduci), 0
-        self._fine_messaggio = adesso + self.durata_messaggi
+    def lettura(self, testo: str) -> None:
+        """La frase che la voce sta leggendo nella lettura continua: dall'inizio, senza cursore."""
+        self._sotto, self._inizio = _Regione(testo, self.traduci), 0
         self._mostra()
+
+    def messaggio(self, testo: str, adesso: float, durata: float | None = None) -> None:
+        """Un avviso sopra il resto. durata: secondi (None: quella delle impostazioni; 0: finché non lo si
+        chiude con chiudi_messaggio o con un tasto di instradamento)."""
+        self._messaggio, self._inizio_messaggio = _Regione(testo, self.traduci), 0
+        d = self.durata_messaggi if durata is None else durata
+        self._fine_messaggio = adesso + d if d else None
+        self._mostra()
+
+    def chiudi_messaggio(self) -> None:
+        if self._messaggio is not None:
+            self._chiudi_messaggio()
+
+    def carattere_alla_cella(self, cella: int) -> str | None:
+        """Il carattere mostrato sotto una cella della finestra (la modalità studio lo dice)."""
+        regione, inizio = (self._messaggio, self._inizio_messaggio) if self._messaggio else (self._sotto, self._inizio)
+        if not regione or not 0 <= cella < self.celle:
+            return None
+        i = regione.carattere(inizio + cella)
+        return regione.testo[i] if i is not None and i < len(regione.testo) else None
 
     # --- tempo ------------------------------------------------------------------------------------
 
@@ -201,6 +233,8 @@ class Braille:
         regione, inizio = (self._messaggio, self._inizio_messaggio) if self._messaggio else (self._sotto, self._inizio)
         n = self.celle
         celle = list(regione.celle[inizio:inizio + n]) if regione else []
+        if regione and regione.segnate:
+            celle = [self.evidenzia(c) if inizio + j in regione.segnate else c for j, c in enumerate(celle)]
         celle += [self.vuota] * (n - len(celle))
         cursore = None
         if regione and regione.cursore is not None and inizio <= regione.cursore < inizio + n:

@@ -147,3 +147,39 @@ def test_cambiando_tabella_si_ritraduce_quello_che_c_e(b, display):
     b.cambia_traduttore(lambda t: ([c.upper() for c in t], list(range(len(t))), list(range(len(t)))))
     assert display.riga == "CIAO" and display.cursore == 2
     assert b.con_cursore() and not b.ha_messaggio()
+
+
+def test_la_selezione_si_segna_e_resta_cambiando_tabella(display_finto):
+    b = Braille(display_finto, evidenzia=str.upper)
+    b.testo("ciao mondo", 7, selezione=(5, 8))
+    assert display_finto.riga == "ciao MONdo"
+    b.cambia_traduttore(lambda t: (list(t), list(range(len(t))), list(range(len(t)))))
+    assert display_finto.riga == "ciao MONdo"
+
+
+def test_le_celle_vere_selezionate_prendono_i_punti_7_e_8(display_finto):
+    from grillo.braille import punti_7_8
+
+    assert punti_7_8(0x01) == 0xC1 and punti_7_8("a") == "a"
+
+
+def test_la_lettura_continua_mostra_la_frase_dall_inizio_senza_cursore(b, display):
+    b.lettura("Prima frase del documento.")
+    assert display.riga == "Prima frase del docu" and display.cursore is None
+    assert not b.con_cursore()
+
+
+def test_un_messaggio_senza_durata_resta_finche_lo_si_chiude(b, display):
+    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
+    b.messaggio("Conferma? s/n", 0.0, durata=0)
+    assert b.scadenza() is None
+    b.tempo(1000.0)
+    assert display.riga == "Conferma? s/n"
+    b.chiudi_messaggio()
+    assert display.riga == "Invia pls"
+
+
+def test_il_carattere_sotto_una_cella(b, display):
+    b.testo("uno due tre quattro cinque sei sette otto", 30)
+    assert b.carattere_alla_cella(0) == "c" == "uno due tre quattro cinque sei sette otto"[20]
+    assert b.carattere_alla_cella(25) is None

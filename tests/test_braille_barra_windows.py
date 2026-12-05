@@ -5,6 +5,7 @@ barra nel lettore. Una barra vera non serve: quella si prova a mano (logs/braill
 
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -146,3 +147,105 @@ def test_il_cercatore_con_i_driver_dei_produttori_parte_e_si_ferma_senza_barra()
     time.sleep(0.8)
     c.ferma()
     assert all(m[0] != "barra" or m[1] is None for m in arrivati)
+
+
+@pytest.fixture
+def scritto(con_barra, monkeypatch):
+    from grillo import braille_tasti
+
+    l, display, frecce, Gesto = con_barra
+    mandati = []
+    monkeypatch.setattr(braille_tasti, "scrivi", lambda testo, cancella=0: mandati.append((cancella, testo)))
+    monkeypatch.setattr(braille_tasti, "premi", lambda testo: mandati.append(("premi", testo)) or True)
+    l._riga = ("", 0)
+    return l, mandati, Gesto
+
+
+def _punti(*n):
+    return frozenset(f"punto{i}" for i in n)
+
+
+def test_dalla_tastiera_braille_si_scrive_e_la_barra_e_l_eco_seguono(scritto):
+    l, mandati, Gesto = scritto
+    for p in ((1, 4), (2, 4), (1,), (1, 3, 5)):            # c i a o, tabella a 8 punti di riserva
+        l._barra_tasti(Gesto(_punti(*p)), time.perf_counter())
+    l._barra_tasti(Gesto(frozenset({"spazio"})), time.perf_counter())
+    assert "".join(t for c, t in mandati) == "ciao "
+    assert l._riga == ("ciao ", 5)
+    assert "ciao" in l.voce.detto                            # l'eco della parola, come dalla tastiera
+
+
+def test_il_punto_7_cancella_l_ultima_lettera_della_parola(scritto):
+    l, mandati, Gesto = scritto
+    l._barra_tasti(Gesto(_punti(1)), time.perf_counter())
+    l._barra_tasti(Gesto(_punti(7)), time.perf_counter())
+    assert mandati == [(0, "a"), (1, "")] and l._riga == ("", 0)
+
+
+def test_spazio_e_punti_fanno_i_comandi_della_mappa(scritto, monkeypatch):
+    l, mandati, Gesto = scritto
+    l._barra_tasti(Gesto(_punti(1, 5) | {"spazio"}), time.perf_counter())
+    assert mandati == [("premi", "esc")]
+
+
+def test_la_modalita_studio_dice_il_carattere_e_non_sposta_il_cursore(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._riga = ("ciao", 0)
+    l._riga_al_braille()
+    l._barra_tasti(Gesto(_punti(2, 3, 4) | {"spazio"}), time.perf_counter())
+    assert l._studio and display.riga == "studio"        # anche chi non sente lo sa
+    l.braille.chiudi_messaggio()
+    l._barra_tasti(Gesto(frozenset(), (2,)), time.perf_counter())
+    assert l.voce.detto[-1] == "a" and frecce == []
+
+
+def test_una_conferma_dell_assistente_si_da_con_s_sulla_tastiera_braille(con_barra):
+    l, display, frecce, Gesto = con_barra
+    inviati = []
+    l.canale = SimpleNamespace(invia=inviati.append)
+    l.tasti = SimpleNamespace(cattura=None)
+    l._chiedi_conferma("Invio il messaggio a Marco")
+    assert display.riga.startswith("Invio il messaggio")
+    l._conferma -= 1.0                                     # la domanda è stata letta
+    l._barra_tasti(Gesto(_punti(2, 3, 4)), time.perf_counter())   # s
+    assert inviati == [{"t": "confirm", "a": "assistente", "v": True, "src": "nucleo"}]
+    assert not display.riga.startswith("Invio il messaggio")
+
+
+# I casi della segnalazione liblouis #1783 (NVDA #18110): a 6 punti si scrivevano cifre al posto di a-j, a 8
+# punti la lettera dopo «h» spariva. Testo -> celle -> testo deve tornare uguale, con liblouis vera.
+CASI_ITALIANI = ["abcdefghij", "hai", "chiave", "(prova)", "è però più così perché città lunedì", "Ciao Mondo",
+                 "perché?"]
+
+
+@pytest.mark.parametrize("tabella", ["it-it-comp6", "it-it-comp8"])
+@pytest.mark.parametrize("testo", CASI_ITALIANI)
+def test_liblouis_italiano_torna_indietro_uguale(tabella, testo):
+    from grillo.braille_traduci import Louis
+
+    t = Louis(tabella)
+    assert t.indietro(t(testo)[0]) == testo
+
+
+@pytest.mark.parametrize("testo", CASI_ITALIANI)
+def test_scrivendo_una_cella_alla_volta_si_arriva_allo_stesso_testo(testo):
+    from grillo.braille_tasti import Scrittura
+    from grillo.braille_traduci import Louis
+
+    t = Louis("it-it-comp6")
+    s, scritto = Scrittura(t.indietro), ""
+    for parola in testo.split(" "):
+        for c in t(parola)[0]:
+            cancella, nuovo = s.cella(c)
+            scritto = scritto[:len(scritto) - cancella] + nuovo
+        s.fine()
+        scritto += " "
+    assert scritto.rstrip(" ") == testo
+
+
+def test_a_6_punti_un_simbolo_che_ha_la_cella_di_una_lettera_accentata_resta_simbolo_a_inizio_parola():
+    from grillo.braille_traduci import Louis
+
+    t = Louis("it-it-comp6")
+    assert t.indietro(t("[x] e /usr")[0]) == "[x] e /usr"
+    assert t.indietro(t("città")[0]) == "città"
