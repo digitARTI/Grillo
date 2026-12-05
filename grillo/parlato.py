@@ -52,6 +52,10 @@ VELOCITA = (-10, 10)
 VOLUME = (10, 100)  # col silenzio non si saprebbe come tornare
 _LUNGO, _INIZIO = 7, 4  # un pezzo con più di 7 parole parte dalle prime 4
 PREPARA_DOPO = 2.0      # secondi di silenzio dopo i quali la voce prepara una frase breve in anticipo
+# Pezzi di frase sintetizzati con Piper tenuti in memoria: tornando su un elemento (Tab avanti e
+# indietro in una finestra) il nome e il ruolo non si sintetizzano di nuovo. Solo pezzi corti: una
+# riga di testo difficilmente si ripete, e ogni secondo di audio a 48 kHz pesa circa 100 kB.
+_RICORDA, _PEZZO_CORTO = 300, 40
 _PAROLE = re.compile(r"[^\s\\/]+[\\/]?|[\\/]")
 _PEZZI = re.compile(r"(?<=[,;:.!?])\s+")  # dove una frase si può spezzare senza che si senta
 
@@ -131,7 +135,10 @@ class Voce:
         self._attesa: tuple[str, float, dict] | None = None  # frase in coda che non ha ancora suonato, e le sue tappe
         self._uscita = 0.0                # latenza dichiarata dal flusso audio, in secondi
         self._hz = 0                      # frequenza del flusso audio, quando la voce è pronta
-        self._cache: dict[tuple[str, int], np.ndarray] = {}  # frasi brevi già sintetizzate con Piper
+        # Pezzi già sintetizzati con Piper, per (testo, velocità, respiro): le frasi preparate in anticipo
+        # restano sempre, gli ultimi pezzi detti finché non ne arrivano _RICORDA più nuovi.
+        self._cache: dict[tuple[str, int, bool], np.ndarray] = {}
+        self._recenti: collections.OrderedDict[tuple[str, int, bool], np.ndarray] = collections.OrderedDict()
         self._frasi_corte: list[str] = []
         self._da_preparare: list[str] = []
         self._pronta = threading.Event()
@@ -373,13 +380,13 @@ class Voce:
         if not self._da_preparare:
             return
         testo = self._da_preparare.pop()
-        if (testo, self.velocita) not in self._cache:
-            try:
-                pezzi = list(self._sintesi_piper(piper, testo, hz))
-                if len(pezzi) == 1:
-                    self._cache[(testo, self.velocita)] = pezzi[0]
-            except Exception as e:
-                log.debug("Frase breve %r non preparata: %s", testo, e)
+        # Le frasi preparate a un'altra velocità non servono più: senza, ogni cambio di velocità ne
+        # terrebbe in memoria un'altra serie.
+        self._cache = {k: pcm for k, pcm in self._cache.items() if k[1] == self.velocita}
+        try:
+            self._pezzo(piper, testo, self.velocita, True, hz, fisso=True)
+        except Exception as e:
+            log.debug("Frase breve %r non preparata: %s", testo, e)
 
     def _carica_piper(self):
         """La voce neurale, se c'è il modello (lettore.voce_piper, altrimenti quello dell'assistente).
@@ -429,12 +436,6 @@ class Voce:
         """Un pezzo alla volta: il primo suona mentre si sintetizzano gli altri (Piper va a circa
         dieci volte il tempo reale, quindi tra un pezzo e l'altro non resta un buco)."""
         v = self.velocita
-        pronta = self._cache.get((testo, v))
-        if pronta is not None:
-            yield pronta
-            return
-        # La velocità del lettore (-10..10) diventa la durata dei suoni: 3 -> 0,77, 10 -> 0,5.
-        cfg = self._piper_cfg(length_scale=1 / (1 + 0.1 * v) if v >= 0 else 1 - 0.1 * v)
         pezzi = [p for p in _PEZZI.split(testo) if p.strip()]
         # Un inizio lungo senza virgole (un percorso, una frase intera) farebbe aspettare mezzo
         # secondo: partono da sole le prime parole. Si sente un piccolo stacco, ma il suono arriva
@@ -445,12 +446,41 @@ class Voce:
             pezzi[:1] = [" ".join(parole[:_INIZIO]), " ".join(parole[_INIZIO:])]
             attaccato = True
         for n, pezzo in enumerate(pezzi):
-            parti = list(piper.synthesize(pezzo, syn_config=cfg))
-            if not parti:
-                continue
-            pcm = np.concatenate([np.frombuffer(c.audio_int16_bytes, np.int16) for c in parti])
-            da = parti[0].sample_rate
-            yield _ricampiona(_rifila(pcm, da, respiro=not (attaccato and n == 0)), da, hz)
+            pcm = self._pezzo(piper, pezzo, v, not (attaccato and n == 0), hz)
+            if pcm is not None:
+                yield pcm
+
+    def _pezzo(self, piper, pezzo: str, v: int, respiro: bool, hz: int, fisso: bool = False) -> np.ndarray | None:
+        """Un pezzo di frase già alla frequenza del flusso: dalla memoria se c'è, altrimenti sintetizzato
+        e ricordato. fisso: una frase preparata in anticipo, che non si dimentica. None: niente da dire.
+        Solo dal thread della voce."""
+        chiave = (pezzo, v, respiro)
+        pcm = self._cache.get(chiave)
+        if pcm is None:
+            pcm = self._recenti.pop(chiave, None)
+            if pcm is not None:
+                self._ricorda(chiave, pcm, fisso)  # torna tra i più recenti
+        if pcm is not None:
+            return pcm
+        # La velocità del lettore (-10..10) diventa la durata dei suoni: 3 -> 0,77, 10 -> 0,5.
+        cfg = self._piper_cfg(length_scale=1 / (1 + 0.1 * v) if v >= 0 else 1 - 0.1 * v)
+        parti = list(piper.synthesize(pezzo, syn_config=cfg))
+        if not parti:
+            return None
+        da = parti[0].sample_rate
+        pcm = _ricampiona(_rifila(np.concatenate([np.frombuffer(c.audio_int16_bytes, np.int16) for c in parti]),
+                                  da, respiro=respiro), da, hz)
+        if fisso or len(pezzo) <= _PEZZO_CORTO:
+            self._ricorda(chiave, pcm, fisso)
+        return pcm
+
+    def _ricorda(self, chiave: tuple[str, int, bool], pcm: np.ndarray, fisso: bool) -> None:
+        if fisso:
+            self._cache[chiave] = pcm
+            return
+        self._recenti[chiave] = pcm
+        while len(self._recenti) > _RICORDA:
+            self._recenti.popitem(last=False)  # il meno usato di recente
 
     def _scegli(self, com):
         """La voce chiesta con lettore.voce_windows (il nome, o un pezzo del nome), altrimenti la prima italiana."""

@@ -117,8 +117,9 @@ Inviare, chiudere, cancellare e i comandi: l'assistente li fa solo dopo la tua c
 la chiede a voce: S per sì, N per no.
 
 Avvio e rimozione
-Grillo parte da solo all'accesso a Windows. Lo trovi anche nel menu Start, con le sue
-impostazioni. Per toglierlo: menu Start, Grillo, Disinstalla Grillo.
+Grillo parte da solo all'accesso a Windows. Per avviarlo quando vuoi premi Ctrl, Alt e G,
+da qualsiasi punto. Lo trovi anche sul desktop e nel menu Start, con le sue impostazioni. Per
+toglierlo: menu Start, Grillo, Disinstalla Grillo.
 
 Privacy
 L'assistente manda le tue richieste e, quando serve, le immagini delle finestre al servizio che

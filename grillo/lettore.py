@@ -43,6 +43,10 @@ RUOLI = {50000: "pulsante", 50001: "calendario", 50002: "casella di controllo", 
          50018: "schede", 50019: "scheda", 50021: "barra degli strumenti", 50022: "suggerimento", 50023: "albero",
          50026: "gruppo", 50028: "griglia", 50030: "documento", 50031: "pulsante con menu", 50032: "finestra",
          50034: "intestazione", 50035: "intestazione", 50036: "tabella", 50037: "barra del titolo"}
+# Gli stati che il lettore dice dopo il nome e il ruolo (vedi stati): si preparano in anticipo
+STATI_DETTI = ("selezionata", "non selezionata", "selezionata in parte", "selezionato", "non selezionato",
+               "spuntato", "non spuntato", "spuntato in parte", "premuto", "non premuto", "attivato",
+               "disattivato", "espanso", "compresso", "non disponibile", "sola lettura", "sottomenu")
 _CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
 _VOCE_DI_MENU = 50011
 _VOCI = {50007, 50024, 50029}           # voci di elenco, di albero, righe
@@ -214,9 +218,14 @@ class Lettore:
         self.voce = voce or Voce()
         if self.voce.pronuncia is None:
             self.voce.pronuncia = Pronuncia()
-        # Lettere, cifre e simboli pronti in anticipo: l'eco dei caratteri non aspetta la sintesi.
+        # Pronti in anticipo, quando la voce è libera: prima lettere, cifre e simboli (l'eco dei caratteri
+        # non aspetta la sintesi), poi gli stati e i ruoli, che sono pezzi interi delle frasi del focus
+        # («Ricordami, casella di controllo, non selezionata»): una spunta cambiata si dice subito. Un
+        # ruolo a metà frase tiene la virgola, che per la voce è un altro pezzo (cambia l'intonazione).
+        ruoli = list(dict.fromkeys(RUOLI.values()))
         self.voce.prepara([carattere(c) for c in "abcdefghijklmnopqrstuvwxyz0123456789"]
-                          + list(CARATTERI.values()) + ["vuoto", "fine", "a capo", "asterisco"])
+                          + list(CARATTERI.values()) + ["vuoto", "fine", "a capo", "asterisco"]
+                          + list(STATI_DETTI) + [r + "," for r in ruoli] + ruoli)
         self.eco_caratteri = leggi("tastiera.eco_caratteri")
         self.eco_parole = leggi("tastiera.eco_parole")
         self.comandi = comandi.attivi()    # i tasti di base con quelli scelti dall'utente (tasti.json)

@@ -35,8 +35,10 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 - se Grillo è aperto, usa il «chiudi le applicazioni» di Inno, con la finestra standard;
 - dopo la copia prepara i `.pyc` di Python come fa oggi `installa.py`, toglie gli avanzi di vecchi aggiornamenti
   (`grillo.vecchia`, `aggiornamenti`) e crea i collegamenti nel menu Start: «Grillo» (che lancia
-  `python -m avvio`), «Impostazioni di Grillo» e «Disinstalla Grillo»;
-- una casella, accesa di base, per l'avvio di Grillo all'accesso a Windows, e una per avviarlo alla fine;
+  `python -m avvio`, con il tasto **Ctrl+Alt+G**), «Impostazioni di Grillo» e «Disinstalla Grillo»;
+- una casella, accesa di base, per l'avvio di Grillo all'accesso a Windows, una, accesa di base, per l'icona sul
+  desktop, e una per avviarlo alla fine. Il tasto Ctrl+Alt+G sta sul collegamento del menu Start, che c'è sempre:
+  Windows legge questi tasti solo dai collegamenti nel menu Start e sul desktop, e funziona anche senza l'icona;
 - la disinstallazione (`unins000.exe`) toglie la cartella, e chiede se togliere anche impostazioni, memoria delle
   app e chiavi nella Gestione credenziali. **La risposta predefinita è «No», anche in modalità silenziosa:** chi
   disinstalla per reinstallare, o uno strumento che lo fa in silenzio, non perde le sue chiavi. Per toglierle senza
