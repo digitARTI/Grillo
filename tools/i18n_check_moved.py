@@ -7,9 +7,13 @@
 For every string literal that contains Italian text and is in <file> at <base_ref> but no longer in the
 current file, the Italian catalog (grillo/locale/it/LC_MESSAGES/grillo.po) must have it as a msgstr,
 placeholders aside ({name}, {}, {0}, %s, %(x)s all count as the same token, whitespace is collapsed).
-Exit 1 and list the lost strings otherwise. Without files: every grillo/**/*.py.
+Exit 1 and list the lost strings otherwise. It also runs `tools/i18n.py check` (every _() message
+must be in the .po, translated, with a fresh .mo). Without files: every grillo/**/*.py.
 
-Ignored: docstrings, arguments of _() and ngettext() (they are the new text), arguments of logging
+A literal that is still in the tree outside _() and ngettext() (any grillo/ file) is not lost: an
+Italian msgid inside _() does not count. Only literals with a letter, 3+ characters, not an identifier.
+
+Ignored: docstrings, arguments of logging
 calls (log messages become plain English, with no translation), grillo/languages/it.py. A file that
 does not exist at <base_ref> (renamed or new) is skipped.
 
@@ -28,10 +32,19 @@ PO = ROOT / "grillo" / "locale" / "it" / "LC_MESSAGES" / "grillo.po"
 EXCLUDED = ("grillo/languages/it.py",)
 
 _ACCENTED = "àèéìòóùÀÈÉÌÒÓÙ"
-_MARKERS = ("il", "la", "della", "non", "per", "che", "sono", "una", "questo", "quando")
+# Whole words, case-insensitive. Left out on purpose because they are English words too:
+# in, come, a, no, mi (as "Mi" in names), lo, le, da.
+_MARKERS = (
+    "il la della non per che sono una questo quando di con sul nel nella delle dello degli dei dal alla allo "
+    "gli mi ti ci sei un uno hai ho vuoi qui cosa dove nessun nessuna nessuno tutti tutto errore apri chiudi "
+    "salva annulla annullato fatto pulsante voce pagina finestra riga testo nuova nuovo ferma avvia premi "
+    "leggi scegli imposta impostazioni attiva disattiva attivo attivato disattivato elenco scheda campo "
+    "selezionato avanti indietro prossimo precedente copiato incolla taglia cerca trovato trovata "
+    "aperto aperta chiuso chiusa lettore parla parlato").split()
 _ITALIAN = re.compile(
     "[" + _ACCENTED + "]|(?<!\\w)(?:" + "|".join(_MARKERS) + ")(?!\\w)", re.IGNORECASE
 )
+_IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_.]*$")
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}|%\([^)]*\)[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]|%[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]")
 _LOG_NAMES = {"log", "logger", "logging", "_log", "_logger", "LOG", "LOGGER"}
 _TRANSLATE = {"_", "ngettext"}
@@ -107,6 +120,18 @@ def literals(source: str, translated: bool = True) -> list[tuple[int, str]]:
     return found
 
 
+def msgids(source: str) -> list[tuple[int, str]]:
+    """(line, text) of the message ids in _() and ngettext() calls (every plural form)."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and _is_translate_call(node):
+            n = 2 if _name(node.func) == "ngettext" else 1
+            for arg in node.args[:n]:
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    found.append((arg.lineno, arg.value))
+    return found
+
+
 def catalog_texts(po_path: Path = PO) -> set[str]:
     """The normalized msgstr of every message in the catalog (every plural form)."""
     from babel.messages.pofile import read_po
@@ -122,15 +147,51 @@ def catalog_texts(po_path: Path = PO) -> set[str]:
     return texts
 
 
-def find_lost(base_source: str, current_source: str, catalog: set[str]) -> list[tuple[int, str]]:
-    """Italian literals of base_source that are neither in current_source nor in the catalog."""
-    kept = {normalize(t) for _, t in literals(current_source, translated=True)}
+def tree_texts(root: Path = ROOT) -> tuple[set[str], set[str]]:
+    """Normalized literals of every grillo/**/*.py: (outside _() and ngettext(), anywhere)."""
+    outside: set[str] = set()
+    anywhere: set[str] = set()
+    for path in (root / "grillo").rglob("*.py"):
+        src = path.read_text(encoding="utf-8")
+        outside.update(normalize(t) for _, t in literals(src, translated=False))
+        anywhere.update(normalize(t) for _, t in literals(src, translated=True))
+    return outside, anywhere
+
+
+_CODE_LIKE = re.compile(r"\(\?|\\[a-zA-Z]")  # a regular expression: (?: ... or \s \d
+
+
+def _is_message(text: str) -> bool:
+    """Not an identifier, a regular expression or a path (a word with a slash, no spaces)."""
+    t = text.strip()
+    if len(t) < 3 or not any(c.isalpha() for c in t) or _IDENTIFIER.match(t):
+        return False
+    if _CODE_LIKE.search(t) or ("/" in t and " " not in t):
+        return False
+    return True
+
+
+def find_lost(base_source: str, current_source: str, catalog: set[str],
+              tree: tuple[set[str], set[str]] | None = None) -> list[tuple[int, str]]:
+    """Literals of base_source (with a letter, 3+ characters, not an identifier) that are lost.
+
+    A literal is fine if it is still a literal outside _() and ngettext(), in current_source or
+    anywhere in the tree (`tree`, from tree_texts()), or if it is a msgstr of the catalog. An
+    English one (no Italian text) may also still be there as an argument of _().
+    """
+    outside = {normalize(t) for _, t in literals(current_source, translated=False)}
+    anywhere = {normalize(t) for _, t in literals(current_source, translated=True)}
+    if tree:
+        outside |= tree[0]
+        anywhere |= tree[1]
     lost = []
     for line, text in literals(base_source, translated=True):
-        if not has_italian(text):
+        if not _is_message(text):
             continue
         n = normalize(text)
-        if n in kept or n in catalog:
+        if n in outside or n in catalog:
+            continue
+        if not has_italian(text) and n in anywhere:
             continue
         lost.append((line, text))
     return lost
@@ -154,9 +215,14 @@ def main(argv: list[str]) -> int:
         return 2
     ref, files = argv[0], argv[1:] or _default_files()
     catalog = catalog_texts()
+    tree = tree_texts()
     bad = 0
     for f in files:
-        rel = Path(f).resolve().relative_to(ROOT).as_posix() if Path(f).is_absolute() else Path(f).as_posix()
+        p = Path(f)
+        try:
+            rel = p.relative_to(ROOT).as_posix() if p.is_absolute() else p.as_posix()
+        except ValueError:
+            rel = p.as_posix()
         if rel in EXCLUDED:
             continue
         base = _show(ref, rel)
@@ -164,13 +230,18 @@ def main(argv: list[str]) -> int:
             print(f"{rel}: not at {ref}, skipped")
             continue
         current = (ROOT / rel).read_text(encoding="utf-8")
-        for line, text in find_lost(base, current, catalog):
+        for line, text in find_lost(base, current, catalog, tree):
             print(f"{rel}:{line}: {text!r}")
             bad += 1
     if bad:
-        print(f"{bad} Italian string(s) lost: not in grillo.po")
-        return 1
-    return 0
+        print(f"{bad} string(s) lost: not in grillo.po")
+    # A deleted or changed message must also be tied to the code: tools/i18n.py check fails if a
+    # _() message is missing from a .po (or untranslated, fuzzy, or the .mo is stale).
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "i18n.py"), "check"], cwd=ROOT,
+                       capture_output=True, text=True)
+    if r.returncode:
+        print("tools/i18n.py check failed:\n" + (r.stdout + r.stderr).rstrip())
+    return 1 if bad or r.returncode else 0
 
 
 if __name__ == "__main__":

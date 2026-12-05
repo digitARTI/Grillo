@@ -44,6 +44,25 @@ def test_no_untranslated():
     assert not hits, f"{len(hits)} Italian literals outside _():\n" + "\n".join(hits)
 
 
+def test_msgids_are_english():
+    """The message ids (in _()/ngettext() and in grillo.pot) are English: Italian goes in it.po."""
+    hits = []
+    for path in sorted((ROOT / "grillo").rglob("*.py")):
+        rel = path.relative_to(ROOT).as_posix()
+        if rel in chk.EXCLUDED:
+            continue
+        for line, text in chk.msgids(path.read_text(encoding="utf-8")):
+            if chk.has_italian(text):
+                hits.append(f"{rel}:{line}: {text!r}")
+    from babel.messages.pofile import read_po
+
+    with open(ROOT / "grillo" / "locale" / "grillo.pot", "rb") as f:
+        for m in read_po(f):
+            ids = m.id if isinstance(m.id, (tuple, list)) else (m.id,)
+            hits += [f"grillo.pot: {i!r}" for i in ids if i and chk.has_italian(i)]
+    assert not hits, "Italian message ids:\n" + "\n".join(hits)
+
+
 # --- the helper and the moved-strings checker -------------------------------------------------
 
 def test_has_italian():
@@ -101,3 +120,36 @@ def test_literals_skip_translated_and_docstrings():
     src = '"""Il modulo."""\n\ndef f():\n    """Non qui."""\n    a = _("Non così")\n    b = "Non è"\n'
     assert chk.literals(src, translated=False) == [(6, "Non è")]
     assert (5, "Non così") in chk.literals(src, translated=True)
+
+
+def test_italian_msgid_is_not_kept():
+    base = 'x = "Non trovato"\n'
+    cur = 'x = _("Non trovato")\n'
+    assert lost(base, cur, "Altro") == [(1, "Non trovato")]
+    assert chk.msgids('_("Non trovato")\nngettext("uno", "molti", n)\n') == [
+        (1, "Non trovato"), (2, "uno"), (2, "molti")]
+
+
+def test_kept_elsewhere_in_tree():
+    base = 'x = "Non trovato"\n'
+    tree = ({chk.normalize("Non trovato")}, set())
+    assert chk.find_lost(base, "y = 1\n", set(), tree) == []
+
+
+def test_every_message_is_checked_not_only_italian():
+    assert lost('x = "Pulsante"\ny = "Hello there"\n', "z = 1\n") == [(1, "Pulsante"), (2, "Hello there")]
+    assert lost('x = "Hello there"\n', 'x = _("Hello there")\n') == []  # English msgid kept
+    assert lost('x = "utf_8.x"\ny = "ab"\nz = "123"\n', "w = 1\n") == []  # identifiers, too short, no letter
+
+
+def test_reviewer_examples_are_italian():
+    for s in ["Pulsante", "Fatto", "Annullato", "Nessun testo", "Copiato", "Errore", "Ferma Grillo",
+              "Nuova conversazione", "Voce del lettore"]:
+        assert chk.has_italian(s), s
+    for s in ["Button", "Done", "Cancelled", "No text", "Copied", "Error", "Stop Grillo", "New conversation",
+              "Reader voice", "Come back", "In progress", "Settings"]:
+        assert not chk.has_italian(s), s
+
+
+def test_regexes_and_paths_are_not_messages():
+    assert lost('r = r"^(?:per favore)\\s+"\np = "it/it_IT/{}/x"\n', "w = 1\n") == []
