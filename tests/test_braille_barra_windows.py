@@ -346,7 +346,8 @@ def test_l_elenco_usb_e_le_porte_bluetooth_si_leggono_senza_errori():
     from grillo import braille_io
 
     usb = braille_io.usb_presenti()
-    assert usb and all(isinstance(v, int) and isinstance(p, int) for v, p in usb)   # almeno l'hub USB c'è sempre
+    # Una macchina virtuale (la CI) può non avere nessun dispositivo USB: l'elenco può essere vuoto.
+    assert isinstance(usb, list) and all(isinstance(v, int) and isinstance(p, int) for v, p in usb)
     assert all(t.bluetooth and t.dove.upper().startswith("COM") for t in braille_io.bluetooth_presenti())
 
 
