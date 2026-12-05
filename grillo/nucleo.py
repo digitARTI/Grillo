@@ -80,6 +80,8 @@ class Nucleo:
             from . import comandi
 
             l.comandi = comandi.attivi()
+        if any(k.startswith("braille.") for k in chiavi):
+            l._q.put(("braille_impostazioni", {k for k in chiavi if k.startswith("braille.")}))
         if "etichette" in chiavi:
             from .etichette import ETICHETTE
 

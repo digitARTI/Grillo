@@ -74,6 +74,7 @@ CATEGORIE = {
     "tastiera": "Tastiera",
     "presentazione": "Presentazione degli elementi",
     "web": "Pagine web",
+    "braille": "Braille",
     "motori": "Motori dell'assistente",
     "decisore": "Decisore",
     "ascolto": "Ascolto",
@@ -263,6 +264,23 @@ def _schema() -> dict[str, Impostazione]:
     add("web.rileggi_dopo", "decimale", 5.0, "Rileggi la pagina dopo (secondi)", "web",
         "A un tasto, se la lettura della pagina è più vecchia di così, si rifà in sottofondo.",
         processo="lettore", subito=True, minimo=1, massimo=60, avanzata=True)
+
+    # --- Braille --------------------------------------------------------------------------------
+    add("braille.attivo", "si_no", True, "Usa una barra braille", "braille",
+        "Acceso, Grillo cerca una barra braille HID (Orbit Reader, Mantis Q40, Focus 40, Brailliant in modalità "
+        "OpenBraille e le altre dello standard) e la collega da sola, anche se la attacchi dopo. Dice quando la "
+        "barra si collega e quando si stacca.", processo="lettore", subito=True)
+    add("braille.tabella", "testo", "it-it-comp6", "Tabella braille", "braille",
+        "Come si scrive il testo in braille. Le tabelle di liblouis sono quelle di NVDA; quella di riserva serve "
+        "se liblouis manca e fa un carattere per cella.", processo="lettore", subito=True,
+        scelte=("it-it-comp6", "it-it-comp8", "grillo8"),
+        nomi_scelte=("Italiano 6 punti", "Italiano 8 punti, braille informatico", "Italiano 8 punti, di riserva"))
+    add("braille.tempo_messaggi", "decimale", 4.0, "Durata dei messaggi (secondi)", "braille",
+        "Quanto resta sulla barra un avviso, prima che torni quello che c'era. Un tasto di instradamento lo "
+        "chiude prima.", processo="lettore", subito=True, minimo=1, massimo=30)
+    add("braille.cursore_lampeggia", "si_no", True, "Il cursore lampeggia", "braille",
+        "Il cursore sono i punti 7 e 8 della sua cella. Acceso lampeggia, spento resta fisso.",
+        processo="lettore", subito=True)
 
     # --- Motori dell'assistente: un servizio per ruolo... ---------------------------------------
     nomi_servizi = tuple(v["nome"] for v in SERVIZI.values())

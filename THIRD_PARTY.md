@@ -28,6 +28,15 @@ viaggiano dentro il pacchetto, nelle cartelle `*.dist-info` di `python\Lib\site-
   servizio dentro NVDA, che è GPL-2.0, non è stato copiato. Come si ricompila:
   `nativo/nvdactl/LEGGIMI.md`.
 
+- **liblouis 3.40.0** (`nativo/liblouis/`): la traduzione in braille. LGPL-2.1-or-later (testo in
+  `nativo/liblouis/COPYING.LESSER`). La DLL e le tabelle italiane (`it-it-comp6.utb`, `it-it-comp8.utb` e i
+  file che includono) vengono dalla release ufficiale `liblouis-3.40.0-win64.zip`, senza modifiche; la DLL è un
+  file separato e sostituibile. Sorgente: https://github.com/liblouis/liblouis (tag `v3.40.0`). La tabella di
+  riserva `grillo/braille_tabella.py` è generata da `it-it-comp8.utb` (tools/genera_tabella_braille.py) e, come la
+  LGPL permette, è sotto la GPL-3.0-or-later, con i nomi degli autori della tabella.
+- **Driver delle barre HID braille** (`grillo/braille_hid.py`): scritto per Grillo sul modello di
+  `hidBrailleStandard.py` e `hwIo/hid.py` di NVDA (NV Access, GPL-2.0-or-later); non è codice copiato.
+
 ## Librerie Python (le 73 del pacchetto, dirette e indirette)
 
 Generato da `requirements-windows.lock` con `tools/genera_terze_parti.py`: non si modifica a mano.

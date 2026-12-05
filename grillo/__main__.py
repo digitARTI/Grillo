@@ -448,6 +448,16 @@ def main() -> None:
                                        encoding="utf-8")
     file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
+    if diario == "lettore":
+        # La barra braille ha anche un diario suo (logs/braille.log), da mandare se la barra non va: dispositivi
+        # trovati, celle, tasti. Le stesse righe restano anche in quello del lettore.
+        try:
+            file_braille = RotatingFileHandler(ROOT / "logs" / "braille.log", maxBytes=300_000, backupCount=1,
+                                               encoding="utf-8")
+            file_braille.setFormatter(file_log.formatter)
+            logging.getLogger("grillo.barra").addHandler(file_braille)
+        except PermissionError:
+            pass
     impostazioni.racconta()  # da dove vengono le impostazioni e cosa non andava, ora che c'è il diario
     threading.excepthook = lambda a: log.error("Errore non gestito nel thread %s", getattr(a.thread, "name", "?"),
                                                exc_info=(a.exc_type, a.exc_value, a.exc_traceback))

@@ -414,7 +414,7 @@ def lettore_finto():
 
     modulo = pytest.importorskip("grillo.lettore")
     finto = SimpleNamespace(voce=VoceFinta(), ingresso=SimpleNamespace(detto=lambda: None), _arretrato=r.Arretrato(),
-                            _annunciati={}, _detti_da_app={})
+                            _annunciati={}, _detti_da_app={}, braille=pytest.importorskip("grillo.braille").Braille(None))
     return modulo.Lettore, finto
 
 
