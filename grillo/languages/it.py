@@ -206,6 +206,7 @@ PROFILE = LanguageProfile(
     # Il sì e il no scritti nel file delle impostazioni (con quelli di en.py e 1/0).
     yes_words=frozenset({"si", "sì", "vero"}),
     no_words=frozenset({"no", "falso"}),
+    multi_step_words=("poi", "dopo", "quindi", "infine", "successivamente", "alla fine"),
     control_stopwords=_VUOTE,
     control_generic=_TIPI_E_VERBI | _OGGETTI,
     file_names=_NOMI_FILE,

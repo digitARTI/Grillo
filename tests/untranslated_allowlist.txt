@@ -223,9 +223,8 @@ grillo/assistente.py:221  # internal command names of the protocol between Grill
 grillo/capire.py:53  # the model's «I don't know» in both languages, matched against its answer, not a message
 grillo/instrada.py:41  # accented letters folded for matching, data, not a message
 grillo/llm.py:22  # LLM prompt, English (marker words are tool/parameter names: cerca, incolla)
-grillo/llm.py:86  # Italian words that hint at a request with several actions (Italian language data, a hint only: to move to languages/ with an English list)
-grillo/llm.py:337  # LLM prompt, English (marker words are tool/parameter names: cerca)
-grillo/llm.py:647  # internal control kind id (screen._TYPES), not a message
+grillo/llm.py:336  # LLM prompt, English (marker words are tool/parameter names: cerca)
+grillo/llm.py:646  # internal control kind id (screen._TYPES), not a message
 grillo/memory.py:39  # internal control kind ids (screen._TYPES, also in the saved app maps), not a message
 grillo/memory.py:42  # window frame button names as Windows writes them (Italian and English), compared with what the app shows
 grillo/memory.py:215  # key of the saved app map (memoria/*.json), not a message

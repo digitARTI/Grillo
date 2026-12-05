@@ -117,7 +117,27 @@ def _llm(state: str, question: str, options: dict[str, str]) -> tuple[str, float
         api, "decisore", **provider.argomenti("decisore", 2048),
         messages=[{"role": "system", "content": _SYSTEM},
                   {"role": "user", "content": f"{state}\n\n{question}\n\n{listing}"}])
-    m = re.search(r"\b([A-Z])\b", r.choices[0].message.content or "")
-    if not m or m.group(1) not in letters:
+    letter = _letter(r.choices[0].message.content or "", letters)
+    if letter is None:
         return ids[0], 0.0
-    return letters[m.group(1)], 0.9  # un LLM non dà probabilità: fiducia convenzionale
+    return letters[letter], 0.9  # un LLM non dà probabilità: fiducia convenzionale
+
+
+def _letter(answer: str, letters) -> str | None:
+    """La lettera dell'opzione nella risposta del decisore, None se non c'è o se è ambigua.
+
+    Prima la risposta fatta solo della lettera («B», «B.», «**B**»). Se no le maiuscole isolate che sono
+    opzioni, tranne «I» e «A» usate come parole inglesi (seguite da una parola minuscola: «I think B»,
+    «A good fit is C»). Se restano lettere diverse la risposta è ambigua: nessuna decisione."""
+    answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S)
+    bare = answer.strip().strip("*_`.,:;!?()[]{}\"'«» \t\n")
+    if len(bare) == 1 and bare in letters:
+        return bare
+    found = []
+    for m in re.finditer(r"(?<![A-Za-z0-9])([A-Z])(?![A-Za-z0-9'’])", answer):
+        c = m.group(1)
+        if c in "IA" and re.match(r"\s+[a-z]", answer[m.end():]):
+            continue  # «I think», «A good fit»: parole, non opzioni
+        if c in letters:
+            found.append(c)
+    return found[-1] if len(set(found)) == 1 else None

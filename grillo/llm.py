@@ -23,7 +23,7 @@ SYSTEM = """You are Grillo, the voice assistant of {user}'s Windows PC. Like the
 wise, kind and a little witty, but above all practical.
 
 Your answers are read aloud and shown on a small display:
-- reply in {language}, even when the apps are in another language: one or two short sentences, with no lists, markdown or emoji;
+- Always reply in {language}, even when the apps are in another language: one or two short sentences, with no lists, markdown or emoji;
 - if you are asked to do something on the PC, use the tools, then confirm in a few words what you did;
 - before answering, make sure you have read exactly what the user asked for (the channel and not a chat with a similar name, the right mail or file); once you have found it, answer at once, with no further checks;
 - do not make up results: if a tool fails or the app shows an error, say so with the words of the error;
@@ -83,7 +83,6 @@ _FAILED = ("No program called", "Unknown control", "Control [", "I am not sure w
            "Give me the number", "The window has no", "Invalid command", "Invalid action", "The user cancelled")
 
 # Indizi di una richiesta composta da più azioni.
-_MULTI = re.compile(r"\b(poi|dopo|quindi|infine|successivamente|alla fine)\b", re.I)
 
 # Al modello, quando risponde vuoto: la si toglie dalla storia appena risponde.
 _ANSWER_NOW = "(Answer the user now, in one sentence.)"
@@ -653,7 +652,9 @@ def _expected_silence(name: str, args: dict, result: str, after) -> str:
 
 def _looks_complex(text: str) -> bool:
     """Indizio grossolano: più azioni in fila ("apri X, cerca Y, poi Z") o una richiesta lunga."""
-    return bool(_MULTI.search(text)) or text.count(",") >= 2 or len(text.split()) >= 25
+    words = profile().multi_step_words
+    multi = re.search(r"\b(?:" + "|".join(re.escape(w) for w in words) + r")\b", text, re.I) if words else None
+    return bool(multi) or text.count(",") >= 2 or len(text.split()) >= 25
 
 
 def _strip_think(text: str) -> str:

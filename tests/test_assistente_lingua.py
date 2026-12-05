@@ -55,7 +55,7 @@ def test_system_prompt_names_the_language(lingua, code, name):
     lingua(code)
     text = llm.SYSTEM.format(user="u", language=profile().llm_language_name, now="now", where="", plan="",
                              journal="")
-    assert f"reply in {name}" in text
+    assert f"Always reply in {name}." in text or f"Always reply in {name}," in text
     assert "italiano" not in text.lower()
 
 
@@ -113,3 +113,32 @@ def test_unknown_name_in_any_language(monkeypatch):
                              (("UNKNOWN", True), ""), (("The model did not answer.", False), "")):
         monkeypatch.setattr(capire, "_chiedi", lambda *a, r=risposta, **k: r)
         assert capire.nome_da("pulsante", "data:") == atteso
+
+
+@pytest.mark.parametrize("answer, expected", [
+    ("B", "2"), ("B.", "2"), ("**B**", "2"), ("I think B", "2"), ("A good fit is C", "3"),
+    ("A", "1"), ("I", "9"), ("Not A, it is B", None), ("none", None), ("", None),
+])
+def test_decider_reads_the_letter(answer, expected):
+    pytest.importorskip("httpx")
+    from grillo import decider
+
+    letters = dict(zip("ABCDEFGHI", "123456789"))
+    got = decider._letter(answer, letters)
+    assert (letters[got] if got else None) == expected
+
+
+@pytest.mark.parametrize("code, multi, simple", [
+    ("en", "open Outlook then reply to Mario", "open Outlook"),
+    ("it", "apri Outlook poi rispondi a Mario", "apri Outlook"),
+])
+def test_several_actions_hint(lingua, code, multi, simple):
+    llm, _ = _llm()
+    lingua(code)
+    assert llm._looks_complex(multi)
+    assert not llm._looks_complex(simple)
+
+
+def test_multi_step_words_in_both_profiles():
+    assert profile("it").multi_step_words == ("poi", "dopo", "quindi", "infine", "successivamente", "alla fine")
+    assert "then" in profile("en").multi_step_words

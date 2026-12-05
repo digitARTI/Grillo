@@ -208,6 +208,7 @@ PROFILE = LanguageProfile(
     stem_length=5,
     yes_words=frozenset({"yes", "true", "on"}),
     no_words=frozenset({"no", "false", "off"}),
+    multi_step_words=("then", "after", "after that", "afterwards", "next", "finally", "and then", "at the end", "once done"),
     control_stopwords=_CONTROL_STOPWORDS,
     control_generic=_CONTROL_GENERIC,
     file_names=_FILE_NAMES,

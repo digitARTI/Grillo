@@ -61,7 +61,7 @@ def run(engine: str) -> None:
     for title, target, gold, labels in CASES:
         options = {str(i + 1): label for i, label in enumerate(labels)}
         try:
-            d = decider.choose(f"Finestra: {title}", decider.DOMANDA.format(target), options)
+            d = decider.choose(decider.STATE.format(title), decider.DOMANDA.format(target), options)
         except Exception as e:
             print(f"  {engine}: errore {e}")
             return

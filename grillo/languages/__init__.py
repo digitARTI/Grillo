@@ -57,6 +57,9 @@ class LanguageProfile:
     stem_length: int                # letters of a word that must be in the examples of the command
     yes_words: frozenset[str]       # how the language writes yes and no (settings files, answers)
     no_words: frozenset[str]
+    # Words that hint at a request with several actions in a row («open Outlook, then...»): the assistant is
+    # told to make a plan first (llm._looks_complex). Whole words or phrases, case-insensitive.
+    multi_step_words: tuple[str, ...]
     # The local choice of a control (scelta.py): words that do not say which control, and generic
     # control types, verbs and objects (needed neither to choose nor enough to choose).
     control_stopwords: frozenset[str]
