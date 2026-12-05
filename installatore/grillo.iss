@@ -49,6 +49,7 @@ Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
 
 [Tasks]
 Name: "avvio"; Description: "Avvia Grillo all'&accesso a Windows"
+Name: "desktop"; Description: "Metti Grillo sul &desktop"
 
 [Files]
 Source: "{#Origine}\*"; DestDir: "{app}"; Excludes: "Installa Grillo.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -66,7 +67,10 @@ Type: filesandordirs; Name: "{app}\aggiornamenti"
 Type: files; Name: "{userstartup}\Grillo.lnk"
 
 [Icons]
-Name: "{group}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Grillo: lettore di schermo e assistente"
+; Ctrl+Alt+G avvia Grillo da qualsiasi punto, come Ctrl+Alt+N per NVDA. Windows legge il tasto solo dai collegamenti
+; nel menu Start e sul desktop: sta su quello del menu Start, che c'è sempre (l'icona sul desktop si può togliere).
+Name: "{group}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Grillo: lettore di schermo e assistente"; HotKey: ctrl+alt+g
+Name: "{userdesktop}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Grillo: lettore di schermo e assistente (Ctrl+Alt+G)"; Tasks: desktop
 Name: "{group}\Impostazioni di Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m grillo --impostazioni"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Le impostazioni di Grillo"
 Name: "{group}\Disinstalla Grillo"; Filename: "{uninstallexe}"; Comment: "Toglie Grillo da questo PC"
 Name: "{userstartup}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Grillo, all'accesso a Windows"; Tasks: avvio
