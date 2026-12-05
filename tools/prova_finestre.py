@@ -36,7 +36,7 @@ for nome in ("OPENAI_API_KEY", "LLM_API_KEY"):  # come sul PC di un collega: il 
     os.environ[nome] = ""
 
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit,  # noqa: E402
-                               QListWidget, QPlainTextEdit, QTableWidget, QWidget)
+                               QListWidget, QPlainTextEdit, QTableWidget, QTreeWidget, QWidget)
 
 from grillo import impostazioni as I  # noqa: E402
 from grillo import overlay  # noqa: E402
@@ -77,7 +77,8 @@ class FintaUi:
 
 def senza_nome(w: QWidget) -> list[str]:
     """I controlli che prendono il focus e non hanno un nome da dire."""
-    tipi = (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QPlainTextEdit, QTableWidget)
+    tipi = (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QPlainTextEdit, QTableWidget,
+            QTreeWidget)
     out = []
     for c in w.findChildren(QWidget):
         if isinstance(c, tipi) and c.focusPolicy() != 0 and not (c.accessibleName() or getattr(c, "text", lambda: "")()):

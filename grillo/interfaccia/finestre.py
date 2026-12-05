@@ -136,8 +136,9 @@ class FinestraComandi(QDialog):
         v.addWidget(self.albero, 1)
         self.spiegazione = QLabel()
         self.spiegazione.setWordWrap(True)
-        self.spiegazione.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
-        nomina(self.spiegazione, "Spiegazione del comando scelto")
+        # Solo per chi guarda: chi usa il lettore sente la spiegazione già sulla voce dell'albero, e qui
+        # con Tab sentirebbe solo il nome dell'etichetta (il lettore di Grillo non legge il suo testo).
+        self.spiegazione.setFocusPolicy(Qt.NoFocus)
         v.addWidget(self.spiegazione)
         self.albero.currentItemChanged.connect(self._mostra_spiegazione)
         riga = QHBoxLayout()
@@ -176,11 +177,13 @@ class FinestraComandi(QDialog):
 
     def _mostra_spiegazione(self, voce: QTreeWidgetItem | None, *_) -> None:
         if voce is None:
-            self.spiegazione.clear()
+            testo = ""
         elif voce.parent() is None:
-            self.spiegazione.setText(f"{voce.text(0)}: {voce.childCount()} comandi.")
+            testo = f"{voce.text(0)}: {voce.childCount()} comandi."
         else:
-            self.spiegazione.setText(voce.data(0, Qt.UserRole + 1) or "")
+            testo = voce.data(0, Qt.UserRole + 1) or ""
+        self.spiegazione.setText(testo)
+        self.spiegazione.setAccessibleName(testo or "Spiegazione del comando scelto")
 
     def _metodo(self) -> str | None:
         """Il comando scelto; None su un argomento o su un tasto delle pagine web, che non si cambiano."""
