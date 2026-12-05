@@ -76,25 +76,43 @@ def pulsanti(caps: list[dict]) -> dict[int, Pulsante]:
 
     Windows dà le capacità in ordine inverso, e i tasti di instradamento a volte come un intervallo di usi
     (bit da 1 che Windows unisce): qualunque cosa sta in una collezione «Router Set 1» è un tasto di
-    instradamento, e la cella è la sua posizione nella collezione (lezione di NVDA, PR 18248). Gli altri
-    insiemi di instradamento (2 e 3, righe sopra) per ora si nominano e basta."""
+    instradamento (lezione di NVDA, PR 18248). La cella si conta di seguito in tutte le collezioni «Router Set 1»:
+    su una barra a più righe con una collezione per riga, la prima cella della seconda riga viene dopo l'ultima
+    della prima, come le celle che si scrivono (per_rapporto). Gli altri insiemi di instradamento (2 e 3) per ora
+    si nominano e basta."""
     out: dict[int, Pulsante] = {}
-    celle_viste: dict[int, int] = {}  # collezione -> quante celle contate
+    celle_viste = 0
     for c in reversed(caps):
         n = c["indice_max"] - c["indice_min"] + 1
         for k in range(n):
             indice = c["indice_min"] + k
             uso = c["uso_min"] + k if c["uso_max"] > c["uso_min"] else c["uso_min"]
             if c.get("uso_collezione") == INSTRADAMENTO_1 and c.get("pagina_collezione", PAGINA) == PAGINA:
-                cella = celle_viste.get(c["collezione"], 0)
-                celle_viste[c["collezione"]] = cella + 1
-                out[indice] = Pulsante(None, cella)
+                out[indice] = Pulsante(None, celle_viste)
+                celle_viste += 1
             elif c["pagina"] == PAGINA and uso in NOMI:
                 out[indice] = Pulsante(NOMI[uso])
             elif c["pagina"] == PAGINA and c.get("uso_collezione") in (INSTRADAMENTO_2, INSTRADAMENTO_3):
                 out[indice] = Pulsante(f"instradamento{c['uso_collezione'] - INSTRADAMENTO_1 + 1}_{k}")
             else:
                 out[indice] = Pulsante(f"{c['pagina']:X}:{uso:X}")
+    return out
+
+
+def per_rapporto(righe: list[tuple[int, int, int, int]], celle: list[int]) -> list[tuple[int, list]]:
+    """Le celle di tutta la barra (una riga dopo l'altra) divise per rapporto d'uscita. righe: per ogni riga del
+    descrittore (numero del rapporto, collezione, uso, quante celle), nell'ordine delle righe. Restituisce
+    [(numero del rapporto, [(collezione, uso, celle della riga), ...]), ...]: le righe che stanno nello stesso
+    rapporto si scrivono insieme (come in NVDA), le altre in rapporti a parte."""
+    out: list[tuple[int, list]] = []
+    da = 0
+    for rid, coll, uso, n in righe:
+        pezzo = list(celle[da:da + n]) + [0] * max(0, da + n - len(celle))
+        da += n
+        if out and out[-1][0] == rid:
+            out[-1][1].append((coll, uso, pezzo))
+        else:
+            out.append((rid, [(coll, uso, pezzo)]))
     return out
 
 
@@ -374,15 +392,22 @@ class Barra:
                  and v.u.UsageMin in (CELLA_8, CELLA_6) and v.ReportCount > 0]
         if not righe:
             raise OSError("la barra non ha righe di celle nel descrittore")
-        self._righe = righe
-        self.celle = righe[0].ReportCount   # più righe: per ora si usa la prima (multiriga nella fase 4)
+        # Le barre a più righe (Monarch, Dot Pad come HID): tutte le righe, se hanno le stesse celle (come NVDA);
+        # il testo continua da una riga all'altra.
+        uguali = [r for r in righe if r.ReportCount == righe[0].ReportCount]
+        if len(uguali) != len(righe):
+            log.warning("Righe di lunghezze diverse (%s): uso solo la prima", [r.ReportCount for r in righe])
+            uguali = righe[:1]
+        self._righe = uguali
+        self.righe, self.colonne = len(uguali), uguali[0].ReportCount
+        self.celle = self.righe * self.colonne
         self._significato = pulsanti([{
             "pagina": b.UsagePage, "uso_min": b.u.UsageMin, "uso_max": b.u.UsageMax if b.IsRange else b.u.UsageMin,
             "indice_min": b.u.DataIndexMin, "indice_max": b.u.DataIndexMax if b.IsRange else b.u.DataIndexMin,
             "collezione": b.LinkCollection, "uso_collezione": b.LinkUsage, "pagina_collezione": b.LinkUsagePage,
         } for b in d.bottoni()])
-        log.info("Barra %s: %d righe, %d celle, rapporti uscita %d byte, ingresso %d byte, %d tasti noti",
-                 nome, len(righe), self.celle, d.caps.OutputReportByteLength, d.caps.InputReportByteLength,
+        log.info("Barra %s: %d righe da %d celle, rapporti uscita %d byte, ingresso %d byte, %d tasti noti",
+                 nome, self.righe, self.colonne, d.caps.OutputReportByteLength, d.caps.InputReportByteLength,
                  len(self._significato))
         log.info("Tasti della barra: %s", ", ".join(
             f"{i}={p.nome or f'cella{p.cella + 1}'}" for i, p in sorted(self._significato.items())))
@@ -449,15 +474,20 @@ class Barra:
                 return
 
     def _manda(self, celle: list[int]) -> None:
+        righe = [(r.ReportID, r.LinkCollection, r.u.UsageMin, r.ReportCount) for r in self._righe]
+        for rid, pezzi in per_rapporto(righe, celle):
+            self._manda_rapporto(rid, pezzi)
+
+    def _manda_rapporto(self, rid: int, pezzi: list) -> None:
         hid, _, k32 = _win()
         n = self._d.caps.OutputReportByteLength
         rapporto = (ctypes.c_ubyte * n)()
-        rapporto[0] = self._righe[0].ReportID
-        dati = (ctypes.c_ubyte * self.celle)(*celle)
-        st = hid.HidP_SetUsageValueArray(_OUTPUT, PAGINA, self._righe[0].LinkCollection, self._righe[0].u.UsageMin,
-                                         dati, self.celle, self._d.pp, rapporto, n)
-        if st != _HIDP_OK:
-            raise OSError(f"HidP_SetUsageValueArray: 0x{st & 0xFFFFFFFF:08X}")
+        rapporto[0] = rid
+        for coll, uso, pezzo in pezzi:
+            dati = (ctypes.c_ubyte * len(pezzo))(*pezzo)
+            st = hid.HidP_SetUsageValueArray(_OUTPUT, PAGINA, coll, uso, dati, len(pezzo), self._d.pp, rapporto, n)
+            if st != _HIDP_OK:
+                raise OSError(f"HidP_SetUsageValueArray: 0x{st & 0xFFFFFFFF:08X}")
         if not self._usa_set_report:
             scritti = wintypes.DWORD()
             if k32.WriteFile(self._hs, rapporto, n, ctypes.byref(scritti), None):

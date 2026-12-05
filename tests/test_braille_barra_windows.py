@@ -300,3 +300,14 @@ def test_durante_una_conferma_un_avviso_non_copre_la_domanda_e_la_si_puo_scorrer
     assert not display.riga.startswith("Invio") and len(l.voce.detto) == detti   # scorre, non ripete
     l._barra_tasti(Gesto(frozenset(), (1,)), time.perf_counter())
     assert l._conferma is not None                                             # l'instradamento non risponde
+
+
+def test_una_barra_a_piu_righe_si_dice_con_righe_e_celle_e_il_testo_le_riempie(lettore_finto):
+    scritte = []
+    barra = SimpleNamespace(nome="Monarch", celle=10 * 32, righe=10, scrivi=lambda c, cur: scritte.append((c, cur)))
+    lettore_finto._riga = ("x" * 40, 35)
+    lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto._barra(barra)
+    assert lettore_finto.voce.detto[-1] == "Barra braille collegata: Monarch, 10 righe da 32 celle"
+    celle, cursore = scritte[-1]
+    assert len(celle) == 320 and cursore == 35    # la riga di 40 caratteri va a capo nella seconda riga della barra

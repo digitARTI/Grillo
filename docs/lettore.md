@@ -449,6 +449,12 @@ campi e nei documenti, gli avvisi delle applicazioni. Per ora funziona con le **
 braille**, che Windows riconosce senza driver del produttore: tra queste Orbit Reader 20 e 40 (impostate
 come HID), Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, HumanWare Brailliant in modalità OpenBraille.
 
+**Barre a più righe.** Le barre HID con più righe (APH/HumanWare Monarch, Dot Pad e le altre che si presentano
+come HID braille) si usano tutte: Grillo dice quante righe e quante celle hanno, e il testo continua da una riga
+all'altra, come in NVDA. I tasti di instradamento valgono su tutte le righe. Non c'è ancora una vera disposizione
+in due dimensioni (tabelle in colonne, una riga di stato fissa) né la grafica tattile: arriveranno quando ci sarà
+una barra così per provarle. Anche questo è provato solo in automatico.
+
 **Barre con il protocollo del produttore (sperimentale).** Con «Driver dei produttori (sperimentali)» acceso,
 nelle impostazioni Braille, Grillo prova anche le barre di quattro famiglie, collegate via USB: Help Tech
 (Handy Tech: Active Braille, Activator, Actilino, Basic Braille, Braille Star e le altre), Eurobraille (Esys,

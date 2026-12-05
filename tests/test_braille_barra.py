@@ -82,3 +82,20 @@ def test_le_strutture_di_hid_dll_hanno_le_dimensioni_di_hidpi_h():
     assert ctypes.sizeof(h.HIDP_VALUE_CAPS) == 72
     assert ctypes.sizeof(h.HIDP_DATA) == 8
     assert ctypes.sizeof(h.HIDP_CAPS) == 64
+
+
+def test_le_celle_di_una_barra_a_piu_righe_vanno_riga_per_riga_nei_loro_rapporti():
+    righe = [(1, 10, h.CELLA_8, 4), (1, 11, h.CELLA_8, 4), (2, 12, h.CELLA_8, 4)]
+    assert h.per_rapporto(righe, list(range(1, 11))) == [
+        (1, [(10, h.CELLA_8, [1, 2, 3, 4]), (11, h.CELLA_8, [5, 6, 7, 8])]),
+        (2, [(12, h.CELLA_8, [9, 10, 0, 0])]),                 # quello che manca resta vuoto
+    ]
+    assert h.per_rapporto([(0, 1, h.CELLA_6, 3)], [7, 7, 7, 7]) == [(0, [(1, h.CELLA_6, [7, 7, 7])])]
+
+
+def test_su_una_barra_a_piu_righe_le_celle_dei_tasti_di_instradamento_continuano_da_una_riga_all_altra():
+    caps = [_cap(h.PAGINA, h.TASTO_INSTRADAMENTO, 200, quanti=32, collezione=9, uso_collezione=h.INSTRADAMENTO_1),
+            _cap(h.PAGINA, h.TASTO_INSTRADAMENTO, 100, quanti=32, collezione=8, uso_collezione=h.INSTRADAMENTO_1)]
+    p = h.pulsanti(caps)   # Windows le dà al contrario: la riga 1 (collezione 8) è l'ultima dell'elenco
+    assert p[100].cella == 0 and p[131].cella == 31
+    assert p[200].cella == 32 and p[231].cella == 63
