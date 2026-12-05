@@ -622,8 +622,12 @@ class Annunci:
     _VIVA, _ALLARME, _FINESTRA = 20024, 20023, 20016
 
     def __init__(self, su_annuncio: Callable[[str, int, float], None],
-                 su_focus: Callable[[float], None] | None = None):
+                 su_focus: Callable[[float], None] | None = None,
+                 su_notifica: Callable[[str, int, str, float], None] | None = None):
         self.su_annuncio = su_annuncio
+        # su_notifica(testo, pid, attività, istante): le notifiche di UI Automation con il testo intatto (a capo
+        # compresi) e l'attività (TerminalTextOutput: l'output di Windows Terminal). Senza, vanno a su_annuncio.
+        self.su_notifica = su_notifica
         # su_focus(istante): UI Automation dice che il focus è cambiato. Serve dove alla domanda «chi
         # ha il focus?» Windows risponde male e l'elemento giusto sta solo nell'evento (vedi fuoco.py).
         self.su_focus = su_focus
@@ -668,7 +672,11 @@ class Annunci:
                     t = time.perf_counter()
                     try:
                         log.debug("Notifica «%s» (%s)", (testo or "")[:60], attivita)
-                        annunci.su_annuncio(" ".join((testo or "").split()), int(sender.CachedProcessId or 0), t)
+                        pid = int(sender.CachedProcessId or 0)
+                        if annunci.su_notifica:
+                            annunci.su_notifica(str(testo or ""), pid, str(attivita or ""), t)
+                        else:
+                            annunci.su_annuncio(" ".join((testo or "").split()), pid, t)
                     except Exception as e:
                         log.debug("Notifica non letta: %s", e)
                     return 0
