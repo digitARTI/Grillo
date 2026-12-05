@@ -515,6 +515,8 @@ class Lettore:
 
     def _barra(self, barra: "braille_hid.Barra | None") -> None:
         """Una barra si è collegata, o si è staccata (None)."""
+        if barra is not None and not self._riga_al_braille() and self._ultimo:
+            self.braille.elemento(parti(self._ultimo))  # subito dove si è, senza aspettare un tasto
         self.braille.collega(barra)
         if barra is not None:
             log_barra.info("Barra braille collegata: %s, %d celle", barra.nome, barra.celle)
