@@ -135,3 +135,94 @@ def test_quando_l_output_si_calma_va_in_coda_al_lettore(con_notifiche):
     assert l._q.empty()
     l.modulo.giro(1.3)
     assert l._q.get_nowait()[:2] == ("output_console", ["ciao"])
+
+
+# --- l'output della console classica --------------------------------------------------------------------
+
+P = "C:\\Windows\\System32>"
+
+
+@pytest.fixture
+def classica(lettore_finto, console):
+    """Il modulo con lo schermo e l'iscrizione finti: le prove cambiano `schermo` e chiamano giro()."""
+    l = lettore_finto
+    l._q = queue.Queue()
+    m = console.ModuloConsole(l)
+    m._avvia = lambda: None                       # niente thread: il giro lo fanno le prove
+    m.schermo = ([P], 0)
+    m.iscritte, m.tolte = [], []
+    m._iscrivi = lambda hwnd: m.iscritte.append(hwnd) or f"elemento {hwnd}"
+    m._togli = lambda: m.tolte.append(1)
+    m._leggi_schermo = lambda elemento: m.schermo
+    return l, m
+
+
+def test_la_prima_lettura_fa_solo_la_copia(classica):
+    l, m = classica
+    m.su_focus(dict(CLASSICA), 41)
+    m.giro(1.0)
+    m.schermo = ([P + "echo ciao", "ciao", P], 2)
+    m.cambiato(1.1)
+    m.giro(1.3)                                   # calma passata: le righe nuove vanno al raccoglitore
+    m.giro(1.6)
+    assert l._q.get_nowait()[:2] == ("output_console", ["ciao", P]) and l._q.empty()
+
+
+def test_scrivere_sul_prompt_non_manda_niente(classica):
+    l, m = classica
+    m.su_focus(dict(CLASSICA), 41)
+    m.giro(1.0)
+    m.schermo = ([P + "e"], 0)
+    m.cambiato(1.1)
+    m.giro(1.3)
+    m.giro(1.6)
+    assert l._q.empty()
+
+
+def test_la_stessa_finestra_non_si_iscrive_due_volte(classica):
+    l, m = classica
+    m.su_focus(dict(CLASSICA), 41)
+    m.su_focus(dict(CLASSICA), 41)
+    m.giro(1.0)
+    m.giro(1.1)
+    assert m.iscritte == [41]
+
+
+def test_un_altra_finestra_toglie_la_vecchia_iscrizione(classica):
+    l, m = classica
+    m.su_focus(dict(CLASSICA), 41)
+    m.giro(1.0)
+    m.su_focus(dict(CLASSICA, hwnd=42), 42)
+    m.giro(1.1)
+    assert m.iscritte == [41, 42] and m.tolte == [1]
+    m.lasciato()
+    m.giro(1.2)
+    assert m.tolte == [1, 1]
+
+
+def test_il_terminale_non_si_iscrive(classica):
+    l, m = classica
+    m.su_focus(dict(TERMINALE), 40)
+    m.giro(1.0)
+    assert m.iscritte == []
+
+
+def test_togliere_l_iscrizione_su_una_console_chiusa_non_ferma_il_giro(classica):
+    l, m = classica
+
+    def rotto():
+        raise OSError("elemento non più disponibile")
+
+    m.su_focus(dict(CLASSICA), 41)
+    m.giro(1.0)
+    m._togli = rotto
+    m.lasciato()
+    m.giro(1.1)                                   # non solleva
+    m.su_focus(dict(CLASSICA, hwnd=43), 43)
+    m.giro(1.2)
+    assert m.iscritte == [41, 43]
+
+
+def test_su_focus_non_salta_mai_l_annuncio(classica):
+    l, m = classica
+    assert m.su_focus(dict(CLASSICA), 41) is False and m.su_focus(dict(TERMINALE), 40) is False

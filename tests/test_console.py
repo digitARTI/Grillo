@@ -78,3 +78,14 @@ def test_un_tasto_svuota_il_raccoglitore():
     r.aggiungi(["a"], 0.0)
     r.svuota()
     assert r.tempo(5.0) is None
+
+
+def test_comando_scritto_veloce_e_invio_nella_stessa_lettura():
+    # Tra una lettura e l'altra si è scritto il comando e premuto Invio: il comando non è output.
+    assert righe_nuove([P], [P + "echo ciao", "ciao", P], cursore=2) == ["ciao", P]
+
+
+def test_comando_scritto_veloce_con_lo_schermo_che_scorre():
+    prima = [f"riga {i}" for i in range(29)] + [P]
+    dopo = prima[2:-1] + [P + "dir", "a", "b", P]
+    assert righe_nuove(prima, dopo, cursore=len(dopo) - 1) == ["a", "b", P]

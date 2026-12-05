@@ -11,8 +11,8 @@ Qui sopra la parte che non dipende da Windows; il modulo vero è ModuloConsole, 
 Progetto: docs/superpowers/specs/2026-12-05-console-design.md.
 """
 
-import difflib
 import logging
+import queue
 import threading
 import time
 
@@ -50,11 +50,14 @@ def righe_nuove(prima: list[str], dopo: list[str], cursore: int | None = None) -
         return []  # si scrive o si cancella sul prompt
     if a and c == len(a) and b[:c] == a and larghezza and len(a[-1]) >= larghezza:
         return []  # il prompt pieno è andato a capo scrivendo
-    out: list[str] = []
-    for tag, _i1, _i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        if tag in ("insert", "replace"):
-            out.extend(b[j1:j2])
-    return out
+    # La console scorre solo verso l'alto, e la riga del prompt di prima può solo essere cresciuta (il
+    # comando scritto, che non è output): si cerca di quante righe è scorsa, la prima volta che torna. Se
+    # non torna mai, è scorsa più di uno schermo (o è stato ridisegnato tutto): è nuovo tutto quello che c'è.
+    for k in range(len(a)):
+        sopra = len(a) - k  # le righe di prima ancora sullo schermo
+        if sopra <= len(b) and a[k:-1] == b[:sopra - 1] and b[sopra - 1].startswith(a[-1]):
+            return b[sopra:]
+    return b
 
 
 def da_dire(righe: list[str]) -> list[str]:
@@ -102,6 +105,7 @@ from . import Modulo  # noqa: E402  (dopo la parte pura, che non ha bisogno del 
 TERMINALE = "TermControl"  # la classe dell'area del testo di Windows Terminal
 USCITA = "TerminalTextOutput"  # l'attività delle notifiche di Windows Terminal con l'output dei comandi
 GIRO = 0.05  # secondi tra un giro e l'altro del thread della console
+_TESTO, _TESTO_CAMBIATO = 10014, 20015  # TextPattern e l'evento TextChanged di UI Automation
 
 
 class ModuloConsole(Modulo):
@@ -118,6 +122,14 @@ class ModuloConsole(Modulo):
         self.raccoglitore = Raccoglitore()
         self._thread: threading.Thread | None = None
         self._avvio = threading.Lock()
+        # La console classica: le richieste per il thread («finestra», hwnd) o («lascia»,), e il suo stato.
+        # Iscriversi a TextChanged e togliersi sono chiamate verso conhost: solo nel thread della console.
+        self._richieste: queue.Queue = queue.Queue()
+        self._hwnd = 0                 # la finestra a cui si è iscritti (0: nessuna)
+        self._elemento = None          # il suo elemento col testo
+        self._copia: list[str] | None = None  # lo schermo letto l'ultima volta (None: da leggere, senza dire)
+        self._cambio = (0.0, 0.0)      # (primo, ultimo) TextChanged non ancora letti
+        self._lock = threading.Lock()
 
     # --- il thread della console: parte la prima volta che serve ------------------------------------------
 
@@ -136,10 +148,116 @@ class ModuloConsole(Modulo):
                 log.exception("Errore nel giro della console")
 
     def giro(self, adesso: float) -> None:
-        """Un giro: se l'output si è calmato, le righe vanno al lettore."""
+        """Un giro: le richieste per la console classica, lo schermo se è cambiato e si è calmato, e le righe
+        al lettore se l'output si è calmato."""
+        while True:
+            try:
+                richiesta = self._richieste.get_nowait()
+            except queue.Empty:
+                break
+            self._richiesta(richiesta)
+        if self._elemento is not None:
+            self._guarda_schermo(adesso)
         righe = self.raccoglitore.tempo(adesso)
         if righe:
             self.l._q.put(("output_console", righe, adesso))
+
+    def _richiesta(self, richiesta: tuple) -> None:
+        if richiesta[0] == "finestra" and richiesta[1] == self._hwnd:
+            return  # la stessa console: l'iscrizione resta
+        if self._elemento is not None:
+            try:
+                self._togli()
+            except Exception as e:  # la console è stata chiusa: l'elemento non c'è più
+                log.debug("Iscrizione alla console non tolta: %s", e)
+            self._hwnd, self._elemento = 0, None
+        if richiesta[0] == "finestra":
+            try:
+                self._elemento = self._iscrivi(richiesta[1])
+            except Exception as e:
+                log.info("Console non seguita: %s", e)
+                self._elemento = None
+            self._hwnd = richiesta[1] if self._elemento is not None else 0
+            self._copia = None
+            with self._lock:
+                self._cambio = (0.0, 0.0)
+
+    def cambiato(self, adesso: float) -> None:
+        """Dal gestore di TextChanged: segna solo l'istante (gli eventi arrivano a centinaia)."""
+        with self._lock:
+            primo = self._cambio[0] or adesso
+            self._cambio = (primo, adesso)
+
+    def _guarda_schermo(self, adesso: float) -> None:
+        with self._lock:
+            primo, ultimo = self._cambio
+        if self._copia is not None:
+            if not ultimo or (adesso - ultimo < CALMA and adesso - primo < ATTESA_MASSIMA):
+                return
+        with self._lock:
+            self._cambio = (0.0, 0.0)
+        try:
+            righe, cursore = self._leggi_schermo(self._elemento)
+        except Exception as e:
+            log.debug("Schermo della console non letto: %s", e)
+            return
+        if self._copia is not None:
+            nuove = righe_nuove(self._copia, righe, cursore)
+            if nuove:
+                # Già calmo: il raccoglitore le dà al prossimo giro, con il tetto.
+                self.raccoglitore.aggiungi(nuove, adesso - CALMA)
+        pulite = [r.rstrip() for r in (righe[:cursore + 1] if cursore is not None else righe)]
+        while pulite and not pulite[-1] and (cursore is None):
+            pulite.pop()
+        self._copia = pulite
+
+    # --- UI Automation (sostituite nelle prove) --------------------------------------------------------------
+
+    def _iscrivi(self, hwnd: int):
+        """Si iscrive a TextChanged dell'elemento col focus (l'area del testo della console)."""
+        import comtypes
+
+        from .. import eventi
+        from comtypes.gen import UIAutomationClient as U
+
+        u = eventi.uia()
+        elemento = u.GetFocusedElement()
+        modulo = self
+
+        class Cambiato(comtypes.COMObject):
+            _com_interfaces_ = [U.IUIAutomationEventHandler]
+
+            def HandleAutomationEvent(self, sender, evento):
+                modulo.cambiato(time.perf_counter())
+                return 0
+
+        self._gestore = Cambiato()  # deve restare vivo quanto l'iscrizione
+        u.AddAutomationEventHandler(_TESTO_CAMBIATO, elemento, 5, None, self._gestore)  # 5: lui e i discendenti
+        log.info("Console seguita (finestra %s)", hwnd)
+        return elemento
+
+    def _togli(self) -> None:
+        from .. import eventi
+
+        try:
+            eventi.uia().RemoveAutomationEventHandler(_TESTO_CAMBIATO, self._elemento, self._gestore)
+        finally:
+            self._gestore = None
+
+    def _leggi_schermo(self, elemento) -> tuple[list[str], int | None]:
+        """Le righe visibili della console (con gli spazi fino alla larghezza) e l'indice di quella del cursore."""
+        from comtypes.gen import UIAutomationClient as U
+
+        tp = elemento.GetCurrentPattern(_TESTO).QueryInterface(U.IUIAutomationTextPattern)
+        visibile = tp.GetVisibleRanges().GetElement(0)
+        righe = visibile.GetText(-1).split("\r\n")
+        cursore = None
+        selezione = tp.GetSelection()
+        if selezione.Length:
+            fin_qui = visibile.Clone()
+            fin_qui.MoveEndpointByRange(1, selezione.GetElement(0), 0)  # la fine sull'inizio del cursore
+            cursore = fin_qui.GetText(-1).count("\r\n")
+        return righe, cursore
 
     # --- i punti di aggancio ----------------------------------------------------------------------------
 
@@ -161,6 +279,15 @@ class ModuloConsole(Modulo):
 
     def segue_cursore_barra(self, d: dict) -> bool:
         return (self._terminale(d) and not d.get("password")) or super().segue_cursore_barra(d)
+
+    def su_focus(self, d: dict, finestra: int) -> bool:
+        # La console classica si segue con TextChanged; Windows Terminal ha già le sue notifiche.
+        self._richieste.put(("lascia",) if self._terminale(d) else ("finestra", finestra))
+        self._avvia()
+        return False
+
+    def lasciato(self) -> None:
+        self._richieste.put(("lascia",))
 
     def tasto(self, vk: int) -> None:
         self.raccoglitore.svuota()  # un tasto zittisce: l'output in attesa non si dice più
