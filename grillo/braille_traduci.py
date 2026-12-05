@@ -16,6 +16,7 @@ liblouis non regge chiamate da più thread: si traduce solo dal thread del letto
 
 import ctypes
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -28,6 +29,12 @@ TABELLE = {"it-it-comp6": "it-it-comp6.utb", "it-it-comp8": "it-it-comp8.utb"}
 RISERVA = "grillo8"
 SCONOSCIUTO = PUNTI.get("?", 0x22)
 _DOTS_IO, _LOU_DOTS = 4, 0x8000
+_NO_UNDEFINED = 128
+# Nel braille italiano a 6 punti «à» e «[» hanno la stessa cella (1-2-3-5-6), «ì» e «/» anche (3-4), e liblouis
+# tornando indietro sceglie il simbolo. Dopo una lettera, nella stessa parola, è la lettera accentata («città»,
+# «lunedì»); all'inizio di una parola resta il simbolo.
+_ACCENTATE_6 = {"[": "\u00e0", "/": "\u00ec"}
+_DOPO_LETTERA = re.compile(r"(?<=[^\W\d_])[\[/]")   # noUndefined: una cella sconosciuta non diventa «\\456/» nel testo
 
 
 def tabella_8_punti(testo: str) -> tuple[list[int], list[int], list[int]]:
@@ -41,6 +48,27 @@ def tabella_8_punti(testo: str) -> tuple[list[int], list[int], list[int]]:
     return celle, posizioni, posizioni[:]
 
 
+def _al_contrario() -> dict[int, str]:
+    """Dai punti al carattere, per la tabella di riserva: dove più caratteri hanno gli stessi punti vale prima
+    quello ASCII stampabile, poi le lettere e cifre, poi il codice più basso."""
+    out: dict[int, str] = {}
+    for c, p in sorted(PUNTI.items(), key=lambda kv: (not (" " <= kv[0] <= "~"), not kv[0].isalnum(), ord(kv[0]))):
+        out.setdefault(p, c)
+    return out
+
+
+_INDIETRO = _al_contrario()
+
+
+def indietro_8_punti(celle: list[int]) -> str:
+    """Dalle celle al testo con la tabella di riserva: una cella, un carattere. Una cella che la tabella non
+    ha diventa il carattere braille Unicode con quei punti, come fa liblouis con braille-patterns."""
+    return "".join(_INDIETRO.get(c & 0xFF) or chr(0x2800 + (c & 0xFF)) for c in celle)
+
+
+tabella_8_punti.indietro = indietro_8_punti
+
+
 class Louis:
     """liblouis con una tabella. ctypes sulla DLL: niente modulo louis, che non ha un pacchetto pip."""
 
@@ -52,6 +80,7 @@ class Louis:
         dimensione = self._dll.lou_charSize()
         self._wchar = {2: ctypes.c_uint16, 4: ctypes.c_uint32}[dimensione]
         # Percorso assoluto: LOUIS_TABLEPATH messo da Python non arriva a una DLL di MinGW (altro runtime C).
+        self.sei_punti = tabella == "it-it-comp6"
         self.tabella = str(cartella / "tables" / TABELLE[tabella]).encode("mbcs" if sys.platform == "win32" else "utf-8")
         self._dll.lou_getTable.restype = ctypes.c_void_p
         if not self._dll.lou_getTable(self.tabella):
@@ -79,6 +108,22 @@ class Louis:
         m = lout.value
         celle = [uscita[j] & 0xFF if uscita[j] & _LOU_DOTS else SCONOSCIUTO for j in range(m)]
         return celle, [min(da_testo[i], max(0, m - 1)) for i in range(n)], [a_testo[j] for j in range(m)]
+
+    def indietro(self, celle: list[int]) -> str:
+        """Dalle celle scritte sulla tastiera della barra al testo (lou_backTranslateString)."""
+        if not celle:
+            return ""
+        n = len(celle)
+        ingresso = (self._wchar * n)(*[_LOU_DOTS | (c & 0xFF) for c in celle])
+        spazio = n * 8 + 16
+        uscita = (self._wchar * spazio)()
+        lin, lout = ctypes.c_int(n), ctypes.c_int(spazio)
+        ok = self._dll.lou_backTranslateString(self.tabella, ingresso, ctypes.byref(lin), uscita, ctypes.byref(lout),
+                                               None, None, _DOTS_IO | _NO_UNDEFINED)
+        if not ok:
+            raise OSError("lou_backTranslateString non riuscita")
+        testo = "".join(map(chr, uscita[:lout.value]))
+        return _DOPO_LETTERA.sub(lambda m: _ACCENTATE_6[m.group()], testo) if self.sei_punti else testo
 
 
 def scegli(nome: str, cartella: Path = CARTELLA):

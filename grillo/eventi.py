@@ -271,6 +271,43 @@ def riga_e_posizione() -> tuple[str, int] | None:
         return None
 
 
+def riga_con_selezione() -> tuple[str, int, tuple[int, int] | None] | None:
+    """Come riga_e_posizione, più la parte selezionata dentro la riga (da, a), per i punti 7 e 8 della barra."""
+    try:
+        _, qui = _testo_del_focus()
+        if qui is None:
+            return None
+        riga = qui.Clone()
+        riga.ExpandToEnclosingUnit(RIGA)
+        testo = riga.GetText(4000) or ""
+        prima = riga.Clone()
+        prima.MoveEndpointByRange(1, qui, 0)  # la fine di «prima» all'inizio della selezione
+        inizio = len(prima.GetText(4000) or "")
+        lunga = len(qui.GetText(4000) or "")
+        return testo, inizio, ((inizio, min(len(testo), inizio + lunga)) if lunga else None)
+    except Exception:
+        return None
+
+
+TABELLA_CELLA_PATTERN = 10013   # TableItemPattern: le intestazioni della cella
+
+
+def intestazione_colonna() -> str:
+    """Il nome dell'intestazione di colonna della cella che ha il focus (Excel, Word, tabelle web); "" se non è
+    una cella o non ha intestazioni."""
+    try:
+        from comtypes.gen.UIAutomationClient import IUIAutomationTableItemPattern
+
+        p = _col_focus().GetCurrentPattern(TABELLA_CELLA_PATTERN)
+        if not p:
+            return ""
+        teste = p.QueryInterface(IUIAutomationTableItemPattern).GetCurrentColumnHeaderItems()
+        nomi = [" ".join(str(teste.GetElement(i).CurrentName or "").split()) for i in range(min(teste.Length, 3))]
+        return " ".join(n for n in nomi if n)
+    except Exception:
+        return ""
+
+
 def testo_da_qui(limite: int = 30000) -> str | None:
     """Dal cursore alla fine del testo, per la lettura continua."""
     try:

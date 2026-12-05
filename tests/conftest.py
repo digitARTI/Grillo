@@ -55,6 +55,12 @@ class _VoceFinta:
     def _sveglia(self):
         pass
 
+    def taci(self):
+        self.taciuta = True
+
+    def generazione(self):
+        return 0
+
     def cambia_velocita(self, passo):
         return self._Voce.cambia_velocita(self, passo)
 
@@ -103,6 +109,11 @@ def lettore_finto(impostazioni_tmp):
     l.rotore = Rotore()
     l.braille = Braille(None)  # nessuna barra: tiene lo stato e non mostra niente
     l.barre = None
+    from grillo import braille_tasti
+
+    l._mappa_barra = braille_tasti.mappa(None, lettore._metodi_comandi())
+    l._scrittura = braille_tasti.Scrittura(l._indietro)
+    l._studio, l._intestazione, l._conferma = False, "", None
     l._barra_cursore = False
     l._riga = None
     l.web = SimpleNamespace(indice=None, scrittura=False, dentro=False)  # nessuna pagina web davanti

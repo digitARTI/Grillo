@@ -480,17 +480,58 @@ Accessibilità, Assistente vocale, Braille, scegli un altro driver o spegni il b
   che c'era, anche se nel frattempo è cambiato.
 - La barra non dipende dalla voce: con la voce zittita continua a mostrare tutto.
 
-**Tasti della barra.**
+**Tasti della barra.** Quelli di base seguono NVDA; si cambiano in `braille_tasti.json` (qui sotto).
 
 | Tasto | Che cosa fa |
 |---|---|
 | Scorri avanti / indietro | La parte dopo o prima della riga. In fondo a una riga di testo passa all'inizio della riga dopo; all'inizio, alla fine della riga prima |
-| Tasto di instradamento sopra una cella | Nel testo porta il cursore su quel carattere; su un avviso lo chiude |
-| Joystick, d-pad o bilanciere su e giù | Freccia su e giù |
-| Joystick o d-pad a sinistra e a destra | Freccia a sinistra e a destra |
-| Centro del joystick o del d-pad, bilanciere premuto | Invio |
+| Tasto di instradamento sopra una cella | Nel testo porta il cursore su quel carattere; su un avviso lo chiude. In modalità studio dice il carattere |
+| Joystick, d-pad o bilanciere su e giù; spazio+punto 1, spazio+punto 4 | Freccia su e giù |
+| Joystick o d-pad a sinistra e a destra; spazio+punto 3, spazio+punto 6 | Freccia a sinistra e a destra |
+| Centro del joystick o del d-pad, bilanciere premuto; punto 8 | Invio |
+| Spazio+punti 4-6 / spazio+punti 1-3 | Tab / Maiuscolo+Tab |
+| Spazio+punti 1-5 | Esc |
+| Spazio+punti 1-3-4 | Alt |
+| Spazio+punti 3-4 / spazio+punti 1-4-5 | Windows / Windows+D |
+| Spazio+punti 2-3-4-5 | Alt+Tab |
+| Spazio+punti 1-2-3-4-5-6 | Leggi da qui (lettura continua) |
+| Spazio+punti 1-3-4-5 | Il menu di Grillo |
+| Spazio+punti 2-3-4 (s di studio) | Modalità studio sì e no |
 
-La scrittura dalla tastiera braille della barra non c'è ancora.
+**Scrivere dalla barra.** I punti senza spazio scrivono, con la tabella scelta: come dalla tastiera del PC, con
+l'eco dei caratteri e delle parole. Spazio da solo è lo spazio, punto 7 da solo cancella l'ultima lettera, punto 8
+Invio. A 6 punti un segno (maiuscola, numero) si scrive insieme alla cella dopo. Il braille italiano a 6 punti dà a
+«à» e «[» la stessa cella, e anche a «ì» e «/»: dopo una lettera Grillo scrive la lettera accentata («città»,
+«lunedì»), all'inizio di una parola il simbolo; per scrivere simboli è meglio la tabella a 8 punti.
+
+**Modalità studio.** Come in JAWS: un tasto di instradamento dice il carattere sotto la cella invece di spostare
+il cursore, per imparare o controllare un segno.
+
+**Lettura continua.** Con «leggi da qui» la barra mostra la frase che la voce sta dicendo, e passa alla successiva
+quando la voce ci arriva.
+
+**Selezione e tabelle.** Nel testo la parte selezionata ha i punti 7 e 8. In una cella di tabella (Excel, Word,
+pagine web) la barra mostra l'intestazione della colonna quando si cambia colonna.
+
+**Conferme dell'assistente.** Quando l'assistente chiede una conferma la domanda resta sulla barra finché non si
+risponde: s o n scritte sulla tastiera braille valgono come S e N.
+
+**Cambiare i tasti.** Nel file `braille_tasti.json`, accanto a `braille.json`, una combinazione per riga: i nomi
+dei tasti uniti da «+» (`punto1`…`punto8`, `spazio`, `avanti`, `indietro`, `joystick_su`… e, per le barre dei
+produttori, i nomi che si leggono nel diario della barra) e l'azione. Per esempio:
+
+```json
+{
+  "spazio+punto1+punto4": "comando:leggi_focus",
+  "bilanciere_su": "barra:indietro",
+  "punto8": null
+}
+```
+
+Le azioni sono `barra:avanti`, `barra:indietro`, `barra:studio`, `tasti:` con una combinazione (`tasti:ctrl+s`,
+`tasti:alt+f4`) e `comando:` con il nome di un comando di Grillo (quelli della finestra dei comandi; il nome è nel
+diario della barra quando un tasto non ha comando). `null` toglie una combinazione. Il file si rilegge come
+`braille.json`.
 
 **Impostazioni**, categoria Braille: usare o no la barra, la tabella (italiano a 6 punti, italiano a 8 punti
 di braille informatico, o la tabella a 8 punti di riserva), la durata degli avvisi, il cursore che
