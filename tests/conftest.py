@@ -64,12 +64,17 @@ class _VoceFinta:
 
 @pytest.fixture
 def lettore_finto(impostazioni_tmp):
-    """Un Lettore senza avviare niente: voce finta, nessun canale, eco come da impostazioni."""
+    """Un Lettore senza avviare niente: voce finta, nessun canale, eco come da impostazioni, rotore nuovo."""
     lettore = pytest.importorskip("grillo.lettore")
+    from grillo.rotore import Rotore
+
     l = lettore.Lettore.__new__(lettore.Lettore)
     l.voce = _VoceFinta()
     l.canale = None
     l.inviati = []
     l.eco_caratteri = impostazioni_tmp.valore("tastiera.eco_caratteri")
     l.eco_parole = impostazioni_tmp.valore("tastiera.eco_parole")
+    l.rotore = Rotore()
+    l.web = SimpleNamespace(indice=None, scrittura=False)  # nessuna pagina web davanti
+    l._ultimo = None
     return l

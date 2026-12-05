@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Prove della navigazione nelle pagine web per tipo (H, K, ... e il rotore): web.py carica user32, quindi serve Windows.
+
+Si lanciano su Windows (python -m pytest tests/test_web_windows.py); altrove si saltano.
+"""
+
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
+
+
+@pytest.fixture(scope="module")
+def web():
+    return pytest.importorskip("grillo.web")
+
+
+def _voce(web, nome, tipo=50020, livello=0):
+    v = web.Voce_()
+    v.el, v.rid, v.nome, v.tipo, v.livello, v.rif, v.aria, v.tab = (
+        SimpleNamespace(GetCurrentPattern=lambda n: None), (nome,), nome, tipo, livello, 0, "", False)
+    return v
+
+
+@pytest.fixture
+def pagina_finta(web):
+    """Una pagina senza thread di lettura: un paragrafo e un titolo, il cursore sul paragrafo."""
+    p = web.Pagina.__new__(web.Pagina)
+    detto = []
+    p.voce = SimpleNamespace(detto=detto, di=lambda testo, *a, **k: detto.append(testo))
+    p.ruoli = {}
+    p.indice = web.Indice(7, "Pagina")
+    p.indice.voci = [_voce(web, "Benvenuti"), _voce(web, "Notizie", livello=2)]
+    p.cursore = 0
+    p._sospeso = p._continua = None
+    p._in_corso = True  # la lettura del resto è già in corso: _richiedi non fa niente
+    return p
+
+
+def test_titoli_oltre_la_parte_letta_aspetta(pagina_finta, web):
+    from grillo.tasti import VK
+
+    pagina_finta.cursore = 1               # sull'ultimo titolo letto
+    pagina_finta.indice.completo = False   # nessun titolo nella parte letta
+    pagina_finta.vai_tipo(VK["h"], False, 0.0)
+    assert pagina_finta._sospeso is not None and not any("Non ci sono" in d for d in pagina_finta.voce.detto)
+    assert pagina_finta.voce.detto == ["Leggo il resto della pagina"]
+
+
+def test_titolo_trovato(pagina_finta):
+    from grillo.tasti import VK
+
+    pagina_finta.vai_tipo(VK["h"], False, 0.0)
+    assert pagina_finta.cursore == 1 and pagina_finta.voce.detto == ["Notizie, titolo di livello 2"]
+
+
+def test_all_indietro_non_si_aspetta(pagina_finta):
+    from grillo.tasti import VK
+
+    pagina_finta.indice.completo = False   # all'indietro c'è già tutto
+    pagina_finta.vai_tipo(VK["h"], True, 0.0)
+    assert pagina_finta._sospeso is None and pagina_finta.voce.detto == ["Non ci sono altri titoli prima"]
+
+
+def test_il_tasto_h_passa_dalla_stessa_strada(pagina_finta, web, monkeypatch):
+    from grillo.tasti import VK
+
+    monkeypatch.setattr(web.user32, "GetForegroundWindow", lambda: 7)
+    monkeypatch.setattr(web, "titolo_finestra", lambda hwnd: "Pagina")
+    pagina_finta.cursore = 1
+    pagina_finta.indice.completo = False
+    pagina_finta.rapido(False, False, VK["h"], 0.0)
+    assert pagina_finta._sospeso is not None
+    pagina_finta.indice.voci.append(_voce(web, "Contatti", livello=2))
+    pagina_finta._sospeso[2]()             # arriva il resto della pagina: il tasto si rifà
+    assert pagina_finta.voce.detto[-1] == "Contatti, titolo di livello 2"

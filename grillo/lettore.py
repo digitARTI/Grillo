@@ -27,6 +27,7 @@ from . import comandi, impostazioni
 from .impostazioni import leggi
 from .parlato import VELOCITA, VOLUME, Voce, segnale_errore
 from .comandi import COMANDI
+from .rotore import Modo, Rotore
 from .tasti import ALT, CTRL, MAIUSC, VK, WIN, Tasti
 
 log = logging.getLogger("grillo.lettore")
@@ -78,6 +79,19 @@ _DA_EVENTO = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio"}
 _FRECCE = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # frecce, pagina su e giù, inizio e fine
 _SELEZIONE = -1  # al posto dell'unità di testo: dopo Maiuscolo + freccia si legge la selezione
 _CANCELLATO = -2  # dopo Backspace: si dice il carattere che è sparito dalla riga
+
+# Il rotore (Grillo+Alt+frecce): cosa fanno su e giù in ogni modo (le chiavi di rotore.MODI).
+_ROTORE_WEB = {"titoli": VK["h"], "collegamenti": VK["k"], "campi": VK["f"], "pulsanti": VK["b"],
+               "riferimenti": VK["d"]}  # come il tasto nella pagina: su con Maiuscolo, giù senza
+# (tasto su, tasto giù), con Ctrl, cosa leggere dopo
+_ROTORE_TESTO = {"caratteri": ((0x25, 0x27), False, eventi.CARATTERE),
+                 "parole": ((0x25, 0x27), True, eventi.PAROLA),
+                 "righe": ((0x26, 0x28), False, eventi.RIGA)}
+# (comando per su, comando per giù): giù abbassa, come in VoiceOver; l'eco su e giù lo cambiano
+_ROTORE_IMPOSTAZIONI = {"velocita": ("piu_veloce", "piu_lento"), "volume": ("piu_forte", "piu_piano"),
+                        "eco_caratteri": ("cambia_eco_caratteri",) * 2, "eco_parole": ("cambia_eco_parole",) * 2}
+_NEUTRO = 0xFF  # un codice che non è nessun tasto (come in tasti.py): Alt lasciato dopo non apre il menu
+_ESTESO, _SU_TASTO = 1, 2  # KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP
 
 
 def _cancellato(prima: tuple[str, int] | None, dopo: tuple[str, int] | None) -> str | None:
@@ -257,6 +271,7 @@ class Lettore:
         self.tasti = Tasti(self._su_tasto, lambda c, m, vk, alt: self._q.put(("comando", c, m, vk, time.perf_counter(), alt)), anche_finti,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
+        self.rotore = Rotore()
         self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
         threading.Thread(target=self._gira, name="lettore", daemon=True).start()
 
@@ -619,18 +634,89 @@ class Lettore:
     def cambia_modalita(self) -> None:
         self.web.cambia()
 
-    # Il rotore: i corpi arrivano coi compiti seguenti.
+    # --- il rotore (Grillo+Alt+frecce; i modi sono in rotore.py) -------------------------------
+
+    def contesto_rotore(self) -> str:
+        """«web» in una pagina in modalità navigazione, «testo» dove si scrive, altrimenti «altro»."""
+        pagina = self.web.indice is not None and self.web.indice.hwnd == user32.GetForegroundWindow()
+        if pagina and not self.web.scrittura:
+            return "web"
+        u = self._ultimo or {}
+        if u.get("tipo") in _SCRIVIBILI or u.get("paragrafo") or (pagina and self.web.scrittura):
+            return "testo"
+        return "altro"
+
     def rotore_destra(self) -> None:
-        self.voce.di("Rotore non ancora pronto")
+        self._rotore_gira(+1)
 
     def rotore_sinistra(self) -> None:
-        self.voce.di("Rotore non ancora pronto")
+        self._rotore_gira(-1)
 
     def rotore_su(self) -> None:
-        self.voce.di("Rotore non ancora pronto")
+        self._rotore_muovi(True)
 
     def rotore_giu(self) -> None:
-        self.voce.di("Rotore non ancora pronto")
+        self._rotore_muovi(False)
+
+    def _rotore_gira(self, passo: int) -> None:
+        self.rotore.contesto(self.contesto_rotore())
+        modo = self.rotore.gira(passo)
+        valore = self._rotore_valore(modo)
+        self.voce.di(f"{modo.nome}, {valore}" if valore else modo.nome)
+        self._rotore_mostra(valore)
+
+    def _rotore_muovi(self, su: bool) -> None:
+        """Su e giù nel modo scelto. Le impostazioni dicono il valore nuovo (o il blocco, e basta);
+        nella pagina e nel testo si dice solo quello a cui si arriva."""
+        self.rotore.contesto(self.contesto_rotore())
+        modo = self.rotore.scelto()
+        t = time.perf_counter()
+        if modo.chiave in _ROTORE_IMPOSTAZIONI:
+            getattr(self, _ROTORE_IMPOSTAZIONI[modo.chiave][0 if su else 1])()
+            self._rotore_mostra(self._rotore_valore(modo))
+        elif modo.chiave in _ROTORE_WEB:
+            self._tasto_a, self._leggi, self._parola = t, None, ""
+            self.web.vai_tipo(_ROTORE_WEB[modo.chiave], su, t)
+        else:
+            frecce, ctrl, unita = _ROTORE_TESTO[modo.chiave]
+            vk = frecce[0 if su else 1]
+            # Il tasto mandato è «finto» e il lettore non lo vede: cosa leggere si dice qui, prima di
+            # mandarlo, come fa _tasto per una freccia vera (l'evento del cursore può arrivare subito).
+            self._tasto_a, self._vk, self._parola = t, vk, ""
+            self._leggi = (unita, t)
+            self._rotore_freccia(vk, ctrl)
+
+    @staticmethod
+    def _rotore_freccia(vk: int, ctrl: bool) -> None:
+        """Manda una freccia all'applicazione mentre l'utente tiene ancora Alt (e il tasto Grillo):
+        prima Alt su, preceduto da un tasto neutro perché l'applicazione non apra la barra dei menu.
+        Tutti tasti «finti»: il hook li lascia passare senza contarli (vedi tasti.Tasti._tasto)."""
+        user32.keybd_event(_NEUTRO, 0, 0, 0)
+        user32.keybd_event(_NEUTRO, 0, _SU_TASTO, 0)
+        user32.keybd_event(0x12, 0, _SU_TASTO, 0)
+        if ctrl:
+            user32.keybd_event(0x11, 0, 0, 0)
+        user32.keybd_event(vk, 0, _ESTESO, 0)
+        user32.keybd_event(vk, 0, _ESTESO | _SU_TASTO, 0)
+        if ctrl:
+            user32.keybd_event(0x11, 0, _SU_TASTO, 0)
+
+    def _rotore_valore(self, modo: Modo) -> str:
+        """Il valore di adesso di un modo che è un'impostazione («3», «100», «attivo»); "" per gli altri."""
+        if modo.chiave == "velocita":
+            return str(self.voce.velocita)
+        if modo.chiave == "volume":
+            return str(self.voce.volume)
+        if modo.impostazione:
+            return "attivo" if getattr(self, modo.chiave) else "spento"
+        return ""
+
+    def _rotore_mostra(self, valore: str = "") -> None:
+        """Il disco dell'interfaccia: i modi del contesto, quello scelto e il suo valore."""
+        if self.canale:
+            validi = self.rotore.validi()
+            self.canale.invia({"t": "rotore", "a": "interfaccia", "modi": [m.nome for m in validi],
+                               "scelto": validi.index(self.rotore.scelto()), "valore": valore})
 
     def modalita_touchpad(self) -> None:
         self.voce.di("Touchpad non ancora pronto")
