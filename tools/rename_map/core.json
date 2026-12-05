@@ -1,0 +1,3682 @@
+{
+ "paths": {
+  "grillo/agente.py": null,
+  "grillo/aggiornatore.py": null,
+  "grillo/assistente.py": null,
+  "grillo/canale.py": null,
+  "grillo/capire.py": null,
+  "grillo/comandi.py": null,
+  "grillo/decisore_locale.py": null,
+  "grillo/dizionario.py": null,
+  "grillo/etichette.py": null,
+  "grillo/eventi.py": null,
+  "grillo/fuoco.py": null,
+  "grillo/gesti.py": null,
+  "grillo/guardia_tasti.py": null,
+  "grillo/impostazioni.py": null,
+  "grillo/instrada.py": null,
+  "grillo/lettore.py": null,
+  "grillo/nomi_file.py": null,
+  "grillo/nucleo.py": null,
+  "grillo/parlato.py": null,
+  "grillo/revisione.py": null,
+  "grillo/ricevitori.py": null,
+  "grillo/righe.py": null,
+  "grillo/rotore.py": null,
+  "grillo/ruoli.py": null,
+  "grillo/scarica_voci.py": null,
+  "grillo/scelta.py": null,
+  "grillo/supervisore.py": null,
+  "grillo/tasti.py": null,
+  "grillo/url_modelli.py": null,
+  "grillo/versione.py": null,
+  "grillo/voci.py": null
+ },
+ "names": {
+  "AMBIENTE": null,
+  "AMMESSI": null,
+  "APRONO": null,
+  "ATTESA": null,
+  "ATTESA_CONNESSIONE": null,
+  "ATTESA_DOMANDA": null,
+  "ATTESA_NUCLEO": null,
+  "ATTESA_RIAVVIO": null,
+  "ATTESE_VOCE": null,
+  "AVVISO": null,
+  "Aggiornatore": null,
+  "Annunci": null,
+  "Arretrato": null,
+  "AudioNelNucleo": null,
+  "BARRA_DI_STATO": null,
+  "BATTITO": null,
+  "BLOCCATO": null,
+  "Bloccata": null,
+  "CAMPO": null,
+  "CARATTERE": null,
+  "CARATTERI": null,
+  "CARTELLA": null,
+  "CAR_AL_SECONDO": null,
+  "CASELLA": null,
+  "CATALOGO_PIPER": null,
+  "CATEGORIE": null,
+  "CERVELLO": null,
+  "CHIAVI": null,
+  "CLASSE": null,
+  "COLLEGAMENTI": null,
+  "COMANDI": null,
+  "COMBINATA": null,
+  "CON_VOCI": null,
+  "Centrale": null,
+  "Classificatore": null,
+  "Collegamento": null,
+  "Contatto": null,
+  "Contesto": null,
+  "Credenziali": null,
+  "DI_PASSAGGIO": null,
+  "DOMANDA": null,
+  "DOPO_IL_CURSORE": null,
+  "DOPO_IL_TASTO": null,
+  "DOPO_LA_SCELTA": null,
+  "DOPO_UN_CAMBIO": null,
+  "DOPPIO": null,
+  "DOPPIONE": null,
+  "DOPPIO_S": null,
+  "Disponibile": null,
+  "Dita": null,
+  "Doppioni": null,
+  "ECO_AVVISO": null,
+  "ECO_LUNGO": null,
+  "ESCI_ENTRO": null,
+  "ETICHETTE": null,
+  "EVENTO_IMPOSTAZIONI": null,
+  "Elemento": null,
+  "ElencoPerLingua": null,
+  "ErroreVoce": null,
+  "Etichette": null,
+  "Eventi": null,
+  "FAMIGLIE": null,
+  "FASI": null,
+  "FILE_MODELLO": null,
+  "FINESTRA": null,
+  "FONTE": null,
+  "Figlio": null,
+  "Fonte": null,
+  "GANCI": null,
+  "GESTI_WINDOWS": null,
+  "GREZZO": null,
+  "Gesti": null,
+  "Guardia": null,
+  "HA_SOTTOMENU": null,
+  "ICONA_MAX": null,
+  "IMPOSTAZIONI": null,
+  "INTEGRATO": null,
+  "IN_CODA": null,
+  "Impostazione": null,
+  "Impostazioni": null,
+  "Indice": null,
+  "Ingresso": null,
+  "KOKORO_MODELLO": null,
+  "KOKORO_VOCI": null,
+  "LARGHEZZA": null,
+  "LIBRERIA": null,
+  "LUNGO": null,
+  "Lettore": null,
+  "MAIUSC": null,
+  "MAPPA": null,
+  "MARGINE": null,
+  "MAX_DECOMPRESSO": null,
+  "MAX_RITAGLI": null,
+  "MENTRE_COMPARE": null,
+  "MINIMO": null,
+  "MIO": null,
+  "MODELLI": null,
+  "MODI": null,
+  "MancaChiave": null,
+  "Mappa": null,
+  "Modo": null,
+  "Montaggio": null,
+  "NON_ASSEGNABILI": null,
+  "NON_DISPONIBILE": null,
+  "Note": null,
+  "Notifiche": null,
+  "Nucleo": null,
+  "OGNI": null,
+  "OGNI_JAWS": null,
+  "OPZIONE": null,
+  "ORIGINI": null,
+  "OggettoJaws": null,
+  "PANNELLO": null,
+  "PAROLA": null,
+  "PASSO": null,
+  "PASSO_GRADI": null,
+  "PEZZO": null,
+  "POCO": null,
+  "PREDEFINITA": null,
+  "PREDEFINITO": null,
+  "PREFISSI": null,
+  "PREPARA_DOPO": null,
+  "PRIMI": null,
+  "PRIMO_CONTROLLO": null,
+  "PRIMO_PASSO": null,
+  "PROCESSI": null,
+  "PRONTO": null,
+  "PROPRI": null,
+  "PROPRIETA": null,
+  "PROVA_RIUSCITA": null,
+  "PROVE_AVVIO": null,
+  "PULSANTE": null,
+  "Pagina": null,
+  "Ponte": null,
+  "Profilo": null,
+  "Pronuncia": null,
+  "QUALI": null,
+  "RETT_MAX_H": null,
+  "RETT_MAX_W": null,
+  "RETT_MIN_H": null,
+  "RETT_MIN_W": null,
+  "RETT_SALTO": null,
+  "REVISIONI_PIPER": null,
+  "RIAVVII": null,
+  "RIGA": null,
+  "RIMETTI_OGNI": null,
+  "RIPETUTO": null,
+  "RIPROVA": null,
+  "RIPROVE": null,
+  "RISERVATI": null,
+  "RUOLI": null,
+  "Remoto": null,
+  "RicevitoreJaws": null,
+  "RicevitoreNvda": null,
+  "Ricevitori": null,
+  "Rotore": null,
+  "SALTO": null,
+  "SATURAZIONE": null,
+  "SCHEDA": null,
+  "SCORRI_MIN": null,
+  "SCRIVANIA": null,
+  "SELEZIONE_PATTERN": null,
+  "SENZA_GRILLO": null,
+  "SENZA_QUADRI_S": null,
+  "SENZA_RISPOSTA": null,
+  "SENZA_TIPO": null,
+  "SERVIZI": null,
+  "SOGLIA": null,
+  "SPIEGAZIONI": null,
+  "SPUNTATA": null,
+  "STABILE": null,
+  "STEPS_PER_TASK": null,
+  "SVILUPPO": null,
+  "Scelta": null,
+  "Segnali": null,
+  "Supervisore": null,
+  "TABELLA_CELLA_PATTERN": null,
+  "TASTI_GRILLO": null,
+  "TASTO_AVVIO": null,
+  "TENDINA": null,
+  "TESTO_MAX": null,
+  "TESTO_PATTERN": null,
+  "TIPI": null,
+  "TOCCO_MAX_S": null,
+  "TOCCO_MAX_SPOSTA": null,
+  "TUTTE_LE_VOCI_PIPER": null,
+  "TabellaPerLingua": null,
+  "Tasti": null,
+  "Tasto": null,
+  "USCITA": null,
+  "VALORE_CLASSICO": null,
+  "VECCHIA": null,
+  "VECCHIO": null,
+  "VELOCITA": null,
+  "VERSIONE": null,
+  "VIETATE": null,
+  "VOCE_DI_ELENCO": null,
+  "VOCE_DI_MENU": null,
+  "VOCE_D_ALBERO": null,
+  "VOCE_D_ELENCO": null,
+  "VOCI": null,
+  "VOCI_KOKORO": null,
+  "VOCI_PIPER": null,
+  "VOCI_PIPER_INGLESI": null,
+  "Voce": null,
+  "Voce_": null,
+  "_ACCENTI": null,
+  "_ALTGR": null,
+  "_ATTESA": null,
+  "_CAMBI": null,
+  "_CAMPI": null,
+  "_CAMPO": null,
+  "_CANCELLATO": null,
+  "_CASELLA": null,
+  "_CELLA": null,
+  "_CLASSE": null,
+  "_CLASSI": null,
+  "_CODA_EVENTI": null,
+  "_COLLEGAMENTO": null,
+  "_COMBINATA": null,
+  "_CONTEGGIO": null,
+  "_CONTENITORI": null,
+  "_CONTROLLO": null,
+  "_CON_STATO": null,
+  "_CORSIVO": null,
+  "_CURSORE_TESTO": null,
+  "_DA_EVENTO": null,
+  "_DESCRIVI": null,
+  "_DESTRA": null,
+  "_DOCUMENTO": null,
+  "_DOMANDA": null,
+  "_Dispositivo": null,
+  "_ELENCO": null,
+  "_ESTENSIONI": null,
+  "_ESTESO": null,
+  "_FIDUCIA": null,
+  "_FINTO": null,
+  "_FORMATO": null,
+  "_FRASI": null,
+  "_FRECCE": null,
+  "_GESTI_OGGETTI": null,
+  "_GESTI_PAGINA": null,
+  "_GESTI_ROTORE": null,
+  "_GIU": null,
+  "_GRASSETTO": null,
+  "_ID_CONTATTO": null,
+  "_IMMAGINE": null,
+  "_INIZIO": null,
+  "_INVIO": null,
+  "_LUNGO": null,
+  "_MARCATORE": null,
+  "_NESSUN_TITOLO": null,
+  "_NEUTRO": null,
+  "_NOME": null,
+  "_NOMI": null,
+  "_NON_CHAT": null,
+  "_NON_SO": null,
+  "_NON_XML": null,
+  "_OGGETTO": null,
+  "_OGNI_MS": null,
+  "_OPZIONE": null,
+  "_PAGINA_DIGITALIZZATORE": null,
+  "_PAGINA_GENERICA": null,
+  "_PAROLA": null,
+  "_PAROLE": null,
+  "_PER_VARIABILE": null,
+  "_PEZZI": null,
+  "_PEZZO_CORTO": null,
+  "_POSIZIONE": null,
+  "_PRIMO_PIANO": null,
+  "_PROPRIETA": null,
+  "_PULSANTE": null,
+  "_PUNTA": null,
+  "_Pezzi": null,
+  "_QUANTE": null,
+  "_RACCOLTA": null,
+  "_RIASSUMI": null,
+  "_RICORDA": null,
+  "_RIDI_PREPARSEDDATA": null,
+  "_RIGA": null,
+  "_RIMETTI": null,
+  "_RISPONDI": null,
+  "_ROTORE_IMPOSTAZIONI": null,
+  "_ROTORE_TESTO": null,
+  "_ROTORE_WEB": null,
+  "_RUOLI": null,
+  "_RUOLO_IN_ELENCO": null,
+  "_RUOLO_SCHEDA": null,
+  "_RUOLO_SEPARATORE": null,
+  "_RUOLO_VOCE": null,
+  "_RUOLO_VOCE_D_ELENCO": null,
+  "_SCHEDA": null,
+  "_SCRITTA": null,
+  "_SCRIVANIE": null,
+  "_SCRIVE": null,
+  "_SCRIVIBILI": null,
+  "_SELEZIONE": null,
+  "_SELEZIONE_TESTO": null,
+  "_SI": null,
+  "_SINISTRA": null,
+  "_SI_NO_VUOTO": null,
+  "_SOGLIA": null,
+  "_SOTTOLINEATO": null,
+  "_SPAZIO": null,
+  "_SPOSTA": null,
+  "_SU": null,
+  "_SUONI": null,
+  "_SU_DISCENDENTE": null,
+  "_SU_EVENTO": null,
+  "_SU_STATO": null,
+  "_SU_TASTO": null,
+  "_SoloAmmessi": null,
+  "_TABELLA": null,
+  "_TASTI_NAVIGAZIONE": null,
+  "_TASTI_SCRITTURA": null,
+  "_TESTO": null,
+  "_TROPPI": null,
+  "_TUTTI": null,
+  "_Testo": null,
+  "_UGO": null,
+  "_Uscita": null,
+  "_VOCE_DI_MENU": null,
+  "_VOCI": null,
+  "_a_fuoco": null,
+  "_acceso_a": null,
+  "_accetta": null,
+  "_adatta": null,
+  "_aggancia": null,
+  "_aggiungi": null,
+  "_altri_lettori": null,
+  "_altro": null,
+  "_altrui": null,
+  "_ammesso": null,
+  "_angolo": null,
+  "_angolo_prec": null,
+  "_annota_app": null,
+  "_annuncia_detti": null,
+  "_annunciati": null,
+  "_annuncio": null,
+  "_anticipa": null,
+  "_aperta": null,
+  "_applica": null,
+  "_apps": null,
+  "_apri": null,
+  "_arretrato": null,
+  "_arriva": null,
+  "_ascolto": null,
+  "_aspetta": null,
+  "_assistente": null,
+  "_attesa": null,
+  "_attese": null,
+  "_attesi": null,
+  "_attivato": null,
+  "_attivo": null,
+  "_attributo": null,
+  "_avvia": null,
+  "_avvio_voluto": null,
+  "_avviso": null,
+  "_avviso_a": null,
+  "_azzera_tocco": null,
+  "_barra": null,
+  "_barra_avviso": null,
+  "_barra_azione": null,
+  "_barra_conferma": null,
+  "_barra_cursore": null,
+  "_barra_freccia": null,
+  "_barra_instrada": null,
+  "_barra_scrivi": null,
+  "_barra_studia": null,
+  "_barra_tasti": null,
+  "_basta": null,
+  "_battito_a": null,
+  "_bloccate": null,
+  "_blocchi": null,
+  "_blocco": null,
+  "_bordi": null,
+  "_braille_da_app": null,
+  "_braille_impostazioni": null,
+  "_c_e_assistente": null,
+  "_cambiata": null,
+  "_canale": null,
+  "_cancellato": null,
+  "_capire_remoto": null,
+  "_carattere": null,
+  "_caratteri": null,
+  "_carica_catalogo": null,
+  "_carica_piper": null,
+  "_catalogo": null,
+  "_categorie": null,
+  "_cattura": null,
+  "_cerca": null,
+  "_chi_dice": null,
+  "_chiedi": null,
+  "_chiedi_conferma": null,
+  "_chiudi": null,
+  "_chiuso": null,
+  "_classificatore": null,
+  "_clienti": null,
+  "_coda": null,
+  "_codifica": null,
+  "_collegamento": null,
+  "_colpo": null,
+  "_comandi": null,
+  "_comando": null,
+  "_con_eco": null,
+  "_con_pazienza": null,
+  "_conferma": null,
+  "_consegna": null,
+  "_contesto": null,
+  "_conti": null,
+  "_continua": null,
+  "_controlla": null,
+  "_coppia": null,
+  "_copre": null,
+  "_costruisci": null,
+  "_crea_piano": null,
+  "_cursore": null,
+  "_cursore_barra": null,
+  "_da_avviare": null,
+  "_da_dire": null,
+  "_da_elenco": null,
+  "_da_etichettare": null,
+  "_da_evento": null,
+  "_da_leggere": null,
+  "_da_preparare": null,
+  "_da_scaricare": null,
+  "_dati": null,
+  "_davanti": null,
+  "_decodifica": null,
+  "_dentro": null,
+  "_descrivi": null,
+  "_descrizione": null,
+  "_detti": null,
+  "_detti_da_app": null,
+  "_detto": null,
+  "_detto_da_app": null,
+  "_di_finestra": null,
+  "_di_ricerca": null,
+  "_di_ripiego": null,
+  "_dici": null,
+  "_discendente": null,
+  "_dispositivi": null,
+  "_dispositivo": null,
+  "_dita": null,
+  "_dita_di": null,
+  "_dividi": null,
+  "_documento": null,
+  "_doppioni": null,
+  "_doppioni_braille": null,
+  "_elemento_al_braille": null,
+  "_elemento_qui": null,
+  "_elevato": null,
+  "_emetti": null,
+  "_errore": null,
+  "_errore_detto": null,
+  "_esci": null,
+  "_esci_a": null,
+  "_esci_rev": null,
+  "_esci_touchpad": null,
+  "_esiti": null,
+  "_etichette": null,
+  "_fabbriche": null,
+  "_fallito": null,
+  "_famiglia": null,
+  "_fase": null,
+  "_ferma_topo": null,
+  "_fermo": null,
+  "_figli": null,
+  "_figlio": null,
+  "_filo": null,
+  "_fine": null,
+  "_finestra": null,
+  "_finestra_letta": null,
+  "_finisci": null,
+  "_finto": null,
+  "_focus_ora": null,
+  "_formati": null,
+  "_formati_della": null,
+  "_formattato": null,
+  "_formattazione": null,
+  "_frase_rev": null,
+  "_frasi_corte": null,
+  "_frasi_finestra": null,
+  "_fratelli": null,
+  "_freccia": null,
+  "_freccia_a_destra": null,
+  "_gen_finestra": null,
+  "_generazione": null,
+  "_genere_rev": null,
+  "_gesti": null,
+  "_gesti_touchpad": null,
+  "_gesto": null,
+  "_gestori": null,
+  "_giorni": null,
+  "_gira": null,
+  "_gira_topo": null,
+  "_girati": null,
+  "_girato": null,
+  "_giro_a": null,
+  "_giu": null,
+  "_grammatica": null,
+  "_guarda": null,
+  "_guardato": null,
+  "_ignorato": null,
+  "_immagine": null,
+  "_impostazioni_cambiate": null,
+  "_impostazioni_dal_menu_start": null,
+  "_impronta": null,
+  "_in_coda": null,
+  "_in_corso": null,
+  "_in_sottofondo": null,
+  "_in_un_menu": null,
+  "_inchiostro": null,
+  "_indice": null,
+  "_indietro": null,
+  "_ingresso_jaws": null,
+  "_inizio": null,
+  "_inoltra": null,
+  "_interruttore": null,
+  "_intestazione": null,
+  "_io_elevato": null,
+  "_lascia": null,
+  "_lavora": null,
+  "_lavori": null,
+  "_legge": null,
+  "_leggi": null,
+  "_leggi_criteri": null,
+  "_leggi_json": null,
+  "_leggi_parametri": null,
+  "_leggi_utente": null,
+  "_leggibile": null,
+  "_lettura_al_braille": null,
+  "_livello_a": null,
+  "_manda_pid": null,
+  "_mangiati": null,
+  "_mappa_barra": null,
+  "_max_dita": null,
+  "_mesi": null,
+  "_messaggio": null,
+  "_metodi_comandi": null,
+  "_metti": null,
+  "_mio": null,
+  "_modello": null,
+  "_modi": null,
+  "_moduli_assistente": null,
+  "_modulo_del_focus": null,
+  "_mostra": null,
+  "_muto_da": null,
+  "_nome": null,
+  "_nome_ruolo": null,
+  "_nomi": null,
+  "_nomi_file": null,
+  "_normale": null,
+  "_nota": null,
+  "_note": null,
+  "_note_full": null,
+  "_note_typed": null,
+  "_numeri": null,
+  "_numero": null,
+  "_occupato": null,
+  "_ocr_ritaglio": null,
+  "_ocr_ritaglio_dove": null,
+  "_oggetto": null,
+  "_ora": null,
+  "_orfano": null,
+  "_orologio": null,
+  "_parla": null,
+  "_parla_col_focus": null,
+  "_parlo": null,
+  "_parola": null,
+  "_parole": null,
+  "_parte": null,
+  "_partenza": null,
+  "_passi_emessi": null,
+  "_passo_fatto": null,
+  "_per_lingua": null,
+  "_per_livello": null,
+  "_persi": null,
+  "_pezzo": null,
+  "_piper_con_fili": null,
+  "_piper_nome": null,
+  "_piu": null,
+  "_piu_righe": null,
+  "_poco": null,
+  "_porta": null,
+  "_predefinita": null,
+  "_predefinite": null,
+  "_prendi": null,
+  "_prepara_una": null,
+  "_problema": null,
+  "_processi": null,
+  "_profili": null,
+  "_progid_di": null,
+  "_pronta": null,
+  "_pronto": null,
+  "_pronunciabile": null,
+  "_proposta": null,
+  "_proposta_nome": null,
+  "_prova": null,
+  "_provate": null,
+  "_pulisci": null,
+  "_pythonw": null,
+  "_quando": null,
+  "_radice": null,
+  "_rapido": null,
+  "_rapido_web": null,
+  "_recenti": null,
+  "_registra": null,
+  "_regole": null,
+  "_rettangolo": null,
+  "_revisione_pronta": null,
+  "_riavvia": null,
+  "_riavvio_dopo_la_frase": null,
+  "_ricampiona": null,
+  "_ricerca_fatta": null,
+  "_ricevitori": null,
+  "_richiami": null,
+  "_richiedi": null,
+  "_richiesta": null,
+  "_richieste": null,
+  "_ricorda": null,
+  "_ricordati": null,
+  "_riferimento": null,
+  "_rifila": null,
+  "_riga": null,
+  "_riga_al_braille": null,
+  "_riga_e_selezione_al_braille": null,
+  "_righe": null,
+  "_riguarda": null,
+  "_rilascio": null,
+  "_rileggi_utente": null,
+  "_rimandato": null,
+  "_rimesso_a": null,
+  "_rimetti": null,
+  "_rinomina": null,
+  "_riprova_a": null,
+  "_risolvi": null,
+  "_risposta": null,
+  "_risposta_assistente": null,
+  "_risultato": null,
+  "_ritorna": null,
+  "_rotore_freccia": null,
+  "_rotore_gira": null,
+  "_rotore_mostra": null,
+  "_rotore_muovi": null,
+  "_rotore_valore": null,
+  "_rotto": null,
+  "_ruoli": null,
+  "_ruota": null,
+  "_ruotato": null,
+  "_salva": null,
+  "_salvati": null,
+  "_sano": null,
+  "_scadenza": null,
+  "_scadenze": null,
+  "_scambia_con_vecchia": null,
+  "_scarica_voci": null,
+  "_scarta": null,
+  "_scartati": null,
+  "_scegli": null,
+  "_scelta": null,
+  "_scelta_detta": null,
+  "_scelto": null,
+  "_scheda": null,
+  "_scrittura": null,
+  "_scrivi": null,
+  "_scrivi_parametri": null,
+  "_scrivo": null,
+  "_se_vecchio": null,
+  "_segni": null,
+  "_segno_a_sinistra": null,
+  "_semplice": null,
+  "_senza_commenti": null,
+  "_senza_focus": null,
+  "_senza_grillo": null,
+  "_servi": null,
+  "_sillaba": null,
+  "_sintesi_piper": null,
+  "_sospeso": null,
+  "_spegni_gesti": null,
+  "_spegni_touchpad": null,
+  "_spezza_maiuscole": null,
+  "_spiegazioni": null,
+  "_sposta_max": null,
+  "_stati_detti": null,
+  "_stato": null,
+  "_stato_testo": null,
+  "_su": null,
+  "_su_comando": null,
+  "_su_gesto": null,
+  "_su_segnale": null,
+  "_su_tasto": null,
+  "_sue": null,
+  "_suggerimento": null,
+  "_suona": null,
+  "_suono": null,
+  "_sveglia": null,
+  "_tabella": null,
+  "_tappe": null,
+  "_tasti": null,
+  "_tasti_grillo": null,
+  "_tasti_revisione": null,
+  "_tasti_sempre": null,
+  "_tasti_web": null,
+  "_tastiera_rimessa": null,
+  "_tasto": null,
+  "_tasto_a": null,
+  "_tasto_conferma": null,
+  "_tasto_rev": null,
+  "_testo": null,
+  "_testo_conferma": null,
+  "_testo_del_focus": null,
+  "_testo_di": null,
+  "_thread_topo": null,
+  "_titolo": null,
+  "_tocco_singolo": null,
+  "_topo": null,
+  "_topo_via": null,
+  "_touchpad_mostra": null,
+  "_traduci": null,
+  "_trovati": null,
+  "_trovato": null,
+  "_tutte": null,
+  "_tutto": null,
+  "_ufficiale": null,
+  "_ultima": null,
+  "_ultime": null,
+  "_ultimo": null,
+  "_ultimo_a": null,
+  "_ultimo_colpo": null,
+  "_ultimo_focus": null,
+  "_ultimo_quarto": null,
+  "_ultimo_t": null,
+  "_unico": null,
+  "_uno": null,
+  "_usato": null,
+  "_uscita": null,
+  "_utente": null,
+  "_vai": null,
+  "_vai_rev": null,
+  "_valore": null,
+  "_valuta": null,
+  "_verifica": null,
+  "_versione": null,
+  "_versione_attuale": null,
+  "_visti": null,
+  "_voce": null,
+  "_voce_scelta": null,
+  "_voci_mancanti": null,
+  "_vuole": null,
+  "_zitto": null,
+  "a_pezzi": null,
+  "a_tutti": null,
+  "accendi": null,
+  "accesi": null,
+  "acceso": null,
+  "accetta": null,
+  "accoda": null,
+  "adesso": null,
+  "aggiungi": null,
+  "aiuto": null,
+  "al_via": null,
+  "altgr": null,
+  "alto": null,
+  "altri": null,
+  "altro": null,
+  "ambiente": null,
+  "ambiente_rilancio": null,
+  "ammessi": null,
+  "ammesso": null,
+  "anche_finti": null,
+  "anello": null,
+  "angoli": null,
+  "angolo": null,
+  "anno": null,
+  "annulla": null,
+  "annunci": null,
+  "aperti": null,
+  "aperto": null,
+  "applica_impostazione": null,
+  "apri": null,
+  "apri_impostazioni_in_grillo": null,
+  "apri_programma": null,
+  "apri_voce": null,
+  "apri_web": null,
+  "argomenti": null,
+  "argomento": null,
+  "argomento_di": null,
+  "aspetta": null,
+  "assistente": null,
+  "assistente_parla": null,
+  "assistente_vivo": null,
+  "attaccato": null,
+  "attesa": null,
+  "attesa_conferma": null,
+  "atteso": null,
+  "attiva": null,
+  "attivi": null,
+  "attivita": null,
+  "attivo": null,
+  "attributi": null,
+  "attuale": null,
+  "avanzamento": null,
+  "avanzata": null,
+  "avvia": null,
+  "avvii": null,
+  "avvio_automatico": null,
+  "avviso": null,
+  "azione": null,
+  "azioni": null,
+  "barra": null,
+  "barra_di_stato": null,
+  "barre": null,
+  "basta": null,
+  "battito": null,
+  "blocca_pc": null,
+  "bloccata": null,
+  "bloccate": null,
+  "blocco": null,
+  "bordi": null,
+  "bordo": null,
+  "breve": null,
+  "buchi": null,
+  "buoni": null,
+  "cambi": null,
+  "cambia": null,
+  "cambia_eco_caratteri": null,
+  "cambia_eco_parole": null,
+  "cambia_impostazione": null,
+  "cambia_modalita": null,
+  "cambia_tasto": null,
+  "cambia_velocita": null,
+  "cambia_voce": null,
+  "cambia_volume": null,
+  "cambiate": null,
+  "cambiato": null,
+  "cammina": null,
+  "campi": null,
+  "campo": null,
+  "canale": null,
+  "canali": null,
+  "cancella": null,
+  "candidati": null,
+  "capisci": null,
+  "car_al_secondo": null,
+  "carattere": null,
+  "carica": null,
+  "cartella": null,
+  "cartella_voci": null,
+  "cartelle": null,
+  "catalogo": null,
+  "categoria": null,
+  "cattura": null,
+  "cella": null,
+  "celle": null,
+  "centrale": null,
+  "centro": null,
+  "cerca": null,
+  "cerca_file": null,
+  "cerca_modelli": null,
+  "cerca_precedente": null,
+  "cerca_successivo": null,
+  "chi": null,
+  "chiamata": null,
+  "chiave": null,
+  "chiavi": null,
+  "chiavi_utente": null,
+  "chiedi": null,
+  "chiedi_ritorno": null,
+  "chiesto": null,
+  "chiudendo": null,
+  "chiudi": null,
+  "chiudi_programma": null,
+  "chiusa": null,
+  "chiuso": null,
+  "ciclo": null,
+  "cifre": null,
+  "classe": null,
+  "classe_nota": null,
+  "classi": null,
+  "clic": null,
+  "clicca": null,
+  "codice": null,
+  "codici": null,
+  "collegati": null,
+  "collegato": null,
+  "colonna": null,
+  "colonne": null,
+  "colonne_piene": null,
+  "colorato": null,
+  "comando": null,
+  "come": null,
+  "completo": null,
+  "comune": null,
+  "con_canale": null,
+  "con_fiducia": null,
+  "con_intestazione": null,
+  "con_ricevitori": null,
+  "con_ruoli": null,
+  "consuma": null,
+  "contatti": null,
+  "conteggio": null,
+  "contenute": null,
+  "contenuto": null,
+  "contesti": null,
+  "contesto": null,
+  "contesto_lettore": null,
+  "contesto_rotore": null,
+  "continua": null,
+  "contorni": null,
+  "controlla": null,
+  "controlla_e_annuncia": null,
+  "controlla_zip": null,
+  "converti": null,
+  "coppia": null,
+  "cornice": null,
+  "corpo": null,
+  "corrente": null,
+  "corta": null,
+  "cosa": null,
+  "cosa_e_la_scelta": null,
+  "costruisci": null,
+  "costruisci_inizio": null,
+  "crea": null,
+  "crea_oggetto_jaws": null,
+  "credenziali": null,
+  "criteri": null,
+  "cursore": null,
+  "cy_riga": null,
+  "da": null,
+  "da_attivare": null,
+  "da_barra": null,
+  "da_dire": null,
+  "da_fuori": null,
+  "da_importare": null,
+  "dal_rotore": null,
+  "dati": null,
+  "davanti": null,
+  "decidi": null,
+  "del_catalogo": null,
+  "dentro": null,
+  "dentro_la_finestra": null,
+  "descrivi": null,
+  "descrivi_da": null,
+  "descrivi_immagine": null,
+  "descrivi_immagine_da": null,
+  "descrivi_schermata": null,
+  "descrizione": null,
+  "descrizioni": null,
+  "destro": null,
+  "detti": null,
+  "detto": null,
+  "di": null,
+  "di_assistente": null,
+  "di_con_eco": null,
+  "di_passaggio": null,
+  "di_ritorno": null,
+  "di_tutti": null,
+  "di_vera": null,
+  "diario": null,
+  "dici": null,
+  "dimensione": null,
+  "dimentica": null,
+  "discendenti": null,
+  "disponibile": null,
+  "distacco": null,
+  "distinguono": null,
+  "dita": null,
+  "domanda": null,
+  "dopo": null,
+  "doppioni": null,
+  "dove": null,
+  "dove_cercare": null,
+  "dove_sono": null,
+  "durata": null,
+  "durata_messaggi": null,
+  "e_popup": null,
+  "eco_caratteri": null,
+  "eco_parole": null,
+  "elementi": null,
+  "elemento": null,
+  "elemento_focus": null,
+  "elenco": null,
+  "elenco_finestre": null,
+  "elevato": null,
+  "errore": null,
+  "esatte": null,
+  "esci": null,
+  "esegui_powershell": null,
+  "eseguibile": null,
+  "esempi": null,
+  "esempi_di": null,
+  "esito": null,
+  "est": null,
+  "estensioni": null,
+  "etichetta": null,
+  "etichetta_vista": null,
+  "etichette": null,
+  "evento": null,
+  "fabbrica": null,
+  "fabbriche": null,
+  "fai": null,
+  "fallisci": null,
+  "fam": null,
+  "famiglia": null,
+  "fasi": null,
+  "fatta": null,
+  "fatto": null,
+  "ferma": null,
+  "fermo": null,
+  "fianco": null,
+  "fiducia": null,
+  "figli": null,
+  "figlio": null,
+  "file_criteri": null,
+  "file_utente": null,
+  "fili": null,
+  "finale": null,
+  "fine": null,
+  "fine_testo": null,
+  "finestra": null,
+  "finestra_evento": null,
+  "finestra_java": null,
+  "finita": null,
+  "finiti": null,
+  "firma": null,
+  "fisso": null,
+  "flusso": null,
+  "focus_ora": null,
+  "fondo": null,
+  "fondo_i": null,
+  "fonte": null,
+  "fonti": null,
+  "forma": null,
+  "formato": null,
+  "formattazione_riga": null,
+  "forte": null,
+  "forza": null,
+  "foto": null,
+  "frase": null,
+  "frasi": null,
+  "fratello": null,
+  "frecce": null,
+  "freccia": null,
+  "funzione": null,
+  "fuori": null,
+  "ganci": null,
+  "generazione": null,
+  "generiche": null,
+  "gerarchia": null,
+  "gettone": null,
+  "gettoni": null,
+  "gia_aperto": null,
+  "giorno": null,
+  "gira": null,
+  "girato": null,
+  "giro": null,
+  "giu": null,
+  "grammatica": null,
+  "grezza": null,
+  "grezzi": null,
+  "grezzo": null,
+  "griglia": null,
+  "gruppi": null,
+  "gruppo": null,
+  "guarda_schermo": null,
+  "guardia": null,
+  "guasta": null,
+  "h_riga": null,
+  "ignorato": null,
+  "immagine": null,
+  "immagine_zona": null,
+  "imp": null,
+  "importa_env": null,
+  "imposta": null,
+  "impostazione": null,
+  "in_comune": null,
+  "in_piu": null,
+  "in_prova": null,
+  "inchiostro": null,
+  "incolla": null,
+  "indice": null,
+  "indice_piper": null,
+  "indietro": null,
+  "indirizzo": null,
+  "info_sistema": null,
+  "ingressi": null,
+  "ingresso": null,
+  "inizio": null,
+  "inp": null,
+  "installate": null,
+  "instrada": null,
+  "instrada_a_nucleo": null,
+  "interfaccia": null,
+  "interfaccia_viva": null,
+  "interni": null,
+  "interno": null,
+  "intero": null,
+  "interrompi": null,
+  "interrotti": null,
+  "intestazione_colonna": null,
+  "invia": null,
+  "istanza": null,
+  "italiana": null,
+  "italiane": null,
+  "kokoro_voice_scelta": null,
+  "lampeggia": null,
+  "larghezze": null,
+  "largo": null,
+  "lato": null,
+  "lavoro": null,
+  "leggi": null,
+  "leggi_appunti": null,
+  "leggi_da_qui": null,
+  "leggi_finestra": null,
+  "leggi_focus": null,
+  "leggi_integrate": null,
+  "leggi_ocr": null,
+  "leggi_ora": null,
+  "leggi_poi": null,
+  "leggi_riga": null,
+  "leggi_schermo": null,
+  "leggi_selezione": null,
+  "leggi_stato": null,
+  "leggi_testo": null,
+  "leggi_titolo": null,
+  "leggi_voci": null,
+  "letta": null,
+  "lettera": null,
+  "letti": null,
+  "letto": null,
+  "lettore": null,
+  "lettore_presente": null,
+  "lettura": null,
+  "libere": null,
+  "limite": null,
+  "limiti": null,
+  "lingua": null,
+  "livelli": null,
+  "livello": null,
+  "lo": null,
+  "log_barra": null,
+  "lunga": null,
+  "macchina": null,
+  "maiusc": null,
+  "manca": null,
+  "mancanti": null,
+  "margine": null,
+  "maschera": null,
+  "massimo": null,
+  "max_dita": null,
+  "meglio": null,
+  "meglio_l_evento": null,
+  "menu_aperto": null,
+  "mese": null,
+  "messaggio": null,
+  "metodi": null,
+  "metodo": null,
+  "metti": null,
+  "mezzi": null,
+  "migliore": null,
+  "migra": null,
+  "minimi": null,
+  "minimo": null,
+  "minuti": null,
+  "mio": null,
+  "misura": null,
+  "misure": null,
+  "modalita_touchpad": null,
+  "modelli": null,
+  "modello": null,
+  "modello_proposto": null,
+  "modi": null,
+  "modo": null,
+  "moduli": null,
+  "modulo": null,
+  "montaggio": null,
+  "mossa": null,
+  "mostra": null,
+  "mostra_finestra": null,
+  "motivo": null,
+  "motore": null,
+  "ms_tutto": null,
+  "muta": null,
+  "neutre": null,
+  "niente": null,
+  "nome": null,
+  "nome_categoria": null,
+  "nome_chiave": null,
+  "nome_da": null,
+  "nome_grillo": null,
+  "nome_ruolo": null,
+  "nome_servizio": null,
+  "nome_tasto": null,
+  "nomi": null,
+  "nomi_scelte": null,
+  "nomi_servizi": null,
+  "non_avviare": null,
+  "normale": null,
+  "normalizza": null,
+  "nota": null,
+  "note": null,
+  "noti": null,
+  "noto": null,
+  "nucleo": null,
+  "nucleo_pronto": null,
+  "numeri": null,
+  "numero": null,
+  "nuova": null,
+  "nuovi": null,
+  "nuovo": null,
+  "obiettivo": null,
+  "occupato": null,
+  "oggetti": null,
+  "oggetto": null,
+  "oggetto_attiva": null,
+  "oggetto_contenitore": null,
+  "oggetto_contenuto": null,
+  "oggetto_corrente": null,
+  "oggetto_precedente": null,
+  "oggetto_successivo": null,
+  "ogni": null,
+  "onda": null,
+  "opzioni": null,
+  "ora": null,
+  "ora_base": null,
+  "ora_versione": null,
+  "ordinati": null,
+  "ordine": null,
+  "origine": null,
+  "orologio": null,
+  "pacchetti_ok": null,
+  "pacco": null,
+  "padre": null,
+  "pagina": null,
+  "parla": null,
+  "parla_assistente": null,
+  "parola": null,
+  "parole": null,
+  "parte": null,
+  "partenza": null,
+  "parti": null,
+  "partite": null,
+  "partito": null,
+  "parziale": null,
+  "passi": null,
+  "passo": null,
+  "passo_di": null,
+  "per_aria": null,
+  "per_frase": null,
+  "per_rid": null,
+  "per_tipo": null,
+  "perche": null,
+  "percorso": null,
+  "personalizzati": null,
+  "peso": null,
+  "pezzi": null,
+  "pezzo": null,
+  "piegati": null,
+  "pieno": null,
+  "piper_del_pacchetto": null,
+  "piper_presenti": null,
+  "piper_voice_scelta": null,
+  "piu_forte": null,
+  "piu_lento": null,
+  "piu_piano": null,
+  "piu_righe": null,
+  "piu_veloce": null,
+  "posizione": null,
+  "possibili": null,
+  "predefinite": null,
+  "predefinito": null,
+  "prefisso": null,
+  "premi": null,
+  "premi_tasti": null,
+  "prepara": null,
+  "presa": null,
+  "presentazione": null,
+  "presente": null,
+  "presenti": null,
+  "prima": null,
+  "primo": null,
+  "primo_piano_normale": null,
+  "principali": null,
+  "problemi": null,
+  "processi": null,
+  "processi_aperti": null,
+  "processi_davanti": null,
+  "processo": null,
+  "produttore": null,
+  "profilo": null,
+  "progid_altrui": null,
+  "programdata": null,
+  "programma": null,
+  "pronta": null,
+  "pronti": null,
+  "pronto": null,
+  "pronto_da": null,
+  "pronto_topo": null,
+  "pronuncia": null,
+  "proposte": null,
+  "prova": null,
+  "prova_collegamento": null,
+  "prove": null,
+  "pulisci": null,
+  "pulitore": null,
+  "punta": null,
+  "punteggi": null,
+  "punteggio": null,
+  "punto": null,
+  "puo": null,
+  "puo_partire": null,
+  "quadro": null,
+  "quale": null,
+  "quali": null,
+  "qualita": null,
+  "quando": null,
+  "quante": null,
+  "quanti": null,
+  "quarto": null,
+  "qui": null,
+  "racconta": null,
+  "radice": null,
+  "radici": null,
+  "ragionamento": null,
+  "rampa": null,
+  "rapidi": null,
+  "rapido": null,
+  "rapporto": null,
+  "recenti": null,
+  "registrato": null,
+  "regola": null,
+  "regole": null,
+  "respiro": null,
+  "resto": null,
+  "rett": null,
+  "rett_s": null,
+  "rettangoli": null,
+  "rettangolo": null,
+  "riassumi": null,
+  "riassumi_da": null,
+  "riavvia": null,
+  "riavvio": null,
+  "ricarica": null,
+  "ricevitore": null,
+  "richiami": null,
+  "richiesta": null,
+  "richiesto": null,
+  "ricordato": null,
+  "rif": null,
+  "rifai": null,
+  "riga": null,
+  "riga_al": null,
+  "riga_con_selezione": null,
+  "riga_e_posizione": null,
+  "righe": null,
+  "righe_piene": null,
+  "rilancia": null,
+  "rimetti": null,
+  "rinuncia": null,
+  "ripeti": null,
+  "ripeti_risposta": null,
+  "ripetuto": null,
+  "ripristina": null,
+  "ripristina_se_serve": null,
+  "ripristina_touchpad": null,
+  "rischioso": null,
+  "rispondi": null,
+  "risposta": null,
+  "risposta_conferma": null,
+  "risultato": null,
+  "ritagli": null,
+  "ritorno": null,
+  "rotore": null,
+  "rotore_destra": null,
+  "rotore_giu": null,
+  "rotore_sinistra": null,
+  "rotore_su": null,
+  "rotto": null,
+  "ruoli": null,
+  "ruolo": null,
+  "ruolo_detto": null,
+  "saluto": null,
+  "salva_personalizzati": null,
+  "salva_voci": null,
+  "salvati": null,
+  "salvato": null,
+  "sano": null,
+  "scadenza": null,
+  "scadenze": null,
+  "scaduta": null,
+  "scarica": null,
+  "scarica_tutte": null,
+  "scartate": null,
+  "scartate_fisse": null,
+  "scegli": null,
+  "scelta": null,
+  "scelta_adesso": null,
+  "scelta_valida": null,
+  "scelte": null,
+  "scelte_piper": null,
+  "scelti": null,
+  "scelto": null,
+  "scheda": null,
+  "schermo": null,
+  "scorciatoia": null,
+  "scorri": null,
+  "scritte": null,
+  "scritto": null,
+  "scrittura": null,
+  "scrivania": null,
+  "scrive": null,
+  "scrivi": null,
+  "scrivi_appunti": null,
+  "scrivi_testo": null,
+  "scrivibile": null,
+  "secondi": null,
+  "segna": null,
+  "segna_fallita": null,
+  "segna_focus": null,
+  "segna_riuscito": null,
+  "segnale": null,
+  "segnale_errore": null,
+  "segnali": null,
+  "segni": null,
+  "segno": null,
+  "segno_i": null,
+  "selezione": null,
+  "senza": null,
+  "senza_ganci": null,
+  "senza_ssml": null,
+  "servizio": null,
+  "servizio_del_ruolo": null,
+  "servono": null,
+  "sess": null,
+  "sessione": null,
+  "sforzo": null,
+  "si": null,
+  "sigla": null,
+  "sistema": null,
+  "soglia": null,
+  "sopra": null,
+  "sorgente": null,
+  "sospeso": null,
+  "sotto": null,
+  "spegni": null,
+  "spegni_pc": null,
+  "spento": null,
+  "spettro": null,
+  "spiegano": null,
+  "sposta": null,
+  "spostato": null,
+  "spuntato": null,
+  "staccato": null,
+  "stati": null,
+  "stato": null,
+  "stato_detto": null,
+  "stessa": null,
+  "stesso": null,
+  "stesso_elemento": null,
+  "su": null,
+  "su_annuncio": null,
+  "su_caduta": null,
+  "su_chiuso": null,
+  "su_comando": null,
+  "su_detto": null,
+  "su_dita": null,
+  "su_esc": null,
+  "su_focus": null,
+  "su_gesto": null,
+  "su_menu": null,
+  "su_messaggio": null,
+  "su_rapido": null,
+  "su_rilascio": null,
+  "su_rimesso": null,
+  "su_rotta": null,
+  "su_scelta": null,
+  "su_segnale": null,
+  "su_tasto": null,
+  "subito": null,
+  "sue": null,
+  "suggerimento": null,
+  "suona": null,
+  "suona_assistente": null,
+  "suono": null,
+  "taci": null,
+  "taci_assistente": null,
+  "taci_lettura": null,
+  "tagliata": null,
+  "tappe": null,
+  "tasti": null,
+  "tastiera": null,
+  "tasto": null,
+  "tema": null,
+  "tempo": null,
+  "tentativi": null,
+  "tentativo": null,
+  "testa": null,
+  "teste": null,
+  "testi": null,
+  "testi_scelte": null,
+  "testo": null,
+  "testo_aiuto": null,
+  "testo_al_cursore": null,
+  "testo_da_qui": null,
+  "testo_documento": null,
+  "testo_etichetta": null,
+  "testo_ocr": null,
+  "testo_uia": null,
+  "tipo": null,
+  "tipo_a_fuoco": null,
+  "titolo": null,
+  "titolo_da_dire": null,
+  "titolo_finestra": null,
+  "togli_dati_utente": null,
+  "togli_registrazione": null,
+  "torna_indietro": null,
+  "totale": null,
+  "traduci": null,
+  "tranne": null,
+  "trova": null,
+  "trovata": null,
+  "trovati": null,
+  "trovato": null,
+  "tutte": null,
+  "tutti": null,
+  "tutto": null,
+  "ultime": null,
+  "ultimo": null,
+  "ultimo_codice": null,
+  "ultimo_esito": null,
+  "unisci": null,
+  "unita": null,
+  "uscita": null,
+  "usi": null,
+  "uso": null,
+  "utente": null,
+  "utente_grezzo": null,
+  "va": null,
+  "vai_tipo": null,
+  "vale": null,
+  "validi": null,
+  "valore": null,
+  "valori": null,
+  "variabile": null,
+  "vecchia": null,
+  "vecchio": null,
+  "velocita": null,
+  "velocita_di": null,
+  "verifica": null,
+  "verifica_manifesto": null,
+  "versione": null,
+  "verso": null,
+  "vettore": null,
+  "vettori": null,
+  "via": null,
+  "vicine": null,
+  "vicini": null,
+  "visibili": null,
+  "viste": null,
+  "visti": null,
+  "vivo": null,
+  "vk_tipo": null,
+  "voce": null,
+  "voce_di_un_elenco_aperto": null,
+  "voci": null,
+  "voci_kokoro": null,
+  "volume_di": null,
+  "voluta": null,
+  "voluto": null,
+  "vuole": null,
+  "vuole_scelta": null,
+  "vuole_testo_classico": null,
+  "vuota": null,
+  "vuote": null,
+  "vuoto": null,
+  "zona": null
+ },
+ "_also": {
+  "ATTESA": [
+   "braille"
+  ],
+  "ATTESA_RIAVVIO": [
+   "tools"
+  ],
+  "CAMPO": [
+   "languages_i18n",
+   "tests"
+  ],
+  "CARTELLA": [
+   "braille",
+   "tools"
+  ],
+  "CASELLA": [
+   "tests"
+  ],
+  "CERVELLO": [
+   "languages_i18n"
+  ],
+  "CHIAVI": [
+   "tools"
+  ],
+  "COMANDI": [
+   "braille",
+   "tests"
+  ],
+  "COMBINATA": [
+   "tests"
+  ],
+  "ETICHETTE": [
+   "tools"
+  ],
+  "Elemento": [
+   "tests"
+  ],
+  "FINESTRA": [
+   "tests"
+  ],
+  "IMPOSTAZIONI": [
+   "tools"
+  ],
+  "Impostazioni": [
+   "tools"
+  ],
+  "LARGHEZZA": [
+   "tools"
+  ],
+  "Lettore": [
+   "tests"
+  ],
+  "MAIUSC": [
+   "tools"
+  ],
+  "MAPPA": [
+   "tools"
+  ],
+  "MARGINE": [
+   "interface"
+  ],
+  "MODELLI": [
+   "braille",
+   "tools"
+  ],
+  "MODI": [
+   "tools",
+   "tests"
+  ],
+  "OGNI": [
+   "braille"
+  ],
+  "PANNELLO": [
+   "tests"
+  ],
+  "PULSANTE": [
+   "tests"
+  ],
+  "RETT_MAX_H": [
+   "tools"
+  ],
+  "RETT_MAX_W": [
+   "tools"
+  ],
+  "RIGA": [
+   "braille"
+  ],
+  "RUOLI": [
+   "tools"
+  ],
+  "SVILUPPO": [
+   "tools"
+  ],
+  "Tasti": [
+   "braille"
+  ],
+  "VELOCITA": [
+   "braille"
+  ],
+  "VERSIONE": [
+   "braille"
+  ],
+  "VOCI": [
+   "tools",
+   "tests"
+  ],
+  "Voce": [
+   "tests"
+  ],
+  "_CAMBI": [
+   "tools"
+  ],
+  "_ESTENSIONI": [
+   "languages_i18n"
+  ],
+  "_ESTESO": [
+   "braille"
+  ],
+  "_FRASI": [
+   "languages_i18n"
+  ],
+  "_SU": [
+   "braille"
+  ],
+  "_apri": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "_arriva": [
+   "tests"
+  ],
+  "_aspetta": [
+   "braille",
+   "tests"
+  ],
+  "_assistente": [
+   "tests"
+  ],
+  "_attesa": [
+   "braille"
+  ],
+  "_avvia": [
+   "tools"
+  ],
+  "_barra_cursore": [
+   "tests"
+  ],
+  "_blocco": [
+   "braille",
+   "tools"
+  ],
+  "_bordi": [
+   "tools"
+  ],
+  "_catalogo": [
+   "tools"
+  ],
+  "_cerca": [
+   "braille",
+   "tests"
+  ],
+  "_chiedi": [
+   "tools"
+  ],
+  "_chiuso": [
+   "braille"
+  ],
+  "_classificatore": [
+   "tools"
+  ],
+  "_coda": [
+   "interface",
+   "tests"
+  ],
+  "_conferma": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "_conti": [
+   "tests"
+  ],
+  "_continua": [
+   "tests"
+  ],
+  "_da_preparare": [
+   "tests"
+  ],
+  "_dici": [
+   "tests"
+  ],
+  "_elemento_al_braille": [
+   "tests"
+  ],
+  "_figlio": [
+   "tests"
+  ],
+  "_fine": [
+   "braille"
+  ],
+  "_finto": [
+   "tests"
+  ],
+  "_focus_ora": [
+   "tests"
+  ],
+  "_formati": [
+   "tests"
+  ],
+  "_formati_della": [
+   "tests"
+  ],
+  "_formattazione": [
+   "tests"
+  ],
+  "_frasi_corte": [
+   "tests"
+  ],
+  "_gen_finestra": [
+   "tests"
+  ],
+  "_gesti": [
+   "tests"
+  ],
+  "_gesto": [
+   "braille"
+  ],
+  "_gira": [
+   "braille",
+   "tests"
+  ],
+  "_giro_a": [
+   "tests"
+  ],
+  "_giu": [
+   "braille",
+   "tests"
+  ],
+  "_immagine": [
+   "tools"
+  ],
+  "_in_corso": [
+   "braille",
+   "tests"
+  ],
+  "_inizio": [
+   "braille",
+   "tools"
+  ],
+  "_intestazione": [
+   "tests"
+  ],
+  "_lascia": [
+   "tests"
+  ],
+  "_lavora": [
+   "tools"
+  ],
+  "_leggi": [
+   "braille",
+   "languages_i18n",
+   "tests"
+  ],
+  "_manda_pid": [
+   "tests"
+  ],
+  "_mangiati": [
+   "tests"
+  ],
+  "_mappa_barra": [
+   "tests"
+  ],
+  "_messaggio": [
+   "interface",
+   "braille"
+  ],
+  "_modello": [
+   "braille"
+  ],
+  "_modulo_del_focus": [
+   "tests"
+  ],
+  "_mostra": [
+   "braille"
+  ],
+  "_nome": [
+   "tests"
+  ],
+  "_numero": [
+   "tools"
+  ],
+  "_parola": [
+   "tests"
+  ],
+  "_persi": [
+   "tests"
+  ],
+  "_pezzo": [
+   "tests"
+  ],
+  "_piu": [
+   "tests"
+  ],
+  "_piu_righe": [
+   "tests"
+  ],
+  "_porta": [
+   "braille"
+  ],
+  "_prova": [
+   "braille"
+  ],
+  "_riavvia": [
+   "interface"
+  ],
+  "_ricevitori": [
+   "tests"
+  ],
+  "_richiedi": [
+   "tests"
+  ],
+  "_richiesta": [
+   "braille",
+   "tests"
+  ],
+  "_ricorda": [
+   "tests"
+  ],
+  "_riga": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "_riga_al_braille": [
+   "tests"
+  ],
+  "_riga_e_selezione_al_braille": [
+   "tests"
+  ],
+  "_righe": [
+   "interface",
+   "braille",
+   "tests"
+  ],
+  "_rilascio": [
+   "braille"
+  ],
+  "_rimesso_a": [
+   "tests"
+  ],
+  "_risposta": [
+   "braille"
+  ],
+  "_salva": [
+   "interface",
+   "tools"
+  ],
+  "_scartati": [
+   "braille"
+  ],
+  "_scelta": [
+   "interface"
+  ],
+  "_scelto": [
+   "interface"
+  ],
+  "_scrittura": [
+   "tests"
+  ],
+  "_scrivi": [
+   "braille"
+  ],
+  "_scrivo": [
+   "tests"
+  ],
+  "_segni": [
+   "tests"
+  ],
+  "_senza_focus": [
+   "tests"
+  ],
+  "_sospeso": [
+   "tests"
+  ],
+  "_stati_detti": [
+   "braille"
+  ],
+  "_stato": [
+   "interface",
+   "braille"
+  ],
+  "_su_gesto": [
+   "braille"
+  ],
+  "_sveglia": [
+   "braille",
+   "tests"
+  ],
+  "_tabella": [
+   "tools"
+  ],
+  "_tasti": [
+   "braille"
+  ],
+  "_tasto": [
+   "braille",
+   "tests"
+  ],
+  "_tasto_a": [
+   "tests"
+  ],
+  "_testo": [
+   "tools"
+  ],
+  "_titolo": [
+   "tests"
+  ],
+  "_trovati": [
+   "tests"
+  ],
+  "_trovato": [
+   "tests"
+  ],
+  "_ultima": [
+   "braille"
+  ],
+  "_ultimo": [
+   "tests"
+  ],
+  "_ultimo_colpo": [
+   "tests"
+  ],
+  "_usato": [
+   "tests"
+  ],
+  "_uscita": [
+   "tests"
+  ],
+  "_utente": [
+   "tests"
+  ],
+  "_valore": [
+   "interface"
+  ],
+  "_verifica": [
+   "languages_i18n",
+   "tests"
+  ],
+  "_visti": [
+   "tools"
+  ],
+  "_voce": [
+   "tests"
+  ],
+  "_vuole": [
+   "tools"
+  ],
+  "accendi": [
+   "tests"
+  ],
+  "acceso": [
+   "braille",
+   "tools"
+  ],
+  "adesso": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "aggiungi": [
+   "interface",
+   "braille"
+  ],
+  "aiuto": [
+   "interface"
+  ],
+  "alto": [
+   "interface",
+   "braille"
+  ],
+  "altri": [
+   "braille"
+  ],
+  "altro": [
+   "interface"
+  ],
+  "ambiente": [
+   "tools",
+   "tests"
+  ],
+  "ambiente_rilancio": [
+   "tests"
+  ],
+  "anche_finti": [
+   "tests"
+  ],
+  "annulla": [
+   "tests"
+  ],
+  "annunci": [
+   "tools"
+  ],
+  "aperti": [
+   "tools",
+   "tests"
+  ],
+  "aperto": [
+   "tools",
+   "tests"
+  ],
+  "apri": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "argomenti": [
+   "tools"
+  ],
+  "argomento": [
+   "interface",
+   "tests"
+  ],
+  "aspetta": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "assistente": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "attesa": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "atteso": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "attiva": [
+   "tests"
+  ],
+  "attivo": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "attributi": [
+   "tests"
+  ],
+  "attuale": [
+   "interface",
+   "tools"
+  ],
+  "avvia": [
+   "tests"
+  ],
+  "avvii": [
+   "tests"
+  ],
+  "avviso": [
+   "tools",
+   "tests"
+  ],
+  "azione": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "azioni": [
+   "tools"
+  ],
+  "barra": [
+   "braille",
+   "tests"
+  ],
+  "barre": [
+   "tests"
+  ],
+  "battito": [
+   "tests"
+  ],
+  "bloccata": [
+   "tests"
+  ],
+  "blocco": [
+   "braille",
+   "tools"
+  ],
+  "buchi": [
+   "tools"
+  ],
+  "cambi": [
+   "tools"
+  ],
+  "cambia_velocita": [
+   "tests"
+  ],
+  "cambia_volume": [
+   "tests"
+  ],
+  "cambiate": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "campi": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "campo": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "canale": [
+   "tools",
+   "tests"
+  ],
+  "canali": [
+   "tools"
+  ],
+  "cancella": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "candidati": [
+   "tests"
+  ],
+  "carattere": [
+   "braille",
+   "tools"
+  ],
+  "carica": [
+   "tools"
+  ],
+  "cartella": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "catalogo": [
+   "tools",
+   "tests"
+  ],
+  "categoria": [
+   "tools"
+  ],
+  "cattura": [
+   "tools",
+   "tests"
+  ],
+  "cella": [
+   "braille",
+   "tools"
+  ],
+  "celle": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "centrale": [
+   "tools",
+   "tests"
+  ],
+  "centro": [
+   "tests"
+  ],
+  "cerca": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "cerca_modelli": [
+   "interface"
+  ],
+  "chi": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "chiamata": [
+   "tools"
+  ],
+  "chiave": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "chiavi": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "chiavi_utente": [
+   "tests"
+  ],
+  "chiedi": [
+   "interface"
+  ],
+  "chiesto": [
+   "tests"
+  ],
+  "chiudendo": [
+   "tests"
+  ],
+  "chiudi": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "chiusa": [
+   "tests"
+  ],
+  "chiuso": [
+   "tests"
+  ],
+  "classe": [
+   "languages_i18n",
+   "tools",
+   "tests"
+  ],
+  "classi": [
+   "languages_i18n",
+   "tools"
+  ],
+  "clic": [
+   "tools"
+  ],
+  "codice": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "codici": [
+   "braille"
+  ],
+  "collegati": [
+   "tools"
+  ],
+  "colonne": [
+   "braille",
+   "tools"
+  ],
+  "comando": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "completo": [
+   "tests"
+  ],
+  "comune": [
+   "braille"
+  ],
+  "contenuto": [
+   "tools",
+   "tests"
+  ],
+  "contesto": [
+   "tools"
+  ],
+  "contesto_rotore": [
+   "languages_i18n",
+   "tests"
+  ],
+  "continua": [
+   "braille"
+  ],
+  "controlla": [
+   "tools",
+   "tests"
+  ],
+  "corpo": [
+   "interface",
+   "braille",
+   "tools"
+  ],
+  "cosa": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "costruisci": [
+   "tools"
+  ],
+  "crea": [
+   "tools"
+  ],
+  "criteri": [
+   "tests"
+  ],
+  "cursore": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "da": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "da_fuori": [
+   "tests"
+  ],
+  "dati": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "davanti": [
+   "tools",
+   "tests"
+  ],
+  "dentro": [
+   "languages_i18n",
+   "tools",
+   "tests"
+  ],
+  "descrizione": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "detti": [
+   "tools",
+   "tests"
+  ],
+  "detto": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "di": [
+   "tools",
+   "tests"
+  ],
+  "diario": [
+   "interface",
+   "tools"
+  ],
+  "dici": [
+   "interface",
+   "tools"
+  ],
+  "dimensione": [
+   "braille",
+   "tools"
+  ],
+  "dimentica": [
+   "tests"
+  ],
+  "domanda": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "dopo": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "dove": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "durata": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "durata_messaggi": [
+   "braille"
+  ],
+  "eco_caratteri": [
+   "tests"
+  ],
+  "eco_parole": [
+   "tests"
+  ],
+  "elementi": [
+   "tools"
+  ],
+  "elemento": [
+   "braille",
+   "tests"
+  ],
+  "elenco": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "elevato": [
+   "tools"
+  ],
+  "errore": [
+   "interface",
+   "tools"
+  ],
+  "esci": [
+   "tests"
+  ],
+  "eseguibile": [
+   "languages_i18n"
+  ],
+  "esempi": [
+   "tools"
+  ],
+  "esito": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "est": [
+   "braille"
+  ],
+  "etichetta": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "etichette": [
+   "tools"
+  ],
+  "evento": [
+   "braille",
+   "tools"
+  ],
+  "fabbriche": [
+   "interface",
+   "tests"
+  ],
+  "famiglia": [
+   "interface",
+   "tests"
+  ],
+  "fasi": [
+   "tools"
+  ],
+  "fatto": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "ferma": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "fermo": [
+   "interface",
+   "tools"
+  ],
+  "figli": [
+   "tests"
+  ],
+  "figlio": [
+   "tools"
+  ],
+  "file_utente": [
+   "tests"
+  ],
+  "fili": [
+   "tools"
+  ],
+  "fine": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "finestra": [
+   "languages_i18n",
+   "tools",
+   "tests"
+  ],
+  "firma": [
+   "tools",
+   "tests"
+  ],
+  "flusso": [
+   "braille",
+   "tests"
+  ],
+  "focus_ora": [
+   "languages_i18n",
+   "tests"
+  ],
+  "fondo": [
+   "tools"
+  ],
+  "fonte": [
+   "tools",
+   "tests"
+  ],
+  "fonti": [
+   "tools"
+  ],
+  "forma": [
+   "interface",
+   "tools"
+  ],
+  "forza": [
+   "tests"
+  ],
+  "foto": [
+   "braille",
+   "tests"
+  ],
+  "frase": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "frasi": [
+   "tools"
+  ],
+  "frecce": [
+   "tests"
+  ],
+  "freccia": [
+   "tests"
+  ],
+  "funzione": [
+   "braille",
+   "tools"
+  ],
+  "fuori": [
+   "interface",
+   "tests"
+  ],
+  "ganci": [
+   "tools"
+  ],
+  "generazione": [
+   "tools",
+   "tests"
+  ],
+  "giorno": [
+   "tools"
+  ],
+  "gira": [
+   "tools"
+  ],
+  "giro": [
+   "interface",
+   "tools"
+  ],
+  "giu": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "grezzi": [
+   "tests"
+  ],
+  "grezzo": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "griglia": [
+   "tools"
+  ],
+  "gruppi": [
+   "tools"
+  ],
+  "gruppo": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "guardia": [
+   "tests"
+  ],
+  "immagine": [
+   "tools"
+  ],
+  "imp": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "imposta": [
+   "tests"
+  ],
+  "indice": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "indietro": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "indirizzo": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "ingresso": [
+   "braille",
+   "tests"
+  ],
+  "inizio": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "installate": [
+   "interface",
+   "tools"
+  ],
+  "instrada": [
+   "braille"
+  ],
+  "interfaccia": [
+   "tests"
+  ],
+  "interno": [
+   "tools"
+  ],
+  "interrompi": [
+   "tools",
+   "tests"
+  ],
+  "invia": [
+   "interface",
+   "tools"
+  ],
+  "lampeggia": [
+   "braille",
+   "tests"
+  ],
+  "larghezze": [
+   "tools"
+  ],
+  "largo": [
+   "tools"
+  ],
+  "lato": [
+   "tools",
+   "tests"
+  ],
+  "lavoro": [
+   "tools"
+  ],
+  "leggi": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "leggi_da_qui": [
+   "languages_i18n",
+   "tests"
+  ],
+  "letta": [
+   "tools",
+   "tests"
+  ],
+  "lettera": [
+   "tools"
+  ],
+  "letti": [
+   "braille"
+  ],
+  "letto": [
+   "tests"
+  ],
+  "lettore": [
+   "languages_i18n",
+   "tools",
+   "tests"
+  ],
+  "lettura": [
+   "braille",
+   "tools"
+  ],
+  "limite": [
+   "braille"
+  ],
+  "lingua": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "livelli": [
+   "tools",
+   "tests"
+  ],
+  "livello": [
+   "tools",
+   "tests"
+  ],
+  "lunga": [
+   "tools"
+  ],
+  "macchina": [
+   "tools",
+   "tests"
+  ],
+  "maiusc": [
+   "tools"
+  ],
+  "manca": [
+   "tools"
+  ],
+  "mancanti": [
+   "tools"
+  ],
+  "margine": [
+   "tools"
+  ],
+  "maschera": [
+   "tools"
+  ],
+  "meglio": [
+   "tools"
+  ],
+  "menu_aperto": [
+   "languages_i18n",
+   "tests"
+  ],
+  "messaggio": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "metodi": [
+   "interface",
+   "tests"
+  ],
+  "metodo": [
+   "interface",
+   "tests"
+  ],
+  "metti": [
+   "tests"
+  ],
+  "migliore": [
+   "tools"
+  ],
+  "minimi": [
+   "tools"
+  ],
+  "minuti": [
+   "tools"
+  ],
+  "misura": [
+   "tools",
+   "tests"
+  ],
+  "misure": [
+   "tools"
+  ],
+  "modelli": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "modello": [
+   "interface",
+   "braille",
+   "tools"
+  ],
+  "modi": [
+   "interface",
+   "braille",
+   "tests"
+  ],
+  "modo": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "moduli": [
+   "braille",
+   "languages_i18n",
+   "tests"
+  ],
+  "modulo": [
+   "tests"
+  ],
+  "mossa": [
+   "tools"
+  ],
+  "mostra": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "motivo": [
+   "interface",
+   "tools"
+  ],
+  "motore": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "nome": [
+   "interface",
+   "braille",
+   "languages_i18n",
+   "tools",
+   "tests"
+  ],
+  "nome_grillo": [
+   "tests"
+  ],
+  "nome_tasto": [
+   "interface",
+   "braille"
+  ],
+  "nomi": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "normale": [
+   "tests"
+  ],
+  "note": [
+   "tools"
+  ],
+  "noto": [
+   "interface"
+  ],
+  "nucleo": [
+   "tools",
+   "tests"
+  ],
+  "numero": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "nuova": [
+   "interface",
+   "tools"
+  ],
+  "nuovi": [
+   "tools"
+  ],
+  "nuovo": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "obiettivo": [
+   "tools"
+  ],
+  "occupato": [
+   "tools",
+   "tests"
+  ],
+  "oggetto": [
+   "tools",
+   "tests"
+  ],
+  "ogni": [
+   "braille"
+  ],
+  "opzioni": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "ora": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "ordinati": [
+   "tools"
+  ],
+  "ordine": [
+   "braille",
+   "tools"
+  ],
+  "origine": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "orologio": [
+   "tests"
+  ],
+  "padre": [
+   "tests"
+  ],
+  "pagina": [
+   "interface",
+   "braille",
+   "languages_i18n",
+   "tools",
+   "tests"
+  ],
+  "parla": [
+   "tools",
+   "tests"
+  ],
+  "parola": [
+   "tests"
+  ],
+  "parole": [
+   "tools"
+  ],
+  "parte": [
+   "tools"
+  ],
+  "partenza": [
+   "tools"
+  ],
+  "parti": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "partite": [
+   "tests"
+  ],
+  "partito": [
+   "tests"
+  ],
+  "passi": [
+   "tools",
+   "tests"
+  ],
+  "passo": [
+   "tools",
+   "tests"
+  ],
+  "perche": [
+   "interface",
+   "braille",
+   "tools"
+  ],
+  "percorso": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "peso": [
+   "tools"
+  ],
+  "pezzi": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "pezzo": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "pieno": [
+   "tools"
+  ],
+  "posizione": [
+   "braille",
+   "tests"
+  ],
+  "predefinite": [
+   "tests"
+  ],
+  "predefinito": [
+   "languages_i18n"
+  ],
+  "premi": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "presentazione": [
+   "braille"
+  ],
+  "presente": [
+   "tests"
+  ],
+  "presenti": [
+   "interface",
+   "braille"
+  ],
+  "prima": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "primo": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "problemi": [
+   "tools"
+  ],
+  "processi": [
+   "interface",
+   "tools"
+  ],
+  "processo": [
+   "tests"
+  ],
+  "produttore": [
+   "tests"
+  ],
+  "profilo": [
+   "tools",
+   "tests"
+  ],
+  "programdata": [
+   "tests"
+  ],
+  "programma": [
+   "languages_i18n",
+   "tools",
+   "tests"
+  ],
+  "pronto": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "pronto_da": [
+   "tests"
+  ],
+  "pronuncia": [
+   "tools",
+   "tests"
+  ],
+  "prova": [
+   "interface",
+   "tools"
+  ],
+  "prove": [
+   "tools"
+  ],
+  "punta": [
+   "tests"
+  ],
+  "punteggi": [
+   "tools"
+  ],
+  "punteggio": [
+   "tools"
+  ],
+  "quale": [
+   "tools",
+   "tests"
+  ],
+  "quali": [
+   "interface",
+   "tools"
+  ],
+  "quando": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "quante": [
+   "interface",
+   "tools"
+  ],
+  "quanti": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "qui": [
+   "tools"
+  ],
+  "radice": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "radici": [
+   "tools"
+  ],
+  "ragionamento": [
+   "tools"
+  ],
+  "rapidi": [
+   "tools",
+   "tests"
+  ],
+  "rapido": [
+   "tools"
+  ],
+  "rapporto": [
+   "braille"
+  ],
+  "regola": [
+   "braille",
+   "tools"
+  ],
+  "regole": [
+   "braille",
+   "tests"
+  ],
+  "resto": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "riavvio": [
+   "tools"
+  ],
+  "richiesta": [
+   "tools"
+  ],
+  "rif": [
+   "tests"
+  ],
+  "riga": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "righe": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "rimetti": [
+   "tests"
+  ],
+  "risposta": [
+   "tools",
+   "tests"
+  ],
+  "risultato": [
+   "tools"
+  ],
+  "rotore": [
+   "tests"
+  ],
+  "rotto": [
+   "tests"
+  ],
+  "ruoli": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "ruolo": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "salvato": [
+   "interface",
+   "tools"
+  ],
+  "scadenza": [
+   "braille"
+  ],
+  "scarica": [
+   "tools"
+  ],
+  "scartate": [
+   "interface"
+  ],
+  "scegli": [
+   "braille"
+  ],
+  "scelta": [
+   "tools",
+   "tests"
+  ],
+  "scelte": [
+   "interface",
+   "tools"
+  ],
+  "scelti": [
+   "tools"
+  ],
+  "scelto": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "schermo": [
+   "tests"
+  ],
+  "scritte": [
+   "tools",
+   "tests"
+  ],
+  "scritto": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "scrittura": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "scrive": [
+   "tools"
+  ],
+  "scrivi": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "scrivibile": [
+   "tools"
+  ],
+  "secondi": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "segnali": [
+   "tools"
+  ],
+  "segno": [
+   "tools"
+  ],
+  "selezione": [
+   "braille",
+   "tests"
+  ],
+  "senza": [
+   "tools"
+  ],
+  "servizio": [
+   "interface"
+  ],
+  "servono": [
+   "interface"
+  ],
+  "si": [
+   "interface",
+   "tests"
+  ],
+  "soglia": [
+   "tools"
+  ],
+  "sopra": [
+   "braille"
+  ],
+  "sorgente": [
+   "tools"
+  ],
+  "sotto": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "spegni": [
+   "tests"
+  ],
+  "spento": [
+   "tools",
+   "tests"
+  ],
+  "spuntato": [
+   "tests"
+  ],
+  "stati": [
+   "tests"
+  ],
+  "stato": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "su": [
+   "braille",
+   "tools"
+  ],
+  "su_caduta": [
+   "tests"
+  ],
+  "su_comando": [
+   "tests"
+  ],
+  "su_detto": [
+   "tools"
+  ],
+  "su_dita": [
+   "tests"
+  ],
+  "su_esc": [
+   "tests"
+  ],
+  "su_focus": [
+   "languages_i18n",
+   "tests"
+  ],
+  "su_gesto": [
+   "braille",
+   "tests"
+  ],
+  "su_menu": [
+   "tests"
+  ],
+  "su_rapido": [
+   "tests"
+  ],
+  "su_rilascio": [
+   "tests"
+  ],
+  "su_scelta": [
+   "tests"
+  ],
+  "su_segnale": [
+   "tests"
+  ],
+  "su_tasto": [
+   "tests"
+  ],
+  "suona": [
+   "tests"
+  ],
+  "suono": [
+   "tests"
+  ],
+  "taci": [
+   "tests"
+  ],
+  "tappe": [
+   "tests"
+  ],
+  "tasti": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "tasto": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "tema": [
+   "interface",
+   "tools"
+  ],
+  "tempo": [
+   "braille"
+  ],
+  "tentativi": [
+   "tools",
+   "tests"
+  ],
+  "tentativo": [
+   "braille",
+   "tests"
+  ],
+  "testa": [
+   "braille"
+  ],
+  "testi": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "testo": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "testo_al_cursore": [
+   "languages_i18n"
+  ],
+  "tipo": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "titolo": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "totale": [
+   "tools"
+  ],
+  "traduci": [
+   "braille",
+   "tests"
+  ],
+  "trova": [
+   "tools"
+  ],
+  "trovata": [
+   "tools"
+  ],
+  "trovati": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "trovato": [
+   "braille",
+   "tests"
+  ],
+  "tutte": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "tutti": [
+   "tools"
+  ],
+  "tutto": [
+   "tools",
+   "tests"
+  ],
+  "ultimo": [
+   "braille",
+   "languages_i18n",
+   "tools",
+   "tests"
+  ],
+  "ultimo_esito": [
+   "tests"
+  ],
+  "unisci": [
+   "tools"
+  ],
+  "unita": [
+   "braille",
+   "languages_i18n",
+   "tests"
+  ],
+  "uscita": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "uso": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "utente": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "utente_grezzo": [
+   "tests"
+  ],
+  "valore": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "valori": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "variabile": [
+   "tests"
+  ],
+  "vecchia": [
+   "tests"
+  ],
+  "vecchio": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "velocita": [
+   "interface",
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "verifica": [
+   "tools"
+  ],
+  "versione": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "verso": [
+   "braille"
+  ],
+  "vettori": [
+   "tools"
+  ],
+  "via": [
+   "interface",
+   "tests"
+  ],
+  "visibili": [
+   "tools"
+  ],
+  "viste": [
+   "tools",
+   "tests"
+  ],
+  "visti": [
+   "tools",
+   "tests"
+  ],
+  "voce": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "voci": [
+   "interface",
+   "tools",
+   "tests"
+  ],
+  "voluta": [
+   "tools"
+  ],
+  "vuole": [
+   "tools",
+   "tests"
+  ],
+  "vuole_scelta": [
+   "tests"
+  ],
+  "vuota": [
+   "interface",
+   "braille",
+   "tests"
+  ],
+  "zona": [
+   "tools"
+  ]
+ }
+}

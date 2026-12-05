@@ -1,0 +1,17 @@
+{
+ "keep": ["grillo", "aggiorna", "applica", "all_avvio", "fallita", "ErroreAggiornamento", "avvio",
+          "installa", "installa_passi", "risorse", "conftest"],
+ "_why": {
+  "grillo": "package name, row 1.2: run by every launcher, required by the update zip check",
+  "aggiorna": "grillo/aggiorna.py, row 1.3: 0.1.x avvio.py loads it by path",
+  "applica": "row 1.3: called by every installed avvio.py",
+  "all_avvio": "row 1.3: called by every installed avvio.py",
+  "fallita": "row 1.3: called by every installed avvio.py",
+  "ErroreAggiornamento": "row 1.3: avvio.py tests type(e).__name__",
+  "avvio": "avvio.py, rows 1.11 and 5.1: -m avvio in every shortcut",
+  "installa": "grillo/installa.py, rows 1.4 and 5.5: old shortcuts run -m grillo.installa",
+  "installa_passi": "grillo/installa_passi.py, rows 1.5 and 5.7: Inno installer and old uninstallers run it",
+  "risorse": "grillo/risorse/grillo.ico, row 1.6: baked into shortcuts and the uninstall entry",
+  "conftest": "pytest finds tests/conftest.py by name"
+ }
+}

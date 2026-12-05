@@ -1,0 +1,510 @@
+{
+ "paths": {
+  "grillo/braille_presentazione.py": null,
+  "grillo/braille_produttori": null,
+  "grillo/braille_produttori/baum.py": null,
+  "grillo/braille_produttori/brailliant.py": null,
+  "grillo/braille_produttori/eurobraille.py": null,
+  "grillo/braille_produttori/handytech.py": null,
+  "grillo/braille_tabella.py": null,
+  "grillo/braille_tasti.py": null,
+  "grillo/braille_traduci.py": null
+ },
+ "names": {
+  "ATTESA_CONFERMA": null,
+  "ATTESA_DOPO_APERTURA": null,
+  "ATTESA_TRA_TENTATIVI": null,
+  "AUTH_CHIAVE": null,
+  "AUTH_NESSUNA": null,
+  "AZIONI_BARRA": null,
+  "Accordi": null,
+  "BAUM_BRAILLE_KEYS": null,
+  "BAUM_CELL_COUNT": null,
+  "BAUM_COMMUNICATION_CHANNEL": null,
+  "BAUM_DEVICE_ID": null,
+  "BAUM_DISPLAY_DATA": null,
+  "BAUM_DISPLAY_KEYS": null,
+  "BAUM_JOYSTICK_KEYS": null,
+  "BAUM_POWERDOWN": null,
+  "BAUM_PROTOCOL_ONOFF": null,
+  "BAUM_REQUEST_INFO": null,
+  "BAUM_ROUTING_KEY": null,
+  "BAUM_ROUTING_KEYS": null,
+  "BAUM_RSP_LENGTHS": null,
+  "BAUM_SERIAL_NUMBER": null,
+  "BLOCCO_PASSCHAR": null,
+  "BLOCCO_PASSDOTS": null,
+  "BLOCCO_PASSKEY": null,
+  "BLOCCO_ROUTE": null,
+  "Barra": null,
+  "CAPS_CELLE": null,
+  "CELLA_6": null,
+  "CELLA_8": null,
+  "CELLE_SENZA_DISPLAY": null,
+  "CONVERTITORI": null,
+  "CURSORE": null,
+  "Cercatore": null,
+  "Combinazione": null,
+  "Combinazioni": null,
+  "DISPOSITIVI": null,
+  "DURATA_MESSAGGI": null,
+  "DriverBarra": null,
+  "EB_VISU": null,
+  "EB_VISU_DOT": null,
+  "FINE_ESTESO": null,
+  "FlussoConvertitore": null,
+  "GENERICI": null,
+  "Gesto": null,
+  "HID_ALTRI": null,
+  "HID_PAGINA_HUMANWARE": null,
+  "INSTRADAMENTO_1": null,
+  "INSTRADAMENTO_2": null,
+  "INSTRADAMENTO_3": null,
+  "KEYS_ESITIME": null,
+  "LAMPEGGIO": null,
+  "MODULI": null,
+  "Modello": null,
+  "NOME": null,
+  "NOMI": null,
+  "NOMI_BLUETOOTH": null,
+  "NON_SUPPORTATE": null,
+  "NUMERO_CELLE": null,
+  "PAGINA": null,
+  "PAGINA_STANDARD": null,
+  "PARITA": null,
+  "PEZZI": null,
+  "PORTA": null,
+  "POSIZIONE_DETTA": null,
+  "PUNTI": null,
+  "P_DIMENSIONI": null,
+  "P_ECCEZIONE": null,
+  "P_ERRORE": null,
+  "P_LASCIA_TTY": null,
+  "P_NOME": null,
+  "P_SCRIVI": null,
+  "P_TASTO": null,
+  "P_VERSIONE": null,
+  "PortaHid": null,
+  "PortaSeriale": null,
+  "Presentazione": null,
+  "Pulsante": null,
+  "RISERVA": null,
+  "RUOLI_ABBREVIATI": null,
+  "SCONOSCIUTO": null,
+  "SERIALI": null,
+  "SIMBOLI": null,
+  "STATI_ABBREVIATI": null,
+  "Scrittura": null,
+  "StatoTasti": null,
+  "TABELLE": null,
+  "TASTI": null,
+  "TASTI_BRL": null,
+  "TASTO_INSTRADAMENTO": null,
+  "TENTATIVI": null,
+  "TIPO_COMANDO": null,
+  "TIPO_MASCHERA": null,
+  "Traduttore": null,
+  "Trovato": null,
+  "WF_CARATTERI": null,
+  "WF_CURSORE": null,
+  "WF_REGIONE": null,
+  "WF_TESTO": null,
+  "_ACCENTATE_6": null,
+  "_ATTESA_SCADUTA": null,
+  "_Attesa": null,
+  "_COMUNI": null,
+  "_COMUNI_BNOTE": null,
+  "_CONDIVISO": null,
+  "_DA_SOLI": null,
+  "_DOPO_LETTERA": null,
+  "_Descrittore": null,
+  "_ERRORE_ACCESSO": null,
+  "_ERRORE_CONDIVISIONE": null,
+  "_ESC_INVIO": null,
+  "_INDIETRO": null,
+  "_INDIRIZZO_BT": null,
+  "_INVALIDO": null,
+  "_IN_CORSO": null,
+  "_Intervallo": null,
+  "_Pipa": null,
+  "_Regione": null,
+  "_SERIALE": null,
+  "_SOVRAPPOSTO": null,
+  "_STATO": null,
+  "_TASTI_BASE": null,
+  "_abbrevia": null,
+  "_accordi": null,
+  "_al_contrario": null,
+  "_avvisa_non_supportate": null,
+  "_blocco_scrivi": null,
+  "_brltty_detto": null,
+  "_brltty_dopo": null,
+  "_bt_dopo": null,
+  "_celle": null,
+  "_celle_init": null,
+  "_chiudi_messaggio": null,
+  "_chiusa": null,
+  "_collega": null,
+  "_combinazione": null,
+  "_con_ack": null,
+  "_convertitore": null,
+  "_dati_sistema": null,
+  "_detto_porta": null,
+  "_elenco": null,
+  "_esce": null,
+  "_escludi": null,
+  "_evento": null,
+  "_fai": null,
+  "_ferma": null,
+  "_fine_messaggio": null,
+  "_finestra_con": null,
+  "_fisso": null,
+  "_flusso": null,
+  "_hid_dopo": null,
+  "_ignora": null,
+  "_ignora_rilasci": null,
+  "_in_attesa": null,
+  "_inizio_messaggio": null,
+  "_interpreta": null,
+  "_inversi": null,
+  "_inverso": null,
+  "_invia": null,
+  "_istanza_pronta": null,
+  "_leggi_finche_aperta": null,
+  "_lingua": null,
+  "_manda": null,
+  "_manda_gesto": null,
+  "_manda_pacchetto": null,
+  "_manda_rapporto": null,
+  "_moduli": null,
+  "_moduli_caricati": null,
+  "_non_supportate": null,
+  "_nuova": null,
+  "_occupati": null,
+  "_ogni": null,
+  "_pacchetto": null,
+  "_parti": null,
+  "_persa": null,
+  "_perse_presto": null,
+  "_prova_brltty": null,
+  "_prova_porta": null,
+  "_prova_produttori": null,
+  "_rapporto": null,
+  "_regione": null,
+  "_resto": null,
+  "_ricevi": null,
+  "_ricevi_convertitore": null,
+  "_ricevi_hid": null,
+  "_ricevi_seriale": null,
+  "_rifai": null,
+  "_ruoli_detti": null,
+  "_saluta": null,
+  "_scartati_prod": null,
+  "_sconosciuto": null,
+  "_scorri": null,
+  "_scrivi_finche_aperta": null,
+  "_significato": null,
+  "_sistema": null,
+  "_sotto": null,
+  "_spegni": null,
+  "_stringa": null,
+  "_su_ack": null,
+  "_su_persa": null,
+  "_tentativi": null,
+  "_tieni": null,
+  "_tipo": null,
+  "_unisci": null,
+  "_usa_set_report": null,
+  "_usb_dopo": null,
+  "_visti_usb": null,
+  "_vivi": null,
+  "a_capo": null,
+  "a_testo": null,
+  "accesso": null,
+  "arrivata": null,
+  "attesa_scrittura": null,
+  "avanti": null,
+  "avvisi": null,
+  "avviso_non_supportata": null,
+  "blocchi_hid": null,
+  "bluetooth_presenti": null,
+  "bottoni": null,
+  "cambia_traduttore": null,
+  "cambiata": null,
+  "carattere_alla_cella": null,
+  "celle_da_caps": null,
+  "celle_da_init": null,
+  "celle_pacchetto": null,
+  "celle_stato": null,
+  "celle_viste": null,
+  "chiudi_messaggio": null,
+  "coll": null,
+  "collega": null,
+  "collegamento": null,
+  "comandi": null,
+  "combinazione": null,
+  "con_app": null,
+  "con_cursore": null,
+  "corpo_seriale": null,
+  "da_file": null,
+  "da_testo": null,
+  "decodifica": null,
+  "dettos": null,
+  "dillo": null,
+  "dim_lettura": null,
+  "dim_scrittura": null,
+  "escludi": null,
+  "eventi": null,
+  "evidenzia": null,
+  "falliti": null,
+  "fatti": null,
+  "formati": null,
+  "frame_dopo": null,
+  "genere": null,
+  "gesto": null,
+  "h_leggi": null,
+  "h_scrivi": null,
+  "ha_messaggio": null,
+  "hid_accettato": null,
+  "hid_presenti": null,
+  "identita": null,
+  "ignoti": null,
+  "imposta_feature": null,
+  "imposta_rapporto_uscita": null,
+  "indietro_8_punti": null,
+  "indirizzo_bluetooth": null,
+  "inversi": null,
+  "inverso": null,
+  "inviato": null,
+  "lasciato": null,
+  "leggi_arg": null,
+  "leggi_feature": null,
+  "leggi_pacchetto": null,
+  "libera": null,
+  "limite_ms": null,
+  "lung": null,
+  "lunghezza": null,
+  "lungo": null,
+  "manda": null,
+  "mappa": null,
+  "mappa_scan": null,
+  "moduli_scelti": null,
+  "nome_bluetooth": null,
+  "nome_connessione": null,
+  "nome_tabella": null,
+  "nomi_comuni": null,
+  "nomi_nvda": null,
+  "nomi_tasti": null,
+  "nuova_di": null,
+  "pacchetto": null,
+  "pacchetto_celle": null,
+  "pacchetto_esteso": null,
+  "pacchetto_hid": null,
+  "parita": null,
+  "per": null,
+  "per_rapporto": null,
+  "per_ruolo": null,
+  "percorsi": null,
+  "persa": null,
+  "porta": null,
+  "porte_presenti": null,
+  "posizioni": null,
+  "posti": null,
+  "premuto": null,
+  "prodotto": null,
+  "produttori": null,
+  "punti": null,
+  "punti_7_8": null,
+  "quanti_max": null,
+  "raddoppia_esc": null,
+  "rapporti_hid": null,
+  "rapporto_celle": null,
+  "rapporto_hid": null,
+  "regione": null,
+  "resta": null,
+  "ricevi": null,
+  "ridisegna": null,
+  "riprova": null,
+  "ruoli_inv": null,
+  "saltate": null,
+  "scritti": null,
+  "segnate": null,
+  "seguente": null,
+  "sei_punti": null,
+  "seriali": null,
+  "seriali_presenti": null,
+  "servono_app": null,
+  "significato": null,
+  "simbolo": null,
+  "solo": null,
+  "solo_punti": null,
+  "spazi": null,
+  "spazi_laterali": null,
+  "spazio": null,
+  "speciali": null,
+  "stati_inv": null,
+  "su_persa": null,
+  "tabella_8_punti": null,
+  "tasti_del_modello": null,
+  "tasti_hid": null,
+  "tieni": null,
+  "tipi": null,
+  "uguali": null,
+  "ultima": null,
+  "un_carattere_una_cella": null,
+  "usb_presenti": null,
+  "valida": null,
+  "vecchie": null,
+  "visti_prima": null
+ },
+ "_also": {
+  "PAGINA": [
+   "tools"
+  ],
+  "PORTA": [
+   "tools"
+  ],
+  "TASTI": [
+   "tools"
+  ],
+  "_celle": [
+   "tools",
+   "tests"
+  ],
+  "_invia": [
+   "tools"
+  ],
+  "_lingua": [
+   "tests"
+  ],
+  "_moduli": [
+   "tests"
+  ],
+  "_ricevi": [
+   "tests"
+  ],
+  "_sistema": [
+   "tools",
+   "tests"
+  ],
+  "_usb_dopo": [
+   "tests"
+  ],
+  "a_testo": [
+   "tests"
+  ],
+  "attesa_scrittura": [
+   "tests"
+  ],
+  "avanti": [
+   "tools",
+   "tests"
+  ],
+  "avvisi": [
+   "tests"
+  ],
+  "comandi": [
+   "tests"
+  ],
+  "da_testo": [
+   "tests"
+  ],
+  "dim_scrittura": [
+   "tests"
+  ],
+  "eventi": [
+   "tools",
+   "tests"
+  ],
+  "falliti": [
+   "tools",
+   "tests"
+  ],
+  "fatti": [
+   "tools",
+   "tests"
+  ],
+  "identita": [
+   "tests"
+  ],
+  "imposta_rapporto_uscita": [
+   "tests"
+  ],
+  "lasciato": [
+   "languages_i18n"
+  ],
+  "leggi_feature": [
+   "tests"
+  ],
+  "lungo": [
+   "tests"
+  ],
+  "manda": [
+   "tests"
+  ],
+  "mappa": [
+   "tools"
+  ],
+  "pacchetto": [
+   "tools",
+   "tests"
+  ],
+  "parita": [
+   "tests"
+  ],
+  "per": [
+   "languages_i18n",
+   "tools"
+  ],
+  "percorsi": [
+   "tests"
+  ],
+  "persa": [
+   "tests"
+  ],
+  "porta": [
+   "tests"
+  ],
+  "posti": [
+   "tools",
+   "tests"
+  ],
+  "punti": [
+   "tools"
+  ],
+  "resta": [
+   "tests"
+  ],
+  "ricevi": [
+   "tests"
+  ],
+  "scritti": [
+   "tests"
+  ],
+  "seguente": [
+   "tools"
+  ],
+  "significato": [
+   "tools"
+  ],
+  "solo": [
+   "tools"
+  ],
+  "su_persa": [
+   "tests"
+  ],
+  "tipi": [
+   "tools"
+  ],
+  "ultima": [
+   "tools",
+   "tests"
+  ],
+  "valida": [
+   "tools"
+  ],
+  "vecchie": [
+   "tools"
+  ]
+ }
+}

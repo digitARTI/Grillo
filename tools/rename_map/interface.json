@@ -1,0 +1,241 @@
+{
+ "paths": {
+  "grillo/interfaccia": null,
+  "grillo/interfaccia/disco.py": null,
+  "grillo/interfaccia/finestra_impostazioni.py": null,
+  "grillo/interfaccia/finestre.py": null,
+  "grillo/interfaccia/guida.py": null
+ },
+ "names": {
+  "ACCENTO": null,
+  "ANIMAZIONE_MS": null,
+  "CatturaTasto": null,
+  "Cronologia": null,
+  "DIAMETRO": null,
+  "DIARI": null,
+  "DIPENDE": null,
+  "DURATA_MS": null,
+  "Disco": null,
+  "Etichetta": null,
+  "FinestraComandi": null,
+  "FinestraCronologia": null,
+  "FinestraDiagnostica": null,
+  "FinestraDizionario": null,
+  "FinestraImpostazioni": null,
+  "Guida": null,
+  "Interfaccia": null,
+  "LARGHEZZA_NOME": null,
+  "RAGGIO_NOMI": null,
+  "SUGGERIMENTO": null,
+  "VOCI_MENU": null,
+  "_Esito": null,
+  "_Finestra": null,
+  "_MODELLO": null,
+  "_Modelli": null,
+  "_Pagina": null,
+  "_PaginaAssistente": null,
+  "_SoloImpostazioni": null,
+  "_Stato": null,
+  "_VOCI_PIPER": null,
+  "_aggiungi_pagina": null,
+  "_al_centro": null,
+  "_annuncia": null,
+  "_ascolta": null,
+  "_azioni": null,
+  "_cambia": null,
+  "_cancella": null,
+  "_cancella_chiave": null,
+  "_carica": null,
+  "_chiedi_riavvio": null,
+  "_collega_ricerca_modelli": null,
+  "_come_si_legge": null,
+  "_controllo": null,
+  "_copia": null,
+  "_da_overlay": null,
+  "_di_modelli": null,
+  "_esito": null,
+  "_esporta": null,
+  "_finestre": null,
+  "_gira_indicatore": null,
+  "_importa": null,
+  "_installate": null,
+  "_metodo": null,
+  "_migra_voce": null,
+  "_modelli": null,
+  "_modelli_trovati": null,
+  "_mostra_avanzate": null,
+  "_mostra_diario": null,
+  "_mostra_spiegazione": null,
+  "_mostra_stato": null,
+  "_motore": null,
+  "_nativa": null,
+  "_nome_piper": null,
+  "_pagina": null,
+  "_pagina_avanzate": null,
+  "_pagine_chiavi": null,
+  "_prova_finita": null,
+  "_prova_motore": null,
+  "_prova_voce": null,
+  "_pulsante": null,
+  "_riempi": null,
+  "_ripristina": null,
+  "_ripristina_tutti": null,
+  "_ripristina_tutto": null,
+  "_scarica": null,
+  "_scelte": null,
+  "_schermo": null,
+  "_scompare": null,
+  "_scritto": null,
+  "_segnaposto_chiave": null,
+  "_segreto_c_e": null,
+  "_segreto_manca": null,
+  "_senza_prendere_il_primo_piano": null,
+  "_servizio_cambiato": null,
+  "_servizio_di": null,
+  "_togli": null,
+  "_vassoio": null,
+  "_vassoio_testo": null,
+  "_voci": null,
+  "_voci_da_scaricare": null,
+  "_voci_installate": null,
+  "albero": null,
+  "angolo_di": null,
+  "angolo_indicatore": null,
+  "annuncia": null,
+  "annuncia_qt": null,
+  "arrivato": null,
+  "avanza": null,
+  "avanzate": null,
+  "basso": null,
+  "bersaglio": null,
+  "categorie": null,
+  "cerchio": null,
+  "con_maiuscolo": null,
+  "controlli": null,
+  "cronologia": null,
+  "da_riavviare": null,
+  "da_solo": null,
+  "della_lingua": null,
+  "destra": null,
+  "diametro": null,
+  "disco": null,
+  "era_visibile": null,
+  "errori": null,
+  "esito_modelli": null,
+  "fa": null,
+  "finito": null,
+  "grande": null,
+  "guida": null,
+  "icona": null,
+  "impostazioni_cambiate": null,
+  "impostazioni_da_fuori": null,
+  "lavora": null,
+  "manca_chiave": null,
+  "microfono": null,
+  "mostra_overlay": null,
+  "nascondi": null,
+  "nomina": null,
+  "pagine": null,
+  "per_categoria": null,
+  "piccolo": null,
+  "porta_davanti": null,
+  "predefinita": null,
+  "pulsanti": null,
+  "ramo": null,
+  "riavviati": null,
+  "salta": null,
+  "salva_su_file": null,
+  "scaricate": null,
+  "scorre": null,
+  "senza_chiave_va_bene": null,
+  "servizi": null,
+  "servizi_usati": null,
+  "sinistra": null,
+  "solo_impostazioni": null,
+  "spiega": null,
+  "spiegazione": null,
+  "spunta": null,
+  "sua": null,
+  "tabella": null,
+  "valgono": null,
+  "visibile": null,
+  "voci_": null,
+  "voci_finite": null
+ },
+ "_also": {
+  "_carica": [
+   "tests"
+  ],
+  "_finestre": [
+   "tools"
+  ],
+  "_scarica": [
+   "tools"
+  ],
+  "_scelte": [
+   "tests"
+  ],
+  "arrivato": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "basso": [
+   "braille"
+  ],
+  "cronologia": [
+   "tools"
+  ],
+  "destra": [
+   "tools"
+  ],
+  "disco": [
+   "tools",
+   "tests"
+  ],
+  "errori": [
+   "tools"
+  ],
+  "fa": [
+   "tools",
+   "tests"
+  ],
+  "grande": [
+   "tools"
+  ],
+  "impostazioni_cambiate": [
+   "tools"
+  ],
+  "nascondi": [
+   "tests"
+  ],
+  "per_categoria": [
+   "tests"
+  ],
+  "pulsanti": [
+   "braille",
+   "tests"
+  ],
+  "salta": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "sinistra": [
+   "tools"
+  ],
+  "spunta": [
+   "tools"
+  ],
+  "tabella": [
+   "braille",
+   "tests"
+  ],
+  "valgono": [
+   "tests"
+  ],
+  "visibile": [
+   "tools"
+  ]
+ }
+}
