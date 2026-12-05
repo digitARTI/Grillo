@@ -20,6 +20,7 @@ import time
 from PIL import Image, ImageDraw, ImageFont
 
 from grillo import llm, provider, tools
+from grillo.languages import profile
 from grillo.config import CONFIG
 
 CONTROLLI: list[tuple[str, str, bool, callable]] = []
@@ -33,8 +34,9 @@ def controllo(id_: str, descrizione: str, bloccante: bool = True):
 
 
 def _sistema() -> str:
-    now = dt.datetime.now().strftime("%H:%M di %A %d %B %Y")
-    return llm.SYSTEM.format(user=llm._user(), now=now, where="", plan="", journal="")
+    now = dt.datetime.now().strftime("%H:%M on %A %d %B %Y")
+    return llm.SYSTEM.format(user=llm._user(), language=profile().llm_language_name, now=now, where="", plan="",
+                             journal="")
 
 
 def _strumenti() -> list[dict]:
@@ -139,8 +141,8 @@ def c_giro(client, cfg):
               {"role": "assistant", "content": "", "tool_calls": [{"id": "call_prova_1", "type": "function", "function": {
                   "name": "apri_programma", "arguments": json.dumps({"nome": "blocco note"})}}]},
               {"role": "tool", "tool_call_id": "call_prova_1",
-               "content": "Blocco note aperto, in primo piano «Senza titolo - Blocco note»\nEffetto: la finestra "
-                          "attiva è cambiata: ora «Senza titolo - Blocco note»."}]
+               "content": "Blocco note opened, in the foreground «Senza titolo - Blocco note»\nEffect: the active "
+                          "window changed: now «Senza titolo - Blocco note»."}]
     r, s = _chiedi(client, cfg, storia)
     m = r.choices[0].message
     testo = llm._strip_think(m.content or "")
@@ -192,8 +194,8 @@ def c_token(client, cfg):
 
 @controllo("contesto-lungo", "Con una storia lunga (letture dello schermo) continua a chiamare strumenti validi")
 def c_contesto(client, cfg):
-    lettura = "Finestra «Posta in arrivo - Outlook»:\n" + "\n".join(
-        f"[{i}] voce «Mittente {i}, Oggetto della mail numero {i} con un po' di testo, {i % 24:02d}:00» · centro"
+    lettura = "Window «Posta in arrivo - Outlook»:\n" + "\n".join(
+        f"[{i}] item «Mittente {i}, Oggetto della mail numero {i} con un po' di testo, {i % 24:02d}:00» · center"
         for i in range(1, 120))
     storia = [{"role": "system", "content": _sistema()}]
     for k in range(8):
@@ -238,7 +240,7 @@ def c_immagini(client, cfg):
     t0 = time.monotonic()
     r = client.with_options(timeout=90).chat.completions.create(
         model=cfg.modello or provider.profilo("vista").modello, max_tokens=3000, reasoning_effort="low",
-        messages=[{"role": "system", "content": screen._VISION_SYSTEM},
+        messages=[{"role": "system", "content": screen._VISION_SYSTEM.format(language=profile().llm_language_name)},
                   {"role": "user", "content": [{"type": "text", "text": "Quante ore ha il ticket 4512 e qual è il "
                                                                         "numero del pulsante Salva?"},
                                                {"type": "image_url", "image_url": {"url": _immagine()}}]}])
@@ -255,9 +257,9 @@ def c_decisore(client, cfg):
     t0 = time.monotonic()
     # locale=False e motore llm: il contratto misura il modello da solo, non la regola sulle parole né il
     # decisore sul PC (che qui deciderebbero senza chiedere niente).
-    d = decider.choose("Finestra: Posta in arrivo - Outlook", "Quale controllo bisogna usare per: rispondere alla mail?",
-                       {"11": "pulsante «Inoltra»", "12": "pulsante «Rispondi»", "13": "pulsante «Elimina»",
-                        "0": "nessuno di questi"}, locale=False, motore="llm")
+    d = decider.choose(decider.STATE.format("Posta in arrivo - Outlook"), decider.DOMANDA.format("rispondere alla mail"),
+                       {"11": "button «Inoltra»", "12": "button «Rispondi»", "13": "button «Elimina»",
+                        "0": decider.NONE_OF_THESE}, locale=False, motore="llm")
     s = time.monotonic() - t0
     return d.choice == "12" and s < CONFIG.decider_timeout, f"scelto {d.choice} ({d.confidence:.2f}) in {s:.1f}s", {
         "secondi": s}

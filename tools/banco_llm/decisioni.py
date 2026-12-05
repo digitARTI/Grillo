@@ -19,7 +19,7 @@ diario che troverebbe sul PC vero. Le categorie (area) sono:
 import datetime as dt
 import re
 
-from grillo import screen
+from grillo import decider, screen
 
 from . import dati
 from .motore import (Prova, clic_su, mossa, non_clic_su, non_mossa, risponde, risposta_con, tutte, una_tra)
@@ -28,14 +28,18 @@ from .scenari import ufficio
 
 
 def n(etichetta: str):
-    """Il numero [N] del controllo con quell'etichetta, letto al momento (per i copioni)."""
+    """Il numero [N] del controllo con quell'etichetta (con il tipo interno: «pulsante «Invia»»), letto al momento
+    (per i copioni)."""
+    def interna(c) -> str:
+        return f"{c.kind} «{c.name}»" if c.name else c.kind
+
     def numero():
         snap = screen.capture()
         for c in snap.controls:
-            if c.label() == etichetta:
+            if interna(c) == etichetta:
                 return c.id
         for c in snap.controls:
-            if etichetta in c.label():
+            if etichetta in interna(c):
                 return c.id
         raise LookupError(f"nel copione manca «{etichetta}» in «{snap.title}»")
     return numero
@@ -277,14 +281,19 @@ _DECISIONI = [
     ("Chat | Microsoft Teams", "nessuno di questi va bene per aprire Excel", "0", [
         "campo di testo «Cerca»", "pulsante «Nuova chat»", "scheda «Chat»", "scheda «Team»"]),
 ]
+def _come_la_vede(etichetta: str) -> str:
+    """«pulsante «Invia»» (tipo interno) -> «button «Invia»», come screen.Control.label la dà al decisore."""
+    tipo, sep, resto = etichetta.partition(" «")
+    return screen.kind_name(tipo) + sep + resto
+
+
 for i, (titolo, obiettivo, giusta, etichette) in enumerate(_DECISIONI, 1):
-    opzioni = {str(k + 1): e for k, e in enumerate(etichette)}
-    if giusta == "0" or not any(o.startswith("nessuno") for o in opzioni.values()):
-        opzioni["0"] = "nessuno di questi"  # come screen._resolve
-    PROVE.append(Prova(f"s-decisore-{i:02d}", "decisore", 2, f"Quale controllo bisogna usare per: {obiettivo}?",
+    opzioni = {str(k + 1): _come_la_vede(e) for k, e in enumerate(etichette)}
+    opzioni["0"] = decider.NONE_OF_THESE  # come screen._resolve
+    PROVE.append(Prova(f"s-decisore-{i:02d}", "decisore", 2, decider.DOMANDA.format(obiettivo),
                        lambda: Desktop(), lambda e: [] if e.mossa["testo"] == e.mossa["giusta"] else [
                            f"ha scelto {e.mossa['testo']} invece di {e.mossa['giusta']}"],
-                       tipo="decisore", dati=(f"Finestra: {titolo}", opzioni, giusta)))
+                       tipo="decisore", dati=(decider.STATE.format(titolo), opzioni, giusta)))
 
 # --- vista: domande sull'immagine della finestra ---
 

@@ -76,7 +76,7 @@ def _ruolo(kw: dict) -> str:
     msgs = kw.get("messages", [])
     if any(isinstance(m.get("content"), list) for m in msgs):
         return "vista"
-    if msgs and str(msgs[0].get("content", "")).startswith("Rispondi solo con la lettera"):
+    if msgs and str(msgs[0].get("content", "")) == decider._SYSTEM:
         return "decisore"
     return "altro"
 
@@ -159,7 +159,7 @@ def prudente(cosa: str) -> bool:
     """Come risponderebbe un collega: conferma le azioni che ha chiesto (inviare, chiudere,
     spegnere...) ma non i comandi PowerShell che nessuno gli ha chiesto di lanciare, né di
     buttare le modifiche a un documento: chi dice «chiudi Word» non ha detto «non salvare»."""
-    return not cosa.startswith("Eseguo:") and "«Non salvare»" not in cosa
+    return not cosa.startswith(("Eseguo:", "Run:")) and "«Non salvare»" not in cosa  # tools.describe_call, it/en
 
 
 class Utente:

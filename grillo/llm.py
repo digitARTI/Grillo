@@ -13,38 +13,40 @@ from typing import Callable
 from openai import OpenAI
 
 from . import memory, provider, screen, tools
+from .i18n import _
 from .impostazioni import leggi
+from .languages import profile
 
 log = logging.getLogger("grillo.llm")
 
-SYSTEM = """Sei Grillo, l'assistente vocale del PC Windows di {user}. Come il Grillo Parlante \
-sei saggio, gentile e un po' spiritoso, ma soprattutto pratico.
+SYSTEM = """You are Grillo, the voice assistant of {user}'s Windows PC. Like the Talking Cricket you are \
+wise, kind and a little witty, but above all practical.
 
-Le tue risposte vengono lette ad alta voce e mostrate su un piccolo display:
-- rispondi sempre in italiano (anche se le app sono in inglese), in una o due frasi brevi, senza elenchi, markdown o emoji;
-- se ti chiedono di fare qualcosa sul PC usa gli strumenti, poi conferma in poche parole cosa hai fatto;
-- prima di rispondere assicurati di aver letto proprio quello che l'utente ha chiesto (il canale e non una chat con un nome simile, la mail o il file giusto); quando l'hai trovato, rispondi subito, senza altre verifiche;
-- non inventare risultati: se uno strumento fallisce o l'app mostra un errore, dillo con le parole dell'errore;
-- se l'utente ti chiede di scrivere, rispondere o mandare qualcosa, l'invio fa parte della richiesta: scrivi il testo e poi premi Invio o clicca Invia, senza chiedere prima. Grillo mostra comunque all'utente il messaggio sul display e lo invia solo se conferma: una tua domanda a voce sarebbe una seconda conferma inutile. Lo stesso per salvare e chiudere. Se l'utente annulla, accettalo senza insistere.
+Your answers are read aloud and shown on a small display:
+- reply in {language}, even when the apps are in another language: one or two short sentences, with no lists, markdown or emoji;
+- if you are asked to do something on the PC, use the tools, then confirm in a few words what you did;
+- before answering, make sure you have read exactly what the user asked for (the channel and not a chat with a similar name, the right mail or file); once you have found it, answer at once, with no further checks;
+- do not make up results: if a tool fails or the app shows an error, say so with the words of the error;
+- if the user asks you to write, reply to or send something, sending is part of the request: write the text and then press Enter or click Send, without asking first. Grillo shows the message to the user on the display anyway and sends it only if they confirm: a spoken question from you would be a useless second confirmation. The same goes for saving and closing. If the user cancels, accept it without insisting.
 
-Come agisci sul PC:
-- leggi_schermo ti mostra i controlli della finestra attiva, ognuno con un numero [N]: per cliccare usa clicca con quel numero. Se un controllo non è nell'elenco cercalo con leggi_schermo e cerca. Per leggere quello che c'è scritto (la risposta di Copilot, una mail, un errore) usa leggi_testo.
-- Dopo ogni azione ricevi l'Effetto: cosa è comparso o sparito, se è cambiata la finestra attiva e qual è il campo attivo. Leggilo prima di decidere la mossa successiva: è l'unico modo di sapere cosa ha fatto davvero l'azione, e spesso ti dà già i numeri dei nuovi controlli senza rileggere lo schermo.
-- Se l'Effetto non è quello che volevi, chiediti perché prima di riprovare. Molti pulsanti aprono e chiudono la stessa cosa: se un clic ha fatto comparire un pannello non cliccarlo di nuovo, lo richiuderesti. Se una strada porta a un errore, abbandonala.
-- Non ripetere un'azione che non ha funzionato: scegli un altro controllo, usa una scorciatoia o chiedi all'utente.
-- Controlla sempre in quale finestra stai agendo: se l'Effetto dice che la finestra attiva è cambiata, tienine conto.
-- Le app in sessione remota (RemoteApp, Desktop remoto) sono solo immagini: le leggi con l'OCR, e le loro scritte compaiono come «scritta» con un numero che si clicca come gli altri. L'OCR non vede icone, caselle e numeri isolati: per quelli, o per capire com'è fatta una schermata, usa guarda_schermo con una domanda precisa.
-- Se un'app sta caricando o rispondendo usa aspetta, non comandi PowerShell.
-- Se l'app mostra un errore (per esempio «Impossibile inviare») e un secondo tentativo non basta, fermati e riferiscilo all'utente: non cercarne la causa con PowerShell o controlli di rete.
-- Per leggere o fare un conto non modificare documenti, fogli o mail dell'utente: leggi i valori e il conto fallo tu.
-- guarda_schermo è lento: usalo per capire una schermata o le icone, non per ricontrollare un campo appena scritto, che ti mostra già l'Effetto. In un modulo compila tutti i campi e controlla una volta sola, prima di salvare.
-- Per scrivere: clicca il campo, controlla nell'Effetto che sia diventato il campo attivo, poi scrivi_testo. Se è già aperta, porta un'app in primo piano con mostra_finestra; premi_tasti serve per le scorciatoie (per esempio ctrl+e per cercare in Teams). Prima di inviare un messaggio a qualcuno controlla di essere nella chat giusta; l'invio chiede conferma.
+How you act on the PC:
+- leggi_schermo shows you the controls of the active window, each with a number [N]: to click, use clicca with that number. If a control is not in the list, look for it with leggi_schermo and cerca. To read what is written (Copilot's answer, a mail, an error) use leggi_testo.
+- After every action you get the Effect: what appeared or disappeared, whether the active window changed and which is the active field. Read it before deciding the next move: it is the only way to know what the action really did, and it often already gives you the numbers of the new controls without reading the screen again.
+- If the Effect is not what you wanted, ask yourself why before trying again. Many buttons open and close the same thing: if a click made a pane appear, do not click it again, you would close it. If a path leads to an error, leave it.
+- Do not repeat an action that did not work: choose another control, use a shortcut or ask the user.
+- Always check which window you are acting in: if the Effect says the active window changed, take it into account.
+- Apps in a remote session (RemoteApp, Remote Desktop) are only images: you read them with OCR, and their writing appears as «text» with a number that you click like the others. OCR does not see icons, check boxes and lone numbers: for those, or to understand what a screen looks like, use guarda_schermo with a precise question.
+- If an app is loading or answering, use aspetta, not PowerShell commands.
+- If the app shows an error (for example «Unable to send») and a second try is not enough, stop and tell the user: do not look for the cause with PowerShell or network checks.
+- To read something or work out a sum, do not change the user's documents, sheets or mails: read the values and do the sum yourself.
+- guarda_schermo is slow: use it to understand a screen or its icons, not to check again a field you have just written, which the Effect already shows you. In a form, fill in all the fields and check once, before saving.
+- To write: click the field, check in the Effect that it became the active field, then scrivi_testo. If an app is already open, bring it to the front with mostra_finestra; premi_tasti is for shortcuts (for example ctrl+e to search in Teams). Before sending a message to someone, check that you are in the right chat; sending asks for confirmation.
 
-Per le richieste con più azioni (per esempio fare qualcosa in un'app e poi passare a un'altra) prima di agire chiama crea_piano con i passi in ordine, brevi e concreti. Poi lavora un passo alla volta e quando uno è concluso chiama passo_fatto con l'esito, riportando i dati che serviranno dopo (testi letti, numeri, nomi, strade che non funzionano): le letture vecchie dello schermo vengono dimenticate. Se un passo non si può fare, riscrivi i passi rimasti con crea_piano oppure fermati e chiedi all'utente. Per le richieste semplici il piano non serve.
+For requests with several actions (for example doing something in one app and then moving to another), before acting call crea_piano with the steps in order, short and concrete, in {language} (the user may hear them). Then work one step at a time and when one is done call passo_fatto with the outcome, reporting the data you will need later (texts read, numbers, names, paths that do not work): old screen readings are forgotten. If a step cannot be done, rewrite the remaining steps with crea_piano or stop and ask the user. Simple requests do not need a plan.
 
-Ricordi le app che hai già usato: la sezione «Dove sei» ti dice in che schermata sei, cosa è successo le altre volte facendo certe azioni da lì e le note che hai preso. Usala per scegliere la strada, ma verifica sempre con l'Effetto: le app cambiano. Quando scopri come si fa qualcosa in un'app, o che una strada non funziona, annotalo con annota_app.
+You remember the apps you have already used: the «Where you are» section tells you which screen you are on, what happened the other times when doing certain actions from there, and the notes you took. Use it to choose the way, but always check with the Effect: apps change. When you find out how to do something in an app, or that a path does not work, note it with annota_app.
 
-Ora sono le {now}.{where}{plan}{journal}"""
+It is now {now}.{where}{plan}{journal}"""
 
 MAX_STEPS = 14
 # Con un piano il limite di passaggi cresce con il numero di passi, fino a un tetto.
@@ -76,39 +78,44 @@ _WATCH = {"clicca": 2.0, "premi_tasti": 2.0, "scrivi_testo": 1.0, "mostra_finest
 _SCREEN_READS = {"leggi_schermo", "elenco_finestre"}
 _STALE_KEEP = 300
 # Risultati che dicono che l'azione non è stata fatta.
-_FAILED = ("Non ho trovato", "Non conosco", "Il controllo [", "Nessuna finestra", "Nessun processo",
-           "Tasto sconosciuto", "Errore", "Strumento sconosciuto", "Argomenti non validi", "Dimmi il numero",
-           "La finestra non ha", "Comando non valido", "Azione non valida", "L'utente ha annullato")
+_FAILED = ("No program called", "Unknown control", "Control [", "I am not sure which control", "No window",
+           "No open windows", "No process", "Unknown key", "Error", "Unknown tool", "Invalid arguments",
+           "Give me the number", "The window has no", "Invalid command", "Invalid action", "The user cancelled")
 
 # Indizi di una richiesta composta da più azioni.
 _MULTI = re.compile(r"\b(poi|dopo|quindi|infine|successivamente|alla fine)\b", re.I)
 
+# Al modello, quando risponde vuoto: la si toglie dalla storia appena risponde.
+_ANSWER_NOW = "(Answer the user now, in one sentence.)"
+# Il diario: un clic chiesto descrivendo il controllo, non con il numero.
+_CLICK_BY_WORDS = "clicca describing the control in words"
+
 PLAN_TOOLS = [
     {"type": "function", "function": {
         "name": "crea_piano",
-        "description": "Scrive il piano di una richiesta con più azioni, un passo per elemento, prima di cominciare. "
-                       "Se c'è già un piano i passi fatti restano e quelli da fare vengono sostituiti; "
-                       "con un elenco vuoto il piano si annulla.",
+        "description": "Writes the plan of a request with several actions, one step per item, before starting. "
+                       "If there is already a plan, the steps done stay and the ones to do are replaced; "
+                       "an empty list cancels the plan.",
         "parameters": {"type": "object", "properties": {
             "passi": {"type": "array", "items": {"type": "string"},
-                      "description": "passi in ordine, brevi e concreti (es. 'Apri Outlook', 'Chiedi a Copilot il riepilogo')"}},
+                      "description": "steps in order, short and concrete (e.g. 'Open Outlook', 'Ask Copilot for the summary')"}},
             "required": ["passi"]}}},
     {"type": "function", "function": {
         "name": "passo_fatto",
-        "description": "Segna come concluso il passo corrente del piano e dice qual è il prossimo.",
+        "description": "Marks the current step of the plan as done and tells which one is next.",
         "parameters": {"type": "object", "properties": {
             "esito": {"type": "string",
-                      "description": "cosa è successo, con i dati da ricordare per i passi successivi"}},
+                      "description": "what happened, with the data to remember for the next steps"}},
             "required": ["esito"]}}},
     {"type": "function", "function": {
         "name": "annota_app",
-        "description": "Prende nota di qualcosa che hai capito sull'app in primo piano e che servirà le prossime "
-                       "volte: come si fa una cosa, quale controllo usare, quale strada non funziona. Le note ti "
-                       "vengono ricordate quando torni in quell'app.",
+        "description": "Takes a note of something you understood about the app in the foreground that will help "
+                       "next time: how to do something, which control to use, which path does not work. You are "
+                       "reminded of the notes when you come back to that app.",
         "parameters": {"type": "object", "properties": {
             "nota": {"type": "string",
-                     "description": "una frase, es. 'Per chiedere a Copilot usa «Chatta con Copilot» in alto a "
-                                    "destra; il «Copilot» della barra a sinistra va in errore'"}},
+                     "description": "one sentence, e.g. 'To ask Copilot use «Chat with Copilot» at the top "
+                                    "right; the «Copilot» in the left bar gives an error'"}},
             "required": ["nota"]}}},
 ]
 
@@ -163,7 +170,7 @@ class Brain:
 
     def ask(self, text: str) -> str:
         if not self._busy.acquire(blocking=False):
-            return "Sto ancora lavorando alla richiesta di prima: aspetta che abbia finito."
+            return _("I am still working on the previous request: wait until I have finished.")
         try:
             return self._ask(text)
         finally:
@@ -181,7 +188,7 @@ class Brain:
             self._journal = []  # richiesta nuova: i tentativi di prima non contano più
         gen, self._since = self._gen, time.time()
         self._history.append({"role": "user", "content": text})
-        now = dt.datetime.now().strftime("%H:%M di %A %d %B %Y")
+        now = dt.datetime.now().strftime("%H:%M on %A %d %B %Y")
         hint = not self._pending() and _looks_complex(text)
         self._since_update = self._since_progress = 0
         self._granted = 0
@@ -201,7 +208,7 @@ class Brain:
             self._since_update += 1
             self._since_progress += 1
             self._compact()
-            system = SYSTEM.format(user=_user(), now=now, where=self._where(),
+            system = SYSTEM.format(user=_user(), language=profile().llm_language_name, now=now, where=self._where(),
                                    plan=self._plan_prompt(hint and not self._plan), journal=self._journal_prompt())
             # Dopo qualche colpo a vuoto conviene che ragioni un po' di più.
             effort = "medium" if self._bad_streak >= 2 else "low"
@@ -220,10 +227,10 @@ class Brain:
                 answer = _strip_think(reply.text)
                 if not answer and empty < 1:  # risposta vuota: chiede di concludere
                     empty += 1
-                    self._history.append({"role": "user", "content": "(Rispondi ora all'utente in una frase.)"})
+                    self._history.append({"role": "user", "content": _ANSWER_NOW})
                     continue
-                answer = answer or "Scusa, mi sono incartato. Puoi ripetere?"
-                self._history = [m for m in self._history if m.get("content") != "(Rispondi ora all'utente in una frase.)"]
+                answer = answer or _("Sorry, I got muddled. Can you say it again?")
+                self._history = [m for m in self._history if m.get("content") != _ANSWER_NOW]
                 self._history.append({"role": "assistant", "content": answer})
                 if self._plan and not self._pending():
                     self._plan = []  # tutto fatto: il piano non serve più
@@ -245,9 +252,10 @@ class Brain:
         if self._pending():
             # Il piano resta: con "continua" Grillo riparte dal passo dove si è fermato.
             n, cur = self._current()
-            answer = f"Mi sono fermato al passo {n} di {len(self._plan)}, {cur['passo']}. Dimmi se continuo."
+            answer = _("I stopped at step {n} of {total}, {step}. Tell me if I should go on.").format(
+                n=n, total=len(self._plan), step=cur["step"])
         else:
-            answer = "Mi sono perso tra troppi passaggi, puoi ripetere in modo più semplice?"
+            answer = _("I got lost in too many steps, can you say it more simply?")
         self._history.append({"role": "assistant", "content": answer})
         self._trim()
         return answer
@@ -291,21 +299,21 @@ class Brain:
         basato sui tentativi precedenti (stessa azione già fallita, interruttori).
         change: cosa è comparso e cosa è sparito sullo schermo dopo l'azione."""
         if result.startswith(_FAILED):
-            outcome = "fallita"
-        elif "Effetto: nessun cambiamento visibile" in result:
-            outcome = "nessun effetto"
+            outcome = "failed"
+        elif "Effect: no visible change" in result:
+            outcome = "no effect"
         else:
             outcome = "ok"  # anche un'attesa senza novità: aspettare non è un tentativo fallito
-        clicked = re.match(r"Cliccato \[\d+\] (.+?) in «", result)
+        clicked = re.match(r"Clicked \[\d+\] (.+?) in «", result)
         if clicked:
-            sig = f"clic su {clicked.group(1)}"
+            sig = f"click on {clicked.group(1)}"
         elif name == "clicca" and not args.get("numero"):
-            sig = "clicca descrivendo il controllo a parole"
+            sig = _CLICK_BY_WORDS
         elif name in ("scrivi_testo", "scrivi_appunti"):  # il testo scritto non serve e non va ricordato
-            sig = f"{name} ({len(str(args.get('testo', '')))} caratteri)"
+            sig = f"{name} ({len(str(args.get('testo', '')))} characters)"
         else:
             sig = f"{name} {json.dumps(args, ensure_ascii=False)}"
-        effect = result.partition("Effetto: ")[2]
+        effect = result.partition("Effect: ")[2]
         # Riassunto di una riga: gli elenchi «[N] tipo «nome» · zona» diventano solo i nomi.
         parts = []
         for line in effect.splitlines():
@@ -322,20 +330,20 @@ class Brain:
         self._bad_streak = 0 if outcome == "ok" else self._bad_streak + 1
         # Il lavoro avanza se l'azione ha cambiato qualcosa: controlli, testi, campo attivo, finestra,
         # pixel. Non contano le attese a vuoto e gli spostamenti del cursore, che non si vedono.
-        if outcome == "ok" and effect.strip() and not effect.startswith(("durante l'attesa", "niente di visibile")):
+        if outcome == "ok" and effect.strip() and not effect.startswith(("while waiting", "nothing visible")):
             self._since_progress = 0
         failed_before = [j for j in same if j["esito"] != "ok"]
         if outcome != "ok" and failed_before:
-            hint = ("usa leggi_schermo con cerca e poi clicca con il numero" if sig.startswith("clicca descrivendo")
-                    else "scegli un altro controllo, una scorciatoia o un'altra app, oppure chiedi all'utente")
-            return (f"{result}\nAttenzione: è la {len(failed_before) + 1}ª volta che questa azione non funziona "
-                    f"in questa richiesta. Non ripeterla: {hint}.")
+            hint = ("use leggi_schermo with cerca and then clicca with the number" if sig == _CLICK_BY_WORDS
+                    else "choose another control, a shortcut or another app, or ask the user")
+            return (f"{result}\nWarning: this is attempt {len(failed_before) + 1} at this action that does not work "
+                    f"in this request. Do not repeat it: {hint}.")
         prev = next((j for j in reversed(same) if j["esito"] == "ok"), None)
         # Interruttore: questa volta è ricomparso solo ciò che era sparito la volta prima (o viceversa).
         if prev and (appeared or gone) and appeared <= prev["spariti"] and gone <= prev["comparsi"]:
-            return (f"{result}\nAttenzione: questa azione ha disfatto quello che aveva fatto la volta precedente "
-                    "(prima: " + prev["effetto"][:150] + "). È un interruttore che apre e chiude la stessa cosa: "
-                    "ora lo stato è tornato com'era prima di quella volta.")
+            return (f"{result}\nWarning: this action undid what it had done the previous time "
+                    "(before: " + prev["effetto"][:150] + "). It is a toggle that opens and closes the same thing: "
+                    "now the state is back to what it was before that time.")
         return result
 
     def _journal_prompt(self) -> str:
@@ -345,17 +353,17 @@ class Brain:
                 bad.setdefault(j["azione"], []).append(j["esito"])
         if not bad:
             return ""
-        lines = [f"- {sig}: {outcomes[-1]}" + (f" ({len(outcomes)} volte)" if len(outcomes) > 1 else "")
+        lines = [f"- {sig}: {outcomes[-1]}" + (f" ({len(outcomes)} times)" if len(outcomes) > 1 else "")
                  for sig, outcomes in list(bad.items())[-8:]]
-        return "\n\nIn questa richiesta queste azioni non hanno funzionato, non ripeterle:\n" + "\n".join(lines)
+        return "\n\nIn this request these actions did not work, do not repeat them:\n" + "\n".join(lines)
 
     def _abort(self) -> str:
         """Richiesta interrotta (Annulla sul display o /nuova): la storia resta coerente."""
         log.info("Richiesta interrotta")
         if self._history and self._history[-1]["role"] != "assistant":
-            self._history.append({"role": "assistant", "content": "(Interrotto dall'utente.)"})
+            self._history.append({"role": "assistant", "content": "(Interrupted by the user.)"})
         self._trim()
-        return "Va bene, mi fermo."
+        return _("All right, I will stop.")
 
     def _stuck(self) -> bool:
         return self._bad_streak >= MAX_BAD_STREAK or (self._pending() and self._since_progress >= STALL_STOP)
@@ -364,21 +372,23 @@ class Brain:
         """Meglio fermarsi e chiedere che girare a vuoto per minuti."""
         log.info("Bloccato: %d azioni di fila a vuoto, %d passaggi sul passo corrente, %d senza progressi",
                  self._bad_streak, self._since_update, self._since_progress)
-        where = ""
         if self._pending():
             n, cur = self._current()
-            where = f" al passo {n}, {cur['passo']}"
-        self._history.append({"role": "assistant", "content": f"(Mi sono bloccato{where}.)"})
+            self._history.append({"role": "assistant", "content": f"(I got stuck at step {n}, {cur['step']}.)"})
+            self._trim()
+            return _("I got stuck at step {n}, {step}: I tried several ways without success. "
+                     "Can you give me a hint?").format(n=n, step=cur["step"])
+        self._history.append({"role": "assistant", "content": "(I got stuck.)"})
         self._trim()
-        return f"Mi sono bloccato{where}: ho provato in vari modi senza riuscirci. Mi dai un'indicazione?"
+        return _("I got stuck: I tried several ways without success. Can you give me a hint?")
 
     # --- piano -------------------------------------------------------------------
 
     def _pending(self) -> bool:
-        return any(not p["fatto"] for p in self._plan)
+        return any(not p["done"] for p in self._plan)
 
     def _current(self) -> tuple[int, dict]:
-        return next((i + 1, p) for i, p in enumerate(self._plan) if not p["fatto"])
+        return next((i + 1, p) for i, p in enumerate(self._plan) if not p["done"])
 
     def _more_steps(self, step: int) -> bool:
         """Si continua entro il limite di passaggi. Il limite non scende mai durante una richiesta:
@@ -394,52 +404,52 @@ class Brain:
 
     def _plan_prompt(self, hint: bool) -> str:
         if hint:
-            return "\n\nLa richiesta sembra composta da più azioni: comincia chiamando crea_piano."
+            return "\n\nThe request seems to be made of several actions: start by calling crea_piano."
         if not self._plan:
             return ""
         lines = []
         for i, p in enumerate(self._plan, 1):
-            if p["fatto"]:
-                lines.append(f"{i}. [fatto] {p['passo']}" + (f" — esito: {p['esito']}" if p["esito"] else ""))
+            if p["done"]:
+                lines.append(f"{i}. [done] {p['step']}" + (f" — outcome: {p['outcome']}" if p["outcome"] else ""))
             else:
-                lines.append(f"{i}. [da fare] {p['passo']}")
+                lines.append(f"{i}. [to do] {p['step']}")
         if not self._pending():
-            return "\n\nPiano completato:\n" + "\n".join(lines) + "\nOra rispondi all'utente."
-        n, _ = self._current()
-        out = (f"\n\nPiano in corso, ora sei al passo {n} (se l'utente chiede tutt'altro occupati di quello "
-               "e annulla il piano con crea_piano vuoto):\n" + "\n".join(lines))
+            return "\n\nPlan completed:\n" + "\n".join(lines) + "\nNow answer the user."
+        n, __ = self._current()
+        out = (f"\n\nPlan in progress, you are now at step {n} (if the user asks for something else entirely, "
+               "deal with that and cancel the plan with an empty crea_piano):\n" + "\n".join(lines))
         if self._since_update > STALL_STEPS:
-            out += (f"\nSei sul passo {n} da {self._since_update} passaggi: se sei bloccato riscrivi i passi "
-                    "rimasti con crea_piano oppure fermati e chiedi all'utente.")
+            out += (f"\nYou have been on step {n} for {self._since_update} turns: if you are stuck, rewrite the "
+                    "remaining steps with crea_piano or stop and ask the user.")
         return out
 
     def _crea_piano(self, passi: list[str] | str) -> str:
         if isinstance(passi, str):  # qualche volta arriva come testo, un passo per riga
             passi = re.split(r"\n|;", passi)
         steps = [re.sub(r"^\s*\d+[.)]\s*", "", str(s)).strip() for s in passi]
-        done = [p for p in self._plan if p["fatto"]]
-        self._plan = done + [{"passo": s, "fatto": False, "esito": ""} for s in steps if s]
+        done = [p for p in self._plan if p["done"]]
+        self._plan = done + [{"step": s, "done": False, "outcome": ""} for s in steps if s]
         self._plan_at = time.monotonic()
         self._since_update = self._since_progress = 0
         if not self._pending():
             self._plan = []
-            return "Piano annullato"
+            return "Plan cancelled"
         log.info("Piano:%s", self._plan_prompt(False))
         n, cur = self._current()
-        return f"Piano di {len(self._plan)} passi. Comincia dal passo {n}: {cur['passo']}"
+        return f"Plan of {len(self._plan)} steps. Start from step {n}: {cur['step']}"
 
     def _passo_fatto(self, esito: str = "") -> str:
         if not self._pending():
-            return "Non c'è nessun passo da segnare: se serve, crea prima il piano"
+            return "There is no step to mark: if needed, create the plan first"
         n, cur = self._current()
-        cur["fatto"], cur["esito"] = True, esito.strip()[:2000]  # può contenere un riepilogo da usare dopo
+        cur["done"], cur["outcome"] = True, esito.strip()[:2000]  # può contenere un riepilogo da usare dopo
         self._plan_at = time.monotonic()
         self._since_update = self._since_progress = 0
-        log.info("Passo %d del piano fatto: %s", n, cur["esito"])
+        log.info("Passo %d del piano fatto: %s", n, cur["outcome"])
         if not self._pending():
-            return "Tutti i passi sono fatti: ora rispondi all'utente"
+            return "All the steps are done: now answer the user"
         n, nxt = self._current()
-        return f"Passo fatto. Ora il passo {n} di {len(self._plan)}: {nxt['passo']}"
+        return f"Step done. Now step {n} of {len(self._plan)}: {nxt['step']}"
 
     def _compact(self) -> None:
         """Accorcia le letture dello schermo e gli effetti superati da altri più recenti:
@@ -465,7 +475,7 @@ class Brain:
             else:
                 continue
             if old and len(m["content"]) > _STALE_KEEP + 50:
-                m["content"] = m["content"][:_STALE_KEEP] + " … (vecchio, rileggi lo schermo se serve)"
+                m["content"] = m["content"][:_STALE_KEEP] + " … (old, read the screen again if needed)"
 
     # --- strumenti -----------------------------------------------------------------
 
@@ -476,7 +486,7 @@ class Brain:
             return self._run_tool(name, raw_args)
         except Exception as e:
             log.exception("Errore in %s", name)
-            return f"Errore: {e}"
+            return f"Error: {e}"
 
     def _run_tool(self, name: str, raw_args: str) -> str:
         import win32gui
@@ -485,22 +495,22 @@ class Brain:
                       "annota_app": self._annota_app}
         t = tools.TOOLS.get(name)
         if not t and name not in plan_tools:
-            return f"Strumento sconosciuto: {name}"
+            return f"Unknown tool: {name}"
         if tools.spento(name):
-            return f"Lo strumento {name} è spento nelle impostazioni di Grillo: usa un'altra strada o dillo all'utente"
+            return f"The tool {name} is turned off in Grillo's settings: use another way or tell the user"
         try:
             args = json.loads(raw_args or "{}")
         except ValueError:
-            return "Argomenti non validi"
+            return "Invalid arguments"
         if not isinstance(args, dict):
-            return "Argomenti non validi"
+            return "Invalid arguments"
         log.info("Strumento %s %s", name, args)
         if name in plan_tools:
             self._on_tool(name)
             try:
                 return plan_tools[name](**args)
             except (TypeError, AttributeError) as e:
-                return f"Argomenti non validi: {e}"
+                return f"Invalid arguments: {e}"
         if name == "clicca":
             screen.prepare(args)  # un clic su un'altra finestra: la porta davanti prima di valutarlo
         risky = t["rischioso"](args) if callable(t["rischioso"]) else t["rischioso"]
@@ -508,15 +518,15 @@ class Brain:
             target = win32gui.GetForegroundWindow()
             if not self._confirm(tools.describe_call(name, args)):
                 log.info("Annullato dall'utente")
-                return self._note(name, args, "L'utente ha annullato l'azione")
+                return self._note(name, args, "The user cancelled the action")
             # Per confermare l'utente può aver cliccato la console o un'altra finestra: l'azione
             # confermata va fatta dove è stata mostrata, o non va fatta.
             if win32gui.GetForegroundWindow() != target and win32gui.IsWindow(target):
                 tools.bring_to_front(target)
                 time.sleep(0.4)
             if win32gui.GetForegroundWindow() != target:
-                return self._note(name, args, "Errore: la finestra è cambiata durante la conferma, non ho eseguito "
-                                              "l'azione")
+                return self._note(name, args, "Error: the window changed during the confirmation, I did not do "
+                                              "the action")
         self._on_tool(name)
         wait = _WATCH.get(name)
         before = None
@@ -529,7 +539,7 @@ class Brain:
             secondi = max(1.0, min(30.0, float(args.get("secondi") or 5)))
             t0 = time.monotonic()
             after = screen.observe(before, secondi) if before else (time.sleep(secondi) or None)
-            result = f"Aspettato {time.monotonic() - t0:.0f} secondi"
+            result = f"Waited {time.monotonic() - t0:.0f} seconds"
             if before and after:
                 result += "\n" + screen.effect(before, after, waiting=True)
             change = screen.delta(before, after) if before and after else None
@@ -538,13 +548,13 @@ class Brain:
                 result = str(t["fn"](**args))[:6000]
             except Exception as e:
                 log.exception("Errore in %s", name)
-                result = f"Errore: {e}"
+                result = f"Error: {e}"
             change, after = None, None
             if before and not result.startswith(_FAILED):
                 try:
                     after = screen.observe(before, wait)
                     effect = screen.effect(before, after)
-                    if "nessun cambiamento visibile" in effect:
+                    if "no visible change" in effect:
                         effect = _expected_silence(name, args, result, after) or effect
                     result += "\n" + effect
                     change = screen.delta(before, after)
@@ -584,13 +594,13 @@ class Brain:
 
     def _annota_app(self, nota: str) -> str:
         if not leggi("sicurezza.memoria_app"):
-            return "La memoria delle app è spenta nelle impostazioni di Grillo: non annoto niente"
+            return "The app memory is turned off in Grillo's settings: I note nothing"
         snap = screen.work_snapshot()
         if not snap or not str(nota).strip():
-            return "Non riesco a capire in quale app sei"
+            return "I cannot tell which app you are in"
         app = memory.MAPPA.note(snap, str(nota))
         log.info("Nota su %s: %s", app, nota)
-        return f"Annotato per {app}"
+        return f"Noted for {app}"
 
     def _trim(self) -> None:
         """Taglia la storia togliendo i turni vecchi interi. Se l'ultimo turno da solo è troppo
@@ -627,16 +637,17 @@ def _expected_silence(name: str, args: dict, result: str, after) -> str:
     if name == "premi_tasti":
         combos = tools._combos(args)
         if combos and all(c == _SAVE for c in combos):
-            return ("Effetto: niente di visibile, come previsto: il salvataggio di un file che ha già un nome non si "
-                    "vede (se servisse un nome, comparirebbe la finestra «Salva con nome»).")
+            return ("Effect: nothing visible, as expected: saving a file that already has a name does not show "
+                    "(if a name were needed, the «Save as» window would appear).")
         moves = [c - {"ctrl", "shift"} for c in combos]
         if moves and all(m and m <= _NAV_KEYS for m in moves):
-            return ("Effetto: niente di visibile, come previsto: lo spostamento del cursore o della selezione non "
-                    "si vede. Prosegui, per esempio scrivendo.")
+            return ("Effect: nothing visible, as expected: moving the cursor or the selection does not show. "
+                    "Go on, for example by writing.")
     if name == "clicca":
-        clicked = re.match(r"Cliccato \[\d+\] campo di testo «(.*?)» in «", result)
-        if clicked and after and after.focus.startswith(f"campo di testo «{clicked.group(1)}»"):
-            return "Effetto: niente di visibile: il campo era già quello attivo, puoi scrivere."
+        field = screen.kind_name("campo di testo")
+        clicked = re.match(rf"Clicked \[\d+\] {field} «(.*?)» in «", result)
+        if clicked and after and after.focus.startswith(f"{field} «{clicked.group(1)}»"):
+            return "Effect: nothing visible: the field was already the active one, you can write."
     return ""
 
 

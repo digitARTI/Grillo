@@ -22,6 +22,7 @@ from urllib.parse import quote_plus
 
 import psutil
 
+from .i18n import _, ngettext
 from .impostazioni import leggi
 
 TOOLS: dict[str, dict] = {}
@@ -69,23 +70,23 @@ def spento(nome: str) -> bool:
 contesto: Callable[[], dict | None] | None = None
 
 
-@tool("Dice quello che il lettore di schermo sa già, senza rileggere la finestra: il titolo della finestra "
-      "attiva, l'elemento che ha il focus e, in una pagina web, i titoli della pagina e dove si trova "
-      "l'utente. Usalo prima di leggi_schermo quando basta sapere dov'è l'utente o di che pagina si parla.")
+@tool("Tells what the screen reader already knows, without reading the window again: the title of the active "
+      "window, the element that has the focus and, in a web page, the headings of the page and where the user "
+      "is. Use it before leggi_schermo when it is enough to know where the user is or which page they mean.")
 def contesto_lettore() -> str:
     if contesto is None:
-        return "Il lettore di schermo non è attivo."
+        return "The screen reader is not running."
     c = contesto()
     if not c:
-        return "Il lettore di schermo non ha risposto."
-    righe = [f"Finestra: {c.get('finestra') or '(senza titolo)'}", f"Focus: {c.get('focus') or '(nessuno)'}"]
+        return "The screen reader did not answer."
+    righe = [f"Window: {c.get('finestra') or '(no title)'}", f"Focus: {c.get('focus') or '(none)'}"]
     p = c.get("pagina")
     if p:
-        righe.append(f"Pagina web «{p.get('titolo', '')}», modalità {p.get('modalita', '')}")
+        righe.append(f"Web page «{p.get('titolo', '')}», {p.get('modalita', '')} mode")
         if p.get("qui"):
-            righe.append(f"L'utente è su: {p['qui']}")
+            righe.append(f"The user is on: {p['qui']}")
         if p.get("titoli"):
-            righe.append("Titoli della pagina: " + "; ".join(p["titoli"]))
+            righe.append("Headings of the page: " + "; ".join(p["titoli"]))
     return "\n".join(righe)
 
 
@@ -94,19 +95,26 @@ def describe_call(name: str, args: dict) -> str:
     if name in DESCRIBERS:
         return DESCRIBERS[name](args)
     if name == "esegui_powershell":
-        return f"Eseguo: {args.get('comando', '')}"
+        return _("Run: {command}").format(command=args.get("comando", ""))
     if name == "chiudi_programma":
         procs = _matching(args.get("nome", ""))
         names = sorted({p.info["name"] for p in procs})
-        return f"Chiudo {', '.join(names)} ({len(procs)} processi)" if procs else f"Chiudo {args.get('nome', '')}"
+        if procs:
+            return ngettext("Close {names} ({n} process)", "Close {names} ({n} processes)", len(procs)).format(
+                names=", ".join(names), n=len(procs))
+        return _("Close {name}").format(name=args.get("nome", ""))
     if name == "premi_tasti":
-        where = (_active_title() or "la finestra attiva")[:50]
+        where = (_active_title() or _("the active window"))[:50]
         if _typed["text"] and _has(args, _SEND_KEYS):
-            return f"Invio in «{where}» il messaggio: «{_typed['text'][-160:]}»"
-        return f"Premo {args.get('tasti', '')} in «{where}»"
+            return _("Send in «{window}» the message: «{text}»").format(window=where, text=_typed["text"][-160:])
+        return _("Press {keys} in «{window}»").format(keys=args.get("tasti", ""), window=where)
     if name == "spegni_pc":
-        return {"spegni": "Spengo il PC", "riavvia": "Riavvio il PC", "sospendi": "Sospendo il PC"}.get(
-            args.get("azione", ""), "Spengo il PC")
+        azione = args.get("azione", "")
+        if azione == "riavvia":
+            return _("Restart the PC")
+        if azione == "sospendi":
+            return _("Put the PC to sleep")
+        return _("Shut down the PC")
     return f"{name} {json.dumps(args, ensure_ascii=False)}"
 
 
@@ -119,6 +127,10 @@ _ALIAS = {
     "gestione attività": "taskmgr", "task manager": "taskmgr", "paint": "mspaint",
     "impostazioni": "ms-settings:", "pannello di controllo": "control",
     "strumento di cattura": "snippingtool",
+    # The English names of the same programs.
+    "calculator": "calc", "file explorer": "explorer", "explorer": "explorer", "files": "explorer",
+    "command prompt": "cmd", "terminal": "wt", "settings": "ms-settings:", "control panel": "control",
+    "snipping tool": "snippingtool",
 }
 
 _START_MENUS = [
@@ -155,28 +167,31 @@ def _to_front_when_open(before: set[int], timeout: float = 6.0) -> str:
     return ""
 
 
-@tool("Apre un programma, una cartella o un file sul PC. Usa il nome comune (es. 'Word', 'Chrome', 'calcolatrice', 'Download').",
-      nome="nome del programma, della cartella o percorso del file")
+@tool("Opens a program, a folder or a file on the PC. Use the common name (e.g. 'Word', 'Chrome', 'calculator', "
+      "'Downloads').",
+      nome="name of the program or folder, or path of the file")
 def apri_programma(nome: str) -> str:
     key = nome.strip().lower()
     folders = {"download": "Downloads", "documenti": "Documents", "desktop": "Desktop",
-               "immagini": "Pictures", "musica": "Music", "video": "Videos"}
-    before = {h for h, _ in _windows()}
+               "immagini": "Pictures", "musica": "Music", "video": "Videos",
+               "downloads": "Downloads", "documents": "Documents", "pictures": "Pictures", "music": "Music",
+               "videos": "Videos"}
+    before = {h for h, __ in _windows()}
 
     def opened(what: str) -> str:
         title = _to_front_when_open(before)
-        return f"{what} aperto" + (f", in primo piano «{title}»" if title else " (non vedo ancora la sua finestra)")
+        return f"{what} opened" + (f", in the foreground «{title}»" if title else " (I do not see its window yet)")
 
     if key in folders:
         os.startfile(Path.home() / folders[key])
-        return opened(f"Cartella {nome}")
+        return opened(f"Folder {nome}")
     if Path(nome).expanduser().exists():
         os.startfile(Path(nome).expanduser())
         return opened(nome)
     if len(key) >= 3:
-        for _, title in _windows():
+        for __, title in _windows():
             if key in title.lower():
-                return "Era già aperto. " + mostra_finestra(title)
+                return "It was already open. " + mostra_finestra(title)
     if key in _ALIAS:
         if _ALIAS[key].endswith(":"):
             os.startfile(_ALIAS[key])
@@ -187,14 +202,15 @@ def apri_programma(nome: str) -> str:
     if lnk:
         os.startfile(lnk)
         return opened(lnk.stem)
-    return f"Non ho trovato un programma chiamato '{nome}'"
+    return f"No program called '{nome}' found"
 
 
 # Nome comune -> nomi degli eseguibili (senza .exe).
 _PROCESSES = {"word": ["winword"], "excel": ["excel"], "powerpoint": ["powerpnt"], "edge": ["msedge"],
               "outlook": ["olk", "outlook"], "teams": ["ms-teams", "teams"], "chrome": ["chrome"],
               "firefox": ["firefox"], "blocco note": ["notepad"], "calcolatrice": ["calculatorapp"],
-              "esplora risorse": ["explorer"], "esplora file": ["explorer"], "paint": ["mspaint"]}
+              "esplora risorse": ["explorer"], "esplora file": ["explorer"], "paint": ["mspaint"],
+              "notepad": ["notepad"], "calculator": ["calculatorapp"], "file explorer": ["explorer"]}
 
 
 def _matching(nome: str) -> list:
@@ -208,9 +224,9 @@ def _matching(nome: str) -> list:
             if (p.info["name"] or "").lower().removesuffix(".exe") in names and p.pid not in me]
 
 
-@tool("Chiude un programma in esecuzione come se l'utente chiudesse le sue finestre: se ci sono modifiche "
-      "da salvare, il programma lo chiede.", rischioso=True,
-      nome="nome del programma o del suo eseguibile (es. 'Word', 'chrome', 'excel')")
+@tool("Closes a running program as if the user closed its windows: if there are changes to save, the program "
+      "asks.", rischioso=True,
+      nome="name of the program or of its executable (e.g. 'Word', 'chrome', 'excel')")
 def chiudi_programma(nome: str) -> str:
     import win32con
     import win32gui
@@ -218,7 +234,7 @@ def chiudi_programma(nome: str) -> str:
 
     procs = _matching(nome)
     if not procs:
-        return f"Nessun processo '{nome}' in esecuzione (serve il nome esatto, es. 'word' o 'winword')"
+        return f"No process '{nome}' is running (the exact name is needed, e.g. 'word' or 'winword')"
     pids = {p.pid for p in procs}
     closing = []
     for hwnd, title in _windows():
@@ -226,13 +242,13 @@ def chiudi_programma(nome: str) -> str:
             win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)  # chiusura ordinata, non uccide il processo
             closing.append(title)
     if not closing:
-        return f"{nome} non ha finestre aperte da chiudere"
+        return f"{nome} has no open windows to close"
     time.sleep(2)
-    still = [t for _, t in _windows() if t in closing]
+    still = [t for __, t in _windows() if t in closing]
     if still:
-        return (f"Ho chiesto di chiudere {len(closing)} finestre; ancora aperte: {'; '.join(still[:5])} "
-                "(forse chiedono di salvare)")
-    return f"Chiuse {len(closing)} finestre di {nome}"
+        return (f"I asked {len(closing)} windows to close; still open: {'; '.join(still[:5])} "
+                "(maybe they ask to save)")
+    return f"Closed {len(closing)} windows of {nome}"
 
 
 def _windows() -> list[tuple[int, str]]:
@@ -252,9 +268,9 @@ def _windows() -> list[tuple[int, str]]:
     return found
 
 
-@tool("Elenca le finestre aperte sul PC.")
+@tool("Lists the open windows on the PC.")
 def elenco_finestre() -> str:
-    return "\n".join(t for _, t in _windows()) or "Nessuna finestra aperta"
+    return "\n".join(t for __, t in _windows()) or "No open windows"
 
 
 def bring_to_front(hwnd: int) -> bool:
@@ -292,14 +308,14 @@ def bring_to_front(hwnd: int) -> bool:
     return win32gui.GetForegroundWindow() == hwnd
 
 
-@tool("Porta in primo piano una finestra aperta.", titolo="parte del titolo della finestra")
+@tool("Brings an open window to the foreground.", titolo="part of the window title")
 def mostra_finestra(titolo: str) -> str:
     for hwnd, title in _windows():
         if titolo.lower() in title.lower():
             if not bring_to_front(hwnd):
-                return f"Errore: Windows non mi lascia portare in primo piano «{title}»"
-            return f"In primo piano: {title}"
-    return f"Nessuna finestra con '{titolo}' nel titolo"
+                return f"Error: Windows does not let me bring «{title}» to the foreground"
+            return f"In the foreground: {title}"
+    return f"No window with '{titolo}' in its title"
 
 
 # --- Tastiera ------------------------------------------------------------------
@@ -329,7 +345,9 @@ _VK = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "invio": 0x0D, "en
        "home": 0x24, "end": 0x23, "pagsu": 0x21, "paggiu": 0x22, "spazio": 0x20, "space": 0x20,
        **{f"f{i}": 0x6F + i for i in range(1, 13)}}
 _SEND_KEYS = {"invio", "enter"}
-_SYNONYMS = {"enter": "invio", "delete": "canc", "space": "spazio", "giù": "giu", "control": "ctrl"}
+_SYNONYMS = {"enter": "invio", "delete": "canc", "space": "spazio", "giù": "giu", "control": "ctrl",
+             "up": "su", "down": "giu", "left": "sinistra", "right": "destra", "pageup": "pagsu", "pagedown": "paggiu",
+             "pgup": "pagsu", "pgdn": "paggiu", "escape": "esc", "del": "canc"}
 # Scorciatoie che inviano, eliminano per sempre o chiudono: chiedono sempre conferma.
 _RISKY_COMBOS = [{"alt", "s"}, {"ctrl", "invio"}, {"alt", "f4"}, {"ctrl", "w"}, {"shift", "canc"},
                  {"ctrl", "shift", "canc"}]
@@ -381,7 +399,8 @@ def _sends(args: dict) -> bool:
     from . import screen  # il pulsante che ha il focus: Invio o spazio lo premono
 
     focus = screen._focused(screen._uia())
-    return focus.startswith("pulsante") and bool(screen._DANGER.search(focus) or "«chiudi»" in focus.lower())
+    return focus.startswith(screen.kind_name("pulsante") + " «") and bool(
+        screen._DANGER.search(focus) or any(f"«{c}»" in focus.lower() for c in screen._CLOSE))
 
 
 def _clipboard() -> str:
@@ -393,16 +412,16 @@ def _clipboard() -> str:
         return ""
 
 
-@tool("Preme tasti o scorciatoie nella finestra attiva. Combinazioni con +, sequenze separate da spazi "
-      "(es. 'ctrl+e', 'ctrl+a canc', 'tab tab invio'). Tasti: ctrl shift alt win invio tab esc backspace canc "
-      "su giu sinistra destra home end spazio f1-f12, lettere e cifre.",
-      rischioso=_sends, tasti="tasti da premere")
+@tool("Presses keys or shortcuts in the active window. Combinations with +, sequences separated by spaces "
+      "(e.g. 'ctrl+e', 'ctrl+a delete', 'tab tab enter'). Keys: ctrl shift alt win enter tab esc backspace delete "
+      "up down left right home end pageup pagedown space f1-f12, letters and digits.",
+      rischioso=_sends, tasti="keys to press")
 def premi_tasti(tasti: str) -> str:
     for combo in str(tasti).split():
         keys = [_SYNONYMS.get(k.strip().lower(), k.strip().lower()) for k in combo.split("+") if k.strip()]
         codes = [_VK.get(k) or (ord(k.upper()) if len(k) == 1 and k.isalnum() else None) for k in keys]
         if None in codes:
-            return f"Tasto sconosciuto in '{combo}'"
+            return f"Unknown key in '{combo}'"
         if set(keys) == {"ctrl", "v"}:
             _note_typed(_clipboard())
         for c in codes:
@@ -412,11 +431,11 @@ def premi_tasti(tasti: str) -> str:
         time.sleep(0.12)
         if any(k in _SEND_KEYS for k in keys):
             _typed["text"] = ""
-    return f"Premuto {tasti} in «{_active_title()}»"
+    return f"Pressed {tasti} in «{_active_title()}»"
 
 
-@tool("Scrive un testo nella finestra attiva come se lo digitasse l'utente (non lo invia: per inviare usa "
-      "premi_tasti con invio).", testo="testo da scrivere")
+@tool("Writes a text in the active window as if the user typed it (it does not send it: to send, use "
+      "premi_tasti with enter).", testo="text to write")
 def scrivi_testo(testo: str) -> str:
     _note_typed(testo)
     for ch in testo:
@@ -428,13 +447,13 @@ def scrivi_testo(testo: str) -> str:
         for u in units:
             _send_key(scan=u, flags=4)       # KEYEVENTF_UNICODE
             _send_key(scan=u, flags=4 | 2)
-    return f"Scritto in «{_active_title()}»"
+    return f"Written in «{_active_title()}»"
 
 
 # --- File ----------------------------------------------------------------------
 
-@tool("Cerca file per nome nelle cartelle dell'utente (Desktop, Documenti, Download, ecc.).",
-      testo="parte del nome del file", cartella="cartella da cui partire (facoltativa)")
+@tool("Searches files by name in the user's folders (Desktop, Documents, Downloads, etc.).",
+      testo="part of the file name", cartella="folder to start from (optional)")
 def cerca_file(testo: str, cartella: str = "") -> str:
     roots = [Path(cartella).expanduser()] if cartella else [
         Path.home() / d for d in ("Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music")]
@@ -448,39 +467,39 @@ def cerca_file(testo: str, cartella: str = "") -> str:
                     found.append(str(Path(dirpath) / f))
             if len(found) >= 15 or time.monotonic() > deadline:
                 break
-    return "\n".join(found[:15]) or f"Nessun file con '{testo}' nel nome"
+    return "\n".join(found[:15]) or f"No file with '{testo}' in its name"
 
 
 # --- Sistema -------------------------------------------------------------------
 
-@tool("Informazioni sul PC: CPU, memoria, disco, batteria, programmi che usano più risorse.")
+@tool("Information about the PC: CPU, memory, disk, battery, programs that use the most resources.")
 def info_sistema() -> str:
     vm = psutil.virtual_memory()
     disk = psutil.disk_usage(Path.home().anchor)
     lines = [f"CPU {psutil.cpu_percent(interval=0.5):.0f}%",
-             f"RAM {vm.percent:.0f}% ({vm.used / 2**30:.1f} di {vm.total / 2**30:.0f} GB)",
-             f"Disco {disk.percent:.0f}% ({disk.free / 2**30:.0f} GB liberi)"]
+             f"RAM {vm.percent:.0f}% ({vm.used / 2**30:.1f} of {vm.total / 2**30:.0f} GB)",
+             f"Disk {disk.percent:.0f}% ({disk.free / 2**30:.0f} GB free)"]
     bat = psutil.sensors_battery()
     if bat:
-        lines.append(f"Batteria {bat.percent:.0f}%{' in carica' if bat.power_plugged else ''}")
+        lines.append(f"Battery {bat.percent:.0f}%{' charging' if bat.power_plugged else ''}")
     procs = sorted(psutil.process_iter(["name", "memory_info"]),
                    key=lambda p: p.info["memory_info"].rss if p.info["memory_info"] else 0, reverse=True)
-    lines.append("Più memoria: " + ", ".join(f"{p.info['name']} {p.info['memory_info'].rss / 2**20:.0f} MB"
+    lines.append("Most memory: " + ", ".join(f"{p.info['name']} {p.info['memory_info'].rss / 2**20:.0f} MB"
                                              for p in procs[:5]))
     return "\n".join(lines)
 
 
 def _key(vk: int, times: int = 1) -> None:
-    for _ in range(times):
+    for __ in range(times):
         ctypes.windll.user32.keybd_event(vk, 0, 0, 0)
         ctypes.windll.user32.keybd_event(vk, 0, 2, 0)
 
 
-@tool("Imposta o cambia il volume del PC.", livello="volume da 0 a 100, oppure -1 per silenziare/riattivare")
+@tool("Sets or changes the volume of the PC.", livello="volume from 0 to 100, or -1 to mute/unmute")
 def volume(livello: int) -> str:
     if livello < 0:
         _key(0xAD)  # VK_VOLUME_MUTE
-        return "Audio silenziato o riattivato"
+        return "Audio muted or unmuted"
     try:
         from pycaw.pycaw import AudioUtilities
 
@@ -494,55 +513,56 @@ def volume(livello: int) -> str:
     except Exception:
         _key(0xAE, 50)  # azzera, poi sale a passi di 2
         _key(0xAF, max(0, min(100, livello)) // 2)
-    return f"Volume al {livello}%"
+    return f"Volume at {livello}%"
 
 
-@tool("Controlla la musica o i video in riproduzione.", comando="play_pausa, avanti, indietro")
+@tool("Controls the music or videos playing.", comando="play_pausa (play/pause), avanti (next) or indietro (previous)")
 def media(comando: str) -> str:
     vk = {"play_pausa": 0xB3, "avanti": 0xB0, "indietro": 0xB1}.get(comando)
     if not vk:
-        return "Comando non valido: usa play_pausa, avanti o indietro"
+        return "Invalid command: use play_pausa, avanti or indietro"
     _key(vk)
-    return "Fatto"
+    return "Done"
 
 
-@tool("Blocca il PC (schermata di accesso).")
+@tool("Locks the PC (sign-in screen).")
 def blocca_pc() -> str:
     ctypes.windll.user32.LockWorkStation()
-    return "PC bloccato"
+    return "PC locked"
 
 
-@tool("Spegne, riavvia o sospende il PC.", rischioso=True, azione="spegni, riavvia o sospendi")
+@tool("Shuts down, restarts or puts the PC to sleep.", rischioso=True,
+      azione="spegni (shut down), riavvia (restart) or sospendi (sleep)")
 def spegni_pc(azione: str) -> str:
     cmd = {"spegni": "shutdown /s /t 10", "riavvia": "shutdown /r /t 10",
            "sospendi": "rundll32.exe powrprof.dll,SetSuspendState 0,1,0"}.get(azione)
     if not cmd:
-        return "Azione non valida"
+        return "Invalid action"
     subprocess.Popen(cmd, shell=True, creationflags=subprocess.CREATE_NO_WINDOW)
-    return f"Ok, {azione} tra pochi secondi"
+    return f"Ok, {azione} in a few seconds"
 
 
-@tool("Esegue un comando PowerShell e restituisce l'output. Usalo solo se nessun altro strumento basta.",
-      rischioso=True, comando="comando PowerShell")
+@tool("Runs a PowerShell command and returns the output. Use it only if no other tool is enough.",
+      rischioso=True, comando="PowerShell command")
 def esegui_powershell(comando: str) -> str:
     # Senza finestra: con l'overlay Grillo gira senza console e se ne aprirebbe una per ogni comando.
     r = subprocess.run(["powershell", "-NoProfile", "-Command", comando], creationflags=subprocess.CREATE_NO_WINDOW,
                        capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
     out = (r.stdout + r.stderr).strip()
-    return out[-3000:] or f"Fatto (codice {r.returncode})"
+    return out[-3000:] or f"Done (code {r.returncode})"
 
 
 # --- Appunti, web, tempo ---------------------------------------------------------
 
-@tool("Legge il testo copiato negli appunti.")
+@tool("Reads the text copied to the clipboard.")
 def leggi_appunti() -> str:
     import pyperclip
 
-    return pyperclip.paste()[:4000] or "Gli appunti sono vuoti"
+    return pyperclip.paste()[:4000] or "The clipboard is empty"
 
 
-@tool("Copia un testo negli appunti; se incolla è vero lo incolla anche nella finestra attiva.",
-      testo="testo da copiare", incolla="true per incollarlo subito")
+@tool("Copies a text to the clipboard; if incolla is true it also pastes it in the active window.",
+      testo="text to copy", incolla="true to paste it at once")
 def scrivi_appunti(testo: str, incolla: bool = False) -> str:
     import pyperclip
 
@@ -553,40 +573,40 @@ def scrivi_appunti(testo: str, incolla: bool = False) -> str:
         ctypes.windll.user32.keybd_event(0x11, 0, 0, 0)  # CTRL+V
         _key(0x56)
         ctypes.windll.user32.keybd_event(0x11, 0, 2, 0)
-    return "Incollato" if incolla else "Copiato negli appunti"
+    return "Pasted" if incolla else "Copied to the clipboard"
 
 
-@tool("Apre un sito o una ricerca web nel browser.", indirizzo="URL da aprire oppure testo da cercare")
+@tool("Opens a site or a web search in the browser.", indirizzo="URL to open or text to search for")
 def apri_web(indirizzo: str) -> str:
     url = indirizzo if indirizzo.startswith(("http://", "https://")) else (
         "https://" + indirizzo if "." in indirizzo and " " not in indirizzo
         else "https://www.google.com/search?q=" + quote_plus(indirizzo))
     webbrowser.open(url)
-    return f"Aperto {url}"
+    return f"Opened {url}"
 
 
-@tool("Aspetta qualche secondo che un'app finisca di caricare o di rispondere (per esempio Copilot o una "
-      "sessione remota che si apre); poi ricevi l'Effetto con quello che è cambiato.",
-      secondi="quanti secondi aspettare, al massimo 30")
+@tool("Waits a few seconds for an app to finish loading or answering (for example Copilot or a remote session "
+      "that is opening); then you get the Effect with what changed.",
+      secondi="how many seconds to wait, at most 30")
 def aspetta(secondi: float) -> str:
     secondi = max(0.0, min(30.0, secondi))
     time.sleep(secondi)
-    return f"Aspettato {secondi:g} secondi"
+    return f"Waited {secondi:g} seconds"
 
 
 _timers: list[threading.Timer] = []
 on_timer: Callable[[str], None] = lambda msg: None  # impostato da main
 
 
-@tool("Imposta un timer o un promemoria: allo scadere Grillo lo dice ad alta voce.",
-      minuti="tra quanti minuti", messaggio="cosa ricordare")
-def timer(minuti: float, messaggio: str = "Il timer è scaduto") -> str:
-    t = threading.Timer(minuti * 60, lambda: on_timer(messaggio))
+@tool("Sets a timer or a reminder: when it is time, Grillo says it aloud.",
+      minuti="in how many minutes", messaggio="what to remind, in the language you reply in")
+def timer(minuti: float, messaggio: str = "") -> str:
+    t = threading.Timer(minuti * 60, lambda: on_timer(messaggio or _("Time is up")))
     t.daemon = True
     t.start()
     _timers.append(t)
     at = (dt.datetime.now() + dt.timedelta(minutes=minuti)).strftime("%H:%M")
-    return f"Timer impostato per le {at}"
+    return f"Timer set for {at}"
 
 
 # Strumenti per leggere e cliccare lo schermo (registrati importando il modulo).

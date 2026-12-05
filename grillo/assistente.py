@@ -23,10 +23,14 @@ import numpy as np
 from . import capire, impostazioni, instrada, provider, screen, tools
 from .canale import Collegamento
 from .dizionario import Pronuncia
+from .i18n import _
 
 log = logging.getLogger("grillo.assistente")
 
-SUGGERIMENTO = "Tieni premuto Grillo più V e parla, oppure clicca il microfono sull'overlay"
+
+
+def suggerimento() -> str:
+    return _("Hold down Grillo plus V and speak, or click the microphone on the overlay")
 
 
 class AudioNelNucleo:
@@ -106,7 +110,9 @@ class Remoto:
     """Al posto dell'overlay per __main__.Grillo: stessa interfaccia, ma i messaggi vanno
     all'interfaccia e, per chi non vede, suoni e frasi al nucleo."""
 
-    hint = SUGGERIMENTO
+    @property
+    def hint(self) -> str:
+        return suggerimento()
 
     def __init__(self, col: Collegamento, fine: threading.Event):
         self.col, self.fine = col, fine
@@ -178,7 +184,7 @@ class Remoto:
 def main(Grillo) -> None:
     """Grillo: la classe di __main__ (passata da lì: importare __main__ una seconda volta lo rifarebbe)."""
     fine = threading.Event()
-    stato: dict = {"grillo": None, "errore": ""}
+    stato: dict = {"grillo": None, "error": ""}
     pronuncia = Pronuncia()
 
     def capisci(msg: dict) -> None:
@@ -214,7 +220,7 @@ def main(Grillo) -> None:
             threading.Thread(target=capisci, args=(msg,), name="capire", daemon=True).start()
         elif t in ("talk", "cancel", "confirm", "typed", "nuova", "ripeti"):
             if g is None:
-                ui.notice(stato["errore"] or "L'assistente si sta ancora preparando, riprova tra poco.")
+                ui.notice(stato["error"] or _("The assistant is still getting ready, try again shortly."))
                 return
             if t == "ripeti":
                 g.ripeti()
@@ -249,14 +255,16 @@ def main(Grillo) -> None:
             decisore_locale.prepara()  # il decisore sul PC (circa 1,3 s): il primo clic non lo aspetta
     except provider.MancaChiave as e:  # il pacchetto non ha chiavi: ognuno mette la sua
         log.warning("L'assistente non parte: %s", e)
-        stato["errore"] = (f"L'assistente non parte perché manca la tua chiave di {e.servizio}. La inserisci dal "
-                           "menu di Grillo, tasto Grillo più N, Impostazioni, Motori dell'assistente.")
+        stato["error"] = _("The assistant does not start because your {service} key is missing. You can enter it "
+                            "from Grillo's menu, Grillo plus N, Settings, Assistant engines.").format(service=e.servizio)
     except BaseException as e:  # anche SystemExit: per esempio un servizio scritto male
         log.exception("L'assistente non parte")
-        stato["errore"] = (f"L'assistente non riesce a partire: {e}. Controlla le impostazioni di Grillo." if isinstance(e, SystemExit)
-                           else "L'assistente non riesce a partire. Il dettaglio è nel file assistente.log, nella cartella logs di Grillo.")
-    if stato["errore"]:
-        ui.alone(stato["errore"])
+        stato["error"] = (_("The assistant cannot start: {details}. Check Grillo's settings.").format(details=e)
+                           if isinstance(e, SystemExit)
+                           else _("The assistant cannot start. The details are in the file assistente.log, in "
+                                  "Grillo's logs folder."))
+    if stato["error"]:
+        ui.alone(stato["error"])
     # Se non è partito resta acceso lo stesso, senza fare niente: riavviarlo non servirebbe, ci pensa
     # il supervisore quando cambiano le impostazioni.
     fine.wait()

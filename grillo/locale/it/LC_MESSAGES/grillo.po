@@ -57,6 +57,10 @@ msgstr "Dopo una ricerca, torna al risultato precedente."
 msgid "After a search, goes to the next result."
 msgstr "Dopo una ricerca, va al risultato successivo."
 
+#: grillo/llm.py
+msgid "All right, I will stop."
+msgstr "Va bene, mi fermo."
+
 #: grillo/comandi.py
 msgid "Alt"
 msgstr "Alt"
@@ -80,6 +84,10 @@ msgstr "Alt più freccia su"
 #: grillo/comandi.py
 msgid "Always, without the Grillo key"
 msgstr "Sempre, senza tasto Grillo"
+
+#: grillo/revisione.py
+msgid "Another window is now at that point"
+msgstr "In quel punto adesso c'è un'altra finestra"
 
 #: grillo/comandi.py
 msgid "Applications key"
@@ -168,6 +176,20 @@ msgstr "Controlla se c'è una versione nuova di Grillo e, se c'è, la installa."
 #: grillo/lettore.py
 msgid "Click on"
 msgstr "Clic su"
+
+#: grillo/screen.py
+msgid "Click {control} in «{window}»"
+msgstr "Clicco {control} in «{window}»"
+
+#: grillo/tools.py
+msgid "Close {names} ({n} process)"
+msgid_plural "Close {names} ({n} processes)"
+msgstr[0] "Chiudo {names} ({n} processo)"
+msgstr[1] "Chiudo {names} ({n} processi)"
+
+#: grillo/tools.py
+msgid "Close {name}"
+msgstr "Chiudo {name}"
 
 #: grillo/comandi.py
 msgid "Closes Grillo. Asks you to press it a second time, so you do not close it by mistake."
@@ -347,6 +369,16 @@ msgstr "Lettore di Grillo attivo. Tasto Grillo ({key}) + 1: comandi; + Q: chiudi
 msgid "Grillo reader on. Press Grillo plus 1 for commands."
 msgstr "Lettore di Grillo attivo. Tasto Grillo più 1 per i comandi."
 
+#: grillo/agente.py
+msgid ""
+"Grillo's board is plugged in, but Windows does not have the driver for its USB chip (CH340) yet. "
+"It usually installs itself within a minute if the PC is connected to the internet; if not, ask IT"
+" to install it, then unplug the board and plug it in again."
+msgstr ""
+"La scheda di Grillo è attaccata, ma Windows non ha ancora il driver del suo chip USB (CH340). Di "
+"solito si installa da solo in un minuto se il PC è collegato a internet; se no chiedi all'IT di "
+"installarlo, poi stacca e riattacca la scheda."
+
 #: grillo/comandi.py
 msgid "Has the model summarize the page or document in front of you."
 msgstr "Fa riassumere al modello la pagina o il documento che hai davanti."
@@ -354,6 +386,10 @@ msgstr "Fa riassumere al modello la pagina o il documento che hai davanti."
 #: grillo/rotore.py
 msgid "Headings"
 msgstr "Titoli"
+
+#: grillo/assistente.py
+msgid "Hold down Grillo plus V and speak, or click the microphone on the overlay"
+msgstr "Tieni premuto Grillo più V e parla, oppure clicca il microfono sull'overlay"
 
 #: grillo/comandi.py
 msgid ""
@@ -370,6 +406,10 @@ msgstr "Inizio"
 #: grillo/comandi.py
 msgid "Home, End"
 msgstr "Inizio, Fine"
+
+#: grillo/llm.py
+msgid "I am still working on the previous request: wait until I have finished."
+msgstr "Sto ancora lavorando alla richiesta di prima: aspetta che abbia finito."
 
 #: grillo/lettore.py
 msgid "I can't activate it"
@@ -398,6 +438,28 @@ msgstr "Non riesco a riconoscere questo elemento: etichetta non salvata"
 #: grillo/lettore.py
 msgid "I can't see any text on the screen."
 msgstr "Sullo schermo non leggo scritte."
+
+#: grillo/capire.py
+msgid "I find no text to summarize here."
+msgstr "Qui non trovo testo da riassumere."
+
+#: grillo/llm.py
+msgid "I got lost in too many steps, can you say it more simply?"
+msgstr "Mi sono perso tra troppi passaggi, puoi ripetere in modo più semplice?"
+
+#: grillo/llm.py
+msgid "I got stuck at step {n}, {step}: I tried several ways without success. Can you give me a hint?"
+msgstr ""
+"Mi sono bloccato al passo {n}, {step}: ho provato in vari modi senza riuscirci. Mi dai "
+"un'indicazione?"
+
+#: grillo/llm.py
+msgid "I got stuck: I tried several ways without success. Can you give me a hint?"
+msgstr "Mi sono bloccato: ho provato in vari modi senza riuscirci. Mi dai un'indicazione?"
+
+#: grillo/llm.py
+msgid "I stopped at step {n} of {total}, {step}. Tell me if I should go on."
+msgstr "Mi sono fermato al passo {n} di {total}, {step}. Dimmi se continuo."
 
 #: grillo/comandi.py
 msgid "In a field or a document, reads all the text from the cursor on. Any key stops it."
@@ -649,6 +711,14 @@ msgstr "Pagina in caricamento"
 msgid "Page up"
 msgstr "Pagina su"
 
+#: grillo/tools.py
+msgid "Press {keys} in «{window}»"
+msgstr "Premo {keys} in «{window}»"
+
+#: grillo/tools.py
+msgid "Put the PC to sleep"
+msgstr "Sospendo il PC"
+
 #: grillo/lettore.py
 msgid "Question about the screen. Type and press Enter."
 msgstr "Domanda sulla schermata. Scrivi e premi Invio."
@@ -715,6 +785,10 @@ msgstr ""
 msgid "Repeats the name, type and state of the element you are on, for example a button or a field."
 msgstr "Ripete il nome, il tipo e lo stato dell'elemento su cui sei, per esempio un pulsante o un campo."
 
+#: grillo/tools.py
+msgid "Restart the PC"
+msgstr "Riavvio il PC"
+
 #: grillo/lettore.py
 msgid "Review closed"
 msgstr "Revisione chiusa"
@@ -744,6 +818,10 @@ msgstr "Rotore sul touchpad, gesti"
 #: grillo/lettore.py
 msgid "Rotor on the touchpad, the mouse is frozen too. Esc to leave"
 msgstr "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
+
+#: grillo/tools.py
+msgid "Run: {command}"
+msgstr "Eseguo: {command}"
 
 #: grillo/lettore.py
 msgid "Saturday"
@@ -796,6 +874,10 @@ msgstr "Cercare"
 #: grillo/lettore.py
 msgid "Selected: {text}"
 msgstr "Selezionato: {text}"
+
+#: grillo/tools.py
+msgid "Send in «{window}» the message: «{text}»"
+msgstr "Invio in «{window}» il messaggio: «{text}»"
 
 #: grillo/comandi.py
 msgid "Sends the model only the image or element you have reached and describes it to you."
@@ -865,9 +947,21 @@ msgstr "Maiuscolo più freccia destra"
 msgid "Shift plus up arrow"
 msgstr "Maiuscolo più freccia su"
 
+#: grillo/tools.py
+msgid "Shut down the PC"
+msgstr "Spengo il PC"
+
+#: grillo/provider.py
+msgid "Something is missing in the settings. {details}"
+msgstr "Manca qualcosa nelle impostazioni. {details}"
+
 #: grillo/lettore.py
 msgid "Something went wrong."
 msgstr "Qualcosa è andato storto."
+
+#: grillo/llm.py
+msgid "Sorry, I got muddled. Can you say it again?"
+msgstr "Scusa, mi sono incartato. Puoi ripetere?"
 
 #: grillo/comandi.py
 msgid "Space"
@@ -945,17 +1039,87 @@ msgstr "Il lettore di Grillo si è riavviato."
 msgid "The Grillo reader is already open."
 msgstr "Il lettore di Grillo è già aperto."
 
+#: grillo/provider.py
+msgid ""
+"The address for the {role} ({variable}) is missing in Grillo's settings, category Assistant "
+"engines: «{service}» has no known one"
+msgstr ""
+"Manca l'indirizzo del {role} ({variable}) nelle impostazioni di Grillo, categoria Motori "
+"dell'assistente: «{service}» non ne ha uno noto"
+
+#: grillo/provider.py
+msgid "The address of {service} is missing: write it in the address field."
+msgstr "Manca l'indirizzo di {service}: scrivilo nel campo dell'indirizzo."
+
+#: grillo/assistente.py
+msgid "The assistant cannot start. The details are in the file assistente.log, in Grillo's logs folder."
+msgstr ""
+"L'assistente non riesce a partire. Il dettaglio è nel file assistente.log, nella cartella logs di"
+" Grillo."
+
+#: grillo/assistente.py
+msgid "The assistant cannot start: {details}. Check Grillo's settings."
+msgstr "L'assistente non riesce a partire: {details}. Controlla le impostazioni di Grillo."
+
 #: grillo/lettore.py
 msgid "The assistant did not answer."
 msgstr "L'assistente non ha risposto."
+
+#: grillo/assistente.py
+msgid ""
+"The assistant does not start because your {service} key is missing. You can enter it from "
+"Grillo's menu, Grillo plus N, Settings, Assistant engines."
+msgstr ""
+"L'assistente non parte perché manca la tua chiave di {service}. La inserisci dal menu di Grillo, "
+"tasto Grillo più N, Impostazioni, Motori dell'assistente."
 
 #: grillo/lettore.py
 msgid "The assistant is not on"
 msgstr "L'assistente non è attivo"
 
+#: grillo/assistente.py
+msgid "The assistant is still getting ready, try again shortly."
+msgstr "L'assistente si sta ancora preparando, riprova tra poco."
+
+#: grillo/provider.py
+msgid "The connection does not work: {error}"
+msgstr "Il collegamento non funziona: {error}"
+
+#: grillo/provider.py
+msgid "The connection works: {service} answered."
+msgstr "Il collegamento funziona: {service} ha risposto."
+
 #: grillo/scarica_voci.py
 msgid "The downloaded voice {voice} fails the check: discarding it."
 msgstr "La voce {voice} scaricata non supera il controllo: la scarto."
+
+#: grillo/provider.py
+msgid "The key is not valid: {service} refuses it."
+msgstr "La chiave non è valida: {service} la rifiuta."
+
+#: grillo/provider.py
+msgid "The key is not valid: {service} refuses it. Check that you copied all of it and try again."
+msgstr "La chiave non è valida: {service} la rifiuta. Controlla di averla copiata intera e riprova."
+
+#: grillo/capire.py
+msgid "The model did not answer. Check the network and try again."
+msgstr "Il modello non ha risposto. Controlla la rete e riprova."
+
+#: grillo/provider.py
+msgid ""
+"The model for the {role} ({variable}) is missing in Grillo's settings, category Assistant "
+"engines: say which one to use with «{service}»"
+msgstr ""
+"Manca il modello del {role} ({variable}) nelle impostazioni di Grillo, categoria Motori "
+"dell'assistente: indica quello da usare con «{service}»"
+
+#: grillo/capire.py
+msgid "The model thought too long and did not answer. Try again."
+msgstr "Il modello ci ha pensato troppo e non ha risposto. Riprova."
+
+#: grillo/provider.py
+msgid "The service"
+msgstr "Il servizio"
 
 #: grillo/scarica_voci.py
 msgid "The voice address is not one of the allowed ones"
@@ -977,6 +1141,20 @@ msgstr "La finestra è cambiata: revisione annullata"
 msgid "The window has changed: review closed"
 msgstr "La finestra è cambiata: revisione chiusa"
 
+#: grillo/provider.py
+msgid "The {service} key ({variable}) is missing in Grillo's settings, category Assistant engines"
+msgstr ""
+"Manca la chiave di {service} ({variable}) nelle impostazioni di Grillo, categoria Motori "
+"dell'assistente"
+
+#: grillo/provider.py
+msgid "The {service} key is missing: write it in the key field and try again."
+msgstr "Manca la chiave di {service}: scrivila nel campo della chiave e riprova."
+
+#: grillo/provider.py
+msgid "The {service} key is missing: write it in the key field."
+msgstr "Manca la chiave di {service}: scrivila nel campo della chiave."
+
 #: grillo/web.py
 msgid "There are no {things} {where}"
 msgstr "Non ci sono {things} {where}"
@@ -997,6 +1175,10 @@ msgstr "Qui non c'è una pagina web"
 msgid "They always work, while Grillo is on."
 msgstr "Valgono sempre, con Grillo acceso."
 
+#: grillo/capire.py
+msgid "This feature needs the model's key in Grillo's settings."
+msgstr "Per questa funzione serve la chiave del modello nelle impostazioni di Grillo."
+
 #: grillo/lettore.py
 msgid "This window does not accept typing from the display"
 msgstr "Questa finestra non accetta la scrittura dalla barra"
@@ -1004,6 +1186,10 @@ msgstr "Questa finestra non accetta la scrittura dalla barra"
 #: grillo/lettore.py
 msgid "Thursday"
 msgstr "giovedì"
+
+#: grillo/tools.py
+msgid "Time is up"
+msgstr "Il timer è scaduto"
 
 #: grillo/lettore.py
 msgid "Time is up, I did nothing"
@@ -1239,15 +1425,19 @@ msgstr "barra rovesciata"
 msgid "below"
 msgstr "più avanti"
 
-#: grillo/lettore.py
+#: grillo/lettore.py grillo/screen.py
 msgid "box"
 msgstr "riquadro"
+
+#: grillo/provider.py
+msgid "brain"
+msgstr "cervello"
 
 #: grillo/web.py
 msgid "browse mode"
 msgstr "modalità navigazione"
 
-#: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py grillo/screen.py
 msgid "button"
 msgstr "pulsante"
 
@@ -1267,7 +1457,7 @@ msgstr "scritta"
 msgid "character echo"
 msgstr "eco dei caratteri"
 
-#: grillo/braille_presentazione.py grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/screen.py
 msgid "check box"
 msgstr "casella di controllo"
 
@@ -1319,7 +1509,7 @@ msgstr "due punti"
 msgid "column {number}"
 msgstr "colonna {number}"
 
-#: grillo/braille_presentazione.py grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/screen.py
 msgid "combo box"
 msgstr "casella combinata"
 
@@ -1338,6 +1528,10 @@ msgstr "complementare"
 #: grillo/lettore.py
 msgid "dash"
 msgstr "trattino"
+
+#: grillo/provider.py
+msgid "decider"
+msgstr "decisore"
 
 #: grillo/comandi.py
 msgid "describes the image or element I have reached, with the model"
@@ -1375,7 +1569,7 @@ msgstr "freccia giù"
 msgid "drop-down"
 msgstr "tendina"
 
-#: grillo/braille_presentazione.py grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/screen.py
 msgid "edit"
 msgstr "campo di testo"
 
@@ -1479,7 +1673,7 @@ msgstr "cancelletto"
 msgid "header"
 msgstr "intestazione"
 
-#: grillo/lettore.py
+#: grillo/lettore.py grillo/screen.py
 msgid "icon"
 msgstr "icona"
 
@@ -1495,7 +1689,7 @@ msgstr "in una conferma dell'assistente: conferma, oppure annulla"
 msgid "in tables, one cell at a time"
 msgstr "nelle tabelle, una cella alla volta"
 
-#: grillo/ruoli.py
+#: grillo/ruoli.py grillo/screen.py
 msgid "item"
 msgstr "voce"
 
@@ -1531,7 +1725,7 @@ msgstr "minore"
 msgid "like Grillo plus Alt plus up or down arrow"
 msgstr "come Grillo più Alt più freccia su o giù"
 
-#: grillo/braille_presentazione.py grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/screen.py
 msgid "link"
 msgstr "collegamento"
 
@@ -1566,6 +1760,10 @@ msgstr "barra dei menu"
 #: grillo/braille_presentazione.py grillo/lettore.py
 msgid "menu button"
 msgstr "pulsante con menu"
+
+#: grillo/screen.py
+msgid "menu item"
+msgstr "voce di menu"
 
 #: grillo/comandi.py
 msgid "minus key"
@@ -1735,7 +1933,7 @@ msgstr "punto interrogativo"
 msgid "quote"
 msgstr "virgolette"
 
-#: grillo/braille_presentazione.py grillo/lettore.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/screen.py
 msgid "radio button"
 msgstr "pulsante di opzione"
 
@@ -1762,6 +1960,10 @@ msgstr "clic destro"
 #: grillo/comandi.py
 msgid "rotor on the touchpad: enter and leave"
 msgstr "rotore sul touchpad: entra ed esce"
+
+#: grillo/screen.py
+msgid "row"
+msgstr "riga"
 
 #: grillo/web.py
 msgid "row {number}"
@@ -1883,7 +2085,7 @@ msgstr "disattivato"
 msgid "switched on"
 msgstr "attivato"
 
-#: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py
+#: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py grillo/screen.py
 msgid "tab"
 msgstr "scheda"
 
@@ -1903,7 +2105,7 @@ msgstr "tabella"
 msgid "talk to the assistant while you hold it"
 msgstr "parla all'assistente finché lo tieni"
 
-#: grillo/ruoli.py
+#: grillo/ruoli.py grillo/screen.py
 msgid "text"
 msgstr "testo"
 
@@ -1914,6 +2116,10 @@ msgstr "il tasto Applicazioni"
 #: grillo/comandi.py
 msgid "the Grillo menu: settings, history, exit"
 msgstr "il menu di Grillo: impostazioni, cronologia, uscita"
+
+#: grillo/tools.py
+msgid "the active window"
+msgstr "la finestra attiva"
 
 #: grillo/comandi.py
 msgid "the character to the right and left, the line up and down, the word with Control"
@@ -2119,6 +2325,10 @@ msgstr "freccia su"
 msgid "vertical bar"
 msgstr "barra verticale"
 
+#: grillo/provider.py
+msgid "vision"
+msgstr "vista"
+
 #: grillo/comandi.py
 msgid "where I am"
 msgstr "dove sono"
@@ -2196,6 +2406,18 @@ msgstr "{question}. Premi S per sì, N per no."
 #: grillo/lettore.py
 msgid "{rows} rows of {cells} cells"
 msgstr "{rows} righe da {cells} celle"
+
+#: grillo/provider.py
+msgid "{service} answers, but the list of models is empty. You can write the model by hand."
+msgstr "{service} risponde, ma l'elenco dei modelli è vuoto. Il modello si può scrivere a mano."
+
+#: grillo/provider.py
+msgid "{service} answers, but with an empty text."
+msgstr "{service} risponde, ma con un testo vuoto."
+
+#: grillo/provider.py
+msgid "{service} does not give the list of models ({error}). You can write the model by hand."
+msgstr "{service} non dà l'elenco dei modelli ({error}). Il modello si può scrivere a mano."
 
 #: grillo/voci.py
 msgid "{voice} (not found)"

@@ -54,7 +54,7 @@ def _get_engine():
         _engine = OcrEngine.try_create_from_language(Language(lingua())) or \
             OcrEngine.try_create_from_user_profile_languages()
         if _engine is None:
-            raise RuntimeError("OCR di Windows non disponibile: manca il pacchetto lingua")
+            raise RuntimeError("Windows OCR is not available: the language pack is missing")
     return _engine
 
 

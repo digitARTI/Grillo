@@ -66,7 +66,8 @@ def parole(testo: str) -> tuple[str, ...]:
 
 @functools.lru_cache(maxsize=20_000)  # le etichette tornano uguali a ogni lettura della finestra
 def _parole(testo: str, lingua: str) -> tuple[str, ...]:
-    vuote = profile(lingua).control_stopwords
+    # Anche le parole dell'inglese: l'obiettivo lo scrive il modello, che legge prompt in inglese.
+    vuote = profile(lingua).control_stopwords | profile("en").control_stopwords
     testo = testo.lower().translate(_ACCENTI)
     return tuple(w for w in re.findall(r"[a-z]+|\d+", testo) if w.isdigit() or (len(w) > 1 and w not in vuote))
 
@@ -103,12 +104,12 @@ def scegli(obiettivo: str, opzioni: dict[str, str], finestra: str = "") -> Scelt
     finestra: il titolo, le cui parole possono mancare nell'etichetta. L'opzione «nessuno di questi»
     non si considera."""
     t0 = time.perf_counter()
-    ids = [i for i, e in opzioni.items() if not e.lower().startswith("nessuno")]
+    ids = [i for i in opzioni if i != "0"]  # «0»: nessuno di questi (decider.NONE_OF_THESE)
     if not ids or not obiettivo.strip():
-        return Scelta(None, "niente da confrontare", 0.0)
+        return Scelta(None, "nothing to compare", 0.0)
     ha = {i: in_comune(obiettivo, opzioni[i]) for i in ids}
     titolo = parole(finestra)
-    generiche = profile().control_generic
+    generiche = profile().control_generic | profile("en").control_generic
     distinguono = [w for w in dict.fromkeys(parole(obiettivo)) if w not in generiche]
     servono = [w for w in distinguono if not any(stessa(w, t) for t in titolo)]
     # Chi spiega l'obiettivo: ha tutte le parole che servono e almeno una che non sia generica.
@@ -117,10 +118,10 @@ def scegli(obiettivo: str, opzioni: dict[str, str], finestra: str = "") -> Scelt
     meglio = [i for i in spiegano if all(ha[j] < ha[i] for j in spiegano if j != i)]
     if not spiegano:
         senza = [w for w in servono if not any(w in ha[i] for i in ids)]
-        motivo = (f"parole che nessun candidato ha: {', '.join(senza[:4])}" if senza
-                  else "nessun candidato ha tutte le parole" if servono else "nessuna parola che distingua")
+        motivo = (f"words no candidate has: {', '.join(senza[:4])}" if senza
+                  else "no candidate has all the words" if servono else "no word that tells them apart")
     elif not meglio:
-        motivo = f"{len(spiegano)} candidati con le stesse parole"
+        motivo = f"{len(spiegano)} candidates with the same words"
     else:
         motivo = ""
     return Scelta(None if motivo else meglio[0], motivo, (time.perf_counter() - t0) * 1000)

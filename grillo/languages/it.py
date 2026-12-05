@@ -193,6 +193,7 @@ PROFILE = LanguageProfile(
     kokoro_voices=("if_sara", "im_nicola"),
     braille_table="it-it-comp6",
     ocr_language="it-IT",
+    llm_language_name="Italian",
     respell_english_words=True,  # «account» detto «accàunt» da una voce italiana
     command_phrases=_FRASI,
     command_examples=ESEMPI,

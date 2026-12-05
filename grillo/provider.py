@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from openai import AuthenticationError, BadRequestError, OpenAI, PermissionDeniedError
 
 from . import impostazioni
+from .i18n import _
 from .impostazioni import RUOLI, SERVIZI, leggi
 
 log = logging.getLogger("grillo.provider")
@@ -84,15 +85,24 @@ def _leggi(ruolo: str) -> Profilo:
     url = valore("indirizzo", noto.get("url", ""))
     chiave = valore("chiave")
     modello = valore("modello", noto.get("modello", ""))
-    dove = "nelle impostazioni di Grillo, categoria Motori dell'assistente"
     if not chiave and not noto.get("locale"):  # prima la chiave: è la cosa che manca a chi non ha ancora configurato niente
-        raise MancaChiave(f"Manca la chiave di {noto['nome']} ({nome.upper()}_API_KEY) {dove}", noto["nome"])
+        raise MancaChiave(_("The {service} key ({variable}) is missing in Grillo's settings, category Assistant "
+                            "engines").format(service=noto["nome"], variable=f"{nome.upper()}_API_KEY"), noto["nome"])
     if not url:
-        raise SystemExit(f"Manca l'indirizzo del {ruolo} ({pre}_BASE_URL) {dove}: «{nome}» non ne ha uno noto")
+        raise SystemExit(_("The address for the {role} ({variable}) is missing in Grillo's settings, category "
+                           "Assistant engines: «{service}» has no known one").format(
+                               role=_nome_ruolo(ruolo), variable=f"{pre}_BASE_URL", service=nome))
     if not modello:
-        raise SystemExit(f"Manca il modello del {ruolo} ({pre}_MODEL) {dove}: indica quello da usare con «{nome}»")
+        raise SystemExit(_("The model for the {role} ({variable}) is missing in Grillo's settings, category "
+                           "Assistant engines: say which one to use with «{service}»").format(
+                               role=_nome_ruolo(ruolo), variable=f"{pre}_MODEL", service=nome))
     # I server locali non controllano la chiave, ma l'SDK ne vuole una.
     return Profilo(ruolo, nome, url, chiave or "locale", modello, ragionamento=valore("ragionamento", "si") != "no")
+
+
+def _nome_ruolo(ruolo: str) -> str:
+    """Il ruolo detto all'utente (cervello, decisore, vista sono id interni)."""
+    return {"cervello": _("brain"), "decisore": _("decider"), "vista": _("vision")}.get(ruolo, ruolo)
 
 
 def verifica() -> None:
@@ -157,23 +167,25 @@ def cerca_modelli(servizio: str, indirizzo: str = "", chiave: str = "") -> tuple
 
     url = (indirizzo or salvato("indirizzo") or info.get("url", "")).strip()
     if not url:
-        return [], f"Manca l'indirizzo di {nome}: scrivilo nel campo dell'indirizzo."
+        return [], _("The address of {service} is missing: write it in the address field.").format(service=nome)
     chiave = (chiave or salvato("chiave") or ("locale" if info.get("locale") else "")).strip()
     if not chiave:
-        return [], f"Manca la chiave di {nome}: scrivila nel campo della chiave."
+        return [], _("The {service} key is missing: write it in the key field.").format(service=nome)
     try:
         api = OpenAI(base_url=url, api_key=chiave, timeout=15, max_retries=0)
         tutti = sorted({m.id for m in api.models.list()}, key=str.lower)
     except (AuthenticationError, PermissionDeniedError) as e:
         log.warning("Elenco dei modelli di %s: chiave rifiutata (%s)", nome, e)
-        return [], f"La chiave non è valida: {nome} la rifiuta."
+        return [], _("The key is not valid: {service} refuses it.").format(service=nome)
     except Exception as e:
         log.warning("Elenco dei modelli di %s non disponibile: %s: %s", nome, type(e).__name__, e)
-        return [], f"{nome} non dà l'elenco dei modelli ({type(e).__name__}). Il modello si può scrivere a mano."
+        return [], _("{service} does not give the list of models ({error}). You can write the model by hand.").format(
+            service=nome, error=type(e).__name__)
     chat = [m for m in tutti if not _NON_CHAT.search(m)]
     log.info("Modelli di %s (%s): %d, %d da conversazione", nome, url, len(tutti), len(chat))
     if not tutti:
-        return [], f"{nome} risponde, ma l'elenco dei modelli è vuoto. Il modello si può scrivere a mano."
+        return [], _("{service} answers, but the list of models is empty. You can write the model by hand.").format(
+            service=nome)
     return chat or tutti, ""
 
 
@@ -195,22 +207,23 @@ def prova_collegamento() -> str:
     _clienti.clear()
     try:
         p = profilo("cervello")
-        r = crea(client("cervello"), "cervello", messages=[{"role": "user", "content": "Rispondi solo con la parola: pronto"}],
+        r = crea(client("cervello"), "cervello", messages=[{"role": "user", "content": "Reply only with the word: ready"}],
                  **argomenti("cervello", 400))
         if (r.choices[0].message.content or "").strip():
-            return f"Il collegamento funziona: {PROVIDERS[p.provider]['nome']} ha risposto."
-        return f"{PROVIDERS[p.provider]['nome']} risponde, ma con un testo vuoto."
+            return _("The connection works: {service} answered.").format(service=PROVIDERS[p.provider]["nome"])
+        return _("{service} answers, but with an empty text.").format(service=PROVIDERS[p.provider]["nome"])
     except MancaChiave as e:
-        return f"Manca la chiave di {e.servizio}: scrivila nel campo della chiave e riprova."
+        return _("The {service} key is missing: write it in the key field and try again.").format(service=e.servizio)
     except SystemExit as e:
-        return f"Manca qualcosa nelle impostazioni. {e}"
+        return _("Something is missing in the settings. {details}").format(details=e)
     except (AuthenticationError, PermissionDeniedError) as e:
         log.warning("Chiave rifiutata: %s", e)
-        nome = PROVIDERS.get(leggi("motori.cervello.servizio"), {}).get("nome", "Il servizio")
-        return f"La chiave non è valida: {nome} la rifiuta. Controlla di averla copiata intera e riprova."
+        nome = PROVIDERS.get(leggi("motori.cervello.servizio"), {}).get("nome") or _("The service")
+        return _("The key is not valid: {service} refuses it. Check that you copied all of it and try again.").format(
+            service=nome)
     except Exception as e:
         log.warning("Prova del collegamento: %s", e)
-        return f"Il collegamento non funziona: {type(e).__name__}: {str(e)[:200]}"
+        return _("The connection does not work: {error}").format(error=f"{type(e).__name__}: {str(e)[:200]}")
 
 
 def _adatta(p: Profilo, kw: dict, errore: str) -> bool:

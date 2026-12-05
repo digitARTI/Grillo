@@ -209,3 +209,55 @@ grillo/braille_tabella.py:236  # Italian letters of a braille character table, d
 grillo/braille_tasti.py:33  # internal key of a braille display key name, not spoken
 grillo/braille_tasti.py:56  # internal key of a braille display key name, not spoken
 grillo/braille_traduci.py:37  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
+grillo/agente.py:166  # internal command-line option of Grillo, not a message
+grillo/assistente.py:51  # key of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py:70  # keys and values of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py:127  # keys and values of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py:143  # internal sound name, not a message
+grillo/assistente.py:150  # key of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py:165  # key of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py:166  # key of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py:199  # key of the message between Grillo's processes (protocol, Task 8), not a message
+grillo/assistente.py:217  # setting names, not a message
+grillo/assistente.py:221  # internal command names of the protocol between Grillo's processes, not a message
+grillo/capire.py:53  # the model's «I don't know» in both languages, matched against its answer, not a message
+grillo/instrada.py:41  # accented letters folded for matching, data, not a message
+grillo/llm.py:22  # LLM prompt, English (marker words are tool/parameter names: cerca, incolla)
+grillo/llm.py:86  # Italian words that hint at a request with several actions (Italian language data, a hint only: to move to languages/ with an English list)
+grillo/llm.py:337  # LLM prompt, English (marker words are tool/parameter names: cerca)
+grillo/llm.py:647  # internal control kind id (screen._TYPES), not a message
+grillo/memory.py:39  # internal control kind ids (screen._TYPES, also in the saved app maps), not a message
+grillo/memory.py:42  # window frame button names as Windows writes them (Italian and English), compared with what the app shows
+grillo/memory.py:215  # key of the saved app map (memoria/*.json), not a message
+grillo/memory.py:216  # keys of the saved app map (memoria/*.json), not a message
+grillo/memory.py:253  # key of the saved app map (memoria/*.json), not a message
+grillo/revisione.py:252  # internal element kind ids, not a message
+grillo/revisione.py:288  # internal dict key, not a message
+grillo/revisione.py:289  # internal dict key, not a message
+grillo/scelta.py:45  # accented letters folded for matching, data, not a message
+grillo/screen.py:56  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py:57  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py:58  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
+grillo/screen.py:60  # internal control kind ids mapped to the English names for the LLM prompt
+grillo/screen.py:61  # internal control kind ids mapped to the English names for the LLM prompt
+grillo/screen.py:62  # internal control kind ids mapped to the English names for the LLM prompt
+grillo/screen.py:69  # control names as apps write them (Italian and English), compared with what the app shows, not a message
+grillo/screen.py:73  # control names as apps write them (Italian and English), compared with what the app shows, not a message
+grillo/screen.py:606  # LLM tool result, English (marker word is the parameter name cerca)
+grillo/screen.py:649  # internal control kind ids mapped to the spoken role names (the values go through _())
+grillo/screen.py:650  # internal control kind ids mapped to the spoken role names (the values go through _())
+grillo/screen.py:651  # internal control kind ids mapped to the spoken role names (the values go through _())
+grillo/screen.py:693  # LLM tool description, English (marker word is the parameter name cerca)
+grillo/screen.py:719  # LLM tool result, English (marker word is the parameter name cerca)
+grillo/tools.py:83  # key of the reader's context message (protocol between Grillo's processes), not a message
+grillo/tools.py:86  # key of the reader's context message (protocol between Grillo's processes), not a message
+grillo/tools.py:126  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
+grillo/tools.py:127  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
+grillo/tools.py:128  # program names as Italian users say them, mapped to executables (data; English names are in the same dict)
+grillo/tools.py:343  # internal key names accepted by premi_tasti (Italian and English), not a message
+grillo/tools.py:348  # internal key names accepted by premi_tasti (Italian and English), not a message
+grillo/tools.py:402  # internal control kind id (screen._TYPES), not a message
+grillo/tools.py:519  # LLM tool parameter description, English; the values are internal command ids (Task 8)
+grillo/tools.py:521  # internal command ids of the media tool (Task 8), not a message
+grillo/tools.py:523  # LLM tool result, English; the values are internal command ids (Task 8)
+grillo/tools.py:564  # LLM tool description, English (marker word is the parameter name incolla)

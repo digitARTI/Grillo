@@ -25,8 +25,13 @@ from .config import CONFIG
 
 log = logging.getLogger("grillo.decider")
 
-DOMANDA = "Quale controllo bisogna usare per: {}?"  # la domanda di screen._resolve
-_DOMANDA = re.compile(r"Quale controllo bisogna usare per: (.+?)\?", re.S)
+# La domanda di screen._resolve, lo stato che la accompagna e l'opzione «nessuno di questi» (id «0»): sono
+# per il modello, quindi in inglese come tutti i prompt.
+DOMANDA = "Which control should be used for: {}?"
+_DOMANDA = re.compile(r"Which control should be used for: (.+?)\?", re.S)
+STATE = "Window: {}"
+NONE_OF_THESE = "none of these"
+_SYSTEM = "Reply only with the letter of the right option."
 
 
 class Decision:
@@ -46,7 +51,8 @@ def choose(state: str, question: str, options: dict[str, str], locale: bool = Tr
     t0 = time.monotonic()
     m = _DOMANDA.fullmatch(question.strip())
     if locale and m and scelta.attiva():
-        finestra = state.removeprefix("Finestra: ") if state.startswith("Finestra: ") else ""
+        prefix = STATE.format("")
+        finestra = state.removeprefix(prefix) if state.startswith(prefix) else ""
         try:
             s = scelta.scegli(m.group(1), options, finestra)
         except Exception:
@@ -87,7 +93,7 @@ def _locale(obiettivo: str, options: dict[str, str]) -> tuple[str, float]:
 
 def _jev(state: str, question: str, options: dict[str, str]) -> tuple[str, float]:
     if not CONFIG.typesafe_api_key:
-        raise RuntimeError("Manca TYPESAFE_API_KEY nel .env")
+        raise RuntimeError("TYPESAFE_API_KEY is missing from .env")
     url, model = CONFIG.typesafe_url, CONFIG.jev_model
     headers = {"Authorization": f"Bearer {CONFIG.typesafe_api_key}"}
     body = {"state": state, "model": model,
@@ -109,7 +115,7 @@ def _llm(state: str, question: str, options: dict[str, str]) -> tuple[str, float
     api = llm.client("decisore").with_options(timeout=CONFIG.decider_timeout, max_retries=0)
     r = provider.crea(
         api, "decisore", **provider.argomenti("decisore", 2048),
-        messages=[{"role": "system", "content": "Rispondi solo con la lettera dell'opzione giusta."},
+        messages=[{"role": "system", "content": _SYSTEM},
                   {"role": "user", "content": f"{state}\n\n{question}\n\n{listing}"}])
     m = re.search(r"\b([A-Z])\b", r.choices[0].message.content or "")
     if not m or m.group(1) not in letters:

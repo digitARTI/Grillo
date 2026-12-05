@@ -113,16 +113,16 @@ class App:
         return next((c for c in self.view() if c.key == key), None)
 
     def focus_text(self) -> str:
-        """Come screen._focused: «campo di testo «Cerca» che contiene «...»»."""
+        """Come screen._focused: «text field «Cerca» containing «...»»."""
         if self.remote or not self.focus:
             return ""
         c = self.control(self.focus)
         if not c:
             return ""
-        text = f"{c.kind} «{c.name or '(senza nome)'}»"
+        text = f"{screen.kind_name(c.kind)} «{c.name or screen._NO_NAME}»"
         v = self.values.get(self.focus, "").strip().replace("\n", " ")
         if v:
-            text += f" che contiene «{v[:120]}{'…' if len(v) > 120 else ''}»"
+            text += f" containing «{v[:120]}{'…' if len(v) > 120 else ''}»"
         return text
 
     def value(self, key: str) -> str:
@@ -456,7 +456,7 @@ class Desktop:
                 if not name and not app.remote:
                     if c.kind != "campo di testo":
                         continue  # come capture: i controlli senza nome non servono, i campi sì
-                    name = "(senza nome)"
+                    name = screen._NO_NAME
                 controls.append(screen.Control(screen._number((hwnd, c.kind, name, rect)), c.kind, name, rect, None))
         if app.remote:
             texts = [c.name for c in controls if c.kind == "scritta"]
@@ -481,7 +481,7 @@ class Desktop:
             return "mouse"
         placed = self.layout(app)
         hit = next((ctl for ctl, rect in placed if (ctl.kind, ctl.name[:80], rect) == (c.kind, c.name, c.rect)), None)
-        hit = hit or next((ctl for ctl, _ in placed if (ctl.kind, ctl.name[:80] or "(senza nome)") == (c.kind, c.name)),
+        hit = hit or next((ctl for ctl, _ in placed if (ctl.kind, ctl.name[:80] or screen._NO_NAME) == (c.kind, c.name)),
                           None)
         if hit:
             self.event("clic", app=app.exe, controllo=f"{hit.kind} «{hit.name}»")

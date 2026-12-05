@@ -193,7 +193,8 @@ def _p(valori: list, q: float) -> float:
     return v[min(len(v) - 1, round(q * (len(v) - 1)))]
 
 
-FERMATO = ("Mi sono bloccato", "Mi sono perso tra troppi passaggi")
+# Le frasi con cui Grillo si ferma e chiede aiuto (llm.py), in italiano e in inglese (GRILLO_LANGUAGE).
+FERMATO = ("Mi sono bloccato", "Mi sono perso tra troppi passaggi", "I got stuck", "I got lost in too many steps")
 NOTA_FERMATO = "Grillo si è fermato e ha chiesto aiuto (anche se il lavoro fosse andato a buon fine)"
 
 
@@ -249,7 +250,7 @@ def sintesi(contratto: list, esecuzioni: list) -> dict:
     segnali = defaultdict(set)
     for r in esecuzioni:
         risposte = " ".join(r.get("risposte") or [])
-        if "Mi sono perso tra troppi passaggi" in risposte or "Mi sono bloccato" in risposte:
+        if any(f in risposte for f in FERMATO):
             segnali["passaggi esauriti o bloccato (Grillo si ferma e chiede aiuto)"].add(r["id"])
         if any(c == "esegui_powershell" for x in r.get("chiamate", []) if x.get("ruolo") == "cervello"
                for c, _ in x.get("chiamate", [])):

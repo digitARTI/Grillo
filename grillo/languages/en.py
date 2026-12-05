@@ -193,6 +193,7 @@ PROFILE = LanguageProfile(
     kokoro_voices=("af_heart", "am_michael"),
     braille_table="en-ueb-g1",
     ocr_language="en-US",
+    llm_language_name="English",
     respell_english_words=False,  # an English voice says English words right: no Italian respelling
     command_phrases=_PHRASES,
     command_examples=_EXAMPLES,

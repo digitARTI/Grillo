@@ -39,6 +39,9 @@ class LanguageProfile:
     kokoro_voices: tuple[str, ...]  # the Kokoro voices of the language, the default first
     braille_table: str              # the default braille table (braille_traduci.TABELLE)
     ocr_language: str               # the Windows OCR language asked first (BCP-47 tag)
+    # The language's name in English, for the prompts of the model: they are in English and end with
+    # «Reply in {llm_language_name}.» (llm.py, capire.py, screen.py).
+    llm_language_name: str
     # The built-in respelling of common English words (risorse/pronuncia_inglese.json, dizionario.py) is
     # for a voice of this language: True only where the voice would say English words wrong.
     respell_english_words: bool

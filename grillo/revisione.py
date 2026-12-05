@@ -18,6 +18,8 @@ import time
 from ctypes import wintypes
 from dataclasses import dataclass
 
+from .i18n import _
+
 log = logging.getLogger("grillo.revisione")
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.WindowFromPoint.argtypes = [wintypes.POINT]
@@ -303,10 +305,10 @@ def clicca(e: Elemento, finestra: int, quante: int = 1, destro: bool = False) ->
     sotto = user32.WindowFromPoint(wintypes.POINT(x, y))
     radice = user32.GetAncestor(sotto, 2) if sotto else None  # GA_ROOT
     if not radice or int(radice) != int(finestra):
-        return "In quel punto adesso c'è un'altra finestra"
+        return _("Another window is now at that point")
     giu, su = (0x0008, 0x0010) if destro else (0x0002, 0x0004)
     user32.SetCursorPos(x, y)
-    for _ in range(quante):
+    for __ in range(quante):
         user32.mouse_event(giu, 0, 0, 0, 0)
         user32.mouse_event(su, 0, 0, 0, 0)
     return ""

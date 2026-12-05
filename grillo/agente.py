@@ -31,6 +31,7 @@ import serial
 
 from . import device
 from .config import INSTANCE_MUTEX, ROOT
+from .i18n import _
 
 log = logging.getLogger("grillo.agente")
 
@@ -38,9 +39,12 @@ POLL = 2.0
 PROBE_SECONDS = 12  # il firmware saluta ogni 2 s, ma solo dopo 8 s senza notizie dal PC
 MAX_CRASHES = 2
 _mutex = None
-DRIVER_HELP = ("La scheda di Grillo è attaccata, ma Windows non ha ancora il driver del suo chip USB (CH340). "
-               "Di solito si installa da solo in un minuto se il PC è collegato a internet; se no chiedi all'IT "
-               "di installarlo, poi stacca e riattacca la scheda.")
+
+
+def driver_help() -> str:
+    return _("Grillo's board is plugged in, but Windows does not have the driver for its USB chip (CH340) yet. "
+             "It usually installs itself within a minute if the PC is connected to the internet; if not, ask IT "
+             "to install it, then unplug the board and plug it in again.")
 
 
 def _pythonw() -> str:
@@ -144,7 +148,7 @@ class Agent:
             problems = [p for p in self.problems() if p]
             if problems and not self.warned:
                 log.warning("Scheda attaccata senza porta COM (problema %s): manca il driver?", problems)
-                self.launch(["grillo.overlay", "--avviso", DRIVER_HELP])
+                self.launch(["grillo.overlay", "--avviso", driver_help()])
             self.warned = bool(problems)
             return
         if self.child:

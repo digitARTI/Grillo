@@ -15,6 +15,8 @@ file salvati, ore registrate...), che le prove controllano alla fine.
 import re
 from pathlib import Path, PureWindowsPath
 
+from grillo import screen
+
 from . import dati
 from .pc_finto import HOME, App, Ctl
 
@@ -583,7 +585,7 @@ class Excel(Documento):
         if self.focus:
             return super().focus_text()
         val = self.modifica if self.modifica is not None else self.valore(self.sel)
-        return f"riga «{self.sel}»" + (f" che contiene «{val}»" if val else "")
+        return f"{screen.kind_name('riga')} «{self.sel}»" + (f" containing «{val}»" if val else "")
 
     def focus_lettore(self) -> str:
         if self.focus or self.dialogo:
