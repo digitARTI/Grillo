@@ -62,10 +62,36 @@ class _VoceFinta:
         return self._Voce.cambia_volume(self, passo)
 
 
+class _DisplayFinto:
+    """Una barra braille di 20 celle che ricorda le righe scritte (vedi braille.Display)."""
+
+    def __init__(self, celle=20):
+        self.celle = celle
+        self.scritte = []
+
+    def scrivi(self, celle, cursore):
+        assert len(celle) == self.celle  # la riga si scrive sempre intera, con gli spazi in fondo
+        self.scritte.append(("".join(celle), cursore))
+
+    @property
+    def riga(self):
+        return self.scritte[-1][0].rstrip()
+
+    @property
+    def cursore(self):
+        return self.scritte[-1][1]
+
+
+@pytest.fixture
+def display_finto():
+    return _DisplayFinto()
+
+
 @pytest.fixture
 def lettore_finto(impostazioni_tmp):
     """Un Lettore senza avviare niente: voce finta, nessun canale, eco come da impostazioni, rotore nuovo."""
     lettore = pytest.importorskip("grillo.lettore")
+    from grillo.braille import Braille
     from grillo.rotore import Rotore
 
     l = lettore.Lettore.__new__(lettore.Lettore)
@@ -75,6 +101,7 @@ def lettore_finto(impostazioni_tmp):
     l.eco_caratteri = impostazioni_tmp.valore("tastiera.eco_caratteri")
     l.eco_parole = impostazioni_tmp.valore("tastiera.eco_parole")
     l.rotore = Rotore()
+    l.braille = Braille(None)  # nessuna barra: tiene lo stato e non mostra niente
     l.web = SimpleNamespace(indice=None, scrittura=False, dentro=False)  # nessuna pagina web davanti
     l._ultimo = None
     return l
