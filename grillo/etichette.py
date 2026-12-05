@@ -20,33 +20,16 @@ from ctypes import wintypes
 from pathlib import Path
 
 from . import impostazioni
+from .moduli import programmi
 
 log = logging.getLogger("grillo.etichette")
 user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-kernel32.OpenProcess.restype = ctypes.c_void_p
-kernel32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.LPWSTR,
-                                                ctypes.POINTER(wintypes.DWORD)]
-kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 PASSO = 8  # pixel: la posizione si arrotonda a questo passo
 
-_programmi: dict[int, str] = {}
-
-
 def programma(pid: int) -> str:
-    """Il nome dell'eseguibile di un processo (msedge.exe, outlook.exe...), in minuscolo."""
-    if pid in _programmi:
-        return _programmi[pid]
-    nome = ""
-    h = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-    if h:
-        buf = ctypes.create_unicode_buffer(1024)
-        n = wintypes.DWORD(1024)
-        if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
-            nome = Path(buf.value).name.lower()
-        kernel32.CloseHandle(h)
-    _programmi[pid] = nome
-    return nome
+    """Il nome dell'eseguibile di un processo (msedge.exe, outlook.exe...), in minuscolo: con «.exe», perché
+    sta nella firma delle etichette già salvate."""
+    return programmi.eseguibile(pid)
 
 
 def firma(d: dict, finestra: int | None = None) -> str | None:

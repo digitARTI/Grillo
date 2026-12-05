@@ -23,6 +23,7 @@ from ctypes import wintypes
 from . import braille, braille_hid, braille_presentazione, braille_tasti, braille_traduci, capire, eventi, fuoco, java, menu, revisione, ricevitori, touchpad, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
+from .moduli import programmi
 from .gesti import Gesti
 from . import comandi, impostazioni
 from .impostazioni import leggi
@@ -341,7 +342,6 @@ class Lettore:
         self._assistente: tuple[str, float] = ("", 0.0)  # la risposta dell'assistente sulla barra, e quando
         self._formattazione = leggi("braille.formattazione")
         self._formati: tuple[str, list] | None = None   # la formattazione chiesta per l'ultima riga
-        self._app_di: dict[int, str] = {}   # pid -> nome del programma, per le regole di braille.json
         self.barre: braille_hid.Cercatore | None = None
         if leggi("braille.attivo"):
             self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"),
@@ -814,16 +814,7 @@ class Lettore:
             pezzi.append(("contesto", contesto))
         app = ""
         if self.braille.presentazione.servono_app() and d.get("pid"):
-            pid = int(d["pid"])
-            if pid not in self._app_di:
-                try:
-                    import psutil
-
-                    self._app_di = {k: v for k, v in self._app_di.items() if psutil.pid_exists(k)}
-                    self._app_di[pid] = psutil.Process(pid).name().lower().removesuffix(".exe")
-                except Exception:
-                    self._app_di[pid] = ""
-            app = self._app_di[pid]
+            app = programmi.nome(int(d["pid"]))
         self.braille.elemento(pezzi, app, str(d.get("tipo_locale") or ""))
 
     def _con_eco(self, fai, lettura: bool = False) -> None:
