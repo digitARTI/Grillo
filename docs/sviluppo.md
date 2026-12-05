@@ -79,24 +79,29 @@ vanno lanciate a mano prima di un rilascio.
 
 Quando una famiglia di applicazioni va letta in modo diverso dalle altre, il suo codice sta in un modulo in
 `grillo/moduli/`, non dentro il lettore. Oggi ci sono `java.py` (i programmi Java, attraverso il ponte di
-Java) e `web.py` (le pagine in Edge e Chrome, con la modalità navigazione); tutto il resto usa il modulo
-predefinito, `Modulo` in `grillo/moduli/__init__.py`.
+Java), `console.py` (la console classica e Windows Terminal: l'output dei comandi) e `web.py` (le pagine in
+Edge e Chrome, con la modalità navigazione); tutto il resto usa il modulo predefinito, `Modulo` in
+`grillo/moduli/__init__.py`.
 
-- **Chi sceglie.** Il `Registro` guarda prima la classe UI Automation dell'elemento (`classi`, per esempio
-  `SunAwt` per Java, che gira dentro processi qualsiasi), poi il programma della finestra in primo piano
-  (`programmi`, il nome dell'eseguibile senza `.exe`), altrimenti usa il predefinito. Il modulo del lettore
+- **Chi sceglie.** Il `Registro` guarda prima l'elemento (`vale_per`: di base la classe UI Automation in
+  `classi`, per esempio `SunAwt` per Java, che gira dentro processi qualsiasi), poi la classe della finestra
+  in primo piano (`classi_finestra`: `ConsoleWindowClass`, perché di una console Windows dice il processo
+  del programma che ci gira, non conhost), poi il programma della finestra (`programmi`, il nome
+  dell'eseguibile senza `.exe`), altrimenti usa il predefinito. Il modulo del lettore
   cambia solo quando cambia il focus annunciato; quello di prima riceve `lasciato()`.
 - **Cosa può cambiare un modulo.** Solo i punti in cui le applicazioni si comportano in modo diverso:
   `focus_ora` (chi ha davvero il focus), `su_focus` e `lasciato`, `menu_aperto`, `testo_al_cursore`,
   `segue_cursore_barra`, `si_scrive` (eco e copia della riga), `legge_al_cursore` (lettura dopo una
-  freccia), `contesto_rotore`, `leggi_da_qui`. Il predefinito fa per tutti quello che il lettore ha sempre
+  freccia), `contesto_rotore`, `leggi_da_qui`, `avviso` (una notifica di UI Automation dell'app, con il
+  testo intatto e l'attività), `tasto` (l'utente ha premuto un tasto). Il predefinito fa per tutti quello che il lettore ha sempre
   fatto; un modulo eredita e sostituisce solo quello che gli serve.
 - **Per aggiungerne uno.** Un file in `grillo/moduli/` con una sottoclasse di `Modulo` che dichiara `nome`,
   `classi` o `programmi`; una riga in `Registro.di_serie`; le sue prove. Il nome del programma di un
   processo si legge con `grillo/moduli/programmi.py`.
 
-Nelle prove, i lettori finti ricevono `Registro.di_serie(lettore, nome_finestra=lambda hwnd: "")`: così il
-modulo non dipende da che cosa c'è in primo piano sul PC che fa le prove.
+Nelle prove, i lettori finti ricevono `Registro.di_serie(lettore, nome_finestra=lambda hwnd: "")` (e allora
+anche la classe della finestra è vuota): così il modulo non dipende da che cosa c'è in primo piano sul PC
+che fa le prove.
 
 
 ## L'installatore firmato
