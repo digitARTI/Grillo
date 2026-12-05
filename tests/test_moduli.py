@@ -81,3 +81,20 @@ def test_predefinito_non_tocca_il_focus_ne_la_pagina():
     assert m.focus_ora(d, 1) is d and m.su_focus(d, 1) is False and m.leggi_da_qui() is False
     assert m.lasciato() is None
     assert m.menu_aperto(None) is False and m.menu_aperto({"tipo": 50000}) is False
+
+
+class Console(Modulo):
+    nome, classi_finestra = "console", ("ConsoleWindowClass",)
+
+
+def test_la_classe_della_finestra_sceglie_la_console():
+    r = Registro([Java(None), Console(None), Web(None)], Modulo(None), lambda h: "cmd",
+                 lambda h: "ConsoleWindowClass")
+    assert r.per({"classe": "", "tipo": 50030}, 1).nome == "console"
+    assert r.per({"classe": "SunAwtFrame"}, 1).nome == "java"          # l'elemento vince
+    r2 = Registro([Console(None), Web(None)], Modulo(None), lambda h: "msedge", lambda h: "Chrome_WidgetWin_1")
+    assert r2.per({"classe": "x"}, 1).nome == "web"
+
+
+def test_senza_classe_della_finestra_il_registro_di_prima_non_cambia():
+    assert Registro([Web(None)], Modulo(None), lambda h: "msedge").per({}, 1).nome == "web"

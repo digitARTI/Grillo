@@ -27,6 +27,7 @@ class Modulo:
 
     nome = "predefinito"
     classi: tuple[str, ...] = ()            # prefissi della classe UI Automation dell'elemento
+    classi_finestra: tuple[str, ...] = ()   # prefissi della classe della finestra in primo piano
     programmi: frozenset[str] = frozenset()  # eseguibili senza «.exe» (vedi programmi.nome)
 
     def __init__(self, lettore):
@@ -94,15 +95,23 @@ class Modulo:
 
 
 class Registro:
-    """Sceglie il modulo per un elemento. nome_finestra(hwnd) dà il programma di una finestra."""
+    """Sceglie il modulo per un elemento. nome_finestra(hwnd) dà il programma di una finestra,
+    classe_finestra(hwnd) la sua classe."""
 
-    def __init__(self, moduli: list[Modulo], predefinito: Modulo, nome_finestra: Callable[[int], str]):
-        self.moduli, self.predefinito, self._nome_finestra = moduli, predefinito, nome_finestra
+    def __init__(self, moduli: list[Modulo], predefinito: Modulo, nome_finestra: Callable[[int], str],
+                 classe_finestra: Callable[[int], str] = lambda hwnd: ""):
+        self.moduli, self.predefinito = moduli, predefinito
+        self._nome_finestra, self._classe_finestra = nome_finestra, classe_finestra
 
     def per(self, d: dict | None, finestra: int) -> Modulo:
         for m in self.moduli:
             if m.vale_per(d or {}):
                 return m
+        if any(m.classi_finestra for m in self.moduli):
+            classe = self._classe_finestra(finestra)
+            for m in self.moduli:
+                if any(classe.startswith(c) for c in m.classi_finestra):
+                    return m
         if any(m.programmi for m in self.moduli):
             programma = self._nome_finestra(finestra)
             for m in self.moduli:
@@ -111,14 +120,18 @@ class Registro:
         return self.predefinito
 
     @classmethod
-    def di_serie(cls, lettore, nome_finestra: Callable[[int], str] | None = None) -> "Registro":
+    def di_serie(cls, lettore, nome_finestra: Callable[[int], str] | None = None,
+                 classe_finestra: Callable[[int], str] | None = None) -> "Registro":
         """I moduli di Grillo per questo lettore. Le prove passano nome_finestra per non dipendere da che
-        cosa c'è in primo piano sul PC."""
+        cosa c'è in primo piano sul PC: allora anche la classe della finestra è vuota, se non la passano."""
         if nome_finestra is None:
             from . import programmi
 
             nome_finestra = programmi.della_finestra
+            classe_finestra = classe_finestra or programmi.classe_della_finestra
+        elif classe_finestra is None:
+            classe_finestra = lambda hwnd: ""  # noqa: E731
         from .java import ModuloJava
         from .web import ModuloWeb
 
-        return cls([ModuloJava(lettore), ModuloWeb(lettore)], Modulo(lettore), nome_finestra)
+        return cls([ModuloJava(lettore), ModuloWeb(lettore)], Modulo(lettore), nome_finestra, classe_finestra)
