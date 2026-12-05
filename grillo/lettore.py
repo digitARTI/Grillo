@@ -691,7 +691,12 @@ class Lettore:
         if self._mappa_barra.get(braille_tasti.chiave(g.tasti)) == "tasti:esc":
             self._tasto_conferma(VK["esc"], time.perf_counter())
             return
-        lettera = self._indietro([braille_tasti.punti(g.tasti)]).lower() if braille_tasti.solo_punti(g.tasti) else ""
+        if braille_tasti.solo_punti(g.tasti):
+            lettera = self._indietro([braille_tasti.punti(g.tasti)]).lower()
+        elif len(g.tasti) == 1 and next(iter(g.tasti)).startswith("carattere:"):
+            lettera = next(iter(g.tasti))[len("carattere:"):].lower()   # già tradotta da BRLTTY
+        else:
+            lettera = ""
         vk = {"s": VK["s"], "n": VK["n"]}.get(lettera, 0)
         self._tasto_conferma(vk, time.perf_counter())
 
@@ -856,6 +861,7 @@ class Lettore:
     def _focus(self, d: dict, t: float) -> None:
         self._verifica = 0.0
         self._scrittura.fine()  # la parola scritta dalla tastiera braille finisce dove era
+        self._formati = None    # un altro elemento: la formattazione si richiede
         self._scelta_detta = None  # il focus si è mosso: la voce scelta la dice lui
         self._nav = None  # la navigazione a oggetti riparte da dove va il focus
         if self.web.su_focus(d, user32.GetForegroundWindow()):
@@ -917,6 +923,8 @@ class Lettore:
                da_barra: bool = False) -> None:
         if not da_barra:
             self._scrittura.fine()   # la tastiera del PC: la parola della tastiera braille è finita
+        if ctrl and vk in (0x42, 0x49, 0x55):
+            self._formati = None     # Ctrl+B, I, U: la formattazione della riga cambia, il testo no
         self._tasto_a, self._vk = t, vk
         self._leggi = None
         if not ch and vk in _SPOSTA and self._ultimo and self._ultimo.get("tipo") in _SCRIVIBILI:

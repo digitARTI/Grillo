@@ -146,3 +146,23 @@ def test_se_brltty_si_chiude_la_barra_e_persa():
     d = b.Driver(lambda g: None, perse.append, collegamento=srv.client)
     srv.lato.close()
     assert _aspetta(lambda: perse == [d])
+
+
+def test_le_varianti_che_saltano_le_finestre_vuote_scorrono_anche_loro():
+    assert b.tasto(0x20000000 | 25) == (frozenset({"indietro"}), ())
+    assert b.tasto(0x20000000 | 26) == (frozenset({"avanti"}), ())
+    assert b.tasto(b.UNICODE | 0xFFFFFF) is None          # fuori da Unicode: ignorato, non un errore
+
+
+def test_il_collegamento_tcp_non_scade_mentre_si_aspettano_i_tasti(monkeypatch):
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    monkeypatch.setattr(b, "PORTA", server.getsockname()[1])
+    monkeypatch.setattr(b, "_Pipa", lambda nome: (_ for _ in ()).throw(OSError("niente pipe")))
+    c = b.collega()
+    try:
+        assert c._s.gettimeout() is None
+    finally:
+        c.chiudi()
+        server.close()

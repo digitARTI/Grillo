@@ -263,3 +263,10 @@ def test_una_barra_a_piu_righe_che_si_collega_rifa_l_a_capo():
     d = _DueRighe()
     b.collega(d)
     assert d.riga(1) == "a tutti"
+
+
+def test_uno_spazio_selezionato_che_va_a_capo_non_segna_la_parola_dopo():
+    d = _DueRighe()
+    b = Braille(d, evidenzia=str.upper)
+    b.testo("buongiorno a tutti", 0, selezione=(10, 11))   # solo lo spazio dopo «buongiorno», saltato a capo
+    assert d.riga(0) == "buongiorno" and d.riga(1) == "a tutti"

@@ -410,3 +410,14 @@ def test_senza_brltty_il_tentativo_fallisce_subito():
     with pytest.raises(OSError):
         braille_brlapi.Driver(lambda g: None, lambda d: None)
     assert time.perf_counter() - t < 2.0     # la ricerca ogni 3 secondi non deve rallentare
+
+
+def test_una_conferma_si_da_anche_con_la_s_tradotta_da_brltty(con_barra):
+    l, display, frecce, Gesto = con_barra
+    inviati = []
+    l.canale = SimpleNamespace(invia=inviati.append)
+    l.tasti = SimpleNamespace(cattura=None)
+    l._chiedi_conferma("Spengo il PC")
+    l._conferma -= 1.0
+    l._barra_tasti(Gesto(frozenset({"carattere:s"})), time.perf_counter())
+    assert inviati and inviati[0]["v"] is True

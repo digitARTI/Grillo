@@ -290,7 +290,7 @@ def riga_con_selezione() -> tuple[str, int, tuple[int, int] | None] | None:
 
 
 _FORMATO = 1                                    # TextUnit_Format: un tratto con la stessa formattazione
-_GRASSETTO, _CORSIVO, _SOTTOLINEATO = 40007, 40014, 40024   # FontWeight, IsItalic, UnderlineStyle
+_GRASSETTO, _CORSIVO, _SOTTOLINEATO = 40007, 40014, 40030   # FontWeight, IsItalic, UnderlineStyle
 
 
 def _formattato(zona) -> bool:

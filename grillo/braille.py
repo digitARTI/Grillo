@@ -101,7 +101,7 @@ class _Regione:
         self.da_testo = [nuova_di[c] for c in self.da_testo]
         if self.cursore is not None:
             self.cursore = len(celle) if self.cursore >= n else nuova_di[self.cursore]
-        self.segnate = {nuova_di[c] for c in self.segnate}
+        self.segnate = {nuova_di[c] for c in self.segnate if c not in saltate}
         self.celle, self.a_testo = celle, a_testo
 
     def lunghezza(self) -> int:

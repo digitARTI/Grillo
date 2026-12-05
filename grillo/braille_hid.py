@@ -589,6 +589,7 @@ class Cercatore:
         self.driver, self.porta = driver or "auto", (porta or "auto").upper()
         self.brltty = brltty               # ultimo tentativo: BRLTTY, se gira sul PC (braille_brlapi.py)
         self._brltty_detto = False
+        self._brltty_dopo = 0.0            # senza BRLTTY si riprova ogni tanto, non a ogni giro
         self._detto_porta = False
         self._bt_dopo: dict[str, float] = {}     # porte Bluetooth: quando riprovarle (una barra spenta si accende dopo)
         self._non_supportate: set[tuple[int, int]] = set()   # già dette, finché restano collegate
@@ -675,8 +676,10 @@ class Cercatore:
                      attr.VersionNumber, p)
             if self._collega(p, nome):
                 return
-        if self.driver == "auto" and self.brltty and self.barra is None and not self._ferma.is_set():
-            self._prova_brltty()
+        if (self.driver == "auto" and self.brltty and self.barra is None and not self._ferma.is_set()
+                and time.monotonic() >= self._brltty_dopo):
+            if not self._prova_brltty():
+                self._brltty_dopo = time.monotonic() + 30.0
 
     def _collega(self, p: str, nome: str) -> bool:
         _, _, k32 = _win()
