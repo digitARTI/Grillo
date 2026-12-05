@@ -211,8 +211,31 @@ def kwargs_as_dict(e, rel, callee):
     e.done.append(f"{rel}: {len(edits)} {callee}(key=...) written with a dict (the keys are data)")
 
 
+def keys_by_meaning(e):
+    """«chiave» goes to key in the map (a dict key, mostly). Where it means something more precise, or would
+    meet «tasto» (also key) in one scope, it gets its own name here."""
+    e.rename_in("grillo/aggiorna.py", "", {"chiavi": "public_keys", "chiave": "public_key"}, kwargs=True,
+                why="the Ed25519 public keys a manifest is checked with")
+    e.rename_in("tools/pubblica_release.py", "", {"chiave": "signing_key"}, why="the private signing key")
+    e.sub("tools/pubblica_release.py", 'ap.add_argument("--chiave", required=True, type=Path)',
+          'ap.add_argument("--chiave", required=True, type=Path, dest="signing_key")',
+          why="the flag stays, its dest is the new name")
+    e.rename_in("avvio.py", "messaggio", {"chiave": "key_name"}, why="the name of a message in TESTI")
+    e.rename_in("grillo/braille_brlapi.py", "", {"chiave": "brlapi_key"},
+                why="module function beside tasto -> key in the same module")
+    e.sub("tests/test_braille_brlapi.py", 'monkeypatch.setattr(b, "chiave",', 'monkeypatch.setattr(b, "brlapi_key",',
+          count=2, why="braille_brlapi.chiave -> brlapi_key")
+    e.sub("grillo/interfaccia/guida.py", r"\bself\.chiave\b", "self.service_key", count=12, regex=True,
+          why="Guida has self.tasto -> key too")
+    # «via»: go in the map (a signal to go on); two places mean something else
+    e.rename_in("grillo/interfaccia/finestra_impostazioni.py", "FinestraImpostazioni._pagina", {"via": "clear_button"},
+                why="the Clear button of a setting")
+    e.rename_in("grillo/lettore.py", "Lettore._cursore", {"via": "deleted"}, why="the character Backspace removed")
+
+
 def pre(e):
     dict_keywords(e)
+    keys_by_meaning(e)
     kwargs_as_dict(e, "grillo/assistente.py", "rispondi")
     kwargs_as_dict(e, "tools/prova_unica.py", "rispondi")
     e.rename_in("grillo/decider.py", "choose", {"engine": "used_engine", "choice": "chosen"},
@@ -527,8 +550,9 @@ def commands(e, active):
     e.sub(r, 'elif kind == "comando":\n            self._with_echo(getattr(self, what))',
           'elif kind == "comando":\n            self._with_echo(getattr(self, commands.method(what)))',
           why="«comando:<id>» from braille_tasti.json")
-    e.sub(r, "getattr(self, _ROTOR_SETTINGS[mode.config_key][0 if up else 1])()",
-          "getattr(self, commands.method(_ROTOR_SETTINGS[mode.config_key][0 if up else 1]))()",
+    k = "mode." + active["chiave"]  # rotore.Modo.chiave
+    e.sub(r, f"getattr(self, _ROTOR_SETTINGS[{k}][0 if up else 1])()",
+          f"getattr(self, commands.method(_ROTOR_SETTINGS[{k}][0 if up else 1]))()",
           why="rotor settings: command ids")
     e.sub(r, "self._with_echo(getattr(self, _ROTOR_GESTURES[name]))",
           "self._with_echo(getattr(self, commands.method(_ROTOR_GESTURES[name])))", why="touchpad gestures")
@@ -546,26 +570,86 @@ def commands(e, active):
           + "_ROTOR_SETTINGS = {", why="echo attributes by setting key")
     e.sub(r, 'on = not getattr(self, f"eco_{which_one}")',
           'on = not getattr(self, _ECHO_ATTRIBUTES[f"eco_{which_one}"])', why="echo attribute built from a key")
-    e.sub(r, 'return _("on") if getattr(self, mode.config_key) else _("off")',
-          'return _("on") if getattr(self, _ECHO_ATTRIBUTES.get(mode.config_key, mode.config_key)) else _("off")',
+    e.sub(r, f'return _("on") if getattr(self, {k}) else _("off")',
+          f'return _("on") if getattr(self, _ECHO_ATTRIBUTES.get({k}, {k})) else _("off")',
           why="rotor mode keys are the setting keys")
 
 
+def _reader_methods(e):
+    tree = ast.parse(e._get("grillo/reader.py"))
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef) and node.name == "Reader":
+            return {n.name for n in node.body if isinstance(n, ast.FunctionDef)}
+    e.errors.append("grillo/reader.py: no class Reader")
+    return set()
+
+
 def reader_jobs(e, active):
-    """The reader's queue carries jobs by name, ("guarda", t) -> self._guarda(t): the names stay, a table
-    gives the method."""
+    """The reader's queue carries jobs by name, ("guarda", t) -> self._guarda(t). The names are written in many
+    modules (the braille thread's callback, the web index, the app receivers, event="..." of _in_background),
+    so the table is made from the methods: every private method _x of the reader whose name x is written in
+    grillo/ where a job name can be (see below) is a job. An extra entry is harmless; a missing one would
+    silence a feature (tests/test_reader_jobs.py checks the producers, before and after the rename)."""
     r = "grillo/reader.py"
-    names = set()
-    for rel in ("grillo/reader.py", "grillo/core.py"):
-        names |= set(re.findall(r'_q\.put\(\("(\w+)"', e._get(rel)))
-    # _in_background(..., event="finestra_letta"): the job name comes as an argument (default "risposta")
-    names |= set(re.findall(r'\bevent(?:: str)? ?= ?"(\w+)"', e._get(r)))
-    jobs = {n: active.get("_" + n, "_" + n) for n in names}
+    methods = _reader_methods(e)
+    old_of = {}
+    for o, n in active.items():
+        if n in methods and o.startswith("_") and not o.startswith("__"):
+            old_of.setdefault(n, set()).add(o)
+    for m in methods:  # private methods whose name did not change
+        if m.startswith("_") and not m.startswith("__") and m not in active.values():
+            old_of.setdefault(m, set()).add(m)
+    # where a job name can be written: first item of a tuple (put(("x", ...)), callback(("x", ...))), any
+    # string argument of the calls that enqueue (receivers' _deliver(..., "detto_da_app", ...)), event="x"
+    enqueuers = {active.get(o, o) for o in ("put", "_manda", "accoda", "_consegna")}
+    keyword = active["evento"]
+    literals = set()
+
+    def lit(n):
+        return n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else None
+
+    for f in sorted((e.root / "grillo").rglob("*.py")):
+        for node in ast.walk(ast.parse(e._get(f.relative_to(e.root).as_posix()))):
+            if isinstance(node, ast.Tuple) and node.elts and lit(node.elts[0]):
+                literals.add(lit(node.elts[0]))
+            elif isinstance(node, ast.Call):
+                fn = node.func
+                callee = fn.attr if isinstance(fn, ast.Attribute) else fn.id if isinstance(fn, ast.Name) else None
+                if callee in enqueuers:
+                    literals |= {lit(a) for a in node.args if lit(a)}
+                literals |= {lit(k.value) for k in node.keywords if k.arg == keyword and lit(k.value)}
+            elif isinstance(node, ast.FunctionDef):
+                args = node.args.args[len(node.args.args) - len(node.args.defaults):]
+                literals |= {lit(d) for a, d in zip(args, node.args.defaults) if a.arg == keyword and lit(d)}
+    jobs = {o[1:]: n for n, olds in old_of.items() for o in olds if o[1:] in literals}
+    for must in ("barra", "barra_avviso", "barra_tasti", "indice", "detto_da_app", "braille_da_app", "tasto",
+                 "finestra_letta", "ricerca_fatta", "risposta"):
+        if must not in jobs:
+            e.errors.append(f"_JOBS: the job {must!r} has no method")
     e.sub(r, "# Lavori del lettore che nascono da un evento",
           _table("_JOBS", jobs, "# The jobs of the reader's queue: (name, *args) -> method\n")
-          + "# Lavori del lettore che nascono da un evento", why="queue job names -> methods")
+          + "# Lavori del lettore che nascono da un evento", why=f"queue job names -> methods ({len(jobs)})")
     e.sub(r, 'getattr(self, "_" + ev[0])(*ev[1:])', "getattr(self, _JOBS[ev[0]])(*ev[1:])",
           why="queue job names -> methods")
+    # the permanent test names the enqueuing calls and the job keyword: they follow the rename
+    t = "tests/test_reader_jobs.py"
+    olds = ("put", "_manda", "accoda", "_consegna")
+    e.sub(t, 'ENQUEUERS = {"put", "_manda", "accoda", "_consegna"}',
+          "ENQUEUERS = {" + ", ".join(json.dumps(active.get(o, o)) for o in olds) + "}", why="enqueuing calls")
+    e.sub(t, 'JOB_KEYWORD = "evento"', f'JOB_KEYWORD = "{active["evento"]}"', why="the job keyword")
+
+
+def check_tables(e, active):
+    """METHODS and _JOBS must point to methods of Reader."""
+    methods = _reader_methods(e)
+    for rel, name in (("grillo/commands.py", "METHODS"), ("grillo/reader.py", "_JOBS")):
+        m = re.search(rf"^{name} = (\{{.*?\n\}})", e._get(rel), re.S | re.M)
+        if not m:
+            e.errors.append(f"{rel}: no {name}")
+            continue
+        bad = sorted(v for v in ast.literal_eval(m.group(1)).values() if v not in methods)
+        if bad:
+            e.errors.append(f"{rel}: {name} points to names that are not methods of Reader: {bad}")
 
 
 def llm(e, active):
@@ -586,12 +670,12 @@ def llm(e, active):
     for old, new in (("passi", "steps"), ("esito", "outcome"), ("nota", "remark")):
         e.sub("grillo/llm.py", f'"{old}": {{"type"', f'"{new}": {{"type"', why="plan tool parameter")
         e.sub("grillo/llm.py", f'"required": ["{old}"]', f'"required": ["{new}"]', why="plan tool parameter")
-    for old, new in (("crea_piano", "create_plan"), ("passo_fatto", "step_done"), ("annota_app", "annotate_app")):
-        for rel in ("grillo/llm.py", "tools/llm_bench/decisions.py"):
-            word = rf"(?<![\w.]){old}(?!\w)"
-            n = len(re.findall(word, e._get(rel)))
-            if n:
-                e.sub(rel, word, new, count=n, regex=True, why="plan tool name")
+    expected = {("crea_piano", "grillo/llm.py"): 8, ("crea_piano", "tools/llm_bench/decisions.py"): 2,
+                ("passo_fatto", "grillo/llm.py"): 3, ("annota_app", "grillo/llm.py"): 3,
+                ("annota_app", "tools/llm_bench/decisions.py"): 1}
+    names = {"crea_piano": "create_plan", "passo_fatto": "step_done", "annota_app": "annotate_app"}
+    for (old, rel), n in expected.items():
+        e.sub(rel, rf"(?<![\w.]){old}(?!\w)", names[old], count=n, regex=True, why="plan tool name")
 
 
 def prose(e):
@@ -686,6 +770,31 @@ def by_hand(e, active):
     e.sub("grillo/__main__.py", "\n\ndef main() -> None:\n",
           "\n\n" + _table("_DESTS", dests, "# The role of the process (as the supervisor names it) -> its argparse dest\n")
           + "\n\ndef main() -> None:\n", why="argparse dests by role name")
+    # the LLM suite: the fake apps get their data as dicts of keyword arguments
+    bench = "tools/llm_bench/scenarios.py"
+    e.sub(bench, '{"claude": {"risposte": CLAUDE}, "codex": {"risposte": CODEX},',
+          f'{{"claude": {{"{active["risposte"]}": CLAUDE}}, "codex": {{"{active["risposte"]}": CODEX}},',
+          why="keyword arguments of the fake assistants")
+    office = active["ufficio"]
+    for rel in ("tools/llm_bench/scenarios.py", "tools/llm_bench/decisions.py"):
+        text = e._get(rel)
+        edits = []
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == office:
+                for k in node.keywords:
+                    if isinstance(k.value, ast.Dict):
+                        for key in k.value.keys:
+                            if isinstance(key, ast.Constant) and isinstance(key.value, str) and key.value in active:
+                                a, b = _node_span(text, key)
+                                edits.append((a, b, json.dumps(active[key.value])))
+        for a, b, new in sorted(edits, reverse=True):
+            text = text[:a] + new + text[b:]
+        e.texts[rel] = text
+        e.done.append(f"{rel}: {len(edits)} keys of {office}(app={{...}}) follow the app parameters")
+    fields = ("rid", "nome", "tipo", "livello", "rif", "aria", "tab")
+    e.sub("tools/measure_page.py", "= " + repr(fields).replace("'", '"'),
+          "= (" + ", ".join(json.dumps(active.get(f, f)) for f in fields) + ")",
+          why="getattr on the slots of web.Entry")
     # tools/check_settings.py: the «pacchetto» there is the install package, not a braille packet
     e.rename_in("tools/check_settings.py", "", {"packet": "package"}, kwargs=True,
                 why="pacchetto is packet in braille, package here")
@@ -710,6 +819,7 @@ def post(e):
     allowlists(e, rmap)
     commands(e, active)
     reader_jobs(e, active)
+    check_tables(e, active)
     llm(e, active)
     prose(e)
     catalogs(e, ri, rmap)
