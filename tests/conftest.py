@@ -104,6 +104,7 @@ def lettore_finto(impostazioni_tmp):
     l.braille = Braille(None)  # nessuna barra: tiene lo stato e non mostra niente
     l.barre = None
     l._barra_cursore = False
+    l._riga = None
     l.web = SimpleNamespace(indice=None, scrittura=False, dentro=False)  # nessuna pagina web davanti
     l._ultimo = None
     return l
