@@ -2,8 +2,9 @@
 # Copyright (C) 2026 digitARTI
 """La procedura guidata del primo avvio: le poche scelte che servono per cominciare.
 
-Parla da subito con la voce del lettore: ogni pagina si dice quando compare (il lettore legge da sé
-i controlli quando ci arriva il focus, non il testo della pagina). Le scelte valgono alla fine, con
+Parla da subito con la voce del lettore: ogni pagina si dice quando compare, insieme al focus che arriva
+sulla pagina (il lettore legge da sé i controlli, non il testo della pagina; detto a parte, il focus lo
+zittirebbe). Le scelte valgono alla fine, con
 «Fine»; «Annulla» lascia tutto com'era e la procedura si riapre al prossimo avvio.
 """
 
@@ -46,7 +47,7 @@ class _Pagina(QWizardPage):
         self.forma.addRow(spiega)
 
     def initializePage(self) -> None:
-        self.guida.ui.dici(f"{self.title()}. {self.testo}")
+        self.guida.ui.dici(f"{self.title()}. {self.testo}", col_focus=True)
 
 
 class _PaginaAssistente(_Pagina):

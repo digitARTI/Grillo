@@ -40,7 +40,9 @@ class Nucleo:
     def _messaggio(self, msg: dict, dati: bytes) -> None:
         t, voce = msg.get("t"), self.l.voce
         if t == "parla":
-            if msg.get("canale") == "assistente":
+            if msg.get("col_focus"):  # lo dice il lettore insieme al focus che sta per arrivare
+                self.l._q.put(("canale", {"t": "parla_col_focus", "testo": msg.get("testo", "")}))
+            elif msg.get("canale") == "assistente":
                 voce.di_assistente(msg.get("testo", ""), msg["id"])
             else:  # avvisi: in coda, senza tagliare quello che si sta ascoltando
                 voce.di(msg.get("testo", ""), interrompi=False, grezzo=bool(msg.get("grezzo")))

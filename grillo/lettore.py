@@ -72,6 +72,7 @@ SENZA_RISPOSTA = 3.0  # secondi in cui si riprova se alla domanda «chi ha il fo
 DI_PASSAGGIO = 0.25   # secondi che il focus deve restare su una finestra o un pannello perché si dica (fuoco.py)
 DOPO_LA_SCELTA = 0.08  # secondi: un suggerimento scelto si dice se intanto il focus non è andato altrove
 DOPO_IL_CURSORE = 0.06  # secondi: se Windows non dice che il cursore si è mosso, si legge lo stesso
+COL_FOCUS = 0.5       # secondi: quanto aspetta il testo di una finestra di Grillo il focus con cui dirsi
 
 # Tasti che spostano il cursore nel testo -> cosa leggere dopo (con Ctrl, senza Ctrl).
 _SPOSTA = {0x25: (eventi.PAROLA, eventi.CARATTERE), 0x27: (eventi.PAROLA, eventi.CARATTERE),
@@ -265,6 +266,7 @@ class Lettore:
         self._richiesta = 0                # l'ultima cosa chiesta al modello: le risposte vecchie si buttano
         self._scelta_detta: tuple[str, float] | None = None  # un suggerimento scelto: si dice se il focus non si muove
         self._scheda: tuple[str, float] | None = None       # la scheda appena scelta: la dice il prossimo focus
+        self._col_focus: tuple[str, float] | None = None    # il testo di una pagina di Grillo: lo dice il prossimo focus
         self.segnali = eventi.Segnali(self._su_segnale, lambda d, t: self._q.put(("menu", d, t)),
                                       lambda nome, ruolo, t: self._q.put(("scelta", nome, ruolo, t)),
                                       lambda: time.perf_counter() - self._tasto_a < DOPO_UN_CAMBIO)
@@ -329,6 +331,7 @@ class Lettore:
             scadenze = [s for s in (self._verifica, self._leggi[1] + DOPO_IL_CURSORE if self._leggi else 0.0,
                                     self._attivo[0] + DOPO_IL_TASTO if self._attivo else 0.0,
                                     self._scelta_detta[1] + DOPO_LA_SCELTA if self._scelta_detta else 0.0,
+                                    self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
                                     (self._gesti.scadenza() or 0.0) if self._gesti else 0.0) if s]
             try:
                 ev = self._q.get(timeout=max(0.0, min(scadenze) - adesso) if scadenze else 1.0)
@@ -345,6 +348,8 @@ class Lettore:
                     if self._verifica and adesso >= self._verifica:
                         self._verifica = 0.0
                         self._riguarda()
+                    if self._col_focus and adesso >= self._col_focus[1] + COL_FOCUS:
+                        self._senza_focus()
                     if self._gesti:
                         self._gesti.tempo(adesso)
                 except Exception:
@@ -496,6 +501,10 @@ class Lettore:
         da = self._tasto_a if t - self._tasto_a < 1.0 else t
         finestra = user32.GetForegroundWindow()
         testo = frase(d)
+        if self._col_focus:  # la pagina di Grillo appena comparsa: prima di che cosa ha il focus
+            pagina, self._col_focus = self._col_focus[0], None
+            # Il focus sull'etichetta della pagina, che si chiama come il titolo: già detto, non si ripete.
+            testo = pagina if pagina.startswith(f"{testo}. ") else f"{pagina.rstrip('. ')}. {testo}"
         if finestra != self._finestra:
             self._finestra = finestra
             titolo = _titolo(finestra)
@@ -990,10 +999,29 @@ class Lettore:
             return
         self.canale.invia({"t": "apri", "a": "interfaccia", "cosa": "menu"})
 
+    def _parla_col_focus(self, testo: str) -> None:
+        """Il testo di una pagina di Grillo che compare (la procedura guidata). Detto da solo, il focus che
+        arriva subito dopo sulla pagina nuova lo zittirebbe: lo dice il focus, prima dell'elemento. Se il
+        focus non si muove (resta su Avanti), lo si dice da solo dopo COL_FOCUS."""
+        testo = " ".join(str(testo).split())
+        if not testo:
+            return
+        if self._col_focus:
+            self._senza_focus()  # la pagina di prima non ha avuto il suo focus: si dice adesso
+        self._col_focus = (testo, time.perf_counter())
+        self._annunciati[testo] = time.perf_counter()  # lo stesso testo arriva anche come annuncio di Qt
+
+    def _senza_focus(self) -> None:
+        testo, self._col_focus = self._col_focus[0], None
+        log.info("Pagina: %s", testo)
+        self.voce.di(testo, interrompi=False)
+
     def _canale(self, msg: dict) -> None:
         """Un messaggio del canale che tocca lo schermo o i tasti: arriva nel thread del lettore."""
         t = msg.get("t")
-        if t == "conferma":
+        if t == "parla_col_focus":
+            self._parla_col_focus(msg.get("testo", ""))
+        elif t == "conferma":
             self._chiedi_conferma(msg.get("testo", ""))
         elif t == "conferma_chiusa":
             if self._conferma is not None:
