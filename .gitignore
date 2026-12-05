@@ -25,3 +25,4 @@ nativo/nvdactl/obj/
 # Appunti di lavoro (progetti e piani): restano sul PC di chi lavora, non nel repo pubblico.
 docs/superpowers/
 HANDOFF.md
+.superpowers/

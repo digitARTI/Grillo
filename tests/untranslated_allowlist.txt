@@ -265,3 +265,5 @@ grillo/supervisore.py: "cosa"  # key of a message between processes; type of a m
 grillo/supervisore.py: "impostazioni"  # key of a message between processes; type of a message between processes; name of a window or message value, internal
 grillo/supervisore.py: "evento-impostazioni"  # thread name, not shown
 grillo/__main__.py: "/nuova"  # name of a console command
+grillo/moduli/__init__.py: "testo"  # rotor context key (see rotore.py), not spoken
+grillo/moduli/web.py: "testo"  # rotor context key (see rotore.py), not spoken

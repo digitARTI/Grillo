@@ -23,6 +23,7 @@ from ctypes import wintypes
 from . import braille, braille_hid, braille_presentazione, braille_tasti, braille_traduci, capire, eventi, fuoco, java, menu, revisione, ricevitori, touchpad, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
+from .moduli import CAMPO, SCRIVIBILI, Registro, programmi
 from .gesti import Gesti
 from . import comandi, impostazioni
 from .i18n import _, current_language, ngettext, pgettext
@@ -57,12 +58,12 @@ def _stati_detti() -> tuple[str, ...]:
     return (_("checked"), _("not checked"), _("half checked"), _("selected"), _("not selected"),
             pgettext("item with a check box", "checked"), pgettext("item with a check box", "not checked"), pgettext("item with a check box", "half checked"), _("pressed"), _("not pressed"), pgettext("switch", "on"),
             pgettext("switch", "off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
-_CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
+_CASELLA, _COMBINATA, _OPZIONE, _SCHEDA = 50002, 50003, 50013, 50019
 _VOCE_DI_MENU = 50011
 _CELLA = 50029
 ECO_AVVISO, ECO_LUNGO = 600, 5000   # caratteri: un avviso sulla barra, e al massimo quello che si mette sulla barra                          # DataItem: le celle di Excel, di Word e delle tabelle web
 _VOCI = {50007, 50024, 50029}           # voci di elenco, di albero, righe
-_SCRIVIBILI = {_CAMPO, _DOCUMENTO}
+_CAMPO, _SCRIVIBILI = CAMPO, SCRIVIBILI  # dove si scrive (vedi moduli.Modulo)
 _CONTENITORI = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
 
 def _caratteri() -> dict[str, str]:
@@ -91,7 +92,6 @@ DOPO_IL_TASTO = 0.12  # secondi: rete di sicurezza se dopo un tasto non arriva n
 DOPO_UN_CAMBIO = 0.5  # secondi dopo un tasto in cui un «qui è cambiato qualcosa» va guardato
 RIPETUTO = 2.0        # secondi entro cui lo stesso avviso non si ripete
 MENTRE_COMPARE = 0.6  # secondi in cui lo stesso elemento, se cambia solo posto sullo schermo, non si ripete
-JAVA_SI_PRESENTA = 3.0  # secondi che il ponte di Java può metterci, appena caricato, a conoscere i programmi aperti
 SENZA_RISPOSTA = 3.0  # secondi in cui si riprova se alla domanda «chi ha il focus?» Windows risponde con la scrivania
 DI_PASSAGGIO = 0.25   # secondi che il focus deve restare su una finestra o un pannello perché si dica (fuoco.py)
 DOPO_LA_SCELTA = 0.08  # secondi: un suggerimento scelto si dice se intanto il focus non è andato altrove
@@ -360,6 +360,9 @@ class Lettore:
         self.tasti = Tasti(self._su_tasto, self._su_comando, anche_finti,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
+        # I moduli per programma (moduli/): leggono i motori qui sopra (self.java, self.web) dal lettore.
+        self.moduli = Registro.di_serie(self)
+        self.modulo = self.moduli.predefinito  # il modulo del focus annunciato
         self.rotore = Rotore()
         # Che cosa va sulla barra braille (braille.py), e chi cerca e tiene collegata la barra (braille_hid.py).
         traduci, come = braille_traduci.scegli(leggi("braille.tabella"))
@@ -374,7 +377,6 @@ class Lettore:
         self._assistente: tuple[str, float] = ("", 0.0)  # la risposta dell'assistente sulla barra, e quando
         self._formattazione = leggi("braille.formattazione")
         self._formati: tuple[str, list] | None = None   # la formattazione chiesta per l'ultima riga
-        self._app_di: dict[int, str] = {}   # pid -> nome del programma, per le regole di braille.json
         self.barre: braille_hid.Cercatore | None = None
         if leggi("braille.attivo"):
             self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"),
@@ -580,10 +582,7 @@ class Lettore:
             if via:
                 self.voce.di(_("new line") if via in "\r\n" else carattere(via), da=quando)
             return
-        if (self._ultimo or {}).get("java"):
-            testo = self.java.testo_al_cursore(unita)
-        else:
-            testo = eventi.testo_al_cursore(unita)
+        testo = self.modulo.testo_al_cursore(self._ultimo or {}, unita)
         if testo is None:
             return  # l'elemento non espone il testo: non c'è niente da leggere
         if unita == eventi.CARATTERE:
@@ -600,7 +599,7 @@ class Lettore:
         """Il cursore si è mosso senza un tasto (mouse, l'app, una sostituzione): la riga sulla barra."""
         self._barra_cursore = False
         u = self._ultimo or {}
-        if u.get("tipo") not in _SCRIVIBILI or u.get("password") or u.get("java"):
+        if not self.modulo.segue_cursore_barra(u):
             return
         self._riga_e_selezione_al_braille()
 
@@ -850,16 +849,7 @@ class Lettore:
             pezzi.append(("contesto", contesto))
         app = ""
         if self.braille.presentazione.servono_app() and d.get("pid"):
-            pid = int(d["pid"])
-            if pid not in self._app_di:
-                try:
-                    import psutil
-
-                    self._app_di = {k: v for k, v in self._app_di.items() if psutil.pid_exists(k)}
-                    self._app_di[pid] = psutil.Process(pid).name().lower().removesuffix(".exe")
-                except Exception:
-                    self._app_di[pid] = ""
-            app = self._app_di[pid]
+            app = programmi.nome(int(d["pid"]))
         self.braille.elemento(pezzi, app, str(d.get("tipo_locale") or ""))
 
     def _con_eco(self, fai, lettura: bool = False) -> None:
@@ -932,7 +922,8 @@ class Lettore:
         self._formati = None    # un altro elemento: la formattazione si richiede
         self._scelta_detta = None  # il focus si è mosso: la voce scelta la dice lui
         self._nav = None  # la navigazione a oggetti riparte da dove va il focus
-        if self.web.su_focus(d, user32.GetForegroundWindow()):
+        self._modulo_del_focus(d)
+        if self.modulo.su_focus(d, user32.GetForegroundWindow()):
             self._ultimo, self._ultimo_a = d, t
             return  # il focus l'ha spostato il lettore navigando nella pagina: l'ha già detto
         if d.get("tipo") == 50010 or (d.get("tipo") == 50032 and d.get("classe") == "Popup"):
@@ -995,13 +986,13 @@ class Lettore:
             self._formati = None     # Ctrl+B, I, U: la formattazione della riga cambia, il testo no
         self._tasto_a, self._vk = t, vk
         self._leggi = None
-        if not ch and vk in _SPOSTA and self._ultimo and self._ultimo.get("tipo") in _SCRIVIBILI:
+        if not ch and vk in _SPOSTA and self._ultimo and self.modulo.legge_al_cursore(self._ultimo):
             # Con Maiuscolo le frecce selezionano: si dice la selezione, non quello che c'è al cursore.
             self._leggi = (_SELEZIONE if maiusc and vk != 0x2E else _SPOSTA[vk][0 if ctrl else 1], t)
         if vk in CTRL:
             return  # Ctrl da solo è «taci», già fatto
-        # (in un paragrafo di LibreOffice si scrive, anche se per UI Automation non è un campo: vedi eventi.focus_ora)
-        scrive = bool(self._ultimo) and (self._ultimo.get("tipo") in _SCRIVIBILI or bool(self._ultimo.get("paragrafo")))
+        # (anche in un paragrafo di LibreOffice si scrive, anche se per UI Automation non è un campo: vedi Modulo.si_scrive)
+        scrive = bool(self._ultimo) and self.modulo.si_scrive(self._ultimo)
         if ch:
             if self._ultimo and self._ultimo.get("password"):
                 self.voce.di("asterisco", da=t)
@@ -1042,16 +1033,22 @@ class Lettore:
         self._verifica = t + DOPO_IL_TASTO
 
     def _focus_ora(self) -> dict | None:
-        """L'elemento che ha il focus. Di una finestra Java Windows dà solo la cornice: lì si chiede a
-        Java (java.py), e se il ponte è appena partito e non ha ancora risposto si torna a guardare."""
+        """L'elemento che ha il focus: quello che dice UI Automation, raffinato dal modulo del suo programma
+        (di una finestra Java Windows dà solo la cornice: il modulo Java lo chiede al ponte)."""
         d = eventi.focus_ora()
-        if java.finestra_java(d):
-            dentro = self.java.focus_ora(d.get("hwnd") or user32.GetForegroundWindow())
-            if dentro:
-                return dentro
-            if self.java.pronto_da and time.perf_counter() - self.java.pronto_da < JAVA_SI_PRESENTA:
-                self._verifica = time.perf_counter() + 0.3
-        return d
+        if not d:
+            return d
+        finestra = user32.GetForegroundWindow()
+        return self.moduli.per(d, finestra).focus_ora(d, finestra)
+
+    def _modulo_del_focus(self, d: dict) -> None:
+        """Il focus annunciato è d: il suo modulo diventa quello del lettore, e quello di prima, se è un altro,
+        sa che il focus l'ha lasciato (la pagina web esce dalla modalità navigazione). Solo qui e solo per il
+        focus annunciato: un comando che chiede il focus per leggerlo non cambia modulo."""
+        m = self.moduli.per(d, user32.GetForegroundWindow())
+        if m is not self.modulo:
+            self.modulo.lasciato()
+            self.modulo = m
 
     def _menu_java(self, d: dict, t: float) -> None:
         """Una voce di un menu di Java: arriva già descritta dal ponte (vedi java.py)."""
@@ -1059,10 +1056,8 @@ class Lettore:
 
     def _riguarda(self) -> None:
         """Dopo un tasto senza cambio di focus: una spunta, un valore o una voce possono essere cambiati."""
-        if self._ultimo and self._ultimo.get("menu") and menu.aperto(self._ultimo.get("classe_menu")):
-            return  # con un menu classico o una tendina aperti UI Automation resta su barra o casella: vale l'evento
-        if self._ultimo and self._ultimo.get("menu_java") and self.java.menu_aperto():
-            return  # lo stesso con un menu di Java: il focus, per Java, resta dov'era
+        if self.modulo.menu_aperto(self._ultimo):
+            return  # con un menu aperto UI Automation resta su barra o casella (o Java dov'era): vale la voce detta
         d = self._focus_ora()
         if not d:
             # L'applicazione non risponde (sta partendo, è occupata): si riprova per un po', invece di
@@ -1104,7 +1099,8 @@ class Lettore:
         self._rimandato = None
         # Anche se l'elemento è lo stesso: una finestra del browser arriva in primo piano dopo che
         # il suo focus è già stato annunciato, e la pagina va agganciata lo stesso.
-        self.web.su_focus(d, user32.GetForegroundWindow())
+        self._modulo_del_focus(d)
+        self.modulo.su_focus(d, user32.GetForegroundWindow())
         prima = stati(self._ultimo) if d.get("tipo") not in _SCRIVIBILI else stati(d)
         nuovi = cambi(d, [s for s in stati(d) if s not in prima], self._vk in _FRECCE)
         self._ultimo = d
@@ -1142,15 +1138,7 @@ class Lettore:
 
     def contesto_rotore(self) -> str:
         """«web» in una pagina in modalità navigazione, «testo» dove si scrive, altrimenti «altro»."""
-        # Il focus dentro la pagina (non nella barra degli indirizzi) della finestra in primo piano.
-        pagina = (self.web.dentro and self.web.indice is not None
-                  and self.web.indice.hwnd == user32.GetForegroundWindow())
-        if pagina and not self.web.scrittura:
-            return "web"
-        u = self._ultimo or {}
-        if u.get("tipo") in _SCRIVIBILI or u.get("paragrafo") or (pagina and self.web.scrittura):
-            return "testo"
-        return "altro"
+        return self.modulo.contesto_rotore(self._ultimo or {}, user32.GetForegroundWindow())
 
     def rotore_destra(self) -> None:
         self._rotore_gira(+1)
@@ -1191,7 +1179,7 @@ class Lettore:
             # freccia vera, prima di mandarlo (l'evento del cursore può arrivare subito). Come lì, in un
             # paragrafo di LibreOffice non si legge al cursore: lo dice il focus, che passa al paragrafo nuovo.
             self._tasto_a, self._vk, self._parola = t, vk, ""
-            self._leggi = (unita, t) if (self._ultimo or {}).get("tipo") in _SCRIVIBILI else None
+            self._leggi = (unita, t) if self.modulo.legge_al_cursore(self._ultimo or {}) else None
             self._rotore_freccia(vk, ctrl)
             self._rotore_mostra()
 
@@ -1571,8 +1559,8 @@ class Lettore:
         self.voce.di(_("There is no text to read here") if testo is None else testo.strip() or _("empty"), scritto=True)
 
     def leggi_da_qui(self) -> None:
-        if self.web.leggi_da_qui():
-            return  # in una pagina web si legge dall'elemento dove si è arrivati
+        if self.modulo.leggi_da_qui():
+            return  # per esempio in una pagina web: si legge dall'elemento dove si è arrivati
         testo = eventi.testo_da_qui()
         if testo is None:
             return self.leggi_finestra()  # senza testo vero, «tutto» è la finestra

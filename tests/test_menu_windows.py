@@ -49,6 +49,11 @@ def lettore(monkeypatch):
     finto._scrittura, finto._intestazione = SimpleNamespace(fine=lambda: None), ""
     finto._formati_della = lambda *a, **k: None
     finto.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
+    from grillo.moduli import Registro
+
+    finto.moduli = Registro.di_serie(finto, nome_finestra=lambda hwnd: "")
+    finto.modulo = finto.moduli.predefinito
+    finto._modulo_del_focus = lambda d: L._modulo_del_focus(finto, d)
     monkeypatch.setattr(modulo.eventi, "focus_ora", lambda: dict(FILE))
     monkeypatch.setattr(modulo.eventi, "riga_e_posizione", lambda: None)
     return modulo, L, finto

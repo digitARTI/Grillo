@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""I moduli per programma del lettore: dove una famiglia di applicazioni dice come va letta.
+
+Il lettore chiede al modulo dell'elemento che ha il focus nei punti in cui le applicazioni si comportano
+in modo diverso (chi ha davvero il focus, il testo al cursore, la barra braille, la pagina web...). Il
+modulo predefinito (`Modulo`) fa quello che il lettore fa per tutti; un modulo per una famiglia di
+applicazioni eredita e sostituisce solo i punti che gli servono.
+
+Chi sceglie il modulo è solo il `Registro`: prima l'elemento stesso (`vale_per`, di base la sua classe in
+`classi`: per esempio Java, che gira dentro processi qualsiasi), poi il programma della finestra in primo
+piano (`programmi`), altrimenti il predefinito. Per aggiungere una famiglia: un file qui accanto con la sua sottoclasse, e una riga in
+`Registro.di_serie`.
+
+Qui non si carica niente di Windows finché un punto non lo chiede: il registro si prova anche altrove.
+Progetto: docs/superpowers/specs/2026-12-05-moduli-app-design.md.
+"""
+
+from typing import Callable
+
+CAMPO, DOCUMENTO = 50004, 50030  # tipi di UI Automation dove si scrive
+SCRIVIBILI = {CAMPO, DOCUMENTO}
+
+
+class Modulo:
+    """Il modulo predefinito: il comportamento del lettore per tutte le applicazioni."""
+
+    nome = "predefinito"
+    classi: tuple[str, ...] = ()            # prefissi della classe UI Automation dell'elemento
+    programmi: frozenset[str] = frozenset()  # eseguibili senza «.exe» (vedi programmi.nome)
+
+    def __init__(self, lettore):
+        self.l = lettore
+
+    def vale_per(self, d: dict) -> bool:
+        """Vero se l'elemento è di questo modulo per quello che è, prima del programma in primo piano: di
+        base, se la sua classe comincia con uno dei prefissi di `classi`."""
+        classe = str(d.get("classe") or "")
+        return any(classe.startswith(c) for c in self.classi)
+
+    # --- il focus ---------------------------------------------------------------------------------
+
+    def focus_ora(self, d: dict, finestra: int) -> dict | None:
+        """L'elemento che ha il focus, a partire da quello che dice UI Automation; finestra è quella in primo
+        piano (i moduli non la chiedono a Windows da sé: la sa il lettore)."""
+        return d
+
+    def su_focus(self, d: dict, finestra: int) -> bool:
+        """Il lettore sta per annunciare d. Vero se l'annuncio va saltato (l'ha già fatto il modulo)."""
+        return False
+
+    def lasciato(self) -> None:
+        """Il focus è passato a un elemento di un altro modulo."""
+
+    def menu_aperto(self, ultimo: dict | None) -> bool:
+        """Vero se l'ultimo elemento detto è la voce di un menu ancora aperto: allora vale lui, non quello
+        che dice UI Automation (che resta sulla barra dei menu o sulla casella)."""
+        if not (ultimo and ultimo.get("menu")):
+            return False
+        from .. import menu
+
+        return menu.aperto(ultimo.get("classe_menu"))
+
+    # --- il testo -----------------------------------------------------------------------------------
+
+    def testo_al_cursore(self, d: dict, unita: int) -> str | None:
+        """Il carattere, la parola o la riga al cursore dell'elemento d (None se non espone il testo)."""
+        from .. import eventi
+
+        return eventi.testo_al_cursore(unita)
+
+    def segue_cursore_barra(self, d: dict) -> bool:
+        """Vero se la barra braille segue il cursore di d anche quando lo muove il mouse o l'applicazione."""
+        return d.get("tipo") in SCRIVIBILI and not d.get("password")
+
+    def si_scrive(self, d: dict) -> bool:
+        """Vero se in d si scrive: l'eco dei tasti e il rotore del testo. Vale anche il paragrafo di Writer."""
+        return d.get("tipo") in SCRIVIBILI or bool(d.get("paragrafo"))
+
+    def legge_al_cursore(self, d: dict) -> bool:
+        """Vero se dopo una freccia si legge al cursore. Nel paragrafo di Writer no: lo dice il focus, che
+        passa al paragrafo nuovo."""
+        return d.get("tipo") in SCRIVIBILI
+
+    # --- il rotore e la lettura continua ------------------------------------------------------------------
+
+    def contesto_rotore(self, d: dict, finestra: int) -> str:
+        """«testo» dove si scrive, altrimenti «altro» (vedi rotore.py). finestra: quella in primo piano."""
+        return "testo" if self.si_scrive(d) else "altro"
+
+    def leggi_da_qui(self) -> bool:
+        """Vero se il modulo ha cominciato da sé la lettura continua (Grillo+A)."""
+        return False
+
+
+class Registro:
+    """Sceglie il modulo per un elemento. nome_finestra(hwnd) dà il programma di una finestra."""
+
+    def __init__(self, moduli: list[Modulo], predefinito: Modulo, nome_finestra: Callable[[int], str]):
+        self.moduli, self.predefinito, self._nome_finestra = moduli, predefinito, nome_finestra
+
+    def per(self, d: dict | None, finestra: int) -> Modulo:
+        for m in self.moduli:
+            if m.vale_per(d or {}):
+                return m
+        if any(m.programmi for m in self.moduli):
+            programma = self._nome_finestra(finestra)
+            for m in self.moduli:
+                if programma in m.programmi:
+                    return m
+        return self.predefinito
+
+    @classmethod
+    def di_serie(cls, lettore, nome_finestra: Callable[[int], str] | None = None) -> "Registro":
+        """I moduli di Grillo per questo lettore. Le prove passano nome_finestra per non dipendere da che
+        cosa c'è in primo piano sul PC."""
+        if nome_finestra is None:
+            from . import programmi
+
+            nome_finestra = programmi.della_finestra
+        from .java import ModuloJava
+        from .web import ModuloWeb
+
+        return cls([ModuloJava(lettore), ModuloWeb(lettore)], Modulo(lettore), nome_finestra)
