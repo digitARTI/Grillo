@@ -452,6 +452,7 @@ class Driver(DriverBarra):
                 if self.celle and self.celle != ev[1]:
                     log.info("Help Tech: ora %d celle", ev[1])
                     self.celle = ev[1]
+                    self.ridisegna()
         elif genere == "tasto":
             if self._modello is None:
                 return

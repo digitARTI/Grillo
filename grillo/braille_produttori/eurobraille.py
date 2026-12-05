@@ -393,8 +393,7 @@ class Driver(io.DriverBarra):
         elif tipo == EB_MODE:
             if sotto == EB_MODE_DRIVER:
                 log.debug("Eurobraille: la barra è tornata al driver")
-                if self._riga is not None:
-                    self._nuova.set()   # si riscrive la riga (il thread di scrittura salta le uguali)
+                self.ridisegna()   # la barra ha perso la riga mentre era nel suo modo interno
             elif sotto == EB_MODE_INTERNAL:
                 log.debug("Eurobraille: la barra è passata al modo interno")
         elif tipo == EB_KEY:

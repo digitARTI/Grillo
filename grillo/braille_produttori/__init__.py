@@ -34,6 +34,15 @@ def driver() -> list:
     return out
 
 
+# Chip USB-seriale generici: Help Tech li usa, ma stanno anche in tante altre schede (Arduino, ESP32, anche la
+# scheda di Grillo), che aprire la porta e mandarle i comandi di una barra farebbe ripartire. Non si cercano da
+# soli: le barre su questi chip vanno scelte a mano (non ancora possibile).
+GENERICI = {("seriale", 0x0403, 0x6001)}
+
+
 def per(trovato, moduli: list) -> list:
-    """I moduli che riconoscono questo dispositivo (VID, PID e tipo)."""
-    return [m for m in moduli if (trovato.tipo, trovato.vid, trovato.pid) in set(getattr(m, "DISPOSITIVI", ()))]
+    """I moduli che riconoscono questo dispositivo (VID, PID e tipo). I chip generici mai."""
+    chiave = (trovato.tipo, trovato.vid, trovato.pid)
+    if chiave in GENERICI:
+        return []
+    return [m for m in moduli if chiave in set(getattr(m, "DISPOSITIVI", ()))]

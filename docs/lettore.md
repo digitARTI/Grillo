@@ -456,7 +456,8 @@ Esytime, b.note, b.book), Baum e quelle che usano il suo protocollo (VarioUltra,
 Orbit Reader in modalità Baum) e HumanWare Brailliant (anche APH Mantis Q40 e Chameleon 20, BrailleOne, NLS
 eReader) nel protocollo HumanWare. I driver sono portati da NVDA, ma **nessuno è ancora stato provato con una
 barra vera**: se ne hai una, accendili, prova e manda il diario della barra. Via Bluetooth queste barre non si
-trovano ancora da sole. Focus delle generazioni vecchie e HIMS, che vogliono il driver USB del produttore, non ci
+trovano ancora da sole, e nemmeno le Help Tech più vecchie collegate con un cavo USB-seriale FTDI: quel chip
+sta anche in tante altre schede (come quella di Grillo), che Grillo non deve disturbare. Focus delle generazioni vecchie e HIMS, che vogliono il driver USB del produttore, non ci
 sono.
 
 **Collegarla.** Basta attaccarla, via USB o Bluetooth se la barra si presenta come HID: Grillo la cerca da

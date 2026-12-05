@@ -190,7 +190,9 @@ def hid_accettato(trovato) -> bool:
     pagina HumanWare; per gli altri qualunque collezione, tranne quella braille standard."""
     if trovato.pid in HID_PAGINA_HUMANWARE:
         return trovato.pagina == HID_USAGE_PAGE
-    return trovato.pagina != PAGINA_STANDARD
+    # Né la braille standard né tastiera (0x01) o tasti multimediali (0x0C): quelle collezioni Windows non le
+    # lascia aprire, e sembrerebbe una barra «usata da un altro programma».
+    return trovato.pagina not in (PAGINA_STANDARD, 0x01, 0x0C)
 
 
 class Combinazioni:
@@ -233,6 +235,7 @@ class Driver(braille_io.DriverBarra):
         self._hid = trovato.tipo == "hid"
         self._tasti = Combinazioni()
         self._celle_init = 0
+        self._porta = None   # il thread di lettura può partire prima che l'apertura torni
         if self._hid and not hid_accettato(trovato):
             raise OSError(f"collezione HID con pagina {trovato.pagina:#x}: non è quella HumanWare")
         if self._hid:

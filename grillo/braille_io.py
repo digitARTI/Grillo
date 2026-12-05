@@ -72,7 +72,6 @@ class PortaHid:
         self.prodotto = h._stringa(self._hs, "HidD_GetProductString")
         self._chiusa = False
         self._attesa = _Attesa()
-        self._usa_set_report = False
         self._blocco = threading.Lock()
         log.info("HID %04X:%04X «%s» aperto: ingresso %d, uscita %d, feature %d byte", self.vid, self.pid,
                  self.prodotto, self.dim_lettura, self.dim_scrittura, self.dim_feature)
@@ -85,13 +84,10 @@ class PortaHid:
             dati = dati + bytes(self.dim_scrittura - len(dati))
         buf = (ctypes.c_ubyte * len(dati)).from_buffer_copy(dati)
         with self._blocco:
-            if not self._usa_set_report:
-                scritti = wintypes.DWORD()
-                if k32.WriteFile(self._hs, buf, len(dati), ctypes.byref(scritti), None):
-                    return
-                log.info("WriteFile non riuscita (errore %d): passo a HidD_SetOutputReport", ctypes.get_last_error())
-                self._usa_set_report = True
-            if not h._win()[0].HidD_SetOutputReport(self._hs, buf, len(dati)):
+            # Come hwIo di NVDA: niente ripiego automatico su HidD_SetOutputReport (un driver che lo vuole
+            # chiama imposta_rapporto_uscita). Un rapporto che la barra non conosce dà errore e basta.
+            scritti = wintypes.DWORD()
+            if not k32.WriteFile(self._hs, buf, len(dati), ctypes.byref(scritti), None):
                 raise OSError(ctypes.get_last_error(), "scrittura sulla barra non riuscita")
 
     def imposta_rapporto_uscita(self, dati: bytes) -> None:
@@ -243,6 +239,7 @@ class DriverBarra:
         self._nuova = threading.Event()
         self._chiuso = False
         self._blocco = threading.Lock()
+        self._ultima: list[int] | None = None   # l'ultima riga mandata davvero
 
     def _parti(self) -> None:
         log.info("Barra %s collegata con il driver %s: %d celle", self.nome, type(self).__module__, self.celle)
@@ -262,6 +259,11 @@ class DriverBarra:
             self._spegni()
         except Exception:
             log.exception("Chiusura della barra non riuscita")
+
+    def ridisegna(self) -> None:
+        """Riscrive la riga anche se è uguale all'ultima: la barra l'ha persa (cambio di modo, celle nuove)."""
+        self._ultima = None
+        self._nuova.set()
 
     def _manda(self, celle: list[int]) -> None:
         raise NotImplementedError
@@ -283,7 +285,7 @@ class DriverBarra:
         self._su_persa(self)
 
     def _scrivi(self) -> None:
-        acceso, ultima = True, None
+        acceso = True
         while not self._chiuso:
             riga = self._riga
             lampeggia = self.lampeggia and riga is not None and riga[1] is not None
@@ -295,12 +297,13 @@ class DriverBarra:
             if riga is None:
                 continue
             acceso = True if arrivata else (not acceso if lampeggia else True)
-            celle = h.con_cursore(riga[0], riga[1], acceso)
-            if celle == ultima:
+            n = self.celle   # può cambiare dopo il collegamento (Help Tech dice le celle vere più tardi)
+            celle = h.con_cursore(riga[0][:n] + [0] * max(0, n - len(riga[0])), riga[1], acceso)
+            if celle == self._ultima:
                 continue
             try:
                 self._manda(celle)
-                ultima = celle
+                self._ultima = celle
             except Exception as e:
                 log.warning("Scrittura sulla barra %s non riuscita: %s", self.nome, e)
                 self._persa()
