@@ -79,8 +79,8 @@ Se Grillo è già aperto, il tasto non ne apre un altro.
 
 ## Comandi principali
 
-Il **tasto Grillo** è Ins oppure Bloc Maiusc, e si tiene premuto insieme alla lettera. Premuto
-due volte di fila, fa il suo mestiere normale.
+Il **tasto Grillo** è Ins oppure Bloc Maiusc (dalle impostazioni anche il tasto Applicazioni o Bloc
+Scorr), e si tiene premuto insieme alla lettera. Premuto due volte di fila, fa il suo mestiere normale.
 
 - Tasto Grillo + V, tenuto premuto: parli all'assistente finché lo tieni.
 - Tasto Grillo + G: scrivi una domanda all'assistente.
@@ -96,8 +96,9 @@ due volte di fila, fa il suo mestiere normale.
 - Ctrl, o qualsiasi altro tasto: fa tacere la voce.
 - Conferme: S conferma, N o Esc annulla.
 
-I comandi del lettore sono in [docs/lettore.md](docs/lettore.md). I tasti si possono cambiare
-dalla finestra «Comandi da tastiera», nel menu di Grillo.
+Tutti i comandi, divisi per argomento, sono nella finestra «Comandi da tastiera» (tasto Grillo + 1, o dal menu
+di Grillo), dove i tasti si possono anche cambiare, e in [docs/lettore.md](docs/lettore.md#avvio-e-comandi), con i
+tasti delle pagine web, della revisione dello schermo e i gesti del touchpad.
 
 ## Privacy
 
@@ -118,7 +119,8 @@ dalla finestra «Comandi da tastiera», nel menu di Grillo.
 NVDA, JAWS e Narrator usano Ins e, a volte, Bloc Maiusc, gli stessi tasti di Grillo. Con due
 lettori accesi le voci si sovrappongono e i tasti possono essere presi da uno solo dei due.
 Tieni acceso un lettore alla volta, oppure scegli per Grillo un solo tasto (Ins o Bloc Maiusc)
-diverso da quello dell'altro lettore: impostazioni, categoria Tastiera, Tasto Grillo. Grillo
+diverso da quello dell'altro lettore, oppure il tasto Applicazioni o Bloc Scorr, che gli altri lettori non usano:
+impostazioni, categoria Tastiera, Tasto Grillo. Grillo
 avvisa a voce all'avvio se trova un altro lettore già aperto.
 
 ## Limiti noti

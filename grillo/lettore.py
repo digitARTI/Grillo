@@ -1517,7 +1517,10 @@ class Lettore:
         for metodo, tasto, cosa in self.comandi.values():
             if tasto and metodo != "aiuto":  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
                 self.voce.di(f"{tasto}: {cosa}.", interrompi=False)
-        self.voce.di("Control da solo: silenzio.", interrompi=False)
+        for argomento, dove, elenco, _ in comandi.SENZA_GRILLO:
+            self.voce.di(f"{argomento}. {dove}", interrompi=False)
+            for tasti, cosa in elenco:
+                self.voce.di(f"{tasti}: {cosa}.", interrompi=False)
 
     def chiudi(self, da_fuori: bool = False) -> None:
         if self.canale and not da_fuori:

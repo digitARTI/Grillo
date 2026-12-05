@@ -7,6 +7,7 @@ Si lanciano su Windows (python -m pytest tests/test_comandi_windows.py); altrove
 """
 
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -68,6 +69,42 @@ def test_ogni_comando_ha_una_spiegazione(c):
     assert set(c.SPIEGAZIONI) == set(c.principali())
     for metodo, testo in c.SPIEGAZIONI.items():
         assert testo.strip() and testo.endswith("."), metodo
+
+
+# --- la finestra e la documentazione dicono le stesse cose -------------------------------------------
+
+DOC = Path(__file__).resolve().parent.parent / "docs" / "lettore.md"
+
+
+def test_ogni_comando_della_finestra_e_nella_documentazione(c):
+    """docs/lettore.md ha un punto per ogni comando, con il tasto scritto come nella finestra («più» diventa «+»)
+    e sotto il titolo del suo argomento: chi aggiunge un comando lo deve aggiungere anche lì."""
+    testo = DOC.read_text(encoding="utf-8")
+    detti = {m: d for m, d, _ in c.COMANDI.values() if d}
+    mancano = []
+    for argomento, metodi in c.CATEGORIE:
+        assert f"**{argomento}**" in testo, argomento
+        sezione = testo.split(f"**{argomento}**", 1)[1].split("\n\n**", 1)[0]
+        mancano += [f"{argomento}: {detti[m]}" for m in metodi
+                    if f"- **{detti[m].replace(' più ', ' + ')}**:" not in sezione]
+    assert not mancano, mancano
+
+
+def test_i_tasti_senza_grillo_sono_nella_documentazione(c):
+    testo = DOC.read_text(encoding="utf-8")
+    mancano = []
+    for argomento, _, elenco, _ in c.SENZA_GRILLO:
+        assert f"**{argomento}**" in testo, argomento
+        sezione = testo.split(f"**{argomento}**", 1)[1].split("\n\n**", 1)[0]
+        mancano += [f"{argomento}: {tasti}" for tasti, _ in elenco if f"- **{tasti}**: " not in sezione]
+    assert not mancano, mancano
+
+
+def test_ogni_ramo_senza_grillo_ha_voci(c):
+    assert [r[0] for r in c.SENZA_GRILLO][0].startswith("Pagine web")
+    for argomento, dove, elenco, _ in c.SENZA_GRILLO:
+        assert argomento and dove.endswith(".") and elenco, argomento
+        assert all(tasti and cosa for tasti, cosa in elenco), argomento
 
 
 def test_argomento_di(c):
