@@ -1,7 +1,36 @@
-# Grillo
+<div align="center">
+  <img src="docs/immagini/grillo.png" alt="L'icona di Grillo, una sfera verde" width="112" />
 
-Grillo è un lettore di schermo e un assistente vocale per Windows, in un'applicazione sola. È
-software libero (GPL-3.0) e nasce per le persone cieche e ipovedenti.
+  <h1>Grillo</h1>
+
+  <p><strong>Lettore di schermo e assistente vocale per Windows, in un'applicazione sola.</strong><br>
+  Software libero, fatto per le persone cieche e ipovedenti.</p>
+
+[![Ultima versione su GitHub](https://img.shields.io/github/v/release/digitARTI/Grillo?label=versione&color=2e7d32)](https://github.com/digitARTI/Grillo/releases/latest) [![Licenza GPL-3.0 o successiva](https://img.shields.io/badge/licenza-GPL--3.0-blue)](LICENSE) [![Funziona su Windows 10 e 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#che-cosa-serve) [![Scritto in Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](requirements.txt) [![Stato delle prove automatiche](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml/badge.svg)](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml)
+
+**[Scarica Grillo](https://github.com/digitARTI/Grillo/releases/latest)** · [Documentazione](#documentazione) · [Contribuire](CONTRIBUTING.md)
+
+  <p><img src="https://raw.githubusercontent.com/digitARTI/Grillo/glancecard/glancecard/Grillo.svg" width="880" alt="Grillo a colpo d'occhio, aggiornato ogni giorno: commit degli ultimi 30 giorni, release, stelle, segnalazioni e richieste di modifica, un anno di commit, il ritmo della settimana, i linguaggi, gli ultimi commit e le ultime release, chi ha contribuito. Le scritte della scheda sono in inglese." /><br>
+  <sub>Scheda fatta con <a href="https://github.com/gfazioli/glancecard">glancecard</a> · aggiornata ogni giorno</sub></p>
+
+</div>
+
+> [!NOTE]
+> Grillo è in sviluppo (versione 0.1) ed è provato dall'autore. L'installatore non è ancora firmato.
+> Le prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
+
+### Scheda tecnica
+
+| | |
+|---|---|
+| **Sistema** | Windows 10 e 11, installazione per utente senza amministratore |
+| **Linguaggio** | Python 3.12, interfaccia Qt (PySide6) |
+| **Accessibilità** | UI Automation, OCR di Windows e RapidOCR |
+| **Voce** | Kokoro e Piper, sul PC |
+| **Trascrizione** | faster-whisper, sul PC |
+| **Assistente** | servizi compatibili con OpenAI, oppure Ollama e LM Studio sul PC |
+| **Braille** | barre HID, altre in prova |
+| **Licenza** | GPL-3.0 o successiva |
 
 ## Che cosa fa
 
