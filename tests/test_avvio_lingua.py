@@ -96,3 +96,8 @@ def test_avvio_segna_la_lingua_che_mette_lui(ambiente, monkeypatch):
     monkeypatch.setenv("GRILLO_LANGUAGE", "it")
     avvio.main()
     assert "GRILLO_LANGUAGE_FROM_LAUNCHER" not in os.environ
+
+
+def test_il_rilancio_di_avvio_come_quello_del_supervisore():
+    assert avvio.ambiente_rilancio({"GRILLO_LANGUAGE": "en", "GRILLO_LANGUAGE_FROM_LAUNCHER": "1", "A": "x"}) == {"A": "x"}
+    assert avvio.ambiente_rilancio({"GRILLO_LANGUAGE": "it", "A": "x"}) == {"GRILLO_LANGUAGE": "it", "A": "x"}

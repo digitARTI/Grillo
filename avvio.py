@@ -142,10 +142,19 @@ def _aspetta(pid: int, secondi: float = 30.0) -> None:
         time.sleep(0.2)
 
 
+def ambiente_rilancio(ambiente=None) -> dict:
+    """L'ambiente del Grillo che riparte, come Supervisore.ambiente_rilancio(): la lingua messa da questo
+    lanciatore (col segno) non passa, il nuovo avvio la rilegge; quella scelta dall'utente resta."""
+    env = dict(os.environ if ambiente is None else ambiente)
+    if env.pop("GRILLO_LANGUAGE_FROM_LAUNCHER", ""):
+        env.pop("GRILLO_LANGUAGE", None)
+    return env
+
+
 def _rilancia() -> None:
     subprocess.Popen([sys.executable, *(["-E"] if sys.flags.ignore_environment else []),
                       *(["-s"] if sys.flags.no_user_site else []), "-m", "avvio", "--dopo", str(os.getpid())],
-                     cwd=RADICE, close_fds=True,
+                     cwd=RADICE, close_fds=True, env=ambiente_rilancio(),
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
