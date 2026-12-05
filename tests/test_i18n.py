@@ -2,6 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """Tests for the language layer (grillo/i18n.py) and the Italian catalog."""
 
+import os
 import re
 import string
 import subprocess
@@ -164,7 +165,42 @@ def test_language_setting_schema():
     imp = SCHEMA["general.language"]
     assert (imp.tipo, imp.predefinito, imp.categoria, imp.processo) == ("testo", "auto", "generale", "supervisore")
     assert imp.scelte == ("auto", "en", "it")
-    assert imp.nomi_scelte == ("Automatica (lingua di Windows)", "English", "Italiano")
+    assert imp.nomi_scelte == ("Automatic (Windows language)", "English", "Italiano")  # N_(): not yet translated
+    # As shown (the tests speak Italian): the language names stay in their own language.
+    assert imp.testi_scelte() == ("Automatica (lingua di Windows)", "English", "Italiano")
+    assert "Grillo starts" in imp.aiuto and "prossimo avvio" in imp.testo_aiuto()
+
+
+_SHOW_SETTINGS = """
+from grillo import impostazioni as I
+s = I.SCHEMA
+print(s["generale.avvia_lettore"].testo_etichetta())
+print(s["servizi.ollama.chiave"].testo_etichetta())
+print(s["motori.vista.modello"].testo_etichetta())
+print(s["servizi.openai.indirizzo"].testo_aiuto())
+print("|".join(s["general.language"].testi_scelte()))
+print(I.nome_categoria("motori"))
+print(I.nome_servizio("lmstudio"))
+"""
+
+
+@pytest.mark.parametrize("language, expected", [
+    ("it", ["Avvia il lettore di schermo", "Chiave di Ollama, sul PC", "Modello (vista)",
+            "Vuoto: https://api.openai.com/v1.", "Automatica (lingua di Windows)|English|Italiano",
+            "Motori dell'assistente", "LM Studio, sul PC"]),
+    ("en", ["Start the screen reader", "Key for Ollama, on the PC", "Model (vision)",
+            "Empty: https://api.openai.com/v1.", "Automatic (Windows language)|English|Italiano",
+            "Assistant engines", "LM Studio, on the PC"]),
+])
+def test_settings_shown_in_the_language_of_a_fresh_process(language, expected):
+    """The schema is built while grillo.impostazioni is imported, before the language is final: its texts
+    are only marked (N_) and translated when shown, so a new process shows them in its language."""
+    env = {**os.environ, "GRILLO_LANGUAGE": language, "GRILLO_IMPOSTAZIONI": "nessuno",
+           "GRILLO_CRITERI": "nessuno", "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run([sys.executable, "-c", _SHOW_SETTINGS], cwd=ROOT, env=env, capture_output=True,
+                       text=True, encoding="utf-8", timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == expected
 
 
 _PERCENT = re.compile(r"%(?:\([^)]*\))?[-#0 +]*(?:\d+|\*)?(?:\.(?:\d+|\*))?[a-zA-Z%]")
@@ -201,3 +237,19 @@ def test_mo_is_compiled():
     r = subprocess.run([sys.executable, str(ROOT / "tools" / "i18n.py"), "check"],
                        capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("language, expected", [("it", "Avvia il lettore di schermo"),
+                                                ("en", "Start the screen reader")])
+def test_settings_shown_in_the_language_of_the_setting(tmp_path, language, expected):
+    """Without GRILLO_LANGUAGE the language comes from general.language, which can be read only after the
+    schema is built: the labels still follow it."""
+    f = tmp_path / "impostazioni.json"
+    f.write_text('{"versione": 1, "valori": {"general.language": "%s"}}' % language, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "GRILLO_LANGUAGE"}
+    env.update(GRILLO_IMPOSTAZIONI=str(f), GRILLO_CRITERI="nessuno", PYTHONIOENCODING="utf-8")
+    code = "from grillo import impostazioni as I; print(I.SCHEMA['generale.avvia_lettore'].testo_etichetta())"
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True,
+                       encoding="utf-8", timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == expected

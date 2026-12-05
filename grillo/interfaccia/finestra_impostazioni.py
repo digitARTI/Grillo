@@ -21,12 +21,21 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from .. import impostazioni as I
 from .. import voci
+from ..i18n import _, ngettext
 from ..languages import profile
 
 log = logging.getLogger("grillo.interfaccia")
 
-_SEGRETO_C_E = "(impostata: scrivi qui solo per cambiarla)"
-_SEGRETO_MANCA = "(non impostata)"
+
+
+def _segreto_c_e() -> str:
+    return _("(set: type here only to change it)")
+
+
+def _segreto_manca() -> str:
+    return _("(not set)")
+
+
 _MODELLO = re.compile(r"(motori|servizi)\.[a-z]+\.modello")  # i campi del modello, con la ricerca dei modelli
 # I campi che valgono solo con un certo motore: si vedono solo quando quel motore è scelto.
 DIPENDE = {
@@ -53,6 +62,12 @@ def nomina(w, nome: str, descrizione: str = "") -> None:
         w.setToolTip(descrizione)
 
 
+def _nome_piper(nome: str) -> str:
+    """Il nome di una voce Piper com'è (l'etichetta del catalogo, o il nome del file), senza «da scaricare» o
+    «non installata»: quelli si aggiungono solo alle righe dell'elenco, e così non c'è un testo tradotto da togliere."""
+    return dict(voci.scelte_piper([nome], nome)).get(nome, nome)
+
+
 class _Esito(QObject):
     pronto = Signal(str)
     avanza = Signal(int)          # lo scaricamento di una voce, da 0 a 100
@@ -64,8 +79,8 @@ class FinestraImpostazioni(QDialog):
     def __init__(self, ui):
         super().__init__()
         self.ui = ui
-        self.setWindowTitle("Impostazioni di Grillo")
-        nomina(self, "Impostazioni di Grillo")
+        self.setWindowTitle(_("Grillo settings"))
+        nomina(self, _("Grillo settings"))
         self.resize(820, 560)
         self.controlli: dict[str, QWidget] = {}
         self.cancella: set[str] = set()  # chiavi da cancellare all'Applica
@@ -82,7 +97,7 @@ class FinestraImpostazioni(QDialog):
         radice = QVBoxLayout(self)
         corpo = QHBoxLayout()
         self.categorie = QListWidget()
-        nomina(self.categorie, "Categorie")
+        nomina(self.categorie, _("Categories"))
         self.categorie.setMaximumWidth(240)
         self.pagine = QStackedWidget()
         corpo.addWidget(self.categorie)
@@ -95,7 +110,8 @@ class FinestraImpostazioni(QDialog):
         for imp in I.SCHEMA.values():
             per_categoria.setdefault(imp.categoria, []).append(imp)
         self._pagine_chiavi: list[list[str]] = []
-        for cat, nome in I.CATEGORIE.items():
+        for cat in I.CATEGORIE:
+            nome = I.nome_categoria(cat)
             if cat == "avanzate":
                 self._aggiungi_pagina(nome, self._pagina_avanzate())
                 self._pagine_chiavi.append([])
@@ -103,13 +119,13 @@ class FinestraImpostazioni(QDialog):
                 self._aggiungi_pagina(nome, self._pagina(cat, per_categoria[cat]))
                 self._pagine_chiavi.append([imp.chiave for imp in per_categoria[cat]])
 
-        self.avanzate = QCheckBox("Mostra anche le impostazioni &avanzate")
+        self.avanzate = QCheckBox(_("Show the &advanced settings too"))
         self.avanzate.toggled.connect(self._mostra_avanzate)
         radice.addWidget(self.avanzate)
         pulsanti = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel | QDialogButtonBox.Apply)
-        pulsanti.button(QDialogButtonBox.Ok).setText("OK")
-        pulsanti.button(QDialogButtonBox.Cancel).setText("Annulla")
-        pulsanti.button(QDialogButtonBox.Apply).setText("A&pplica")
+        pulsanti.button(QDialogButtonBox.Ok).setText("OK")  # uguale in tutte e due le lingue
+        pulsanti.button(QDialogButtonBox.Cancel).setText(_("Cancel"))
+        pulsanti.button(QDialogButtonBox.Apply).setText(_("A&pply"))
         pulsanti.accepted.connect(self._ok)
         pulsanti.rejected.connect(self.reject)
         pulsanti.button(QDialogButtonBox.Apply).clicked.connect(self.applica)
@@ -118,10 +134,10 @@ class FinestraImpostazioni(QDialog):
         self.categorie.setCurrentRow(0)
         self._mostra_avanzate(False)
         # Cambiato un motore o un servizio, i campi che dipendono da lui compaiono o spariscono subito.
-        for motore in {m for m, _ in DIPENDE.values()} | {f"motori.{r}.servizio" for r in I.RUOLI}:
+        for motore in {m for m, __ in DIPENDE.values()} | {f"motori.{r}.servizio" for r in I.RUOLI}:
             w = self.controlli.get(motore)
             if isinstance(w, QComboBox):
-                w.currentIndexChanged.connect(lambda _=0: self._mostra_avanzate(self.avanzate.isChecked()))
+                w.currentIndexChanged.connect(lambda __=0: self._mostra_avanzate(self.avanzate.isChecked()))
         self._collega_ricerca_modelli()
         self.categorie.setFocus()
 
@@ -146,16 +162,16 @@ class FinestraImpostazioni(QDialog):
             if isinstance(w, QCheckBox):
                 forma.addRow(w)
             else:
-                etichetta = QLabel(imp.etichetta + ":")
+                etichetta = QLabel(imp.testo_etichetta() + ":")
                 etichetta.setBuddy(w)
                 if imp.tipo == "segreto" and not w.property("fissata"):
                     riga = QWidget()
                     h = QHBoxLayout(riga)
                     h.setContentsMargins(0, 0, 0, 0)
                     h.addWidget(w, 1)
-                    via = QPushButton("Cancella")
-                    nomina(via, f"Cancella {imp.etichetta.lower()}")
-                    via.clicked.connect(lambda _=False, k=imp.chiave: self._cancella_chiave(k))
+                    via = QPushButton(_("Clear"))
+                    nomina(via, _("Clear {setting}").format(setting=imp.testo_etichetta().lower()))
+                    via.clicked.connect(lambda __=False, k=imp.chiave: self._cancella_chiave(k))
                     h.addWidget(via)
                     forma.addRow(etichetta, riga)
                     self._righe[imp.chiave] = (forma, riga)
@@ -163,42 +179,43 @@ class FinestraImpostazioni(QDialog):
                 forma.addRow(etichetta, w)
             self._righe[imp.chiave] = (forma, w)
         if cat == "voce_lettore":
-            prova = QPushButton("Asc&olta la voce")
-            nomina(prova, "Ascolta la voce", "Applica le impostazioni della voce e dice una frase di prova")
+            prova = QPushButton(_("&Listen to the voice"))
+            nomina(prova, _("Listen to the voice"), _("Applies the voice settings and says a test sentence"))
             prova.clicked.connect(self._ascolta)
             forma.addRow(prova)
         if cat == "motori":
-            cerca = QPushButton("Cerca i &modelli")
-            nomina(cerca, "Cerca i modelli", "Chiede ai servizi scelti quali modelli hanno e li mette negli elenchi "
-                   "dei modelli. Parte anche da sola quando cambiano servizio, indirizzo o chiave.")
+            cerca = QPushButton(_("Find the &models"))
+            nomina(cerca, _("Find the models"), _("Asks the chosen services which models they have and puts them in "
+                                                  "the model lists. It also starts by itself when the service, the "
+                                                  "address or the key changes."))
             cerca.clicked.connect(lambda: self.cerca_modelli(da_solo=False))
             forma.addRow(cerca)
-            prova = QPushButton("P&rova il collegamento")
-            nomina(prova, "Prova il collegamento", "Applica e manda una domanda breve al servizio del cervello")
+            prova = QPushButton(_("&Test the connection"))
+            nomina(prova, _("Test the connection"), _("Applies and sends a short question to the brain service"))
             prova.clicked.connect(self._prova_motore)
             forma.addRow(prova)
         return pagina
 
     def _controllo(self, imp) -> QWidget:
         valore, origine = I.IMPOSTAZIONI.valore(imp.chiave), I.IMPOSTAZIONI.origine(imp.chiave)
-        aiuto = imp.aiuto
+        aiuto, etichetta = imp.testo_aiuto(), imp.testo_etichetta()
         if origine in ("bloccata", "ambiente"):
             # Non un controllo disattivato: Tab lo salterebbe, e chi non vede non saprebbe né il valore
             # né perché non si cambia. Un campo di sola lettura si raggiunge e si legge.
-            perche = "fissata dai criteri dell'IT" if origine == "bloccata" else "fissata da una variabile d'ambiente"
+            perche = _("set by the IT policies") if origine == "bloccata" else _("set by an environment variable")
             w = QLineEdit(self._come_si_legge(imp, valore))
             w.setReadOnly(True)
             w.setProperty("fissata", True)
-            nomina(w, f"{imp.etichetta} ({perche})", (aiuto + " " if aiuto else "") +
-                   ("Non si può cambiare da qui." if origine == "bloccata" else
-                    "Finché c'è la variabile (o il file .env dello sviluppo), vale quella."))
+            nomina(w, f"{etichetta} ({perche})", (aiuto + " " if aiuto else "") +
+                   (_("It cannot be changed from here.") if origine == "bloccata" else
+                    _("As long as the variable (or the .env file of development) is there, it wins.")))
             return w
         if imp.tipo == "si_no":
-            w = QCheckBox(imp.etichetta)
+            w = QCheckBox(etichetta)
             w.setChecked(bool(valore))
         elif imp.scelte:
             w = QComboBox()
-            for s, nome in zip(imp.scelte, imp.nomi_scelte or imp.scelte):
+            for s, nome in zip(imp.scelte, imp.testi_scelte() or imp.scelte):
                 w.addItem(nome, s)
             w.setCurrentIndex(max(0, imp.scelte.index(valore) if valore in imp.scelte else 0))
         elif imp.chiave in voci.FAMIGLIE.values():
@@ -209,17 +226,20 @@ class FinestraImpostazioni(QDialog):
             for salvato, nome in righe:
                 w.addItem(nome, salvato)
             w.setCurrentIndex(voci.indice(righe, str(valore or "")))
-            quante = sum(1 for salvato, nome in righe[1:] if not nome.endswith("(non trovata)"))
-            aiuto = (aiuto + " " if aiuto else "") + (f"{quante} voci in elenco." if quante else
-                                                      "Nessuna voce installata: si usa Windows OneCore.")
+            # Le voci trovate in Windows: non la riga di una voce scelta che non c'è più (vedi voci.scelte).
+            installate = {str(e.get("nome")) for e in self._voci_installate()}
+            quante = sum(1 for salvato, __ in righe[1:] if salvato in installate)
+            aiuto = (aiuto + " " if aiuto else "") + (
+                ngettext("{n} voice in the list.", "{n} voices in the list.", quante).format(n=quante) if quante
+                else _("No voice installed: Windows OneCore is used."))
         elif imp.chiave == "assistente.voce_kokoro":
             w = QComboBox()
             della_lingua = voci.voci_kokoro()
             # «»: la predefinita della lingua di Grillo (grillo/languages), che cambia con la lingua.
-            w.addItem(f"Predefinita: {della_lingua[0][1]}", "")
+            w.addItem(_("Default: {voice}").format(voice=della_lingua[0][1]), "")
             for salvato, nome in della_lingua:
                 w.addItem(nome, salvato)
-            if valore and valore not in [v for v, _ in della_lingua]:
+            if valore and valore not in [v for v, __ in della_lingua]:
                 # Un'altra voce, scelta in un'altra lingua o scritta a mano prima: non si perde.
                 w.addItem(dict(voci.VOCI_KOKORO).get(str(valore), str(valore)), str(valore))
             w.setCurrentIndex(max(0, w.findData(str(valore or ""))))
@@ -234,14 +254,13 @@ class FinestraImpostazioni(QDialog):
                 presenti = []
             # «»: per l'assistente la predefinita della lingua di Grillo (grillo/languages).
             predefinita = profile().piper_voice
-            nome_predefinita = dict(voci.scelte_piper(presenti, predefinita)).get(predefinita, predefinita)
-            vuota = f"Predefinita: {nome_predefinita.replace(' ' + voci.DA_SCARICARE, '')}"
+            vuota = _("Default: {voice}").format(voice=_nome_piper(predefinita))
             if imp.chiave == "lettore.voce_piper":
                 # «Come l'assistente» va detta con il nome: la voce Piper dell'assistente è su un'altra pagina,
                 # e si vede solo se anche l'assistente usa Piper.
                 sua = str(I.IMPOSTAZIONI.valore("assistente.voce_piper") or "") or predefinita
-                nome_suo = dict(voci.scelte_piper(presenti, sua)).get(sua, sua).replace(" (non installata)", "").replace(" " + voci.DA_SCARICARE, "")
-                vuota = f"Come la voce Piper dell'assistente ({nome_suo})" if sua else "Come la voce Piper dell'assistente"
+                vuota = (_("Same as the assistant Piper voice ({voice})").format(voice=_nome_piper(sua)) if sua
+                         else _("Same as the assistant Piper voice"))
             righe = voci.scelte_piper(presenti, str(valore or ""), vuota=vuota)
             for salvato, nome in righe:
                 w.addItem(nome, salvato)
@@ -261,8 +280,8 @@ class FinestraImpostazioni(QDialog):
         elif imp.tipo == "segreto":
             w = QLineEdit()
             w.setEchoMode(QLineEdit.Password)
-            w.setPlaceholderText(_SEGRETO_C_E if valore else _SEGRETO_MANCA)
-            aiuto = (aiuto + " " if aiuto else "") + ("La chiave c'è." if valore else "La chiave non c'è.")
+            w.setPlaceholderText(_segreto_c_e() if valore else _segreto_manca())
+            aiuto = (aiuto + " " if aiuto else "") + (_("The key is set.") if valore else _("The key is not set."))
         elif _MODELLO.fullmatch(imp.chiave):
             # Un elenco che si riempie con i modelli del servizio (Cerca i modelli, o da solo quando
             # cambiano servizio, indirizzo o chiave), ma in cui si può anche scrivere.
@@ -270,38 +289,38 @@ class FinestraImpostazioni(QDialog):
             w.setEditable(True)
             w.setInsertPolicy(QComboBox.NoInsert)
             w.setEditText(str(valore))
-            aiuto = (aiuto + " " if aiuto else "") + "Si sceglie dall'elenco dei modelli del servizio, o si scrive."
+            aiuto = (aiuto + " " if aiuto else "") + _("Choose from the list of the service models, or type it.")
         else:
             w = QLineEdit(str(valore))
-        nomina(w, imp.etichetta, aiuto)
+        nomina(w, etichetta, aiuto)
         if isinstance(w, QComboBox) and w.isEditable():
-            nomina(w.lineEdit(), imp.etichetta, aiuto)  # il campo dentro l'elenco prende il focus: va detto anche lui
+            nomina(w.lineEdit(), etichetta, aiuto)  # il campo dentro l'elenco prende il focus: va detto anche lui
         return w
 
     @staticmethod
     def _come_si_legge(imp, valore) -> str:
         if imp.tipo == "segreto":
-            return "impostata" if valore else "non impostata"
+            return _("set") if valore else _("not set")
         if imp.tipo == "si_no":
-            return "sì" if valore else "no"
+            return _("yes") if valore else _("no")
         if imp.scelte and valore in imp.scelte and imp.nomi_scelte:
-            return imp.nomi_scelte[imp.scelte.index(valore)]
-        return str(valore) if valore != "" else "vuoto"
+            return imp.testi_scelte()[imp.scelte.index(valore)]
+        return str(valore) if valore != "" else _("empty")
 
     def _pagina_avanzate(self) -> QWidget:
         pagina = QWidget()
         v = QVBoxLayout(pagina)
-        for testo, fa, cosa in (("&Esporta le impostazioni…", self._esporta, "Salva un file con le impostazioni, "
-                                 "senza le chiavi"),
-                                ("&Importa le impostazioni…", self._importa, "Legge un file esportato da un altro PC"),
-                                ("Ripristina &tutte le impostazioni predefinite", self._ripristina_tutto,
-                                 "Toglie tutte le tue scelte, chiavi escluse")):
+        for testo, fa, cosa in ((_("&Export the settings…"), self._esporta,
+                                 _("Saves a file with the settings, without the keys")),
+                                (_("&Import the settings…"), self._importa, _("Reads a file exported from another PC")),
+                                (_("Restore &all the default settings"), self._ripristina_tutto,
+                                 _("Removes all your choices, except the keys"))):
             b = QPushButton(testo)
             nomina(b, testo.replace("&", "").rstrip("…"), cosa)
             b.clicked.connect(fa)
             v.addWidget(b)
         file = I.IMPOSTAZIONI.file_utente
-        info = QLabel(f"File delle impostazioni: {file or 'nessuno'}")
+        info = QLabel(_("Settings file: {file}").format(file=file or _("none")))
         info.setWordWrap(True)
         info.setTextInteractionFlags(Qt.TextSelectableByKeyboard | Qt.TextSelectableByMouse)
         v.addWidget(info)
@@ -322,9 +341,9 @@ class FinestraImpostazioni(QDialog):
             if voci.VECCHIA in I.IMPOSTAZIONI.chiavi_utente():
                 cambiate = voci.migra(I.IMPOSTAZIONI, voci.elenco())
                 if cambiate:
-                    log.info("Scelte della voce di prima portate nei motori nuovi: %s", ", ".join(cambiate))
+                    log.info("Old voice choices moved to the new engines: %s", ", ".join(cambiate))
         except Exception:
-            log.exception("Non riesco a portare la voce di Windows scelta prima")
+            log.exception("Cannot move the Windows voice chosen before")
 
     def _scelto(self, chiave: str):
         """Il valore scelto adesso nella finestra (quello salvato, se il campo è fissato)."""
@@ -399,8 +418,8 @@ class FinestraImpostazioni(QDialog):
         self.cancella.add(chiave)
         w = self.controlli[chiave]
         w.clear()
-        w.setPlaceholderText(_SEGRETO_MANCA + " (si cancella con Applica)")
-        self.ui.dici("La chiave si cancella quando premi Applica")
+        w.setPlaceholderText(_segreto_manca() + " " + _("(cleared with Apply)"))
+        self.ui.dici(_("The key is cleared when you press Apply"))
 
     _VOCI_PIPER = ("lettore.voce_piper", "assistente.voce_piper")
 
@@ -420,10 +439,12 @@ class FinestraImpostazioni(QDialog):
             return set()
         voci_ = list({v["nome"]: v for v in servono.values()}.values())
         quali, mb = scarica_voci.nomi(voci_), scarica_voci.megabyte(voci_)
-        r = QMessageBox.question(self, "Voce da scaricare",
-                                 f"{'La voce' if len(voci_) == 1 else 'Le voci'} {quali} non {'è' if len(voci_) == 1 else 'sono'} "
-                                 f"sul PC. {'La' if len(voci_) == 1 else 'Le'} scarico adesso da Hugging Face? Sono circa {mb} "
-                                 "megabyte.", QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        domanda = ngettext("The voice {names} is not on the PC. Shall I download it now from Hugging Face? It is about "
+                           "{mb} megabytes.",
+                           "The voices {names} are not on the PC. Shall I download them now from Hugging Face? They "
+                           "are about {mb} megabytes.", len(voci_)).format(names=quali, mb=mb)
+        r = QMessageBox.question(self, _("Voice to download"), domanda, QMessageBox.Yes | QMessageBox.No,
+                                 QMessageBox.Yes)
         errore = "no" if r != QMessageBox.Yes else self._scarica(voci_, quali)
         if not errore:
             return set()
@@ -431,18 +452,18 @@ class FinestraImpostazioni(QDialog):
             w = self.controlli[k]
             w.setCurrentIndex(max(0, w.findData(str(I.IMPOSTAZIONI.valore(k) or ""))))
         if errore != "no":
-            QMessageBox.warning(self, "Voce non scaricata", errore)
+            QMessageBox.warning(self, _("Voice not downloaded"), errore)
         return set(servono)
 
     def _scarica(self, voci_: list[dict], quali: str) -> str:
         """Scarica le voci in un thread, con una finestra di avanzamento. «» se è andata bene, se no l'errore."""
         from .. import scarica_voci
 
-        attesa = QProgressDialog(f"Scarico {quali}…", "Annulla", 0, 100, self)
-        attesa.setWindowTitle("Scarico la voce")
+        attesa = QProgressDialog(_("Downloading {names}…").format(names=quali), _("Cancel"), 0, 100, self)
+        attesa.setWindowTitle(_("Downloading the voice"))
         attesa.setWindowModality(Qt.WindowModal)
         attesa.setMinimumDuration(0)
-        nomina(attesa, f"Scarico {quali}")
+        nomina(attesa, _("Downloading {names}").format(names=quali))
         fermo = threading.Event()
         attesa.canceled.connect(fermo.set)
         giro = QEventLoop()
@@ -462,11 +483,11 @@ class FinestraImpostazioni(QDialog):
                 self._esito.voci_finite.emit("")
             except scarica_voci.ErroreVoce as e:
                 self._esito.voci_finite.emit(str(e))
-            except Exception as e:
-                log.exception("Scaricamento delle voci")
-                self._esito.voci_finite.emit(f"Non riesco a scaricare la voce: {type(e).__name__}.")
+            except Exception:
+                log.exception("Voice download failed")
+                self._esito.voci_finite.emit(_("I cannot download the voice."))
 
-        self.ui.dici(f"Scarico {quali}")
+        self.ui.dici(_("Downloading {names}").format(names=quali))
         threading.Thread(target=lavora, name="scarica-voci", daemon=True).start()
         if not esito:
             giro.exec()
@@ -480,7 +501,8 @@ class FinestraImpostazioni(QDialog):
                 for i in range(w.count() if isinstance(w, QComboBox) else 0):
                     if w.itemData(i) in scaricate:
                         w.setItemText(i, w.itemText(i).replace(" " + voci.DA_SCARICARE, ""))
-            self.ui.dici(f"{'Voce scaricata' if len(voci_) == 1 else 'Voci scaricate'}: {quali}")
+            self.ui.dici(ngettext("Voice downloaded: {names}", "Voices downloaded: {names}", len(voci_)).format(
+                names=quali))
         return esito[0]
 
     def applica(self) -> bool:
@@ -498,32 +520,34 @@ class FinestraImpostazioni(QDialog):
                     elif nuovo:
                         I.IMPOSTAZIONI.imposta(chiave, nuovo)
                         w.clear()
-                        w.setPlaceholderText(_SEGRETO_C_E)
+                        w.setPlaceholderText(_segreto_c_e())
                         cambiate.append(chiave)
                     continue
                 if nuovo != I.IMPOSTAZIONI.valore(chiave):
                     I.IMPOSTAZIONI.imposta(chiave, nuovo)
                     cambiate.append(chiave)
             except (ValueError, I.Bloccata) as e:
-                errori.append(f"{imp.etichetta}: {e}")
+                errori.append(f"{imp.testo_etichetta()}: {e}")
             except Exception as e:
-                errori.append(f"{imp.etichetta}: {type(e).__name__}: {e}")
+                errori.append(f"{imp.testo_etichetta()}: {type(e).__name__}: {e}")
         self.cancella.clear()
         self.riavviati = []
         if errori:
-            QMessageBox.warning(self, "Impostazioni non salvate", "\n".join(errori))
+            QMessageBox.warning(self, _("Settings not saved"), "\n".join(errori))
         if cambiate:
-            log.info("Impostazioni cambiate: %s", ", ".join(cambiate))
+            log.info("Settings changed: %s", ", ".join(cambiate))
             da_riavviare = self.ui.impostazioni_cambiate(cambiate)
             if da_riavviare:
                 self._chiedi_riavvio(da_riavviare)
         return not errori
 
     def _chiedi_riavvio(self, chi: list[str]) -> None:
-        nomi = {"nucleo": "il lettore", "assistente": "l'assistente"}
-        quali = " e ".join(nomi[c] for c in chi)
-        r = QMessageBox.question(self, "Riavvio", f"Alcune modifiche valgono dal prossimo avvio: riavvio {quali} adesso?",
-                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        nomi = {"nucleo": _("the screen reader"), "assistente": _("the assistant")}
+        quali = nomi[chi[0]] if len(chi) == 1 else _("{first} and {second}").format(first=nomi[chi[0]],
+                                                                                    second=nomi[chi[1]])
+        r = QMessageBox.question(self, _("Restart needed"),
+                                 _("Some changes apply from the next start: shall I restart {what} now?").format(
+                                     what=quali), QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         if r == QMessageBox.Yes:
             for c in chi:
                 self.ui.invia("supervisore", {"t": "riavvia", "chi": c})
@@ -570,7 +594,7 @@ class FinestraImpostazioni(QDialog):
         elenchi dei modelli. da_solo: partita da sola; se manca la chiave o il servizio non risponde, tace."""
         servizi = [s for s in dict.fromkeys(servizi or [self._servizio_di(r) for r in I.RUOLI]) if s in I.SERVIZI]
         if not da_solo:
-            self.ui.dici("Cerco i modelli")
+            self.ui.dici(_("Looking for the models"))
             self.esito_modelli = []
         for servizio in servizi:
             indirizzo, chiave = self._scritto(servizio, "indirizzo"), self._scritto(servizio, "chiave")
@@ -584,7 +608,7 @@ class FinestraImpostazioni(QDialog):
             threading.Thread(target=cerca, name="cerca-modelli", daemon=True).start()
 
     def _modelli_trovati(self, servizio: str, modelli: list, errore: str, annuncia: bool) -> None:
-        nome = I.SERVIZI[servizio]["nome"]
+        nome = I.nome_servizio(servizio)
         if errore:
             if annuncia:
                 self._di_modelli(errore)
@@ -605,15 +629,18 @@ class FinestraImpostazioni(QDialog):
                 attuale = provider.modello_proposto(servizio, modelli)  # senza predefinito il cervello ne vuole uno
             w.setEditText(attuale)
             if attuale and attuale not in modelli:
-                fuori.append(f"{attuale}, scritto in {I.SCHEMA[k].etichetta}")
-        quanti = "un modello" if len(modelli) == 1 else f"{len(modelli)} modelli"
-        frase = f"{nome} ha {quanti}" + (f": {modelli[0]}." if len(modelli) == 1 else ": si scelgono con le frecce nei "
-                                           "campi del modello.")
+                fuori.append(_("{model}, written in {setting}").format(model=attuale,
+                                                                      setting=I.SCHEMA[k].testo_etichetta()))
+        if len(modelli) == 1:
+            frase = _("{service} has one model: {model}.").format(service=nome, model=modelli[0])
+        else:
+            frase = _("{service} has {n} models: choose them with the arrows in the model fields.").format(
+                service=nome, n=len(modelli))
         if fuori:
-            frase += f" Attenzione, {nome} non ha {'; '.join(fuori)}."
+            frase += " " + _("Warning, {service} does not have {models}.").format(service=nome, models="; ".join(fuori))
         elif "motori.cervello.modello" in campi and not self._valore("motori.cervello.modello") \
                 and not I.SERVIZI[servizio].get("modello"):
-            frase += " Scegli il modello del cervello."
+            frase += " " + _("Choose the brain model.")
         if annuncia:
             self._di_modelli(frase)
 
@@ -631,15 +658,15 @@ class FinestraImpostazioni(QDialog):
         if "nucleo" in self.riavviati:
             return  # il lettore riparte e lo dice con la voce nuova: una frase adesso la direbbe la vecchia
         if da_riavviare:
-            self.ui.dici("Questa è ancora la voce di prima: il motore e la voce nuovi si sentono dopo il riavvio "
-                         "del lettore.")
+            self.ui.dici(_("This is still the old voice: you will hear the new engine and voice after the screen "
+                           "reader restarts."))
             return
-        self.ui.dici("Questa è la voce del lettore di Grillo, alla velocità che hai scelto.")
+        self.ui.dici(_("This is the voice of the Grillo screen reader, at the rate you chose."))
 
     def _prova_motore(self) -> None:
         if not self.applica():
             return
-        self.ui.dici("Provo il collegamento")
+        self.ui.dici(_("Testing the connection"))
 
         def prova() -> None:
             from .. import provider
@@ -650,30 +677,30 @@ class FinestraImpostazioni(QDialog):
 
     def _prova_finita(self, esito: str) -> None:
         self.ui.dici(esito)
-        QMessageBox.information(self, "Prova del collegamento", esito)
+        QMessageBox.information(self, _("Connection test"), esito)
 
     # --- avanzate ------------------------------------------------------------------------------
 
     def _esporta(self) -> None:
-        nome, _ = QFileDialog.getSaveFileName(self, "Esporta le impostazioni", "impostazioni-grillo.json",
-                                              "Impostazioni (*.json)")
+        nome, __ = QFileDialog.getSaveFileName(self, _("Export the settings"), "impostazioni-grillo.json",
+                                               _("Settings (*.json)"))
         if not nome:
             return
         valori = {k: I.IMPOSTAZIONI.valore(k) for k, imp in I.SCHEMA.items()
                   if imp.tipo != "segreto" and I.IMPOSTAZIONI.origine(k) == "utente"}
         with open(nome, "w", encoding="utf-8") as f:
             json.dump({"versione": I.VERSIONE, "valori": valori}, f, ensure_ascii=False, indent=2)
-        self.ui.dici("Impostazioni esportate, senza le chiavi")
+        self.ui.dici(_("Settings exported, without the keys"))
 
     def _importa(self) -> None:
-        nome, _ = QFileDialog.getOpenFileName(self, "Importa le impostazioni", "", "Impostazioni (*.json)")
+        nome, __ = QFileDialog.getOpenFileName(self, _("Import the settings"), "", _("Settings (*.json)"))
         if not nome:
             return
         try:
             with open(nome, encoding="utf-8-sig") as f:
                 valori = json.load(f).get("valori", {})
         except (OSError, ValueError, AttributeError) as e:
-            QMessageBox.warning(self, "Importazione", f"Il file non si legge: {e}")
+            QMessageBox.warning(self, _("Import of the settings"), _("The file cannot be read: {error}").format(error=e))
             return
         cambiate, scartate = [], []
         for k, v in valori.items():
@@ -687,15 +714,18 @@ class FinestraImpostazioni(QDialog):
             except (ValueError, I.Bloccata):
                 scartate.append(k)
         da_riavviare = self.ui.impostazioni_cambiate(cambiate)
-        QMessageBox.information(self, "Importazione", f"Importate {len(cambiate)} impostazioni"
-                                + (f"; scartate: {', '.join(scartate)}" if scartate else "") + ".")
+        QMessageBox.information(self, _("Import of the settings"),
+                                ngettext("Imported {n} setting", "Imported {n} settings", len(cambiate)).format(
+                                    n=len(cambiate))
+                                + (_("; discarded: {keys}").format(keys=", ".join(scartate)) if scartate else "") + ".")
         if da_riavviare:
             self._chiedi_riavvio(da_riavviare)
         self.close()
 
     def _ripristina_tutto(self) -> None:
-        r = QMessageBox.question(self, "Ripristina", "Tolgo tutte le tue scelte e torno ai valori predefiniti? "
-                                 "Le chiavi restano.", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        r = QMessageBox.question(self, _("Restore the defaults"), _("Shall I remove all your choices and go back to the "
+                                                                   "default values? The keys stay."),
+                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if r != QMessageBox.Yes:
             return
         cambiate = [k for k, imp in I.SCHEMA.items() if imp.tipo != "segreto" and I.IMPOSTAZIONI.origine(k) == "utente"]

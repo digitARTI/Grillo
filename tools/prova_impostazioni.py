@@ -289,7 +289,7 @@ def avvio_installato(tmp: Path) -> None:
         imp = I._apri(credenziali=c)
         prova("avvio installato: il primo importa il .env", c.dati.get("servizi.openai.chiave") == "chiave-pacchetto"
               and imp.valore("lettore.volume") == 70 and imp.origine("lettore.volume") == "utente"
-              and any("Importato" in n for n in imp.note), "; ".join(imp.note))
+              and any("Imported" in n for n in imp.note), "; ".join(imp.note))
         imp = I._apri(credenziali=c)
         prova("avvio installato: il secondo non lo rilegge", not imp.note and "LETTORE_VOLUME" not in os.environ
               and imp.valore("lettore.volume") == 70)
@@ -298,7 +298,7 @@ def avvio_installato(tmp: Path) -> None:
         imp = I._apri(credenziali=rotta)
         prova("avvio installato: se le credenziali non vanno, vale il .env come prima",
               os.environ.get("LETTORE_VOLUME") == "60" and imp.valore("lettore.volume") == 60
-              and any("non riuscita" in n for n in imp.note), "; ".join(imp.note))
+              and any("failed" in n for n in imp.note), "; ".join(imp.note))
     finally:
         I.ROOT, I.SVILUPPO = vecchi[0], vecchi[1]
         os.environ.clear()

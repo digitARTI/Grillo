@@ -48,7 +48,7 @@ _ITALIAN = re.compile(
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_.]*$")
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}|%\([^)]*\)[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]|%[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]")
 _LOG_NAMES = {"log", "logger", "logging", "_log", "_logger", "LOG", "LOGGER"}
-_TRANSLATE = {"_", "ngettext"}
+_TRANSLATE = {"_", "N_", "ngettext"}  # N_(): a message marked for translation, translated later
 
 
 def has_italian(text: str) -> bool:

@@ -24,7 +24,7 @@ from openai import AuthenticationError, BadRequestError, OpenAI, PermissionDenie
 
 from . import impostazioni
 from .i18n import _
-from .impostazioni import RUOLI, SERVIZI, leggi
+from .impostazioni import RUOLI, SERVIZI, leggi, nome_servizio
 
 log = logging.getLogger("grillo.provider")
 
@@ -87,7 +87,8 @@ def _leggi(ruolo: str) -> Profilo:
     modello = valore("modello", noto.get("modello", ""))
     if not chiave and not noto.get("locale"):  # prima la chiave: è la cosa che manca a chi non ha ancora configurato niente
         raise MancaChiave(_("The {service} key ({variable}) is missing in Grillo's settings, category Assistant "
-                            "engines").format(service=noto["nome"], variable=f"{nome.upper()}_API_KEY"), noto["nome"])
+                            "engines").format(service=nome_servizio(nome), variable=f"{nome.upper()}_API_KEY"),
+                         nome_servizio(nome))
     if not url:
         raise SystemExit(_("The address for the {role} ({variable}) is missing in Grillo's settings, category "
                            "Assistant engines: «{service}» has no known one").format(
@@ -210,8 +211,8 @@ def prova_collegamento() -> str:
         r = crea(client("cervello"), "cervello", messages=[{"role": "user", "content": "Reply only with the word: ready"}],
                  **argomenti("cervello", 400))
         if (r.choices[0].message.content or "").strip():
-            return _("The connection works: {service} answered.").format(service=PROVIDERS[p.provider]["nome"])
-        return _("{service} answers, but with an empty text.").format(service=PROVIDERS[p.provider]["nome"])
+            return _("The connection works: {service} answered.").format(service=nome_servizio(p.provider))
+        return _("{service} answers, but with an empty text.").format(service=nome_servizio(p.provider))
     except MancaChiave as e:
         return _("The {service} key is missing: write it in the key field and try again.").format(service=e.servizio)
     except SystemExit as e:

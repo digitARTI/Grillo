@@ -29,7 +29,7 @@ SOURCE = ROOT / "grillo"
 LOCALE = SOURCE / "locale"
 POT = LOCALE / "grillo.pot"
 TRANSLATED = ("it",)  # every language but English, which is the source
-KEYWORDS = {"_": None, "ngettext": (1, 2)}
+KEYWORDS = {"_": None, "N_": None, "ngettext": (1, 2)}  # N_: marked, translated later with _()
 # The .po files carry no POT-Creation-Date, so Babel would put "now" in every .mo it writes: a fixed
 # date keeps the committed .mo identical when the .po has not changed.
 MO_DATE = datetime(2026, 1, 1, tzinfo=timezone.utc)

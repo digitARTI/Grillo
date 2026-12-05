@@ -31,10 +31,11 @@ os.environ["GRILLO_CRITERI"] = "nessuno"
 from bench_lettore import in_primo_piano, tasto, user32  # noqa: E402
 
 from grillo import impostazioni as I  # noqa: E402
+from grillo.i18n import _  # noqa: E402
 from grillo.lettore import Lettore  # noqa: E402
 from grillo.parlato import Voce  # noqa: E402
 
-TITOLO = "Impostazioni di Grillo"
+TITOLO = _("Grillo settings")  # il titolo della finestra, nella lingua di Grillo
 TAB, MAIUSC, GIU, INS, ESC = 0x09, 0x10, 0x28, 0x2D, 0x1B
 PAUSA = 0.7
 
@@ -42,14 +43,15 @@ PAUSA = 0.7
 def attesi() -> list[tuple[str, str]]:
     """(categoria, primo controllo della pagina) nell'ordine della finestra."""
     out = []
-    for cat, nome in I.CATEGORIE.items():
+    for cat in I.CATEGORIE:
+        nome = I.nome_categoria(cat)
         if cat == "avanzate":
-            out.append((nome, "Esporta le impostazioni"))
+            out.append((nome, _("Export the settings")))
             continue
         tutte = [imp for imp in I.SCHEMA.values() if imp.categoria == cat]
         voci = [imp for imp in tutte if not imp.avanzata] or tutte  # solo avanzate: la pagina le mostra
         if voci:
-            out.append((nome, voci[0].etichetta))
+            out.append((nome, voci[0].testo_etichetta()))
     return out
 
 

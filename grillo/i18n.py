@@ -141,6 +141,13 @@ def _(text: str) -> str:
     return _resolve()[1].gettext(text)
 
 
+def N_(text: str) -> str:
+    """Marks `text` as a message without translating it (gettext's "noop"): for texts written where the
+    language may not be decided yet, such as the settings schema built while grillo.impostazioni is
+    imported. Translate them with _() where they are shown or spoken."""
+    return text
+
+
 def ngettext(singular: str, plural: str, n: int) -> str:
     """The singular or plural form for n, in the active language."""
     return _resolve()[1].ngettext(singular, plural, n)

@@ -260,3 +260,82 @@ grillo/tools.py:519  # LLM tool parameter description, English; the values are i
 grillo/tools.py:521  # internal command ids of the media tool (Task 8), not a message
 grillo/tools.py:523  # LLM tool result, English; the values are internal command ids (Task 8)
 grillo/tools.py:564  # LLM tool description, English (marker word is the parameter name incolla)
+grillo/impostazioni.py:89  # category id, internal
+grillo/impostazioni.py:163  # type id of a setting, internal
+grillo/impostazioni.py:223  # type id of a setting, internal
+grillo/impostazioni.py:230  # type id of a setting, internal
+grillo/impostazioni.py:236  # process name of a setting, internal
+grillo/impostazioni.py:237  # name of a setting, not shown
+grillo/impostazioni.py:240  # process name of a setting, internal
+grillo/impostazioni.py:241  # name of a setting, not shown
+grillo/impostazioni.py:243  # process name of a setting, internal
+grillo/impostazioni.py:255  # process name of a setting, internal
+grillo/impostazioni.py:260  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py:264  # process name of a setting, internal
+grillo/impostazioni.py:268  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py:270  # process name of a setting, internal
+grillo/impostazioni.py:271  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py:273  # process name of a setting, internal
+grillo/impostazioni.py:274  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py:276  # process name of a setting, internal
+grillo/impostazioni.py:277  # name of a setting, not shown; type id of a setting, internal
+grillo/impostazioni.py:279  # process name of a setting, internal
+grillo/impostazioni.py:280  # name of a setting, not shown
+grillo/impostazioni.py:283  # process name of a setting, internal
+grillo/impostazioni.py:284  # name of a setting, not shown; process name of a setting, internal
+grillo/impostazioni.py:286  # name of a setting, not shown; process name of a setting, internal
+grillo/impostazioni.py:288  # name of a setting, not shown
+grillo/impostazioni.py:291  # process name of a setting, internal
+grillo/impostazioni.py:296  # type id of a setting, internal
+grillo/impostazioni.py:299  # process name of a setting, internal
+grillo/impostazioni.py:301  # process name of a setting, internal
+grillo/impostazioni.py:304  # type id of a setting, internal
+grillo/impostazioni.py:306  # type id of a setting, internal
+grillo/impostazioni.py:311  # type id of a setting, internal
+grillo/impostazioni.py:312  # process name of a setting, internal
+grillo/impostazioni.py:317  # process name of a setting, internal
+grillo/impostazioni.py:320  # process name of a setting, internal
+grillo/impostazioni.py:325  # process name of a setting, internal
+grillo/impostazioni.py:328  # name of a setting, not shown
+grillo/impostazioni.py:332  # process name of a setting, internal
+grillo/impostazioni.py:339  # process name of a setting, internal
+grillo/impostazioni.py:340  # type id of a setting, internal
+grillo/impostazioni.py:344  # process name of a setting, internal
+grillo/impostazioni.py:351  # process name of a setting, internal
+grillo/impostazioni.py:352  # type id of a setting, internal
+grillo/impostazioni.py:356  # process name of a setting, internal
+grillo/impostazioni.py:357  # type id of a setting, internal
+grillo/impostazioni.py:359  # process name of a setting, internal
+grillo/impostazioni.py:366  # process name of a setting, internal
+grillo/impostazioni.py:370  # process name of a setting, internal
+grillo/impostazioni.py:373  # process name of a setting, internal
+grillo/impostazioni.py:383  # type id of a setting, internal
+grillo/impostazioni.py:388  # type id of a setting, internal
+grillo/impostazioni.py:390  # type id of a setting, internal
+grillo/impostazioni.py:395  # type id of a setting, internal
+grillo/impostazioni.py:405  # type id of a setting, internal
+grillo/impostazioni.py:408  # type id of a setting, internal
+grillo/impostazioni.py:411  # type id of a setting, internal
+grillo/impostazioni.py:418  # type id of a setting, internal
+grillo/impostazioni.py:423  # type id of a setting, internal
+grillo/impostazioni.py:428  # type id of a setting, internal
+grillo/impostazioni.py:431  # type id of a setting, internal
+grillo/impostazioni.py:436  # type id of a setting, internal
+grillo/impostazioni.py:439  # type id of a setting, internal
+grillo/impostazioni.py:443  # type id of a setting, internal
+grillo/impostazioni.py:444  # process name of a setting, internal
+grillo/impostazioni.py:482  # type id of a setting, internal
+grillo/impostazioni.py:487  # name of a setting, not shown; type id of a setting, internal; category id, internal
+grillo/impostazioni.py:796  # JSON key in the settings file, not shown
+grillo/impostazioni.py:815  # value of GRILLO_IMPOSTAZIONI/GRILLO_CRITERI that turns a file off, not shown
+grillo/impostazioni.py:821  # file name on disk
+grillo/impostazioni.py:881  # command line (argparse prog), not a message
+grillo/interfaccia/finestra_impostazioni.py:42  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py:43  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py:44  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py:246  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py:258  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py:424  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py:608  # thread name, not shown
+grillo/interfaccia/finestra_impostazioni.py:654  # name of a setting, not shown
+grillo/interfaccia/finestra_impostazioni.py:685  # file name on disk

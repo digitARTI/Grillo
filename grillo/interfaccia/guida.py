@@ -121,7 +121,7 @@ class Guida(QWizard):
         self.assistente.setChecked(leggi("generale.avvia_assistente"))
         imp = I.SCHEMA["motori.cervello.servizio"]
         self.servizio = QComboBox()
-        for s, nome in zip(imp.scelte, imp.nomi_scelte):
+        for s, nome in zip(imp.scelte, imp.testi_scelte()):
             self.servizio.addItem(nome, s)
         self.servizio.setCurrentIndex(imp.scelte.index(leggi("motori.cervello.servizio")))
         nomina(self.servizio, "Servizio dell'assistente")
@@ -237,7 +237,7 @@ class Guida(QWizard):
         self.modello.addItems(modelli)
         scelto = provider.modello_proposto(servizio, modelli, attuale)
         self.modello.setEditText(scelto)
-        nome = I.SERVIZI[servizio]["nome"]
+        nome = I.nome_servizio(servizio)
         quanti = "un modello" if len(modelli) == 1 else f"{len(modelli)} modelli"
         self.esito_modelli = f"{nome} ha {quanti}. " + (f"Scelto {scelto}." if scelto else
                                                          "Scegli il modello con le frecce nel campo Modello.")
@@ -255,7 +255,7 @@ class Guida(QWizard):
         """Avanti senza chiave: si può (la si mette dopo), ma va detto che l'assistente non partirà."""
         if not self.manca_chiave():
             return True
-        nome = I.SERVIZI[self.servizio.currentData()]["nome"]
+        nome = I.nome_servizio(self.servizio.currentData())
         r = QMessageBox.question(self, "Manca la chiave", f"Senza la tua chiave di {nome} l'assistente non può partire. "
                                  "Puoi metterla anche dopo, dal menu di Grillo: Impostazioni, Motori dell'assistente. "
                                  "Vado avanti senza chiave?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
