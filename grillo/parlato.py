@@ -37,6 +37,7 @@ import queue
 import re
 import threading
 import time
+from typing import Callable
 
 import numpy as np
 
@@ -137,6 +138,9 @@ class Voce:
         self._ass: collections.deque = collections.deque()
         self._detti: queue.Queue = queue.Queue()
         self._attesa: tuple[str, float, dict] | None = None  # frase in coda che non ha ancora suonato, e le sue tappe
+        # Chi vuole sapere quando una frase comincia a suonare davvero (al_via di di): [campioni che mancano
+        # prima del suo inizio, funzione]. La lettura continua ci tiene la barra braille al passo con la voce.
+        self._segni: list[list] = []
         self._uscita = 0.0                # latenza dichiarata dal flusso audio, in secondi
         self._hz = 0                      # frequenza del flusso audio, quando la voce è pronta
         # Pezzi già sintetizzati con Piper, per (testo, velocità, respiro): le frasi preparate in anticipo
@@ -152,7 +156,8 @@ class Voce:
     # --- da fuori ---------------------------------------------------------------------
 
     def di(self, testo: str, interrompi: bool = True, da: float | None = None, forza: bool = False,
-           generazione: int | None = None, grezzo: bool = False, scritto: bool = False) -> None:
+           generazione: int | None = None, grezzo: bool = False, scritto: bool = False,
+           al_via: Callable[[], None] | None = None) -> None:
         """da: quando è nato il motivo per parlare (il tasto, l'evento), per misurare il ritardo vero.
         interrompi zittisce la lettura di prima, non la risposta dell'assistente: quella si ferma
         mentre il lettore parla e poi riprende (la zittisce solo taci, cioè un tasto dell'utente).
@@ -161,7 +166,9 @@ class Voce:
         la lettura è stata zittita la frase non si dice. Serve a chi accoda più pezzi di fila.
         grezzo: senza dizionario di pronuncia (per far sentire una parola del dizionario stesso).
         scritto: è il testo di un campo o di un documento. Vale solo il dizionario dell'utente, senza
-        le parole inglesi integrate: lì si deve sentire quello che c'è scritto."""
+        le parole inglesi integrate: lì si deve sentire quello che c'è scritto.
+        al_via: si chiama (dal thread dell'audio: deve solo mettere in coda) quando la frase comincia a
+        suonare. Non si chiama se la frase non suona: voce spenta, zittita, sintesi fallita."""
         testo = " ".join(str(testo).split())
         if self.pronuncia and testo and not grezzo:
             testo = self.pronuncia(testo, integrate=not scritto)
@@ -172,6 +179,8 @@ class Voce:
             adesso = time.perf_counter()
             da = da or adesso
             tappe = {"richiesta": adesso}
+            if al_via is not None:
+                tappe["al_via"] = al_via
             lavoro, segnale = self._tappe
             if da <= lavoro <= adesso:  # il lavoro del lettore che ha portato a questa frase, non uno di prima
                 tappe["lavoro"] = lavoro
@@ -227,6 +236,7 @@ class Voce:
             self._gen += 1
             self._audio = np.zeros(0, np.int16)
             self._attesa = None
+            self._segni.clear()
 
     def taci_assistente(self) -> None:
         with self._lock:
@@ -364,6 +374,7 @@ class Voce:
                 continue
             fatta = True
             tappe["presa"] = time.perf_counter()
+            al_via = tappe.pop("al_via", None)
             assistente = n is not None
             if gen != (self._gen_ass if assistente else self._gen):
                 if assistente:
@@ -384,6 +395,8 @@ class Voce:
                         if primo and not len(self._audio) and self._attesa is None:
                             tappe["sintetizzata"] = time.perf_counter()
                             self._attesa = (testo, da, tappe)
+                        if primo and al_via is not None:
+                            self._segni.append([len(self._audio), al_via])  # parte dopo quello che c'è già
                         self._audio = np.concatenate((self._audio, pcm))
                         if primo:
                             self.detto.append(testo)
@@ -595,12 +608,18 @@ class Voce:
     def _suona(self, out, frames, *_):
         """Chiamata dalla scheda audio ogni pochi millisecondi: consegna i prossimi campioni. Prima la
         lettura; la risposta dell'assistente solo quando la lettura tace."""
-        finiti = []
+        finiti, partite = [], []
         with self._lock:
             attesa = None
             if len(self._audio):
                 pezzo, self._audio = self._audio[:frames], self._audio[frames:]
                 attesa, self._attesa = self._attesa, None
+                for segno in self._segni:
+                    if segno[0] < len(pezzo):
+                        partite.append(segno[1])
+                    segno[0] -= len(pezzo)
+                if partite:
+                    self._segni = [s for s in self._segni if s[0] >= 0]
             else:
                 parti, manca = [], frames
                 while self._ass and (manca or self._ass[0][1] is None):
@@ -619,6 +638,11 @@ class Voce:
                 pezzo = np.concatenate(parti) if parti else self._audio[:0]
         for n in finiti:
             self._detti.put((n, "finito"))
+        for f in partite:
+            try:
+                f()
+            except Exception:
+                log.exception("al_via non riuscita")
         if attesa:
             adesso = time.perf_counter()
             self.misure.append((attesa[0], (adesso - attesa[1] + self._uscita) * 1000))

@@ -5,6 +5,7 @@ barra nel lettore. Una barra vera non serve: quella si prova a mano (logs/braill
 
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -70,6 +71,7 @@ def con_barra(lettore_finto, display_finto, monkeypatch):
     l.braille = braille.Braille(display_finto)
     frecce = []
     monkeypatch.setattr(type(l), "_rotore_freccia", lambda self, vk, ctrl: frecce.append(vk))
+    monkeypatch.setattr(type(l), "contesto_rotore", lambda self: "testo")
     l._ultimo, l._riga, l._parola, l._leggi = {"tipo": 50004}, None, "", None
     return l, display_finto, frecce, Gesto
 
@@ -83,8 +85,9 @@ def test_avanti_e_indietro_scorrono_la_barra(con_barra):
     assert frecce == []
 
 
-def test_in_fondo_alla_riga_avanti_va_alla_riga_dopo(con_barra):
+def test_in_fondo_alla_riga_avanti_va_alla_riga_dopo(con_barra, monkeypatch):
     l, display, frecce, Gesto = con_barra
+    monkeypatch.setattr(type(l), "_piu_righe", lambda self, quando: True)
     l._riga = ("ciao", 1)
     l._riga_al_braille()
     l._barra_tasti(Gesto(frozenset({"avanti"})), time.perf_counter())
@@ -146,3 +149,154 @@ def test_il_cercatore_con_i_driver_dei_produttori_parte_e_si_ferma_senza_barra()
     time.sleep(0.8)
     c.ferma()
     assert all(m[0] != "barra" or m[1] is None for m in arrivati)
+
+
+@pytest.fixture
+def scritto(con_barra, monkeypatch):
+    from grillo import braille_tasti
+
+    l, display, frecce, Gesto = con_barra
+    mandati = []
+    monkeypatch.setattr(braille_tasti, "scrivi", lambda testo, cancella=0: mandati.append((cancella, testo)) or True)
+    monkeypatch.setattr(braille_tasti, "premi", lambda testo: mandati.append(("premi", testo)) or True)
+    l._riga = ("", 0)
+    return l, mandati, Gesto
+
+
+def _punti(*n):
+    return frozenset(f"punto{i}" for i in n)
+
+
+def test_dalla_tastiera_braille_si_scrive_e_la_barra_e_l_eco_seguono(scritto):
+    l, mandati, Gesto = scritto
+    for p in ((1, 4), (2, 4), (1,), (1, 3, 5)):            # c i a o, tabella a 8 punti di riserva
+        l._barra_tasti(Gesto(_punti(*p)), time.perf_counter())
+    l._barra_tasti(Gesto(frozenset({"spazio"})), time.perf_counter())
+    assert "".join(t for c, t in mandati) == "ciao "
+    assert l._riga == ("ciao ", 5)
+    assert "ciao" in l.voce.detto                            # l'eco della parola, come dalla tastiera
+
+
+def test_il_punto_7_cancella_l_ultima_lettera_della_parola(scritto):
+    l, mandati, Gesto = scritto
+    l._barra_tasti(Gesto(_punti(1)), time.perf_counter())
+    l._barra_tasti(Gesto(_punti(7)), time.perf_counter())
+    assert mandati == [(0, "a"), (1, "")] and l._riga == ("", 0)
+
+
+def test_spazio_e_punti_fanno_i_comandi_della_mappa(scritto, monkeypatch):
+    l, mandati, Gesto = scritto
+    l._barra_tasti(Gesto(_punti(1, 5) | {"spazio"}), time.perf_counter())
+    assert mandati == [("premi", "esc")]
+
+
+def test_la_modalita_studio_dice_il_carattere_e_non_sposta_il_cursore(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._riga = ("ciao", 0)
+    l._riga_al_braille()
+    l._barra_tasti(Gesto(_punti(2, 3, 4) | {"spazio"}), time.perf_counter())
+    assert l._studio and display.riga == "studio"        # anche chi non sente lo sa
+    l.braille.chiudi_messaggio()
+    l._barra_tasti(Gesto(frozenset(), (2,)), time.perf_counter())
+    assert l.voce.detto[-1] == "a" and frecce == []
+
+
+def test_una_conferma_dell_assistente_si_da_con_s_sulla_tastiera_braille(con_barra):
+    l, display, frecce, Gesto = con_barra
+    inviati = []
+    l.canale = SimpleNamespace(invia=inviati.append)
+    l.tasti = SimpleNamespace(cattura=None)
+    l._chiedi_conferma("Invio il messaggio a Marco")
+    assert display.riga.startswith("Invio il messaggio")
+    l._conferma -= 1.0                                     # la domanda è stata letta
+    l._barra_tasti(Gesto(_punti(2, 3, 4)), time.perf_counter())   # s
+    assert inviati == [{"t": "confirm", "a": "assistente", "v": True, "src": "nucleo"}]
+    assert not display.riga.startswith("Invio il messaggio")
+
+
+# I casi della segnalazione liblouis #1783 (NVDA #18110): a 6 punti si scrivevano cifre al posto di a-j, a 8
+# punti la lettera dopo «h» spariva. Testo -> celle -> testo deve tornare uguale, con liblouis vera.
+CASI_ITALIANI = ["abcdefghij", "hai", "chiave", "(prova)", "è però più così perché città lunedì", "Ciao Mondo",
+                 "perché?"]
+
+
+@pytest.mark.parametrize("tabella", ["it-it-comp6", "it-it-comp8"])
+@pytest.mark.parametrize("testo", CASI_ITALIANI)
+def test_liblouis_italiano_torna_indietro_uguale(tabella, testo):
+    from grillo.braille_traduci import Louis
+
+    t = Louis(tabella)
+    assert t.indietro(t(testo)[0]) == testo
+
+
+@pytest.mark.parametrize("testo", CASI_ITALIANI)
+def test_scrivendo_una_cella_alla_volta_si_arriva_allo_stesso_testo(testo):
+    from grillo.braille_tasti import Scrittura
+    from grillo.braille_traduci import Louis
+
+    t = Louis("it-it-comp6")
+    s, scritto = Scrittura(t.indietro), ""
+    for parola in testo.split(" "):
+        for c in t(parola)[0]:
+            cancella, nuovo = s.cella(c)
+            scritto = scritto[:len(scritto) - cancella] + nuovo
+        s.fine()
+        scritto += " "
+    assert scritto.rstrip(" ") == testo
+
+
+def test_a_6_punti_un_simbolo_che_ha_la_cella_di_una_lettera_accentata_resta_simbolo_a_inizio_parola():
+    from grillo.braille_traduci import Louis
+
+    t = Louis("it-it-comp6")
+    assert t.indietro(t("[x] e /usr")[0]) == "[x] e /usr"
+    assert t.indietro(t("città")[0]) == "città"
+
+
+def test_in_un_campo_di_una_riga_scorrere_oltre_la_fine_non_manda_frecce(con_barra, monkeypatch):
+    l, display, frecce, Gesto = con_barra
+    monkeypatch.setattr(type(l), "_piu_righe", lambda self, quando: False)   # barra degli indirizzi, ricerca
+    l._riga = ("ciao", 1)
+    l._riga_al_braille()
+    l._barra_tasti(Gesto(frozenset({"avanti"})), time.perf_counter())
+    l._barra_tasti(Gesto(frozenset({"indietro"})), time.perf_counter())
+    assert frecce == []
+
+
+def test_in_una_pagina_web_le_frecce_della_barra_sono_quelle_di_grillo(con_barra, monkeypatch):
+    l, display, frecce, Gesto = con_barra
+    rapidi = []
+    monkeypatch.setattr(type(l), "contesto_rotore", lambda self: "web")
+    monkeypatch.setattr(type(l), "_rapido", lambda self, ca, m, vk, t: rapidi.append(vk))
+    l._barra_tasti(Gesto(frozenset({"joystick_giu"})), time.perf_counter())
+    assert rapidi == [0x28] and frecce == []
+
+
+def test_lo_spazio_sinistro_e_destro_valgono_come_lo_spazio(scritto):
+    l, mandati, Gesto = scritto
+    l._barra_tasti(Gesto(frozenset({"spazio_destro"})), time.perf_counter())
+    l._barra_tasti(Gesto(_punti(1, 5) | {"spazio_sinistro"}), time.perf_counter())
+    assert mandati == [(0, " "), ("premi", "esc")]
+
+
+def test_una_finestra_che_rifiuta_i_tasti_si_dice_e_la_riga_non_cambia(scritto, monkeypatch):
+    from grillo import braille_tasti
+
+    l, mandati, Gesto = scritto
+    monkeypatch.setattr(braille_tasti, "scrivi", lambda testo, cancella=0: False)
+    l._barra_tasti(Gesto(_punti(1)), time.perf_counter())
+    assert l._riga == ("", 0) and l.voce.detto[-1] == "Questa finestra non accetta la scrittura dalla barra"
+
+
+def test_durante_una_conferma_un_avviso_non_copre_la_domanda_e_la_si_puo_scorrere(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l.canale = SimpleNamespace(invia=lambda m: None)
+    l.tasti = SimpleNamespace(cattura=None)
+    l._chiedi_conferma("Invio il messaggio a Marco con il riepilogo della riunione")
+    l.braille.messaggio("Nuova email", time.perf_counter())
+    assert display.riga.startswith("Invio il messaggio")
+    detti = len(l.voce.detto)
+    l._barra_tasti(Gesto(frozenset({"avanti"})), time.perf_counter())
+    assert not display.riga.startswith("Invio") and len(l.voce.detto) == detti   # scorre, non ripete
+    l._barra_tasti(Gesto(frozenset(), (1,)), time.perf_counter())
+    assert l._conferma is not None                                             # l'instradamento non risponde
