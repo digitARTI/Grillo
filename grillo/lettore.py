@@ -577,7 +577,7 @@ class Lettore:
             return
         self._leggi = None
         if unita == _SELEZIONE:
-            scelto = eventi.selezione()
+            scelto = self.modulo.selezione(self._ultimo or {})
             if not scelto:
                 detto = "nessuna selezione"
             elif len(scelto) <= 200:
@@ -588,7 +588,7 @@ class Lettore:
             self._riga_e_selezione_al_braille()
             return
         if unita == _CANCELLATO:
-            prima, self._riga = self._riga, eventi.riga_e_posizione()
+            prima, self._riga = self._riga, self.modulo.riga_e_posizione(self._ultimo or {})
             self._riga_al_braille()
             via = _cancellato(prima, self._riga)
             if via:
@@ -602,7 +602,7 @@ class Lettore:
         else:
             detto = testo.strip() or "vuoto"
         self.voce.di(detto, da=quando, scritto=True)
-        self._riga = eventi.riga_e_posizione()  # dopo aver parlato: la copia per l'eco di Backspace
+        self._riga = self.modulo.riga_e_posizione(self._ultimo or {})  # dopo aver parlato: per l'eco di Backspace
         if self._riga:
             self._formati_della(self._riga[0])   # la riga nuova: la sua formattazione, una volta
         self._riga_al_braille()
@@ -620,7 +620,7 @@ class Lettore:
         collegata: costa una domanda in più all'applicazione)."""
         if self.braille.display is None or (self._ultimo or {}).get("password"):
             return
-        r = eventi.riga_con_selezione()
+        r = self.modulo.riga_con_selezione(self._ultimo or {})
         if r:
             self._riga = (r[0], r[1])
             self.braille.testo(*r, formati=self._formati_della(r[0]))
@@ -967,7 +967,7 @@ class Lettore:
         log.info("Focus: %s", testo)
         self.voce.di(testo, da=da)
         # Dopo aver parlato: la riga dove sta il cursore, per dire che cosa cancella Backspace.
-        self._riga = eventi.riga_e_posizione() if self.modulo.segue_cursore_barra(d) else None
+        self._riga = self.modulo.riga_e_posizione(d) if self.modulo.segue_cursore_barra(d) else None
         # Sulla barra: in un campo la riga col cursore, altrimenti l'elemento.
         if not self._riga_al_braille():
             self._elemento_al_braille(d, con_intestazione=True, contesto=contesto)
@@ -1559,11 +1559,11 @@ class Lettore:
         self.voce.di(eventi.barra_di_stato(user32.GetForegroundWindow()) or "Nessuna barra di stato")
 
     def leggi_selezione(self) -> None:
-        testo = eventi.selezione()
+        testo = self.modulo.selezione(self._ultimo or {})
         self.voce.di(f"Selezionato: {testo}" if testo else "Nessuna selezione", scritto=True)
 
     def leggi_riga(self) -> None:
-        testo = eventi.testo_al_cursore(eventi.RIGA)
+        testo = self.modulo.testo_al_cursore(self._ultimo or {}, eventi.RIGA)
         self.voce.di("Qui non c'è testo da leggere" if testo is None else testo.strip() or "vuoto", scritto=True)
 
     def leggi_da_qui(self) -> None:

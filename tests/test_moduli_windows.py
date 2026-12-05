@@ -278,3 +278,52 @@ def test_nel_campo_di_java_la_barra_non_segue_il_cursore(lettore_finto):
     lettore_finto._ultimo = dict(CAMPO_JAVA)
     lettore_finto._cursore_barra(0.0)
     assert fatti == []
+
+
+# --- riga, selezione e Grillo+L passano dal modulo -----------------------------------------------------
+
+def _modulo_testo(moduli):
+    return Finto(moduli, riga_e_posizione=lambda d: ("riga dal modulo", 3),
+                 selezione=lambda d: "scelto dal modulo",
+                 riga_con_selezione=lambda d: ("riga dal modulo", 3, (0, 4)),
+                 testo_al_cursore=lambda d, unita: "testo dal modulo").m
+
+
+def test_la_selezione_la_chiede_al_modulo(lettore_finto, moduli):
+    lettore_finto.modulo = _modulo_testo(moduli)
+    lettore_finto.leggi_selezione()
+    assert lettore_finto.voce.detto == ["Selezionato: scelto dal modulo"]
+
+
+def test_grillo_l_chiede_la_riga_al_modulo(lettore_finto, moduli):
+    lettore_finto.modulo = _modulo_testo(moduli)
+    lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto.leggi_riga()
+    assert lettore_finto.voce.detto == ["testo dal modulo"]
+
+
+def test_grillo_l_in_un_campo_java_legge_dal_ponte(lettore_finto, moduli):
+    from grillo.moduli.java import ModuloJava
+
+    lettore_finto.java = SimpleNamespace(testo_al_cursore=lambda unita: "riga di Java", menu_aperto=lambda: False)
+    lettore_finto.modulo = ModuloJava(lettore_finto)
+    lettore_finto._ultimo = {"tipo": 50004, "java": True}
+    lettore_finto.leggi_riga()
+    assert lettore_finto.voce.detto == ["riga di Java"]
+
+
+def test_al_focus_la_riga_la_chiede_al_modulo(lettore_finto, moduli):
+    l = lettore_finto
+    l._modulo_del_focus = lambda d: None
+    l.modulo = _modulo_testo(moduli)
+    l._focus({"nome": "Campo", "tipo": 50004, "rect": (0, 0, 9, 9)}, 1.0)
+    assert l._riga == ("riga dal modulo", 3)
+
+
+def test_la_riga_con_la_selezione_per_la_barra_la_chiede_al_modulo(lettore_finto, moduli, display_finto):
+    l = lettore_finto
+    l.braille.display = display_finto
+    l._ultimo = {"tipo": 50004}
+    l.modulo = _modulo_testo(moduli)
+    l._riga_e_selezione_al_braille()
+    assert l._riga == ("riga dal modulo", 3)

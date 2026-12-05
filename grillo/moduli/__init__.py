@@ -78,6 +78,24 @@ class Modulo:
 
         return eventi.testo_al_cursore(unita)
 
+    def riga_e_posizione(self, d: dict) -> tuple[str, int] | None:
+        """La riga del cursore e quanti caratteri ci sono prima di lui (eco di Backspace, barra), o None."""
+        from .. import eventi
+
+        return eventi.riga_e_posizione()
+
+    def riga_con_selezione(self, d: dict) -> tuple[str, int, tuple[int, int] | None] | None:
+        """Come riga_e_posizione, più la parte selezionata della riga (punti 7 e 8 della barra)."""
+        from .. import eventi
+
+        return eventi.riga_con_selezione()
+
+    def selezione(self, d: dict) -> str:
+        """Il testo selezionato nell'elemento col focus."""
+        from .. import eventi
+
+        return eventi.selezione()
+
     def segue_cursore_barra(self, d: dict) -> bool:
         """Vero se la barra braille segue il cursore di d anche quando lo muove il mouse o l'applicazione."""
         return d.get("tipo") in SCRIVIBILI and not d.get("password")
