@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Le voci di Windows che il lettore può usare: quelle moderne (OneCore) e le SAPI5 a 64 bit, comprese
-quelle installate da altri programmi e quelle del solo utente.
+"""Le voci che il lettore può usare, divise per motore:
 
-Servono a scegliere la voce da un elenco invece di scriverne il nome a mano (impostazione
-lettore.voce_windows). Le voci SAPI5 a 32 bit non ci sono: Grillo è a 64 bit e non le può caricare.
+- onecore: le voci moderne di Windows (Speech_OneCore);
+- sapi5: le voci SAPI5 di Microsoft (quelle «Desktop» di Windows);
+- sapi5_altre: le SAPI5 personalizzate, installate da altri programmi (Eloquence, Vocalizer, Acapela...),
+  anche quelle del solo utente;
+- piper: i file in modelli\\piper (più sotto).
 
-scelte(), indice() e trova() sono logica pura; elenco() legge il registro di Windows.
+Servono a scegliere la voce da un elenco invece di scriverne il nome a mano (lettore.voce_onecore,
+lettore.voce_sapi5, lettore.voce_sapi5_altre). Le voci SAPI5 a 32 bit non ci sono: Grillo è a 64 bit
+e non le può caricare.
+
+scelte(), indice(), trova(), famiglia() e migra() sono logica pura; elenco() legge il registro di Windows.
 """
 
 PREDEFINITA = ("", "Predefinita: la prima voce italiana")
@@ -15,6 +21,20 @@ ITALIANO = "410"
 CATEGORIE = (("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech_OneCore\Voices"),
              ("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech\Voices"),
              ("HKEY_CURRENT_USER", r"SOFTWARE\Microsoft\Speech\Voices"))
+# I motori del lettore che usano le voci di Windows, con l'impostazione della loro voce.
+FAMIGLIE = {"onecore": "lettore.voce_onecore", "sapi5": "lettore.voce_sapi5", "sapi5_altre": "lettore.voce_sapi5_altre"}
+VECCHIA = "lettore.voce_windows"  # fino alla 0.1.9: una voce sola, di qualunque famiglia
+DA_SCARICARE = "(da scaricare)"  # una voce Piper del catalogo che non c'è ancora sul PC
+# Le voci italiane di Kokoro (la voce dell'assistente).
+VOCI_KOKORO = (("if_sara", "Sara"), ("im_nicola", "Nicola"))
+
+
+def famiglia(categoria: int, produttore: str = "") -> str:
+    """A quale motore appartiene una voce: dalla categoria del registro (indice in CATEGORIE) e dal
+    produttore (l'attributo Vendor). Le SAPI5 di Microsoft sono di Windows, le altre personalizzate."""
+    if categoria == 0:
+        return "onecore"
+    return "sapi5" if (produttore or "").strip().casefold() == "microsoft" else "sapi5_altre"
 
 
 def trova(nomi: list[str], voluta: str) -> int | None:
@@ -29,9 +49,12 @@ def trova(nomi: list[str], voluta: str) -> int | None:
     return next((i for i, n in enumerate(piegati) if voluta in n), None)
 
 
-def scelte(voci: list[dict], attuale: str = "") -> list[tuple[str, str]]:
+def scelte(voci: list[dict], attuale: str = "", famiglia: str | None = None) -> list[tuple[str, str]]:
     """Le righe dell'elenco, come (valore da salvare, come si legge): la predefinita, le voci italiane,
-    le altre in ordine alfabetico. Una voce salvata che non c'è più resta in fondo, per non perderla."""
+    le altre in ordine alfabetico. famiglia: solo le voci di quel motore. Una voce salvata che non c'è
+    più resta in fondo, per non perderla."""
+    if famiglia is not None:
+        voci = [e for e in voci if e.get("famiglia") == famiglia]
     nomi = sorted({e["nome"] for e in voci if e.get("nome")}, key=str.casefold)
     italiane = {e["nome"] for e in voci if str(e.get("lingua") or "").lower() == ITALIANO}
     ordinati = [n for n in nomi if n in italiane] + [n for n in nomi if n not in italiane]
@@ -50,11 +73,12 @@ def indice(righe: list[tuple[str, str]], attuale: str) -> int:
 
 
 def elenco() -> list[dict]:
-    """Le voci installate, senza doppioni: [{"nome": ..., "lingua": "410"}]. Vuoto se non si riesce."""
+    """Le voci installate, senza doppioni nello stesso motore: [{"nome": ..., "lingua": "410",
+    "famiglia": "onecore"}]. Vuoto se non si riesce."""
     import winreg
 
     viste, out = set(), []
-    for radice, percorso in CATEGORIE:
+    for n, (radice, percorso) in enumerate(CATEGORIE):
         try:
             chiave = winreg.OpenKey(getattr(winreg, radice), percorso + r"\Tokens")
         except OSError:
@@ -65,17 +89,47 @@ def elenco() -> list[dict]:
                     nome_chiave = winreg.EnumKey(chiave, i)
                     with winreg.OpenKey(chiave, nome_chiave) as voce:
                         nome = str(winreg.QueryValueEx(voce, "")[0] or "").strip()
-                        try:
-                            with winreg.OpenKey(voce, "Attributes") as attributi:
-                                lingua = str(winreg.QueryValueEx(attributi, "Language")[0] or "")
-                        except OSError:
-                            lingua = ""
+                        lingua = _attributo(winreg, voce, "Language")
+                        produttore = _attributo(winreg, voce, "Vendor")
                 except OSError:
                     continue
-                if nome and nome not in viste:
-                    viste.add(nome)
-                    out.append({"nome": nome, "lingua": lingua.split(";")[0].strip().lower()})
+                fam = famiglia(n, produttore)
+                if nome and (fam, nome) not in viste:
+                    viste.add((fam, nome))
+                    out.append({"nome": nome, "lingua": lingua.split(";")[0].strip().lower(), "famiglia": fam})
     return out
+
+
+def _attributo(winreg, voce, nome: str) -> str:
+    try:
+        with winreg.OpenKey(voce, "Attributes") as attributi:
+            return str(winreg.QueryValueEx(attributi, nome)[0] or "")
+    except OSError:
+        return ""
+
+
+def migra(imp, installate: list[dict]) -> list[str]:
+    """Porta le scelte di prima (motore «windows» e una voce sola, lettore.voce_windows) nel motore della
+    voce scelta e nella sua impostazione. imp: impostazioni.Impostazioni. Restituisce le chiavi cambiate."""
+    vecchia = str(imp.utente_grezzo(VECCHIA) or "").strip()
+    motore = str(imp.utente_grezzo("lettore.motore") or "").strip().casefold()
+    if not vecchia:
+        if VECCHIA in imp.chiavi_utente():
+            imp.dimentica(VECCHIA)
+        return []
+    nomi = [e["nome"] for e in installate]
+    trovata = trova(nomi, vecchia)
+    fam = installate[trovata].get("famiglia", "onecore") if trovata is not None else "onecore"
+    cambiate = []
+    chiave = FAMIGLIE[fam]
+    if not imp.utente_grezzo(chiave):
+        imp.imposta(chiave, vecchia)
+        cambiate.append(chiave)
+    if motore in ("windows", "sapi", "onecore", "sapi5"):
+        imp.imposta("lettore.motore", fam)
+        cambiate.append("lettore.motore")
+    imp.dimentica(VECCHIA)
+    return cambiate
 
 
 # --- le voci Piper (file in modelli\piper) -------------------------------------------------------
@@ -95,15 +149,16 @@ def piper_presenti(cartella) -> list[str]:
 
 
 def scelte_piper(presenti: list[str], attuale: str = "", vuota: str | None = None) -> list[tuple[str, str]]:
-    """Le righe dell'elenco delle voci Piper, come (nome del file, come si legge): prima quelle del
-    pacchetto nel loro ordine, poi quelle messe a mano. vuota, se c'è, è la prima riga e vale «nessuna
-    scelta» (per il lettore: la stessa voce dell'assistente). Una voce scelta che manca resta in fondo."""
+    """Le righe dell'elenco delle voci Piper, come (nome del file, come si legge): prima tutte quelle del
+    catalogo nel loro ordine (quelle che mancano sul PC con «da scaricare»: si scaricano scegliendole, vedi
+    scarica_voci.py), poi quelle messe a mano. vuota, se c'è, è la prima riga e vale «nessuna scelta» (per il
+    lettore: la stessa voce dell'assistente). Una voce scelta che non è nel catalogo e manca resta in fondo."""
     etichette = _etichette()
-    note = [n for n in etichette if n in presenti]
     righe = [("", vuota)] if vuota is not None else []
-    righe += [(n, etichette[n]) for n in note] + [(n, n) for n in sorted(set(presenti) - set(note), key=str.casefold)]
-    if attuale and attuale not in presenti:
-        righe.append((attuale, f"{etichette.get(attuale, attuale)} (non installata)"))
+    righe += [(n, e if n in presenti else f"{e} {DA_SCARICARE}") for n, e in etichette.items()]
+    righe += [(n, n) for n in sorted(set(presenti) - set(etichette), key=str.casefold)]
+    if attuale and attuale not in presenti and attuale not in etichette:
+        righe.append((attuale, f"{attuale} (non installata)"))
     return righe
 
 

@@ -140,7 +140,7 @@ def valori(tmp: Path) -> None:
     prova("intero con la virgola: rifiutato", imp2.valore("lettore.velocita") == 3 and "lettore.velocita" in imp2.problemi,
           imp2.problemi.get("lettore.velocita", ""))
     prova("scelta che non esiste: predefinito", imp2.valore("lettore.motore") == "piper", imp2.problemi.get("lettore.motore", ""))
-    prova("alias: SAPI è windows", (imp.valore("lettore.motore"), imp.valore("decisore.motore")) == ("windows", "llm"))
+    prova("alias: SAPI è sapi5", (imp.valore("lettore.motore"), imp.valore("decisore.motore")) == ("sapi5", "llm"))
     prova("scelte senza maiuscole: OpenRouter", imp.valore("motori.cervello.servizio") == "openrouter")
     prova("porta: com7 diventa COM7", imp.valore("scheda.porta") == "COM7", imp.valore("scheda.porta"))
     prova("sì e no: off e false", imp.valore("tastiera.eco_parole") is False

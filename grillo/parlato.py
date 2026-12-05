@@ -3,7 +3,7 @@
 """Voce veloce del lettore di schermo: parte subito e tace subito.
 
 Kokoro (tts.py) è la voce delle risposte lunghe e ci mette più di un secondo a partire. Qui
-serve l'opposto: una frase corta a ogni tasto, entro un decimo di secondo. Due motori, scelti
+serve l'opposto: una frase corta a ogni tasto, entro un decimo di secondo. I motori, scelti
 con lettore.motore nelle impostazioni (LETTORE_MOTORE in sviluppo):
 
 - piper (predefinito, scelta del proprietario del 18/11/2026): voce neurale in locale. Più
@@ -11,7 +11,9 @@ con lettore.motore nelle impostazioni (LETTORE_MOTORE in sviluppo):
   un focus con lo stato (tools/bench_voci.py). Per questo la frase si sintetizza a pezzi, virgola
   per virgola, e il primo pezzo suona mentre si preparano gli altri. Se il modello non c'è si
   ripiega sulla voce di Windows;
-- windows: voci OneCore o SAPI5, 6-56 ms a frase. È la più pronta.
+- onecore, sapi5, sapi5_altre: le voci di Windows (moderne, SAPI5 di Microsoft, SAPI5 di altri
+  programmi; vedi voci.py), 6-56 ms a frase. Le più pronte. Ognuno ha la sua voce nelle impostazioni;
+  se il motore non ha voci si usa OneCore.
 
 In tutti e due i casi:
 
@@ -110,7 +112,8 @@ class Voce:
         # per provare Grillo intero senza che parli).
         self.muta = muta or os.environ.get("GRILLO_MUTO") == "1"
         self.attiva = True
-        self.motore = ""  # «piper» o «windows»: si sa quando la voce è pronta
+        self.motore = ""  # «piper» o il motore di Windows usato: si sa quando la voce è pronta
+        self._famiglia = "onecore"  # il motore di Windows davvero usato (vedi _scegli)
         self.velocita = leggi("lettore.velocita")  # dentro VELOCITA: i limiti sono nello schema
         self.volume = leggi("lettore.volume")
         self.pronuncia = None  # il dizionario di pronuncia (dizionario.Pronuncia), se c'è
@@ -312,7 +315,7 @@ class Voce:
             self._pronta.set()
             return
         piper = self._carica_piper() if leggi("lettore.motore") == "piper" else None
-        self.motore = "piper" if piper else "windows"
+        self.motore = "piper" if piper else self._famiglia
         self._hz = hz
         log.info("Voce del lettore: %s, %d Hz, uscita %.0f ms", self._piper_nome if piper else voce.Voice.GetDescription(),
                  hz, self._uscita * 1000)
@@ -483,30 +486,56 @@ class Voce:
             self._recenti.popitem(last=False)  # il meno usato di recente
 
     def _scegli(self, com):
-        """La voce chiesta con lettore.voce_windows (il nome, o un pezzo del nome), altrimenti la prima italiana."""
-        gettoni, italiane = [], []
-        for categoria in _VOCI:
+        """La voce del motore scelto (lettore.voce_onecore, _sapi5 o _sapi5_altre: il nome, o un pezzo del
+        nome), altrimenti la sua prima italiana. Un motore senza voci ripiega su OneCore. Con Piper è la
+        voce di riserva, se il modello non parte: quella di OneCore."""
+        try:
+            from .impostazioni import IMPOSTAZIONI
+
+            if (cambiate := voci.migra(IMPOSTAZIONI, voci.elenco())):
+                log.info("Scelte della voce di prima portate nei motori nuovi: %s", ", ".join(cambiate))
+        except Exception:
+            log.exception("Non riesco a portare la voce di Windows scelta prima")
+        gettoni: dict[str, list] = {f: [] for f in voci.FAMIGLIE}
+        for n, categoria in enumerate(_VOCI):
             try:
                 cat = com.Dispatch("SAPI.SpObjectTokenCategory")
                 cat.SetId(categoria, False)
                 for t in cat.EnumerateTokens():
-                    gettoni.append(t)
-                    if t.GetAttribute("Language").lower() == _ITALIANO:
-                        italiane.append(t)
+                    try:
+                        produttore = t.GetAttribute("Vendor")
+                    except Exception:
+                        produttore = ""
+                    gettoni[voci.famiglia(n, produttore)].append(t)
             except Exception:
                 continue
-        voluta = leggi("lettore.voce_windows")
+        motore = leggi("lettore.motore")
+        famiglia = motore if motore in voci.FAMIGLIE else "onecore"
+        if not gettoni[famiglia]:
+            log.warning("Nessuna voce per il motore %s: uso Windows OneCore", famiglia)
+            famiglia = "onecore" if gettoni["onecore"] else next((f for f in gettoni if gettoni[f]), famiglia)
+        self._famiglia = famiglia
+        scelti = gettoni[famiglia]
+        voluta = leggi(voci.FAMIGLIE[famiglia])
         if voluta:
             try:
-                trovata = voci.trova([t.GetDescription() for t in gettoni], voluta)
+                trovata = voci.trova([t.GetDescription() for t in scelti], voluta)
             except Exception:
                 trovata = None
             if trovata is not None:
-                return gettoni[trovata]
+                return scelti[trovata]
             log.warning("La voce «%s» non c'è: uso la prima italiana", voluta)
+
+        def italiana(t) -> bool:
+            try:
+                return t.GetAttribute("Language").lower().split(";")[0] == _ITALIANO
+            except Exception:
+                return False
+
+        italiane = [t for t in scelti if italiana(t)] or [t for f in gettoni.values() for t in f if italiana(t)]
         if not italiane:
-            log.warning("Nessuna voce italiana di Windows: uso quella predefinita")
-        return italiane[0] if italiane else None
+            log.warning("Nessuna voce italiana di Windows: uso la prima del motore")
+        return italiane[0] if italiane else (scelti[0] if scelti else None)
 
     def _apri(self):
         """Il flusso audio: WASAPI a 48 kHz se c'è (pochi millisecondi), altrimenti quello predefinito."""

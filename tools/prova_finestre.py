@@ -178,19 +178,31 @@ def prove() -> None:
     passo("impostazioni: ogni chiave dello schema ha il suo controllo", not mancano, ", ".join(mancano) or
           f"{len(w.controlli)} controlli, {w.categorie.count()} categorie")
     passo("impostazioni: tutti i controlli hanno un nome", not senza_nome(w), ", ".join(senza_nome(w)))
-    voce = w.controlli["lettore.voce_windows"]
-    passo("impostazioni: la voce di Windows si sceglie da un elenco, con la predefinita per prima",
+    voce = w.controlli["lettore.voce_onecore"]
+    passo("impostazioni: la voce OneCore si sceglie da un elenco, con la predefinita per prima",
           isinstance(voce, QComboBox) and not voce.isEditable() and voce.count() >= 2 and voce.itemData(0) == ""
           and voce.currentIndex() == 0, f"{voce.count() - 1} voci" if isinstance(voce, QComboBox) else type(voce).__name__)
     if isinstance(voce, QComboBox) and voce.count() >= 2:
         voce.setCurrentIndex(1)
         passo("impostazioni: scelta una voce, il valore da salvare è il suo nome",
-              w._valore("lettore.voce_windows") == voce.itemText(1) != "", str(w._valore("lettore.voce_windows")))
+              w._valore("lettore.voce_onecore") == voce.itemText(1) != "", str(w._valore("lettore.voce_onecore")))
         voce.setCurrentIndex(0)
+    motore = w.controlli["lettore.motore"]
+    if isinstance(motore, QComboBox):
+        prima = motore.currentIndex()
+        visti = {}
+        for scelta in ("piper", "onecore", "sapi5", "sapi5_altre"):
+            motore.setCurrentIndex(motore.findData(scelta))
+            visti[scelta] = [k for k in ("lettore.voce_piper", "lettore.voce_onecore", "lettore.voce_sapi5",
+                                         "lettore.voce_sapi5_altre") if w._righe[k][0].isRowVisible(w._righe[k][1])]
+        motore.setCurrentIndex(prima)
+        passo("impostazioni: si vede solo la voce del motore scelto",
+              all(v == [f"lettore.voce_{m}"] for m, v in visti.items()), str(visti))
     piper = w.controlli["lettore.voce_piper"]
     nomi = [piper.itemText(i) for i in range(piper.count())] if isinstance(piper, QComboBox) else []
-    passo("impostazioni: la voce Piper del lettore si sceglie da un elenco, con «la stessa dell'assistente» per prima",
-          isinstance(piper, QComboBox) and not piper.isEditable() and nomi[:1] == ["La stessa dell'assistente"]
+    passo("impostazioni: la voce Piper del lettore si sceglie da un elenco, con «come l'assistente» per prima",
+          isinstance(piper, QComboBox) and not piper.isEditable() and nomi[:1] != []
+          and nomi[0].startswith("Come la voce Piper dell'assistente")
           and piper.itemData(0) == "" and isinstance(w.controlli["assistente.voce_piper"], QComboBox), ", ".join(nomi))
     dopo = w.categorie.nextInFocusChain()
     while dopo is not w.categorie and not (dopo.focusPolicy() & 0x1 and dopo.isEnabled()):
@@ -226,8 +238,13 @@ def prove() -> None:
     w._mostra_avanzate(False)
     nascoste = sum(1 for k, (forma, c) in w._righe.items() if not forma.isRowVisible(c))
     w._mostra_avanzate(True)
-    tutte = all(forma.isRowVisible(c) for forma, c in w._righe.values())
-    passo("impostazioni: le avanzate si nascondono e si mostrano", nascoste > 0 and tutte, f"{nascoste} nascoste")
+    from grillo.interfaccia.finestra_impostazioni import DIPENDE
+
+    # Con le avanzate si vede tutto, tranne i campi di un motore che non è quello scelto.
+    sbagliate = [k for k, (forma, c) in w._righe.items()
+                 if forma.isRowVisible(c) != (k not in DIPENDE or w._scelto(DIPENDE[k][0]) in DIPENDE[k][1])]
+    passo("impostazioni: le avanzate si nascondono e si mostrano", nascoste > 0 and not sbagliate,
+          f"{nascoste} nascoste" + (f"; sbagliate: {', '.join(sbagliate)}" if sbagliate else ""))
     w.close()
 
     for nome, cls in (("menu", finestre.MenuGrillo), ("comandi", finestre.FinestraComandi),

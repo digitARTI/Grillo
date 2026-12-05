@@ -44,10 +44,13 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   - `piper` (predefinito): voce neurale in locale, quella di `PIPER_VOICE` o un'altra indicata
     con `LETTORE_PIPER`. Primo suono dopo 40-160 ms sulle frasi del lettore, fino a 450 ms su una
     frase lunga senza virgole. Si carica in 5-7 s all'avvio. Se il modello non è in
-    `modelli/piper` il lettore usa la voce di Windows.
-  - `windows`: la voce di Windows, la più pronta (circa 50 ms). `LETTORE_VOCE` (un pezzo del
-    nome, es. `Elsa`) sceglie quale.
-  `LETTORE_VELOCITA` (da -10 a 10) e `LETTORE_VOLUME` valgono per tutti e due.
+    `modelli/piper` il lettore usa Windows OneCore.
+  - `onecore`: le voci moderne di Windows, le più pronte (circa 50 ms). `LETTORE_VOCE` (un pezzo
+    del nome, es. `Elsa`) sceglie quale.
+  - `sapi5`: le voci SAPI5 di Microsoft (le «Desktop»); `sapi5_altre`: le SAPI5 personalizzate,
+    installate da altri programmi (Eloquence, Vocalizer...). La voce si sceglie nelle impostazioni.
+    Un motore senza voci ripiega su OneCore. Il vecchio `windows` vale `onecore`.
+  `LETTORE_VELOCITA` (da -10 a 10) e `LETTORE_VOLUME` valgono per tutti i motori.
 - Nei campi e nei documenti le frecce leggono quello che c'è al cursore: il carattere con destra
   e sinistra, la parola con Ctrl, la riga con su e giù.
 - Dice da solo quello che le applicazioni annunciano: le notifiche di Windows, gli avvisi che
@@ -120,11 +123,15 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   ([grillo/righe.py](grillo/righe.py)), anche se il browser come «riga» restituisce tutto il campo.
 - **Voci Piper**: nel pacchetto ci sono Paola (predefinita), Serena e Ugo. Si scelgono dalle
   impostazioni, «Voce Piper», che elenca le voci presenti in `modelli\piper`; una voce messa lì a mano
-  (file `.onnx` e `.onnx.json`) compare con il nome del file.
-- **Voci di Windows** ([grillo/voci.py](grillo/voci.py)): con il motore «Windows», nelle impostazioni
-  la voce si sceglie da un elenco di quelle installate: le voci di Windows e le SAPI5 a 64 bit di
-  altri programmi, di qualsiasi lingua, prima le italiane. Le SAPI5 a 32 bit non compaiono: Grillo è
-  a 64 bit e non le può caricare.
+  (file `.onnx` e `.onnx.json`) compare con il nome del file. Le voci del catalogo che mancano (installato
+  prima della 0.1.6) compaiono «da scaricare» e si scaricano scegliendole o con Grillo più U (vedi
+  [aggiornamenti.md](aggiornamenti.md), «Voci nuove»).
+- **Voci di Windows** ([grillo/voci.py](grillo/voci.py)): tre motori, ognuno con il suo elenco di
+  voci installate nelle impostazioni (prima le italiane): «Windows OneCore» (le voci moderne),
+  «Windows SAPI5» (le SAPI5 di Microsoft) e «SAPI5 personalizzate» (le SAPI5 a 64 bit di altri
+  programmi, riconosciute dal produttore). Le SAPI5 a 32 bit non compaiono: Grillo è a 64 bit e non
+  le può caricare. La voce scelta con le versioni fino alla 0.1.9 (una sola, «Voce di Windows») si
+  sposta da sola nel motore giusto. Nelle impostazioni si vedono solo i campi del motore scelto.
 - **Backspace** dice il carattere cancellato anche quando non lo si è appena scritto.
   - Il lettore tiene una copia della riga, presa quando arriva sul campo e dopo ogni freccia, e
     la aggiorna a ogni lettera scritta.

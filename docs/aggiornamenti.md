@@ -18,7 +18,8 @@ quindi la verifica conta più della comodità.
 
 ## Non obiettivi
 
-- Aggiornare Python, le librerie o i modelli: per quelli serve il pacchetto completo.
+- Aggiornare Python, le librerie o i modelli: per quelli serve il pacchetto completo. Eccezione: le voci
+  Piper del catalogo (sotto, «Voci nuove»).
 - Installare senza chiedere. Nessun aggiornamento in tempi fissi, nessun invio di dati sull'utente.
 - Aggiornare le installazioni fatte prima di questa funzione: quelle si reinstallano una volta a mano.
 
@@ -59,6 +60,26 @@ questo la riserva esiste.
 Errori di rete, proxy e limiti vanno solo nel diario. Se la versione è più nuova della propria, della stessa
 `BASE`, con i pacchetti minimi soddisfatti e non scartata, Grillo dice una volta: «È disponibile Grillo X. Tasto Grillo più U per aggiornare.»
 Se la `BASE` è più alta dice invece che serve il pacchetto completo e dove trovarlo.
+
+**Voci nuove** ([grillo/scarica_voci.py](../grillo/scarica_voci.py)). Il codice conosce le voci Piper del
+catalogo (`grillo/url_modelli.py`: repository, revisione fissata, SHA-256 e dimensione di ogni file). Chi ha
+installato Grillo prima che una voce entrasse nel pacchetto (per esempio Serena e Ugo, dalla 0.1.6) non
+l'avrebbe mai, perché gli aggiornamenti portano solo il codice. Allora:
+
+- se non c'è codice nuovo e mancano voci del catalogo, Grillo lo dice una volta («È disponibile la voce
+  Ugo. Tasto Grillo più U per scaricarla»; in modo «avvisa» senza il tasto). Per saperlo guarda solo la
+  cartella `modelli\piper`: nessuna richiesta in più;
+- con tasto Grillo più U, se il codice è già aggiornato, le scarica da Hugging Face (`huggingface.co` e la
+  sua rete `*.hf.co`, solo https, anche dopo i reindirizzamenti) e controlla dimensione e SHA-256: un file
+  che non combacia si scarta e non resta niente a metà. Gli SHA-256 stanno nel codice firmato;
+- nelle impostazioni le voci che mancano compaiono come «Serena (da scaricare)»: scegliendone una, Applica
+  chiede se scaricarla (con la dimensione) e mostra l'avanzamento, che si può annullare. Se si rifiuta o non
+  riesce, resta la voce di prima;
+- con gli aggiornamenti spenti Grillo non annuncia e Grillo più U non scarica; dalle impostazioni si può
+  sempre, perché lo chiede l'utente e c'è la domanda.
+
+Per aggiungere una voce al catalogo: la si mette in `VOCI_PIPER` con revisione, SHA-256 e dimensione (gli
+stessi di `modelli.sha256`, lo controlla `tests/test_scarica_voci.py`). Non serve alzare `BASE`.
 
 **Aggiornamento.** Con tasto Grillo più U (o dal menu di Grillo):
 

@@ -9,10 +9,17 @@ KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/mode
 # non ha una versione veloce delle sue convoluzioni a 8 bit (ConvInteger).
 KOKORO_MODELLO, KOKORO_VOCI = "kokoro-v1.0.onnx", "voices-v1.0.bin"
 
-# Le voci Piper italiane che stanno nel pacchetto, nell'ordine in cui le mostrano le impostazioni. nome è
-# il file in modelli\piper (senza estensione); onnx e json sono i percorsi nel repository di Hugging Face,
-# che tools/scarica_modelli.py scarica a una revisione fissata. Le licenze, per esteso, in THIRD_PARTY.md.
+# Le voci Piper italiane del catalogo, nell'ordine in cui le mostrano le impostazioni. nome è il file in
+# modelli\piper (senza estensione); onnx e json sono i percorsi nel repository di Hugging Face, fermo alla
+# revisione in REVISIONI_PIPER. sha256 e dimensione dicono come devono essere i file: li usano sia
+# tools/scarica_modelli.py (il pacchetto) sia grillo/scarica_voci.py (le voci che mancano a chi ha già
+# Grillo). Devono combaciare con modelli.sha256 (lo controlla tests/test_voci.py). Le licenze in THIRD_PARTY.md.
 _RACCOLTA, _UGO = "rhasspy/piper-voices", "Einrich99/PiperTTS-UGO-Italian"
+REVISIONI_PIPER = {  # commit dei repository di Hugging Face
+    _RACCOLTA: "9642c3d66c983be64ac78d7c95eaa30aee17f638",  # al 2026-12-03
+    _UGO: "9866449b3c8ff677289816ffbb784709a5662a43",       # al 2026-12-04
+}
+HF_URL = "https://huggingface.co/{repo}/resolve/{revisione}/{file}"
 
 
 def _ufficiale(nome: str, qualita: str) -> dict:
@@ -21,8 +28,17 @@ def _ufficiale(nome: str, qualita: str) -> dict:
 
 
 VOCI_PIPER = (
-    {"nome": "it_IT-paola-medium", "etichetta": "Paola", "licenza": "CC0", **_ufficiale("paola", "medium")},
-    {"nome": "it_IT-serena-medium", "etichetta": "Serena", "licenza": "CC-BY-4.0", **_ufficiale("serena", "medium")},
+    {"nome": "it_IT-paola-medium", "etichetta": "Paola", "licenza": "CC0", **_ufficiale("paola", "medium"),
+     "sha256": {"onnx": "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20",
+                "json": "10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa"},
+     "dimensione": {"onnx": 63221984, "json": 6114}},
+    {"nome": "it_IT-serena-medium", "etichetta": "Serena", "licenza": "CC-BY-4.0", **_ufficiale("serena", "medium"),
+     "sha256": {"onnx": "fe4e26b2c1236e2a44d2e295cad564d94a0d8b0a9fca1ccdfd70dd4af3116eb5",
+                "json": "14cb4995874138b2792ae07753b5540942124761af9ae6609f9b520f28837881"},
+     "dimensione": {"onnx": 63516051, "json": 5254}},
     {"nome": "it_IT-ugo-medium", "etichetta": "Ugo", "licenza": "CC-BY-4.0", "repo": _UGO,
-     "onnx": "medium/it_IT-ugo-medium.onnx", "json": "medium/it_IT-ugo-medium.onnx.json"},
+     "onnx": "medium/it_IT-ugo-medium.onnx", "json": "medium/it_IT-ugo-medium.onnx.json",
+     "sha256": {"onnx": "8be36a89f0f11f8a87751e7cf25ae5c07d1ff1c46c3ccb0fd3541102a1e9476d",
+                "json": "c317d2dc05042750dab17b5e49a4af0662dd6671810cf72b7729ee1c7cf23dc8"},
+     "dimensione": {"onnx": 63516050, "json": 5094}},
 )
