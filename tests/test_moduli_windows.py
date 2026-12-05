@@ -210,3 +210,39 @@ def test_fuori_dal_browser_leggi_tutto_non_chiede_alla_pagina(con_web, lettore, 
     monkeypatch.setattr(lettore.eventi, "testo_da_qui", lambda: "Una frase.")
     l.leggi_da_qui()
     assert not l.web.letto and "Una frase." in l.voce.detto
+
+
+# --- scrittura e lettura al cursore -------------------------------------------------------------------
+
+def _tastiera(l):
+    l._parola, l._riga, l._leggi, l._formati, l._vk, l._tasto_a, l._verifica = "", None, None, None, 0, 0.0, 0.0
+    return l
+
+
+def test_dove_il_modulo_dice_che_si_scrive_la_copia_della_riga_segue_i_tasti(lettore_finto, moduli):
+    l = _tastiera(lettore_finto)
+    l._ultimo, l._riga = {"tipo": 50000}, ("ab", 1)
+    l.modulo = Finto(moduli, si_scrive=lambda d: True).m
+    l._tasto(0x58, "x", 1.0)
+    assert l._riga == ("axb", 2)
+
+
+def test_dove_il_modulo_dice_che_si_legge_al_cursore_la_freccia_chiede_la_lettura(lettore_finto, moduli, lettore):
+    l = _tastiera(lettore_finto)
+    l._ultimo = {"tipo": 50000}
+    l.modulo = Finto(moduli, legge_al_cursore=lambda d: True).m
+    l._tasto(0x27, "", 1.0)
+    assert l._leggi == (lettore.eventi.CARATTERE, 1.0)
+    l.modulo = moduli.Modulo(None)
+    l._tasto(0x27, "", 2.0)
+    assert l._leggi is None
+
+
+def test_il_rotore_nel_testo_chiede_al_modulo_se_leggere_al_cursore(lettore_finto, moduli, monkeypatch):
+    l = _tastiera(lettore_finto)
+    monkeypatch.setattr(l, "_rotore_freccia", lambda vk, ctrl: None, raising=False)
+    monkeypatch.setattr(l, "_rotore_mostra", lambda *a: None, raising=False)
+    l._ultimo = {"tipo": 50004}
+    l.modulo = Finto(moduli, legge_al_cursore=lambda d: False).m
+    l.rotore_giu()                      # nel testo: caratteri, avanti
+    assert l._leggi is None

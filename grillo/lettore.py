@@ -23,7 +23,7 @@ from ctypes import wintypes
 from . import braille, braille_hid, braille_presentazione, braille_tasti, braille_traduci, capire, eventi, fuoco, java, menu, revisione, ricevitori, touchpad, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
-from .moduli import Registro, programmi
+from .moduli import CAMPO, SCRIVIBILI, Registro, programmi
 from .gesti import Gesti
 from . import comandi, impostazioni
 from .impostazioni import leggi
@@ -49,12 +49,12 @@ RUOLI = {50000: "pulsante", 50001: "calendario", 50002: "casella di controllo", 
 STATI_DETTI = ("selezionata", "non selezionata", "selezionata in parte", "selezionato", "non selezionato",
                "spuntato", "non spuntato", "spuntato in parte", "premuto", "non premuto", "attivato",
                "disattivato", "espanso", "compresso", "non disponibile", "sola lettura", "sottomenu")
-_CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
+_CASELLA, _COMBINATA, _OPZIONE, _SCHEDA = 50002, 50003, 50013, 50019
 _VOCE_DI_MENU = 50011
 _CELLA = 50029
 ECO_AVVISO, ECO_LUNGO = 600, 5000   # caratteri: un avviso sulla barra, e al massimo quello che si mette sulla barra                          # DataItem: le celle di Excel, di Word e delle tabelle web
 _VOCI = {50007, 50024, 50029}           # voci di elenco, di albero, righe
-_SCRIVIBILI = {_CAMPO, _DOCUMENTO}
+_CAMPO, _SCRIVIBILI = CAMPO, SCRIVIBILI  # dove si scrive (vedi moduli.Modulo)
 _CONTENITORI = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
 
 CARATTERI = {" ": "spazio", ".": "punto", ",": "virgola", ";": "punto e virgola", ":": "due punti",
@@ -950,13 +950,13 @@ class Lettore:
             self._formati = None     # Ctrl+B, I, U: la formattazione della riga cambia, il testo no
         self._tasto_a, self._vk = t, vk
         self._leggi = None
-        if not ch and vk in _SPOSTA and self._ultimo and self._ultimo.get("tipo") in _SCRIVIBILI:
+        if not ch and vk in _SPOSTA and self._ultimo and self.modulo.legge_al_cursore(self._ultimo):
             # Con Maiuscolo le frecce selezionano: si dice la selezione, non quello che c'è al cursore.
             self._leggi = (_SELEZIONE if maiusc and vk != 0x2E else _SPOSTA[vk][0 if ctrl else 1], t)
         if vk in CTRL:
             return  # Ctrl da solo è «taci», già fatto
-        # (in un paragrafo di LibreOffice si scrive, anche se per UI Automation non è un campo: vedi eventi.focus_ora)
-        scrive = bool(self._ultimo) and (self._ultimo.get("tipo") in _SCRIVIBILI or bool(self._ultimo.get("paragrafo")))
+        # (anche in un paragrafo di LibreOffice si scrive, anche se per UI Automation non è un campo: vedi Modulo.si_scrive)
+        scrive = bool(self._ultimo) and self.modulo.si_scrive(self._ultimo)
         if ch:
             if self._ultimo and self._ultimo.get("password"):
                 self.voce.di("asterisco", da=t)
@@ -1143,7 +1143,7 @@ class Lettore:
             # freccia vera, prima di mandarlo (l'evento del cursore può arrivare subito). Come lì, in un
             # paragrafo di LibreOffice non si legge al cursore: lo dice il focus, che passa al paragrafo nuovo.
             self._tasto_a, self._vk, self._parola = t, vk, ""
-            self._leggi = (unita, t) if (self._ultimo or {}).get("tipo") in _SCRIVIBILI else None
+            self._leggi = (unita, t) if self.modulo.legge_al_cursore(self._ultimo or {}) else None
             self._rotore_freccia(vk, ctrl)
             self._rotore_mostra()
 
