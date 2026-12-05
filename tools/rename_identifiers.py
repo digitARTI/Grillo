@@ -28,9 +28,11 @@ How it works:
   dynamic references to fix by hand.
 
 A name mapped to itself is left alone (a way to say "already fine"). Names in `keep` are never renamed.
-The tool refuses to run when the map has a collision in some file: two names of that file going to the same
-new name, a new name already defined in that file, a new name that is a builtin used as a plain name there,
-or a new name imported in that file from outside the project.
+The tool refuses to run when the map has a collision, checked scope by scope (see `collisions`): two bindings
+of one scope (module, class body, function) going to the same new name, a renamed binding taking the name of
+something that scope reads from outside it (a module name, an enclosing function's name, a builtin), a
+library import in the map, two attributes of one class (with its project bases) going to the same new name,
+or a member taking the name of an attribute of a foreign base class (QWidget.show, Thread.name...).
 """
 
 import argparse
@@ -50,7 +52,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PY_DIRS = ("grillo", "tools", "tests")
 PY_FILES = ("avvio.py",)
 # The tool, its map builder and its tests talk about Italian names on purpose: left out of the rename.
-EXCLUDED = {"tools/rename_identifiers.py", "tools/rename_map_build.py", "tests/test_rename_tool.py"}
+EXCLUDED = {"tools/rename_identifiers.py", "tools/rename_map_build.py", "tools/rename_followups.py",
+            "tests/test_rename_tool.py"}
 TEXT_GLOBS = ("*.bat", "tools/*.bat", "installatore/*.iss", ".github/workflows/*.yml")
 PROJECT_TOP = {"grillo", "tools", "tests", "avvio", "conftest"}
 DYNAMIC_ATTR = {"getattr", "setattr", "hasattr", "delattr"}
@@ -205,6 +208,19 @@ def _annotation_constants(tree):
     return out
 
 
+def _annotation_rename(value, names):
+    """A string annotation is code Python evaluates later (`"Lettore"`, `"Disponibile | str | None"`,
+    `"grillo.lettore.Lettore"`): its names follow the map. None if it does not parse or nothing changes."""
+    try:
+        ast.parse(value, mode="eval")
+    except SyntaxError:
+        return None
+    if "\n" in value:
+        return None
+    new = rename_source(value, names)[0]
+    return new if new != value else None
+
+
 def _argparse_edits(tree, text, at, names):
     """`add_argument("--ferma")` stores `args.ferma`: the attribute is renamed with every other NAME, so the
     call gets `dest="<new name>"` and the flag itself stays (the command-line contract does not move).
@@ -255,8 +271,8 @@ def source_edits(text, names):
         tree = ast.parse(text)
         edits += _argparse_edits(tree, text, at, names)
         for const in _annotation_constants(tree):
-            if DOTTED.match(const.value) and any(p in names for p in const.value.split(".")):
-                new = ".".join(names.get(p, p) for p in const.value.split("."))
+            new = _annotation_rename(const.value, names)
+            if new is not None:
                 e = _literal_edit(text, at, const, new)
                 if e:
                     edits.append(e)
@@ -285,93 +301,135 @@ def write_text(path, text, bom):
     Path(path).write_bytes((b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8"))
 
 
-@dataclass
-class FileNames:
-    tokens: set   # every NAME token of the file
-    defined: set  # names the file binds: defs, classes, parameters, assignments, attributes it sets, imports
-    bare: set     # names used or bound as plain names (not as an attribute or a method/class attribute)
-    foreign: set  # names bound by imports from outside the project
-    imported: set = field(default_factory=set)  # names bound by an import without "as" (defined elsewhere)
+def _scope_label(table):
+    kind = table.get_type()
+    kind = getattr(kind, "value", kind)
+    if kind == "module":
+        return "the module"
+    return f"{kind} {table.get_name()} (line {table.get_lineno()})"
 
 
-def file_names(text):
-    tokens = {t.string for t in tokenize.generate_tokens(io.StringIO(text).readline) if t.type == tokenize.NAME}
-    tree = ast.parse(text)
-    defined, bare, foreign, imported = set(), set(), set(), set()
+def local_modules(rels):
+    """Top-level names the project's own files can be imported by: the packages, and the scripts and folders of
+    tools/ and tests/ (they import each other as `from bench_lettore import esito`, with tools/ on sys.path)."""
+    out = set(PROJECT_TOP)
+    for rel in rels:
+        parts = Path(rel).parts
+        if len(parts) > 1 and parts[0] in ("tools", "tests"):
+            out.add(Path(parts[1]).stem)
+    return out
 
-    def visit(node, in_class):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            defined.add(node.name)
-            if not in_class:
-                bare.add(node.name)
-        elif isinstance(node, ast.arg):
-            defined.add(node.arg)
-            bare.add(node.arg)
-        elif isinstance(node, ast.Name):
-            bare.add(node.id)
-            if isinstance(node.ctx, ast.Store):
-                defined.add(node.id)
-        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store):
-            defined.add(node.attr)
-        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+
+def _foreign_imports(tree, local=PROJECT_TOP):
+    """The names a library import spells (module parts and imported names; not an `as` alias, which is ours)."""
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level > 0:
+            continue
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
             mod = node.module if isinstance(node, ast.ImportFrom) else None
-            local = isinstance(node, ast.ImportFrom) and node.level > 0
             for a in node.names:
-                bound = a.asname or a.name.split(".")[0]
-                defined.add(bound)
-                bare.add(bound)
-                if not a.asname:
-                    imported.add(bound)
-                top = (mod or a.name).split(".")[0]
-                if not local and top not in PROJECT_TOP:
-                    foreign.add(bound)
-        elif isinstance(node, (ast.Global, ast.Nonlocal)):
-            defined.update(node.names)
-            bare.update(node.names)
-        elif isinstance(node, ast.ExceptHandler) and node.name:
-            defined.add(node.name)
-            bare.add(node.name)
-        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
-            defined.add(node.name)
-            bare.add(node.name)
-        for child in ast.iter_child_nodes(node):
-            # The body of a class holds attributes and methods; class-level assignments are attributes too.
-            if isinstance(node, ast.ClassDef) and child in node.body:
-                if isinstance(child, (ast.Assign, ast.AnnAssign)):
-                    for t in (child.targets if isinstance(child, ast.Assign) else [child.target]):
-                        if isinstance(t, ast.Name):
-                            defined.add(t.id)
-                    value = child.value
-                    if value is not None:
-                        visit(value, False)
+                if (mod or a.name).split(".")[0] in local:
                     continue
-                visit(child, True)
-            else:
-                visit(child, False)
-
-    visit(tree, False)
-    return FileNames(tokens, defined, bare, foreign, imported)
+                out |= set((mod or "").split(".")) | set(a.name.split("."))
+    return out - {"", "*"}
 
 
-def collisions(rel, fn, active):
-    """Problems the map would cause in one file (see the module docstring)."""
-    present = {o: n for o, n in active.items() if o in fn.tokens}
+def _is_function(table):
+    return getattr(table.get_type(), "value", table.get_type()) == "function"
+
+
+def _outer_reads(table):
+    """Names read in this scope, or in the function scopes nested in it, that are not bound here: they come
+    from an enclosing function, the module or the builtins. A class body is not seen by its methods."""
+    reads = {s.get_name() for s in table.get_symbols() if s.is_referenced() and not s.is_local()}
+    for child in table.get_children():
+        reads |= _outer_reads(child)
+    if _is_function(table):
+        reads -= {s.get_name() for s in table.get_symbols() if s.is_local()}
+    return reads
+
+
+def collisions(rel, text, active, local=PROJECT_TOP):
+    """Problems the map would cause in one file, scope by scope (module, class body, function; `symtable`):
+    - two different bindings of one scope would get the same new name (`testo` and `text` both locals of one
+      function, a parameter and a local, two functions of one module);
+    - a renamed binding would get the name of something that scope reads from outside it (the module, an
+      enclosing function, a builtin): the read would find the renamed binding instead. For a function, the
+      reads of the functions nested in it count too, since they look through it;
+    - a name the file imports from a library is in the map (the import would break).
+    The same English name in two different scopes is fine (`testo` local in one function, `self.text` or a
+    local `text` in another). Attributes are checked per class by `attribute_collisions`/`base_collisions`."""
+    import symtable
+    try:
+        top = symtable.symtable(text, rel, "exec")
+    except SyntaxError as e:
+        return [f"{rel}: cannot read the scopes ({e})"]
+
+    def new(n):
+        return active.get(n, n)
+
     problems = []
-    by_new = {}
-    for old, new in present.items():
-        by_new.setdefault(new, []).append(old)
-    for new, olds in sorted(by_new.items()):
-        both = sorted(o for o in olds if o in fn.defined)
-        if len(both) > 1:
-            problems.append(f"{rel}: {', '.join(both)} would all become {new!r}")
-        if new in fn.defined and new not in present:
-            problems.append(f"{rel}: {', '.join(sorted(olds))} -> {new!r}, which this file already defines")
-        if new in fn.foreign and new not in present:
-            problems.append(f"{rel}: {', '.join(sorted(olds))} -> {new!r}, a name this file imports from a library")
-        if new in BUILTINS:
-            plain = sorted(o for o in olds if o in fn.bare)
-            if plain:
-                problems.append(f"{rel}: {', '.join(plain)} -> {new!r} would hide the builtin {new!r}")
+
+    def walk(table):
+        symbols = table.get_symbols()
+        bound = {s.get_name() for s in symbols if s.is_local()}
+        reads = {s.get_name() for s in symbols if s.is_referenced() and not s.is_local()}
+        if _is_function(table):
+            for child in table.get_children():
+                reads |= _outer_reads(child) - bound
+        if (bound | reads) & active.keys():
+            by_new = {}
+            for b in bound:
+                by_new.setdefault(new(b), []).append(b)
+            for n, olds in sorted(by_new.items()):
+                if len(olds) > 1:
+                    problems.append(f"{rel}: in {_scope_label(table)}, {', '.join(sorted(olds))} would all "
+                                    f"become {n!r}")
+            for r in sorted(reads):
+                for b in sorted(by_new.get(new(r), [])):
+                    if b in active:
+                        problems.append(f"{rel}: in {_scope_label(table)}, {b} -> {new(b)!r} would hide the "
+                                        f"{new(r)!r} that this scope reads from outside")
+                    else:
+                        problems.append(f"{rel}: in {_scope_label(table)}, {r} -> {new(r)!r} read from outside "
+                                        f"would find the local {b!r} instead")
+        for child in table.get_children():
+            walk(child)
+
+    walk(top)
+    for name in sorted(_foreign_imports(ast.parse(text), local) & set(active)):
+        problems.append(f"{rel}: {name!r} is imported from a library and cannot be renamed")
+    return problems
+
+
+def _project_ancestors(index, qual, seen=None):
+    seen = set() if seen is None else seen
+    for b in index.get(qual, (None, None, []))[2]:
+        if b not in seen and _is_project(b) and b in index:
+            seen.add(b)
+            _project_ancestors(index, b, seen)
+    return seen
+
+
+def attribute_collisions(index, active):
+    """Two different attributes of one class (its methods, class attributes and `self.x` stores, with those of
+    its project base classes) that would get the same new name: `self.testo` and a method `text`, say."""
+    problems = []
+    for qual, (rel, node, _) in sorted(index.items()):
+        members = {m: qual for m in class_members(node)}
+        for anc in _project_ancestors(index, qual):
+            for m in class_members(index[anc][1]):
+                members.setdefault(m, anc)
+        if not any(m in active for m in members):
+            continue
+        by_new = {}
+        for m in members:
+            by_new.setdefault(active.get(m, m), []).append(m)
+        for n, olds in sorted(by_new.items()):
+            if len(olds) > 1:
+                where = ", ".join(f"{o} ({members[o].rsplit('.', 1)[-1]})" for o in sorted(olds))
+                problems.append(f"{rel}:{node.lineno}: class {node.name}: {where} would all become {n!r}")
     return problems
 
 
@@ -580,8 +638,7 @@ def dynamic_refs(rel, text, active, modules, paths=(), tool_names=()):
         if p.endswith(".py"):
             forms.add(Path(p).name)
         path_forms += [(p, f) for f in forms]
-    rewritten = {id(c) for c in _annotation_constants(tree)
-                 if DOTTED.match(c.value) and any(x in active for x in c.value.split("."))}
+    rewritten = {id(c) for c in _annotation_constants(tree) if _annotation_rename(c.value, active) is not None}
 
     def mapped_in(value):
         if value in active:
@@ -643,7 +700,12 @@ def dynamic_refs(rel, text, active, modules, paths=(), tool_names=()):
                             out.append(f"{rel}:{node.lineno}: {fname}(…, built from {pieces!r}): may reach "
                                        + ", ".join(hits[:6]) + more)
                         break
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ("__getattr__", "__getattribute__"):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_argument"
+                and node.args and not isinstance(node.args[0], ast.Constant)
+                and not any(k.arg == "dest" for k in node.keywords)):
+            out.append(f"{rel}:{node.lineno}: add_argument with an option built at run time: its dest is not "
+                       f"followed (args.<old name> is renamed, the dest is not)")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ("__getattr__", "__getattribute__"):
             out.append(f"{rel}:{node.lineno}: def {node.name}: attribute names chosen at run time")
     return sorted(set(out), key=lambda s: (int(s.split(":")[1]), s))
 
@@ -734,13 +796,15 @@ def run(rmap, root, mode, report=None, out=sys.stdout, dump=None):
     py = python_files(root)
     sources = {}
     problems = []
+    local = local_modules(f.relative_to(root).as_posix() for f in py)
     for f in py:
         rel = f.relative_to(root).as_posix()
         text, bom = read_text(f)
         sources[f] = (rel, text, bom)
-        problems += collisions(rel, file_names(text), active)
+        problems += collisions(rel, text, active, local)
     uncovered = set()
     index = class_index({rel: text for rel, text, _ in sources.values()})
+    problems += attribute_collisions(index, active)
     problems += base_collisions(index, active, load_foreign_dump() if dump is None else dump, uncovered)
     for anc in sorted(uncovered):
         print(f"warning: no attribute list for {anc} (not importable here, not in {FOREIGN_DUMP.name})",

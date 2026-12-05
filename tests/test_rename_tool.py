@@ -82,24 +82,77 @@ def test_refuses_bad_names():
 
 
 def _collisions(src, names):
-    return ri.collisions("f.py", ri.file_names(src), names)
+    return ri.collisions("f.py", src, names)
 
 
 def test_collision_refusal():
-    # two names of the same file on one new name
+    # two names of the same scope on one new name
     assert _collisions("def leggi(): pass\ndef lettura(): pass\n", {"leggi": "read", "lettura": "read"})
-    # a new name the file already defines
+    # a new name the scope already binds
     assert _collisions("def leggi(): pass\ndef read(): pass\n", {"leggi": "read"})
-    # a builtin used as a plain name
+    # a builtin read in the scope
     assert _collisions("def apri(): pass\nopen('x')\n", {"apri": "open"})
-    # a name imported from a library
+    # a name imported from a library, in the same scope
     assert _collisions("from pathlib import Path\npercorso = 1\n", {"percorso": "Path"})
+    # a name a library import spells is in the map; its "as" alias is ours
+    assert _collisions("from bibli import valore\n", {"valore": "value"})
+    assert not _collisions("from bibli import Valore as valore\nvalore()\n", {"valore": "value"})
     # fine: a method may take a builtin's name, and a name that is only used (not defined) here
     assert not _collisions("class A:\n    def apri(self): pass\n    tipo = 1\nA().apri()\n",
                            {"apri": "open", "tipo": "type"})
     assert not _collisions("x.leggi()\nf.read()\n", {"leggi": "read"})
     # fine: swapping two names
     assert not _collisions("a = 1\nb = 2\n", {"a": "b", "b": "a"})
+
+
+def test_collisions_are_per_scope():
+    m = {"testo": "text", "stato": "state", "tipo": "type"}
+    # the same English name in different scopes, and as an attribute: fine
+    assert not _collisions("def f(testo):\n    return testo\n"
+                           "def g(w):\n    text = w.text()\n    w.text = 1\n    return text\n", m)
+    assert not _collisions("class A:\n    def f(self, stato):\n        self.state = stato\n", m)
+    # a builtin name taken where the builtin is not read: fine
+    assert not _collisions("def f(tipo):\n    return tipo + 1\n", m)
+    # two locals of one function
+    probs = _collisions("def f(w):\n    testo = 1\n    text = 2\n    return testo + text\n", m)
+    assert probs == ["f.py: in function f (line 1), testo, text would all become 'text'"]
+    # a parameter and a local
+    assert _collisions("def f(stato):\n    state = stato\n    return state\n", m)
+    # the builtin read in that function, also from a nested function
+    assert _collisions("def f(tipo):\n    return type(tipo)\n", m)
+    assert _collisions("def f(tipo):\n    def g(x):\n        return type(x)\n    return g\n", m)
+    # a module name read in the function, from inside a method
+    probs = _collisions("text = 'x'\nclass A:\n    def f(self, testo):\n        return testo + text\n", m)
+    assert probs and "function f (line 3), testo -> 'text' would hide" in probs[0]
+    # a class body does not hide names from its methods
+    assert not _collisions("text = 'x'\nclass A:\n    testo = 1\n    def f(self):\n        return text\n", m)
+    # an outer name renamed onto a local of the function (`from grillo import scelta` read where `choice` is local)
+    probs = _collisions("from grillo import scelta\ndef f():\n    choice = 1\n    return scelta.x, choice\n",
+                        {"scelta": "choice"})
+    assert probs == ["f.py: in function f (line 2), scelta -> 'choice' read from outside would find the local "
+                     "'choice' instead"]
+    # an outer name that is renamed too follows the rename: fine
+    assert not _collisions("stato = 1\ndef f(testo):\n    return testo, stato\n", {"stato": "state",
+                                                                                         "testo": "text"})
+
+
+def _attr_problems(sources, names):
+    return ri.attribute_collisions(ri.class_index(sources), names)
+
+
+def test_attribute_collisions_per_class():
+    m = {"testo": "text", "mostra": "show"}
+    # one class with self.testo and a method text
+    probs = _attr_problems({"grillo/a.py": "class A:\n    def __init__(self):\n        self.testo = 1\n"
+                                           "    def text(self): pass\n"}, m)
+    assert probs == ["grillo/a.py:1: class A: testo (A), text (A) would all become 'text'"]
+    # through a project base class in another file
+    srcs = {"grillo/a.py": "class A:\n    def text(self): pass\n",
+            "grillo/b.py": "from grillo.a import A\nclass B(A):\n    def __init__(self):\n        self.testo = 1\n"}
+    assert any("class B: testo (B), text (A)" in p for p in _attr_problems(srcs, m))
+    # two unrelated classes: fine
+    srcs = {"grillo/a.py": "class A:\n    def text(self): pass\nclass B:\n    testo = 1\n"}
+    assert not _attr_problems(srcs, m)
 
 
 def test_reports_dynamic_refs():
@@ -154,7 +207,7 @@ def test_apply_in_a_repo(tmp_path):
     (tmp_path / "grillo" / "uso.py").write_text(
         "from grillo.interfaccia.finestre import Finestra\nfrom .interfaccia import finestre\n"
         "f = finestre.Finestra()\n", encoding="utf-8")
-    (tmp_path / "avvia.bat").write_text("python -m grillo.interfaccia.finestre\r\n", encoding="utf-8")
+    (tmp_path / "avvia.bat").write_bytes(b"python -m grillo.interfaccia.finestre\r\n")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(git + ["add", "."], cwd=tmp_path, check=True)
@@ -236,11 +289,13 @@ def test_argparse_flags_stay_and_dest_follows():
 
 
 def test_string_annotations():
-    names = {"Lettore": "Reader", "lettore": "reader"}
+    names = {"Lettore": "Reader", "lettore": "reader", "Disponibile": "Available"}
     src = ('def f(x: "Lettore", y: "str") -> "grillo.lettore.Lettore":\n    z: list["Lettore"] = []\n'
-           '    return "Lettore"\n')
+           '    return "Lettore"\n'
+           'def g() -> "Disponibile | str | None":\n    w: "dict[str, Lettore]" = {}\n')
     assert _ren(src, names) == ('def f(x: "Reader", y: "str") -> "grillo.reader.Reader":\n'
-                                '    z: list["Reader"] = []\n    return "Lettore"\n')
+                                '    z: list["Reader"] = []\n    return "Lettore"\n'
+                                'def g() -> "Available | str | None":\n    w: "dict[str, Reader]" = {}\n')
 
 
 def test_fstring_conversion_letter_is_not_a_name():
@@ -274,6 +329,10 @@ def test_reports_more_dynamic_refs():
     assert "f.py:6: getattr(…, built from ['eco_']): may reach eco_caratteri, eco_parole" in out
     assert "f.py:7: getattr(…, built from ['leggi_']): may reach leggi_titolo" in out
     assert "f.py:8: names the LLM tool apri_programma, clicca in" in out
+    built = ri.dynamic_refs("g.py", 'for w in ("nucleo",):\n    p.add_argument(f"--{w}")\np.add_argument("--x")\n',
+                            {"nucleo": "core"}, {})
+    assert any(r.startswith("g.py:2: add_argument with an option built at run time") for r in built)
+    assert not any(r.startswith("g.py:3:") for r in built)
     assert ri.llm_tool_names('@tool("x", nome="y")\ndef apri_programma(nome): pass\n'
                              '@t.tool\ndef clicca(): pass\ndef altro(): pass\n') == {"apri_programma", "clicca"}
 
