@@ -575,6 +575,7 @@ _SUONI = {  # (frequenza, millisecondi) uno dopo l'altro
     "penso": ((523, 70),),
     "errore": ((440, 110), (330, 160)),
     "fatto": ((880, 60),),
+    "rotore": ((784, 50), (988, 60)),   # entrata nella modalità touchpad
 }
 
 

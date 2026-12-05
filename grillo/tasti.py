@@ -52,6 +52,7 @@ TASTI_GRILLO = {"entrambi": ((0x2D, 0x14), "Ins o Bloc Maiusc"), "ins": ((0x2D,)
                 "applicazioni": ((0x5D,), "il tasto Applicazioni"), "bloccscorr": ((0x91,), "Bloc Scorr")}
 CTRL, MAIUSC, ALT, WIN = {0x11, 0xA2, 0xA3}, {0x10, 0xA0, 0xA1}, {0x12, 0xA4, 0xA5}, {0x5B, 0x5C}
 _ALTGR = 0xA5
+_ESC = 0x1B
 _NEUTRO = 0xFF           # un codice che non è nessun tasto: manda a vuoto Alt (vedi Tasti._tasto)
 DOPPIO = 0.5             # secondi entro cui il secondo colpo del tasto Grillo lo fa passare
 
@@ -81,6 +82,8 @@ class Tasti:
         # Se impostata, riceve (vk, carattere) di ogni tasto e l'applicazione non lo vede: serve
         # per scrivere qualcosa al lettore (il testo da cercare) senza scriverlo nel documento.
         self.cattura: Callable[[int, str], None] | None = None
+        # Se impostata, Esc da solo va qui e non all'applicazione; gli altri tasti passano (la modalità touchpad).
+        self.su_esc: Callable[[], None] | None = None
         self._giu: set[int] = set()
         self._grillo = 0           # il tasto Grillo tenuto premuto (0: nessuno)
         self._usato = False        # con quel tasto premuto è stato dato un comando
@@ -175,6 +178,10 @@ class Tasti:
             self._alt_dato = self._alt_dato or alt
             if not ripetuto:
                 self.su_comando(bool(self._giu & CTRL), bool(self._giu & MAIUSC), vk, alt)
+            return True
+        if vk == _ESC and self.su_esc and not self._giu & (CTRL | MAIUSC | ALT | WIN):
+            self._mangiati.add(vk)
+            self.su_esc()
             return True
         rapidi = self.rapidi
         if rapidi and self.su_rapido and vk not in CTRL | MAIUSC | ALT | WIN and not self._giu & WIN:

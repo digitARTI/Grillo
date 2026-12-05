@@ -20,9 +20,10 @@ import threading
 import time
 from ctypes import wintypes
 
-from . import capire, eventi, fuoco, java, menu, revisione, ricevitori, web
+from . import capire, eventi, fuoco, java, menu, revisione, ricevitori, touchpad, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
+from .gesti import Gesti
 from . import comandi, impostazioni
 from .impostazioni import leggi
 from .parlato import VELOCITA, VOLUME, Voce, segnale_errore
@@ -90,6 +91,10 @@ _ROTORE_TESTO = {"caratteri": ((0x25, 0x27), False, eventi.CARATTERE),
 # (comando per su, comando per giù): giù abbassa, come in VoiceOver; l'eco su e giù lo cambiano
 _ROTORE_IMPOSTAZIONI = {"velocita": ("piu_veloce", "piu_lento"), "volume": ("piu_forte", "piu_piano"),
                         "eco_caratteri": ("cambia_eco_caratteri",) * 2, "eco_parole": ("cambia_eco_parole",) * 2}
+# I gesti della modalità touchpad (gesti.py): sempre, solo in una pagina in navigazione, altrove.
+_GESTI_ROTORE = {"gira+": "rotore_destra", "gira-": "rotore_sinistra", "su": "rotore_su", "giu": "rotore_giu"}
+_GESTI_PAGINA = {"destra": VK["giu"], "sinistra": VK["su"], "doppio_tocco": VK["invio"]}
+_GESTI_OGGETTI = {"destra": "oggetto_successivo", "sinistra": "oggetto_precedente", "doppio_tocco": "oggetto_attiva"}
 _NEUTRO = 0xFF  # un codice che non è nessun tasto (come in tasti.py): Alt lasciato dopo non apre il menu
 _ESTESO, _SU_TASTO = 1, 2  # KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP
 
@@ -272,6 +277,8 @@ class Lettore:
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
         self.rotore = Rotore()
+        self.touchpad: touchpad.Touchpad | None = None  # la modalità touchpad, se accesa
+        self._gesti: Gesti | None = None
         self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
         threading.Thread(target=self._gira, name="lettore", daemon=True).start()
 
@@ -303,7 +310,8 @@ class Lettore:
             adesso = time.perf_counter()
             scadenze = [s for s in (self._verifica, self._leggi[1] + DOPO_IL_CURSORE if self._leggi else 0.0,
                                     self._attivo[0] + DOPO_IL_TASTO if self._attivo else 0.0,
-                                    self._scelta_detta[1] + DOPO_LA_SCELTA if self._scelta_detta else 0.0) if s]
+                                    self._scelta_detta[1] + DOPO_LA_SCELTA if self._scelta_detta else 0.0,
+                                    (self._gesti.scadenza() or 0.0) if self._gesti else 0.0) if s]
             try:
                 ev = self._q.get(timeout=max(0.0, min(scadenze) - adesso) if scadenze else 1.0)
             except queue.Empty:
@@ -319,6 +327,8 @@ class Lettore:
                     if self._verifica and adesso >= self._verifica:
                         self._verifica = 0.0
                         self._riguarda()
+                    if self._gesti:
+                        self._gesti.tempo(adesso)
                 except Exception:
                     log.exception("Errore del lettore dopo l'attesa")
                 continue
@@ -724,8 +734,61 @@ class Lettore:
             self.canale.invia({"t": "rotore", "a": "interfaccia", "modi": [m.nome for m in validi],
                                "scelto": validi.index(self.rotore.scelto()), "valore": valore})
 
+    # --- la modalità touchpad (Grillo+Maiuscolo+T; touchpad.py e gesti.py) -------------------
+
     def modalita_touchpad(self) -> None:
-        self.voce.di("Touchpad non ancora pronto")
+        """Entra o esce. Le dita arrivano dal thread del touchpad in coda (_dita) e i gesti si fanno qui."""
+        if self.touchpad is not None:
+            self._esci_touchpad()
+            return
+        perche = touchpad.disponibile()
+        if perche:
+            self.voce.di(perche)
+            return
+        tp = touchpad.Touchpad(lambda d, t: self._q.put(("dita", d, t)),
+                               lambda: self._q.put(("esci_touchpad",)))
+        try:
+            tp.accendi()
+        except Exception:
+            log.exception("Modalità touchpad non partita")
+            self.voce.di("La modalità touchpad non è partita")
+            return
+        self.touchpad, self._gesti = tp, Gesti(self._gesto)
+        self.tasti.su_esc = lambda: self._q.put(("esci_touchpad",))
+        self.voce.di("Rotore sul touchpad, anche il mouse è fermo")
+        if leggi("generale.suoni"):
+            self.voce.suono("rotore")
+
+    def _spegni_touchpad(self) -> bool:
+        """Spegne la modalità touchpad se è accesa (tasto, Esc, caduta del suo thread, chiusura)."""
+        tp, self.touchpad, self._gesti = self.touchpad, None, None
+        self.tasti.su_esc = None
+        if tp is None:
+            return False
+        tp.spegni()
+        return True
+
+    def _esci_touchpad(self) -> None:
+        if self._spegni_touchpad():
+            self.voce.di("Touchpad normale")
+
+    def _dita(self, dita: dict, t: float) -> None:
+        if self._gesti:
+            self._gesti.quadro(dita, t)
+
+    def _gesto(self, nome: str) -> None:
+        """Un gesto riconosciuto (gesti.py): fa quello che fanno i tasti, come in VoiceOver."""
+        t = time.perf_counter()
+        self.voce.origine = t
+        log.info("Gesto: %s", nome)
+        if nome == "tocco_due":
+            self.voce.taci()  # come Ctrl da solo
+        elif nome in _GESTI_ROTORE:
+            getattr(self, _GESTI_ROTORE[nome])()
+        elif nome in _GESTI_PAGINA and self.contesto_rotore() == "web":
+            self._rapido(False, False, _GESTI_PAGINA[nome], t)  # come il tasto vero nella pagina
+        elif nome in _GESTI_OGGETTI:
+            getattr(self, _GESTI_OGGETTI[nome])()
 
     # --- comandi (tasto Grillo + ...) --------------------------------------------------------
 
@@ -1398,6 +1461,7 @@ class Lettore:
         # Lascia liberi il servizio di NVDA e il nome di JAWS. In un thread suo: se un ricevitore sta
         # partendo proprio ora la chiusura aspetterebbe, e il supervisore dà 3 secondi in tutto.
         threading.Thread(target=self.ricevitori.chiudi, name="ricevitori-chiudi", daemon=True).start()
+        self._spegni_touchpad()  # prima di tutto: il mouse non resta mai fermo
         self.voce.di("Grillo chiuso" if self.canale else "Lettore chiuso")
         self.voce.aspetta(2 if self.canale else 3)  # il supervisore dà 3 secondi a tutti per chiudersi
         self.tasti.chiudi()
@@ -1438,6 +1502,10 @@ def main(con_canale: bool = False) -> None:
         ricevitori.togli_registrazione()  # i resti di una caduta: il nome di JAWS senza nessuno dietro
     except Exception:
         log.exception("Registrazione di JAWS rimasta da prima non tolta")
+    try:
+        touchpad.ripristina_se_serve()  # Grillo caduto in modalità touchpad: i gesti di Windows tornano
+    except Exception:
+        log.exception("Gesti del touchpad rimasti da prima non rimessi")
     lettore = Lettore()
     nucleo = None
     if con_canale:
@@ -1486,6 +1554,10 @@ def main(con_canale: bool = False) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        try:
+            lettore._spegni_touchpad()
+        except Exception:
+            log.exception("Modalità touchpad non spenta")
         ultimo = threading.Thread(target=lettore.ricevitori.chiudi, name="ricevitori-chiudi", daemon=True)
         ultimo.start()
         ultimo.join(1.0)  # di solito è già fatto da chiudi(); comunque non si resta appesi qui

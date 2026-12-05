@@ -65,7 +65,7 @@ def tasti(monkeypatch):
     comandi = []
     t.su_tasto = lambda vk, ch: None
     t.su_comando = lambda *a: comandi.append(a)
-    t.su_rapido, t.rapidi, t.anche_finti, t.cattura, t.su_rilascio = None, None, False, None, None
+    t.su_rapido, t.rapidi, t.anche_finti, t.cattura, t.su_rilascio, t.su_esc = None, None, False, None, None, None
     t.grillo, t.nome_grillo = modulo.TASTI_GRILLO["ins"]
     t._giu, t._grillo, t._usato, t._mangiati, t._ultimo_colpo, t._lascia = set(), 0, False, set(), (0, 0.0), 0
     t._alt_dato = False
