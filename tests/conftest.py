@@ -5,10 +5,30 @@
 Le fixture che toccano lettore.py servono Windows: altrove, chi le usa si salta insieme al suo file.
 """
 
+import importlib
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
+
+
+def importa_o_salta(nome: str, minversion: str | None = None, reason: str | None = None):
+    """Come pytest.importorskip, ma solo per le librerie esterne: se a non caricarsi è un modulo di Grillo
+    (un nome sbagliato, un import rotto) la prova fallisce invece di saltare. Su GitHub le prove girano
+    senza PySide6 e il programma di NVDA, e quelle si devono saltare; un errore dentro Grillo no."""
+    try:
+        return importlib.import_module(nome)
+    except ImportError as e:
+        if (e.name or "").split(".")[0] == "grillo":
+            raise
+        pytest.skip(reason or f"non si carica {nome!r}: {e}")
+
+
+if sys.platform == "win32":
+    # Le prove usano pytest.importorskip in tanti posti: su Windows vale la regola qui sopra. Altrove i
+    # moduli di Windows non si caricano per niente, e le prove di Windows si saltano già da sole.
+    pytest.importorskip = importa_o_salta
 
 
 @pytest.fixture
@@ -95,34 +115,10 @@ def display_finto():
 
 @pytest.fixture
 def lettore_finto(impostazioni_tmp):
-    """Un Lettore senza avviare niente: voce finta, nessun canale, eco come da impostazioni, rotore nuovo."""
+    """Il lettore vero senza avviare niente (Lettore.per_prove): voce finta, nessun canale, nessuna pagina
+    web davanti, impostazioni di prova. I campi del lettore sono quelli veri: uno nuovo arriva da sé."""
     lettore = pytest.importorskip("grillo.lettore")
-    from grillo.braille import Braille
-    from grillo.rotore import Rotore
-
-    l = lettore.Lettore.__new__(lettore.Lettore)
-    l.voce = _VoceFinta()
-    l.canale = None
+    l = lettore.Lettore.per_prove(_VoceFinta())
     l.inviati = []
-    l.eco_caratteri = impostazioni_tmp.valore("tastiera.eco_caratteri")
-    l.eco_parole = impostazioni_tmp.valore("tastiera.eco_parole")
-    l.rotore = Rotore()
-    l.braille = Braille(None)  # nessuna barra: tiene lo stato e non mostra niente
-    l.barre = None
-    # I moduli per programma, senza guardare che cosa c'è in primo piano sul PC che fa le prove.
-    from grillo.moduli import Registro
-
-    l.moduli = Registro.di_serie(l, nome_finestra=lambda hwnd: "")
-    l.modulo = l.moduli.predefinito
-    from grillo import braille_tasti
-
-    l._mappa_barra = braille_tasti.mappa(None, lettore._metodi_comandi())
-    l._scrittura = braille_tasti.Scrittura(l._indietro)
-    l._studio, l._intestazione, l._conferma = False, "", None
-    l._eco, l._assistente = None, ("", 0.0)
-    l._formattazione, l._formati = False, None
-    l._barra_cursore = False
-    l._riga = None
     l.web = SimpleNamespace(indice=None, scrittura=False, dentro=False)  # nessuna pagina web davanti
-    l._ultimo = None
     return l

@@ -19,6 +19,7 @@ import re
 import threading
 import time
 from ctypes import wintypes
+from typing import Callable
 
 from . import braille, braille_hid, braille_presentazione, braille_tasti, braille_traduci, capire, eventi, fuoco, java, menu, revisione, ricevitori, touchpad, web
 from .dizionario import Pronuncia
@@ -263,6 +264,64 @@ class Lettore:
         self.voce.prepara([carattere(c) for c in "abcdefghijklmnopqrstuvwxyz0123456789"]
                           + list(CARATTERI.values()) + ["vuoto", "fine", "a capo", "asterisco"]
                           + list(STATI_DETTI) + [r + "," for r in ruoli] + ruoli)
+        self._stato()
+        self.segnali = eventi.Segnali(self._su_segnale, lambda d, t: self._q.put(("menu", d, t)),
+                                      lambda nome, ruolo, t: self._q.put(("scelta", nome, ruolo, t)),
+                                      lambda: time.perf_counter() - self._tasto_a < DOPO_UN_CAMBIO)
+        # I programmi Java (Swing): Windows ne vede solo la cornice, il resto si chiede a Java (java.py).
+        self.java = java.Ponte(lambda t: self._q.put(("guarda", t)), lambda d, t: self._q.put(("menu_java", d, t)))
+        self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)),
+                                      lambda t: self._q.put(("guarda", t)),
+                                      lambda testo, pid, att, t: self._q.put(("notifica", testo, pid, att, t)))
+        # Quello che le applicazioni dicono direttamente a NVDA e a JAWS (Sonarpad, per esempio).
+        # con_ricevitori falso (banchi e prove del lettore): restano spenti, e il PC di prova non si
+        # ritrova il servizio di NVDA aperto e il nome di JAWS registrato.
+        self.ricevitori = ricevitori.Ricevitori(
+            self._q.put, lambda canale: con_ricevitori and leggi(f"lettore.ricevi_{canale}"),
+            ogni=ricevitori.OGNI if con_ricevitori else 0)
+        self.ingresso = self.ricevitori.ingresso
+        self.tasti = Tasti(self._su_tasto, self._su_comando, anche_finti,
+                           lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
+        self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
+        # Che cosa va sulla barra braille (braille.py), e chi cerca e tiene collegata la barra (braille_hid.py).
+        traduci, come = braille_traduci.scegli(leggi("braille.tabella"))
+        log_barra.info("Braille: %s", come)
+        self.braille = braille.Braille(None, traduci=traduci, durata_messaggi=leggi("braille.tempo_messaggi"),
+                                       vuota=0)
+        self.braille.presentazione = braille_presentazione.Presentazione.da_file(_file_braille())
+        if leggi("braille.attivo"):
+            self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"),
+                                                 produttori=leggi("braille.produttori"),
+                                                 escludi={leggi("scheda.porta")}, driver=leggi("braille.driver"),
+                                                 porta=leggi("braille.porta"), brltty=leggi("braille.brltty"))
+        self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
+        self.tasti.su_rimesso = lambda: self._q.put(("tastiera_rimessa",))
+        # Quello che Grillo dice per un comando va anche sulla barra (vedi _con_eco): la voce si avvolge qui.
+        di_vera = self.voce.di
+
+        def di_con_eco(testo, *a, **k):
+            di_vera(testo, *a, **k)
+            if self._eco is not None and testo and threading.current_thread() is self._filo:
+                self._eco.append(str(testo))
+
+        self.voce.di = di_con_eco
+        self._filo = threading.Thread(target=self._gira, name="lettore", daemon=True)
+        self._filo.start()
+
+    @classmethod
+    def per_prove(cls, voce, nome_finestra: Callable[[int], str] = lambda hwnd: "") -> "Lettore":
+        """Il lettore con tutto il suo stato ma senza avviare niente: niente thread, ganci, voce vera, ponte
+        di Java, pagina web, ricevitori né barre (sono None: chi prova li sostituisce con i suoi finti).
+        nome_finestra: il programma in primo piano per il registro dei moduli (di base nessuno)."""
+        l = cls.__new__(cls)
+        l.voce = voce
+        l.segnali = l.java = l.annunci = l.ricevitori = l.ingresso = l.tasti = l.web = None
+        l._stato(nome_finestra)
+        return l
+
+    def _stato(self, nome_finestra: Callable[[int], str] | None = None) -> None:
+        """I campi del lettore che non avviano niente (vedi per_prove). nome_finestra: per il registro dei
+        moduli; senza, il programma vero della finestra in primo piano."""
         self.eco_caratteri = leggi("tastiera.eco_caratteri")
         self.eco_parole = leggi("tastiera.eco_parole")
         self.comandi = comandi.attivi()    # i tasti di base con quelli scelti dall'utente (tasti.json)
@@ -308,38 +367,15 @@ class Lettore:
         self._scheda: tuple[str, float] | None = None       # la scheda appena scelta: la dice il prossimo focus
         self._col_focus: tuple[str, float] | None = None    # il testo di una pagina di Grillo: lo dice il prossimo focus
         self._barra_cursore = False        # un evento del cursore per la barra è già in coda
-        self.braille = braille.Braille(None)  # quello vero più sotto, con la tabella delle impostazioni
-        self.segnali = eventi.Segnali(self._su_segnale, lambda d, t: self._q.put(("menu", d, t)),
-                                      lambda nome, ruolo, t: self._q.put(("scelta", nome, ruolo, t)),
-                                      lambda: time.perf_counter() - self._tasto_a < DOPO_UN_CAMBIO)
+        self.braille = braille.Braille(None)  # quello vero lo mette __init__, con la tabella delle impostazioni
+        self.barre: braille_hid.Cercatore | None = None
         self._annunciati: dict[str, float] = {}  # testo -> quando è stato detto, per non ripeterlo
         self._detti_da_app: dict[str, float] = {}  # lo stesso per quello che le app dicono a NVDA o a JAWS
-        # I programmi Java (Swing): Windows ne vede solo la cornice, il resto si chiede a Java (java.py).
-        self.java = java.Ponte(lambda t: self._q.put(("guarda", t)), lambda d, t: self._q.put(("menu_java", d, t)))
-        self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)),
-                                      lambda t: self._q.put(("guarda", t)),
-                                      lambda testo, pid, att, t: self._q.put(("notifica", testo, pid, att, t)))
-        # Quello che le applicazioni dicono direttamente a NVDA e a JAWS (Sonarpad, per esempio).
-        # con_ricevitori falso (banchi e prove del lettore): restano spenti, e il PC di prova non si
-        # ritrova il servizio di NVDA aperto e il nome di JAWS registrato.
-        self.ricevitori = ricevitori.Ricevitori(
-            self._q.put, lambda canale: con_ricevitori and leggi(f"lettore.ricevi_{canale}"),
-            ogni=ricevitori.OGNI if con_ricevitori else 0)
-        self.ingresso = self.ricevitori.ingresso
         self._arretrato = ricevitori.Arretrato()  # quanta voce delle app aspetta ancora (solo dal thread del lettore)
-        self.tasti = Tasti(self._su_tasto, self._su_comando, anche_finti,
-                           lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
-        self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
         # I moduli per programma (moduli/): leggono i motori qui sopra (self.java, self.web) dal lettore.
-        self.moduli = Registro.di_serie(self)
+        self.moduli = Registro.di_serie(self, nome_finestra)
         self.modulo = self.moduli.predefinito  # il modulo del focus annunciato
         self.rotore = Rotore()
-        # Che cosa va sulla barra braille (braille.py), e chi cerca e tiene collegata la barra (braille_hid.py).
-        traduci, come = braille_traduci.scegli(leggi("braille.tabella"))
-        log_barra.info("Braille: %s", come)
-        self.braille = braille.Braille(None, traduci=traduci, durata_messaggi=leggi("braille.tempo_messaggi"),
-                                       vuota=0)
-        self.braille.presentazione = braille_presentazione.Presentazione.da_file(_file_braille())
         self._mappa_barra = braille_tasti.mappa(_file_braille("braille_tasti.json"), _metodi_comandi())
         self._scrittura = braille_tasti.Scrittura(self._indietro)   # la parola scritta dalla tastiera braille
         self._studio = False               # modalità studio: un tasto di instradamento dice il carattere
@@ -347,28 +383,10 @@ class Lettore:
         self._assistente: tuple[str, float] = ("", 0.0)  # la risposta dell'assistente sulla barra, e quando
         self._formattazione = leggi("braille.formattazione")
         self._formati: tuple[str, list] | None = None   # la formattazione chiesta per l'ultima riga
-        self.barre: braille_hid.Cercatore | None = None
-        if leggi("braille.attivo"):
-            self.barre = braille_hid.Cercatore(self._q.put, leggi("braille.cursore_lampeggia"),
-                                                 produttori=leggi("braille.produttori"),
-                                                 escludi={leggi("scheda.porta")}, driver=leggi("braille.driver"),
-                                                 porta=leggi("braille.porta"), brltty=leggi("braille.brltty"))
         self.touchpad: touchpad.Touchpad | None = None  # la modalità touchpad, se accesa
         self._gesti: Gesti | None = None
-        self.tasti.su_rilascio = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
-        self.tasti.su_rimesso = lambda: self._q.put(("tastiera_rimessa",))
-        # Quello che Grillo dice per un comando va anche sulla barra (vedi _con_eco): la voce si avvolge qui.
-        self._eco: list[str] | None = None
-        di_vera = self.voce.di
-
-        def di_con_eco(testo, *a, **k):
-            di_vera(testo, *a, **k)
-            if self._eco is not None and testo and threading.current_thread() is self._filo:
-                self._eco.append(str(testo))
-
-        self.voce.di = di_con_eco
-        self._filo = threading.Thread(target=self._gira, name="lettore", daemon=True)
-        self._filo.start()
+        self._eco: list[str] | None = None  # quello che dice un comando, per la barra (vedi _con_eco)
+        self._filo: threading.Thread | None = None  # il thread del lettore (None: non avviato)
 
     def pronto(self, secondi: float = 15.0) -> bool:
         return all(e.wait(secondi) for e in (self.voce._pronta, self.segnali.pronto, self.annunci.pronto,

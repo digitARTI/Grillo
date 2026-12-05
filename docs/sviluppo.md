@@ -70,7 +70,10 @@ rivedere: le riscritture si giudicano solo a orecchio, e vanno risentite con ogn
 
 GitHub lancia `tests\` su Windows a ogni modifica (`.github/workflows/prove.yml`), senza la libreria
 client di NVDA: le prove che la usano (SSML, messaggi enormi, chiamate insieme, 32 bit) lì si saltano e
-vanno lanciate a mano prima di un rilascio.
+vanno lanciate a mano prima di un rilascio. Sono le sole che si saltano: le librerie che servono alle altre
+(Pillow, PySide6 di base, pyserial) si installano alle versioni di `requirements-windows.lock`. Nelle prove
+su Windows, se un modulo di Grillo non si carica la prova fallisce invece di saltare (`importa_o_salta` in
+`tests/conftest.py`): si salta solo per una libreria esterna che manca.
 
 `nativo\grillo_nvdactl.exe` è nel repo già compilato. Per rifarlo dopo aver cambiato
 `nativo\nvdactl\nvdactl.c` serve MSYS2 con gcc e `widl`: vedi `nativo\nvdactl\LEGGIMI.md`.
