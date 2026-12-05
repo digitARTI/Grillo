@@ -68,22 +68,33 @@ def tasti(monkeypatch):
     t.su_rapido, t.rapidi, t.anche_finti, t.cattura, t.su_rilascio, t.su_esc = None, None, False, None, None, None
     t.grillo, t.nome_grillo = modulo.TASTI_GRILLO["ins"]
     t._giu, t._grillo, t._usato, t._mangiati, t._ultimo_colpo, t._lascia = set(), 0, False, set(), (0, 0.0), 0
-    t._alt_dato = False
 
     def premi(vk, giu, flags=0):
         return t._tasto(giu, SimpleNamespace(vk=vk, flags=flags, scan=0))
     return t, premi, comandi, mandati
 
 
-def test_alt_lasciato_dopo_un_comando_e_annullato(tasti):
+def test_comando_con_alt_manda_subito_il_tasto_neutro(tasti):
+    # Mentre il tasto del comando si mangia (Alt ancora giù): l'applicazione vede Alt giù, il tasto neutro,
+    # poi Alt su, e non apre la barra dei menu. Al rilascio di Alt non si manda più niente: dal hook
+    # arriverebbe dopo Alt su, troppo tardi.
     t, premi, comandi, mandati = tasti
     assert premi(GRILLO, True) and not premi(ALT, True)        # Grillo mangiato, Alt passa
-    assert premi(DESTRA, True) and premi(DESTRA, False)
+    assert premi(DESTRA, True)
     assert comandi == [(False, False, DESTRA, True)]
-    assert mandati == []
-    assert not premi(ALT, False)                                # Alt su passa, ma prima il tasto neutro
+    assert mandati == [(0xFF, 0), (0xFF, 2)]
+    assert premi(DESTRA, True)                                  # ripetuto: niente di nuovo
+    assert premi(DESTRA, False)
+    assert not premi(ALT, False)                                # Alt su passa e basta
     assert mandati == [(0xFF, 0), (0xFF, 2)]
     premi(GRILLO, False)
+
+
+def test_comando_senza_alt_non_manda_il_tasto_neutro(tasti):
+    t, premi, comandi, mandati = tasti
+    premi(GRILLO, True)
+    assert premi(DESTRA, True) and premi(DESTRA, False)
+    assert comandi == [(False, False, DESTRA, False)] and mandati == []
 
 
 def test_alt_senza_comando_non_manda_niente(tasti):
@@ -93,15 +104,24 @@ def test_alt_senza_comando_non_manda_niente(tasti):
     assert mandati == [] and comandi == []
 
 
-def test_alt_su_finto_non_rompe_e_non_annulla(tasti):
+def test_alt_su_finto_passa(tasti):
     t, premi, comandi, mandati = tasti
     premi(GRILLO, True)
     premi(ALT, True)
     premi(DESTRA, True)
     assert not premi(ALT, False, FINTO)                         # l'Alt su che manda il lettore: passa e basta
-    assert mandati == []
-    assert not premi(ALT, False)                                # quello vero annulla una volta sola
+    assert ALT in t._giu                                        # l'utente tiene ancora Alt
+    assert not premi(ALT, False)
     assert mandati == [(0xFF, 0), (0xFF, 2)]
+
+
+def test_con_anche_finti_il_tasto_neutro_non_e_un_comando(tasti):
+    # Nei banchi di prova (anche_finti) il tasto neutro mandato dal hook ripassa dal hook: non è un comando.
+    t, premi, comandi, mandati = tasti
+    t.anche_finti = True
+    premi(GRILLO, True)
     premi(ALT, True)
-    premi(ALT, False)
-    assert len(mandati) == 2
+    premi(DESTRA, True)
+    assert not premi(0xFF, True, FINTO) and not premi(0xFF, False, FINTO)
+    assert comandi == [(False, False, DESTRA, True)]
+    assert 0xFF not in t._giu and 0xFF not in t._mangiati

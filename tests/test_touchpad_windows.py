@@ -49,7 +49,13 @@ class User32Finto:
         self.tolti = []          # hook tolti
         self.raw = []            # dwFlags di ogni RegisterRawInputDevices
         self.distrutte = []
-        self.coda: queue.Queue = queue.Queue()
+        self.code: dict[int, queue.Queue] = {}  # la coda dei messaggi di ogni thread
+        self._lock = threading.Lock()
+        self.thread_hook = self.thread_raw = None  # in che thread si installa il hook, si registra Raw Input
+
+    def coda(self, tid):
+        with self._lock:
+            return self.code.setdefault(tid, queue.Queue())
 
     def SystemParametersInfoW(self, azione, dim, ptr, fl):
         p = ptr._obj
@@ -79,6 +85,7 @@ class User32Finto:
 
     def RegisterRawInputDevices(self, arr, n, dim):
         self.raw.append(arr[0].dwFlags)
+        self.thread_raw = self.thread_raw or threading.get_native_id()
         return 1
 
     def SetWindowsHookExW(self, quale, proc, hmod, tid):
@@ -87,7 +94,7 @@ class User32Finto:
             assert self.hook_lento.wait(10)
         if not self.hook_ok:
             return None
-        self.hook = proc
+        self.hook, self.thread_hook = proc, threading.get_native_id()
         return 1234
 
     def UnhookWindowsHookEx(self, h):
@@ -98,7 +105,7 @@ class User32Finto:
         return 0
 
     def GetMessageW(self, msg, h, a, b):
-        cosa = self.coda.get(timeout=5)
+        cosa = self.coda(threading.get_native_id()).get(timeout=5)
         if cosa == "errore":
             raise RuntimeError("caduta finta")
         return 0  # WM_QUIT
@@ -109,7 +116,7 @@ class User32Finto:
     def PostThreadMessageW(self, tid, msg, w, l):
         if self.quit_perso:
             return 0
-        self.coda.put("quit")
+        self.coda(tid).put("quit")
         return 1
 
     def PeekMessageW(self, msg, h, a, b, togli):
@@ -325,8 +332,9 @@ def test_thread_lento_e_quit_perso_il_mouse_non_resta_fermo(tp, finto, monkeypat
         t.accendi()                                            # non ha aspettato il hook: già spento
     assert finto.gesti() == dict.fromkeys(GESTI, 1)
     finto.hook_lento.set()                                     # il hook arriva adesso, e il WM_QUIT è perso
-    th[0].join(5)
-    assert not th[0].is_alive()
+    for x in th:                                               # il thread del touchpad e quello del hook
+        x.join(5)
+        assert not x.is_alive()
     assert not t.attivo and finto.tolti == [1234] and finto.raw == [0x100, 0x1]
 
 
@@ -344,12 +352,44 @@ def test_se_il_thread_cade_si_rimette_tutto_e_lo_si_dice(tp, finto):
     caduto = threading.Event()
     t = tp.Touchpad(lambda d, t: None, su_caduta=caduto.set)
     t.accendi()
-    finto.coda.put("errore")
+    topo = t._thread_topo
+    finto.coda(t._thread.native_id).put("errore")
     assert caduto.wait(5)
+    topo.join(5)
+    assert not topo.is_alive()
     assert not t.attivo
     assert finto.gesti() == dict.fromkeys(GESTI, 1) and not tp._file().exists()
     assert finto.tolti == [1234]
     t.spegni()                                                 # dopo la caduta: niente di doppio
+    assert len(finto.set) == 2
+
+
+def test_il_hook_del_mouse_ha_un_thread_suo(tp, finto):
+    # Il thread del hook fa solo GetMessage: la decodifica (Raw Input) sta nell'altro e non lo rallenta.
+    t = tp.Touchpad(lambda d, t: None)
+    t.accendi()
+    touchpad, topo = t._thread, t._thread_topo
+    try:
+        assert finto.thread_raw == touchpad.native_id
+        assert finto.thread_hook == topo.native_id != touchpad.native_id
+    finally:
+        t.spegni()
+    assert not touchpad.is_alive() and not topo.is_alive()
+    assert finto.tolti == [1234] and finto.raw[-1] == 0x1
+
+
+def test_se_il_thread_del_hook_cade_si_spegne_tutto(tp, finto):
+    caduto = threading.Event()
+    t = tp.Touchpad(lambda d, t: None, su_caduta=caduto.set)
+    t.accendi()
+    touchpad, topo = t._thread, t._thread_topo
+    finto.coda(topo.native_id).put("errore")
+    assert caduto.wait(5)
+    touchpad.join(5)
+    assert not t.attivo and not touchpad.is_alive() and not topo.is_alive()
+    assert finto.tolti == [1234] and finto.raw[-1] == 0x1 and finto.distrutte == [99]
+    assert finto.gesti() == dict.fromkeys(GESTI, 1) and not tp._file().exists()
+    t.spegni()
     assert len(finto.set) == 2
 
 
@@ -376,7 +416,8 @@ def lettore_tp(lettore_finto, monkeypatch):
     monkeypatch.setattr(lettore.touchpad, "Touchpad", TouchpadFinto)
     l = lettore_finto
     l.touchpad, l._gesti = None, None
-    l.tasti = SimpleNamespace(su_esc=None, chiudi=lambda: None)
+    l.tasti = SimpleNamespace(su_esc=None, chiudi=lambda: None, _giu=set())
+    l.comandi = lettore.comandi.attivi({})
     l.voce.suono = lambda nome: l.voce.detto.append(f"[{nome}]")
     l.voce.taci = lambda: l.voce.detto.append("[taci]")
     l._q = queue.Queue()
@@ -393,7 +434,7 @@ def test_la_modalita_touchpad_entra_ed_esce_con_lo_stesso_tasto(lettore_tp):
     l = lettore_tp
     l.modalita_touchpad()
     assert l.touchpad.attivo and l.tasti.su_esc is not None
-    assert l.voce.detto[0] == "Rotore sul touchpad, anche il mouse è fermo"
+    assert l.voce.detto[0] == "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
     tp = l.touchpad
     l.modalita_touchpad()
     assert tp.spento == 1 and l.touchpad is None and l.tasti.su_esc is None
@@ -404,11 +445,32 @@ def test_la_modalita_touchpad_esce_con_esc(lettore_tp):
     l = lettore_tp
     l.modalita_touchpad()
     tp = l.touchpad
-    l.tasti.su_esc()                         # dal thread del hook: solo in coda
-    assert tp.spento == 0
+    l.tasti.su_esc()                         # dal thread del hook: il mouse si sblocca subito, il resto in coda
+    assert not tp.attivo and tp.spento == 0
     _svuota(l)
     assert tp.spento == 1 and l.touchpad is None and l.tasti.su_esc is None
     assert l.voce.detto[-1] == "Touchpad normale"
+
+
+def test_grillo_maiuscolo_t_sblocca_il_mouse_gia_dal_hook(lettore_tp):
+    # Il thread del lettore può essere fermo (UI Automation su un'app appesa): il mouse non deve aspettarlo.
+    l = lettore_tp
+    l.modalita_touchpad()
+    tp = l.touchpad
+    l._su_comando(False, False, 0x27, True)  # un altro comando: la modalità resta
+    assert tp.attivo
+    l._su_comando(False, True, 0x54, False)  # Grillo+Maiuscolo+T, dal thread del hook
+    assert not tp.attivo and tp.spento == 0
+    _svuota(l)
+    assert tp.spento == 1 and l.touchpad is None
+    assert l.voce.detto[-1] == "Touchpad normale"
+
+
+def test_senza_modalita_touchpad_il_comando_va_solo_in_coda(lettore_tp):
+    l = lettore_tp
+    l._su_comando(False, True, 0x54, False)
+    ev = l._q.get_nowait()
+    assert ev[:4] == ("comando", False, True, 0x54) and ev[5] is False and l._q.empty()
 
 
 def test_la_modalita_touchpad_esce_se_il_thread_cade(lettore_tp):
@@ -510,7 +572,6 @@ def test_esc_va_al_lettore_solo_se_chiesto(monkeypatch):
     t.su_rapido, t.rapidi, t.anche_finti, t.cattura, t.su_rilascio, t.su_esc = None, None, False, None, None, None
     t.grillo, t.nome_grillo = modulo.TASTI_GRILLO["ins"]
     t._giu, t._grillo, t._usato, t._mangiati, t._ultimo_colpo, t._lascia = set(), 0, False, set(), (0, 0.0), 0
-    t._alt_dato = False
     monkeypatch.setattr(t, "_carattere", lambda vk, scan: "")
 
     def premi(vk, giu=True):

@@ -273,7 +273,7 @@ class Lettore:
             ogni=ricevitori.OGNI if con_ricevitori else 0)
         self.ingresso = self.ricevitori.ingresso
         self._arretrato = ricevitori.Arretrato()  # quanta voce delle app aspetta ancora (solo dal thread del lettore)
-        self.tasti = Tasti(self._su_tasto, lambda c, m, vk, alt: self._q.put(("comando", c, m, vk, time.perf_counter(), alt)), anche_finti,
+        self.tasti = Tasti(self._su_tasto, self._su_comando, anche_finti,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
         self.rotore = Rotore()
@@ -295,6 +295,15 @@ class Lettore:
             self._q.put(("guarda", t))
 
     # --- tastiera (thread del hook: solo cose immediate) ------------------------------------
+
+    def _su_comando(self, ctrl: bool, maiusc: bool, vk: int, alt: bool) -> None:
+        t = time.perf_counter()
+        tp = self.touchpad
+        if tp is not None and self.comandi.get(comandi.chiave(ctrl, maiusc, vk, alt), ("",))[0] == "modalita_touchpad":
+            # Esce dalla modalità touchpad: il mouse si sblocca subito, anche se il thread del lettore è fermo
+            # su un'applicazione che non risponde. Il resto (gesti di Windows, voce) lo fa il comando dalla coda.
+            tp.attivo = False
+        self._q.put(("comando", ctrl, maiusc, vk, t, alt))
 
     def _su_tasto(self, vk: int, ch: str) -> None:
         if vk in MAIUSC | ALT | WIN:
@@ -689,6 +698,7 @@ class Lettore:
         elif modo.chiave in _ROTORE_WEB:
             self._tasto_a, self._leggi, self._parola = t, None, ""
             self.web.dal_rotore(_ROTORE_WEB[modo.chiave], su, t)
+            self._rotore_mostra()
         else:
             frecce, ctrl, unita = _ROTORE_TESTO[modo.chiave]
             vk = frecce[0 if su else 1]
@@ -698,18 +708,21 @@ class Lettore:
             self._tasto_a, self._vk, self._parola = t, vk, ""
             self._leggi = (unita, t) if (self._ultimo or {}).get("tipo") in _SCRIVIBILI else None
             self._rotore_freccia(vk, ctrl)
+            self._rotore_mostra()
 
-    @staticmethod
-    def _rotore_freccia(vk: int, ctrl: bool) -> None:
-        """Manda una freccia all'applicazione mentre l'utente tiene ancora Alt (e il tasto Grillo):
-        prima Alt su, preceduto da un tasto neutro perché l'applicazione non apra la barra dei menu.
-        Tutti tasti «finti»: il hook li lascia passare senza contarli (vedi tasti.Tasti._tasto)."""
+    def _rotore_freccia(self, vk: int, ctrl: bool) -> None:
+        """Manda una freccia all'applicazione. Se l'utente tiene ancora Alt (Grillo+Alt+freccia), prima Alt su,
+        preceduto da un tasto neutro perché l'applicazione non apra la barra dei menu; dai gesti del touchpad
+        Alt non c'è e la freccia va da sola. Tutti tasti «finti»: il hook li lascia passare senza contarli
+        (vedi tasti.Tasti._tasto)."""
         def premi(vk: int, flag: int = 0) -> None:  # con il codice di scansione, come un tasto vero
             user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flag, 0)
 
-        premi(_NEUTRO)
-        premi(_NEUTRO, _SU_TASTO)
-        premi(0x12, _SU_TASTO)
+        giu = self.tasti._giu
+        if any(a in giu for a in ALT):  # Alt dell'utente, come lo vede il hook
+            premi(_NEUTRO)
+            premi(_NEUTRO, _SU_TASTO)
+            premi(0x12, _SU_TASTO)
         if ctrl:
             premi(0x11)
         premi(vk, _ESTESO)
@@ -755,11 +768,17 @@ class Lettore:
             self.voce.di("La modalità touchpad non è partita")
             return
         self.touchpad, self._gesti = tp, Gesti(self._gesto)
-        self.tasti.su_esc = lambda: self._q.put(("esci_touchpad", tp))
+        self.tasti.su_esc = lambda: self._esc_touchpad(tp)
         self._touchpad_mostra(True)
-        self.voce.di("Rotore sul touchpad, anche il mouse è fermo")
+        self.voce.di("Rotore sul touchpad, anche il mouse è fermo. Esc per uscire")
         if leggi("generale.suoni"):
             self.voce.suono("rotore")
+
+    def _esc_touchpad(self, tp: "touchpad.Touchpad") -> None:
+        """Esc nella modalità touchpad, dal thread del hook: il mouse si sblocca subito (anche se il thread del
+        lettore è fermo su un'applicazione che non risponde), il resto passa dalla coda."""
+        tp.attivo = False
+        self._q.put(("esci_touchpad", tp))
 
     def _spegni_touchpad(self) -> bool:
         """Spegne la modalità touchpad se è accesa (tasto, Esc, caduta del suo thread, chiusura)."""
@@ -783,8 +802,9 @@ class Lettore:
             self.voce.di("Touchpad normale")
 
     def _dita(self, dita: dict, t: float) -> None:
-        if self._gesti:
-            self._gesti.quadro(dita, t)
+        g = self._gesti  # una volta sola: la modalità può spegnersi intanto
+        if g:
+            g.quadro(dita, t)
 
     def _gesto(self, nome: str) -> None:
         """Un gesto riconosciuto (gesti.py): fa quello che fanno i tasti, come in VoiceOver."""

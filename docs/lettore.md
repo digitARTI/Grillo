@@ -191,7 +191,8 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
 ## Rotore
 
 Come quello di VoiceOver: si gira tra alcuni «modi» e poi, con su e giù, si fa quel modo. Si dà
-con il tasto Grillo premuto, come gli altri comandi.
+con il tasto Grillo premuto, come gli altri comandi, e con **Alt sinistro**: Alt destro, sulle
+tastiere italiane, è AltGr.
 
 - **Grillo + Alt + frecce destra e sinistra**: gira il rotore al modo dopo e prima. Dice il nome del
   modo e, per le impostazioni, il valore («Velocità, 3»). Dopo l'ultimo si torna al primo.
@@ -217,19 +218,30 @@ posto dove non si è mai stati si parte dal primo modo.
   per Grillo + 2 e 3 (eco). Se una impostazione è fissata dai criteri dell'IT, Grillo lo dice e il
   valore non cambia.
 - Le frecce che il rotore manda all'applicazione arrivano **senza Alt**: Grillo toglie Alt prima di
-  mandarle, altrimenti nel browser Alt + freccia sinistra vorrebbe dire «indietro». Quando poi si
-  lascia Alt dopo un comando del rotore, Grillo manda prima un tasto che non fa niente, così Windows
-  **non apre il menu** dell'applicazione.
+  mandarle, altrimenti nel browser Alt + freccia sinistra vorrebbe dire «indietro». A ogni comando
+  dato con Alt tenuto, Grillo manda subito (mentre Alt è ancora giù) un tasto che non fa niente,
+  così quando si lascia Alt Windows **non apre il menu** dell'applicazione.
 - **A schermo**: per chi vede, al centro dello schermo che contiene la finestra in primo piano compare un disco con i modi,
   quello scelto in evidenza e il suo valore. Sparisce da solo dopo un secondo e mezzo, non prende il
   primo piano, non si clicca e non compare nelle catture dello schermo
   ([grillo/interfaccia/disco.py](../grillo/interfaccia/disco.py)). Per vederlo senza Grillo:
   `tools\demo_disco.py`.
 
+Come provarlo, a mano (Grillo aperto):
+
+- Blocco note: Grillo + Alt + freccia destra, poi lascia Alt. La barra dei menu non si attiva (il
+  prossimo tasto scrive nel documento, non apre un menu).
+- Blocco note con del testo, rotore su «Caratteri»: Grillo + Alt + freccia giù. Il cursore va avanti
+  di un carattere, il carattere si sente, e non si apre nessun menu.
+- Edge su una pagina con dei titoli, rotore su «Titoli»: Grillo + Alt + freccia giù, poi lascia Alt.
+  Si va al titolo dopo e lasciare Alt non torna alla pagina di prima.
+
 ### Il rotore sul touchpad
 
 **Grillo + Maiuscolo + T** accende la modalità touchpad, e la spegne. Dice «Rotore sul touchpad,
-anche il mouse è fermo»; quando esce, «Touchpad normale». Si esce anche con **Esc**.
+anche il mouse è fermo. Esc per uscire»; quando esce, «Touchpad normale». Si esce anche con **Esc**.
+Con Esc e con Grillo + Maiuscolo + T il mouse si sblocca subito, anche se il lettore è occupato
+con un'applicazione che non risponde.
 
 Finché è accesa il touchpad non muove più il puntatore e non clicca: serve solo per i gesti.
 Anche il mouse resta fermo. Per chi vede, in un angolo dello schermo resta una piccola etichetta
@@ -256,6 +268,14 @@ Limiti:
   li rimette al prossimo avvio.
 - I gesti di Windows a **tre e quattro dita** (cambio di desktop, finestre aperte) restano accesi e
   scattano comunque. Grillo li ignora.
+- Con in primo piano una finestra avviata **come amministratore**, lì il blocco del mouse ed Esc non
+  funzionano, se Grillo non è anche lui amministratore; i tocchi restano spenti, perché i gesti di
+  Windows sono spenti per tutte le finestre.
+- Il file di ripristino dei gesti di Windows (`%APPDATA%\Grillo\touchpad_ripristino.json`), se è
+  rimasto da una caduta, rimette i gesti com'erano allora: se nel frattempo li hai cambiati nelle
+  impostazioni di Windows, tornano come prima.
+- Nei banchi di prova che fanno reagire Grillo anche ai tasti mandati da un programma
+  (`anche_finti`), lo spostamento nel testo dal rotore (caratteri, parole, righe) non funziona.
 - **Non è ancora stata provata su un touchpad vero**: la logica è provata in automatico, il resto no.
   Per provarla: `tools\prova_rotore.py` (Windows 11, Grillo chiuso) accende la modalità, chiede di
   toccare, ruotare e scorrere, e a fine prova scrive sullo schermo quanti quadri di dita sono arrivati, i gesti

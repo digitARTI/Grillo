@@ -401,6 +401,12 @@ def tasti_mandati(lettore, monkeypatch):
     return mandati
 
 
+@pytest.fixture
+def alt_tenuto(lettore_finto):
+    """L'utente tiene Alt sinistro (Grillo+Alt+freccia): il hook lo vede giù."""
+    lettore_finto.tasti = SimpleNamespace(_giu={0xA4})
+
+
 def test_contesto_web_testo_altro(lettore_finto, davanti):
     l = lettore_finto
     assert l.contesto_rotore() == "altro"
@@ -498,7 +504,23 @@ def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
     assert lettore_finto.voce.detto == ["Collegamenti"]  # quello che si trova lo dice la pagina
 
 
-def test_caratteri_manda_la_freccia_e_chiede_la_lettura(lettore_finto, tasti_mandati, lettore, davanti):
+def test_il_disco_compare_anche_muovendosi_nella_pagina_e_nel_testo(lettore_finto, davanti, tasti_mandati,
+                                                                     alt_tenuto):
+    l = lettore_finto
+    l.canale = SimpleNamespace(invia=l.inviati.append)
+    l.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
+                            dal_rotore=lambda vk, indietro, t: None)
+    l.rotore_giu()                         # titoli, avanti
+    assert l.inviati[-1]["t"] == "rotore" and l.inviati[-1]["valore"] == ""
+    assert l.inviati[-1]["modi"][l.inviati[-1]["scelto"]] == "Titoli"
+    l.web.dentro = False
+    l._ultimo = {"tipo": 50004}
+    del l.inviati[:]
+    l.rotore_giu()                         # caratteri, avanti
+    assert len(l.inviati) == 1 and l.inviati[0]["modi"][l.inviati[0]["scelto"]] == "Caratteri"
+
+
+def test_caratteri_manda_la_freccia_e_chiede_la_lettura(lettore_finto, tasti_mandati, lettore, davanti, alt_tenuto):
     lettore_finto._ultimo = {"tipo": 50004}
     lettore_finto.rotore_giu()             # caratteri: avanti
     # Prima un tasto neutro e Alt su (l'utente tiene ancora Alt), poi la freccia destra (tasto esteso).
@@ -509,14 +531,23 @@ def test_caratteri_manda_la_freccia_e_chiede_la_lettura(lettore_finto, tasti_man
     assert lettore._scan_mandati == {0xFF: 0, 0x12: 0x38, 0x27: 0x4D}
 
 
-def test_in_un_paragrafo_di_libreoffice_come_la_freccia_vera(lettore_finto, tasti_mandati, davanti):
+def test_senza_alt_tenuto_va_solo_la_freccia(lettore_finto, tasti_mandati, davanti):
+    # Dai gesti del touchpad Alt non è giù: niente Alt su né tasto neutro.
+    lettore_finto.tasti = SimpleNamespace(_giu=set())
+    lettore_finto._ultimo = {"tipo": 50004}
+    lettore_finto.rotore_giu()
+    assert tasti_mandati == [(0x27, 1), (0x27, 3)]
+
+
+def test_in_un_paragrafo_di_libreoffice_come_la_freccia_vera(lettore_finto, tasti_mandati, davanti, alt_tenuto):
     lettore_finto._ultimo = {"tipo": 50020, "paragrafo": True}
     lettore_finto.rotore_giu()             # caratteri: la freccia va, ma non si legge al cursore (lo fa _tasto)
     assert tasti_mandati[3:] == [(0x27, 1), (0x27, 3)]
     assert lettore_finto._leggi is None and lettore_finto._vk == 0x27
 
 
-def test_parole_e_righe_mandano_ctrl_freccia_e_freccia_su(lettore_finto, tasti_mandati, lettore, davanti):
+def test_parole_e_righe_mandano_ctrl_freccia_e_freccia_su(lettore_finto, tasti_mandati, lettore, davanti,
+                                                          alt_tenuto):
     lettore_finto._ultimo = {"tipo": 50004}
     lettore_finto.rotore_destra()          # parole
     del tasti_mandati[:]
@@ -549,7 +580,7 @@ def lettore_con_canale(lettore_finto, lettore, monkeypatch):
     monkeypatch.setattr(lettore.touchpad, "Touchpad", _TouchpadFinto)
     l = lettore_finto
     l.touchpad, l._gesti = None, None
-    l.tasti = SimpleNamespace(su_esc=None, chiudi=lambda: None)
+    l.tasti = SimpleNamespace(su_esc=None, chiudi=lambda: None, _giu=set())
     l.voce.suono = lambda nome: None
     l.canale = SimpleNamespace(invia=l.inviati.append)
     return l

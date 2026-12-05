@@ -11,8 +11,10 @@ Finché è accesa:
   Windows non dice in modo affidabile da dove arrivano);
 - Raw Input (pagina 0x0D, uso 0x05) dà i contatti, che hid.dll decodifica.
 
-Tutto in un thread suo, con una finestra solo-messaggi. Se il processo cade, Windows toglie da sé
-il hook e la registrazione: non si resta mai col mouse bloccato.
+Raw Input e la decodifica in un thread suo, con una finestra solo-messaggi; il hook del mouse in un
+altro thread che non fa altro che aspettare i messaggi: se fosse occupato a decodificare, Windows
+potrebbe staccarlo in silenzio (LowLevelHooksTimeout) e i tocchi arriverebbero all'applicazione.
+Se il processo cade, Windows toglie da sé il hook e la registrazione: non si resta mai col mouse bloccato.
 
 La decodifica è in due parti: le chiamate HidP_* (_Dispositivo) estraggono da ogni rapporto i
 valori di ogni collezione-dito; Montaggio, senza Windows, ne fa i quadri di dita normalizzate,
@@ -328,6 +330,9 @@ class _Dispositivo:
                 self.dita.append((lc, (x.LogicalMin, x.LogicalMax, y.LogicalMin, y.LogicalMax), self._ha(lc, _FIDUCIA)))
         if not self.dita:
             raise OSError("Nessuna collezione-dito nel touchpad")
+        for lc, (x0, x1, y0, y1), con_fiducia in self.dita:  # per la prova dal vivo: un touchpad nuovo, una volta
+            log.info("Touchpad %#x, collezione-dito %d: x da %d a %d, y da %d a %d%s", h, lc, x0, x1, y0, y1,
+                     ", con fiducia" if con_fiducia else "")
         self.montaggio = Montaggio()
 
     def _ha(self, lc: int, uso: int) -> bool:
@@ -381,6 +386,8 @@ class Touchpad:
         self._salvati: dict | None = None
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
+        self._thread_topo: threading.Thread | None = None  # il thread del hook del mouse
+        self._topo_via = threading.Event()                 # il thread del hook deve finire
         self._pronto = threading.Event()
         self._errore: str | None = None
         self._fermo = False             # spegni() chiamato: la fine del thread non è una caduta
@@ -412,6 +419,7 @@ class Touchpad:
             user32.PostThreadMessageW(th.native_id, _WM_QUIT, 0, 0)
             if th is not threading.current_thread():
                 th.join(2)
+        self._ferma_topo()  # di solito l'ha già fermato il thread del touchpad; se è bloccato, qui
         self._rimetti()
 
     def _rimetti(self) -> None:
@@ -427,8 +435,45 @@ class Touchpad:
             return 1
         return user32.CallNextHookEx(None, code, wparam, lparam)
 
+    def _gira_topo(self, pronto: threading.Event, via: threading.Event, touchpad_tid: int) -> None:
+        """Il thread del hook del mouse: solo GetMessage, così Windows lo trova sempre pronto a rispondere."""
+        hook = None
+        try:
+            user32.PeekMessageW(ctypes.byref(wintypes.MSG()), None, 0, 0, 0)  # la coda, prima del WM_QUIT
+            hook = user32.SetWindowsHookExW(_WH_MOUSE_LL, self._proc, kernel32.GetModuleHandleW(None), 0)
+            if not hook:
+                self._errore = f"hook del mouse non installato (errore {ctypes.get_last_error()})"
+                return
+            if via.is_set():
+                return  # fermato mentre si installava (un WM_QUIT può essersi perso)
+            pronto.set()
+            msg = wintypes.MSG()
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                pass
+        except Exception:
+            log.exception("Errore nel thread del hook del mouse")
+        finally:
+            self.attivo = False
+            if hook:
+                user32.UnhookWindowsHookEx(hook)
+            pronto.set()
+            if not via.is_set():
+                # Finito da sé: anche il thread del touchpad si ferma, e la caduta la dice lui.
+                user32.PostThreadMessageW(touchpad_tid, _WM_QUIT, 0, 0)
+
+    def _ferma_topo(self) -> None:
+        """Toglie il hook del mouse e aspetta il suo thread. Si può chiamare più volte, da ogni thread."""
+        th, self._thread_topo = self._thread_topo, None
+        if th is None:
+            return
+        self._topo_via.set()
+        if th.is_alive():
+            user32.PostThreadMessageW(th.native_id, _WM_QUIT, 0, 0)
+            if th is not threading.current_thread():
+                th.join(2)
+
     def _gira(self) -> None:
-        hwnd = hook = None
+        hwnd = None
         registrato = partito = False
         try:
             # La coda dei messaggi del thread, subito: il WM_QUIT di spegni() non deve perdersi.
@@ -444,9 +489,14 @@ class Touchpad:
                 self._errore = f"Raw Input non registrato (errore {ctypes.get_last_error()})"
                 return
             registrato = True
-            hook = user32.SetWindowsHookExW(_WH_MOUSE_LL, self._proc, hmod, 0)
-            if not hook:
-                self._errore = f"hook del mouse non installato (errore {ctypes.get_last_error()})"
+            pronto_topo, self._topo_via = threading.Event(), threading.Event()
+            self._thread_topo = threading.Thread(target=self._gira_topo, name="touchpad-mouse", daemon=True,
+                                                 args=(pronto_topo, self._topo_via, threading.get_native_id()))
+            self._thread_topo.start()
+            if not pronto_topo.wait(_ATTESA):
+                self._errore = "il hook del mouse non risponde"
+                return
+            if self._errore:
                 return
             if self._fermo:
                 return  # accendi() ha smesso di aspettare e ha già spento: il mouse non va fermato
@@ -462,8 +512,7 @@ class Touchpad:
             self._errore = self._errore or "errore nel thread del touchpad"
         finally:
             self.attivo = False
-            if hook:
-                user32.UnhookWindowsHookEx(hook)
+            self._ferma_topo()
             if registrato:
                 via = (_RAWINPUTDEVICE * 1)(_RAWINPUTDEVICE(_PAGINA_DIGITALIZZATORE, _TOUCHPAD, _RIDEV_REMOVE, None))
                 user32.RegisterRawInputDevices(via, 1, ctypes.sizeof(_RAWINPUTDEVICE))

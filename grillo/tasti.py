@@ -90,7 +90,6 @@ class Tasti:
         self._mangiati: set[int] = set()
         self._ultimo_colpo = (0, 0.0)
         self._lascia = 0           # tasti Grillo che stiamo mandando noi e devono passare
-        self._alt_dato = False     # un comando è stato dato con Alt tenuto: al rilascio Alt non deve aprire il menu
         self.ok = False            # vero quando Windows ci ha dato il gancio della tastiera
         self._thread = threading.Thread(target=self._gira, name="tasti", daemon=True)
         self._thread.start()
@@ -147,14 +146,6 @@ class Tasti:
             return False  # il tasto neutro che mandiamo noi (vedi sotto): non è di nessuno
         if not giu:
             self._giu.discard(vk)
-            if vk in ALT and self._alt_dato and not k.flags & _FINTO:
-                # Alt tenuto durante un comando, e rilasciato senza altro in mezzo: Windows aprirebbe il menu
-                # dell'applicazione. Un tasto che non fa niente, prima di lasciarlo passare, lo impedisce
-                # (lo stesso trucco di NVDA). Un Alt su mandato da noi (flag «finto») non conta.
-                self._alt_dato = False
-                user32.keybd_event(_NEUTRO, 0, 0, 0)
-                user32.keybd_event(_NEUTRO, 0, 2, 0)
-                return False
             if vk in self._mangiati:
                 self._mangiati.discard(vk)
                 if self.su_rilascio:
@@ -175,8 +166,14 @@ class Tasti:
             self._usato = True
             self._mangiati.add(vk)
             alt = bool(self._giu & ALT)
-            self._alt_dato = self._alt_dato or alt
             if not ripetuto:
+                if alt:
+                    # Alt tenuto: l'applicazione l'ha visto scendere e non vedrà questo tasto, così al rilascio
+                    # aprirebbe la barra dei menu. Un tasto che non fa niente, adesso che Alt è ancora giù, lo
+                    # impedisce (lo stesso trucco di NVDA). Al rilascio sarebbe tardi: quello che il hook manda
+                    # arriva dopo l'evento in corso, cioè dopo Alt su.
+                    user32.keybd_event(_NEUTRO, 0, 0, 0)
+                    user32.keybd_event(_NEUTRO, 0, 2, 0)
                 self.su_comando(bool(self._giu & CTRL), bool(self._giu & MAIUSC), vk, alt)
             return True
         if vk == _ESC and self.su_esc and not self._giu & (CTRL | MAIUSC | ALT | WIN):
