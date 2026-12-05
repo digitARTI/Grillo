@@ -48,3 +48,12 @@ def test_se_il_file_non_si_apre_si_salva_quello_che_si_sa(tmp_path, monkeypatch)
     monkeypatch.setattr("builtins.open", vero_open)
     terzo = impostazioni._apri()
     assert terzo.valore("lettore.volume") == 50 and terzo.valore("lettore.velocita") == 5
+
+
+def test_il_volume_del_lettore_non_arriva_al_silenzio():
+    # Col volume a zero il lettore è muto e a voce non si torna indietro: lo stesso limite dei tasti.
+    from grillo.impostazioni import SCHEMA
+
+    v, avviso = SCHEMA["lettore.volume"].converti(0)
+    assert v == 10 and avviso
+    assert SCHEMA["lettore.volume"].converti(10) == (10, "")

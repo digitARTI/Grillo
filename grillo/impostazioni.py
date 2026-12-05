@@ -229,8 +229,8 @@ def _schema() -> dict[str, Impostazione]:
         "vincono sempre.", processo="tutti", subito=True)
     add("lettore.velocita", "intero", 3, "Velocità", "voce_lettore", "Da -10 a 10.", processo="lettore",
         subito=True, env=("LETTORE_VELOCITA",), minimo=-10, massimo=10)
-    add("lettore.volume", "intero", 100, "Volume", "voce_lettore", "Da 0 a 100.", processo="lettore",
-        subito=True, env=("LETTORE_VOLUME",), minimo=0, massimo=100)
+    add("lettore.volume", "intero", 100, "Volume", "voce_lettore", "Da 10 a 100.", processo="lettore",
+        subito=True, env=("LETTORE_VOLUME",), minimo=10, massimo=100)  # col silenzio non si torna indietro a voce
     add("lettore.fili_piper", "intero", 0, "Thread di Piper", "voce_lettore",
         "Vale con il motore Piper. Quanti core usa per sintetizzare; 0: tutti. A PC tranquillo tutti è più veloce (misurato il "
         "18/11/2026: 70 ms contro 95 con 2 per «Invia, pulsante»); con poche, il resto del processore resta "

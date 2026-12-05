@@ -54,6 +54,7 @@ _SOGLIA = 250        # ampiezza sotto la quale è silenzio (campioni a 16 bit)
 VELOCITA = (-10, 10)
 VOLUME = (10, 100)  # col silenzio non si saprebbe come tornare
 _LUNGO, _INIZIO = 7, 4  # un pezzo con più di 7 parole parte dalle prime 4
+ATTESE_VOCE = (2.0, 5.0, 10.0, 30.0)  # secondi tra un tentativo e l'altro quando la voce non parte
 PREPARA_DOPO = 2.0      # secondi di silenzio dopo i quali la voce prepara una frase breve in anticipo
 # Pezzi di frase sintetizzati con Piper tenuti in memoria: tornando su un elemento (Tab avanti e
 # indietro in una finestra) il nome e il ruolo non si sintetizzano di nuovo. Solo pezzi corti: una
@@ -310,20 +311,38 @@ class Voce:
         # Multithread come tutto il processo del lettore (vedi eventi.py): un thread «apartment» che
         # aspetta su una coda blocca le iscrizioni agli eventi fatte dagli altri thread.
         pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
-        try:
-            voce = win32com.client.Dispatch("SAPI.SpVoice")
-            scelta = self._scegli(win32com.client)
-            if scelta is not None:
-                voce.Voice = scelta
-            flusso, hz, formato = self._apri()
-            # La prima sintesi carica la voce e costa 150 ms in più: meglio pagarli all'avvio.
-            voce.AudioOutputStream = win32com.client.Dispatch("SAPI.SpMemoryStream")
-            voce.Speak("pronto", _NON_XML)
-        except Exception:
-            log.exception("La voce del lettore non parte")
-            segnale_errore()
-            self._pronta.set()
-            return
+        tentativi = 0
+        while True:
+            flusso = None
+            try:
+                voce = win32com.client.Dispatch("SAPI.SpVoice")
+                scelta = self._scegli(win32com.client)
+                if scelta is not None:
+                    voce.Voice = scelta
+                flusso, hz, formato = self._apri()
+                # La prima sintesi carica la voce e costa 150 ms in più: meglio pagarli all'avvio.
+                voce.AudioOutputStream = win32com.client.Dispatch("SAPI.SpMemoryStream")
+                voce.Speak("pronto", _NON_XML)
+                break
+            except Exception:
+                # Non si rinuncia: il processo resta vivo (barra braille, comandi) e il supervisore non
+                # lo riavvierebbe. Spesso è il servizio audio o la voce non ancora pronti all'accesso.
+                if flusso is not None and hasattr(flusso, "close"):
+                    try:
+                        flusso.close()
+                    except Exception:
+                        log.debug("Flusso audio non chiuso", exc_info=True)
+                if tentativi == 0:
+                    log.exception("La voce del lettore non parte: riprovo")
+                    segnale_errore()
+                    self._pronta.set()  # chi aspetta la voce non resta fermo
+                else:
+                    log.warning("La voce del lettore non parte ancora (tentativo %d)", tentativi + 1)
+                time.sleep(ATTESE_VOCE[min(tentativi, len(ATTESE_VOCE) - 1)])
+                tentativi += 1
+        if tentativi:
+            log.info("La voce del lettore è partita al tentativo %d", tentativi + 1)
+            self.taci_lettura()  # le frasi accumulate intanto sono vecchie
         piper = self._carica_piper() if leggi("lettore.motore") == "piper" else None
         self.motore = "piper" if piper else self._famiglia
         self._hz = hz

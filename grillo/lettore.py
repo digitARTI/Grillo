@@ -224,6 +224,30 @@ def _titolo(hwnd: int) -> str:
     return fuoco.titolo_da_dire(buf.value.strip(), classe.value)
 
 
+_WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+
+def processi_davanti() -> set[int]:
+    """I processi della finestra in primo piano e di quelle che ospita. Il contenuto di un'app moderna
+    (CalculatorApp dentro ApplicationFrameHost) o di una pagina WebView2 (nuovo Teams, nuovo Outlook,
+    WhatsApp) è di un altro processo: i suoi avvisi valgono come quelli della finestra."""
+    hwnd = user32.GetForegroundWindow()
+    pids: set[int] = set()
+    if not hwnd:
+        return pids
+
+    def aggiungi(h, _=None) -> bool:
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value:
+            pids.add(pid.value)
+        return True
+
+    aggiungi(hwnd)
+    user32.EnumChildWindows(hwnd, _WNDENUMPROC(aggiungi), 0)
+    return pids
+
+
 class Lettore:
     def __init__(self, voce: Voce | None = None, anche_finti: bool = False, con_ricevitori: bool = True):
         self.voce = voce or Voce()
@@ -430,10 +454,9 @@ class Lettore:
             log.debug("Annuncio senza testo (processo %d)", pid)
             return
         if pid:  # le notifiche di Windows (pid 0) valgono sempre; il resto solo dall'app che si sta usando
-            davanti = wintypes.DWORD()
-            user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(davanti))
-            if pid != davanti.value:
-                log.debug("Annuncio da un'app non in primo piano (%d, davanti c'è %d): %s", pid, davanti.value,
+            davanti = processi_davanti()
+            if pid not in davanti:
+                log.debug("Annuncio da un'app non in primo piano (%d, davanti %s): %s", pid, sorted(davanti),
                           testo[:80])
                 return
         adesso = time.perf_counter()
@@ -1587,8 +1610,6 @@ class Lettore:
             return
         # In coda: se nel frattempo l'applicazione ha annunciato qualcosa, non va tagliato.
         self.voce.di(cambiato or "Fatto", interrompi=False, da=quando)
-        return
-        self.voce.di(", ".join(s for s in dopo if s not in prima) or "Fatto", da=quando)
 
     # etichette imparate e immagini (fase D)
 
