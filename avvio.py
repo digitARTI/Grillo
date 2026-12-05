@@ -158,7 +158,11 @@ def main() -> None:
             pass
         del sys.argv[i:i + 2]
     agg = None
-    os.environ.setdefault("GRILLO_LANGUAGE", lingua())  # anche aggiorna.py e i processi figli la seguono
+    if not os.environ.get("GRILLO_LANGUAGE", "").strip():
+        # Anche aggiorna.py e i processi figli la seguono. Il segno dice a chi rilancia che l'ha messa questo
+        # lanciatore (non l'utente): il Grillo nuovo deve rileggere l'impostazione, che può essere cambiata.
+        os.environ["GRILLO_LANGUAGE"] = lingua()
+        os.environ["GRILLO_LANGUAGE_FROM_LAUNCHER"] = "1"
     if not _gia_aperto():
         _recupera()
         agg = _aggiorna()

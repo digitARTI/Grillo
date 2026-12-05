@@ -125,3 +125,17 @@ def test_il_supervisore_dice_chi_si_e_chiuso(lingua, atteso):
     chi = Supervisore._chi_dice("assistente")
     assert _("{who} keeps closing: I am not restarting it any more. "
              "Look at the diagnostics in the Grillo menu.").format(who=chi) == atteso
+
+
+def test_il_rilancio_non_porta_la_lingua_messa_da_avvio():
+    from grillo.supervisore import Supervisore
+
+    messa_da_avvio = {"GRILLO_LANGUAGE": "en", "GRILLO_LANGUAGE_FROM_LAUNCHER": "1", "ALTRO": "x"}
+    assert Supervisore.ambiente_rilancio(messa_da_avvio) == {"ALTRO": "x"}
+
+
+def test_il_rilancio_tiene_la_lingua_scelta_dall_utente():
+    from grillo.supervisore import Supervisore
+
+    scelta = {"GRILLO_LANGUAGE": "it", "ALTRO": "x"}
+    assert Supervisore.ambiente_rilancio(scelta) == scelta

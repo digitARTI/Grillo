@@ -76,11 +76,20 @@ class Supervisore:
         return not any(f.rinuncia for chi, f in self.figli.items() if chi != "assistente") and (
             "nucleo" not in self.processi or self.nucleo_pronto.is_set())
 
+    @staticmethod
+    def ambiente_rilancio(ambiente=None) -> dict:
+        """L'ambiente del Grillo che riparte. La lingua messa da avvio.py (non dall'utente) non passa: il nuovo
+        avvio la rilegge dalle impostazioni, che nel frattempo possono essere cambiate."""
+        env = dict(os.environ if ambiente is None else ambiente)
+        if env.pop("GRILLO_LANGUAGE_FROM_LAUNCHER", ""):
+            env.pop("GRILLO_LANGUAGE", None)
+        return env
+
     def rilancia(self) -> None:
         """Un Grillo nuovo parte quando questo si è chiuso (avvio.py lo aspetta): dopo un aggiornamento."""
         opzioni = (["-E"] if sys.flags.ignore_environment else []) + (["-s"] if sys.flags.no_user_site else [])
         subprocess.Popen([sys.executable, *opzioni, "-m", "avvio", "--dopo", str(os.getpid())],
-                         cwd=str(aggiorna._radice()), close_fds=True,
+                         cwd=str(aggiorna._radice()), close_fds=True, env=self.ambiente_rilancio(),
                          creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
         self.esci.set()
 

@@ -81,3 +81,18 @@ def test_i_criteri_predefiniti_solo_se_l_utente_non_sceglie(ambiente):
 def test_testi_di_avvio(ambiente, monkeypatch, lingua, atteso):
     monkeypatch.setenv("GRILLO_LANGUAGE", lingua)
     assert avvio.messaggio("aggiornato", version="1.2") == atteso
+
+
+def test_avvio_segna_la_lingua_che_mette_lui(ambiente, monkeypatch):
+    monkeypatch.setattr(avvio, "_gia_aperto", lambda: True)
+    monkeypatch.setattr(avvio.runpy, "run_module", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", ["avvio"])
+    monkeypatch.delenv("GRILLO_LANGUAGE_FROM_LAUNCHER", raising=False)
+    monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
+    avvio.main()
+    import os
+    assert os.environ["GRILLO_LANGUAGE"] == "en" and os.environ["GRILLO_LANGUAGE_FROM_LAUNCHER"] == "1"
+    monkeypatch.delenv("GRILLO_LANGUAGE_FROM_LAUNCHER")
+    monkeypatch.setenv("GRILLO_LANGUAGE", "it")
+    avvio.main()
+    assert "GRILLO_LANGUAGE_FROM_LAUNCHER" not in os.environ

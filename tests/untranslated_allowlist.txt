@@ -388,10 +388,10 @@ grillo/nucleo.py:47  # key of a message between processes
 grillo/nucleo.py:49  # key of a message between processes
 grillo/nucleo.py:51  # key of a message between processes
 grillo/overlay.py:914  # type of a message between processes
-grillo/supervisore.py:146  # key of a message between processes; type of a message between processes
-grillo/supervisore.py:252  # internal id of a menu item or message
-grillo/supervisore.py:253  # type of a message between processes
-grillo/supervisore.py:266  # key of a message between processes; type of a message between processes; name of a window or message value, internal
-grillo/supervisore.py:284  # thread name, not shown
+grillo/supervisore.py:155  # key of a message between processes; type of a message between processes
+grillo/supervisore.py:261  # internal id of a menu item or message
+grillo/supervisore.py:262  # type of a message between processes
+grillo/supervisore.py:275  # key of a message between processes; type of a message between processes; name of a window or message value, internal
+grillo/supervisore.py:293  # thread name, not shown
 grillo/__main__.py:389  # name of a console command
 grillo/__main__.py:391  # name of a console command
