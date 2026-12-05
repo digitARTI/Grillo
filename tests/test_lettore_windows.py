@@ -127,6 +127,8 @@ def finto(lettore, monkeypatch):
     f._focus = lambda d, t: L._focus(f, d, t)
     f._focus_ora = lambda: L._focus_ora(f)
     f._senza_focus = lambda: L._senza_focus(f)
+    f.braille = lettore.braille.Braille(None)
+    f._riga_al_braille = lambda: L._riga_al_braille(f)
     f.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
     f.risposta = dict(OK)
     monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: f.risposta and dict(f.risposta))
