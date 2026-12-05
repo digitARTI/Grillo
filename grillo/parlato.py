@@ -63,6 +63,13 @@ _PEZZI = re.compile(r"(?<=[,;:.!?])\s+")  # dove una frase si può spezzare senz
 
 
 
+def _descrizione(gettone) -> str:
+    try:
+        return gettone.GetDescription() if gettone is not None else "predefinita di Windows"
+    except Exception:
+        return "?"
+
+
 def segnale_errore() -> None:
     """Tre toni bassi, che non passano dalla sintesi: la voce non parte e l'utente deve saperlo."""
     try:
@@ -302,13 +309,25 @@ class Voce:
         pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
         try:
             voce = win32com.client.Dispatch("SAPI.SpVoice")
-            scelta = self._scegli(win32com.client)
-            if scelta is not None:
-                voce.Voice = scelta
             flusso, hz, formato = self._apri()
-            # La prima sintesi carica la voce e costa 150 ms in più: meglio pagarli all'avvio.
+            # La prima sintesi carica la voce e costa 150 ms in più: meglio pagarli all'avvio. Serve anche a
+            # sapere se la voce parla davvero: una SAPI5 rotta o solo a 32 bit si sceglie ma non parla, e il
+            # lettore non deve restare muto. Si prova la candidata dopo.
             voce.AudioOutputStream = win32com.client.Dispatch("SAPI.SpMemoryStream")
-            voce.Speak("pronto", _NON_XML)
+            for n, (gettone, famiglia) in enumerate(self._scegli(win32com.client) or [(None, "onecore")]):
+                try:
+                    if gettone is not None:
+                        voce.Voice = gettone
+                    voce.Speak("pronto", _NON_XML)
+                except Exception as e:
+                    log.warning("La voce «%s» non parla (%s): provo la prossima", _descrizione(gettone), e)
+                    continue
+                if n:
+                    log.warning("Uso la voce «%s» al posto di quella scelta", _descrizione(gettone))
+                self._famiglia = famiglia
+                break
+            else:
+                raise RuntimeError("Nessuna voce di Windows parla")
         except Exception:
             log.exception("La voce del lettore non parte")
             segnale_errore()
@@ -485,10 +504,11 @@ class Voce:
         while len(self._recenti) > _RICORDA:
             self._recenti.popitem(last=False)  # il meno usato di recente
 
-    def _scegli(self, com):
-        """La voce del motore scelto (lettore.voce_onecore, _sapi5 o _sapi5_altre: il nome, o un pezzo del
-        nome), altrimenti la sua prima italiana. Un motore senza voci ripiega su OneCore. Con Piper è la
-        voce di riserva, se il modello non parte: quella di OneCore."""
+    def _scegli(self, com) -> list:
+        """Le voci da provare, in ordine, come (gettone SAPI, motore): la voce del motore scelto
+        (lettore.voce_onecore, _sapi5 o _sapi5_altre: il nome, o un pezzo del nome), poi le italiane del
+        motore, le italiane degli altri motori (prima OneCore), le altre. Un motore senza voci ripiega su
+        OneCore. Con Piper sono le voci di riserva, se il modello non parte: quelle di OneCore."""
         try:
             from .impostazioni import IMPOSTAZIONI
 
@@ -514,8 +534,8 @@ class Voce:
         if not gettoni[famiglia]:
             log.warning("Nessuna voce per il motore %s: uso Windows OneCore", famiglia)
             famiglia = "onecore" if gettoni["onecore"] else next((f for f in gettoni if gettoni[f]), famiglia)
-        self._famiglia = famiglia
         scelti = gettoni[famiglia]
+        prima = []
         voluta = leggi(voci.FAMIGLIE[famiglia])
         if voluta:
             try:
@@ -523,8 +543,9 @@ class Voce:
             except Exception:
                 trovata = None
             if trovata is not None:
-                return scelti[trovata]
-            log.warning("La voce «%s» non c'è: uso la prima italiana", voluta)
+                prima = [scelti[trovata]]
+            else:
+                log.warning("La voce «%s» non c'è: uso la prima italiana", voluta)
 
         def italiana(t) -> bool:
             try:
@@ -532,10 +553,18 @@ class Voce:
             except Exception:
                 return False
 
-        italiane = [t for t in scelti if italiana(t)] or [t for f in gettoni.values() for t in f if italiana(t)]
-        if not italiane:
+        ordine = [famiglia] + [f for f in voci.FAMIGLIE if f != famiglia]
+        gruppi = [(famiglia, prima)] + [(f, [t for t in gettoni[f] if italiana(t)]) for f in ordine] \
+            + [(f, [t for t in gettoni[f] if not italiana(t)]) for f in ordine]
+        candidati, visti = [], set()
+        for f, gruppo in gruppi:
+            for t in gruppo:
+                if (chiave := (f, _descrizione(t))) not in visti:
+                    visti.add(chiave)
+                    candidati.append((t, f))
+        if candidati and not prima and not italiana(candidati[0][0]):
             log.warning("Nessuna voce italiana di Windows: uso la prima del motore")
-        return italiane[0] if italiane else (scelti[0] if scelti else None)
+        return candidati
 
     def _apri(self):
         """Il flusso audio: WASAPI a 48 kHz se c'è (pochi millisecondi), altrimenti quello predefinito."""
