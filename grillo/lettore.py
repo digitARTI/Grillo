@@ -539,8 +539,10 @@ class Lettore:
             self._elemento_al_braille(self._ultimo)  # subito dove si è, senza aspettare un tasto
         self.braille.collega(barra)
         if barra is not None:
-            log_barra.info("Barra braille collegata: %s, %d celle", barra.nome, barra.celle)
-            self.voce.di(f"Barra braille collegata: {barra.nome}, {barra.celle} celle", interrompi=False)
+            righe = getattr(barra, "righe", 1)
+            misura = f"{righe} righe da {barra.celle // righe} celle" if righe > 1 else f"{barra.celle} celle"
+            log_barra.info("Barra braille collegata: %s, %s", barra.nome, misura)
+            self.voce.di(f"Barra braille collegata: {barra.nome}, {misura}", interrompi=False)
         else:
             self.voce.di("Barra braille scollegata", interrompi=False)
 
