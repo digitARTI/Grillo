@@ -64,7 +64,7 @@ class FintaUi:
     def invia(self, a, msg):
         self.inviati.append((a, msg))
 
-    def dici(self, testo, grezzo=False):
+    def dici(self, testo, grezzo=False, col_focus=False):
         self.detti.append(testo)
 
     def impostazioni_cambiate(self, chiavi):

@@ -86,10 +86,12 @@ def finto(lettore, monkeypatch):
     L = lettore.Lettore
     f = SimpleNamespace(voce=VoceFinta(), web=SimpleNamespace(su_focus=lambda d, fin: False), _ultimo=None,
                         _ultimo_a=0.0, _tasto_a=0.0, _verifica=0.0, _nav=None, _riga=None, _rimandato=None,
-                        _scheda=None, _scelta_detta=None, _muto_da=0.0, _vk=0, _leggi=None,
+                        _scheda=None, _scelta_detta=None, _muto_da=0.0, _vk=0, _leggi=None, _col_focus=None,
+                        _annunciati={},
                         _finestra=lettore.user32.GetForegroundWindow())
     f._focus = lambda d, t: L._focus(f, d, t)
     f._focus_ora = lambda: L._focus_ora(f)
+    f._senza_focus = lambda: L._senza_focus(f)
     f.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
     f.risposta = dict(OK)
     monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: f.risposta and dict(f.risposta))
@@ -148,6 +150,34 @@ def test_dopo_ctrl_tab_si_dice_in_quale_scheda_si_e_finiti(finto):
     f.risposta = dict(OK, nome="Annulla")
     L._riguarda(f)
     assert f.voce.detti[-1] == "Annulla, pulsante"     # una volta sola
+
+
+def test_il_testo_di_una_pagina_di_grillo_lo_dice_il_focus_che_arriva_dopo(finto):
+    # La procedura guidata dice la pagina nuova, e subito dopo il focus ci arriva: detta a parte, il
+    # focus (che interrompe) la zittiva e restavano solo il titolo della finestra e il pulsante.
+    L, f = finto
+    L._parla_col_focus(f, "Benvenuto in Grillo. Grillo legge lo schermo.")
+    assert f.voce.detti == []
+    L._riguarda(f)
+    assert f.voce.detti == ["Benvenuto in Grillo. Grillo legge lo schermo. OK, pulsante"]
+    assert f._col_focus is None
+    L._riguarda(f)
+    assert len(f.voce.detti) == 1                        # una volta sola
+
+
+def test_l_etichetta_della_pagina_che_prende_il_focus_non_ripete_il_titolo(finto):
+    L, f = finto
+    f.risposta = {"nome": "Il tasto Grillo", "tipo": 50020, "rect": (0, 0, 300, 40), "hwnd": 5, "pid": 1}
+    L._parla_col_focus(f, "Il tasto Grillo. Tenuto premuto dà i comandi.")
+    L._riguarda(f)
+    assert f.voce.detti == ["Il tasto Grillo. Tenuto premuto dà i comandi."]
+
+
+def test_il_testo_di_una_pagina_senza_focus_nuovo_si_dice_da_solo(finto):
+    L, f = finto
+    L._parla_col_focus(f, "Il microfono.")
+    L._senza_focus(f)
+    assert f.voce.detti == ["Il microfono."] and f._col_focus is None
 
 
 def test_un_suggerimento_scelto_sotto_un_campo_si_dice_se_il_focus_resta_nel_campo(finto):

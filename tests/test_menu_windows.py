@@ -34,7 +34,7 @@ def lettore(monkeypatch):
     finto = SimpleNamespace(voce=VoceFinta(), web=SimpleNamespace(su_focus=lambda d, f: False), _ultimo=None,
                             _ultimo_a=0.0, _tasto_a=0.0, _verifica=0.0, _nav=None, _riga=None,
                             _finestra=modulo.user32.GetForegroundWindow(), _rimandato=None, _scheda=None,
-                            _scelta_detta=None, _muto_da=0.0, _vk=0, _leggi=None)
+                            _scelta_detta=None, _muto_da=0.0, _vk=0, _leggi=None, _col_focus=None)
     finto._focus = lambda d, t: L._focus(finto, d, t)
     finto._focus_ora = lambda: L._focus_ora(finto)
     finto.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
