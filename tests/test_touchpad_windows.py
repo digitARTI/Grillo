@@ -40,6 +40,9 @@ class User32Finto:
         for n in GESTI:
             setattr(self.stato, n, 1)
         self.get_ok = get_ok
+        self.set_ok = True
+        self.hook_lento: threading.Event | None = None  # se c'è, SetWindowsHookExW aspetta che la si accenda
+        self.quit_perso = False  # PostThreadMessageW che non arriva (coda del thread non ancora creata)
         self.set = []            # i valori dei gesti a ogni SET
         self.hook = None         # la funzione del hook del mouse, se installato
         self.hook_ok = True
@@ -56,6 +59,8 @@ class User32Finto:
             ctypes.memmove(ctypes.addressof(p), ctypes.addressof(self.stato), ctypes.sizeof(p))
             return 1
         if azione == 0xAF:
+            if not self.set_ok:
+                return 0
             ctypes.memmove(ctypes.addressof(self.stato), ctypes.addressof(p), ctypes.sizeof(p))
             self.set.append({n: getattr(p, n) for n in GESTI})
             return 1
@@ -78,6 +83,8 @@ class User32Finto:
 
     def SetWindowsHookExW(self, quale, proc, hmod, tid):
         assert quale == 14  # WH_MOUSE_LL
+        if self.hook_lento is not None:
+            assert self.hook_lento.wait(10)
         if not self.hook_ok:
             return None
         self.hook = proc
@@ -100,8 +107,13 @@ class User32Finto:
         return 0
 
     def PostThreadMessageW(self, tid, msg, w, l):
+        if self.quit_perso:
+            return 0
         self.coda.put("quit")
         return 1
+
+    def PeekMessageW(self, msg, h, a, b, togli):
+        return 0
 
 
 @pytest.fixture
@@ -110,6 +122,21 @@ def finto(tp, monkeypatch):
     monkeypatch.setattr(tp, "user32", u)
     monkeypatch.setattr(tp, "kernel32", SimpleNamespace(GetModuleHandleW=lambda nome: 1))
     return u
+
+
+def mouse(flags=0):
+    """Un MSLLHOOKSTRUCT (pt, mouseData, flags, time, extra) e il suo indirizzo, come lo passa Windows."""
+    from ctypes import wintypes
+
+    class MSLL(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long), ("dati", wintypes.DWORD), ("flags", wintypes.DWORD),
+                    ("time", wintypes.DWORD), ("extra", ctypes.c_void_p)]
+    m = MSLL(0, 0, 0, flags, 0, None)
+    mouse.vivi.append(m)
+    return ctypes.addressof(m)
+
+
+mouse.vivi = []
 
 
 # --- il file di ripristino ---
@@ -233,6 +260,12 @@ def test_decodifica_senza_conteggio_ogni_rapporto_e_un_quadro(tp):
     assert m.rapporto(None, [C(tp, 0, True, 500, 0), C(tp, 1, False, 0, 0)]) == {0: (0.5, 0.0)}
 
 
+def test_decodifica_un_contatto_senza_fiducia_non_e_un_dito(tp):
+    m = tp.Montaggio()
+    palmo = tp.Contatto(1, True, 500, 250, LIM, fiducia=False)
+    assert m.rapporto(2, [C(tp, 0, True, 0, 0), palmo]) == {0: (0.0, 0.0)}
+
+
 def test_decodifica_limiti_rovinati_non_dividono_per_zero(tp):
     m = tp.Montaggio()
     assert m.rapporto(1, [C(tp, 0, True, 5, 5, (10, 10, 0, 0))]) == {0: (0.0, 0.0)}
@@ -247,14 +280,15 @@ def test_accendi_spegne_i_gesti_e_blocca_il_mouse_spegni_rimette(tp, finto):
         assert t.attivo
         assert finto.gesti() == dict.fromkeys(GESTI, 0) and tp._file().exists()
         assert finto.raw == [0x100]                            # RIDEV_INPUTSINK
-        assert finto.hook(0, 0x0201, 0) == 1                   # un clic: fermo
+        assert finto.hook(0, 0x0201, mouse()) == 1             # un clic: fermo
+        assert finto.hook(0, 0x0201, mouse(flags=0x1)) == 0    # un clic mandato da un programma (Grillo): passa
     finally:
         t.spegni()
     assert not t.attivo
     assert finto.gesti() == dict.fromkeys(GESTI, 1) and not tp._file().exists()
     assert finto.tolti == [1234] and finto.raw[-1] == 0x1      # hook tolto, Raw Input via (RIDEV_REMOVE)
     assert finto.distrutte == [99]
-    assert finto.hook(0, 0x0201, 0) == 0                       # e se Windows lo chiamasse ancora: passa
+    assert finto.hook(0, 0x0201, mouse()) == 0                 # e se Windows lo chiamasse ancora: passa
 
 
 def test_spegni_due_volte_non_rompe(tp, finto):
@@ -273,6 +307,37 @@ def test_se_il_hook_non_parte_tutto_torna_com_era(tp, finto):
     assert not t.attivo
     assert finto.gesti() == dict.fromkeys(GESTI, 1) and not tp._file().exists()
     assert finto.raw == [0x100, 0x1] and finto.distrutte == [99]
+
+
+def test_thread_lento_e_quit_perso_il_mouse_non_resta_fermo(tp, finto, monkeypatch):
+    monkeypatch.setattr(tp, "_ATTESA", 0.1)
+    finto.hook_lento, finto.quit_perso = threading.Event(), True
+    t = tp.Touchpad(lambda d, t: None)
+    th = []
+    vero_thread = threading.Thread
+
+    def thread(*a, **k):
+        th.append(vero_thread(*a, **k))
+        return th[-1]
+
+    monkeypatch.setattr(tp.threading, "Thread", thread)
+    with pytest.raises(OSError):
+        t.accendi()                                            # non ha aspettato il hook: già spento
+    assert finto.gesti() == dict.fromkeys(GESTI, 1)
+    finto.hook_lento.set()                                     # il hook arriva adesso, e il WM_QUIT è perso
+    th[0].join(5)
+    assert not th[0].is_alive()
+    assert not t.attivo and finto.tolti == [1234] and finto.raw == [0x100, 0x1]
+
+
+def test_ripristino_vecchio_non_riuscito_la_modalita_non_parte(tp, finto):
+    tp._spegni_gesti()                                         # Grillo cade: nel file i gesti veri (accesi)
+    finto.set_ok = False                                       # e al riavvio il ripristino non riesce
+    t = tp.Touchpad(lambda d, t: None)
+    with pytest.raises(OSError):
+        t.accendi()
+    assert json.loads(tp._file().read_text(encoding="utf-8")) == dict.fromkeys(GESTI, True)
+    assert finto.hook is None
 
 
 def test_se_il_thread_cade_si_rimette_tutto_e_lo_si_dice(tp, finto):
@@ -355,6 +420,19 @@ def test_la_modalita_touchpad_esce_se_il_thread_cade(lettore_tp):
     _svuota(l)
     assert l.touchpad is None and l.tasti.su_esc is None and tp.spento == 1
     assert l.voce.detto[-1] == "Touchpad normale"
+
+
+def test_un_esc_o_una_caduta_di_una_volta_vecchia_non_spegne_la_nuova(lettore_tp):
+    l = lettore_tp
+    l.modalita_touchpad()
+    vecchio, esc_vecchio = l.touchpad, l.tasti.su_esc
+    l.modalita_touchpad()                    # esce
+    l.modalita_touchpad()                    # e rientra
+    nuovo = l.touchpad
+    vecchio.su_caduta()
+    esc_vecchio()
+    _svuota(l)
+    assert l.touchpad is nuovo and nuovo.spento == 0
 
 
 def test_chiudere_il_lettore_spegne_il_touchpad(lettore_tp):
@@ -446,3 +524,99 @@ def test_esc_va_al_lettore_solo_se_chiesto(monkeypatch):
     premi(0x11)
     assert not premi(0x1B)                                     # Ctrl+Esc è di Windows
     assert esc == [1]
+
+
+# --- il ripristino all'avvio del lettore e dal supervisore ---
+
+def test_il_lettore_rimette_il_touchpad_prima_di_partire(monkeypatch):
+    lettore = pytest.importorskip("grillo.lettore")
+    fatti = []
+
+    class Fermo(Exception):
+        pass
+
+    def nuovo_lettore(*a, **k):
+        fatti.append("lettore")
+        raise Fermo
+
+    kernel32 = SimpleNamespace(CreateMutexW=lambda *a: 1)
+    monkeypatch.setattr(lettore, "ctypes", SimpleNamespace(WinDLL=lambda *a, **k: kernel32, get_last_error=lambda: 0,
+                                                           c_void_p=ctypes.c_void_p))
+    monkeypatch.setattr(lettore, "lettore_presente", lambda si: False)
+    monkeypatch.setattr(lettore.ricevitori, "togli_registrazione", lambda: None)
+    monkeypatch.setattr(lettore.touchpad, "ripristina_se_serve", lambda: fatti.append("ripristino"))
+    monkeypatch.setattr(lettore, "Lettore", nuovo_lettore)
+    with pytest.raises(Fermo):
+        lettore.main()
+    assert fatti == ["ripristino", "lettore"]
+
+
+def test_il_lettore_parte_anche_se_il_ripristino_fallisce(monkeypatch):
+    lettore = pytest.importorskip("grillo.lettore")
+    fatti = []
+
+    class Fermo(Exception):
+        pass
+
+    def rotto():
+        raise OSError("finto")
+
+    def nuovo_lettore(*a, **k):
+        fatti.append("lettore")
+        raise Fermo
+
+    kernel32 = SimpleNamespace(CreateMutexW=lambda *a: 1)
+    monkeypatch.setattr(lettore, "ctypes", SimpleNamespace(WinDLL=lambda *a, **k: kernel32, get_last_error=lambda: 0,
+                                                           c_void_p=ctypes.c_void_p))
+    monkeypatch.setattr(lettore, "lettore_presente", lambda si: False)
+    monkeypatch.setattr(lettore.ricevitori, "togli_registrazione", lambda: None)
+    monkeypatch.setattr(lettore.touchpad, "ripristina_se_serve", rotto)
+    monkeypatch.setattr(lettore, "Lettore", nuovo_lettore)
+    with pytest.raises(Fermo):
+        lettore.main()
+    assert fatti == ["lettore"]
+
+
+@pytest.fixture
+def supervisore(tp, monkeypatch):
+    modulo = pytest.importorskip("grillo.supervisore")
+    fatti = []
+    monkeypatch.setattr(tp, "ripristina_se_serve", lambda: fatti.append("ripristino"))
+    s = modulo.Supervisore.__new__(modulo.Supervisore)
+    s.esci = threading.Event()
+    s.centrale = SimpleNamespace(a_tutti=lambda msg: None)
+    s._dici = lambda testo: None
+    s._manda_pid = lambda: None
+    monkeypatch.setattr(modulo.aggiorna, "in_prova", lambda radice: False)
+    monkeypatch.setattr(modulo.aggiorna, "_radice", lambda: None)
+    return modulo, s, fatti
+
+
+def test_il_supervisore_rimette_il_touchpad_se_rinuncia_al_nucleo(supervisore):
+    modulo, s, fatti = supervisore
+    import time
+    for chi in ("interfaccia", "nucleo"):
+        f = modulo.Figlio(chi)
+        f.processo = SimpleNamespace(poll=lambda: 1)
+        f.avvii = [time.monotonic()] * (modulo.RIAVVII + 1)
+        s.figli = {chi: f}
+        s._guarda()
+        assert f.rinuncia
+    assert fatti == ["ripristino"]                             # solo per il nucleo
+
+
+def test_il_supervisore_rimette_il_touchpad_quando_esce(supervisore):
+    modulo, s, fatti = supervisore
+    s.figli = {"nucleo": modulo.Figlio("nucleo")}
+    s.chiudi()
+    assert fatti == ["ripristino"]
+
+
+def test_il_ripristino_del_supervisore_non_solleva_mai(supervisore, tp, monkeypatch):
+    modulo, s, fatti = supervisore
+
+    def rotto():
+        raise OSError("finto")
+
+    monkeypatch.setattr(tp, "ripristina_se_serve", rotto)
+    modulo.ripristina_touchpad()

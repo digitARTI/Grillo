@@ -54,7 +54,9 @@ _RID_INPUT, _RIDI_PREPARSEDDATA, _RIM_TYPEHID = 0x10000003, 0x20000005, 2
 _HWND_MESSAGE = -3
 _HIDP_INPUT, _HIDP_OK = 0, 0x00110000
 _PAGINA_DIGITALIZZATORE, _PAGINA_GENERICA = 0x0D, 0x01
-_TOUCHPAD, _X, _Y, _PUNTA, _ID_CONTATTO, _CONTEGGIO = 0x05, 0x30, 0x31, 0x42, 0x51, 0x54
+_TOUCHPAD, _X, _Y, _PUNTA, _FIDUCIA, _ID_CONTATTO, _CONTEGGIO = 0x05, 0x30, 0x31, 0x42, 0x47, 0x51, 0x54
+_LLMHF_INJECTED = 0x01                        # nell'hook del mouse: evento mandato da un programma (anche da Grillo)
+_ATTESA = 5.0                                 # secondi che accendi() aspetta il thread
 
 
 class TOUCHPAD_PARAMETERS(ctypes.Structure):
@@ -142,6 +144,10 @@ hid.HidP_GetUsageValue.restype = ctypes.c_long
 hid.HidP_GetUsages.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, ctypes.POINTER(wintypes.USHORT),
                                ctypes.POINTER(wintypes.ULONG), ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
 hid.HidP_GetUsages.restype = ctypes.c_long
+hid.HidP_GetSpecificButtonCaps.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, wintypes.USHORT,
+                                           ctypes.c_void_p, ctypes.POINTER(wintypes.USHORT), ctypes.c_void_p]
+hid.HidP_GetSpecificButtonCaps.restype = ctypes.c_long
+_DIM_BUTTON_CAPS = 72                         # sizeof(HIDP_BUTTON_CAPS): serve solo sapere se c'è
 
 
 # --- i gesti di Windows e il file di ripristino ---------------------------------------------
@@ -167,7 +173,11 @@ def _spegni_gesti() -> dict[str, bool]:
     """Salva com'erano i gesti di Windows (anche nel file), poi li spegne. OSError se non si può:
     in quel caso non è cambiato niente."""
     if _file().exists():
-        ripristina_se_serve()  # un ripristino rimasto indietro: altrimenti si salverebbero i gesti già spenti
+        # Un ripristino rimasto indietro: va fatto prima, altrimenti si salverebbero i gesti già spenti al posto
+        # di quelli veri. Se non riesce, il file (con i valori veri) resta e la modalità non parte.
+        ripristina_se_serve()
+        if _file().exists():
+            raise OSError("Gesti del touchpad di una volta precedente non rimessi")
     p = _leggi_parametri()
     if p is None:
         raise OSError("Impostazioni del touchpad non lette")
@@ -230,12 +240,14 @@ def disponibile() -> str | None:
 
 @dataclass
 class Contatto:
-    """I valori di una collezione-dito di un rapporto, e i limiti logici di X e Y (min x, max x, min y, max y)."""
+    """I valori di una collezione-dito di un rapporto, e i limiti logici di X e Y (min x, max x, min y, max y).
+    fiducia falsa: il touchpad dice che non è un dito (il palmo appoggiato); chi non la dà vale sempre vera."""
     id: int
     punta: bool
     x: int
     y: int
     limiti: tuple[int, int, int, int]
+    fiducia: bool = True
 
 
 def _normale(v: int, minimo: int, massimo: int) -> float:
@@ -276,7 +288,7 @@ class Montaggio:
     @staticmethod
     def _dita_di(contatti: list[Contatto]) -> Dita:
         return {c.id: (_normale(c.x, c.limiti[0], c.limiti[1]), _normale(c.y, c.limiti[2], c.limiti[3]))
-                for c in contatti if c.punta}
+                for c in contatti if c.punta and c.fiducia}
 
 
 # --- dai rapporti HID ai valori (hid.dll) ----------------------------------------------------
@@ -307,16 +319,23 @@ class _Dispositivo:
         valori = valori[:quanti.value]
         self.conteggio = next((c.LinkCollection for c in valori if _copre(c, _PAGINA_DIGITALIZZATORE, _CONTEGGIO)),
                               None)
-        # Le collezioni-dito: quelle che hanno una X. Nell'ordine del rapporto.
-        self.dita: list[tuple[int, tuple[int, int, int, int]]] = []
+        # Le collezioni-dito: quelle che hanno una X. Nell'ordine del rapporto. (lc, limiti, dà la fiducia)
+        self.dita: list[tuple[int, tuple[int, int, int, int], bool]] = []
         for lc in sorted({c.LinkCollection for c in valori if _copre(c, _PAGINA_GENERICA, _X)}):
             x = next(c for c in valori if c.LinkCollection == lc and _copre(c, _PAGINA_GENERICA, _X))
             y = next((c for c in valori if c.LinkCollection == lc and _copre(c, _PAGINA_GENERICA, _Y)), None)
             if y is not None:
-                self.dita.append((lc, (x.LogicalMin, x.LogicalMax, y.LogicalMin, y.LogicalMax)))
+                self.dita.append((lc, (x.LogicalMin, x.LogicalMax, y.LogicalMin, y.LogicalMax), self._ha(lc, _FIDUCIA)))
         if not self.dita:
             raise OSError("Nessuna collezione-dito nel touchpad")
         self.montaggio = Montaggio()
+
+    def _ha(self, lc: int, uso: int) -> bool:
+        """La collezione ha questo pulsante del digitalizzatore (per la fiducia: non tutti la danno)."""
+        buf = ctypes.create_string_buffer(_DIM_BUTTON_CAPS * 8)
+        n = wintypes.USHORT(8)
+        return (hid.HidP_GetSpecificButtonCaps(_HIDP_INPUT, _PAGINA_DIGITALIZZATORE, lc, uso, buf, ctypes.byref(n),
+                                               self._pp) == _HIDP_OK and n.value > 0)
 
     def _valore(self, pagina: int, lc: int, uso: int, rapporto, n: int) -> int | None:
         v = wintypes.ULONG()
@@ -332,7 +351,7 @@ class _Dispositivo:
             if conteggio is None:
                 return None
         contatti = []
-        for lc, limiti in self.dita:
+        for lc, limiti, con_fiducia in self.dita:
             x = self._valore(_PAGINA_GENERICA, lc, _X, rapporto, n)
             y = self._valore(_PAGINA_GENERICA, lc, _Y, rapporto, n)
             i = self._valore(_PAGINA_DIGITALIZZATORE, lc, _ID_CONTATTO, rapporto, n)
@@ -340,9 +359,10 @@ class _Dispositivo:
                 continue
             usi = (wintypes.USHORT * 16)()
             quanti = wintypes.ULONG(16)
-            punta = (hid.HidP_GetUsages(_HIDP_INPUT, _PAGINA_DIGITALIZZATORE, lc, usi, ctypes.byref(quanti),
-                                        self._pp, rapporto, n) == _HIDP_OK and _PUNTA in usi[:quanti.value])
-            contatti.append(Contatto(i, punta, x, y, limiti))
+            ok = hid.HidP_GetUsages(_HIDP_INPUT, _PAGINA_DIGITALIZZATORE, lc, usi, ctypes.byref(quanti), self._pp,
+                                    rapporto, n) == _HIDP_OK
+            accesi = usi[:quanti.value] if ok else []
+            contatti.append(Contatto(i, _PUNTA in accesi, x, y, limiti, not con_fiducia or _FIDUCIA in accesi))
         if conteggio is None and not contatti:
             return None
         return conteggio, contatti
@@ -377,7 +397,7 @@ class Touchpad:
         self._pronto.clear()
         self._thread = threading.Thread(target=self._gira, name="touchpad", daemon=True)
         self._thread.start()
-        if not self._pronto.wait(5) or self._errore:
+        if not self._pronto.wait(_ATTESA) or self._errore:
             errore = self._errore or "il thread del touchpad non risponde"
             self.spegni()
             raise OSError(errore)
@@ -401,8 +421,9 @@ class Touchpad:
             _rimetti(salvati)
 
     def _topo(self, code: int, wparam: int, lparam: int) -> int:
-        # Ogni movimento del mouse passa di qui: niente log, niente lavoro, solo il flag.
-        if code == 0 and self.attivo:
+        # Ogni movimento del mouse passa di qui: niente log, niente lavoro, solo il flag. I clic mandati da
+        # un programma passano (Grillo stesso clicca: revisione.clicca, screen.py): flags di MSLLHOOKSTRUCT, a +12.
+        if code == 0 and self.attivo and not ctypes.c_uint32.from_address(lparam + 12).value & _LLMHF_INJECTED:
             return 1
         return user32.CallNextHookEx(None, code, wparam, lparam)
 
@@ -410,6 +431,8 @@ class Touchpad:
         hwnd = hook = None
         registrato = partito = False
         try:
+            # La coda dei messaggi del thread, subito: il WM_QUIT di spegni() non deve perdersi.
+            user32.PeekMessageW(ctypes.byref(wintypes.MSG()), None, 0, 0, 0)
             hmod = kernel32.GetModuleHandleW(None)
             hwnd = user32.CreateWindowExW(0, "STATIC", "Grillo touchpad", 0, 0, 0, 0, 0,
                                           ctypes.c_void_p(_HWND_MESSAGE), None, hmod, None)
@@ -425,6 +448,8 @@ class Touchpad:
             if not hook:
                 self._errore = f"hook del mouse non installato (errore {ctypes.get_last_error()})"
                 return
+            if self._fermo:
+                return  # accendi() ha smesso di aspettare e ha già spento: il mouse non va fermato
             partito = self.attivo = True
             self._pronto.set()
             msg = wintypes.MSG()

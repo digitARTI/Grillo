@@ -745,8 +745,9 @@ class Lettore:
         if perche:
             self.voce.di(perche)
             return
+        # Gli eventi portano con sé il loro touchpad: uno vecchio (di una volta già finita) non spegne quello nuovo.
         tp = touchpad.Touchpad(lambda d, t: self._q.put(("dita", d, t)),
-                               lambda: self._q.put(("esci_touchpad",)))
+                               lambda: self._q.put(("esci_touchpad", tp)))
         try:
             tp.accendi()
         except Exception:
@@ -754,7 +755,7 @@ class Lettore:
             self.voce.di("La modalità touchpad non è partita")
             return
         self.touchpad, self._gesti = tp, Gesti(self._gesto)
-        self.tasti.su_esc = lambda: self._q.put(("esci_touchpad",))
+        self.tasti.su_esc = lambda: self._q.put(("esci_touchpad", tp))
         self.voce.di("Rotore sul touchpad, anche il mouse è fermo")
         if leggi("generale.suoni"):
             self.voce.suono("rotore")
@@ -768,7 +769,9 @@ class Lettore:
         tp.spegni()
         return True
 
-    def _esci_touchpad(self) -> None:
+    def _esci_touchpad(self, tp: "touchpad.Touchpad | None" = None) -> None:
+        if tp is not None and tp is not self.touchpad:
+            return  # un Esc o una caduta di una modalità touchpad già finita
         if self._spegni_touchpad():
             self.voce.di("Touchpad normale")
 
