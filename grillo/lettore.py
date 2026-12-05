@@ -23,10 +23,9 @@ from ctypes import wintypes
 from . import capire, eventi, fuoco, java, menu, revisione, ricevitori, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
-from . import impostazioni
+from . import comandi, impostazioni
 from .impostazioni import leggi
-from .parlato import VELOCITA, Voce, segnale_errore
-from . import comandi
+from .parlato import VELOCITA, VOLUME, Voce, segnale_errore
 from .comandi import COMANDI
 from .tasti import ALT, CTRL, MAIUSC, VK, WIN, Tasti
 
@@ -1208,9 +1207,22 @@ class Lettore:
     def leggi_ora(self) -> None:
         self.voce.di(ora())
 
+    def applica_impostazione(self, chiave: str, valore) -> None:
+        """Mette in pratica il valore di un'impostazione del lettore: la usano questo modulo (tasti e rotore)
+        e il nucleo (quando la cambia l'interfaccia)."""
+        if chiave == "lettore.velocita":
+            self.voce.velocita = valore
+            self.voce.cambia_velocita(0)  # rifà le frasi brevi alla nuova velocità
+        elif chiave == "lettore.volume":
+            self.voce.volume = valore
+        elif chiave == "tastiera.eco_caratteri":
+            self.eco_caratteri = valore
+        elif chiave == "tastiera.eco_parole":
+            self.eco_parole = valore
+
     def cambia_impostazione(self, chiave: str, valore):
-        """Salva un'impostazione che si cambia dai tasti o dal rotore, la applica (come Nucleo._impostazioni)
-        e avvisa l'interfaccia. Restituisce il valore salvato; None se la fissano i criteri dell'IT (e lo dice).
+        """Salva un'impostazione che si cambia dai tasti o dal rotore, la applica e avvisa l'interfaccia.
+        Restituisce il valore salvato; None se la fissano i criteri dell'IT (e lo dice).
         Senza file dell'utente (--lettore in prova) la applica e basta."""
         try:
             v = impostazioni.IMPOSTAZIONI.imposta(chiave, valore)
@@ -1219,61 +1231,51 @@ class Lettore:
             return None
         except RuntimeError:
             v = impostazioni.SCHEMA[chiave].converti(valore)[0]
-        if chiave == "lettore.velocita":
-            self.voce.velocita = v
-            self.voce.cambia_velocita(0)  # rifà le frasi brevi alla nuova velocità
-        elif chiave == "lettore.volume":
-            self.voce.volume = v
-        elif chiave == "tastiera.eco_caratteri":
-            self.eco_caratteri = v
-        elif chiave == "tastiera.eco_parole":
-            self.eco_parole = v
+        self.applica_impostazione(chiave, v)
         if self.canale:
             self.canale.invia({"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": [chiave]})
         return v
 
-    def velocita_di(self, passo: int) -> int:
-        """Cambia la velocità (da -10 a 10) e la salva; restituisce quella di adesso."""
+    def velocita_di(self, passo: int) -> int | None:
+        """Cambia la velocità (da -10 a 10) e la salva; restituisce quella di adesso, None se bloccata."""
         lo, hi = VELOCITA
-        self.cambia_impostazione("lettore.velocita", max(lo, min(hi, self.voce.velocita + passo)))
-        return self.voce.velocita
+        return self.cambia_impostazione("lettore.velocita", max(lo, min(hi, self.voce.velocita + passo)))
 
-    def volume_di(self, passo: int) -> int:
-        """Cambia il volume (da 10 a 100: col silenzio non si saprebbe come tornare) e lo salva."""
-        self.cambia_impostazione("lettore.volume", max(10, min(100, self.voce.volume + passo)))
-        return self.voce.volume
+    def volume_di(self, passo: int) -> int | None:
+        """Cambia il volume (da 10 a 100) e lo salva; restituisce quello di adesso, None se bloccato."""
+        lo, hi = VOLUME
+        return self.cambia_impostazione("lettore.volume", max(lo, min(hi, self.voce.volume + passo)))
 
-    def eco(self, quale: str, acceso: bool | None = None) -> bool:
-        """L'eco dei «caratteri» o delle «parole»: lo accende o spegne (senza argomento, lo inverte) e lo salva."""
-        chiave = f"tastiera.eco_{quale}"
+    def eco(self, quale: str, acceso: bool | None = None) -> bool | None:
+        """L'eco dei «caratteri» o delle «parole»: lo accende o spegne (senza argomento, lo inverte) e lo salva.
+        Restituisce com'è adesso, None se bloccato."""
         if acceso is None:
             acceso = not getattr(self, f"eco_{quale}")
-        self.cambia_impostazione(chiave, acceso)
-        return getattr(self, f"eco_{quale}")
-
-    def _dici_se_libera(self, chiave: str, testo: str) -> None:
-        if not impostazioni.IMPOSTAZIONI.bloccata(chiave):  # se no ha già detto che la fissano i criteri
-            self.voce.di(testo)
+        return self.cambia_impostazione(f"tastiera.eco_{quale}", acceso)
 
     def piu_veloce(self) -> None:
-        self._dici_se_libera("lettore.velocita", f"Velocità {self.velocita_di(+1)}")
+        if (v := self.velocita_di(+1)) is not None:
+            self.voce.di(f"Velocità {v}")
 
     def piu_lento(self) -> None:
-        self._dici_se_libera("lettore.velocita", f"Velocità {self.velocita_di(-1)}")
+        if (v := self.velocita_di(-1)) is not None:
+            self.voce.di(f"Velocità {v}")
 
     def piu_forte(self) -> None:
-        self._dici_se_libera("lettore.volume", f"Volume {self.volume_di(+10)}")
+        if (v := self.volume_di(+10)) is not None:
+            self.voce.di(f"Volume {v}")
 
     def piu_piano(self) -> None:
-        self._dici_se_libera("lettore.volume", f"Volume {self.volume_di(-10)}")
+        if (v := self.volume_di(-10)) is not None:
+            self.voce.di(f"Volume {v}")
 
     def cambia_eco_caratteri(self) -> None:
-        self._dici_se_libera("tastiera.eco_caratteri",
-                             "Eco dei caratteri " + ("attivo" if self.eco("caratteri") else "spento"))
+        if (v := self.eco("caratteri")) is not None:
+            self.voce.di("Eco dei caratteri " + ("attivo" if v else "spento"))
 
     def cambia_eco_parole(self) -> None:
-        self._dici_se_libera("tastiera.eco_parole",
-                             "Eco delle parole " + ("attivo" if self.eco("parole") else "spento"))
+        if (v := self.eco("parole")) is not None:
+            self.voce.di("Eco delle parole " + ("attivo" if v else "spento"))
 
     def cambia_voce(self) -> None:
         if self.voce.attiva:

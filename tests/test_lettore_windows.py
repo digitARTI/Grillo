@@ -342,6 +342,8 @@ def test_impostazione_bloccata_non_cambia_e_lo_dice(lettore_finto, criteri_blocc
     assert lettore_finto.voce.detto == ["Velocità: la fissano i criteri dell'IT"]
     assert lettore_finto.voce.velocita == 3
     assert lettore_finto.cambia_impostazione("lettore.velocita", 7) is None
+    assert lettore_finto.velocita_di(+1) is None
+    assert lettore_finto.voce.velocita == 3
 
 
 def test_senza_file_dell_utente_si_applica_senza_salvare(lettore_finto, impostazioni_tmp):
@@ -354,3 +356,23 @@ def test_l_interfaccia_si_avvisa_del_cambio(lettore_finto):
     lettore_finto.canale = SimpleNamespace(invia=lettore_finto.inviati.append)
     lettore_finto.piu_forte()
     assert lettore_finto.inviati == [{"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": ["lettore.volume"]}]
+
+
+def test_volume_ed_eco_bloccati_restituiscono_none(lettore_finto, impostazioni_tmp, tmp_path):
+    import json
+    (tmp_path / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.volume": 50, "tastiera.eco_parole": True}}),
+                                           encoding="utf-8")
+    impostazioni_tmp.ricarica()
+    assert lettore_finto.volume_di(-10) is None
+    assert lettore_finto.eco("parole", False) is None
+    lettore_finto.piu_piano()
+    lettore_finto.cambia_eco_parole()
+    assert len(lettore_finto.voce.detto) == 4
+    assert all("la fissano i criteri" in d for d in lettore_finto.voce.detto)  # e nient'altro
+
+
+def test_il_nucleo_applica_come_i_tasti(lettore_finto):
+    lettore_finto.applica_impostazione("lettore.velocita", 7)
+    lettore_finto.applica_impostazione("lettore.volume", 40)
+    lettore_finto.applica_impostazione("tastiera.eco_parole", False)
+    assert (lettore_finto.voce.velocita, lettore_finto.voce.volume, lettore_finto.eco_parole) == (7, 40, False)
