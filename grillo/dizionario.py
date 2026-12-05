@@ -9,7 +9,8 @@ sono anche parole). Vale per la voce del lettore e per quella dell'assistente.
 
 Sotto quello dell'utente c'è un elenco integrato, risorse/pronuncia_inglese.json, nello stesso formato:
 le parole inglesi più comuni nei programmi, riscritte perché una voce italiana le dica bene. Una parola
-dell'utente vince sempre su quella integrata; l'elenco si spegne con lettore.parole_inglesi.
+dell'utente vince sempre su quella integrata; l'elenco si spegne con lettore.parole_inglesi, e non vale
+quando Grillo parla inglese (respell_english_words del profilo della lingua).
 Prima delle parole, i nomi di file si spezzano perché la voce li dica bene (vedi nomi_file).
 Il testo di un campo o di un documento si legge senza l'elenco integrato e senza toccare i nomi di file
 (vedi Voce.di, scritto=True).
@@ -22,6 +23,7 @@ import re
 from pathlib import Path
 
 from . import impostazioni
+from .languages import profile
 from .nomi_file import normalizza as _nomi_file
 
 log = logging.getLogger("grillo.dizionario")
@@ -109,7 +111,10 @@ class Pronuncia:
         Con le voci date usa quelle (e le integrate date, se ci sono) senza toccare il disco."""
         if voci is None:
             voci = leggi_voci()
-            integrate = leggi_integrate() if impostazioni.leggi("lettore.parole_inglesi") else []
+            # L'elenco integrato riscrive le parole inglesi per una voce italiana: solo nelle lingue che lo
+            # vogliono (grillo/languages), mai in inglese.
+            integrate = (leggi_integrate() if impostazioni.leggi("lettore.parole_inglesi")
+                         and profile().respell_english_words else [])
         # insieme, in un colpo solo: chi parla intanto vede o le regole di prima o quelle nuove
         self._tutte, self._sue = _regole(unisci(integrate or [], voci)), _regole(voci)
 

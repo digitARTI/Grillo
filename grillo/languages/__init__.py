@@ -23,6 +23,10 @@ class LanguageProfile:
     piper_voice: str                # the default Piper voice (a file in modelli\piper, from url_modelli)
     kokoro_voices: tuple[str, ...]  # the Kokoro voices of the language, the default first
     braille_table: str              # the default braille table (braille_traduci.TABELLE)
+    ocr_language: str               # the Windows OCR language asked first (BCP-47 tag)
+    # The built-in respelling of common English words (risorse/pronuncia_inglese.json, dizionario.py) is
+    # for a voice of this language: True only where the voice would say English words wrong.
+    respell_english_words: bool
     # Spoken commands (instrada.py): the fixed grammar, "phrase|phrase" -> reader method, after cleaning
     # (lower case, no punctuation, apostrophes as spaces, no accents).
     command_phrases: dict[str, str]

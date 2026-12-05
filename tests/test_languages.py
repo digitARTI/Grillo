@@ -213,3 +213,68 @@ def test_a_user_file_with_the_old_explicit_defaults_keeps_working(impostazioni_t
     assert impostazioni_tmp.valore("assistente.voce_piper") == "it_IT-paola-medium"
     assert braille_traduci.nome_tabella(impostazioni_tmp.valore("braille.tabella")) == "it-it-comp6"
     assert braille_traduci.nome_tabella("") == "it-it-comp6" and braille_traduci.nome_tabella("grillo8") == "grillo8"
+
+
+@pytest.mark.parametrize("code, account", [("it", "accàunt"), ("en", "account")])
+def test_english_words_are_respelled_only_for_an_italian_voice(code, account, tmp_path, monkeypatch):
+    from grillo import dizionario, impostazioni
+
+    monkeypatch.setattr(dizionario, "file", lambda: tmp_path / "dizionario.json")
+    monkeypatch.setattr(impostazioni, "leggi", lambda chiave: True)  # lettore.parole_inglesi on (the default)
+    i18n.set_language(code)
+    try:
+        pronuncia = dizionario.Pronuncia()  # the real built-in list, risorse/pronuncia_inglese.json
+        assert pronuncia("Apple account") == ("eppol accàunt" if code == "it" else "Apple account")
+        assert pronuncia("account") == account
+    finally:
+        i18n.set_language("it")
+    assert [profile(c).respell_english_words for c in ("it", "en")] == [True, False]
+
+
+class _FakeOcrEngine:
+    available: set[str] = set()
+    asked: list[str] = []
+
+    @classmethod
+    def try_create_from_language(cls, language):
+        cls.asked.append(language.tag)
+        return f"engine {language.tag}" if language.tag in cls.available else None
+
+    @classmethod
+    def try_create_from_user_profile_languages(cls):
+        cls.asked.append("profile")
+        return "engine profile"
+
+
+def _fake_ocr_modules(monkeypatch):
+    """grillo.ocr with fake WinRT modules (and a fake PIL where there is none, as in the CI)."""
+    import types
+
+    language = types.SimpleNamespace(Language=lambda tag: types.SimpleNamespace(tag=tag))
+    monkeypatch.setitem(sys.modules, "winrt.windows.globalization", language)
+    monkeypatch.setitem(sys.modules, "winrt.windows.media.ocr", types.SimpleNamespace(OcrEngine=_FakeOcrEngine))
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        image = types.SimpleNamespace(Image=object)
+        monkeypatch.setitem(sys.modules, "PIL", types.SimpleNamespace(Image=image, ImageGrab=None))
+    monkeypatch.delitem(sys.modules, "grillo.ocr", raising=False)
+    from grillo import ocr
+
+    return ocr
+
+
+@pytest.mark.parametrize("code, tag", [("it", "it-IT"), ("en", "en-US")])
+def test_ocr_asks_the_language_of_grillo_first(code, tag, monkeypatch):
+    ocr = _fake_ocr_modules(monkeypatch)
+    i18n.set_language(code)
+    try:
+        _FakeOcrEngine.available, _FakeOcrEngine.asked = {"it-IT", "en-US"}, []
+        monkeypatch.setattr(ocr, "_engine", None)
+        assert ocr.lingua() == tag and ocr._get_engine() == f"engine {tag}"
+        # Without that language pack: the languages of the Windows user, as before.
+        _FakeOcrEngine.available, _FakeOcrEngine.asked = set(), []
+        monkeypatch.setattr(ocr, "_engine", None)
+        assert ocr._get_engine() == "engine profile" and _FakeOcrEngine.asked == [tag, "profile"]
+    finally:
+        i18n.set_language("it")
