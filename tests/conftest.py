@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Attrezzi comuni ai test del lettore: impostazioni su file temporanei e un Lettore finto.
+
+Le fixture che toccano lettore.py servono Windows: altrove, chi le usa si salta insieme al suo file.
+"""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture
+def impostazioni_tmp(tmp_path, monkeypatch):
+    """Impostazioni vere, ma su file in tmp_path (GRILLO_IMPOSTAZIONI e GRILLO_CRITERI): niente
+    criteri e niente file dell'utente, né variabili d'ambiente che spostino i valori."""
+    from grillo import impostazioni
+
+    monkeypatch.setenv("GRILLO_IMPOSTAZIONI", str(tmp_path / "impostazioni.json"))
+    monkeypatch.setenv("GRILLO_CRITERI", str(tmp_path / "criteri.json"))
+    for imp in impostazioni.SCHEMA.values():
+        for nome in imp.env:
+            monkeypatch.delenv(nome, raising=False)
+    nuove = impostazioni._apri()
+    monkeypatch.setattr(impostazioni, "IMPOSTAZIONI", nuove)
+    return nuove
+
+
+@pytest.fixture
+def criteri_bloccano_velocita(tmp_path, impostazioni_tmp):
+    """I criteri dell'IT fissano la velocità a 3."""
+    (tmp_path / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.velocita": 3}}), encoding="utf-8")
+    impostazioni_tmp.ricarica()
+    return impostazioni_tmp
+
+
+class _VoceFinta:
+    """Quanto basta della Voce: dice in una lista, e velocità e volume si cambiano come nella vera."""
+
+    def __init__(self):
+        from grillo.parlato import Voce
+
+        self._Voce = Voce
+        self.detto = []
+        self.velocita = 3
+        self.volume = 100
+        self.attiva = True
+        self._frasi_corte = []
+        self._da_preparare = []
+
+    def di(self, testo, *args, **kw):
+        self.detto.append(testo)
+
+    def _sveglia(self):
+        pass
+
+    def cambia_velocita(self, passo):
+        return self._Voce.cambia_velocita(self, passo)
+
+    def cambia_volume(self, passo):
+        return self._Voce.cambia_volume(self, passo)
+
+
+@pytest.fixture
+def lettore_finto(impostazioni_tmp):
+    """Un Lettore senza avviare niente: voce finta, nessun canale, eco come da impostazioni."""
+    lettore = pytest.importorskip("grillo.lettore")
+    l = lettore.Lettore.__new__(lettore.Lettore)
+    l.voce = _VoceFinta()
+    l.canale = None
+    l.inviati = []
+    l.eco_caratteri = impostazioni_tmp.valore("tastiera.eco_caratteri")
+    l.eco_parole = impostazioni_tmp.valore("tastiera.eco_parole")
+    return l

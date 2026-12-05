@@ -280,3 +280,77 @@ def test_in_un_campo_di_una_riga_si_aspetta_la_voce_dei_suggerimenti(freccia, mo
     L._cursore(f, adesso)
     L._cursore(f, adesso)  # un secondo evento del cursore per lo stesso tasto: non si richiede il testo
     assert f.voce.detti == [] and f._leggi is not None and len(chiesto) == 1
+
+
+# --- velocità, volume ed eco si salvano (le fixture sono in conftest.py) ---
+
+def test_velocita_si_salva(lettore_finto, impostazioni_tmp):
+    lettore_finto.piu_veloce()
+    assert impostazioni_tmp.valore("lettore.velocita") == 4  # predefinito 3
+    assert lettore_finto.voce.velocita == 4
+    assert lettore_finto.voce.detto[-1] == "Velocità 4"
+
+
+def test_la_velocita_salvata_resta_nel_file(lettore_finto, impostazioni_tmp):
+    lettore_finto.piu_lento()
+    impostazioni_tmp.ricarica()
+    assert impostazioni_tmp.valore("lettore.velocita") == 2
+
+
+def test_velocita_non_supera_i_limiti(lettore_finto, impostazioni_tmp):
+    for _ in range(20):
+        lettore_finto.piu_veloce()
+    assert impostazioni_tmp.valore("lettore.velocita") == 10
+    assert lettore_finto.velocita_di(+1) == 10
+
+
+def test_volume_non_scende_sotto_10(lettore_finto, impostazioni_tmp):
+    for _ in range(20):
+        lettore_finto.piu_piano()
+    assert impostazioni_tmp.valore("lettore.volume") == 10
+    assert lettore_finto.voce.volume == 10
+    assert lettore_finto.voce.detto[-1] == "Volume 10"
+
+
+def test_volume_di_sale_a_passi_di_10(lettore_finto, impostazioni_tmp):
+    lettore_finto.volume_di(-30)
+    assert lettore_finto.volume_di(+10) == 80
+    assert impostazioni_tmp.valore("lettore.volume") == 80
+
+
+def test_eco_si_salva_e_si_puo_forzare(lettore_finto, impostazioni_tmp):
+    lettore_finto.cambia_eco_caratteri()
+    assert lettore_finto.eco_caratteri is False
+    assert impostazioni_tmp.valore("tastiera.eco_caratteri") is False
+    assert lettore_finto.voce.detto[-1] == "Eco dei caratteri spento"
+    assert lettore_finto.eco("parole") is False
+    assert impostazioni_tmp.valore("tastiera.eco_parole") is False
+    assert lettore_finto.eco("parole", True) is True
+    assert lettore_finto.eco_parole is True
+    assert lettore_finto.voce.detto[-1] != "Eco delle parole attivo"  # eco() non parla: parlano i comandi
+
+
+def test_eco_dei_tasti_dice_la_stessa_frase_di_prima(lettore_finto):
+    lettore_finto.cambia_eco_parole()
+    lettore_finto.cambia_eco_parole()
+    assert lettore_finto.voce.detto == ["Eco delle parole spento", "Eco delle parole attivo"]
+
+
+def test_impostazione_bloccata_non_cambia_e_lo_dice(lettore_finto, criteri_bloccano_velocita):
+    lettore_finto.piu_veloce()
+    assert "la fissano i criteri" in lettore_finto.voce.detto[-1]
+    assert lettore_finto.voce.detto == ["Velocità: la fissano i criteri dell'IT"]
+    assert lettore_finto.voce.velocita == 3
+    assert lettore_finto.cambia_impostazione("lettore.velocita", 7) is None
+
+
+def test_senza_file_dell_utente_si_applica_senza_salvare(lettore_finto, impostazioni_tmp):
+    impostazioni_tmp.file_utente = None
+    assert lettore_finto.cambia_impostazione("lettore.velocita", 5) == 5
+    assert lettore_finto.voce.velocita == 5
+
+
+def test_l_interfaccia_si_avvisa_del_cambio(lettore_finto):
+    lettore_finto.canale = SimpleNamespace(invia=lettore_finto.inviati.append)
+    lettore_finto.piu_forte()
+    assert lettore_finto.inviati == [{"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": ["lettore.volume"]}]
