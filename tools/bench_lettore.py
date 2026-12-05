@@ -30,12 +30,28 @@ if __name__ == "__main__":
     esito.togli_vecchio(sys.argv[1:])  # prima di ciò che può rompersi: un esito vecchio non deve restare
 
 from grillo.lettore import Lettore  # noqa: E402
-from grillo.parlato import Voce  # noqa: E402
+from grillo.parlato import FASI, Voce  # noqa: E402
 
 user32 = ctypes.windll.user32
 TAB, SPAZIO, INS, CTRL, GIU, DESTRA, MAIUSC, INVIO = 0x09, 0x20, 0x2D, 0x11, 0x28, 0x27, 0x10, 0x0D
 TITOLO = "Prova del lettore"
 PAUSA = 0.6  # tra un tasto e l'altro: abbastanza perché la frase parta
+
+
+def percentile(valori: list[float], p: float) -> float:
+    """Il valore sotto cui sta il p per cento dei casi (il più vicino, senza interpolare)."""
+    ordinati = sorted(valori)
+    return ordinati[max(0, round(len(ordinati) * p / 100) - 1)]
+
+
+def stampa_fasi(per_fase: dict[str, list[float]]) -> None:
+    """Dove va il tempo, fase per fase (vedi grillo.parlato.FASI). Una fase che manca in un passo
+    (l'eco di un tasto non aspetta eventi di Windows) non conta in quella riga."""
+    print(f"\n  {'fase':12s} {'passi':>5s} {'p50':>6s} {'p95':>6s} {'p99':>6s} {'max':>6s}   (ms)")
+    for f, v in per_fase.items():
+        if v:
+            print(f"  {f:12s} {len(v):5d} {percentile(v, 50):6.1f} {percentile(v, 95):6.1f} "
+                  f"{percentile(v, 99):6.1f} {max(v):6.1f}")
 
 
 def tasto(vk: int, giu: bool = True, su: bool = True) -> None:
@@ -101,12 +117,14 @@ def copione(lettore: Lettore, hwnd: int, esito: dict) -> None:
             if user32.GetForegroundWindow() != hwnd:
                 # Qualcuno sta usando il PC: i tasti finirebbero nella sua finestra.
                 raise RuntimeError("la finestra di prova ha perso il primo piano: prova interrotta")
-            n_detto, n_misure = len(voce.detto), len(voce.misure)
+            n_detto, n_misure, n_fasi = len(voce.detto), len(voce.misure), len(voce.fasi)
             azione()
             time.sleep(PAUSA)
             detto = list(voce.detto)[n_detto:]
             ms = [m for _, m in list(voce.misure)[n_misure:]]
+            fasi = [f for _, f in list(voce.fasi)[n_fasi:]]
             passi.append({"passo": nome, "atteso": atteso, "detto": detto, "ms": ms[0] if ms else None,
+                          "fasi": fasi[0] if fasi else None,
                           "ok": any(atteso.lower() in d.lower() for d in detto)})
 
         time.sleep(0.5)
@@ -222,17 +240,23 @@ def prova(args: argparse.Namespace, risultato: dict) -> None:
         figlio.kill()
     if "errore" in risultato:
         sys.exit("Prova non riuscita: " + risultato["errore"])
-    tempi = []
+    tempi, per_fase = [], {f: [] for f in FASI}
     for p in risultato["passi"]:
         ms = f"{p['ms']:.0f} ms" if p["ms"] is not None else "  -  "
         print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo']:22s} {ms:>7s}  atteso «{p['atteso']}»"
               + ("" if p["ok"] else f"  detto {p['detto']}"))
         if p["ms"] is not None and p["passo"] != "Ctrl: silenzio":
             tempi.append(p["ms"])
+        if p.get("fasi"):
+            print("        " + "  ".join(f"{f} {v:.0f}" for f, v in p["fasi"].items() if v is not None))
+            for f, v in p["fasi"].items():
+                if v is not None:
+                    per_fase[f].append(v)
     giusti = sum(p["ok"] for p in risultato["passi"])
     print(f"\n{giusti}/{len(risultato['passi'])} passi giusti. Dal tasto al primo suono"
           f"{'' if args.suona else ' (muto, senza la latenza delle casse)'}: mediana {statistics.median(tempi):.0f} ms, "
-          f"p95 {sorted(tempi)[max(0, round(len(tempi) * 0.95) - 1)]:.0f} ms, massimo {max(tempi):.0f} ms")
+          f"p95 {percentile(tempi, 95):.0f} ms, massimo {max(tempi):.0f} ms")
+    stampa_fasi(per_fase)
 
 
 if __name__ == "__main__":

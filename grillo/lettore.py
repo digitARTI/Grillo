@@ -73,6 +73,8 @@ _SPOSTA = {0x25: (eventi.PAROLA, eventi.CARATTERE), 0x27: (eventi.PAROLA, eventi
            0x21: (eventi.RIGA, eventi.RIGA), 0x22: (eventi.RIGA, eventi.RIGA),
            0x24: (eventi.RIGA, eventi.CARATTERE), 0x23: (eventi.RIGA, eventi.CARATTERE),
            0x2E: (eventi.CARATTERE, eventi.CARATTERE)}
+# Lavori del lettore che nascono da un evento di Windows o di UI Automation: l'ultimo campo è quando è arrivato
+_DA_EVENTO = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio"}
 _FRECCE = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # frecce, pagina su e giù, inizio e fine
 _SELEZIONE = -1  # al posto dell'unità di testo: dopo Maiuscolo + freccia si legge la selezione
 _CANCELLATO = -2  # dopo Backspace: si dice il carattere che è sparito dalla riga
@@ -206,6 +208,7 @@ class Lettore:
         self._parlo = False                # Grillo+V tenuto: l'assistente sta ascoltando
         self._conferma: float | None = None  # quando è stata chiesta la conferma che aspetta un tasto
         self._riga: tuple[str, int] | None = None  # la riga del cursore e la sua posizione, per Backspace
+        self._righe: tuple[float, bool] | None = None  # (tasto, il campo va a capo): vedi _piu_righe
         self._da_etichettare: dict | None = None   # l'elemento a cui si sta dando un nome (Grillo+E)
         self._proposta: tuple[dict, str] | None = None  # il nome proposto dalla vista (Grillo+Maiuscolo+E)
         self._rev = None                   # revisione dello schermo: (finestra, rettangolo, elementi, righe)
@@ -290,6 +293,7 @@ class Lettore:
                 ev = self._q.get(timeout=max(0.0, min(scadenze) - adesso) if scadenze else 1.0)
             except queue.Empty:
                 adesso = time.perf_counter()
+                self.voce.segna(adesso)
                 try:
                     if self._leggi and adesso >= self._leggi[1] + DOPO_IL_CURSORE:
                         self._cursore(adesso)
@@ -303,6 +307,8 @@ class Lettore:
                 except Exception:
                     log.exception("Errore del lettore dopo l'attesa")
                 continue
+            # Per il banco: da quando il lettore ci lavora e, se a svegliarlo è un evento di Windows, quando è arrivato.
+            self.voce.segna(time.perf_counter(), ev[-1] if ev[0] in _DA_EVENTO else None)
             try:
                 getattr(self, "_" + ev[0])(*ev[1:])
             except Exception:
@@ -363,15 +369,24 @@ class Lettore:
         for pezzo in ricevitori.a_pezzi(testo):   # a pezzi: fra uno e l'altro un tasto ferma la voce
             self.voce.di(pezzo, interrompi=False, da=t, generazione=generazione)
 
+    def _piu_righe(self, quando: float) -> bool:
+        """Il campo col focus va a capo (eventi.piu_righe), chiesto una volta sola per tasto: dopo una
+        freccia gli eventi del cursore arrivano anche due o tre di fila."""
+        if self._righe is None or self._righe[0] != quando:
+            self._righe = (quando, eventi.piu_righe())
+        return self._righe[1]
+
     def _cursore(self, t: float) -> None:
         """Il cursore del testo si è mosso dopo una freccia: si legge quello che c'è lì."""
         if not self._leggi:
             return
         unita, quando = self._leggi
         if (unita == eventi.RIGA and self._vk in (0x26, 0x28) and (self._ultimo or {}).get("tipo") == _CAMPO
-                and time.perf_counter() < quando + DOPO_IL_CURSORE):
+                and time.perf_counter() < quando + DOPO_IL_CURSORE and not self._piu_righe(quando)):
             # Freccia su o giù in un campo di una riga: se sotto c'è un elenco di suggerimenti, tra un
             # attimo arriva la voce scelta (vedi _scelta), e la riga del campo, che non è cambiata, non serve.
+            # Un campo che va a capo non ha suggerimenti: lì la riga si legge subito, senza aspettare
+            # (misurato con tools/bench_lettore.py: erano 60 ms in più a ogni riga).
             return
         self._leggi = None
         if unita == _SELEZIONE:
