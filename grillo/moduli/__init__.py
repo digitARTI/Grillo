@@ -53,6 +53,11 @@ class Modulo:
     def lasciato(self) -> None:
         """Il focus è passato a un elemento di un altro modulo."""
 
+    def avviso(self, testo: str, attivita: str, t: float) -> bool:
+        """Una notifica di UI Automation dell'app che si sta usando (testo intatto, attività). Vero se il
+        modulo la tiene per sé; altrimenti il lettore la dice come avviso."""
+        return False
+
     def tasto(self, vk: int) -> None:
         """L'utente ha premuto un tasto (nel thread del lettore, dopo che la voce è già stata zittita)."""
 

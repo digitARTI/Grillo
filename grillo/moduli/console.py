@@ -12,7 +12,11 @@ Progetto: docs/superpowers/specs/2026-12-05-console-design.md.
 """
 
 import difflib
+import logging
 import threading
+import time
+
+log = logging.getLogger("grillo.console")
 
 SOGLIA = 50            # righe nuove in un colpo oltre le quali si dicono solo le ultime
 ULTIME = 20            # quante, in quel caso
@@ -96,6 +100,8 @@ class Raccoglitore:
 from . import Modulo  # noqa: E402  (dopo la parte pura, che non ha bisogno del registro)
 
 TERMINALE = "TermControl"  # la classe dell'area del testo di Windows Terminal
+USCITA = "TerminalTextOutput"  # l'attività delle notifiche di Windows Terminal con l'output dei comandi
+GIRO = 0.05  # secondi tra un giro e l'altro del thread della console
 
 
 class ModuloConsole(Modulo):
@@ -110,6 +116,39 @@ class ModuloConsole(Modulo):
     def __init__(self, lettore):
         super().__init__(lettore)
         self.raccoglitore = Raccoglitore()
+        self._thread: threading.Thread | None = None
+        self._avvio = threading.Lock()
+
+    # --- il thread della console: parte la prima volta che serve ------------------------------------------
+
+    def _avvia(self) -> None:
+        with self._avvio:
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._gira, name="console-lettura", daemon=True)
+                self._thread.start()
+
+    def _gira(self) -> None:
+        while True:
+            time.sleep(GIRO)
+            try:
+                self.giro(time.perf_counter())
+            except Exception:
+                log.exception("Errore nel giro della console")
+
+    def giro(self, adesso: float) -> None:
+        """Un giro: se l'output si è calmato, le righe vanno al lettore."""
+        righe = self.raccoglitore.tempo(adesso)
+        if righe:
+            self.l._q.put(("output_console", righe, adesso))
+
+    # --- i punti di aggancio ----------------------------------------------------------------------------
+
+    def avviso(self, testo: str, attivita: str, t: float) -> bool:
+        if attivita != USCITA:
+            return False
+        self.raccoglitore.aggiungi(testo.splitlines(), t)
+        self._avvia()
+        return True
 
     def _terminale(self, d: dict) -> bool:
         return d.get("classe") == TERMINALE

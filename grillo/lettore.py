@@ -85,7 +85,7 @@ _SPOSTA = {0x25: (eventi.PAROLA, eventi.CARATTERE), 0x27: (eventi.PAROLA, eventi
            0x24: (eventi.RIGA, eventi.CARATTERE), 0x23: (eventi.RIGA, eventi.CARATTERE),
            0x2E: (eventi.CARATTERE, eventi.CARATTERE)}
 # Lavori del lettore che nascono da un evento di Windows o di UI Automation: l'ultimo campo è quando è arrivato
-_DA_EVENTO = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio"}
+_DA_EVENTO = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica"}
 _FRECCE = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # frecce, pagina su e giù, inizio e fine
 _SELEZIONE = -1  # al posto dell'unità di testo: dopo Maiuscolo + freccia si legge la selezione
 _CANCELLATO = -2  # dopo Backspace: si dice il carattere che è sparito dalla riga
@@ -315,7 +315,8 @@ class Lettore:
         # I programmi Java (Swing): Windows ne vede solo la cornice, il resto si chiede a Java (java.py).
         self.java = java.Ponte(lambda t: self._q.put(("guarda", t)), lambda d, t: self._q.put(("menu_java", d, t)))
         self.annunci = eventi.Annunci(lambda testo, pid, t: self._q.put(("annuncio", testo, pid, t)),
-                                      lambda t: self._q.put(("guarda", t)))
+                                      lambda t: self._q.put(("guarda", t)),
+                                      lambda testo, pid, att, t: self._q.put(("notifica", testo, pid, att, t)))
         # Quello che le applicazioni dicono direttamente a NVDA e a JAWS (Sonarpad, per esempio).
         # con_ricevitori falso (banchi e prove del lettore): restano spenti, e il PC di prova non si
         # ritrova il servizio di NVDA aperto e il nome di JAWS registrato.
@@ -481,6 +482,23 @@ class Lettore:
         # In coda a quello che sta dicendo: un avviso non deve tagliare la frase che si sta ascoltando.
         self.voce.di(testo[:600], interrompi=False, da=t)
         self.braille.messaggio(testo[:600], time.perf_counter())
+
+    def _notifica(self, testo: str, pid: int, attivita: str, t: float) -> None:
+        """Una notifica di UI Automation, con il testo intatto e la sua attività. Se è dell'app che si sta
+        usando, prima la chiede il modulo del focus (l'output di Windows Terminal è del modulo console);
+        altrimenti è un avviso come gli altri."""
+        if pid and pid not in processi_davanti():
+            log.debug("Notifica da un'app non in primo piano (%d): %s", pid, testo[:80])
+            return
+        if self.modulo.avviso(testo, attivita, t):
+            return
+        self._annuncio(" ".join(testo.split()), pid, t)
+
+    def _output_console(self, righe: list[str], t: float) -> None:
+        """Le righe nuove di una console (moduli/console.py), già col tetto: in coda, una frase per riga, così
+        un tasto le ferma tutte."""
+        for r in righe:
+            self.voce.di(r, interrompi=False, scritto=True, da=t)
 
     def _detto_da_app(self, testo: str, canale: str, t: float) -> None:
         """Quello che un'applicazione ha detto a NVDA o a JAWS, ricevuto da Grillo (ricevitori.py).

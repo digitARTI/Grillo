@@ -88,3 +88,50 @@ def test_al_focus_nel_terminale_si_copia_la_riga_del_cursore(lettore_finto, cons
     l._ultimo, l._ultimo_a = None, 0.0
     l._focus(dict(TERMINALE), 1.0)
     assert l._riga == ("C:\\>dir", 7)
+
+
+# --- l'output di Windows Terminal dalle notifiche ----------------------------------------------------
+
+@pytest.fixture
+def con_notifiche(lettore_finto, lettore, console, monkeypatch):
+    l = lettore_finto
+    l._annunciati, l._detti_da_app, l._q = {}, {}, queue.Queue()
+    l.modulo = console.ModuloConsole(l)
+    monkeypatch.setattr(lettore, "processi_davanti", lambda: {5})
+    return l
+
+
+def test_l_output_del_terminale_va_al_modulo_e_non_si_dice_come_avviso(con_notifiche):
+    l = con_notifiche
+    l._notifica("ciao\nC:\\>\n", 5, "TerminalTextOutput", 1.0)
+    assert l.voce.detto == [] and l.modulo.raccoglitore.tempo(9.0) == ["ciao", "C:\\>"]
+
+
+def test_le_altre_notifiche_si_dicono_come_prima(con_notifiche, moduli):
+    l = con_notifiche
+    l._notifica("Copiato", 5, "Altro", 1.0)
+    assert l.voce.detto == ["Copiato"]
+    l.modulo = moduli.Modulo(l)
+    l._notifica("ciao\nC:\\>\n", 5, "TerminalTextOutput", 1.0)
+    assert l.voce.detto[-1] == "ciao C:\\>"           # fuori dalla console, come oggi: testo su una riga
+
+
+def test_una_notifica_da_un_app_dietro_non_si_dice(con_notifiche):
+    l = con_notifiche
+    l._notifica("ciao\n", 9, "TerminalTextOutput", 1.0)
+    assert l.voce.detto == [] and l.modulo.raccoglitore.tempo(9.0) is None
+
+
+def test_l_output_si_dice_riga_per_riga(con_notifiche):
+    l = con_notifiche
+    l._output_console(["a", "b"], 1.0)
+    assert l.voce.detto == ["a", "b"]
+
+
+def test_quando_l_output_si_calma_va_in_coda_al_lettore(con_notifiche):
+    l = con_notifiche
+    l.modulo.raccoglitore.aggiungi(["ciao"], 1.0)
+    l.modulo.giro(1.05)
+    assert l._q.empty()
+    l.modulo.giro(1.3)
+    assert l._q.get_nowait()[:2] == ("output_console", ["ciao"])
