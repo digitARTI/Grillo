@@ -201,3 +201,125 @@ def test_build_merges_areas_and_refuses_nulls(tmp_path):
     merged = rb.merge(tmp_path, keep=["applica"])
     assert merged == {"paths": {"grillo/lettore.py": "grillo/reader.py"},
                       "names": {"leggi": "read", "_nome": "_name", "scrivi": "write"}, "keep": ["applica"]}
+
+
+INSTALLA_PASSI = '''import argparse
+from pathlib import Path
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ferma", action="store_true", help="close Grillo if it runs from --cartella")
+    parser.add_argument("--pulisci-dati", action="store_true", help="remove the user's settings, memory and keys")
+    parser.add_argument("--cartella", type=Path, help="the Grillo folder")
+    args = parser.parse_args(argv)
+    return args.ferma, args.pulisci_dati, args.cartella
+'''
+
+
+def test_argparse_flags_stay_and_dest_follows():
+    names = {"ferma": "stop", "pulisci_dati": "clean_data", "cartella": "folder"}
+    out = _ren(INSTALLA_PASSI, names)
+    assert 'parser.add_argument("--ferma", action="store_true", help="close Grillo if it runs from --cartella", ' \
+           "dest='stop')" in out
+    assert 'parser.add_argument("--pulisci-dati", action="store_true", ' in out and "dest='clean_data')" in out
+    assert 'parser.add_argument("--cartella", type=Path, help="the Grillo folder", dest=\'folder\')' in out
+    assert "return args.stop, args.clean_data, args.folder" in out
+    ns = {}
+    exec(compile(out, "installa_passi.py", "exec"), ns)
+    assert ns["main"](["--ferma", "--pulisci-dati", "--cartella", "X"]) == (True, True, Path("X"))
+    # explicit dest literal and positional name are rewritten; a flag without a mapped dest is left alone
+    src = ('p.add_argument("-c", dest="cartella")\np.add_argument("cartella")\n'
+           'p.add_argument("--verbose",)\nx = a.cartella\n')
+    assert _ren(src, names) == ('p.add_argument("-c", dest="folder")\np.add_argument("folder")\n'
+                                'p.add_argument("--verbose",)\nx = a.folder\n')
+
+
+def test_string_annotations():
+    names = {"Lettore": "Reader", "lettore": "reader"}
+    src = ('def f(x: "Lettore", y: "str") -> "grillo.lettore.Lettore":\n    z: list["Lettore"] = []\n'
+           '    return "Lettore"\n')
+    assert _ren(src, names) == ('def f(x: "Reader", y: "str") -> "grillo.reader.Reader":\n'
+                                '    z: list["Reader"] = []\n    return "Lettore"\n')
+
+
+def test_fstring_conversion_letter_is_not_a_name():
+    assert _ren('f"{a!r} {b!s:>{r}}"\n', {"r": "x", "s": "y", "a": "z"}) == 'f"{z!r} {b!s:>{x}}"\n'
+
+
+def test_old_keywords_refused():
+    for old in ("match", "type", "_", "class"):
+        with pytest.raises(ri.MapError):
+            ri.make_map({}, {old: "something"})
+
+
+def test_reports_more_dynamic_refs():
+    src = ('URL = "https://x/{revisione}/{nome:>3}/{{lettore}}"\n'
+           'd = dict(nome=1, size=2)\n'
+           'p = "grillo/lettore.py"\nq = "lettore.py"\nw = "grillo\\\\interfaccia"\n'
+           'getattr(self, f"eco_{quale}")()\n'
+           'getattr(self, "leggi_" + x)\n'
+           'PROMPT = "Use apri_programma, then clicca."\n')
+    active = {"revisione": "revision", "nome": "name", "lettore": "reader", "interfaccia": "interface",
+              "eco_parole": "echo_words", "eco_caratteri": "echo_chars", "cambia_eco_parole": "x", "leggi_titolo": "read_title",
+              "apri_programma": "open_program", "clicca": "click", "quale": "which"}
+    paths = {"grillo/lettore.py": "grillo/reader.py", "grillo/interfaccia": "grillo/interface"}
+    out = "\n".join(ri.dynamic_refs("f.py", src, active, {"grillo.lettore": "grillo.reader"}, paths,
+                                    {"apri_programma", "clicca"}))
+    assert "f.py:1: format placeholder {revisione}, {nome} in" in out
+    assert "f.py:2: dict(nome=…): the keys would follow the rename" in out
+    assert "f.py:3: string 'grillo/lettore.py' names a mapped path: grillo/lettore.py" in out
+    assert "f.py:4: string 'lettore.py' names a mapped path: grillo/lettore.py" in out
+    assert "f.py:5: string 'grillo\\\\interfaccia' names a mapped path: grillo/interfaccia" in out
+    assert "f.py:6: getattr(…, built from ['eco_']): may reach eco_caratteri, eco_parole" in out
+    assert "f.py:7: getattr(…, built from ['leggi_']): may reach leggi_titolo" in out
+    assert "f.py:8: names the LLM tool apri_programma, clicca in" in out
+    assert ri.llm_tool_names('@tool("x", nome="y")\ndef apri_programma(nome): pass\n'
+                             '@t.tool\ndef clicca(): pass\ndef altro(): pass\n') == {"apri_programma", "clicca"}
+
+
+def _base_problems(sources, names, dump):
+    return ri.base_collisions(ri.class_index(sources), names, dump)
+
+
+def test_foreign_base_methods_refused():
+    dump = {"PySide6.QtWidgets.QWidget": ["show", "close", "update"]}
+    sources = {"grillo/orb.py": "from PySide6.QtWidgets import QWidget\n"
+                                "class Orb(QWidget):\n    def mostra(self): pass\n"
+                                "    def chiudi_tutto(self): pass\n",
+               "grillo/note.py": "from .orb import Orb\nclass Note(Orb):\n"
+                                 "    def __init__(self):\n        self.aggiorna_ora = 1\n"}
+    names = {"mostra": "show", "chiudi_tutto": "close_all", "aggiorna_ora": "update"}
+    probs = _base_problems(sources, names, dump)
+    assert any("Orb.mostra -> 'show', which PySide6.QtWidgets.QWidget already has" in p for p in probs)
+    assert any("Note.aggiorna_ora -> 'update'" in p for p in probs)
+    assert not any("chiudi_tutto" in p for p in probs)
+    # without a dump entry, a stdlib base is imported here
+    thread = {"tools/t.py": "import threading\nclass Lavoro(threading.Thread):\n"
+                            "    def __init__(self):\n        self.nome = 'x'\n"}
+    assert _base_problems(thread, {"nome": "name"}, {}) == [
+        "tools/t.py:2: Lavoro.nome -> 'name', which threading.Thread already has"]
+    # the shipped dump covers every foreign base class of the tree
+    root = Path(__file__).resolve().parent.parent
+    srcs = {f.relative_to(root).as_posix(): ri.read_text(f)[0] for f in ri.python_files(root)}
+    index = ri.class_index(srcs)
+    dumped = ri.load_foreign_dump()
+    bases = set().union(*(ri.foreign_ancestors(index, q) for q in index))
+    assert bases <= set(dumped), sorted(bases - set(dumped))
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_apply_refuses_a_dirty_tree(tmp_path):
+    (tmp_path / "grillo").mkdir()
+    f = tmp_path / "grillo" / "a.py"
+    f.write_text("leggi = 1\n", encoding="utf-8")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(git + ["add", "."], cwd=tmp_path, check=True)
+    subprocess.run(git + ["commit", "-qm", "x"], cwd=tmp_path, check=True)
+    f.write_text("leggi = 2\n", encoding="utf-8")
+    mp = tmp_path / "map.json"
+    mp.write_text(json.dumps({"paths": {}, "names": {"leggi": "read"}, "keep": []}), encoding="utf-8")
+    assert ri.main(["--map", str(mp), "--root", str(tmp_path)]) == 1
+    assert f.read_text(encoding="utf-8") == "leggi = 2\n"
+    assert ri.main(["--map", str(mp), "--root", str(tmp_path), "--dry-run"]) == 0

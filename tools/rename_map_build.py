@@ -4,6 +4,7 @@
 
     python tools/rename_map_build.py              # tools/rename_map/*.json -> tools/rename_map.json (error on a null)
     python tools/rename_map_build.py --placeholder --out X.json   # nulls -> <name>_tbd, only to measure
+    python tools/rename_map_build.py --foreign-dump   # attributes of foreign base classes (run on Windows)
     python tools/rename_map_build.py --skeleton   # (re)write the area files: every path and name defined in the
                                                   # area that does not look English, with null; values already
                                                   # translated are kept
@@ -285,14 +286,46 @@ def skeleton(root=ROOT, area_dir=AREA_DIR):
     return counts
 
 
+def foreign_dump(root=ROOT, out=None):
+    """Write the attribute names of every foreign base class of the tree that imports here into
+    tools/rename_map/foreign_attrs.json (entries for classes that do not import here are kept). Run it on
+    Windows with the full requirements (PySide6, comtypes): the rename tool reads this file first."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import rename_identifiers as ri
+    root = Path(root)
+    out = Path(out) if out else ri.FOREIGN_DUMP
+    sources = {f.relative_to(root).as_posix(): ri.read_text(f)[0] for f in ri.python_files(root)}
+    index = ri.class_index(sources)
+    wanted = set()
+    for qual in index:
+        wanted |= ri.foreign_ancestors(index, qual)
+    dump = ri.load_foreign_dump(out)
+    missing = []
+    for qual in sorted(wanted):
+        attrs = ri.foreign_attrs(qual, {}, live=True)
+        if attrs is None:
+            if qual not in dump:
+                missing.append(qual)
+        else:
+            dump[qual] = sorted(attrs)
+    out.write_text(json.dumps(dict(sorted(dump.items())), indent=0) + "\n", encoding="utf-8")
+    return sorted(dump), missing
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--skeleton", action="store_true", help="(re)write the area files from the code")
+    ap.add_argument("--foreign-dump", action="store_true",
+                    help="write tools/rename_map/foreign_attrs.json (run it on Windows with PySide6)")
     ap.add_argument("--out", default=str(OUT))
     ap.add_argument("--placeholder", action="store_true",
                     help="fill the missing translations with <name>_tbd, to measure with --dry-run / --check; "
                          "never apply such a map")
     args = ap.parse_args(argv)
+    if args.foreign_dump:
+        done, missing = foreign_dump()
+        print(f"{len(done)} classes dumped; not importable here: {', '.join(missing) or 'none'}")
+        return 0
     if args.skeleton:
         for area, (np, nn) in skeleton().items():
             print(f"{area}: {np} paths, {nn} names")

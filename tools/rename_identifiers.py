@@ -107,6 +107,8 @@ def make_map(paths, names, keep=()):
     for old, new in names.items():
         if new is None:
             continue
+        if keyword.iskeyword(old) or keyword.issoftkeyword(old):
+            errors.append(f"name {old!r} is a keyword or a soft keyword")
         if not new.isidentifier() or keyword.iskeyword(new):
             errors.append(f"name {old!r} -> {new!r}: not a valid identifier")
         if old in keep and new != old:
@@ -160,18 +162,110 @@ def _lines(text):
     return io.StringIO(text).readlines()  # splits on "\n" only, like tokenize's readline
 
 
-def rename_source(text, names):
-    """Replace the NAME tokens of `text` found in `names`; everything else stays character for character.
-    Returns (new text, number of replacements)."""
+def _offsets(text):
+    """Character offset of each line start, and a converter from an ast (line, byte column) to an offset."""
     lines = _lines(text)
     starts = [0]
     for line in lines:
         starts.append(starts[-1] + len(line))
+
+    def at(lineno, col):
+        line = lines[lineno - 1]
+        return starts[lineno - 1] + len(line.encode("utf-8")[:col].decode("utf-8"))
+
+    return starts, at
+
+
+DOTTED = re.compile(r"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$")
+
+
+def _literal_edit(text, at, node, new_value):
+    """An edit that rewrites a plain one-quoted string literal to `new_value`, or None if it is not plain."""
+    a, b = at(node.lineno, node.col_offset), at(node.end_lineno, node.end_col_offset)
+    src = text[a:b]
+    if len(src) >= 2 and src[0] in "'\"" and src[-1] == src[0] and src[1:-1] == node.value and src[:3] != src[0] * 3:
+        return (a + 1, b - 1, new_value)
+    return None
+
+
+def _annotation_constants(tree):
+    """String constants inside annotations (forward references such as `"Lettore"` or `"mod.Lettore"`)."""
+    out = []
+    for node in ast.walk(tree):
+        anns = []
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            anns.append(node.returns)
+        elif isinstance(node, ast.arg):
+            anns.append(node.annotation)
+        elif isinstance(node, ast.AnnAssign):
+            anns.append(node.annotation)
+        for ann in anns:
+            if ann is not None:
+                out += [c for c in ast.walk(ann) if isinstance(c, ast.Constant) and isinstance(c.value, str)]
+    return out
+
+
+def _argparse_edits(tree, text, at, names):
+    """`add_argument("--ferma")` stores `args.ferma`: the attribute is renamed with every other NAME, so the
+    call gets `dest="<new name>"` and the flag itself stays (the command-line contract does not move).
+    An explicit `dest="..."` literal and a positional name are rewritten instead."""
     edits = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "add_argument"):
+            continue
+        dest_kw = next((k for k in node.keywords if k.arg == "dest"), None)
+        if dest_kw is not None:
+            v = dest_kw.value
+            if isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value in names:
+                e = _literal_edit(text, at, v, names[v.value])
+                if e:
+                    edits.append(e)
+            continue
+        opts = [a for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+        if not opts:
+            continue
+        if not opts[0].value.startswith("-"):  # positional: its name is the dest, and is never typed
+            if opts[0].value in names:
+                e = _literal_edit(text, at, opts[0], names[opts[0].value])
+                if e:
+                    edits.append(e)
+            continue
+        flag = next((o.value for o in opts if o.value.startswith("--")), opts[0].value)
+        dest = flag.lstrip("-").replace("-", "_")
+        if dest in names:
+            last = max(node.args + node.keywords, key=lambda n: (n.end_lineno, n.end_col_offset))
+            pos = at(last.end_lineno, last.end_col_offset)
+            edits.append((pos, pos, f", dest={names[dest]!r}"))
+    return edits
+
+
+def source_edits(text, names):
+    """The edits (start, end, new) that rename `text`: NAME tokens, argparse destinations, string annotations."""
+    starts, at = _offsets(text)
+    edits = []
+    prev = None
     for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-        if tok.type == tokenize.NAME and tok.string in names:
+        # `{x!r}` in an f-string: the conversion letter after "!" is not a name
+        if tok.type == tokenize.NAME and tok.string in names and not (prev and prev.string == "!"):
             (r, c), (er, ec) = tok.start, tok.end
             edits.append((starts[r - 1] + c, starts[er - 1] + ec, names[tok.string]))
+        prev = tok
+    if names:
+        tree = ast.parse(text)
+        edits += _argparse_edits(tree, text, at, names)
+        for const in _annotation_constants(tree):
+            if DOTTED.match(const.value) and any(p in names for p in const.value.split(".")):
+                new = ".".join(names.get(p, p) for p in const.value.split("."))
+                e = _literal_edit(text, at, const, new)
+                if e:
+                    edits.append(e)
+    return sorted(edits, key=lambda e: (e[0], e[1]))
+
+
+def rename_source(text, names):
+    """Apply `source_edits`; everything else stays character for character. Returns (new text, edits)."""
+    edits = source_edits(text, names)
     out, last = [], 0
     for a, b, new in edits:
         out.append(text[last:a])
@@ -281,36 +375,252 @@ def collisions(rel, fn, active):
     return problems
 
 
+# ---------------------------------------------------------------- foreign base classes
+
+FOREIGN_DUMP = ROOT / "tools" / "rename_map" / "foreign_attrs.json"
+
+
+def _module_of(rel):
+    parts = list(Path(rel).with_suffix("").parts)
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts), parts[-1] == "__init__"
+
+
+def _import_table(tree, module, is_pkg):
+    """Local name -> dotted name, for every import of the file (functions included)."""
+    table = {}
+    pkg = module.split(".") if is_pkg else module.split(".")[:-1]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.asname:
+                    table[a.asname] = a.name
+                else:
+                    table[a.name.split(".")[0]] = a.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = pkg[: len(pkg) - (node.level - 1)] if node.level > 1 else pkg
+                src = ".".join(base + ([node.module] if node.module else []))
+            else:
+                src = node.module
+            for a in node.names:
+                table[a.asname or a.name] = f"{src}.{a.name}"
+    return table
+
+
+def _dotted_expr(node):
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        return ".".join([node.id] + parts[::-1])
+    return None
+
+
+def class_index(sources):
+    """{"module.Class": (rel, ClassDef, [base dotted names])} for every class of the given {rel: text}."""
+    index = {}
+    for rel, text in sources.items():
+        tree = ast.parse(text)
+        module, is_pkg = _module_of(rel)
+        table = _import_table(tree, module, is_pkg)
+        local = {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            bases = []
+            for b in node.bases:
+                d = _dotted_expr(b)
+                if d is None:
+                    continue
+                head, _, rest = d.partition(".")
+                if head in table:
+                    q = table[head] + ("." + rest if rest else "")
+                elif head in local and not rest:
+                    q = f"{module}.{head}"
+                elif head in BUILTINS and not rest:
+                    q = f"builtins.{head}"
+                else:
+                    q = d
+                bases.append(q)
+            key = f"{module}.{node.name}"
+            index[key if key not in index else f"{key}#{node.lineno}"] = (rel, node, bases)
+    return index
+
+
+def _is_project(qual):
+    return qual.split(".")[0] in PROJECT_TOP
+
+
+def foreign_ancestors(index, qual, seen=None):
+    seen = set() if seen is None else seen
+    if qual in seen:
+        return set()
+    seen.add(qual)
+    if not _is_project(qual):
+        return {qual}
+    if qual not in index:
+        return set()
+    out = set()
+    for b in index[qual][2]:
+        out |= foreign_ancestors(index, b, seen)
+    return out
+
+
+def load_foreign_dump(path=FOREIGN_DUMP):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError:
+        return {}
+
+
+def foreign_attrs(qual, dump, live=True):
+    """The attribute names of a foreign class: from the dump (made on Windows, with PySide6 and comtypes),
+    else from importing it here. None if neither works."""
+    if qual in dump:
+        return set(dump[qual])
+    if not live:
+        return None
+    import importlib
+    parts = qual.split(".")
+    for i in range(len(parts) - 1, 0, -1):
+        try:
+            obj = importlib.import_module(".".join(parts[:i]))
+        except Exception:
+            continue
+        try:
+            for attr in parts[i:]:
+                obj = getattr(obj, attr)
+        except AttributeError:
+            return None
+        return set(dir(obj))
+    return None
+
+
+def class_members(node):
+    """Names a class defines on its instances: methods, class attributes, `self.x = ...` in its methods."""
+    out = set()
+    for child in node.body:
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out.add(child.name)
+            selfname = child.args.args[0].arg if child.args.args else None
+            for n in ast.walk(child):
+                if (isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+                        and isinstance(n.value, ast.Name) and n.value.id == selfname):
+                    out.add(n.attr)
+        elif isinstance(child, ast.Assign):
+            out |= {t.id for t in child.targets if isinstance(t, ast.Name)}
+        elif isinstance(child, ast.AnnAssign) and isinstance(child.target, ast.Name):
+            out.add(child.target.id)
+    return out
+
+
+def base_collisions(index, active, dump, uncovered=None):
+    """A new name that an inherited foreign class already has (QWidget.show, Thread.name...): refused."""
+    problems = []
+    for qual, (rel, node, _) in sorted(index.items()):
+        ancestors = foreign_ancestors(index, qual) - {"builtins.object"}
+        if not ancestors:
+            continue
+        members = {m for m in class_members(node) if m in active}
+        if not members:
+            continue
+        for anc in sorted(ancestors):
+            attrs = foreign_attrs(anc, dump)
+            if attrs is None:
+                if uncovered is not None:
+                    uncovered.add(anc)
+                continue
+            for m in sorted(members):
+                if active[m] in attrs:
+                    problems.append(f"{rel}:{node.lineno}: {node.name}.{m} -> {active[m]!r}, which {anc} "
+                                    f"already has")
+    return problems
+
+
 # ---------------------------------------------------------------- dynamic references (--check)
 
 
-def dynamic_refs(rel, text, active, modules):
+PLACEHOLDER = re.compile(r"(?<!\{)\{([A-Za-z_]\w*)(?=[}:!.\[])")
+WORD = re.compile(r"[A-Za-z_]\w*")
+
+
+def llm_tool_names(text):
+    """Functions exposed to the LLM: decorated with `@tool(...)` (grillo/tools.py, grillo/screen.py)."""
+    out = set()
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for d in node.decorator_list:
+                f = d.func if isinstance(d, ast.Call) else d
+                if (isinstance(f, ast.Name) and f.id == "tool") or (isinstance(f, ast.Attribute) and f.attr == "tool"):
+                    out.add(node.name)
+    return out
+
+
+def _string_pieces(node):
+    """The literal parts of an f-string or of a `+` concatenation, in order."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.JoinedStr):
+        return [v.value for v in node.values if isinstance(v, ast.Constant) and isinstance(v.value, str)]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _string_pieces(node.left) + _string_pieces(node.right)
+    return []
+
+
+def dynamic_refs(rel, text, active, modules, paths=(), tool_names=()):
     """Lines of the --check report for one file."""
     out = []
     tree = ast.parse(text)
     module_names = set(modules)
+    tools = set(tool_names) & set(active)
+    path_forms = []
+    for p in paths:
+        forms = {p, p.replace("/", "\\")}
+        if p.endswith(".py"):
+            forms.add(Path(p).name)
+        path_forms += [(p, f) for f in forms]
+    rewritten = {id(c) for c in _annotation_constants(tree)
+                 if DOTTED.match(c.value) and any(x in active for x in c.value.split("."))}
 
     def mapped_in(value):
         if value in active:
             return "equal to a mapped name"
-        if NAMES_LIST.match(value):
-            pieces = re.findall(r"[A-Za-z_]\w*", value)
-            hits = [p for p in pieces if p in active]
-            if hits:
-                return "names a mapped name: " + ", ".join(dict.fromkeys(hits))
         for m in module_names:
             if m in value and re.search(r"(?<![\w.])" + re.escape(m) + r"(?![\w])", value):
                 return "names a mapped module: " + m
+        for p, form in path_forms:
+            if form in value and re.search(r"(?<![\w.])" + re.escape(form) + r"(?![\w])", value):
+                return "names a mapped path: " + p
+        if NAMES_LIST.match(value):
+            hits = [p for p in WORD.findall(value) if p in active]
+            if hits:
+                return "names a mapped name: " + ", ".join(dict.fromkeys(hits))
         return None
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            why = mapped_in(node.value)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in rewritten:
+            v = node.value
+            why = mapped_in(v)
             if why:
-                out.append(f"{rel}:{node.lineno}: string {node.value!r} {why}")
+                out.append(f"{rel}:{node.lineno}: string {v!r} {why}")
+            fields = [n for n in PLACEHOLDER.findall(v) if n in active]
+            if fields:
+                out.append(f"{rel}:{node.lineno}: format placeholder " + ", ".join(
+                    "{" + n + "}" for n in dict.fromkeys(fields)) + f" in {v[:80]!r}")
+            if tools and v not in active:
+                hits = [w for w in WORD.findall(v) if w in tools]
+                if hits:
+                    out.append(f"{rel}:{node.lineno}: names the LLM tool " + ", ".join(dict.fromkeys(hits))
+                               + f" in {v[:80]!r}")
         elif isinstance(node, ast.Call):
             f = node.func
             fname = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+            if fname == "dict" and isinstance(f, ast.Name):
+                keys = [k.arg for k in node.keywords if k.arg in active]
+                if keys:
+                    out.append(f"{rel}:{node.lineno}: dict({', '.join(k + '=…' for k in keys)}): the keys "
+                               f"would follow the rename")
             if fname in DYNAMIC_ATTR | {"__getattr__"}:
                 # getattr(obj, "x"); obj.__getattr__("x"); monkeypatch.setattr(obj, "x", v) or ("mod.x", v)
                 idx = (1,) if isinstance(f, ast.Name) else (0, 1)
@@ -318,6 +628,20 @@ def dynamic_refs(rel, text, active, modules):
                     if isinstance(a, ast.Constant) and isinstance(a.value, str):
                         tag = f" -> {active[a.value]!r}" if a.value in active else ""
                         out.append(f"{rel}:{node.lineno}: {fname}(…, {a.value!r}){tag}")
+                        break
+                    pieces = _string_pieces(a)
+                    if pieces:  # a name built at run time: f"eco_{quale}", "eco_" + quale
+                        first = a.values[0] if isinstance(a, ast.JoinedStr) and a.values else a
+                        while isinstance(first, ast.BinOp):
+                            first = first.left
+                        if isinstance(first, ast.Constant) and len(pieces[0]) >= 2:  # literal start: a prefix
+                            hits = sorted(n for n in active if n.startswith(pieces[0]))
+                        else:
+                            hits = sorted(n for n in active if any(len(p) >= 2 and p in n for p in pieces))
+                        if hits:
+                            more = f" (+{len(hits) - 6})" if len(hits) > 6 else ""
+                            out.append(f"{rel}:{node.lineno}: {fname}(…, built from {pieces!r}): may reach "
+                                       + ", ".join(hits[:6]) + more)
                         break
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in ("__getattr__", "__getattribute__"):
             out.append(f"{rel}:{node.lineno}: def {node.name}: attribute names chosen at run time")
@@ -391,9 +715,22 @@ def moves(rmap):
     return out
 
 
-def run(rmap, root, mode, report=None, out=sys.stdout):
+def dirty(root):
+    """Changes to tracked files (untracked files do not count), or a message if git cannot tell."""
+    r = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=root,
+                       capture_output=True, text=True)
+    if r.returncode:
+        return "not a git working tree"
+    return r.stdout.strip()
+
+
+def run(rmap, root, mode, report=None, out=sys.stdout, dump=None):
     root = Path(root)
     active = rmap.active()
+    if mode == "apply":
+        d = dirty(root)
+        if d:
+            raise MapError("the working tree has changes, commit or stash them first:\n" + d)
     py = python_files(root)
     sources = {}
     problems = []
@@ -402,6 +739,12 @@ def run(rmap, root, mode, report=None, out=sys.stdout):
         text, bom = read_text(f)
         sources[f] = (rel, text, bom)
         problems += collisions(rel, file_names(text), active)
+    uncovered = set()
+    index = class_index({rel: text for rel, text, _ in sources.values()})
+    problems += base_collisions(index, active, load_foreign_dump() if dump is None else dump, uncovered)
+    for anc in sorted(uncovered):
+        print(f"warning: no attribute list for {anc} (not importable here, not in {FOREIGN_DUMP.name})",
+              file=sys.stderr)
     missing = [old for old in rmap.paths if not (root / old).exists()]
     if missing:
         raise MapError("these paths of the map do not exist, nothing done:\n" + "\n".join(missing))
@@ -409,9 +752,12 @@ def run(rmap, root, mode, report=None, out=sys.stdout):
         raise MapError("the map has collisions, nothing done:\n" + "\n".join(problems))
 
     if mode == "check":
+        tools = set()
+        for rel, text, _ in sources.values():
+            tools |= llm_tool_names(text)
         lines = []
         for f, (rel, text, _) in sources.items():
-            lines += dynamic_refs(rel, text, active, rmap.modules())
+            lines += dynamic_refs(rel, text, active, rmap.modules(), rmap.paths, tools)
         body = "\n".join(lines) + ("\n" if lines else "")
         target = Path(report) if report else root / "rename-check.txt"
         target.write_text(body, encoding="utf-8")
