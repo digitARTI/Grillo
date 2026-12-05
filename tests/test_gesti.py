@@ -273,3 +273,29 @@ def test_nessun_dito_non_fa_niente():
     g.tempo(1.0)
     assert e == []
     assert g.scadenza() is None
+
+
+def test_tocco_breve_che_ha_girato_non_e_anche_tocco_due():
+    # Due dita vicine che girano svelte: un passo del rotore, poi il sollevamento non zittisce la voce.
+    g, e = nuovo()
+    t = 0.0
+    for i in range(36):
+        g.quadro(due_dita(i, raggio=0.02), t)
+        t += 0.005
+    g.quadro({}, t)
+    assert e == ["gira+"]
+
+
+def test_tocco_senza_quadri_da_troppo_si_chiude_da_se():
+    # Il quadro vuoto si è perso: il tocco si chiude e il prossimo riparte da capo.
+    g, e = nuovo()
+    g.quadro({1: (0.5, 0.8)}, 0.0)
+    g.quadro({1: (0.5, 0.3)}, 0.2)
+    assert g.scadenza() == 0.2 + gesti.SENZA_QUADRI_S   # il lettore si sveglia per chiuderlo
+    g.tempo(0.2 + gesti.SENZA_QUADRI_S / 2)
+    assert e == []
+    g.tempo(0.2 + gesti.SENZA_QUADRI_S + 0.01)
+    assert e == ["su"]
+    tocco(g, 5.0)
+    tocco(g, 5.2)
+    assert e == ["su", "doppio_tocco"]

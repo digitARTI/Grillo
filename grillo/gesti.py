@@ -23,6 +23,7 @@ SCORRI_MIN = 0.12     # spostamento minimo (0..1) per contare come scorrimento
 TOCCO_MAX_S = 0.25    # durata massima di un tocco
 TOCCO_MAX_SPOSTA = 0.03   # spostamento massimo di un tocco
 DOPPIO_S = 0.35       # tempo massimo tra la fine del primo tocco e l'inizio del secondo
+SENZA_QUADRI_S = 0.3  # un tocco senza quadri da più di tanto è finito: il quadro vuoto si è perso
 
 _EPS = 1e-6   # tolleranza sui gradi accumulati in virgola mobile
 
@@ -50,13 +51,20 @@ class Gesti:
         self._angolo_prec: float | None = None
         self._ruotato = 0.0        # gradi accumulati (con segno)
         self._passi_emessi = 0     # passi già emessi (con segno)
+        self._girato = False       # in questo tocco il rotore ha già girato
 
     def scadenza(self) -> float | None:
-        """Istante in cui scade il tocco singolo in attesa, o None se non ce n'è."""
+        """Istante in cui chiamare tempo(): scade il tocco singolo in attesa o, durante un tocco, quello in cui
+        si chiude se non arrivano più quadri. None se non c'è niente da aspettare."""
+        if self._attivo:
+            return self._ultimo_t + SENZA_QUADRI_S
         return self._scadenza
 
     def tempo(self, t: float) -> None:
-        """Lascia scadere ciò che è in attesa (un tocco singolo da solo non emette niente)."""
+        """Lascia scadere ciò che è in attesa (un tocco singolo da solo non emette niente). Un tocco che non
+        manda quadri da più di SENZA_QUADRI_S si chiude come se fosse arrivato il quadro vuoto."""
+        if self._attivo and t - self._ultimo_t > SENZA_QUADRI_S:
+            self._finisci()
         if self._scadenza is not None and t > self._scadenza:
             self._scadenza = None
 
@@ -99,9 +107,11 @@ class Gesti:
             self._ruotato += delta
             while self._ruotato - self._passi_emessi * PASSO_GRADI >= PASSO_GRADI - _EPS:
                 self._passi_emessi += 1
+                self._girato = True
                 self._emetti("gira+")
             while self._ruotato - self._passi_emessi * PASSO_GRADI <= -PASSO_GRADI + _EPS:
                 self._passi_emessi -= 1
+                self._girato = True
                 self._emetti("gira-")
         self._coppia = coppia
         self._angolo_prec = angolo
@@ -113,14 +123,14 @@ class Gesti:
     def _finisci(self) -> None:
         inizio, fine = self._inizio, self._ultimo_t
         durata = fine - inizio
-        ignorato, max_dita = self._ignorato, self._max_dita
+        ignorato, max_dita, girato = self._ignorato, self._max_dita, self._girato
         sposta, ultime, partenza = self._sposta_max, self._ultime, self._partenza
         self._azzera_tocco()
         if ignorato:
             return
         breve = durata <= TOCCO_MAX_S and sposta <= TOCCO_MAX_SPOSTA
         if max_dita == 2:
-            if breve:
+            if breve and not girato:  # un giro svelto non zittisce anche la voce
                 self._emetti("tocco_due")
             else:
                 self._scadenza = None
