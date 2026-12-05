@@ -270,11 +270,24 @@ def _schema() -> dict[str, Impostazione]:
         "Acceso, Grillo cerca una barra braille HID (Orbit Reader, Mantis Q40, Focus 40, Brailliant in modalità "
         "OpenBraille e le altre dello standard) e la collega da sola, anche se la attacchi dopo. Dice quando la "
         "barra si collega e quando si stacca.", processo="lettore", subito=True)
-    add("braille.produttori", "si_no", False, "Driver dei produttori (sperimentali)", "braille",
-        "Acceso, Grillo prova anche le barre con il protocollo del produttore: Help Tech (Handy Tech), Eurobraille, "
-        "Baum e Orbit, HumanWare Brailliant. Sono portati da NVDA ma non ancora provati con una barra vera: se la "
-        "tua barra è una di queste, prova e manda il diario della barra dalla Diagnostica.",
+    add("braille.produttori", "si_no", True, "Driver dei produttori (sperimentali)", "braille",
+        "Acceso, Grillo riconosce da solo anche le barre con il protocollo del produttore, via USB e via Bluetooth "
+        "(se sono abbinate in Windows): Help Tech (Handy Tech), Eurobraille, Baum e Orbit, HumanWare Brailliant. "
+        "Prova solo i dispositivi che riconosce per marca e modello. Sono portati da NVDA ma non ancora provati con "
+        "una barra vera: se la tua barra è una di queste e qualcosa non va, manda il diario dalla Diagnostica.",
         processo="lettore", subito=True)
+    add("braille.driver", "testo", "auto", "Tipo di barra", "braille",
+        "Automatico: Grillo la cerca da solo tra le barre HID e, con i driver sperimentali accesi, tra quelle dei "
+        "produttori. Scegli la famiglia per una barra che non trova da sola, per esempio collegata via Bluetooth: "
+        "allora serve anche la porta qui sotto.", processo="lettore", subito=True,
+        scelte=("auto", "hid", "handytech", "eurobraille", "baum", "brailliant"),
+        nomi_scelte=("Automatico", "Standard HID", "Help Tech (Handy Tech)", "Eurobraille", "Baum e Orbit",
+                     "HumanWare Brailliant"))
+    add("braille.porta", "testo", "auto", "Porta della barra", "braille",
+        "Per una barra Help Tech, Eurobraille, Baum o Brailliant collegata via Bluetooth o con un cavo seriale: la "
+        "porta COM che Windows le dà (in Impostazioni di Windows, Bluetooth e dispositivi, Altre impostazioni "
+        "Bluetooth, Porte COM). auto: Grillo la cerca da solo tra quelle USB.", processo="lettore", subito=True,
+        formato=r"auto|COM\d{1,3}", normalizza=_porta)
     add("braille.tabella", "testo", "it-it-comp6", "Tabella braille", "braille",
         "Come si scrive il testo in braille. Le tabelle di liblouis sono quelle di NVDA; quella di riserva serve "
         "se liblouis manca e fa un carattere per cella.", processo="lettore", subito=True,

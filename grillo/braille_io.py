@@ -21,6 +21,7 @@ Tutte e due le porte hanno `aspetta(secondi)`: True se nel frattempo è arrivato
 
 import ctypes
 import logging
+import re
 import threading
 from ctypes import wintypes
 from typing import Callable
@@ -318,6 +319,7 @@ class Trovato:
 
     def __init__(self, tipo: str, vid: int, pid: int, dove: str, nome: str = "", pagina: int = 0):
         self.tipo, self.vid, self.pid, self.dove, self.nome, self.pagina = tipo, vid, pid, dove, nome, pagina
+        self.bluetooth = False
 
     def __repr__(self) -> str:
         return f"{self.tipo} {self.vid:04X}:{self.pid:04X} {self.nome!r} {self.dove}"
@@ -355,3 +357,92 @@ def seriali_presenti() -> list[Trovato]:
         return []
     return [Trovato("seriale", p.vid, p.pid, p.device, p.product or p.description or "")
             for p in list_ports.comports() if p.vid is not None and p.pid is not None]
+
+
+_INDIRIZZO_BT = re.compile(r"&([0-9A-F]{12})_", re.IGNORECASE)
+
+
+def nome_bluetooth(indirizzo: str) -> str:
+    """Il nome con cui si è presentato un dispositivo Bluetooth abbinato (dal registro, come fa NVDA)."""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            rf"SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices\{indirizzo.lower()}") as k:
+            grezzo, _ = winreg.QueryValueEx(k, "Name")
+        if isinstance(grezzo, bytes):
+            grezzo = grezzo.split(b"\0", 1)[0].decode("utf-8", "replace")
+        return str(grezzo).strip()
+    except OSError:
+        return ""
+
+
+def indirizzo_bluetooth(hwid: str) -> str | None:
+    """L'indirizzo del dispositivo da una porta seriale Bluetooth (BTHENUM\\...&0007800C1234_C...). None per le porte
+    in ingresso, che non hanno un dispositivo dall'altra parte (indirizzo tutto zero)."""
+    if "BTHENUM" not in (hwid or "").upper():
+        return None
+    m = _INDIRIZZO_BT.search(hwid)
+    if not m or int(m.group(1), 16) == 0:
+        return None
+    return m.group(1)
+
+
+def bluetooth_presenti() -> list[Trovato]:
+    """Le porte seriali Bluetooth in uscita, con il nome del dispositivo abbinato (VID e PID non ci sono)."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return []
+    out = []
+    for p in list_ports.comports():
+        indirizzo = indirizzo_bluetooth(p.hwid)
+        if indirizzo:
+            t = Trovato("seriale", 0, 0, p.device, nome_bluetooth(indirizzo))
+            t.bluetooth = True
+            out.append(t)
+    return out
+
+
+# Barre che Grillo riconosce ma non sa ancora usare: lo si dice appena le si collega, invece di tacere.
+NON_SUPPORTATE = {
+    0x0F4E: "Focus di Freedom Scientific: per ora Grillo la usa solo se è un modello recente impostato come HID braille",
+    0x0798: "ALVA di Optelec: Grillo non la sa ancora usare",
+}
+
+
+def usb_presenti() -> list[tuple[int, int]]:
+    """VID e PID di tutti i dispositivi USB collegati (anche quelli senza driver, che non sono HID)."""
+    _, setup, _ = h._win()
+    if not hasattr(setup, "_istanza_pronta"):
+        setup.SetupDiGetClassDevsW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.HWND, ctypes.c_uint32]
+        setup.SetupDiEnumDeviceInfo.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+        setup.SetupDiEnumDeviceInfo.restype = wintypes.BOOL
+        setup.SetupDiGetDeviceInstanceIdW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p,
+                                                      ctypes.c_uint32, ctypes.c_void_p]
+        setup.SetupDiGetDeviceInstanceIdW.restype = wintypes.BOOL
+        setup._istanza_pronta = True
+
+    class _SP_DEVINFO_DATA(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_uint32), ("ClassGuid", h._GUID), ("DevInst", ctypes.c_uint32),
+                    ("Reserved", ctypes.c_size_t)]
+
+    elenco = setup.SetupDiGetClassDevsW(None, "USB", None, 0x02 | 0x04)   # DIGCF_PRESENT | DIGCF_ALLCLASSES
+    if not elenco or elenco == h._INVALIDO:
+        return []
+    out = []
+    try:
+        i = 0
+        while True:
+            info = _SP_DEVINFO_DATA(cbSize=ctypes.sizeof(_SP_DEVINFO_DATA))
+            if not setup.SetupDiEnumDeviceInfo(elenco, i, ctypes.byref(info)):
+                break
+            i += 1
+            buf = ctypes.create_unicode_buffer(512)
+            if setup.SetupDiGetDeviceInstanceIdW(elenco, ctypes.byref(info), buf, 512, None):
+                m = re.search(r"VID_([0-9A-F]{4})&PID_([0-9A-F]{4})", buf.value, re.IGNORECASE)
+                if m:
+                    out.append((int(m.group(1), 16), int(m.group(2), 16)))
+    finally:
+        setup.SetupDiDestroyDeviceInfoList(elenco)
+    return out

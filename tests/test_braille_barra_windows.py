@@ -311,3 +311,38 @@ def test_una_barra_a_piu_righe_si_dice_con_righe_e_celle_e_il_testo_le_riempie(l
     assert lettore_finto.voce.detto[-1] == "Barra braille collegata: Monarch, 10 righe da 32 celle"
     celle, cursore = scritte[-1]
     assert len(celle) == 320 and cursore == 35    # la riga di 40 caratteri va a capo nella seconda riga della barra
+
+
+def test_quello_che_dice_un_comando_va_sulla_barra_se_il_comando_non_l_ha_gia_aggiornata(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._eco = None
+    l.braille.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
+
+    def dice(testo):
+        l.voce.di(testo)
+        l._eco.append(testo)                               # come fa la voce avvolta del lettore vero
+
+    l._con_eco(lambda: dice("Ore 10 e 30"))
+    assert display.riga == "Ore 10 e 30"
+    l.braille.chiudi_messaggio()
+    l._con_eco(lambda: (dice("Documenti"), l.braille.elemento([("nome", "Documenti")])))
+    assert display.riga == "Documenti"                     # già sulla barra: niente avviso in più
+    l._con_eco(lambda: dice("Titolo, Esempio Dominio"), lettura=True)   # una pagina web: resta
+    l.braille.tempo(time.perf_counter() + 1000)
+    assert display.riga == "Titolo, Esempio Domin"[:20]
+
+
+def test_la_risposta_dell_assistente_si_accumula_sulla_barra(con_barra):
+    l, display, frecce, Gesto = con_barra
+    l._assistente = ("", 0.0)
+    l._risposta_assistente("Ho aperto")
+    l._risposta_assistente("il Blocco note.")
+    assert display.riga == "Ho aperto il Blocco"   # la riga del finto toglie gli spazi in fondo
+
+
+def test_l_elenco_usb_e_le_porte_bluetooth_si_leggono_senza_errori():
+    from grillo import braille_io
+
+    usb = braille_io.usb_presenti()
+    assert usb and all(isinstance(v, int) and isinstance(p, int) for v, p in usb)   # almeno l'hub USB c'è sempre
+    assert all(t.bluetooth and t.dove.upper().startswith("COM") for t in braille_io.bluetooth_presenti())

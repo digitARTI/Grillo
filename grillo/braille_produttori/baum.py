@@ -123,6 +123,10 @@ _SERIALE = (
     (0x0904, 0x2016),  # EcoVario 80
     (0x0904, 0x3000),  # RefreshaBraille 18
 )
+# I nomi Bluetooth che riconosce NVDA (registerAutomaticDetection): la porta seriale Bluetooth si sceglie da qui.
+NOMI_BLUETOOTH = ("Baum SuperVario", "Baum PocketVario", "Baum SVario", "HWG Brailliant", "Refreshabraille",
+                  "VarioConnect", "BrailleConnect", "Pronto!", "VarioUltra", "Orbit Reader 20", "Orbit Reader 40",
+                  "Vario 4")
 DISPOSITIVI = [("hid", v, p) for v, p in _HID] + [("seriale", v, p) for v, p in _SERIALE]
 
 # Le porte: nomi del modulo, così le prove le possono sostituire.

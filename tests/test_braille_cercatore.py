@@ -39,6 +39,7 @@ def cercatore(monkeypatch):
     monkeypatch.setattr(braille_io, "hid_presenti", lambda salta=None: [t for t in trovati
                                                                        if t.tipo == "hid" and t.dove not in (salta or ())])
     monkeypatch.setattr(braille_io, "seriali_presenti", lambda: [t for t in trovati if t.tipo == "seriale"])
+    monkeypatch.setattr(braille_io, "bluetooth_presenti", lambda: [])
     monkeypatch.setattr(braille_hid, "percorsi", lambda: [t.dove for t in trovati if t.tipo == "hid"])
     monkeypatch.setattr(braille_produttori, "driver", lambda: [modulo])
     DriverFinto.esito, DriverFinto.creati = "ok", []
@@ -99,3 +100,57 @@ def test_una_ricerca_fermata_mentre_si_collegava_chiude_la_barra(cercatore, monk
 def test_i_chip_generici_non_li_riconosce_nessun_driver():
     t = braille_io.Trovato("seriale", 0x0403, 0x6001, "COM3")
     assert braille_produttori.per(t, braille_produttori.driver()) == []
+
+
+def test_con_famiglia_e_porta_scelte_a_mano_si_prova_quella_porta_e_lo_si_dice_una_volta(monkeypatch):
+    monkeypatch.setattr(braille_hid, "sys", SimpleNamespace(platform="prova"))
+    provate = []
+
+    class Driver(DriverFinto):
+        def __init__(self, t, *a, **k):
+            provate.append((t.tipo, t.dove))
+            super().__init__(t, *a, **k)
+
+    modulo = SimpleNamespace(__name__="grillo.braille_produttori.eurobraille", NOME="Eurobraille", DISPOSITIVI=[],
+                             Driver=Driver)
+    monkeypatch.setattr(braille_produttori, "driver", lambda: [modulo])
+    DriverFinto.esito, DriverFinto.creati = "muta", []
+    arrivati = []
+    c = braille_hid.Cercatore(arrivati.append, driver="eurobraille", porta="com5")
+    c._cerca()
+    c._cerca()
+    assert provate == [("seriale", "COM5"), ("seriale", "COM5")]
+    assert [m for m in arrivati if m[0] == "barra_avviso"] == [
+        ("barra_avviso", "Nessuna barra Eurobraille risponde sulla porta COM5. Continuo a provare")]
+    DriverFinto.esito = "ok"
+    c._cerca()
+    assert c.barra is not None and arrivati[-1] == ("barra", c.barra)
+
+
+def test_una_barra_bluetooth_si_riconosce_dal_nome_e_spenta_si_riprova_ogni_tanto(cercatore, monkeypatch):
+    c, arrivati = cercatore
+    bt = braille_io.Trovato("seriale", 0, 0, "COM9", "Esys 40 v2")
+    bt.bluetooth = True
+    modulo = SimpleNamespace(NOME="Eurobraille", DISPOSITIVI=[], NOMI_BLUETOOTH=("Esys",), Driver=DriverFinto)
+    monkeypatch.setattr(braille_produttori, "driver", lambda: [modulo])
+    monkeypatch.setattr(braille_io, "hid_presenti", lambda salta=None: [])
+    monkeypatch.setattr(braille_io, "seriali_presenti", lambda: [])
+    monkeypatch.setattr(braille_io, "bluetooth_presenti", lambda: [bt])
+    c._moduli = None
+    DriverFinto.esito = "muta"                        # abbinata ma spenta
+    c._prova_produttori()
+    c._prova_produttori()
+    assert len(DriverFinto.creati) == 1                # la seconda volta aspetta: aprire la porta costa secondi
+    assert "COM9" not in c._scartati_prod              # non si lascia mai: la si può accendere dopo
+    c._bt_dopo["COM9"] = 0.0
+    DriverFinto.esito = "ok"
+    assert c._prova_produttori() and c.barra is not None
+
+
+def test_una_barra_riconosciuta_ma_non_supportata_si_dice_una_volta(cercatore, monkeypatch):
+    c, arrivati = cercatore
+    monkeypatch.setattr(braille_io, "usb_presenti", lambda: [(0x0F4E, 0x0111), (0x046D, 0xC52B)])
+    c._avvisa_non_supportate()
+    c._avvisa_non_supportate()
+    avvisi = [m[1] for m in arrivati if m[0] == "barra_avviso"]
+    assert len(avvisi) == 1 and avvisi[0].startswith("Hai collegato una barra Focus di Freedom Scientific")

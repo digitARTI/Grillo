@@ -99,3 +99,24 @@ def test_su_una_barra_a_piu_righe_le_celle_dei_tasti_di_instradamento_continuano
     p = h.pulsanti(caps)   # Windows le dà al contrario: la riga 1 (collezione 8) è l'ultima dell'elenco
     assert p[100].cella == 0 and p[131].cella == 31
     assert p[200].cella == 32 and p[231].cella == 63
+
+
+def test_l_indirizzo_bluetooth_di_una_porta_in_uscita_e_niente_per_quelle_in_ingresso():
+    from grillo import braille_io
+
+    uscita = r"BTHENUM\{00001101-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\7&1D2A3B4C&0&0007800C1234_C00000000"
+    ingresso = r"BTHENUM\{00001101-0000-1000-8000-00805F9B34FB}_LOCALMFG&0000\7&1D2A&0&000000000000_00000000"
+    assert braille_io.indirizzo_bluetooth(uscita) == "0007800C1234"
+    assert braille_io.indirizzo_bluetooth(ingresso) is None
+    assert braille_io.indirizzo_bluetooth(r"USB\VID_0403&PID_6001\A1") is None
+
+
+def test_i_nomi_bluetooth_scelgono_il_driver_giusto():
+    from grillo import braille_io, braille_produttori
+
+    moduli = braille_produttori.driver()
+    for nome, famiglia in (("Esys 40", "Eurobraille"), ("Actilino AL123", "Help Tech"), ("VarioUltra 20", "Baum"),
+                           ("Brailliant B 40", "HumanWare Brailliant"), ("Cuffie", None)):
+        t = braille_io.Trovato("seriale", 0, 0, "COM3", nome)
+        t.bluetooth = True
+        assert [m.NOME for m in braille_produttori.per(t, moduli)] == ([famiglia] if famiglia else [])

@@ -56,6 +56,9 @@ SERIALI = {
 }
 MODELLI = {**HID_PAGINA_HUMANWARE, **HID_ALTRI}
 
+# I nomi Bluetooth delle porte seriali che riconosce NVDA («Brailliant 80» è un nome intero, non un prefisso,
+# ma nessun altro nome comincia così). Le Brailliant via Bluetooth HID passano dall'elenco HID.
+NOMI_BLUETOOTH = ("Brailliant B", "Brailliant 80", "BrailleNote Touch")
 DISPOSITIVI = ([("hid", VID, pid) for pid in HID_PAGINA_HUMANWARE]
                + [("hid", VID, pid) for pid in HID_ALTRI]
                + [("seriale", VID, pid) for pid in SERIALI])
