@@ -65,7 +65,7 @@ def _spezza_maiuscole(parola: str) -> list[str]:
 
 
 def _parola(p: str, w: FileNameWords) -> str:
-    if not set(w.vowels) & set(p.lower()) or (p.isupper() and len(p) <= 4 and not _pronunciabile(p, w)):
+    if not w.vowels & set(p.lower()) or (p.isupper() and len(p) <= 4 and not _pronunciabile(p, w)):
         return _sillaba(p, w)
     return p
 
@@ -112,7 +112,7 @@ def _nome(nome: str, w: FileNameWords) -> str:
                 detto += _semplice(m.group(), w)
         elif m["a"]:
             data = _data(m["a"], m["m"], m["g"], w)
-            detto += [data] if data else _semplice(m.group())
+            detto += [data] if data else _semplice(m.group(), w)
         elif m["versione"]:
             detto.append(w.version.format(number=f" {w.dot} ".join(m["versione"].split("."))))
         elif m["lettere"]:

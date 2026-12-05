@@ -101,6 +101,8 @@ def test_il_testo_scritto_resta_com_e():
     ("en", "IMG_20240312_154502.jpg", "eye em gee March 12, 2024 at 15:45:02 dot jay peg"),
     ("en", "report_v1.0.3.pdf", "report version 1 dot 0 dot 3 dot P D F"),
     ("en", "Screenshot 2024-03-12.png", "Screenshot March 12, 2024 dot P N G"),
+    ("it", "foto_99-99-2024.jpg", "foto 99 99 2024 punto gei peg"),
+    ("en", "foto_31-02-2024.jpg", "foto 31 0 2 2024 dot jay peg"),
 ])
 def test_in_ogni_lingua(lingua, scritto, detto):
     assert n(scritto, lingua) == detto

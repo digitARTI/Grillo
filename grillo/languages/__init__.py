@@ -21,7 +21,7 @@ class FileNameWords:
     extensions: dict[str, str]  # "pdf" -> how to say it (only after a dot: many are also words)
     letters: dict[str, str]     # a letter -> its name, for acronyms and words without vowels
     months: tuple[str, ...]     # January..December, as said in a date
-    vowels: str                 # the letters that make a word sayable
+    vowels: frozenset[str]      # the letters that make a word sayable
     dot: str                    # the word for "." before an extension and between version numbers
     version: str                # "version {number}": {number} is the digits joined with the dot word
     date: str                   # {day} {month} {year}
