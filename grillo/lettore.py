@@ -887,7 +887,7 @@ class Lettore:
         self._scelta_detta = None  # il focus si è mosso: la voce scelta la dice lui
         self._nav = None  # la navigazione a oggetti riparte da dove va il focus
         self._modulo_del_focus(d)
-        if self.web.su_focus(d, user32.GetForegroundWindow()):
+        if self.modulo.su_focus(d, user32.GetForegroundWindow()):
             self._ultimo, self._ultimo_a = d, t
             return  # il focus l'ha spostato il lettore navigando nella pagina: l'ha già detto
         if d.get("tipo") == 50010 or (d.get("tipo") == 50032 and d.get("classe") == "Popup"):
@@ -1002,11 +1002,17 @@ class Lettore:
         d = eventi.focus_ora()
         if not d:
             return d
-        return self.moduli.per(d, user32.GetForegroundWindow()).focus_ora(d)
+        finestra = user32.GetForegroundWindow()
+        return self.moduli.per(d, finestra).focus_ora(d, finestra)
 
     def _modulo_del_focus(self, d: dict) -> None:
-        """Il focus annunciato è d: il suo modulo diventa quello del lettore."""
-        self.modulo = self.moduli.per(d, user32.GetForegroundWindow())
+        """Il focus annunciato è d: il suo modulo diventa quello del lettore, e quello di prima, se è un altro,
+        sa che il focus l'ha lasciato (la pagina web esce dalla modalità navigazione). Solo qui e solo per il
+        focus annunciato: un comando che chiede il focus per leggerlo non cambia modulo."""
+        m = self.moduli.per(d, user32.GetForegroundWindow())
+        if m is not self.modulo:
+            self.modulo.lasciato()
+            self.modulo = m
 
     def _menu_java(self, d: dict, t: float) -> None:
         """Una voce di un menu di Java: arriva già descritta dal ponte (vedi java.py)."""
@@ -1058,7 +1064,7 @@ class Lettore:
         # Anche se l'elemento è lo stesso: una finestra del browser arriva in primo piano dopo che
         # il suo focus è già stato annunciato, e la pagina va agganciata lo stesso.
         self._modulo_del_focus(d)
-        self.web.su_focus(d, user32.GetForegroundWindow())
+        self.modulo.su_focus(d, user32.GetForegroundWindow())
         prima = stati(self._ultimo) if d.get("tipo") not in _SCRIVIBILI else stati(d)
         nuovi = cambi(d, [s for s in stati(d) if s not in prima], self._vk in _FRECCE)
         self._ultimo = d
@@ -1096,15 +1102,7 @@ class Lettore:
 
     def contesto_rotore(self) -> str:
         """«web» in una pagina in modalità navigazione, «testo» dove si scrive, altrimenti «altro»."""
-        # Il focus dentro la pagina (non nella barra degli indirizzi) della finestra in primo piano.
-        pagina = (self.web.dentro and self.web.indice is not None
-                  and self.web.indice.hwnd == user32.GetForegroundWindow())
-        if pagina and not self.web.scrittura:
-            return "web"
-        u = self._ultimo or {}
-        if u.get("tipo") in _SCRIVIBILI or u.get("paragrafo") or (pagina and self.web.scrittura):
-            return "testo"
-        return "altro"
+        return self.modulo.contesto_rotore(self._ultimo or {}, user32.GetForegroundWindow())
 
     def rotore_destra(self) -> None:
         self._rotore_gira(+1)
@@ -1523,8 +1521,8 @@ class Lettore:
         self.voce.di("Qui non c'è testo da leggere" if testo is None else testo.strip() or "vuoto", scritto=True)
 
     def leggi_da_qui(self) -> None:
-        if self.web.leggi_da_qui():
-            return  # in una pagina web si legge dall'elemento dove si è arrivati
+        if self.modulo.leggi_da_qui():
+            return  # per esempio in una pagina web: si legge dall'elemento dove si è arrivati
         testo = eventi.testo_da_qui()
         if testo is None:
             return self.leggi_finestra()  # senza testo vero, «tutto» è la finestra

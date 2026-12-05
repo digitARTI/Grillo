@@ -70,14 +70,14 @@ def test_predefinito_la_barra_segue_il_cursore_dove_si_scrive_ma_non_nelle_passw
 
 def test_predefinito_contesto_del_rotore():
     m = Modulo(None)
-    assert m.contesto_rotore({"tipo": 50004}) == "testo"
-    assert m.contesto_rotore({"paragrafo": True}) == "testo"
-    assert m.contesto_rotore({"tipo": 50000}) == "altro"
+    assert m.contesto_rotore({"tipo": 50004}, 1) == "testo"
+    assert m.contesto_rotore({"paragrafo": True}, 1) == "testo"
+    assert m.contesto_rotore({"tipo": 50000}, 1) == "altro"
 
 
 def test_predefinito_non_tocca_il_focus_ne_la_pagina():
     m = Modulo(None)
     d = {"tipo": 50000}
-    assert m.focus_ora(d) is d and m.su_focus(d, 1) is False and m.leggi_da_qui() is False
+    assert m.focus_ora(d, 1) is d and m.su_focus(d, 1) is False and m.leggi_da_qui() is False
     assert m.lasciato() is None
     assert m.menu_aperto(None) is False and m.menu_aperto({"tipo": 50000}) is False

@@ -483,6 +483,8 @@ def alt_tenuto(lettore_finto):
 
 
 def test_contesto_web_testo_altro(lettore_finto, davanti):
+    from grillo.moduli.web import ModuloWeb
+
     l = lettore_finto
     assert l.contesto_rotore() == "altro"
     l._ultimo = {"tipo": 50004}
@@ -490,6 +492,7 @@ def test_contesto_web_testo_altro(lettore_finto, davanti):
     l._ultimo = {"tipo": 50020, "paragrafo": True}  # un paragrafo di LibreOffice
     assert l.contesto_rotore() == "testo"
     l._ultimo = {"tipo": 50000}
+    l.modulo = ModuloWeb(l)  # il focus è passato nella pagina del browser
     l.web.indice, l.web.dentro = SimpleNamespace(hwnd=7), True
     assert l.contesto_rotore() == "web"
     l.web.scrittura = True
@@ -567,11 +570,13 @@ def test_il_disco_sa_dove_e_il_rotore(lettore_finto):
 
 
 def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
+    from grillo.moduli.web import ModuloWeb
     from grillo.tasti import VK
 
     chiesti = []
     lettore_finto.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
                                         dal_rotore=lambda vk, indietro, t: chiesti.append((vk, indietro)))
+    lettore_finto.modulo = ModuloWeb(lettore_finto)  # il focus è nella pagina del browser
     lettore_finto.rotore_giu()             # titoli, avanti
     lettore_finto.rotore_destra()          # collegamenti
     lettore_finto.rotore_su()              # collegamenti, indietro
@@ -581,10 +586,13 @@ def test_nella_pagina_su_e_giu_vanno_al_tipo_scelto(lettore_finto, davanti):
 
 def test_il_disco_compare_anche_muovendosi_nella_pagina_e_nel_testo(lettore_finto, davanti, tasti_mandati,
                                                                      alt_tenuto):
+    from grillo.moduli.web import ModuloWeb
+
     l = lettore_finto
     l.canale = SimpleNamespace(invia=l.inviati.append)
     l.web = SimpleNamespace(indice=SimpleNamespace(hwnd=7), scrittura=False, dentro=True,
                             dal_rotore=lambda vk, indietro, t: None)
+    l.modulo = ModuloWeb(l)                # il focus è nella pagina del browser
     l.rotore_giu()                         # titoli, avanti
     assert l.inviati[-1]["t"] == "rotore" and l.inviati[-1]["valore"] == ""
     assert l.inviati[-1]["modi"][l.inviati[-1]["scelto"]] == "Titoli"

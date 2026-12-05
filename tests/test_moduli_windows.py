@@ -53,13 +53,13 @@ def test_il_modulo_java_chiede_al_ponte_chi_ha_il_focus(moduli):
     f = _finto(moduli)
     chieste = []
     f.java.focus_ora = lambda hwnd: chieste.append(hwnd) or dict(CASELLA_JAVA)
-    assert f.moduli.per(CORNICE, 0).focus_ora(dict(CORNICE))["nome"] == "Accetto la prova" and chieste == [77]
+    assert f.moduli.per(CORNICE, 0).focus_ora(dict(CORNICE), 0)["nome"] == "Accetto la prova" and chieste == [77]
 
 
 def test_con_il_ponte_appena_partito_e_muto_si_torna_a_guardare(moduli):
     f = _finto(moduli)
     f.java.pronto_da = time.perf_counter()
-    assert f.moduli.per(CORNICE, 0).focus_ora(dict(CORNICE))["tipo"] == 50032 and f._verifica > 0
+    assert f.moduli.per(CORNICE, 0).focus_ora(dict(CORNICE), 0)["tipo"] == 50032 and f._verifica > 0
 
 
 def test_senza_ponte_il_cursore_si_legge_come_sempre(moduli, lettore, monkeypatch):
@@ -96,7 +96,7 @@ class Finto:
 
 
 def test_il_lettore_chiede_il_focus_al_modulo_dell_elemento(lettore, moduli, monkeypatch):
-    finto = Finto(moduli, focus_ora=lambda d: {"nome": "dal modulo"}).m
+    finto = Finto(moduli, focus_ora=lambda d, finestra: {"nome": "dal modulo"}).m
     f = SimpleNamespace(moduli=moduli.Registro([finto], moduli.Modulo(None), lambda h: ""))
     monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: {"classe": "FintaClasse"})
     assert lettore.Lettore._focus_ora(f) == {"nome": "dal modulo"}
@@ -112,3 +112,101 @@ def test_la_barra_segue_il_cursore_se_lo_dice_il_modulo(lettore_finto, moduli):
     lettore_finto.modulo = moduli.Modulo(None)
     lettore_finto._cursore_barra(0.0)
     assert fatti == [1]
+
+
+# --- la pagina web ------------------------------------------------------------------------------------
+
+class PaginaFinta:
+    """Quanto basta di web.Pagina: conta le uscite e i focus, e dice se è dentro una pagina."""
+
+    def __init__(self):
+        self.uscite, self.focus, self.dentro, self.scrittura, self.indice = 0, [], True, False, None
+        self.letto = False
+
+    def fuori(self):
+        self.uscite += 1
+        self.dentro = False
+
+    def su_focus(self, d, finestra):
+        self.focus.append(d.get("nome"))
+        self.dentro = True
+        return False
+
+    def leggi_da_qui(self):
+        self.letto = True
+        return True
+
+
+@pytest.fixture
+def con_web(lettore_finto, moduli, lettore):
+    """Il lettore finto con una pagina finta e un «programma in primo piano» che la prova sceglie."""
+    l = lettore_finto
+    l.web, l.tasti = PaginaFinta(), SimpleNamespace(rapidi=None)
+    l.programma = ["msedge"]
+    l.moduli = moduli.Registro.di_serie(l, nome_finestra=lambda hwnd: l.programma[0])
+    l.modulo = l.moduli.predefinito
+    return l
+
+
+def test_la_finestra_del_browser_sceglie_il_modulo_web(con_web):
+    assert con_web.moduli.per({"classe": "Chrome_RenderWidgetHostHWND"}, 1).nome == "web"
+    con_web.programma[0] = "teams"
+    assert con_web.moduli.per({"classe": "Chrome_RenderWidgetHostHWND"}, 1).nome == "predefinito"
+
+
+def test_uscendo_dal_browser_la_pagina_esce_una_volta(con_web):
+    l = con_web
+    l._modulo_del_focus({"nome": "Collegamento"})
+    assert l.modulo.nome == "web" and l.web.uscite == 0
+    l.programma[0] = "notepad"
+    l._modulo_del_focus({"nome": "Testo"})
+    l._modulo_del_focus({"nome": "Testo"})
+    assert l.modulo.nome == "predefinito" and l.web.uscite == 1
+
+
+def test_fuori_dalla_pagina_senza_esserci_entrati_non_si_esce(con_web):
+    l = con_web
+    l._modulo_del_focus({"nome": "Collegamento"})
+    l.web.dentro = False                      # la pagina non era in modalità navigazione
+    l.programma[0] = "notepad"
+    l._modulo_del_focus({"nome": "Testo"})
+    assert l.web.uscite == 0
+
+
+def test_dove_sono_dentro_la_pagina_non_fa_uscire(con_web, lettore, monkeypatch):
+    l = con_web
+    l._modulo_del_focus({"nome": "Collegamento"})
+    l.programma[0] = "notepad"                # anche se intanto la domanda va a un'altra finestra
+    monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: {"nome": "Collegamento", "tipo": 50005})
+    l.dove_sono()
+    assert l.modulo.nome == "web" and l.web.uscite == 0
+
+
+def test_il_rotore_nella_pagina_e_web_e_nella_scrittura_e_testo(con_web, lettore, monkeypatch):
+    l = con_web
+    l._modulo_del_focus({"nome": "Collegamento"})
+    l.web.indice = SimpleNamespace(hwnd=lettore.user32.GetForegroundWindow())
+    l._ultimo = {"tipo": 50005}
+    assert l.contesto_rotore() == "web"
+    l.web.scrittura = True
+    assert l.contesto_rotore() == "testo"
+    l.web.dentro = False
+    l._ultimo = {"tipo": 50000}
+    assert l.contesto_rotore() == "altro"
+
+
+def test_leggi_tutto_nella_pagina_lo_fa_la_pagina(con_web, lettore, monkeypatch):
+    l = con_web
+    l._modulo_del_focus({"nome": "Collegamento"})
+    monkeypatch.setattr(lettore.eventi, "testo_da_qui", lambda: pytest.fail("non doveva leggere il documento"))
+    l.leggi_da_qui()
+    assert l.web.letto
+
+
+def test_fuori_dal_browser_leggi_tutto_non_chiede_alla_pagina(con_web, lettore, monkeypatch):
+    l = con_web
+    l.programma[0] = "notepad"
+    l._modulo_del_focus({"nome": "Testo"})
+    monkeypatch.setattr(lettore.eventi, "testo_da_qui", lambda: "Una frase.")
+    l.leggi_da_qui()
+    assert not l.web.letto and "Una frase." in l.voce.detto

@@ -49,7 +49,8 @@ def test_le_etichette_tengono_il_nome_con_exe(programmi, monkeypatch):
     assert etichette.programma(9) == "msedge.exe"
 
 
-def test_la_pagina_web_riconosce_il_browser_dal_nome(programmi, monkeypatch):
+def test_il_modulo_web_vale_per_i_browser_della_pagina():
     from grillo import web
-    monkeypatch.setattr(programmi, "della_finestra", lambda hwnd: "msedge" if hwnd == 1 else "teams")
-    assert web.e_browser(1) and not web.e_browser(2)
+    from grillo.moduli.web import ModuloWeb
+
+    assert ModuloWeb(None).programmi == {b.removesuffix(".exe") for b in web.BROWSER} == {"msedge", "chrome"}

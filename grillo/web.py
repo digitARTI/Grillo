@@ -33,7 +33,6 @@ import time
 from typing import Callable
 
 from . import eventi
-from .moduli import programmi
 from .impostazioni import leggi
 from .tasti import VK
 
@@ -105,11 +104,6 @@ def titolo_finestra(hwnd: int) -> str:
     buf = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(hwnd, buf, 512)
     return buf.value.strip()
-
-
-def e_browser(hwnd: int) -> bool:
-    """La finestra è di Edge o di Chrome. Non basta la classe: è la stessa di Teams e di VS Code."""
-    return programmi.della_finestra(hwnd) in {b.removesuffix(".exe") for b in BROWSER}
 
 
 _richiesta = None
@@ -396,11 +390,8 @@ class Pagina:
         return mio
 
     def su_focus(self, d: dict, finestra: int) -> bool:
-        """Chiamata ogni volta che il lettore guarda il focus. True se l'annuncio va saltato (vedi _valuta)."""
-        if not e_browser(finestra):
-            if self.dentro or self.tasti.rapidi:
-                self.fuori()
-            return False
+        """Chiamata ogni volta che il lettore guarda il focus in un browser (moduli/web.py). True se l'annuncio va
+        saltato (vedi _valuta)."""
         indice = self.indice
         if indice is None or indice.hwnd != finestra or indice.titolo != titolo_finestra(finestra):
             self.fuori()

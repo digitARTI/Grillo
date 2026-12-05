@@ -7,7 +7,6 @@ Vale per gli elementi la cui classe comincia con «SunAwt», in qualsiasi proces
 l'eseguibile del programma). Quando il ponte non ha risposto (spento, appena partito) l'elemento resta la
 cornice di Windows, senza «java», e per il testo e la barra vale il predefinito, come per tutti."""
 
-import ctypes
 import time
 
 from . import Modulo
@@ -19,11 +18,11 @@ class ModuloJava(Modulo):
     nome = "java"
     classi = ("SunAwt",)
 
-    def focus_ora(self, d: dict) -> dict | None:
+    def focus_ora(self, d: dict, finestra: int) -> dict | None:
         """L'elemento che ha il focus per Java; se il ponte è appena partito e non sa ancora rispondere, la
         cornice e un'altra occhiata tra poco."""
         ponte = self.l.java
-        dentro = ponte.focus_ora(d.get("hwnd") or ctypes.windll.user32.GetForegroundWindow())
+        dentro = ponte.focus_ora(d.get("hwnd") or finestra)
         if dentro:
             return dentro
         if ponte.pronto_da and time.perf_counter() - ponte.pronto_da < SI_PRESENTA:

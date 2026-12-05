@@ -34,8 +34,9 @@ class Modulo:
 
     # --- il focus ---------------------------------------------------------------------------------
 
-    def focus_ora(self, d: dict) -> dict | None:
-        """L'elemento che ha il focus, a partire da quello che dice UI Automation."""
+    def focus_ora(self, d: dict, finestra: int) -> dict | None:
+        """L'elemento che ha il focus, a partire da quello che dice UI Automation; finestra è quella in primo
+        piano (i moduli non la chiedono a Windows da sé: la sa il lettore)."""
         return d
 
     def su_focus(self, d: dict, finestra: int) -> bool:
@@ -77,8 +78,8 @@ class Modulo:
 
     # --- il rotore e la lettura continua ------------------------------------------------------------------
 
-    def contesto_rotore(self, d: dict) -> str:
-        """«testo» dove si scrive, altrimenti «altro» (vedi rotore.py)."""
+    def contesto_rotore(self, d: dict, finestra: int) -> str:
+        """«testo» dove si scrive, altrimenti «altro» (vedi rotore.py). finestra: quella in primo piano."""
         return "testo" if self.si_scrive(d) else "altro"
 
     def leggi_da_qui(self) -> bool:
@@ -113,5 +114,6 @@ class Registro:
 
             nome_finestra = programmi.della_finestra
         from .java import ModuloJava
+        from .web import ModuloWeb
 
-        return cls([ModuloJava(lettore)], Modulo(lettore), nome_finestra)
+        return cls([ModuloJava(lettore), ModuloWeb(lettore)], Modulo(lettore), nome_finestra)
