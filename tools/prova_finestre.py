@@ -266,8 +266,8 @@ def prove() -> None:
 
     c = finestre.FinestraComandi(ui)
     rami = [c.albero.topLevelItem(i).text(0) for i in range(c.albero.topLevelItemCount())]
-    passo("comandi: divisi per argomento, più le pagine web", rami[:-1] == [n for n, _ in comandi.CATEGORIE]
-          and rami[-1].startswith("Pagine web"), ", ".join(rami))
+    passo("comandi: divisi per argomento, più i tasti senza Grillo",
+          rami == [n for n, _ in comandi.CATEGORIE] + [r[0] for r in comandi.SENZA_GRILLO], ", ".join(rami))
     voce = c.voci["leggi_titolo"]
     c.albero.setCurrentItem(voce)
     passo("comandi: la voce dice tasto e spiegazione", "Grillo più T" in voce.data(0, Qt.AccessibleTextRole)

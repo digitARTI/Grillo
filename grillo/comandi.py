@@ -129,17 +129,18 @@ SPIEGAZIONI = {
     "leggi_ocr": "Riconosce le scritte disegnate nella finestra e le legge di fila. Serve quando il programma non "
                  "dice niente al lettore.",
     "revisione": "Trasforma la finestra in un elenco di scritte e icone riconosciute dai pixel, da scorrere con le "
-                 "frecce e cliccare con Invio. Esc esce.",
+                 "frecce e cliccare con Invio. Esc esce. Tutti i suoi tasti sono nell'argomento «Revisione dello "
+                 "schermo, senza tasto Grillo».",
     "etichetta": "Dai un nome a un elemento che non ce l'ha, come un'icona: scrivi il nome e premi Invio. Da lì il "
                  "lettore usa quello.",
     "etichetta_vista": "Come Grillo più E, ma il nome lo propone il modello guardando l'elemento: Invio lo salva.",
     "cambia_voce": "Spegne o riaccende la voce del lettore.",
-    "piu_veloce": "La voce parla più in fretta.",
-    "piu_lento": "La voce parla più lentamente.",
-    "piu_forte": "Alza il volume della voce.",
-    "piu_piano": "Abbassa il volume della voce.",
-    "cambia_eco_caratteri": "Accende o spegne la lettura di ogni carattere mentre scrivi.",
-    "cambia_eco_parole": "Accende o spegne la lettura di ogni parola quando la finisci di scrivere.",
+    "piu_veloce": "La voce parla più in fretta. Resta così anche alla prossima volta.",
+    "piu_lento": "La voce parla più lentamente. Resta così anche alla prossima volta.",
+    "piu_forte": "Alza il volume della voce. Resta così anche alla prossima volta.",
+    "piu_piano": "Abbassa il volume della voce. Resta così anche alla prossima volta.",
+    "cambia_eco_caratteri": "Accende o spegne la lettura di ogni carattere mentre scrivi. Resta così anche alla prossima volta.",
+    "cambia_eco_parole": "Accende o spegne la lettura di ogni parola quando la finisci di scrivere. Resta così anche alla prossima volta.",
     "parla_assistente": "Tieni premuti il tasto Grillo e V, di' quello che vuoi e lascia: l'assistente ascolta e "
                         "risponde, e può anche agire per te.",
     "chiedi": "Scrivi una domanda o una richiesta all'assistente, che guarda la schermata per rispondere.",
@@ -149,17 +150,24 @@ SPIEGAZIONI = {
     "descrivi_immagine": "Manda al modello solo l'immagine o l'elemento dove sei arrivato e te lo descrive.",
     "riassumi": "Fa riassumere al modello la pagina o il documento che hai davanti.",
     "aiuto": "Apre questa finestra, con tutti i comandi divisi per argomento.",
-    "menu": "Apre il menu di Grillo: impostazioni, comandi, dizionario, cronologia, uscita.",
+    "menu": "Apre il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, voce in pausa, "
+            "diagnostica, procedura guidata, aggiornamento, ritorno alla versione precedente, uscita.",
     "aggiorna": "Controlla se c'è una versione nuova di Grillo e, se c'è, la installa.",
     "chiudi": "Chiude Grillo. Chiede di premerlo una seconda volta, per non chiuderlo per sbaglio.",
     "rotore_destra": "Gira il rotore al modo dopo, per esempio da Titoli a Collegamenti, e dice il nome del modo. "
-                     "I modi dipendono da dove sei.",
+                     "I modi dipendono da dove sei: nelle pagine web titoli, collegamenti, campi, pulsanti e punti "
+                     "di riferimento; nei campi di testo caratteri, parole e righe; sempre velocità, volume ed eco. "
+                     "Si usa Alt sinistro: Alt destro è AltGr.",
     "rotore_sinistra": "Gira il rotore al modo prima e dice il nome del modo.",
     "rotore_su": "Fa all'indietro quello che dice il rotore: il titolo o il collegamento precedente, il carattere "
-                 "prima, oppure alza la velocità o il volume.",
+                 "prima, oppure alza la velocità o il volume o accende e spegne l'eco. Quello che cambi resta "
+                 "salvato.",
     "rotore_giu": "Fa in avanti quello che dice il rotore: il titolo o il collegamento successivo, il carattere "
-                  "dopo, oppure abbassa la velocità o il volume.",
-    "modalita_touchpad": "Accende e spegne il rotore sul touchpad: due dita che ruotano girano il rotore.",
+                  "dopo, oppure abbassa la velocità o il volume o accende e spegne l'eco. Quello che cambi resta "
+                  "salvato.",
+    "modalita_touchpad": "Accende e spegne il rotore sul touchpad, con i gesti di VoiceOver: i gesti sono "
+                         "nell'argomento «Rotore sul touchpad, gesti». Finché è acceso il touchpad e il mouse non "
+                         "muovono il puntatore: Esc per uscire. Serve Windows 11 e un touchpad di precisione.",
 }
 
 
@@ -267,4 +275,35 @@ TASTI_WEB = [
     ("Freccia su e giù", "un elemento alla volta"), ("Invio, Spazio", "attiva l'elemento"),
     ("Control più Alt più frecce", "nelle tabelle, una cella alla volta"),
     ("Esc", "dalla modalità di scrittura torna alla navigazione"),
+]
+
+# I tasti senza tasto Grillo, che non si cambiano: la finestra dei comandi li mostra in rami solo da leggere,
+# dopo gli argomenti, e il lettore senza interfaccia li dice dopo i comandi. Ogni ramo è (argomento, dove valgono,
+# tasti con cosa fanno, se Maiuscolo con una lettera va all'indietro).
+TASTI_REVISIONE = [
+    ("Freccia giù, freccia su", "l'elemento dopo e quello prima (anche Tab e Maiuscolo più Tab)"),
+    ("Inizio, Fine", "il primo e l'ultimo elemento"), ("Pagina giù, Pagina su", "la riga dopo e quella prima"),
+    ("Una lettera", "la prossima scritta che comincia così"), ("Spazio", "porta solo il mouse sopra l'elemento"),
+    ("Invio", "clicca l'elemento"), ("Maiuscolo più Invio", "doppio clic"),
+    ("Tasto Applicazioni", "clic destro"), ("Esc", "esce dalla revisione"),
+]
+GESTI_TOUCHPAD = [
+    ("Due dita che ruotano", "girano il rotore, un modo ogni 30 gradi circa: in senso orario in avanti"),
+    ("Un dito in su o in giù", "come Grillo più Alt più freccia su o giù"),
+    ("Un dito a destra o a sinistra", "l'elemento dopo o prima"), ("Doppio tocco", "attiva l'elemento"),
+    ("Tocco con due dita", "fa tacere la voce"), ("Esc", "esce dalla modalità touchpad"),
+]
+TASTI_SEMPRE = [
+    ("Control", "fa tacere la voce (anche ogni altro tasto interrompe la frase)"),
+    ("Tasto Grillo due volte", "fa il suo mestiere normale, per esempio Bloc Maiusc"),
+    ("Control più Alt più G", "avvia Grillo quando è spento, da qualsiasi punto"),
+    ("S, oppure N o Esc", "in una conferma dell'assistente: conferma, oppure annulla"),
+    ("Frecce nei campi di testo", "il carattere a destra e sinistra, la riga su e giù, la parola con Control"),
+]
+SENZA_GRILLO = [
+    ("Pagine web, senza tasto Grillo", "Nelle pagine web, in modalità di navigazione.", TASTI_WEB, True),
+    ("Revisione dello schermo, senza tasto Grillo", "Dopo Grillo più Maiuscolo più R, finché non esci.",
+     TASTI_REVISIONE, False),
+    ("Rotore sul touchpad, gesti", "Dopo Grillo più Maiuscolo più T, sul touchpad.", GESTI_TOUCHPAD, False),
+    ("Sempre, senza tasto Grillo", "Valgono sempre, con Grillo acceso.", TASTI_SEMPRE, False),
 ]

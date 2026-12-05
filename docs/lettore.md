@@ -8,36 +8,141 @@ Come funziona il lettore di Grillo e come si usa con la tastiera. Torna al [READ
 Annuncia l'elemento che prende il focus mentre ci si sposta con Tab, frecce e Alt+Tab, dice cosa
 cambia dopo un tasto (una spunta, un valore) e fa l'eco di lettere e parole mentre si scrive.
 
-I comandi si danno tenendo premuto il **tasto Grillo** (Ins o Bloc Maiusc; premuto due volte di
-fila fa il suo mestiere normale) e seguono quelli di NVDA dove esistono:
+I comandi si danno tenendo premuto il **tasto Grillo** e seguono quelli di NVDA dove esistono. Il tasto
+Grillo è Ins o Bloc Maiusc; dalle impostazioni (categoria Tastiera, «Tasto Grillo») si può tenere uno solo
+dei due, oppure scegliere il tasto Applicazioni o Bloc Scorr, che NVDA, JAWS e Narrator non usano. Premuto
+due volte di fila fa il suo mestiere normale.
 
-- **Tab**: legge l'elemento che ha il focus
-- **T**: titolo della finestra
-- **B**: tutta la finestra
-- **Fine**: barra di stato
-- **Maiusc + S**: testo selezionato
+Sono gli stessi della finestra dei comandi (Grillo + 1), divisi per argomento allo stesso modo; lì ogni
+comando ha anche una breve spiegazione, e il tasto si può cambiare.
+
+**Lettura**
+
+- **Tab**: l'elemento che ha il focus
+- **T**: il titolo della finestra
+- **B**: tutta la finestra (se il programma non dice niente al lettore, le scritte lette dai pixel)
 - **L, oppure freccia su**: la riga dove sta il cursore
-- **A, oppure freccia giù**: tutto il testo da qui in poi
-- **Maiusc + frecce destra e sinistra**: elemento successivo e precedente, senza spostare il focus
-- **Maiusc + frecce su e giù**: il contenitore, il primo elemento contenuto
-- **Maiusc + O**: l'elemento dove si è arrivati
-- **Invio**: attiva l'elemento dove si è arrivati
-- **Ctrl + F**: cerca un elemento per nome: si scrive e si preme Invio
-- **F3, Maiusc + F3**: risultato successivo e precedente
-- **Canc**: dove sono
-- **F12**: ora e data
-- **Ctrl + frecce su e giù**: velocità della voce
-- **Ctrl + frecce destra e sinistra**: volume
-- **2, 3**: eco dei caratteri, eco delle parole
-- **Alt + frecce destra e sinistra**: gira il [rotore](#rotore) al modo dopo e prima
-- **Alt + frecce su e giù**: nel modo scelto, va al precedente e al successivo (o cambia il valore)
-- **Maiuscolo + T**: il rotore sul touchpad, entra ed esce
-- **S**: voce accesa o spenta
-- **1**: la finestra dei comandi, divisi per argomento e con una breve spiegazione (con il solo
-  lettore, senza interfaccia, li dice a voce)
-- **Q**: chiude il lettore
+- **A, oppure freccia giù**: tutto il testo da qui in poi; un tasto qualsiasi lo ferma
+- **Maiuscolo + S**: il testo selezionato
+- **Fine**: la barra di stato
+- **Canc**: dove sono, cioè il titolo della finestra e l'elemento, insieme
+- **F12**: l'ora e la data
 
-Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
+**Spostarsi tra gli elementi** (senza spostare il focus)
+
+- **Maiuscolo + freccia destra**: l'elemento successivo
+- **Maiuscolo + freccia sinistra**: l'elemento precedente
+- **Maiuscolo + freccia su**: il contenitore
+- **Maiuscolo + freccia giù**: il primo elemento contenuto
+- **Maiuscolo + O**: rilegge l'elemento dove si è arrivati
+- **Invio**: attiva l'elemento dove si è arrivati, come un clic
+- **Spazio**: nelle pagine web, passa dalla navigazione alla scrittura nei campi e viceversa
+
+**Cercare**
+
+- **Control + F**: cerca un elemento per nome: si scrive una parte del nome e si preme Invio
+- **F3**: il risultato successivo
+- **Maiuscolo + F3**: il risultato precedente
+
+**Rotore** (vedi [Rotore](#rotore))
+
+- **Alt + freccia destra**: gira il rotore al modo dopo
+- **Alt + freccia sinistra**: gira il rotore al modo prima
+- **Alt + freccia su**: nel modo scelto, va al precedente (o alza il valore)
+- **Alt + freccia giù**: nel modo scelto, va al successivo (o abbassa il valore)
+- **Maiuscolo + T**: il rotore sul touchpad, entra ed esce
+
+**Schermo letto dai pixel ed etichette**
+
+- **Maiuscolo + B**: le scritte della finestra lette dai pixel (OCR di Windows)
+- **Maiuscolo + R**: la [revisione dello schermo](#tasti-senza-il-tasto-grillo): scritte e icone dai pixel, da
+  scorrere e cliccare
+- **E**: dà un nome all'elemento dove si è arrivati, per esempio un'icona senza nome
+- **Maiuscolo + E**: come E, ma il nome lo propone il modello guardando l'elemento
+
+**Voce ed eco** (velocità, volume ed eco restano salvati anche alla prossima volta)
+
+- **S**: voce accesa o spenta
+- **Control + freccia su**: voce più veloce
+- **Control + freccia giù**: voce più lenta
+- **Control + freccia destra**: volume più alto
+- **Control + freccia sinistra**: volume più basso
+- **2**: eco dei caratteri, accesa o spenta
+- **3**: eco delle parole, accesa o spenta
+
+**Assistente e modello** (vedi [assistente.md](assistente.md))
+
+- **V, tenuto premuto**: parla all'assistente finché lo tieni
+- **G**: una domanda o una richiesta scritta all'assistente, che guarda la schermata
+- **H**: ridice l'ultima risposta dell'assistente
+- **Esc**: ferma il lavoro dell'assistente
+- **D**: descrive la schermata, con il modello
+- **Maiuscolo + D**: descrive l'immagine o l'elemento dove si è arrivati, con il modello
+- **R**: riassume la pagina o il documento, con il modello
+
+**Grillo**
+
+- **1**: la finestra dei comandi (con il solo lettore, senza interfaccia, li dice a voce)
+- **N**: il menu di Grillo: impostazioni, comandi, dizionario, cronologia, overlay, voce in pausa,
+  diagnostica, procedura guidata, aggiornamento, ritorno alla versione precedente, uscita
+- **U**: controlla se c'è una versione nuova di Grillo e la installa (vedi [aggiornamenti.md](aggiornamenti.md))
+- **Q**: chiude Grillo; va premuto due volte entro tre secondi, per non chiuderlo per sbaglio (con il
+  solo lettore basta una volta)
+
+### Tasti senza il tasto Grillo
+
+Questi tasti non si cambiano. La finestra dei comandi li mostra in fondo, negli stessi gruppi.
+
+**Pagine web, senza tasto Grillo** (in Edge e Chrome, in modalità di navigazione; con Maiuscolo le
+lettere vanno all'indietro)
+
+- **H**: il titolo successivo
+- **1 … 6**: il titolo di quel livello
+- **K**: il collegamento successivo
+- **F**: il campo successivo
+- **E**: il campo di testo successivo
+- **B**: il pulsante successivo
+- **X**: la casella di controllo successiva
+- **C**: la casella combinata successiva
+- **R**: il pulsante di opzione successivo
+- **T**: la tabella successiva
+- **D**: il punto di riferimento successivo
+- **G**: l'immagine successiva
+- **L**: l'elenco successivo
+- **Freccia su e giù**: un elemento alla volta
+- **Invio, Spazio**: attiva l'elemento
+- **Control più Alt più frecce**: nelle tabelle, una cella alla volta
+- **Esc**: dalla modalità di scrittura torna alla navigazione
+
+**Revisione dello schermo, senza tasto Grillo** (dopo Grillo + Maiuscolo + R, finché non si esce)
+
+- **Freccia giù, freccia su**: l'elemento dopo e quello prima (anche Tab e Maiuscolo + Tab)
+- **Inizio, Fine**: il primo e l'ultimo elemento
+- **Pagina giù, Pagina su**: la riga dopo e quella prima
+- **Una lettera**: la prossima scritta che comincia così
+- **Spazio**: porta solo il mouse sopra l'elemento, per i suggerimenti che compaiono
+- **Invio**: clicca l'elemento
+- **Maiuscolo più Invio**: doppio clic
+- **Tasto Applicazioni**: clic destro
+- **Esc**: esce dalla revisione
+
+**Rotore sul touchpad, gesti** (dopo Grillo + Maiuscolo + T; dettagli in [Il rotore sul
+touchpad](#il-rotore-sul-touchpad))
+
+- **Due dita che ruotano**: girano il rotore, un modo ogni 30 gradi circa: in senso orario in avanti
+- **Un dito in su o in giù**: come Grillo + Alt + freccia su o giù
+- **Un dito a destra o a sinistra**: l'elemento dopo o prima
+- **Doppio tocco**: attiva l'elemento
+- **Tocco con due dita**: fa tacere la voce
+- **Esc**: esce dalla modalità touchpad
+
+**Sempre, senza tasto Grillo**
+
+- **Control**: fa tacere la voce (anche ogni altro tasto interrompe la frase in corso)
+- **Tasto Grillo due volte**: fa il suo mestiere normale, per esempio Bloc Maiusc
+- **Control più Alt più G**: avvia Grillo quando è spento, da qualsiasi punto (c'è dopo l'installazione)
+- **S, oppure N o Esc**: in una conferma dell'assistente: conferma, oppure annulla
+- **Frecce nei campi di testo**: il carattere a destra e sinistra, la riga su e giù, la parola con Control
 
 - La voce (`grillo/parlato.py`) è sintetizzata in memoria e suonata a bassa latenza. Il motore si
   sceglie con `LETTORE_MOTORE` nel `.env`:
@@ -70,7 +175,8 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   più giri.
 - **Pagine web** (Edge e Chrome, [grillo/web.py](grillo/web.py)): in navigazione i tasti a una
   lettera come in NVDA, cioè H titoli, K collegamenti, F campi, B pulsanti, D punti di
-  riferimento, con Maiuscolo all'indietro. Le frecce si muovono un elemento alla volta.
+  riferimento, con Maiuscolo all'indietro (l'elenco completo è in [Tasti senza il tasto
+  Grillo](#tasti-senza-il-tasto-grillo)). Le frecce si muovono un elemento alla volta.
   - La pagina si legge in due tempi. Prima l'inizio, così i tasti funzionano subito: sulla
     pagina di prova da 2002 elementi dopo 137 ms in Edge e 246 ms in Chrome, contro 592 e 934
     con una lettura sola.
@@ -179,11 +285,12 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:
     `tools\prova_revisione.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
 - **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
-  comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, schermo dai pixel,
-  voce, assistente, Grillo) e i tasti delle pagine web. Ogni voce dice cosa fa, il tasto e una breve
-  spiegazione; la stessa spiegazione è scritta sotto l'albero.
+  comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, rotore, schermo dai pixel,
+  voce, assistente, Grillo) e, in fondo, i [tasti senza il tasto Grillo](#tasti-senza-il-tasto-grillo):
+  pagine web, revisione dello schermo, gesti del touchpad e quelli che valgono sempre. Ogni voce dice
+  cosa fa, il tasto e una breve spiegazione; la stessa spiegazione è scritta sotto l'albero.
 - **Tasti personalizzabili**: nella finestra dei comandi scegli un comando, «Cambia il tasto» e
-  premi il nuovo tasto. I tasti delle pagine web non si cambiano.
+  premi il nuovo tasto. I tasti senza il tasto Grillo non si cambiano.
   - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
   - Le scelte stanno in `tasti.json`, e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
