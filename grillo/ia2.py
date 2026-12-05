@@ -144,7 +144,7 @@ def selezione(oggetto) -> str:
         t = _testo(oggetto)
         if t.nSelections < 1:
             return ""
-        inizio, fine = t.selection(0)
-        return t.text(inizio, fine) or ""
+        a, b = t.selection(0)
+        return t.text(min(a, b), max(a, b)) or ""  # selezionando all'indietro gli estremi arrivano invertiti
     except Exception:
         return ""

@@ -82,3 +82,8 @@ def test_senza_libreria_di_libreoffice_non_c_e_ia2(ia2, monkeypatch):
     monkeypatch.setattr(ia2, "_CARTELLE", [r"C:\\non\\esiste"])
     monkeypatch.setattr(ia2, "_tipi", [])
     assert ia2.tipi() is None and ia2.da_evento(1, -4, 0) is None
+
+
+def test_la_selezione_fatta_all_indietro_si_legge_lo_stesso(ia2):
+    # Maiuscolo+Inizio: LibreOffice dà gli estremi dalla fine all'inizio.
+    assert ia2.selezione(FintoTesto(testo="Prima riga del documento", selezioni=[(24, 0)])) == "Prima riga del documento"
