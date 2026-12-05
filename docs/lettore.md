@@ -435,7 +435,57 @@ riavvia NVDA.
 - Per JAWS funzionano le app che lo chiamano per nome; quelle che caricano la sua DLL di solito
   provano anche NVDA.
 - Le librerie che riconoscono NVDA o JAWS dalla loro finestra, prima di parlare, non trovano Grillo.
-- Le richieste di tacere e i messaggi per il braille vengono accettati e ignorati.
+- Le richieste di tacere e i messaggi per il braille vengono accettati e ignorati: quelli per il braille
+  non arrivano ancora alla barra.
 - Chi ha installato Grillo prima di questa funzione e l'ha solo aggiornato non ha
   `grillo_nvdactl.exe` (un aggiornamento porta solo il codice): il canale di NVDA gli resta spento
   finché non reinstalla. Quello di JAWS funziona.
+
+## Barra braille
+
+Grillo mostra sulla barra braille quello che dice: l'elemento che ha il focus, la riga del cursore nei
+campi e nei documenti, gli avvisi delle applicazioni. Per ora funziona con le **barre dello standard HID
+braille**, che Windows riconosce senza driver del produttore: tra queste Orbit Reader 20 e 40 (impostate
+come HID), Orbit Slate 340, APH Mantis Q40, Focus 40 recenti, HumanWare Brailliant in modalità OpenBraille. Le
+barre che vogliono il loro protocollo (Handy Tech, Eurobraille, Focus più vecchie, HIMS) arriveranno dopo.
+
+**Collegarla.** Basta attaccarla, via USB o Bluetooth se la barra si presenta come HID: Grillo la cerca da
+solo ogni pochi secondi, dice «Barra braille collegata» con il nome e il numero di celle, e «Barra braille
+scollegata» quando si stacca. Se la barra è già aperta da un altro lettore di schermo (NVDA, JAWS,
+l'Assistente vocale), Grillo lo dice una volta e la lascia stare: chiudi l'altro lettore e la prende da sola.
+Se l'Assistente vocale di Windows tiene la barra anche da chiuso, nelle Impostazioni di Windows, in
+Accessibilità, Assistente vocale, Braille, scegli un altro driver o spegni il braille.
+
+**Che cosa si vede.**
+
+- Un elemento: il nome per intero, il ruolo e lo stato abbreviati. «Invia pls», «Ricordami csl (x)»,
+  «Volume crs 40». Le abbreviazioni sono provvisorie: scrivici se ne preferisci altre.
+- In un campo o in un documento: la riga del cursore, con il cursore sui punti 7 e 8 della sua cella. La
+  barra segue il cursore anche quando lo sposta il mouse o l'applicazione. Delle password si vede solo
+  l'elemento, mai il testo.
+- Un avviso di un'applicazione: resta per il tempo scelto nelle impostazioni (4 secondi), poi torna quello
+  che c'era, anche se nel frattempo è cambiato.
+- La barra non dipende dalla voce: con la voce zittita continua a mostrare tutto.
+
+**Tasti della barra.**
+
+| Tasto | Che cosa fa |
+|---|---|
+| Scorri avanti / indietro | La parte dopo o prima della riga. In fondo a una riga di testo passa all'inizio della riga dopo; all'inizio, alla fine della riga prima |
+| Tasto di instradamento sopra una cella | Nel testo porta il cursore su quel carattere; su un avviso lo chiude |
+| Joystick, d-pad o bilanciere su e giù | Freccia su e giù |
+| Joystick o d-pad a sinistra e a destra | Freccia a sinistra e a destra |
+| Centro del joystick o del d-pad, bilanciere premuto | Invio |
+
+La scrittura dalla tastiera braille della barra non c'è ancora.
+
+**Impostazioni**, categoria Braille: usare o no la barra, la tabella (italiano a 6 punti, italiano a 8 punti
+di braille informatico, o la tabella a 8 punti di riserva), la durata degli avvisi, il cursore che
+lampeggia. Valgono subito. Le tabelle sono quelle di [liblouis](../nativo/liblouis/LEGGIMI.md), le stesse di
+NVDA; senza liblouis (un aggiornamento del solo codice non la porta) Grillo usa la tabella a 8 punti di
+riserva.
+
+**Se la barra non va.** Grillo scrive tutto quello che vede della barra in `logs\braille.log`: la barra
+trovata, quante celle ha, i tasti che dichiara, ogni tasto premuto. Nel menu di Grillo, Diagnostica, il
+diario «braille» si legge e «Copia il rapporto» lo mette negli appunti insieme agli altri: è quello da mandare
+con la segnalazione.

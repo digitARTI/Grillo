@@ -78,7 +78,7 @@ class _Regione:
     """Un testo tradotto: le celle, le mappe tra caratteri e celle, la cella del cursore."""
 
     def __init__(self, testo: str, traduci: Traduttore, cursore: int | None = None):
-        self.testo = testo
+        self.testo, self.posizione = testo, cursore
         self.celle, self.da_testo, self.a_testo = traduci(testo)
         self.cursore: int | None = None   # la cella del cursore
         if cursore is not None:
@@ -115,6 +115,36 @@ class Braille:
     @property
     def celle(self) -> int:
         return self.display.celle if self.display else CELLE_SENZA_DISPLAY
+
+    # --- la barra e la traduzione ----------------------------------------------------------------
+
+    def collega(self, display: Display | None) -> None:
+        """Una barra si è collegata (o staccata, con None): mostra subito quello che c'è."""
+        self.display = display
+        if self._sotto and self._sotto.con_cursore:
+            self._inizio = self._finestra_con(self._sotto.cursore)
+        else:
+            self._inizio = 0
+        self._inizio_messaggio = 0
+        self._mostra()
+
+    def cambia_traduttore(self, traduci: Traduttore, vuota=None) -> None:
+        """Un'altra tabella: si ritraduce quello che c'è sulla barra."""
+        self.traduci = traduci
+        if vuota is not None:
+            self.vuota = vuota
+        if self._sotto:
+            self._sotto = _Regione(self._sotto.testo, traduci, self._sotto.posizione)
+        if self._messaggio:
+            self._messaggio = _Regione(self._messaggio.testo, traduci)
+        self.collega(self.display)
+
+    def con_cursore(self) -> bool:
+        """Sulla barra c'è una riga di testo con il cursore (non un elemento, non un messaggio)."""
+        return not self._messaggio and bool(self._sotto and self._sotto.con_cursore)
+
+    def ha_messaggio(self) -> bool:
+        return self._messaggio is not None
 
     # --- quello che arriva dal lettore -----------------------------------------------------------
 

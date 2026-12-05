@@ -136,3 +136,21 @@ def test_il_traduttore_puo_cambiare_il_numero_di_celle_e_le_mappe_restano_giuste
     assert display.riga == "kkllmmnn"
     assert display.cursore == 4
     assert b.instrada(5) == 12
+
+
+def test_una_barra_che_si_collega_mostra_subito_quello_che_c_e(display_finto):
+    b = Braille(None)
+    riga = "uno due tre quattro cinque sei sette otto"
+    b.testo(riga, 30)
+    b.collega(display_finto)  # la finestra si rifà sulle celle della barra
+    assert display_finto.riga == riga[20:40].rstrip() and display_finto.cursore == 10
+    b.collega(None)
+    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
+    assert len(display_finto.scritte) == 1  # staccata: non si scrive più
+
+
+def test_cambiando_tabella_si_ritraduce_quello_che_c_e(b, display):
+    b.testo("ciao", 2)
+    b.cambia_traduttore(lambda t: ([c.upper() for c in t], list(range(len(t))), list(range(len(t)))))
+    assert display.riga == "CIAO" and display.cursore == 2
+    assert b.con_cursore() and not b.ha_messaggio()

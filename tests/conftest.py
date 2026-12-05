@@ -102,6 +102,8 @@ def lettore_finto(impostazioni_tmp):
     l.eco_parole = impostazioni_tmp.valore("tastiera.eco_parole")
     l.rotore = Rotore()
     l.braille = Braille(None)  # nessuna barra: tiene lo stato e non mostra niente
+    l.barre = None
+    l._barra_cursore = False
     l.web = SimpleNamespace(indice=None, scrittura=False, dentro=False)  # nessuna pagina web davanti
     l._ultimo = None
     return l

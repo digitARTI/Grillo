@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Prove della traduzione di riserva e della logica pura del driver HID (braille_traduci, braille_hid).
+
+Girano ovunque: la parte di Windows (hid.dll, liblouis.dll) si prova in test_braille_barra_windows.py.
+"""
+
+from grillo import braille_hid as h
+from grillo.braille_traduci import SCONOSCIUTO, scegli, tabella_8_punti
+
+
+def test_la_tabella_di_riserva_e_il_braille_informatico_italiano_a_8_punti():
+    celle, da, a = tabella_8_punti("aA1 ?")
+    assert celle == [0x01, 0x41, 0x21, 0x00, 0x22]   # a: 1; A: 1-7; 1: 1-6; spazio; ?: 2-6
+    assert da == a == [0, 1, 2, 3, 4]
+
+
+def test_la_tabella_di_riserva_lascia_passare_i_caratteri_braille_e_segna_quelli_che_non_conosce():
+    celle, _, _ = tabella_8_punti("⣿⠁\U0001F600")
+    assert celle == [0xFF, 0x01, SCONOSCIUTO]
+
+
+def test_senza_liblouis_si_usa_la_tabella_di_riserva(tmp_path):
+    traduci, descrizione = scegli("it-it-comp8", tmp_path)  # cartella senza DLL
+    assert traduci is tabella_8_punti and "riserva" in descrizione
+    assert scegli("grillo8")[0] is tabella_8_punti
+
+
+def _cap(pagina, uso, indice, quanti=1, collezione=1, uso_collezione=h.RIGA):
+    return {"pagina": pagina, "uso_min": uso, "uso_max": uso + quanti - 1 if quanti > 1 else uso,
+            "indice_min": indice, "indice_max": indice + quanti - 1, "collezione": collezione,
+            "uso_collezione": uso_collezione}
+
+
+def test_i_pulsanti_del_descrittore_hanno_un_nome_e_i_tasti_di_instradamento_una_cella():
+    caps = [
+        _cap(h.PAGINA, 0x201, 10, quanti=8),                                   # punti 1-8
+        _cap(h.PAGINA, 0x21A, 20, quanti=2),                                   # indietro, avanti
+        _cap(h.PAGINA, h.TASTO_INSTRADAMENTO, 30, quanti=1, collezione=5,
+             uso_collezione=h.INSTRADAMENTO_1),
+        _cap(h.PAGINA, h.TASTO_INSTRADAMENTO, 31, quanti=1, collezione=5,
+             uso_collezione=h.INSTRADAMENTO_1),
+        _cap(0x09, 0x01, 40),                                                  # un pulsante fuori standard
+    ]
+    p = h.pulsanti(caps)
+    assert p[10].nome == "punto1" and p[17].nome == "punto8"
+    assert p[20].nome == "indietro" and p[21].nome == "avanti"
+    # Windows dà le capacità in ordine inverso: la prima cella è quella che viene per ultima nell'elenco.
+    assert {p[30].cella, p[31].cella} == {0, 1} and p[31].cella == 0
+    assert p[40].nome == "9:1"
+
+
+def test_i_tasti_di_instradamento_in_un_intervallo_sono_celle_in_fila():
+    p = h.pulsanti([_cap(h.PAGINA, 0x100, 50, quanti=40, collezione=3, uso_collezione=h.INSTRADAMENTO_1)])
+    assert [p[50 + i].cella for i in range(40)] == list(range(40))
+
+
+def test_un_gesto_parte_al_primo_rilascio_e_contiene_tutta_la_combinazione():
+    sig = {1: h.Pulsante("spazio"), 2: h.Pulsante("punto1"), 3: h.Pulsante(None, 7)}
+    a = h.Accordi()
+    assert a.rapporto(frozenset({1}), sig) is None
+    assert a.rapporto(frozenset({1, 2}), sig) is None
+    g = a.rapporto(frozenset({1}), sig)   # si lascia punto1
+    assert g == h.Gesto(frozenset({"spazio", "punto1"}))
+    assert str(g) == "punto1+spazio"
+    assert a.rapporto(frozenset(), sig) is None   # il resto della stessa combinazione non conta
+    assert a.rapporto(frozenset({3}), sig) is None
+    assert a.rapporto(frozenset(), sig) == h.Gesto(frozenset(), (7,))
+
+
+def test_il_cursore_sono_i_punti_7_e_8_della_sua_cella_quando_e_acceso():
+    assert h.con_cursore([0x01, 0x02], 1, True) == [0x01, 0xC2]
+    assert h.con_cursore([0x01, 0x02], 1, False) == [0x01, 0x02]
+    assert h.con_cursore([0x01, 0x02], None, True) == [0x01, 0x02]
+    assert h.con_cursore([0x01, 0x02], 5, True) == [0x01, 0x02]
+
+
+def test_le_strutture_di_hid_dll_hanno_le_dimensioni_di_hidpi_h():
+    import ctypes
+
+    assert ctypes.sizeof(h.HIDP_BUTTON_CAPS) == 72
+    assert ctypes.sizeof(h.HIDP_VALUE_CAPS) == 72
+    assert ctypes.sizeof(h.HIDP_DATA) == 8
+    assert ctypes.sizeof(h.HIDP_CAPS) == 64

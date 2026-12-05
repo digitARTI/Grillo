@@ -401,7 +401,7 @@ class _Stato(QObject):
 
 
 class FinestraDiagnostica(QDialog):
-    DIARI = ("supervisore", "lettore", "assistente", "interfaccia")
+    DIARI = ("supervisore", "lettore", "braille", "assistente", "interfaccia")
 
     def __init__(self, ui):
         super().__init__()

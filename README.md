@@ -130,13 +130,15 @@ avvisa a voce all'avvio se trova un altro lettore già aperto.
   (Sonarpad, per esempio). Grillo riceve quei messaggi e li legge: è una funzione nuova, non ancora
   provata con NVDA e JAWS veri aperti insieme a Grillo. Dettagli e limiti in
   [docs/lettore.md](docs/lettore.md#app-che-parlano-solo-a-nvda-o-a-jaws).
+- La barra braille funziona per ora solo con le barre dello standard HID, e senza la scrittura dalla barra:
+  vedi [docs/lettore.md](docs/lettore.md#barra-braille).
 - Nelle app in sessione remota e in quelle disegnate a mano usa l'OCR di Windows: legge le scritte
   ma non conosce il tipo dei controlli.
 - Con un cervello in rete, qualità e costo dipendono dal servizio scelto.
 
 ## Documentazione
 
-- [Il lettore di schermo](docs/lettore.md): comandi, voce, pagine web, revisione dello schermo.
+- [Il lettore di schermo](docs/lettore.md): comandi, voce, pagine web, revisione dello schermo, barra braille.
 - [L'assistente e l'applicazione intera](docs/assistente.md): come lavorano insieme i processi,
   strumenti, conferme, servizi supportati.
 - [Configurazione e diari](docs/configurazione.md): impostazioni, chiavi, criteri
