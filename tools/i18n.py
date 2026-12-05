@@ -76,7 +76,10 @@ def _write_po(path: Path, catalog: Catalog) -> None:
     buf = io.BytesIO()
     # Files without line numbers: moving code does not change the catalogs.
     write_po(buf, catalog, sort_output=True, include_lineno=False, ignore_obsolete=True, width=100)
-    path.write_bytes(buf.getvalue())
+    # No POT-Creation-Date either: with the same messages, regenerating gives the same files.
+    lines = [line for line in buf.getvalue().splitlines(keepends=True)
+             if not line.startswith(b'"POT-Creation-Date:')]
+    path.write_bytes(b"".join(lines))
 
 
 def _read_po(path: Path, lang: str | None = None) -> Catalog:

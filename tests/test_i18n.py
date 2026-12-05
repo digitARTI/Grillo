@@ -6,6 +6,8 @@ import re
 import string
 import subprocess
 import sys
+import threading
+import types
 from pathlib import Path
 
 import pytest
@@ -17,10 +19,13 @@ PO_IT = ROOT / "grillo" / "locale" / "it" / "LC_MESSAGES" / "grillo.po"
 
 
 @pytest.fixture(autouse=True)
-def _fresh_language():
-    """Each test decides the language again; afterwards the next caller does too (conftest forces it)."""
+def _fresh_language(monkeypatch):
+    """Each test decides the language again; afterwards the next caller does too (conftest forces it).
+    Each test has its own lock, so a deadlocked thread fails its test instead of hanging the rest."""
+    monkeypatch.setattr(i18n, "_lock", threading.Lock())
     i18n._reset()
     yield
+    monkeypatch.setattr(i18n, "_lock", threading.Lock())
     i18n._reset()
 
 
@@ -84,6 +89,73 @@ def test_setting_auto_follows_windows(monkeypatch, impostazioni_tmp):
     i18n._reset()
     monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0409)
     assert i18n.current_language() == "en"
+
+
+def _in_thread(fn, timeout=5.0):
+    """fn() in another thread; fails instead of hanging if it deadlocks."""
+    out = {}
+    t = threading.Thread(target=lambda: out.setdefault("v", fn()), daemon=True)
+    t.start()
+    t.join(timeout)
+    assert not t.is_alive(), "deadlock: _() called while deciding the language"
+    return out["v"]
+
+
+class _SettingsBeingImported(types.ModuleType):
+    """A grillo.impostazioni whose import is still running: reading IMPOSTAZIONI calls _() (as schema
+    labels will) and then fails, as a partially initialized module does."""
+
+    def __init__(self, seen):
+        super().__init__("grillo.impostazioni")
+        self._seen = seen
+
+    def __getattr__(self, name):
+        if name == "IMPOSTAZIONI":
+            self._seen.append(i18n._("Grillo is ready"))
+        raise AttributeError(name)
+
+
+def test_nested_call_during_import_neither_deadlocks_nor_memoizes(monkeypatch):
+    monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
+    monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0410)
+    seen = []
+    monkeypatch.setitem(sys.modules, "grillo.impostazioni", _SettingsBeingImported(seen))
+    assert _in_thread(lambda: i18n._("Grillo is ready")) == "Grillo è pronto"  # Windows language, for now
+    assert seen == ["Grillo è pronto"]
+    assert i18n._language is None and i18n._translations is None  # not final: decided again next time
+
+
+def test_nested_call_from_valore_neither_deadlocks_nor_memoizes(monkeypatch, impostazioni_tmp):
+    monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
+    monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0409)  # Windows in English
+    impostazioni_tmp.imposta("general.language", "it")
+    seen = []
+    real = impostazioni_tmp.valore
+
+    def valore(key):
+        seen.append((i18n._("Grillo is ready"), i18n.current_language()))
+        return real(key)
+
+    monkeypatch.setattr(impostazioni_tmp, "valore", valore)
+    assert _in_thread(i18n.current_language) == "it"
+    assert seen == [("Grillo is ready", "en")]  # the nested calls got the Windows language
+    assert i18n._language == "it"  # the outer decision is the one memorized
+    assert i18n._("Grillo is ready") == "Grillo è pronto"
+
+
+def test_not_final_then_memoized(monkeypatch, impostazioni_tmp):
+    monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
+    monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0409)
+    impostazioni_tmp.imposta("general.language", "it")
+    real_module = sys.modules["grillo.impostazioni"]
+    monkeypatch.setitem(sys.modules, "grillo.impostazioni", types.ModuleType("grillo.impostazioni"))
+    assert i18n.current_language() == "en"  # settings unreadable: the Windows language...
+    assert i18n._language is None  # ...not memorized
+    monkeypatch.setitem(sys.modules, "grillo.impostazioni", real_module)
+    assert i18n.current_language() == "it"  # settings readable now: decided and memorized
+    assert i18n._language == "it"
+    monkeypatch.setattr(i18n, "_decide", lambda: pytest.fail("decided twice"))
+    assert i18n._("Grillo is ready") == "Grillo è pronto"
 
 
 def test_language_setting_schema():

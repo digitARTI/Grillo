@@ -29,6 +29,7 @@ LOCALE_DIR = Path(__file__).resolve().parent / "locale"
 _ITALIAN = 0x10  # primary language id of Italian in a Windows LANGID (Italy, Switzerland, ...)
 
 _lock = threading.Lock()
+_local = threading.local()  # .deciding: this thread is inside _decide() (reading the settings)
 _language: str | None = None
 _translations: gettext.NullTranslations | None = None
 
@@ -49,14 +50,21 @@ def windows_language() -> str:
     return "it" if langid & 0x3FF == _ITALIAN else "en"
 
 
+def _env_language() -> str | None:
+    env = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
+    if env in LANGUAGES:
+        return env
+    if env:
+        log.warning("GRILLO_LANGUAGE=%r is not a supported language, ignored", env)
+    return None
+
+
 def _decide() -> tuple[str, bool]:
     """(language, final). Not final when the settings could not be read yet (for example while
     grillo.impostazioni itself is still being imported): the next call decides again."""
-    env = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
-    if env in LANGUAGES:
-        return env, True
+    env = _env_language()
     if env:
-        log.warning("GRILLO_LANGUAGE=%r is not a supported language, ignored", env)
+        return env, True
     try:
         from grillo.impostazioni import IMPOSTAZIONI  # lazy: impostazioni will use _() itself
 
@@ -78,27 +86,38 @@ def _load(code: str) -> gettext.NullTranslations:
         return gettext.NullTranslations()
 
 
-def _active() -> gettext.NullTranslations:
+def _resolve() -> tuple[str, gettext.NullTranslations]:
+    """(language, catalog), deciding the language on first use.
+
+    A _() reached while this thread is deciding (the import of grillo.impostazioni, or valore(),
+    calling _() in turn) must not wait for the lock this thread holds, nor decide again: it gets
+    the environment or Windows language, not memorized."""
     global _language, _translations
     if _translations is not None:
-        return _translations
+        return _language, _translations
+    if getattr(_local, "deciding", False):
+        code = _env_language() or windows_language()
+        return code, _load(code)
     with _lock:
         if _translations is not None:
-            return _translations
-        code, final = _decide()
+            return _language, _translations
+        _local.deciding = True
+        try:
+            code, final = _decide()
+        finally:
+            _local.deciding = False
         translations = _load(code)
         if final:
             _language, _translations = code, translations
             log.info("Language: %s", code)
-        return translations
+        return code, translations
 
 
 def current_language() -> str:
     """"en" or "it": the language Grillo uses, decided on first use."""
     if _language is not None:
         return _language
-    _active()
-    return _language if _language is not None else _decide()[0]
+    return _resolve()[0]
 
 
 def set_language(code: str) -> None:
@@ -119,12 +138,12 @@ def _reset() -> None:
 
 def _(text: str) -> str:
     """The message in the active language. With English it is `text` itself."""
-    return _active().gettext(text)
+    return _resolve()[1].gettext(text)
 
 
 def ngettext(singular: str, plural: str, n: int) -> str:
     """The singular or plural form for n, in the active language."""
-    return _active().ngettext(singular, plural, n)
+    return _resolve()[1].ngettext(singular, plural, n)
 
 
 def _catalog_check_messages() -> tuple[str, str]:
