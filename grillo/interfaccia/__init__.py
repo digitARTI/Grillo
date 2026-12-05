@@ -149,6 +149,8 @@ class Interfaccia(QObject):
             self.disco.nascondi()
         elif t == "touchpad":
             self.disco.touchpad(bool(msg.get("attivo")))
+        elif t == "impostazioni_cambiate":
+            self.impostazioni_da_fuori(msg.get("chiavi") or [])
         elif t == "apri":
             self.apri(msg.get("cosa", "menu"))
         elif t == "pid":
@@ -242,6 +244,14 @@ class Interfaccia(QObject):
         porta_davanti(w)
 
     # --- impostazioni cambiate -----------------------------------------------------------------
+
+    def impostazioni_da_fuori(self, chiavi: list[str]) -> None:
+        """Le ha salvate un altro processo (il lettore, dal rotore o dai suoi tasti): si rilegge il file, e una
+        finestra delle impostazioni aperta mostra i valori nuovi, così il suo Applica non rimette i vecchi."""
+        impostazioni.IMPOSTAZIONI.ricarica()
+        w = self._finestre.get("impostazioni")
+        if w is not None and w.isVisible():
+            w.aggiorna(chiavi)
 
     def impostazioni_cambiate(self, chiavi: list[str]) -> list[str]:
         """Le applica qui e le annuncia agli altri. Restituisce i processi da riavviare perché valgano."""

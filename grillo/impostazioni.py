@@ -494,6 +494,7 @@ class Impostazioni:
             raise Bloccata(f"{imp.etichetta}: la fissano i criteri dell'IT")
         v, _ = imp.converti(valore)
         with self._lock:
+            self._rileggi_utente()
             self._utente[chiave] = v
             self._salva()
         self.problemi.pop(chiave, None)
@@ -505,9 +506,26 @@ class Impostazioni:
             self.credenziali.cancella(chiave)
             return
         with self._lock:
+            self._rileggi_utente()
             if self._utente.pop(chiave, None) is not None:
                 self._salva()
         self.problemi.pop(chiave, None)
+
+    def _rileggi_utente(self) -> None:
+        """Prima di salvare: il file com'è adesso. L'altro processo (il lettore o l'interfaccia) può averlo
+        cambiato, e quello che ha scritto non va riscritto col valore vecchio."""
+        if self.file_utente is None:
+            return
+        try:
+            with open(self.file_utente, "rb"):
+                pass
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            # Non si apre adesso (l'altro processo lo sta sostituendo?): meglio quello che si sa che un file vuoto.
+            log.warning("File delle impostazioni non riletto prima di salvare (%s)", e)
+            return
+        self._utente, self._altro = self._leggi_utente()
 
     def _salva(self) -> None:
         if self.file_utente is None:
