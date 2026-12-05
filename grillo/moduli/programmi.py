@@ -59,3 +59,12 @@ def della_finestra(hwnd: int) -> str:
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return nome(pid.value)
+
+
+def classe_della_finestra(hwnd: int) -> str:
+    """La classe della finestra (ConsoleWindowClass, Chrome_WidgetWin_1...); vuota senza finestra."""
+    if not hwnd:
+        return ""
+    buf = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, buf, 256)
+    return buf.value

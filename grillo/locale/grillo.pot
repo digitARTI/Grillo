@@ -4004,6 +4004,10 @@ msgstr ""
 msgid "more level {level} headings"
 msgstr ""
 
+#: grillo/moduli/console.py
+msgid "more lines above"
+msgstr ""
+
 #: grillo/web.py
 msgid "more links"
 msgstr ""
@@ -4704,6 +4708,12 @@ msgstr[1] ""
 #: grillo/i18n.py
 msgid "{n} item"
 msgid_plural "{n} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/moduli/console.py
+msgid "{n} more line above"
+msgid_plural "{n} more lines above"
 msgstr[0] ""
 msgstr[1] ""
 

@@ -411,6 +411,22 @@ Limiti:
   toccare, ruotare e scorrere, e a fine prova scrive sullo schermo quanti quadri di dita sono arrivati, i gesti
   riconosciuti e i clic arrivati a un pulsante (devono essere zero). Dura al massimo 60 secondi, Esc per finire.
 
+## Prompt dei comandi e terminale
+
+Nel Prompt dei comandi e in PowerShell, sia nella console classica di Windows sia in Windows Terminal,
+Grillo legge da solo quello che i comandi scrivono: una riga dopo l'altra, in coda a quello che sta
+dicendo, compreso il prompt nuovo alla fine. Quello che scrivi si sente con l'eco dei caratteri e delle
+parole, come in un campo di testo, e non si ripete come risultato; con le frecce si leggono caratteri,
+parole e righe.
+
+- **Output lunghi.** Se un comando scrive più di 50 righe in un colpo, Grillo dice «altre N righe sopra» e
+  poi solo le ultime 20. Nella console classica si vede solo lo schermo: quando l'output lo scavalca dice
+  «altre righe sopra», senza il numero, e poi le righe dello schermo.
+- **Fermare la lettura.** Qualsiasi tasto la ferma, come sempre (anche Control da solo); le righe non
+  ancora dette si buttano. Se il comando continua a scrivere, le righe nuove si leggono di nuovo.
+- **Freccia su e giù** richiamano i comandi di prima: si sente il comando una volta. **Tab** completa un
+  nome: in Windows Terminal si sente il completamento.
+
 ## App che parlano solo a NVDA o a JAWS
 
 Alcune applicazioni pensate per chi non vede (Sonarpad, per esempio) non descrivono a Windows quello

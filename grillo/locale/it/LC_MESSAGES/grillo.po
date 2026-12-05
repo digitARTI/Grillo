@@ -4181,6 +4181,10 @@ msgstr "altri punti di riferimento"
 msgid "more level {level} headings"
 msgstr "altri titoli di livello {level}"
 
+#: grillo/moduli/console.py
+msgid "more lines above"
+msgstr "altre righe sopra"
+
 #: grillo/web.py
 msgid "more links"
 msgstr "altri collegamenti"
@@ -4883,6 +4887,12 @@ msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "{n} elemento"
 msgstr[1] "{n} elementi"
+
+#: grillo/moduli/console.py
+msgid "{n} more line above"
+msgid_plural "{n} more lines above"
+msgstr[0] "altra {n} riga sopra"
+msgstr[1] "altre {n} righe sopra"
 
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "{n} voice in the list."

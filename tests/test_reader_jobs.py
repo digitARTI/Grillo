@@ -19,6 +19,8 @@ GRILLO = Path(__file__).resolve().parent.parent / "grillo"
 ENQUEUERS = {"put", "_manda", "accoda", "_consegna"}
 # The reader runs these in a thread and puts the result back under this keyword's name.
 JOB_KEYWORD = "evento"
+# Other queues, not the reader's: what is put there is not a job of the reader (the console thread's requests).
+OTHER_QUEUES = {"_richieste"}
 
 
 def _reader():
@@ -57,6 +59,9 @@ def job_names():
                 continue
             fn = node.func
             callee = fn.attr if isinstance(fn, ast.Attribute) else fn.id if isinstance(fn, ast.Name) else None
+            owner = fn.value if isinstance(fn, ast.Attribute) else None
+            if (owner.attr if isinstance(owner, ast.Attribute) else getattr(owner, "id", None)) in OTHER_QUEUES:
+                continue
             names = []
             if callee in ENQUEUERS:
                 if len(node.args) == 1 and isinstance(node.args[0], ast.Tuple) and node.args[0].elts:
