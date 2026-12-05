@@ -29,6 +29,9 @@ fila fa il suo mestiere normale) e seguono quelli di NVDA dove esistono:
 - **Ctrl + frecce su e giù**: velocità della voce
 - **Ctrl + frecce destra e sinistra**: volume
 - **2, 3**: eco dei caratteri, eco delle parole
+- **Alt + frecce destra e sinistra**: gira il [rotore](#rotore) al modo dopo e prima
+- **Alt + frecce su e giù**: nel modo scelto, va al precedente e al successivo (o cambia il valore)
+- **Maiuscolo + T**: il rotore sul touchpad, entra ed esce
 - **S**: voce accesa o spenta
 - **1**: elenco dei comandi
 - **Q**: chiude il lettore
@@ -184,6 +187,76 @@ Ctrl da solo fa tacere; ogni tasto interrompe la frase in corso.
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
   di Windows e di UI Automation. I testi dello schermo sono mascherati (`--testi` li mostra); la
   tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
+
+## Rotore
+
+Come quello di VoiceOver: si gira tra alcuni «modi» e poi, con su e giù, si fa quel modo. Si dà
+con il tasto Grillo premuto, come gli altri comandi.
+
+- **Grillo + Alt + frecce destra e sinistra**: gira il rotore al modo dopo e prima. Dice il nome del
+  modo e, per le impostazioni, il valore («Velocità, 3»). Dopo l'ultimo si torna al primo.
+- **Grillo + Alt + frecce su e giù**: fa quello che dice il modo, indietro con su e avanti con giù.
+  Per le impostazioni, su alza e giù abbassa.
+
+I modi che ci sono dipendono da dove si è:
+
+- **In una pagina web in navigazione**: titoli, collegamenti, campi, pulsanti, punti di riferimento.
+  Su e giù vanno al precedente e al successivo, come H, K, F, B e D con e senza Maiuscolo.
+- **In un campo di testo** (o in una pagina in modalità scrittura): caratteri, parole, righe. Su e
+  giù sono la freccia a sinistra e a destra (caratteri), Ctrl più freccia (parole), freccia su e giù
+  (righe), e si sente quello che si leggerebbe con quel tasto.
+- **Sempre**: velocità, volume, eco dei caratteri, eco delle parole. Il valore si sente a ogni passo.
+  Eco dei caratteri e delle parole si accendono e spengono con su e giù.
+
+Se il modo scelto vale anche nel posto dove si passa (velocità, volume, eco) resta quello; altrimenti il rotore torna all'ultimo che si era scelto lì.
+
+- Quello che si cambia dal rotore si **salva**, come con le impostazioni: la velocità e il volume
+  restano alla prossima volta. Lo stesso vale ora per Grillo + Ctrl + frecce (velocità e volume) e
+  per Grillo + 2 e 3 (eco). Se una impostazione è fissata dai criteri dell'IT, Grillo lo dice e il
+  valore non cambia.
+- Le frecce che il rotore manda all'applicazione sono mandate con Alt ancora premuto: Grillo
+  premette un tasto neutro, così lasciare Alt dopo un comando del rotore **non apre il menu**
+  dell'applicazione.
+- **A schermo**: per chi vede, al centro della finestra in primo piano compare un disco con i modi,
+  quello scelto in evidenza e il suo valore. Sparisce da solo dopo un secondo e mezzo, non prende il
+  primo piano, non si clicca e non compare nelle catture dello schermo
+  ([grillo/interfaccia/disco.py](../grillo/interfaccia/disco.py)). Per vederlo senza Grillo:
+  `tools\demo_disco.py`.
+
+### Il rotore sul touchpad
+
+**Grillo + Maiuscolo + T** accende la modalità touchpad, e la spegne. Dice «Rotore sul touchpad,
+anche il mouse è fermo»; quando esce, «Touchpad normale». Si esce anche con **Esc**.
+
+Finché è accesa il touchpad non muove più il puntatore e non clicca: serve solo per i gesti.
+Anche il mouse resta fermo. Per chi vede, in un angolo dello schermo resta una piccola etichetta
+«Rotore».
+
+Gesti:
+
+- **Due dita che ruotano**: gira il rotore, un passo ogni 30 gradi circa (come Grillo + Alt + freccia
+  destra o sinistra: in senso orario in avanti).
+- **Un dito che scorre in su o in giù**: come Grillo + Alt + freccia su o giù.
+- **Un dito che scorre a destra o a sinistra**: l'elemento successivo o precedente. Dentro una
+  pagina in navigazione è la freccia giù o su; altrove, come Grillo + Maiuscolo + freccia destra o
+  sinistra (senza spostare il focus).
+- **Doppio tocco** con un dito: attiva l'elemento (Invio nella pagina, altrove come Grillo + Invio).
+- **Tocco con due dita**: fa tacere la voce, come Ctrl.
+
+Limiti:
+
+- Serve **Windows 11** e un **touchpad di precisione**. Altrimenti Grillo dice «La modalità touchpad
+  vuole Windows 11» oppure «Nessun touchpad di precisione: il rotore si usa da tastiera», e il rotore
+  resta quello da tastiera.
+- Mentre è accesa Grillo spegne i gesti del touchpad di Windows (scorrimento, pizzico, due dita), per
+  non averli addosso ai suoi, e li rimette com'erano quando esce. Se Grillo cade mentre è accesa,
+  li rimette al prossimo avvio.
+- I gesti di Windows a **tre e quattro dita** (cambio di desktop, finestre aperte) restano accesi e
+  scattano comunque. Grillo li ignora.
+- **Non è ancora stata provata su un touchpad vero**: la logica è provata in automatico, il resto no.
+  Per provarla: `tools\prova_rotore.py` (Windows 11, Grillo chiuso) accende la modalità, chiede di
+  toccare, ruotare e scorrere, e a fine prova dice quanti quadri di dita sono arrivati, i gesti
+  riconosciuti e i clic arrivati a un pulsante (devono essere zero). Dura al massimo 60 secondi, Esc per finire.
 
 ## App che parlano solo a NVDA o a JAWS
 
