@@ -109,6 +109,11 @@ def lettore_finto(impostazioni_tmp):
     l.rotore = Rotore()
     l.braille = Braille(None)  # nessuna barra: tiene lo stato e non mostra niente
     l.barre = None
+    # I moduli per programma, senza guardare che cosa c'è in primo piano sul PC che fa le prove.
+    from grillo.moduli import Registro
+
+    l.moduli = Registro.di_serie(l, nome_finestra=lambda hwnd: "")
+    l.modulo = l.moduli.predefinito
     from grillo import braille_tasti
 
     l._mappa_barra = braille_tasti.mappa(None, lettore._metodi_comandi())

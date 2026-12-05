@@ -23,7 +23,7 @@ from ctypes import wintypes
 from . import braille, braille_hid, braille_presentazione, braille_tasti, braille_traduci, capire, eventi, fuoco, java, menu, revisione, ricevitori, touchpad, web
 from .dizionario import Pronuncia
 from .etichette import ETICHETTE
-from .moduli import programmi
+from .moduli import Registro, programmi
 from .gesti import Gesti
 from . import comandi, impostazioni
 from .impostazioni import leggi
@@ -71,7 +71,6 @@ DOPO_IL_TASTO = 0.12  # secondi: rete di sicurezza se dopo un tasto non arriva n
 DOPO_UN_CAMBIO = 0.5  # secondi dopo un tasto in cui un «qui è cambiato qualcosa» va guardato
 RIPETUTO = 2.0        # secondi entro cui lo stesso avviso non si ripete
 MENTRE_COMPARE = 0.6  # secondi in cui lo stesso elemento, se cambia solo posto sullo schermo, non si ripete
-JAVA_SI_PRESENTA = 3.0  # secondi che il ponte di Java può metterci, appena caricato, a conoscere i programmi aperti
 SENZA_RISPOSTA = 3.0  # secondi in cui si riprova se alla domanda «chi ha il focus?» Windows risponde con la scrivania
 DI_PASSAGGIO = 0.25   # secondi che il focus deve restare su una finestra o un pannello perché si dica (fuoco.py)
 DOPO_LA_SCELTA = 0.08  # secondi: un suggerimento scelto si dice se intanto il focus non è andato altrove
@@ -328,6 +327,9 @@ class Lettore:
         self.tasti = Tasti(self._su_tasto, self._su_comando, anche_finti,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Pagina(self.voce, self.tasti, frase, RUOLI, self._q.put)
+        # I moduli per programma (moduli/): leggono i motori qui sopra (self.java, self.web) dal lettore.
+        self.moduli = Registro.di_serie(self)
+        self.modulo = self.moduli.predefinito  # il modulo del focus annunciato
         self.rotore = Rotore()
         # Che cosa va sulla barra braille (braille.py), e chi cerca e tiene collegata la barra (braille_hid.py).
         traduci, come = braille_traduci.scegli(leggi("braille.tabella"))
@@ -547,10 +549,7 @@ class Lettore:
             if via:
                 self.voce.di("a capo" if via in "\r\n" else carattere(via), da=quando)
             return
-        if (self._ultimo or {}).get("java"):
-            testo = self.java.testo_al_cursore(unita)
-        else:
-            testo = eventi.testo_al_cursore(unita)
+        testo = self.modulo.testo_al_cursore(self._ultimo or {}, unita)
         if testo is None:
             return  # l'elemento non espone il testo: non c'è niente da leggere
         if unita == eventi.CARATTERE:
@@ -567,7 +566,7 @@ class Lettore:
         """Il cursore si è mosso senza un tasto (mouse, l'app, una sostituzione): la riga sulla barra."""
         self._barra_cursore = False
         u = self._ultimo or {}
-        if u.get("tipo") not in _SCRIVIBILI or u.get("password") or u.get("java"):
+        if not self.modulo.segue_cursore_barra(u):
             return
         self._riga_e_selezione_al_braille()
 
@@ -887,6 +886,7 @@ class Lettore:
         self._formati = None    # un altro elemento: la formattazione si richiede
         self._scelta_detta = None  # il focus si è mosso: la voce scelta la dice lui
         self._nav = None  # la navigazione a oggetti riparte da dove va il focus
+        self._modulo_del_focus(d)
         if self.web.su_focus(d, user32.GetForegroundWindow()):
             self._ultimo, self._ultimo_a = d, t
             return  # il focus l'ha spostato il lettore navigando nella pagina: l'ha già detto
@@ -997,16 +997,16 @@ class Lettore:
         self._verifica = t + DOPO_IL_TASTO
 
     def _focus_ora(self) -> dict | None:
-        """L'elemento che ha il focus. Di una finestra Java Windows dà solo la cornice: lì si chiede a
-        Java (java.py), e se il ponte è appena partito e non ha ancora risposto si torna a guardare."""
+        """L'elemento che ha il focus: quello che dice UI Automation, raffinato dal modulo del suo programma
+        (di una finestra Java Windows dà solo la cornice: il modulo Java lo chiede al ponte)."""
         d = eventi.focus_ora()
-        if java.finestra_java(d):
-            dentro = self.java.focus_ora(d.get("hwnd") or user32.GetForegroundWindow())
-            if dentro:
-                return dentro
-            if self.java.pronto_da and time.perf_counter() - self.java.pronto_da < JAVA_SI_PRESENTA:
-                self._verifica = time.perf_counter() + 0.3
-        return d
+        if not d:
+            return d
+        return self.moduli.per(d, user32.GetForegroundWindow()).focus_ora(d)
+
+    def _modulo_del_focus(self, d: dict) -> None:
+        """Il focus annunciato è d: il suo modulo diventa quello del lettore."""
+        self.modulo = self.moduli.per(d, user32.GetForegroundWindow())
 
     def _menu_java(self, d: dict, t: float) -> None:
         """Una voce di un menu di Java: arriva già descritta dal ponte (vedi java.py)."""
@@ -1014,10 +1014,8 @@ class Lettore:
 
     def _riguarda(self) -> None:
         """Dopo un tasto senza cambio di focus: una spunta, un valore o una voce possono essere cambiati."""
-        if self._ultimo and self._ultimo.get("menu") and menu.aperto(self._ultimo.get("classe_menu")):
-            return  # con un menu classico o una tendina aperti UI Automation resta su barra o casella: vale l'evento
-        if self._ultimo and self._ultimo.get("menu_java") and self.java.menu_aperto():
-            return  # lo stesso con un menu di Java: il focus, per Java, resta dov'era
+        if self.modulo.menu_aperto(self._ultimo):
+            return  # con un menu aperto UI Automation resta su barra o casella (o Java dov'era): vale la voce detta
         d = self._focus_ora()
         if not d:
             # L'applicazione non risponde (sta partendo, è occupata): si riprova per un po', invece di
@@ -1059,6 +1057,7 @@ class Lettore:
         self._rimandato = None
         # Anche se l'elemento è lo stesso: una finestra del browser arriva in primo piano dopo che
         # il suo focus è già stato annunciato, e la pagina va agganciata lo stesso.
+        self._modulo_del_focus(d)
         self.web.su_focus(d, user32.GetForegroundWindow())
         prima = stati(self._ultimo) if d.get("tipo") not in _SCRIVIBILI else stati(d)
         nuovi = cambi(d, [s for s in stati(d) if s not in prima], self._vk in _FRECCE)

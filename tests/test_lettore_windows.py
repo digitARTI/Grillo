@@ -133,6 +133,11 @@ def finto(lettore, monkeypatch):
     f._scrittura, f._intestazione = SimpleNamespace(fine=lambda: None), ""
     f._formati_della = lambda *a, **k: None
     f.java = SimpleNamespace(focus_ora=lambda hwnd: None, menu_aperto=lambda: False, pronto_da=0.0)
+    from grillo.moduli import Registro
+
+    f.moduli = Registro.di_serie(f, nome_finestra=lambda hwnd: "")
+    f.modulo = f.moduli.predefinito
+    f._modulo_del_focus = lambda d: L._modulo_del_focus(f, d)
     f.risposta = dict(OK)
     monkeypatch.setattr(lettore.eventi, "focus_ora", lambda: f.risposta and dict(f.risposta))
     monkeypatch.setattr(lettore.eventi, "riga_e_posizione", lambda: None)

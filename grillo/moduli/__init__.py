@@ -112,4 +112,6 @@ class Registro:
             from . import programmi
 
             nome_finestra = programmi.della_finestra
-        return cls([], Modulo(lettore), nome_finestra)
+        from .java import ModuloJava
+
+        return cls([ModuloJava(lettore)], Modulo(lettore), nome_finestra)
