@@ -33,7 +33,7 @@ import json
 import logging
 from pathlib import Path
 
-from .i18n import _, current_language
+from .i18n import _, current_language, pgettext
 
 log = logging.getLogger("grillo.barra")
 
@@ -60,10 +60,10 @@ def _ruoli_detti() -> dict[str, str]:
 def _stati_detti() -> dict[str, str]:
     """id dello stato -> come lo dice il lettore (lettore.stati)."""
     return {"selezionata": _("checked"), "non selezionata": _("not checked"),
-            "selezionata in parte": _("half checked"), "spuntato": _("marked"), "non spuntato": _("not marked"),
-            "spuntato in parte": _("half marked"), "selezionato": _("selected"),
+            "selezionata in parte": _("half checked"), "spuntato": pgettext("item with a check box", "checked"), "non spuntato": pgettext("item with a check box", "not checked"),
+            "spuntato in parte": pgettext("item with a check box", "half checked"), "selezionato": _("selected"),
             "non selezionato": _("not selected"), "premuto": _("pressed"), "non premuto": _("not pressed"),
-            "attivato": _("switched on"), "disattivato": _("switched off"), "espanso": _("expanded"),
+            "attivato": pgettext("switch", "on"), "disattivato": pgettext("switch", "off"), "espanso": _("expanded"),
             "compresso": _("collapsed"), "non disponibile": _("unavailable"), "sola lettura": _("read only"),
             "sottomenu": _("submenu")}
 
@@ -118,7 +118,13 @@ def _inverso() -> tuple[dict[str, str], dict[str, str]]:
     """(testo detto -> id del ruolo, testo detto -> id dello stato) nella lingua di Grillo."""
     lingua = current_language()
     if lingua not in _inversi:
-        _inversi[lingua] = ({t: i for i, t in _ruoli_detti().items()}, {t: i for i, t in _stati_detti().items()})
+        # Two ids can be said with the same English words ("checked" for a check box and for an item with one):
+        # the first one wins, and both have the same abbreviation unless the user changes one of them.
+        inversi = ({}, {})
+        for dettos, inverso in ((_ruoli_detti(), inversi[0]), (_stati_detti(), inversi[1])):
+            for i, t in dettos.items():
+                inverso.setdefault(t, i)
+        _inversi[lingua] = inversi
     return _inversi[lingua]
 
 

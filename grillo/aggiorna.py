@@ -109,7 +109,7 @@ class Disponibile:
 
 def numeri(v: str) -> tuple[int, ...]:
     if not re.fullmatch(r"\d+(\.\d+){0,3}", str(v).strip().lstrip("v")):
-        raise ErroreAggiornamento(_("The version number «{version}» is not valid").format(version=v))
+        raise ErroreAggiornamento(_('The version number "{version}" is not valid').format(version=v))
     return tuple(int(p) for p in str(v).strip().lstrip("v").split("."))
 
 

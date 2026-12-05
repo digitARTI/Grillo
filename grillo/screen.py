@@ -641,7 +641,7 @@ def _dangerous(args: dict) -> bool:
 def _describe(args: dict) -> str:
     title, c, __ = _target(args)
     what = _spoken_label(c) if c else args.get("obiettivo")
-    return _("Click {control} in «{window}»").format(control=what, window=title[:50])
+    return _('Click {control} in "{window}"').format(control=what, window=title[:50])
 
 
 def _spoken_label(c: Control) -> str:

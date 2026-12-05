@@ -3,7 +3,7 @@
 """Prove della logica pura dei menu classici (girano anche sul Mac: niente Windows)."""
 
 from grillo import menu as m
-from grillo.i18n import _
+from grillo.i18n import _, pgettext
 
 
 def test_voce_con_scorciatoia():
@@ -23,14 +23,14 @@ def test_voce_non_disponibile():
 
 
 def test_voce_spuntata_e_con_sottomenu(language):
-    spuntata, sottomenu = _("ticked"), _("submenu")
+    spuntata, sottomenu = pgettext("menu item", "checked"), _("submenu")
     assert m.voce("A capo automatico", m.SPUNTATA)["di_menu"] == [spuntata]
     assert m.voce("File recenti", m.HA_SOTTOMENU)["di_menu"] == [sottomenu]
     assert m.voce("Zoom\tCtrl+0", m.SPUNTATA | m.HA_SOTTOMENU)["di_menu"] == [spuntata, sottomenu, "Ctrl+0"]
     if language == "it":  # ancora: il catalogo italiano dice ancora «spuntata» e «sottomenu»
         assert (spuntata, sottomenu) == ("spuntata", "sottomenu")
     else:
-        assert (spuntata, sottomenu) == ("ticked", "submenu")
+        assert (spuntata, sottomenu) == ("checked", "submenu")
 
 
 def test_voce_toglie_la_e_commerciale_della_scorciatoia():

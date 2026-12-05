@@ -29,7 +29,7 @@ SOURCE = ROOT / "grillo"
 LOCALE = SOURCE / "locale"
 POT = LOCALE / "grillo.pot"
 TRANSLATED = ("it",)  # every language but English, which is the source
-KEYWORDS = {"_": None, "N_": None, "ngettext": (1, 2)}  # N_: marked, translated later with _()
+KEYWORDS = {"_": None, "N_": None, "ngettext": (1, 2), "pgettext": ((1, "c"), 2)}  # N_: marked, translated later with _()
 # The .po files carry no POT-Creation-Date, so Babel would put "now" in every .mo it writes: a fixed
 # date keeps the committed .mo identical when the .po has not changed.
 MO_DATE = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -134,17 +134,24 @@ def _expected(catalog: Catalog) -> dict:
     for m in catalog:
         if not m.id or m.fuzzy or not _translated(m):
             continue
+        base = f"{m.context}\x04" if m.context else ""
         if isinstance(m.id, (tuple, list)):
             for i, s in enumerate(m.string):
-                found[(m.id[0], i)] = s
+                found[(base + m.id[0], i)] = s
         else:
-            found[m.id] = m.string
+            found[base + m.id] = m.string
     return found
+
+
+def _key(m) -> tuple[str, str | None]:
+    """The first id of a message with its context: two messages with the same words and different
+    contexts are two messages."""
+    return (m.id[0] if isinstance(m.id, (tuple, list)) else m.id, m.context)
 
 
 def check() -> int:
     problems = []
-    in_code = {m.id[0] if isinstance(m.id, (tuple, list)) else m.id for m in extract_catalog() if m.id}
+    in_code = {_key(m) for m in extract_catalog() if m.id}
     for lang in TRANSLATED:
         po, mo = po_path(lang), mo_path(lang)
         name = po.relative_to(ROOT).as_posix()
@@ -159,9 +166,10 @@ def check() -> int:
                 problems.append(f"{name}: fuzzy: {m.id!r}")
             elif not _translated(m):
                 problems.append(f"{name}: not translated: {m.id!r}")
-        in_po = {m.id[0] if isinstance(m.id, (tuple, list)) else m.id for m in catalog if m.id}
-        for missing in sorted(in_code - in_po):
-            problems.append(f"{name}: missing (run tools/i18n.py update): {missing!r}")
+        in_po = {_key(m) for m in catalog if m.id}
+        for missing in sorted(in_code - in_po, key=lambda k: (k[0], k[1] or "")):
+            problems.append(f"{name}: missing (run tools/i18n.py update): {missing[0]!r}"
+                            + (f" in context {missing[1]!r}" if missing[1] else ""))
         if not mo.exists():
             problems.append(f"{mo.relative_to(ROOT).as_posix()} is missing: run tools/i18n.py compile")
             continue

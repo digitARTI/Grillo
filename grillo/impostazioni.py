@@ -167,12 +167,12 @@ class Impostazione:
                 v = self.alias.get(v, v)
                 if self.scelte and v not in self.scelte:
                     possibili = ", ".join(s or _("(empty)") for s in self.scelte)
-                    raise ValueError(_("«{value}» is not one of the possible choices ({choices})").format(
+                    raise ValueError(_('"{value}" is not one of the possible choices ({choices})').format(
                         value=grezzo, choices=possibili))
             if self.normalizza and v:
                 v = self.normalizza(v)
             if self.formato and v and not re.fullmatch(self.formato, v):
-                raise ValueError(_("«{value}» does not have the right form").format(value=grezzo))
+                raise ValueError(_('"{value}" does not have the right form').format(value=grezzo))
             return v, ""
         if self.tipo == "si_no":
             if isinstance(grezzo, bool):
@@ -182,19 +182,19 @@ class Impostazione:
                 return True, ""
             if s in _NO:
                 return False, ""
-            raise ValueError(_("«{value}» is neither yes nor no").format(value=grezzo))
+            raise ValueError(_('"{value}" is neither yes nor no').format(value=grezzo))
         if self.tipo in ("intero", "decimale"):
             if isinstance(grezzo, bool):
-                raise ValueError(_("«{value}» is not a number").format(value=grezzo))
+                raise ValueError(_('"{value}" is not a number').format(value=grezzo))
             try:
                 n = float(str(grezzo).strip().replace(",", "."))
             except ValueError:
-                raise ValueError(_("«{value}» is not a number").format(value=grezzo)) from None
+                raise ValueError(_('"{value}" is not a number').format(value=grezzo)) from None
             if n != n or n in (float("inf"), float("-inf")):
-                raise ValueError(_("«{value}» is not a number").format(value=grezzo))
+                raise ValueError(_('"{value}" is not a number').format(value=grezzo))
             if self.tipo == "intero":
                 if n != int(n):
-                    raise ValueError(_("«{value}» is not a whole number").format(value=grezzo))
+                    raise ValueError(_('"{value}" is not a whole number').format(value=grezzo))
                 n = int(n)
             avviso = ""
             if self.minimo is not None and n < self.minimo:
@@ -259,23 +259,23 @@ def _schema() -> dict[str, Impostazione]:
     # --- Voce del lettore -----------------------------------------------------------------------
     add("lettore.motore", "testo", "piper", N_("Voice engine"), "voce_lettore",
         N_("Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
-           "most responsive. Windows SAPI5: the Microsoft «Desktop» voices. Custom SAPI5: those installed by "
+           'most responsive. Windows SAPI5: the Microsoft "Desktop" voices. Custom SAPI5: those installed by '
            "other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
            "missing, Windows OneCore is used."), processo="lettore", env=("LETTORE_MOTORE",),
         scelte=("piper", "onecore", "sapi5", "sapi5_altre"),
         nomi_scelte=("Piper", "Windows OneCore", "Windows SAPI5", N_("Custom SAPI5")),
         alias={"windows": "onecore", "sapi": "sapi5", "sapi5_custom": "sapi5_altre", "personalizzate": "sapi5_altre"})
     add("lettore.voce_piper", "testo", "", N_("Piper voice"), "voce_lettore",
-        N_("Choose among the voices in modelli\\piper: the package has the voices of your language."),
+        N_("Choose from the voices in modelli\\piper: the package has the voices of your language."),
         processo="lettore", env=("LETTORE_PIPER",))
     add("lettore.voce_onecore", "testo", "", N_("Windows OneCore voice"), "voce_lettore",
-        N_("Choose among the modern voices installed in Windows. Default: the first voice in your language."),
+        N_("Choose from the modern voices installed in Windows. Default: the first voice in your language."),
         processo="lettore", env=("LETTORE_VOCE",))
     add("lettore.voce_sapi5", "testo", "", N_("Windows SAPI5 voice"), "voce_lettore",
-        N_("Choose among the Microsoft SAPI5 voices installed. Default: the first voice in your language."),
+        N_("Choose from the Microsoft SAPI5 voices installed. Default: the first voice in your language."),
         processo="lettore")
     add("lettore.voce_sapi5_altre", "testo", "", N_("Custom SAPI5 voice"), "voce_lettore",
-        N_("Choose among the 64-bit SAPI5 voices installed by other programs. Default: the first voice in "
+        N_("Choose from the 64-bit SAPI5 voices installed by other programs. Default: the first voice in "
            "your language."), processo="lettore")
     add("lettore.parole_inglesi", "si_no", True, N_("Common English words said well"), "voce_lettore",
         N_("Grillo knows the English words most used in programs, like download and browser, and has your "
@@ -286,15 +286,15 @@ def _schema() -> dict[str, Impostazione]:
     add("lettore.volume", "intero", 100, N_("Volume"), "voce_lettore", N_("From 10 to 100."), processo="lettore",
         subito=True, env=("LETTORE_VOLUME",), minimo=10, massimo=100)  # col silenzio non si torna indietro a voce
     add("lettore.fili_piper", "intero", 0, N_("Piper threads"), "voce_lettore",
-        N_("Applies with the Piper engine. How many cores it uses to synthesize; 0: all. On an idle PC all is "
-           "faster (measured on 18/11/2026: 70 ms against 95 with 2 for «Send, button»); with few, the rest of "
-           "the processor is left to the app being read."), processo="lettore", minimo=0, massimo=16,
+        N_("Applies with the Piper engine. How many cores it uses to synthesize; 0: all. On an idle PC all "
+           'is faster (measured on 2026-11-18: 70 ms against 95 with 2 for "Send, button"); with few, the '
+           "rest of the processor is left to the app being read."), processo="lettore", minimo=0, massimo=16,
         avanzata=True)
 
     # --- Voce dell'assistente -------------------------------------------------------------------
     # Voce e trascrizione solo sul PC (decisione del 20/11/2026): niente audio verso servizi in rete.
     add("assistente.motore_voce", "testo", "kokoro", N_("Voice engine"), "voce_assistente",
-        N_("All on the PC: Kokoro is the most natural, Piper starts sooner, «the reader voice» answers with "
+        N_('All on the PC: Kokoro is the most natural, Piper starts sooner, "the reader voice" answers with '
            "the engine and voice chosen for the reader (Windows OneCore or SAPI5 too), and starts at once."),
         env=("TTS_BACKEND",), scelte=("kokoro", "piper", "lettore"),
         nomi_scelte=("Kokoro", "Piper", N_("The reader voice")),
@@ -304,8 +304,8 @@ def _schema() -> dict[str, Impostazione]:
     add("assistente.voce_kokoro", "testo", "", N_("Kokoro voice"), "voce_assistente",
         N_("The Kokoro voices of your language. Default: the first one."), env=("KOKORO_VOICE",))
     add("assistente.voce_piper", "testo", "", N_("Piper voice"), "voce_assistente",
-        N_("Choose among the voices in modelli\\piper. It is also needed when Kokoro does not start, and by "
-           "the reader when its Piper voice is «same as the assistant»."), env=("PIPER_VOICE",))
+        N_("Choose from the voices in modelli\\piper. It is also needed when Kokoro does not start, and by "
+           'the reader when its Piper voice is "same as the assistant".'), env=("PIPER_VOICE",))
 
     # --- Tastiera -------------------------------------------------------------------------------
     add("tastiera.tasto_grillo", "testo", "entrambi", N_("Grillo key"), "tastiera",
@@ -388,7 +388,7 @@ def _schema() -> dict[str, Impostazione]:
         add(f"motori.{ruolo}.modello", "testo", "", N_("Model ({role})"), "motori",
             N_("Empty: the model of the service."), env=(f"{pre}_MODEL",), campi=campi)
         add(f"motori.{ruolo}.indirizzo", "testo", "", N_("Address ({role})"), "motori",
-            N_("Empty: the known address of the service. Needed for «compatible»."), env=(f"{pre}_BASE_URL",),
+            N_('Empty: the known address of the service. Needed for "compatible".'), env=(f"{pre}_BASE_URL",),
             avanzata=True, campi=campi)
         add(f"motori.{ruolo}.chiave", "segreto", "", N_("Key ({role})"), "motori",
             N_("Empty: the key of the service."), env=(f"{pre}_API_KEY",), avanzata=True, campi=campi)
@@ -421,7 +421,7 @@ def _schema() -> dict[str, Impostazione]:
         scelte=("locale", "llm", "jev"),
         nomi_scelte=(N_("On the PC"), N_("The decider engine"), N_("JEV by TypeSafe")))
     add("decisore.modello_locale", "testo", "mmarco-mMiniLMv2-L12", N_("Decider model on the PC"), "decisore",
-        N_("In modelli\\decisore. Chosen with tools/bench_decisore_locale.py on 20/11/2026."),
+        N_("In modelli\\decisore. Chosen with tools/bench_decisore_locale.py on 2026-11-20."),
         env=("DECIDER_LOCAL_MODEL",), avanzata=True)
     add("decisore.attesa", "decimale", 30.0, N_("Maximum wait (seconds)"), "decisore",
         N_("For the network engines."), env=("DECIDER_TIMEOUT",), minimo=1, massimo=300)
@@ -445,9 +445,9 @@ def _schema() -> dict[str, Impostazione]:
         env=("OCR_ENGINE",), scelte=("windows", "rapidocr"), nomi_scelte=("Windows", "RapidOCR"))
 
     add("intelligenti.classificatore", "si_no", True, N_("Understand screen reader commands said in your own words"),
-        "intelligenti", N_("«Which window am I in?» becomes Grillo+T without going through the model. When in "
-                           "doubt the sentence goes to the assistant. When off, only the exact sentences work "
-                           "(«read the title»)."))
+        "intelligenti", N_('"Which window am I in?" becomes Grillo+T without going through the model. When '
+                           "in doubt the sentence goes to the assistant. When off, only the exact sentences "
+                           'work ("read the title").'))
     add("intelligenti.scelta_locale", "si_no", True, N_("Choose on the PC the control to click"), "intelligenti",
         N_("When the assistant describes a control in words and only one has those words, Grillo chooses it at "
            "once, without asking the model. When in doubt the model decides."), env=("GRILLO_SCELTA_LOCALE",))
@@ -455,7 +455,7 @@ def _schema() -> dict[str, Impostazione]:
         "intelligenti", N_("The contesto_lettore tool: window, focus and page headings taken from the screen "
                            "reader. Off by default: on the test suite the model used it in 4 tasks out of 30 "
                            "without saving screen readings, and it costs 115 tokens for each question "
-                           "(tools/bench_unico.py, 18/11/2026)."), avanzata=True)
+                           "(tools/bench_unico.py, 2026-11-18)."), avanzata=True)
     # 0.85 come instrada.SOGLIA, il valore misurato con tools/bench_instrada.py (45 parafrasi su 55, 0 falsi).
     add("intelligenti.soglia_comandi", "decimale", 0.85, N_("Spoken command threshold"), "intelligenti",
         N_("How much a sentence must resemble a screen reader command to become one: the higher, the more "
@@ -727,7 +727,7 @@ class Impostazioni:
         valori = dati.pop("valori", {})
         dati.pop("versione", None)
         if not isinstance(valori, dict):
-            self.problemi["_file"] = _("{file}: «valori» is not an object").format(file=self.file_utente)
+            self.problemi["_file"] = _('{file}: "valori" is not an object').format(file=self.file_utente)
             valori = {}
         for k in list(valori):
             if k in SCHEMA and SCHEMA[k].tipo == "segreto":
@@ -744,14 +744,14 @@ class Impostazioni:
         for parte in ("predefinite", "bloccate"):
             valori = dati.get(parte, {})
             if not isinstance(valori, dict):
-                self.problemi["_criteri"] = _("{file}: «{part}» is not an object").format(file=f, part=parte)
+                self.problemi["_criteri"] = _('{file}: "{part}" is not an object').format(file=f, part=parte)
                 valori = {}
             buoni = {}
             for k, v in valori.items():
                 if k not in SCHEMA:
-                    self.problemi["_criteri"] = _("{file}: unknown setting «{key}»").format(file=f, key=k)
+                    self.problemi["_criteri"] = _('{file}: unknown setting "{key}"').format(file=f, key=k)
                 elif SCHEMA[k].tipo == "segreto":
-                    self.problemi["_criteri"] = _("{file}: keys do not go in the policies («{key}»)").format(
+                    self.problemi["_criteri"] = _('{file}: keys do not go in the policies ("{key}")').format(
                         file=f, key=k)
                 else:
                     buoni[k] = v

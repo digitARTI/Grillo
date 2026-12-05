@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from grillo.i18n import _
+from grillo.i18n import _, pgettext
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
@@ -36,15 +36,15 @@ def bloccata(chiave):
 
 def test_un_interruttore_si_chiama_interruttore_ed_e_attivato_o_disattivato(language, lettore):
     d = {"nome": "Ancoraggio finestre", "tipo": 50000, "classe": "ToggleSwitch", "ha_spunta": True, "spunta": 1}
-    assert lettore.frase(d) == f"Ancoraggio finestre, {_('switch')}, {_('switched on')}"
-    assert lettore.frase({**d, "spunta": 0}) == f"Ancoraggio finestre, {_('switch')}, {_('switched off')}"
+    assert lettore.frase(d) == f"Ancoraggio finestre, {_('switch')}, {pgettext("switch", "on")}"
+    assert lettore.frase({**d, "spunta": 0}) == f"Ancoraggio finestre, {_('switch')}, {pgettext("switch", "off")}"
     if language == "it":  # ancora: il catalogo italiano
         assert lettore.frase(d) == "Ancoraggio finestre, interruttore, attivato"
 
 
 def test_le_parti_di_un_elemento_sono_quelle_della_frase_con_il_loro_campo(language, lettore):
     d = {"nome": "Mostra file nascosti", "tipo": 50024, "ha_spunta": True, "spunta": 1, "posizione": 1, "quanti": 22}
-    assert lettore.parti(d) == [("nome", "Mostra file nascosti"), ("stato", _("marked")), ("posizione", pos(1, 22))]
+    assert lettore.parti(d) == [("nome", "Mostra file nascosti"), ("stato", pgettext("item with a check box", "checked")), ("posizione", pos(1, 22))]
     d = {"nome": "Ricordami", "tipo": 50002, "ha_spunta": True, "spunta": 0}
     assert lettore.parti(d) == [("nome", "Ricordami"), ("ruolo", _("check box")), ("stato", _("not checked"))]
     assert lettore.frase(d) == f"Ricordami, {_('check box')}, {_('not checked')}"
@@ -86,8 +86,8 @@ def test_un_pulsante_a_due_stati_resta_premuto_o_non_premuto(language, lettore):
 
 def test_una_voce_di_albero_con_la_spunta_e_spuntata_non_premuta(language, lettore):
     d = {"nome": "Mostra file nascosti", "tipo": 50024, "ha_spunta": True, "spunta": 1, "posizione": 1, "quanti": 22}
-    assert lettore.frase(d) == f"Mostra file nascosti, {_('marked')}, {pos(1, 22)}"
-    assert lettore.stati({**d, "spunta": 0}) == [_("not marked")]
+    assert lettore.frase(d) == f"Mostra file nascosti, {pgettext("item with a check box", "checked")}, {pos(1, 22)}"
+    assert lettore.stati({**d, "spunta": 0}) == [pgettext("item with a check box", "not checked")]
     if language == "it":  # ancora: il catalogo italiano
         assert lettore.frase(d) == "Mostra file nascosti, spuntato, 1 di 22"
 
@@ -117,7 +117,7 @@ def test_un_pulsante_di_opzione_dice_solo_se_e_selezionato(language, lettore):
 
 
 def test_una_voce_che_perde_la_selezione_per_una_freccia_non_si_annuncia(language, lettore):
-    non_selezionato, non_selezionata, spuntato = _("not selected"), _("not checked"), _("marked")
+    non_selezionato, non_selezionata, spuntato = _("not selected"), _("not checked"), pgettext("item with a check box", "checked")
     assert lettore.cambi({"tipo": 50007}, [non_selezionato], freccia=True) == []
     assert lettore.cambi({"tipo": 50007}, [non_selezionato], freccia=False) == [non_selezionato]
     assert lettore.cambi({"tipo": 50002}, [non_selezionata], freccia=True) == [non_selezionata]

@@ -134,7 +134,7 @@ _EXTENSIONS = {
     "vcf": "V C F",
     # images
     "jpg": "jay peg", "jpeg": "jay peg", "png": "P N G", "gif": "gif", "bmp": "B M P",
-    "tif": "tiff", "tiff": "tiff", "svg": "S V G", "webp": "web P", "heic": "heek",
+    "tif": "tiff", "tiff": "tiff", "svg": "S V G", "webp": "web P", "heic": "H E I C",
     "ico": "icon", "psd": "P S D", "raw": "raw", "dng": "D N G",
     # audio and video
     "mp3": "M P 3", "mp4": "M P 4", "m4a": "M 4 A", "wav": "wave",

@@ -15,7 +15,7 @@ import ctypes
 import logging
 import threading
 
-from .i18n import _
+from .i18n import _, pgettext
 
 log = logging.getLogger("grillo.menu")
 
@@ -42,7 +42,7 @@ def voce(nome, stato, posizione: int = 0, quanti: int = 0, hwnd: int = 0, pid: i
     if tipo == VOCE_DI_MENU:
         testo, __, scorciatoia = str(nome or "").partition("\t")
         testo = testo.replace("&&", "\0").replace("&", "").replace("\0", "&")
-        in_piu = [parola for bit, parola in ((SPUNTATA, _("ticked")), (HA_SOTTOMENU, _("submenu"))) if stato & bit]
+        in_piu = [parola for bit, parola in ((SPUNTATA, pgettext("menu item", "checked")), (HA_SOTTOMENU, _("submenu"))) if stato & bit]
         if scorciatoia.strip():
             in_piu.append(" ".join(scorciatoia.split()))
     else:

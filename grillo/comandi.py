@@ -75,7 +75,7 @@ def _comandi() -> dict[Tasto, tuple[str, str, str]]:
         (False, False, VK["u"]): ("aggiorna", "U", _("checks for a new version of Grillo and installs it")),
         (False, False, VK["e"]): ("etichetta", "E", _("give a name to the element I have reached")),
         (False, True, VK["e"]): ("etichetta_vista", _("Shift plus E"),
-                                 _("asks vision for the name of the element I have reached")),
+                                 _("asks the model to name the element I have reached")),
         (False, False, VK["r"]): ("riassumi", "R", _("summarizes the page or document, with the model")),
         (False, False, VK["g"]): ("chiedi", "G", _("a question about the screen, with the model")),
         (False, False, VK["fine"]): ("leggi_stato", _("End"), _("the status bar")),
@@ -130,7 +130,7 @@ def _categorie() -> list[tuple[str, list[str]]]:
                                         "cambia_modalita"]),
         (_("Searching"), ["cerca", "cerca_successivo", "cerca_precedente"]),
         (_("Rotor"), ["rotore_destra", "rotore_sinistra", "rotore_su", "rotore_giu", "modalita_touchpad"]),
-        (_("Screen read from pixels, and labels"), ["leggi_ocr", "revisione", "etichetta", "etichetta_vista"]),
+        (_("Reading the screen from pixels, and labels"), ["leggi_ocr", "revisione", "etichetta", "etichetta_vista"]),
         (_("Voice and echo"), ["cambia_voce", "piu_veloce", "piu_lento", "piu_forte", "piu_piano",
                                "cambia_eco_caratteri", "cambia_eco_parole"]),
         (_("Assistant and model"), ["parla_assistente", "chiedi", "ripeti_risposta", "annulla", "descrivi_schermata",
@@ -148,7 +148,7 @@ def _spiegazioni() -> dict[str, str]:
         "leggi_focus": _("Repeats the name, type and state of the element you are on, for example a button or a "
                          "field."),
         "leggi_titolo": _("Says the title of the window in front: useful to know which program you are in."),
-        "leggi_finestra": _("Reads in a row all the elements with a name in the window in front."),
+        "leggi_finestra": _("Reads, one after another, all the named elements in the window in front."),
         "leggi_riga": _("In a field or a document, reads the line with the cursor."),
         "leggi_da_qui": _("In a field or a document, reads all the text from the cursor on. Any key stops it."),
         "leggi_selezione": _("Reads the text you selected, for example with Shift and the arrow keys."),
@@ -171,8 +171,8 @@ def _spiegazioni() -> dict[str, str]:
         "cerca": _("Searches the window for an element by name: type a part of the name and press Enter."),
         "cerca_successivo": _("After a search, goes to the next result."),
         "cerca_precedente": _("After a search, goes back to the previous result."),
-        "leggi_ocr": _("Recognizes the text drawn in the window and reads it in a row. Useful when the program "
-                       "tells the reader nothing."),
+        "leggi_ocr": _("Recognizes the text drawn in the window and reads it one piece after another. Useful "
+                       "when the program tells the reader nothing."),
         "revisione": _("Turns the window into a list of text and icons recognized from the pixels, to move through "
                        "with the arrow keys and click with Enter. Esc leaves. All its keys are in the topic "
                        "\"Screen review, without the Grillo key\"."),
@@ -181,14 +181,14 @@ def _spiegazioni() -> dict[str, str]:
         "etichetta_vista": _("Like Grillo plus E, but the model suggests the name by looking at the element: Enter "
                              "saves it."),
         "cambia_voce": _("Turns the reader's voice off or on again."),
-        "piu_veloce": _("The voice speaks faster. It stays so next time too."),
-        "piu_lento": _("The voice speaks slower. It stays so next time too."),
-        "piu_forte": _("Raises the volume of the voice. It stays so next time too."),
-        "piu_piano": _("Lowers the volume of the voice. It stays so next time too."),
-        "cambia_eco_caratteri": _("Turns on or off reading every character as you type. It stays so next time "
-                                  "too."),
-        "cambia_eco_parole": _("Turns on or off reading every word when you finish typing it. It stays so next "
-                               "time too."),
+        "piu_veloce": _("The voice speaks faster. It stays that way next time too."),
+        "piu_lento": _("The voice speaks slower. It stays that way next time too."),
+        "piu_forte": _("Raises the volume of the voice. It stays that way next time too."),
+        "piu_piano": _("Lowers the volume of the voice. It stays that way next time too."),
+        "cambia_eco_caratteri": _("Turns on or off reading every character as you type. It stays that way "
+                                  "next time too."),
+        "cambia_eco_parole": _("Turns on or off reading every word when you finish typing it. It stays that "
+                               "way next time too."),
         "parla_assistente": _("Hold down the Grillo key and V, say what you want and let go: the assistant listens "
                               "and answers, and can also act for you."),
         "chiedi": _("Type a question or a request to the assistant, who looks at the screen to answer."),
@@ -345,7 +345,7 @@ def _tasti_revisione() -> list[tuple[str, str]]:
         (_("Down arrow, up arrow"), _("the element after and the one before (also Tab and Shift plus Tab)")),
         (_("Home, End"), _("the first and the last element")),
         (_("Page down, Page up"), _("the line after and the one before")),
-        (_("A letter"), _("the next text that starts like this")),
+        (_("A letter"), _("the next text that starts with that letter")),
         (_("Space"), _("moves only the mouse over the element")),
         (_("Enter"), _("clicks the element")), (_("Shift plus Enter"), _("double click")),
         (_("Applications key"), _("right click")), ("Esc", _("leaves the review")),
@@ -354,7 +354,7 @@ def _tasti_revisione() -> list[tuple[str, str]]:
 
 def _gesti_touchpad() -> list[tuple[str, str]]:
     return [
-        (_("Two fingers turning"), _("turn the rotor, one mode every 30 degrees or so: clockwise goes forward")),
+        (_("Turn two fingers"), _("turn the rotor, one mode every 30 degrees or so: clockwise goes forward")),
         (_("One finger up or down"), _("like Grillo plus Alt plus up or down arrow")),
         (_("One finger right or left"), _("the element after or before")), (_("Double tap"), _("activates the element")),
         (_("Tap with two fingers"), _("silences the voice")), ("Esc", _("leaves touchpad mode")),
@@ -366,7 +366,7 @@ def _tasti_sempre() -> list[tuple[str, str]]:
         ("Control", _("silences the voice (any other key also stops the sentence)")),
         (_("Grillo key twice"), _("does its normal job, for example Caps Lock")),
         (_("Control plus Alt plus G"), _("starts Grillo when it is off, from anywhere")),
-        (_("Y, or N or Esc"), _("in an assistant confirmation: confirms, or cancels")),
+        (_("Y confirms; N or Esc cancels"), _("in an assistant confirmation: confirms, or cancels")),
         (_("Arrow keys in text fields"), _("the character to the right and left, the line up and down, the word "
                                            "with Control")),
     ]

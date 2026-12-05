@@ -68,8 +68,8 @@ class CatturaTasto(QDialog):
         self.setWindowTitle(_("New key"))
         nomina(self, _("New key"))
         v = QVBoxLayout(self)
-        self.testo = _("New key for «{command}». Press the key to use with the Grillo key, with Control, Shift or "
-                       "Alt if you like. Escape cancels.").format(command=comando)
+        self.testo = _('New key for "{command}". Press the key to use with the Grillo key, with Control, '
+                       "Shift or Alt if you like. Escape cancels.").format(command=comando)
         spiega = QLabel(self.testo)
         spiega.setWordWrap(True)
         spiega.setFocusPolicy(Qt.StrongFocus)  # prende i tasti, e il lettore lo legge arrivandoci
@@ -104,11 +104,11 @@ class FinestraComandi(QDialog):
         nomina(self, _("Grillo keyboard commands"))
         v = QVBoxLayout(self)
         nome_tasto = TASTI_GRILLO[leggi("tastiera.tasto_grillo")][1]
-        intro = QLabel(_("Hold down the Grillo key ({key}) and press the key of the command. The commands are "
-                         "grouped by topic: up and down arrows to move, right and left to open and close a topic. "
-                         "To change a key, choose the command and press «Change key». At the end there are the keys "
-                         "that do not use the Grillo key and the touchpad gestures, which cannot be changed. Pressed "
-                         "twice in a row, the Grillo key does its normal job.").format(key=nome_tasto))
+        intro = QLabel(_("Hold down the Grillo key ({key}) and press the key of the command. The commands "
+                         "are grouped by topic: up and down arrows to move, right and left to open and close "
+                         'a topic. To change a key, choose the command and press "Change key". At the end '
+                         "there are the keys that do not use the Grillo key and the touchpad gestures, which "
+                         "cannot be changed. Pressed twice in a row, the Grillo key does its normal job.").format(key=nome_tasto))
         intro.setWordWrap(True)
         v.addWidget(intro)
         self.albero = QTreeWidget()
@@ -207,8 +207,8 @@ class FinestraComandi(QDialog):
         altro = self.c.attivi(scelte).get(tasto)
         if altro and altro[0] != metodo:
             r = QMessageBox.question(self, _("Key already used"),
-                                     _("Grillo plus {key} already does «{command}». Do I move it here? That command "
-                                       "will have no key until you give it one.").format(
+                                     _('Grillo plus {key} already does "{command}". Do I move it here? That '
+                                       "command will have no key until you give it one.").format(
                                          key=self.c.nome_tasto(tasto), command=cosa.get(altro[0], altro[0])),
                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if r != QMessageBox.Yes:
@@ -261,8 +261,8 @@ class FinestraDizionario(QDialog):
         self.setWindowTitle(_("Grillo pronunciation dictionary"))
         nomina(self, _("Grillo pronunciation dictionary"))
         v = QVBoxLayout(self)
-        intro = QLabel(_("The words the voice gets wrong, and how to say them. «Exact match» applies only to the "
-                         "word written exactly like this, capitals included."))
+        intro = QLabel(_('The words the voice gets wrong, and how to say them. "Exact match" applies only to '
+                         "the word written exactly like this, capitals included."))
         intro.setWordWrap(True)
         v.addWidget(intro)
         self.tabella = QTableWidget(0, 3)

@@ -426,7 +426,7 @@ class Pagina:
             self.scrittura = d.get("tipo") in _SCRIVE
         self._tasti()
         if self.dentro and prima[0] and prima[1] != self.scrittura:
-            self.voce.di(_("typing mode") if self.scrittura else _("browse mode"), interrompi=False)
+            self.voce.di(_("focus mode") if self.scrittura else _("browse mode"), interrompi=False)
         return mio
 
     def su_focus(self, d: dict, finestra: int) -> bool:
@@ -525,7 +525,7 @@ class Pagina:
                     v.el.SetFocus()
                 except Exception:
                     pass
-                self.voce.di(_("typing mode"), da=t)
+                self.voce.di(_("focus mode"), da=t)
             else:
                 da_attivare = v.el if v is not None else eventi.elemento_focus()
         elif vk in (_SU, _GIU):
@@ -604,7 +604,7 @@ class Pagina:
         self._sospeso = self._continua = None
         self.scrittura, self._a_mano = not self.scrittura, True
         self._tasti()
-        self.voce.di(_("typing mode") if self.scrittura else _("browse mode"))
+        self.voce.di(_("focus mode") if self.scrittura else _("browse mode"))
 
     def _detto(self, v: Voce_) -> str:
         """Come _annuncio, ma senza domande al browser: per leggere o mandare via tutta la pagina."""

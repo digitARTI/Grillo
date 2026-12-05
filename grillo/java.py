@@ -23,7 +23,7 @@ import threading
 import time
 from typing import Callable
 
-from .i18n import _
+from .i18n import _, pgettext
 
 log = logging.getLogger("grillo.java")
 
@@ -61,7 +61,7 @@ def descrizione(info: dict, hwnd: int = 0, pid: int = 0, tipo: int | None = None
     if voluto == VOCE_DI_MENU:
         d["menu_java"] = True
         # (di un menu aperto Java dice anche «checked»: la spunta vale solo per le voci che ce l'hanno)
-        d["di_menu"] = [parola for vale, parola in ((spuntato and ruolo in ("check box", "radio button"), _("ticked")),
+        d["di_menu"] = [parola for vale, parola in ((spuntato and ruolo in ("check box", "radio button"), pgettext("menu item", "checked")),
                                                    (ruolo == "menu", _("submenu"))) if vale]
     elif ruolo in ("check box", "toggle button"):
         d["ha_spunta"], d["spunta"] = True, int(spuntato)

@@ -90,12 +90,12 @@ def _leggi(ruolo: str) -> Profilo:
                             "engines").format(service=nome_servizio(nome), variable=f"{nome.upper()}_API_KEY"),
                          nome_servizio(nome))
     if not url:
-        raise SystemExit(_("The address for the {role} ({variable}) is missing in Grillo's settings, category "
-                           "Assistant engines: «{service}» has no known one").format(
+        raise SystemExit(_("The address for the {role} ({variable}) is missing in Grillo's settings, "
+                           'category Assistant engines: "{service}" has no known one').format(
                                role=_nome_ruolo(ruolo), variable=f"{pre}_BASE_URL", service=nome))
     if not modello:
         raise SystemExit(_("The model for the {role} ({variable}) is missing in Grillo's settings, category "
-                           "Assistant engines: say which one to use with «{service}»").format(
+                           'Assistant engines: say which one to use with "{service}"').format(
                                role=_nome_ruolo(ruolo), variable=f"{pre}_MODEL", service=nome))
     # I server locali non controllano la chiave, ma l'SDK ne vuole una.
     return Profilo(ruolo, nome, url, chiave or "locale", modello, ragionamento=valore("ragionamento", "si") != "no")

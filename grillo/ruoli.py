@@ -18,7 +18,7 @@ import re
 
 import numpy as np
 
-from .i18n import _
+from .i18n import _, pgettext
 
 # Le chiavi interne (restano in italiano: le salva e le legge anche tools/addestra_ruoli.py).
 RUOLI = ["pulsante", "campo", "casella", "opzione", "tendina", "scheda", "voce", "testo"]
@@ -26,15 +26,15 @@ RUOLI = ["pulsante", "campo", "casella", "opzione", "tendina", "scheda", "voce",
 
 def ruolo_detto(ruolo: str) -> str:
     """Il ruolo come lo si dice a voce, nella lingua di Grillo; una chiave sconosciuta resta com'è."""
-    detti = {"pulsante": _("button"), "campo": _("field"), "casella": _("tick box"), "opzione": _("option"),
+    detti = {"pulsante": _("button"), "campo": _("field"), "casella": pgettext("role found on screen", "check box"), "opzione": _("option"),
              "tendina": _("drop-down"), "scheda": _("tab"), "voce": _("item"), "testo": _("text")}
     return detti.get(ruolo, ruolo)
 
 
 def stato_detto(stato: str) -> str:
     """Lo stato di una casella o di un'opzione come lo si dice a voce (le chiavi restano in italiano)."""
-    detti = {"selezionata": _("checked"), "non selezionata": _("not checked"), "scelta": _("chosen"),
-             "non scelta": _("not chosen")}
+    detti = {"selezionata": _("checked"), "non selezionata": _("not checked"), "scelta": pgettext("option found on screen", "selected"),
+             "non scelta": pgettext("option found on screen", "not selected")}
     return detti.get(stato, stato)
 
 

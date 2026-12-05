@@ -259,8 +259,8 @@ class FinestraImpostazioni(QDialog):
                 # «Come l'assistente» va detta con il nome: la voce Piper dell'assistente è su un'altra pagina,
                 # e si vede solo se anche l'assistente usa Piper.
                 sua = str(I.IMPOSTAZIONI.valore("assistente.voce_piper") or "") or predefinita
-                vuota = (_("Same as the assistant Piper voice ({voice})").format(voice=_nome_piper(sua)) if sua
-                         else _("Same as the assistant Piper voice"))
+                vuota = (_("Same voice as the assistant ({voice})").format(voice=_nome_piper(sua)) if sua
+                         else _("Same voice as the assistant"))
             righe = voci.scelte_piper(presenti, str(valore or ""), vuota=vuota)
             for salvato, nome in righe:
                 w.addItem(nome, salvato)

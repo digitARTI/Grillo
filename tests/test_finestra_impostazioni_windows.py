@@ -71,7 +71,7 @@ def test_testi_nella_lingua_di_grillo(apri, lingua, attesi):
 
 @pytest.mark.parametrize("lingua, prima", [
     ("it", "Come la voce Piper dell'assistente (xx_XX-nessuna-low)"),
-    ("en", "Same as the assistant Piper voice (xx_XX-nessuna-low)"),
+    ("en", "Same voice as the assistant (xx_XX-nessuna-low)"),
 ])
 def test_voce_piper_dell_assistente_senza_non_installata(apri, impostazioni_tmp, lingua, prima):
     """La voce dell'assistente che non c'è sul PC si dice con il suo nome, senza «(non installata)», in tutte

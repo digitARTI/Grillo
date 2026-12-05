@@ -48,7 +48,7 @@ _ITALIAN = re.compile(
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_.]*$")
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}|%\([^)]*\)[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]|%[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]")
 _LOG_NAMES = {"log", "logger", "logging", "_log", "_logger", "LOG", "LOGGER"}
-_TRANSLATE = {"_", "N_", "ngettext"}  # N_(): a message marked for translation, translated later
+_TRANSLATE = {"_", "N_", "ngettext", "pgettext"}  # N_(): a message marked for translation, translated later
 
 
 def has_italian(text: str) -> bool:
@@ -126,8 +126,9 @@ def msgids(source: str) -> list[tuple[int, str]]:
     found = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Call) and _is_translate_call(node):
-            n = 2 if _name(node.func) == "ngettext" else 1
-            for arg in node.args[:n]:
+            name = _name(node.func)
+            args = node.args[1:2] if name == "pgettext" else node.args[:2 if name == "ngettext" else 1]
+            for arg in args:
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                     found.append((arg.lineno, arg.value))
     return found

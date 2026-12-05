@@ -25,7 +25,7 @@ from .dizionario import Pronuncia
 from .etichette import ETICHETTE
 from .gesti import Gesti
 from . import comandi, impostazioni
-from .i18n import _, current_language, ngettext
+from .i18n import _, current_language, ngettext, pgettext
 from .impostazioni import leggi
 from .parlato import VELOCITA, VOLUME, Voce, segnale_errore
 from .comandi import COMANDI
@@ -55,8 +55,8 @@ RUOLI = TabellaPerLingua(_ruoli)
 def _stati_detti() -> tuple[str, ...]:
     """Gli stati che il lettore dice dopo il nome e il ruolo (vedi stati): si preparano in anticipo."""
     return (_("checked"), _("not checked"), _("half checked"), _("selected"), _("not selected"),
-            _("marked"), _("not marked"), _("half marked"), _("pressed"), _("not pressed"), _("switched on"),
-            _("switched off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
+            pgettext("item with a check box", "checked"), pgettext("item with a check box", "not checked"), pgettext("item with a check box", "half checked"), _("pressed"), _("not pressed"), pgettext("switch", "on"),
+            pgettext("switch", "off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
 _CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
 _VOCE_DI_MENU = 50011
 _CELLA = 50029
@@ -158,9 +158,9 @@ def stati(d: dict) -> list[str]:
         if tipo == _CASELLA:
             out.append({0: _("not checked"), 1: _("checked")}.get(s, _("half checked")))
         elif _interruttore(d):
-            out.append(_("switched on") if s == 1 else _("switched off"))
+            out.append(pgettext("switch", "on") if s == 1 else pgettext("switch", "off"))
         elif tipo in _VOCI:  # una voce d'albero o d'elenco con la sua casella (Opzioni cartella)
-            out.append({0: _("not marked"), 1: _("marked")}.get(s, _("half marked")))
+            out.append({0: pgettext("item with a check box", "not checked"), 1: pgettext("item with a check box", "checked")}.get(s, pgettext("item with a check box", "half checked")))
         else:
             out.append(_("pressed") if s == 1 else _("not pressed"))
     if d.get("ha_selezione"):
@@ -1693,7 +1693,7 @@ class Lettore:
         if not d or len(d.get("rect") or ()) != 4:
             self.voce.di(_("No element to look at"))
             return
-        self.voce.di(_("Asking vision for the name"))
+        self.voce.di(_("Asking the model for the name"))
         ruolo = RUOLI.get(d.get("tipo"), "")
         self._richiesta += 1
         n = self._richiesta
@@ -1718,11 +1718,11 @@ class Lettore:
         if n != self._richiesta:
             return
         if not nome:
-            self.voce.di(_("Vision does not know what it is. Press Grillo plus E to type the name yourself."))
+            self.voce.di(_("The model does not know what it is. Press Grillo plus E to type the name yourself."))
             return
         self._proposta, self._scrivo = (d, nome), "proposta"
         self.tasti.cattura = lambda vk, c: self._q.put(("cattura", vk, c, time.perf_counter()))
-        self.voce.di(_("Vision suggests: {name}. Enter to save it, Esc to leave it.").format(name=nome))
+        self.voce.di(_("Suggested name: {name}. Enter to save it, Esc to leave it.").format(name=nome))
 
     def descrivi_immagine(self) -> None:
         d = self._elemento_qui()
@@ -1771,14 +1771,14 @@ class Lettore:
             self.voce.di(_("I can't find anything on the screen"))
             return
         if user32.GetForegroundWindow() != finestra:
-            self.voce.di(_("The window has changed: review cancelled"))
+            self.voce.di(_("The window has changed: screen review cancelled"))
             return
         self._rev = (finestra, rect, elementi, revisione.righe(elementi))
         self._rev_i = 0
         self._cerca, self._scrivo = "", "revisione"
         self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
-        self.voce.di(ngettext("Review, {n} element. Arrow keys to move, Enter to click, Esc to leave.",
-                              "Review, {n} elements. Arrow keys to move, Enter to click, Esc to leave.",
+        self.voce.di(ngettext("Screen review, {n} element. Arrow keys to move, Enter to click, Esc to leave.",
+                              "Screen review, {n} elements. Arrow keys to move, Enter to click, Esc to leave.",
                               len(elementi)).format(n=len(elementi)))
         self.voce.di(self._frase_rev(0), interrompi=False)
 
@@ -1820,9 +1820,9 @@ class Lettore:
     def _tasto_rev(self, vk: int, ch: str) -> None:
         finestra, __, elementi, riga = self._rev
         if vk == 0x1B:
-            return self._esci_rev(_("Review closed"))
+            return self._esci_rev(_("Screen review closed"))
         if user32.GetForegroundWindow() != finestra:
-            return self._esci_rev(_("The window has changed: review closed"))
+            return self._esci_rev(_("The window has changed: screen review closed"))
         i = self._rev_i
         maiusc, ctrl = bool(self.tasti._giu & MAIUSC), bool(self.tasti._giu & CTRL)
         if vk in (VK["giu"], VK["destra"]) or (vk == VK["tab"] and not maiusc):
@@ -1849,7 +1849,7 @@ class Lettore:
             self._esci_rev(f"{clic} {self._frase_rev(i)}")
         elif vk == VK["spazio"] and not ctrl:  # solo il mouse sopra: per i suggerimenti che compaiono
             user32.SetCursorPos(*elementi[i].centro)
-            self.voce.di(_("Mouse here"))
+            self.voce.di(_("Mouse moved here"))
         elif ch and ch.strip():  # una lettera: la prossima scritta che comincia così
             c = ch.lower()
             n = len(elementi)
@@ -1992,7 +1992,7 @@ class Lettore:
 
     def _tastiera_rimessa(self) -> None:
         """Windows aveva staccato il gancio della tastiera e la guardia l'ha rimesso (guardia_tasti.py)."""
-        self.voce.di(_("The Grillo keyboard had come unhooked: it works again now."), interrompi=False, forza=True)
+        self.voce.di(_("Keyboard hook restored."), interrompi=False, forza=True)
 
     def _esci(self) -> None:
         """«esci» dal supervisore (Grillo intero), preso dalla coda."""
@@ -2196,8 +2196,8 @@ def main(con_canale: bool = False) -> None:
     if not getattr(lettore.tasti, "ok", True):
         saluto = _("Warning: the Grillo keyboard is not working. Close Grillo and open it again.")
     if altri:
-        saluto += " " + ngettext("Warning: {names} is also open, the two voices overlap.",
-                                 "Warning: {names} are also open, the two voices overlap.",
+        saluto += " " + ngettext("{names} is also open: two voices will overlap.",
+                                 "{names} are also open: two voices will overlap.",
                                  len(altri)).format(names=_(" and ").join(altri))
     lettore.voce.di(saluto)
     print(_("Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close.").format(key=lettore.tasti.nome_grillo))
@@ -2211,8 +2211,8 @@ def main(con_canale: bool = False) -> None:
                     if nuovi:
                         noti |= nuovi
                         lettore.voce.di(ngettext(
-                            "Warning: {names} has also been opened, the two voices overlap.",
-                            "Warning: {names} have also been opened, the two voices overlap.",
+                            "{names} has also been opened: two voices will overlap.",
+                            "{names} have also been opened: two voices will overlap.",
                             len(nuovi)).format(names=_(" and ").join(sorted(nuovi))), forza=True)
                 except Exception:
                     log.debug("Check for other readers failed", exc_info=True)

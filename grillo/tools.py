@@ -106,8 +106,8 @@ def describe_call(name: str, args: dict) -> str:
     if name == "premi_tasti":
         where = (_active_title() or _("the active window"))[:50]
         if _typed["text"] and _has(args, _SEND_KEYS):
-            return _("Send in «{window}» the message: «{text}»").format(window=where, text=_typed["text"][-160:])
-        return _("Press {keys} in «{window}»").format(keys=args.get("tasti", ""), window=where)
+            return _('Send in "{window}" the message: "{text}"').format(window=where, text=_typed["text"][-160:])
+        return _('Press {keys} in "{window}"').format(keys=args.get("tasti", ""), window=where)
     if name == "spegni_pc":
         azione = args.get("azione", "")
         if azione == "riavvia":

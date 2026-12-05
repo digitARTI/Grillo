@@ -141,6 +141,13 @@ def _(text: str) -> str:
     return _resolve()[1].gettext(text)
 
 
+def pgettext(context: str, text: str) -> str:
+    """`text` in the active language, as the catalog has it for that context: the same English words
+    can need different words in another language (a menu item that is "checked" is «spuntata» in
+    Italian, a check box that is «selezionata»). With English it is `text` itself."""
+    return _resolve()[1].pgettext(context, text)
+
+
 def N_(text: str) -> str:
     """Marks `text` as a message without translating it (gettext's "noop"): for texts written where the
     language may not be decided yet, such as the settings schema built while grillo.impostazioni is

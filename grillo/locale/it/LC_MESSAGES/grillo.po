@@ -21,6 +21,34 @@ msgstr ""
 msgid " and "
 msgstr " e "
 
+#: grillo/impostazioni.py
+msgid ""
+"\"Which window am I in?\" becomes Grillo+T without going through the model. When in doubt the "
+"sentence goes to the assistant. When off, only the exact sentences work (\"read the title\")."
+msgstr ""
+"«Mi dici in che finestra sono?» diventa Grillo+T senza passare dal modello. Nel dubbio la frase "
+"va all'assistente. Spento, valgono solo le frasi esatte («leggi il titolo»)."
+
+#: grillo/impostazioni.py
+msgid "\"{value}\" does not have the right form"
+msgstr "«{value}» non ha la forma giusta"
+
+#: grillo/impostazioni.py
+msgid "\"{value}\" is neither yes nor no"
+msgstr "«{value}» non è né sì né no"
+
+#: grillo/impostazioni.py
+msgid "\"{value}\" is not a number"
+msgstr "«{value}» non è un numero"
+
+#: grillo/impostazioni.py
+msgid "\"{value}\" is not a whole number"
+msgstr "«{value}» non è un numero intero"
+
+#: grillo/impostazioni.py
+msgid "\"{value}\" is not one of the possible choices ({choices})"
+msgstr "«{value}» non è tra le scelte possibili ({choices})"
+
 #: grillo/interfaccia/finestre.py
 msgid "&Add"
 msgstr "&Aggiungi"
@@ -239,8 +267,8 @@ msgstr "Tutti i comandi tornano ai tasti di base"
 
 #: grillo/impostazioni.py
 msgid ""
-"All on the PC: Kokoro is the most natural, Piper starts sooner, «the reader voice» answers with "
-"the engine and voice chosen for the reader (Windows OneCore or SAPI5 too), and starts at once."
+"All on the PC: Kokoro is the most natural, Piper starts sooner, \"the reader voice\" answers with"
+" the engine and voice chosen for the reader (Windows OneCore or SAPI5 too), and starts at once."
 msgstr ""
 "Tutte sul PC: Kokoro è la più naturale, Piper parte prima, «la voce del lettore» risponde con il "
 "motore e la voce scelti per il lettore (anche Windows OneCore o SAPI5), e parte subito."
@@ -312,8 +340,8 @@ msgstr "Applica le impostazioni della voce e dice una frase di prova"
 #: grillo/impostazioni.py
 msgid ""
 "Applies with the Piper engine. How many cores it uses to synthesize; 0: all. On an idle PC all is"
-" faster (measured on 18/11/2026: 70 ms against 95 with 2 for «Send, button»); with few, the rest "
-"of the processor is left to the app being read."
+" faster (measured on 2026-11-18: 70 ms against 95 with 2 for \"Send, button\"); with few, the "
+"rest of the processor is left to the app being read."
 msgstr ""
 "Vale con il motore Piper. Quanti core usa per sintetizzare; 0: tutti. A PC tranquillo tutti è più"
 " veloce (misurato il 18/11/2026: 70 ms contro 95 con 2 per «Invia, pulsante»); con poche, il "
@@ -352,7 +380,7 @@ msgid "Asking the assistant"
 msgstr "Chiedo all'assistente"
 
 #: grillo/lettore.py
-msgid "Asking vision for the name"
+msgid "Asking the model for the name"
 msgstr "Chiedo il nome alla vista"
 
 #: grillo/interfaccia/finestra_impostazioni.py
@@ -534,35 +562,35 @@ msgstr "Controlla se c'è una versione nuova di Grillo e, se c'è, la installa."
 
 #: grillo/impostazioni.py
 msgid ""
-"Choose among the 64-bit SAPI5 voices installed by other programs. Default: the first voice in "
-"your language."
+"Choose from the 64-bit SAPI5 voices installed by other programs. Default: the first voice in your"
+" language."
 msgstr ""
 "Si sceglie tra le voci SAPI5 a 64 bit installate da altri programmi. Predefinita: la prima voce "
 "italiana."
 
 #: grillo/impostazioni.py
-msgid "Choose among the Microsoft SAPI5 voices installed. Default: the first voice in your language."
+msgid "Choose from the Microsoft SAPI5 voices installed. Default: the first voice in your language."
 msgstr "Si sceglie tra le voci SAPI5 di Microsoft installate. Predefinita: la prima voce italiana."
 
+#: grillo/interfaccia/finestra_impostazioni.py
+msgid "Choose from the list of the service models, or type it."
+msgstr "Si sceglie dall'elenco dei modelli del servizio, o si scrive."
+
 #: grillo/impostazioni.py
-msgid "Choose among the modern voices installed in Windows. Default: the first voice in your language."
+msgid "Choose from the modern voices installed in Windows. Default: the first voice in your language."
 msgstr "Si sceglie tra le voci moderne installate in Windows. Predefinita: la prima voce italiana."
 
 #: grillo/impostazioni.py
 msgid ""
-"Choose among the voices in modelli\\piper. It is also needed when Kokoro does not start, and by "
-"the reader when its Piper voice is «same as the assistant»."
+"Choose from the voices in modelli\\piper. It is also needed when Kokoro does not start, and by "
+"the reader when its Piper voice is \"same as the assistant\"."
 msgstr ""
 "Si sceglie tra le voci che ci sono in modelli\\piper. Serve anche quando Kokoro non parte, e al "
 "lettore quando la sua voce Piper è «come l'assistente»."
 
 #: grillo/impostazioni.py
-msgid "Choose among the voices in modelli\\piper: the package has the voices of your language."
+msgid "Choose from the voices in modelli\\piper: the package has the voices of your language."
 msgstr "Si sceglie tra le voci che ci sono in modelli\\piper: Paola, Serena e Ugo stanno nel pacchetto."
-
-#: grillo/interfaccia/finestra_impostazioni.py
-msgid "Choose from the list of the service models, or type it."
-msgstr "Si sceglie dall'elenco dei modelli del servizio, o si scrive."
 
 #: grillo/impostazioni.py
 msgid "Choose on the PC the control to click"
@@ -609,7 +637,7 @@ msgid "Click to talk and again to finish, or hold down"
 msgstr "Clicca per parlare e di nuovo per finire, oppure tieni premuto"
 
 #: grillo/screen.py
-msgid "Click {control} in «{window}»"
+msgid "Click {control} in \"{window}\""
 msgstr "Clicco {control} in «{window}»"
 
 #: grillo/installa.py grillo/overlay.py
@@ -903,7 +931,7 @@ msgid "Empty: the key of the service."
 msgstr "Vuota: quella del servizio."
 
 #: grillo/impostazioni.py
-msgid "Empty: the known address of the service. Needed for «compatible»."
+msgid "Empty: the known address of the service. Needed for \"compatible\"."
 msgstr "Vuoto: quello noto del servizio. Serve per «compatibile»."
 
 #: grillo/impostazioni.py
@@ -1192,7 +1220,7 @@ msgstr "Grillo più {key}"
 
 #: grillo/interfaccia/finestre.py
 msgid ""
-"Grillo plus {key} already does «{command}». Do I move it here? That command will have no key "
+"Grillo plus {key} already does \"{command}\". Do I move it here? That command will have no key "
 "until you give it one."
 msgstr ""
 "Grillo più {key} fa già «{command}». Lo sposto qui? Quel comando resterà senza tasto finché non "
@@ -1340,7 +1368,7 @@ msgstr "Tieni premuto Grillo più V e parla, oppure clicca il microfono sull'ove
 msgid ""
 "Hold down the Grillo key ({key}) and press the key of the command. The commands are grouped by "
 "topic: up and down arrows to move, right and left to open and close a topic. To change a key, "
-"choose the command and press «Change key». At the end there are the keys that do not use the "
+"choose the command and press \"Change key\". At the end there are the keys that do not use the "
 "Grillo key and the touchpad gestures, which cannot be changed. Pressed twice in a row, the Grillo"
 " key does its normal job."
 msgstr ""
@@ -1579,7 +1607,7 @@ msgid "In a field or a document, reads the line with the cursor."
 msgstr "In un campo o in un documento, legge la riga dove sta il cursore."
 
 #: grillo/impostazioni.py
-msgid "In modelli\\decisore. Chosen with tools/bench_decisore_locale.py on 20/11/2026."
+msgid "In modelli\\decisore. Chosen with tools/bench_decisore_locale.py on 2026-11-20."
 msgstr "In modelli\\decisore. Scelto con tools/bench_decisore_locale.py il 20/11/2026."
 
 #: grillo/impostazioni.py grillo/tasti.py
@@ -1677,6 +1705,10 @@ msgstr "Tasto già usato"
 #: grillo/impostazioni.py
 msgid "Keyboard"
 msgstr "Tastiera"
+
+#: grillo/lettore.py
+msgid "Keyboard hook restored."
+msgstr "La tastiera di Grillo si era staccata: ora funziona di nuovo."
 
 #: grillo/interfaccia/finestre.py
 msgid "Keys"
@@ -1799,7 +1831,7 @@ msgid "Looking for the models"
 msgstr "Cerco i modelli"
 
 #: grillo/comandi.py
-msgid "Lowers the volume of the voice. It stays so next time too."
+msgid "Lowers the volume of the voice. It stays that way next time too."
 msgstr "Abbassa il volume della voce. Resta così anche alla prossima volta."
 
 #: grillo/interfaccia/guida.py
@@ -1847,7 +1879,7 @@ msgid "More"
 msgstr "Altro"
 
 #: grillo/lettore.py
-msgid "Mouse here"
+msgid "Mouse moved here"
 msgstr "Mouse qui"
 
 #: grillo/comandi.py
@@ -1876,8 +1908,8 @@ msgstr "Nuovo tasto"
 
 #: grillo/interfaccia/finestre.py
 msgid ""
-"New key for «{command}». Press the key to use with the Grillo key, with Control, Shift or Alt if "
-"you like. Escape cancels."
+"New key for \"{command}\". Press the key to use with the Grillo key, with Control, Shift or Alt "
+"if you like. Escape cancels."
 msgstr ""
 "Nuovo tasto per «{command}». Premi il tasto da usare insieme al tasto Grillo, anche con Control, "
 "Maiuscolo o Alt. Esc annulla."
@@ -2081,8 +2113,8 @@ msgstr "Voce Piper"
 #: grillo/impostazioni.py
 msgid ""
 "Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
-"most responsive. Windows SAPI5: the Microsoft «Desktop» voices. Custom SAPI5: those installed by "
-"other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
+"most responsive. Windows SAPI5: the Microsoft \"Desktop\" voices. Custom SAPI5: those installed "
+"by other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
 "missing, Windows OneCore is used."
 msgstr ""
 "Piper: voce neurale sul PC, la più naturale. Windows OneCore: le voci moderne di Windows, le più "
@@ -2113,7 +2145,7 @@ msgid "Press Grillo plus U to update."
 msgstr "Tasto Grillo più U per aggiornare."
 
 #: grillo/tools.py
-msgid "Press {keys} in «{window}»"
+msgid "Press {keys} in \"{window}\""
 msgstr "Premo {keys} in «{window}»"
 
 #: grillo/impostazioni.py
@@ -2157,7 +2189,7 @@ msgid "Question for the assistant. Type and press Enter."
 msgstr "Domanda all'assistente. Scrivi e premi Invio."
 
 #: grillo/comandi.py
-msgid "Raises the volume of the voice. It stays so next time too."
+msgid "Raises the volume of the voice. It stays that way next time too."
 msgstr "Alza il volume della voce. Resta così anche alla prossima volta."
 
 #: grillo/impostazioni.py
@@ -2206,6 +2238,10 @@ msgstr "Leggo dallo schermo"
 msgid "Reading the rest of the page"
 msgstr "Leggo il resto della pagina"
 
+#: grillo/comandi.py
+msgid "Reading the screen from pixels, and labels"
+msgstr "Schermo letto dai pixel ed etichette"
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "Reads a file exported from another PC"
 msgstr "Legge un file esportato da un altro PC"
@@ -2217,16 +2253,16 @@ msgid ""
 msgstr "Rilegge l'elemento dove sei arrivato esplorando, che può essere diverso da quello con il focus."
 
 #: grillo/comandi.py
-msgid "Reads in a row all the elements with a name in the window in front."
-msgstr "Legge di fila tutti gli elementi con un nome della finestra in primo piano."
-
-#: grillo/comandi.py
 msgid "Reads the status bar at the bottom of the window, where programs show page, line or notices."
 msgstr "Legge la barra di stato in fondo alla finestra, dove i programmi mostrano pagina, riga o avvisi."
 
 #: grillo/comandi.py
 msgid "Reads the text you selected, for example with Shift and the arrow keys."
 msgstr "Legge il testo che hai selezionato, per esempio con Maiuscolo e le frecce."
+
+#: grillo/comandi.py
+msgid "Reads, one after another, all the named elements in the window in front."
+msgstr "Legge di fila tutti gli elementi con un nome della finestra in primo piano."
 
 #: grillo/overlay.py
 msgid "Ready"
@@ -2246,8 +2282,8 @@ msgstr "Ricevi i messaggi destinati a NVDA"
 
 #: grillo/comandi.py
 msgid ""
-"Recognizes the text drawn in the window and reads it in a row. Useful when the program tells the "
-"reader nothing."
+"Recognizes the text drawn in the window and reads it one piece after another. Useful when the "
+"program tells the reader nothing."
 msgstr ""
 "Riconosce le scritte disegnate nella finestra e le legge di fila. Serve quando il programma non "
 "dice niente al lettore."
@@ -2321,16 +2357,6 @@ msgid "Restore the defaults"
 msgstr "Ripristina"
 
 #: grillo/lettore.py
-msgid "Review closed"
-msgstr "Revisione chiusa"
-
-#: grillo/lettore.py
-msgid "Review, {n} element. Arrow keys to move, Enter to click, Esc to leave."
-msgid_plural "Review, {n} elements. Arrow keys to move, Enter to click, Esc to leave."
-msgstr[0] "Revisione, {n} elemento. Frecce per scorrere, Invio per cliccare, Esc per uscire."
-msgstr[1] "Revisione, {n} elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire."
-
-#: grillo/lettore.py
 msgid "Reviewing the screen"
 msgstr "Rivedo lo schermo"
 
@@ -2362,14 +2388,6 @@ msgstr "Detto"
 msgid "Same as Windows"
 msgstr "Come Windows"
 
-#: grillo/interfaccia/finestra_impostazioni.py
-msgid "Same as the assistant Piper voice"
-msgstr "Come la voce Piper dell'assistente"
-
-#: grillo/interfaccia/finestra_impostazioni.py
-msgid "Same as the assistant Piper voice ({voice})"
-msgstr "Come la voce Piper dell'assistente ({voice})"
-
 #: grillo/impostazioni.py
 msgid "Same as the brain"
 msgstr "Come il cervello"
@@ -2377,6 +2395,14 @@ msgstr "Come il cervello"
 #: grillo/impostazioni.py
 msgid "Same as the service"
 msgstr "Come il servizio"
+
+#: grillo/interfaccia/finestra_impostazioni.py
+msgid "Same voice as the assistant"
+msgstr "Come la voce Piper dell'assistente"
+
+#: grillo/interfaccia/finestra_impostazioni.py
+msgid "Same voice as the assistant ({voice})"
+msgstr "Come la voce Piper dell'assistente ({voice})"
 
 #: grillo/lettore.py
 msgid "Saturday"
@@ -2418,13 +2444,19 @@ msgstr "Dice il titolo della finestra e l'elemento su cui sei, insieme."
 msgid "Says today's time and date."
 msgstr "Dice l'ora e la data di oggi."
 
-#: grillo/comandi.py
-msgid "Screen read from pixels, and labels"
-msgstr "Schermo letto dai pixel ed etichette"
+#: grillo/lettore.py
+msgid "Screen review closed"
+msgstr "Revisione chiusa"
 
 #: grillo/comandi.py
 msgid "Screen review, without the Grillo key"
 msgstr "Revisione dello schermo, senza tasto Grillo"
+
+#: grillo/lettore.py
+msgid "Screen review, {n} element. Arrow keys to move, Enter to click, Esc to leave."
+msgid_plural "Screen review, {n} elements. Arrow keys to move, Enter to click, Esc to leave."
+msgstr[0] "Revisione, {n} elemento. Frecce per scorrere, Invio per cliccare, Esc per uscire."
+msgstr[1] "Revisione, {n} elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire."
 
 #: grillo/impostazioni.py grillo/tasti.py
 msgid "Scroll Lock"
@@ -2467,7 +2499,7 @@ msgid "Send"
 msgstr "Invia"
 
 #: grillo/tools.py
-msgid "Send in «{window}» the message: «{text}»"
+msgid "Send in \"{window}\" the message: \"{text}\""
 msgstr "Invio in «{window}» il messaggio: «{text}»"
 
 #: grillo/comandi.py
@@ -2723,6 +2755,10 @@ msgid "Study mode: the routing keys say the character"
 msgstr "Modalità studio: i tasti di instradamento dicono il carattere"
 
 #: grillo/lettore.py
+msgid "Suggested name: {name}. Enter to save it, Esc to leave it."
+msgstr "La vista propone: {name}. Invio per salvarlo, Esc per lasciar stare."
+
+#: grillo/lettore.py
 msgid "Summarizing"
 msgstr "Riassumo"
 
@@ -2752,8 +2788,8 @@ msgstr "Provo il collegamento"
 
 #: grillo/interfaccia/guida.py
 msgid ""
-"The API endpoint, compatible with OpenAI. Empty: the known one of the service. Needed for «Other "
-"service compatible with OpenAI»."
+"The API endpoint, compatible with OpenAI. Empty: the known one of the service. Needed for \"Other"
+" service compatible with OpenAI\"."
 msgstr ""
 "L'endpoint delle API, compatibile con OpenAI. Vuoto: quello noto del servizio. Serve per «Altro "
 "servizio compatibile»."
@@ -2765,10 +2801,6 @@ msgstr "Il tasto Applicazioni"
 #: grillo/interfaccia/guida.py
 msgid "The Grillo key"
 msgstr "Il tasto Grillo"
-
-#: grillo/lettore.py
-msgid "The Grillo keyboard had come unhooked: it works again now."
-msgstr "La tastiera di Grillo si era staccata: ora funziona di nuovo."
 
 #: grillo/lettore.py
 msgid "The Grillo menu is not available"
@@ -2797,7 +2829,7 @@ msgstr "Quello predefinito di Windows"
 #: grillo/provider.py
 msgid ""
 "The address for the {role} ({variable}) is missing in Grillo's settings, category Assistant "
-"engines: «{service}» has no known one"
+"engines: \"{service}\" has no known one"
 msgstr ""
 "Manca l'indirizzo del {role} ({variable}) nelle impostazioni di Grillo, categoria Motori "
 "dell'assistente: «{service}» non ne ha uno noto"
@@ -2897,7 +2929,7 @@ msgstr "Il collegamento funziona: {service} ha risposto."
 msgid ""
 "The contesto_lettore tool: window, focus and page headings taken from the screen reader. Off by "
 "default: on the test suite the model used it in 4 tasks out of 30 without saving screen readings,"
-" and it costs 115 tokens for each question (tools/bench_unico.py, 18/11/2026)."
+" and it costs 115 tokens for each question (tools/bench_unico.py, 2026-11-18)."
 msgstr ""
 "Lo strumento contesto_lettore: finestra, focus e titoli della pagina presi dal lettore. Spento di"
 " base: sulla suite di prova il modello lo usava in 4 compiti su 30 senza risparmiare letture "
@@ -2987,10 +3019,14 @@ msgstr "Il microfono"
 msgid "The model did not answer. Check the network and try again."
 msgstr "Il modello non ha risposto. Controlla la rete e riprova."
 
+#: grillo/lettore.py
+msgid "The model does not know what it is. Press Grillo plus E to type the name yourself."
+msgstr "La vista non sa che cosa sia. Con Grillo più E puoi scrivere tu il nome."
+
 #: grillo/provider.py
 msgid ""
 "The model for the {role} ({variable}) is missing in Grillo's settings, category Assistant "
-"engines: say which one to use with «{service}»"
+"engines: say which one to use with \"{service}\""
 msgstr ""
 "Manca il modello del {role} ({variable}) nelle impostazioni di Grillo, categoria Motori "
 "dell'assistente: indica quello da usare con «{service}»"
@@ -3104,7 +3140,7 @@ msgid "The update signature is not valid"
 msgstr "La firma dell'aggiornamento non è valida"
 
 #: grillo/aggiorna.py
-msgid "The version number «{version}» is not valid"
+msgid "The version number \"{version}\" is not valid"
 msgstr "Il numero di versione «{version}» non si capisce"
 
 #: grillo/scarica_voci.py
@@ -3112,11 +3148,11 @@ msgid "The voice address is not one of the allowed ones"
 msgstr "L'indirizzo della voce non è tra quelli ammessi"
 
 #: grillo/comandi.py
-msgid "The voice speaks faster. It stays so next time too."
+msgid "The voice speaks faster. It stays that way next time too."
 msgstr "La voce parla più in fretta. Resta così anche alla prossima volta."
 
 #: grillo/comandi.py
-msgid "The voice speaks slower. It stays so next time too."
+msgid "The voice speaks slower. It stays that way next time too."
 msgstr "La voce parla più lentamente. Resta così anche alla prossima volta."
 
 #: grillo/aggiornatore.py
@@ -3136,16 +3172,16 @@ msgstr[0] "La voce {names} non è sul PC. La scarico adesso da Hugging Face? Son
 msgstr[1] "Le voci {names} non sono sul PC. Le scarico adesso da Hugging Face? Sono circa {mb} megabyte."
 
 #: grillo/lettore.py
-msgid "The window has changed: review cancelled"
+msgid "The window has changed: screen review cancelled"
 msgstr "La finestra è cambiata: revisione annullata"
 
 #: grillo/lettore.py
-msgid "The window has changed: review closed"
+msgid "The window has changed: screen review closed"
 msgstr "La finestra è cambiata: revisione chiusa"
 
 #: grillo/interfaccia/finestre.py
 msgid ""
-"The words the voice gets wrong, and how to say them. «Exact match» applies only to the word "
+"The words the voice gets wrong, and how to say them. \"Exact match\" applies only to the word "
 "written exactly like this, capitals included."
 msgstr ""
 "Le parole che la voce sbaglia e come dirle. «Solo così» vale solo per la parola scritta "
@@ -3286,11 +3322,15 @@ msgid "Tuesday"
 msgstr "martedì"
 
 #: grillo/comandi.py
-msgid "Turns on or off reading every character as you type. It stays so next time too."
+msgid "Turn two fingers"
+msgstr "Due dita che ruotano"
+
+#: grillo/comandi.py
+msgid "Turns on or off reading every character as you type. It stays that way next time too."
 msgstr "Accende o spegne la lettura di ogni carattere mentre scrivi. Resta così anche alla prossima volta."
 
 #: grillo/comandi.py
-msgid "Turns on or off reading every word when you finish typing it. It stays so next time too."
+msgid "Turns on or off reading every word when you finish typing it. It stays that way next time too."
 msgstr ""
 "Accende o spegne la lettura di ogni parola quando la finisci di scrivere. Resta così anche alla "
 "prossima volta."
@@ -3334,10 +3374,6 @@ msgstr ""
 "Trasforma la finestra in un elenco di scritte e icone riconosciute dai pixel, da scorrere con le "
 "frecce e cliccare con Invio. Esc esce. Tutti i suoi tasti sono nell'argomento «Revisione dello "
 "schermo, senza tasto Grillo»."
-
-#: grillo/comandi.py
-msgid "Two fingers turning"
-msgstr "Due dita che ruotano"
 
 #: grillo/comandi.py
 msgid "Type a question or a request to the assistant, who looks at the screen to answer."
@@ -3427,17 +3463,9 @@ msgstr "File dell'utente: {file}"
 msgid "V, held down"
 msgstr "V, tenuto premuto"
 
-#: grillo/lettore.py
-msgid "Vision does not know what it is. Press Grillo plus E to type the name yourself."
-msgstr "La vista non sa che cosa sia. Con Grillo più E puoi scrivere tu il nome."
-
 #: grillo/impostazioni.py
 msgid "Vision service"
 msgstr "Servizio della vista"
-
-#: grillo/lettore.py
-msgid "Vision suggests: {name}. Enter to save it, Esc to leave it."
-msgstr "La vista propone: {name}. Invio per salvarlo, Esc per lasciar stare."
 
 #: grillo/comandi.py
 msgid "Voice and echo"
@@ -3502,18 +3530,6 @@ msgstr "Attenzione, {service} non ha {models}."
 #: grillo/lettore.py
 msgid "Warning: the Grillo keyboard is not working. Close Grillo and open it again."
 msgstr "Attenzione: la tastiera di Grillo non funziona. Chiudi Grillo e riaprilo."
-
-#: grillo/lettore.py
-msgid "Warning: {names} has also been opened, the two voices overlap."
-msgid_plural "Warning: {names} have also been opened, the two voices overlap."
-msgstr[0] "Attenzione: è stato aperto anche {names}, le due voci si sovrappongono."
-msgstr[1] "Attenzione: è stato aperto anche {names}, le due voci si sovrappongono."
-
-#: grillo/lettore.py
-msgid "Warning: {names} is also open, the two voices overlap."
-msgid_plural "Warning: {names} are also open, the two voices overlap."
-msgstr[0] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
-msgstr[1] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
 
 #: grillo/impostazioni.py
 msgid "Web pages"
@@ -3666,7 +3682,7 @@ msgid "Written"
 msgstr "Scritto"
 
 #: grillo/comandi.py
-msgid "Y, or N or Esc"
+msgid "Y confirms; N or Esc cancels"
 msgstr "S, oppure N o Esc"
 
 #: grillo/impostazioni.py
@@ -3730,7 +3746,7 @@ msgid "apostrophe key"
 msgstr "à"
 
 #: grillo/comandi.py
-msgid "asks vision for the name of the element I have reached"
+msgid "asks the model to name the element I have reached"
 msgstr "chiede alla vista il nome dell'elemento dove sono arrivato"
 
 #: grillo/lettore.py
@@ -3789,17 +3805,28 @@ msgstr "eco dei caratteri"
 msgid "check box"
 msgstr "casella di controllo"
 
+#: grillo/ruoli.py
+msgctxt "role found on screen"
+msgid "check box"
+msgstr "casella"
+
 #: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py
 msgid "checked"
 msgstr "selezionata"
 
+#: grillo/braille_presentazione.py grillo/lettore.py
+msgctxt "item with a check box"
+msgid "checked"
+msgstr "spuntato"
+
+#: grillo/java.py grillo/menu.py
+msgctxt "menu item"
+msgid "checked"
+msgstr "spuntata"
+
 #: grillo/comandi.py
 msgid "checks for a new version of Grillo and installs it"
 msgstr "controlla se c'è una versione nuova di Grillo e la installa"
-
-#: grillo/ruoli.py
-msgid "chosen"
-msgstr "scelta"
 
 #: grillo/comandi.py
 msgid "clicks the element"
@@ -3946,6 +3973,10 @@ msgid "field"
 msgstr "campo"
 
 #: grillo/web.py
+msgid "focus mode"
+msgstr "modalità scrittura"
+
+#: grillo/web.py
 msgid "footer"
 msgstr "piè di pagina"
 
@@ -3990,7 +4021,8 @@ msgid "half checked"
 msgstr "selezionata in parte"
 
 #: grillo/braille_presentazione.py grillo/lettore.py
-msgid "half marked"
+msgctxt "item with a check box"
+msgid "half checked"
 msgstr "spuntato in parte"
 
 #: grillo/lettore.py
@@ -4092,10 +4124,6 @@ msgstr "volume più basso"
 #: grillo/web.py
 msgid "main"
 msgstr "principale"
-
-#: grillo/braille_presentazione.py grillo/lettore.py
-msgid "marked"
-msgstr "spuntato"
 
 #: grillo/braille_presentazione.py grillo/lettore.py
 msgid "menu"
@@ -4201,12 +4229,9 @@ msgstr "nessuno"
 msgid "not checked"
 msgstr "non selezionata"
 
-#: grillo/ruoli.py
-msgid "not chosen"
-msgstr "non scelta"
-
 #: grillo/braille_presentazione.py grillo/lettore.py
-msgid "not marked"
+msgctxt "item with a check box"
+msgid "not checked"
 msgstr "non spuntato"
 
 #: grillo/braille_presentazione.py grillo/lettore.py
@@ -4217,6 +4242,11 @@ msgstr "non premuto"
 msgid "not selected"
 msgstr "non selezionato"
 
+#: grillo/ruoli.py
+msgctxt "option found on screen"
+msgid "not selected"
+msgstr "non scelta"
+
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "not set"
 msgstr "non impostata"
@@ -4225,9 +4255,19 @@ msgstr "non impostata"
 msgid "off"
 msgstr "spento"
 
+#: grillo/braille_presentazione.py grillo/lettore.py
+msgctxt "switch"
+msgid "off"
+msgstr "disattivato"
+
 #: grillo/lettore.py
 msgid "on"
 msgstr "attivo"
+
+#: grillo/braille_presentazione.py grillo/lettore.py
+msgctxt "switch"
+msgid "on"
+msgstr "attivato"
 
 #: grillo/comandi.py
 msgid "on web pages, browse mode or focus mode"
@@ -4361,6 +4401,11 @@ msgstr "cerca un elemento per nome"
 msgid "selected"
 msgstr "selezionato"
 
+#: grillo/ruoli.py
+msgctxt "option found on screen"
+msgid "selected"
+msgstr "scelta"
+
 #: grillo/lettore.py
 msgid "selected {text}"
 msgstr "selezionato {text}"
@@ -4464,14 +4509,6 @@ msgstr "riassume la pagina o il documento, con il modello"
 #: grillo/braille_presentazione.py grillo/lettore.py
 msgid "switch"
 msgstr "interruttore"
-
-#: grillo/braille_presentazione.py grillo/lettore.py
-msgid "switched off"
-msgstr "disattivato"
-
-#: grillo/braille_presentazione.py grillo/lettore.py
-msgid "switched on"
-msgstr "attivato"
 
 #: grillo/braille_presentazione.py grillo/lettore.py grillo/ruoli.py grillo/screen.py
 msgid "tab"
@@ -4618,7 +4655,7 @@ msgid "the next text field"
 msgstr "il campo di testo successivo"
 
 #: grillo/comandi.py
-msgid "the next text that starts like this"
+msgid "the next text that starts with that letter"
 msgstr "la prossima scritta che comincia così"
 
 #: grillo/comandi.py
@@ -4661,14 +4698,6 @@ msgstr "tutta la finestra"
 msgid "the window title"
 msgstr "il titolo della finestra"
 
-#: grillo/ruoli.py
-msgid "tick box"
-msgstr "casella"
-
-#: grillo/java.py grillo/menu.py
-msgid "ticked"
-msgstr "spuntata"
-
 #: grillo/braille_presentazione.py grillo/lettore.py
 msgid "title bar"
 msgstr "barra del titolo"
@@ -4696,10 +4725,6 @@ msgstr "gira il rotore indietro"
 #: grillo/comandi.py
 msgid "turns the rotor forward"
 msgstr "gira il rotore in avanti"
-
-#: grillo/web.py
-msgid "typing mode"
-msgstr "modalità scrittura"
 
 #: grillo/braille_presentazione.py grillo/lettore.py
 msgid "unavailable"
@@ -4754,7 +4779,15 @@ msgid "{file} cannot be read ({kind}: {error})"
 msgstr "{file} non si legge ({kind}: {error})"
 
 #: grillo/impostazioni.py
-msgid "{file}: keys do not go in the policies («{key}»)"
+msgid "{file}: \"valori\" is not an object"
+msgstr "{file}: «valori» non è un oggetto"
+
+#: grillo/impostazioni.py
+msgid "{file}: \"{part}\" is not an object"
+msgstr "{file}: «{part}» non è un oggetto"
+
+#: grillo/impostazioni.py
+msgid "{file}: keys do not go in the policies (\"{key}\")"
 msgstr "{file}: le chiavi non vanno nei criteri («{key}»)"
 
 #: grillo/impostazioni.py
@@ -4762,16 +4795,8 @@ msgid "{file}: not a JSON object"
 msgstr "{file}: non è un oggetto JSON"
 
 #: grillo/impostazioni.py
-msgid "{file}: unknown setting «{key}»"
+msgid "{file}: unknown setting \"{key}\""
 msgstr "{file}: impostazione sconosciuta «{key}»"
-
-#: grillo/impostazioni.py
-msgid "{file}: «valori» is not an object"
-msgstr "{file}: «valori» non è un oggetto"
-
-#: grillo/impostazioni.py
-msgid "{file}: «{part}» is not an object"
-msgstr "{file}: «{part}» non è un oggetto"
 
 #: grillo/interfaccia/finestra_impostazioni.py grillo/scarica_voci.py
 msgid "{first} and {second}"
@@ -4812,6 +4837,18 @@ msgstr "{model}, scritto in {setting}"
 #: grillo/scarica_voci.py
 msgid "{names} and {last}"
 msgstr "{names} e {last}"
+
+#: grillo/lettore.py
+msgid "{names} has also been opened: two voices will overlap."
+msgid_plural "{names} have also been opened: two voices will overlap."
+msgstr[0] "Attenzione: è stato aperto anche {names}, le due voci si sovrappongono."
+msgstr[1] "Attenzione: è stato aperto anche {names}, le due voci si sovrappongono."
+
+#: grillo/lettore.py
+msgid "{names} is also open: two voices will overlap."
+msgid_plural "{names} are also open: two voices will overlap."
+msgstr[0] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
+msgstr[1] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
 
 #: grillo/web.py
 msgid "{name}, heading level {level}"
@@ -4970,34 +5007,6 @@ msgstr "{who} si è riavviato."
 #: grillo/impostazioni.py
 msgid "| Category | Key | Label | Type | Default | Old variable |"
 msgstr "| Categoria | Chiave | Etichetta | Tipo | Predefinito | Variabile di prima |"
-
-#: grillo/impostazioni.py
-msgid ""
-"«Which window am I in?» becomes Grillo+T without going through the model. When in doubt the "
-"sentence goes to the assistant. When off, only the exact sentences work («read the title»)."
-msgstr ""
-"«Mi dici in che finestra sono?» diventa Grillo+T senza passare dal modello. Nel dubbio la frase "
-"va all'assistente. Spento, valgono solo le frasi esatte («leggi il titolo»)."
-
-#: grillo/impostazioni.py
-msgid "«{value}» does not have the right form"
-msgstr "«{value}» non ha la forma giusta"
-
-#: grillo/impostazioni.py
-msgid "«{value}» is neither yes nor no"
-msgstr "«{value}» non è né sì né no"
-
-#: grillo/impostazioni.py
-msgid "«{value}» is not a number"
-msgstr "«{value}» non è un numero"
-
-#: grillo/impostazioni.py
-msgid "«{value}» is not a whole number"
-msgstr "«{value}» non è un numero intero"
-
-#: grillo/impostazioni.py
-msgid "«{value}» is not one of the possible choices ({choices})"
-msgstr "«{value}» non è tra le scelte possibili ({choices})"
 
 #: grillo/__main__.py
 msgid "… confirm in the console"

@@ -128,9 +128,9 @@ class Guida(QWizard):
         self.servizio.setCurrentIndex(imp.scelte.index(leggi("motori.cervello.servizio")))
         nomina(self.servizio, _("Assistant service"))
         self.indirizzo = QLineEdit()
-        nomina(self.indirizzo, _("Service address"), _("The API endpoint, compatible with OpenAI. Empty: the known "
-                                                      "one of the service. Needed for «Other service compatible "
-                                                      "with OpenAI»."))
+        nomina(self.indirizzo, _("Service address"), _("The API endpoint, compatible with OpenAI. Empty: the "
+                                                      'known one of the service. Needed for "Other service '
+                                                      'compatible with OpenAI".'))
         self.chiave = QLineEdit()
         self.chiave.setEchoMode(QLineEdit.Password)
         nomina(self.chiave, _("Service key"), _("Empty: the current one stays, if there is one"))
