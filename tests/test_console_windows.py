@@ -226,3 +226,32 @@ def test_togliere_l_iscrizione_su_una_console_chiusa_non_ferma_il_giro(classica)
 def test_su_focus_non_salta_mai_l_annuncio(classica):
     l, m = classica
     assert m.su_focus(dict(CLASSICA), 41) is False and m.su_focus(dict(TERMINALE), 40) is False
+
+
+# --- Windows Terminal: il comando richiamato con le frecce non si ripete ----------------------------------
+
+def test_il_comando_richiamato_con_la_freccia_non_si_ripete(con_notifiche, console):
+    import time
+
+    l = con_notifiche
+    l.modulo.tasto(0x26)                                   # freccia su: la riga la legge il cursore
+    assert l.modulo.avviso("dir C:\\Windows\\Fonts /b", console.USCITA, time.perf_counter())
+    assert l.modulo.raccoglitore.tempo(time.perf_counter() + 9) is None
+
+
+def test_il_completamento_con_tab_si_dice(con_notifiche, console):
+    import time
+
+    l = con_notifiche
+    l.modulo.tasto(0x09)
+    l.modulo.avviso("cd C:\\Windows", console.USCITA, time.perf_counter())
+    assert l.modulo.raccoglitore.tempo(time.perf_counter() + 9) == ["cd C:\\Windows"]
+
+
+def test_dopo_la_freccia_l_output_di_piu_righe_si_dice(con_notifiche, console):
+    import time
+
+    l = con_notifiche
+    l.modulo.tasto(0x26)
+    l.modulo.avviso("uno\ndue\n", console.USCITA, time.perf_counter())
+    assert l.modulo.raccoglitore.tempo(time.perf_counter() + 9) == ["uno", "due"]

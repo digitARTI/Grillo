@@ -22,6 +22,8 @@ SOGLIA = 50            # righe nuove in un colpo oltre le quali si dicono solo l
 ULTIME = 20            # quante, in quel caso
 CALMA = 0.15           # secondi senza righe nuove dopo i quali si legge
 ATTESA_MASSIMA = 1.0   # secondi dalla prima riga dopo i quali si legge comunque
+OLTRE = "altre righe sopra"  # l'output ha scavalcato lo schermo della console classica: quante, non si sa
+RICHIAMATO = 0.5       # secondi dopo freccia su o giù in cui una riga sola di Windows Terminal è il comando richiamato
 
 
 def _pari(a: str, b: str) -> bool:
@@ -29,12 +31,14 @@ def _pari(a: str, b: str) -> bool:
     return a.startswith(b) or b.startswith(a)
 
 
-def righe_nuove(prima: list[str], dopo: list[str], cursore: int | None = None) -> list[str]:
+def righe_nuove(prima: list[str], dopo: list[str], cursore: int | None = None,
+                segna_oltre: bool = False) -> list[str]:
     """Le righe di `dopo` (lo schermo adesso) che non c'erano in `prima` (la copia di prima, già pulita).
 
     cursore è l'indice in `dopo` della riga del cursore, cioè del prompt: quello che sta sotto è schermo
     vuoto. Scrivere o cancellare sul prompt, anche quando va a capo, non è output: l'eco l'ha già fatto il
-    tasto."""
+    tasto. Con segna_oltre, se l'output ha scavalcato lo schermo (le righe di prima non ci sono più), in
+    testa c'è OLTRE: la console classica mostra solo lo schermo, e quello che è scorso via non si sa."""
     # La console riempie le righe di spazi fino alla sua larghezza: si sa solo da una riga riempita.
     larghezza = max((len(r) for r in dopo if r != r.rstrip()), default=0)
     a = [r.rstrip() for r in prima]
@@ -57,7 +61,7 @@ def righe_nuove(prima: list[str], dopo: list[str], cursore: int | None = None) -
         sopra = len(a) - k  # le righe di prima ancora sullo schermo
         if sopra <= len(b) and a[k:-1] == b[:sopra - 1] and b[sopra - 1].startswith(a[-1]):
             return b[sopra:]
-    return b
+    return [OLTRE, *b] if segna_oltre and a else b
 
 
 def da_dire(righe: list[str]) -> list[str]:
@@ -130,6 +134,7 @@ class ModuloConsole(Modulo):
         self._copia: list[str] | None = None  # lo schermo letto l'ultima volta (None: da leggere, senza dire)
         self._cambio = (0.0, 0.0)      # (primo, ultimo) TextChanged non ancora letti
         self._lock = threading.Lock()
+        self._tasto = (0, 0.0)         # l'ultimo tasto e quando (time.perf_counter)
 
     # --- il thread della console: parte la prima volta che serve ------------------------------------------
 
@@ -202,7 +207,7 @@ class ModuloConsole(Modulo):
             log.debug("Schermo della console non letto: %s", e)
             return
         if self._copia is not None:
-            nuove = righe_nuove(self._copia, righe, cursore)
+            nuove = righe_nuove(self._copia, righe, cursore, segna_oltre=True)
             if nuove:
                 # Già calmo: il raccoglitore le dà al prossimo giro, con il tetto.
                 self.raccoglitore.aggiungi(nuove, adesso - CALMA)
@@ -264,6 +269,9 @@ class ModuloConsole(Modulo):
     def avviso(self, testo: str, attivita: str, t: float) -> bool:
         if attivita != USCITA:
             return False
+        vk, quando = self._tasto
+        if vk in (0x26, 0x28) and t - quando < RICHIAMATO and "\n" not in testo.strip():
+            return True  # il comando richiamato con le frecce: la riga la legge già il cursore
         self.raccoglitore.aggiungi(testo.splitlines(), t)
         self._avvia()
         return True
@@ -290,4 +298,5 @@ class ModuloConsole(Modulo):
         self._richieste.put(("lascia",))
 
     def tasto(self, vk: int) -> None:
+        self._tasto = (vk, time.perf_counter())
         self.raccoglitore.svuota()  # un tasto zittisce: l'output in attesa non si dice più

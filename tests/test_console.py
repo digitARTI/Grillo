@@ -3,7 +3,7 @@
 """Prove delle regole della console che non dipendono da Windows: quali righe sono nuove, il tetto sugli
 output lunghi, il raccoglitore delle raffiche (grillo/moduli/console.py)."""
 
-from grillo.moduli.console import Raccoglitore, da_dire, righe_nuove
+from grillo.moduli.console import OLTRE, Raccoglitore, da_dire, righe_nuove
 
 P = "C:\\Windows\\System32>"
 
@@ -89,3 +89,11 @@ def test_comando_scritto_veloce_con_lo_schermo_che_scorre():
     prima = [f"riga {i}" for i in range(29)] + [P]
     dopo = prima[2:-1] + [P + "dir", "a", "b", P]
     assert righe_nuove(prima, dopo, cursore=len(dopo) - 1) == ["a", "b", P]
+
+
+def test_l_output_piu_lungo_dello_schermo_dice_che_sopra_ce_n_e_altro():
+    prima = [f"riga {i}" for i in range(29)] + [P]
+    dopo = [f"file {i}" for i in range(29)] + [P]
+    assert righe_nuove(prima, dopo, cursore=29, segna_oltre=True) == [OLTRE, *dopo]
+    assert righe_nuove(prima, dopo, cursore=29) == dopo                       # senza segno, come prima
+    assert righe_nuove([P + "x"], [P + "x", "ok", P], cursore=2, segna_oltre=True) == ["ok", P]
