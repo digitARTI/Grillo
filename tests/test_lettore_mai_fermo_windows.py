@@ -58,8 +58,25 @@ def test_gli_eventi_letti_dicono_focus_cursore_e_cambio(eventi):
 
 def test_si_agganciano_solo_gli_eventi_che_servono(eventi):
     presi = {t for a, b in eventi.GANCI for t in range(a, b + 1)}
-    utili = {eventi._PRIMO_PIANO, eventi._FOCUS, eventi._POSIZIONE, eventi._SELEZIONE_TESTO} | eventi._CAMBI
+    utili = ({eventi._PRIMO_PIANO, eventi._FOCUS, eventi._POSIZIONE, eventi._SELEZIONE_TESTO} | eventi._CAMBI
+             | {eventi.IA2_CURSORE, eventi.IA2_SELEZIONE_TESTO})
     assert presi == utili
+
+
+def test_il_cursore_di_iaccessible2_vale_come_quello_classico(eventi):
+    # LibreOffice non manda gli eventi classici del cursore: solo quelli di IAccessible2.
+    s = _segnali(eventi)
+    for tipo in (eventi.IA2_CURSORE, eventi.IA2_SELEZIONE_TESTO):
+        s._uno(tipo, 0, -4, -1124, time.perf_counter())
+    assert s.detti == ["cursore", "cursore"]
+
+
+def test_si_ricorda_l_ultimo_focus_classico(eventi, monkeypatch):
+    monkeypatch.setattr(eventi, "ultimo_focus_classico", None)
+    s = _segnali(eventi)
+    s.evento(eventi._FOCUS, 7, -4, -1124)
+    s.evento(eventi._SELEZIONE, 8, -4, 3)            # non è un focus: non cambia
+    assert eventi.ultimo_focus_classico[:3] == (7, -4, -1124)
 
 
 def test_il_testo_di_un_area_viva_senza_nome_e_quello_che_contiene(eventi):

@@ -513,8 +513,14 @@ _CAMBI = {0x8006, 0x8007, 0x8008, 0x800A, 0x800C, 0x800E}
 _POSIZIONE, _CURSORE_TESTO, _SELEZIONE_TESTO = 0x800B, -8, 0x8014
 # Gli intervalli di eventi agganciati: solo quelli che servono. «Posizione» arriva anche a ogni movimento
 # del mouse e di ogni finestra: il callback la scarta subito se non è il cursore del testo.
+# IAccessible2: il cursore spostato e la selezione del testo cambiata. LibreOffice manda solo questi (niente
+# eventi classici del cursore): valgono come il cursore classico.
+IA2_CURSORE, IA2_SELEZIONE_TESTO = 0x11B, 0x121
 GANCI = ((_PRIMO_PIANO, _PRIMO_PIANO), (_FOCUS, 0x8008), (0x800A, 0x800C), (0x800E, 0x800E),
-         (_SELEZIONE_TESTO, _SELEZIONE_TESTO))
+         (_SELEZIONE_TESTO, _SELEZIONE_TESTO), (IA2_CURSORE, IA2_CURSORE), (IA2_SELEZIONE_TESTO, IA2_SELEZIONE_TESTO))
+# L'ultimo evento classico di focus (finestra, oggetto, figlio, istante): da qui i moduli prendono l'oggetto
+# IAccessible2 del focus (vedi ia2.py). Una tupla assegnata in un colpo dal callback: niente lock.
+ultimo_focus_classico: tuple[int, int, int, float] | None = None
 _CODA_EVENTI = 500  # eventi in attesa oltre i quali, con il lettore di eventi fermo, i nuovi si buttano
 
 
@@ -547,8 +553,11 @@ class Segnali:
 
     def evento(self, tipo: int, hwnd, oggetto: int, figlio: int) -> None:
         """Dal callback di Windows: deve tornare subito. Nessuna chiamata verso le applicazioni."""
+        global ultimo_focus_classico
         if tipo == _POSIZIONE and oggetto != _CURSORE_TESTO:
             return  # il mouse o una finestra che si sposta
+        if tipo == _FOCUS:
+            ultimo_focus_classico = (int(hwnd or 0), oggetto, figlio, time.perf_counter())
         try:
             self._coda.put_nowait((tipo, hwnd, oggetto, figlio, time.perf_counter()))
         except queue.Full:
@@ -582,7 +591,7 @@ class Segnali:
                 self.su_scelta(scelta[0], scelta[1], t)
         if tipo in (_FOCUS, _PRIMO_PIANO):
             self.su_segnale("focus", t)
-        elif tipo == _SELEZIONE_TESTO or (tipo == _POSIZIONE and oggetto == _CURSORE_TESTO):
+        elif tipo in (_SELEZIONE_TESTO, IA2_CURSORE, IA2_SELEZIONE_TESTO) or (tipo == _POSIZIONE and oggetto == _CURSORE_TESTO):
             self.su_segnale("cursore", t)
         elif tipo in _CAMBI:
             self.su_segnale("cambio", t)
