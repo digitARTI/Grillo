@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """Prove della ricerca delle barre dei produttori (braille_hid.Cercatore._prova_produttori), con dispositivi
-e driver finti: girano ovunque, perché il thread di ricerca su macOS non parte."""
+e driver finti: girano ovunque, con il thread di ricerca spento."""
 
 from types import SimpleNamespace
 
@@ -42,8 +42,10 @@ def cercatore(monkeypatch):
     monkeypatch.setattr(braille_hid, "percorsi", lambda: [t.dove for t in trovati if t.tipo == "hid"])
     monkeypatch.setattr(braille_produttori, "driver", lambda: [modulo])
     DriverFinto.esito, DriverFinto.creati = "ok", []
+    # Il thread di ricerca esce subito, anche su Windows: qui la ricerca la fanno le prove, un giro alla volta.
+    monkeypatch.setattr(braille_hid, "sys", SimpleNamespace(platform="prova"))
     arrivati = []
-    c = braille_hid.Cercatore(arrivati.append, produttori=True)   # su macOS il thread esce subito
+    c = braille_hid.Cercatore(arrivati.append, produttori=True)
     return c, arrivati
 
 
