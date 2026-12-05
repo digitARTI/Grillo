@@ -116,6 +116,7 @@ def test_le_impostazioni_capiscono_i_motori_di_prima():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="la finestra si importa solo su Windows")
 def test_ogni_campo_che_dipende_da_un_motore_punta_a_una_scelta_che_esiste():
+    pytest.importorskip("PySide6")  # la finestra è Qt: nelle prove di GitHub PySide6 non c'è
     from grillo import impostazioni as I
     from grillo.interfaccia.finestra_impostazioni import DIPENDE
 
