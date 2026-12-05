@@ -291,7 +291,7 @@ CORNICE = {"nome": "audit-grillo swing", "tipo": 50032, "classe": "SunAwtFrame",
            "pid": 5, "abilitato": True}
 
 
-def test_di_una_finestra_java_si_dice_l_elemento_che_da_il_ponte(finto):
+def test_di_una_finestra_java_si_dice_l_elemento_che_da_il_ponte(language, finto):
     L, f = finto
     f.risposta = dict(CORNICE)
     chieste = []
@@ -299,10 +299,15 @@ def test_di_una_finestra_java_si_dice_l_elemento_che_da_il_ponte(finto):
                "pid": 0, "rect": (5, 40, 120, 20), "abilitato": True}
     f.java.focus_ora = lambda hwnd: chieste.append(hwnd) or dict(casella)
     L._riguarda(f)
-    assert chieste == [77] and f.voce.detti == ["Accetto la prova, casella di controllo, non selezionata"]
+    frase = ", ".join(["Accetto la prova", _("check box"), _("not checked")])
+    assert chieste == [77] and f.voce.detti == [frase]
+    if language == "it":  # ancora
+        assert f.voce.detti == ["Accetto la prova, casella di controllo, non selezionata"]
     casella["spunta"] = 1
     L._riguarda(f)
-    assert f.voce.detti[-1] == "selezionata"            # lo stato che cambia dopo Spazio
+    assert f.voce.detti[-1] == _("checked")            # lo stato che cambia dopo Spazio
+    if language == "it":  # ancora
+        assert f.voce.detti[-1] == "selezionata"
 
 
 def test_se_il_ponte_non_risponde_resta_la_cornice_e_appena_partito_si_riprova(finto, lettore, monkeypatch):

@@ -1,0 +1,2 @@
+# English message ids that look Italian to tests/test_no_untranslated.py and are not.
+# One per line:  path: "exact msgid"  # reason   (same format as untranslated_allowlist.txt)

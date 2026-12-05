@@ -15,6 +15,7 @@ pytest.importorskip("babel")
 import i18n_check_moved as chk  # noqa: E402
 
 ALLOWLIST = Path(__file__).with_name("untranslated_allowlist.txt")
+MSGID_ALLOWLIST = Path(__file__).with_name("msgid_allowlist.txt")
 
 
 def parse_allowlist(text: str) -> set[tuple[str, str]]:
@@ -29,8 +30,8 @@ def parse_allowlist(text: str) -> set[tuple[str, str]]:
     return out
 
 
-def _allowed() -> set[tuple[str, str]]:
-    return parse_allowlist(ALLOWLIST.read_text(encoding="utf-8"))
+def _allowed(path: Path = ALLOWLIST) -> set[tuple[str, str]]:
+    return parse_allowlist(path.read_text(encoding="utf-8"))
 
 
 def untranslated() -> list[str]:
@@ -54,8 +55,9 @@ def test_no_untranslated():
 def test_msgids_are_english():
     """The message ids (in _()/ngettext() and in grillo.pot) are English: Italian goes in it.po.
 
-    A rare false positive can go in untranslated_allowlist.txt (path: "literal"  # reason)."""
-    allowed = _allowed()
+    The Italian-looking generic words that excuse literals in untranslated_allowlist.txt do not apply
+    here. A rare English msgid that looks Italian goes in msgid_allowlist.txt (path: "msgid"  # reason)."""
+    allowed = _allowed(MSGID_ALLOWLIST)
     hits = []
     for path in sorted((ROOT / "grillo").rglob("*.py")):
         rel = path.relative_to(ROOT).as_posix()
@@ -70,6 +72,8 @@ def test_msgids_are_english():
         for m in read_po(f):
             ids = m.id if isinstance(m.id, (tuple, list)) else (m.id,)
             hits += [f"grillo.pot: {i!r}" for i in ids if i and chk.has_italian(i)]
+            if m.context and chk.has_italian(m.context):
+                hits.append(f"grillo.pot: context {m.context!r}")
     assert not hits, "Italian message ids:\n" + "\n".join(hits)
 
 
@@ -83,6 +87,11 @@ def test_allowlist_keys_on_text_not_on_line():
     for source in (src, moved):
         (line, text), = chk.literals(source, translated=False)
         assert ("a.py", chk.normalize(text)) in entries
+
+
+def test_italian_pgettext_context_is_found():
+    assert chk.msgids('pgettext("menu item", "checked")\npgettext("voce di menu", "checked")\n') == [
+        (1, "menu item"), (1, "checked"), (2, "voce di menu"), (2, "checked")]
 
 
 def test_has_italian():

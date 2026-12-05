@@ -5,7 +5,7 @@
 import json
 
 from grillo.braille_presentazione import Presentazione, valida
-from grillo.i18n import _
+from grillo.i18n import _, pgettext
 
 CASELLA = [("nome", "Ricordami"), ("ruolo", "casella di controllo"), ("stato", "non selezionata")]
 VOCE = [("nome", "Documenti"), ("stato", "non selezionato"), ("posizione", "3 di 7")]
@@ -119,3 +119,11 @@ def test_le_regole_dell_utente_valgono_per_id_o_per_testo_detto_nella_lingua_di_
     assert by_id.testo(box) == ("A csl no" if language == "it" else "A chk no")
     assert by_said.testo([("nome", "Send"), ("ruolo", _("button"))]) == "Send bt"
     assert by_said.testo([("nome", "Home"), ("ruolo", _("link"))]) == "lnk Home"
+
+
+def test_una_regola_per_id_vale_anche_se_due_id_si_dicono_uguale(language):
+    """In inglese «checked» è sia di una casella sia di una voce di menu spuntata: la regola dell'id vale."""
+    p = Presentazione({"stati": {"spuntato": "X"}})
+    spuntato = pgettext("item with a check box", "checked")
+    assert p.testo([("nome", "Docs"), ("stato", spuntato)]) == "Docs X"
+    assert Presentazione().testo([("nome", "Docs"), ("stato", spuntato)]) == ("Docs ⣏⣿⣹" if language == "it" else "Docs (x)")

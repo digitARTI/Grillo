@@ -122,12 +122,12 @@ def literals(source: str, translated: bool = True) -> list[tuple[int, str]]:
 
 
 def msgids(source: str) -> list[tuple[int, str]]:
-    """(line, text) of the message ids in _() and ngettext() calls (every plural form)."""
+    """(line, text) of the message ids in _() and ngettext() calls (every plural form) and of the context of pgettext()."""
     found = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Call) and _is_translate_call(node):
             name = _name(node.func)
-            args = node.args[1:2] if name == "pgettext" else node.args[:2 if name == "ngettext" else 1]
+            args = node.args[:2] if name in ("pgettext", "ngettext") else node.args[:1]  # pgettext: the context too
             for arg in args:
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                     found.append((arg.lineno, arg.value))

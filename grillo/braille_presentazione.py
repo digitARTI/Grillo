@@ -111,19 +111,18 @@ STATI_ABBREVIATI = {
 }
 # Come il lettore scrive «3 di 7» (_("{position} of {total}")) e come si abbrevia sulla barra.
 POSIZIONE_DETTA = {"it": " di ", "en": " of "}
-_inversi: dict[str, tuple[dict[str, str], dict[str, str]]] = {}
+_inversi: dict[str, tuple[dict[str, list[str]], dict[str, list[str]]]] = {}
 
 
-def _inverso() -> tuple[dict[str, str], dict[str, str]]:
-    """(testo detto -> id del ruolo, testo detto -> id dello stato) nella lingua di Grillo."""
+def _inverso() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """(testo detto -> id dei ruoli, testo detto -> id degli stati) nella lingua di Grillo. Più id possono
+    avere lo stesso testo detto (in inglese «checked» è sia di una casella sia di una voce con la sua casella)."""
     lingua = current_language()
     if lingua not in _inversi:
-        # Two ids can be said with the same English words ("checked" for a check box and for an item with one):
-        # the first one wins, and both have the same abbreviation unless the user changes one of them.
-        inversi = ({}, {})
+        inversi: tuple[dict[str, list[str]], dict[str, list[str]]] = ({}, {})
         for dettos, inverso in ((_ruoli_detti(), inversi[0]), (_stati_detti(), inversi[1])):
             for i, t in dettos.items():
-                inverso.setdefault(t, i)
+                inverso.setdefault(t, []).append(i)
         _inversi[lingua] = inversi
     return _inversi[lingua]
 
@@ -133,14 +132,17 @@ def _lingua() -> str:
 
 
 def _abbrevia(t: str, utente: dict, base: dict, inverso: dict) -> str:
-    """Il testo detto -> la sua abbreviazione: prima la regola dell'utente (per testo detto o per id), poi quella
-    di base per l'id; un testo che non è un ruolo o uno stato noto resta com'è."""
+    """Il testo detto -> la sua abbreviazione: prima la regola dell'utente (per testo detto o per uno degli id
+    che si dicono così), poi quella di base per l'id; un testo che non è un ruolo o uno stato noto resta com'è."""
     if t in utente:
         return utente[t]
-    i = inverso.get(t)
-    if i is None:
+    ids = inverso.get(t)
+    if not ids:
         return t
-    return utente[i] if i in utente else base.get(i, t)
+    for i in ids:
+        if i in utente:
+            return utente[i]
+    return base.get(ids[0], t)
 
 
 BASE = {"ordine": list(PEZZI), "ruoli": {}, "stati": {}, "per_ruolo": {}, "app": {}}
@@ -237,7 +239,8 @@ class Presentazione:
         lingua = _lingua()
         ruolo = next((t for c, t in parti if c == "ruolo"), tipo or "elemento")
         per_ruolo = r.get("per_ruolo", {})
-        ordine = (per_ruolo.get(ruolo) or per_ruolo.get(ruoli_inv.get(ruolo), {})).get("ordine", r["ordine"])
+        regola = per_ruolo.get(ruolo) or next((per_ruolo[i] for i in ruoli_inv.get(ruolo, []) if i in per_ruolo), {})
+        ordine = regola.get("ordine", r["ordine"])
         out = []
         for pezzo in ordine:
             for campo, t in parti:
