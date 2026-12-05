@@ -159,7 +159,8 @@ class Registro:
             classe_finestra = lambda hwnd: ""  # noqa: E731
         from .console import ModuloConsole
         from .java import ModuloJava
+        from .libreoffice import ModuloLibreOffice
         from .web import ModuloWeb
 
-        return cls([ModuloJava(lettore), ModuloConsole(lettore), ModuloWeb(lettore)], Modulo(lettore),
-                   nome_finestra, classe_finestra)
+        return cls([ModuloJava(lettore), ModuloConsole(lettore), ModuloLibreOffice(lettore), ModuloWeb(lettore)],
+                   Modulo(lettore), nome_finestra, classe_finestra)

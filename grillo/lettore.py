@@ -160,6 +160,9 @@ def stati(d: dict) -> list[str]:
         # della pagina a ogni cambio di finestra. Il testo si legge con le frecce e con i comandi.
         valore = " ".join(str(d.get("valore") or "").split())
         out.append(valore[:200] if valore else "vuoto")
+    elif d.get("cella") and d.get("ha_valore"):  # una cella di un foglio (moduli/libreoffice.py): il contenuto
+        valore = " ".join(str(d.get("valore") or "").split())
+        out.append(valore[:200] if valore else "vuota")
     elif d.get("ha_intervallo") and isinstance(d.get("intervallo"), (int, float)):
         out.append(f"{d['intervallo']:g}".replace(".", ","))
     if tipo in _SCRIVIBILI and d.get("sola_lettura") and d.get("ha_valore"):
