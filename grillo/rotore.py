@@ -8,32 +8,46 @@ Le azioni dei modi non stanno qui: il lettore le collega per `chiave`.
 from dataclasses import dataclass
 from typing import Literal
 
+from .i18n import _
+
 Contesto = Literal["web", "testo", "altro"]
 
 _TUTTI = frozenset({"web", "testo", "altro"})
 
 
+def _nomi() -> dict[str, str]:
+    """Come si dice ogni modo, nella lingua di adesso (le chiavi restano in italiano, sono interne)."""
+    return {"titoli": _("Headings"), "collegamenti": _("Links"), "campi": _("Fields"),
+            "pulsanti": _("Buttons"), "riferimenti": _("Landmarks"), "caratteri": _("Characters"),
+            "parole": _("Words"), "righe": _("Lines"), "velocita": _("Speed"), "volume": _("Volume"),
+            "eco_caratteri": _("Character echo"), "eco_parole": _("Word echo")}
+
+
 @dataclass(frozen=True)
 class Modo:
     chiave: str
-    nome: str
     contesti: frozenset[str]
     impostazione: bool = False
 
+    @property
+    def nome(self) -> str:
+        """Il nome detto a voce: si traduce al momento, non quando il modulo viene importato."""
+        return _nomi()[self.chiave]
+
 
 MODI: list[Modo] = [
-    Modo("titoli", "Titoli", frozenset({"web"})),
-    Modo("collegamenti", "Collegamenti", frozenset({"web"})),
-    Modo("campi", "Campi", frozenset({"web"})),
-    Modo("pulsanti", "Pulsanti", frozenset({"web"})),
-    Modo("riferimenti", "Punti di riferimento", frozenset({"web"})),
-    Modo("caratteri", "Caratteri", frozenset({"testo"})),
-    Modo("parole", "Parole", frozenset({"testo"})),
-    Modo("righe", "Righe", frozenset({"testo"})),
-    Modo("velocita", "Velocità", _TUTTI, True),
-    Modo("volume", "Volume", _TUTTI, True),
-    Modo("eco_caratteri", "Eco dei caratteri", _TUTTI, True),
-    Modo("eco_parole", "Eco delle parole", _TUTTI, True),
+    Modo("titoli", frozenset({"web"})),
+    Modo("collegamenti", frozenset({"web"})),
+    Modo("campi", frozenset({"web"})),
+    Modo("pulsanti", frozenset({"web"})),
+    Modo("riferimenti", frozenset({"web"})),
+    Modo("caratteri", frozenset({"testo"})),
+    Modo("parole", frozenset({"testo"})),
+    Modo("righe", frozenset({"testo"})),
+    Modo("velocita", _TUTTI, True),
+    Modo("volume", _TUTTI, True),
+    Modo("eco_caratteri", _TUTTI, True),
+    Modo("eco_parole", _TUTTI, True),
 ]
 
 

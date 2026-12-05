@@ -25,29 +25,38 @@ from .dizionario import Pronuncia
 from .etichette import ETICHETTE
 from .gesti import Gesti
 from . import comandi, impostazioni
+from .i18n import _, current_language, ngettext
 from .impostazioni import leggi
 from .parlato import VELOCITA, VOLUME, Voce, segnale_errore
 from .comandi import COMANDI
 from .rotore import Modo, Rotore
-from .tasti import ALT, CTRL, MAIUSC, VK, WIN, Tasti
+from .tasti import ALT, CTRL, MAIUSC, VK, WIN, TabellaPerLingua, Tasti
 
 log = logging.getLogger("grillo.lettore")
 log_barra = logging.getLogger("grillo.barra.lettore")  # finisce anche in logs/braille.log
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
+def _ruoli() -> dict[int, str]:
+    return {50000: _("button"), 50001: _("calendar"), 50002: _("check box"), 50003: _("combo box"),
+            50004: _("edit"), 50005: _("link"), 50006: _("image"), 50008: _("list"), 50009: _("menu"),
+            50010: _("menu bar"), 50012: _("progress bar"), 50013: _("radio button"),
+            50014: _("scroll bar"), 50015: _("slider"), 50016: _("spin box"), 50017: _("status bar"),
+            50018: _("tab control"), 50019: _("tab"), 50021: _("tool bar"), 50022: _("tool tip"),
+            50023: _("tree view"), 50026: _("group"), 50028: _("grid"), 50030: _("document"),
+            50031: _("menu button"), 50032: _("window"), 50034: _("header"), 50035: _("header"),
+            50036: _("table"), 50037: _("title bar")}
+
+
 # Come si chiama ad alta voce ogni tipo di controllo. Quelli che mancano non si dicono: di una
-# voce d'elenco o di un testo basta il nome.
-RUOLI = {50000: "pulsante", 50001: "calendario", 50002: "casella di controllo", 50003: "casella combinata",
-         50004: "campo di testo", 50005: "collegamento", 50006: "immagine", 50008: "elenco", 50009: "menu",
-         50010: "barra dei menu", 50012: "barra di avanzamento", 50013: "pulsante di opzione",
-         50014: "barra di scorrimento", 50015: "cursore", 50016: "casella numerica", 50017: "barra di stato",
-         50018: "schede", 50019: "scheda", 50021: "barra degli strumenti", 50022: "suggerimento", 50023: "albero",
-         50026: "gruppo", 50028: "griglia", 50030: "documento", 50031: "pulsante con menu", 50032: "finestra",
-         50034: "intestazione", 50035: "intestazione", 50036: "tabella", 50037: "barra del titolo"}
-# Gli stati che il lettore dice dopo il nome e il ruolo (vedi stati): si preparano in anticipo
-STATI_DETTI = ("selezionata", "non selezionata", "selezionata in parte", "selezionato", "non selezionato",
-               "spuntato", "non spuntato", "spuntato in parte", "premuto", "non premuto", "attivato",
-               "disattivato", "espanso", "compresso", "non disponibile", "sola lettura", "sottomenu")
+# voce d'elenco o di un testo basta il nome. Si traduce quando serve, non all'importazione.
+RUOLI = TabellaPerLingua(_ruoli)
+
+
+def _stati_detti() -> tuple[str, ...]:
+    """Gli stati che il lettore dice dopo il nome e il ruolo (vedi stati): si preparano in anticipo."""
+    return (_("checked"), _("not checked"), _("half checked"), _("selected"), _("not selected"),
+            _("marked"), _("not marked"), _("half marked"), _("pressed"), _("not pressed"), _("switched on"),
+            _("switched off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
 _CASELLA, _COMBINATA, _CAMPO, _OPZIONE, _SCHEDA, _DOCUMENTO = 50002, 50003, 50004, 50013, 50019, 50030
 _VOCE_DI_MENU = 50011
 _CELLA = 50029
@@ -56,15 +65,27 @@ _VOCI = {50007, 50024, 50029}           # voci di elenco, di albero, righe
 _SCRIVIBILI = {_CAMPO, _DOCUMENTO}
 _CONTENITORI = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
 
-CARATTERI = {" ": "spazio", ".": "punto", ",": "virgola", ";": "punto e virgola", ":": "due punti",
-             "!": "punto esclamativo", "?": "punto interrogativo", "-": "trattino", "_": "trattino basso",
-             "'": "apostrofo", '"': "virgolette", "(": "aperta tonda", ")": "chiusa tonda", "[": "aperta quadra",
-             "]": "chiusa quadra", "{": "aperta graffa", "}": "chiusa graffa", "/": "barra", "\\": "barra rovesciata",
-             "@": "chiocciola", "#": "cancelletto", "*": "asterisco", "+": "più", "=": "uguale", "<": "minore",
-             ">": "maggiore", "&": "e commerciale", "%": "percento", "€": "euro", "$": "dollaro", "|": "barra verticale"}
-GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
-MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre",
-        "novembre", "dicembre"]
+def _caratteri() -> dict[str, str]:
+    return {" ": _("space"), ".": _("dot"), ",": _("comma"), ";": _("semicolon"), ":": _("colon"),
+            "!": _("exclamation mark"), "?": _("question mark"), "-": _("dash"), "_": _("underscore"),
+            "'": _("apostrophe"), '"': _("quote"), "(": _("open parenthesis"), ")": _("close parenthesis"),
+            "[": _("open bracket"), "]": _("close bracket"), "{": _("open brace"), "}": _("close brace"),
+            "/": _("slash"), "\\": _("backslash"), "@": _("at"), "#": _("hash"), "*": _("star"),
+            "+": _("plus"), "=": _("equals"), "<": _("less than"), ">": _("greater than"), "&": _("and sign"),
+            "%": _("percent"), "€": _("euro"), "$": _("dollar"), "|": _("vertical bar")}
+
+
+# Come si dice ogni carattere che non è una lettera o una cifra; si traduce quando serve.
+CARATTERI = TabellaPerLingua(_caratteri)
+
+
+def _giorni() -> list[str]:
+    return [_("Monday"), _("Tuesday"), _("Wednesday"), _("Thursday"), _("Friday"), _("Saturday"), _("Sunday")]
+
+
+def _mesi() -> list[str]:
+    return [_("January"), _("February"), _("March"), _("April"), _("May"), _("June"), _("July"), _("August"),
+            _("September"), _("October"), _("November"), _("December")]
 
 DOPO_IL_TASTO = 0.12  # secondi: rete di sicurezza se dopo un tasto non arriva nessun evento
 DOPO_UN_CAMBIO = 0.5  # secondi dopo un tasto in cui un «qui è cambiato qualcosa» va guardato
@@ -131,47 +152,48 @@ def stati(d: dict) -> list[str]:
     if d.get("ha_spunta") and tipo == _OPZIONE:
         # Un pulsante di opzione è «selezionato» o no. Firefox ne espone anche la spunta: una volta basta.
         if not d.get("ha_selezione"):
-            out.append("selezionato" if d.get("spunta") == 1 else "non selezionato")
+            out.append(_("selected") if d.get("spunta") == 1 else _("not selected"))
     elif d.get("ha_spunta"):
         s = d.get("spunta")
         if tipo == _CASELLA:
-            out.append({0: "non selezionata", 1: "selezionata"}.get(s, "selezionata in parte"))
+            out.append({0: _("not checked"), 1: _("checked")}.get(s, _("half checked")))
         elif _interruttore(d):
-            out.append("attivato" if s == 1 else "disattivato")
+            out.append(_("switched on") if s == 1 else _("switched off"))
         elif tipo in _VOCI:  # una voce d'albero o d'elenco con la sua casella (Opzioni cartella)
-            out.append({0: "non spuntato", 1: "spuntato"}.get(s, "spuntato in parte"))
+            out.append({0: _("not marked"), 1: _("marked")}.get(s, _("half marked")))
         else:
-            out.append("premuto" if s == 1 else "non premuto")
+            out.append(_("pressed") if s == 1 else _("not pressed"))
     if d.get("ha_selezione"):
         if tipo in (_SCHEDA, _OPZIONE):
-            out.append("selezionato" if d.get("selezionato") else "non selezionato")
+            out.append(_("selected") if d.get("selezionato") else _("not selected"))
         elif tipo in _VOCI and not d.get("selezionato"):
-            out.append("non selezionato")
+            out.append(_("not selected"))
     if d.get("ha_espansione") and d.get("espansione") in (0, 1):
         # Una voce di menu che si apre è un «sottomenu», aperto o chiuso: così non cambia stato mentre
         # il menu si apre e si chiude, e non si sente «espanso» e subito dopo «compresso».
-        out.append("sottomenu" if tipo == _VOCE_DI_MENU else "espanso" if d["espansione"] == 1 else "compresso")
+        out.append(_("submenu") if tipo == _VOCE_DI_MENU else _("expanded") if d["espansione"] == 1 else _("collapsed"))
     if d.get("password"):
-        out.append("password")
+        out.append(_("password"))
     elif tipo in (_CAMPO, _COMBINATA) and d.get("ha_valore"):
         # Di un documento no: il «valore» è tutto il testo, e arrivandoci si sentirebbe l'inizio
         # della pagina a ogni cambio di finestra. Il testo si legge con le frecce e con i comandi.
         valore = " ".join(str(d.get("valore") or "").split())
-        out.append(valore[:200] if valore else "vuoto")
+        out.append(valore[:200] if valore else _("empty"))
     elif d.get("ha_intervallo") and isinstance(d.get("intervallo"), (int, float)):
-        out.append(f"{d['intervallo']:g}".replace(".", ","))
+        numero = f"{d['intervallo']:g}"
+        out.append(numero.replace(".", ",") if current_language() == "it" else numero)  # la virgola dei decimali
     if tipo in _SCRIVIBILI and d.get("sola_lettura") and d.get("ha_valore"):
-        out.append("sola lettura")
+        out.append(_("read only"))
     out += d.get("di_menu") or []  # di una voce di menu classico: spuntata, sottomenu, la scorciatoia
     if d.get("abilitato") is False:
-        out.append("non disponibile")
+        out.append(_("unavailable"))
     return out
 
 
 def cambi(d: dict, nuovi: list[str], freccia: bool) -> list[str]:
     """Quali cambi di stato dire dopo un tasto. Una voce d'elenco che perde la selezione perché con una
     freccia ci si è spostati sulla successiva non si dice: subito dopo arriva la voce nuova."""
-    if freccia and d.get("tipo") in _VOCI and nuovi == ["non selezionato"]:
+    if freccia and d.get("tipo") in _VOCI and nuovi == [_("not selected")]:
         return []
     return nuovi
 
@@ -182,15 +204,15 @@ def parti(d: dict) -> list[tuple[str, str]]:
     abbrevia (braille.abbrevia). Un'etichetta imparata (Grillo+E) vale come nome."""
     nome = ETICHETTE.nome(d) or d.get("nome") or ""
     out = [("nome", nome)]
-    ruolo = "interruttore" if _interruttore(d) else RUOLI.get(d.get("tipo"))
+    ruolo = _("switch") if _interruttore(d) else RUOLI.get(d.get("tipo"))
     if ruolo:
         out.append(("ruolo", ruolo))
     elif not nome:
-        out.append(("ruolo", str(d.get("tipo_locale") or "elemento")))
+        out.append(("ruolo", str(d.get("tipo_locale") or _("element"))))
     out += [("stato", s) for s in stati(d)]
     try:
         if int(d.get("posizione") or 0) > 0 and int(d.get("quanti") or 0) > 0:
-            out.append(("posizione", f"{int(d['posizione'])} di {int(d['quanti'])}"))
+            out.append(("posizione", _("{position} of {total}").format(position=int(d["posizione"]), total=int(d["quanti"]))))
     except (TypeError, ValueError):
         pass
     return [(campo, testo) for campo, testo in out if testo]
@@ -198,7 +220,7 @@ def parti(d: dict) -> list[tuple[str, str]]:
 
 def frase(d: dict) -> str:
     """Come si annuncia un elemento: nome, tipo, stato, posizione. Es. «Invia, pulsante»."""
-    return ", ".join(testo for _, testo in parti(d))
+    return ", ".join(testo for __, testo in parti(d))
 
 
 def stesso(a: dict | None, b: dict | None, rettangolo: bool = True) -> bool:
@@ -209,12 +231,23 @@ def stesso(a: dict | None, b: dict | None, rettangolo: bool = True) -> bool:
 def carattere(c: str) -> str:
     if c in CARATTERI:
         return CARATTERI[c]
-    return f"{c} maiuscola" if c.isupper() else c
+    return _("capital {letter}").format(letter=c) if c.isupper() else c
 
 
 def ora() -> str:
     n = dt.datetime.now()
-    return f"Sono le {n.hour} e {n.minute:02d}, {GIORNI[n.weekday()]} {n.day} {MESI[n.month - 1]}"
+    return _("It is {hour}:{minute:02d}, {weekday} {month} {day}").format(
+        hour=n.hour, minute=n.minute, weekday=_giorni()[n.weekday()], day=n.day, month=_mesi()[n.month - 1])
+
+
+def _genere_rev(e) -> str:
+    """Che cosa è un elemento della revisione, a parole: il ruolo dalle regole, se no se è una scritta, un'icona
+    o un riquadro (le chiavi di revisione.py restano in italiano)."""
+    if e.ruolo:
+        from .ruoli import ruolo_detto
+
+        return ruolo_detto(e.ruolo)
+    return {"scritta": _("caption"), "icona": _("icon"), "riquadro": _("box")}.get(e.tipo, e.tipo)
 
 
 def _titolo(hwnd: int) -> str:
@@ -237,7 +270,7 @@ def processi_davanti() -> set[int]:
     if not hwnd:
         return pids
 
-    def aggiungi(h, _=None) -> bool:
+    def aggiungi(h, __=None) -> bool:
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
         if pid.value:
@@ -260,8 +293,8 @@ class Lettore:
         # ruolo a metà frase tiene la virgola, che per la voce è un altro pezzo (cambia l'intonazione).
         ruoli = list(dict.fromkeys(RUOLI.values()))
         self.voce.prepara([carattere(c) for c in "abcdefghijklmnopqrstuvwxyz0123456789"]
-                          + list(CARATTERI.values()) + ["vuoto", "fine", "a capo", "asterisco"]
-                          + list(STATI_DETTI) + [r + "," for r in ruoli] + ruoli)
+                          + list(CARATTERI.values()) + [_("empty"), _("end"), _("new line"), _("star")]
+                          + list(_stati_detti()) + [r + "," for r in ruoli] + ruoli)
         self.eco_caratteri = leggi("tastiera.eco_caratteri")
         self.eco_parole = leggi("tastiera.eco_parole")
         self.comandi = comandi.attivi()    # i tasti di base con quelli scelti dall'utente (tasti.json)
@@ -532,11 +565,11 @@ class Lettore:
         if unita == _SELEZIONE:
             scelto = eventi.selezione()
             if not scelto:
-                detto = "nessuna selezione"
+                detto = _("no selection")
             elif len(scelto) <= 200:
-                detto = f"selezionato {scelto}"
+                detto = _("selected {text}").format(text=scelto)
             else:
-                detto = f"selezionati {len(scelto)} caratteri"
+                detto = ngettext("{n} character selected", "{n} characters selected", len(scelto)).format(n=len(scelto))
             self.voce.di(detto, da=quando, scritto=True)
             self._riga_e_selezione_al_braille()
             return
@@ -545,7 +578,7 @@ class Lettore:
             self._riga_al_braille()
             via = _cancellato(prima, self._riga)
             if via:
-                self.voce.di("a capo" if via in "\r\n" else carattere(via), da=quando)
+                self.voce.di(_("new line") if via in "\r\n" else carattere(via), da=quando)
             return
         if (self._ultimo or {}).get("java"):
             testo = self.java.testo_al_cursore(unita)
@@ -554,9 +587,9 @@ class Lettore:
         if testo is None:
             return  # l'elemento non espone il testo: non c'è niente da leggere
         if unita == eventi.CARATTERE:
-            detto = "a capo" if testo in ("\r", "\n", "\r\n") else carattere(testo) if testo else "fine"
+            detto = _("new line") if testo in ("\r", "\n", "\r\n") else carattere(testo) if testo else _("end")
         else:
-            detto = testo.strip() or "vuoto"
+            detto = testo.strip() or _("empty")
         self.voce.di(detto, da=quando, scritto=True)
         self._riga = eventi.riga_e_posizione()  # dopo aver parlato: la copia per l'eco di Backspace
         if self._riga:
@@ -593,11 +626,14 @@ class Lettore:
         self.braille.collega(barra)
         if barra is not None:
             righe = getattr(barra, "righe", 1)
-            misura = f"{righe} righe da {barra.celle // righe} celle" if righe > 1 else f"{barra.celle} celle"
+            celle = barra.celle // righe
+            misura = (_("{rows} rows of {cells} cells").format(rows=righe, cells=celle) if righe > 1
+                      else ngettext("{n} cell", "{n} cells", barra.celle).format(n=barra.celle))
             log_barra.info("Barra braille collegata: %s, %s", barra.nome, misura)
-            self.voce.di(f"Barra braille collegata: {barra.nome}, {misura}", interrompi=False)
+            self.voce.di(_("Braille display connected: {name}, {size}").format(name=barra.nome, size=misura),
+                         interrompi=False)
         else:
-            self.voce.di("Barra braille scollegata", interrompi=False)
+            self.voce.di(_("Braille display disconnected"), interrompi=False)
 
     def _barra_avviso(self, testo: str) -> None:
         log_barra.info("Barra: %s", testo)
@@ -667,10 +703,10 @@ class Lettore:
                 self._barra_freccia(0x23)
         elif tipo == "barra" and cosa == "studio":
             self._studio = not self._studio
-            detto = ("Modalità studio: i tasti di instradamento dicono il carattere" if self._studio
-                     else "Modalità studio spenta")
+            detto = (_("Study mode: the routing keys say the character") if self._studio
+                     else _("Study mode off"))
             self.voce.di(detto, forza=True)
-            self.braille.messaggio("studio" if self._studio else "studio spento", time.perf_counter())
+            self.braille.messaggio(_("study") if self._studio else _("study off"), time.perf_counter())
         elif tipo == "tasti":
             codici = braille_tasti.combinazione(cosa) or []
             if len(codici) == 1 and (codici[0][0] in _SPOSTA or codici[0][0] == 0x0D):
@@ -692,10 +728,10 @@ class Lettore:
         if not braille_tasti.scrivi(testo, cancella):
             self._scrittura.fine()
             log_barra.warning("Scrittura dalla barra rifiutata dalla finestra (forse aperta come amministratore)")
-            self.voce.di("Questa finestra non accetta la scrittura dalla barra", forza=True)
+            self.voce.di(_("This window does not accept typing from the display"), forza=True)
             return
         t = time.perf_counter()
-        for _ in range(cancella):
+        for __ in range(cancella):
             if self._riga is not None and self._riga[1] > 0:
                 r, p = self._riga
                 if self.eco_caratteri:
@@ -709,7 +745,7 @@ class Lettore:
     def _barra_studia(self, cella: int) -> None:
         """Modalità studio: il carattere sotto la cella, detto. Il cursore non si sposta."""
         ch = self.braille.carattere_alla_cella(cella)
-        self.voce.di("vuoto" if ch is None else carattere(ch), forza=True)
+        self.voce.di(_("empty") if ch is None else carattere(ch), forza=True)
 
     def _barra_conferma(self, g: "braille_hid.Gesto") -> None:
         """Una domanda dell'assistente in attesa: s o n scritte sulla tastiera braille rispondono. La risposta
@@ -729,7 +765,7 @@ class Lettore:
             lettera = next(iter(g.tasti))[len("carattere:"):].lower()   # già tradotta da BRLTTY
         else:
             lettera = ""
-        vk = {"s": VK["s"], "n": VK["n"]}.get(lettera, 0)
+        vk = {"s": VK["s"], "y": VK["y"], "n": VK["n"]}.get(lettera, 0)  # sì o yes: la S e la Y valgono uguale
         self._tasto_conferma(vk, time.perf_counter())
 
     def _barra_freccia(self, vk: int, parla: bool = False) -> None:
@@ -761,7 +797,7 @@ class Lettore:
             return
         passi = dove - self._riga[1]
         vk = 0x27 if passi > 0 else 0x25
-        for _ in range(min(abs(passi), 400)):
+        for __ in range(min(abs(passi), 400)):
             self._rotore_freccia(vk, False)
         self._tasto_a, self._vk, self._parola = time.perf_counter(), vk, ""
 
@@ -926,7 +962,7 @@ class Lettore:
                 contesto = titolo
         scheda, self._scheda = self._scheda, None
         if (scheda and t - scheda[1] < DOPO_UN_CAMBIO and d.get("tipo") != _SCHEDA and scheda[0] != d.get("nome")):
-            testo = f"scheda {scheda[0]}. {testo}"  # Ctrl+Tab: in quale pagina si è finiti
+            testo = _("tab {name}. {text}").format(name=scheda[0], text=testo)  # Ctrl+Tab: in quale pagina si è finiti
         self._ultimo, self._ultimo_a = d, t
         log.info("Focus: %s", testo)
         self.voce.di(testo, da=da)
@@ -1186,7 +1222,7 @@ class Lettore:
         if modo.chiave == "volume":
             return str(self.voce.volume)
         if modo.impostazione:
-            return "attivo" if getattr(self, modo.chiave) else "spento"
+            return _("on") if getattr(self, modo.chiave) else _("off")
         return ""
 
     def _rotore_mostra(self, valore: str = "") -> None:
@@ -1213,13 +1249,13 @@ class Lettore:
         try:
             tp.accendi()
         except Exception:
-            log.exception("Modalità touchpad non partita")
-            self.voce.di("La modalità touchpad non è partita")
+            log.exception("Touchpad mode did not start")
+            self.voce.di(_("Touchpad mode did not start"))
             return
         self.touchpad, self._gesti = tp, Gesti(self._gesto)
         self.tasti.su_esc = lambda: self._esc_touchpad(tp)
         self._touchpad_mostra(True)
-        self.voce.di("Rotore sul touchpad, anche il mouse è fermo. Esc per uscire")
+        self.voce.di(_("Rotor on the touchpad, the mouse is frozen too. Esc to leave"))
         if leggi("generale.suoni"):
             self.voce.suono("rotore")
 
@@ -1248,7 +1284,7 @@ class Lettore:
         if tp is not None and tp is not self.touchpad:
             return  # un Esc o una caduta di una modalità touchpad già finita
         if self._spegni_touchpad():
-            self.voce.di("Touchpad normale")
+            self.voce.di(_("Normal touchpad"))
 
     def _dita(self, dita: dict, t: float) -> None:
         g = self._gesti  # una volta sola: la modalità può spegnersi intanto
@@ -1281,19 +1317,19 @@ class Lettore:
     def leggi_focus(self) -> None:
         d = self._focus_ora()
         self._ultimo = d or self._ultimo
-        self.voce.di(frase(d) if d else "Nessun elemento ha il focus")
+        self.voce.di(frase(d) if d else _("No element has focus"))
 
     def leggi_titolo(self) -> None:
-        self.voce.di(_titolo(user32.GetForegroundWindow()) or "Finestra senza titolo")
+        self.voce.di(_titolo(user32.GetForegroundWindow()) or _("Untitled window"))
 
     def dove_sono(self) -> None:
         d = self._focus_ora()
-        titolo = _titolo(user32.GetForegroundWindow()) or "finestra senza titolo"
+        titolo = _titolo(user32.GetForegroundWindow()) or _("untitled window")
         self.voce.di(f"{titolo}. {frase(d)}" if d else titolo)
 
     def leggi_finestra(self) -> None:
         finestra = user32.GetForegroundWindow()
-        self.voce.di(_titolo(finestra) or "Finestra senza titolo")
+        self.voce.di(_titolo(finestra) or _("Untitled window"))
         self._gen_finestra = self.voce.generazione()  # un tasto premuto intanto zittisce anche il resto
         # In sottofondo: con migliaia di elementi (una cartella piena) leggerli tutti chiede dei secondi, e
         # intanto il lettore deve continuare a rispondere ai tasti.
@@ -1318,7 +1354,7 @@ class Lettore:
             self._ocr(finestra)
 
     def leggi_ocr(self) -> None:
-        self.voce.di("Leggo dallo schermo")
+        self.voce.di(_("Reading from the screen"))
         self._ocr(user32.GetForegroundWindow())
 
     def _ocr(self, finestra: int) -> None:
@@ -1326,9 +1362,9 @@ class Lettore:
             try:
                 righe = capire.testo_ocr(hwnd)
             except Exception as e:
-                log.warning("OCR non riuscito: %s", e)
-                return "Non riesco a leggere lo schermo."
-            return "\n".join(righe) or "Sullo schermo non leggo scritte."
+                log.warning("OCR failed: %s", e)
+                return _("I can't read the screen.")
+            return "\n".join(righe) or _("I can't see any text on the screen.")
 
         self._in_sottofondo(lavoro, finestra)
 
@@ -1344,8 +1380,8 @@ class Lettore:
             try:
                 risposta = lavoro(finestra)
             except Exception:
-                log.exception("Errore in un lavoro in sottofondo")
-                risposta = "Qualcosa è andato storto."
+                log.exception("Error in a background job")
+                risposta = _("Something went wrong.")
             self._q.put((evento, n, risposta, t))
 
         threading.Thread(target=gira, name="capire", daemon=True).start()
@@ -1357,16 +1393,16 @@ class Lettore:
         for f in (f.strip() for f in _FRASI.split(testo)):
             if f:
                 self.voce.di(f, interrompi=False, da=t)
-        self.braille.lettura(" ".join(testo.split()) or "vuoto")   # una descrizione, l'OCR: da leggere scorrendo
+        self.braille.lettura(" ".join(testo.split()) or _("empty"))   # una descrizione, l'OCR: da leggere scorrendo
 
     def descrivi_schermata(self) -> None:
-        self.voce.di("Guardo la schermata")
+        self.voce.di(_("Looking at the screen"))
         if self.assistente_vivo:
             return self._capire_remoto("descrivi")
         self._in_sottofondo(lambda hwnd: capire.descrivi(hwnd, self.web), user32.GetForegroundWindow())
 
     def riassumi(self) -> None:
-        self.voce.di("Riassumo")
+        self.voce.di(_("Summarizing"))
         if self.assistente_vivo:
             return self._capire_remoto("riassumi")
         self._in_sottofondo(lambda hwnd: capire.riassumi(hwnd, self.web), user32.GetForegroundWindow())
@@ -1377,12 +1413,12 @@ class Lettore:
             if tipo == "descrivi":
                 dati = {"titolo": capire.titolo(hwnd), "immagine": capire._immagine(hwnd)}
             else:
-                scritto, _ = capire.testo(hwnd, self.web)
+                scritto, __ = capire.testo(hwnd, self.web)
                 if not scritto.strip():
-                    return "Qui non trovo testo da riassumere."
+                    return _("There is no text here to summarize.")
                 dati = {"titolo": capire.titolo(hwnd), "testo": scritto}
             r = self.canale.chiedi({"t": "capire", "a": "assistente", "tipo": tipo, **dati}, attesa=200)
-            return (r or {}).get("testo") or "L'assistente non ha risposto."
+            return (r or {}).get("testo") or _("The assistant did not answer.")
 
         self._in_sottofondo(lavoro, user32.GetForegroundWindow())
 
@@ -1390,16 +1426,16 @@ class Lettore:
         self._cerca, self._scrivo = "", "domanda"
         self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
         if self.assistente_vivo:
-            self.voce.di("Domanda all'assistente. Scrivi e premi Invio.")
+            self.voce.di(_("Question for the assistant. Type and press Enter."))
         else:
-            self.voce.di("Domanda sulla schermata. Scrivi e premi Invio.")
+            self.voce.di(_("Question about the screen. Type and press Enter."))
 
     # --- l'assistente, con Grillo intero (nucleo.py) -------------------------------------------
 
     def _c_e_assistente(self) -> bool:
         if self.canale and self.assistente_vivo:
             return True
-        self.voce.di("L'assistente non è attivo")
+        self.voce.di(_("The assistant is not on"))
         return False
 
     def parla_assistente(self) -> None:
@@ -1424,21 +1460,21 @@ class Lettore:
         if self._c_e_assistente():
             self.voce.taci()
             self.canale.invia({"t": "cancel", "a": "assistente"})
-            self.voce.di("Fermo l'assistente")
+            self.voce.di(_("Stopping the assistant"))
 
     def aggiorna(self) -> None:
         if not (self.canale and self.interfaccia_viva):
-            self.voce.di("Gli aggiornamenti si fanno solo con Grillo avviato normalmente")
+            self.voce.di(_("Updates only work when Grillo is started normally"))
             return
         if self._conferma is not None:
-            self.voce.di("C'è una domanda in attesa: rispondi prima, poi riprova", forza=True)
+            self.voce.di(_("A question is waiting: answer it first, then try again"), forza=True)
             return
-        self.voce.di("Controllo gli aggiornamenti")
+        self.voce.di(_("Checking for updates"))
         self.canale.invia({"t": "aggiorna", "a": "supervisore"})
 
     def menu(self) -> None:
         if not (self.canale and self.interfaccia_viva):
-            self.voce.di("Il menu di Grillo non è disponibile")
+            self.voce.di(_("The Grillo menu is not available"))
             return
         self.canale.invia({"t": "apri", "a": "interfaccia", "cosa": "menu"})
 
@@ -1471,8 +1507,8 @@ class Lettore:
                 self._conferma = None
                 self.tasti.cattura = None
                 self.braille.chiudi_messaggio()
-                self.voce.di("Confermato" if msg.get("ok") else "Tempo scaduto, non ho fatto niente"
-                             if msg.get("scaduta") else "Annullato", forza=True)
+                self.voce.di(_("Confirmed") if msg.get("ok") else _("Time is up, I did nothing")
+                             if msg.get("scaduta") else _("Cancelled"), forza=True)
         elif t == "contesto?":
             self.canale.rispondi(msg, **self.contesto())
         elif t == "comando":
@@ -1486,26 +1522,28 @@ class Lettore:
         self._conferma = time.perf_counter()
         self._testo_conferma = testo
         self.tasti.cattura = lambda vk, ch: self._q.put(("tasto_conferma", vk, time.perf_counter()))
-        self.voce.di(f"Conferma richiesta. {testo}. Premi S per sì, N per no.", forza=True)
+        self.voce.di(_("Confirmation needed. {question}. Press Y for yes, N for no.").format(question=testo),
+                     forza=True)
         # Anche sulla barra, finché non si risponde (s o n anche dalla tastiera braille).
-        self.braille.messaggio(f"{testo} s/n", time.perf_counter(), durata=0)
+        self.braille.messaggio(_("{question} y/n").format(question=testo), time.perf_counter(), durata=0)
 
     def _tasto_conferma(self, vk: int, t: float) -> None:
         if self._conferma is None:
             return
         if t - self._conferma < 0.4:
             return  # premuto prima di aver sentito la domanda: non vale
-        if vk == VK["s"]:
+        if vk in (VK["s"], VK["y"]):  # la S dell'italiano e la Y dell'inglese valgono uguale
             ok = True
         elif vk in (VK["n"], VK["esc"]):
             ok = False
         else:
-            self.voce.di(f"{getattr(self, '_testo_conferma', '')}. Premi S per sì, N per no.", forza=True)  # ripete la domanda
+            self.voce.di(_("{question}. Press Y for yes, N for no.").format(
+                question=getattr(self, "_testo_conferma", "")), forza=True)  # ripete la domanda
             return
         self._conferma = None
         self.tasti.cattura = None
         self.braille.chiudi_messaggio()
-        self.voce.di("Confermato" if ok else "Annullato", forza=True)
+        self.voce.di(_("Confirmed") if ok else _("Cancelled"), forza=True)
         self.canale.invia({"t": "confirm", "a": "assistente", "v": ok, "src": "nucleo"})
 
     def contesto(self) -> dict:
@@ -1522,15 +1560,15 @@ class Lettore:
         return out
 
     def leggi_stato(self) -> None:
-        self.voce.di(eventi.barra_di_stato(user32.GetForegroundWindow()) or "Nessuna barra di stato")
+        self.voce.di(eventi.barra_di_stato(user32.GetForegroundWindow()) or _("No status bar"))
 
     def leggi_selezione(self) -> None:
         testo = eventi.selezione()
-        self.voce.di(f"Selezionato: {testo}" if testo else "Nessuna selezione", scritto=True)
+        self.voce.di(_("Selected: {text}").format(text=testo) if testo else _("No selection"), scritto=True)
 
     def leggi_riga(self) -> None:
         testo = eventi.testo_al_cursore(eventi.RIGA)
-        self.voce.di("Qui non c'è testo da leggere" if testo is None else testo.strip() or "vuoto", scritto=True)
+        self.voce.di(_("There is no text to read here") if testo is None else testo.strip() or _("empty"), scritto=True)
 
     def leggi_da_qui(self) -> None:
         if self.web.leggi_da_qui():
@@ -1542,14 +1580,14 @@ class Lettore:
         # Sulla barra va la frase che la voce sta dicendo, quando comincia a dirla (lettura continua sincronizzata).
         if not self.voce.attiva:
             # Voce spenta (Grillo+S): sulla barra tutto il testo, da leggere scorrendo.
-            self.braille.lettura(" ".join(frasi) or "vuoto")
+            self.braille.lettura(" ".join(frasi) or _("empty"))
             return
         gen = self.voce.generazione()
         al_via = ((lambda f: lambda: self._q.put(("lettura_al_braille", f, gen))) if self.braille.display
                   else (lambda f: None))
         if frasi:
             self.braille.lettura(frasi[0])
-        self.voce.di(frasi[0] if frasi else "vuoto", scritto=True)
+        self.voce.di(frasi[0] if frasi else _("empty"), scritto=True)
         for f in frasi[1:]:
             self.voce.di(f, interrompi=False, scritto=True, al_via=al_via(f))
 
@@ -1576,21 +1614,21 @@ class Lettore:
         self._elemento_al_braille(d)
 
     def oggetto_successivo(self) -> None:
-        self._vai("dx", "Nessun elemento successivo")
+        self._vai("dx", _("No next element"))
 
     def oggetto_precedente(self) -> None:
-        self._vai("sx", "Nessun elemento precedente")
+        self._vai("sx", _("No previous element"))
 
     def oggetto_contenitore(self) -> None:
-        self._vai("su", "Nessun contenitore")
+        self._vai("su", _("No container"))
 
     def oggetto_contenuto(self) -> None:
-        self._vai("giu", "Non contiene altro")
+        self._vai("giu", _("Nothing inside"))
 
     def oggetto_corrente(self) -> None:
         qui = self._oggetto()
         if qui is None:
-            self.voce.di("Nessun elemento")
+            self.voce.di(_("No element"))
             return
         d = eventi.descrivi(qui)
         self.voce.di(frase(d))
@@ -1599,7 +1637,7 @@ class Lettore:
     def oggetto_attiva(self) -> None:
         qui = self._oggetto()
         if qui is None or not eventi.attiva(qui):
-            self.voce.di("Non riesco ad attivarlo")
+            self.voce.di(_("I can't activate it"))
             return
         # Il risultato si dice tra un attimo (_attivato): la spunta deve avere il tempo di cambiare,
         # e se attivando il focus si sposta lì, lo annuncia già il focus.
@@ -1628,7 +1666,7 @@ class Lettore:
         if not cambiato and self._zitto:
             return
         # In coda: se nel frattempo l'applicazione ha annunciato qualcosa, non va tagliato.
-        self.voce.di(cambiato or "Fatto", interrompi=False, da=quando)
+        self.voce.di(cambiato or _("Done"), interrompi=False, da=quando)
 
     # etichette imparate e immagini (fase D)
 
@@ -1640,21 +1678,22 @@ class Lettore:
     def etichetta(self) -> None:
         d = self._elemento_qui()
         if not d:
-            self.voce.di("Nessun elemento")
+            self.voce.di(_("No element"))
             return
         self._da_etichettare = d
         self._cerca, self._scrivo = "", "etichetta"
         self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
         attuale = ETICHETTE.nome(d)
-        self.voce.di(f"Nome per {frase(d)}. " + ("Scrivi il nuovo nome, oppure Invio da solo per togliere "
-                                               "quello di adesso." if attuale else "Scrivi e premi Invio."))
+        self.voce.di(_("Name for {element}.").format(element=frase(d)) + " " + (
+            _("Type the new name, or just Enter to remove the current one.") if attuale
+            else _("Type and press Enter.")))
 
     def etichetta_vista(self) -> None:
         d = self._elemento_qui()
         if not d or len(d.get("rect") or ()) != 4:
-            self.voce.di("Nessun elemento da guardare")
+            self.voce.di(_("No element to look at"))
             return
-        self.voce.di("Chiedo il nome alla vista")
+        self.voce.di(_("Asking vision for the name"))
         ruolo = RUOLI.get(d.get("tipo"), "")
         self._richiesta += 1
         n = self._richiesta
@@ -1669,7 +1708,7 @@ class Lettore:
                 else:
                     nome = capire.nome_da(ruolo, immagine)
             except Exception:
-                log.exception("Nome dalla vista non riuscito")
+                log.exception("Name from vision failed")
                 nome = ""
             self._q.put(("proposta_nome", n, d, nome))
 
@@ -1679,18 +1718,18 @@ class Lettore:
         if n != self._richiesta:
             return
         if not nome:
-            self.voce.di("La vista non sa che cosa sia. Con Grillo più E puoi scrivere tu il nome.")
+            self.voce.di(_("Vision does not know what it is. Press Grillo plus E to type the name yourself."))
             return
         self._proposta, self._scrivo = (d, nome), "proposta"
         self.tasti.cattura = lambda vk, c: self._q.put(("cattura", vk, c, time.perf_counter()))
-        self.voce.di(f"La vista propone: {nome}. Invio per salvarlo, Esc per lasciar stare.")
+        self.voce.di(_("Vision suggests: {name}. Enter to save it, Esc to leave it.").format(name=nome))
 
     def descrivi_immagine(self) -> None:
         d = self._elemento_qui()
         if not d or len(d.get("rect") or ()) != 4:
-            self.voce.di("Nessun elemento da guardare")
+            self.voce.di(_("No element to look at"))
             return
-        self.voce.di("Guardo l'immagine")
+        self.voce.di(_("Looking at the image"))
         finestra = user32.GetForegroundWindow()
 
         def lavoro(hwnd: int) -> str:
@@ -1698,7 +1737,7 @@ class Lettore:
             if self.assistente_vivo and self.canale:
                 r = self.canale.chiedi({"t": "capire", "a": "assistente", "tipo": "immagine", "titolo": titolo,
                                         "immagine": immagine}, attesa=200)
-                return (r or {}).get("testo") or "L'assistente non ha risposto."
+                return (r or {}).get("testo") or _("The assistant did not answer.")
             return capire.descrivi_immagine_da(titolo, immagine)
 
         self._in_sottofondo(lavoro, finestra)
@@ -1707,7 +1746,7 @@ class Lettore:
 
     def revisione(self) -> None:
         finestra = user32.GetForegroundWindow()
-        self.voce.di("Rivedo lo schermo")
+        self.voce.di(_("Reviewing the screen"))
         self._richiesta += 1
         n = self._richiesta
 
@@ -1716,7 +1755,7 @@ class Lettore:
                 rect = revisione.area(finestra)
                 elementi = revisione.leggi(rect, con_ruoli=True)
             except Exception:
-                log.exception("Revisione dello schermo non riuscita")
+                log.exception("Screen review failed")
                 rect, elementi = None, None
             self._q.put(("revisione_pronta", n, finestra, rect, elementi))
 
@@ -1726,29 +1765,33 @@ class Lettore:
         if n != self._richiesta:
             return
         if elementi is None:
-            self.voce.di("Non riesco a leggere lo schermo")
+            self.voce.di(_("I can't read the screen"))
             return
         if not elementi:
-            self.voce.di("Sullo schermo non trovo niente")
+            self.voce.di(_("I can't find anything on the screen"))
             return
         if user32.GetForegroundWindow() != finestra:
-            self.voce.di("La finestra è cambiata: revisione annullata")
+            self.voce.di(_("The window has changed: review cancelled"))
             return
         self._rev = (finestra, rect, elementi, revisione.righe(elementi))
         self._rev_i = 0
         self._cerca, self._scrivo = "", "revisione"
         self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
-        self.voce.di(f"Revisione, {len(elementi)} elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire.")
+        self.voce.di(ngettext("Review, {n} element. Arrow keys to move, Enter to click, Esc to leave.",
+                              "Review, {n} elements. Arrow keys to move, Enter to click, Esc to leave.",
+                              len(elementi)).format(n=len(elementi)))
         self.voce.di(self._frase_rev(0), interrompi=False)
 
     def _frase_rev(self, i: int) -> str:
-        _, rect, elementi, _ = self._rev
+        __, rect, elementi, __ = self._rev
         e = elementi[i]
         if e.testo:
             # Il ruolo dalle regole (ruoli.py), quando ne è sicura una; il testo semplice non lo dice.
             if not e.ruolo or e.ruolo == "testo":
                 return e.testo
-            return ", ".join(p for p in (e.testo, e.ruolo, e.stato) if p)
+            from .ruoli import ruolo_detto, stato_detto
+
+            return ", ".join(p for p in (e.testo, ruolo_detto(e.ruolo), stato_detto(e.stato) if e.stato else "") if p)
         # Un'icona si riconosce meglio dalla scritta che le sta accanto che dalla posizione.
         cx, cy = e.centro
         h = e.rect[3] - e.rect[1]
@@ -1756,13 +1799,14 @@ class Lettore:
                   and min(abs(s.rect[0] - e.rect[2]), abs(e.rect[0] - s.rect[2])) <= 3 * max(h, 16)]
         if vicine:
             s = min(vicine, key=lambda s: abs(s.centro[0] - cx))
-            return f"{e.ruolo or e.tipo}, {'prima di' if s.centro[0] > cx else 'dopo'} {s.testo}"
-        return f"{e.ruolo or e.tipo}, {revisione.zona(e.rect, rect)}"
+            ordine = _("{kind}, before {text}") if s.centro[0] > cx else _("{kind}, after {text}")
+            return ordine.format(kind=_genere_rev(e), text=s.testo)
+        return f"{_genere_rev(e)}, {revisione.zona(e.rect, rect)}"
 
     def _vai_rev(self, i: int, niente: str = "") -> None:
-        _, _, elementi, _ = self._rev
+        __, __, elementi, __ = self._rev
         if not 0 <= i < len(elementi):
-            self.voce.di(niente or ("Inizio" if i < 0 else "Fine"))
+            self.voce.di(niente or (_("Start") if i < 0 else _("End")))
             return
         self._rev_i = i
         self.voce.di(self._frase_rev(i))
@@ -1774,11 +1818,11 @@ class Lettore:
             self.voce.di(detto)
 
     def _tasto_rev(self, vk: int, ch: str) -> None:
-        finestra, _, elementi, riga = self._rev
+        finestra, __, elementi, riga = self._rev
         if vk == 0x1B:
-            return self._esci_rev("Revisione chiusa")
+            return self._esci_rev(_("Review closed"))
         if user32.GetForegroundWindow() != finestra:
-            return self._esci_rev("La finestra è cambiata: revisione chiusa")
+            return self._esci_rev(_("The window has changed: review closed"))
         i = self._rev_i
         maiusc, ctrl = bool(self.tasti._giu & MAIUSC), bool(self.tasti._giu & CTRL)
         if vk in (VK["giu"], VK["destra"]) or (vk == VK["tab"] and not maiusc):
@@ -1791,27 +1835,27 @@ class Lettore:
             self._vai_rev(len(elementi) - 1)
         elif vk == VK["paggiu"]:  # la prima cosa della riga dopo
             self._vai_rev(next((j for j in range(i, len(elementi)) if riga[j] > riga[i]), len(elementi)),
-                          "Ultima riga")
+                          _("Last line"))
         elif vk == VK["pagsu"]:  # la prima cosa della riga prima (o di questa, se non si è all'inizio)
             r = riga[i] - 1 if i == 0 or riga[i - 1] != riga[i] else riga[i]
-            self._vai_rev(next((j for j in range(len(elementi)) if riga[j] == r), -1), "Prima riga")
+            self._vai_rev(next((j for j in range(len(elementi)) if riga[j] == r), -1), _("First line"))
         elif vk in (VK["invio"], 0x5D):  # Invio: clic; Maiuscolo+Invio: doppio clic; tasto menu: destro
             e = elementi[i]
             perche = revisione.clicca(e, finestra, quante=2 if maiusc else 1, destro=vk == 0x5D)
             if perche:
                 return self.voce.di(perche)
             # Si esce: dopo il clic si scrive nell'app (un campo) o la schermata cambia.
-            self._esci_rev(("Doppio clic su " if maiusc else "Clic destro su " if vk == 0x5D else "Clic su ")
-                           + self._frase_rev(i))
+            clic = _("Double click on") if maiusc else _("Right click on") if vk == 0x5D else _("Click on")
+            self._esci_rev(f"{clic} {self._frase_rev(i)}")
         elif vk == VK["spazio"] and not ctrl:  # solo il mouse sopra: per i suggerimenti che compaiono
             user32.SetCursorPos(*elementi[i].centro)
-            self.voce.di("Mouse qui")
+            self.voce.di(_("Mouse here"))
         elif ch and ch.strip():  # una lettera: la prossima scritta che comincia così
             c = ch.lower()
             n = len(elementi)
             j = next((k % n for k in range(i + 1, i + 1 + n) if elementi[k % n].testo.lower().startswith(c)), None)
             if j is None:
-                self.voce.di(f"Niente che comincia con {carattere(ch)}")
+                self.voce.di(_("Nothing starts with {letter}").format(letter=carattere(ch)))
             else:
                 self._vai_rev(j)
 
@@ -1820,7 +1864,7 @@ class Lettore:
     def cerca(self) -> None:
         self._cerca, self._scrivo = "", "cerca"
         self.tasti.cattura = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
-        self.voce.di("Cerca. Scrivi e premi Invio.")
+        self.voce.di(_("Search. Type and press Enter."))
 
     def _cattura(self, vk: int, ch: str, t: float) -> None:
         self.voce.origine = t
@@ -1835,38 +1879,38 @@ class Lettore:
                 self.tasti.cattura = None
                 d, nome = self._proposta
                 if vk == 0x0D and ETICHETTE.imposta(d, nome):
-                    self.voce.di(f"Etichetta salvata: {nome}")
+                    self.voce.di(_("Label saved: {name}").format(name=nome))
                 else:
-                    self.voce.di("Etichetta non salvata")
+                    self.voce.di(_("Label not saved"))
             return
         if vk == 0x1B:
             self.tasti.cattura = None
-            self.voce.di({"cerca": "Ricerca annullata", "etichetta": "Etichetta annullata"}.get(self._scrivo,
-                                                                                               "Domanda annullata"))
+            self.voce.di({"cerca": _("Search cancelled"), "etichetta": _("Label cancelled")}.get(
+                self._scrivo, _("Question cancelled")))
         elif vk == 0x0D and self._scrivo == "etichetta":
             self.tasti.cattura = None
             nome = self._cerca.strip()
             if not ETICHETTE.imposta(self._da_etichettare, nome):
-                self.voce.di("Non riesco a riconoscere questo elemento: etichetta non salvata")
+                self.voce.di(_("I can't recognize this element: label not saved"))
             else:
-                self.voce.di(f"Etichetta salvata: {nome}" if nome else "Etichetta tolta")
+                self.voce.di(_("Label saved: {name}").format(name=nome) if nome else _("Label removed"))
         elif vk == 0x0D and self._scrivo == "domanda":
             self.tasti.cattura = None
             domanda = self._cerca.strip()
             if not domanda:
-                self.voce.di("Domanda annullata")
+                self.voce.di(_("Question cancelled"))
                 return
             if self.assistente_vivo and self.canale:
                 # Con Grillo intero la domanda va all'assistente, che può anche agire (con conferma).
-                self.voce.di("Chiedo all'assistente")
+                self.voce.di(_("Asking the assistant"))
                 self.canale.invia({"t": "typed", "a": "assistente", "msg": domanda})
                 return
-            self.voce.di("Cerco la risposta")
+            self.voce.di(_("Looking for the answer"))
             self._in_sottofondo(lambda hwnd: capire.rispondi(hwnd, domanda, self.web), user32.GetForegroundWindow(), t)
         elif vk == 0x0D:
             self.tasti.cattura = None
             if not self._cerca:
-                self.voce.di("Ricerca annullata")
+                self.voce.di(_("Search cancelled"))
                 return
             testo = self._cerca
             # In sottofondo, come leggi_finestra: la ricerca guarda tutti gli elementi della finestra.
@@ -1874,7 +1918,7 @@ class Lettore:
                                 evento="ricerca_fatta")
         elif vk == 0x08:
             self._cerca = self._cerca[:-1]
-            self.voce.di(self._cerca or "vuoto")
+            self.voce.di(self._cerca or _("empty"))
         elif ch:
             self._cerca += ch
             self.voce.di(carattere(ch))
@@ -1892,15 +1936,16 @@ class Lettore:
         if trovati:
             self.cerca_successivo()
         else:
-            self.voce.di(f"Nessun elemento con {self._cerca}")
+            self.voce.di(_("No element with {text}").format(text=self._cerca))
 
     def _risultato(self, passo: int) -> None:
         if not self._trovati:
-            self.voce.di("Nessuna ricerca fatta")
+            self.voce.di(_("No search made"))
             return
         self._trovato = (self._trovato + passo) % len(self._trovati)
         self._nav = self._trovati[self._trovato]
-        self.voce.di(f"{frase(eventi.descrivi(self._nav))}, {self._trovato + 1} di {len(self._trovati)}")
+        self.voce.di(_("{item}, {number} of {total}").format(
+            item=frase(eventi.descrivi(self._nav)), number=self._trovato + 1, total=len(self._trovati)))
 
     def cerca_successivo(self) -> None:
         self._risultato(+1)
@@ -1947,7 +1992,7 @@ class Lettore:
 
     def _tastiera_rimessa(self) -> None:
         """Windows aveva staccato il gancio della tastiera e la guardia l'ha rimesso (guardia_tasti.py)."""
-        self.voce.di("La tastiera di Grillo si era staccata: ora funziona di nuovo.", interrompi=False, forza=True)
+        self.voce.di(_("The Grillo keyboard had come unhooked: it works again now."), interrompi=False, forza=True)
 
     def _esci(self) -> None:
         """«esci» dal supervisore (Grillo intero), preso dalla coda."""
@@ -1988,35 +2033,35 @@ class Lettore:
 
     def piu_veloce(self) -> None:
         if (v := self.velocita_di(+1)) is not None:
-            self.voce.di(f"Velocità {v}")
+            self.voce.di(_("Speed {value}").format(value=v))
 
     def piu_lento(self) -> None:
         if (v := self.velocita_di(-1)) is not None:
-            self.voce.di(f"Velocità {v}")
+            self.voce.di(_("Speed {value}").format(value=v))
 
     def piu_forte(self) -> None:
         if (v := self.volume_di(+10)) is not None:
-            self.voce.di(f"Volume {v}")
+            self.voce.di(_("Volume {value}").format(value=v))
 
     def piu_piano(self) -> None:
         if (v := self.volume_di(-10)) is not None:
-            self.voce.di(f"Volume {v}")
+            self.voce.di(_("Volume {value}").format(value=v))
 
     def cambia_eco_caratteri(self) -> None:
         if (v := self.eco("caratteri")) is not None:
-            self.voce.di("Eco dei caratteri " + ("attivo" if v else "spento"))
+            self.voce.di(_("Character echo on") if v else _("Character echo off"))
 
     def cambia_eco_parole(self) -> None:
         if (v := self.eco("parole")) is not None:
-            self.voce.di("Eco delle parole " + ("attivo" if v else "spento"))
+            self.voce.di(_("Word echo on") if v else _("Word echo off"))
 
     def cambia_voce(self) -> None:
         if self.voce.attiva:
-            self.voce.di("Voce spenta")
+            self.voce.di(_("Speech off"))
             self.voce.aspetta(3)
         self.voce.attiva = not self.voce.attiva
         if self.voce.attiva:
-            self.voce.di("Voce attiva")
+            self.voce.di(_("Speech on"))
 
     def aiuto(self) -> None:
         """Apre la finestra dei comandi, divisi per argomento e con i tasti da cambiare. Senza interfaccia
@@ -2024,11 +2069,11 @@ class Lettore:
         if self.canale and self.interfaccia_viva:
             self.canale.invia({"t": "apri", "a": "interfaccia", "cosa": "comandi"})
             return
-        self.voce.di("Comandi del lettore, con il tasto Grillo premuto.")
+        self.voce.di(_("Reader commands, with the Grillo key held down."))
         for metodo, tasto, cosa in self.comandi.values():
             if tasto and metodo != "aiuto":  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
                 self.voce.di(f"{tasto}: {cosa}.", interrompi=False)
-        for argomento, dove, elenco, _ in comandi.SENZA_GRILLO:
+        for argomento, dove, elenco, __ in comandi.SENZA_GRILLO:
             self.voce.di(f"{argomento}. {dove}", interrompi=False)
             for tasti, cosa in elenco:
                 self.voce.di(f"{tasti}: {cosa}.", interrompi=False)
@@ -2040,7 +2085,7 @@ class Lettore:
             adesso = time.monotonic()
             if adesso - self._esci_a > 3:
                 self._esci_a = adesso
-                self.voce.di("Per chiudere Grillo premi di nuovo Grillo più Q")
+                self.voce.di(_("To close Grillo, press Grillo plus Q again"))
                 return
             self.canale.invia({"t": "esci", "a": "supervisore"})  # il supervisore ci rimanda «esci»
             return
@@ -2053,7 +2098,7 @@ class Lettore:
         self._spegni_touchpad()  # prima di tutto: il mouse non resta mai fermo
         if self.barre:
             self.barre.ferma()  # la barra resta libera per un altro lettore
-        self.voce.di("Grillo chiuso" if self.canale else "Lettore chiuso")
+        self.voce.di(_("Grillo closed") if self.canale else _("Reader closed"))
         self.voce.aspetta(2 if self.canale else 3)  # il supervisore dà 3 secondi a tutti per chiudersi
         self.tasti.chiudi()
         self.chiuso.set()
@@ -2081,7 +2126,7 @@ def _file_braille(nome: str = "braille.json"):
 
 def _metodi_comandi() -> set[str]:
     """I comandi di Grillo che un tasto della barra può fare (i metodi di comandi.COMANDI)."""
-    return {metodo for metodo, _, _ in COMANDI.values()}
+    return {metodo for metodo, __, __ in COMANDI.values()}
 
 
 def lettore_presente(si: bool) -> bool:
@@ -2099,7 +2144,7 @@ def lettore_presente(si: bool) -> bool:
 def _altri_lettori() -> list[str]:
     import psutil
 
-    noti = {"nvda.exe": "NVDA", "narrator.exe": "Assistente vocale", "jfw.exe": "JAWS"}
+    noti = {"nvda.exe": "NVDA", "narrator.exe": _("Narrator"), "jfw.exe": "JAWS"}
     return sorted({noti[p.info["name"].lower()] for p in psutil.process_iter(["name"])
                    if (p.info["name"] or "").lower() in noti})
 
@@ -2111,17 +2156,17 @@ def main(con_canale: bool = False) -> None:
     kernel32.CreateMutexW.restype = ctypes.c_void_p
     main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # vive quanto il processo
     if ctypes.get_last_error() == 183:
-        print("Il lettore di Grillo è già aperto.")
+        print(_("The Grillo reader is already open."))
         return
     prima = lettore_presente(True)
     try:
         ricevitori.togli_registrazione()  # i resti di una caduta: il nome di JAWS senza nessuno dietro
     except Exception:
-        log.exception("Registrazione di JAWS rimasta da prima non tolta")
+        log.exception("The JAWS registration left from before was not removed")
     try:
         touchpad.ripristina_se_serve()  # Grillo caduto in modalità touchpad: i gesti di Windows tornano
     except Exception:
-        log.exception("Gesti del touchpad rimasti da prima non rimessi")
+        log.exception("The touchpad gestures left from before were not restored")
     lettore = Lettore()
     nucleo = None
     if con_canale:
@@ -2134,7 +2179,7 @@ def main(con_canale: bool = False) -> None:
             pronto = True
             break
     if not pronto and not lettore.chiuso.is_set():
-        log.error("Il lettore non è partito del tutto: guarda il diario")
+        log.error("The reader did not start fully: see the log")
         segnale_errore()
     if nucleo:
         nucleo.pronto()
@@ -2143,17 +2188,19 @@ def main(con_canale: bool = False) -> None:
         return
     altri = _altri_lettori() if leggi("generale.avvisa_altri_lettori") else []
     if not con_canale:
-        saluto = "Lettore di Grillo attivo. Tasto Grillo più 1 per i comandi."
+        saluto = _("Grillo reader on. Press Grillo plus 1 for commands.")
     elif os.environ.get("GRILLO_RIAVVIO"):
-        saluto = "Il lettore di Grillo si è riavviato."
+        saluto = _("The Grillo reader has restarted.")
     else:
-        saluto = "Grillo attivo. Tasto Grillo più 1 per i comandi, più N per il menu."
+        saluto = _("Grillo is on. Press Grillo plus 1 for commands, plus N for the menu.")
     if not getattr(lettore.tasti, "ok", True):
-        saluto = "Attenzione: la tastiera di Grillo non funziona. Chiudi Grillo e riaprilo."
+        saluto = _("Warning: the Grillo keyboard is not working. Close Grillo and open it again.")
     if altri:
-        saluto += f" Attenzione: è aperto anche {' e '.join(altri)}, le due voci si sovrappongono."
+        saluto += " " + ngettext("Warning: {names} is also open, the two voices overlap.",
+                                 "Warning: {names} are also open, the two voices overlap.",
+                                 len(altri)).format(names=_(" and ").join(altri))
     lettore.voce.di(saluto)
-    print(f"Lettore di Grillo attivo. Tasto Grillo ({lettore.tasti.nome_grillo}) + 1: comandi; + Q: chiudi.")
+    print(_("Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close.").format(key=lettore.tasti.nome_grillo))
     try:
         noti, ultimo = set(altri), time.monotonic()
         while not lettore.chiuso.wait(0.5):
@@ -2163,17 +2210,19 @@ def main(con_canale: bool = False) -> None:
                     nuovi = set(_altri_lettori()) - noti
                     if nuovi:
                         noti |= nuovi
-                        lettore.voce.di(f"Attenzione: è stato aperto anche {' e '.join(sorted(nuovi))}, "
-                                        "le due voci si sovrappongono.", forza=True)
+                        lettore.voce.di(ngettext(
+                            "Warning: {names} has also been opened, the two voices overlap.",
+                            "Warning: {names} have also been opened, the two voices overlap.",
+                            len(nuovi)).format(names=_(" and ").join(sorted(nuovi))), forza=True)
                 except Exception:
-                    log.debug("Controllo degli altri lettori fallito", exc_info=True)
+                    log.debug("Check for other readers failed", exc_info=True)
     except KeyboardInterrupt:
         pass
     finally:
         try:
             lettore._spegni_touchpad()
         except Exception:
-            log.exception("Modalità touchpad non spenta")
+            log.exception("Touchpad mode not turned off")
         ultimo = threading.Thread(target=lettore.ricevitori.chiudi, name="ricevitori-chiudi", daemon=True)
         ultimo.start()
         ultimo.join(1.0)  # di solito è già fatto da chiudi(); comunque non si resta appesi qui

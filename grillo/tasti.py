@@ -15,10 +15,12 @@ import ctypes
 import logging
 import threading
 import time
+from collections.abc import Mapping
 from ctypes import wintypes
 from typing import Callable
 
 from . import guardia_tasti
+from .i18n import _, current_language
 from .impostazioni import leggi
 
 log = logging.getLogger("grillo.tasti")
@@ -52,11 +54,42 @@ _RIMETTI = 0x8001        # WM_APP + 1: al thread del hook, «rimetti il gancio»
 # Si rimette al massimo una volta ogni RIMETTI_OGNI secondi.
 MINIMO, RIMETTI_OGNI = 3, 10.0
 _FINTO = 0x10            # tasto mandato da un programma (anche da Grillo quando scrive)
+
+
+class TabellaPerLingua(Mapping):
+    """Una tabella di testi detti a voce, fatta al momento dell'uso nella lingua di Grillo: costruisci() chiama
+    _(), e il risultato si tiene per lingua. Così una tabella a livello di modulo non fissa la lingua
+    all'importazione (si sceglie solo dopo, dalle impostazioni)."""
+
+    def __init__(self, costruisci: Callable[[], dict]):
+        self._costruisci = costruisci
+        self._per_lingua: dict[str, dict] = {}
+
+    def _dati(self) -> dict:
+        lingua = current_language()
+        if lingua not in self._per_lingua:
+            self._per_lingua[lingua] = self._costruisci()
+        return self._per_lingua[lingua]
+
+    def __getitem__(self, chiave):
+        return self._dati()[chiave]
+
+    def __iter__(self):
+        return iter(self._dati())
+
+    def __len__(self) -> int:
+        return len(self._dati())
+
+
+def _tasti_grillo() -> dict:
+    return {"entrambi": ((0x2D, 0x14), _("Insert or Caps Lock")), "ins": ((0x2D,), _("Insert")),
+            "blocmaiusc": ((0x14,), _("Caps Lock")),
+            # Due tasti che NVDA, JAWS e Narrator non usano: per chi vuole tenerli accesi insieme a Grillo.
+            "applicazioni": ((0x5D,), _("the Applications key")), "bloccscorr": ((0x91,), _("Scroll Lock"))}
+
+
 # Il tasto Grillo (tastiera.tasto_grillo nelle impostazioni) -> (tasti, come si chiamano a voce)
-TASTI_GRILLO = {"entrambi": ((0x2D, 0x14), "Ins o Bloc Maiusc"), "ins": ((0x2D,), "Ins"),
-                "blocmaiusc": ((0x14,), "Bloc Maiusc"),
-                # Due tasti che NVDA, JAWS e Narrator non usano: per chi vuole tenerli accesi insieme a Grillo.
-                "applicazioni": ((0x5D,), "il tasto Applicazioni"), "bloccscorr": ((0x91,), "Bloc Scorr")}
+TASTI_GRILLO = TabellaPerLingua(_tasti_grillo)
 CTRL, MAIUSC, ALT, WIN = {0x11, 0xA2, 0xA3}, {0x10, 0xA0, 0xA1}, {0x12, 0xA4, 0xA5}, {0x5B, 0x5C}
 _ALTGR = 0xA5
 _ESC = 0x1B

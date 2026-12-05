@@ -1,2 +1,93 @@
 # Italian-looking string literals that are not user-facing text and stay as they are.
 # One per line: path:line  # reason   (line numbers move: update them when the file changes)
+grillo/etichette.py:99  # exception message, never spoken
+grillo/eventi.py:57  # internal dict key of the element description, not spoken
+grillo/fuoco.py:109  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
+grillo/fuoco.py:111  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
+grillo/java.py:69  # internal dict key of the element description, not spoken
+grillo/java.py:71  # internal dict key of the element description, not spoken
+grillo/java.py:353  # internal dict key of the element description, not spoken
+grillo/lettore.py:168  # internal dict key of the element description, not spoken
+grillo/lettore.py:169  # internal dict key of the element description, not spoken
+grillo/lettore.py:336  # internal key or protocol field, not spoken
+grillo/lettore.py:356  # name of a setting, not spoken
+grillo/lettore.py:379  # name of a setting, not spoken
+grillo/lettore.py:382  # name of a setting, not spoken
+grillo/lettore.py:398  # internal key or protocol field, not spoken
+grillo/lettore.py:644  # internal key of a braille display key name, not spoken
+grillo/lettore.py:648  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py:654  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py:663  # internal key of a braille display key name, not spoken
+grillo/lettore.py:689  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py:693  # internal key of a braille display key name, not spoken
+grillo/lettore.py:699  # internal key of a braille display key name, not spoken
+grillo/lettore.py:730  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py:753  # internal key of a braille display key name, not spoken
+grillo/lettore.py:756  # internal key of a braille display key name, not spoken
+grillo/lettore.py:796  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/lettore.py:826  # name of a setting, not spoken
+grillo/lettore.py:827  # name of a setting, not spoken
+grillo/lettore.py:828  # name of a setting, not spoken
+grillo/lettore.py:831  # name of a setting, not spoken
+grillo/lettore.py:833  # name of a setting, not spoken
+grillo/lettore.py:918  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
+grillo/lettore.py:920  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
+grillo/lettore.py:1152  # internal key or protocol field, not spoken
+grillo/lettore.py:1281  # key or value of a message between Grillo processes, not spoken
+grillo/lettore.py:1419  # internal key or protocol field, not spoken
+grillo/lettore.py:1421  # internal key or protocol field, not spoken
+grillo/lettore.py:1479  # key or value of a message between Grillo processes, not spoken
+grillo/lettore.py:1502  # internal key or protocol field, not spoken
+grillo/lettore.py:1504  # internal key or protocol field, not spoken
+grillo/lettore.py:1516  # key or value of a message between Grillo processes, not spoken
+grillo/lettore.py:1553  # internal key or protocol field, not spoken
+grillo/lettore.py:1557  # internal key or protocol field, not spoken
+grillo/lettore.py:1559  # internal key or protocol field, not spoken
+grillo/lettore.py:1707  # internal key or protocol field, not spoken
+grillo/lettore.py:1740  # internal key or protocol field, not spoken
+grillo/lettore.py:1790  # internal key or protocol field, not spoken
+grillo/lettore.py:1865  # internal key or protocol field, not spoken
+grillo/lettore.py:1888  # internal key or protocol field, not spoken
+grillo/lettore.py:1962  # name of a setting, not spoken
+grillo/lettore.py:1965  # name of a setting, not spoken
+grillo/lettore.py:1976  # name of a setting, not spoken
+grillo/lettore.py:1983  # name of a setting, not spoken
+grillo/lettore.py:2020  # name of a setting, not spoken
+grillo/lettore.py:2025  # name of a setting, not spoken
+grillo/lettore.py:2070  # key or value of a message between Grillo processes, not spoken
+grillo/lettore.py:2097  # thread name, not spoken
+grillo/lettore.py:2226  # thread name, not spoken
+grillo/nomi_file.py:54  # Italian spelling of file names for an Italian voice: language data, to be moved with the other pronunciation data
+grillo/nomi_file.py:75  # Italian spelling of file names for an Italian voice: language data, to be moved with the other pronunciation data
+grillo/ricevitori.py:163  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:165  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:167  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:270  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:279  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:303  # internal key or protocol field, not spoken
+grillo/ricevitori.py:486  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:495  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:662  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:670  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:672  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:692  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/ricevitori.py:699  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
+grillo/rotore.py:13  # internal context key, not spoken
+grillo/rotore.py:15  # internal context key, not spoken
+grillo/rotore.py:44  # internal context key, not spoken
+grillo/rotore.py:45  # internal context key, not spoken
+grillo/rotore.py:46  # internal context key, not spoken
+grillo/ruoli.py:24  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:29  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:30  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:36  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:37  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:207  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:219  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:226  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:229  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:239  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:243  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:247  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/ruoli.py:249  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
+grillo/web.py:312  # thread name, not spoken

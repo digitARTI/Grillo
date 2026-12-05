@@ -15,13 +15,1199 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.16.0\n"
 
+#: grillo/lettore.py
+msgid " and "
+msgstr ""
+
+#: grillo/lettore.py
+msgid "A question is waiting: answer it first, then try again"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "April"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Asking the assistant"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Asking vision for the name"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "August"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Braille display connected: {name}, {size}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Braille display disconnected"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Buttons"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Cancelled"
+msgstr ""
+
+#: grillo/tasti.py
+msgid "Caps Lock"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Character echo"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Character echo off"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Character echo on"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Characters"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Checking for updates"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Click on"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Confirmation needed. {question}. Press Y for yes, N for no."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Confirmed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "December"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Done"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Double click on"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "End"
+msgstr ""
+
+#: grillo/web.py
+msgid "End of page"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "February"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Fields"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "First line"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Friday"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Grillo closed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Grillo is on. Press Grillo plus 1 for commands, plus N for the menu."
+msgstr ""
+
 #: grillo/i18n.py
 msgid "Grillo is ready"
 msgstr ""
+
+#: grillo/lettore.py
+msgid "Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Grillo reader on. Press Grillo plus 1 for commands."
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Headings"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "I can't activate it"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "I can't find anything on the screen"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "I can't read the screen"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "I can't read the screen."
+msgstr ""
+
+#: grillo/web.py
+msgid "I can't read the table"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "I can't recognize this element: label not saved"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "I can't see any text on the screen."
+msgstr ""
+
+#: grillo/tasti.py
+msgid "Insert"
+msgstr ""
+
+#: grillo/tasti.py
+msgid "Insert or Caps Lock"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "It is {hour}:{minute:02d}, {weekday} {month} {day}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "January"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "July"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "June"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Label cancelled"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Label not saved"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Label removed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Label saved: {name}"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Landmarks"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Last line"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Lines"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Links"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Looking at the image"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Looking at the screen"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Looking for the answer"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "March"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "May"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Monday"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Mouse here"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Name for {element}."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Narrator"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No container"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No element"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No element has focus"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No element to look at"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No element with {text}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No next element"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No previous element"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No search made"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No selection"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "No status bar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Normal touchpad"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Nothing inside"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Nothing starts with {letter}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "November"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "October"
+msgstr ""
+
+#: grillo/web.py
+msgid "Page loading"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Question about the screen. Type and press Enter."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Question cancelled"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Question for the assistant. Type and press Enter."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Reader closed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Reader commands, with the Grillo key held down."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Reading from the screen"
+msgstr ""
+
+#: grillo/web.py
+msgid "Reading the rest of the page"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Review closed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Review, {n} element. Arrow keys to move, Enter to click, Esc to leave."
+msgid_plural "Review, {n} elements. Arrow keys to move, Enter to click, Esc to leave."
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/lettore.py
+msgid "Reviewing the screen"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Right click on"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Rotor on the touchpad, the mouse is frozen too. Esc to leave"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Saturday"
+msgstr ""
+
+#: grillo/tasti.py
+msgid "Scroll Lock"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Search cancelled"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Search. Type and press Enter."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Selected: {text}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "September"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Something went wrong."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Speech off"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Speech on"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Speed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Speed {value}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Start"
+msgstr ""
+
+#: grillo/web.py
+msgid "Start of page"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Stopping the assistant"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Study mode off"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Study mode: the routing keys say the character"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Summarizing"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Sunday"
+msgstr ""
+
+#: grillo/web.py
+msgid "Table edge"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "The Grillo keyboard had come unhooked: it works again now."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "The Grillo menu is not available"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "The Grillo reader has restarted."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "The Grillo reader is already open."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "The assistant did not answer."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "The assistant is not on"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "The window has changed: review cancelled"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "The window has changed: review closed"
+msgstr ""
+
+#: grillo/web.py
+msgid "There are no {things} {where}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "There is no text here to summarize."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "There is no text to read here"
+msgstr ""
+
+#: grillo/web.py
+msgid "There is no web page here"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "This window does not accept typing from the display"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Thursday"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Time is up, I did nothing"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "To close Grillo, press Grillo plus Q again"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Touchpad mode did not start"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Tuesday"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Type and press Enter."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Type the new name, or just Enter to remove the current one."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Untitled window"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Updates only work when Grillo is started normally"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Vision does not know what it is. Press Grillo plus E to type the name yourself."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Vision suggests: {name}. Enter to save it, Esc to leave it."
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Volume"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Volume {value}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Warning: the Grillo keyboard is not working. Close Grillo and open it again."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Warning: {names} has also been opened, the two voices overlap."
+msgid_plural "Warning: {names} have also been opened, the two voices overlap."
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/lettore.py
+msgid "Warning: {names} is also open, the two voices overlap."
+msgid_plural "Warning: {names} are also open, the two voices overlap."
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/lettore.py
+msgid "Wednesday"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Word echo"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Word echo off"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "Word echo on"
+msgstr ""
+
+#: grillo/rotore.py
+msgid "Words"
+msgstr ""
+
+#: grillo/web.py
+msgid "You are not in a table"
+msgstr ""
+
+#: grillo/web.py
+msgid "above"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "and sign"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "apostrophe"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "at"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "backslash"
+msgstr ""
+
+#: grillo/web.py
+msgid "below"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "box"
+msgstr ""
+
+#: grillo/web.py
+msgid "browse mode"
+msgstr ""
+
+#: grillo/lettore.py grillo/ruoli.py
+msgid "button"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "calendar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "capital {letter}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "caption"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "check box"
+msgstr ""
+
+#: grillo/lettore.py grillo/ruoli.py
+msgid "checked"
+msgstr ""
+
+#: grillo/ruoli.py
+msgid "chosen"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "close brace"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "close bracket"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "close parenthesis"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "collapsed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "colon"
+msgstr ""
+
+#: grillo/web.py
+msgid "column {number}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "combo box"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "comma"
+msgstr ""
+
+#: grillo/web.py
+msgid "complementary"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "dash"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "document"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "dollar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "dot"
+msgstr ""
+
+#: grillo/ruoli.py
+msgid "drop-down"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "edit"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "element"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "empty"
+msgstr ""
+
+#: grillo/web.py
+msgid "empty cell"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "end"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "equals"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "euro"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "exclamation mark"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "expanded"
+msgstr ""
+
+#: grillo/ruoli.py
+msgid "field"
+msgstr ""
+
+#: grillo/web.py
+msgid "footer"
+msgstr ""
+
+#: grillo/web.py
+msgid "form"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "greater than"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "grid"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "group"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "half checked"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "half marked"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "hash"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "header"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "icon"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "image"
+msgstr ""
+
+#: grillo/ruoli.py
+msgid "item"
+msgstr ""
+
+#: grillo/web.py
+msgid "landmark"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "less than"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "link"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "list"
+msgstr ""
+
+#: grillo/web.py
+msgid "main"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "marked"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "menu"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "menu bar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "menu button"
+msgstr ""
+
+#: grillo/web.py
+msgid "more buttons"
+msgstr ""
+
+#: grillo/web.py
+msgid "more check boxes"
+msgstr ""
+
+#: grillo/web.py
+msgid "more combo boxes"
+msgstr ""
+
+#: grillo/web.py
+msgid "more edit fields"
+msgstr ""
+
+#: grillo/web.py
+msgid "more fields"
+msgstr ""
+
+#: grillo/web.py
+msgid "more headings"
+msgstr ""
+
+#: grillo/web.py
+msgid "more images"
+msgstr ""
+
+#: grillo/web.py
+msgid "more landmarks"
+msgstr ""
+
+#: grillo/web.py
+msgid "more level {level} headings"
+msgstr ""
+
+#: grillo/web.py
+msgid "more links"
+msgstr ""
+
+#: grillo/web.py
+msgid "more lists"
+msgstr ""
+
+#: grillo/web.py
+msgid "more radio buttons"
+msgstr ""
+
+#: grillo/web.py
+msgid "more tables"
+msgstr ""
+
+#: grillo/web.py
+msgid "navigation"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "new line"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "no selection"
+msgstr ""
+
+#: grillo/lettore.py grillo/ruoli.py
+msgid "not checked"
+msgstr ""
+
+#: grillo/ruoli.py
+msgid "not chosen"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "not marked"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "not pressed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "not selected"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "off"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "on"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "open brace"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "open bracket"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "open parenthesis"
+msgstr ""
+
+#: grillo/ruoli.py
+msgid "option"
+msgstr ""
+
+#: grillo/web.py
+msgid "page header"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "password"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "percent"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "plus"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "pressed"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "progress bar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "question mark"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "quote"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "radio button"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "read only"
+msgstr ""
+
+#: grillo/web.py
+msgid "region"
+msgstr ""
+
+#: grillo/web.py
+msgid "row {number}"
+msgstr ""
+
+#: grillo/web.py
+msgid "row {row}, column {column}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "scroll bar"
+msgstr ""
+
+#: grillo/web.py
+msgid "search"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "selected"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "selected {text}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "semicolon"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "slash"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "slider"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "space"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "spin box"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "star"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "status bar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "study"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "study off"
+msgstr ""
+
+#: grillo/java.py grillo/lettore.py grillo/menu.py
+msgid "submenu"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "switch"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "switched off"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "switched on"
+msgstr ""
+
+#: grillo/lettore.py grillo/ruoli.py
+msgid "tab"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "tab control"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "tab {name}. {text}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "table"
+msgstr ""
+
+#: grillo/ruoli.py
+msgid "text"
+msgstr ""
+
+#: grillo/tasti.py
+msgid "the Applications key"
+msgstr ""
+
+#: grillo/ruoli.py
+msgid "tick box"
+msgstr ""
+
+#: grillo/java.py grillo/menu.py
+msgid "ticked"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "title bar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "tool bar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "tool tip"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "tree view"
+msgstr ""
+
+#: grillo/web.py
+msgid "typing mode"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "unavailable"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "underscore"
+msgstr ""
+
+#: grillo/web.py
+msgid "unnamed item"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "untitled window"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "vertical bar"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "window"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "{item}, {number} of {total}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "{kind}, after {text}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "{kind}, before {text}"
+msgstr ""
+
+#: grillo/web.py
+msgid "{name}, heading level {level}"
+msgstr ""
+
+#: grillo/web.py
+msgid "{name}, table, {n} row, 1 column"
+msgid_plural "{name}, table, {n} rows, 1 column"
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/web.py
+msgid "{name}, table, {n} row, {columns} columns"
+msgid_plural "{name}, table, {n} rows, {columns} columns"
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/lettore.py
+msgid "{n} cell"
+msgid_plural "{n} cells"
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/lettore.py
+msgid "{n} character selected"
+msgid_plural "{n} characters selected"
+msgstr[0] ""
+msgstr[1] ""
 
 #: grillo/i18n.py
 msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] ""
 msgstr[1] ""
+
+#: grillo/lettore.py
+msgid "{position} of {total}"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "{question} y/n"
+msgstr ""
+
+#: grillo/lettore.py
+msgid "{question}. Press Y for yes, N for no."
+msgstr ""
+
+#: grillo/lettore.py
+msgid "{rows} rows of {cells} cells"
+msgstr ""
 

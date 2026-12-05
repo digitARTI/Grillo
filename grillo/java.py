@@ -23,6 +23,8 @@ import threading
 import time
 from typing import Callable
 
+from .i18n import _
+
 log = logging.getLogger("grillo.java")
 
 LIBRERIA = "windowsaccessbridge-64.dll"
@@ -59,8 +61,8 @@ def descrizione(info: dict, hwnd: int = 0, pid: int = 0, tipo: int | None = None
     if voluto == VOCE_DI_MENU:
         d["menu_java"] = True
         # (di un menu aperto Java dice anche «checked»: la spunta vale solo per le voci che ce l'hanno)
-        d["di_menu"] = [parola for vale, parola in ((spuntato and ruolo in ("check box", "radio button"), "spuntata"),
-                                                   (ruolo == "menu", "sottomenu")) if vale]
+        d["di_menu"] = [parola for vale, parola in ((spuntato and ruolo in ("check box", "radio button"), _("ticked")),
+                                                   (ruolo == "menu", _("submenu"))) if vale]
     elif ruolo in ("check box", "toggle button"):
         d["ha_spunta"], d["spunta"] = True, int(spuntato)
     elif ruolo == "radio button":
@@ -273,7 +275,7 @@ class Ponte:
         info = self._info(vm, oggetto)
         if info is None:
             return None
-        campi = {k: getattr(info, k) for k, _ in _Info._fields_}
+        campi = {k: getattr(info, k) for k, __ in _Info._fields_}
         ruolo = info.role_en_US.strip().lower()
         quanti = 0
         if tipo is not None or ruolo in ("menu", "menu item", "page tab"):

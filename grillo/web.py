@@ -35,6 +35,7 @@ from ctypes import wintypes
 from typing import Callable
 
 from . import eventi
+from .i18n import _, ngettext
 from .impostazioni import leggi
 from .tasti import VK
 
@@ -63,25 +64,36 @@ _COLLEGAMENTO, _PULSANTE, _CASELLA, _OPZIONE, _IMMAGINE, _ELENCO = 50005, 50000,
 # Elementi che per funzionare vogliono le frecce o le lettere: arrivandoci con Tab si scrive.
 _SCRIVE = {_CAMPO, _COMBINATA, _ELENCO, 50007, 50015, 50016, 50019, 50011, 50024, _OPZIONE}
 _CON_STATO = {_CAMPO, _COMBINATA, _CASELLA, _OPZIONE}  # il loro annuncio dipende da com'è adesso
-_RIFERIMENTI = {80001: "modulo", 80002: "principale", 80003: "navigazione", 80004: "ricerca"}
-_RIFERIMENTI_ARIA = {"contentinfo": "piè di pagina", "banner": "intestazione della pagina",
-                     "complementary": "complementare", "region": "regione", "form": "modulo", "search": "ricerca"}
 
-# tasto -> (come si dice «non ce ne sono altri», condizione sulla voce dell'indice)
-QUALI: dict[int, tuple[str, Callable]] = {
-    VK["h"]: ("altri titoli", lambda v: v.livello > 0),
-    VK["k"]: ("altri collegamenti", lambda v: v.tipo == _COLLEGAMENTO),
-    VK["f"]: ("altri campi", lambda v: v.tipo in _CON_STATO),
-    VK["e"]: ("altri campi di testo", lambda v: v.tipo == _CAMPO),
-    VK["b"]: ("altri pulsanti", lambda v: v.tipo == _PULSANTE),
-    VK["x"]: ("altre caselle di controllo", lambda v: v.tipo == _CASELLA),
-    VK["c"]: ("altre caselle combinate", lambda v: v.tipo == _COMBINATA),
-    VK["r"]: ("altri pulsanti di opzione", lambda v: v.tipo == _OPZIONE),
-    VK["t"]: ("altre tabelle", lambda v: v.tipo == _TABELLA),
-    VK["d"]: ("altri punti di riferimento", lambda v: v.rif != 0),
-    VK["g"]: ("altre immagini", lambda v: v.tipo == _IMMAGINE),
-    VK["l"]: ("altri elenchi", lambda v: v.tipo == _ELENCO),
-    **{VK[str(n)]: (f"altri titoli di livello {n}", lambda v, n=n: v.livello == n) for n in range(1, 7)},
+
+def _riferimento(rif: int, aria: str) -> str:
+    """Come si dice il punto di riferimento di una voce: dal tipo di UI Automation, se no dal ruolo ARIA."""
+    per_tipo = {80001: _("form"), 80002: _("main"), 80003: _("navigation"), 80004: _("search")}
+    per_aria = {"contentinfo": _("footer"), "banner": _("page header"), "complementary": _("complementary"),
+                "region": _("region"), "form": _("form"), "search": _("search")}
+    return per_tipo.get(rif) or per_aria.get(aria, "")
+
+
+def _per_livello(n: int) -> Callable[[], str]:
+    return lambda: _("more level {level} headings").format(level=n)
+
+
+# tasto -> (come si dice «non ce ne sono altri», condizione sulla voce dell'indice); il testo si
+# traduce quando serve, non all'importazione
+QUALI: dict[int, tuple[Callable[[], str], Callable]] = {
+    VK["h"]: (lambda: _("more headings"), lambda v: v.livello > 0),
+    VK["k"]: (lambda: _("more links"), lambda v: v.tipo == _COLLEGAMENTO),
+    VK["f"]: (lambda: _("more fields"), lambda v: v.tipo in _CON_STATO),
+    VK["e"]: (lambda: _("more edit fields"), lambda v: v.tipo == _CAMPO),
+    VK["b"]: (lambda: _("more buttons"), lambda v: v.tipo == _PULSANTE),
+    VK["x"]: (lambda: _("more check boxes"), lambda v: v.tipo == _CASELLA),
+    VK["c"]: (lambda: _("more combo boxes"), lambda v: v.tipo == _COMBINATA),
+    VK["r"]: (lambda: _("more radio buttons"), lambda v: v.tipo == _OPZIONE),
+    VK["t"]: (lambda: _("more tables"), lambda v: v.tipo == _TABELLA),
+    VK["d"]: (lambda: _("more landmarks"), lambda v: v.rif != 0),
+    VK["g"]: (lambda: _("more images"), lambda v: v.tipo == _IMMAGINE),
+    VK["l"]: (lambda: _("more lists"), lambda v: v.tipo == _ELENCO),
+    **{VK[str(n)]: (_per_livello(n), lambda v, n=n: v.livello == n) for n in range(1, 7)},
 }
 _SU, _GIU, _SINISTRA, _DESTRA, _INVIO, _SPAZIO, _ESC = (VK["su"], VK["giu"], VK["sinistra"], VK["destra"],
                                                          VK["invio"], VK["spazio"], VK["esc"])
@@ -255,7 +267,7 @@ def _con_pazienza(leggi: Callable[[], Indice | None]) -> Indice | None:
     ancora: la risposta arriva dopo (misurato: 0,1-0,8 s). Si riprova spesso, per un paio di secondi
     in tutto: un tentativo a vuoto costa pochi millisecondi."""
     indice = leggi()
-    for _ in range(24):
+    for __ in range(24):
         if indice is not None and indice.voci:
             break
         time.sleep(0.1)
@@ -414,7 +426,7 @@ class Pagina:
             self.scrittura = d.get("tipo") in _SCRIVE
         self._tasti()
         if self.dentro and prima[0] and prima[1] != self.scrittura:
-            self.voce.di("modalità scrittura" if self.scrittura else "modalità navigazione", interrompi=False)
+            self.voce.di(_("typing mode") if self.scrittura else _("browse mode"), interrompi=False)
         return mio
 
     def su_focus(self, d: dict, finestra: int) -> bool:
@@ -438,10 +450,10 @@ class Pagina:
 
     def _annuncio(self, v: Voce_) -> str:
         if v.livello:
-            return f"{v.nome}, titolo di livello {v.livello}"
+            return _("{name}, heading level {level}").format(name=v.nome, level=v.livello)
         if v.rif:
-            quale = _RIFERIMENTI.get(v.rif) or _RIFERIMENTI_ARIA.get(v.aria, "")
-            return ", ".join(p for p in (v.nome, quale, "punto di riferimento") if p)
+            quale = _riferimento(v.rif, v.aria)
+            return ", ".join(p for p in (v.nome, quale, _("landmark")) if p)
         if v.tipo in _CON_STATO:
             try:  # una domanda al browser (5-30 ms): il valore e la spunta sono quelli di adesso
                 return self.frase(eventi.descrivi(v.el.BuildUpdatedCache(eventi.cache())))
@@ -451,10 +463,15 @@ class Pagina:
             try:
                 righe, colonne = v.el.GetCurrentPropertyValue(30062), v.el.GetCurrentPropertyValue(30063)
                 if righe and colonne:
-                    return f"{v.nome}, tabella, {righe} righe, {colonne} colonne".lstrip(", ")
+                    if colonne == 1:
+                        detto = ngettext("{name}, table, {n} row, 1 column", "{name}, table, {n} rows, 1 column", righe)
+                    else:
+                        detto = ngettext("{name}, table, {n} row, {columns} columns",
+                                         "{name}, table, {n} rows, {columns} columns", righe)
+                    return detto.format(name=v.nome, n=righe, columns=colonne).lstrip(", ")
             except Exception:
                 pass
-        return ", ".join(p for p in (v.nome, self.ruoli.get(v.tipo, "")) if p) or "elemento senza nome"
+        return ", ".join(p for p in (v.nome, self.ruoli.get(v.tipo, "")) if p) or _("unnamed item")
 
     def _arriva(self, pos: int, t: float, testo: str | None = None) -> None:
         v = self.indice.voci[pos]
@@ -490,7 +507,7 @@ class Pagina:
         if vk == _ESC:
             self.scrittura, self._a_mano = False, False
             self._tasti()
-            self.voce.di("modalità navigazione", da=t)
+            self.voce.di(_("browse mode"), da=t)
             return None
         if self._cambiata(indice, t):
             return None
@@ -508,7 +525,7 @@ class Pagina:
                     v.el.SetFocus()
                 except Exception:
                     pass
-                self.voce.di("modalità scrittura", da=t)
+                self.voce.di(_("typing mode"), da=t)
             else:
                 da_attivare = v.el if v is not None else eventi.elemento_focus()
         elif vk in (_SU, _GIU):
@@ -518,7 +535,7 @@ class Pagina:
             elif vk == _GIU and not indice.completo:
                 self._aspetta(indice, t, lambda: self.rapido(ctrl_alt, maiusc, vk, t))
             else:
-                self.voce.di("Inizio della pagina" if vk == _SU else "Fine della pagina", da=t)
+                self.voce.di(_("Start of page") if vk == _SU else _("End of page"), da=t)
         elif vk in QUALI:
             self.vai_tipo(vk, maiusc, t)
         self._se_vecchio(indice)
@@ -537,7 +554,7 @@ class Pagina:
         """Il titolo della finestra è cambiato (si è andati a un'altra pagina): l'indice non vale più."""
         if titolo_finestra(indice.hwnd) == indice.titolo:
             return False
-        self.voce.di("Pagina in caricamento", da=t)
+        self.voce.di(_("Page loading"), da=t)
         self.indice, self.cursore = None, -1
         self.fuori()
         self._richiedi(indice.hwnd)
@@ -568,25 +585,26 @@ class Pagina:
         elif not indietro and not indice.completo:
             self._aspetta(indice, t, lambda: self.vai_tipo(vk_tipo, indietro, t))
         else:
-            self.voce.di(f"Non ci sono {altri} {'prima' if indietro else 'più avanti'}", da=t)
+            self.voce.di(_("There are no {things} {where}").format(
+                things=altri(), where=_("above") if indietro else _("below")), da=t)
 
     def _aspetta(self, indice: Indice, t: float, rifai: Callable[[], object]) -> None:
         """Si è arrivati in fondo all'indice parziale: all'indietro c'è tutto (l'indice parziale è
         l'inizio della pagina), in avanti il resto deve ancora arrivare. Il tasto si rifà allora
         quando arriva (vedi pronto), invece di dire «non ce ne sono altri»."""
         self._sospeso = (indice, t, rifai)
-        self.voce.di("Leggo il resto della pagina", da=t)
+        self.voce.di(_("Reading the rest of the page"), da=t)
         self._richiedi(indice.hwnd)  # di solito la lettura è già in corso, e allora non fa niente
 
     def cambia(self) -> None:
         """Tasto Grillo + Spazio: da navigazione a scrittura e ritorno, a mano."""
         if not self.dentro:
-            self.voce.di("Qui non c'è una pagina web")
+            self.voce.di(_("There is no web page here"))
             return
         self._sospeso = self._continua = None
         self.scrittura, self._a_mano = not self.scrittura, True
         self._tasti()
-        self.voce.di("modalità scrittura" if self.scrittura else "modalità navigazione")
+        self.voce.di(_("typing mode") if self.scrittura else _("browse mode"))
 
     def _detto(self, v: Voce_) -> str:
         """Come _annuncio, ma senza domande al browser: per leggere o mandare via tutta la pagina."""
@@ -612,7 +630,7 @@ class Pagina:
         da_dire = [i for i in range(max(self.cursore, 0), len(voci)) if _leggibile(voci, i)][:quanti]
         if not da_dire:
             if indice.completo:
-                self.voce.di("Fine della pagina")
+                self.voce.di(_("End of page"))
             else:  # con solo l'inizio della pagina, si ricomincia quando arriva il resto
                 self._aspetta(indice, time.perf_counter(), self.leggi_da_qui)
             return True
@@ -631,7 +649,7 @@ class Pagina:
 
         voci = self.indice.voci
         if not 0 <= self.cursore < len(voci):
-            self.voce.di("Non sei in una tabella", da=t)
+            self.voce.di(_("You are not in a table"), da=t)
             return
         u, el = eventi.uia(), voci[self.cursore].el
         try:
@@ -640,7 +658,7 @@ class Pagina:
                 riga, colonna, mossa = 0, 0, (0, 0)
             else:
                 cella = None
-                for _ in range(6):  # la cella è l'elemento stesso o uno dei suoi contenitori
+                for __ in range(6):  # la cella è l'elemento stesso o uno dei suoi contenitori
                     if el is None:
                         break
                     schema = el.GetCurrentPattern(10007)
@@ -649,14 +667,14 @@ class Pagina:
                         break
                     el = u.ControlViewWalker.GetParentElement(el)
                 if cella is None:
-                    self.voce.di("Non sei in una tabella", da=t)
+                    self.voce.di(_("You are not in a table"), da=t)
                     return
                 riga, colonna = cella.CurrentRow, cella.CurrentColumn
                 griglia = cella.CurrentContainingGrid.GetCurrentPattern(10006).QueryInterface(U.IUIAutomationGridPattern)
                 mossa = {_SU: (-1, 0), _GIU: (1, 0), _SINISTRA: (0, -1), _DESTRA: (0, 1)}[vk]
             riga, colonna = riga + mossa[0], colonna + mossa[1]
             if not (0 <= riga < griglia.CurrentRowCount and 0 <= colonna < griglia.CurrentColumnCount):
-                self.voce.di("Bordo della tabella", da=t)
+                self.voce.di(_("Table edge"), da=t)
                 return
             nuova = griglia.GetItem(riga, colonna)
             parti = []
@@ -664,16 +682,17 @@ class Pagina:
                 testa = griglia.GetItem(0, colonna)
                 if testa and (testa.CurrentAriaRole or "") == "columnheader":
                     parti.append(self._testo(testa))
-            parti.append(self._testo(nuova) or "vuota")
-            parti.append(f"colonna {colonna + 1}" if mossa[1] else f"riga {riga + 1}" if mossa[0]
-                         else f"riga {riga + 1}, colonna {colonna + 1}")
+            parti.append(self._testo(nuova) or _("empty cell"))
+            parti.append(_("column {number}").format(number=colonna + 1) if mossa[1]
+                         else _("row {number}").format(number=riga + 1) if mossa[0]
+                         else _("row {row}, column {column}").format(row=riga + 1, column=colonna + 1))
             pos = self.indice.per_rid.get(_rid(nuova.GetRuntimeId()))
             if pos is not None:
                 self.cursore = pos
             self.voce.di(", ".join(p for p in parti if p), da=t)
         except Exception as e:
             log.info("Tabella non letta: %s", e)
-            self.voce.di("Non riesco a leggere la tabella", da=t)
+            self.voce.di(_("I can't read the table"), da=t)
 
     @staticmethod
     def _testo(el) -> str:

@@ -15,6 +15,8 @@ import ctypes
 import logging
 import threading
 
+from .i18n import _
+
 log = logging.getLogger("grillo.menu")
 
 VOCE_DI_MENU, VOCE_DI_ELENCO = 50011, 50007
@@ -38,9 +40,9 @@ def voce(nome, stato, posizione: int = 0, quanti: int = 0, hwnd: int = 0, pid: i
     in_piu = []
     stato = stato if isinstance(stato, int) else 0
     if tipo == VOCE_DI_MENU:
-        testo, _, scorciatoia = str(nome or "").partition("\t")
+        testo, __, scorciatoia = str(nome or "").partition("\t")
         testo = testo.replace("&&", "\0").replace("&", "").replace("\0", "&")
-        in_piu = [parola for bit, parola in ((SPUNTATA, "spuntata"), (HA_SOTTOMENU, "sottomenu")) if stato & bit]
+        in_piu = [parola for bit, parola in ((SPUNTATA, _("ticked")), (HA_SOTTOMENU, _("submenu"))) if stato & bit]
         if scorciatoia.strip():
             in_piu.append(" ".join(scorciatoia.split()))
     else:
@@ -76,7 +78,7 @@ def aperto(classe: str | None = None) -> bool:
     u.FindWindowExW.restype = ctypes.c_void_p
     u.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
     h = None
-    for _ in range(64):
+    for __ in range(64):
         h = u.FindWindowExW(None, h, classe, None)
         if not h:
             return False
