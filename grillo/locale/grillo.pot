@@ -92,10 +92,6 @@ msgid "Address ({role})"
 msgstr ""
 
 #: grillo/impostazioni.py
-msgid "Address of {service}"
-msgstr ""
-
-#: grillo/impostazioni.py
 msgid "Advanced"
 msgstr ""
 
@@ -741,9 +737,9 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid ""
-"Grillo knows the English words most used in programs, like download and browser, and has the "
-"Italian voice say them well. It also applies to the assistant voice. The words in your "
-"pronunciation dictionary always win."
+"Grillo knows the English words most used in programs, like download and browser, and has your "
+"voice say them well. It also applies to the assistant voice. The words in your pronunciation "
+"dictionary always win."
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -985,10 +981,6 @@ msgid "Key ({role})"
 msgstr ""
 
 #: grillo/impostazioni.py
-msgid "Key for {service}"
-msgstr ""
-
-#: grillo/impostazioni.py
 msgid "Keyboard"
 msgstr ""
 
@@ -1112,10 +1104,6 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Model ({role})"
-msgstr ""
-
-#: grillo/impostazioni.py
-msgid "Model of {service}"
 msgstr ""
 
 #: grillo/lettore.py
@@ -1408,10 +1396,6 @@ msgstr ""
 
 #: grillo/impostazioni.py
 msgid "Reasoning ({role})"
-msgstr ""
-
-#: grillo/impostazioni.py
-msgid "Reasoning with {service}"
 msgstr ""
 
 #: grillo/impostazioni.py
@@ -3543,6 +3527,22 @@ msgstr ""
 
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "{service} has {n} models: choose them with the arrows in the model fields."
+msgstr ""
+
+#: grillo/impostazioni.py
+msgid "{service}: address"
+msgstr ""
+
+#: grillo/impostazioni.py
+msgid "{service}: key"
+msgstr ""
+
+#: grillo/impostazioni.py
+msgid "{service}: model"
+msgstr ""
+
+#: grillo/impostazioni.py
+msgid "{service}: reasoning"
 msgstr ""
 
 #: grillo/impostazioni.py

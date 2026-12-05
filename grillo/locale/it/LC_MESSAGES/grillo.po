@@ -94,10 +94,6 @@ msgid "Address ({role})"
 msgstr "Indirizzo ({role})"
 
 #: grillo/impostazioni.py
-msgid "Address of {service}"
-msgstr "Indirizzo di {service}"
-
-#: grillo/impostazioni.py
 msgid "Advanced"
 msgstr "Avanzate"
 
@@ -775,9 +771,9 @@ msgstr "Tasto Grillo due volte"
 
 #: grillo/impostazioni.py
 msgid ""
-"Grillo knows the English words most used in programs, like download and browser, and has the "
-"Italian voice say them well. It also applies to the assistant voice. The words in your "
-"pronunciation dictionary always win."
+"Grillo knows the English words most used in programs, like download and browser, and has your "
+"voice say them well. It also applies to the assistant voice. The words in your pronunciation "
+"dictionary always win."
 msgstr ""
 "Grillo conosce le parole inglesi più usate nei programmi, come download e browser, e le fa dire "
 "bene alla voce italiana. Vale anche per la voce dell'assistente. Le parole del tuo dizionario di "
@@ -1040,10 +1036,6 @@ msgid "Key ({role})"
 msgstr "Chiave ({role})"
 
 #: grillo/impostazioni.py
-msgid "Key for {service}"
-msgstr "Chiave di {service}"
-
-#: grillo/impostazioni.py
 msgid "Keyboard"
 msgstr "Tastiera"
 
@@ -1170,10 +1162,6 @@ msgstr "Microfono"
 #: grillo/impostazioni.py
 msgid "Model ({role})"
 msgstr "Modello ({role})"
-
-#: grillo/impostazioni.py
-msgid "Model of {service}"
-msgstr "Modello di {service}"
 
 #: grillo/lettore.py
 msgid "Monday"
@@ -1476,10 +1464,6 @@ msgstr "Legge il testo che hai selezionato, per esempio con Maiuscolo e le frecc
 #: grillo/impostazioni.py
 msgid "Reasoning ({role})"
 msgstr "Ragionamento ({role})"
-
-#: grillo/impostazioni.py
-msgid "Reasoning with {service}"
-msgstr "Ragionamento con {service}"
 
 #: grillo/impostazioni.py
 msgid "Receive the messages meant for JAWS"
@@ -3668,6 +3652,22 @@ msgstr "{service} ha un modello: {model}."
 #: grillo/interfaccia/finestra_impostazioni.py
 msgid "{service} has {n} models: choose them with the arrows in the model fields."
 msgstr "{service} ha {n} modelli: si scelgono con le frecce nei campi del modello."
+
+#: grillo/impostazioni.py
+msgid "{service}: address"
+msgstr "Indirizzo di {service}"
+
+#: grillo/impostazioni.py
+msgid "{service}: key"
+msgstr "Chiave di {service}"
+
+#: grillo/impostazioni.py
+msgid "{service}: model"
+msgstr "Modello di {service}"
+
+#: grillo/impostazioni.py
+msgid "{service}: reasoning"
+msgstr "Ragionamento con {service}"
 
 #: grillo/impostazioni.py
 msgid "{value} is above the maximum: using {maximum}"

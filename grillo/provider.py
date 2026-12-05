@@ -158,7 +158,7 @@ def cerca_modelli(servizio: str, indirizzo: str = "", chiave: str = "") -> tuple
     conversazione; se non ce n'è nessuno, tutti) e, se non si è potuto, il perché in una frase da dire.
     Nessuna eccezione: chi chiama è un'interfaccia."""
     info = PROVIDERS.get(servizio, {})
-    nome = info.get("nome", servizio)
+    nome = nome_servizio(servizio) if servizio in PROVIDERS else servizio
     base = leggi("motori.cervello.servizio")
     ruoli = [r for r in RUOLI if (leggi(f"motori.{r}.servizio") or base) == servizio]
 
@@ -219,7 +219,8 @@ def prova_collegamento() -> str:
         return _("Something is missing in the settings. {details}").format(details=e)
     except (AuthenticationError, PermissionDeniedError) as e:
         log.warning("Chiave rifiutata: %s", e)
-        nome = PROVIDERS.get(leggi("motori.cervello.servizio"), {}).get("nome") or _("The service")
+        servizio = leggi("motori.cervello.servizio")
+        nome = nome_servizio(servizio) if servizio in PROVIDERS else _("The service")
         return _("The key is not valid: {service} refuses it. Check that you copied all of it and try again.").format(
             service=nome)
     except Exception as e:

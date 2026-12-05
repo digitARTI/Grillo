@@ -278,8 +278,8 @@ def _schema() -> dict[str, Impostazione]:
         N_("Choose among the 64-bit SAPI5 voices installed by other programs. Default: the first voice in "
            "your language."), processo="lettore")
     add("lettore.parole_inglesi", "si_no", True, N_("Common English words said well"), "voce_lettore",
-        N_("Grillo knows the English words most used in programs, like download and browser, and has the "
-           "Italian voice say them well. It also applies to the assistant voice. The words in your "
+        N_("Grillo knows the English words most used in programs, like download and browser, and has your "
+           "voice say them well. It also applies to the assistant voice. The words in your "
            "pronunciation dictionary always win."), processo="tutti", subito=True)
     add("lettore.velocita", "intero", 3, N_("Rate"), "voce_lettore", N_("From -10 to 10."), processo="lettore",
         subito=True, env=("LETTORE_VELOCITA",), minimo=-10, massimo=10)
@@ -400,15 +400,15 @@ def _schema() -> dict[str, Impostazione]:
     for nome, info in SERVIZI.items():
         sigla = nome.upper()
         campi = {"service": info["nome"], "url": info.get("url", ""), "model": info.get("modello", "")}
-        add(f"servizi.{nome}.chiave", "segreto", "", N_("Key for {service}"), "motori",
+        add(f"servizi.{nome}.chiave", "segreto", "", N_("{service}: key"), "motori",
             env=(f"{sigla}_API_KEY",), campi=campi)
-        add(f"servizi.{nome}.indirizzo", "testo", "", N_("Address of {service}"), "motori",
+        add(f"servizi.{nome}.indirizzo", "testo", "", N_("{service}: address"), "motori",
             N_("Empty: {url}.") if info.get("url") else "", env=(f"{sigla}_BASE_URL",), avanzata=True,
             campi=campi)
-        add(f"servizi.{nome}.modello", "testo", "", N_("Model of {service}"), "motori",
+        add(f"servizi.{nome}.modello", "testo", "", N_("{service}: model"), "motori",
             N_("Empty: {model}.") if info.get("modello") else "", env=(f"{sigla}_MODEL",),
             avanzata=True, campi=campi)
-        add(f"servizi.{nome}.ragionamento", "testo", "", N_("Reasoning with {service}"), "motori",
+        add(f"servizi.{nome}.ragionamento", "testo", "", N_("{service}: reasoning"), "motori",
             env=(f"{sigla}_REASONING",), scelte=("", "si", "no"),
             nomi_scelte=(N_("Default"), N_("Yes"), N_("No")), alias=_SI_NO_VUOTO, avanzata=True, campi=campi)
 

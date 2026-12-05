@@ -188,7 +188,7 @@ print(I.nome_servizio("lmstudio"))
     ("it", ["Avvia il lettore di schermo", "Chiave di Ollama, sul PC", "Modello (vista)",
             "Vuoto: https://api.openai.com/v1.", "Automatica (lingua di Windows)|English|Italiano",
             "Motori dell'assistente", "LM Studio, sul PC"]),
-    ("en", ["Start the screen reader", "Key for Ollama, on the PC", "Model (vision)",
+    ("en", ["Start the screen reader", "Ollama, on the PC: key", "Model (vision)",
             "Empty: https://api.openai.com/v1.", "Automatic (Windows language)|English|Italiano",
             "Assistant engines", "LM Studio, on the PC"]),
 ])
