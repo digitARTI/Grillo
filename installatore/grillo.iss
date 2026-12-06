@@ -42,6 +42,9 @@ WizardStyle=modern
 ; decides, and English when it is neither of the two.
 ShowLanguageDialog=no
 LanguageDetectionMethod=uilanguage
+; Inno would reuse the language of the previous installation (0.1.x was installed in Italian, with this AppId):
+; the Windows language decides at every install. [InstallDelete] removes the shortcuts of the other language.
+UsePreviousLanguage=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
@@ -169,6 +172,14 @@ Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: 
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
+; Shortcuts Inno did not write itself (grillo/installa.py, in Grillo's language, or an earlier install in the
+; other language): uninstalling removes both languages' names.
+Type: files; Name: "{group}\Impostazioni di Grillo.lnk"
+Type: files; Name: "{group}\Disinstalla Grillo.lnk"
+Type: files; Name: "{group}\Grillo Settings.lnk"
+Type: files; Name: "{group}\Uninstall Grillo.lnk"
+Type: files; Name: "{group}\Grillo.lnk"
+Type: dirifempty; Name: "{group}"
 
 [Code]
 // The installer's voice: which page it is on and what to press, for whoever does not have a screen reader yet.

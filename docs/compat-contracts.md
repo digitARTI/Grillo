@@ -125,7 +125,7 @@ the old `aggiorna.py` applies, the new one counts the starts, an old one may com
 ## 4. Installers and shortcuts
 
 There is **no Run registry value and no scheduled task**: start with Windows is the Startup-folder shortcut
-`Grillo.lnk` (`grillo/installa.py:199-212`, `installatore/grillo.iss:76`).
+`Grillo.lnk` (`grillo/installa.py` `autostart`, `installatore/grillo.iss` `[Icons]` `{userstartup}\Grillo`).
 
 | # | Current name | Defined at | Read / written by | Decision | New name | Reason |
 |---|---|---|---|---|---|---|
@@ -133,12 +133,12 @@ There is **no Run registry value and no scheduled task**: start with Windows is 
 | 4.2 | `AppName`, `DefaultDirName={localappdata}\Grillo`, `DefaultGroupName=Grillo` | `installatore/grillo.iss:19,26,27` | Windows | Unchanged | | Product name. |
 | 4.3 | `[Tasks]` names `avvio`, `desktop` | `installatore/grillo.iss` `[Tasks]` | Inno stores the chosen task names in the uninstall key and pre-selects them on the next install | Unchanged | | Renaming makes upgrades forget the user's choices. The labels (`Description`) are `{cm:TaskStartup}`, `{cm:TaskDesktop}`, in English and Italian (decision 7, Task 11). |
 | 4.4 | `[InstallDelete]`: `{app}\grillo`, `python`, `modelli`, `grillo.vecchia`, `grillo.guasta`, `aggiornamenti`, `LEGGIMI.txt`, `CODICE_SORGENTE.txt`, `{userstartup}\Grillo.lnk`, `{group}\` `Impostazioni di Grillo.lnk`, `Disinstalla Grillo.lnk`, `Grillo Settings.lnk`, `Uninstall Grillo.lnk` | `installatore/grillo.iss` `[InstallDelete]` | the new installer, over an old install | Unchanged (entries added in Task 11) | | These are the names an old install may contain (sections 1 and 2, 1.19, 4.6, 4.7). If any folder is ever renamed, the old name must stay listed here too. The shortcuts of both languages are deleted before `[Icons]` writes those of the installer language. |
-| 4.5 | Shortcut `Grillo.lnk` (Start menu, desktop, Startup), target `pythonw -E -s -m avvio`, hotkey Ctrl+Alt+G | `installatore/grillo.iss:72-76`; `grillo/installa.py:168-171` | Windows; `generale.avvio_con_windows` creates/deletes the Startup one (`installa.py:206-210`) | Unchanged | | Product name; the target is item 5.1. |
+| 4.5 | Shortcut `Grillo.lnk` (Start menu, desktop, Startup), target `pythonw -E -s -m avvio`, hotkey Ctrl+Alt+G | `installatore/grillo.iss` `[Icons]`; `grillo/installa.py` `LINKS`, `START_KEY` | Windows; `general.start_with_windows` creates/deletes the Startup one (`installa.py` `autostart`) | Unchanged | | Product name; the target is item 5.1. |
 | 4.6 | Shortcut name `Impostazioni di Grillo` | `installatore/grillo.iss` `[CustomMessages]` `SettingsShortcut`; `grillo/installa.py` `SETTINGS_LINK` | Start menu | Renamed by language (decision 7, Task 11) | `Grillo Settings` (English installer, or Grillo in English for the zip install); `Impostazioni di Grillo` in Italian | User-visible, so it follows the language of the installer (Inno) or of Grillo (`installa.py`). Both installers delete the shortcut under both names before writing it (Inno: 4.4; `installa.py`: on install; its uninstall removes the whole Start menu folder). New shortcuts run `--settings` (5.4). |
 | 4.7 | Shortcut name `Disinstalla Grillo` (Inno: `unins000.exe`; zip install: `-m grillo.installa --rimuovi`) | `installatore/grillo.iss` `[CustomMessages]` `UninstallShortcut`; `grillo/installa.py` `UNINSTALL_LINK` | Start menu | Renamed by language (decision 7, Task 11) | `Uninstall Grillo`; `Disinstalla Grillo` in Italian | Same as 4.6. The zip-install target is 5.5. |
 | 4.8 | Uninstaller parameter `/PULISCIDATI=si` | `installatore/grillo.iss:145,152` | admins' scripts, `docs/installatore.md`; read by the `unins000.exe` of the version that installed | Alias | `/CLEANDATA=yes` | Each uninstaller only knows the name it was compiled with: new installers accept both. |
 | 4.9 | Installer parameter `/VOCELOG=<file>` | `installatore/voce.iss` `VoiceLog` | installer tests | Alias (Task 11) | `/VOICELOG=<file>` | Tests only; the new name is read first, the old one still works. |
-| 4.10 | `[Run]` and `Ferma`: `python -m compileall …`, `-m grillo.installa_passi --ferma --cartella "<dir>"`, `--pulisci-dati` | `installatore/grillo.iss:79-80,96,176` | see 5.7 | Unchanged | | |
+| 4.10 | `[Run]` and `StopGrillo` (0.1.x: `Ferma`): `python -m compileall …`, `-m grillo.installa_passi --ferma --cartella "<dir>"`, `--pulisci-dati` | `installatore/grillo.iss` `[Run]`, `StopGrillo`, `CurUninstallStepChanged` | see 5.7 | Unchanged | | |
 
 ## 5. Command lines and module entry points
 

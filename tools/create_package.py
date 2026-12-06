@@ -131,8 +131,9 @@ Starting and removing
 Grillo starts by itself when you sign in to Windows. To start it whenever you want press Control,
 Alt and G, from anywhere. You also find it on the desktop and in the Start menu, with its
 settings («Grillo Settings»). To remove it: Start menu, Grillo, «Uninstall Grillo». The names of
-these two shortcuts follow Grillo's language: in Italian they are «Impostazioni di Grillo» and
-«Disinstalla Grillo».
+these two shortcuts follow the language of the installation (the language of the installer,
+or Grillo's language if you installed with «Install Grillo.cmd»): in Italian they are
+«Impostazioni di Grillo» and «Disinstalla Grillo».
 
 Privacy
 The assistant sends your requests and, when needed, the images of the windows to the service
@@ -196,7 +197,8 @@ Avvio e rimozione
 Grillo parte da solo all'accesso a Windows. Per avviarlo quando vuoi premi Ctrl, Alt e G,
 da qualsiasi punto. Lo trovi anche sul desktop e nel menu Start, con le sue impostazioni
 («Impostazioni di Grillo»). Per toglierlo: menu Start, Grillo, «Disinstalla Grillo». I nomi di
-questi due collegamenti seguono la lingua di Grillo: in inglese sono «Grillo Settings» e
+questi due collegamenti seguono la lingua dell'installazione (quella dell'installatore, o quella
+di Grillo se hai installato con «Install Grillo.cmd»): in inglese sono «Grillo Settings» e
 «Uninstall Grillo».
 
 Privacy
