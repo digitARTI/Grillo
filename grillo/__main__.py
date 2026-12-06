@@ -445,6 +445,19 @@ def _end(code: int, at_once: bool = False) -> None:
     os._exit(code or 0)
 
 
+def _run_reader(main, with_channel: bool) -> int:
+    """Runs the reader's main and returns the exit code. A crash is logged and gives 1: the caller ends through
+    _end(at_once=True) either way, so a crash does not leave through the normal shutdown (5 s with a OneCore voice)."""
+    try:
+        main(with_channel=with_channel)
+    except SystemExit as e:
+        return e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+    except BaseException:
+        log.exception("The screen reader crashed")
+        return 1
+    return 0
+
+
 # The role of the process (as the supervisor names it) -> its argparse dest
 _DESTS = {
     "assistente": "assistant",
@@ -544,8 +557,7 @@ def main() -> None:
         # share its process with a window of its own (the overlay), otherwise they block.
         from . import reader
         log.info("Starting the screen reader%s", " (Grillo core)" if args.core else "")
-        reader.main(with_channel=args.core)
-        _end(0, at_once=True)
+        _end(_run_reader(reader.main, args.core), at_once=True)
     if args.assistant:
         _assistant_modules()
         from . import assistant

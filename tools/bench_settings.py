@@ -4,7 +4,7 @@
 
     .venv\\Scripts\\python tools\\bench_settings.py
 
-Opens the settings window (python -m grillo --impostazioni, in another process, with
+Opens the settings window (python -m grillo --settings, in another process, with
 a test settings file) and walks through it with real keys: for each category down arrow,
 Tab in the page and Shift+Tab to go back to the list. Checks that the reader says the name
 of the category and that of the first control of the page, and how long after. At the end Esc: nothing
@@ -58,7 +58,7 @@ def expected() -> list[tuple[str, str]]:
 def main() -> None:
     logging.basicConfig(level=logging.WARNING)
     faulthandler.dump_traceback_later(150, exit=True)
-    child = subprocess.Popen([sys.executable, "-m", "grillo", "--impostazioni"], cwd=ROOT)
+    child = subprocess.Popen([sys.executable, "-m", "grillo", "--settings"], cwd=ROOT)
     steps = []
     try:
         reader = Reader(voice=Speaker(mute=True), also_injected=True, with_receivers=False)

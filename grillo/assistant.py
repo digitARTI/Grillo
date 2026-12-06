@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""The assistant inside the whole of Grillo: python -m grillo --assistente (started by the supervisor).
+"""The assistant inside the whole of Grillo: python -m grillo --assistant (started by the supervisor).
 
 It is the Grillo of __main__ (brain, microphone, transcription, Kokoro voice), but without Qt and
 without an audio output of its own:

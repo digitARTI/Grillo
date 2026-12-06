@@ -154,3 +154,10 @@ def test_push_problem_wants_origin_main_to_be_an_ancestor(tmp_path):
     _git_run(other, *ident, "commit", "-m", "two")
     _git_run(other, "push", "origin", "HEAD:main")
     assert "ancestor" in P.push_problem(work)
+
+
+def test_a_rejected_push_says_how_to_recover():
+    message = P.push_failed_message()
+    assert "git reset --hard HEAD~1" in message
+    assert "origin/main" in message
+    assert "run the script again" in message

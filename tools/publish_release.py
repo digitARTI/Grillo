@@ -110,6 +110,14 @@ def push_problem(repo: Path = ROOT) -> str | None:
     return None
 
 
+def push_failed_message() -> str:
+    """What to do when the push is rejected: version.py is already committed locally, and a re-run would say that the
+    version is not higher."""
+    return ("The push failed (someone may have pushed to main meanwhile): not publishing the release. The version commit "
+            "is still local. Undo it with `git reset --hard HEAD~1`, update from origin/main (`git pull --ff-only origin "
+            "main`), and run the script again.")
+
+
 def release_commands(version: str) -> list[list[str]]:
     """The git commands that save the version and push it to main (the push is explicit: a local branch such as
     rilascio-X has no upstream of the same name, and a plain `git push` fails)."""
@@ -217,7 +225,8 @@ def main() -> int:
     (ROOT / "grillo" / "version.py").write_text(new, encoding="utf-8")
     for command in release_commands(a.version):
         if subprocess.run(command, cwd=ROOT).returncode:
-            print("The commit or the push failed: not publishing the release.")
+            print(push_failed_message() if command == PUSH_COMMAND
+                  else "The commit failed: not publishing the release.")
             return 1
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     # A DRAFT: nobody sees the new version (not even the updater) until you publish it by hand, after

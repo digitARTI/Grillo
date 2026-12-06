@@ -162,7 +162,9 @@ asking: the README, Privacy section, says so clearly.
    `--dry-run` it commits the new version in `grillo/version.py`, pushes it with `git push origin HEAD:main` (it first checks
    that `origin/main` is an ancestor of `HEAD`, so it also works from a local branch such as `rilascio-0.2.1`), creates a **draft**
    release on GitHub and starts the build of the signed installer ([installer.md](installer.md)); the release is
-   published by hand at the end.
+   published by hand at the end. To rebuild the installer of an old release (0.2.1 or earlier), do not re-dispatch the
+   workflow from `main`: its file comes from `main` and calls `generate_third_party.py --check`, which old commits do not
+   know, so it fails. Dispatch the workflow file of that tag with its old input names: `gh workflow run rilascio.yml --ref vX.Y.Z …`.
 
 ## Test on Windows (to do)
 

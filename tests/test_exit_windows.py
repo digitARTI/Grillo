@@ -50,3 +50,12 @@ def test_the_reader_ends_without_the_dlls_closing(monkeypatch):
     called.clear()
     main._end(0)
     assert called == [("_exit", 0)]
+
+
+def test_a_crashing_reader_ends_at_once_with_a_non_zero_code():
+    pytest.importorskip("psutil")
+    program = ("from grillo.__main__ import _end, _run_reader\n"
+               "def boom(with_channel): raise RuntimeError('boom')\n"
+               "_end(_run_reader(boom, False), at_once=True)\n")
+    r = subprocess.run([sys.executable, "-c", program], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 1
