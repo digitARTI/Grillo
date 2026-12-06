@@ -36,8 +36,8 @@ class Recorder:
             self._stream.start()
 
     def _open(self) -> tuple[sd.InputStream, int]:
-        """Il microfono scelto (vedi audio_devices.py) a 16 kHz; se non ci va (WDM-KS apre solo alla sua
-        frequenza) alla sua, e stop() porta l'audio a 16 kHz; se non si apre, quello di Windows."""
+        """The chosen microphone (see audio_devices.py) at 16 kHz; if that fails (WDM-KS opens only at its
+        own rate) at its own rate, and stop() brings the audio to 16 kHz; if it does not open, the Windows one."""
         from . import audio_devices
 
         device = audio_devices.resolve(audio_devices.INPUT, CONFIG.mic_device, CONFIG.mic_api)
@@ -66,7 +66,7 @@ class Recorder:
             if not self._chunks:
                 return np.zeros(0, np.float32)
             audio = np.concatenate(self._chunks)[:, 0]
-            if self._rate != RATE:  # Whisper vuole 16 kHz
+            if self._rate != RATE:  # Whisper wants 16 kHz
                 n = int(len(audio) * RATE / self._rate)
                 audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
             return audio

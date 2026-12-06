@@ -274,7 +274,7 @@ class Speaker:
         if self._output:
             self._output.play(audio, rate, self._stop, self._on_level)
             return
-        from . import audio_devices  # senza il nucleo: l'uscita scelta la apre questo processo
+        from . import audio_devices  # without the core: this process opens the chosen output
 
         device = audio_devices.resolve(audio_devices.OUTPUT, CONFIG.output_device, CONFIG.output_api)
         sd.play(audio, rate, device=device, extra_settings=audio_devices.extra_settings(device))

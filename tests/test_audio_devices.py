@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Quali microfoni e uscite si mostrano e quale si apre. Le periferiche sono quelle di Reborn
-(6/12/2026): due microfoni veri, visti da quattro API con nomi diversi."""
+"""Which microphones and outputs are shown and which one opens. The devices are Reborn's
+(6/12/2026): two real microphones, seen by four APIs with different names."""
 
 from grillo import audio_devices as A
 
@@ -11,7 +11,7 @@ _APIS = [
     {"name": "Windows WASAPI", "default_input_device": 23, "default_output_device": 21},
     {"name": "Windows WDM-KS", "default_input_device": 30, "default_output_device": 33},
 ]
-_ROWS = [  # api, ingressi, uscite, frequenza, nome
+_ROWS = [  # api, inputs, outputs, rate, name
     (0, 2, 0, 44100, "Microsoft Sound Mapper - Input"),
     (0, 2, 0, 44100, "Microfono (Realtek(R) Audio)"),
     (0, 1, 0, 44100, "Cuffia auricolare con microfono"),
@@ -58,25 +58,25 @@ def names(devices):
     return [d.name for d in devices]
 
 
-def test_base_mostra_una_riga_per_microfono_vero():
+def test_basic_shows_one_row_per_real_microphone():
     assert names(A.listing(A.INPUT, "auto", reborn)) == [
         "Cuffia auricolare con microfono (2- Wireless Controller)", "Microfono (Realtek(R) Audio)"]
 
 
-def test_base_mostra_solo_le_uscite_vere():
+def test_basic_shows_only_the_real_outputs():
     found = A.listing(A.OUTPUT, "auto", reborn)
     assert all(d.api == "wasapi" for d in found)
     assert len(found) == 5
     assert "Altoparlanti (Realtek(R) Audio)" in names(found)
 
 
-def test_avanzata_mostra_tutta_l_api_scelta():
+def test_advanced_shows_all_of_the_chosen_api():
     mme = names(A.listing(A.INPUT, "mme", reborn))
     assert mme == ["Cuffia auricolare con microfono", "Microfono (Realtek(R) Audio)", "Microsoft Sound Mapper - Input"]
     assert "Missaggio stereo (Realtek HD Audio Stereo input)" in names(A.listing(A.INPUT, "wdmks", reborn))
 
 
-def test_senza_wasapi_la_base_usa_mme_senza_alias():
+def test_without_wasapi_basic_uses_mme_without_aliases():
     devices, apis = reborn()
     kept = [d for d in devices if d["hostapi"] != 2]
     query = lambda: (kept, apis[:2] + [{"name": "x"}] + apis[3:])  # noqa: E731
@@ -85,26 +85,26 @@ def test_senza_wasapi_la_base_usa_mme_senza_alias():
                                                          "Microfono (Realtek(R) Audio)"]
 
 
-def test_un_nome_in_piu_api_si_apre_nell_api_scelta():
+def test_a_name_in_several_apis_opens_in_the_chosen_api():
     assert A.resolve(A.INPUT, "Microfono (Realtek(R) Audio)", "auto", reborn) == 23
     assert A.resolve(A.INPUT, "Microfono (Realtek(R) Audio)", "mme", reborn) == 1
     assert A.resolve(A.INPUT, "Microfono (Realtek(R) Audio)", "directsound", reborn) == 10
 
 
-def test_i_nomi_salvati_prima_valgono_ancora():
-    assert A.resolve(A.INPUT, "Cuffia auricolare con microfono", "auto", reborn) == 24  # quello tagliato di MME
-    assert A.resolve(A.INPUT, "Microfono (Realtek HD Audio Mic input)", "auto", reborn) == 30  # solo in WDM-KS
-    assert A.resolve(A.INPUT, "7", "auto", reborn) == 7  # il numero scritto a mano
+def test_names_saved_earlier_still_work():
+    assert A.resolve(A.INPUT, "Cuffia auricolare con microfono", "auto", reborn) == 24  # the one cut by MME
+    assert A.resolve(A.INPUT, "Microfono (Realtek HD Audio Mic input)", "auto", reborn) == 30  # only in WDM-KS
+    assert A.resolve(A.INPUT, "7", "auto", reborn) == 7  # the number typed by hand
 
 
-def test_vuoto_o_sparito_e_la_predefinita():
+def test_empty_or_gone_is_the_default():
     assert A.resolve(A.INPUT, "", "auto", reborn) is None
     assert A.resolve(A.INPUT, "Un microfono staccato", "auto", reborn) is None
-    assert A.resolve(A.OUTPUT, "", "wasapi", reborn) == 21  # la predefinita dell'API scelta
+    assert A.resolve(A.OUTPUT, "", "wasapi", reborn) == 21  # the default of the chosen API
 
 
-def test_wdmks_apre_il_microfono_con_i_suoi_canali():
-    assert A.input_channels(30, reborn) == 2  # stereo: a un canale non manderebbe niente
+def test_wdmks_opens_the_microphone_with_its_channels():
+    assert A.input_channels(30, reborn) == 2  # stereo: with one channel it would send nothing
     assert A.input_channels(26, reborn) == 1
-    assert A.input_channels(23, reborn) == 1  # WASAPI: uno, come sempre
+    assert A.input_channels(23, reborn) == 1  # WASAPI: one, as always
     assert A.input_channels(None, reborn) == 1

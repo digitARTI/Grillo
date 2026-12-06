@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Microfoni e uscite audio: quali mostrare nelle impostazioni e quale aprire.
+"""Microphones and audio outputs: which ones to show in the settings and which one to open.
 
-Windows mostra ogni periferica una volta per ogni API audio (MME, DirectSound, WASAPI, WDM-KS), con
-nomi un po' diversi: MME li taglia a 31 caratteri, WDM-KS ne ha di suoi. Elencarle tutte dava a chi
-ha molte periferiche liste lunghissime, con lo stesso microfono tre o quattro volte; e il nome di
-un microfono presente in più API non si apriva («Multiple input devices found», provato su Reborn
-il 6/12/2026).
+Windows shows each device once per audio API (MME, DirectSound, WASAPI, WDM-KS), with slightly
+different names: MME cuts them at 31 characters, WDM-KS has its own. Listing them all gave people
+with many devices very long lists, with the same microphone three or four times; and the name of a
+microphone present in more than one API did not open ("Multiple input devices found", tried on
+Reborn on 6/12/2026).
 
-Versione base (API «auto»): una sola API, WASAPI (nomi interi, una riga per periferica vera), o MME
-se WASAPI manca; senza gli alias di sistema («Microsoft Sound Mapper», «Driver primario…») e, per i
-microfoni, senza gli ingressi che registrano le casse («Missaggio stereo»).
-Versione avanzata: l'API la sceglie l'utente, e si vede tutto quello che quell'API ha.
+Basic version (API "auto"): a single API, WASAPI (full names, one row per real device), or MME if
+WASAPI is missing; without the system aliases ("Microsoft Sound Mapper", "Primary Sound Driver"...)
+and, for microphones, without the inputs that record the speakers ("Stereo Mix").
+Advanced version: the user chooses the API, and everything that API has is shown.
 
-Si salva il nome della periferica (o un numero, come prima): resolve() lo cerca prima nell'API
-scelta, poi nelle altre, così valgono anche i nomi salvati dalle versioni di prima.
+The device name is saved (or a number, as before): resolve() looks for it first in the chosen API,
+then in the others, so names saved by earlier versions still work.
 """
 
 import logging
@@ -25,26 +25,26 @@ log = logging.getLogger("grillo.audio")
 
 INPUT, OUTPUT = "input", "output"
 
-# La scelta salvata -> il nome dell'API in PortAudio. L'ordine è quello in cui si cerca un nome.
+# The saved choice -> the API name in PortAudio. The order is the one in which a name is searched.
 APIS = {"wasapi": "Windows WASAPI", "mme": "MME", "directsound": "Windows DirectSound", "wdmks": "Windows WDM-KS"}
 API_CHOICES = ("auto", *APIS)
-AUTO_ORDER = ("wasapi", "mme", "directsound")  # WDM-KS mai da sola: apre solo alla frequenza della periferica
+AUTO_ORDER = ("wasapi", "mme", "directsound")  # never WDM-KS alone: it opens only at the device's rate
 
-# Gli alias di sistema: non sono una periferica, sono «quella predefinita», che c'è già come prima riga.
+# The system aliases: not a device but "the default one", which is already the first row.
 _ALIAS = re.compile(r"^(microsoft sound mapper|driver primario|primary sound|primärer soundtreiber|"
                     r"pilote de capture audio principal|pilote audio principal|controlador primario)", re.I)
-# Gli ingressi che registrano quello che esce dalle casse: non sono microfoni.
+# The inputs that record what comes out of the speakers: they are not microphones.
 _LOOPBACK = re.compile(r"stereo ?mix|missaggio stereo|mezcla estéreo|mixage stéréo|stereomix|what u hear|"
                        r"wave out mix|loopback", re.I)
 
 
 @dataclass(frozen=True)
 class Device:
-    index: int     # il numero di PortAudio: vale solo finché non cambiano le periferiche
+    index: int     # the PortAudio number: valid only until the devices change
     name: str
-    api: str       # la scelta («wasapi», «mme»…), «» se è un'API che Grillo non conosce
-    channels: int  # del verso chiesto (ingresso o uscita)
-    rate: int      # la frequenza della periferica
+    api: str       # the choice ("wasapi", "mme"...), "" for an API Grillo does not know
+    channels: int  # in the requested direction (input or output)
+    rate: int      # the device's rate
 
 
 def _query():
@@ -65,14 +65,14 @@ def _all(kind: str, query=None) -> list[Device]:
 
 
 def auto_api(kind: str, query=None) -> str:
-    """L'API della versione base: la prima di AUTO_ORDER che ha periferiche di quel verso."""
+    """The API of the basic version: the first in AUTO_ORDER with devices in that direction."""
     present = {d.api for d in _all(kind, query)}
     return next((a for a in AUTO_ORDER if a in present), "")
 
 
 def listing(kind: str, api: str = "auto", query=None) -> list[Device]:
-    """Le periferiche da mostrare, in ordine di nome. api «auto»: la versione base, pulita;
-    un'API scelta: tutto quello che ha, alias e ingressi delle casse compresi."""
+    """The devices to show, sorted by name. api "auto": the basic version, cleaned up;
+    a chosen API: everything it has, aliases and speaker inputs included."""
     everything = _all(kind, query)
     basic = api not in APIS
     if basic:
@@ -82,19 +82,19 @@ def listing(kind: str, api: str = "auto", query=None) -> list[Device]:
         found = [d for d in found if not _ALIAS.match(d.name) and not (kind == INPUT and _LOOPBACK.search(d.name))]
     seen, unique = set(), []
     for d in sorted(found, key=lambda d: d.name.casefold()):
-        if d.name not in seen:  # due righe con lo stesso nome nella stessa API: la seconda non si sceglierebbe
+        if d.name not in seen:  # two rows with the same name in the same API: the second could not be chosen
             seen.add(d.name)
             unique.append(d)
     return unique
 
 
 def resolve(kind: str, saved: str, api: str = "auto", query=None) -> int | None:
-    """Il numero di PortAudio della periferica salvata. None: quella predefinita di Windows (anche
-    quando la periferica salvata non c'è più: meglio un microfono che nessuno)."""
+    """The PortAudio number of the saved device. None: the Windows default (also when the saved
+    device is gone: better a microphone than none)."""
     saved = (saved or "").strip()
     chosen = api if api in APIS else ""
     if not saved:
-        if chosen:  # la predefinita, ma dell'API scelta
+        if chosen:  # the default, but of the chosen API
             try:
                 __, apis = (query or _query)()
                 info = next(a for a in apis if a["name"] == APIS[chosen])
@@ -104,7 +104,7 @@ def resolve(kind: str, saved: str, api: str = "auto", query=None) -> int | None:
                 return None
         return None
     if saved.isdigit():
-        return int(saved)  # come prima: il numero scritto a mano
+        return int(saved)  # as before: the number typed by hand
     everything = _all(kind, query)
     first = chosen or auto_api(kind, query)
     folded = saved.casefold()
@@ -112,12 +112,12 @@ def resolve(kind: str, saved: str, api: str = "auto", query=None) -> int | None:
     def same(d: Device) -> bool:
         return d.name == saved
 
-    def cut(d: Device) -> bool:  # MME taglia i nomi a 31 caratteri: «Cuffia auricolare con microfono (2- …»
+    def cut(d: Device) -> bool:  # MME cuts names at 31 characters: "Headset Microphone (2- High De..."
         n = d.name.casefold()
         return len(n) >= 8 and (folded.startswith(n) or n.startswith(folded))
 
-    # Prima l'API scelta (anche con il nome tagliato), poi le altre: così il nome salvato da una
-    # versione di prima si apre nell'API che la lista mostra, e la lista lo trova selezionato.
+    # First the chosen API (also with the cut name), then the others: so a name saved by an earlier
+    # version opens in the API the list shows, and the list finds it selected.
     for group in ([d for d in everything if d.api == first], [d for d in everything if d.api != first]):
         for match in (same, cut):
             if found := next((d for d in group if match(d)), None):
@@ -137,8 +137,8 @@ def is_wasapi(index: int | None, query=None) -> bool:
 
 
 def extra_settings(index: int | None):
-    """WASAPI condiviso apre solo alla frequenza della periferica: con auto_convert la converte
-    Windows (16 kHz per Whisper, 48 kHz per la voce). Provato su Reborn il 6/12/2026."""
+    """Shared WASAPI opens only at the device's rate: with auto_convert Windows converts it
+    (16 kHz for Whisper, 48 kHz for the voice). Tried on Reborn on 6/12/2026."""
     if not is_wasapi(index):
         return None
     import sounddevice as sd
@@ -147,8 +147,8 @@ def extra_settings(index: int | None):
 
 
 def input_channels(index: int | None, query=None) -> int:
-    """1, tranne con WDM-KS: un microfono stereo aperto a un canale si apre ma non manda niente
-    (provato su Reborn il 6/12/2026). Lì i suoi canali, fino a 2; chi registra tiene il primo."""
+    """1, except with WDM-KS: a stereo microphone opened with one channel opens but sends nothing
+    (tried on Reborn on 6/12/2026). There its own channels, up to 2; the recorder keeps the first."""
     try:
         devices, apis = (query or _query)()
         d = devices[index]
