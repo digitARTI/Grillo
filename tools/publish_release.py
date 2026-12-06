@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prepara e pubblica una release con l'aggiornamento del solo codice.
+"""Prepares and publishes a release with the code-only update.
 
-    python tools/publish_release.py VERSIONE --chiave ~/.grillo-firma/uso.key [--prova]
+    python tools/publish_release.py VERSION --chiave ~/.grillo-firma/uso.key [--prova]
 
-VERSIONE deve essere più alta di quella in grillo/version.py. Costruisce in dist/release/ lo zip dei file di
-grillo\\ che git conosce (con la versione nuova), il manifesto e la firma; poi salva la versione con un commit,
-fa il push, crea la BOZZA `gh release create vVERSIONE --draft --target <commit>` e avvia la CI, che aggiunge
-l'installatore firmato. La release si pubblica a mano, alla fine. Con --prova costruisce e controlla tutto
-senza toccare niente. Senza --prova l'albero deve essere pulito. Rifiuta di partire se il file della chiave sta
-dentro il repository, e di caricare se un file della release contiene i byte della chiave segreta.
+VERSION must be higher than the one in grillo/version.py. It builds in dist/release/ the zip of the files of
+grillo\\ that git knows (with the new version), the manifest and the signature; then it saves the version with a commit,
+pushes, creates the DRAFT `gh release create vVERSION --draft --target <commit>` and starts the CI, which also adds
+the signed installer. The release is published by hand, at the end. With --prova it builds and checks everything
+without touching anything. Without --prova the tree must be clean. It refuses to start if the key file is
+inside the repository, and to upload if a release file contains the bytes of the secret key.
 """
 
 import argparse
@@ -39,7 +39,7 @@ def contains_key(file: Path, secret_hex: str) -> bool:
 
 
 def tracked(repo: Path) -> list[str]:
-    """I file di grillo\\ che git conosce: niente file locali, .DS_Store o segreti dimenticati."""
+    """The files of grillo\\ that git knows: no local files, .DS_Store or forgotten secrets."""
     r = subprocess.run(["git", "-C", str(repo), "ls-files", "grillo"], capture_output=True, text=True, check=True)
     return [f for f in r.stdout.splitlines() if f and not SKIP & set(Path(f).parts) and not f.endswith(".pyc")]
 
@@ -55,7 +55,7 @@ def build(version: str, base: int, minimums: dict, note: str, output: Path, repo
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
         for name in names:
             if name == "grillo/version.py" and py_version is not None:
-                zf.writestr(name, py_version)  # la versione nuova, senza toccare il file prima del commit
+                zf.writestr(name, py_version)  # the new version, without touching the file before the commit
             else:
                 zf.write(repo / name, name)
     aggiorna.check_zip(z)
@@ -114,15 +114,15 @@ def main() -> int:
     print("Pronti:", *[str(f) for f in file], sep="\n  ")
     if a.trial:
         return 0
-    # Il tag deve stare sul commit che contiene il codice dello zip: prima il commit e il push.
+    # The tag must sit on the commit that contains the zip's code: first the commit and the push.
     (ROOT / "grillo" / "version.py").write_text(new, encoding="utf-8")
     for command in (["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Versione {a.version}"], ["git", "push"]):
         if subprocess.run(command, cwd=ROOT).returncode:
             print("Il commit o il push non sono andati a buon fine: non pubblico la release.")
             return 1
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    # Una BOZZA: nessuno vede la versione nuova (nemmeno l'aggiornatore) finché non la pubblichi tu a mano, dopo
-    # che la CI ha aggiunto anche l'installatore firmato.
+    # A DRAFT: nobody sees the new version (not even the updater) until you publish it by hand, after
+    # the CI has also added the signed installer.
     r = subprocess.run(["gh", "release", "create", f"v{a.version}", *map(str, file), "--draft", "--title", f"Grillo {a.version}",
                         "--target", sha, "--notes", a.note or f"Grillo {a.version}"])
     if r.returncode:

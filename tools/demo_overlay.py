@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Mostra l'overlay di Grillo in tutti i suoi stati, senza microfono né il modello.
+"""Shows Grillo's overlay in all its states, without a microphone or the model.
 
-    .venv\\Scripts\\python tools\\demo_overlay.py              gira tra gli stati (i clic finiscono qui)
-    .venv\\Scripts\\python tools\\demo_overlay.py --sfondo     con uno sfondo colorato dietro, per il vetro
-    .venv\\Scripts\\python tools\\demo_overlay.py --foto DIR   salva un'immagine per stato in DIR ed esce
+    .venv\\Scripts\\python tools\\demo_overlay.py              cycles through the states (clicks end up here)
+    .venv\\Scripts\\python tools\\demo_overlay.py --sfondo     with a colored background behind, for the glass
+    .venv\\Scripts\\python tools\\demo_overlay.py --foto DIR   saves one image per state in DIR and exits
 
-Il tema segue Windows; per provarli tutti e due: set GRILLO_OVERLAY_THEME=light (o dark).
-L'overlay non compare negli screenshot di Windows (è escluso dalle catture): le immagini di
---foto le disegna l'overlay stesso.
+The theme follows Windows; to try both: set GRILLO_OVERLAY_THEME=light (or dark).
+The overlay does not appear in Windows screenshots (it is excluded from captures): the images of
+--foto are drawn by the overlay itself.
 """
 
 import argparse
@@ -45,7 +45,7 @@ STEPS = [
 
 
 class Backdrop(QWidget):
-    """Uno sfondo colorato con delle scritte, per vedere la sfocatura del vetro."""
+    """A colored background with some text, to see the glass blur."""
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -94,7 +94,7 @@ def main() -> None:
             name, step = queue.pop(0)
             step(ov)
             ov.level(70)
-            # il tempo di ridisegnare e di rifare il vetro, poi la foto
+            # time to redraw and rebuild the glass, then the photo
             QTimer.singleShot(900, lambda: (ov.grab().save(str(args.photo / f"{name}.png")), shoot_next()))
 
         QTimer.singleShot(800, shoot_next)

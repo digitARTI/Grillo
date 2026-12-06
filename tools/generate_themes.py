@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Genera schermate etichettate di maschere d'epoca, per misurare la revisione dello schermo e
-addestrare il classificatore dei ruoli su stili che le app del PC non hanno.
+"""Generates labeled screens of period forms, to measure the screen review and
+train the role classifier on styles the PC's apps do not have.
 
     .venv\\Scripts\\python tools\\generate_themes.py [--per-tema 40] [--seme 1]
 
-Ogni maschera è una pagina HTML a caso (campi con etichetta, caselle, opzioni, tendine, schede,
-elenchi, cursori, pulsanti, barra di stato) vestita con un tema: Windows 98, XP e 7 (98.css, XP.css,
-7.css, scaricati in banco/temi/), i controlli del browser senza tema e uno schermo da terminale
-verde. Edge senza finestra la disegna; la pagina stessa scrive dove sta ogni controllo e che ruolo
-ha, quindi le etichette sono esatte. Esce in banco/temi/ nella forma di banco/groundcua/
-(images/<tema>/*.png, data/<tema>/*.json), che bench_detectors.py legge con --dati temi.
+Each form is a random HTML page (fields with labels, checkboxes, options, dropdowns, tabs,
+lists, sliders, buttons, status bar) dressed with a theme: Windows 98, XP and 7 (98.css, XP.css,
+7.css, downloaded into banco/temi/), the browser's controls without a theme and a green
+terminal screen. Edge without a window draws it; the page itself writes where each control is and what role it
+has, so the labels are exact. The output goes to banco/temi/ in the form of banco/groundcua/
+(images/<theme>/*.png, data/<theme>/*.json), which bench_detectors.py reads with --dati temi.
 """
 
 import argparse
@@ -59,7 +59,7 @@ a{color:#33ff66}"""
 
 
 def control(r: random.Random, theme: str, n: int) -> str:
-    """Una riga della maschera: un campo con etichetta, una casella, delle opzioni..."""
+    """A row of the form: a field with label, a checkbox, some options..."""
     i = f"c{n}"
     kind = r.choices(["campo", "tendina", "casella", "opzioni", "cursore", "area", "pulsanti"],
                      [6, 3, 3, 2, 1, 1, 2])[0]
@@ -102,7 +102,7 @@ def page(r: random.Random, theme: str) -> tuple[str, int, int]:
              '<button data-ruolo="pulsante" aria-label="Maximize"></button>'
              '<button data-ruolo="pulsante" aria-label="Close"></button></div></div>']
     body = []
-    if r.random() < 0.5:  # barra dei menu
+    if r.random() < 0.5:  # menu bar
         body.append('<div style="display:flex;gap:14px;padding:2px 4px">' + "".join(
             f'<span data-ruolo="menu">{html.escape(m)}</span>' for m in MENU[:r.randint(3, 6)]) + "</div>")
     tabs = r.random() < 0.5
@@ -116,7 +116,7 @@ def page(r: random.Random, theme: str) -> tuple[str, int, int]:
                         for k, s in enumerate(names))
         body.append(f'<menu role="tablist">{t}</menu><div class="window" role="tabpanel"><div class="window-body">')
     left = ""
-    if r.random() < 0.4:  # un elenco ad albero a sinistra
+    if r.random() < 0.4:  # a tree list on the left
         voices = "".join(f'<li data-ruolo="voce">{html.escape(v)}</li>' for v in r.sample(VOICES, r.randint(4, 8)))
         left = f'<ul class="tree-view" style="width:150px;flex:none">{voices}</ul>'
     lines = "".join(control(r, theme, k) for k in range(r.randint(4, 9)))
@@ -132,7 +132,7 @@ def page(r: random.Random, theme: str) -> tuple[str, int, int]:
             for s in r.sample(["Pronto", "Utente: admin", "Record 1 di 245", "F1 Aiuto", "Connesso"], 2)) + "</div>"
     window = (f'<div class="window" style="width:{width}px;height:{height}px;box-sizing:border-box">'
                 f'{"".join(parts)}<div class="window-body">{"".join(body)}</div>{state}</div>')
-    # Dopo il disegno la pagina scrive dove sta ogni controllo (in un <pre> che --dump-dom riporta).
+    # After drawing, the page writes where each control is (in a <pre> that --dump-dom returns).
     script = """<script>window.addEventListener('load',()=>{document.fonts.ready.then(()=>{const out=[];
 for(const e of document.querySelectorAll('[data-ruolo]')){let r=e.getBoundingClientRect();
 if(e.dataset.ruolo==='testo'||e.dataset.ruolo==='voce'||e.dataset.ruolo==='menu'){const g=document.createRange();g.selectNodeContents(e);const t=g.getBoundingClientRect();if(t.width>2)r=t}

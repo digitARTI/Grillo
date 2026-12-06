@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Genera grillo/braille_table.py dalla tabella italiana a 8 punti di liblouis (it-it-comp8.utb).
+"""Generates grillo/braille_table.py from liblouis's Italian 8-dot table (it-it-comp8.utb).
 
-È la tabella di riserva, in Python puro, per quando liblouis non c'è: un aggiornamento del solo
-codice non porta le DLL (vedi aggiorna.py). Si tiene solo quello che una tabella di braille
-informatico fa davvero: un carattere, una cella. Le regole di più celle e quelle di contesto restano
-a liblouis.
+It is the fallback table, in pure Python, for when liblouis is not there: an update of the code
+alone does not bring the DLLs (see aggiorna.py). Only what a computer braille table
+really does is kept: one character, one cell. The multi-cell rules and the context ones stay
+with liblouis.
 
-Uso: python tools/generate_braille_table.py <cartella tables di liblouis> [it-it-comp8.utb]
+Usage: python tools/generate_braille_table.py <liblouis tables folder> [it-it-comp8.utb]
 
-La tabella di liblouis è LGPL-2.1-or-later: i dati, convertiti qui in un modulo di Grillo, passano
-alla GPL-3.0-or-later come la LGPL permette (sezione 3), con i nomi degli autori nell'intestazione.
+The liblouis table is LGPL-2.1-or-later: the data, converted here into a Grillo module, pass
+to the GPL-3.0-or-later as the LGPL allows (section 3), with the authors' names in the header.
 """
 
 import re
@@ -36,7 +36,7 @@ def character(s: str) -> str | None:
 
 def dots(s: str) -> int | None:
     if "-" in s:
-        return None  # più celle: non è braille informatico
+        return None  # several cells: it is not computer braille
     if s == "0":
         return 0
     if not re.fullmatch(r"[1-8]+", s):
@@ -58,7 +58,7 @@ def read(folder: Path, name: str, out: dict[str, int], authors: list[str]) -> No
         if len(parts) < 3 or parts[0] not in _OPERATIONS:
             continue
         c, p = character(parts[1]), dots(parts[2])
-        if c is not None and p is not None and c not in out:  # vale la prima definizione, come in liblouis
+        if c is not None and p is not None and c not in out:  # the first definition counts, as in liblouis
             out[c] = p
 
 

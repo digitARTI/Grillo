@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""Compila l'installatore di Grillo (installatore\grillo.iss) con Inno Setup.
+r"""Builds Grillo's installer (installatore\grillo.iss) with Inno Setup.
 
-    .venv\Scripts\python tools\create_installer.py VERSIONE [--origine dist\Grillo]
+    .venv\Scripts\python tools\create_installer.py VERSION [--origine dist\Grillo]
 
-VERSIONE è quella della release senza la «v» (per esempio 0.2.0). L'origine è il pacchetto fatto da
-tools\create_package.py. Il risultato è dist\installatore\Grillo-Setup-VERSIONE.exe, non firmato: la firma
-si fa dopo, dalla build della release (.github/workflows/rilascio.yml). Serve Inno Setup 6
-(`winget install JRSoftware.InnoSetup`); il compilatore si cerca nel PATH e nelle cartelle di installazione.
+VERSION is the release's, without the «v» (for example 0.2.0). The origin is the package made by
+tools\create_package.py. The result is dist\installatore\Grillo-Setup-VERSION.exe, unsigned: signing
+is done afterwards, from the release build (.github/workflows/rilascio.yml). Inno Setup 6 is needed
+(`winget install JRSoftware.InnoSetup`); the compiler is looked for in PATH and in the install folders.
 """
 
 import argparse
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LIMIT = 2 * 2**30 - 64 * 2**20  # un asset di release non supera 2 GiB: qui un margine di 64 MiB
+LIMIT = 2 * 2**30 - 64 * 2**20  # a release asset does not exceed 2 GiB: here a 64 MiB margin
 
 
 def find_iscc() -> str | None:

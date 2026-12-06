@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Misura i ruoli dei controlli letti dai pixel: le regole fisse di grillo/roles.py (quelle in uso)
-e, per confronto, un classificatore addestrato.
+"""Measures the roles of the controls read from pixels: the fixed rules of grillo/roles.py (the ones in use)
+and, for comparison, a trained classifier.
 
-    .venv\\Scripts\\python tools\\train_roles.py --regole     le regole fisse
-    .venv\\Scripts\\python tools\\train_roles.py              il classificatore: misura e salva in banco/
+    .venv\\Scripts\\python tools\\train_roles.py --regole     the fixed rules
+    .venv\\Scripts\\python tools\\train_roles.py              the classifier: measures and saves in banco/
     .venv\\Scripts\\python tools\\train_roles.py --solo-misura
 
-Il classificatore (una rete piccola in numpy) è rimasto un esperimento: su temi e app mai visti
-indovina il 62% dei ruoli, e anche quando è sicurissimo sbaglia una volta su quattro. Nel lettore
-vanno le regole fisse.
+The classifier (a small numpy network) remained an experiment: on themes and apps never seen
+it guesses 62% of the roles, and even when it is very sure it is wrong one time in four. In the reader
+go the fixed rules.
 
-Dati: banco/pc (tools/collect_app.py, etichette di UI Automation) e banco/temi
-(tools/generate_themes.py, Windows 98/XP/7, browser, terminale). Su ogni schermata gira la revisione
-vera (revisione.leggi), e ogni elemento che trova prende il ruolo dell'etichetta più piccola che lo
-contiene: il classificatore impara su quello che vedrà in uso, non sui riquadri perfetti.
+Data: banco/pc (tools/collect_app.py, UI Automation labels) and banco/temi
+(tools/generate_themes.py, Windows 98/XP/7, browser, terminal). On each screen the real
+review runs (review.read), and every element it finds takes the role of the smallest label that
+contains it: the classifier learns on what it will see in use, not on perfect boxes.
 
-La misura che conta è su quello che non ha mai visto: ogni tema d'epoca a turno tolto
-dall'addestramento, e le app del PC divise in cinque gruppi di app. Riporta anche la copertura
-(elementi su cui il modello è abbastanza sicuro da dire il ruolo) e la precisione su quelli.
+The measurement that counts is on what it has never seen: each period theme taken out in turn
+from training, and the PC's apps split into five groups of apps. It also reports the coverage
+(elements on which the model is sure enough to say the role) and the precision on those.
 """
 
 import argparse
@@ -43,14 +43,14 @@ MAP = {"pulsante": "pulsante", "campo": "campo", "casella": "casella", "opzione"
          "intestazione": "testo"}
 
 
-# --- il classificatore (sperimentale: non va nel lettore, vedi grillo/ruoli.py) -------------------
+# --- the classifier (experimental: it does not go in the reader, see grillo/roles.py) -------------------
 
-SURE = 0.6  # sotto questa probabilità il ruolo non si direbbe
+SURE = 0.6  # below this probability the role would not be said
 FILE = ROOT / "banco" / "ruoli_rete.npz"
 
 
 def _hog(g: np.ndarray, cells: tuple[int, int], bins: int = 8) -> np.ndarray:
-    """Istogrammi delle direzioni dei bordi su una griglia di celle (come HOG, senza blocchi)."""
+    """Histograms of the edge directions on a grid of cells (like HOG, without blocks)."""
     gy, gx = np.gradient(g)
     magnitude = np.hypot(gx, gy)
     ang = (np.arctan2(gy, gx) % np.pi) / np.pi * bins
@@ -66,7 +66,7 @@ def _hog(g: np.ndarray, cells: tuple[int, int], bins: int = 8) -> np.ndarray:
 
 
 def _crop(a: np.ndarray, box, form: tuple[int, int]) -> np.ndarray:
-    """Un pezzo dell'immagine in grigi (0-1), ridimensionato; fuori dall'immagine conta il bordo."""
+    """A piece of the image in grays (0-1), resized; outside the image the border counts."""
     import cv2
 
     H, W = a.shape
@@ -87,8 +87,8 @@ def _text(t: str) -> list[float]:
 
 
 def features(img, elements, window=None) -> np.ndarray:
-    """Una riga di numeri per elemento. img: PIL della zona letta; elementi: oggetti con .rect (in
-    coordinate dello schermo) e .testo; finestra: il rettangolo della zona (origine di img)."""
+    """A row of numbers per element. img: PIL of the read zone; elements: objects with .rect (in
+    screen coordinates) and .text; window: the rectangle of the zone (origin of img)."""
     rgb = np.asarray(img.convert("RGB"), dtype=np.float32) / 255
     a = rgb.mean(axis=2)
     H, W = a.shape
@@ -124,7 +124,7 @@ def features(img, elements, window=None) -> np.ndarray:
 
 
 def forward(m: dict, X: np.ndarray) -> np.ndarray:
-    """Le probabilità dei ruoli per ogni riga di caratteristiche."""
+    """The role probabilities for each row of features."""
     Z = (X - m["media"]) / m["scala"]
     Hh = np.maximum(0, Z @ m["W1"] + m["b1"])
     o = Hh @ m["W2"] + m["b2"]
@@ -135,8 +135,8 @@ def forward(m: dict, X: np.ndarray) -> np.ndarray:
 
 
 def collection(name: str) -> list[tuple[str, np.ndarray, list[int]]]:
-    """[(gruppo, caratteristiche, ruoli)] per schermata. La revisione si calcola una volta e si
-    tiene in banco/<nome>/_revisione.json (si rifà se cambia review.py)."""
+    """[(group, features, roles)] per screen. The review is computed once and kept
+    in banco/<name>/_revisione.json (redone if review.py changes)."""
     base = ROOT / "banco" / name
     cache_f = base / "_revisione.json"
     version = str(os.path.getmtime(review.__file__))
@@ -163,7 +163,7 @@ def collection(name: str) -> list[tuple[str, np.ndarray, list[int]]]:
                 continue
             b, r = min(inside, key=lambda d: (d[0][2] - d[0][0]) * (d[0][3] - d[0][1]))
             if r is None:
-                continue  # icone, link, cursori: ruoli che il classificatore non dice
+                continue  # icons, links, sliders: roles the classifier does not say
             chosen_ones.append(e)
             y.append(roles.ROLES.index(r))
         if chosen_ones:
@@ -186,7 +186,7 @@ def train(X: np.ndarray, y: np.ndarray, hidden: int = 96, epochs: int = 80, seed
     mom = [np.zeros_like(p) for p in par]
     velocity = [np.zeros_like(p) for p in par]
     count = np.bincount(y, minlength=k).astype(np.float32)
-    class_weight = np.where(count > 0, len(y) / (k * np.maximum(count, 1)), 0) ** 0.5  # bilancia a metà
+    class_weight = np.where(count > 0, len(y) / (k * np.maximum(count, 1)), 0) ** 0.5  # balances halfway
     lr, l2, t = 2e-3, 1e-4, 0
     for _ in range(epochs):
         order = rng.permutation(len(y))
@@ -229,8 +229,8 @@ def measure(m: dict, X: np.ndarray, y: np.ndarray) -> dict:
 
 
 def measure_rules(data) -> None:
-    """Per ogni ruolo: quante volte la regola lo dice, quante di queste ha ragione (precisione), e
-    quanti degli elementi con quel ruolo riconosce (copertura). Per gruppo: temi uno per uno, app."""
+    """For each role: how many times the rule says it, how many of those it gets right (precision), and
+    how many of the elements with that role it recognizes (coverage). Per group: themes one by one, apps."""
     groups = {}
     for g, _, y, rr in data:
         k = g if g.startswith("temi/") else "app del PC"
@@ -272,7 +272,7 @@ def main() -> None:
     for theme in ("win98", "winxp", "win7", "nudo", "terminale"):  # un tema d'epoca mai visto
         tries.append((f"tema {theme}", lambda g, t=theme: g == f"temi/{t}"))
     app = sorted({g for g, _, _ in data if g.startswith("pc/")})
-    for k in range(5):  # app del PC mai viste, a gruppi
+    for k in range(5):  # PC apps never seen, in groups
         group = set(app[k::5])
         tries.append((f"app PC gruppo {k + 1}", lambda g, s=group: g in s))
     print(f"\n{'prova':22} {'accuratezza':>11} {'copertura':>10} {'giusti se sicuro':>17}  per ruolo")

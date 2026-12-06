@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Calibra il touch del display: compaiono delle crocette agli angoli da toccare.
+"""Calibrates the display's touch: crosshairs appear at the corners to be touched.
 
     .venv\\Scripts\\python tools\\calibrate_touch.py [COM7]
 
-I valori restano salvati nella scheda. Chiudi Grillo prima di lanciarla.
+The values stay saved on the board. Close Grillo before launching it.
 """
 
 import json

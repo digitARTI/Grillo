@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Raccoglie schermate etichettate dalle app vere del PC, per misurare la revisione dello schermo e
-addestrare il classificatore dei ruoli senza annotare niente a mano.
+"""Collects labeled screens from the real apps on the PC, to measure the screen review and
+train the role classifier without annotating anything by hand.
 
-    .venv\\Scripts\\python tools\\collect_app.py [--solo nome,nome] [--schede 3]
+    .venv\\Scripts\\python tools\\collect_app.py [--solo name,name] [--schede 3]
 
-Apre uno per uno programmi di Windows (soprattutto quelli vecchio stile: pannelli di controllo,
-console di gestione, utilità d'epoca), cattura l'interno della finestra e salva come etichette i
-controlli che UI Automation vede, con posizione e tipo. La revisione poi guarda solo i pixel, e si
-confronta. Nei dialoghi a schede passa alle schede successive con Control+Tab, che non cambia
-niente. Ogni finestra aperta si richiude. Per un paio di minuti lo schermo è occupato: non toccare
-niente. Tutto resta in banco/pc/ (stessa forma di banco/groundcua/: images/<app>/*.png e
-data/<app>/*.json con "bbox" e "category").
+Opens Windows programs one by one (above all the old-style ones: control panels,
+management consoles, period utilities), captures the inside of the window and saves as labels the
+controls UI Automation sees, with position and type. The review then looks only at the pixels, and the
+two are compared. In tabbed dialogs it moves on to the next tabs with Control+Tab, which changes
+nothing. Every window opened is closed again. For a couple of minutes the screen is busy: touch
+nothing. Everything stays in banco/pc/ (same form as banco/groundcua/: images/<app>/*.png and
+data/<app>/*.json with "bbox" and "category").
 """
 
 import argparse
@@ -33,7 +33,7 @@ user32 = ctypes.windll.user32
 DATA = ROOT / "banco" / "pc"
 W = r"C:\Windows"
 
-# nome -> comando. Niente che chieda i diritti di amministratore (il prompt fermerebbe tutto).
+# name -> command. Nothing that asks for administrator rights (the prompt would stop everything).
 APP = {
     "mappa_caratteri": ["charmap.exe"],
     "mouse": ["control.exe", "main.cpl"],
@@ -62,8 +62,8 @@ APP = {
     "impostazioni": ["explorer.exe", "ms-settings:display"],
 }
 
-# Tipi di controllo UI Automation -> ruolo. I contenitori (riquadri, gruppi, elenchi, barre) no:
-# un clic lì non fa niente di preciso, e nella revisione non sono elementi.
+# UI Automation control types -> role. Containers (boxes, groups, lists, bars) are not included:
+# a click there does nothing precise, and in the review they are not elements.
 ROLES = {50000: "pulsante", 50031: "pulsante", 50002: "casella", 50003: "tendina", 50004: "campo",
          50005: "link", 50006: "icona", 50007: "voce", 50024: "voce", 50029: "voce", 50011: "menu",
          50013: "opzione", 50019: "scheda", 50020: "testo", 50035: "intestazione", 50015: "cursore",
@@ -98,13 +98,13 @@ def labels(hwnd: int, area: tuple[int, int, int, int]) -> list[dict]:
         b = [max(x, area[0]) - area[0], max(y, area[1]) - area[1],
              min(x + w, area[2]) - area[0], min(y + h, area[3]) - area[1]]
         if b[2] - b[0] < 4 or b[3] - b[1] < 4 or (b[2] - b[0]) * (b[3] - b[1]) < 0.5 * w * h:
-            continue  # fuori dalla finestra, o per più di metà nascosto
+            continue  # outside the window, or more than half hidden
         out.append({"bbox": b, "category": role, "nome": d["nome"][:80], "tipo": d.get("tipo")})
     return unique(out)
 
 
-# Lo stesso rettangolo esposto più volte (la riga, la cella, il testo della cella): resta il ruolo
-# più preciso.
+# The same rectangle exposed several times (the row, the cell, the cell's text): the most precise
+# role stays.
 PRIORITY = ["pulsante", "casella", "opzione", "scheda", "tendina", "campo", "link", "menu", "cursore",
             "contatore", "intestazione", "voce", "icona", "testo"]
 
@@ -134,12 +134,12 @@ def save(name: str, k: int, hwnd: int, views: set) -> bool:
     area = review.area(hwnd)
     if area[2] - area[0] < 150 or area[3] - area[1] < 100:
         return False
-    user32.SetCursorPos(2, 2)  # niente suggerimenti aperti sopra
+    user32.SetCursorPos(2, 2)  # no tooltips open over it
     time.sleep(0.3)
     img = ocr.grab(area)
     fingerprint = img.resize((32, 32)).tobytes()
     if fingerprint in views:
-        return False  # la stessa schermata di prima: Control+Tab non ha cambiato niente
+        return False  # the same screen as before: Control+Tab changed nothing
     views.add(fingerprint)
     el = labels(hwnd, area)
     if len(el) < 3:
@@ -174,7 +174,7 @@ def main() -> None:
             print(f"  {name}: nessuna finestra")
             proc.kill()
             continue
-        time.sleep(2.0)  # le console di gestione riempiono gli elenchi dopo
+        time.sleep(2.0)  # management consoles fill their lists afterwards
         try:
             if not in_foreground(hwnd):
                 print(f"  {name}: non va in primo piano (PC bloccato?)")

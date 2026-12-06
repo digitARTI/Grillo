@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Mostra il disco del rotore senza Grillo: gira tra alcuni modi, prima in tema chiaro, poi scuro.
+"""Shows the rotor disc without Grillo: it cycles through a few modes, first in the light theme, then dark.
 
     .venv\\Scripts\\python tools\\demo_disc.py
-    ... --prova     esce da solo dopo 2 secondi (per controllare che parta, anche con Qt offscreen)
+    ... --prova     exits by itself after 2 seconds (to check that it starts, even with Qt offscreen)
 
-In mezzo mostra anche l'etichetta «Rotore» della modalità touchpad.
+In between it also shows the «Rotore» label of touchpad mode.
 """
 
 import os

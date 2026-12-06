@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Registra la finestra in primo piano per il banco di prova della percezione.
+"""Records the foreground window for the perception test bench.
 
-    registra.bat [secondi] [nome]
+    registra.bat [seconds] [name]
 
-Dopo il conto alla rovescia (5 secondi: il tempo di portare davanti la finestra) salva
-in banco/schermate/<nome>/ quello che Grillo vede (controlli, testi, scritte lette con
-l'OCR) e l'immagine della finestra. Le schermate restano sul PC (sono in .gitignore).
+After the countdown (5 seconds: time to bring the window to the front) it saves
+in banco/schermate/<name>/ what Grillo sees (controls, texts, texts read with
+OCR) and the window image. The screens stay on the PC (they are in .gitignore).
 """
 
 import json

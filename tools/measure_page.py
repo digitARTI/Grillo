@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Quanto ci mette il lettore a leggere una pagina grande, senza tasti: la lettura in un passo
-(web.costruisci, com'era) contro quella in due passi di web.Pagina, in Edge e in Chrome.
+"""How long the reader takes to read a large page, without keys: the one-step reading
+(web.build, as it was) against the two-step one of web.Page, in Edge and in Chrome.
 
-    .venv\\Scripts\\python tools\\measure_page.py                tutti e due i browser, 5 giri
-    .venv\\Scripts\\python tools\\measure_page.py chrome -n 8    uno solo, 8 giri
+    .venv\\Scripts\\python tools\\measure_page.py                both browsers, 5 rounds
+    .venv\\Scripts\\python tools\\measure_page.py chrome -n 8    just one, 8 rounds
 
-Apre la pagina grande di bench_lettore_app (circa 2000 elementi) ogni volta in una finestra nuova
-con un profilo temporaneo, come il banco: la prima lettura di una pagina è la più cara. Alterna i
-giri vecchio/nuovo perché il PC può avere altro da fare intanto (altre prove, altri agenti). Non
-manda tasti; la finestra del browser va in primo piano per un attimo quando si apre.
+Opens bench_reader_app's large page (about 2000 elements) each time in a new window
+with a temporary profile, like the bench: the first reading of a page is the costliest. It alternates the
+old/new rounds because the PC may have other things to do meanwhile (other tests, other agents). It does not
+send keys; the browser window comes to the foreground for a moment when it opens.
 
-Controlla anche, senza tasti, che:
-- l'indice finale dei due passi sia uguale (stesse voci, nello stesso ordine) a una lettura unica
-  della stessa pagina, e che l'indice del primo passo ne sia l'inizio;
-- su una pagina corta il primo passo legga tutto e basti (stesso indice della lettura unica);
-- con l'indice parziale i tasti rispondano, e un tasto arrivato in fondo aspetti il resto e poi
-  vada al posto giusto, con il cursore che resta sullo stesso elemento quando arriva tutta la pagina.
+It also checks, without keys, that:
+- the final index of the two steps is equal (same entries, in the same order) to a single reading
+  of the same page, and that the index of the first step is its beginning;
+- on a short page the first step reads everything and is enough (same index as the single reading);
+- with the partial index the keys respond, and a key that reaches the end waits for the rest and then
+  goes to the right place, with the cursor staying on the same element when the whole page arrives.
 
-Il numero che il banco confronta con un secondo è indice.ms: con due passi è il primo (quando i
-tasti funzionano); indice.ms_tutto è la pagina intera.
+The number the bench compares with a second is index.ms: with two steps it is the first (when the
+keys work); index.ms_total is the whole page.
 """
 
 import argparse
@@ -36,7 +36,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from grillo import events  # noqa: E402  (prima di tutto: imposta COM multithread)
+from grillo import events  # noqa: E402  (first of all: sets multithreaded COM)
 from grillo import web  # noqa: E402
 from grillo.keys import VK  # noqa: E402
 
@@ -63,8 +63,8 @@ class FakeKeys:
 
 
 class Foreground:
-    """Al posto di web.user32: la finestra di prova è «in primo piano» anche se Windows non gliel'ha
-    data (portarcela vorrebbe un tasto finto). Il resto va al vero user32."""
+    """In place of web.user32: the test window is «in the foreground» even if Windows did not give it
+    that (bringing it there would take a fake key). The rest goes to the real user32."""
 
     def __init__(self, real_one):
         self.real_one, self.hwnd = real_one, 0
@@ -77,8 +77,8 @@ class Foreground:
 
 
 def open_(exe: str, folder: str, k: int, html: str, title: str):
-    """Una finestra nuova con un profilo nuovo (lo stesso profilo passerebbe la pagina al processo
-    di prima, magari ancora in chiusura). Il titolo cambia a ogni giro per non trovare quella vecchia."""
+    """A new window with a new profile (the same profile would hand the page to the earlier process,
+    perhaps still closing). The title changes at every round so as not to find the old one."""
     title_k = f"{title} {k}"
     file = os.path.join(folder, f"pagina{k}.html")
     with open(file, "w", encoding="utf-8") as f:
@@ -90,7 +90,7 @@ def open_(exe: str, folder: str, k: int, html: str, title: str):
 
 
 def close(child) -> None:
-    # Il browser lancia altri processi: taskkill /T li chiude tutti (kill() solo il primo).
+    # The browser launches other processes: taskkill /T closes them all (kill() only the first).
     subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True)
 
 
@@ -108,7 +108,7 @@ def differences(a: list[tuple], b: list[tuple]) -> str:
 
 
 def old_value(hwnd: int) -> dict:
-    """La lettura com'era: costruisci, riprovando finché la pagina c'è (come faceva Pagina._legge)."""
+    """The reading as it was: build, retrying while the page is there (as Page._reads did)."""
     t0 = time.perf_counter()
     index = web._with_patience(lambda: web.build(hwnd))
     turn = (time.perf_counter() - t0) * 1000
@@ -118,11 +118,11 @@ def old_value(hwnd: int) -> dict:
 
 
 def continuous_reading(hwnd: int, first: web.Index, everything: web.Index, focus: dict) -> list[str]:
-    """Grillo+A con solo l'inizio della pagina: dice quello che c'è e, se nessuno l'ha interrotto,
-    continua quando arriva il resto. E il testo della pagina (per il modello) non è mai mezzo."""
+    """Grillo+A with only the beginning of the page: says what is there and, if nobody interrupted it,
+    continues when the rest arrives. And the page text (for the model) is never half."""
     problems = []
     voice = FakeVoice()
-    voice.speak = lambda: True  # la lettura è ancora in corso quando arriva tutta la pagina
+    voice.speak = lambda: True  # the reading is still going when the whole page arrives
     p = web.Page(voice, FakeKeys(), lambda d: d.get("nome", ""), ROLES, lambda ev: None)
     p.ready_flag(hwnd, first, focus)
     if p.text(hwnd):
@@ -143,7 +143,7 @@ def continuous_reading(hwnd: int, first: web.Index, everything: web.Index, focus
 
 
 def new(hwnd: int, in_front: Foreground, check: bool) -> dict:
-    """I due passi, con il thread vero di web.Pagina; con controlla, anche le prove senza tasti."""
+    """The two steps, with web.Page's real thread; with controlla, also the tests without keys."""
     q: queue.Queue = queue.Queue()
     voice = FakeVoice()
     p = web.Page(voice, FakeKeys(), lambda d: d.get("nome", ""), ROLES, lambda ev: q.put((time.perf_counter(), ev)))
@@ -160,7 +160,7 @@ def new(hwnd: int, in_front: Foreground, check: bool) -> dict:
         everything = first
     else:
         problems: list[str] = []
-        focus = {"rid": first.doc_rid, "tipo": web._DOCUMENT, "nome": ""}  # una pagina appena aperta
+        focus = {"rid": first.doc_rid, "tipo": web._DOCUMENT, "nome": ""}  # a page just opened
         if check:
             p.ready_flag(hwnd, first, focus)
             if p.index is not first or not p.inside or p.keys.quick_ones is None:
@@ -170,7 +170,7 @@ def new(hwnd: int, in_front: Foreground, check: bool) -> dict:
             expected = ["Pagina grande, titolo di livello 1", "Sezione 0, titolo di livello 2"]
             if voice.spoken[-2:] != expected:
                 problems.append(f"tasti sull'indice parziale: {voice.spoken[-2:]} invece di {expected}")
-            # In fondo all'indice parziale H deve aspettare il resto, non dire «non ci sono altri titoli».
+            # At the end of the partial index H must wait for the rest, not say «non ci sono altri titoli» ("there are no more headings").
             p.cursor = len(first.voices) - 1
             last_rid = first.voices[p.cursor].rid
             p.quick(False, False, VK["h"], time.perf_counter())
@@ -196,7 +196,7 @@ def new(hwnd: int, in_front: Foreground, check: bool) -> dict:
             elif p.cursor != after or voice.spoken[-1] != want:
                 problems.append(f"tasto in attesa: detto {voice.spoken[-1]!r}, cursore {p.cursor}; atteso {want!r} "
                                 f"alla voce {after}")
-            # Il cursore resta sullo stesso elemento quando l'indice si rilegge (stessa pagina).
+            # The cursor stays on the same element when the index is re-read (same page).
             rid = everything.voices[p.cursor].rid
             again = web.build(hwnd)
             p.ready_flag(hwnd, again, focus)
@@ -204,7 +204,7 @@ def new(hwnd: int, in_front: Foreground, check: bool) -> dict:
                 problems.append("cursore perso rileggendo la pagina")
             problems += continuous_reading(hwnd, first, everything, focus)
         outcome["problemi"] = problems
-    # Uguaglianza con una lettura unica della stessa pagina, fatta adesso.
+    # Equality with a single reading of the same page, made now.
     single = web.build(hwnd)
     outcome["uguale"] = differences(keys(everything), keys(single)) if single else "lettura unica non riuscita"
     return outcome
@@ -235,7 +235,7 @@ def browser(which_one: str, rounds: int, folder: str, in_front: Foreground) -> b
             if not hwnd:
                 return {"errore": "finestra non trovata"}
             time.sleep(0.3)
-            events.focus_now()  # come il lettore quando il focus arriva nella finestra: il browser si sveglia
+            events.focus_now()  # like the reader when focus reaches the window: the browser wakes up
             return old_value(hwnd) if mode == "vecchio" else new(hwnd, in_front, check)
         finally:
             close(child)

@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""Scarica in modelli\ tutto quello che Grillo usa sul PC: voce Piper, voce Kokoro, Whisper, il classificatore
-dei comandi detti e il decisore.
+r"""Downloads into modelli\ everything Grillo uses on the PC: Piper voice, Kokoro voice, Whisper, the spoken-command
+classifier and the decider.
 
     .venv\Scripts\python tools\download_models.py [--solo-lettore] [--genera-hash]
 
-È quello che serve prima di tools\create_package.py. I file già presenti non si riscaricano. Ogni file si
-scarica in un .part e si rinomina solo se la dimensione è quella dichiarata dal server.
+It is what is needed before tools\create_package.py. Files already present are not downloaded again. Each file is
+downloaded into a .part and renamed only if the size is the one declared by the server.
 
-Per una build ripetibile i modelli sono bloccati: ogni repository di Hugging Face si scarica a una revisione
-precisa (REVISIONI) e, a download finito, ogni file si confronta con il suo SHA-256 in modelli.sha256. Un file
-che non combacia ferma tutto (exit 1). Quando si sceglie di aggiornare un modello si cambia la revisione e si
-rigenera la lista con --genera-hash, controllando il diff di modelli.sha256. Le licenze sono in THIRD_PARTY.md.
+For a repeatable build the models are pinned: every Hugging Face repository is downloaded at a precise
+revision (REVISIONS) and, when the download is done, every file is compared with its SHA-256 in modelli.sha256. A file
+that does not match stops everything (exit 1). When you choose to update a model you change the revision and
+regenerate the list with --genera-hash, checking the diff of modelli.sha256. The licenses are in THIRD_PARTY.md.
 """
 
 import argparse
@@ -29,13 +29,13 @@ from grillo import model_urls as U  # noqa: E402
 MODELS = ROOT / "modelli"
 LIST = ROOT / "modelli.sha256"
 HF = "https://huggingface.co/{repo}/resolve/{revision}/{file}"
-REVISIONS = {  # commit dei repository di Hugging Face, al 2026-12-03
+REVISIONS = {  # commits of the Hugging Face repositories, as of 2026-12-03
     "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1": "1427fd652930e4ba29e8149678df786c240d8825",
     "intfloat/multilingual-e5-small": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
     "Systran/faster-whisper-small": "536b0662742c02347bc0e980a01041f333bce120",
-    **U.PIPER_REVISIONS,  # le voci Piper: le stesse che usa Grillo per scaricare quelle che mancano
+    **U.PIPER_REVISIONS,  # the Piper voices: the same ones Grillo uses to download the missing ones
 }
-# (repo, file nel repo, dove va sotto modelli\)
+# (repo, file in the repo, where it goes under modelli\)
 DECIDER = [("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", f, f"decisore/mmarco-mMiniLMv2-L12/{f}")
             for f in ("config.json", "tokenizer.json", "onnx/model_qint8_avx512_vnni.onnx")]
 CLASSIFIER = [("intfloat/multilingual-e5-small", f, f"classificatore/multilingual-e5-small/{f}")
@@ -44,7 +44,7 @@ WHISPER_FILE = ["config.json", "preprocessor_config.json", "model.bin", "tokeniz
 
 
 def download(url: str, path: Path, attempts: int = 3) -> None:
-    """Scarica un file, riprovando se la rete cade: da un runner o da casa capita che un download si interrompa."""
+    """Downloads a file, retrying if the network drops: from a runner or from home a download sometimes gets interrupted."""
     for n in range(1, attempts + 1):
         try:
             return _download(url, path)
@@ -74,7 +74,7 @@ def _download(url: str, path: Path) -> None:
 
 
 def whisper(name: str) -> list[Path]:
-    """Whisper al commit bloccato, nella stessa struttura che usa faster-whisper (models--Systran--...)."""
+    """Whisper at the pinned commit, in the same structure faster-whisper uses (models--Systran--...)."""
     from huggingface_hub import snapshot_download
 
     repo = f"Systran/faster-whisper-{name}"
@@ -85,12 +85,12 @@ def whisper(name: str) -> list[Path]:
     folder = Path(snapshot_download(repo, revision=revision, allow_patterns=WHISPER_FILE, cache_dir=str(cache)))
     ref = cache / ("models--" + repo.replace("/", "--")) / "refs" / "main"
     ref.parent.mkdir(parents=True, exist_ok=True)
-    ref.write_text(revision)  # faster-whisper cerca «main»: deve puntare a questo commit
+    ref.write_text(revision)  # faster-whisper looks for «main»: it must point to this commit
     return sorted(p for p in folder.iterdir() if p.is_file() or p.is_symlink())
 
 
 def files_to_check(reader_only: bool) -> dict[str, Path]:
-    """Il nome nella lista -> il file sul disco, per tutto quello che questo script scarica."""
+    """The name in the list -> the file on disk, for everything this script downloads."""
     voices = {}
     for p in sorted((MODELS / "piper").glob("*")) if (MODELS / "piper").is_dir() else []:
         voices[f"piper/{p.name}"] = p
@@ -144,14 +144,14 @@ def main() -> int:
     from grillo.languages import profile
 
     print("Voci Piper")
-    assistant = read("assistant.voice_piper") or profile().piper_voice  # «»: la predefinita della lingua
+    assistant = read("assistant.voice_piper") or profile().piper_voice  # «»: the language's default
     for voice in sorted({assistant, read("reader.voice_piper") or assistant}):
         loc, name, q = voice.split("-")
         for ext in (".onnx", ".onnx.json"):
             download(U.PIPER_URL.format(revision=REVISIONS["rhasspy/piper-voices"], lang=loc.split("_")[0], loc=loc, name=name,
                                        q=q, voice=voice, ext=ext), MODELS / "piper" / (voice + ext))
     print("Voci Piper del pacchetto")
-    for voice in U.ALL_PIPER_VOICES:  # di tutte le lingue: quelle che le impostazioni fanno scegliere (grillo/voci.py)
+    for voice in U.ALL_PIPER_VOICES:  # of all languages: those the settings let you choose (grillo/voices.py)
         for key, ext in (("onnx", ".onnx"), ("json", ".onnx.json")):
             download(HF.format(repo=voice["repo"], revision=REVISIONS[voice["repo"]], file=urllib.parse.quote(voice[key])),
                     MODELS / "piper" / (voice["nome"] + ext))

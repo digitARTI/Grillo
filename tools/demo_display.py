@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Mostra sul display tutti gli stati di Grillo, senza microfono né il modello.
+"""Shows all of Grillo's states on the display, without a microphone or the model.
 
     .venv\\Scripts\\python tools\\demo_display.py [COM7]
 
-Chiudi Grillo prima di lanciarla: la porta seriale può usarla un solo programma.
+Close Grillo before launching it: the serial port can be used by only one program.
 """
 
 import json

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""Rigenera l'elenco delle librerie in THIRD_PARTY.md da requirements-windows.lock.
+r"""Regenerates the list of libraries in THIRD_PARTY.md from requirements-windows.lock.
 
-    python tools/generate_third_party.py              riscrive l'elenco (legge le licenze da PyPI)
-    python tools/generate_third_party.py --controlla  senza rete: l'elenco in THIRD_PARTY.md combacia con il file?
+    python tools/generate_third_party.py              rewrites the list (reads the licenses from PyPI)
+    python tools/generate_third_party.py --controlla  without network: does the list in THIRD_PARTY.md match the file?
 
-Le licenze si leggono dai metadati di PyPI; dove PyPI non dice abbastanza (o dice troppo poco, come per i
-pacchetti che portano dentro altri programmi: FFmpeg, espeak-ng, Qt) vale la tabella NOTE qui sotto, scritta a
-mano dopo aver letto i file di licenza dentro i pacchetti per Windows. Una libreria nuova con la licenza
-«da verificare» va guardata a mano e aggiunta a NOTE.
+Licenses are read from PyPI's metadata; where PyPI does not say enough (or says too little, as for
+packages that bundle other programs: FFmpeg, espeak-ng, Qt) the NOTE table below applies, written by
+hand after reading the license files inside the Windows packages. A new library with the license
+«da verificare» (to be verified) must be looked at by hand and added to NOTE.
 """
 
 import argparse
@@ -61,7 +61,7 @@ def read_lock() -> list[tuple[str, str]]:
 
 
 def short_version(v: str) -> str:
-    return v.split("!")[-1]  # winrt ha un «epoch» nella versione: per chi legge non serve
+    return v.split("!")[-1]  # winrt has an «epoch» in the version: the reader does not need it
 
 
 def pypi_license(n: str, v: str) -> str:
