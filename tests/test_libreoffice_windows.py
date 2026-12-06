@@ -105,10 +105,18 @@ def test_la_selezione_viene_da_ia2(lo):
     assert m.selezione({"paragrafo": True}) == "parola"
 
 
-def test_un_paragrafo_senza_cursore_non_dice_niente(lo):
+def test_un_paragrafo_senza_cursore_lascia_fare_al_predefinito(lo, monkeypatch):
+    # Il paragrafo di prima, dopo freccia giù, non ha più il cursore: decide il predefinito (UI Automation, che
+    # in LibreOffice non dà niente). Il predefinito qui è finto, per non dipendere da che cosa c'è sullo
+    # schermo del PC che fa le prove (su GitHub è la sua console).
+    from grillo import eventi
+
     l, m, stato = lo
-    stato.oggetto = OggettoFinto(cursore=-1)          # il paragrafo di prima, dopo freccia giù
+    stato.oggetto = OggettoFinto(cursore=-1)
+    monkeypatch.setattr(eventi, "testo_al_cursore", lambda unita: None)
     assert m.testo_al_cursore({"paragrafo": True}, 3) is None
+    monkeypatch.setattr(eventi, "testo_al_cursore", lambda unita: "da UI Automation")
+    assert m.testo_al_cursore({"paragrafo": True}, 3) == "da UI Automation"
 
 
 def test_la_cella_dice_il_suo_contenuto(lo):
@@ -166,11 +174,12 @@ def test_molto_dopo_la_freccia_il_paragrafo_si_dice(lo, monkeypatch):
 def test_senza_ia2_tutto_come_il_predefinito(lo, monkeypatch):
     l, m, stato = lo
     stato.oggetto = None
-    from grillo import moduli
+    from grillo import eventi
 
     d = {"tipo": 50025, "nome": "A1"}
     assert m.focus_ora(dict(d), 1) == d
-    assert m.testo_al_cursore({"tipo": 50004}, 0) == moduli.Modulo(None).testo_al_cursore({"tipo": 50004}, 0)
+    monkeypatch.setattr(eventi, "testo_al_cursore", lambda unita: "da UI Automation")   # non lo schermo vero
+    assert m.testo_al_cursore({"tipo": 50004}, 0) == "da UI Automation"
 
 
 def test_l_oggetto_di_un_altra_finestra_non_vale(lettore_finto, monkeypatch):
