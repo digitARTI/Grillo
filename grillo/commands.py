@@ -138,7 +138,7 @@ def _categories() -> list[tuple[str, list[str]]]:
                                         "change_mode"]),
         (_("Searching"), ["find", "find_next", "find_previous"]),
         (_("Rotor"), ["rotor_right", "rotor_left", "rotor_up", "rotor_down", "touchpad_mode"]),
-        (_("Reading the screen from pixels, and labels"), ["read_ocr", "review", "label", "vision_label"]),
+        (_("Reading the screen as an image, and labels"), ["read_ocr", "review", "label", "vision_label"]),
         (_("Voice and echo"), ["change_voice", "faster", "slower", "louder", "quieter",
                                "change_character_echo", "change_word_echo"]),
         (_("Assistant and model"), ["talk_to_assistant", "ask", "repeat_answer", "cancel", "describe_screen",

@@ -1269,6 +1269,10 @@ msgid ""
 " to install it, then unplug the board and plug it in again."
 msgstr ""
 
+#: grillo/reader.py
+msgid "Grillo's keyboard works again."
+msgstr ""
+
 #: grillo/installa.py
 msgid ""
 "Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 1.4 GB, "
@@ -1635,10 +1639,6 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Keyboard"
-msgstr ""
-
-#: grillo/reader.py
-msgid "Keyboard hook restored."
 msgstr ""
 
 #: grillo/ui/windows.py
@@ -2158,7 +2158,7 @@ msgid "Reading the rest of the page"
 msgstr ""
 
 #: grillo/commands.py
-msgid "Reading the screen from pixels, and labels"
+msgid "Reading the screen as an image, and labels"
 msgstr ""
 
 #: grillo/ui/settings_window.py

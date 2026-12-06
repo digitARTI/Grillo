@@ -7,9 +7,9 @@
     .venv\\Scripts\\python tools\\bench_choice.py --griglia  order of the candidates with and without e5
 
 Two sets:
-- "official" («ufficiali»): the cases of tools/bench_decider.py and the «s-decisore» decisions of the model suite,
+- "official": the cases of tools/bench_decider.py and the «s-decisore» decisions of the model suite,
   written before the local choice (they serve as a test, not for tuning);
-- "tuning" («taratura»): windows like those of the fake PC, with goals as the brain writes them (in words,
+- "calibration": windows like those of the fake PC, with goals as the brain writes them (in words,
   or with a name between «» that is not exactly the control's own), many with no right answer among the
   candidates («0») or ambiguous («?»).
 For each set: how many cases the local choice decides by itself (the rest goes to the network decider) and
@@ -239,7 +239,7 @@ def main() -> None:
     ap.add_argument("--dettagli", action="store_true", dest='details')
     ap.add_argument("--griglia", action="store_true", dest='grid')
     a = ap.parse_args()
-    sets = {"ufficiali": official(), "taratura": CALIBRATION}
+    sets = {"official": official(), "calibration": CALIBRATION}
     if a.grid:  # only here is the model needed: the choice does not use it
         grid(sets)
         return

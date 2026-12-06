@@ -5,8 +5,8 @@
     .venv\\Scripts\\python tools\\bench_local_decider.py              all the models in modelli\\decisore
     .venv\\Scripts\\python tools\\bench_local_decider.py --dettagli   case by case, with the chosen model
 
-The same cases as tools/bench_choice.py: «taratura» (tuning: 75 windows like those of the fake PC, many
-with no right answer, «0», or ambiguous, «?») to choose threshold and margin, and «ufficiali» (official: decider
+The same cases as tools/bench_choice.py: «calibration» (75 windows like those of the fake PC, many
+with no right answer, «0», or ambiguous, «?») to choose threshold and margin, and «official» (decider
 bench and the s-decisore decisions of the suite) to check them. The rule: no wrong click; then
 as many cases decided as possible. On «0» and «?» any choice is an error. Before the reranker comes the
 word rule (choice.py), as in decider.choose: the whole chain is measured too.

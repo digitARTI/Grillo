@@ -2080,7 +2080,7 @@ class Reader:
 
     def _keyboard_restored(self) -> None:
         """Windows had unhooked the keyboard hook and the guard put it back (key_guard.py)."""
-        self.voice.say(_("Keyboard hook restored."), interrupt=False, force=True)
+        self.voice.say(_("Grillo's keyboard works again."), interrupt=False, force=True)
 
     def _exit(self) -> None:
         """"esci" (quit) from the supervisor (whole Grillo), taken from the queue."""

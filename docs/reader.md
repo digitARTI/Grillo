@@ -52,7 +52,7 @@ also has a short explanation, and you can change its key.
 - **Alt + down arrow**: in the chosen mode, goes to the next one (or lowers the value)
 - **Shift + T**: the rotor on the touchpad, on and off
 
-**Reading the screen from pixels, and labels**
+**Reading the screen as an image, and labels**
 
 - **Shift + B**: the text in the window, read from the pixels (Windows OCR)
 - **Shift + R**: [screen review](#keys-without-the-grillo-key): text and icons from the pixels, to move through
