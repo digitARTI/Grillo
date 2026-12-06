@@ -668,7 +668,7 @@ class Finder:
             attr = _HIDD_ATTRIBUTES(Size=ctypes.sizeof(_HIDD_ATTRIBUTES))
             hid.HidD_GetAttributes(h, ctypes.byref(attr))
             name = " ".join(x for x in (_string(h, "HidD_GetManufacturerString"),
-                                        _string(h, "HidD_GetProductString")) if x) or "barra braille"
+                                        _string(h, "HidD_GetProductString")) if x) or _("braille display")
             d.release()
             k32.CloseHandle(h)
             if not braille:
@@ -764,13 +764,13 @@ class Finder:
         if not app_modules:
             return False
         m = app_modules[0]
-        t = braille_io.Found("seriale", 0, 0, self.port, f"{m.NAME} su {self.port}")
+        t = braille_io.Found("seriale", 0, 0, self.port, _("{name} on {port}").format(name=m.NAME, port=self.port))
         with self._lock:
             self._lost_early.clear()
         try:
             bar = m.Driver(t, self._gesture, self._lost, self.blinks)
         except Exception as e:
-            (log.debug if self._port_said else log.warning)("Driver %s sulla porta %s: %s", m.NAME, self.port, e)
+            (log.debug if self._port_said else log.warning)("Driver %s on port %s: %s", m.NAME, self.port, e)
             if not self._port_said:
                 self._port_said = True
                 self._send(("barra_avviso", _("No {name} display answers on port {port}. I will keep trying").format(

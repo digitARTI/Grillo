@@ -57,7 +57,7 @@ def _log_arguments(source: str):
     import ast
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Call) and chk._is_log_call(node):
-            func = node.func.attr
+            func = getattr(node.func, "attr", "")
             if func in ("getChild", "setLevel", "addHandler", "isEnabledFor"):
                 continue
             for arg in node.args:
@@ -84,6 +84,13 @@ def test_log_helpers_count_as_logging():
     src = 'log_bar.info("Non va")\nself._log_note(c, "x", "Non va")\nlogging.warning("Non va")\n'
     assert [t for _, t in _log_arguments(src)] == ["Non va", "x", "Non va", "Non va"]
     assert chk.literals(src, translated=False) == []  # none of them is a literal outside the log
+
+
+def test_conditional_log_call_counts_as_logging():
+    src = '(log.debug if x else log.warning)("Non va %s", e)\n'
+    assert [t for _, t in _log_arguments(src)] == ["Non va %s"]
+    assert chk.literals(src, translated=False) == []
+    assert not chk._is_log_call(__import__("ast").parse('(f if x else g)("a")').body[0].value)
 
 
 def test_msgids_are_english():

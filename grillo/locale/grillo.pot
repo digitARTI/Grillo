@@ -3595,6 +3595,10 @@ msgstr ""
 msgid "box"
 msgstr ""
 
+#: grillo/braille_hid.py
+msgid "braille display"
+msgstr ""
+
 #: grillo/provider.py grillo/settings.py
 msgid "brain"
 msgstr ""
@@ -4675,6 +4679,10 @@ msgid "{names} is also open: two voices will overlap."
 msgid_plural "{names} are also open: two voices will overlap."
 msgstr[0] ""
 msgstr[1] ""
+
+#: grillo/braille_hid.py
+msgid "{name} on {port}"
+msgstr ""
 
 #: grillo/web.py
 msgid "{name}, heading level {level}"

@@ -253,3 +253,11 @@ def test_settings_shown_in_the_language_of_the_setting(tmp_path, language, expec
                        encoding="utf-8", timeout=120)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == expected
+
+
+def test_braille_names_are_translated(language):
+    from grillo.i18n import _
+
+    on = _("{name} on {port}").format(name="Baum", port="COM3")
+    assert on == ("Baum su COM3" if language == "it" else "Baum on COM3")
+    assert _("braille display") == ("barra braille" if language == "it" else "braille display")

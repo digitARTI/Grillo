@@ -3772,6 +3772,10 @@ msgstr "più avanti"
 msgid "box"
 msgstr "riquadro"
 
+#: grillo/braille_hid.py
+msgid "braille display"
+msgstr "barra braille"
+
 #: grillo/provider.py grillo/settings.py
 msgid "brain"
 msgstr "cervello"
@@ -4852,6 +4856,10 @@ msgid "{names} is also open: two voices will overlap."
 msgid_plural "{names} are also open: two voices will overlap."
 msgstr[0] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
 msgstr[1] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
+
+#: grillo/braille_hid.py
+msgid "{name} on {port}"
+msgstr "{name} su {port}"
 
 #: grillo/web.py
 msgid "{name}, heading level {level}"

@@ -70,8 +70,14 @@ def _name(node: ast.AST) -> str | None:
     return None
 
 
+_LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
+
+
 def _is_log_call(node: ast.Call) -> bool:
     f = node.func
+    if isinstance(f, ast.IfExp):  # (log.debug if x else log.warning)("...")
+        return all(isinstance(b, ast.Attribute) and b.attr in _LOG_METHODS and _name(b.value) in _LOG_NAMES
+                   for b in (f.body, f.orelse))
     if isinstance(f, ast.Attribute) and f.attr in _LOG_HELPERS:
         return True
     return isinstance(f, ast.Attribute) and _name(f.value) in _LOG_NAMES
