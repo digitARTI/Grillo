@@ -75,7 +75,7 @@ def test_un_tasto_svuota_l_output_in_attesa(lettore_finto, console):
     l._ultimo = dict(TERMINALE)
     l.modulo.raccoglitore.aggiungi(["x"], 0.0)
     l._tasto(0x41, "a", 1.0)
-    assert l.modulo.raccoglitore.tempo(9.0) is None
+    assert l.modulo.raccoglitore.ready_lines(9.0) is None
 
 
 def test_al_focus_nel_terminale_si_copia_la_riga_del_cursore(lettore_finto, console, lettore, monkeypatch):
@@ -105,7 +105,7 @@ def con_notifiche(lettore_finto, lettore, console, monkeypatch):
 def test_l_output_del_terminale_va_al_modulo_e_non_si_dice_come_avviso(con_notifiche):
     l = con_notifiche
     l._notifica("ciao\nC:\\>\n", 5, "TerminalTextOutput", 1.0)
-    assert l.voce.detto == [] and l.modulo.raccoglitore.tempo(9.0) == ["ciao", "C:\\>"]
+    assert l.voce.detto == [] and l.modulo.raccoglitore.ready_lines(9.0) == ["ciao", "C:\\>"]
 
 
 def test_le_altre_notifiche_si_dicono_come_prima(con_notifiche, moduli):
@@ -120,7 +120,7 @@ def test_le_altre_notifiche_si_dicono_come_prima(con_notifiche, moduli):
 def test_una_notifica_da_un_app_dietro_non_si_dice(con_notifiche):
     l = con_notifiche
     l._notifica("ciao\n", 9, "TerminalTextOutput", 1.0)
-    assert l.voce.detto == [] and l.modulo.raccoglitore.tempo(9.0) is None
+    assert l.voce.detto == [] and l.modulo.raccoglitore.ready_lines(9.0) is None
 
 
 def test_l_output_si_dice_riga_per_riga(con_notifiche):
@@ -239,8 +239,8 @@ def test_il_comando_richiamato_con_la_freccia_non_si_ripete(con_notifiche, conso
 
     l = con_notifiche
     l.modulo.tasto(0x26)                                   # freccia su: la riga la legge il cursore
-    assert l.modulo.avviso("dir C:\\Windows\\Fonts /b", console.USCITA, time.perf_counter())
-    assert l.modulo.raccoglitore.tempo(time.perf_counter() + 9) is None
+    assert l.modulo.avviso("dir C:\\Windows\\Fonts /b", console.OUTPUT_ACTIVITY, time.perf_counter())
+    assert l.modulo.raccoglitore.ready_lines(time.perf_counter() + 9) is None
 
 
 def test_il_completamento_con_tab_si_dice(con_notifiche, console):
@@ -248,8 +248,8 @@ def test_il_completamento_con_tab_si_dice(con_notifiche, console):
 
     l = con_notifiche
     l.modulo.tasto(0x09)
-    l.modulo.avviso("cd C:\\Windows", console.USCITA, time.perf_counter())
-    assert l.modulo.raccoglitore.tempo(time.perf_counter() + 9) == ["cd C:\\Windows"]
+    l.modulo.avviso("cd C:\\Windows", console.OUTPUT_ACTIVITY, time.perf_counter())
+    assert l.modulo.raccoglitore.ready_lines(time.perf_counter() + 9) == ["cd C:\\Windows"]
 
 
 def test_dopo_la_freccia_l_output_di_piu_righe_si_dice(con_notifiche, console):
@@ -257,8 +257,8 @@ def test_dopo_la_freccia_l_output_di_piu_righe_si_dice(con_notifiche, console):
 
     l = con_notifiche
     l.modulo.tasto(0x26)
-    l.modulo.avviso("uno\ndue\n", console.USCITA, time.perf_counter())
-    assert l.modulo.raccoglitore.tempo(time.perf_counter() + 9) == ["uno", "due"]
+    l.modulo.avviso("uno\ndue\n", console.OUTPUT_ACTIVITY, time.perf_counter())
+    assert l.modulo.raccoglitore.ready_lines(time.perf_counter() + 9) == ["uno", "due"]
 
 
 

@@ -425,9 +425,9 @@ class Brain:
     def _crea_piano(self, passi: list[str] | str) -> str:
         if isinstance(passi, str):  # qualche volta arriva come testo, un passo per riga
             passi = re.split(r"\n|;", passi)
-        steps = [re.sub(r"^\s*\d+[.)]\s*", "", str(s)).strip() for s in passi]
+        clean_steps = [re.sub(r"^\s*\d+[.)]\s*", "", str(s)).strip() for s in passi]
         done = [p for p in self._plan if p["done"]]
-        self._plan = done + [{"step": s, "done": False, "outcome": ""} for s in steps if s]
+        self._plan = done + [{"step": s, "done": False, "outcome": ""} for s in clean_steps if s]
         self._plan_at = time.monotonic()
         self._since_update = self._since_progress = 0
         if not self._pending():

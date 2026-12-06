@@ -120,7 +120,7 @@ def test_un_comando_che_grillo_non_usa_non_fa_niente():
 
 
 def test_con_la_chiave_di_brltty(monkeypatch):
-    monkeypatch.setattr(b, "chiave", lambda: b"segreto")
+    monkeypatch.setattr(b, "brlapi_key", lambda: b"segreto")
     srv = Brltty(auth=(b.AUTH_CHIAVE,))
     d = b.Driver(lambda g: None, lambda d: None, collegamento=srv.client)
     assert (b.P_AUTH, struct.pack(">I", b.AUTH_CHIAVE) + b"segreto") in srv.visti
@@ -128,7 +128,7 @@ def test_con_la_chiave_di_brltty(monkeypatch):
 
 
 def test_senza_la_chiave_che_brltty_vuole_non_ci_si_collega(monkeypatch):
-    monkeypatch.setattr(b, "chiave", lambda: None)
+    monkeypatch.setattr(b, "brlapi_key", lambda: None)
     srv = Brltty(auth=(b.AUTH_CHIAVE,))
     with pytest.raises(OSError, match="key"):
         b.Driver(lambda g: None, lambda d: None, collegamento=srv.client)

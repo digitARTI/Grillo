@@ -197,7 +197,7 @@ def main(Grillo) -> None:
             testo = capire.nome_da(msg.get("ruolo", ""), msg.get("immagine", ""))
         else:
             testo = capire.riassumi_da(msg.get("titolo", ""), msg.get("testo", ""))
-        col.rispondi(msg, testo=testo)
+        col.rispondi(msg, **{"testo": testo})
 
     def messaggio(msg: dict, dati: bytes) -> None:
         t, g = msg.get("t"), stato["grillo"]

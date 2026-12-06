@@ -64,16 +64,16 @@ def choose(state: str, question: str, options: dict[str, str], locale: bool = Tr
             return d
         if s:
             log.info("Scelta locale: decide il motore (%s)", s.motivo)
-    engine = motore or CONFIG.decider
-    if engine == "locale":
-        choice, conf = _locale(m.group(1) if m else question, options)
-    elif engine == "jev":
-        choice, conf = _jev(state, question, options)
+    used_engine = motore or CONFIG.decider
+    if used_engine == "locale":
+        chosen, conf = _locale(m.group(1) if m else question, options)
+    elif used_engine == "jev":
+        chosen, conf = _jev(state, question, options)
     else:
-        engine = "llm"
-        choice, conf = _llm(state, question, options)
-    d = Decision(choice, conf, time.monotonic() - t0, engine)
-    log.info("Decisione %s su %d opzioni: %r", engine, len(options), d)
+        used_engine = "llm"
+        chosen, conf = _llm(state, question, options)
+    d = Decision(chosen, conf, time.monotonic() - t0, used_engine)
+    log.info("Decisione %s su %d opzioni: %r", used_engine, len(options), d)
     return d
 
 

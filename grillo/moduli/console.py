@@ -111,14 +111,14 @@ class Raccoglitore:
         self._lock = threading.Lock()
         self._righe: list[str] = []
         self._resto = ""  # un pezzo di riga senza a capo: aspetta il pezzo seguente
-        self._primo = self._ultimo = 0.0
+        self._primo = self._last_at = 0.0
 
     def aggiungi(self, righe: list[str], adesso: float) -> None:
         with self._lock:
             if not self._righe:
                 self._primo = adesso
             self._righe.extend(righe)
-            self._ultimo = adesso
+            self._last_at = adesso
 
     def aggiungi_testo(self, testo: str, adesso: float) -> None:
         """Un pezzo di output così com'è arriva (Windows Terminal può spezzare una riga tra un avviso e
@@ -129,17 +129,17 @@ class Raccoglitore:
             righe = (self._resto + testo.replace("\r\n", "\n")).split("\n")
             self._resto = righe.pop()
             self._righe.extend(righe)
-            self._ultimo = adesso
+            self._last_at = adesso
 
-    def tempo(self, adesso: float) -> list[str] | None:
+    def ready_lines(self, adesso: float) -> list[str] | None:
         """Le righe da dire se è il momento (vedi da_dire), altrimenti None."""
         with self._lock:
             if not self._righe and not self._resto:
                 return None
-            if adesso - self._ultimo < CALMA and adesso - self._primo < ATTESA_MASSIMA:
+            if adesso - self._last_at < CALMA and adesso - self._primo < ATTESA_MASSIMA:
                 return None
             righe, self._righe = self._righe, []
-            if adesso - self._ultimo >= CALMA and self._resto:  # calmo: il pezzo a metà non avrà seguito
+            if adesso - self._last_at >= CALMA and self._resto:  # calmo: il pezzo a metà non avrà seguito
                 righe.append(self._resto)
                 self._resto = ""
         return da_dire(righe) or None
@@ -154,7 +154,7 @@ class Raccoglitore:
 from . import Modulo  # noqa: E402  (dopo la parte pura, che non ha bisogno del registro)
 
 TERMINALE = "TermControl"  # la classe dell'area del testo di Windows Terminal
-USCITA = "TerminalTextOutput"  # l'attività delle notifiche di Windows Terminal con l'output dei comandi
+OUTPUT_ACTIVITY = "TerminalTextOutput"  # l'attività delle notifiche di Windows Terminal con l'output dei comandi
 GIRO = 0.05  # secondi tra un giro e l'altro del thread della console
 _TESTO, _TESTO_CAMBIATO = 10014, 20015  # TextPattern e l'evento TextChanged di UI Automation
 
@@ -209,15 +209,15 @@ class ModuloConsole(Modulo):
                 richiesta = self._richieste.get_nowait()
             except queue.Empty:
                 break
-            self._richiesta(richiesta)
+            self._handle_request(richiesta)
         if self._elemento is not None:
             self._guarda_schermo(adesso)
         gen = self.generazione  # prima di prendere le righe: un tasto in mezzo le rende vecchie
-        righe = self.raccoglitore.tempo(adesso)
+        righe = self.raccoglitore.ready_lines(adesso)
         if righe:
             self.l._q.put(("output_console", self, righe, gen, adesso))
 
-    def _richiesta(self, richiesta: tuple) -> None:
+    def _handle_request(self, richiesta: tuple) -> None:
         if richiesta[0] == "finestra" and richiesta[1] == self._hwnd:
             return  # la stessa console: l'iscrizione resta
         if self._elemento is not None:
@@ -314,7 +314,7 @@ class ModuloConsole(Modulo):
     # --- i punti di aggancio ----------------------------------------------------------------------------
 
     def avviso(self, testo: str, attivita: str, t: float) -> bool:
-        if attivita != USCITA:
+        if attivita != OUTPUT_ACTIVITY:
             return False
         vk, quando = self._tasto
         if vk in (0x26, 0x28) and t - quando < RICHIAMATO and "\n" not in testo.strip():

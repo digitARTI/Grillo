@@ -215,7 +215,7 @@ def test_dopo_ctrl_tab_si_dice_in_quale_scheda_si_e_finiti(finto):
     L._scelta(f, "Cartelle", 37, adesso)
     L._riguarda(f)
     assert f.voce.detti == ["scheda Cartelle. OK, pulsante"]
-    f.risposta = dict(OK, nome="Annulla")
+    f.risposta = {**OK, "nome": "Annulla"}
     L._riguarda(f)
     assert f.voce.detti[-1] == "Annulla, pulsante"     # una volta sola
 
@@ -282,10 +282,10 @@ def test_lo_stesso_paragrafo_cambiato_scrivendo_non_si_rilegge(finto):
            "paragrafo": True}
     f.risposta = dict(par)
     L._riguarda(f)
-    f.risposta = dict(par, nome="seconda rig")
+    f.risposta = {**par, "nome": "seconda rig"}
     L._riguarda(f)
     assert f.voce.detti == ["seconda riga"]
-    f.risposta = dict(par, nome="terza riga", rid=(42, 3, 8), rect=(0, 20, 300, 20))
+    f.risposta = {**par, "nome": "terza riga", "rid": (42, 3, 8), "rect": (0, 20, 300, 20)}
     L._riguarda(f)
     assert f.voce.detti[-1] == "terza riga"             # un altro paragrafo: si legge
 
@@ -344,7 +344,7 @@ def test_con_un_menu_di_java_aperto_il_ponte_che_risponde_l_elemento_di_prima_no
             "hwnd": 77, "pid": 0, "rect": (0, 0, 80, 20), "abilitato": True, "posizione": 2, "quanti": 4}
     L._menu_java(f, dict(voce), time.perf_counter())
     f.java.menu_aperto = lambda: True
-    f.java.focus_ora = lambda hwnd: dict(CASELLA_JAVA, classe="Java")
+    f.java.focus_ora = lambda hwnd: {**CASELLA_JAVA, "classe": "Java"}
     f.risposta = dict(CORNICE)
     L._riguarda(f)
     assert f.voce.detti == ["Apri, " + pos(2, 4)]

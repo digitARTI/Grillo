@@ -131,9 +131,9 @@ class Guida(QWizard):
         nomina(self.indirizzo, _("Service address"), _("The API endpoint, compatible with OpenAI. Empty: the "
                                                       'known one of the service. Needed for "Other service '
                                                       'compatible with OpenAI".'))
-        self.chiave = QLineEdit()
-        self.chiave.setEchoMode(QLineEdit.Password)
-        nomina(self.chiave, _("Service key"), _("Empty: the current one stays, if there is one"))
+        self.service_key = QLineEdit()
+        self.service_key.setEchoMode(QLineEdit.Password)
+        nomina(self.service_key, _("Service key"), _("Empty: the current one stays, if there is one"))
         # Il modello si sceglie dall'elenco che il servizio dà (cercato da solo quando ci sono indirizzo e
         # chiave), oppure si scrive.
         self.modello = QComboBox()
@@ -147,7 +147,7 @@ class Guida(QWizard):
         self._modelli.trovati.connect(self._modelli_trovati)
         self._annuncia, self.esito_modelli = True, ""
         self.servizio.currentIndexChanged.connect(self._servizio_cambiato)
-        self.chiave.editingFinished.connect(lambda: self.cerca_modelli(da_solo=True))
+        self.service_key.editingFinished.connect(lambda: self.cerca_modelli(da_solo=True))
         self.indirizzo.editingFinished.connect(lambda: self.cerca_modelli(da_solo=True))
         self._segnaposto_chiave()
         cerca = QPushButton(_("Find the &models"))
@@ -159,7 +159,7 @@ class Guida(QWizard):
         p.forma.addRow(self.assistente)
         p.forma.addRow(_("&Service:"), self.servizio)
         p.forma.addRow(_("A&ddress:"), self.indirizzo)
-        p.forma.addRow(_("&Key:"), self.chiave)
+        p.forma.addRow(_("&Key:"), self.service_key)
         p.forma.addRow(_("M&odel:"), self.modello)
         p.forma.addRow(cerca)
         p.forma.addRow(prova)
@@ -189,9 +189,9 @@ class Guida(QWizard):
     def _segnaposto_chiave(self) -> None:
         servizio = self.servizio.currentData()
         c_e = bool(I.IMPOSTAZIONI.valore(f"servizi.{servizio}.chiave"))
-        self.chiave.setPlaceholderText(_("(set: write only to change it)") if c_e else _("(not set)"))
+        self.service_key.setPlaceholderText(_("(set: write only to change it)") if c_e else _("(not set)"))
         if I.SERVIZI.get(servizio, {}).get("locale"):
-            self.chiave.setPlaceholderText(_("(no key needed on this PC)"))
+            self.service_key.setPlaceholderText(_("(no key needed on this PC)"))
         noto = I.IMPOSTAZIONI.valore(f"servizi.{servizio}.indirizzo") or I.SERVIZI.get(servizio, {}).get("url", "")
         self.indirizzo.clear()
         self.indirizzo.setPlaceholderText(noto or _("(to write: the address of the API)"))
@@ -209,7 +209,7 @@ class Guida(QWizard):
         annuncia: dice quanti modelli ha trovato (no all'arrivo sulla pagina, che si sta leggendo)."""
         self._annuncia = annuncia
         servizio = self.servizio.currentData()
-        indirizzo, chiave = self.indirizzo.text().strip(), self.chiave.text().strip()
+        indirizzo, chiave = self.indirizzo.text().strip(), self.service_key.text().strip()
         info = I.SERVIZI.get(servizio, {})
         pronto = (indirizzo or I.IMPOSTAZIONI.valore(f"servizi.{servizio}.indirizzo") or info.get("url")) and \
             (chiave or I.IMPOSTAZIONI.valore(f"servizi.{servizio}.chiave") or info.get("locale"))
@@ -251,7 +251,7 @@ class Guida(QWizard):
     def manca_chiave(self) -> bool:
         """L'assistente è scelto, il servizio vuole una chiave e non ce n'è né scritta né salvata."""
         servizio = self.servizio.currentData()
-        if not self.assistente.isChecked() or I.SERVIZI.get(servizio, {}).get("locale") or self.chiave.text().strip():
+        if not self.assistente.isChecked() or I.SERVIZI.get(servizio, {}).get("locale") or self.service_key.text().strip():
             return False
         return not any(I.IMPOSTAZIONI.valore(k) for k in (f"servizi.{servizio}.chiave", "motori.cervello.chiave"))
 
@@ -282,8 +282,8 @@ class Guida(QWizard):
         out = {"motori.cervello.servizio": servizio, "motori.cervello.modello": self.modello.currentText().strip()}
         if self.indirizzo.text().strip():
             out[f"servizi.{servizio}.indirizzo"] = self.indirizzo.text().strip()
-        if self.chiave.text().strip():
-            out[f"servizi.{servizio}.chiave"] = self.chiave.text().strip()
+        if self.service_key.text().strip():
+            out[f"servizi.{servizio}.chiave"] = self.service_key.text().strip()
         return out
 
     def _salva(self, scelte: dict) -> list[str]:
@@ -305,7 +305,7 @@ class Guida(QWizard):
 
     def _prova_motore(self) -> None:
         self._salva(self._motore())
-        self.chiave.clear()
+        self.service_key.clear()
         self._segnaposto_chiave()
         self.ui.dici(_("Testing the connection"))
 

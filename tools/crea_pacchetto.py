@@ -337,12 +337,12 @@ def copy_models(dst: Path, solo_lettore: bool = False) -> None:
     # basta, i candidati tornano al cervello.
     from grillo import decisore_locale
 
-    nome = leggi("decisore.modello_locale") or decisore_locale.PREDEFINITO
-    if not decisore_locale.disponibile(nome):  # il pacchetto ha DECIDER=locale (ENV_PACKAGE): il modello serve
-        raise SystemExit(f"Manca il decisore {nome} in {decisore_locale.CARTELLA}: vedi tools/bench_decisore_locale.py")
-    origine = decisore_locale.CARTELLA / nome
-    for parte in ("config.json", "tokenizer.json", f"onnx/{decisore_locale.MODELLI[nome][0]}"):
-        arrivo = dst / "decisore" / nome / parte
+    model_name = leggi("decisore.modello_locale") or decisore_locale.PREDEFINITO
+    if not decisore_locale.disponibile(model_name):  # il pacchetto ha DECIDER=locale (ENV_PACKAGE): il modello serve
+        raise SystemExit(f"Manca il decisore {model_name} in {decisore_locale.CARTELLA}: vedi tools/bench_decisore_locale.py")
+    origine = decisore_locale.CARTELLA / model_name
+    for parte in ("config.json", "tokenizer.json", f"onnx/{decisore_locale.MODELLI[model_name][0]}"):
+        arrivo = dst / "decisore" / model_name / parte
         arrivo.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(origine / parte, arrivo)
 

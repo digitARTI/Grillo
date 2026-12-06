@@ -230,7 +230,7 @@ def collega():
     return _Socket(s)
 
 
-def chiave() -> bytes | None:
+def brlapi_key() -> bytes | None:
     """La chiave di BrlAPI (brlapi.key) dalla cartella di BRLTTY, se c'è."""
     posti = [os.environ.get("BRLAPI_AUTH", "").removeprefix("keyfile:")]
     for base in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""),
@@ -300,7 +300,7 @@ class Driver(DriverBarra):
                 fatto = True
                 break
             if modo == AUTH_CHIAVE:
-                k = chiave()
+                k = brlapi_key()
                 if k is None:
                     continue
                 self._manda_pacchetto(P_AUTH, struct.pack(">I", AUTH_CHIAVE) + k)

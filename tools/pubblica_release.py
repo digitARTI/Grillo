@@ -29,8 +29,8 @@ from grillo import aggiorna  # noqa: E402
 SALTA = {"__pycache__"}
 
 
-def chiave_fuori_dal_repo(chiave: Path, repo: Path = ROOT) -> bool:
-    return not chiave.resolve().is_relative_to(repo.resolve())
+def chiave_fuori_dal_repo(signing_key: Path, repo: Path = ROOT) -> bool:
+    return not signing_key.resolve().is_relative_to(repo.resolve())
 
 
 def contiene_chiave(file: Path, segreta_hex: str) -> bool:
@@ -81,18 +81,18 @@ def firma(versione: str, chiave_hex: str, uscita: Path) -> Path:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("versione")
-    ap.add_argument("--chiave", required=True, type=Path)
+    ap.add_argument("--chiave", required=True, type=Path, dest="signing_key")
     ap.add_argument("--note", default="")
     ap.add_argument("--prova", action="store_true")
     a = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", a.versione):
         print("La versione ha la forma 1.2.3")
         return 1
-    chiave = a.chiave.expanduser()
-    if not chiave_fuori_dal_repo(chiave):
+    signing_key = a.chiave.expanduser()
+    if not chiave_fuori_dal_repo(signing_key):
         print("Il file della chiave segreta sta dentro il repository: spostalo fuori.")
         return 1
-    segreta = chiave.read_text().strip()
+    segreta = signing_key.read_text().strip()
     from grillo import versione as v
 
     if aggiorna.numeri(a.versione) <= aggiorna.numeri(v.VERSIONE):

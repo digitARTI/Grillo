@@ -83,8 +83,8 @@ TESTI = {
 }
 
 
-def messaggio(chiave: str, **campi) -> str:
-    return TESTI[chiave][lingua()].format(**campi)
+def messaggio(key_name: str, **campi) -> str:
+    return TESTI[key_name][lingua()].format(**campi)
 
 
 def _carica(cartella: str):

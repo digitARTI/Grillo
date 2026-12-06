@@ -28,7 +28,7 @@ from grillo import url_modelli as U  # noqa: E402
 
 MODELLI = ROOT / "modelli"
 LISTA = ROOT / "modelli.sha256"
-HF = "https://huggingface.co/{repo}/resolve/{revisione}/{file}"
+HF = "https://huggingface.co/{repo}/resolve/{revision}/{file}"
 REVISIONI = {  # commit dei repository di Hugging Face, al 2026-12-03
     "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1": "1427fd652930e4ba29e8149678df786c240d8825",
     "intfloat/multilingual-e5-small": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
@@ -78,14 +78,14 @@ def whisper(nome: str) -> list[Path]:
     from huggingface_hub import snapshot_download
 
     repo = f"Systran/faster-whisper-{nome}"
-    revisione = REVISIONI.get(repo)
-    if not revisione:
+    revision = REVISIONI.get(repo)
+    if not revision:
         raise SystemExit(f"Whisper «{nome}» non è tra i modelli bloccati: per ora solo {sorted(r for r in REVISIONI if 'whisper' in r)}")
     cache = MODELLI / "whisper"
-    cartella = Path(snapshot_download(repo, revision=revisione, allow_patterns=WHISPER_FILE, cache_dir=str(cache)))
+    cartella = Path(snapshot_download(repo, revision=revision, allow_patterns=WHISPER_FILE, cache_dir=str(cache)))
     ref = cache / ("models--" + repo.replace("/", "--")) / "refs" / "main"
     ref.parent.mkdir(parents=True, exist_ok=True)
-    ref.write_text(revisione)  # faster-whisper cerca «main»: deve puntare a questo commit
+    ref.write_text(revision)  # faster-whisper cerca «main»: deve puntare a questo commit
     return sorted(p for p in cartella.iterdir() if p.is_file() or p.is_symlink())
 
 
@@ -148,12 +148,12 @@ def main() -> int:
     for voce in sorted({assistente, leggi("lettore.voce_piper") or assistente}):
         loc, nome, q = voce.split("-")
         for ext in (".onnx", ".onnx.json"):
-            scarica(U.PIPER_URL.format(revisione=REVISIONI["rhasspy/piper-voices"], lang=loc.split("_")[0], loc=loc, name=nome,
+            scarica(U.PIPER_URL.format(revision=REVISIONI["rhasspy/piper-voices"], lang=loc.split("_")[0], loc=loc, name=nome,
                                        q=q, voice=voce, ext=ext), MODELLI / "piper" / (voce + ext))
     print("Voci Piper del pacchetto")
     for voce in U.TUTTE_LE_VOCI_PIPER:  # di tutte le lingue: quelle che le impostazioni fanno scegliere (grillo/voci.py)
         for chiave, ext in (("onnx", ".onnx"), ("json", ".onnx.json")):
-            scarica(HF.format(repo=voce["repo"], revisione=REVISIONI[voce["repo"]], file=urllib.parse.quote(voce[chiave])),
+            scarica(HF.format(repo=voce["repo"], revision=REVISIONI[voce["repo"]], file=urllib.parse.quote(voce[chiave])),
                     MODELLI / "piper" / (voce["nome"] + ext))
     if not a.solo_lettore:
         print("Voce Kokoro")
@@ -163,7 +163,7 @@ def main() -> int:
         whisper(leggi("ascolto.whisper"))
         print("Classificatore dei comandi detti e decisore")
         for repo, file, dove in CLASSIFICATORE + DECISORE:
-            scarica(HF.format(repo=repo, revisione=REVISIONI[repo], file=file), MODELLI / dove)
+            scarica(HF.format(repo=repo, revision=REVISIONI[repo], file=file), MODELLI / dove)
     return controlla(file_da_controllare(a.solo_lettore), a.genera_hash)
 
 

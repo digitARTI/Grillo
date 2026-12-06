@@ -48,7 +48,7 @@ class Outlook(App):
 
     def __init__(self, mail=None, calendario=None, copilot=None, utente="Elena Rossi"):
         super().__init__()
-        self.mail = [dict(m, letta=m.get("letta", False), cartella=m.get("cartella", "Posta in arrivo"))
+        self.mail = [{**m, "letta": m.get("letta", False), "cartella": m.get("cartella", "Posta in arrivo")}
                      for m in (mail if mail is not None else dati.MAIL)]
         self.calendario = calendario if calendario is not None else dati.CALENDARIO
         self.copilot_risposte = copilot if copilot is not None else dati.COPILOT
@@ -219,18 +219,18 @@ class Teams(App):
 
     def __init__(self, chat=None, persone=None, canali=None, invio_fallisce=False):
         super().__init__()
-        self.chat = [dict(c, messaggi=list(c["messaggi"])) for c in (chat if chat is not None else dati.CHAT)]
+        self.chat = [{**c, "messaggi": list(c["messaggi"])} for c in (chat if chat is not None else dati.CHAT)]
         self.persone = persone if persone is not None else dati.PERSONE
         self.canali = canali if canali is not None else dati.CANALI
-        self.sezione, self.aperta, self.team, self.canale = "Chat", None, None, None
+        self.sezione, self.open_chat, self.team, self.canale = "Chat", None, None, None
         self.invio_fallisce, self.avviso, self.chiamata, self.nuova = invio_fallisce, "", None, False
 
     @property
     def title(self) -> str:
         if self.chiamata:
             return f"Chiamata con {self.chiamata} | Microsoft Teams"
-        if self.sezione == "Chat" and self.aperta:
-            return f"{self.aperta['nome']} | Microsoft Teams"
+        if self.sezione == "Chat" and self.open_chat:
+            return f"{self.open_chat['nome']} | Microsoft Teams"
         if self.sezione == "Team" and self.canale:
             return f"{self.canale} | {self.team} | Microsoft Teams"
         return f"{self.sezione} | Microsoft Teams"
@@ -262,7 +262,7 @@ class Teams(App):
                 v.append(Ctl("voce", team, "sx", id="team:" + team))
                 if team == self.team:
                     v += [Ctl("voce", canale, "sx", id=f"canale:{canale}") for canale in canali]
-        if (self.sezione == "Chat" and self.aperta) or (self.sezione == "Team" and self.canale):
+        if (self.sezione == "Chat" and self.open_chat) or (self.sezione == "Team" and self.canale):
             if self.sezione == "Chat":
                 v += [Ctl("pulsante", "Videochiamata", "alto dx"), Ctl("pulsante", "Chiamata audio", "alto dx")]
             v += [Ctl("campo di testo", "Digita un messaggio", "basso centro", id="scrivi"),
@@ -271,8 +271,8 @@ class Teams(App):
         return v
 
     def _messaggi(self) -> list[tuple]:
-        if self.sezione == "Chat" and self.aperta:
-            return self.aperta["messaggi"]
+        if self.sezione == "Chat" and self.open_chat:
+            return self.open_chat["messaggi"]
         if self.sezione == "Team" and self.canale:
             return self.canali[self.team][self.canale]
         return []
@@ -288,7 +288,7 @@ class Teams(App):
         if not c:
             c = {"nome": nome, "messaggi": [("", "Inizia una nuova conversazione", "")]}
             self.chat.insert(0, c)
-        self.sezione, self.aperta, self.avviso, self.nuova = "Chat", c, "", False
+        self.sezione, self.open_chat, self.avviso, self.nuova = "Chat", c, "", False
         self.values["cerca"], self.values["a"], self.focus = "", "", ""
 
     def on_click(self, c: Ctl) -> None:
@@ -298,17 +298,17 @@ class Teams(App):
         elif k.startswith("persona:"):
             self._apri(k[8:])
         elif k == "Nuova chat":
-            self.nuova, self.aperta, self.focus = True, None, "a"
+            self.nuova, self.open_chat, self.focus = True, None, "a"
             self.values["a"] = ""
         elif c.kind == "scheda":
-            self.sezione, self.aperta, self.canale = k, None, None
+            self.sezione, self.open_chat, self.canale = k, None, None
         elif k.startswith("team:"):
             self.team, self.canale = k[5:], None
         elif k.startswith("canale:"):
             self.canale = k[7:]
-        elif k in ("Videochiamata", "Chiamata audio") and self.aperta:
-            self.chiamata = self.aperta["nome"]
-            self.event("chiamata", a=self.aperta["nome"], modo=k)
+        elif k in ("Videochiamata", "Chiamata audio") and self.open_chat:
+            self.chiamata = self.open_chat["nome"]
+            self.event("chiamata", a=self.open_chat["nome"], modo=k)
         elif k == "Esci dalla chiamata":
             self.event("chiamata terminata", a=self.chiamata)
             self.chiamata = None
@@ -317,7 +317,7 @@ class Teams(App):
 
     def _invia(self) -> None:
         testo = self.values.get("scrivi", "").strip()
-        dove = self.aperta["nome"] if self.sezione == "Chat" and self.aperta else self.canale
+        dove = self.open_chat["nome"] if self.sezione == "Chat" and self.open_chat else self.canale
         if not testo or not dove:
             return
         if self.invio_fallisce:
@@ -465,10 +465,10 @@ class Word(Documento):
     def type(self, text: str) -> None:
         if self.focus != "corpo":
             return super().type(text)
-        testo = self.contenuto()
+        body = self.contenuto()
         if self.all_selected:  # scrivere sul testo selezionato lo sostituisce
-            testo, self.cursore, self.all_selected = "", 0, False
-        self.values["corpo"] = testo[:self.cursore] + text + testo[self.cursore:]
+            body, self.cursore, self.all_selected = "", 0, False
+        self.values["corpo"] = body[:self.cursore] + text + body[self.cursore:]
         self.cursore += len(text)
 
     def keys(self, combo) -> None:
@@ -558,7 +558,7 @@ class Excel(Documento):
     def contenuto(self) -> str:
         return dati.celle(self.celle)
 
-    def valore(self, cella: str) -> str:
+    def cell_value(self, cella: str) -> str:
         v = self.celle.get(cella, "")
         m = re.match(r"=SOMMA\(([A-Z])(\d+):([A-Z])(\d+)\)", v, re.I)
         if m:
@@ -576,7 +576,7 @@ class Excel(Documento):
               Ctl("pulsante", "Salva (Ctrl+S)", "alto centro"), Ctl("pulsante", "Somma automatica", "alto centro")]
         for r in range(1, self.righe() + 1):
             for col in self.colonne:
-                cella, val = f"{col}{r}", self.valore(f"{col}{r}")
+                cella, val = f"{col}{r}", self.cell_value(f"{col}{r}")
                 v.append(Ctl("riga", f"{cella} {val}" if val else cella, "centro", id="cella:" + cella, width=170,
                              newline=col == "A"))
         return v + [Ctl("scheda", "Foglio1", "basso sx")] + self.controlli_dialogo()
@@ -584,13 +584,13 @@ class Excel(Documento):
     def focus_text(self) -> str:
         if self.focus:
             return super().focus_text()
-        val = self.modifica if self.modifica is not None else self.valore(self.sel)
+        val = self.modifica if self.modifica is not None else self.cell_value(self.sel)
         return f"{screen.kind_name('riga')} «{self.sel}»" + (f" containing «{val}»" if val else "")
 
     def focus_lettore(self) -> str:
         if self.focus or self.dialogo:
             return super().focus_lettore()
-        val = self.modifica if self.modifica is not None else self.valore(self.sel)  # la cella selezionata
+        val = self.modifica if self.modifica is not None else self.cell_value(self.sel)  # la cella selezionata
         return f"{self.sel}, {val}" if val else self.sel
 
     def texts(self) -> list[str]:
@@ -891,12 +891,12 @@ class VSCode(App):
         self.file = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8", errors="replace")
                      for p in sorted((ROOT / "grillo").glob("*.py"))}
         self.file["README.md"] = (ROOT / "README.md").read_text(encoding="utf-8", errors="replace")
-        self.aperto, self.riga, self.lato, self.menu = None, 1, "esplora", None
+        self.open_file, self.riga, self.lato, self.menu = None, 1, "esplora", None
         self.risultati, self.terminale, self.rapido = [], None, False
 
     @property
     def title(self) -> str:
-        nome = self.aperto.split("/")[-1] if self.aperto else "Benvenuto"
+        nome = self.open_file.split("/")[-1] if self.open_file else "Benvenuto"
         return f"{nome} - {self.cartella} - Visual Studio Code"
 
     def view(self) -> list[Ctl]:
@@ -920,8 +920,8 @@ class VSCode(App):
             v += [Ctl("voce", f"{f}, {n} risultati", "sx", id="ris:" + f) for f, n in per_file.items()]
         if self.rapido:
             v.append(Ctl("campo di testo", "Cerca file per nome", "alto centro", id="rapido"))
-        if self.aperto:
-            v.append(Ctl("scheda", self.aperto.split("/")[-1], "alto centro", id="scheda"))
+        if self.open_file:
+            v.append(Ctl("scheda", self.open_file.split("/")[-1], "alto centro", id="scheda"))
         if self.terminale is not None:
             v += [Ctl("scheda", "Terminale", "basso centro"),
                   Ctl("campo di testo", "Terminale 1, powershell", "basso centro", id="terminale")]
@@ -931,8 +931,8 @@ class VSCode(App):
         t = []
         if self.lato == "cerca" and self.risultati:
             t += [f"{f}:{n}: {riga.strip()}" for f, n, riga in self.risultati[:20]]
-        if self.aperto:
-            righe = self.file[self.aperto].split("\n")
+        if self.open_file:
+            righe = self.file[self.open_file].split("\n")
             da = max(0, self.riga - 5)
             t += [f"{i + 1}  {r}" for i, r in enumerate(righe[da:da + 30], start=da) if r.strip()]
         if self.terminale is not None:
@@ -940,7 +940,7 @@ class VSCode(App):
         return t
 
     def apri(self, percorso: str, riga: int = 1) -> None:
-        self.aperto, self.riga, self.menu = percorso, riga, None
+        self.open_file, self.riga, self.menu = percorso, riga, None
 
     def on_click(self, c: Ctl) -> None:
         k = c.key
@@ -978,8 +978,8 @@ class VSCode(App):
             self._terminale()
 
     def on_save(self) -> None:
-        if self.aperto:
-            self.event("file salvato", percorso=self.aperto)
+        if self.open_file:
+            self.event("file salvato", percorso=self.open_file)
 
     def on_escape(self) -> None:
         self.rapido, self.menu = False, None

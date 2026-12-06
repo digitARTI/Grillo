@@ -190,11 +190,11 @@ def nuovo(hwnd: int, davanti: Davanti, controlla: bool) -> dict:
             p.pronto(hwnd, tutto, focus)
             pos = tutto.per_rid.get(ultimo_rid)
             dopo = next((i for i in range(pos + 1, len(tutto.voci)) if tutto.voci[i].livello), None)
-            atteso = f"{tutto.voci[dopo].nome}, titolo di livello {tutto.voci[dopo].livello}" if dopo else "?"
+            want = f"{tutto.voci[dopo].nome}, titolo di livello {tutto.voci[dopo].livello}" if dopo else "?"
             if p.indice is not tutto:
                 problemi.append("indice completo non usato")
-            elif p.cursore != dopo or voce.detto[-1] != atteso:
-                problemi.append(f"tasto in attesa: detto {voce.detto[-1]!r}, cursore {p.cursore}; atteso {atteso!r} "
+            elif p.cursore != dopo or voce.detto[-1] != want:
+                problemi.append(f"tasto in attesa: detto {voce.detto[-1]!r}, cursore {p.cursore}; atteso {want!r} "
                                 f"alla voce {dopo}")
             # Il cursore resta sullo stesso elemento quando l'indice si rilegge (stessa pagina).
             rid = tutto.voci[p.cursore].rid

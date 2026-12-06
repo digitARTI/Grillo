@@ -623,9 +623,9 @@ class Lettore:
         if unita == _CANCELLATO:
             prima, self._riga = self._riga, eventi.riga_e_posizione()
             self._riga_al_braille()
-            via = _cancellato(prima, self._riga)
-            if via:
-                self.voce.di(_("new line") if via in "\r\n" else carattere(via), da=quando)
+            deleted = _cancellato(prima, self._riga)
+            if deleted:
+                self.voce.di(_("new line") if deleted in "\r\n" else carattere(deleted), da=quando)
             return
         testo = self.modulo.testo_al_cursore(self._ultimo or {}, unita)
         if testo is None:

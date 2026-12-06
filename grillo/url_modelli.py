@@ -3,7 +3,7 @@
 """Da dove si scaricano i modelli di voce. Un modulo piccolo e senza importazioni pesanti: lo usano sia
 grillo/tts.py sia tools/scarica_modelli.py (che deve poter girare prima di installare tutte le librerie)."""
 
-PIPER_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/{revisione}/{lang}/{loc}/{name}/{q}/{voice}{ext}"
+PIPER_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/{revision}/{lang}/{loc}/{name}/{q}/{voice}{ext}"
 KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/{name}"
 # fp32 e non int8: l'int8 è più piccolo ma qui è 3 volte più lento, perché onnxruntime su CPU
 # non ha una versione veloce delle sue convoluzioni a 8 bit (ConvInteger).
@@ -21,7 +21,7 @@ REVISIONI_PIPER = {  # commit dei repository di Hugging Face
     _RACCOLTA: "9642c3d66c983be64ac78d7c95eaa30aee17f638",  # al 2026-12-03
     _UGO: "9866449b3c8ff677289816ffbb784709a5662a43",       # al 2026-12-04
 }
-HF_URL = "https://huggingface.co/{repo}/resolve/{revisione}/{file}"
+HF_URL = "https://huggingface.co/{repo}/resolve/{revision}/{file}"
 
 
 def _ufficiale(nome: str, qualita: str, loc: str = "it_IT") -> dict:

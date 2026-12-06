@@ -71,7 +71,7 @@ def prova_canale() -> None:
 
     def risponde():
         m, _ = al_nucleo.get(timeout=3)
-        nucleo.rispondi(m, finestra="Prova", focus="Invia, pulsante")
+        nucleo.rispondi(m, **{"finestra": "Prova", "focus": "Invia, pulsante"})
 
     threading.Thread(target=risponde, daemon=True).start()
     t0 = time.perf_counter()

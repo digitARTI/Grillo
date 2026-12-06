@@ -755,12 +755,12 @@ class PcFinto:
         entry["fn"] = fn
 
     def _observe(self, before, wait: float):
-        prima, eventi = self.desk.clock, len(self.desk._later)
+        clock_before, eventi = self.desk.clock, len(self.desk._later)
         self.desk.advance(wait, until_change=True)
         if len(self.desk._later) < eventi:
             # È successo qualcosa (Copilot ha risposto): si aspetta anche davvero, così «Aspettato N
             # secondi» di Grillo è vero. Quando non succede niente il tempo passa solo per finta.
-            time.sleep(min(20.0, self.desk.clock - prima))
+            time.sleep(min(20.0, self.desk.clock - clock_before))
         return self.desk.snapshot()
 
     # --- strumenti simulati (stessi testi di quelli veri) ---

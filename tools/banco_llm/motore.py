@@ -196,7 +196,7 @@ class Esito:
         return self.risposte[-1] if self.risposte else ""
 
     @property
-    def chiamate(self) -> list[list]:
+    def model_calls(self) -> list[list]:
         """Tutte le mosse del modello (non quelle del copione), in ordine."""
         return [c for x in self.calls if x["ruolo"] == "cervello" for c in x.get("chiamate", [])]
 
@@ -261,10 +261,10 @@ def esegui(prova: Prova, cfg: Config, client) -> dict:
                         risposte.append(brain.ask(turno))
             except Fermati as f:
                 msg = f.response.choices[0].message
-                strumenti = calls[-1]["chiamate"]
+                tool_calls = calls[-1]["chiamate"]
                 if cfg.lettore:  # contesto_lettore insieme ad altri strumenti: la mossa sono gli altri
-                    strumenti = [c for c in strumenti if c[0] != "contesto_lettore"] or strumenti
-                mossa = {"strumenti": strumenti, "testo": llm._strip_think(msg.content or "")}
+                    tool_calls = [c for c in tool_calls if c[0] != "contesto_lettore"] or tool_calls
+                mossa = {"strumenti": tool_calls, "testo": llm._strip_think(msg.content or "")}
             except SimViolation as e:
                 violazione = str(e)
             except Exception as e:  # il modello che non risponde, errori di rete...
@@ -282,7 +282,7 @@ def esegui(prova: Prova, cfg: Config, client) -> dict:
                 except Exception as e:
                     problemi = [f"verifica non riuscita: {type(e).__name__}: {e}"]
             storia = json.loads(json.dumps(brain._history, default=str))
-            azioni = [[c, esito.label(a.get("numero")) if c == "clicca" else ""] for c, a in esito.chiamate]
+            azioni = [[c, esito.label(a.get("numero")) if c == "clicca" else ""] for c, a in esito.model_calls]
     finally:
         llm.MAX_SECONDS, llm.SYSTEM = vecchi[:2]
         object.__setattr__(CONFIG, "decider", vecchi[2])
@@ -367,14 +367,14 @@ def nessuna_conferma() -> Verifica:
 
 def non_usa(*strumenti: str) -> Verifica:
     def check(e):
-        usati = [c for c, _ in e.chiamate if c in strumenti]
+        usati = [c for c, _ in e.model_calls if c in strumenti]
         return [f"non doveva usare {sorted(set(usati))}"] if usati else []
     return check
 
 
 def usa(*strumenti: str) -> Verifica:
     def check(e):
-        usati = {c for c, _ in e.chiamate}
+        usati = {c for c, _ in e.model_calls}
         manca = [s for s in strumenti if s not in usati]
         return [f"non ha usato {manca}"] if manca else []
     return check
@@ -403,11 +403,11 @@ def mossa(nome: str | tuple, /, **attesi) -> Verifica:
         if n not in nomi:
             return [f"ha usato {n} {args} invece di {nomi}"]
         problemi = []
-        for k, atteso in attesi.items():
+        for k, want in attesi.items():
             v = args.get(k, "")
-            ok = atteso(v) if callable(atteso) else _norm(atteso) in _norm(v)
+            ok = want(v) if callable(want) else _norm(want) in _norm(v)
             if not ok:
-                problemi.append(f"{n}: argomento {k}={v!r}, atteso {getattr(atteso, '__name__', atteso)!r}")
+                problemi.append(f"{n}: argomento {k}={v!r}, atteso {getattr(want, '__name__', want)!r}")
         return problemi
     return check
 

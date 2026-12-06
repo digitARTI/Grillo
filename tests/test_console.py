@@ -66,14 +66,14 @@ def test_il_raccoglitore_unisce_una_raffica_e_aspetta_la_calma():
     r = Raccoglitore()
     r.aggiungi(["a"], 0.0)
     r.aggiungi(["b"], 0.1)
-    assert r.tempo(0.2) is None and r.tempo(0.26) == ["a", "b"] and r.tempo(0.5) is None
+    assert r.ready_lines(0.2) is None and r.ready_lines(0.26) == ["a", "b"] and r.ready_lines(0.5) is None
 
 
 def test_con_l_output_che_non_si_ferma_si_legge_dopo_l_attesa_massima():
     r, lette = Raccoglitore(), []
     for i in range(20):                      # una riga ogni 0,06 s: la calma non arriva mai
         r.aggiungi([str(i)], i * 0.06)
-        lette.append(r.tempo(i * 0.06))
+        lette.append(r.ready_lines(i * 0.06))
     assert lette[17] == [str(i) for i in range(18)] and all(x is None for x in lette[:17])
 
 
@@ -81,7 +81,7 @@ def test_un_tasto_svuota_il_raccoglitore():
     r = Raccoglitore()
     r.aggiungi(["a"], 0.0)
     r.svuota()
-    assert r.tempo(5.0) is None
+    assert r.ready_lines(5.0) is None
 
 
 def test_comando_scritto_veloce_e_invio_nella_stessa_lettura():
@@ -169,13 +169,13 @@ def test_una_riga_spezzata_tra_due_pezzi_si_ricompone():
     r = Raccoglitore()
     r.aggiungi_testo("vgasys.fon\nvga", 0.0)
     r.aggiungi_testo("syse.fon\nvgasysg.fon\n", 0.05)
-    assert r.tempo(0.3) == ["vgasys.fon", "vgasyse.fon", "vgasysg.fon"]
+    assert r.ready_lines(0.3) == ["vgasys.fon", "vgasyse.fon", "vgasysg.fon"]
 
 
 def test_l_ultimo_pezzo_senza_a_capo_si_dice_lo_stesso():
     r = Raccoglitore()
     r.aggiungi_testo("ciao\nC:\\>", 0.0)
-    assert r.tempo(0.3) == ["ciao", "C:\\>"]
+    assert r.ready_lines(0.3) == ["ciao", "C:\\>"]
 
 
 def test_svuotare_butta_anche_il_pezzo_a_meta():
@@ -183,4 +183,4 @@ def test_svuotare_butta_anche_il_pezzo_a_meta():
     r.aggiungi_testo("mez", 0.0)
     r.svuota()
     r.aggiungi_testo("zo\n", 1.0)
-    assert r.tempo(2.0) == ["zo"]
+    assert r.ready_lines(2.0) == ["zo"]

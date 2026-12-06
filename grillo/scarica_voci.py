@@ -85,7 +85,7 @@ def nomi(voci: list[dict]) -> str:
 
 
 def url(voce: dict, chiave: str) -> str:
-    return HF_URL.format(repo=voce["repo"], revisione=REVISIONI_PIPER[voce["repo"]], file=quote(voce[chiave]))
+    return HF_URL.format(repo=voce["repo"], revision=REVISIONI_PIPER[voce["repo"]], file=quote(voce[chiave]))
 
 
 def _ammesso(indirizzo: str) -> bool:

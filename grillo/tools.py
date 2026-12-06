@@ -310,11 +310,11 @@ def bring_to_front(hwnd: int) -> bool:
 
 @tool("Brings an open window to the foreground.", titolo="part of the window title")
 def mostra_finestra(titolo: str) -> str:
-    for hwnd, title in _windows():
-        if titolo.lower() in title.lower():
+    for hwnd, window_title in _windows():
+        if titolo.lower() in window_title.lower():
             if not bring_to_front(hwnd):
-                return f"Error: Windows does not let me bring «{title}» to the foreground"
-            return f"In the foreground: {title}"
+                return f"Error: Windows does not let me bring «{window_title}» to the foreground"
+            return f"In the foreground: {window_title}"
     return f"No window with '{titolo}' in its title"
 
 
@@ -418,18 +418,18 @@ def _clipboard() -> str:
       rischioso=_sends, tasti="keys to press")
 def premi_tasti(tasti: str) -> str:
     for combo in str(tasti).split():
-        keys = [_SYNONYMS.get(k.strip().lower(), k.strip().lower()) for k in combo.split("+") if k.strip()]
-        codes = [_VK.get(k) or (ord(k.upper()) if len(k) == 1 and k.isalnum() else None) for k in keys]
+        combo_keys = [_SYNONYMS.get(k.strip().lower(), k.strip().lower()) for k in combo.split("+") if k.strip()]
+        codes = [_VK.get(k) or (ord(k.upper()) if len(k) == 1 and k.isalnum() else None) for k in combo_keys]
         if None in codes:
             return f"Unknown key in '{combo}'"
-        if set(keys) == {"ctrl", "v"}:
+        if set(combo_keys) == {"ctrl", "v"}:
             _note_typed(_clipboard())
         for c in codes:
             _send_key(c)
         for c in reversed(codes):
             _send_key(c, flags=2)  # KEYEVENTF_KEYUP
         time.sleep(0.12)
-        if any(k in _SEND_KEYS for k in keys):
+        if any(k in _SEND_KEYS for k in combo_keys):
             _typed["text"] = ""
     return f"Pressed {tasti} in «{_active_title()}»"
 

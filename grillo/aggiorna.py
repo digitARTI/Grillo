@@ -118,16 +118,16 @@ def numeri(v: str) -> tuple[int, ...]:
     return tuple(int(p) for p in str(v).strip().lstrip("v").split("."))
 
 
-def verifica_manifesto(dati: bytes, firma: bytes, chiavi: tuple[str, ...]) -> dict:
+def verifica_manifesto(dati: bytes, firma: bytes, public_keys: tuple[str, ...]) -> dict:
     """Il manifesto come dizionario, se la firma è di una delle chiavi. Altrimenti ErroreAggiornamento."""
     try:
         from nacl.exceptions import BadSignatureError
         from nacl.signing import VerifyKey
     except ImportError:
         raise ErroreAggiornamento(_("The library that checks updates is missing")) from None
-    for chiave in chiavi:
+    for public_key in public_keys:
         try:
-            VerifyKey(bytes.fromhex(chiave)).verify(dati, firma)
+            VerifyKey(bytes.fromhex(public_key)).verify(dati, firma)
             return json.loads(dati)
         except (BadSignatureError, ValueError):
             continue
@@ -192,12 +192,12 @@ def _prendi(url: str, fonte: Fonte, massimo: int) -> bytes:
     return dati
 
 
-def controlla(fonte: Fonte = FONTE, chiavi: tuple[str, ...] | None = None, ora_base: int | None = None,
+def controlla(fonte: Fonte = FONTE, public_keys: tuple[str, ...] | None = None, ora_base: int | None = None,
               ora_versione: str | None = None) -> "Disponibile | str | None":
     """Una versione nuova: Disponibile; un testo da dire se serve il pacchetto completo; None se non c'è
     niente (o se non si riesce a controllare: gli errori di rete vanno solo nel diario)."""
     global ultimo_esito
-    chiavi = CHIAVI if chiavi is None else chiavi
+    public_keys = CHIAVI if public_keys is None else public_keys
     if ora_versione is None or ora_base is None:
         ora_versione, ora_base = _versione_attuale()
     ultimo_esito = "aggiornato"
@@ -207,7 +207,7 @@ def controlla(fonte: Fonte = FONTE, chiavi: tuple[str, ...] | None = None, ora_b
         url = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
         nome = f"grillo-{v}"
         man = verifica_manifesto(_prendi(url[f"{nome}.json"], fonte, 1 << 16),
-                                 _prendi(url[f"{nome}.json.sig"], fonte, 1 << 10), chiavi)
+                                 _prendi(url[f"{nome}.json.sig"], fonte, 1 << 10), public_keys)
         # Si da' retta solo al manifesto firmato, non al resto di quello che dice l'API.
         if str(man["versione"]) != v:
             raise ErroreAggiornamento(_("The manifest does not match the release"))

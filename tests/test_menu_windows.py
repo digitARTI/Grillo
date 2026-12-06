@@ -180,7 +180,7 @@ def test_scelta_una_voce_a_tendina_chiusa_la_casella_non_si_ripete(language, let
 def test_chiusa_la_tendina_senza_scegliere_la_casella_si_rilegge(language, lettore, monkeypatch):
     modulo, L, finto = lettore
     monkeypatch.setattr(modulo.menu, "aperto", lambda classe=None: False)
-    monkeypatch.setattr(modulo.eventi, "focus_ora", lambda: dict(CASELLA, valore="Arial"))
+    monkeypatch.setattr(modulo.eventi, "focus_ora", lambda: {**CASELLA, "valore": "Arial"})
     L._menu(finto, m.voce("Arial Black", 0, 2, 146, tipo=m.VOCE_DI_ELENCO, classe=m.TENDINA), time.perf_counter())
     L._riguarda(finto)
     assert finto.voce.detti[-1].startswith("Tipo di carattere:") and "Arial" in finto.voce.detti[-1]
