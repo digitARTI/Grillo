@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove degli aggiornamenti (grillo/aggiorna.py): firma, controllo delle release, scarico, zip, applicazione
-e ritorno alla versione precedente. Una finta release servita da un server locale; niente rete vera, niente
-tasti. Serve PyNaCl.
+"""Tests of the updates (grillo/aggiorna.py): signature, release check, download, zip, application
+and rollback to the previous version. A fake release served by a local server; no real network, no
+keys. PyNaCl is needed.
 
     .venv\\Scripts\\python tools\\check_updates.py
 """
@@ -54,7 +54,7 @@ def zip_of(path: Path, voices: dict[str, bytes]) -> None:
 
 def release(folder: Path, k: SigningKey, version: str, base: int = 2, minimums: dict | None = None,
             voices: dict | None = None, wrong_hash: bool = False) -> None:
-    """Scrive in cartella quello che GitHub servirebbe: l'API e i tre asset."""
+    """Writes to folder what GitHub would serve: the API and the three assets."""
     voices = voices or {"grillo/__init__.py": b"", "grillo/version.py": f'VERSIONE = "{version}"\nBASE = {base}\n'.encode()}
     z = folder / f"grillo-{version}.zip"
     zip_of(z, voices)
@@ -158,7 +158,7 @@ def network(tmp: Path) -> None:
 
 
 def who_updates(tmp: Path, source, pub: str, name: str) -> None:
-    """Le regole che toccano l'utente (grillo/updater.py), con la finta release «ok» (0.2.0)."""
+    """The rules that touch the user (grillo/updater.py), with the fake release «ok» (0.2.0)."""
     import threading
 
     from grillo import updater as G
@@ -247,7 +247,7 @@ def swap(tmp: Path, d, z: Path) -> None:
     r = installation("i3")
     A.prepare(z, d, r)
     A.applica(r)
-    (r / "grillo").rename(r / "grillo.sparita")  # come se l'applicazione si fosse interrotta tra le due rinomine
+    (r / "grillo").rename(r / "grillo.sparita")  # as if the application had been interrupted between the two renames
     t = A.all_avvio(r)
     trial("interruzione: all'avvio si ripristina la vecchia", (r / "grillo" / "version.py").is_file() and bool(t), str(t))
 
@@ -313,7 +313,7 @@ def hard_cases(tmp: Path, d, z: Path) -> None:
 
     r = installation("d1")
     A.prepare(z, d, r)
-    (r / "grillo").rename(r / "grillo.vecchia")  # grillo\\ sparita e la vecchia è l'unica copia
+    (r / "grillo").rename(r / "grillo.vecchia")  # grillo\\ gone and the old one is the only copy
     trial("applica: senza grillo\\ non tocca la vecchia", A.applica(r) is None and (r / "grillo.vecchia" / "version.py").is_file())
 
     r = installation("d2")

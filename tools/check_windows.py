@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove delle finestre dell'interfaccia (fase 5), senza schermo (Qt offscreen) e senza Grillo aperto.
+"""Tests of the interface windows (phase 5), without a screen (Qt offscreen) and without Grillo open.
 
     .venv\\Scripts\\python tools\\check_windows.py
-    ... --esito FILE     in più scrive l'esito per passo in FILE (JSON)
+    ... --esito FILE     also writes the outcome per step to FILE (JSON)
 
-Controlla che ogni impostazione dello schema abbia il suo controllo, che ogni controllo che prende
-il focus abbia un nome per il lettore, e che Applica salvi e avvisi gli altri processi. Le
-impostazioni sono in una cartella temporanea. La prova con il lettore vero e i tasti veri
-(bench_impostazioni) è un'altra cosa e vuole il proprietario lontano dalla tastiera.
+Checks that every setting in the schema has its control, that every control that takes
+focus has a name for the reader, and that Apply saves and notifies the other processes. The
+settings are in a temporary folder. The test with the real reader and real keys
+(bench_settings) is another matter and needs the owner away from the keyboard.
 """
 
 import argparse
@@ -24,15 +24,15 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import outcome  # noqa: E402
 
 if __name__ == "__main__":
-    outcome.remove_old(sys.argv[1:])  # prima di ciò che può rompersi: un esito vecchio non deve restare
+    outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
 TMP = Path(tempfile.mkdtemp(prefix="grillo-finestre-"))
 os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
 os.environ["GRILLO_POLICIES"] = "none"
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
-for name in ("LETTORE_VELOCITA", "TTS_BACKEND"):  # in sviluppo il .env le fisserebbe: qui si provano dall'interfaccia
+for name in ("LETTORE_VELOCITA", "TTS_BACKEND"):  # in development the .env would pin them: here they are tried from the interface
     os.environ[name] = ""
-for name in ("OPENAI_API_KEY", "LLM_API_KEY"):  # come sul PC di un collega: il pacchetto non ha chiavi
+for name in ("OPENAI_API_KEY", "LLM_API_KEY"):  # as on a colleague's PC: the package has no keys
     os.environ[name] = ""
 
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit,  # noqa: E402
@@ -50,7 +50,7 @@ def step(name: str, ok, detail_text: str = "") -> None:
 
 
 class FakeUi:
-    """Al posto di interfaccia.Interfaccia: registra quello che le finestre chiedono."""
+    """In place of the interface class: records what the windows ask for."""
 
     pid: dict = {}
     col = None
@@ -76,7 +76,7 @@ class FakeUi:
 
 
 def without_name(w: QWidget) -> list[str]:
-    """I controlli che prendono il focus e non hanno un nome da dire."""
+    """The controls that take focus and have no name to say."""
     types = (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QPlainTextEdit, QTableWidget,
             QTreeWidget)
     out = []
@@ -87,7 +87,7 @@ def without_name(w: QWidget) -> list[str]:
 
 
 def fake_service() -> str:
-    """Un servizio compatibile con OpenAI che sa solo dare l'elenco dei modelli, con la chiave «giusta»."""
+    """An OpenAI-compatible service that only knows how to give the list of models, with the «right» key."""
     import http.server
     import json
     import threading
@@ -130,7 +130,7 @@ def wait_until(app, cond, seconds: float = 10) -> bool:
 
 
 def check_models(app, ui, guide) -> None:
-    """La ricerca dei modelli: da sola quando si finisce di scrivere la chiave, nella procedura e nelle impostazioni."""
+    """The model search: on its own when you finish typing the key, in the wizard and in the settings."""
     from grillo.ui.settings_window import SettingsWindow
 
     url = fake_service()
@@ -138,7 +138,7 @@ def check_models(app, ui, guide) -> None:
     g.service.setCurrentIndex(g.service.findData("compatible"))
     g.address.setText(url)
     g.key.setText("giusta")
-    g.key.editingFinished.emit()  # come quando si esce dal campo
+    g.key.editingFinished.emit()  # as when leaving the field
     found_ones = wait_until(app, lambda: g.model.count() == 2)
     step("guida: finita la chiave, i modelli arrivano da soli (senza embedding)", found_ones and
           [g.model.itemText(i) for i in range(g.model.count())] == ["modello-a", "modello-b"]
@@ -230,7 +230,7 @@ def tries() -> None:
           all(w._lines[k][0].isRowVisible(w._lines[k][1]) for k in web), ", ".join(web))
     w.controls["reader.rate"].setValue(7)
     w.controls["keyboard.echo_words"].setChecked(False)
-    w.controls["services.openai.key"].setText("")  # vuota: non tocca le credenziali
+    w.controls["services.openai.key"].setText("")  # empty: it does not touch the credentials
     w.applica()
     step("impostazioni: Applica salva e avvisa", I.SETTINGS.value("reader.rate") == 7
           and I.SETTINGS.value("keyboard.echo_words") is False
@@ -240,7 +240,7 @@ def tries() -> None:
     w._show_advanced(True)
     from grillo.ui.settings_window import DEPENDS_ON
 
-    # Con le avanzate si vede tutto, tranne i campi di un motore che non è quello scelto.
+    # With the advanced ones everything is seen, except the fields of an engine that is not the chosen one.
     wrong = [k for k, (form, c) in w._lines.items()
                  if form.isRowVisible(c) != (k not in DEPENDS_ON or w._chosen(DEPENDS_ON[k][0]) in DEPENDS_ON[k][1])]
     step("impostazioni: le avanzate si nascondono e si mostrano", hidden_rows > 0 and not wrong,
@@ -306,7 +306,7 @@ def tries() -> None:
     step("guida: Fine salva le scelte", I.SETTINGS.value("reader.rate") == -2
           and I.SETTINGS.value("keyboard.grillo_key") == "insert" and I.SETTINGS.value("general.first_start_done"))
 
-    # Senza chiave (il pacchetto non ne ha): la procedura lo dice prima di andare avanti.
+    # Without a key (the package has none): the wizard says so before going on.
     if I.SETTINGS.value("services.openai.key"):
         step("guida: prova senza chiave", False, "c'è una chiave di OpenAI nelle credenziali di questo utente")
     else:
@@ -315,7 +315,7 @@ def tries() -> None:
         g.service.setCurrentIndex(g.service.findData("openai"))
         questions = []
         answer = {"r": guide.QMessageBox.No}
-        guide.QMessageBox.question = lambda *a, **k: questions.append(a[2]) or answer["r"]  # niente finestre modali
+        guide.QMessageBox.question = lambda *a, **k: questions.append(a[2]) or answer["r"]  # no modal windows
         stop = not g.key_not_needed()
         answer["r"] = guide.QMessageBox.Yes
         forward = g.key_not_needed()
@@ -351,7 +351,7 @@ def main() -> None:
         print(f"\n{sum(e['ok'] for e in outcomes)} su {len(outcomes)}", flush=True)
     except BaseException as e:
         code = outcome.write(args.outcome, "finestre", outcome.unique_names(outcomes), outcome.reason(e))
-        if isinstance(e, SystemExit) and e.code in (None, 0):  # finita a metà: non è riuscita
+        if isinstance(e, SystemExit) and e.code in (None, 0):  # ended halfway: it did not succeed
             os._exit(code)
         raise
     os._exit(outcome.write(args.outcome, "finestre", outcome.unique_names(outcomes)))

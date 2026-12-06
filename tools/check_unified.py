@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove dell'applicazione unica (fasi 2-6 del piano): senza tasti veri e con la voce muta.
+"""Tests of the single application (phases 2-6 of the plan): without real keys and with the voice muted.
 
-    .venv\\Scripts\\python tools\\check_unified.py            canale, voce, comandi detti, dizionario
-    .venv\\Scripts\\python tools\\check_unified.py --intero   in più Grillo intero: supervisore vero,
-                                                          nucleo e assistente veri (il modello: 2-3
-                                                          domande), questa prova fa l'interfaccia
+    .venv\\Scripts\\python tools\\check_unified.py            channel, voice, spoken commands, dictionary
+    .venv\\Scripts\\python tools\\check_unified.py --intero   plus the whole Grillo: real supervisor,
+                                                          core and assistant (the model: 2-3
+                                                          questions), this test does the interface
 
-Con --esito FILE scrive anche l'esito per passo (JSON).
+With --esito FILE it also writes the outcome per step (JSON).
 
-Con --intero il nucleo mette l'hook di tastiera (tasto Grillo: solo Ins, per disturbare poco) e
-la voce resta muta (GRILLO_MUTE=1). Le impostazioni sono in una cartella temporanea.
+With --intero the core puts the keyboard hook (Grillo key: only Ins, to disturb little) and
+the voice stays muted (GRILLO_MUTE=1). The settings are in a temporary folder.
 """
 
 import argparse
@@ -29,7 +29,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import outcome  # noqa: E402
 
 if __name__ == "__main__":
-    outcome.remove_old(sys.argv[1:])  # prima di ciò che può rompersi: un esito vecchio non deve restare
+    outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
 TMP = Path(tempfile.mkdtemp(prefix="grillo-unica-"))
 os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
@@ -111,7 +111,7 @@ def check_channel() -> None:
     del os.environ[channel.ENVIRONMENT]
 
 
-# --- voce a due canali ----------------------------------------------------------------------------
+# --- two-channel voice ----------------------------------------------------------------------------
 
 def check_voice() -> None:
     from grillo.speech import Speaker
@@ -121,11 +121,11 @@ def check_voice() -> None:
     v.on_spoken = lambda n, outcome: spoken_texts.put((n, outcome))
     step("voce: pronta", v._ready.wait(30), v.engine)
     hz = 24000
-    t = np.arange(hz * 2) / hz  # due secondi di «risposta»
+    t = np.arange(hz * 2) / hz  # two seconds of "answer"
     answer = (np.sin(2 * np.pi * 220 * t) * 8000).astype(np.int16)
     v.play_assistant(1, answer, hz)
     time.sleep(0.3)
-    v.say("Invia, pulsante", interrupt=True)  # un focus mentre l'assistente parla: la lettura passa avanti
+    v.say("Invia, pulsante", interrupt=True)  # a focus while the assistant talks: the reading moves ahead
     v.wait_for(5)
     still = v.assistant_speaks()
     step("voce: la lettura passa davanti e la risposta aspetta", still and list(v.spoken)[-1] == "Invia, pulsante")
@@ -157,7 +157,7 @@ def check_voice() -> None:
 
 
 def check_confirm() -> None:
-    """La conferma a voce del nucleo, senza hook: un Lettore finto con i soli pezzi che servono."""
+    """The core's spoken confirmation, without the hook: a fake Reader with just the pieces needed."""
     from grillo.reader import Reader
     from grillo.keys import VK
 
@@ -235,7 +235,7 @@ def check_keys_labels_backspace() -> None:
 def check_resample() -> None:
     from grillo.speech import _resample
 
-    pcm = (np.random.default_rng(0).standard_normal(24000 * 4) * 3000).astype(np.int16)  # 4 s di Kokoro
+    pcm = (np.random.default_rng(0).standard_normal(24000 * 4) * 3000).astype(np.int16)  # 4 s of Kokoro
     t0 = time.perf_counter()
     for _ in range(5):
         _resample(pcm, 24000, 48000)
@@ -267,7 +267,7 @@ def check_route_dictionary() -> None:
         step(name, not wrong_cases,
               str(wrong_cases) if wrong_cases else f"caricato in {loaded:.1f} s, {ms:.1f} ms a frase")
         route._classifier = None
-    else:  # una prova saltata è un errore
+    else:  # a skipped test is an error
         step(name, False, f"manca il modello del classificatore: {model}")
     p = Pronunciation([{"written": "ACME", "spoken": "a ci emme e", "match_case": True},
                    {"written": "kokoro", "spoken": "Cocòro", "match_case": False}])
@@ -370,7 +370,7 @@ def main() -> None:
         print(f"\n{sum(e['ok'] for e in outcomes)} su {len(outcomes)}", flush=True)
     except BaseException as e:
         code = outcome.write(a.outcome, "unica", outcome.unique_names(outcomes), outcome.reason(e))
-        if isinstance(e, SystemExit) and e.code in (None, 0):  # finita a metà: non è riuscita
+        if isinstance(e, SystemExit) and e.code in (None, 0):  # ended halfway: it did not succeed
             os._exit(code)
         raise
     os._exit(outcome.write(a.outcome, "unica", outcome.unique_names(outcomes)))

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove delle impostazioni (fase 1 di PIANO_APPLICAZIONE_UNICA.md): precedenza, criteri, valori
-fuori dai limiti, chiavi mancanti, importazione del .env, file rovinato.
+"""Tests of the settings (phase 1 of PIANO_APPLICAZIONE_UNICA.md): precedence, policies, values
+out of bounds, missing keys, .env import, damaged file.
 
     .venv\\Scripts\\python tools\\check_settings.py
 
-Non tocca né il file dell'utente vero né il .env: lavora in una cartella temporanea con una
-cassaforte finta. Una sola prova usa la Gestione credenziali vera, con il nome «GrilloProva:...»,
-e alla fine lo cancella. Nessun tasto, nessun suono, nessuna rete.
+It touches neither the real user's file nor the .env: it works in a temporary folder with a
+fake safe. One test uses the real Credential Manager, with the name «GrilloProva:...»,
+and deletes it at the end. No keys, no sound, no network.
 """
 
 import json
@@ -75,7 +75,7 @@ def schema() -> None:
             "DECIDER_PROVIDER", "DECIDER_API_KEY", "DECIDER_MODEL", "DECIDER_BASE_URL", "DECIDER_REASONING",
             "VISION_PROVIDER", "VISION_API_KEY", "VISION_MODEL", "VISION_BASE_URL", "VISION_REASONING",
             "OPENAI_API_KEY", "OPENAI_MODEL", "OPENROUTER_API_KEY", "OLLAMA_BASE_URL",
-            "WHISPER_MODEL", "MIC_DEVICE",  # trascrizione e voce solo sul PC: niente STT_BACKEND
+            "WHISPER_MODEL", "MIC_DEVICE",  # transcription and voice only on the PC: no STT_BACKEND
             "TTS_BACKEND", "KOKORO_VOICE", "PIPER_VOICE",
             "DECIDER", "DECIDER_TIMEOUT", "TYPESAFE_URL", "TYPESAFE_API_KEY", "JEV_MODEL", "OCR_ENGINE",
             "SERIAL_PORT", "LETTORE_MOTORE", "LETTORE_VELOCITA", "LETTORE_VOLUME", "LETTORE_PIPER",
@@ -194,7 +194,7 @@ def typing(tmp: Path) -> None:
     trial("ripristina: torna al predefinito", spec.value("reader.rate") == 3
           and spec.origin("services.openai.key") == "manca")
     trial("nessun file temporaneo lasciato", not list(spec.user_file.parent.glob("*.tmp")))
-    # Un'altra versione ha scritto un'impostazione che questa non conosce: non si perde salvando.
+    # Another version wrote a setting this one does not know: it is not lost on saving.
     write_json(spec.user_file, {"version": 2, "values": {"futura.cosa": 1}, "altro": {"x": 1}})
     spec.reload()
     spec.set("reader.volume", 50)
@@ -275,7 +275,7 @@ def importing(tmp: Path) -> None:
 
 
 def installed_start(tmp: Path) -> None:
-    """_apri() come in un pacchetto installato: niente .git accanto al codice."""
+    """_open() as in an installed package: no .git next to the code."""
     package = tmp / "a1" / "Grillo"
     package.mkdir(parents=True)
     (package / ".env").write_text("OPENAI_API_KEY=chiave-pacchetto\nLETTORE_VOLUME=70\n", encoding="utf-8")
@@ -307,7 +307,7 @@ def installed_start(tmp: Path) -> None:
 
 
 def real_credentials() -> None:
-    """La Gestione credenziali di Windows, con un nome di prova che poi si cancella."""
+    """The Windows Credential Manager, with a test name that is then deleted."""
     c = I.Credentials("GrilloProva:")
     k = "services.openai.key"
     try:
@@ -330,9 +330,9 @@ def real_credentials() -> None:
 
 
 def cost() -> None:
-    # Quello che il modulo fa all'avvio: lo schema, poi file, criteri e .env. Non l'import dei moduli
-    # standard (json, logging...), che il lettore carica comunque, né la compilazione del sorgente
-    # (succede solo dove i .pyc non si scrivono, come con PYTHONDONTWRITEBYTECODE).
+    # What the module does at startup: the schema, then file, policies and .env. Not the import of the
+    # standard modules (json, logging...), which the reader loads anyway, nor the compilation of the source
+    # (it only happens where the .pyc files are not written, as with PYTHONDONTWRITEBYTECODE).
     ms = []
     for _ in range(7):
         t = time.perf_counter()

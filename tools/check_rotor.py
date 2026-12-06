@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prova dal vivo della modalità touchpad, su Windows 11 con un touchpad di precisione.
+"""Live test of touchpad mode, on Windows 11 with a precision touchpad.
 
     .venv\\Scripts\\python tools\\check_rotor.py
 
-Apre una finestra con un pulsante che conta i clic, ci mette sopra il puntatore ed entra in
-modalità touchpad (touchpad.Touchpad: gesti di Windows spenti, mouse fermo, dita da Raw Input).
-A voce chiede di toccare, ruotare due dita e scorrere. Finisce con Esc o dopo 60 secondi, e stampa:
-quadri di dita ricevuti, gesti riconosciuti (gesti.Gesti) e clic arrivati al pulsante.
+Opens a window with a button that counts clicks, puts the pointer on it and enters
+touchpad mode (touchpad.Touchpad: Windows gestures off, mouse still, fingers from Raw Input).
+By voice it asks to tap, rotate two fingers and scroll. It ends with Esc or after 60 seconds, and prints:
+finger frames received, gestures recognized (gestures.Gestures) and clicks that reached the button.
 
-Atteso: clic arrivati = 0, quadri ricevuti > 0, gesti riconosciuti. Se i quadri sono 0, Raw Input
-tace con i gesti di Windows spenti: il progetto dipende da questo, va riferito.
+Expected: clicks received = 0, frames received > 0, gestures recognized. If the frames are 0, Raw Input
+stays silent with Windows gestures off: the project depends on this, it must be reported.
 
-Sicurezza: i gesti di Windows si rimettono nel finally e, se lo script viene ucciso, dal file di
-ripristino al prossimo avvio di Grillo o di questo script. Il mouse si sblocca da sé alla fine del
-processo (Windows toglie l'hook). Non va lanciata con Grillo aperto.
+Safety: the Windows gestures are put back in the finally and, if the script is killed, from the
+restore file at the next start of Grillo or of this script. The mouse unlocks by itself at the end of
+the process (Windows removes the hook). It must not be launched with Grillo open.
 """
 
 import ctypes
@@ -74,13 +74,13 @@ def main() -> int:
                                         button.configure(text=f"Clic arrivati: {mouse_click[0]}")))
     button.pack(expand=True, fill="both", padx=30, pady=30)
     root.update()
-    # Il puntatore sul pulsante: un tocco che diventasse clic finirebbe lì.
+    # The pointer on the button: a tap that turned into a click would end up there.
     ctypes.windll.user32.SetCursorPos(button.winfo_rootx() + button.winfo_width() // 2,
                                       button.winfo_rooty() + button.winfo_height() // 2)
 
     pending_queue: queue.Queue = queue.Queue()
     recognized: list[str] = []
-    frames = [0, 0]  # quadri ricevuti, il massimo di dita viste insieme
+    frames = [0, 0]  # frames received, the maximum of fingers seen together
     gestures = Gestures(lambda name: (recognized.append(name), print("Gesto:", name)))
     tp = touchpad.Touchpad(lambda d, t: pending_queue.put((d, t)), lambda: pending_queue.put(None))
     end = time.monotonic() + DURATION

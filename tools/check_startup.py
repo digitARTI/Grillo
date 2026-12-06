@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prova del lanciatore avvio.py su una finta installazione: applica un aggiornamento pronto, e se la
-versione nuova non si carica rimette la vecchia e riparte. Niente rete, niente tasti.
+"""Test of the avvio.py launcher on a fake installation: applies a ready update, and if the
+new version does not load puts the old one back and restarts. No network, no keys.
 
     .venv\\Scripts\\python tools\\check_startup.py
 """
@@ -47,7 +47,7 @@ def launch(r: Path, language: str = "it"):
     env = {k: v for k, v in os.environ.items() if k != "GRILLO_NOTICE"}
     env["GRILLO_LANGUAGE"] = language
     subprocess.run([sys.executable, "-m", "avvio"], cwd=r, env=env, timeout=60)
-    time.sleep(2)  # il lancio dopo il ritorno indietro è staccato
+    time.sleep(2)  # the launch after the rollback is detached
     p = r / "log.txt"
     return p.read_text() if p.exists() else ""
 
@@ -63,14 +63,14 @@ with tempfile.TemporaryDirectory() as t:
     log = launch(r)
     outcome("vecchia" in log and not (r / "grillo.guasta").exists() and "0.2.0" in A.discarded(r), "versione nuova rotta: torna la vecchia e riparte:" + " " + log.strip())
 
-    # L'applicazione si è interrotta tra le due rinomine: senza grillo\\ Grillo non deve restare muto.
+    # The application was interrupted between the two renames: without grillo\\ Grillo must not stay mute.
     r = installation(t, "pass\n", "interrotta")
     A.applica(r)
     (r / "grillo").rename(r / "grillo.sparita")
     log = launch(r)
     outcome("vecchia" in log and (r / "grillo").is_dir(), "grillo mancante: si rimette la vecchia e Grillo parte: " + log.strip())
 
-    # La versione nuova ha un aggiorna.py rotto: il ritorno indietro deve funzionare lo stesso.
+    # The new version has a broken aggiorna.py: the rollback must work all the same.
     r = installation(t, "def (:\n", "aggiorna-rotto")
     A.applica(r)
     (r / "grillo" / "aggiorna.py").write_text("def (:\n")

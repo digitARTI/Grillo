@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Diagnosi sul PC di prova: che cosa riceve il lettore da un'applicazione che «non si legge».
+"""Diagnosis on the test PC: what the reader receives from an application that «cannot be read».
 
-    tools\\diagnosi.bat                      (doppio clic; trova da solo il Python di Grillo)
+    tools\\diagnosi.bat                      (double click; finds Grillo's Python by itself)
     python tools\\diagnose_app.py [--secondi 120] [--testi] [--grillo CARTELLA]
 
-Si lancia con Grillo aperto, come durante il test. Al primo segnale acustico si passa da
-un'applicazione all'altra (desktop, WhatsApp, Sonarpad): su ognuna si preme qualche Tab o
-freccia e si resta finché non suonano due bip. Tre bip: finito.
+Launch it with Grillo open, as during the test. At the first beep you switch from one
+application to another (desktop, WhatsApp, Sonarpad): on each you press a few Tabs or
+arrows and stay until two beeps sound. Three beeps: done.
 
-Per ogni finestra nuova scrive: processo, permessi, finestre figlie, l'elemento con il focus
-(con gli errori che il lettore di solito non registra), i suoi contenitori, l'albero degli
-elementi e che cosa troverebbe Grillo+B; lo fa due volte, a distanza di qualche secondo, per
-vedere se l'applicazione espone il contenuto in ritardo. Intanto registra gli eventi di
-Windows (quelli che Grillo ascolta), quelli del focus di UI Automation (che non ascolta) e gli
-annunci, dicendo quali il lettore butterebbe via.
+For each new window it writes: process, permissions, child windows, the element with focus
+(with the errors the reader usually does not record), its containers, the tree of
+elements and what Grillo+B would find; it does this twice, a few seconds apart, to
+see whether the application exposes the content late. Meanwhile it records the Windows
+events (the ones Grillo listens to), the UI Automation focus ones (which it does not listen to) and the
+announcements, saying which ones the reader would throw away.
 
-I testi dello schermo sono mascherati (resta solo la lunghezza): con --testi si vedono, e
-allora conviene usare chat e documenti di prova. La tastiera non viene registrata.
+The screen texts are masked (only the length stays): with --testi they are shown, and
+then it is better to use test chats and documents. The keyboard is not recorded.
 
-Attenzione: anche questo script interroga le applicazioni con UI Automation, e alcune
-(quelle basate su Chromium) accendono l'accessibilità proprio quando qualcuno le interroga.
+Warning: this script also queries the applications with UI Automation, and some
+(Chromium-based ones) turn accessibility on precisely when someone queries them.
 """
 
 import argparse
@@ -36,17 +36,17 @@ from collections import Counter
 from ctypes import wintypes
 from pathlib import Path
 
-WAIT_FIRST = 1.0    # secondi dopo il cambio di finestra: la prima lettura
-WAIT_SECOND = 5.0  # secondi tra la prima e la seconda lettura
-TREE_MAX = 500  # elementi dell'albero scritti al massimo
-TREE_TIME = 15.0   # secondi al massimo per percorrere l'albero
-FRAMEWORK = 30024     # proprietà UIA «FrameworkId»: Win32, WPF, XAML, Chrome...
+WAIT_FIRST = 1.0    # seconds after the window change: the first reading
+WAIT_SECOND = 5.0  # seconds between the first and the second reading
+TREE_MAX = 500  # elements of the tree written at most
+TREE_TIME = 15.0   # seconds at most to walk the tree
+FRAMEWORK = 30024     # UIA property «FrameworkId»: Win32, WPF, XAML, Chrome...
 
 
-# --- parti senza Windows (si provano ovunque) ---------------------------------------------
+# --- parts without Windows (tested anywhere) ---------------------------------------------
 
 def mask(text, texts: bool) -> str:
-    """Un testo letto dallo schermo: com'è con --testi, se no solo quanto è lungo."""
+    """A text read from the screen: as it is with --testi, otherwise only how long it is."""
     text = " ".join(str(text or "").split())
     if not text:
         return ""
@@ -56,8 +56,8 @@ def mask(text, texts: bool) -> str:
 
 
 def masked_copy(d: dict, texts: bool) -> dict:
-    """La descrizione di un elemento con nome, valore e aiuto mascherati: serve a far dire a
-    lettore.frase la stessa frase che direbbe Grillo, senza i contenuti."""
+    """The description of an element with name, value and help masked: used to make
+    reader.phrase say the same sentence Grillo would say, without the contents."""
     out = dict(d)
     for key in ("nome", "valore", "aiuto"):
         if out.get(key):
@@ -66,12 +66,12 @@ def masked_copy(d: dict, texts: bool) -> dict:
 
 
 def spoken_by_grillo_b(elements: list[dict], containers: set, name_of) -> list[dict]:
-    """Gli elementi che Grillo+B pronuncerebbe (vedi lettore.leggi_finestra)."""
+    """The elements that Grillo+B would pronounce (see reader.read_window)."""
     return [d for d in elements if name_of(d) and d.get("tipo") not in containers]
 
 
 def announcement_outcome(pid: int, foreground_pid: int) -> str:
-    """La stessa regola di lettore._annuncio."""
+    """The same rule as reader._announcement."""
     if pid and pid != foreground_pid:
         return f"SCARTATO da Grillo (processo {pid}, in primo piano c'è {foreground_pid})"
     return "accettato da Grillo"
@@ -83,17 +83,17 @@ class Log:
     def __init__(self, path: Path):
         self.path = path
         self._f = open(path, "w", encoding="utf-8")
-        self._lock = threading.Lock()  # scrivono anche i thread degli eventi
+        self._lock = threading.Lock()  # the event threads write too
         self._begin = time.perf_counter()
 
     def __call__(self, text: str = "") -> None:
         with self._lock:
             self._f.write(f"{time.perf_counter() - self._begin:7.2f}  {text}\n")
-            self._f.flush()  # se lo script si blocca su un'app che non risponde, il resto c'è
+            self._f.flush()  # if the script hangs on an app that does not answer, the rest is there
 
 
 def trial(log_name, what: str, function) -> None:
-    """Un pezzo di diagnosi che fallisce si annota e non ferma il resto."""
+    """A piece of diagnosis that fails is noted and does not stop the rest."""
     try:
         function()
     except Exception:
@@ -101,7 +101,7 @@ def trial(log_name, what: str, function) -> None:
 
 
 class Windows:
-    """Le poche chiamate a Windows che servono, con i tipi dichiarati (a 64 bit servono)."""
+    """The few Windows calls needed, with the declared types (needed on 64 bit)."""
 
     def __init__(self):
         self.user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -154,7 +154,7 @@ class Windows:
             self.kernel32.CloseHandle(h)
 
     def elevated(self, pid: int | None = None) -> str:
-        """Se un processo gira come amministratore (pid None: questo script)."""
+        """Whether a process runs as administrator (pid None: this script)."""
         h = self.kernel32.GetCurrentProcess() if pid is None else self.kernel32.OpenProcess(0x1000, False, pid)
         if not h:
             return f"non verificabile (errore {ctypes.get_last_error()})"
@@ -197,8 +197,8 @@ _CHANGES = {0x8006: "selezione", 0x8007: "selezione aggiunta", 0x8008: "selezion
 
 
 def listen_winevent(w: Windows, log_name, changes: Counter) -> None:
-    """Gli eventi classici di Windows. I primi si scrivono uno per uno; i «cambi», che arrivano a
-    raffica, si contano soltanto, per processo."""
+    """The classic Windows events. The first ones are written one by one; the «changes», which arrive in
+    a burst, are only counted, per process."""
     ready_flag = threading.Event()
     proc_type = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
                                    wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
@@ -218,7 +218,7 @@ def listen_winevent(w: Windows, log_name, changes: Counter) -> None:
                 log_name(f"[WinEvent] non letto: {e}")
 
         proc = proc_type(event)
-        hooks = [user32.SetWinEventHook(a, b, None, proc, 0, 0, 2)  # 2: non gli eventi di questo processo
+        hooks = [user32.SetWinEventHook(a, b, None, proc, 0, 0, 2)  # 2: not the events of this process
                  for a, b in ((0x0003, 0x0010), (0x8005, 0x8014))]
         log_name("WinEvent agganciati" if all(hooks) else f"WinEvent NON agganciati ({ctypes.get_last_error()})")
         ready_flag.set()
@@ -232,8 +232,8 @@ def listen_winevent(w: Windows, log_name, changes: Counter) -> None:
 
 
 def listen_focus_uia(w: Windows, events, log_name):
-    """Gli eventi del focus di UI Automation: Grillo non li ascolta. Se qui arrivano e tra i
-    WinEvent no, quell'applicazione sposta il focus senza che il lettore lo sappia."""
+    """The UI Automation focus events: Grillo does not listen to them. If they arrive here and the
+    WinEvents do not, that application moves focus without the reader knowing."""
     import comtypes
     from comtypes.gen import UIAutomationClient as U
 
@@ -255,14 +255,14 @@ def listen_focus_uia(w: Windows, events, log_name):
 
 
 def element_line(d: dict, reader, texts: bool) -> str:
-    """Un elemento in una riga: la frase di Grillo e i dati che spiegano perché è quella."""
+    """An element in a row: Grillo's sentence and the data that explain why it is that one."""
     return (f"«{reader.phrase(masked_copy(d, texts))}»  [tipo {d.get('tipo')} {d.get('tipo_locale') or ''}, "
             f"classe {d.get('classe') or '-'}, processo {d.get('pid')}"
             + (f", aiuto «{mask(d.get('aiuto'), texts)}»" if d.get("aiuto") else "") + "]")
 
 
 def diagnose_focus(w: Windows, events, reader, log_name, texts: bool) -> None:
-    # Non eventi.focus_ora(): quella ingoia l'errore, che qui è proprio quello che serve.
+    # Not events.focus_now(): that one swallows the error, which here is exactly what is needed.
     try:
         el = events.uia().GetFocusedElementBuildCache(events.cache())
     except Exception as e:
@@ -307,7 +307,7 @@ def diagnose_focus(w: Windows, events, reader, log_name, texts: bool) -> None:
 
 
 def diagnose_tree(w: Windows, events, reader, log_name, hwnd: int, texts: bool, write: bool) -> int:
-    """Percorre l'albero degli elementi della finestra. Ritorna quanti ne ha trovati."""
+    """Walks the tree of the window's elements. Returns how many it found."""
     u = events.uia()
     root = u.ElementFromHandle(hwnd)
     walker, cache = u.ControlViewWalker, events.cache()
@@ -323,7 +323,7 @@ def diagnose_tree(w: Windows, events, reader, log_name, hwnd: int, texts: bool, 
         processes[d.get("pid")] += 1
         if write:
             log_name("  " * min(level, 20) + element_line(d, reader, texts))
-        # Prima il fratello e poi il figlio: la pila restituisce il figlio per primo.
+        # First the sibling and then the child: the stack returns the child first.
         stack.append((walker.GetNextSiblingElementBuildCache(el, cache), level))
         stack.append((walker.GetFirstChildElementBuildCache(el, cache), level + 1))
     interrupted = " (interrotto: ce ne sono altri)" if any(el for el, _ in stack) else ""
@@ -335,7 +335,7 @@ def diagnose_tree(w: Windows, events, reader, log_name, hwnd: int, texts: bool, 
 def diagnose_grillo_b(events, reader, few: int, log_name, hwnd: int, texts: bool) -> None:
     spoken = spoken_by_grillo_b(events.descendants(hwnd), reader._CONTAINERS,
                               lambda d: d.get("nome") or reader.LABELS.name(d))
-    # leggi_finestra non ripete due frasi uguali di fila
+    # read_window does not repeat two equal sentences in a row
     phrases = [reader.phrase(d) for d in spoken]
     how_many = sum(1 for i, f in enumerate(phrases) if i == 0 or f != phrases[i - 1])
     log_name(f"Grillo+B direbbe {how_many} elementi; la lettura dai pixel partirebbe da sola: "
@@ -412,7 +412,7 @@ def main() -> None:
         sys.exit("Questa diagnosi gira solo su Windows.")
     root = grillo_folder(args.grillo)
     sys.path.insert(0, str(root))
-    from grillo import events  # per primo: imposta COM multithread, come nel lettore
+    from grillo import events  # first: sets multithreaded COM, as in the reader
     from grillo import understand, reader
 
     w = Windows()
@@ -435,7 +435,7 @@ def main() -> None:
     announcements = events.Announcements(announcement)
     announcements.ready_flag.wait(10)
 
-    start_position = w.in_front()  # la finestra da cui si è lanciato lo script non interessa
+    start_position = w.in_front()  # the window the script was launched from is of no interest
     print(f"Registro per {args.seconds} secondi. Dopo il bip passa al desktop, poi alle applicazioni "
           "da provare. Su ognuna premi qualche Tab o freccia e aspetta due bip. Tre bip: finito.")
     bip(1)
