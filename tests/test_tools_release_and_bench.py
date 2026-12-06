@@ -24,7 +24,7 @@ import publish_release as P  # noqa: E402
 
 
 def test_arguments_use_the_dest_names_main_reads():
-    a = P.parse_arguments(["1.2.3", "--chiave", "k.key", "--note", "n", "--prova"])
+    a = P.parse_arguments(["1.2.3", "--key", "k.key", "--notes", "n", "--dry-run"])
     assert (a.version, a.signing_key, a.note, a.trial) == ("1.2.3", Path("k.key"), "n", True)
     source = (ROOT / "tools" / "publish_release.py").read_text(encoding="utf-8")
     main = ast.get_source_segment(source, next(n for n in ast.parse(source).body

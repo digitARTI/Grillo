@@ -2,13 +2,15 @@
 # Copyright (C) 2026 digitARTI
 r"""Start Grillo, after applying a ready update.
 
-    python -m avvio [--dopo PID]
+    python -m avvio [--after PID]
 
 It sits outside the grillo\ folder precisely because an update never replaces it: if the new version
 is broken (even an error in its code that stops it loading), here the old one can still be put back. For the same
 reason it imports nothing from the grillo package before having fixed it: it loads
 grillo\aggiorna.py from its path (and, if that does not load, the one of the previous version).
---dopo PID waits for that process to close (a Grillo that restarts itself after an update).
+--after PID waits for that process to close (a Grillo that restarts itself after an update). --dopo PID, the Italian
+spelling, works forever: the supervisor of every version writes it, since this file may be a 0.1.x one that knows
+only --dopo (docs/compat-contracts.md 5.2). Every other argument goes on to python -m grillo.
 """
 
 import importlib.util
@@ -193,19 +195,20 @@ def restart_environment(environment=None) -> dict:
 
 def _relaunch() -> None:
     subprocess.Popen([sys.executable, *(["-E"] if sys.flags.ignore_environment else []),
-                      *(["-s"] if sys.flags.no_user_site else []), "-m", "avvio", "--dopo", str(os.getpid())],
+                      *(["-s"] if sys.flags.no_user_site else []), "-m", "avvio", "--after", str(os.getpid())],  # this same file
                      cwd=ROOT, close_fds=True, env=restart_environment(),
                      creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
 
 
 def main() -> None:
-    if "--dopo" in sys.argv:
-        i = sys.argv.index("--dopo")
-        try:
-            _wait_for(int(sys.argv[i + 1]))
-        except (IndexError, ValueError):
-            pass
-        del sys.argv[i:i + 2]
+    for flag in ("--after", "--dopo"):
+        if flag in sys.argv:
+            i = sys.argv.index(flag)
+            try:
+                _wait_for(int(sys.argv[i + 1]))
+            except (IndexError, ValueError):
+                pass
+            del sys.argv[i:i + 2]
     update = None
     if not os.environ.get("GRILLO_LANGUAGE", "").strip():
         # aggiorna.py and the child processes follow it too. The mark tells whoever relaunches that this

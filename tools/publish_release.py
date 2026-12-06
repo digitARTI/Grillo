@@ -2,15 +2,16 @@
 # Copyright (C) 2026 digitARTI
 """Prepares and publishes a release with the code-only update.
 
-    python tools/publish_release.py VERSION --chiave ~/.grillo-firma/uso.key [--prova]
+    python tools/publish_release.py VERSION --key ~/.grillo-firma/uso.key [--notes TEXT] [--dry-run]
 
 VERSION must be higher than the one in grillo/version.py. It builds in dist/release/ the zip of the files of
 grillo\\ that git knows (with the new version), the manifest and the signature; then it saves the version with a commit,
 pushes, creates the DRAFT `gh release create vVERSION --draft --target <commit>` and starts the CI, which also adds
-the signed installer. The release is published by hand, at the end. With --prova it builds and checks everything
-without touching anything. Without --prova the tree must be clean. It refuses to start if the key file is
+the signed installer. The release is published by hand, at the end. With --dry-run it builds and checks everything
+without touching anything. Without --dry-run the tree must be clean. It refuses to start if the key file is
 inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
-(with --prova too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not.
+(with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not.
+The Italian spellings of 0.2.1 and earlier (--chiave, --note, --prova) still work, hidden from --help.
 """
 
 import argparse
@@ -158,10 +159,17 @@ def signature(version: str, key_hex: str, output: Path) -> Path:
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("version")
-    ap.add_argument("--chiave", required=True, type=Path, dest="signing_key")
-    ap.add_argument("--note", default="")
-    ap.add_argument("--prova", action="store_true", dest='trial')
-    return ap.parse_args(argv)
+    ap.add_argument("--key", type=Path, dest="signing_key", help="the Ed25519 secret key file (required)")
+    ap.add_argument("--notes", default="", dest="note", help="the text of the release")
+    ap.add_argument("--dry-run", action="store_true", dest="trial", help="build and check, change nothing")
+    hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
+    ap.add_argument("--chiave", type=Path, dest="signing_key", **hidden)
+    ap.add_argument("--note", dest="note", **hidden)
+    ap.add_argument("--prova", action="store_true", dest="trial", **hidden)
+    a = ap.parse_args(argv)
+    if a.signing_key is None:
+        ap.error("the following arguments are required: --key")
+    return a
 
 
 def main() -> int:

@@ -2,8 +2,12 @@
 # Copyright (C) 2026 digitARTI
 r"""The installation steps without windows: closing Grillo and removing the user's data.
 
-    python -m grillo.installa_passi --ferma --cartella DIR      closes Grillo if it runs from DIR
-    python -m grillo.installa_passi --pulisci-dati              removes the user's settings, memory and keys
+    python -m grillo.installa_passi --stop --folder DIR         closes Grillo if it runs from DIR
+    python -m grillo.installa_passi --clean-data                removes the user's settings, memory and keys
+
+The Italian spellings --ferma, --pulisci-dati and --cartella are compiled into every installer and uninstaller up to
+0.2.1 (and the installer's StopGrillo still writes them, see installatore/grillo.iss): they are accepted forever,
+hidden from --help (docs/compat-contracts.md 5.7).
 
 They are called by the Inno installer (installatore/grillo.iss) and also used by grillo/installa.py. They are in a separate
 module because they must not import Qt or Grillo's settings: importing them opens the user's file and may
@@ -71,16 +75,30 @@ def remove_user_data() -> None:
         log.warning("Keys not removed from Credential Manager: %s", e)
 
 
+# The Italian spellings -> the English option with the same dest
+ITALIAN_FLAGS = {"--ferma": "--stop", "--pulisci-dati": "--clean-data", "--cartella": "--folder"}
+
+
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="grillo.installa_passi", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--stop", action="store_true", help="close Grillo if it runs from --folder", dest="stop")
+    parser.add_argument("--clean-data", action="store_true", help="remove the user's settings, memory and keys",
+                        dest="clean_data")
+    parser.add_argument("--folder", type=Path, help="the Grillo folder", dest="folder")
+    hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
+    parser.add_argument("--ferma", action="store_true", dest="stop", **hidden)
+    parser.add_argument("--pulisci-dati", action="store_true", dest="clean_data", **hidden)
+    parser.add_argument("--cartella", type=Path, dest="folder", **hidden)
+    return parser.parse_args(argv)
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="grillo.installa_passi", description=__doc__)
-    parser.add_argument("--ferma", action="store_true", help="close Grillo if it runs from --cartella", dest='stop')
-    parser.add_argument("--pulisci-dati", action="store_true", help="remove the user's settings, memory and keys")
-    parser.add_argument("--cartella", type=Path, help="the Grillo folder", dest='folder')
-    args = parser.parse_args()
+    args = parse_arguments()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.stop and args.folder:
         print(f"Stopped {stop_running(args.folder)} processes")
-    if args.pulisci_dati:
+    if args.clean_data:
         remove_user_data()
 
 

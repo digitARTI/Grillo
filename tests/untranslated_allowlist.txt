@@ -100,7 +100,6 @@ grillo/braille_keys.py: "barra:indietro"  # internal key of a braille display ke
 grillo/braille_keys.py: "indietro"  # internal key of a braille display key name, not spoken
 grillo/braille_translate.py: "à"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
 grillo/braille_translate.py: "ì"  # Italian letters of a braille character table, data for the braille translation, not a message (Italian language data: to move to languages/it.py with Task 2 follow-up)
-grillo/agent.py: "--con-scheda"  # internal command-line option of Grillo, not a message
 grillo/assistant.py: "testo"  # key of the message between Grillo's processes (protocol, Task 8), not a message
 grillo/assistant.py: "parla"  # keys and values of the message between Grillo's processes (protocol, Task 8), not a message
 grillo/assistant.py: "errore"  # internal sound name, not a message

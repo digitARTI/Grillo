@@ -32,6 +32,9 @@ CORE_WAIT = 20.0  # maximum seconds the assistant waits for the reader to be rea
 STUCK_AFTER = 30.0      # seconds without an "alive" from the reader thread after which the core is stopped and restarted
 JUMP = 5.0          # a check round farther than this from the previous one: the PC was suspended
 SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortcut sets it
+# The flag that starts each child (python -m grillo): parent and child come from the same grillo\ folder. The child
+# also accepts the Italian ones (--nucleo, --assistente, --interfaccia) that a supervisor up to 0.2.1 writes.
+CHILD_FLAGS = {"nucleo": "--core", "assistente": "--assistant", "interfaccia": "--interface"}
 
 
 def reset_touchpad() -> None:
@@ -91,6 +94,8 @@ class Supervisor:
     def relaunch(self) -> None:
         """A new Grillo starts when this one has closed (avvio.py waits for it): after an update."""
         options = (["-E"] if sys.flags.ignore_environment else []) + (["-s"] if sys.flags.no_user_site else [])
+        # --dopo, not --after: the installed avvio.py is never updated and may be a 0.1.x one that knows only --dopo
+        # (docs/compat-contracts.md 5.2).
         subprocess.Popen([sys.executable, *options, "-m", "avvio", "--dopo", str(os.getpid())],
                          cwd=str(aggiorna._root()), close_fds=True, env=self.restart_environment(),
                          creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
@@ -114,7 +119,7 @@ class Supervisor:
             options.append("-E")
         if sys.flags.no_user_site:
             options.append("-s")
-        return [sys.executable, *options, "-m", "grillo", f"--{who}"]
+        return [sys.executable, *options, "-m", "grillo", CHILD_FLAGS[who]]
 
     def start(self, who: str, restarting: bool = False) -> None:
         f = self.children[who]

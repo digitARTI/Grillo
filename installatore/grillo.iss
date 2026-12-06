@@ -192,8 +192,10 @@ Type: dirifempty; Name: "{group}"
 // The installer's voice: which page it is on and what to press, for whoever does not have a screen reader yet.
 #include "voce.iss"
 
-// grillo.installa_passi and its flags --ferma, --cartella, --pulisci-dati are compiled into every uninstaller:
-// they never change (docs/compat-contracts.md 5.7).
+// grillo.installa_passi and its flags are compiled into every installer and uninstaller (docs/compat-contracts.md 5.7).
+// StopGrillo keeps the Italian --ferma --cartella: before copying, it runs the grillo\ already installed, which may be
+// 0.1.x-0.2.1 and know only those. The uninstaller runs a grillo\ at least as new as itself, which knows --clean-data
+// --folder; every grillo\ from 0.2.2 on also accepts the Italian spellings, forever.
 procedure StopGrillo(Folder: String);
 var
   Python: String;
@@ -280,7 +282,7 @@ begin
     begin
       Python := ExpandConstant('{app}\python\python.exe');
       if FileExists(Python) then
-        Exec(Python, '-E -s -m grillo.installa_passi --pulisci-dati --cartella "' + ExpandConstant('{app}') + '"',
+        Exec(Python, '-E -s -m grillo.installa_passi --clean-data --folder "' + ExpandConstant('{app}') + '"',
              ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
     end;
   end;
