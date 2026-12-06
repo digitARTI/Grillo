@@ -3,7 +3,7 @@
 r"""Downloads into modelli\ everything Grillo uses on the PC: Piper voice, Kokoro voice, Whisper, the spoken-command
 classifier and the decider.
 
-    .venv\Scripts\python tools\download_models.py [--solo-lettore] [--genera-hash]
+    .venv\Scripts\python tools\download_models.py [--reader-only] [--generate-hash]
 
 It is what is needed before tools\create_package.py. Files already present are not downloaded again. Each file is
 downloaded into a .part and renamed only if the size is the one declared by the server.
@@ -11,10 +11,12 @@ downloaded into a .part and renamed only if the size is the one declared by the 
 For a repeatable build the models are pinned: every Hugging Face repository is downloaded at a precise
 revision (REVISIONS) and, when the download is done, every file is compared with its SHA-256 in modelli.sha256. A file
 that does not match stops everything (exit 1). When you choose to update a model you change the revision and
-regenerate the list with --genera-hash, checking the diff of modelli.sha256. The licenses are in THIRD_PARTY.md.
+regenerate the list with --generate-hash, checking the diff of modelli.sha256. The licenses are in THIRD_PARTY.md.
 """
 
 import argparse
+
+from cliflags import add_flag
 import hashlib
 import sys
 import urllib.parse
@@ -121,7 +123,7 @@ def check(voices: dict[str, Path], generate: bool) -> int:
         print(f"Written {LIST.name}: {len(computed)} files.")
         return 0
     if not LIST.exists():
-        print(f"{LIST.name} is missing: create it with --genera-hash, after checking the models.")
+        print(f"{LIST.name} is missing: create it with --generate-hash, after checking the models.")
         return 1
     expected = dict(r.split("  ", 1)[::-1] for r in LIST.read_text(encoding="utf-8").splitlines() if r.strip())
     expected = {n.strip(): h for n, h in expected.items()}
@@ -137,8 +139,8 @@ def check(voices: dict[str, Path], generate: bool) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--solo-lettore", action="store_true", help="only the reader's Piper voice", dest='reader_only')
-    ap.add_argument("--genera-hash", action="store_true", help="rewrite modelli.sha256 with the downloaded files (without checking)")
+    add_flag(ap, "--reader-only", "--solo-lettore", action="store_true", help="only the reader's Piper voice", dest='reader_only')
+    add_flag(ap, "--generate-hash", "--genera-hash", action="store_true", help="rewrite modelli.sha256 with the downloaded files (without checking)")
     a = ap.parse_args()
     from grillo.settings import read
     from grillo.languages import profile
@@ -164,7 +166,7 @@ def main() -> int:
         print("Spoken-command classifier and decider")
         for repo, file, where in CLASSIFIER + DECIDER:
             download(HF.format(repo=repo, revision=REVISIONS[repo], file=file), MODELS / where)
-    return check(files_to_check(a.reader_only), a.genera_hash)
+    return check(files_to_check(a.reader_only), a.generate_hash)
 
 
 if __name__ == "__main__":

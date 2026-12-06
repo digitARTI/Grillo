@@ -3,7 +3,7 @@
 """Shows the rotor disc without Grillo: it cycles through a few modes, first in the light theme, then dark.
 
     .venv\\Scripts\\python tools\\demo_disc.py
-    ... --prova     exits by itself after 2 seconds (to check that it starts, even with Qt offscreen)
+    ... --dry-run     exits by itself after 2 seconds (to check that it starts, even with Qt offscreen)
 
 In between it also shows the «Rotore» label of touchpad mode.
 """
@@ -27,7 +27,7 @@ STEP_MS = 900
 
 
 def main() -> int:
-    trial = "--prova" in sys.argv
+    trial = bool({"--dry-run", "--prova"} & set(sys.argv))
     app = overlay.app()
     disc = Disc()
     app.setQuitOnLastWindowClosed(False)

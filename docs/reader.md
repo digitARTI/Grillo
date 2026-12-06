@@ -312,7 +312,7 @@ touchpad](#the-rotor-on-the-touchpad))
     remains (Grillo+Shift+R).
 - **Apps the reader cannot read**: run `tools\diagnosi.bat` (or `tools\diagnose_app.py`) with Grillo open. For
   every window you move through it writes what the reader receives: process, element with focus, element tree,
-  what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--testi`
+  what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts`
   shows them); the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in
   `.gitignore`).
 

@@ -91,7 +91,7 @@ the first start instead of being in the package.
 
 **The locked models.** `tools/download_models.py` downloads every Hugging Face repository at a precise commit and
 compares every file with its SHA-256 in `modelli.sha256`: a different file stops the build. To update a model, change
-the commit in `REVISIONS` and regenerate the list with `--genera-hash`, checking the diff.
+the commit in `REVISIONS` and regenerate the list with `--generate-hash`, checking the diff.
 
 **The CI.** The Inno Setup version is fixed (6.7.1, the same as the runner image). It starts only by hand
 (`workflow_dispatch`): never from pull requests or forks, so the SignPath secret is not available to other people's

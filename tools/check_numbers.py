@@ -17,24 +17,26 @@ picks the places: Windows OCR, word by word, plus RapidOCR where Windows sees no
 (isolated digits). Each rectangle is then tightened to the line of text it contains.
 
     .venv\\Scripts\\python tools\\check_numbers.py            fake PC and real windows
-    .venv\\Scripts\\python tools\\check_numbers.py --finto    fake PC only: the v- tests and every
+    .venv\\Scripts\\python tools\\check_numbers.py --fake    fake PC only: the v- tests and every
                                                           fake program of the level 3 tests
-    .venv\\Scripts\\python tools\\check_numbers.py --vere     real windows of this PC only: Notepad,
+    .venv\\Scripts\\python tools\\check_numbers.py --real     real windows of this PC only: Notepad,
                                                           File Explorer, Calculator, Edge (on a test page
                                                           with form and table), Settings
-    .venv\\Scripts\\python tools\\check_numbers.py --rifai CARTELLA
+    .venv\\Scripts\\python tools\\check_numbers.py --redo FOLDER
                                                           puts the numbers back on the captures saved in
-                                                          CARTELLA, without reopening anything
+                                                          FOLDER, without reopening anything
 
 The real windows are opened on purpose and closed at the end. If a program already has a window
 of the user's (Notepad would open a tab there, Settings would reuse it) it is skipped: the user's
 windows are not photographed, they may contain anything. The images (with the numbers, and with
-the texts found in blue and the wrong numbers in yellow) and the captures for --rifai go to
+the texts found in blue and the wrong numbers in yellow) and the captures for --redo go to
 banco/schermate/numeri/<date> (outside git). It exits with 1 if a number covers or touches a text,
 if two numbers overlap or if one goes outside the image.
 """
 
 import argparse
+
+from cliflags import add_flag
 import itertools
 import json
 import logging
@@ -334,10 +336,10 @@ def redone(folder: Path):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--finto", action="store_true", help="only the fake PC", dest='fake')
-    parser.add_argument("--vere", action="store_true", help="only the real windows of this PC", dest='real')
-    parser.add_argument("--rifai", metavar="CARTELLA", help="put the numbers again on the captures saved in CARTELLA", dest='redo')
-    parser.add_argument("--cartella", help="where to save the images (default banco/schermate/numeri/<date>)", dest='folder')
+    add_flag(parser, "--fake", "--finto", action="store_true", help="only the fake PC", dest='fake')
+    add_flag(parser, "--real", "--vere", action="store_true", help="only the real windows of this PC", dest='real')
+    add_flag(parser, "--redo", "--rifai", metavar="FOLDER", help="put the numbers again on the captures saved in FOLDER", dest='redo')
+    add_flag(parser, "--folder", "--cartella", help="where to save the images (default banco/schermate/numeri/<date>)", dest='folder')
     args = parser.parse_args()
     all_ones = not args.fake and not args.real and not args.redo
     output = Path(args.folder) if args.folder else FOLDER / time.strftime("%Y-%m-%d_%H%M%S")
@@ -347,7 +349,7 @@ def main() -> None:
     screen._next_id = itertools.count(400)  # three-digit numbers, as in the suite after a few tests
 
     def captures():
-        """(name, clean, with the numbers, places), saving the capture for --rifai."""
+        """(name, clean, with the numbers, places), saving the capture for --redo."""
         sources = []
         if args.fake or all_ones:
             sources.append(fakes())

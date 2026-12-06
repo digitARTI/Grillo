@@ -5,8 +5,8 @@
     .venv\\Scripts\\python tools\\bench_reader_app.py              all, mute
     .venv\\Scripts\\python tools\\bench_reader_app.py blocconote   just one
     .venv\\Scripts\\python tools\\bench_reader_app.py web-edge web-chrome   navigation in the pages
-    .venv\\Scripts\\python tools\\bench_reader_app.py --suona      with the real voice
-    ... --esito FILE                                          also writes the outcome per step (JSON)
+    .venv\\Scripts\\python tools\\bench_reader_app.py --play      with the real voice
+    ... --outcome FILE                                          also writes the outcome per step (JSON)
 
 The test window of bench_reader.py says whether the reader works; this one says whether it works
 with what real applications expose. It opens a temporary file and folder, sends them real
@@ -15,6 +15,8 @@ you are working. It stops by itself if the window loses the foreground.
 """
 
 import argparse
+
+from cliflags import add_flag
 import ctypes
 import faulthandler
 import logging
@@ -524,9 +526,9 @@ CHECKS = {"blocconote": notepad, "esplora": explorer, "calcolatrice": calculator
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
     parser.add_argument("which", nargs="*", choices=[*CHECKS, []], help="which tests (default: all)")
-    parser.add_argument("--suona", action="store_true", help="with the real voice instead of muted", dest='play')
-    parser.add_argument("--dettagli", action="store_true", help="for each step: everything said and who has the focus", dest='details')
-    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
+    add_flag(parser, "--play", "--suona", action="store_true", help="with the real voice instead of muted", dest='play')
+    add_flag(parser, "--details", "--dettagli", action="store_true", help="for each step: everything said and who has the focus", dest='details')
+    add_flag(parser, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     steps: list[dict] = []
     try:

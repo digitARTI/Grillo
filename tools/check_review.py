@@ -3,7 +3,7 @@
 """Live test of the screen review (Grillo+Shift+R) on a window made only of pixels.
 
     .venv\\Scripts\\python tools\\check_review.py
-    ... --esito FILE                                  also writes the outcome per step to FILE (JSON)
+    ... --outcome FILE                                  also writes the outcome per step to FILE (JSON)
 
 Opens a test window drawn on a canvas (UI Automation sees nothing inside: texts,
 a field, buttons and an icon are only pixels), brings it to the foreground and sends it real keys: it enters
@@ -13,6 +13,8 @@ nothing. It does not work with the PC locked.
 """
 
 import argparse
+
+from cliflags import add_flag
 import ctypes
 import faulthandler
 import logging
@@ -111,8 +113,8 @@ def grillo(vk: int, shift: bool = False) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("--finestra", action="store_true", help=argparse.SUPPRESS, dest='window')
-    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
+    add_flag(parser, "--window", "--finestra", action="store_true", help=argparse.SUPPRESS, dest='window')
+    add_flag(parser, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     if args.window:  # the child process: only the test window
         return window()
@@ -140,7 +142,7 @@ def trial(steps: list[tuple]) -> None:
     from grillo.speech import Speaker
     from bench_reader import in_foreground
 
-    child = subprocess.Popen([sys.executable, __file__, "--finestra"], stdout=subprocess.PIPE, text=True)
+    child = subprocess.Popen([sys.executable, __file__, "--window"], stdout=subprocess.PIPE, text=True)
     mouse_click: queue.Queue = queue.Queue()
     threading.Thread(target=lambda: [mouse_click.put(r.strip()) for r in child.stdout], daemon=True).start()
     error = ""

@@ -3,17 +3,19 @@
 """Generates labeled screens of period forms, to measure the screen review and
 train the role classifier on styles the PC's apps do not have.
 
-    .venv\\Scripts\\python tools\\generate_themes.py [--per-tema 40] [--seme 1]
+    .venv\\Scripts\\python tools\\generate_themes.py [--per-theme 40] [--seed 1]
 
 Each form is a random HTML page (fields with labels, checkboxes, options, dropdowns, tabs,
 lists, sliders, buttons, status bar) dressed with a theme: Windows 98, XP and 7 (98.css, XP.css,
 7.css, downloaded into banco/temi/), the browser's controls without a theme and a green
 terminal screen. Edge without a window draws it; the page itself writes where each control is and what role it
 has, so the labels are exact. The output goes to banco/temi/ in the form of banco/groundcua/
-(images/<theme>/*.png, data/<theme>/*.json), which bench_detectors.py reads with --dati temi.
+(images/<theme>/*.png, data/<theme>/*.json), which bench_detectors.py reads with --data temi.
 """
 
 import argparse
+
+from cliflags import add_flag
 import html
 import json
 import os
@@ -159,14 +161,14 @@ def draw(f: Path, png: Path, w: int, h: int, profile: str) -> list[dict]:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--per-tema", type=int, default=40)
-    p.add_argument("--seme", type=int, default=1, dest='seed')
-    p.add_argument("--temi", default=",".join(CSS))
+    add_flag(p, "--per-theme", "--per-tema", type=int, default=40)
+    add_flag(p, "--seed", "--seme", type=int, default=1, dest='seed')
+    add_flag(p, "--themes", "--temi", default=",".join(CSS))
     args = p.parse_args()
     r = random.Random(args.seed)
     jobs = []
-    for theme in args.temi.split(","):
-        for k in range(args.per_tema):
+    for theme in args.themes.split(","):
+        for k in range(args.per_theme):
             text, w, h = page(r, theme)
             (DATA / "pagine" / theme).mkdir(parents=True, exist_ok=True)
             (DATA / "images" / theme).mkdir(parents=True, exist_ok=True)
@@ -188,7 +190,7 @@ def main() -> None:
         for theme, k, n in ex.map(one_job, jobs):
             if not n:
                 print(f"  {theme} {k}: no labels")
-    for theme in args.temi.split(","):
+    for theme in args.themes.split(","):
         print(f"{theme}: {len(list((DATA / 'data' / theme).glob('*.json')))} masks")
 
 

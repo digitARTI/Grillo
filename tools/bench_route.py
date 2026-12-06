@@ -2,7 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """Bench of the spoken-command classifier (grillo/route.py) on this laptop.
 
-    .venv\\Scripts\\python tools\\bench_route.py [--modello int8|fp32|tutti]
+    .venv\\Scripts\\python tools\\bench_route.py [--model int8|fp32|all]
 
 The language is Grillo's (GRILLO_LANGUAGE=it or en): examples and rules from its profile (grillo/languages),
 tests from CHECK (Italian) or CHECK_EN (English).
@@ -19,6 +19,8 @@ no command mistaken for another; then as many commands recognized as possible.
 """
 
 import argparse
+
+from cliflags import add_flag
 import os
 import statistics
 import sys
@@ -221,8 +223,8 @@ def memory(file: str) -> str:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--modello", choices=["int8", "fp32", "tutti"], default="tutti", dest='model')
-    p.add_argument("--radice", type=int, help="stem letters in place of the profile's (to try others)", dest='root')
+    add_flag(p, "--model", "--modello", choices=["int8", "fp32", "all", "tutti"], default="all", dest='model')
+    add_flag(p, "--root", "--radice", type=int, help="stem letters in place of the profile's (to try others)", dest='root')
     a = p.parse_args()
     trial = CHECK if current_language() == "it" else CHECK_EN
     print(f"Language: {current_language()}, stem {a.root or route.profile().stem_length} letters")
@@ -232,7 +234,7 @@ def main() -> None:
     e = outcome(trial, gram)
     print(f"Grammar only: {e['giusti']}/{n_commands} commands recognized, {e['presi']} requests for the assistant "
           f"taken for commands, {e['sbagliati']} mixed up")
-    for name in (["int8", "fp32"] if a.model == "tutti" else [a.model]):
+    for name in (["int8", "fp32"] if a.model in ("all", "tutti") else [a.model]):
         if not (route.FOLDER / "onnx" / MODELS[name]).exists():
             print(f"\n== {name}: {MODELS[name]} missing in {route.FOLDER / 'onnx'}, skipping")
             continue

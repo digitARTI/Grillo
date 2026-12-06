@@ -57,7 +57,7 @@ the speakers, for tests.
 
 Tests without real keys:
 - `tools\check_unified.py`: channel, two-channel voice, spoken commands, dictionary;
-- `tools\check_unified.py --intero`: the whole of Grillo with the model, where the test plays the interface;
+- `tools\check_unified.py --whole`: the whole of Grillo with the model, where the test plays the interface;
 - `tools\check_windows.py`: the windows, offscreen.
 
 With real keys, away from the keyboard: `tools\bench_settings.py`, which goes through the settings with Grillo's

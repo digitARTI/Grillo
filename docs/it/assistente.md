@@ -57,7 +57,7 @@ casse, per le prove.
 
 Prove senza tasti veri:
 - `tools\check_unified.py`: canale, voce a due canali, comandi detti, dizionario;
-- `tools\check_unified.py --intero`: Grillo intero con il modello, dove la prova fa l'interfaccia;
+- `tools\check_unified.py --whole`: Grillo intero con il modello, dove la prova fa l'interfaccia;
 - `tools\check_windows.py`: le finestre, offscreen.
 
 Con tasti veri, lontano dalla tastiera: `tools\bench_settings.py`, che percorre le

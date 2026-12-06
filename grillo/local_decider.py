@@ -10,7 +10,7 @@ confidence is worse than one more step.
 
 The models are in modelli\\decisore\\<name>\\ (config.json, tokenizer.json, onnx\\<file>). Apache-2.0
 license. Measurements and the choice of model: tools/bench_local_decider.py (to try another model:
-add it to MODELS and pass it with --modelli).
+add it to MODELS and pass it with --models).
 """
 
 import logging

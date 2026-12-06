@@ -6,6 +6,8 @@ Standard library only. A step is {"nome": str, "ok": bool, "detto": str}.
 """
 
 import argparse
+
+from cliflags import add_flag
 import json
 import os
 import tempfile
@@ -13,13 +15,13 @@ from pathlib import Path
 
 
 def remove_old(arguments: list[str]) -> None:
-    """Removes the file given by --esito. Every test calls it before everything else.
+    """Removes the file given by --outcome. Every test calls it before everything else.
 
     If it then breaks without writing anything (even already at the imports), the outcome of an earlier round
     does not stay there looking like the current one.
     """
     parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--esito", dest='outcome')
+    add_flag(parser, "--outcome", "--esito", dest='outcome')
     path = parser.parse_known_args(arguments)[0].outcome
     if path is not None:
         Path(path).unlink(missing_ok=True)

@@ -3,15 +3,17 @@
 """Shows Grillo's overlay in all its states, without a microphone or the model.
 
     .venv\\Scripts\\python tools\\demo_overlay.py              cycles through the states (clicks end up here)
-    .venv\\Scripts\\python tools\\demo_overlay.py --sfondo     with a colored background behind, for the glass
-    .venv\\Scripts\\python tools\\demo_overlay.py --foto DIR   saves one image per state in DIR and exits
+    .venv\\Scripts\\python tools\\demo_overlay.py --background     with a colored background behind, for the glass
+    .venv\\Scripts\\python tools\\demo_overlay.py --photo DIR   saves one image per state in DIR and exits
 
 The theme follows Windows; to try both: set GRILLO_OVERLAY_THEME=light (or dark).
 The overlay does not appear in Windows screenshots (it is excluded from captures): the images of
---foto are drawn by the overlay itself.
+--photo are drawn by the overlay itself.
 """
 
 import argparse
+
+from cliflags import add_flag
 import math
 import sys
 import threading
@@ -69,9 +71,9 @@ def levels(ov: overlay.Overlay, seconds: float) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--sfondo", action="store_true", help="colored background behind the overlay")
-    parser.add_argument("--foto", type=Path, help="folder where to save an image per state", dest='photo')
-    parser.add_argument("--secondi", type=float, default=4, help="duration of each state", dest='seconds')
+    add_flag(parser, "--background", "--sfondo", action="store_true", help="colored background behind the overlay")
+    add_flag(parser, "--photo", "--foto", type=Path, help="folder where to save an image per state", dest='photo')
+    add_flag(parser, "--seconds", "--secondi", type=float, default=4, help="duration of each state", dest='seconds')
     args = parser.parse_args()
 
     app = overlay.app()

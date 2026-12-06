@@ -17,8 +17,8 @@ VOICES = [{"written": "backup", "spoken": "becap"}, {"written": "cloud", "spoken
 
 def test_arguments():
     assert p.arguments([]) == ("", False)
-    assert p.arguments(["--elenco"]) == ("", True)
-    assert p.arguments(["--da", "Cloud"]) == ("cloud", False)
+    assert p.arguments(["--list"]) == ("", True)
+    assert p.arguments(["--from", "Cloud"]) == ("cloud", False)
 
 
 def test_unknown_argument():
@@ -37,7 +37,7 @@ def test_from_where_missing_word_resumes_from_the_next():
 
 
 def test_list_prints_all_the_voices(capsys):
-    assert p.main(["--elenco"]) == 0
+    assert p.main(["--list"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
     assert "download -> daunlod" in lines
     assert len(lines) >= 500

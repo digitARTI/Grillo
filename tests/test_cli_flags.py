@@ -79,6 +79,10 @@ def _argv(flag, value):
     return [flag] if value is None else [flag, value]
 
 
+def _tool_argv(flag, value):
+    return [flag] if value is None else [flag, *value.split(" ")]  # "a b": two values (nargs=2)
+
+
 @pytest.mark.parametrize("name, old, new, value", CASES, ids=[f"{c[0]}:{c[1]}" for c in CASES])
 def test_the_italian_spelling_parses_like_the_english_one(name, old, new, value):
     parse = PARSERS[name][0]()
@@ -226,3 +230,162 @@ def test_the_inno_exec_lines_use_flags_installa_passi_knows():
 def test_the_zip_install_old_uninstall_shortcut_parses():
     a = _installa()(_module_args("-E -s -m grillo.installa --rimuovi", "grillo.installa"))
     assert a.remove
+
+
+# --- the developer tools (tools/*.py): English flags, the Italian spellings of 0.2.1 and earlier hidden ------------------
+
+# (Italian spelling, English name, value or None for a switch); written here on purpose, as above.
+TOOLS = {
+    "bench_choice": [("--dettagli", "--details", None), ("--griglia", "--grid", None)],
+    "bench_llm": [("--livelli", "--levels", "2"), ("--solo", "--only", "web"), ("--ripeti", "--repeat", "3"),
+                  ("--paralleli", "--parallel", "2"), ("--modello", "--model", "m"), ("--ragionamento", "--reasoning", "low"),
+                  ("--max-token", "--max-tokens", "9"), ("--secondi-max", "--max-seconds", "10"),
+                  ("--lettore", "--reader", None), ("--decisore", "--decider", "jev"), ("--etichetta", "--label", "x"),
+                  ("--elenco", "--list", None), ("--controlla", "--check", None), ("--rifai-report", "--redo-report", "run"),
+                  ("--confronta", "--compare", "a b"), ("--mostra", "--show", "a b"), ("--immagine", "--image", "a b")],
+    "bench_local_decider": [("--dettagli", "--details", None), ("--modelli", "--models", "a")],
+    "bench_reader": [("--suona", "--play", None), ("--finestra", "--window", None), ("--esito", "--outcome", "o.json")],
+    "bench_reader_app": [("--suona", "--play", None), ("--dettagli", "--details", None), ("--esito", "--outcome", "o.json")],
+    "bench_route": [("--modello", "--model", "fp32"), ("--radice", "--root", "4")],
+    "bench_unified": [("--solo", "--only", "web"), ("--ripeti", "--repeat", "3"), ("--paralleli", "--parallel", "2"),
+                      ("--modello", "--model", "m"), ("--secondi-max", "--max-seconds", "10"), ("--etichetta", "--label", "x"),
+                      ("--mostra-contesto", "--show-context", None), ("--rifai", "--redo", "run")],
+    "check_numbers": [("--finto", "--fake", None), ("--vere", "--real", None), ("--rifai", "--redo", "run"),
+                      ("--cartella", "--folder", "out")],
+    "check_receivers": [("--suona", "--play", None), ("--esito", "--outcome", "o.json")],
+    "check_review": [("--finestra", "--window", None), ("--esito", "--outcome", "o.json")],
+    "check_unified": [("--intero", "--whole", None), ("--esito", "--outcome", "o.json")],
+    "check_windows": [("--esito", "--outcome", "o.json")],
+    "collect_app": [("--solo", "--only", "a"), ("--schede", "--tabs", "2")],
+    "create_installer": [("--origine", "--source", "dist")],
+    "create_package": [("--uscita", "--output", "out"), ("--ignora-lock", "--ignore-lock", None),
+                       ("--solo-lettore", "--reader-only", None)],
+    "demo_overlay": [("--sfondo", "--background", None), ("--foto", "--photo", "out"), ("--secondi", "--seconds", "2")],
+    "diagnose_app": [("--secondi", "--seconds", "20"), ("--testi", "--texts", None)],
+    "download_models": [("--solo-lettore", "--reader-only", None), ("--genera-hash", "--generate-hash", None)],
+    "generate_themes": [("--per-tema", "--per-theme", "3"), ("--seme", "--seed", "5"), ("--temi", "--themes", "a,b")],
+    "generate_third_party": [("--controlla", "--check", None)],
+    "measure_page": [("--giri", "--rounds", "3")],
+    "outcome": [("--esito", "--outcome", "o.json")],
+    "train_roles": [("--solo-misura", "--measure-only", None), ("--regole", "--rules", None)],
+}
+# the tools whose parser needs a positional, and what the old spelling of a choice is accepted as well
+POSITIONAL = {"create_installer": ["1.2.3"]}
+TOOL_CASES = [(tool, old, new, value) for tool, table in TOOLS.items() for old, new, value in table]
+
+
+def _tool_parser(tool, monkeypatch):
+    """The parser a tool builds in main(), caught at parse_args (so nothing else of main() runs). Skips the tools
+    that do not import here (they need Windows or a library this machine does not have)."""
+    import argparse
+    import importlib
+
+    class Caught(Exception):
+        pass
+
+    try:
+        module = importlib.import_module(tool)
+    except Exception as e:  # noqa: BLE001 - a Windows-only import, or a library missing in this CI
+        pytest.skip(f"{tool} does not import here: {e!r}")
+    if tool == "outcome":
+        pytest.skip("outcome.remove_old parses with parse_known_args; see the test below")
+    caught = {}
+    caught["parse"] = argparse.ArgumentParser.parse_args
+
+    def catch(self, *a, **k):
+        caught["parser"] = self
+        raise Caught
+
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", catch)
+    monkeypatch.setattr(sys, "argv", [tool])
+    try:
+        module.main()
+    except (Caught, SystemExit):
+        pass
+    except Exception as e:  # noqa: BLE001
+        pytest.skip(f"{tool}.main() does not reach its parser here: {e!r}")
+    if "parser" not in caught:
+        pytest.skip(f"{tool} did not reach parse_args")
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", caught["parse"])
+    return caught["parser"]
+
+
+@pytest.mark.parametrize("tool, old, new, value", TOOL_CASES, ids=[f"{c[0]}:{c[1]}" for c in TOOL_CASES])
+def test_the_tools_italian_spelling_parses_like_the_english_one(tool, old, new, value, monkeypatch):
+    parser = _tool_parser(tool, monkeypatch)
+    prefix = POSITIONAL.get(tool, [])
+    old_ns = vars(parser.parse_args([*prefix, *_tool_argv(old, value)]))
+    new_ns = vars(parser.parse_args([*prefix, *_tool_argv(new, value)]))
+    assert old_ns == new_ns
+    assert new_ns != vars(parser.parse_args(prefix)) or tool == "create_installer"
+    # hidden from --help
+    assert old + " " not in parser.format_help() and old + "\n" not in parser.format_help()
+
+
+def test_the_outcome_helper_takes_both_spellings(tmp_path):
+    import outcome
+    for flag in ("--esito", "--outcome"):
+        f = tmp_path / "o.json"
+        f.write_text("old")
+        outcome.remove_old([flag, str(f)])
+        assert not f.exists()
+
+
+def test_the_hand_parsed_tools_take_both_spellings(monkeypatch):
+    import check_words
+    assert check_words.arguments(["--list"]) == check_words.arguments(["--elenco"]) == ("", True)
+    assert check_words.arguments(["--from", "Cloud"]) == check_words.arguments(["--da", "Cloud"]) == ("cloud", False)
+    import cliflags
+    assert cliflags.english(["--parte", "x", "--max", "3"], {"--parte": "--part"}) == ["--part", "x", "--max", "3"]
+    # demo_disc and bench_detectors read sys.argv in main(): the spellings are read from the source
+    assert '{"--dry-run", "--prova"}' in (ROOT / "tools" / "demo_disc.py").read_text(encoding="utf-8")
+    assert '"--parte": "--part"' in (ROOT / "tools" / "bench_detectors.py").read_text(encoding="utf-8")
+
+
+def test_the_bench_route_choice_accepts_the_old_value(monkeypatch):
+    parser = _tool_parser("bench_route", monkeypatch)
+    assert parser.parse_args([]).model == "all"
+    assert parser.parse_args(["--modello", "tutti"]).model == "tutti"
+
+
+# The static check, for the tools that do not import on this machine: every flag a tool defines is English, or is an
+# Italian spelling hidden next to an English twin.
+ITALIAN_FLAGS = {old for table in TOOLS.values() for old, _, _ in table} | {"--parte", "--dati", "--prova", "--elenco", "--da"}
+
+
+def _flag_calls():
+    import ast
+    for path in sorted((ROOT / "tools").glob("*.py")):
+        if path.name.startswith("rename") or path.name == "publish_release.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute | ast.Name):
+                name = node.func.attr if isinstance(node.func, ast.Attribute) else node.func.id
+                if name in ("add_argument", "add_flag"):
+                    flags = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
+                             and a.value.startswith("--")]
+                    hidden = any(k.arg == "help" and "SUPPRESS" in ast.dump(k.value) for k in node.keywords)
+                    yield path.name, name, flags, hidden
+
+
+def test_every_italian_flag_of_the_tools_has_an_english_twin():
+    seen = 0
+    for file, kind, flags, hidden in _flag_calls():
+        seen += 1
+        if kind == "add_flag":
+            english, aliases = flags[0], flags[1:]
+            assert english not in ITALIAN_FLAGS, (file, english)
+            assert aliases and all(a in ITALIAN_FLAGS or a == "--origine" for a in aliases), (file, flags)
+        elif any(f in ITALIAN_FLAGS for f in flags):
+            # a plain add_argument may spell an Italian flag only as a hidden alias
+            assert hidden, (file, flags)
+    assert seen > 40
+
+
+def test_the_workflows_call_the_tools_with_english_flags():
+    for name in ("rilascio.yml", "prove.yml"):
+        text = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+        for flag in ITALIAN_FLAGS:
+            assert flag + " " not in text and not text.rstrip().endswith(flag), (name, flag)
+        for line in text.splitlines():
+            assert not ("tools\\" in line and any(f"{f}" in line.split() for f in ITALIAN_FLAGS)), line

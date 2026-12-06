@@ -3,7 +3,7 @@
 r"""Regenerates the list of libraries in THIRD_PARTY.md from requirements-windows.lock.
 
     python tools/generate_third_party.py              rewrites the list (reads the licenses from PyPI)
-    python tools/generate_third_party.py --controlla  without network: does the list in THIRD_PARTY.md match the file?
+    python tools/generate_third_party.py --check  without network: does the list in THIRD_PARTY.md match the file?
 
 Licenses are read from PyPI's metadata; where PyPI does not say enough (or says too little, as for
 packages that bundle other programs: FFmpeg, espeak-ng, Qt) the NOTE table below applies, written by
@@ -12,6 +12,8 @@ hand after reading the license files inside the Windows packages. A new library 
 """
 
 import argparse
+
+from cliflags import add_flag
 import concurrent.futures as cf
 import json
 import re
@@ -96,7 +98,7 @@ def list_in_document() -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--controlla", action="store_true", dest='check')
+    add_flag(ap, "--check", "--controlla", action="store_true", dest='check')
     a = ap.parse_args()
     if a.check:
         in_lock = {(canonical_name(n), short_version(v)) for n, v in read_lock()}

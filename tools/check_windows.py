@@ -3,7 +3,7 @@
 """Tests of the interface windows (phase 5), without a screen (Qt offscreen) and without Grillo open.
 
     .venv\\Scripts\\python tools\\check_windows.py
-    ... --esito FILE     also writes the outcome per step to FILE (JSON)
+    ... --outcome FILE     also writes the outcome per step to FILE (JSON)
 
 Checks that every setting in the schema has its control, that every control that takes
 focus has a name for the reader, and that Apply saves and notifies the other processes. The
@@ -12,6 +12,8 @@ settings are in a temporary folder. The test with the real reader and real keys
 """
 
 import argparse
+
+from cliflags import add_flag
 import os
 import sys
 import tempfile
@@ -344,7 +346,7 @@ def tries() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
+    add_flag(parser, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     try:
         tries()

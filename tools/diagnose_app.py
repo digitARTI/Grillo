@@ -3,7 +3,7 @@
 """Diagnosis on the test PC: what the reader receives from an application that «cannot be read».
 
     tools\\diagnosi.bat                      (double click; finds Grillo's Python by itself)
-    python tools\\diagnose_app.py [--secondi 120] [--testi] [--grillo CARTELLA]
+    python tools\\diagnose_app.py [--seconds 120] [--texts] [--grillo FOLDER]
 
 Launch it with Grillo open, as during the test. At the first beep you switch from one
 application to another (desktop, WhatsApp, Sonarpad): on each you press a few Tabs or
@@ -16,7 +16,7 @@ see whether the application exposes the content late. Meanwhile it records the W
 events (the ones Grillo listens to), the UI Automation focus ones (which it does not listen to) and the
 announcements, saying which ones the reader would throw away.
 
-The screen texts are masked (only the length stays): with --testi they are shown, and
+The screen texts are masked (only the length stays): with --texts they are shown, and
 then it is better to use test chats and documents. The keyboard is not recorded.
 
 Warning: this script also queries the applications with UI Automation, and some
@@ -24,6 +24,8 @@ Warning: this script also queries the applications with UI Automation, and some
 """
 
 import argparse
+
+from cliflags import add_flag
 import ctypes
 import datetime as dt
 import os
@@ -46,7 +48,7 @@ FRAMEWORK = 30024     # UIA property «FrameworkId»: Win32, WPF, XAML, Chrome..
 # --- parts without Windows (tested anywhere) ---------------------------------------------
 
 def mask(text, texts: bool) -> str:
-    """A text read from the screen: as it is with --testi, otherwise only how long it is."""
+    """A text read from the screen: as it is with --texts, otherwise only how long it is."""
     text = " ".join(str(text or "").split())
     if not text:
         return ""
@@ -404,8 +406,8 @@ def bip(repeats: int) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Diagnosis of the applications Grillo does not read.")
-    parser.add_argument("--secondi", type=int, default=120, help="duration of the recording", dest='seconds')
-    parser.add_argument("--testi", action="store_true", help="write the screen texts instead of masking them", dest='texts')
+    add_flag(parser, "--seconds", "--secondi", type=int, default=120, help="duration of the recording", dest='seconds')
+    add_flag(parser, "--texts", "--testi", action="store_true", help="write the screen texts instead of masking them", dest='texts')
     parser.add_argument("--grillo", help="Grillo's folder (the one that contains «grillo»)")
     args = parser.parse_args()
     if sys.platform != "win32":

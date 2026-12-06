@@ -3,17 +3,19 @@
 """Tests of the single application (phases 2-6 of the plan): without real keys and with the voice muted.
 
     .venv\\Scripts\\python tools\\check_unified.py            channel, voice, spoken commands, dictionary
-    .venv\\Scripts\\python tools\\check_unified.py --intero   plus the whole Grillo: real supervisor,
+    .venv\\Scripts\\python tools\\check_unified.py --whole   plus the whole Grillo: real supervisor,
                                                           core and assistant (the model: 2-3
                                                           questions), this test does the interface
 
-With --esito FILE it also writes the outcome per step (JSON).
+With --outcome FILE it also writes the outcome per step (JSON).
 
-With --intero the core puts the keyboard hook (Grillo key: only Ins, to disturb little) and
+With --whole the core puts the keyboard hook (Grillo key: only Ins, to disturb little) and
 the voice stays muted (GRILLO_MUTE=1). The settings are in a temporary folder.
 """
 
 import argparse
+
+from cliflags import add_flag
 import os
 import queue
 import sys
@@ -352,8 +354,8 @@ def check_whole() -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--intero", action="store_true", help="also the whole Grillo, with the model", dest='whole')
-    p.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
+    add_flag(p, "--whole", "--intero", action="store_true", help="also the whole Grillo, with the model", dest='whole')
+    add_flag(p, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     a = p.parse_args()
     try:
         import logging

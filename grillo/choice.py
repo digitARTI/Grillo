@@ -20,7 +20,7 @@ A wrong click made with confidence is worse than a second of waiting.
 
 The model of the meaning of spoken commands (multilingual-e5-small, route.py) is not used here,
 even though the research foresaw it (PROGETTO_SCREEN_READER.md, section 5). Measured on 18/11/2026
-(tools/bench_choice.py --griglia): the candidates are all between 0.80 and 0.95, the first beats the
+(tools/bench_choice.py --grid): the candidates are all between 0.80 and 0.95, the first beats the
 second by 0.005-0.06 even when it is wrong, and long entries end up at the bottom ("la chat con
 Mario" puts "Mario Rossi, Ci sei domani?, 10:02" sixteenth out of twenty). Put in order with the
 words it improves the order of the candidates little, and giving the decider only the first 5 did worse

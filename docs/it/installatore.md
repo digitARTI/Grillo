@@ -93,7 +93,7 @@ si scarica al primo avvio invece di stare nel pacchetto.
 
 **I modelli bloccati.** `tools/download_models.py` scarica ogni repository di Hugging Face a un commit preciso e
 confronta ogni file con il suo SHA-256 in `modelli.sha256`: un file diverso ferma la build. Per aggiornare un
-modello si cambia il commit in `REVISIONS` e si rigenera la lista con `--genera-hash`, controllando il diff.
+modello si cambia il commit in `REVISIONS` e si rigenera la lista con `--generate-hash`, controllando il diff.
 
 **La CI.** La versione di Inno Setup è fissata (6.7.1, la stessa dell'immagine del runner). Parte solo a mano (`workflow_dispatch`): mai da pull request o da fork, quindi il segreto di SignPath non
 è disponibile a codice di altri. Le azioni sono fissate per commit, il token ha permessi di sola lettura tranne

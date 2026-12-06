@@ -3,8 +3,8 @@
 """Plays the English words of the built-in list for listening, before and after the rewrite.
 
     .venv\\Scripts\\python tools\\check_words.py              all the words, one at a time
-    .venv\\Scripts\\python tools\\check_words.py --da cloud   resumes from a word
-    .venv\\Scripts\\python tools\\check_words.py --elenco     only prints them, without voice
+    .venv\\Scripts\\python tools\\check_words.py --from cloud  resumes from a word
+    .venv\\Scripts\\python tools\\check_words.py --list     only prints them, without voice
 
 For each word it first says how it is written and then the rewrite, with the reader voice chosen in the
 settings and without the pronunciation dictionary, then waits: Enter if it is fine, x if it needs review (the
@@ -18,6 +18,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from cliflags import english  # noqa: E402
 from grillo import dictionary  # noqa: E402
 
 PAUSE = 0.4  # seconds between the word as written and the rewrite
@@ -25,12 +26,12 @@ PAUSE = 0.4  # seconds between the word as written and the rewrite
 
 def arguments(argv: list[str]) -> tuple[str, bool]:
     """(word to resume from, lowercase; list only)."""
-    since, listing, rest = "", False, list(argv)
+    since, listing, rest = "", False, english(argv, {"--elenco": "--list", "--da": "--from"})
     while rest:
         a = rest.pop(0)
-        if a == "--elenco":
+        if a == "--list":
             listing = True
-        elif a == "--da" and rest:
+        elif a == "--from" and rest:
             since = rest.pop(0).strip().lower()
         else:
             raise SystemExit(__doc__)
