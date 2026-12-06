@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-# L'installatore di Grillo: costruito dal codice pubblico, firmato da SignPath e aggiunto alla release.
-# Progetto: docs/installer.md (in italiano: docs/it/installatore.md). La firma dell'aggiornamento del solo codice (chiave Ed25519) NON si fa qui:
-# quella chiave resta sul computer del proprietario (tools/publish_release.py).
-name: Installatore
+# Grillo's installer: built from the public code, signed by SignPath and added to the release.
+# Design: docs/installer.md (in Italian: docs/it/installatore.md). The signature of the code-only update (Ed25519 key) is NOT
+# made here: that key stays on the owner's computer (tools/publish_release.py).
+# The input names (versione, tag, commit) and VERSIONE/FIRMA stay as they are: publish_release.py sends them.
+name: Installer
 
-# Parte solo a mano, dal proprietario del repo (o da tools/publish_release.py, con il suo accesso): mai da pull
-# request né da fork, quindi il segreto di SignPath non è mai disponibile a codice di altri.
+# It starts only by hand, by the owner of the repo (or by tools/publish_release.py, with their access): never from a pull
+# request or a fork, so SignPath's secret is never available to someone else's code.
 on:
   workflow_dispatch:
     inputs:
@@ -28,12 +29,12 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 120
     permissions:
-      contents: write   # serve solo per aggiungere l'installatore alla bozza di release
+      contents: write   # needed only to add the installer to the draft release
     env:
       VERSIONE: ${{ inputs.versione }}
       FIRMA: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
-      # Le azioni sono fissate per commit (il tag è nel commento): un tag spostato non cambia la build.
+      # The actions are pinned by commit (the tag is in the comment): a moved tag does not change the build.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           ref: ${{ inputs.commit || github.sha }}
@@ -42,32 +43,32 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Librerie, alle versioni bloccate
+      - name: Libraries, at the locked versions
         shell: pwsh
         run: |
           python -m venv .venv
           .venv\Scripts\python -m pip install --disable-pip-version-check -r requirements-windows.lock
           .venv\Scripts\python tools\generate_third_party.py --controlla
 
-      - name: Modelli
+      - name: Models
         shell: pwsh
         run: |
-          # Il download da Hugging Face può cadere a metà: ogni file si controlla, e si riprova.
+          # The download from Hugging Face can drop halfway: every file is checked, and it tries again.
           foreach ($i in 1..3) {
             .venv\Scripts\python tools\download_models.py
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Seconds 20
           }
-          if ($LASTEXITCODE -ne 0) { throw "Modelli non scaricati, o diversi da modelli.sha256" }
-          # faster-whisper deve ritrovare il modello bloccato nella cache, senza rete
+          if ($LASTEXITCODE -ne 0) { throw "Models not downloaded, or different from modelli.sha256" }
+          # faster-whisper must find the locked model in the cache again, without network
           .venv\Scripts\python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='modelli/whisper', local_files_only=True); print('whisper ok')"
 
-      - name: Pacchetto e installatore
+      - name: Package and installer
         shell: pwsh
         run: |
           $v = $env:VERSIONE.TrimStart('v')
           .venv\Scripts\python tools\create_package.py --commit $env:GITHUB_SHA
-          choco install innosetup --version 6.7.1 --no-progress -y   # fissata: è l'unico pezzo che non viene dal repo
+          choco install innosetup --version 6.7.1 --no-progress -y   # pinned: it is the only piece that does not come from the repo
           .venv\Scripts\python tools\create_installer.py $v
 
       - name: Installer, unsigned
@@ -78,7 +79,7 @@ jobs:
           path: dist/installatore/Grillo-Setup-*.exe
           retention-days: 14
 
-      - name: Firma con SignPath
+      - name: Sign with SignPath
         id: firma
         if: ${{ env.FIRMA != '' }}
         uses: signpath/github-action-submit-signing-request@ced31329c0317e779dad2eec2a7c3bb46ea1343e  # v1
@@ -91,7 +92,7 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: dist/firmato
 
-      - name: Aggiungi alla bozza di release
+      - name: Add to the draft release
         if: ${{ inputs.tag != '' }}
         shell: pwsh
         env:
@@ -107,7 +108,7 @@ jobs:
           $nome = if ($firmato) { $file.Name } else { $file.BaseName + '-unsigned.exe' }
           $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
           $bozza = (gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json) | Where-Object { $_.draft -and $_.tag_name -eq $env:TAG } | Select-Object -First 1
-          if (-not $bozza) { throw "Nessuna bozza di release con il tag ${env:TAG}: la crea tools/publish_release.py" }
+          if (-not $bozza) { throw "No draft release with the tag ${env:TAG}: tools/publish_release.py creates it" }
           $id = $bozza.id
           $sha = Join-Path $env:RUNNER_TEMP "$nome.sha256"
           [IO.File]::WriteAllText($sha, "$hash  $nome`n")
@@ -116,15 +117,15 @@ jobs:
           }
           $stato = if ($firmato) { "firmato da SignPath Foundation" } else { "NON firmato: Windows può avvisare (vedi il README, sezione Installazione)" }
           $note = "$($bozza.body)`n`n**Installatore** ``$nome`` ($stato)`nSHA-256: ``$hash``"
-          # Attenzione: un PATCH del solo testo fa perdere il tag alla bozza (diventa «untagged-…» e, pubblicandola,
-          # GitHub creerebbe un tag sbagliato). Si ripetono sempre tag e commit.
+          # Careful: a PATCH of the text alone makes the draft lose its tag (it becomes «untagged-…» and, when it is published,
+          # GitHub would create a wrong tag). Tag and commit are always sent again.
           gh api -X PATCH "repos/$env:GITHUB_REPOSITORY/releases/$id" -f body="$note" -f tag_name="$env:TAG" -f target_commitish="$env:COMMIT" | Out-Null
           $dopo = gh api "repos/$env:GITHUB_REPOSITORY/releases/$id" --jq .tag_name
-          if ($dopo -ne $env:TAG) { throw "La bozza ha perso il tag: ora è $dopo, doveva restare ${env:TAG}" }
-          Write-Host "Aggiunto $nome (e il suo .sha256) alla bozza ${env:TAG}: pubblicala a mano quando è tutto a posto."
+          if ($dopo -ne $env:TAG) { throw "The draft lost its tag: it is now $dopo, it had to stay ${env:TAG}" }
+          Write-Host "Added $nome (and its .sha256) to the draft ${env:TAG}: publish it by hand when everything is in order."
 
-      - name: Senza firma
+      - name: Without signature
         if: ${{ env.FIRMA == '' }}
         shell: pwsh
         run: |
-          Write-Host "::warning::Nessun segreto SIGNPATH_API_TOKEN: l'installatore non è firmato (se c'è un tag, va alla bozza con «-unsigned» nel nome)."
+          Write-Host "::warning::No SIGNPATH_API_TOKEN secret: the installer is not signed (if there is a tag, it goes to the draft with «-unsigned» in the name)."

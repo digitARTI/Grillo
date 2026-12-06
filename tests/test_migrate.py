@@ -106,6 +106,13 @@ def test_migration_idempotent(tmp_path):
     done = migrate.migrate_user_dir(folder)
     assert len(done) == 1 and "impostazioni.json is newer than settings.json" in done[0] and "not read" in done[0]
     assert _open(folder).value("reader.rate") == -4
+    # The note comes once per change of the old file, not at every start; the old file is not touched.
+    assert migrate.migrate_user_dir(folder) == []
+    assert (folder / "impostazioni.json").stat().st_mtime == later
+    again = later + 10
+    os.utime(folder / "impostazioni.json", (again, again))
+    assert len(migrate.migrate_user_dir(folder)) == 1
+    assert migrate.migrate_user_dir(folder) == []
 
 
 def test_a_file_first_created_during_a_rollback_is_copied(tmp_path):

@@ -135,7 +135,7 @@ def _ink(img):
 
 def _split(b, ink) -> list:
     """A wide, low frame made of pieces separated by empty columns (the Minimize,
-    Maximize, Close buttons; close icons in a bar) becomes one frame per piece. Texts do not:
+    Maximize, Close buttons; adjacent icons in a bar) becomes one frame per piece. Texts do not:
     between letters the empty columns are one pixel, here at least 2 are needed."""
     col = ink[b[1]:b[3], b[0]:b[2]].any(axis=0)
     chunks, begin, empty_ones = [], None, 0

@@ -367,15 +367,32 @@ def _create(new: Path, content: bytes) -> bool:
         raise
 
 
+def _noted(new: Path) -> Path:
+    return new.with_name(f"{new.name}.noted")
+
+
 def _newer_note(old: Path, new: Path) -> str | None:
-    """A note when the old file changed after the copy (Grillo 0.1.x after a rollback): it is not read."""
+    """A note when the old file changed after the copy (Grillo 0.1.x after a rollback): it is not read.
+    Once per change of the old file, not at every start of every process: <new>.noted keeps the time of the
+    old file already noted. The old file itself is never touched."""
     try:
-        if old.stat().st_mtime > new.stat().st_mtime:
-            return (f"{old.name} is newer than {new.name} (changed by Grillo 0.1.x after a rollback?): "
-                    f"{new.name} is used, {old.name} is not read. Delete {new.name} with Grillo closed to copy it again")
+        when = old.stat().st_mtime_ns
+        if when <= new.stat().st_mtime_ns:
+            return None
+        marker = _noted(new)
+        try:
+            if marker.read_text(encoding="utf-8").strip() == str(when):
+                return None
+        except (OSError, ValueError):
+            pass
+        try:
+            marker.write_text(str(when), encoding="utf-8")
+        except OSError:
+            pass  # without the marker the note simply comes again next time
+        return (f"{old.name} is newer than {new.name} (changed by Grillo 0.1.x after a rollback?): "
+                f"{new.name} is used, {old.name} is not read. Delete {new.name} with Grillo closed to copy it again")
     except OSError:
-        pass
-    return None
+        return None
 
 
 def _copy(folder: Path, old_name: str, new_name: str, make: Callable[[Path], bytes]) -> list[str]:
@@ -387,6 +404,7 @@ def _copy(folder: Path, old_name: str, new_name: str, make: Callable[[Path], byt
             note = _newer_note(old, new)
             return [note] if note else []
         if _create(new, make(old)):
+            _noted(new).unlink(missing_ok=True)  # a fresh copy: the old notes no longer apply
             return [f"Copied {old_name} to {new_name} with the new names; {old_name} is left as it was"]
         return []
     except (OSError, ValueError) as e:

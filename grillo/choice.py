@@ -37,7 +37,7 @@ from .i18n import current_language
 from .languages import profile
 
 # On or off: the setting "smart.local_choice" if there is one, otherwise GRILLO_LOCAL_CHOICE
-# (or GRILLO_SCELTA_LOCALE, the 0.1.x name) (1/0), otherwise the DEFAULT. On: in the suite (^s-decider x 2) same outcome with 8 calls to the
+# (or GRILLO_SCELTA_LOCALE, the 0.1.x name) (1/0), otherwise the DEFAULT. On: in the suite (^s-decisore x 2) same outcome with 8 calls to the
 # decider instead of 24, no wrong local choice on the 92 cases of bench_choice, level 3
 # tasks unchanged.
 DEFAULT = True

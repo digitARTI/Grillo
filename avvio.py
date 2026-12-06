@@ -54,9 +54,9 @@ def _windows_it() -> bool:
 
 
 def language() -> str:
-    """One of "it" or "en": GRILLO_LANGUAGE, then general.language (as grillo/settings.py: IT-locked policies,
-    the user's file, default policies), then Windows's language. Standard library only: it imports nothing
-    from grillo\\, which in the middle of an update may be in pieces. It never raises.
+    """One of "it" or "en": GRILLO_LANGUAGE, then general.language (as grillo/settings.py: policies locked by the
+    IT administrators, the user's file, default policies), then Windows's language. Standard library only: it
+    imports nothing from grillo\\, which in the middle of an update may be in pieces. It never raises.
 
     It reads the new names and those of 0.1.x (docs/compat-contracts.md): settings.json, otherwise
     impostazioni.json (the first start after the update has not copied it yet); policies.json and

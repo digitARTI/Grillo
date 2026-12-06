@@ -61,8 +61,8 @@ def _spoken_states() -> tuple[str, ...]:
             pgettext("switch", "off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
 _CHECKBOX, _COMBO_BOX, _RADIO, _TAB = 50002, 50003, 50013, 50019
 _MENU_ITEM = 50011
-_CELL = 50029
-ECHO_NOTICE, ECHO_LONG = 600, 5000   # characters: a notice on the bar, and at most what is put on the bar                          # DataItem: cells of Excel, Word and web tables
+_CELL = 50029   # DataItem: cells of Excel, Word and web tables
+ECHO_NOTICE, ECHO_LONG = 600, 5000   # characters: a notice on the bar, and at most what is put on the bar
 _VOICES = {50007, 50024, 50029}           # list items, tree items, rows
 _FIELD, _WRITABLE = FIELD, WRITABLE  # where you type (see app_modules.Module)
 _CONTAINERS = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
