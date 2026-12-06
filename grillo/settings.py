@@ -806,7 +806,7 @@ class Settings:
     def to_import(self, env: Path) -> bool:
         """The .env has never been imported, or has changed since the last time."""
         done = self._other.get("imported") or {}
-        return done.get("fingerprint") != _fingerprint(env)
+        return done.get("fingerprint") not in _fingerprints(env)
 
     def import_env(self, env: Path) -> dict[str, list[str]]:
         """The .env values into the user's file, the keys into the credentials (reread to
@@ -862,6 +862,19 @@ def _fingerprint(f: Path) -> str:
         return hashlib.sha256(f.read_bytes()).hexdigest()
     except OSError:
         return ""
+
+
+def _fingerprints(f: Path) -> set[str]:
+    """The recorded fingerprint of a .env still matches if only its line endings changed (git or an unzip
+    tool may turn LF into CRLF): the raw one (what 0.1.15 stored) and the LF and CRLF forms of the same text."""
+    import hashlib
+
+    try:
+        raw = f.read_bytes()
+    except OSError:
+        return {""}
+    lf = raw.replace(b"\r\n", b"\n")
+    return {hashlib.sha256(b).hexdigest() for b in (raw, lf, lf.replace(b"\n", b"\r\n"))}
 
 
 def _file(variables: tuple[str, ...], normal: Path) -> Path | None:

@@ -18,6 +18,7 @@ NAMES = {"en": ("Grillo Settings.lnk", "Uninstall Grillo.lnk"),
 def installa():
     pytest.importorskip("PySide6")
     pytest.importorskip("win32com.client")
+    pytest.importorskip("psutil")  # grillo.installa_passi needs it; the CI job does not install it
     from grillo import installa
 
     return installa

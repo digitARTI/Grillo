@@ -513,3 +513,18 @@ def test_open_copies_the_history_only_when_the_setting_is_on(tmp_path, monkeypat
     monkeypatch.setattr(settings, "ROOT", tmp_path)
     s = settings._open(FakeVault())
     assert s.value("security.history") is on and (folder / "history.jsonl").exists() is on
+
+
+def test_the_env_fingerprint_ignores_line_endings(tmp_path):
+    """A package .env that git or an unzip tool turned into CRLF (or back) is the same file, not a new one."""
+    raw = OLD_ENV.read_bytes().replace(b"\r\n", b"\n")
+    lf, crlf = tmp_path / "lf.env", tmp_path / "crlf.env"
+    lf.write_bytes(raw)
+    crlf.write_bytes(raw.replace(b"\n", b"\r\n"))
+    s = settings.Settings.__new__(settings.Settings)
+    s._other = {"imported": {"fingerprint": settings._fingerprint(lf)}}
+    assert not s.to_import(lf) and not s.to_import(crlf)
+    s._other = {"imported": {"fingerprint": settings._fingerprint(crlf)}}
+    assert not s.to_import(lf) and not s.to_import(crlf)
+    crlf.write_bytes(raw.replace(b"\n", b"\r\n") + b"X=1\r\n")
+    assert s.to_import(crlf)
