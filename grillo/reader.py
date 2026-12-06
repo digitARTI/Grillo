@@ -2,7 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """Grillo's screen reader (phase A): says where you are while you move around with the keyboard.
 
-    python -m grillo --lettore
+    python -m grillo --reader
 
 It uses no language model and works without a network: Windows events and keys become
 sentences, and the fast voice (speech.py) says them at once. Commands are given by holding down the
@@ -2080,7 +2080,7 @@ class Reader:
 
     def _keyboard_restored(self) -> None:
         """Windows had unhooked the keyboard hook and the guard put it back (key_guard.py)."""
-        self.voice.say(_("Keyboard hook restored."), interrupt=False, force=True)
+        self.voice.say(_("Grillo's keyboard works again."), interrupt=False, force=True)
 
     def _exit(self) -> None:
         """"esci" (quit) from the supervisor (whole Grillo), taken from the queue."""
@@ -2089,7 +2089,7 @@ class Reader:
     def change_setting(self, key: str, value):
         """Saves a setting changed from the keys or the rotor, applies it and notifies the interface.
         Returns the saved value; None if the IT policies fix it (and says so).
-        Without a user file (--lettore in tests) it just applies it."""
+        Without a user file (--reader in tests) it just applies it."""
         try:
             v = settings.SETTINGS.set(key, value)
         except settings.Locked as e:
@@ -2246,7 +2246,7 @@ def _other_readers() -> list[str]:
 
 
 def main(with_channel: bool = False) -> None:
-    """The reader alone (python -m grillo --lettore: no keys or network needed), or the core
+    """The reader alone (python -m grillo --reader: no keys or network needed), or the core
     of the whole Grillo (with_channel: started by the supervisor, see core.py)."""
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p

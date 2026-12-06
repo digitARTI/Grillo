@@ -3,13 +3,13 @@
 """Bench of the local choice of the control (grillo/choice.py), with no network and no screen.
 
     .venv\\Scripts\\python tools\\bench_choice.py            cases, timings, errors
-    .venv\\Scripts\\python tools\\bench_choice.py --dettagli case by case
-    .venv\\Scripts\\python tools\\bench_choice.py --griglia  order of the candidates with and without e5
+    .venv\\Scripts\\python tools\\bench_choice.py --details case by case
+    .venv\\Scripts\\python tools\\bench_choice.py --grid  order of the candidates with and without e5
 
 Two sets:
-- "official" («ufficiali»): the cases of tools/bench_decider.py and the «s-decisore» decisions of the model suite,
+- "official": the cases of tools/bench_decider.py and the «s-decisore» decisions of the model suite,
   written before the local choice (they serve as a test, not for tuning);
-- "tuning" («taratura»): windows like those of the fake PC, with goals as the brain writes them (in words,
+- "calibration": windows like those of the fake PC, with goals as the brain writes them (in words,
   or with a name between «» that is not exactly the control's own), many with no right answer among the
   candidates («0») or ambiguous («?»).
 For each set: how many cases the local choice decides by itself (the rest goes to the network decider) and
@@ -17,6 +17,8 @@ how many of these it gets wrong. On «0» and «?» any local choice is an error
 """
 
 import argparse
+
+from cliflags import add_flag
 import os
 import re
 import statistics
@@ -236,10 +238,10 @@ def grid(sets) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dettagli", action="store_true", dest='details')
-    ap.add_argument("--griglia", action="store_true", dest='grid')
+    add_flag(ap, "--details", "--dettagli", action="store_true", dest='details')
+    add_flag(ap, "--grid", "--griglia", action="store_true", dest='grid')
     a = ap.parse_args()
-    sets = {"ufficiali": official(), "taratura": CALIBRATION}
+    sets = {"official": official(), "calibration": CALIBRATION}
     if a.grid:  # only here is the model needed: the choice does not use it
         grid(sets)
         return

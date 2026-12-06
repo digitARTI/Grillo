@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Grillo's interface (phase 5 of the plan): python -m grillo --interfaccia, started by the supervisor.
+"""Grillo's interface (phase 5 of the plan): python -m grillo --interface, started by the supervisor.
 
 A separate Qt process, because a window in the process that reads the screen blocks UI Automation:
 - the notification-area icon with the Grillo menu (also with Grillo+N, from the reader);
@@ -13,7 +13,7 @@ A separate Qt process, because a window in the process that reads the screen blo
 Rules for blind users (Grillo's reader reads these windows like any other app): standard
 controls only, each with its name; Tab in order; Enter confirms, Esc closes.
 
-python -m grillo --impostazioni opens only the settings, when Grillo is not running.
+python -m grillo --settings opens only the settings, when Grillo is not running.
 """
 
 import ctypes

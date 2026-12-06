@@ -273,7 +273,8 @@ def browser(which_one: str, rounds: int, folder: str, in_front: Foreground) -> b
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("which", nargs="*", help="edge, chrome (none: both)")
-    ap.add_argument("-n", "--giri", type=int, default=5, dest='rounds')
+    ap.add_argument("-n", "--rounds", type=int, default=5, dest="rounds")
+    ap.add_argument("--giri", type=int, dest="rounds", help=argparse.SUPPRESS, default=argparse.SUPPRESS)
     a = ap.parse_args()
     which = [q for q in a.which if q in BROWSER] or list(BROWSER)
     on = ctypes.c_int()

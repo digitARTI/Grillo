@@ -4,7 +4,8 @@ Come funziona il lettore di Grillo e come si usa con la tastiera. Torna al [READ
 
 ## Avvio e comandi
 
-`python -m grillo --lettore` avvia solo il lettore: niente assistente, niente chiavi, niente rete.
+`python -m grillo --reader` avvia solo il lettore: niente assistente, niente chiavi, niente rete (`--lettore`,
+l'opzione italiana della 0.2.1 e precedenti, funziona ancora).
 Annuncia l'elemento che prende il focus mentre ci si sposta con Tab, frecce e Alt+Tab, dice cosa
 cambia dopo un tasto (una spunta, un valore) e fa l'eco di lettere e parole mentre si scrive.
 
@@ -312,16 +313,16 @@ touchpad](#il-rotore-sul-touchpad))
     comandi valgono ancora), e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
   `uiAccess`).
-  - **LibreOffice**: del documento di Writer e delle celle di Calc non si legge il testo mentre ci
-    si sposta (servirebbe IAccessible2, che Grillo non usa ancora). Si leggono menu del tasto
-    destro e finestre di dialogo; la barra dei menu solo se LibreOffice ha già attivato la sua
+  - **LibreOffice**: il testo di Writer e di Calc si legge con IAccessible2 (vedi [LibreOffice](#libreoffice)),
+    e serve LibreOffice installato normalmente. Senza la sua libreria Grillo fa quello che fa per ogni altra app.
+    Si leggono menu e finestre di dialogo; la barra dei menu solo se LibreOffice ha già attivato la sua
     accessibilità. L'eco di quello che si scrive funziona.
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
 - **App che il lettore non legge**: `tools\diagnosi.bat` (o `tools\diagnose_app.py`) si lancia con
   Grillo aperto. Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
-  di Windows e di UI Automation. I testi dello schermo sono mascherati (`--testi` li mostra); la
+  di Windows e di UI Automation. I testi dello schermo sono mascherati (`--texts` li mostra); la
   tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
 
 ## Rotore

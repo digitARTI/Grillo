@@ -48,15 +48,16 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
   exists only with the reader on, so the test suite does not see it.
 - **Sounds** instead of «Let me think»: listening, thinking, error (`general.sounds`).
 
-Other ways to start: `python -m grillo --settings` (or `--impostazioni`) opens the settings (in the Grillo that is
-open, if there is one). `--lettore` starts only the reader, and it is the one the benches use. `--console` and
-`--overlay` start only the assistant. The logs, one per process, are in `logs\`: `supervisor.log`, `reader.log`,
+Other ways to start: `python -m grillo --settings` opens the settings (in the Grillo that is open, if there is
+one). `--reader` starts only the reader, and it is the one the benches use. `--console` and `--overlay` (with
+`--with-board` and `--port COM7`) start only the assistant. The Italian flags of 0.2.1 and earlier (`--impostazioni`,
+`--lettore`, `--con-scheda`, `--porta`) still work. The logs, one per process, are in `logs\`: `supervisor.log`, `reader.log`,
 `assistant.log` and `interface.log`. With `GRILLO_MUTE=1` (or `GRILLO_MUTO=1`) the voice does not come out of
 the speakers, for tests.
 
 Tests without real keys:
 - `tools\check_unified.py`: channel, two-channel voice, spoken commands, dictionary;
-- `tools\check_unified.py --intero`: the whole of Grillo with the model, where the test plays the interface;
+- `tools\check_unified.py --whole`: the whole of Grillo with the model, where the test plays the interface;
 - `tools\check_windows.py`: the windows, offscreen.
 
 With real keys, away from the keyboard: `tools\bench_settings.py`, which goes through the settings with Grillo's

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Grillo's core: the screen reader inside the whole of Grillo (python -m grillo --nucleo).
+"""Grillo's core: the screen reader inside the whole of Grillo (python -m grillo --core).
 
 It is the reader of reader.py, plus the channel to the other processes:
 - it is Grillo's only voice: the assistant's answers arrive here as audio (Kokoro) or as

@@ -15,16 +15,18 @@ At level 2, with the reader, the reader_context calls before the move are not th
 (see engine.PEEKS): the one after is evaluated.
 
     .venv\\Scripts\\python tools\\bench_unified.py                       default tests, 2 repetitions
-    .venv\\Scripts\\python tools\\bench_unified.py --solo "^web|^d-"     other tests (regular expression on the id)
-    .venv\\Scripts\\python tools\\bench_unified.py --mostra-contesto     what the fake reader says at the start of a test (free)
-    .venv\\Scripts\\python tools\\bench_unified.py --rifai CARTELLA      recomputes the comparison without the model
+    .venv\\Scripts\\python tools\\bench_unified.py --only "^web|^d-"     other tests (regular expression on the id)
+    .venv\\Scripts\\python tools\\bench_unified.py --show-context     what the fake reader says at the start of a test (free)
+    .venv\\Scripts\\python tools\\bench_unified.py --redo FOLDER      recomputes the comparison without the model
 
 The results go to banco/llm/risultati/<date>_unico[_label]/: confronto.md and confronto.json,
 plus spento/ and acceso/ like a normal run of the suite (report.md, risultati.json,
-transcripts; they are read with bench_llm.py --mostra <date>_unico/acceso <test>-<repetition>).
+transcripts; they are read with bench_llm.py --show <date>_unico/acceso <test>-<repetition>).
 """
 
 import argparse
+
+from cliflags import add_flag
 import json
 import re
 import statistics
@@ -314,15 +316,15 @@ def show_context(only: str) -> None:
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="The model suite without and with reader_context (fake reader).")
-    parser.add_argument("--solo", default=DEFAULTS, help="tests to run (regular expression on the id)", dest='only')
-    parser.add_argument("--ripeti", type=int, default=2, help="repetitions of each test, per variant", dest='repeat')
-    parser.add_argument("--paralleli", type=int, default=4, help="tests in parallel", dest='parallel')
-    parser.add_argument("--modello", default="", help="model to use (default: LLM_MODEL)", dest='model')
-    parser.add_argument("--secondi-max", type=int, default=300, help="cap of one request in seconds", dest='max_seconds')
-    parser.add_argument("--etichetta", default="", help="name to add to the results folder", dest='label')
-    parser.add_argument("--mostra-contesto", action="store_true",
+    add_flag(parser, "--only", "--solo", default=DEFAULTS, help="tests to run (regular expression on the id)", dest='only')
+    add_flag(parser, "--repeat", "--ripeti", type=int, default=2, help="repetitions of each test, per variant", dest='repeat')
+    add_flag(parser, "--parallel", "--paralleli", type=int, default=4, help="tests in parallel", dest='parallel')
+    add_flag(parser, "--model", "--modello", default="", help="model to use (default: LLM_MODEL)", dest='model')
+    add_flag(parser, "--max-seconds", "--secondi-max", type=int, default=300, help="cap of one request in seconds", dest='max_seconds')
+    add_flag(parser, "--label", "--etichetta", default="", help="name to add to the results folder", dest='label')
+    add_flag(parser, "--show-context", "--mostra-contesto", action="store_true",
                         help="print what the fake reader says at the start of a test, without the model", dest='show_context')
-    parser.add_argument("--rifai", metavar="CARTELLA", help="recompute confronto.md of a run already done", dest='redo')
+    add_flag(parser, "--redo", "--rifai", metavar="FOLDER", help="recompute confronto.md of a run already done", dest='redo')
     args = parser.parse_args()
 
     if args.show_context:

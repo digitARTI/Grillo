@@ -41,7 +41,8 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
   Settings» e «Uninstall Grillo». Una reinstallazione nell'altra lingua li sostituisce, non ne aggiunge altri due;
 - una casella, accesa di base, per l'avvio di Grillo all'accesso a Windows, una, accesa di base, per l'icona sul
   desktop, e una per avviarlo alla fine. Una reinstallazione o un aggiornamento tiene le scelte di prima; l'icona
-  sul desktop è accesa di base solo alla prima installazione, così aggiornare un'installazione che non la offriva
+  sul desktop è accesa di base solo alla prima installazione: in un aggiornamento l'opzione del desktop è spenta, e un
+  collegamento già sul desktop resta dov'è. Così aggiornare un'installazione che non la offriva
   (0.1.1-0.1.10) non ne aggiunge una. Il tasto Ctrl+Alt+G sta sul collegamento del menu Start, che c'è sempre:
   Windows legge questi tasti solo dai collegamenti nel menu Start e sul desktop, e funziona anche senza l'icona;
 - la disinstallazione (`unins000.exe`) toglie la cartella, e chiede se togliere anche impostazioni, memoria delle
@@ -92,7 +93,7 @@ si scarica al primo avvio invece di stare nel pacchetto.
 
 **I modelli bloccati.** `tools/download_models.py` scarica ogni repository di Hugging Face a un commit preciso e
 confronta ogni file con il suo SHA-256 in `modelli.sha256`: un file diverso ferma la build. Per aggiornare un
-modello si cambia il commit in `REVISIONS` e si rigenera la lista con `--genera-hash`, controllando il diff.
+modello si cambia il commit in `REVISIONS` e si rigenera la lista con `--generate-hash`, controllando il diff.
 
 **La CI.** La versione di Inno Setup è fissata (6.7.1, la stessa dell'immagine del runner). Parte solo a mano (`workflow_dispatch`): mai da pull request o da fork, quindi il segreto di SignPath non
 è disponibile a codice di altri. Le azioni sono fissate per commit, il token ha permessi di sola lettura tranne
@@ -153,8 +154,9 @@ fattori sono del proprietario del repo, non si fanno da un programma.
 - **Provare la build senza pubblicare:** da GitHub, scheda Actions, il workflow dell'installatore
   (`rilascio.yml`), «Run workflow». Produce
   l'installatore non firmato nell'artefatto della build (14 giorni). Il segreto `SIGNPATH_API_TOKEN` non serve.
-- **Pubblicare una versione:** `tools/publish_release.py X.Y.Z --chiave ~/.grillo-firma/uso.key`. Crea la bozza e
-  avvia la CI; quando `gh run list --workflow=rilascio.yml` dice che è finita, apri la bozza e pubblicala.
+- **Pubblicare una versione:** `tools/publish_release.py X.Y.Z --key ~/.grillo-firma/uso.key` (`--chiave`,
+  l'opzione italiana della 0.2.1 e precedenti, funziona ancora). Crea la bozza e avvia la CI (input `version`,
+  `versione` fino alla 0.2.1); quando `gh run list --workflow=rilascio.yml` dice che è finita, apri la bozza e pubblicala.
 - **Provarlo in locale su Windows:** `winget install JRSoftware.InnoSetup`, poi `tools\create_package.py`
   e `tools\create_installer.py X.Y.Z`.
 - **L'avvio automatico** è acceso di base nell'installatore (scelta del proprietario); chi usa già NVDA o JAWS lo

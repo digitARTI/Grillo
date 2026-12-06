@@ -2,15 +2,16 @@
 # Copyright (C) 2026 digitARTI
 """Prepares and publishes a release with the code-only update.
 
-    python tools/publish_release.py VERSION --chiave ~/.grillo-firma/uso.key [--prova]
+    python tools/publish_release.py VERSION --key ~/.grillo-firma/uso.key [--notes TEXT] [--dry-run]
 
 VERSION must be higher than the one in grillo/version.py. It builds in dist/release/ the zip of the files of
 grillo\\ that git knows (with the new version), the manifest and the signature; then it saves the version with a commit,
 pushes, creates the DRAFT `gh release create vVERSION --draft --target <commit>` and starts the CI, which also adds
-the signed installer. The release is published by hand, at the end. With --prova it builds and checks everything
-without touching anything. Without --prova the tree must be clean. It refuses to start if the key file is
+the signed installer. The release is published by hand, at the end. With --dry-run it builds and checks everything
+without touching anything. Without --dry-run the tree must be clean. It refuses to start if the key file is
 inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
-(with --prova too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not.
+(with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not.
+The Italian spellings of 0.2.1 and earlier (--chiave, --note, --prova) still work, hidden from --help.
 """
 
 import argparse
@@ -93,6 +94,36 @@ def check_base(repo: Path = ROOT) -> str | None:
     return base_problem(changed, old, new if new is not None else 0, tag)
 
 
+PUSH_COMMAND = ["git", "push", "origin", "HEAD:main"]
+
+
+def push_problem(repo: Path = ROOT) -> str | None:
+    """Why HEAD cannot be pushed to main as it is, or None. Fetches origin/main and wants it to be an ancestor of HEAD:
+    HEAD is then main's tip plus our commits, and nobody pushed to main meanwhile."""
+    r = subprocess.run(["git", "-C", str(repo), "fetch", "--quiet", "origin", "main"], capture_output=True, text=True)
+    if r.returncode:
+        return "Could not fetch origin/main: " + (r.stderr.strip() or "git fetch failed")
+    r = subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", "origin/main", "HEAD"])
+    if r.returncode:
+        return ("origin/main is not an ancestor of HEAD: someone pushed to main, or this branch does not start from it. "
+                "Rebase on origin/main and run the script again.")
+    return None
+
+
+def push_failed_message() -> str:
+    """What to do when the push is rejected: version.py is already committed locally, and a re-run would say that the
+    version is not higher."""
+    return ("The push failed (someone may have pushed to main meanwhile): not publishing the release. The version commit "
+            "is still local. Undo it with `git reset --hard HEAD~1`, update from origin/main (`git pull --ff-only origin "
+            "main`), and run the script again.")
+
+
+def release_commands(version: str) -> list[list[str]]:
+    """The git commands that save the version and push it to main (the push is explicit: a local branch such as
+    rilascio-X has no upstream of the same name, and a plain `git push` fails)."""
+    return [["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Version {version}"], PUSH_COMMAND]
+
+
 def tracked(repo: Path) -> list[str]:
     """The files of grillo\\ that git knows: no local files, .DS_Store or forgotten secrets."""
     r = subprocess.run(["git", "-C", str(repo), "ls-files", "grillo"], capture_output=True, text=True, check=True)
@@ -136,10 +167,17 @@ def signature(version: str, key_hex: str, output: Path) -> Path:
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("version")
-    ap.add_argument("--chiave", required=True, type=Path, dest="signing_key")
-    ap.add_argument("--note", default="")
-    ap.add_argument("--prova", action="store_true", dest='trial')
-    return ap.parse_args(argv)
+    ap.add_argument("--key", type=Path, dest="signing_key", help="the Ed25519 secret key file (required)")
+    ap.add_argument("--notes", default="", dest="note", help="the text of the release")
+    ap.add_argument("--dry-run", action="store_true", dest="trial", help="build and check, change nothing")
+    hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
+    ap.add_argument("--chiave", type=Path, dest="signing_key", **hidden)
+    ap.add_argument("--note", dest="note", **hidden)
+    ap.add_argument("--prova", action="store_true", dest="trial", **hidden)
+    a = ap.parse_args(argv)
+    if a.signing_key is None:
+        ap.error("the following arguments are required: --key")
+    return a
 
 
 def main() -> int:
@@ -180,10 +218,15 @@ def main() -> int:
     if a.trial:
         return 0
     # The tag must sit on the commit that contains the zip's code: first the commit and the push.
+    problem = push_problem()
+    if problem:
+        print(problem)
+        return 1
     (ROOT / "grillo" / "version.py").write_text(new, encoding="utf-8")
-    for command in (["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Version {a.version}"], ["git", "push"]):
+    for command in release_commands(a.version):
         if subprocess.run(command, cwd=ROOT).returncode:
-            print("The commit or the push failed: not publishing the release.")
+            print(push_failed_message() if command == PUSH_COMMAND
+                  else "The commit failed: not publishing the release.")
             return 1
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     # A DRAFT: nobody sees the new version (not even the updater) until you publish it by hand, after
@@ -192,7 +235,7 @@ def main() -> int:
                         "--target", sha, "--notes", a.note or f"Grillo {a.version}"])
     if r.returncode:
         return r.returncode
-    r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"versione={a.version}", "-f", f"tag=v{a.version}",
+    r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"version={a.version}", "-f", f"tag=v{a.version}",
                         "-f", f"commit={sha}"])
     print("\nDraft created. The CI is building and signing the installer (twenty or thirty minutes): `gh run list --workflow=rilascio.yml`.\n"
           "When it has finished, open the draft on GitHub, check the files and press «Publish release».")

@@ -3,7 +3,7 @@
 """Measures the element detectors (OCR and box proposals) on the GroundCUA sample
 downloaded with tools\\download_groundcua.py, without touching the screen.
 
-    .venv\\Scripts\\python tools\\bench_detectors.py [names...] [--parte sviluppo|prova|tutto] [--max N] [--dati pc]
+    .venv\\Scripts\\python tools\\bench_detectors.py [names...] [--part sviluppo|prova|tutto] [--max N] [--data pc]
 
 Names: windows, rapidocr, rapidocr_det (OCR), grillo (grillo/detect.py, the one in use) and the
 experimental detectors in tools\\detectors\\<name>.py,
@@ -33,6 +33,8 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from PIL import Image  # noqa: E402
+
+from cliflags import english  # noqa: E402
 
 from grillo import ocr  # noqa: E402  (loads onnxruntime before WinRT)
 from grillo.config import ROOT  # noqa: E402
@@ -184,19 +186,19 @@ def evaluate(name: str, data: list[tuple[Path, list[dict]]]) -> dict:
 
 
 def main() -> None:
-    args = sys.argv[1:]
+    args = english(sys.argv[1:], {"--parte": "--part", "--dati": "--data"})
     part, limit = "sviluppo", 0
-    if "--parte" in args:
-        part = args[args.index("--parte") + 1]
-        del args[args.index("--parte"):args.index("--parte") + 2]
+    if "--part" in args:
+        part = args[args.index("--part") + 1]
+        del args[args.index("--part"):args.index("--part") + 2]
     if "--max" in args:
         limit = int(args[args.index("--max") + 1])
         del args[args.index("--max"):args.index("--max") + 2]
-    if "--dati" in args:  # another collection in the same form, e.g. banco/pc (tools/collect_app.py)
+    if "--data" in args:  # another collection in the same form, e.g. banco/pc (tools/collect_app.py)
         global DATA, _CACHE
-        DATA = ROOT / "banco" / args[args.index("--dati") + 1]
+        DATA = ROOT / "banco" / args[args.index("--data") + 1]
         _CACHE = DATA / "_ocr_windows.json"
-        del args[args.index("--dati"):args.index("--dati") + 2]
+        del args[args.index("--data"):args.index("--data") + 2]
     as_json = "--json" in args
     args = [a for a in args if a != "--json"]
     data = samples(part)[: limit or None]

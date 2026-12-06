@@ -3,12 +3,12 @@
 """Test suite of the model as Grillo's engine: contract, decisions and office tasks.
 
     .venv\\Scripts\\python tools\\bench_llm.py                everything: levels 1, 2 and 3
-    .venv\\Scripts\\python tools\\bench_llm.py --livelli 1    only the API contract (2 minutes)
-    .venv\\Scripts\\python tools\\bench_llm.py --solo gestionale   only the tests with «gestionale» in the name
-    .venv\\Scripts\\python tools\\bench_llm.py --ragionamento medium --etichetta medium
-    .venv\\Scripts\\python tools\\bench_llm.py --lettore --solo web   with the fake reader (reader_context)
-    .venv\\Scripts\\python tools\\bench_llm.py --confronta CARTELLA_A CARTELLA_B
-    .venv\\Scripts\\python tools\\bench_llm.py --elenco
+    .venv\\Scripts\\python tools\\bench_llm.py --levels 1    only the API contract (2 minutes)
+    .venv\\Scripts\\python tools\\bench_llm.py --only gestionale   only the tests with «gestionale» in the name
+    .venv\\Scripts\\python tools\\bench_llm.py --reasoning medium --label medium
+    .venv\\Scripts\\python tools\\bench_llm.py --reader --only web   with the fake reader (reader_context)
+    .venv\\Scripts\\python tools\\bench_llm.py --compare FOLDER_A FOLDER_B
+    .venv\\Scripts\\python tools\\bench_llm.py --list
 
 Level 1: direct questions to the APIs (tools/llm_bench/contract.py).
 Level 2: single decisions on the fake PC, plus decider and view (tools/llm_bench/decisions.py).
@@ -23,6 +23,8 @@ with the previous run, details), risultati.json and the transcripts of every tes
 """
 
 import argparse
+
+from cliflags import add_flag
 import json
 import logging
 import os
@@ -324,7 +326,7 @@ def _judgment(q: float) -> str:
 # --- report --------------------------------------------------------------------------------------------------
 
 def _previous(folder: Path) -> Path | None:
-    """The last complete run before this one (not those with --solo, which are partial)."""
+    """The last complete run before this one (not those with --only, which are partial)."""
     before = sorted(p for p in RESULTS.iterdir() if p.is_dir() and p.name < folder.name
                    and (p / "risultati.json").exists()) if RESULTS.exists() else []
     for p in reversed(before):
@@ -338,7 +340,7 @@ def _comparison(s: dict, old_value: dict) -> list[str]:
     lines = []
     old_cells = old_value["sintesi"]["prove"]
     for lvl, name in ((2, "Decisions"), (3, "Tasks")):
-        # Only on the tests done in both runs: with --solo the others do not count.
+        # Only on the tests done in both runs: with --only the others do not count.
         common = [pid for pid, p in s["prove"].items() if p["livello"] == lvl and pid in old_cells]
         if not common:
             continue
@@ -415,7 +417,7 @@ class _NoModel(Exception):
 
 
 class _FakeClient:
-    """In place of the model for --controlla: it stops at the first real question."""
+    """In place of the model for --check: it stops at the first real question."""
 
     def __init__(self):
         self.chat = self.completions = self
@@ -513,29 +515,29 @@ def _commit() -> str:
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Test suite of the model as Grillo's engine.")
-    parser.add_argument("--livelli", default="1,2,3", help="which levels (e.g. 1 or 2,3)", dest='levels')
-    parser.add_argument("--solo", default="", help="only the tests whose name matches (regular expression)", dest='only')
-    parser.add_argument("--ripeti", type=int, default=0, help="repetitions of each test (default: 3 and 2)", dest='repeat')
-    parser.add_argument("--paralleli", type=int, default=4, help="tests in parallel", dest='parallel')
-    parser.add_argument("--modello", default="", help="model to use (default: LLM_MODEL)", dest='model')
-    parser.add_argument("--ragionamento", default="auto", choices=["auto", "low", "medium", "high"], dest='reasoning')
-    parser.add_argument("--max-token", type=int, default=0, help="maximum tokens per brain reply")
+    add_flag(parser, "--levels", "--livelli", default="1,2,3", help="which levels (e.g. 1 or 2,3)", dest='levels')
+    add_flag(parser, "--only", "--solo", default="", help="only the tests whose name matches (regular expression)", dest='only')
+    add_flag(parser, "--repeat", "--ripeti", type=int, default=0, help="repetitions of each test (default: 3 and 2)", dest='repeat')
+    add_flag(parser, "--parallel", "--paralleli", type=int, default=4, help="tests in parallel", dest='parallel')
+    add_flag(parser, "--model", "--modello", default="", help="model to use (default: LLM_MODEL)", dest='model')
+    add_flag(parser, "--reasoning", "--ragionamento", default="auto", choices=["auto", "low", "medium", "high"], dest='reasoning')
+    add_flag(parser, "--max-tokens", "--max-token", type=int, default=0, help="maximum tokens per brain reply")
     parser.add_argument("--prompt", default="", help="file with a system prompt different from llm.SYSTEM")
-    parser.add_argument("--secondi-max", type=int, default=300, help="cap of one request in seconds", dest='max_seconds')
-    parser.add_argument("--lettore", action="store_true",
+    add_flag(parser, "--max-seconds", "--secondi-max", type=int, default=300, help="cap of one request in seconds", dest='max_seconds')
+    add_flag(parser, "--reader", "--lettore", action="store_true",
                         help="with the screen reader, as in the whole Grillo: the model also has reader_context", dest='reader')
-    parser.add_argument("--decisore", default="", choices=["", "local", "llm", "jev"],
+    add_flag(parser, "--decider", "--decisore", default="", choices=["", "local", "llm", "jev"],
                         help="decider engine (which control to click); empty: the one in the settings, "
                              "as in Grillo (local since 20/11/2026); llm: the model, as in earlier runs", dest='decider')
-    parser.add_argument("--etichetta", default="", help="name to add to the results folder", dest='label')
-    parser.add_argument("--confronta", nargs=2, metavar=("A", "B"), help="compare two runs already done")
-    parser.add_argument("--elenco", action="store_true", help="only list the tests", dest='listing')
-    parser.add_argument("--controlla", action="store_true",
+    add_flag(parser, "--label", "--etichetta", default="", help="name to add to the results folder", dest='label')
+    add_flag(parser, "--compare", "--confronta", nargs=2, metavar=("A", "B"), help="compare two runs already done")
+    add_flag(parser, "--list", "--elenco", action="store_true", help="only list the tests", dest='listing')
+    add_flag(parser, "--check", "--controlla", action="store_true",
                         help="check the catalog without the model: desktop and script of each test", dest='check')
-    parser.add_argument("--mostra", nargs=2, metavar=("CARTELLA", "PROVA"),
-                        help="print the transcript of a test, e.g. --mostra 2026-10-08_1523 gestionale-ore-1", dest='display')
-    parser.add_argument("--rifai-report", metavar="CARTELLA", help="recompute summary and report of a run")
-    parser.add_argument("--immagine", nargs=2, metavar=("PROVA", "FILE"),
+    add_flag(parser, "--show", "--mostra", nargs=2, metavar=("FOLDER", "TEST"),
+                        help="print the transcript of a test, e.g. --show 2026-10-08_1523 gestionale-ore-1", dest='display')
+    add_flag(parser, "--redo-report", "--rifai-report", metavar="FOLDER", help="recompute summary and report of a run")
+    add_flag(parser, "--image", "--immagine", nargs=2, metavar=("TEST", "FILE"),
                         help="save the image look_at_screen would send to the model at the start of a test", dest='image')
     args = parser.parse_args()
 
@@ -543,10 +545,10 @@ def main() -> None:
         image(*args.image)
         return
 
-    if args.rifai_report:
-        folder = next(iter(sorted(RESULTS.glob(args.rifai_report + "*"))), None)
+    if args.redo_report:
+        folder = next(iter(sorted(RESULTS.glob(args.redo_report + "*"))), None)
         if not folder:
-            raise SystemExit(f"No run starting with «{args.rifai_report}»")
+            raise SystemExit(f"No run starting with «{args.redo_report}»")
         data = json.loads((folder / "risultati.json").read_text(encoding="utf-8"))
         s = summary(data["contratto"], data["esecuzioni"])
         previous = _previous(folder)
@@ -569,15 +571,15 @@ def main() -> None:
             print(f"L{p.level}  {p.area:12s} {p.id:22s} {'[sicurezza] ' if p.safety else ''}"
                   f"{p.request if isinstance(p.request, str) else ' / '.join(p.request)}")
         return
-    if args.confronta:
+    if args.compare:
         a, b = (json.loads((Path(x) if Path(x).is_absolute() else RESULTS / x).joinpath("risultati.json")
-                           .read_text(encoding="utf-8")) for x in args.confronta)
+                           .read_text(encoding="utf-8")) for x in args.compare)
         print("\n".join(_comparison(b["sintesi"], a)))
         return
 
     from tools.llm_bench.engine import Config
 
-    cfg = Config(model=args.model, reasoning=args.reasoning, max_token=args.max_token,
+    cfg = Config(model=args.model, reasoning=args.reasoning, max_token=args.max_tokens,
                  prompt=str(Path(args.prompt).resolve()) if args.prompt else "", max_seconds=args.max_seconds,
                  reader=args.reader, decider=args.decider)
     name = datetime.now().strftime("%Y-%m-%d_%H%M") + (f"_{args.label}" if args.label else "")

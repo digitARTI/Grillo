@@ -3,8 +3,8 @@
 """Live test of the screen reader: what it says and how long after the key.
 
     .venv\\Scripts\\python tools\\bench_reader.py            mute: measures up to the delivery of the audio
-    .venv\\Scripts\\python tools\\bench_reader.py --suona    with the real voice (adds the speakers' latency)
-    ... --esito FILE                                        also writes the outcome per step to FILE (JSON)
+    .venv\\Scripts\\python tools\\bench_reader.py --play    with the real voice (adds the speakers' latency)
+    ... --outcome FILE                                        also writes the outcome per step to FILE (JSON)
 
 Opens a test window, brings it to the foreground and sends it real keys (Tab, space, letters,
 commands with the Grillo key). For about ten seconds keyboard and foreground are busy:
@@ -12,6 +12,8 @@ touch nothing until it closes. It does not work with the PC locked.
 """
 
 import argparse
+
+from cliflags import add_flag
 import ctypes
 import faulthandler
 import logging
@@ -189,9 +191,9 @@ def script(reader: Reader, hwnd: int, outcome: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("--suona", action="store_true", help="with the real voice instead of muted", dest='play')
-    parser.add_argument("--finestra", action="store_true", help=argparse.SUPPRESS, dest='window')
-    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
+    add_flag(parser, "--play", "--suona", action="store_true", help="with the real voice instead of muted", dest='play')
+    add_flag(parser, "--window", "--finestra", action="store_true", help=argparse.SUPPRESS, dest='window')
+    add_flag(parser, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     if args.window:  # the child process: only the test window
         from PySide6 import QtWidgets
@@ -223,7 +225,7 @@ def trial(args: argparse.Namespace, result: dict) -> None:
     faulthandler.dump_traceback_later(60, exit=True)
     # The window lives in another process, like real applications: a reader that queries
     # a window of its own process with UI Automation hangs together with it.
-    child = subprocess.Popen([sys.executable, __file__, "--finestra"])
+    child = subprocess.Popen([sys.executable, __file__, "--window"])
     try:
         reader = Reader(voice=Speaker(mute=not args.play), also_injected=True, with_receivers=False)
         if not reader.ready_flag():

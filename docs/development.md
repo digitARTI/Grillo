@@ -21,7 +21,7 @@ It creates `dist\Grillo` (about 1.4 GB) with everything needed, without internet
   that are not needed;
 - the code, with the compiled translations (`grillo\locale\*\LC_MESSAGES\grillo.mo`);
 - the models chosen in the settings and the catalog voices: the Piper voices (Italian and English), Whisper and
-  Kokoro. With `--solo-lettore` there is only Piper, about 1 GB less, and the assistant is off by default
+  Kokoro. With `--reader-only` there is only Piper, about 1 GB less, and the assistant is off by default
   (`policies.json`);
 - a `.env` with the settings of this PC **without any key**. Everyone puts their own key in the first start wizard
   or in the settings (Assistant engines), and Grillo keeps it in the Windows Credential Manager of their user.
@@ -180,13 +180,13 @@ history and the same Effects it would find on the real PC. The tests marked «sa
 cancellations, emails with orders for the assistant, errors not to be kept quiet, changes not to be thrown away.
 
 Useful options:
-- `--livelli 1`: only the contract;
-- `--solo gestionale`: only the tests with that name;
-- `--ragionamento medium`, `--max-token`, `--prompt file.txt`, `--modello`: to compare configurations (add
-  `--etichetta name`);
-- `--confronta A B`: compares two runs already done;
-- `--elenco`: lists the tests;
-- `--controlla`: checks the catalog without calling the model.
+- `--levels 1`: only the contract;
+- `--only gestionale`: only the tests with that name;
+- `--reasoning medium`, `--max-tokens`, `--prompt file.txt`, `--model`: to compare configurations (add
+  `--label name`);
+- `--compare A B`: compares two runs already done;
+- `--list`: lists the tests;
+- `--check`: checks the catalog without calling the model.
 
 The results go to `banco/llm/risultati/<date>/`, which stays on the PC:
 - `report.md`: verdict with the thresholds, judgment per area, comparison with the previous run, times and tokens per

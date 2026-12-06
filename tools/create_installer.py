@@ -12,6 +12,8 @@ as Grillo-Setup-VERSION-unsigned.exe. Inno Setup 6 is needed
 """
 
 import argparse
+
+from cliflags import add_flag
 import os
 import re
 import shutil
@@ -38,7 +40,7 @@ def find_iscc() -> str | None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("version")
-    ap.add_argument("--source", "--origine", type=Path, default=ROOT / "dist" / "Grillo", dest="origin")
+    add_flag(ap, "--source", "--origine", type=Path, default=ROOT / "dist" / "Grillo", dest="origin")
     a = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
         print("The version has the form 1.2.3")

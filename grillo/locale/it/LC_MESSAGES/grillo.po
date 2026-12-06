@@ -1326,6 +1326,10 @@ msgstr ""
 "solito si installa da solo in un minuto se il PC è collegato a internet; se no chiedi all'IT di "
 "installarlo, poi stacca e riattacca la scheda."
 
+#: grillo/reader.py
+msgid "Grillo's keyboard works again."
+msgstr "La tastiera di Grillo si era staccata: ora funziona di nuovo."
+
 #: grillo/installa.py
 msgid ""
 "Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 1.4 GB, "
@@ -1731,10 +1735,6 @@ msgstr "Tasto già usato"
 #: grillo/settings.py
 msgid "Keyboard"
 msgstr "Tastiera"
-
-#: grillo/reader.py
-msgid "Keyboard hook restored."
-msgstr "La tastiera di Grillo si era staccata: ora funziona di nuovo."
 
 #: grillo/ui/windows.py
 msgid "Keys"
@@ -2269,7 +2269,7 @@ msgid "Reading the rest of the page"
 msgstr "Leggo il resto della pagina"
 
 #: grillo/commands.py
-msgid "Reading the screen from pixels, and labels"
+msgid "Reading the screen as an image, and labels"
 msgstr "Schermo letto dai pixel ed etichette"
 
 #: grillo/ui/settings_window.py

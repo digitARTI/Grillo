@@ -148,7 +148,7 @@ class Agent:
             problems = [p for p in self.problems() if p]
             if problems and not self.warned:
                 log.warning("Board plugged in without a COM port (problem %s): is the driver missing?", problems)
-                self.launch(["grillo.overlay", "--avviso", driver_help()])
+                self.launch(["grillo.overlay", "--notice", driver_help()])
             self.warned = bool(problems)
             return
         if self.child:
@@ -163,7 +163,7 @@ class Agent:
                 continue
             found = self.probe(port)
             if found:
-                self.child = self.launch(["grillo", "--overlay", "--con-scheda", "--porta", port])
+                self.child = self.launch(["grillo", "--overlay", "--with-board", "--port", port])
                 self.child_port = port
                 return
             if found is False:

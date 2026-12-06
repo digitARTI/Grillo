@@ -3,16 +3,18 @@
 """Bench of the local decider (grillo/local_decider.py): which reranker, with what threshold and margin.
 
     .venv\\Scripts\\python tools\\bench_local_decider.py              all the models in modelli\\decisore
-    .venv\\Scripts\\python tools\\bench_local_decider.py --dettagli   case by case, with the chosen model
+    .venv\\Scripts\\python tools\\bench_local_decider.py --details   case by case, with the chosen model
 
-The same cases as tools/bench_choice.py: «taratura» (tuning: 75 windows like those of the fake PC, many
-with no right answer, «0», or ambiguous, «?») to choose threshold and margin, and «ufficiali» (official: decider
+The same cases as tools/bench_choice.py: «calibration» (75 windows like those of the fake PC, many
+with no right answer, «0», or ambiguous, «?») to choose threshold and margin, and «official» (decider
 bench and the s-decisore decisions of the suite) to check them. The rule: no wrong click; then
 as many cases decided as possible. On «0» and «?» any choice is an error. Before the reranker comes the
 word rule (choice.py), as in decider.choose: the whole chain is measured too.
 """
 
 import argparse
+
+from cliflags import add_flag
 import os
 import statistics
 import sys
@@ -56,8 +58,8 @@ def count(dots: list[dict], threshold: float, margin: float, with_rule: bool) ->
 
 def main() -> None:
     a = argparse.ArgumentParser()
-    a.add_argument("--dettagli", action="store_true", dest='details')
-    a.add_argument("--modelli", nargs="*", default=[m for m in local_decider.MODELS if local_decider.available(m)], dest='models')
+    add_flag(a, "--details", "--dettagli", action="store_true", dest='details')
+    add_flag(a, "--models", "--modelli", nargs="*", default=[m for m in local_decider.MODELS if local_decider.available(m)], dest='models')
     args = a.parse_args()
     sets = {"calibration": CALIBRATION, "official": official()}
     for name in args.models:

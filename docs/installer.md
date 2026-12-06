@@ -41,7 +41,7 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
   add a second pair;
 - a check box, on by default, to start Grillo when you sign in to Windows, one, on by default, for the desktop icon,
   and one to start it at the end. A reinstall or an update keeps the previous choices; the desktop icon is on by
-  default only on a first install, so updating an install that never offered it (0.1.1-0.1.10) does not add one. The Ctrl+Alt+G key is on the Start menu shortcut, which is always there: Windows
+  default only on a first install: on an upgrade the desktop option is off, and an existing desktop shortcut is left in place. So updating an install that never offered it (0.1.1-0.1.10) does not add one. The Ctrl+Alt+G key is on the Start menu shortcut, which is always there: Windows
   reads these keys only from shortcuts in the Start menu and on the desktop, and it works even without the icon;
 - uninstalling (`unins000.exe`) removes the folder, and asks whether to also remove the settings, the memory of the
   apps and the keys in the Credential Manager. **The default answer is «No», even in silent mode:** whoever uninstalls
@@ -91,7 +91,7 @@ the first start instead of being in the package.
 
 **The locked models.** `tools/download_models.py` downloads every Hugging Face repository at a precise commit and
 compares every file with its SHA-256 in `modelli.sha256`: a different file stops the build. To update a model, change
-the commit in `REVISIONS` and regenerate the list with `--genera-hash`, checking the diff.
+the commit in `REVISIONS` and regenerate the list with `--generate-hash`, checking the diff.
 
 **The CI.** The Inno Setup version is fixed (6.7.1, the same as the runner image). It starts only by hand
 (`workflow_dispatch`): never from pull requests or forks, so the SignPath secret is not available to other people's
@@ -151,8 +151,9 @@ to the owner of the repo, they are not done by a program.
 - **Test the build without publishing:** on GitHub, Actions tab, the installer workflow (`rilascio.yml`), «Run
   workflow». It produces the unsigned installer in the build artifact (14 days). The `SIGNPATH_API_TOKEN` secret is not
   needed.
-- **Publish a version:** `tools/publish_release.py X.Y.Z --chiave ~/.grillo-firma/uso.key`. It creates the draft and
-  starts the CI; when `gh run list --workflow=rilascio.yml` says it has finished, open the draft and publish it.
+- **Publish a version:** `tools/publish_release.py X.Y.Z --key ~/.grillo-firma/uso.key` (`--chiave`, the Italian
+  flag of 0.2.1 and earlier, still works). It creates the draft and starts the CI (input `version`, `versione` up to
+  0.2.1); when `gh run list --workflow=rilascio.yml` says it has finished, open the draft and publish it.
 - **Test it locally on Windows:** `winget install JRSoftware.InnoSetup`, then `tools\create_package.py` and
   `tools\create_installer.py X.Y.Z`.
 - **The automatic start** is on by default in the installer (the owner's choice); whoever already uses NVDA or JAWS

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """Creates Grillo's package for colleagues: everything needed, without internet.
 
-    .venv\\Scripts\\python tools\\create_package.py [--uscita dist\\Grillo] [--zip] [--solo-lettore]
+    .venv\\Scripts\\python tools\\create_package.py [--output dist\\Grillo] [--zip] [--reader-only]
 
 In the package:
 - python\\    the .venv's Python (3.12) without tests, tkinter and documentation, with the libraries
@@ -11,14 +11,14 @@ In the package:
 - grillo\\    the code, with the icon and the compiled translations (locale\\*\\LC_MESSAGES\\grillo.mo);
 - modelli\\   the Piper voices of the catalog (Paola, Serena, Ugo) and the chosen ones, the Whisper and Kokoro chosen in the
              settings, the spoken-command classifier (e5-small int8, 130 MB) and the
-             on-PC decider (mMiniLM int8, 130 MB); with --solo-lettore only Piper: about 1 GB less;
+             on-PC decider (mMiniLM int8, 130 MB); with --reader-only only Piper: about 1 GB less;
 - .env       the settings of this PC's .env **without keys** (since 19/11/2026, a decision of the
              owner): everyone puts their own in the first-start wizard or in the
              settings, and it ends up in their user's Credential Manager. At first start
              Grillo imports the .env into the settings the user has not set. Board and microphone
              automatic, decider on the PC; no voice (empty: the default of the user's language), and
              the package is not built if the .env names one;
-- policies.json with --solo-lettore: the assistant off by default;
+- policies.json with --reader-only: the assistant off by default;
 - «Install Grillo.cmd», README.txt (English, then Italian) and SOURCE_CODE.txt.
 
 It goes in a shared folder (or the .zip is passed on): the colleague opens «Install Grillo.cmd»
@@ -26,6 +26,8 @@ and follows the window (see grillo/installa.py).
 """
 
 import argparse
+
+from cliflags import add_flag
 import math
 import re
 import shutil
@@ -462,20 +464,20 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create the Grillo package for colleagues.")
-    parser.add_argument("--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="package folder", dest='output')
+    add_flag(parser, "--output", "--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="package folder", dest='output')
     parser.add_argument("--zip", action="store_true", help="also create the .zip next to the folder")
     parser.add_argument("--commit", default="", help="the commit of github.com/digitARTI/Grillo the code comes from "
                         "(for SOURCE_CODE.txt; by default the one of this folder, if it is a repository)")
-    parser.add_argument("--ignora-lock", action="store_true",
+    add_flag(parser, "--ignore-lock", "--ignora-lock", action="store_true",
                         help="build even if the .venv libraries are not those of requirements-windows.lock")
-    parser.add_argument("--solo-lettore", action="store_true",
+    add_flag(parser, "--reader-only", "--solo-lettore", action="store_true",
                         help="without Whisper and Kokoro, with the assistant off by default (it is turned on from the settings)", dest='reader_only')
     args = parser.parse_args()
-    if not args.ignora_lock:
+    if not args.ignore_lock:
         different = check_lock()
         if different:
             raise SystemExit("The .venv is not the one of requirements-windows.lock (install it with "
-                             "`pip install -r requirements-windows.lock`, or use --ignora-lock):\n  " + "\n  ".join(different))
+                             "`pip install -r requirements-windows.lock`, or use --ignore-lock):\n  " + "\n  ".join(different))
     out: Path = args.output.resolve()
     if out.exists():
         if any(out.iterdir()) and not any((out / n).exists() for n in (INSTALL_CMD_NAME, OLD_INSTALL_CMD_NAME)):

@@ -4,7 +4,8 @@ How Grillo's screen reader works and how to use it from the keyboard. Back to th
 
 ## Start and commands
 
-`python -m grillo --lettore` starts the reader alone: no assistant, no keys, no network. It announces the
+`python -m grillo --reader` starts the reader alone: no assistant, no keys, no network (`--lettore`, the Italian
+flag of 0.2.1 and earlier, still works). It announces the
 element that gets focus as you move with Tab, the arrow keys and Alt+Tab, says what changes after a key (a
 check mark, a value) and echoes letters and words as you type.
 
@@ -52,7 +53,7 @@ also has a short explanation, and you can change its key.
 - **Alt + down arrow**: in the chosen mode, goes to the next one (or lowers the value)
 - **Shift + T**: the rotor on the touchpad, on and off
 
-**Reading the screen from pixels, and labels**
+**Reading the screen as an image, and labels**
 
 - **Shift + B**: the text in the window, read from the pixels (Windows OCR)
 - **Shift + R**: [screen review](#keys-without-the-grillo-key): text and icons from the pixels, to move through
@@ -303,14 +304,15 @@ touchpad](#the-rotor-on-the-touchpad))
   - The choices are in `keys.json` (`tasti.json` in 0.1.x: it is copied at the first start, and the Italian
     command ids still work), and the reader uses them at once.
 - Known limits: it does not read apps started as administrator, nor the lock screen (that needs `uiAccess`).
-  - **LibreOffice**: the text of a Writer document and of Calc cells is not read while you move (that would
-    need IAccessible2, which Grillo does not use yet). Right-click menus and dialogs are read; the menu bar only
-    if LibreOffice has already turned on its accessibility. The echo of what you type works.
+  - **LibreOffice**: the text of Writer and Calc is read with IAccessible2 (see [LibreOffice](#libreoffice)),
+    and needs LibreOffice installed normally. Without its library Grillo does what it does for any other app. Menus and
+    dialogs are read; the menu bar only if LibreOffice has already turned on its accessibility. The echo of what you
+    type works.
   - **GTK programs** (Geany, GIMP, Inkscape): on Windows they expose nothing to any screen reader. Screen review
     remains (Grillo+Shift+R).
 - **Apps the reader cannot read**: run `tools\diagnosi.bat` (or `tools\diagnose_app.py`) with Grillo open. For
   every window you move through it writes what the reader receives: process, element with focus, element tree,
-  what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--testi`
+  what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts`
   shows them); the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in
   `.gitignore`).
 

@@ -161,10 +161,15 @@ Grillo fa senza che l'utente la chieda: il README, sezione Privacy, lo dice chia
    cerca file che non ha. Con una `BASE` più alta Grillo 0.1.x dice che serve il pacchetto completo, e chi lo usa
    lancia l'installatore. `publish_release.py` si rifiuta di pubblicare se `nativo/` o `modelli.sha256` sono
    cambiati dall'ultimo tag di release e `BASE` no.
-3. `python tools/publish_release.py 0.2.0 --chiave ~/.grillo-firma/uso.key --prova` costruisce e controlla
-   tutto in `dist/release/`. Senza `--prova` fa il commit della versione nuova in `grillo/version.py`, lo manda a
-   GitHub, crea una **bozza** di release e avvia la build dell'installatore firmato
+3. `python tools/publish_release.py 0.2.0 --key ~/.grillo-firma/uso.key --dry-run` costruisce e controlla
+   tutto in `dist/release/` (le opzioni italiane della 0.2.1 e precedenti, `--chiave`, `--note` e `--prova`,
+   funzionano ancora). Senza `--dry-run` fa il commit della versione nuova in `grillo/version.py`, lo manda con
+   `git push origin HEAD:main` (prima controlla che `origin/main` sia un antenato di `HEAD`, quindi funziona anche da un
+   ramo locale come `rilascio-0.2.1`), crea una **bozza** di release e avvia la build dell'installatore firmato
    ([installatore.md](installatore.md)); la release si pubblica a mano alla fine.
+   Per rifare l'installatore di una release vecchia (0.2.1 o precedente) non rilanciare il workflow da `main`: il file
+   viene da `main` e chiama `generate_third_party.py --check`, che i commit vecchi non conoscono, quindi fallisce. Lancia
+   il workflow del file di quel tag, con i nomi vecchi degli input: `gh workflow run rilascio.yml --ref vX.Y.Z …`.
 
 ## Prova su Windows (da fare)
 

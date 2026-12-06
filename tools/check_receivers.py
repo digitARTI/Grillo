@@ -3,18 +3,20 @@
 """Live test of the receivers: does what the applications say to NVDA and JAWS reach Grillo?
 
     .venv\\Scripts\\python tools\\check_receivers.py            mute: checks what it would say
-    .venv\\Scripts\\python tools\\check_receivers.py --suona    with the real voice
+    .venv\\Scripts\\python tools\\check_receivers.py --play    with the real voice
     ... --client DLL     the 64-bit nvdaControllerClient to use (otherwise, the GRILLO_CLIENT_NVDA variable):
                          download it from NV Access, «controller client» package
-    ... --esito FILE     also writes the outcome per step to FILE (JSON)
+    ... --outcome FILE     also writes the outcome per step to FILE (JSON)
 
 Starts a real reader and talks to it from another process the way an application would: with the real
 NVDA client library and with FreedomSci.JawsApi called by name (like Sonarpad). It sends no
-keys and, without --suona, makes no noise. It must not be launched with NVDA or JAWS open, nor with Grillo
+keys and, without --play, makes no noise. It must not be launched with NVDA or JAWS open, nor with Grillo
 open: the receivers would step aside, or the reader would not start.
 """
 
 import argparse
+
+from cliflags import add_flag
 import faulthandler
 import logging
 import os
@@ -190,9 +192,9 @@ LOG = os.path.join(os.environ.get("TEMP", "."), "prova_ricevitori.log")
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("--suona", action="store_true", help="with the real voice instead of muted", dest='play')
+    add_flag(parser, "--play", "--suona", action="store_true", help="with the real voice instead of muted", dest='play')
     parser.add_argument("--client", metavar="DLL", help="the 64-bit nvdaControllerClient to use")
-    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
+    add_flag(parser, "--outcome", "--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     # The reader's journal on file: the burst test counts there how many messages got through.
     handler = logging.FileHandler(LOG, mode="w", encoding="utf-8")

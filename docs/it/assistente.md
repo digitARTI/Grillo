@@ -48,15 +48,16 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
   (`smart.reader_context`). C'è solo con il lettore acceso, quindi la suite di prova non lo vede.
 - **Suoni** al posto di «Ci penso»: ascolto, penso, errore (`general.sounds`).
 
-Altri avvii: `python -m grillo --settings` (o `--impostazioni`) apre le impostazioni (nel Grillo aperto, se c'è).
-`--lettore` avvia solo il lettore, ed è quello dei banchi. `--console` e `--overlay` avviano solo
-l'assistente. I diari, uno per processo, sono in `logs\`: `supervisor.log`,
+Altri avvii: `python -m grillo --settings` apre le impostazioni (nel Grillo aperto, se c'è). `--reader` avvia
+solo il lettore, ed è quello dei banchi. `--console` e `--overlay` (con `--with-board` e `--port COM7`) avviano solo
+l'assistente. Le opzioni in italiano della 0.2.1 e precedenti (`--impostazioni`, `--lettore`, `--con-scheda`,
+`--porta`) funzionano ancora. I diari, uno per processo, sono in `logs\`: `supervisor.log`,
 `reader.log`, `assistant.log` e `interface.log` (fino alla 0.1.x avevano nomi italiani). Con `GRILLO_MUTE=1` (o `GRILLO_MUTO=1`) la voce non esce dalle
 casse, per le prove.
 
 Prove senza tasti veri:
 - `tools\check_unified.py`: canale, voce a due canali, comandi detti, dizionario;
-- `tools\check_unified.py --intero`: Grillo intero con il modello, dove la prova fa l'interfaccia;
+- `tools\check_unified.py --whole`: Grillo intero con il modello, dove la prova fa l'interfaccia;
 - `tools\check_windows.py`: le finestre, offscreen.
 
 Con tasti veri, lontano dalla tastiera: `tools\bench_settings.py`, che percorre le

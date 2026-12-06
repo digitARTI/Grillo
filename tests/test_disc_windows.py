@@ -188,7 +188,7 @@ def test_the_demo_starts_and_ends(tmp_path):
     from pathlib import Path
 
     demo = Path(__file__).resolve().parent.parent / "tools" / "demo_disc.py"
-    r = subprocess.run([sys.executable, str(demo), "--prova"], capture_output=True, text=True, timeout=60,
+    r = subprocess.run([sys.executable, str(demo), "--dry-run"], capture_output=True, text=True, timeout=60,
                        env={**os.environ, "QT_QPA_PLATFORM": "offscreen",
                             "GRILLO_SETTINGS": str(tmp_path / "settings.json")})
     assert r.returncode == 0, r.stderr

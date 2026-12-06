@@ -3,9 +3,9 @@
 """Measures the roles of the controls read from pixels: the fixed rules of grillo/roles.py (the ones in use)
 and, for comparison, a trained classifier.
 
-    .venv\\Scripts\\python tools\\train_roles.py --regole     the fixed rules
+    .venv\\Scripts\\python tools\\train_roles.py --rules     the fixed rules
     .venv\\Scripts\\python tools\\train_roles.py              the classifier: measures and saves in banco/
-    .venv\\Scripts\\python tools\\train_roles.py --solo-misura
+    .venv\\Scripts\\python tools\\train_roles.py --measure-only
 
 The classifier (a small numpy network) remained an experiment: on themes and apps never seen
 it guesses 62% of the roles, and even when it is very sure it is wrong one time in four. In the reader
@@ -22,6 +22,8 @@ from training, and the PC's apps split into five groups of apps. It also reports
 """
 
 import argparse
+
+from cliflags import add_flag
 import re
 import json
 import os
@@ -257,8 +259,8 @@ def merge(parts):
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--solo-misura", action="store_true")
-    ap.add_argument("--regole", action="store_true", help="measure the fixed rules instead of the classifier", dest='rules')
+    add_flag(ap, "--measure-only", "--solo-misura", action="store_true")
+    add_flag(ap, "--rules", "--regole", action="store_true", help="measure the fixed rules instead of the classifier", dest='rules')
     args = ap.parse_args()
     t0 = time.perf_counter()
     data = collection("pc") + collection("temi")
@@ -298,7 +300,7 @@ def main() -> None:
           f"{tot['giusti_sicuri'] / max(tot['sicuri'], 1):17.1%}")
     print("threshold -> coverage, right: " + "; ".join(
         f"{s}: {tot[f'cop{s}'] / tot['n']:.0%}, {tot[f'ok{s}'] / max(tot[f'cop{s}'], 1):.1%}" for s in (0.6, 0.8, 0.9, 0.95)))
-    if not args.solo_misura:
+    if not args.measure_only:
         m = train(X, y)
         np.savez_compressed(FILE, **m)
         print(f"\nModel saved in {FILE} ({FILE.stat().st_size // 1024} KB)")

@@ -3,7 +3,7 @@
 """Installing Grillo for colleagues, from the package made with tools\\create_package.py.
 
     "Install Grillo.cmd" in the package       python\\pythonw -m grillo.installa
-    Start menu > Grillo > Uninstall Grillo     python\\pythonw -m grillo.installa --rimuovi
+    Start menu > Grillo > Uninstall Grillo     python\\pythonw -m grillo.installa --remove
 
 It copies the package to %LOCALAPPDATA%\\Grillo (no administrator permissions), puts Grillo
 in Automatic Run (reader and assistant together, see supervisor.py), in the Start menu,
@@ -14,9 +14,11 @@ Reinstalling updates the program and keeps the settings, the apps' memory, the l
 of the overlay. Uninstalling removes everything: program, shortcuts, memory, logs, the user's
 settings and the keys in the Credential Manager.
 
-For tests: --cartella DIR installs elsewhere, --collegamenti DIR puts the shortcuts there
-instead of in Automatic Run, the Start menu and the desktop, --subito starts without waiting for
-the click and closes the window at the end.
+For tests: --folder DIR installs elsewhere, --shortcuts DIR puts the shortcuts there
+instead of in Automatic Run, the Start menu and the desktop, --now starts without waiting for
+the click and closes the window at the end, --no-start does not start Grillo at the end.
+The Italian spellings of 0.1.x-0.2.1 (--rimuovi, --cartella, --collegamenti, --subito, --non-avviare) still work,
+hidden from --help: the 0.1.x zip-install Uninstall shortcut calls --rimuovi (docs/compat-contracts.md 5.5, 5.6).
 """
 
 import argparse
@@ -184,7 +186,7 @@ LINKS = (
     ("menu", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant")),
     ("desktop", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant (Ctrl+Alt+G)")),
     ("menu", SETTINGS_LINK, "-E -s -m grillo --settings", N_("The Grillo settings")),
-    ("menu", UNINSTALL_LINK, "-E -s -m grillo.installa --rimuovi", N_("Removes Grillo from this PC")),
+    ("menu", UNINSTALL_LINK, "-E -s -m grillo.installa --remove", N_("Removes Grillo from this PC")),
 )
 
 
@@ -249,7 +251,7 @@ def remove(dst: Path, links: Path | None) -> None:
         receivers.remove_registration()
     except Exception as e:
         log.warning("JAWS registration not removed: %s", e)
-    if links is None:  # in tests with --collegamenti the user's real data stays
+    if links is None:  # in tests with --shortcuts the user's real data stays
         remove_user_data()
 
 
@@ -470,7 +472,7 @@ class Window(ui.GlassCard):
         self._ok.setFocus()
         self._ok.setAccessibleDescription(text)
         _speak(f"{self._title.text()}. {text}")
-        if self.now:  # whoever launches --subito does not see the window: time to hear the outcome
+        if self.now:  # whoever launches --now does not see the window: time to hear the outcome
             QTimer.singleShot(2000 if "1" in (os.environ.get("GRILLO_MUTE"), os.environ.get("GRILLO_MUTO")) else 8000, self.close)
 
     def closeEvent(self, e):
@@ -480,23 +482,41 @@ class Window(ui.GlassCard):
         QApplication.exit(self.code)
 
 
-def main() -> None:
+# The Italian spellings of 0.1.x-0.2.1 -> the English option with the same dest
+ITALIAN_FLAGS = {"--rimuovi": "--remove", "--cartella": "--folder", "--collegamenti": "--shortcuts",
+                 "--subito": "--now", "--non-avviare": "--no-start"}
+
+
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="grillo.installa", description="Installs or removes Grillo.")
-    parser.add_argument("--rimuovi", action="store_true", help="remove Grillo from this PC")
-    parser.add_argument("--cartella", type=Path, default=DEFAULT_DIR, help="where to install it", dest='folder')
-    parser.add_argument("--collegamenti", type=Path, help="where to put the shortcuts (for tests)")
-    parser.add_argument("--subito", action="store_true", help="do not wait for the click, and close at the end", dest='immediately')
-    parser.add_argument("--non-avviare", action="store_true", help="do not start Grillo at the end (for tests)", dest='do_not_start')
-    args = parser.parse_args()
+    parser.add_argument("--remove", action="store_true", help="remove Grillo from this PC", dest="remove")
+    parser.add_argument("--folder", type=Path, default=DEFAULT_DIR, help="where to install it", dest="folder")
+    parser.add_argument("--shortcuts", type=Path, help="where to put the shortcuts (for tests)", dest="shortcuts")
+    parser.add_argument("--now", action="store_true", help="do not wait for the click, and close at the end",
+                        dest="immediately")
+    parser.add_argument("--no-start", action="store_true", help="do not start Grillo at the end (for tests)",
+                        dest="do_not_start")
+    # default=SUPPRESS: an alias that is not given leaves the English option's default (DEFAULT_DIR) alone
+    hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
+    parser.add_argument("--rimuovi", action="store_true", dest="remove", **hidden)
+    parser.add_argument("--cartella", type=Path, dest="folder", **hidden)
+    parser.add_argument("--collegamenti", type=Path, dest="shortcuts", **hidden)
+    parser.add_argument("--subito", action="store_true", dest="immediately", **hidden)
+    parser.add_argument("--non-avviare", action="store_true", dest="do_not_start", **hidden)
+    return parser.parse_args(argv)
+
+
+def main() -> None:
+    args = parse_arguments()
     try:  # the installation log, next to Grillo's
         (args.folder / "logs").mkdir(parents=True, exist_ok=True)
         logging.basicConfig(level=logging.INFO, filename=args.folder / "logs" / "install.log", encoding="utf-8",
                             format="%(asctime)s %(levelname)s %(message)s")
     except OSError:
         pass
-    log.info("%s from %s to %s", "Uninstalling" if args.rimuovi else "Installing", ROOT, args.folder)
+    log.info("%s from %s to %s", "Uninstalling" if args.remove else "Installing", ROOT, args.folder)
     app = ui.app()
-    w = Window(args.rimuovi, ROOT, args.folder, args.collegamenti, args.immediately)
+    w = Window(args.remove, ROOT, args.folder, args.shortcuts, args.immediately)
     w.do_not_start = args.do_not_start
     w.show()
     sys.exit(app.exec())

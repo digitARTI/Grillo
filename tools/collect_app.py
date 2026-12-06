@@ -3,7 +3,7 @@
 """Collects labeled screens from the real apps on the PC, to measure the screen review and
 train the role classifier without annotating anything by hand.
 
-    .venv\\Scripts\\python tools\\collect_app.py [--solo name,name] [--schede 3]
+    .venv\\Scripts\\python tools\\collect_app.py [--only name,name] [--tabs 3]
 
 Opens Windows programs one by one (above all the old-style ones: control panels,
 management consoles, period utilities), captures the inside of the window and saves as labels the
@@ -15,6 +15,8 @@ data/<app>/*.json with "bbox" and "category").
 """
 
 import argparse
+
+from cliflags import add_flag
 import ctypes
 import json
 import os
@@ -154,8 +156,8 @@ def save(name: str, k: int, hwnd: int, views: set) -> bool:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--solo", default="", help="only these apps, comma-separated", dest='only')
-    p.add_argument("--schede", type=int, default=4, help="how many tabs to try with Control+Tab", dest='tabs')
+    add_flag(p, "--only", "--solo", default="", help="only these apps, comma-separated", dest='only')
+    add_flag(p, "--tabs", "--schede", type=int, default=4, help="how many tabs to try with Control+Tab", dest='tabs')
     args = p.parse_args()
     choices = [a for a in args.only.split(",") if a] or list(APP)
     for name in choices:

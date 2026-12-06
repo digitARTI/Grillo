@@ -1019,13 +1019,22 @@ def app() -> QApplication:
     return a
 
 
-def main() -> None:
-    """python -m grillo.overlay --avviso "testo": shows only a notice (used by the agent)."""
+def parse_arguments(argv: list[str] | None = None):
+    """--notice TEXT; --avviso, the Italian spelling up to 0.2.1, still works (docs/compat-contracts.md 5.11)."""
     import argparse
 
     parser = argparse.ArgumentParser(prog="grillo.overlay")
-    parser.add_argument("--avviso", required=True, help="the text to show", dest='notice')
-    args = parser.parse_args()
+    parser.add_argument("--notice", help="the text to show (required)", dest="notice")
+    parser.add_argument("--avviso", dest="notice", help=argparse.SUPPRESS, default=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if args.notice is None:
+        parser.error("the following arguments are required: --notice")
+    return args
+
+
+def main() -> None:
+    """python -m grillo.overlay --notice "text": shows only a notice (used by the agent)."""
+    args = parse_arguments()
     a = app()
     ov = Overlay()
     ov.set_alone(args.notice)

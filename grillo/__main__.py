@@ -3,14 +3,15 @@
 """Starting Grillo:
     python -m grillo                 the whole of Grillo: the supervisor starts the reader, the interface
                                      and the assistant and keeps them connected (supervisor.py)
-    python -m grillo --settings      the settings window (in the running Grillo, if there is one;
-                                     also --impostazioni, from the 0.1.x shortcuts)
-    python -m grillo --lettore       only the screen reader (reader.py), for the test benches
+    python -m grillo --settings      the settings window (in the running Grillo, if there is one)
+    python -m grillo --reader        only the screen reader (reader.py), for the test benches
     python -m grillo --console       only the assistant, in the console (development)
-    python -m grillo --overlay [--con-scheda] [--porta COM7]
+    python -m grillo --overlay [--with-board] [--port COM7]
                                      only the assistant with the overlay, as the board agent
                                      (agent.py) starts it in the earlier packages
---nucleo (core), --assistente (assistant) and --interfaccia (interface) are the processes the supervisor starts.
+--core, --assistant and --interface are the processes the supervisor starts.
+The Italian spellings of 0.1.x-0.2.1 (--impostazioni, --lettore, --con-scheda, --porta, --nucleo, --assistente,
+--interfaccia) still work, hidden from --help: shortcuts, scripts and an older supervisor use them.
 
 Commands in the console (--console, also useful without a display):
   Enter            starts / ends speaking
@@ -54,7 +55,7 @@ def _assistant_modules() -> None:
     from .tts import Speaker  # noqa: F811
 
 DISPLAY_CHARS = 100  # text the display can show in the confirmation (3 lines)
-UNPLUGGED_QUIT = 8   # seconds without the board after which a Grillo started with --con-scheda closes
+UNPLUGGED_QUIT = 8   # seconds without the board after which a Grillo started with --with-board closes
 _instance = None
 
 
@@ -420,7 +421,7 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
 
     def boot() -> None:
         try:
-            grillo.append(Grillo(overlay=ov, port=args.port, with_board=args.con_scheda))
+            grillo.append(Grillo(overlay=ov, port=args.port, with_board=args.with_board))
             log.info("Grillo ready in %.0f s", time.time() - started)
         except BaseException as e:  # SystemExit too, for example if the model key is missing
             log.exception("Grillo does not start")
@@ -431,10 +432,30 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
     return app.exec()
 
 
-def _end(code: int) -> None:
-    """Exits without waiting for the microphone, voice, model and channel threads."""
+def _end(code: int, at_once: bool = False) -> None:
+    """Exits without waiting for the microphone, voice, model and channel threads.
+
+    at_once (the reader): without the DLLs' own closing either. os._exit goes through ExitProcess, which
+    runs the code of every DLL for the process that ends: once a Windows OneCore voice has spoken,
+    MSTTSEngine_OneCore.dll waits 5 s there (measured on Windows 11 with the Italian voices) and the
+    supervisor, which gives 3, stopped the reader. TerminateProcess ends the process without it."""
     logging.shutdown()
+    if at_once and sys.platform == "win32":
+        ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), code or 0)  # -1: this process
     os._exit(code or 0)
+
+
+def _run_reader(main, with_channel: bool) -> int:
+    """Runs the reader's main and returns the exit code. A crash is logged and gives 1: the caller ends through
+    _end(at_once=True) either way, so a crash does not leave through the normal shutdown (5 s with a OneCore voice)."""
+    try:
+        main(with_channel=with_channel)
+    except SystemExit as e:
+        return e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+    except BaseException:
+        log.exception("The screen reader crashed")
+        return 1
+    return 0
 
 
 # The role of the process (as the supervisor names it) -> its argparse dest
@@ -446,20 +467,46 @@ _DESTS = {
     "nucleo": "core",
 }
 
+# The Italian spellings of 0.1.x-0.2.1 -> the English option with the same dest. Accepted forever and hidden from
+# --help (docs/compat-contracts.md 5.4, 5.8, 5.9): the 0.1.x Settings shortcut, users' scripts, an older avvio.py that
+# passes its arguments on, and a child started by an older supervisor during an update all use them.
+ITALIAN_FLAGS = {
+    "--impostazioni": "--settings",
+    "--lettore": "--reader",
+    "--con-scheda": "--with-board",
+    "--porta": "--port",
+    "--nucleo": "--core",
+    "--assistente": "--assistant",
+    "--interfaccia": "--interface",
+}
 
-def main() -> None:
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m grillo", description="Grillo: screen reader and assistant.")
-    # --impostazioni: the Start-menu shortcut of every 0.1.x installer, kept forever (docs/compat-contracts.md, 5.4).
-    parser.add_argument("--settings", "--impostazioni", action="store_true", help="open the Grillo settings",
-                        dest='settings')
-    parser.add_argument("--lettore", action="store_true",
-                        help="only the screen reader: no assistant, no keys, no network", dest='reader')
+    parser.add_argument("--settings", action="store_true", help="open the Grillo settings", dest="settings")
+    parser.add_argument("--reader", action="store_true",
+                        help="only the screen reader: no assistant, no keys, no network", dest="reader")
     parser.add_argument("--console", action="store_true", help="only the assistant, in the console")
     parser.add_argument("--overlay", action="store_true", help="only the assistant, with the glass overlay")
-    parser.add_argument("--con-scheda", action="store_true", help="close Grillo when the board is unplugged")
-    parser.add_argument("--porta", help="serial port of the board, e.g. COM7 (otherwise the board port in the settings)", dest='port')
-    for who in ("nucleo", "assistente", "interfaccia"):
-        parser.add_argument(f"--{who}", action="store_true", help=argparse.SUPPRESS, dest=_DESTS[who])
+    parser.add_argument("--with-board", action="store_true", help="close Grillo when the board is unplugged",
+                        dest="with_board")
+    parser.add_argument("--port", help="serial port of the board, e.g. COM7 (otherwise the board port in the settings)",
+                        dest="port")
+    # The processes the supervisor starts (supervisor.CHILD_FLAGS), hidden
+    parser.add_argument("--core", action="store_true", help=argparse.SUPPRESS, dest="core")
+    parser.add_argument("--assistant", action="store_true", help=argparse.SUPPRESS, dest="assistant")
+    parser.add_argument("--interface", action="store_true", help=argparse.SUPPRESS, dest="ui")
+    # default=SUPPRESS: an alias that is not given leaves the English option's default alone
+    hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
+    for who in ("impostazioni", "lettore", "nucleo", "assistente", "interfaccia"):
+        parser.add_argument(f"--{who}", action="store_true", dest=_DESTS[who], **hidden)
+    parser.add_argument("--con-scheda", action="store_true", dest="with_board", **hidden)
+    parser.add_argument("--porta", dest="port", **hidden)
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
     args = parser.parse_args()
     started = psutil.Process().create_time()  # since the process started, imports included
     role = next((r for r in ("nucleo", "assistente", "interfaccia", "lettore", "impostazioni") if getattr(args, _DESTS[r])),
@@ -510,8 +557,7 @@ def main() -> None:
         # share its process with a window of its own (the overlay), otherwise they block.
         from . import reader
         log.info("Starting the screen reader%s", " (Grillo core)" if args.core else "")
-        reader.main(with_channel=args.core)
-        _end(0)
+        _end(_run_reader(reader.main, args.core), at_once=True)
     if args.assistant:
         _assistant_modules()
         from . import assistant
@@ -541,7 +587,7 @@ def main() -> None:
         print(_("Grillo is already open."))
         return
     log.info("Starting Grillo from %s (%s%s)", ROOT, "overlay" if args.overlay else "console",
-             f", with the board on {args.port}" if args.con_scheda else "")
+             f", with the board on {args.port}" if args.with_board else "")
     if args.overlay:
         code = run_overlay(args, started)
         log.info("Grillo closed")
