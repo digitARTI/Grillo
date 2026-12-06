@@ -1,103 +1,116 @@
-# Configurazione e diari
+# Configuration and logs
 
-Impostazioni, chiavi dei servizi e file dei diari. Torna al [README](../README.md).
+Settings, service keys and log files. Back to the [README](../README.md).
 
-## Configurazione
+## Configuration
 
-Le impostazioni di lettore e assistente hanno uno schema solo, in `grillo/settings.py`: per
-ognuna tipo, predefinito, limiti, etichetta e aiuto. Un valore viene, dal più forte al più debole, da:
+The settings of the reader and the assistant have a single schema, in `grillo/settings.py`: for each one its
+type, default, limits, label and help. A value comes, from the strongest to the weakest, from:
 
-1. i criteri bloccati dall'amministratore (`"locked"` in `policies.json`);
-2. le variabili d'ambiente e, in sviluppo, il `.env` (modello in `.env.example`), come prima;
-3. il file dell'utente, `%APPDATA%\Grillo\settings.json`;
-4. i criteri predefiniti (`"defaults"` in `policies.json`);
-5. il predefinito dello schema.
+1. the policies locked by the administrator (`"locked"` in `policies.json`);
+2. the environment variables and, in development, the `.env` (template in `.env.example`);
+3. the user's file, `%APPDATA%\Grillo\settings.json`;
+4. the default policies (`"defaults"` in `policies.json`);
+5. the schema default.
 
-`policies.json` sta accanto al programma (quelli del pacchetto) e in `%PROGRAMDATA%\Grillo\`
-(quelli della macchina, che vincono):
+`policies.json` sits next to the program (the package's policies) and in `%PROGRAMDATA%\Grillo\` (the machine's,
+which win):
 
 ```json
 {"defaults": {"reader.rate": 5}, "locked": {"engines.brain.service": "openai"}}
 ```
 
-**I nomi della 0.1.x valgono ancora, per sempre**, nei criteri: allo stesso livello (accanto al programma, o in
-`%PROGRAMDATA%\Grillo\`) valgono **tutti e due** i file, `policies.json` e `criteri.json`, se ci sono. Un blocco o
-un predefinito di uno dei due vale; dove dicono cose diverse sulla stessa impostazione vince `criteri.json` (il file
-che l'amministratore aveva già), e il diario e la diagnostica lo segnalano. Così un `policies.json` nuovo, anche
-vuoto, non toglie mai un blocco: in `%PROGRAMDATA%` un utente qualsiasi può creare file. In tutti e due i file valgono le sezioni
-`predefinite`/`bloccate` e le chiavi e i valori italiani (`"bloccate": {"lettore.velocita": 5}`). Se lo stesso
-file ha la chiave italiana e quella inglese, vince l'inglese. Chi gestisce PC con Grillo 0.1.x e PC con
-questa versione tiene `criteri.json` con i nomi italiani, che leggono tutti: la 0.1.x non conosce i nomi
-inglesi (li segnala come impostazione sconosciuta). La tabella dei nomi vecchi e nuovi è in
-[compat-contracts.md](compat-contracts.md), sezione 7.A.
+**The names of 0.1.x still work, forever**, in policies: at the same level (next to the program, or in
+`%PROGRAMDATA%\Grillo\`) **both** files count, `policies.json` and `criteri.json`, if they are there. A lock or a
+default from either one counts; where they say different things about the same setting, `criteri.json` wins (the
+file the administrator already had), and the log and the diagnostics report it. So a new `policies.json`, even an
+empty one, never removes a lock: in `%PROGRAMDATA%` any user can create files. Both files accept the sections
+`predefinite`/`bloccate` and the Italian keys and values (`"bloccate": {"lettore.velocita": 5}`). If the same file
+has the Italian key and the English one, the English one wins. Whoever manages PCs with Grillo 0.1.x and PCs with
+this version keeps `criteri.json` with the Italian names, which every version reads: 0.1.x does not know the English
+names (it reports them as unknown settings). The table of old and new names is in
+[compat-contracts.md](compat-contracts.md), section 7.A.
 
-Le **chiavi** dei servizi non vanno nei file: stanno nella Gestione credenziali di Windows. Quelle che c'erano
-già nella 0.1.x tengono per sempre il loro nome, `Grillo:<impostazione della 0.1.x>` (per esempio
-`Grillo:servizi.openai.chiave` per `services.openai.key`), così le ritrova anche una versione rimessa
-indietro. Le variabili d'ambiente (`OPENAI_API_KEY`...) valgono anche per loro.
+The service **keys** do not go in files: they are in the Windows Credential Manager. Those that already existed in
+0.1.x keep their name forever, `Grillo:<setting of 0.1.x>` (for example `Grillo:servizi.openai.chiave` for
+`services.openai.key`), so that a version put back after a rollback finds them too. The environment variables
+(`OPENAI_API_KEY`...) work for them as well.
 
-In sviluppo (accanto al codice c'è `.git`) il `.env` vale come sempre. Nel pacchetto installato il
-`.env` si importa al primo avvio, e di nuovo se cambia: i valori nel file dell'utente, le chiavi
-nelle credenziali. Poi non si legge più. Valgono anche i nomi di variabile della 0.1.x
-(`LETTORE_VELOCITA`, `COMPATIBILE_API_KEY`, `GRILLO_SCELTA_LOCALE`...): se ci sono il nome nuovo e
-quello vecchio, vince il nuovo. `GRILLO_SETTINGS` e `GRILLO_POLICIES` (o `GRILLO_IMPOSTAZIONI` e
-`GRILLO_CRITERI`) indicano un altro file, o nessuno con `none` (o `nessuno`).
+In development (there is a `.git` next to the code) the `.env` works as always. In the installed package the `.env`
+is imported at the first start, and again if it changes: the values go to the user's file, the keys to the
+credentials. After that it is no longer read. The variable names of 0.1.x work too (`LETTORE_VELOCITA`,
+`COMPATIBILE_API_KEY`, `GRILLO_SCELTA_LOCALE`...): if both the new name and the old one are there, the new one wins.
+`GRILLO_SETTINGS` and `GRILLO_POLICIES` (or `GRILLO_IMPOSTAZIONI` and `GRILLO_CRITERI`) point to another file, or to
+none with `none` (or `nessuno`).
 
 ```
-.venv\Scripts\python -m grillo.settings                 valori, da dove vengono, problemi
-.venv\Scripts\python -m grillo.settings --schema        tutto lo schema in una tabella
-.venv\Scripts\python -m grillo.settings --import-env    importa il .env (anche in sviluppo)
-.venv\Scripts\python tools\check_settings.py            le prove (senza tasti né rete)
+.venv\Scripts\python -m grillo.settings                 values, where they come from, problems
+.venv\Scripts\python -m grillo.settings --schema        the whole schema in a table
+.venv\Scripts\python -m grillo.settings --import-env    imports the .env (in development too)
+.venv\Scripts\python tools\check_settings.py            the tests (no keys, no network)
 ```
 
-### Dalla 0.1.x a questa versione
+### Language
 
-Al primo avvio dopo l'aggiornamento Grillo **copia** i file dell'utente con i nomi nuovi e **lascia com'erano
-quelli vecchi**: `impostazioni.json` diventa `settings.json` (chiavi, valori e impronta del `.env` importato
-tradotti), `tasti.json` diventa `keys.json`, `dizionario.json` diventa `dictionary.json`, `etichette.json`
-diventa `labels.json`, `cronologia.jsonl` diventa `history.jsonl`. La copia si fa solo se il file nuovo non
-c'è ancora, file per file: un file che la 0.1.x crea per la prima volta durante un ritorno indietro si copia quando
-torna la versione nuova. Il diario dice cosa ha copiato, e avvisa quando un file vecchio è più recente della sua
-copia (cambiato dopo un ritorno indietro: non si legge). `cronologia.jsonl` si copia solo se la cronologia è accesa;
-spenta, un `history.jsonl` rimasto si toglie. Spegnere o cancellare la cronologia toglie anche `cronologia.jsonl`.
-I file scritti a mano (`braille.json`, `braille_tasti.json`) non si copiano: valgono così come sono, con i nomi
-italiani (vedi [lettore.md](lettore.md)).
+Grillo speaks and writes English and Italian. The setting `general.language` (General category, «Grillo language»)
+is `auto`, `en` or `it`:
 
-Così, se si torna alla versione di prima (Grillo+N > Torna alla versione precedente, o un aggiornamento che
-non parte), la 0.1.x ritrova le impostazioni com'erano al momento dell'aggiornamento. Il prezzo:
-- quello che si cambia nella versione nuova non si vede nella 0.1.x rimessa;
-- quello che si cambia nella 0.1.x dopo un ritorno indietro **non passa** alla versione nuova quando torna:
-  il suo file c'è già, e la copia non si rifà. Per riportarlo, si cancella il file nuovo (per esempio
-  `settings.json`) con Grillo chiuso: al prossimo avvio si copia di nuovo da quello vecchio.
+- `auto` (the default): Italian if the Windows display language is Italian, English for any other language;
+- `en` or `it`: always that language.
 
-Di solito però si cambiano dalla **finestra delle impostazioni**
-([grillo/interfaccia/finestra_impostazioni.py](grillo/interfaccia/finestra_impostazioni.py)), che
-si apre con Grillo+N > Impostazioni, dall'icona o dal menu Start (`python -m grillo --settings`; vale anche `--impostazioni`, dei collegamenti della 0.1.x). È costruita dallo schema:
-- a sinistra le categorie, a destra un controllo con il suo nome per ogni impostazione;
-- le avanzate compaiono con una casella;
-- le chiavi dicono solo se ci sono;
-- quelle fissate dall'amministratore o da una variabile d'ambiente si vedono ma non si cambiano.
+The change applies the next time Grillo starts. The language also chooses the default voices, the braille table,
+the language Whisper transcribes and the words of the spoken commands. An administrator can fix it with the
+policies (`{"locked": {"general.language": "it"}}`). For development and tests, the environment variable
+`GRILLO_LANGUAGE` (`en` or `it`) wins over the setting.
 
-Con Applica i processi rileggono le impostazioni e applicano subito quelle che possono, cioè
-velocità, volume, eco, tasto Grillo, dizionario e overlay. Per le altre la finestra propone di
-riavviare il lettore o l'assistente. Ci sono anche «Ascolta la voce», «Prova il collegamento» ed
-esportazione e importazione senza chiavi (`grillo-settings.json`; si importa anche un file esportato dalla 0.1.x,
-ma non il contrario: la 0.1.x non trova niente da importare in un file di questa versione, e lo dice). Il
-dizionario di pronuncia sta in `dictionary.json` accanto alle impostazioni, e la cronologia, se è accesa, in
-`history.jsonl`.
+### From 0.1.x to this version
 
-Un valore sbagliato non ferma Grillo: si salta e vale il livello sotto, un numero fuori dai
-limiti si porta al limite, e il diario lo dice. Fa eccezione il servizio dei motori: scritto male,
-ferma l'assistente come prima.
+At the first start after the update Grillo **copies** the user's files with the new names and **leaves the old ones
+as they were**: `impostazioni.json` becomes `settings.json` (keys, values and fingerprint of the imported `.env`
+translated), `tasti.json` becomes `keys.json`, `dizionario.json` becomes `dictionary.json`, `etichette.json`
+becomes `labels.json`, `cronologia.jsonl` becomes `history.jsonl`. The copy is made only if the new file is not
+there yet, file by file: a file that 0.1.x creates for the first time during a rollback is copied when the new
+version comes back. The log says what it copied, and warns when an old file is newer than its copy (changed after a
+rollback: it is not read). `cronologia.jsonl` is copied only if the history is on; when it is off, a leftover
+`history.jsonl` is removed. Turning off or clearing the history also removes `cronologia.jsonl`. The files written
+by hand (`braille.json`, `braille_tasti.json`) are not copied: they work as they are, with the Italian names (see
+[reader.md](reader.md#braille-display)).
+
+So, if you go back to the previous version (Grillo+N > Go back to the previous version, or an update that does not
+start), 0.1.x finds the settings as they were at the moment of the update. The price:
+- what you change in the new version is not seen in the 0.1.x that is put back;
+- what you change in 0.1.x after a rollback **does not pass** to the new version when it comes back: its file is
+  already there, and the copy is not made again. To bring it over, delete the new file (for example
+  `settings.json`) with Grillo closed: at the next start it is copied again from the old one.
+
+Usually, though, you change them from the **settings window**
+([grillo/ui/settings_window.py](../grillo/ui/settings_window.py)), which opens with Grillo+N > Settings, from the
+icon or from the Start menu, «Grillo Settings» (`python -m grillo --settings`; `--impostazioni` works too, the flag
+of the 0.1.x shortcuts). It is built from the schema:
+- on the left the categories, on the right a control with its name for each setting;
+- the advanced ones appear with a check box;
+- the keys only say whether they are set;
+- those fixed by the administrator or by an environment variable can be seen but not changed.
+
+With Apply the processes read the settings again and apply at once those they can, that is speed, volume, echo,
+Grillo key, dictionary and overlay. For the others the window offers to restart the reader or the assistant. There
+are also «Listen to the voice», «Test the connection», and export and import without keys (`grillo-settings.json`;
+you can also import a file exported from 0.1.x, but not the other way round: 0.1.x finds nothing to import in a
+file of this version, and says so). The pronunciation dictionary is in `dictionary.json` next to the settings, and
+the history, if it is on, in `history.jsonl`.
+
+A wrong value does not stop Grillo: it is skipped and the level below applies, a number out of limits is brought to
+the limit, and the log says so. The exception is the engines' service: if it is misspelled, it stops the assistant.
 
 
-## Aggiornamenti
+## Updates
 
-L'impostazione `updates.mode` (categoria Aggiornamenti) vale `ask`, `notify` o `off` (valgono anche `chiedi`,
-`avvisa` e `spento` della 0.1.x). Un amministratore può fissarla con i criteri: `{"locked": {"updates.mode": "off"}}`. Il resto è in
-[aggiornamenti.md](aggiornamenti.md).
+The setting `updates.mode` (Updates category) is `ask`, `notify` or `off` (`chiedi`, `avvisa` and `spento` from
+0.1.x work too). An administrator can fix it with the policies: `{"locked": {"updates.mode": "off"}}`. The rest is
+in [updates.md](updates.md).
 
-## Log
+## Logs
 
-Ogni domanda, passaggio del modello (tempo, ragionamento, strumenti scelti) e
-risultato degli strumenti finisce in `logs/grillo.log` (ultimi 4 MB).
+Every question, model step (time, reasoning, tools chosen) and tool result ends up in `logs\grillo.log` (the last 4
+MB). Each process has its own log in `logs\` (see [assistant.md](assistant.md#the-whole-of-grillo)). Log messages are
+in plain English, whatever Grillo's language.

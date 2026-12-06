@@ -91,25 +91,28 @@ def test_every_command_has_an_explanation(c, language):
 
 # --- the window and the documentation say the same things -------------------------------------------
 
-DOC = Path(__file__).resolve().parent.parent / "docs" / "reader.md"
+DOCS = {"en": Path(__file__).resolve().parent.parent / "docs" / "reader.md",
+        "it": Path(__file__).resolve().parent.parent / "docs" / "it" / "lettore.md"}
 
 
-def test_every_window_command_is_in_the_documentation(c):
-    """docs/reader.md has one item per command, with the key written as in the window ("più" becomes "+")
-    and under the title of its topic: whoever adds a command must add it there too."""
-    text = DOC.read_text(encoding="utf-8")
+def test_every_window_command_is_in_the_documentation(c, language):
+    """docs/reader.md (and the Italian guide, docs/it/lettore.md) has one item per command, with the key written as
+    in the window ("plus" becomes "+") and under the title of its topic: whoever adds a command must add it there
+    too."""
+    text = DOCS[language].read_text(encoding="utf-8")
+    plus = tr("{first} plus {second}").format(first="", second="")  # " plus ", " più "
     spoken_texts = {m: d for m, d, _ in c.COMMANDS.values() if d}
     missing = []
     for argument, methods in c.CATEGORIES:
         assert f"**{argument}**" in text, argument
         section = text.split(f"**{argument}**", 1)[1].split("\n\n**", 1)[0]
         missing += [f"{argument}: {spoken_texts[m]}" for m in methods
-                    if f"- **{spoken_texts[m].replace(' più ', ' + ')}**:" not in section]
+                    if f"- **{spoken_texts[m].replace(plus, ' + ')}**:" not in section]
     assert not missing, missing
 
 
-def test_keys_without_grillo_are_in_the_documentation(c):
-    text = DOC.read_text(encoding="utf-8")
+def test_keys_without_grillo_are_in_the_documentation(c, language):
+    text = DOCS[language].read_text(encoding="utf-8")
     missing = []
     for argument, _, listing, _ in c.WITHOUT_GRILLO:
         assert f"**{argument}**" in text, argument
