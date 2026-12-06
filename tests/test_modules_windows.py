@@ -280,7 +280,7 @@ def test_in_the_java_field_the_bar_does_not_follow_the_cursor(fake_reader):
     assert done == []
 
 
-# --- riga, selezione e Grillo+L passano dal modulo -----------------------------------------------------
+# --- line, selection and Grillo+L go through the module ------------------------------------------------
 
 def _text_module(app_modules):
     return Fake(app_modules, line_and_position=lambda d: ("riga dal modulo", 3),
@@ -289,10 +289,14 @@ def _text_module(app_modules):
                  text_at_cursor=lambda d, unit: "testo dal modulo").m
 
 
-def test_the_selection_comes_from_the_module(fake_reader, app_modules):
+def test_the_selection_comes_from_the_module(fake_reader, app_modules, language):
+    from grillo.i18n import _
+
     fake_reader.module = _text_module(app_modules)
     fake_reader.read_selection()
-    assert fake_reader.voice.spoken == ["Selezionato: scelto dal modulo"]
+    assert fake_reader.voice.spoken == [_("Selected: {text}").format(text="scelto dal modulo")]
+    if language == "it":
+        assert fake_reader.voice.spoken == ["Selezionato: scelto dal modulo"]
 
 
 def test_grillo_l_asks_the_module_for_the_line(fake_reader, app_modules):

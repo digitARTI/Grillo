@@ -66,7 +66,7 @@ def test_only_the_needed_events_are_hooked(events):
 
 
 def test_the_iaccessible2_caret_counts_as_the_classic_one(events):
-    # LibreOffice non manda gli eventi classici del cursore: solo quelli di IAccessible2.
+    # LibreOffice does not send the classic cursor events: only the IAccessible2 ones.
     s = _signals(events)
     for kind in (events.IA2_CARET, events.IA2_TEXT_SELECTION):
         s._one(kind, 0, -4, -1124, time.perf_counter())
@@ -77,7 +77,7 @@ def test_the_last_classic_focus_is_remembered(events, monkeypatch):
     monkeypatch.setattr(events, "last_classic_focus", None)
     s = _signals(events)
     s.event(events._FOCUS, 7, -4, -1124)
-    s.event(events._SELECTION, 8, -4, 3)            # non è un focus: non cambia
+    s.event(events._SELECTION, 8, -4, 3)            # not a focus: it does not change
     assert events.last_classic_focus[:3] == (7, -4, -1124)
 
 
@@ -341,7 +341,7 @@ def test_after_the_pc_is_suspended_the_reader_does_not_stop(supervisor):
 
 
 def test_the_iaccessible2_caret_of_an_app_behind_does_not_count(events, monkeypatch):
-    # Chrome o Firefox in secondo piano mandano 0x11B anche loro: non devono far leggere l'app davanti.
+    # Chrome or Firefox in the background send 0x11B too: they must not make the app in front read.
     s = _signals(events)
     monkeypatch.setattr(events, "_in_foreground_window", lambda hwnd: hwnd == 1)
     s.event(events.IA2_CARET, 2, -4, 5)

@@ -53,7 +53,7 @@ def name(pid: int) -> str:
 
 
 def folder_of_window(hwnd: int) -> str:
-    """La cartella dell'eseguibile a cui appartiene la finestra; vuota se non si sa (non tenuta in cache)."""
+    """The folder of the executable the window belongs to; empty if unknown (not cached)."""
     if not hwnd:
         return ""
     pid = wintypes.DWORD()
