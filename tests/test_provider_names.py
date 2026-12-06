@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """The service names in the sentences of provider.py are said in the language of Grillo (the tests speak
-Italian): «Ollama, sul PC», not the English msgid of the settings schema."""
+Italian): "Ollama, sul PC", not the English msgid of the settings schema."""
 
 import importlib.util
 import sys

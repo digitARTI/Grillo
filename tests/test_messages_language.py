@@ -76,8 +76,8 @@ def test_list_of_names(language, expected):
     ("en", "The update signature is not valid"),
 ])
 def test_update_loaded_alone_as_avvio_does(language, expected):
-    """avvio.py carica aggiorna.py dal suo percorso, prima di avere il pacchetto grillo a posto: i testi
-    arrivano lo stesso nella lingua giusta, e il pacchetto non viene importato."""
+    """avvio.py loads aggiorna.py from its path, before the grillo package is in place: the texts
+    still arrive in the right language, and the package is not imported."""
     code = (
         "import importlib.util, sys\n"
         "spec = importlib.util.spec_from_file_location('grillo_aggiorna', 'grillo/aggiorna.py')\n"
@@ -96,8 +96,8 @@ def test_update_loaded_alone_as_avvio_does(language, expected):
     ("en", "The update did not start: I put the previous version back."),
 ])
 def test_the_way_back_speaks_in_the_language_even_without_locale_after_the_swap(tmp_path, language, expected):
-    """avvio.py carica aggiorna.py dal suo percorso e chiama fallita(): lo scambio rimette in grillo\\ la versione
-    vecchia, che può non avere locale\\ (0.1.19 e prima). La frase detta dopo lo scambio resta nella lingua giusta."""
+    """avvio.py loads aggiorna.py from its path and calls fallita(): the swap puts the old version back in grillo\\,
+    which may have no locale\\ (0.1.19 and earlier). The sentence said after the swap stays in the right language."""
     import shutil
 
     root = tmp_path / "Grillo"
@@ -119,12 +119,12 @@ def test_the_way_back_speaks_in_the_language_even_without_locale_after_the_swap(
     r = subprocess.run([sys.executable, "-c", code, str(root)], cwd=tmp_path, env=env, capture_output=True,
                        text=True, encoding="utf-8", timeout=60)
     assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [expected, "False"]  # la vecchia è al suo posto, senza locale
+    assert r.stdout.splitlines() == [expected, "False"]  # the old one is in place, without locale
 
 
 def test_aggiorna_loads_even_with_a_damaged_catalog(tmp_path):
-    """Un grillo.mo tagliato a metà non deve impedire ad avvio.py di caricare aggiorna.py: i testi restano
-    in inglese e la causa va nel diario."""
+    """A half-cut grillo.mo must not stop avvio.py from loading aggiorna.py: the texts stay
+    in English and the cause goes in the log."""
     import shutil
 
     folder = tmp_path / "grillo"

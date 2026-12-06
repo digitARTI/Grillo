@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del nome del programma da un pid (moduli/programs.py): un posto solo per il registro dei moduli,
-la pagina web, le etichette e le regole del braille. Servono Windows; altrove si saltano."""
+"""Tests of the program name from a pid (app_modules/programs.py): one place for the module registry,
+the web page, the labels and the braille rules. They need Windows; elsewhere they are skipped."""
 
 import os
 import sys
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 @pytest.fixture
 def programs():
-    from grillo.app_modules import programs  # importato davvero: se manca, la prova fallisce invece di saltare
+    from grillo.app_modules import programs  # really imported: if it is missing, the test fails instead of skipping
 
     return programs
 

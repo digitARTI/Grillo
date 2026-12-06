@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove dei menu classici che hanno bisogno di Windows: come il lettore dice una voce di menu.
+"""Tests of classic menus that need Windows: how the Reader says a menu item.
 
-Si lanciano su Windows (python -m pytest tests/test_menu_windows.py); altrove si saltano.
+Run them on Windows (python -m pytest tests/test_menu_windows.py); elsewhere they are skipped.
 """
 
 import sys
@@ -18,7 +18,7 @@ from grillo.i18n import _ as tr  # noqa: E402
 
 
 def pos(position, amount):
-    """«2 di 12» in italiano, «2 of 12» in inglese: come il lettore dice la posizione."""
+    """"2 di 12" in Italian, "2 of 12" in English: how the Reader says the position."""
     return tr("{position} of {total}").format(position=position, total=amount)
 
 FILE = {"nome": "File", "tipo": 50011, "rect": (0, 0, 40, 20), "hwnd": 1, "pid": 1, "ha_espansione": True,
@@ -61,7 +61,7 @@ def reader(monkeypatch):
 
 def test_menu_item_sentence(language, reader):
     module, _, _ = reader
-    if language == "it":  # ancora: il catalogo italiano
+    if language == "it":  # anchor: the Italian catalog
         assert module.phrase(m.voice("File recenti", m.HAS_SUBMENU, 10, 12)) == "File recenti, sottomenu, 10 di 12"
         assert module.phrase(m.voice("Dividi documento", m.UNAVAILABLE, 5, 12)) == \
             "Dividi documento, non disponibile, 5 di 12"
@@ -94,7 +94,7 @@ def test_two_voices_with_the_same_name_are_both_said(language, reader):
 
 
 def test_with_the_menu_open_it_does_not_go_back_to_the_bar_voice(language, reader, monkeypatch):
-    # UI Automation, a menu aperto, continua a dire che il focus è su «File»: non va ripetuto a ogni freccia.
+    # UI Automation, with a menu open, keeps saying the focus is on "File": it must not be repeated at every arrow.
     module, L, fake = reader
     monkeypatch.setattr(module.menu, "opened", lambda class_name=None: True)
     L._menu(fake, m.voice("Nuovo", 0, 1, 12), time.perf_counter())
@@ -130,7 +130,7 @@ def test_with_the_dropdown_open_the_checkbox_is_not_repeated(language, reader, m
 
 
 def test_the_same_element_that_moves_is_not_repeated(language, reader):
-    # Un menu che compare con un'animazione: stesso elemento, rettangolo diverso, a pochi centesimi.
+    # A menu that appears with an animation: same element, different rectangle, a few hundredths apart.
     _, L, fake = reader
     t = time.perf_counter()
     voice = {"nome": "App installate", "tipo": 50011, "hwnd": 5, "pid": 7, "posizione": 1, "quanti": 17}
@@ -168,7 +168,7 @@ CHECKBOX = {"nome": "Tipo di carattere:", "tipo": 50003, "rect": (0, 0, 100, 20)
 
 
 def test_choice_a_dropdown_voice_closed_the_checkbox_is_not_repeated(language, reader, monkeypatch):
-    # Con le frecce su una casella chiusa arriva la voce scelta: la casella, che ora ha quel valore, non va riletta.
+    # With the arrows on a closed box the chosen item arrives: the box, which now has that value, must not be read again.
     module, L, fake = reader
     monkeypatch.setattr(module.menu, "opened", lambda class_name=None: False)
     monkeypatch.setattr(module.events, "focus_now", lambda: dict(CHECKBOX))
@@ -187,7 +187,7 @@ def test_dropdown_closed_without_choosing_the_checkbox_is_read_again(language, r
 
 
 def test_the_menu_bar_alone_is_not_announced(reader):
-    # Aprendo il menu di sistema il focus passa un attimo sulla barra: subito dopo arriva la voce.
+    # Opening the system menu the focus passes for a moment on the bar: right after, the item arrives.
     _, L, fake = reader
     L._focus(fake, {"nome": "applicazione", "tipo": 50010, "hwnd": 5, "pid": 7, "rect": ()}, time.perf_counter())
     assert fake.voice.spoken_texts == []

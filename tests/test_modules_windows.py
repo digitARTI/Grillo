@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove dei moduli per programma dentro il lettore: il lettore chiede al modulo, e i moduli Java e web fanno
-quello che il lettore faceva prima da sé. Servono Windows; altrove si saltano."""
+"""Tests of the per-program modules inside the Reader: the Reader asks the module, and the Java and web modules do
+what the Reader used to do by itself. They need Windows; elsewhere they are skipped."""
 
 import sys
 import time
@@ -19,7 +19,7 @@ JAVA_CHECKBOX = {"java": True, "nome": "Accetto la prova", "tipo": 50002, "ha_sp
 
 @pytest.fixture
 def reader():
-    from grillo import reader  # importato davvero: se si rompe, la prova fallisce invece di saltare
+    from grillo import reader  # really imported: if it breaks, the test fails instead of skipping
 
     return reader
 
@@ -32,7 +32,7 @@ def app_modules():
 
 
 def _injected(app_modules, program=""):
-    """Quanto basta di un lettore per i moduli: il ponte di Java e la pagina web finti."""
+    """Just enough of a Reader for the modules: the fake Java bridge and web page."""
     f = SimpleNamespace(java=SimpleNamespace(focus_now=lambda hwnd: None, menu_open=lambda: False, ready_since=0.0,
                                              text_at_cursor=lambda unit: "dal ponte"),
                         _verify=0.0)
@@ -84,10 +84,10 @@ def test_with_a_java_menu_open_the_spoken_voice_counts(app_modules):
     assert java.menu_open({"menu_java": True}) and not java.menu_open({"tipo": 50000})
 
 
-# --- il lettore chiede al modulo ----------------------------------------------------------------------
+# --- the Reader asks the module ----------------------------------------------------------------------
 
 class Fake:
-    """Un modulo che risponde in modo riconoscibile, per vedere che il lettore chiede proprio a lui."""
+    """A module that answers in a recognizable way, to see that the Reader really asks it."""
 
     def __init__(self, app_modules, **answers):
         self.m = type("ModuloFinto", (app_modules.Module,), {"name": "finto", "classes": ("Finta",)})(None)
@@ -114,10 +114,10 @@ def test_the_bar_follows_the_cursor_if_the_module_says_so(fake_reader, app_modul
     assert done == [1]
 
 
-# --- la pagina web ------------------------------------------------------------------------------------
+# --- the web page ------------------------------------------------------------------------------------
 
 class FakePage:
-    """Quanto basta di web.Pagina: conta le uscite e i focus, e dice se è dentro una pagina."""
+    """Just enough of web.Page: it counts the exits and the focuses, and says whether it is inside a page."""
 
     def __init__(self):
         self.exits, self.focus, self.inside, self.typing, self.index = 0, [], True, False, None
@@ -139,7 +139,7 @@ class FakePage:
 
 @pytest.fixture
 def with_web(fake_reader, app_modules, reader):
-    """Il lettore finto con una pagina finta e un «programma in primo piano» che la prova sceglie."""
+    """The fake Reader with a fake page and a "foreground program" that the test chooses."""
     l = fake_reader
     l.web, l.keys = FakePage(), SimpleNamespace(quick_ones=None)
     l.program = ["msedge"]
@@ -167,7 +167,7 @@ def test_leaving_the_browser_the_page_exits_once(with_web):
 def test_outside_the_page_without_having_entered_it_you_do_not_leave(with_web):
     l = with_web
     l._focus_module({"nome": "Collegamento"})
-    l.web.inside = False                      # la pagina non era in modalità navigazione
+    l.web.inside = False                      # the page was not in browse mode
     l.program[0] = "notepad"
     l._focus_module({"nome": "Testo"})
     assert l.web.exits == 0
@@ -176,7 +176,7 @@ def test_outside_the_page_without_having_entered_it_you_do_not_leave(with_web):
 def test_where_am_i_inside_the_page_does_not_leave(with_web, reader, monkeypatch):
     l = with_web
     l._focus_module({"nome": "Collegamento"})
-    l.program[0] = "notepad"                # anche se intanto la domanda va a un'altra finestra
+    l.program[0] = "notepad"                # even if meanwhile the question goes to another window
     monkeypatch.setattr(reader.events, "focus_now", lambda: {"nome": "Collegamento", "tipo": 50005})
     l.where_am_i()
     assert l.module.name == "web" and l.web.exits == 0
@@ -212,7 +212,7 @@ def test_outside_the_browser_read_all_does_not_ask_the_page(with_web, reader, mo
     assert not l.web.read_value and "Una frase." in l.voice.spoken
 
 
-# --- scrittura e lettura al cursore -------------------------------------------------------------------
+# --- writing and reading at the cursor -------------------------------------------------------------------
 
 def _keyboard(l):
     l._word, l._line, l._read, l._formats, l._vk, l._key_at, l._verify = "", None, None, None, 0, 0.0, 0.0
@@ -244,11 +244,11 @@ def test_the_rotor_in_the_text_asks_the_module_whether_to_read_at_the_cursor(fak
     monkeypatch.setattr(l, "_rotor_show", lambda *a: None, raising=False)
     l._last_element = {"tipo": 50004}
     l.module = Fake(app_modules, reads_at_cursor=lambda d: False).m
-    l.rotor_down()                      # nel testo: caratteri, avanti
+    l.rotor_down()                      # in the text: characters, forward
     assert l._read is None
 
 
-# --- Java dal ponte: il modulo resta Java anche quando l'elemento viene da Java -------------------------
+# --- Java from the bridge: the module stays Java even when the element comes from Java -------------------------------------
 
 JAVA_FIELD = {"java": True, "nome": "Nome", "tipo": 50004, "classe": "Java", "hwnd": 77, "pid": 0,
               "rect": (5, 10, 120, 20), "abilitato": True}
@@ -262,7 +262,7 @@ def test_the_element_coming_from_the_bridge_stays_the_java_module_one(app_module
 def test_in_the_java_field_the_arrow_is_read_from_the_bridge(fake_reader, reader, monkeypatch):
     l = _keyboard(fake_reader)
     l.java = SimpleNamespace(text_at_cursor=lambda unit: "b", menu_open=lambda: False)
-    monkeypatch.setattr(reader.events, "text_at_cursor", lambda unit: None)   # la cornice non sa niente
+    monkeypatch.setattr(reader.events, "text_at_cursor", lambda unit: None)   # the frame knows nothing
     monkeypatch.setattr(reader.events, "line_and_position", lambda: None)
     l._focus_module(dict(JAVA_FIELD))
     l._last_element = dict(JAVA_FIELD)
