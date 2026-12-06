@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Motori di Grillo: quale servizio risponde per il cervello, il decisore e la vista.
+"""Grillo's engines: which service answers for the brain, the decider and the vision.
 
-Tutti parlano l'API «chat completions» di OpenAI. Il motore si sceglie nelle impostazioni
-(settings.py, categoria «Motori dell'assistente») o, in sviluppo, con le variabili di sempre:
+All of them speak OpenAI's "chat completions" API. The engine is chosen in the settings
+(settings.py, category "Assistant engines") or, in development, with the usual variables:
 
-    engines.brain.service   LLM_PROVIDER    uno dei nomi in PROVIDERS (predefinito: openai)
-    engines.brain.key       LLM_API_KEY     oppure quella del servizio, services.<nome>.key
+    engines.brain.service   LLM_PROVIDER    one of the names in PROVIDERS (default: openai)
+    engines.brain.key       LLM_API_KEY     or the service's own, services.<name>.key
                                             (OPENROUTER_API_KEY...)
-    engines.brain.model     LLM_MODEL       obbligatorio dove non c'è un modello predefinito
-    engines.brain.url       LLM_BASE_URL    solo per «compatible» o per cambiare indirizzo
+    engines.brain.model     LLM_MODEL       required where there is no default model
+    engines.brain.url       LLM_BASE_URL    only for "compatible" or to change the address
 
-Decisore e vista usano lo stesso motore del cervello, a meno di indicarne un altro con
-engines.decider.* (DECIDER_*) e engines.vision.* (VISION_*): per esempio un cervello senza immagini
-e una vista che le legge. Le chiavi stanno nella Gestione credenziali di Windows.
+Decider and vision use the same engine as the brain, unless another is given with
+engines.decider.* (DECIDER_*) and engines.vision.* (VISION_*): for example a brain without images
+and a vision that reads them. The keys are kept in Windows Credential Manager.
 """
 
 import logging
@@ -28,7 +28,7 @@ from .settings import ROLES, SERVICES, engine_key, read, service_name
 
 log = logging.getLogger("grillo.provider")
 
-PROVIDERS = SERVICES  # url, modello predefinito, locale (non vuole una chiave)
+PROVIDERS = SERVICES  # url, default model, local (does not want a key)
 PREFIXES = ROLES
 
 
@@ -39,16 +39,16 @@ class Profile:
     base_url: str
     api_key: str
     model: str
-    reasoning: bool = True       # manda reasoning_effort
-    token: str = "max_tokens"       # nome del limite di token (alcuni vogliono max_completion_tokens)
+    reasoning: bool = True       # sends reasoning_effort
+    token: str = "max_tokens"       # name of the token limit (some want max_completion_tokens)
 
     def __str__(self) -> str:
         return f"{self.provider} ({self.model})"
 
 
 class MissingKey(SystemExit):
-    """Manca la chiave del servizio: ognuno mette la sua (il pacchetto non ne ha). È un SystemExit come
-    gli altri errori di configurazione, ma chi parla all'utente può spiegarlo meglio."""
+    """The service's key is missing: each one puts its own (the package has none). It is a SystemExit like
+    the other configuration errors, but whoever talks to the user can explain it better."""
 
     def __init__(self, message: str, service: str):
         super().__init__(message)
@@ -67,7 +67,7 @@ def profile(role: str = "cervello") -> Profile:
 
 def _read(role: str) -> Profile:
     pre = PREFIXES[role]
-    # Un servizio scritto male deve fermare Grillo, non farlo ripiegare zitto sul modello.
+    # A misspelled service must stop Grillo, not make it quietly fall back to the model.
     for k in {"engines.brain.service", engine_key(role, "service")}:
         read(k)
         if k in settings.SETTINGS.problems:
@@ -77,15 +77,15 @@ def _read(role: str) -> Profile:
     known_value = PROVIDERS[name]
 
     def value(field: str, default: str = "") -> str:
-        # Prima l'impostazione del ruolo, poi quella del cervello (se il motore è lo stesso), poi
-        # quella del servizio: services.openai.key (OPENAI_API_KEY), services.openrouter.key...
+        # First the role's setting, then the brain's (if the engine is the same), then
+        # the service's: services.openai.key (OPENAI_API_KEY), services.openrouter.key...
         sources = [engine_key(role, field)] + ([engine_key("cervello", field)] if name == base else [])
         return next((v for v in map(read, sources + [f"services.{name}.{field}"]) if v), default)
 
     url = value("url", known_value.get("url", ""))
     key = value("key")
     model = value("model", known_value.get("modello", ""))
-    if not key and not known_value.get("locale"):  # prima la chiave: è la cosa che manca a chi non ha ancora configurato niente
+    if not key and not known_value.get("locale"):  # the key first: it is what is missing for whoever has not configured anything yet
         raise MissingKey(_("The {service} key ({variable}) is missing in Grillo's settings, category Assistant "
                             "engines").format(service=service_name(name), variable=f"{name.upper()}_API_KEY"),
                          service_name(name))
@@ -97,17 +97,17 @@ def _read(role: str) -> Profile:
         raise SystemExit(_("The model for the {role} ({variable}) is missing in Grillo's settings, category "
                            'Assistant engines: say which one to use with "{service}"').format(
                                role=_role_name(role), variable=f"{pre}_MODEL", service=name))
-    # I server locali non controllano la chiave, ma l'SDK ne vuole una.
+    # Local servers do not check the key, but the SDK wants one.
     return Profile(role, name, url, key or "locale", model, reasoning=value("reasoning", "yes") != "no")
 
 
 def _role_name(role: str) -> str:
-    """Il ruolo detto all'utente (cervello, decisore, vista sono id interni)."""
+    """The role as told to the user (brain, decider, vision are internal ids)."""
     return {"cervello": _("brain"), "decisore": _("decider"), "vista": _("vision")}.get(role, role)
 
 
 def verify() -> None:
-    """All'avvio: un errore nelle impostazioni deve fermare Grillo subito, non al primo clic."""
+    """At startup: an error in the settings must stop Grillo right away, not at the first click."""
     for role in PREFIXES:
         log.info("%s: %s", role.capitalize(), profile(role))
 
@@ -121,7 +121,7 @@ def client(role: str = "cervello") -> OpenAI:
 
 
 def arguments(role: str, max_token: int, strain: str = "low") -> dict:
-    """Modello, limite di token e ragionamento nel modo in cui li vuole il motore del ruolo."""
+    """Model, token limit and reasoning the way the role's engine wants them."""
     p = profile(role)
     kw = {"model": p.model, p.token: max_token}
     if p.reasoning:
@@ -130,11 +130,11 @@ def arguments(role: str, max_token: int, strain: str = "low") -> dict:
 
 
 def create(api, role: str, **kw):
-    """chat.completions.create, adattandosi al servizio.
+    """chat.completions.create, adapting to the service.
 
-    Non tutti accettano gli stessi parametri: alcuni modelli rifiutano reasoning_effort, altri
-    vogliono max_completion_tokens al posto di max_tokens. Il rifiuto arriva subito (400), quindi
-    si toglie o si rinomina il parametro, si riprova e ci si ricorda la scelta per le prossime.
+    Not all accept the same parameters: some models refuse reasoning_effort, others
+    want max_completion_tokens instead of max_tokens. The refusal comes right away (400), so
+    the parameter is removed or renamed, the call is retried and the choice is remembered for the next ones.
     """
     p = profile(role)
     while True:
@@ -145,18 +145,18 @@ def create(api, role: str, **kw):
                 raise
 
 
-# Nomi di modelli che non fanno conversazione: nell'elenco da scegliere non servono.
+# Names of models that do not do conversation: not needed in the list to choose from.
 _NOT_CHAT = re.compile(r"embed|whisper|tts|transcri|speech|dall-e|image|imagen|moderation|rerank|audio|realtime|"
                        r"\bstt\b|/stt|clip|vae|davinci|babbage", re.I)
 
 
 def find_models(service: str, address: str = "", key: str = "") -> tuple[list[str], str]:
-    """I modelli che il servizio dice di avere (GET /models, come per tutte le API compatibili con OpenAI).
+    """The models the service says it has (GET /models, as for all OpenAI-compatible APIs).
 
-    Indirizzo e chiave: quelli appena scritti nella finestra, se no quelli salvati (dei ruoli che usano
-    questo servizio, poi del servizio: come in _leggi). Restituisce l'elenco (prima quelli da
-    conversazione; se non ce n'è nessuno, tutti) e, se non si è potuto, il perché in una frase da dire.
-    Nessuna eccezione: chi chiama è un'interfaccia."""
+    Address and key: those just typed in the window, otherwise the saved ones (of the roles that use
+    this service, then of the service: as in _read). Returns the list (conversation models first;
+    if there are none, all of them) and, if it could not, the reason in a sentence to say aloud.
+    No exception: the caller is an interface."""
     info = PROVIDERS.get(service, {})
     name = service_name(service) if service in PROVIDERS else service
     base = read("engines.brain.service")
@@ -191,8 +191,8 @@ def find_models(service: str, address: str = "", key: str = "") -> tuple[list[st
 
 
 def proposed_model(service: str, models: list[str], current: str = "") -> str:
-    """Quello da mettere nel campo dopo la ricerca: quello già scelto se c'è ancora, se no il predefinito
-    del servizio, se no niente (sceglie l'utente: indovinare tra decine di modelli non aiuta)."""
+    """The one to put in the field after the search: the one already chosen if it is still there, otherwise the service's
+    default, otherwise nothing (the user chooses: guessing among dozens of models does not help)."""
     if current and current in models:
         return current
     default = PROVIDERS.get(service, {}).get("modello", "")
@@ -202,8 +202,8 @@ def proposed_model(service: str, models: list[str], current: str = "") -> str:
 
 
 def try_link() -> str:
-    """Una domanda breve al cervello, per «Prova il collegamento» nella procedura e nelle impostazioni.
-    Rilegge le impostazioni (la chiave può essere appena cambiata) e dà l'esito in una frase da dire."""
+    """A short question to the brain, for "Test the connection" in the wizard and in the settings.
+    It rereads the settings (the key may have just changed) and gives the outcome in a sentence to say aloud."""
     _profiles.clear()
     _clients.clear()
     try:
@@ -243,6 +243,6 @@ def _fits(p: Profile, kw: dict, error: str) -> bool:
 
 
 def reasoning(extra: dict | None) -> str:
-    """Il testo del ragionamento: «reasoning» per OpenRouter e altri, «reasoning_content» per DeepSeek."""
+    """The reasoning text: "reasoning" for OpenRouter and others, "reasoning_content" for DeepSeek."""
     extra = extra or {}
     return extra.get("reasoning") or extra.get("reasoning_content") or ""

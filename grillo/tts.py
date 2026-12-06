@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Voce di Grillo, sempre sul PC: Kokoro, Piper o la voce di Windows."""
+"""Grillo's voice, always on the PC: Kokoro, Piper or the Windows voice."""
 
 import logging
 import queue
@@ -28,9 +28,9 @@ def _sentences(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?;:])\s+", text) if s.strip()]
 
 
-# Kokoro dice le frasi lunghe un pezzo alla volta, divise alle virgole: va più o meno alla velocità
-# del parlato, e con pezzi più corti il primo suono arriva prima e tra un pezzo e l'altro si aspetta meno.
-_LONG_SENTENCE = 60  # caratteri
+# Kokoro says long sentences one piece at a time, split at the commas: it runs roughly at speech
+# speed, and with shorter pieces the first sound arrives sooner and there is less waiting between pieces.
+_LONG_SENTENCE = 60  # characters
 _MIN_CLAUSE = 20
 
 
@@ -43,7 +43,7 @@ def _clauses(sentence: str) -> list[str]:
         if len(cur) >= _MIN_CLAUSE:
             out.append(cur)
             cur = ""
-    if cur:  # un avanzo troppo corto resta attaccato al pezzo prima
+    if cur:  # a leftover that is too short stays attached to the previous piece
         if out:
             out[-1] += " " + cur
         else:
@@ -52,18 +52,18 @@ def _clauses(sentence: str) -> list[str]:
 
 
 class _Job:
-    """Un pezzo di testo da far dire a Kokoro: in coda, in preparazione o pronto."""
+    """A piece of text for Kokoro to say: queued, being prepared or ready."""
 
     def __init__(self, text: str):
         self.text = text
         self.done = threading.Event()
         self.audio: tuple[np.ndarray, int] | None = None
         self.error: Exception | None = None
-        self.dropped = False  # non serve più: se non è ancora partito, si salta
+        self.dropped = False  # no longer needed: if it has not started yet, it is skipped
 
 
 def clean_for_speech(text: str) -> str:
-    """Toglie il markdown e i simboli che suonerebbero male letti ad alta voce."""
+    """Removes the markdown and symbols that would sound bad read aloud."""
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
@@ -72,8 +72,8 @@ def clean_for_speech(text: str) -> str:
 
 
 class Speaker:
-    """uscita: con Grillo intero (supervisore) l'audio non esce da qui ma dal nucleo, che ha l'unica
-    voce (vedi assistente.AudioNelNucleo); senza, suona da sé come prima."""
+    """output: with the whole Grillo (supervisor) the audio does not come out of here but from the core, which has the only
+    voice (see assistant.AudioInCore); without it, it plays by itself as before."""
 
     def __init__(self, on_level: Callable[[float], None] | None = None, output=None):
         self._on_level = on_level
@@ -81,8 +81,8 @@ class Speaker:
         self._stop = threading.Event()
         self._piper = None
         self._kokoro = None
-        # Pezzi chiesti a Kokoro, anche in anticipo mentre il modello scrive (vedi prefetch): un solo
-        # thread li prepara in ordine, così non si contendono la CPU.
+        # Pieces asked of Kokoro, also in advance while the model is writing (see prefetch): a single
+        # thread prepares them in order, so they do not compete for the CPU.
         self._jobs: dict[str, _Job] = {}
         self._jobs_lock = threading.Lock()
         self._todo: queue.Queue[_Job] = queue.Queue()
@@ -101,14 +101,14 @@ class Speaker:
             sd.stop()
 
     def prefetch(self, partial: str | None) -> None:
-        """Il testo che il modello sta ancora scrivendo: Kokoro intanto prepara le frasi già finite, che
-        say() poi trova pronte. None: era un commento prima di uno strumento, non la risposta."""
+        """The text the model is still writing: Kokoro meanwhile prepares the sentences already finished, which
+        say() then finds ready. None: it was a comment before a tool, not the answer."""
         if not self._kokoro:
             return
         if partial is None:
             self._drop_jobs()
             return
-        # L'ultima frase può essere ancora a metà: è finita quando ne comincia un'altra.
+        # The last sentence may still be half written: it is finished when another begins.
         for sentence in _sentences(clean_for_speech(partial))[:-1]:
             for clause in _clauses(sentence):
                 self._request(clause)
@@ -119,7 +119,7 @@ class Speaker:
             return
         self._stop.clear()
         if self._output and hasattr(self._output, "display"):
-            self._output.display(text)   # anche sulla barra braille, qualunque voce la dica
+            self._output.display(text)   # also on the braille display, whatever voice says it
         if CONFIG.tts_backend == "reader" and self._output:
             return self._output.text(text, self._stop)
         if CONFIG.tts_backend == "kokoro" and self._kokoro:
@@ -132,7 +132,7 @@ class Speaker:
                 self._load_piper()
             if self._piper:
                 return self._say_piper(text)
-        if self._output:  # la voce di Windows la usa il nucleo: due voci di sistema si parlerebbero sopra
+        if self._output:  # the core uses the Windows voice: two system voices would talk over each other
             return self._output.text(text, self._stop)
         self._say_windows(text)
 
@@ -144,17 +144,17 @@ class Speaker:
         except ImportError:
             log.warning("piper-tts not installed: using the Windows voice")
             return
-        voice = CONFIG.piper_voice  # es. it_IT-paola-medium (la predefinita della lingua, se non è scelta)
+        voice = CONFIG.piper_voice  # e.g. it_IT-paola-medium (the language's default, if none is chosen)
         folder = CONFIG.models_dir / "piper"
-        # Niente scaricamento qui: una voce che manca si scarica, controllata, quando la si sceglie nelle
-        # impostazioni o con Grillo più U (scarica_voci.py).
+        # No downloading here: a missing voice is downloaded, checked, when it is chosen in the
+        # settings or with Grillo plus U (download_voices.py).
         if not all((folder / (voice + ext)).is_file() for ext in (".onnx", ".onnx.json")):
             log.warning("The Piper voice %s is missing in %s: download it from the settings or with Grillo plus U", voice, folder)
             return
         self._piper = PiperVoice.load(str(folder / (voice + ".onnx")))
 
     def _say_piper(self, text: str) -> None:
-        # Frase per frase: la prima parte inizia a suonare prima e si può interrompere.
+        # Sentence by sentence: the first starts playing sooner and can be interrupted.
         for sentence in _sentences(text):
             if self._stop.is_set():
                 return
@@ -172,7 +172,7 @@ class Speaker:
         except ImportError:
             log.warning("kokoro-onnx not installed: using Piper")
             return
-        # phonemizer avvisa a ogni parola inglese che toglie i marcatori di lingua: è voluto (vedi sotto)
+        # phonemizer warns at every English word that it removes the language markers: this is intended (see below)
         logging.getLogger("phonemizer").setLevel(logging.ERROR)
         folder = CONFIG.models_dir / "kokoro"
         folder.mkdir(parents=True, exist_ok=True)
@@ -181,11 +181,11 @@ class Speaker:
                 path = folder / name
                 if not path.exists():
                     log.info("Downloading %s...", name)
-                    part = path.with_name(name + ".part")  # un download interrotto non lascia un file rotto
+                    part = path.with_name(name + ".part")  # an interrupted download does not leave a broken file
                     urllib.request.urlretrieve(_KOKORO_URL.format(name=name), part)
                     part.replace(path)
             self._kokoro = Kokoro(str(folder / _KOKORO_MODEL), str(folder / _KOKORO_VOICES))
-            self._kokoro_audio("Pronto.")  # il primo giro è lento: meglio all'avvio che alla prima risposta
+            self._kokoro_audio("Pronto.")  # the first run is slow: better at startup than at the first answer
         except Exception as e:
             log.warning("Kokoro not available (%s: %s): using Piper", type(e).__name__, e)
             self._kokoro = None
@@ -203,7 +203,7 @@ class Speaker:
             job.done.set()
 
     def _request(self, text: str) -> _Job:
-        """Il pezzo già chiesto (magari già pronto), o uno nuovo in fondo alla coda."""
+        """The piece already asked for (maybe already ready), or a new one at the end of the queue."""
         with self._jobs_lock:
             job = self._jobs.get(text)
             if job is None or job.dropped:
@@ -212,7 +212,7 @@ class Speaker:
             return job
 
     def _drop_jobs(self) -> None:
-        """Lascia perdere i pezzi chiesti: quelli in coda non partono, quello in preparazione finisce a vuoto."""
+        """Drops the pieces asked for: those in the queue do not start, the one being prepared finishes with no output."""
         with self._jobs_lock:
             for job in self._jobs.values():
                 job.dropped = True
@@ -221,8 +221,8 @@ class Speaker:
     def _kokoro_audio(self, sentence: str) -> tuple[np.ndarray, int] | None:
         import phonemizer
 
-        # I fonemi li facciamo noi: kokoro-onnx lascia i marcatori di lingua di espeak attorno alle
-        # parole inglesi, e Kokoro li leggerebbe ("su Teams" diventava "su intimzit").
+        # We make the phonemes ourselves: kokoro-onnx leaves espeak's language markers around
+        # English words, and Kokoro would read them aloud ("su Teams" became "su intimzit").
         language = profile().phonemizer
         phonemes = phonemizer.phonemize(sentence, language, preserve_punctuation=True, with_stress=True,
                                         language_switch="remove-flags")
@@ -233,9 +233,9 @@ class Speaker:
         return (np.clip(audio, -1, 1) * 32767).astype(np.int16), rate
 
     def _say_kokoro(self, text: str) -> None:
-        # Su questo PC Kokoro va più o meno alla velocità del parlato: tutti i pezzi vanno subito in
-        # coda e mentre uno suona il thread di Kokoro prepara i successivi. Quelli già chiesti durante
-        # lo streaming della risposta sono pronti o in preparazione.
+        # On this PC Kokoro runs roughly at speech speed: all the pieces go straight into the
+        # queue and while one plays the Kokoro thread prepares the next ones. Those already asked for during
+        # the streaming of the answer are ready or being prepared.
         jobs = [self._request(c) for s in _sentences(text) for c in _clauses(s)]
         played = 0
         try:
@@ -247,7 +247,7 @@ class Speaker:
                     return
                 if job.error:
                     if not played:
-                        raise job.error  # niente detto ancora: say() ripete tutto con Piper
+                        raise job.error  # nothing said yet: say() repeats everything with Piper
                     log.warning("Kokoro stopped halfway (%s: %s)", type(job.error).__name__, job.error)
                     return
                 if job.audio is not None:
@@ -256,14 +256,14 @@ class Speaker:
         finally:
             self._drop_jobs()
 
-    # --- Windows (SAPI, sempre disponibile) -------------------------------------
+    # --- Windows (SAPI, always available) -------------------------------------
 
     def _say_windows(self, text: str) -> None:
         import win32com.client
 
         sapi = win32com.client.Dispatch("SAPI.SpVoice")
         for v in sapi.GetVoices():
-            if is_voice_language(v.GetAttribute("Language")):  # la prima voce della lingua di Grillo
+            if is_voice_language(v.GetAttribute("Language")):  # the first voice in Grillo's language
                 sapi.Voice = v
                 break
         sapi.Speak(text)
@@ -276,7 +276,7 @@ class Speaker:
             return
         sd.play(audio, rate)
         if self._on_level:
-            # Volume ogni 50 ms, normalizzato sul picco: anima la sfera a tempo con la voce.
+            # Volume every 50 ms, normalized on the peak: animates the sphere in time with the voice.
             win = rate // 20
             frames = audio[: len(audio) // win * win].astype(np.float32).reshape(-1, win)
             env = np.sqrt((frames ** 2).mean(axis=1)) if len(frames) else np.zeros(1)
