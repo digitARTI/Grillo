@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Lettore di schermo di Grillo (fase A): dice dove si è mentre ci si sposta con la tastiera.
+"""Grillo's screen reader (phase A): says where you are while you move around with the keyboard.
 
     python -m grillo --lettore
 
-Non usa nessun modello di linguaggio e funziona senza rete: eventi di Windows e tasti diventano
-frasi, e la voce veloce (speech.py) le dice subito. I comandi si danno tenendo premuto il
-tasto Grillo (Ins o Bloc Maiusc) e seguono dove possibile quelli di NVDA, così chi viene da lì
-non deve reimparare. L'elenco è in COMANDI; tasto Grillo + 1 lo legge.
+It uses no language model and works without a network: Windows events and keys become
+sentences, and the fast voice (speech.py) says them at once. Commands are given by holding down the
+Grillo key (Ins or Caps Lock) and, where possible, follow NVDA's, so whoever comes from there
+does not have to relearn. The list is in COMMANDS; Grillo key + 1 reads it.
 """
 
 import ctypes
@@ -35,7 +35,7 @@ from .rotor import Mode, Rotor
 from .keys import ALT, CTRL, SHIFT, VK, WIN, TablePerLanguage, Keys
 
 log = logging.getLogger("grillo.reader")
-log_bar = logging.getLogger("grillo.barra.reader")  # finisce anche in logs/braille.log
+log_bar = logging.getLogger("grillo.barra.reader")  # it also ends up in logs/braille.log
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 def _roles() -> dict[int, str]:
@@ -49,22 +49,22 @@ def _roles() -> dict[int, str]:
             50036: _("table"), 50037: _("title bar")}
 
 
-# Come si chiama ad alta voce ogni tipo di controllo. Quelli che mancano non si dicono: di una
-# voce d'elenco o di un testo basta il nome. Si traduce quando serve, non all'importazione.
+# How each type of control is said aloud. Those that are missing are not said: for a list
+# item or a text the name is enough. It is translated when needed, not at import.
 ROLES = TablePerLanguage(_roles)
 
 
 def _spoken_states() -> tuple[str, ...]:
-    """Gli stati che il lettore dice dopo il nome e il ruolo (vedi stati): si preparano in anticipo."""
+    """The states that the reader says after the name and role (see states): prepared in advance."""
     return (_("checked"), _("not checked"), _("half checked"), _("selected"), _("not selected"),
             pgettext("item with a check box", "checked"), pgettext("item with a check box", "not checked"), pgettext("item with a check box", "half checked"), _("pressed"), _("not pressed"), pgettext("switch", "on"),
             pgettext("switch", "off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
 _CHECKBOX, _COMBO_BOX, _RADIO, _TAB = 50002, 50003, 50013, 50019
 _MENU_ITEM = 50011
 _CELL = 50029
-ECHO_NOTICE, ECHO_LONG = 600, 5000   # caratteri: un avviso sulla barra, e al massimo quello che si mette sulla barra                          # DataItem: le celle di Excel, di Word e delle tabelle web
-_VOICES = {50007, 50024, 50029}           # voci di elenco, di albero, righe
-_FIELD, _WRITABLE = FIELD, WRITABLE  # dove si scrive (vedi moduli.Modulo)
+ECHO_NOTICE, ECHO_LONG = 600, 5000   # characters: a notice on the bar, and at most what is put on the bar                          # DataItem: cells of Excel, Word and web tables
+_VOICES = {50007, 50024, 50029}           # list items, tree items, rows
+_FIELD, _WRITABLE = FIELD, WRITABLE  # where you type (see app_modules.Module)
 _CONTAINERS = {50032, 50033, 50026, 50008, 50023, 50021, 50018, 50010, 50025, 50037, 50036, 50028}
 
 def _characters() -> dict[str, str]:
@@ -77,7 +77,7 @@ def _characters() -> dict[str, str]:
             "%": _("percent"), "€": _("euro"), "$": _("dollar"), "|": _("vertical bar")}
 
 
-# Come si dice ogni carattere che non è una lettera o una cifra; si traduce quando serve.
+# How each character that is not a letter or a digit is said; it is translated when needed.
 CHARACTERS = TablePerLanguage(_characters)
 
 
@@ -89,19 +89,19 @@ def _months() -> list[str]:
     return [_("January"), _("February"), _("March"), _("April"), _("May"), _("June"), _("July"), _("August"),
             _("September"), _("October"), _("November"), _("December")]
 
-AFTER_KEY = 0.12  # secondi: rete di sicurezza se dopo un tasto non arriva nessun evento
-AFTER_CHANGE = 0.5  # secondi dopo un tasto in cui un «qui è cambiato qualcosa» va guardato
-REPEATED = 2.0        # secondi entro cui lo stesso avviso non si ripete
-WHILE_APPEARING = 0.6  # secondi in cui lo stesso elemento, se cambia solo posto sullo schermo, non si ripete
-NO_ANSWER = 3.0  # secondi in cui si riprova se alla domanda «chi ha il focus?» Windows risponde con la scrivania
-PASSING_DELAY = 0.25   # secondi che il focus deve restare su una finestra o un pannello perché si dica (fuoco.py)
-AFTER_CHOICE = 0.08  # secondi: un suggerimento scelto si dice se intanto il focus non è andato altrove
-AFTER_CURSOR = 0.06  # secondi: se Windows non dice che il cursore si è mosso, si legge lo stesso
-CONSOLE_FOLLOW_UP = 10.0  # secondi entro cui un output di console nuovo prende il posto di quello non ancora detto
-HEARTBEAT = 2.0         # secondi tra un «vivo» e l'altro al supervisore: se smettono, il lettore è fermo
-COL_FOCUS = 0.5       # secondi: quanto aspetta il testo di una finestra di Grillo il focus con cui dirsi
+AFTER_KEY = 0.12  # seconds: safety net if no event arrives after a key
+AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
+REPEATED = 2.0        # seconds within which the same notice is not repeated
+WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
+NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
+PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
+AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
+AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is read anyway
+CONSOLE_FOLLOW_UP = 10.0  # seconds within which new console output takes the place of what is not yet said
+HEARTBEAT = 2.0         # seconds between one "alive" and the next to the supervisor: if they stop, the reader is stuck
+COL_FOCUS = 0.5       # seconds: how long a Grillo window's text waits for the focus to announce itself with
 
-# Tasti che spostano il cursore nel testo -> cosa leggere dopo (con Ctrl, senza Ctrl).
+# Keys that move the cursor in the text -> what to read next (with Ctrl, without Ctrl).
 _MOVES = {0x25: (events.WORD, events.CHARACTER), 0x27: (events.WORD, events.CHARACTER),
            0x26: (events.LINE, events.LINE), 0x28: (events.LINE, events.LINE),
            0x21: (events.LINE, events.LINE), 0x22: (events.LINE, events.LINE),
@@ -146,38 +146,37 @@ _JOBS = {
     "tasto": "_key",
     "tasto_conferma": "_confirm_key",
 }
-# Lavori del lettore che nascono da un evento di Windows o di UI Automation: l'ultimo campo è quando è arrivato
+# Reader jobs that come from a Windows or UI Automation event: the last field is when it arrived
 _FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica"}
-_ARROWS = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # frecce, pagina su e giù, inizio e fine
-_SELECTION = -1  # al posto dell'unità di testo: dopo Maiuscolo + freccia si legge la selezione
-_DELETED = -2  # dopo Backspace: si dice il carattere che è sparito dalla riga
+_ARROWS = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # arrows, page up and down, home and end
+_SELECTION = -1  # in place of the text unit: after Shift + arrow the selection is read
+_DELETED = -2  # after Backspace: the character that disappeared from the line is said
 
-# Il rotore (Grillo+Alt+frecce): cosa fanno su e giù in ogni modo (le chiavi di rotore.MODI).
+# The rotor (Grillo+Alt+arrows): what up and down do in each mode (the keys of rotor.MODES).
 _ROTOR_WEB = {"titoli": VK["h"], "collegamenti": VK["k"], "campi": VK["f"], "pulsanti": VK["b"],
-               "riferimenti": VK["d"]}  # come il tasto nella pagina: su con Maiuscolo, giù senza
-# (tasto su, tasto giù), con Ctrl, cosa leggere dopo
+               "riferimenti": VK["d"]}  # like the key in the page: up with Shift, down without
+# (up key, down key), with Ctrl, what to read next
 _ROTOR_TEXT = {"caratteri": ((0x25, 0x27), False, events.CHARACTER),
                  "parole": ((0x25, 0x27), True, events.WORD),
                  "righe": ((0x26, 0x28), False, events.LINE)}
-# (comando per su, comando per giù): giù abbassa, come in VoiceOver; l'eco su e giù lo cambiano
-# The echo attributes, by the key of their setting (tastiera.eco_*) and rotor mode
+# (command for up, command for down): down lowers, as in VoiceOver; the up and down echo change it
 _ECHO_ATTRIBUTES = {
     "eco_caratteri": "character_echo",
     "eco_parole": "word_echo",
 }
 _ROTOR_SETTINGS = {"velocita": ("faster", "slower"), "volume": ("louder", "quieter"),
                         "eco_caratteri": ("change_character_echo",) * 2, "eco_parole": ("change_word_echo",) * 2}
-# I gesti della modalità touchpad (gesti.py): sempre, solo in una pagina in navigazione, altrove.
+# The touchpad mode gestures (gestures.py): always, only in a page in navigation, elsewhere.
 _ROTOR_GESTURES = {"gira+": "rotor_right", "gira-": "rotor_left", "su": "rotor_up", "giu": "rotor_down"}
 _PAGE_GESTURES = {"destra": VK["giu"], "sinistra": VK["su"], "doppio_tocco": VK["invio"]}
 _OBJECT_GESTURES = {"destra": "object_next", "sinistra": "object_previous", "doppio_tocco": "object_activate"}
-_NEUTRAL = 0xFF  # un codice che non è nessun tasto (come in tasti.py): Alt lasciato dopo non apre il menu
+_NEUTRAL = 0xFF  # a code that is no key (as in keys.py): Alt released afterwards does not open the menu
 _EXTENDED, _KEY_UP = 1, 2  # KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP
 
 
 def _deleted(before: tuple[str, int] | None, after: tuple[str, int] | None) -> str | None:
-    """Il carattere tolto da Backspace, se la riga di adesso è quella di prima senza esattamente il
-    carattere prima del cursore. Altrimenti None: meglio tacere che dire un carattere sbagliato."""
+    """The character removed by Backspace, if the current line is the previous one without exactly the
+    character before the cursor. Otherwise None: better to be silent than to say a wrong character."""
     if not before or not after:
         return None
     (r0, p0), (r1, p1) = before, after
@@ -188,15 +187,15 @@ _PHRASES = re.compile(r"(?<=[.!?;:])\s+|[\r\n]+")
 
 
 def _toggle(d: dict) -> bool:
-    """Gli interruttori delle finestre moderne (Impostazioni di Windows): per UI Automation sono pulsanti."""
+    """The switches of modern windows (Windows Settings): for UI Automation they are buttons."""
     return bool(d.get("ha_spunta")) and str(d.get("classe") or "").endswith("ToggleSwitch")
 
 
 def states(d: dict) -> list[str]:
-    """Lo stato di un elemento, a parole: è quello che si ripete quando cambia (una spunta, un valore)."""
+    """The state of an element, in words: it is what is repeated when it changes (a tick, a value)."""
     kind, out = d.get("tipo"), []
     if d.get("ha_spunta") and kind == _RADIO:
-        # Un pulsante di opzione è «selezionato» o no. Firefox ne espone anche la spunta: una volta basta.
+        # A radio button is "selected" or not. Firefox also exposes its tick: once is enough.
         if not d.get("ha_selezione"):
             out.append(_("selected") if d.get("spunta") == 1 else _("not selected"))
     elif d.get("ha_spunta"):
@@ -205,7 +204,7 @@ def states(d: dict) -> list[str]:
             out.append({0: _("not checked"), 1: _("checked")}.get(s, _("half checked")))
         elif _toggle(d):
             out.append(pgettext("switch", "on") if s == 1 else pgettext("switch", "off"))
-        elif kind in _VOICES:  # una voce d'albero o d'elenco con la sua casella (Opzioni cartella)
+        elif kind in _VOICES:  # a tree or list item with its checkbox (Folder Options)
             out.append({0: pgettext("item with a check box", "not checked"), 1: pgettext("item with a check box", "checked")}.get(s, pgettext("item with a check box", "half checked")))
         else:
             out.append(_("pressed") if s == 1 else _("not pressed"))
@@ -215,39 +214,39 @@ def states(d: dict) -> list[str]:
         elif kind in _VOICES and not d.get("selezionato"):
             out.append(_("not selected"))
     if d.get("ha_espansione") and d.get("espansione") in (0, 1):
-        # Una voce di menu che si apre è un «sottomenu», aperto o chiuso: così non cambia stato mentre
-        # il menu si apre e si chiude, e non si sente «espanso» e subito dopo «compresso».
+        # A menu item that opens is a "submenu", open or closed: so it does not change state while
+        # the menu opens and closes, and you do not hear "expanded" and right after "collapsed".
         out.append(_("submenu") if kind == _MENU_ITEM else _("expanded") if d["espansione"] == 1 else _("collapsed"))
     if d.get("password"):
         out.append(_("password"))
     elif kind in (_FIELD, _COMBO_BOX) and d.get("ha_valore"):
-        # Di un documento no: il «valore» è tutto il testo, e arrivandoci si sentirebbe l'inizio
-        # della pagina a ogni cambio di finestra. Il testo si legge con le frecce e con i comandi.
+        # Not for a document: the "value" is the whole text, and on arriving you would hear the start
+        # of the page at every window change. The text is read with the arrows and the commands.
         value = " ".join(str(d.get("valore") or "").split())
         out.append(value[:200] if value else _("empty"))
     elif d.get("ha_intervallo") and isinstance(d.get("intervallo"), (int, float)):
         number = f"{d['intervallo']:g}"
-        out.append(number.replace(".", ",") if current_language() == "it" else number)  # la virgola dei decimali
+        out.append(number.replace(".", ",") if current_language() == "it" else number)  # the decimal comma
     if kind in _WRITABLE and d.get("sola_lettura") and d.get("ha_valore"):
         out.append(_("read only"))
-    out += d.get("di_menu") or []  # di una voce di menu classico: spuntata, sottomenu, la scorciatoia
+    out += d.get("di_menu") or []  # of a classic menu item: checked, submenu, the shortcut
     if d.get("abilitato") is False:
         out.append(_("unavailable"))
     return out
 
 
 def changes(d: dict, new_ones: list[str], arrow: bool) -> list[str]:
-    """Quali cambi di stato dire dopo un tasto. Una voce d'elenco che perde la selezione perché con una
-    freccia ci si è spostati sulla successiva non si dice: subito dopo arriva la voce nuova."""
+    """Which state changes to say after a key. A list item that loses selection because with an
+    arrow you moved to the next one is not said: right after the new item arrives."""
     if arrow and d.get("tipo") in _VOICES and new_ones == [_("not selected")]:
         return []
     return new_ones
 
 
 def parts(d: dict) -> list[tuple[str, str]]:
-    """Di che cosa è fatto l'annuncio di un elemento, pezzo per pezzo: (campo, testo), con campo
-    «nome», «ruolo», «stato» o «posizione». La voce le unisce in una frase (frase), il braille le
-    abbrevia (braille.abbrevia). Un'etichetta imparata (Grillo+E) vale come nome."""
+    """What an element's announcement is made of, piece by piece: (field, text), with field
+    "nome" (name), "ruolo" (role), "stato" (state) or "posizione" (position). The voice joins them into a sentence (phrase), braille
+    abbreviates them (braille_presentation). A learned label (Grillo+E) counts as the name."""
     name = LABELS.name(d) or d.get("nome") or ""
     out = [("nome", name)]
     role = _("switch") if _toggle(d) else ROLES.get(d.get("tipo"))
@@ -265,7 +264,7 @@ def parts(d: dict) -> list[tuple[str, str]]:
 
 
 def phrase(d: dict) -> str:
-    """Come si annuncia un elemento: nome, tipo, stato, posizione. Es. «Invia, pulsante»."""
+    """How an element is announced: name, type, state, position. E.g. "Invia, pulsante" ("Send, button")."""
     return ", ".join(text for __, text in parts(d))
 
 
@@ -287,8 +286,8 @@ def hour() -> str:
 
 
 def _review_kind(e) -> str:
-    """Che cosa è un elemento della revisione, a parole: il ruolo dalle regole, se no se è una scritta, un'icona
-    o un riquadro (le chiavi di review.py restano in italiano)."""
+    """What a review element is, in words: the role from the rules, otherwise whether it is a text, an icon
+    or a frame (review.py's keys stay in Italian)."""
     if e.role:
         from .roles import spoken_role
 
@@ -308,9 +307,9 @@ _WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
 def front_processes() -> set[int]:
-    """I processi della finestra in primo piano e di quelle che ospita. Il contenuto di un'app moderna
-    (CalculatorApp dentro ApplicationFrameHost) o di una pagina WebView2 (nuovo Teams, nuovo Outlook,
-    WhatsApp) è di un altro processo: i suoi avvisi valgono come quelli della finestra."""
+    """The processes of the foreground window and of those it hosts. The content of a modern app
+    (CalculatorApp inside ApplicationFrameHost) or of a WebView2 page (new Teams, new Outlook,
+    WhatsApp) belongs to another process: its notices count like the window's."""
     hwnd = user32.GetForegroundWindow()
     pids: set[int] = set()
     if not hwnd:
@@ -333,10 +332,10 @@ class Reader:
         self.voice = voice or Speaker()
         if self.voice.pronunciation is None:
             self.voice.pronunciation = Pronunciation()
-        # Pronti in anticipo, quando la voce è libera: prima lettere, cifre e simboli (l'eco dei caratteri
-        # non aspetta la sintesi), poi gli stati e i ruoli, che sono pezzi interi delle frasi del focus
-        # («Ricordami, casella di controllo, non selezionata»): una spunta cambiata si dice subito. Un
-        # ruolo a metà frase tiene la virgola, che per la voce è un altro pezzo (cambia l'intonazione).
+        # Ready in advance, when the voice is free: first letters, digits and symbols (the character echo
+        # does not wait for synthesis), then the states and roles, which are whole pieces of the focus sentences
+        # ("Ricordami, casella di controllo, non selezionata" / "Remember me, checkbox, not selected"): a changed tick is said at once. A
+        # role in mid-sentence keeps the comma, which for the voice is another piece (the intonation changes).
         roles = list(dict.fromkeys(ROLES.values()))
         self.voice.prepare([character(c) for c in "abcdefghijklmnopqrstuvwxyz0123456789"]
                           + list(CHARACTERS.values()) + [_("empty"), _("end"), _("new line"), _("star")]
@@ -345,14 +344,14 @@ class Reader:
         self.signals = events.Signals(self._on_signal, lambda d, t: self._q.put(("menu", d, t)),
                                       lambda name, role, t: self._q.put(("scelta", name, role, t)),
                                       lambda: time.perf_counter() - self._key_at < AFTER_CHANGE)
-        # I programmi Java (Swing): Windows ne vede solo la cornice, il resto si chiede a Java (java.py).
+        # Java programs (Swing): Windows sees only the frame, the rest is asked of Java (java.py).
         self.java = java.Bridge(lambda t: self._q.put(("guarda", t)), lambda d, t: self._q.put(("menu_java", d, t)))
         self.announcements = events.Announcements(lambda text, pid, t: self._q.put(("annuncio", text, pid, t)),
                                       lambda t: self._q.put(("guarda", t)),
                                       lambda text, pid, att, t: self._q.put(("notifica", text, pid, att, t)))
-        # Quello che le applicazioni dicono direttamente a NVDA e a JAWS (Sonarpad, per esempio).
-        # con_ricevitori falso (banchi e prove del lettore): restano spenti, e il PC di prova non si
-        # ritrova il servizio di NVDA aperto e il nome di JAWS registrato.
+        # What applications say directly to NVDA and JAWS (Sonarpad, for example).
+        # with_receivers false (reader test benches and tests): they stay off, and the test PC does not
+        # end up with NVDA's service open and JAWS's name registered.
         self.receivers = receivers.Receivers(
             self._q.put, lambda channel: with_receivers and read(f"reader.receive_{channel}"),
             each=receivers.EVERY if with_receivers else 0)
@@ -360,7 +359,7 @@ class Reader:
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
-        # Che cosa va sulla barra braille (braille.py), e chi cerca e tiene collegata la barra (braille_hid.py).
+        # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
         self.braille = braille.Braille(None, translate=translate, message_duration=read("braille.message_timeout"),
@@ -373,7 +372,7 @@ class Reader:
                                                  port=read("braille.port"), brltty=read("braille.brltty"))
         self.keys.on_release = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
         self.keys.on_restored = lambda: self._q.put(("tastiera_rimessa",))
-        # Quello che Grillo dice per un comando va anche sulla barra (vedi _con_eco): la voce si avvolge qui.
+        # What Grillo says for a command also goes on the bar (see _with_echo): the voice is wrapped here.
         real_say = self.voice.say
 
         def say_with_echo(text, *a, **k):
@@ -387,9 +386,9 @@ class Reader:
 
     @classmethod
     def for_tests(cls, voice, window_name: Callable[[int], str] = lambda hwnd: "") -> "Reader":
-        """Il lettore con tutto il suo stato ma senza avviare niente: niente thread, ganci, voce vera, ponte
-        di Java, pagina web, ricevitori né barre (sono None: chi prova li sostituisce con i suoi finti).
-        nome_finestra: il programma in primo piano per il registro dei moduli (di base nessuno)."""
+        """The reader with all its state but without starting anything: no threads, hooks, real voice, Java
+        bridge, web page, receivers or bars (they are None: whoever tests replaces them with their fakes).
+        window_name: the foreground program for the module registry (by default none)."""
         l = cls.__new__(cls)
         l.voice = voice
         l.signals = l.java = l.announcements = l.receivers = l.intake = l.keys = l.web = None
@@ -397,116 +396,116 @@ class Reader:
         return l
 
     def _state(self, window_name: Callable[[int], str] | None = None) -> None:
-        """I campi del lettore che non avviano niente (vedi per_prove). nome_finestra: per il registro dei
-        moduli; senza, il programma vero della finestra in primo piano."""
+        """The reader's fields that start nothing (see for_tests). window_name: for the module registry;
+        without it, the real program of the foreground window."""
         self.character_echo = read("keyboard.echo_characters")
         self.word_echo = read("keyboard.echo_words")
-        self.commands = commands.active_ones()    # i tasti di base con quelli scelti dall'utente (tasti.json)
-        # Con Grillo intero (nucleo.py): il canale verso gli altri processi, e se l'assistente c'è.
+        self.commands = commands.active_ones()    # the base keys with those chosen by the user (tasti.json)
+        # With the whole Grillo (core.py): the channel to the other processes, and whether the assistant is there.
         self.channel = None
         self.assistant_alive = False
         self.ui_alive = False
-        self._speaking = False                # Grillo+V tenuto: l'assistente sta ascoltando
-        self._confirm_asked: float | None = None  # quando è stata chiesta la conferma che aspetta un tasto
-        self._line: tuple[str, int] | None = None  # la riga del cursore e la sua posizione, per Backspace
-        self._lines: tuple[float, bool] | None = None  # (tasto, il campo va a capo): vedi _piu_righe
-        self._to_label: dict | None = None   # l'elemento a cui si sta dando un nome (Grillo+E)
-        self._proposal: tuple[dict, str] | None = None  # il nome proposto dalla vista (Grillo+Maiuscolo+E)
-        self._rev = None                   # revisione dello schermo: (finestra, rettangolo, elementi, righe)
-        self._rev_i = 0                    # l'elemento della revisione dove si è arrivati
-        self._exit_at = 0.0                 # il primo Grillo+Q: al secondo si chiude
+        self._speaking = False                # Grillo+V held: the assistant is listening
+        self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
+        self._line: tuple[str, int] | None = None  # the cursor's line and its position, for Backspace
+        self._lines: tuple[float, bool] | None = None  # (key, the field wraps): see _more_lines
+        self._to_label: dict | None = None   # the element being given a name (Grillo+E)
+        self._proposal: tuple[dict, str] | None = None  # the name proposed by the vision (Grillo+Shift+E)
+        self._rev = None                   # screen review: (window, rectangle, elements, rows)
+        self._rev_i = 0                    # the review element reached
+        self._exit_at = 0.0                 # the first Grillo+Q: at the second it closes
         self.closed = threading.Event()
-        self.closing = threading.Event()  # la chiusura è cominciata (chiuso arriva dopo, a voce finita)
+        self.closing = threading.Event()  # closing has begun (closed comes later, when the voice has finished)
         self._q: queue.Queue = queue.Queue()
-        self._last_element: dict | None = None   # l'elemento annunciato per ultimo
+        self._last_element: dict | None = None   # the element announced last
         self._last_at = 0.0
         self._window = 0
         self._word = ""
-        self._key_at = 0.0                # quando è stato premuto l'ultimo tasto
-        self._vk = 0                       # e quale
-        self._mute_since = 0.0                # da quando alla domanda «chi ha il focus?» non arriva risposta
-        self._verify = 0.0               # quando riguardare il focus (0: non serve)
-        self._looked_at = 0.0               # quando si è guardato il focus l'ultima volta
-        self._deferred: tuple[dict, float] | None = None  # un elemento di passaggio, e da quando lo si vede
-        self._read: tuple[int, float] | None = None  # dopo una freccia nel testo: (unità, quando)
-        self._nav = None                   # oggetto della navigazione a oggetti (None: il focus)
-        self._active: tuple[float, list[str]] | None = None  # oggetto appena attivato: (quando, stato di prima)
-        self._found: list = []           # risultati dell'ultima ricerca
-        self._console_a = -CONSOLE_FOLLOW_UP  # quando è arrivato l'ultimo output di una console
-        self._heartbeat_at = 0.0              # l'ultimo «vivo» mandato al supervisore (Grillo intero)
-        self._window_generation = 0             # la generazione della voce quando è stata chiesta la finestra intera
+        self._key_at = 0.0                # when the last key was pressed
+        self._vk = 0                       # and which one
+        self._mute_since = 0.0                # since when the question "who has the focus?" gets no answer
+        self._verify = 0.0               # when to look at the focus again (0: not needed)
+        self._looked_at = 0.0               # when the focus was last looked at
+        self._deferred: tuple[dict, float] | None = None  # a passing element, and since when it has been seen
+        self._read: tuple[int, float] | None = None  # after an arrow in the text: (unit, when)
+        self._nav = None                   # object of object navigation (None: the focus)
+        self._active: tuple[float, list[str]] | None = None  # object just activated: (when, earlier state)
+        self._found: list = []           # results of the last search
+        self._console_a = -CONSOLE_FOLLOW_UP  # when the last console output arrived
+        self._heartbeat_at = 0.0              # the last "alive" sent to the supervisor (whole Grillo)
+        self._window_generation = 0             # the voice generation when the whole window was requested
         self._found_index = 0
         self._find = ""
-        self._silent = False                # l'ultima attivazione non vuole «Fatto» (viene da una pagina web)
-        self._typing_for = "cerca"             # a cosa serve quello che si sta scrivendo al lettore
-        self._open_request = 0                # l'ultima cosa chiesta al modello: le risposte vecchie si buttano
-        self._spoken_choice: tuple[str, float] | None = None  # un suggerimento scelto: si dice se il focus non si muove
-        self._tab: tuple[str, float] | None = None       # la scheda appena scelta: la dice il prossimo focus
-        self._col_focus: tuple[str, float] | None = None    # il testo di una pagina di Grillo: lo dice il prossimo focus
-        self._bar_cursor = False        # un evento del cursore per la barra è già in coda
-        self.braille = braille.Braille(None)  # quello vero lo mette __init__, con la tabella delle impostazioni
+        self._silent = False                # the last activation does not want "Fatto" (it comes from a web page)
+        self._typing_for = "cerca"             # what the text being typed to the reader is for
+        self._open_request = 0                # the last thing asked of the model: old answers are thrown away
+        self._spoken_choice: tuple[str, float] | None = None  # a chosen suggestion: said if the focus does not move
+        self._tab: tuple[str, float] | None = None       # the tab just chosen: the next focus says it
+        self._col_focus: tuple[str, float] | None = None    # the text of a Grillo page: the next focus says it
+        self._bar_cursor = False        # a cursor event for the bar is already queued
+        self.braille = braille.Braille(None)  # the real one is set by __init__, with the table from the settings
         self.bars: braille_hid.Finder | None = None
-        self._announced: dict[str, float] = {}  # testo -> quando è stato detto, per non ripeterlo
-        self._spoken_by_apps: dict[str, float] = {}  # lo stesso per quello che le app dicono a NVDA o a JAWS
-        self._backlog = receivers.Backlog()  # quanta voce delle app aspetta ancora (solo dal thread del lettore)
-        # I moduli per programma (moduli/): leggono i motori qui sopra (self.java, self.web) dal lettore.
+        self._announced: dict[str, float] = {}  # text -> when it was said, so as not to repeat it
+        self._spoken_by_apps: dict[str, float] = {}  # the same for what apps say to NVDA or JAWS
+        self._backlog = receivers.Backlog()  # how much app voice is still waiting (only from the reader's thread)
+        # The per-program modules (app_modules/): they read the engines above (self.java, self.web) from the reader.
         self.app_modules = Registry.stock(self, window_name)
-        self.module = self.app_modules.default  # il modulo del focus annunciato
+        self.module = self.app_modules.default  # the module of the announced focus
         self.rotor = Rotor()
         self._bar_map = braille_keys.key_map(_file_braille_keys(), _command_methods())
-        self._typing = braille_keys.Writing(self._back)   # la parola scritta dalla tastiera braille
-        self._studio = False               # modalità studio: un tasto di instradamento dice il carattere
-        self._header = ""            # l'intestazione di colonna mostrata per ultima sulla barra
-        self._assistant: tuple[str, float] = ("", 0.0)  # la risposta dell'assistente sulla barra, e quando
+        self._typing = braille_keys.Writing(self._back)   # the word typed from the braille keyboard
+        self._studio = False               # study mode: a routing key says the character
+        self._header = ""            # the column header last shown on the bar
+        self._assistant: tuple[str, float] = ("", 0.0)  # the assistant's answer on the bar, and when
         self._formatting = read("braille.formatting")
-        self._formats: tuple[str, list] | None = None   # la formattazione chiesta per l'ultima riga
-        self.touchpad: touchpad.Touchpad | None = None  # la modalità touchpad, se accesa
+        self._formats: tuple[str, list] | None = None   # the formatting asked for the last line
+        self.touchpad: touchpad.Touchpad | None = None  # touchpad mode, if on
         self._gestures: Gestures | None = None
-        self._eco: list[str] | None = None  # quello che dice un comando, per la barra (vedi _con_eco)
-        self._thread: threading.Thread | None = None  # il thread del lettore (None: non avviato)
+        self._eco: list[str] | None = None  # what a command says, for the bar (see _with_echo)
+        self._thread: threading.Thread | None = None  # the reader's thread (None: not started)
 
     def ready_flag(self, seconds: float = 15.0) -> bool:
         return all(e.wait(seconds) for e in (self.voice._ready, self.signals.ready_flag, self.announcements.ready_flag,
                                              self.keys.ready_flag))
 
     def _on_signal(self, kind: str, t: float) -> None:
-        # I «cambi» arrivano a raffica da tutto il desktop: contano solo subito dopo un tasto.
+        # The "changes" arrive in bursts from the whole desktop: they count only right after a key.
         if kind == "cursore":
             if self._read:
                 self._q.put(("cursore", t))
             elif self.braille.display is not None and not self._bar_cursor:
-                # Con la barra il cursore si segue sempre, anche quando lo sposta il mouse o l'app: una
-                # volta per raffica (il flag si spegne quando il lettore lo prende).
+                # With the bar the cursor is always followed, even when the mouse or the app moves it: once
+                # per burst (the flag is turned off when the reader takes it).
                 self._bar_cursor = True
                 self._q.put(("cursore_barra", t))
         elif kind == "focus" or t - self._key_at < AFTER_CHANGE:
             self._q.put(("guarda", t))
 
-    # --- tastiera (thread del hook: solo cose immediate) ------------------------------------
+    # --- keyboard (hook thread: only immediate things) ---------------------------------------
 
     def _on_command(self, ctrl: bool, shift: bool, vk: int, alt: bool) -> None:
         t = time.perf_counter()
         tp = self.touchpad
         if tp is not None and self.commands.get(commands.key(ctrl, shift, vk, alt), ("",))[0] == "touchpad_mode":
-            # Esce dalla modalità touchpad: il mouse si sblocca subito, anche se il thread del lettore è fermo
-            # su un'applicazione che non risponde. Il resto (gesti di Windows, voce) lo fa il comando dalla coda.
+            # Leaves touchpad mode: the mouse is unblocked at once, even if the reader's thread is stuck
+            # on an unresponsive application. The rest (Windows gestures, voice) is done by the command from the queue.
             tp.active = False
         self._q.put(("comando", ctrl, shift, vk, t, alt))
 
     def _on_key(self, vk: int, ch: str) -> None:
         if vk in SHIFT | ALT | WIN:
-            return  # da soli non dicono niente e non interrompono: servono a comporre altri tasti
+            return  # alone they say nothing and do not interrupt: they are for composing other keys
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
                      bool(self.keys._down & SHIFT)))
 
-    # --- il lavoro -------------------------------------------------------------------------
+    # --- the work --------------------------------------------------------------------------
 
     def _run(self) -> None:
         while not self.closed.is_set():
             now = time.perf_counter()
             if self.channel and now - self._heartbeat_at >= HEARTBEAT:
-                # Da questo thread, non da un altro: dice che il lettore lavora, non solo che il processo c'è.
+                # From this thread, not another: it says the reader is working, not just that the process is there.
                 self._heartbeat_at = now
                 self.channel.send({"t": "vivo", "a": "supervisore"})
             deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
@@ -538,31 +537,31 @@ class Reader:
                 except Exception:
                     log.exception("Reader error after the wait")
                 continue
-            # Per il banco: da quando il lettore ci lavora e, se a svegliarlo è un evento di Windows, quando è arrivato.
+            # For the bench: since when the reader has been working on it and, if a Windows event woke it, when it arrived.
             self.voice.mark(time.perf_counter(), ev[-1] if ev[0] in _FROM_EVENT else None)
             try:
                 getattr(self, _JOBS[ev[0]])(*ev[1:])
-                # Anche quando gli eventi non lasciano mai la coda vuota: un messaggio non resta sulla barra.
+                # Even when events never leave the queue empty: a message does not stay on the bar.
                 self.braille.timestamp(time.perf_counter())
             except Exception:
                 log.exception("Reader error on %s", ev[0])
 
     def _look(self, t: float) -> None:
-        """Windows dice che il focus o l'elemento sono cambiati: si va a vedere, una volta per raffica."""
+        """Windows says that the focus or the element changed: we go and look, once per burst."""
         if t < self._looked_at:
-            return  # segnale più vecchio dell'ultima occhiata: già visto
+            return  # signal older than the last look: already seen
         self._looked_at = time.perf_counter()
         self._look_again()
         if not self._verify:
-            # A volte l'evento arriva un attimo prima che il focus sia davvero sul nuovo elemento.
+            # Sometimes the event arrives a moment before the focus is really on the new element.
             self._verify = time.perf_counter() + 0.06
 
     def _announcement(self, text: str, pid: int, t: float) -> None:
-        """Qualcosa che un'applicazione dice da sola: una notifica, un'area che si aggiorna."""
+        """Something an application says by itself: a notification, an area that updates."""
         if not text:
             log.debug("Announcement without text (process %d)", pid)
             return
-        if pid:  # le notifiche di Windows (pid 0) valgono sempre; il resto solo dall'app che si sta usando
+        if pid:  # Windows notifications (pid 0) always count; the rest only from the app being used
             in_front = front_processes()
             if pid not in in_front:
                 log.debug("Announcement from an app not in the foreground (%d, in front %s): %s", pid, sorted(in_front),
@@ -571,19 +570,19 @@ class Reader:
         now = time.perf_counter()
         self._announced = {k: v for k, v in self._announced.items() if now - v < REPEATED}
         if text in self._announced:
-            return  # lo stesso avviso arriva spesso da due strade, o due volte di fila
+            return  # the same notice often arrives by two routes, or twice in a row
         if now - self._spoken_by_apps.get(receivers.clean(text), -REPEATED) < REPEATED:
-            return  # l'app l'ha appena detto anche a NVDA o a JAWS: una volta basta
+            return  # the app has just said it to NVDA or JAWS too: once is enough
         self._announced[text] = now
         log.info("Announcement: %s", text[:120])
-        # In coda a quello che sta dicendo: un avviso non deve tagliare la frase che si sta ascoltando.
+        # After what is being said: a notice must not cut the sentence being listened to.
         self.voice.say(text[:600], interrupt=False, since=t)
         self.braille.message(text[:600], time.perf_counter())
 
     def _notification(self, text: str, pid: int, activity: str, t: float) -> None:
-        """Una notifica di UI Automation, con il testo intatto e la sua attività. Se è dell'app che si sta
-        usando, prima la chiede il modulo del focus (l'output di Windows Terminal è del modulo console);
-        altrimenti è un avviso come gli altri."""
+        """A UI Automation notification, with the text intact and its activity. If it is from the app being
+        used, the focus module is asked first (Windows Terminal output belongs to the console module);
+        otherwise it is a notice like the others."""
         if pid and pid not in front_processes():
             log.debug("Notification from an app not in the foreground (%d): %s", pid, text[:80])
             return
@@ -592,10 +591,10 @@ class Reader:
         self._announcement(" ".join(text.split()), pid, t)
 
     def _output_console(self, module, lines: list[str], gen: int, t: float) -> None:
-        """Le righe nuove di una console (moduli/console.py), già col tetto: in coda, una frase per riga, così
-        un tasto le ferma tutte. Se dopo è stato premuto un tasto non si dicono più. Se la voce sta ancora
-        dicendo l'output di prima (un comando che non si ferma), quello lascia il posto a questo: la coda
-        non cresce più veloce di quanto si ascolta."""
+        """The new lines of a console (app_modules/console.py), already capped: queued, one sentence per line, so
+        a key stops them all. If a key was pressed afterwards they are no longer said. If the voice is still
+        saying the earlier output (a command that does not stop), that gives way to this: the queue
+        does not grow faster than it is listened to."""
         if gen != module.generation:
             return
         if self.voice.speak() and t - self._console_a < CONSOLE_FOLLOW_UP:
@@ -605,52 +604,52 @@ class Reader:
             self.voice.say(r, interrupt=False, written=True, since=t)
 
     def _spoken_from_app(self, text: str, channel: str, t: float) -> None:
-        """Quello che un'applicazione ha detto a NVDA o a JAWS, ricevuto da Grillo (receivers.py).
+        """What an application said to NVDA or JAWS, received by Grillo (receivers.py).
 
-        Non passa da _annuncio: l'app ha chiesto apposta di parlare, quindi vale anche se non è in
-        primo piano e anche se ripete la stessa frase, come farebbe con il lettore a cui si rivolge."""
+        It does not go through _announcement: the app asked to speak on purpose, so it counts even if it is not in
+        the foreground and even if it repeats the same sentence, as it would with the reader it addresses."""
         self.intake.spoken()
         now = time.perf_counter()
         if any(now - when < REPEATED and receivers.clean(notice) == text
                for notice, when in self._announced.items()):
-            return  # appena detto come avviso dell'app: una volta basta
+            return  # just said as an app notice: once is enough
         self._spoken_by_apps = {k: v for k, v in self._spoken_by_apps.items() if now - v < REPEATED}
         self._spoken_by_apps[text] = now
-        # Letta una volta sola: se un tasto zittisce la voce a metà dei pezzi, quelli dopo non si dicono.
+        # Read only once: if a key silences the voice halfway through the pieces, the later ones are not said.
         generation = self.voice.generation()
         if not self._backlog.accept(text, now, generation, stop=not self.voice.speak()):
-            # Un'app che parla più in fretta di quanto si riesca a dire: il resto si perde.
+            # An app that speaks faster than it can be said: the rest is lost.
             log.info("Too much speech waiting, discarded (%s): %s", channel, text[:80])
             return
         log.info("Spoken by an app (%s): %s", channel, text[:120])
         self.braille.message(text[:600], now)
-        for chunk in receivers.in_chunks(text):   # a pezzi: fra uno e l'altro un tasto ferma la voce
+        for chunk in receivers.in_chunks(text):   # in pieces: between one and the next a key stops the voice
             self.voice.say(chunk, interrupt=False, since=t, generation=generation)
 
     def _braille_from_app(self, text: str, channel: str, t: float) -> None:
-        """Un messaggio che un'app ha mandato alla barra di NVDA o di JAWS: sulla barra come avviso, senza voce."""
+        """A message an app sent to NVDA's or JAWS's bar: on the bar as a notice, without voice."""
         self.intake.spoken()
         log_bar.info("Braille from an app (%s): %s", channel, text[:120])
         self.braille.message(text, time.perf_counter())
 
     def _more_lines(self, when: float) -> bool:
-        """Il campo col focus va a capo (eventi.piu_righe), chiesto una volta sola per tasto: dopo una
-        freccia gli eventi del cursore arrivano anche due o tre di fila."""
+        """Whether the field with the focus wraps (events.more_lines), asked only once per key: after an
+        arrow the cursor events arrive two or three in a row."""
         if self._lines is None or self._lines[0] != when:
             self._lines = (when, events.more_lines())
         return self._lines[1]
 
     def _cursor(self, t: float) -> None:
-        """Il cursore del testo si è mosso dopo una freccia: si legge quello che c'è lì."""
+        """The text cursor moved after an arrow: what is there is read."""
         if not self._read:
             return
         unit, when = self._read
         if (unit == events.LINE and self._vk in (0x26, 0x28) and (self._last_element or {}).get("tipo") == _FIELD
                 and time.perf_counter() < when + AFTER_CURSOR and not self._more_lines(when)):
-            # Freccia su o giù in un campo di una riga: se sotto c'è un elenco di suggerimenti, tra un
-            # attimo arriva la voce scelta (vedi _scelta), e la riga del campo, che non è cambiata, non serve.
-            # Un campo che va a capo non ha suggerimenti: lì la riga si legge subito, senza aspettare
-            # (misurato con tools/bench_lettore.py: erano 60 ms in più a ogni riga).
+            # Up or down arrow in a one-line field: if there is a list of suggestions below, in a
+            # moment the chosen item arrives (see _choice), and the field's line, which has not changed, is not needed.
+            # A field that wraps has no suggestions: there the line is read at once, without waiting
+            # (measured with tools/bench_reader.py: it was 60 ms more on every line).
             return
         self._read = None
         if unit == _SELECTION:
@@ -673,19 +672,19 @@ class Reader:
             return
         text = self.module.text_at_cursor(self._last_element or {}, unit)
         if text is None:
-            return  # l'elemento non espone il testo: non c'è niente da leggere
+            return  # the element does not expose the text: there is nothing to read
         if unit == events.CHARACTER:
             spoken = _("new line") if text in ("\r", "\n", "\r\n") else character(text) if text else _("end")
         else:
             spoken = text.strip() or _("empty")
         self.voice.say(spoken, since=when, written=True)
-        self._line = events.line_and_position()  # dopo aver parlato: la copia per l'eco di Backspace
+        self._line = events.line_and_position()  # after speaking: the copy for the Backspace echo
         if self._line:
-            self._formats_of(self._line[0])   # la riga nuova: la sua formattazione, una volta
+            self._formats_of(self._line[0])   # the new line: its formatting, once
         self._line_to_braille()
 
     def _cursor_to_bar(self, t: float) -> None:
-        """Il cursore si è mosso senza un tasto (mouse, l'app, una sostituzione): la riga sulla barra."""
+        """The cursor moved without a key (mouse, the app, a replacement): the line on the bar."""
         self._bar_cursor = False
         u = self._last_element or {}
         if not self.module.follows_bar_cursor(u):
@@ -693,8 +692,8 @@ class Reader:
         self._line_and_selection_to_braille()
 
     def _line_and_selection_to_braille(self) -> None:
-        """La riga del cursore sulla barra con la parte selezionata sui punti 7 e 8 (solo con la barra
-        collegata: costa una domanda in più all'applicazione)."""
+        """The cursor's line on the bar with the selected part on dots 7 and 8 (only with the bar
+        connected: it costs one more question to the application)."""
         if self.braille.display is None or (self._last_element or {}).get("password"):
             return
         r = events.line_with_selection()
@@ -702,15 +701,15 @@ class Reader:
             self._line = (r[0], r[1])
             self.braille.text(*r, formats=self._formats_of(r[0]))
 
-    # --- la barra braille (braille.py, braille_hid.py) ------------------------------------------
+    # --- the braille bar (braille.py, braille_hid.py) --------------------------------------------
 
     def _bar(self, bar: "braille_hid.Bar | None") -> None:
-        """Una barra si è collegata, o si è staccata (None)."""
+        """A bar has connected, or disconnected (None)."""
         if bar is not None and (self.bars is None or bar is not self.bars.bar):
-            bar.close()   # di una ricerca già fermata (cambio di impostazioni): non è più quella giusta
+            bar.close()   # of a search already stopped (settings change): it is no longer the right one
             return
         if bar is not None and not self._line_to_braille() and self._last_element:
-            self._element_to_braille(self._last_element)  # subito dove si è, senza aspettare un tasto
+            self._element_to_braille(self._last_element)  # right away where we are, without waiting for a key
         self.braille.connect(bar)
         if bar is not None:
             lines = getattr(bar, "lines", 1)
@@ -728,7 +727,7 @@ class Reader:
         self.voice.say(text, interrupt=False)
 
     def _back(self, cells: list[int]) -> str:
-        """Dalle celle al testo con la tabella di adesso (liblouis o quella di riserva)."""
+        """From cells to text with the current table (liblouis or the fallback one)."""
         back = getattr(self.braille.translate, "back", None) or braille_translate.back_8_dots
         try:
             return back(cells)
@@ -737,12 +736,12 @@ class Reader:
             return braille_translate.back_8_dots(cells)
 
     def _bar_keys(self, g: "braille_hid.Gesture", t: float) -> None:
-        """Un gesto della barra: la mappa (braille_keys.py), poi la scrittura dalla tastiera braille e i tasti
-        di instradamento."""
+        """A bar gesture: the map (braille_keys.py), then writing from the braille keyboard and the routing
+        keys."""
         log_bar.info("Display keys: %s", g)
         self.voice.origin = t
-        # I nomi inglesi (braille_keys.gesture_name): alcuni driver danno ancora quelli italiani.
-        # Barre con lo spazio sinistro e destro: per i comandi e per scrivere valgono come lo spazio.
+        # The English names (braille_keys.gesture_name): some drivers still give the Italian ones.
+        # Bars with a left and right space: for commands and for typing they count like the space.
         keys = frozenset("space" if k in ("space_left", "space_right") else k
                          for k in braille_keys.gesture_names(g.keys))
         if keys != g.keys:
@@ -751,7 +750,7 @@ class Reader:
             self._bar_confirm(g)
             return
         if g.keys not in ({"forward"}, {"back"}):
-            self.voice.silence()   # come un tasto della tastiera; scorrere no: si segue la lettura con il dito
+            self.voice.silence()   # like a keyboard key; scrolling does not: reading is followed with the finger
         if g.cells and not g.keys:
             self._typing.end()
             if self._studio:
@@ -760,13 +759,13 @@ class Reader:
                 self._bar_route(g.cells[0])
             return
         if len(g.keys) == 1 and next(iter(g.keys)).startswith("char:"):
-            # Un carattere già tradotto da BRLTTY con la sua tabella: si scrive com'è.
+            # A character already translated by BRLTTY with its table: it is typed as it is.
             self._typing.end()
             self._bar_write(0, next(iter(g.keys))[len("char:"):])
             return
         action = self._bar_map.get(braille_keys.key(g.keys))
         if action == "keys:backspace" and self._typing.cells:
-            self._bar_write(*self._typing.delete())   # punto 7 dentro una parola: via l'ultima cella
+            self._bar_write(*self._typing.delete())   # dot 7 inside a word: the last cell goes away
         elif action:
             self._typing.end()
             self._bar_action(action)
@@ -781,14 +780,14 @@ class Reader:
     def _bar_action(self, action: str) -> None:
         kind, what = action.split(":", 1)
         if kind == "display" and what == "forward":
-            # Solo in un campo che va a capo: in uno di una riga (indirizzi, ricerca) giù sceglierebbe un suggerimento.
+            # Only in a field that wraps: in a one-line one (addresses, search) down would choose a suggestion.
             if not self.braille.forward() and self.braille.with_cursor() and self._more_lines(time.perf_counter()):
-                # In fondo alla riga di un campo si passa alla riga dopo, dall'inizio (come in NVDA).
+                # At the end of a field's line we go to the next line, from the start (as in NVDA).
                 self._bar_arrow(0x28)
                 self._bar_arrow(0x24)
         elif kind == "display" and what == "back":
             if not self.braille.back() and self.braille.with_cursor() and self._more_lines(time.perf_counter()):
-                # All'inizio della riga di un campo si torna alla fine della riga prima.
+                # At the start of a field's line we go back to the end of the previous line.
                 self._bar_arrow(0x26)
                 self._bar_arrow(0x23)
         elif kind == "display" and what == "study":
@@ -805,14 +804,14 @@ class Reader:
                 braille_keys.press(what)
                 t = time.perf_counter()
                 if len(codes) == 1:
-                    self._key(codes[0][0], "", t, from_bar=True)   # Backspace, Tab, Esc: come dall'hook
+                    self._key(codes[0][0], "", t, from_bar=True)   # Backspace, Tab, Esc: as from the hook
                 self._key_at, self._verify = t, t + AFTER_KEY
         elif kind == "command":
             self._with_echo(getattr(self, commands.method(what)))
 
     def _bar_write(self, delete: int, text: str) -> None:
-        """Scrive nell'applicazione quello che arriva dalla tastiera braille. L'hook non vede i tasti mandati da
-        Grillo: l'eco e la copia della riga si aggiornano qui, come per un tasto vero."""
+        """Types into the application what comes from the braille keyboard. The hook does not see keys sent by
+        Grillo: the echo and the line copy are updated here, as for a real key."""
         if not delete and not text:
             return
         if not braille_keys.write(text, delete):
@@ -833,15 +832,15 @@ class Reader:
         self._line_to_braille()
 
     def _bar_study(self, cell: int) -> None:
-        """Modalità studio: il carattere sotto la cella, detto. Il cursore non si sposta."""
+        """Study mode: the character under the cell, said. The cursor does not move."""
         ch = self.braille.char_at_cell(cell)
         self.voice.say(_("empty") if ch is None else character(ch), force=True)
 
     def _bar_confirm(self, g: "braille_hid.Gesture") -> None:
-        """Una domanda dell'assistente in attesa: s o n scritte sulla tastiera braille rispondono. La risposta
-        viene da chi ha davanti la barra, quindi da chi ha letto la domanda (channel.py)."""
+        """A pending assistant question: s or n typed on the braille keyboard answer. The answer
+        comes from whoever has the bar in front, so from whoever read the question (channel.py)."""
         if g.keys == {"forward"}:
-            self.braille.forward()      # una domanda più lunga della barra si legge scorrendo
+            self.braille.forward()      # a question longer than the bar is read by scrolling
             return
         if g.keys == {"back"}:
             self.braille.back()
@@ -852,24 +851,24 @@ class Reader:
         if braille_keys.only_dots(g.keys):
             letter = self._back([braille_keys.dots(g.keys)]).lower()
         elif len(g.keys) == 1 and next(iter(g.keys)).startswith("char:"):
-            letter = next(iter(g.keys))[len("char:"):].lower()   # già tradotta da BRLTTY
+            letter = next(iter(g.keys))[len("char:"):].lower()   # already translated by BRLTTY
         else:
             letter = ""
-        vk = {"s": VK["s"], "y": VK["y"], "n": VK["n"]}.get(letter, 0)  # sì o yes: la S e la Y valgono uguale
+        vk = {"s": VK["s"], "y": VK["y"], "n": VK["n"]}.get(letter, 0)  # yes (sì) or yes: S and Y count the same
         self._confirm_key(vk, time.perf_counter())
 
     def _bar_arrow(self, vk: int, speak: bool = False) -> None:
-        """Manda un tasto all'applicazione come fa il rotore. Con parla, nel testo si legge dove si arriva."""
+        """Sends a key to the application as the rotor does. With speak, in the text it is read where we arrive."""
         t = time.perf_counter()
         if vk in (0x25, 0x26, 0x27, 0x28, 0x0D) and self.rotor_context() == "web":
-            self._quick(False, False, vk, t)   # in una pagina in navigazione le frecce e Invio sono di Grillo
+            self._quick(False, False, vk, t)   # in a page in navigation the arrows and Enter are Grillo's
             return
         self._key_at, self._vk, self._word = t, vk, ""
         if vk == 0x0D:
-            self._line = None   # Invio: la riga non è più quella (come dalla tastiera)
+            self._line = None   # Enter: the line is no longer the same (as from the keyboard)
         writable = self.module.reads_at_cursor(self._last_element or {})
         self._read = (_MOVES[vk][1], t) if speak and writable and vk in _MOVES else None
-        if vk == 0x0D:  # Invio non è un tasto esteso (lo sarebbe quello del tastierino)
+        if vk == 0x0D:  # Enter is not an extended key (the numeric keypad one would be)
             user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, 0, 0)
             user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, _KEY_UP, 0)
         else:
@@ -877,7 +876,7 @@ class Reader:
         self._verify = t + AFTER_KEY
 
     def _bar_route(self, cell: int) -> None:
-        """Un tasto di instradamento: chiude un messaggio, nel testo porta il cursore su quel carattere."""
+        """A routing key: closes a message, in the text it brings the cursor to that character."""
         if self.braille.has_message():
             self.braille.route(cell)
             return
@@ -892,7 +891,7 @@ class Reader:
         self._key_at, self._vk, self._word = time.perf_counter(), vk, ""
 
     def _braille_settings(self, keys: set[str]) -> None:
-        """Le impostazioni del braille cambiate dall'interfaccia: valgono subito (thread del lettore)."""
+        """The braille settings changed from the interface: they apply at once (reader thread)."""
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
         self._bar_map = braille_keys.key_map(_file_braille_keys(), _command_methods())
         if "braille.table" in keys:
@@ -909,7 +908,7 @@ class Reader:
             if self.braille.display is not None:
                 self.braille.display.blinks = read("braille.cursor_blink")
         if keys & {"braille.manufacturer_drivers", "braille.driver", "braille.port", "braille.brltty"} and self.bars is not None:
-            # Un'altra famiglia o un'altra porta: si ricomincia a cercare da capo.
+            # Another family or another port: the search starts over.
             self.bars.stop()
             self.bars = None
             self.braille.connect(None)
@@ -926,8 +925,8 @@ class Reader:
                 self.braille.connect(None)
 
     def _element_to_braille(self, d: dict, with_header: bool = False, context: str = "") -> None:
-        """Un elemento sulla barra, come vuole la presentazione (anche quella per programma). In una cella di
-        tabella, l'intestazione della colonna quando cambia colonna (come in NVDA)."""
+        """An element on the bar, as the presentation wants (also the per-program one). In a table
+        cell, the column header when the column changes (as in NVDA)."""
         chunks = parts(d)
         if with_header and self.braille.display is not None and d.get("tipo") == _CELL:
             head = events.column_header()
@@ -936,7 +935,7 @@ class Reader:
             self._header = head
         else:
             self._header = ""
-        if context:   # la finestra appena cambiata, dopo l'elemento (come lo dice la voce, ma in fondo)
+        if context:   # the window that has just changed, after the element (said like the voice does, but at the end)
             chunks.append(("contesto", context))
         app = ""
         if self.braille.presentation.need_app() and d.get("pid"):
@@ -944,10 +943,10 @@ class Reader:
         self.braille.element(chunks, app, str(d.get("tipo_locale") or ""))
 
     def _with_echo(self, do, reading: bool = False) -> None:
-        """Fa `fai` e, se ha parlato senza toccare la barra, mette sulla barra quello che ha detto: un avviso
-        (che dura secondo quanto è lungo), o con lettura un testo che resta finché non arriva altro. Così chi
-        usa solo il braille riceve anche il titolo, l'ora, la barra di stato, l'OCR, la revisione."""
-        if self._eco is not None:   # dentro un altro: raccoglie quello di fuori
+        """Does `do` and, if it spoke without touching the bar, puts on the bar what it said: a notice
+        (lasting according to its length), or with reading a text that stays until something else arrives. This way whoever
+        uses only braille also gets the title, the time, the status bar, OCR, review."""
+        if self._eco is not None:   # inside another one: it collects the outer one's
             do()
             return
         self._eco, before = [], self.braille.version
@@ -958,16 +957,16 @@ class Reader:
             if spoken and self.braille.version == before:
                 text = " ".join(" ".join(spoken).split())[:ECHO_LONG]
                 if reading or len(text) > ECHO_NOTICE:
-                    # Lungo (leggi da qui in una pagina, una finestra intera): da leggere scorrendo, non un avviso
-                    # che copre tutto per minuti.
+                    # Long (read from here in a page, a whole window): to be read by scrolling, not a notice
+                    # that covers everything for minutes.
                     self.braille.reading(text)
                 else:
                     duration = min(60.0, max(self.braille.message_duration, len(text) / 8))
                     self.braille.message(text, time.perf_counter(), duration)
 
     def _assistant_answer(self, text: str) -> None:
-        """Il testo di una risposta dell'assistente, che arriva a frasi mentre la voce la dice: sulla barra
-        tutta la risposta fino a qui, senza spostare chi sta già leggendo."""
+        """The text of an assistant answer, which arrives in sentences while the voice says it: on the bar
+        the whole answer up to now, without moving whoever is already reading."""
         now = time.perf_counter()
         text = " ".join(str(text).split())[:5000]
         if not text:
@@ -978,15 +977,15 @@ class Reader:
         self.braille.reading(text, resume=True)
 
     def _line_to_braille(self) -> bool:
-        """La riga del cursore (self._riga) sulla barra, se c'è. Di una password no: resta l'elemento."""
+        """The cursor's line (self._line) on the bar, if there is one. Not for a password: the element stays."""
         if not self._line or (self._last_element or {}).get("password"):
             return False
         self.braille.text(*self._line, formats=self._formats_of(self._line[0], ask=False))
         return True
 
     def _formats_of(self, line: str, ask: bool = True) -> list[tuple[int, int]] | None:
-        """Grassetto, corsivo e sottolineato della riga del cursore, con «braille.formatting» accesa e la
-        barra collegata. chiedi=False (mentre si scrive): solo quelli già chiesti per questa stessa riga."""
+        """Bold, italic and underline of the cursor's line, with "braille.formatting" on and the
+        bar connected. ask=False (while typing): only those already asked for this same line."""
         if self.braille.display is None or not self._formatting:
             return None
         if ask and (self._formats is None or self._formats[0] != line):
@@ -994,46 +993,46 @@ class Reader:
         return self._formats[1] if self._formats and self._formats[0] == line else None
 
     def _choice(self, name: str, role: int, t: float) -> None:
-        """Windows dice che qualcosa è stato scelto, subito dopo un tasto (vedi fuoco.cosa_e_la_scelta)."""
+        """Windows says something was chosen, right after a key (see focus.what_is_the_choice)."""
         what = focus.what_is_the_choice(role, (self._last_element or {}).get("tipo"))
         if what == "scheda":
             self._tab = (name, t)
         elif what == "voce":
-            self._spoken_choice, self._read = (name, t), None  # al posto della riga del campo
+            self._spoken_choice, self._read = (name, t), None  # in place of the field's line
 
     def _suggestion(self) -> None:
-        """Il suggerimento scelto con le frecce sotto un campo: il focus è rimasto nel campo, lo si dice."""
+        """The suggestion chosen with the arrows under a field: the focus stayed in the field, so it is said."""
         (name, t), self._spoken_choice = self._spoken_choice, None
         log.info("Choice: %s", name)
         self.voice.say(name, since=self._key_at if t - self._key_at < 1.0 else t)
 
     def _focus(self, d: dict, t: float) -> None:
         self._verify = 0.0
-        self._typing.end()  # la parola scritta dalla tastiera braille finisce dove era
-        self._formats = None    # un altro elemento: la formattazione si richiede
-        self._spoken_choice = None  # il focus si è mosso: la voce scelta la dice lui
-        self._nav = None  # la navigazione a oggetti riparte da dove va il focus
+        self._typing.end()  # the word typed from the braille keyboard ends where it was
+        self._formats = None    # another element: the formatting is asked again
+        self._spoken_choice = None  # the focus moved: the chosen item is said by it
+        self._nav = None  # object navigation restarts from where the focus goes
         self._focus_module(d)
         if self.module.on_focus(d, user32.GetForegroundWindow()):
             self._last_element, self._last_at = d, t
-            return  # il focus l'ha spostato il lettore navigando nella pagina: l'ha già detto
+            return  # the focus was moved by the reader navigating in the page: it has already said it
         if d.get("tipo") == 50010 or (d.get("tipo") == 50032 and d.get("classe") == "Popup"):
-            return  # la barra dei menu, o la finestra che ospita un menu moderno: subito dopo arriva la voce
+            return  # the menu bar, or the window that hosts a modern menu: right after the item arrives
         if same(d, self._last_element) and t - self._last_at < 0.3 and states(d) == states(self._last_element):
-            return  # lo stesso evento arrivato due volte
+            return  # the same event arrived twice
         if (same(d, self._last_element, rectangle=False) and states(d) == states(self._last_element)
                 and d.get("posizione") == self._last_element.get("posizione")
                 and (t - self._last_at < WHILE_APPEARING or focus.same_element(d, self._last_element))):
-            # Lo stesso elemento che si sposta: un menu che compare con un'animazione, un pannello che
-            # si chiude scorrendo (le impostazioni rapide). Non è un elemento nuovo.
+            # The same element moving: a menu that appears with an animation, a panel that
+            # closes by sliding (quick settings). It is not a new element.
             self._last_element = d
             return
         since = self._key_at if t - self._key_at < 1.0 else t
         window = user32.GetForegroundWindow()
         text = phrase(d)
-        if self._col_focus:  # la pagina di Grillo appena comparsa: prima di che cosa ha il focus
+        if self._col_focus:  # the Grillo page that has just appeared: before what has the focus
             page, self._col_focus = self._col_focus[0], None
-            # Il focus sull'etichetta della pagina, che si chiama come il titolo: già detto, non si ripete.
+            # The focus on the page's label, which is named like the title: already said, it is not repeated.
             text = page if page.startswith(f"{text}. ") else f"{page.rstrip('. ')}. {text}"
         context = ""
         if window != self._window:
@@ -1044,24 +1043,24 @@ class Reader:
                 context = title
         tab, self._tab = self._tab, None
         if (tab and t - tab[1] < AFTER_CHANGE and d.get("tipo") != _TAB and tab[0] != d.get("nome")):
-            text = _("tab {name}. {text}").format(name=tab[0], text=text)  # Ctrl+Tab: in quale pagina si è finiti
+            text = _("tab {name}. {text}").format(name=tab[0], text=text)  # Ctrl+Tab: which page we ended up in
         self._last_element, self._last_at = d, t
         log.info("Focus: %s", text)
         self.voice.say(text, since=since)
-        # Dopo aver parlato: la riga dove sta il cursore, per dire che cosa cancella Backspace.
+        # After speaking: the line where the cursor is, to say what Backspace deletes.
         self._line = events.line_and_position() if self.module.follows_bar_cursor(d) else None
-        # Sulla barra: in un campo la riga col cursore, altrimenti l'elemento.
+        # On the bar: in a field the line with the cursor, otherwise the element.
         if not self._line_to_braille():
             self._element_to_braille(d, with_header=True, context=context)
 
     def _menu(self, d: dict, t: float) -> None:
-        """Una voce di un menu classico (vedi menu.py): arriva già descritta dall'evento di Windows."""
+        """An item of a classic menu (see menu.py): it arrives already described by the Windows event."""
         self._verify = 0.0
         self._nav = None
         u = self._last_element
         if (u and u.get("menu") and t - self._last_at < 0.3
                 and all(u.get(k) == d.get(k) for k in ("nome", "posizione", "hwnd", "di_menu", "abilitato"))):
-            return  # lo stesso evento arrivato due volte
+            return  # the same event arrived twice
         since = self._key_at if t - self._key_at < 1.0 else t
         self._last_element, self._last_at, self._line = d, t, None
         text = phrase(d)
@@ -1072,18 +1071,18 @@ class Reader:
     def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False,
                from_bar: bool = False) -> None:
         if not from_bar:
-            self._typing.end()   # la tastiera del PC: la parola della tastiera braille è finita
+            self._typing.end()   # the PC keyboard: the braille keyboard's word is finished
         if ctrl and vk in (0x42, 0x49, 0x55):
-            self._formats = None     # Ctrl+B, I, U: la formattazione della riga cambia, il testo no
+            self._formats = None     # Ctrl+B, I, U: the line's formatting changes, the text does not
         self._key_at, self._vk = t, vk
         self.module.key(vk)
         self._read = None
         if not ch and vk in _MOVES and self._last_element and self.module.reads_at_cursor(self._last_element):
-            # Con Maiuscolo le frecce selezionano: si dice la selezione, non quello che c'è al cursore.
+            # With Shift the arrows select: the selection is said, not what is at the cursor.
             self._read = (_SELECTION if shift and vk != 0x2E else _MOVES[vk][0 if ctrl else 1], t)
         if vk in CTRL:
-            return  # Ctrl da solo è «taci», già fatto
-        # (anche in un paragrafo di LibreOffice si scrive, anche se per UI Automation non è un campo: vedi Modulo.si_scrive)
+            return  # Ctrl alone is "silence", already done
+        # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)
         writes = bool(self._last_element) and self.module.can_write(self._last_element)
         if ch:
             if self._last_element and self._last_element.get("password"):
@@ -1099,15 +1098,15 @@ class Reader:
                 elif self.character_echo:
                     self.voice.say(character(ch), since=t)
             if writes:
-                if self._line is not None:  # la copia della riga segue quello che si scrive
+                if self._line is not None:  # the line copy follows what is typed
                     r, p = self._line
                     self._line = (r[:p] + ch + r[p:], p + 1)
                     self._line_to_braille()
-                return  # in un campo il valore cambia a ogni lettera: non va riletto
+                return  # in a field the value changes at every letter: it must not be reread
         elif vk == 0x08:
-            # Backspace. Leggere il carattere dal documento prima che sparisca vorrebbe dire fermare il
-            # tasto finché l'app non risponde. Se lo si è appena scritto si sa già; se no, dopo il tasto si
-            # confronta la riga con la copia di prima (vedi _cursore e _cancellato).
+            # Backspace. Reading the character from the document before it disappears would mean stopping the
+            # key until the app responds. If it was just typed it is already known; if not, after the key the
+            # line is compared with the earlier copy (see _cursor and _deleted).
             password = bool(self._last_element) and self._last_element.get("password")
             if self._word and writes and self.character_echo and not password:
                 self.voice.say(character(self._word[-1]), since=t)
@@ -1121,12 +1120,12 @@ class Reader:
         else:
             self._word = ""
             if vk not in _MOVES:
-                self._line = None  # Invio, Tab, incolla...: la copia della riga non vale più
+                self._line = None  # Enter, Tab, paste...: the line copy is no longer valid
         self._verify = t + AFTER_KEY
 
     def _focus_now(self) -> dict | None:
-        """L'elemento che ha il focus: quello che dice UI Automation, raffinato dal modulo del suo programma
-        (di una finestra Java Windows dà solo la cornice: il modulo Java lo chiede al ponte)."""
+        """The element that has the focus: what UI Automation says, refined by its program's module
+        (for a Java window Windows gives only the frame: the Java module asks the bridge)."""
         d = events.focus_now()
         if not d:
             return d
@@ -1134,26 +1133,26 @@ class Reader:
         return self.app_modules.for_device(d, window).focus_now(d, window)
 
     def _focus_module(self, d: dict) -> None:
-        """Il focus annunciato è d: il suo modulo diventa quello del lettore, e quello di prima, se è un altro,
-        sa che il focus l'ha lasciato (la pagina web esce dalla modalità navigazione). Solo qui e solo per il
-        focus annunciato: un comando che chiede il focus per leggerlo non cambia modulo."""
+        """The announced focus is d: its module becomes the reader's, and the previous one, if it is another,
+        learns that the focus has left it (the web page leaves browse mode). Only here and only for the
+        announced focus: a command that asks for the focus to read it does not change module."""
         m = self.app_modules.for_device(d, user32.GetForegroundWindow())
         if m is not self.module:
             self.module.released()
             self.module = m
 
     def _menu_java(self, d: dict, t: float) -> None:
-        """Una voce di un menu di Java: arriva già descritta dal ponte (vedi java.py)."""
+        """An item of a Java menu: it arrives already described by the bridge (see java.py)."""
         self._focus(d, t)
 
     def _look_again(self) -> None:
-        """Dopo un tasto senza cambio di focus: una spunta, un valore o una voce possono essere cambiati."""
+        """After a key without a focus change: a tick, a value or an item may have changed."""
         if self.module.menu_open(self._last_element):
-            return  # con un menu aperto UI Automation resta su barra o casella (o Java dov'era): vale la voce detta
+            return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
         d = self._focus_now()
         if not d:
-            # L'applicazione non risponde (sta partendo, è occupata): si riprova per un po', invece di
-            # tacere finché non arriva un altro evento.
+            # The application does not respond (it is starting, it is busy): it retries for a while, instead of
+            # staying silent until another event arrives.
             now = time.perf_counter()
             self._mute_since = self._mute_since or now
             if now - self._mute_since < NO_ANSWER:
@@ -1163,16 +1162,16 @@ class Reader:
         u = self._last_element
         if (u and u.get("classe_menu") == menu.DROPDOWN and d.get("tipo") == _COMBO_BOX
                 and " ".join(str(d.get("valore") or "").split()) == u.get("nome")):
-            self._last_element = d  # la voce scelta è già stata detta: la casella, che ora ha quel valore, non si rilegge
+            self._last_element = d  # the chosen item has already been said: the box, which now has that value, is not reread
             return
         if (d.get("paragrafo") and u and u.get("paragrafo") and d.get("rid") and d.get("rid") == u.get("rid")):
-            self._last_element = d  # lo stesso paragrafo, cambiato scrivendo o cancellando: non si rilegge
+            self._last_element = d  # the same paragraph, changed by typing or deleting: it is not reread
             return
         if not same(d, self._last_element):
             now = time.perf_counter()
-            # Elementi che di solito non restano: una finestra che si apre o si chiude, la casella tra una
-            # voce e l'altra della sua tendina aperta (vedi fuoco.py). Si dicono solo se il focus resta lì;
-            # la scrivania intera mai, ma si torna a guardare finché Windows non sa rispondere meglio.
+            # Elements that usually do not stay: a window that opens or closes, the box between one
+            # item and the next of its open drop-down (see focus.py). They are said only if the focus stays there;
+            # the whole desktop never, but we keep looking until Windows can answer better.
             desktop = focus.root(d)
             if desktop or focus.is_passing(d) or focus.is_returning(self._last_element, d):
                 if not (self._deferred and same(d, self._deferred[0])):
@@ -1189,8 +1188,8 @@ class Reader:
             self._focus(d, now)
             return
         self._deferred = None
-        # Anche se l'elemento è lo stesso: una finestra del browser arriva in primo piano dopo che
-        # il suo focus è già stato annunciato, e la pagina va agganciata lo stesso.
+        # Even if the element is the same: a browser window comes to the front after its focus
+        # has already been announced, and the page must be hooked all the same.
         self._focus_module(d)
         self.module.on_focus(d, user32.GetForegroundWindow())
         before = states(self._last_element) if not self.module.reads_at_cursor(d) else states(d)
@@ -1200,16 +1199,16 @@ class Reader:
             log.info("Changed: %s", new_ones)
             self.voice.say(", ".join(new_ones), since=self._key_at)
             if not self.braille.with_cursor():
-                self._element_to_braille(d)  # la spunta o il valore nuovi anche sulla barra
+                self._element_to_braille(d)  # the new tick or value also on the bar
 
-    # --- pagine web (web.py) ------------------------------------------------------------------
+    # --- web pages (web.py) ---------------------------------------------------------------------
 
     def _index(self, hwnd: int, index) -> None:
         self.web.ready_flag(hwnd, index, events.focus_now())
 
     def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
-        """Un tasto senza tasto Grillo che in una pagina web va al lettore (H, K, frecce, Invio...). Quello che
-        si dice va anche sulla barra, come riga da leggere: è dove si è arrivati nella pagina."""
+        """A key without the Grillo key that in a web page goes to the reader (H, K, arrows, Enter...). What
+        is said also goes on the bar, as a line to read: it is where we arrived in the page."""
         self._with_echo(lambda: self._quick_web(ctrl_alt, shift, vk, t), reading=True)
 
     def _quick_web(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
@@ -1219,17 +1218,17 @@ class Reader:
         if to_activate is not None:
             self._nav = to_activate
             self.object_activate()
-            # In una pagina la conferma è quello che la pagina fa (si apre un collegamento, compare
-            # un messaggio): «Fatto» si direbbe sopra, e coprirebbe proprio quel messaggio.
+            # In a page the confirmation is what the page does (a link opens, a
+            # message appears): "Fatto" ("Done") would be said on top, and would cover that very message.
             self._silent = True
 
     def change_mode(self) -> None:
         self.web.change()
 
-    # --- il rotore (Grillo+Alt+frecce; i modi sono in rotore.py) -------------------------------
+    # --- the rotor (Grillo+Alt+arrows; the modes are in rotor.py) -----------------------------------
 
     def rotor_context(self) -> str:
-        """«web» in una pagina in modalità navigazione, «testo» dove si scrive, altrimenti «altro»."""
+        """"web" in a page in browse mode, "testo" where you type, otherwise "altro"."""
         return self.module.rotor_context(self._last_element or {}, user32.GetForegroundWindow())
 
     def rotor_right(self) -> None:
@@ -1252,8 +1251,8 @@ class Reader:
         self._rotor_show(value)
 
     def _rotor_move(self, up: bool) -> None:
-        """Su e giù nel modo scelto. Le impostazioni dicono il valore nuovo (o il blocco, e basta);
-        nella pagina e nel testo si dice solo quello a cui si arriva."""
+        """Up and down in the chosen mode. The settings say the new value (or the lock, and that is all);
+        in the page and in the text only what we arrive at is said."""
         self.rotor.context(self.rotor_context())
         mode = self.rotor.chosen()
         t = time.perf_counter()
@@ -1267,24 +1266,24 @@ class Reader:
         else:
             arrows, ctrl, unit = _ROTOR_TEXT[mode.key]
             vk = arrows[0 if up else 1]
-            # Il tasto mandato è «finto» e il lettore non lo vede: qui si fa quello che _tasto fa per una
-            # freccia vera, prima di mandarlo (l'evento del cursore può arrivare subito). Come lì, in un
-            # paragrafo di LibreOffice non si legge al cursore: lo dice il focus, che passa al paragrafo nuovo.
+            # The key sent is "fake" and the reader does not see it: here we do what _key does for a
+            # real arrow, before sending it (the cursor event may arrive at once). As there, in a
+            # LibreOffice paragraph it is not read at the cursor: the focus says it, which moves to the new paragraph.
             self._key_at, self._vk, self._word = t, vk, ""
             self._read = (unit, t) if self.module.reads_at_cursor(self._last_element or {}) else None
             self._rotor_arrow(vk, ctrl)
             self._rotor_show()
 
     def _rotor_arrow(self, vk: int, ctrl: bool) -> None:
-        """Manda una freccia all'applicazione. Se l'utente tiene ancora Alt (Grillo+Alt+freccia), prima Alt su,
-        preceduto da un tasto neutro perché l'applicazione non apra la barra dei menu; dai gesti del touchpad
-        Alt non c'è e la freccia va da sola. Tutti tasti «finti»: il hook li lascia passare senza contarli
-        (vedi tasti.Tasti._tasto)."""
-        def press(vk: int, flag: int = 0) -> None:  # con il codice di scansione, come un tasto vero
+        """Sends an arrow to the application. If the user still holds Alt (Grillo+Alt+arrow), first Alt up,
+        preceded by a neutral key so the application does not open the menu bar; from the touchpad gestures
+        there is no Alt and the arrow goes alone. All "fake" keys: the hook lets them through without counting them
+        (see keys.Keys._key)."""
+        def press(vk: int, flag: int = 0) -> None:  # with the scan code, like a real key
             user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flag, 0)
 
         down = self.keys._down
-        if any(a in down for a in ALT):  # Alt dell'utente, come lo vede il hook
+        if any(a in down for a in ALT):  # the user's Alt, as the hook sees it
             press(_NEUTRAL)
             press(_NEUTRAL, _KEY_UP)
             press(0x12, _KEY_UP)
@@ -1296,7 +1295,7 @@ class Reader:
             press(0x11, _KEY_UP)
 
     def _rotor_value(self, mode: Mode) -> str:
-        """Il valore di adesso di un modo che è un'impostazione («3», «100», «attivo»); "" per gli altri."""
+        """The current value of a mode that is a setting ("3", "100", "attivo" (on)); "" for the others."""
         if mode.key == "velocita":
             return str(self.voice.speed)
         if mode.key == "volume":
@@ -1306,16 +1305,16 @@ class Reader:
         return ""
 
     def _rotor_show(self, value: str = "") -> None:
-        """Il disco dell'interfaccia: i modi del contesto, quello scelto e il suo valore."""
+        """The interface's disc: the context's modes, the chosen one and its value."""
         if self.channel:
             valid = self.rotor.valid()
             self.channel.send({"t": "rotore", "a": "interfaccia", "modi": [m.name for m in valid],
                                "scelto": valid.index(self.rotor.chosen()), "valore": value})
 
-    # --- la modalità touchpad (Grillo+Maiuscolo+T; touchpad.py e gesti.py) -------------------
+    # --- touchpad mode (Grillo+Shift+T; touchpad.py and gestures.py) ---------------------------
 
     def touchpad_mode(self) -> None:
-        """Entra o esce. Le dita arrivano dal thread del touchpad in coda (_dita) e i gesti si fanno qui."""
+        """Enters or exits. The fingers arrive from the touchpad thread in the queue (_fingers) and the gestures are done here."""
         if self.touchpad is not None:
             self._exit_touchpad()
             return
@@ -1323,7 +1322,7 @@ class Reader:
         if why:
             self.voice.say(why)
             return
-        # Gli eventi portano con sé il loro touchpad: uno vecchio (di una volta già finita) non spegne quello nuovo.
+        # The events carry their own touchpad: an old one (from a mode already finished) does not turn off the new one.
         tp = touchpad.Touchpad(lambda d, t: self._q.put(("dita", d, t)),
                                lambda: self._q.put(("esci_touchpad", tp)))
         try:
@@ -1340,13 +1339,13 @@ class Reader:
             self.voice.sound("rotore")
 
     def _esc_touchpad(self, tp: "touchpad.Touchpad") -> None:
-        """Esc nella modalità touchpad, dal thread del hook: il mouse si sblocca subito (anche se il thread del
-        lettore è fermo su un'applicazione che non risponde), il resto passa dalla coda."""
+        """Esc in touchpad mode, from the hook thread: the mouse is unblocked at once (even if the
+        reader's thread is stuck on an unresponsive application), the rest goes through the queue."""
         tp.active = False
         self._q.put(("esci_touchpad", tp))
 
     def _turn_off_touchpad(self) -> bool:
-        """Spegne la modalità touchpad se è accesa (tasto, Esc, caduta del suo thread, chiusura)."""
+        """Turns off touchpad mode if it is on (key, Esc, its thread crashing, closing)."""
         tp, self.touchpad, self._gestures = self.touchpad, None, None
         self.keys.on_esc = None
         if tp is None:
@@ -1356,41 +1355,41 @@ class Reader:
         return True
 
     def _touchpad_show(self, active: bool) -> None:
-        """L'interfaccia tiene l'etichetta «Rotore» finché la modalità touchpad è accesa."""
+        """The interface keeps the "Rotor" label while touchpad mode is on."""
         if self.channel:
             self.channel.send({"t": "touchpad", "a": "interfaccia", "attivo": active})
 
     def _exit_touchpad(self, tp: "touchpad.Touchpad | None" = None) -> None:
         if tp is not None and tp is not self.touchpad:
-            return  # un Esc o una caduta di una modalità touchpad già finita
+            return  # an Esc or a crash of a touchpad mode already finished
         if self._turn_off_touchpad():
             self.voice.say(_("Normal touchpad"))
 
     def _fingers(self, fingers: dict, t: float) -> None:
-        g = self._gestures  # una volta sola: la modalità può spegnersi intanto
+        g = self._gestures  # only once: the mode may turn off meanwhile
         if g:
             g.frame(fingers, t)
 
     def _gesture(self, name: str) -> None:
-        """Un gesto riconosciuto (gestures.py): fa quello che fanno i tasti, come in VoiceOver."""
+        """A recognized gesture (gestures.py): does what the keys do, as in VoiceOver."""
         t = time.perf_counter()
         self.voice.origin = t
         log.info("Gesture: %s", name)
         if name == "tocco_due":
-            self.voice.silence()  # come Ctrl da solo
+            self.voice.silence()  # like Ctrl alone
         elif name in _ROTOR_GESTURES:
             self._with_echo(getattr(self, commands.method(_ROTOR_GESTURES[name])))
         elif name in _PAGE_GESTURES and self.rotor_context() == "web":
-            self._quick(False, False, _PAGE_GESTURES[name], t)  # come il tasto vero nella pagina
+            self._quick(False, False, _PAGE_GESTURES[name], t)  # like the real key in the page
         elif name in _OBJECT_GESTURES:
             self._with_echo(getattr(self, commands.method(_OBJECT_GESTURES[name])))
 
-    # --- comandi (tasto Grillo + ...) --------------------------------------------------------
+    # --- commands (Grillo key + ...) ------------------------------------------------------------
 
     def _command(self, ctrl: bool, shift: bool, vk: int, t: float, alt: bool = False) -> None:
         name = self.commands.get(commands.key(ctrl, shift, vk, alt))
         if name:
-            self.voice.origin = t  # il ritardo si conta dal tasto, non da quando la frase è pronta
+            self.voice.origin = t  # the delay is counted from the key, not from when the sentence is ready
             log.info("Command: %s", name[0])
             self._with_echo(getattr(self, commands.method(name[0])))
 
@@ -1410,27 +1409,27 @@ class Reader:
     def read_window(self) -> None:
         window = user32.GetForegroundWindow()
         self.voice.say(_title(window) or _("Untitled window"))
-        self._window_generation = self.voice.generation()  # un tasto premuto intanto zittisce anche il resto
-        # In sottofondo: con migliaia di elementi (una cartella piena) leggerli tutti chiede dei secondi, e
-        # intanto il lettore deve continuare a rispondere ai tasti.
+        self._window_generation = self.voice.generation()  # a key pressed meanwhile also silences the rest
+        # In the background: with thousands of elements (a full folder) reading them all takes seconds, and
+        # meanwhile the reader must keep answering to keys.
         self._in_background(lambda hwnd: (hwnd, _window_phrases(hwnd)), window, event="finestra_letta")
 
     def _window_read(self, n: int, was_read: tuple[int, list[str]] | str, t: float) -> None:
         if n != self._open_request:
-            return  # nel frattempo è stato chiesto altro
-        # Come se fosse ancora il comando: quello che si dice va anche sulla barra, da leggere scorrendo.
+            return  # in the meantime something else was asked
+        # As if it were still the command: what is said also goes on the bar, to be read by scrolling.
         self._with_echo(lambda: self._say_window(was_read), reading=True)
 
     def _say_window(self, was_read: tuple[int, list[str]] | str) -> None:
-        if isinstance(was_read, str):  # la lettura non è riuscita: lo dice
+        if isinstance(was_read, str):  # the reading failed: it says so
             self.voice.say(was_read, interrupt=False)
             return
         window, texts = was_read
         for text in texts:
             self.voice.say(text, interrupt=False, generation=self._window_generation)
         if len(texts) < understand.TOO_FEW:
-            # La finestra non espone niente (un'app remota, un programma disegnato a mano): invece
-            # del silenzio si leggono le scritte dai pixel.
+            # The window exposes nothing (a remote app, a hand-drawn program): instead
+            # of silence the texts are read from the pixels.
             self._ocr(window)
 
     def read_ocr(self) -> None:
@@ -1448,11 +1447,11 @@ class Reader:
 
         self._in_background(work, window)
 
-    # --- funzioni intelligenti (capire.py): lente, in un thread a parte ---------------------------
+    # --- smart features (understand.py): lens, in a separate thread ------------------------------
 
     def _in_background(self, work, window: int, t: float | None = None, event: str = "risposta") -> None:
-        """lavoro(finestra) in un thread a parte; il risultato torna nel thread del lettore come
-        (evento, numero della richiesta, risultato, istante). Solo l'ultima richiesta vale."""
+        """work(window) in a separate thread; the result returns in the reader's thread as
+        (event, request number, result, instant). Only the last request counts."""
         self._open_request += 1
         n, t = self._open_request, t or self.voice.origin or time.perf_counter()
 
@@ -1468,12 +1467,12 @@ class Reader:
 
     def _answer(self, n: int, text: str, t: float) -> None:
         if n != self._open_request:
-            return  # nel frattempo è stato chiesto altro
-        # In coda, non sopra quello che si sta ascoltando; a frasi, così Ctrl le ferma subito.
+            return  # in the meantime something else was asked
+        # In the queue, not over what is being listened to; by sentences, so Ctrl stops them at once.
         for f in (f.strip() for f in _PHRASES.split(text)):
             if f:
                 self.voice.say(f, interrupt=False, since=t)
-        self.braille.reading(" ".join(text.split()) or _("empty"))   # una descrizione, l'OCR: da leggere scorrendo
+        self.braille.reading(" ".join(text.split()) or _("empty"))   # a description, OCR: to be read by scrolling
 
     def describe_screen(self) -> None:
         self.voice.say(_("Looking at the screen"))
@@ -1488,7 +1487,7 @@ class Reader:
         self._in_background(lambda hwnd: understand.summarize(hwnd, self.web), user32.GetForegroundWindow())
 
     def _understand_remote(self, kind: str) -> None:
-        """Con Grillo intero: il materiale lo raccoglie il lettore, al modello chiede l'assistente."""
+        """With the whole Grillo: the reader collects the material, the assistant asks the model."""
         def work(hwnd: int) -> str:
             if kind == "descrivi":
                 data = {"titolo": understand.title(hwnd), "immagine": understand._image(hwnd)}
@@ -1510,7 +1509,7 @@ class Reader:
         else:
             self.voice.say(_("Question about the screen. Type and press Enter."))
 
-    # --- l'assistente, con Grillo intero (nucleo.py) -------------------------------------------
+    # --- the assistant, with the whole Grillo (core.py) -----------------------------------------
 
     def _has_assistant(self) -> bool:
         if self.channel and self.assistant_alive:
@@ -1519,12 +1518,12 @@ class Reader:
         return False
 
     def talk_to_assistant(self) -> None:
-        """Grillo+V tenuto: l'assistente ascolta finché non si lascia V."""
+        """Grillo+V held: the assistant listens until V is released."""
         if not self._has_assistant():
             return
-        self.voice.silence()  # il microfono non deve sentire la voce di Grillo
+        self.voice.silence()  # the microphone must not hear Grillo's voice
         self._speaking = True
-        self._assistant = ("", 0.0)   # una domanda nuova: la risposta che arriva è nuova, non il seguito
+        self._assistant = ("", 0.0)   # a new question: the answer that arrives is new, not the continuation
         self.channel.send({"t": "talk", "a": "assistente", "s": "down"})
 
     def _release(self, vk: int, t: float) -> None:
@@ -1559,16 +1558,16 @@ class Reader:
         self.channel.send({"t": "apri", "a": "interfaccia", "cosa": "menu"})
 
     def _speak_with_focus(self, text: str) -> None:
-        """Il testo di una pagina di Grillo che compare (la procedura guidata). Detto da solo, il focus che
-        arriva subito dopo sulla pagina nuova lo zittirebbe: lo dice il focus, prima dell'elemento. Se il
-        focus non si muove (resta su Avanti), lo si dice da solo dopo COL_FOCUS."""
+        """The text of a Grillo page that appears (the wizard). Said alone, the focus that
+        arrives right after on the new page would silence it: the focus says it, before the element. If the
+        focus does not move (it stays on Next), it is said alone after COL_FOCUS."""
         text = " ".join(str(text).split())
         if not text:
             return
         if self._col_focus:
-            self._without_focus()  # la pagina di prima non ha avuto il suo focus: si dice adesso
+            self._without_focus()  # the earlier page did not get its focus: it is said now
         self._col_focus = (text, time.perf_counter())
-        self._announced[text] = time.perf_counter()  # lo stesso testo arriva anche come annuncio di Qt
+        self._announced[text] = time.perf_counter()  # the same text also arrives as a Qt announcement
 
     def _without_focus(self) -> None:
         text, self._col_focus = self._col_focus[0], None
@@ -1576,7 +1575,7 @@ class Reader:
         self.voice.say(text, interrupt=False)
 
     def _channel(self, msg: dict) -> None:
-        """Un messaggio del canale che tocca lo schermo o i tasti: arriva nel thread del lettore."""
+        """A channel message that touches the screen or the keys: it arrives in the reader's thread."""
         t = msg.get("t")
         if t == "parla_col_focus":
             self._speak_with_focus(msg.get("testo", ""))
@@ -1598,27 +1597,27 @@ class Reader:
                 getattr(self, commands.method(name))()
 
     def _ask_confirm(self, text: str) -> None:
-        """Un'azione rischiosa dell'assistente: la domanda si dice subito e si aspetta S o N."""
+        """A risky assistant action: the question is said at once and S or N is awaited."""
         self._confirm_asked = time.perf_counter()
         self._confirm_text = text
         self.keys.capture = lambda vk, ch: self._q.put(("tasto_conferma", vk, time.perf_counter()))
         self.voice.say(_("Confirmation needed. {question}. Press Y for yes, N for no.").format(question=text),
                      force=True)
-        # Anche sulla barra, finché non si risponde (s o n anche dalla tastiera braille).
+        # Also on the bar, until it is answered (s or n also from the braille keyboard).
         self.braille.message(_("{question} y/n").format(question=text), time.perf_counter(), duration=0)
 
     def _confirm_key(self, vk: int, t: float) -> None:
         if self._confirm_asked is None:
             return
         if t - self._confirm_asked < 0.4:
-            return  # premuto prima di aver sentito la domanda: non vale
-        if vk in (VK["s"], VK["y"]):  # la S dell'italiano e la Y dell'inglese valgono uguale
+            return  # pressed before hearing the question: it does not count
+        if vk in (VK["s"], VK["y"]):  # Italian S and English Y count the same
             ok = True
         elif vk in (VK["n"], VK["esc"]):
             ok = False
         else:
             self.voice.say(_("{question}. Press Y for yes, N for no.").format(
-                question=getattr(self, "_confirm_text", "")), force=True)  # ripete la domanda
+                question=getattr(self, "_confirm_text", "")), force=True)  # repeats the question
             return
         self._confirm_asked = None
         self.keys.capture = None
@@ -1627,7 +1626,7 @@ class Reader:
         self.channel.send({"t": "confirm", "a": "assistente", "v": ok, "src": "nucleo"})
 
     def context(self) -> dict:
-        """Quello che il lettore sa già: finestra, focus e, in una pagina web, i titoli e dove si è."""
+        """What the reader already knows: window, focus and, in a web page, the headings and where we are."""
         window = user32.GetForegroundWindow()
         d = self._focus_now()
         out = {"finestra": _title(window), "focus": phrase(d) if d else ""}
@@ -1652,14 +1651,14 @@ class Reader:
 
     def read_from_here(self) -> None:
         if self.module.read_from_here():
-            return  # per esempio in una pagina web: si legge dall'elemento dove si è arrivati
+            return  # for example in a web page: it is read from the element where we arrived
         text = events.text_from_here()
         if text is None:
-            return self.read_window()  # senza testo vero, «tutto» è la finestra
+            return self.read_window()  # without real text, "everything" is the window
         phrases = [f.strip() for f in _PHRASES.split(text) if f.strip()]
-        # Sulla barra va la frase che la voce sta dicendo, quando comincia a dirla (lettura continua sincronizzata).
+        # On the bar goes the sentence the voice is saying, when it starts to say it (synchronized continuous reading).
         if not self.voice.activate:
-            # Voce spenta (Grillo+S): sulla barra tutto il testo, da leggere scorrendo.
+            # Voice off (Grillo+S): on the bar all the text, to be read by scrolling.
             self.braille.reading(" ".join(phrases) or _("empty"))
             return
         gen = self.voice.generation()
@@ -1672,10 +1671,10 @@ class Reader:
             self.voice.say(f, interrupt=False, written=True, on_start=on_start(f))
 
     def _reading_to_braille(self, phrase: str, gen: int) -> None:
-        if gen == self.voice.generation():   # la lettura nel frattempo non è stata interrotta
+        if gen == self.voice.generation():   # the reading was not interrupted in the meantime
             self.braille.reading(phrase)
 
-    # navigazione a oggetti: Maiuscolo + frecce, senza spostare il focus
+    # object navigation: Shift + arrows, without moving the focus
 
     def _object(self):
         if self._nav is None:
@@ -1719,12 +1718,12 @@ class Reader:
         if here is None or not events.activate(here):
             self.voice.say(_("I can't activate it"))
             return
-        # Il risultato si dice tra un attimo (_attivato): la spunta deve avere il tempo di cambiare,
-        # e se attivando il focus si sposta lì, lo annuncia già il focus.
+        # The result is said in a moment (_activated): the tick needs time to change,
+        # and if activating moves the focus there, the focus already announces it.
         self._active = (time.perf_counter(), states(events.describe(here)))
         self._silent = False
-        # Vale come un tasto: se il focus si sposta sul posto prima che lo stato cambi, il cambio
-        # che arriva subito dopo va detto lo stesso.
+        # It counts as a key: if the focus moves onto the spot before the state changes, the change
+        # that arrives right after must be said all the same.
         self._key_at = self._active[0]
         self._verify = self._key_at + AFTER_KEY
 
@@ -1736,8 +1735,8 @@ class Reader:
         d = events.describe(self._nav)
         after = states(d)
         if same(d, self._last_element):
-            # Ha anche il focus, quindi il cambio lo vede pure il controllo dopo il tasto: lo dice
-            # chi arriva per primo, una volta sola.
+            # It also has the focus, so the change is also seen by the check after the key: it is said by
+            # whoever arrives first, only once.
             spoken = after != before and states(self._last_element) == after
             self._last_element = d
             if spoken:
@@ -1745,13 +1744,13 @@ class Reader:
         changed = ", ".join(s for s in after if s not in before)
         if not changed and self._silent:
             return
-        # In coda: se nel frattempo l'applicazione ha annunciato qualcosa, non va tagliato.
+        # In the queue: if meanwhile the application announced something, it must not be cut.
         self.voice.say(changed or _("Done"), interrupt=False, since=when)
 
-    # etichette imparate e immagini (fase D)
+    # learned labels and images (phase D)
 
     def _element_here(self) -> dict | None:
-        """L'elemento dove si è arrivati (navigazione a oggetti, se no il focus), descritto."""
+        """The element where we arrived (object navigation, otherwise the focus), described."""
         here = self._object()
         return events.describe(here) if here is not None else None
 
@@ -1822,7 +1821,7 @@ class Reader:
 
         self._in_background(work, window)
 
-    # revisione dello schermo: le finestre fatte solo di pixel, rese navigabili (revisione.py)
+    # screen review: windows made only of pixels, made navigable (review.py)
 
     def review(self) -> None:
         window = user32.GetForegroundWindow()
@@ -1866,13 +1865,13 @@ class Reader:
         __, rect, elements, __ = self._rev
         e = elements[i]
         if e.text:
-            # Il ruolo dalle regole (ruoli.py), quando ne è sicura una; il testo semplice non lo dice.
+            # The role from the rules (roles.py), when one is sure; plain text does not say it.
             if not e.role or e.role == "testo":
                 return e.text
             from .roles import spoken_role, spoken_state
 
             return ", ".join(p for p in (e.text, spoken_role(e.role), spoken_state(e.state) if e.state else "") if p)
-        # Un'icona si riconosce meglio dalla scritta che le sta accanto che dalla posizione.
+        # An icon is recognized better by the text next to it than by its position.
         cx, cy = e.center
         h = e.rect[3] - e.rect[1]
         near = [s for s in elements if s.text and abs(s.center[1] - cy) <= max(h, s.rect[3] - s.rect[1])
@@ -1913,24 +1912,24 @@ class Reader:
             self._go_review(0)
         elif vk == VK["fine"]:
             self._go_review(len(elements) - 1)
-        elif vk == VK["paggiu"]:  # la prima cosa della riga dopo
+        elif vk == VK["paggiu"]:  # the first thing of the next line
             self._go_review(next((j for j in range(i, len(elements)) if line[j] > line[i]), len(elements)),
                           _("Last line"))
-        elif vk == VK["pagsu"]:  # la prima cosa della riga prima (o di questa, se non si è all'inizio)
+        elif vk == VK["pagsu"]:  # the first thing of the previous line (or of this one, if not at the start)
             r = line[i] - 1 if i == 0 or line[i - 1] != line[i] else line[i]
             self._go_review(next((j for j in range(len(elements)) if line[j] == r), -1), _("First line"))
-        elif vk in (VK["invio"], 0x5D):  # Invio: clic; Maiuscolo+Invio: doppio clic; tasto menu: destro
+        elif vk in (VK["invio"], 0x5D):  # Enter: click; Shift+Enter: double click; menu key: right
             e = elements[i]
             why = review.click(e, window, how_many=2 if shift else 1, right=vk == 0x5D)
             if why:
                 return self.voice.say(why)
-            # Si esce: dopo il clic si scrive nell'app (un campo) o la schermata cambia.
+            # We exit: after the click you type in the app (a field) or the screen changes.
             mouse_click = _("Double click on") if shift else _("Right click on") if vk == 0x5D else _("Click on")
             self._exit_review(f"{mouse_click} {self._review_phrase(i)}")
-        elif vk == VK["spazio"] and not ctrl:  # solo il mouse sopra: per i suggerimenti che compaiono
+        elif vk == VK["spazio"] and not ctrl:  # only the mouse over: for the suggestions that appear
             user32.SetCursorPos(*elements[i].center)
             self.voice.say(_("Mouse moved here"))
-        elif ch and ch.strip():  # una lettera: la prossima scritta che comincia così
+        elif ch and ch.strip():  # a letter: the next text that starts like that
             c = ch.lower()
             n = len(elements)
             j = next((k % n for k in range(i + 1, i + 1 + n) if elements[k % n].text.lower().startswith(c)), None)
@@ -1939,7 +1938,7 @@ class Reader:
             else:
                 self._go_review(j)
 
-    # ricerca a voce: si scrive al lettore, non nel documento
+    # spoken search: it is typed to the reader, not into the document
 
     def find(self) -> None:
         self._find, self._typing_for = "", "cerca"
@@ -1954,7 +1953,7 @@ class Reader:
             else:
                 self.keys.capture = None
             return
-        if self._typing_for == "proposta":  # la vista ha proposto un nome: Invio lo salva, Esc no
+        if self._typing_for == "proposta":  # the vision proposed a name: Enter saves it, Esc does not
             if vk in (0x0D, 0x1B):
                 self.keys.capture = None
                 d, name = self._proposal
@@ -1981,7 +1980,7 @@ class Reader:
                 self.voice.say(_("Question cancelled"))
                 return
             if self.assistant_alive and self.channel:
-                # Con Grillo intero la domanda va all'assistente, che può anche agire (con conferma).
+                # With the whole Grillo the question goes to the assistant, which can also act (with confirmation).
                 self.voice.say(_("Asking the assistant"))
                 self.channel.send({"t": "typed", "a": "assistente", "msg": question})
                 return
@@ -1993,7 +1992,7 @@ class Reader:
                 self.voice.say(_("Search cancelled"))
                 return
             text = self._find
-            # In sottofondo, come leggi_finestra: la ricerca guarda tutti gli elementi della finestra.
+            # In the background, like read_window: the search looks at all the window's elements.
             self._in_background(lambda hwnd: events.find(hwnd, text), user32.GetForegroundWindow(), t,
                                 event="ricerca_fatta")
         elif vk == 0x08:
@@ -2006,7 +2005,7 @@ class Reader:
     def _search_done(self, n: int, found_ones: list | str, t: float) -> None:
         if n != self._open_request:
             return
-        self._with_echo(lambda: self._say_search(found_ones))  # il risultato anche sulla barra, come un comando
+        self._with_echo(lambda: self._say_search(found_ones))  # the result also on the bar, like a command
 
     def _say_search(self, found_ones: list | str) -> None:
         if isinstance(found_ones, str):
@@ -2037,11 +2036,11 @@ class Reader:
         self.voice.say(hour())
 
     def apply_setting(self, key: str, value) -> None:
-        """Mette in pratica il valore di un'impostazione del lettore: la usano questo modulo (tasti e rotore)
-        e il nucleo (quando la cambia l'interfaccia)."""
+        """Puts into practice the value of a reader setting: used by this module (keys and rotor)
+        and by the core (when the interface changes it)."""
         if key == "reader.rate":
             self.voice.speed = value
-            self.voice.change_speed(0)  # rifà le frasi brevi alla nuova velocità
+            self.voice.change_speed(0)  # redoes the short sentences at the new speed
         elif key == "reader.volume":
             self.voice.volume = value
         elif key == "keyboard.echo_characters":
@@ -2050,8 +2049,8 @@ class Reader:
             self.word_echo = value
 
     def _settings_changed(self, keys: set[str]) -> None:
-        """L'interfaccia ha cambiato delle impostazioni (Grillo intero, dal nucleo): applica subito quelle
-        che lo permettono. Nel thread del lettore, come ogni altra cosa che tocca il suo stato."""
+        """The interface changed some settings (whole Grillo, from the core): applies at once those
+        that allow it. In the reader's thread, like everything else that touches its state."""
         settings.SETTINGS.reload()
         for key in ("reader.rate", "reader.volume", "keyboard.echo_characters", "keyboard.echo_words"):
             if key in keys:
@@ -2071,17 +2070,17 @@ class Reader:
         log.info("Settings applied: %s", ", ".join(sorted(keys)) or "-")
 
     def _keyboard_restored(self) -> None:
-        """Windows aveva staccato il gancio della tastiera e la guardia l'ha rimesso (key_guard.py)."""
+        """Windows had unhooked the keyboard hook and the guard put it back (key_guard.py)."""
         self.voice.say(_("Keyboard hook restored."), interrupt=False, force=True)
 
     def _exit(self) -> None:
-        """«esci» dal supervisore (Grillo intero), preso dalla coda."""
+        """"esci" (quit) from the supervisor (whole Grillo), taken from the queue."""
         self.close(from_outside=True)
 
     def change_setting(self, key: str, value):
-        """Salva un'impostazione che si cambia dai tasti o dal rotore, la applica e avvisa l'interfaccia.
-        Restituisce il valore salvato; None se la fissano i criteri dell'IT (e lo dice).
-        Senza file dell'utente (--lettore in prova) la applica e basta."""
+        """Saves a setting changed from the keys or the rotor, applies it and notifies the interface.
+        Returns the saved value; None if the IT policies fix it (and says so).
+        Without a user file (--lettore in tests) it just applies it."""
         try:
             v = settings.SETTINGS.set(key, value)
         except settings.Locked as e:
@@ -2095,18 +2094,18 @@ class Reader:
         return v
 
     def speed_of(self, step: int) -> int | None:
-        """Cambia la velocità (da -10 a 10) e la salva; restituisce quella di adesso, None se bloccata."""
+        """Changes the speed (from -10 to 10) and saves it; returns the current one, None if blocked."""
         lo, hi = SPEED
         return self.change_setting("reader.rate", max(lo, min(hi, self.voice.speed + step)))
 
     def volume_of(self, step: int) -> int | None:
-        """Cambia il volume (da 10 a 100) e lo salva; restituisce quello di adesso, None se bloccato."""
+        """Changes the volume (from 10 to 100) and saves it; returns the current one, None if blocked."""
         lo, hi = VOLUME
         return self.change_setting("reader.volume", max(lo, min(hi, self.voice.volume + step)))
 
     def eco(self, which_one: str, on: bool | None = None) -> bool | None:
-        """L'eco dei «caratteri» o delle «parole»: lo accende o spegne (senza argomento, lo inverte) e lo salva.
-        Restituisce com'è adesso, None se bloccato."""
+        """The echo of "characters" or "words": turns it on or off (without an argument, it flips it) and saves it.
+        Returns how it is now, None if blocked."""
         if on is None:
             on = not getattr(self, _ECHO_ATTRIBUTES[f"eco_{which_one}"])
         return self.change_setting({"caratteri": "keyboard.echo_characters", "parole": "keyboard.echo_words"}[which_one], on)
@@ -2144,14 +2143,14 @@ class Reader:
             self.voice.say(_("Speech on"))
 
     def help(self) -> None:
-        """Apre la finestra dei comandi, divisi per argomento e con i tasti da cambiare. Senza interfaccia
-        (solo il lettore, o l'interfaccia caduta) li dice a voce, uno dopo l'altro."""
+        """Opens the commands window, divided by topic and with the keys to change. Without an interface
+        (the reader alone, or the interface crashed) it says them aloud, one after the other."""
         if self.channel and self.ui_alive:
             self.channel.send({"t": "apri", "a": "interfaccia", "cosa": "comandi"})
             return
         self.voice.say(_("Reader commands, with the Grillo key held down."))
         for method, key, what in self.commands.values():
-            if key and method != "help":  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
+            if key and method != "help":  # duplicates (the same command on a second key) are not repeated
                 self.voice.say(f"{key}: {what}.", interrupt=False)
         for argument, where, listing, __ in commands.WITHOUT_GRILLO:
             self.voice.say(f"{argument}. {where}", interrupt=False)
@@ -2160,35 +2159,35 @@ class Reader:
 
     def close(self, from_outside: bool = False) -> None:
         if self.channel and not from_outside:
-            # Grillo intero: si chiude tutto, e per sbaglio sarebbe grave (è l'unico lettore di schermo
-            # acceso). Serve un secondo Grillo+Q entro 3 secondi.
+            # Whole Grillo: everything closes, and by mistake it would be serious (it is the only screen reader
+            # running). A second Grillo+Q within 3 seconds is needed.
             now = time.monotonic()
             if now - self._exit_at > 3:
                 self._exit_at = now
                 self.voice.say(_("To close Grillo, press Grillo plus Q again"))
                 return
-            self.channel.send({"t": "esci", "a": "supervisore"})  # il supervisore ci rimanda «esci»
+            self.channel.send({"t": "esci", "a": "supervisore"})  # the supervisor sends us "esci" back
             return
         if self.closing.is_set():
-            return  # già in corso (dalla coda, e dal nucleo se il thread del lettore sembrava fermo)
+            return  # already under way (from the queue, and from the core if the reader's thread seemed stuck)
         self.closing.set()
-        # Lascia liberi il servizio di NVDA e il nome di JAWS. In un thread suo: se un ricevitore sta
-        # partendo proprio ora la chiusura aspetterebbe, e il supervisore dà 3 secondi in tutto.
+        # It frees NVDA's service and JAWS's name. In a thread of its own: if a receiver is
+        # starting right now the closing would wait, and the supervisor gives 3 seconds in all.
         threading.Thread(target=self.receivers.close, name="ricevitori-chiudi", daemon=True).start()
-        self._turn_off_touchpad()  # prima di tutto: il mouse non resta mai fermo
+        self._turn_off_touchpad()  # first of all: the mouse never stays stuck
         if self.bars:
-            self.bars.stop()  # la barra resta libera per un altro lettore
+            self.bars.stop()  # the bar is left free for another reader
         self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
-        self.voice.wait_for(2 if self.channel else 3)  # il supervisore dà 3 secondi a tutti per chiudersi
+        self.voice.wait_for(2 if self.channel else 3)  # the supervisor gives everyone 3 seconds to close
         self.keys.close()
         self.closed.set()
 
 
 def _window_phrases(window: int) -> list[str]:
-    """Le frasi di tutta la finestra, in ordine, senza ripetere due volte di fila la stessa (in sottofondo)."""
+    """The sentences of the whole window, in order, without repeating the same one twice in a row (in the background)."""
     out: list[str] = []
     for d in events.descendants(window):
-        # Senza nome per UI Automation ma con un'etichetta imparata (Grillo+E): si legge lo stesso.
+        # Without a name for UI Automation but with a learned label (Grillo+E): it is read all the same.
         if not (d["nome"] or LABELS.name(d)) or d.get("tipo") in _CONTAINERS:
             continue
         text = phrase(d)
@@ -2198,31 +2197,31 @@ def _window_phrases(window: int) -> list[str]:
 
 
 def _file_braille(name: str = "braille.json"):
-    """I file del braille dell'utente, accanto alle impostazioni: braille.json (braille_presentation.py) e
+    """The user's braille files, next to the settings: braille.json (braille_presentation.py) and
     braille_keys.json (braille_keys.py)."""
     f = settings.SETTINGS.user_file
     return f.parent / name if f else None
 
 
 def _file_braille_keys():
-    """braille_keys.json, o braille_tasti.json della 0.1.x se il primo non c'è: si scrivono a mano, e non si
-    copiano (docs/compat-contracts.md, 9.5)."""
+    """braille_keys.json, or braille_tasti.json of 0.1.x if the first is not there: they are written by hand, and are not
+    copied (docs/compat-contracts.md, 9.5)."""
     new = _file_braille("braille_keys.json")
     old = _file_braille("braille_tasti.json")
     return old if new is not None and not new.exists() and old is not None and old.exists() else new
 
 
 def _command_methods() -> set[str]:
-    """I comandi di Grillo che un tasto della barra può fare (i metodi di comandi.COMANDI)."""
+    """The Grillo commands that a bar key can do (the methods of commands.COMMANDS)."""
     return {method for method, __, __ in COMMANDS.values()}
 
 
 def reader_present(yes: bool) -> bool:
-    """Dice a Windows se c'è un lettore di schermo acceso, e restituisce com'era prima.
+    """Tells Windows whether a screen reader is running, and returns how it was before.
 
-    Alcune applicazioni (i browser, Office) espongono tutto il loro contenuto solo se lo sanno.
-    È un'impostazione di sistema che resta anche dopo la chiusura: chi la accende deve rimetterla
-    com'era (potrebbe essere già accesa per un altro lettore)."""
+    Some applications (browsers, Office) expose all their content only if they know it.
+    It is a system setting that stays even after closing: whoever turns it on must put it back
+    as it was (it may already be on for another reader)."""
     before = wintypes.BOOL()
     user32.SystemParametersInfoW(0x0046, 0, ctypes.byref(before), 0)
     user32.SystemParametersInfoW(0x0047, int(yes), None, 2)
@@ -2238,21 +2237,21 @@ def _other_readers() -> list[str]:
 
 
 def main(with_channel: bool = False) -> None:
-    """Il lettore da solo (python -m grillo --lettore: non servono chiavi né rete), oppure il nucleo
-    di Grillo intero (con_canale: lo avvia il supervisore, vedi core.py)."""
+    """The reader alone (python -m grillo --lettore: no keys or network needed), or the core
+    of the whole Grillo (with_channel: started by the supervisor, see core.py)."""
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
-    main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # vive quanto il processo
+    main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # lives as long as the process
     if ctypes.get_last_error() == 183:
         print(_("The Grillo reader is already open."))
         return
     before = reader_present(True)
     try:
-        receivers.remove_registration()  # i resti di una caduta: il nome di JAWS senza nessuno dietro
+        receivers.remove_registration()  # the leftovers of a crash: JAWS's name with nobody behind it
     except Exception:
         log.exception("The JAWS registration left from before was not removed")
     try:
-        touchpad.reset_if_needed()  # Grillo caduto in modalità touchpad: i gesti di Windows tornano
+        touchpad.reset_if_needed()  # Grillo crashed in touchpad mode: the Windows gestures come back
     except Exception:
         log.exception("The touchpad gestures left from before were not restored")
     reader = Reader()
@@ -2262,7 +2261,7 @@ def main(with_channel: bool = False) -> None:
 
         core = Core(reader)
     ready_flag, end = False, time.monotonic() + 15
-    while not reader.closed.is_set() and time.monotonic() < end:  # anche «esci» mentre si prepara
+    while not reader.closed.is_set() and time.monotonic() < end:  # also "esci" while it is getting ready
         if reader.ready_flag(0.2):
             ready_flag = True
             break
@@ -2294,7 +2293,7 @@ def main(with_channel: bool = False) -> None:
         while not reader.closed.wait(0.5):
             if time.monotonic() - last > 30 and read("general.warn_other_readers"):
                 last = time.monotonic()
-                try:  # un altro lettore aperto dopo Grillo: lo si dice una volta, non a ogni giro
+                try:  # another reader opened after Grillo: it is said once, not at every round
                     new_ones = set(_other_readers()) - known
                     if new_ones:
                         known |= new_ones
@@ -2313,7 +2312,7 @@ def main(with_channel: bool = False) -> None:
             log.exception("Touchpad mode not turned off")
         last = threading.Thread(target=reader.receivers.close, name="ricevitori-chiudi", daemon=True)
         last.start()
-        last.join(1.0)  # di solito è già fatto da chiudi(); comunque non si resta appesi qui
+        last.join(1.0)  # usually it is already done by close(); anyway we do not hang here
         reader_present(before)
 
 
