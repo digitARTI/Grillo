@@ -224,6 +224,9 @@ def states(d: dict) -> list[str]:
         # of the page at every window change. The text is read with the arrows and the commands.
         value = " ".join(str(d.get("valore") or "").split())
         out.append(value[:200] if value else _("empty"))
+    elif d.get("cella") and d.get("ha_valore"):  # a spreadsheet cell (app_modules/libreoffice.py): the content
+        value = " ".join(str(d.get("valore") or "").split())
+        out.append(value[:200] if value else pgettext("spreadsheet cell", "empty"))
     elif d.get("ha_intervallo") and isinstance(d.get("intervallo"), (int, float)):
         number = f"{d['intervallo']:g}"
         out.append(number.replace(".", ",") if current_language() == "it" else number)  # the decimal comma
@@ -653,7 +656,7 @@ class Reader:
             return
         self._read = None
         if unit == _SELECTION:
-            chosen = events.selection()
+            chosen = self.module.selection(self._last_element or {})
             if not chosen:
                 spoken = _("no selection")
             elif len(chosen) <= 200:
@@ -664,7 +667,7 @@ class Reader:
             self._line_and_selection_to_braille()
             return
         if unit == _DELETED:
-            before, self._line = self._line, events.line_and_position()
+            before, self._line = self._line, self.module.line_and_position(self._last_element or {})
             self._line_to_braille()
             deleted = _deleted(before, self._line)
             if deleted:
@@ -678,7 +681,7 @@ class Reader:
         else:
             spoken = text.strip() or _("empty")
         self.voice.say(spoken, since=when, written=True)
-        self._line = events.line_and_position()  # after speaking: the copy for the Backspace echo
+        self._line = self.module.line_and_position(self._last_element or {})  # after speaking: for the Backspace echo
         if self._line:
             self._formats_of(self._line[0])   # the new line: its formatting, once
         self._line_to_braille()
@@ -696,7 +699,7 @@ class Reader:
         connected: it costs one more question to the application)."""
         if self.braille.display is None or (self._last_element or {}).get("password"):
             return
-        r = events.line_with_selection()
+        r = self.module.line_with_selection(self._last_element or {})
         if r:
             self._line = (r[0], r[1])
             self.braille.text(*r, formats=self._formats_of(r[0]))
@@ -1048,7 +1051,7 @@ class Reader:
         log.info("Focus: %s", text)
         self.voice.say(text, since=since)
         # After speaking: the line where the cursor is, to say what Backspace deletes.
-        self._line = events.line_and_position() if self.module.follows_bar_cursor(d) else None
+        self._line = self.module.line_and_position(d) if self.module.follows_bar_cursor(d) else None
         # On the bar: in a field the line with the cursor, otherwise the element.
         if not self._line_to_braille():
             self._element_to_braille(d, with_header=True, context=context)
@@ -1075,11 +1078,11 @@ class Reader:
         if ctrl and vk in (0x42, 0x49, 0x55):
             self._formats = None     # Ctrl+B, I, U: the line's formatting changes, the text does not
         self._key_at, self._vk = t, vk
-        self.module.key(vk)
         self._read = None
         if not ch and vk in _MOVES and self._last_element and self.module.reads_at_cursor(self._last_element):
             # With Shift the arrows select: the selection is said, not what is at the cursor.
             self._read = (_SELECTION if shift and vk != 0x2E else _MOVES[vk][0 if ctrl else 1], t)
+        self.module.key(vk, self._read[0] if self._read else None)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)
@@ -1267,10 +1270,11 @@ class Reader:
             arrows, ctrl, unit = _ROTOR_TEXT[mode.key]
             vk = arrows[0 if up else 1]
             # The key sent is "fake" and the reader does not see it: here we do what _key does for a
-            # real arrow, before sending it (the cursor event may arrive at once). As there, in a
-            # LibreOffice paragraph it is not read at the cursor: the focus says it, which moves to the new paragraph.
+            # real arrow, before sending it (the cursor event may arrive at once), including telling the
+            # module which key it is (in LibreOffice it decides what to say if the cursor changes paragraph).
             self._key_at, self._vk, self._word = t, vk, ""
             self._read = (unit, t) if self.module.reads_at_cursor(self._last_element or {}) else None
+            self.module.key(vk, self._read[0] if self._read else None)
             self._rotor_arrow(vk, ctrl)
             self._rotor_show()
 
@@ -1642,11 +1646,11 @@ class Reader:
         self.voice.say(events.status_bar(user32.GetForegroundWindow()) or _("No status bar"))
 
     def read_selection(self) -> None:
-        text = events.selection()
+        text = self.module.selection(self._last_element or {})
         self.voice.say(_("Selected: {text}").format(text=text) if text else _("No selection"), written=True)
 
     def read_line(self) -> None:
-        text = events.text_at_cursor(events.LINE)
+        text = self.module.text_at_cursor(self._last_element or {}, events.LINE)
         self.voice.say(_("There is no text to read here") if text is None else text.strip() or _("empty"), written=True)
 
     def read_from_here(self) -> None:
@@ -2068,6 +2072,11 @@ class Reader:
         if "etichette" in keys:
             LABELS.load()
         log.info("Settings applied: %s", ", ".join(sorted(keys)) or "-")
+
+    def read_again(self, unit: int, t: float) -> None:
+        """Asks to read at the cursor (character, word, line, the selection) as after an arrow: for the
+        modules, when the cursor got where the reader did not expect it (another paragraph)."""
+        self._read = (unit, t)
 
     def _keyboard_restored(self) -> None:
         """Windows had unhooked the keyboard hook and the guard put it back (key_guard.py)."""

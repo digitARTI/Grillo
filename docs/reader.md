@@ -414,6 +414,18 @@ repeated as output; with the arrow keys you read characters, words and lines.
 - **Up and down arrow** recall the earlier commands: you hear the command once. **Tab** completes a name: in
   Windows Terminal you hear the completion.
 
+## LibreOffice
+
+In LibreOffice Grillo reads with IAccessible2, the accessibility that LibreOffice exposes (LibreOffice must be
+installed normally: its interfaces are in `program\UAccCOM.dll`).
+
+- **Writer.** With the right and left arrows you hear the character, with Control plus arrows the word, with
+  Home, End, up and down the line (not the whole paragraph); with Shift plus arrows the selection;
+  Grillo + L says the line, Grillo + Shift + S the selection. An empty paragraph is said as «empty». The
+  braille display follows the cursor.
+- **Calc.** Moving between cells you hear the coordinates and the content: «A1, 42», «A3, empty». If the
+  content of the cell changes, you hear the new value.
+
 ## Apps that talk only to NVDA or JAWS
 
 Some applications made for blind people (Sonarpad, for example) do not describe to Windows what happens: they

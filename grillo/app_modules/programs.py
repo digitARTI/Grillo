@@ -52,6 +52,22 @@ def name(pid: int) -> str:
     return executable(pid).removesuffix(".exe")
 
 
+def folder_of_window(hwnd: int) -> str:
+    """La cartella dell'eseguibile a cui appartiene la finestra; vuota se non si sa (non tenuta in cache)."""
+    if not hwnd:
+        return ""
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    h = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+        return ntpath.dirname(buf.value) if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)) else ""
+    finally:
+        kernel32.CloseHandle(h)
+
+
 def for_window(hwnd: int) -> str:
     """The name of the program the window belongs to; empty without a window."""
     if not hwnd:

@@ -3935,9 +3935,14 @@ msgstr "campo di testo"
 msgid "element"
 msgstr "elemento"
 
-#: grillo/reader.py grillo/ui/settings_window.py
+#: grillo/app_modules/libreoffice.py grillo/reader.py grillo/ui/settings_window.py
 msgid "empty"
 msgstr "vuoto"
+
+#: grillo/reader.py
+msgctxt "spreadsheet cell"
+msgid "empty"
+msgstr "vuota"
 
 #: grillo/web.py
 msgid "empty cell"

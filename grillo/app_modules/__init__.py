@@ -58,8 +58,10 @@ class Module:
         module keeps it for itself; otherwise the reader says it as a notice."""
         return False
 
-    def key(self, vk: int) -> None:
-        """The user pressed a key (in the reader's thread, after the voice has already been silenced)."""
+    def key(self, vk: int, unit: int | None = None) -> None:
+        """The user pressed a key (in the reader's thread, after the voice has already been silenced).
+        unit: what the reader will read at the cursor after this key (character, word, line, the
+        selection), or None if nothing."""
 
     def menu_open(self, last: dict | None) -> bool:
         """True if the last element said is the entry of a menu that is still open: then it counts, not what
@@ -78,6 +80,24 @@ class Module:
 
         return events.text_at_cursor(unit)
 
+    def line_and_position(self, d: dict) -> tuple[str, int] | None:
+        """The cursor line and how many characters come before the cursor (Backspace echo, bar), or None."""
+        from .. import events
+
+        return events.line_and_position()
+
+    def line_with_selection(self, d: dict) -> tuple[str, int, tuple[int, int] | None] | None:
+        """Like line_and_position, plus the selected part of the line (dots 7 and 8 of the bar)."""
+        from .. import events
+
+        return events.line_with_selection()
+
+    def selection(self, d: dict) -> str:
+        """The selected text in the element with the focus."""
+        from .. import events
+
+        return events.selection()
+
     def follows_bar_cursor(self, d: dict) -> bool:
         """True if the braille display follows d's cursor even when the mouse or the application moves it."""
         return d.get("tipo") in WRITABLE and not d.get("password")
@@ -87,8 +107,8 @@ class Module:
         return d.get("tipo") in WRITABLE or bool(d.get("paragrafo"))
 
     def reads_at_cursor(self, d: dict) -> bool:
-        """True if after an arrow the text is read at the cursor. Not in Writer's paragraph: the focus says it, which
-        moves to the new paragraph."""
+        """True if after an arrow the text is read at the cursor. By default not in Writer's paragraph (the focus
+        says it, which moves to the new paragraph): yes with the LibreOffice module, which reads it with IAccessible2."""
         return d.get("tipo") in WRITABLE
 
     # --- the rotor and continuous reading ---------------------------------------------------------
@@ -141,7 +161,8 @@ class Registry:
             window_class = lambda hwnd: ""  # noqa: E731
         from .console import ConsoleModule
         from .java import JavaModule
+        from .libreoffice import LibreOfficeModule
         from .web import WebModule
 
-        return cls([JavaModule(reader), ConsoleModule(reader), WebModule(reader)], Module(reader),
-                   window_name, window_class)
+        return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), WebModule(reader)],
+                   Module(reader), window_name, window_class)

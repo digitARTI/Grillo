@@ -3758,7 +3758,12 @@ msgstr ""
 msgid "element"
 msgstr ""
 
-#: grillo/reader.py grillo/ui/settings_window.py
+#: grillo/app_modules/libreoffice.py grillo/reader.py grillo/ui/settings_window.py
+msgid "empty"
+msgstr ""
+
+#: grillo/reader.py
+msgctxt "spreadsheet cell"
 msgid "empty"
 msgstr ""
 

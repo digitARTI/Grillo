@@ -344,7 +344,7 @@ class ConsoleModule(Module):
     def released(self) -> None:
         self._requests.put(("lascia",))
 
-    def key(self, vk: int) -> None:
+    def key(self, vk: int, unit: int | None = None) -> None:
         self._key = (vk, time.perf_counter())
         self.generation += 1
         self.collector.clear()  # a key silences: the output waiting is no longer said

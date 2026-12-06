@@ -433,6 +433,18 @@ parole e righe.
 - **Freccia su e giù** richiamano i comandi di prima: si sente il comando una volta. **Tab** completa un
   nome: in Windows Terminal si sente il completamento.
 
+## LibreOffice
+
+In LibreOffice Grillo legge con IAccessible2, l'accessibilità che LibreOffice espone (serve LibreOffice
+installato normalmente: le sue interfacce stanno in `program\UAccCOM.dll`).
+
+- **Writer.** Con le frecce destra e sinistra si sente il carattere, con Control più frecce la parola, con
+  Inizio, Fine, su e giù la riga (non il paragrafo intero); con Maiuscolo più frecce la selezione;
+  Grillo + L dice la riga, Grillo + Maiuscolo + S la selezione. Un paragrafo vuoto si dice «vuoto». La
+  barra braille segue il cursore.
+- **Calc.** Spostandosi tra le celle si sentono le coordinate e il contenuto: «A1, 42», «A3, vuota». Se il
+  contenuto della cella cambia, si sente il valore nuovo.
+
 ## App che parlano solo a NVDA o a JAWS
 
 Alcune applicazioni pensate per chi non vede (Sonarpad, per esempio) non descrivono a Windows quello

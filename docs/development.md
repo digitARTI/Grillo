@@ -89,9 +89,14 @@ you need MSYS2 with gcc and `widl`: see [nativo/nvdactl/LEGGIMI.md](../nativo/nv
 
 When a family of applications must be read differently from the others, its code lives in a module in
 `grillo/app_modules/`, not inside the reader. Today there are `java.py` (Java programs, through the Java bridge),
-`console.py` (the classic console and Windows Terminal: the output of commands) and `web.py` (pages in Edge and
-Chrome, with browse mode); everything else uses the default module, `Module` in
-[grillo/app_modules/__init__.py](../grillo/app_modules/__init__.py).
+`console.py` (the classic console and Windows Terminal: the output of commands), `libreoffice.py` (Writer and Calc
+with IAccessible2) and `web.py` (pages in Edge and Chrome, with browse mode); everything else uses the default
+module, `Module` in [grillo/app_modules/__init__.py](../grillo/app_modules/__init__.py).
+
+`grillo/ia2.py` is the base for IAccessible2: the interfaces from LibreOffice's `UAccCOM.dll`, the object from the
+last classic focus event (`events.last_classic_focus`; the service is asked for with `IID_IAccessible`), the text
+at the cursor. `events` also listens to the IA2 events of the cursor (0x11B) and of the text selection (0x121),
+which LibreOffice sends instead of the classic ones.
 
 - **Who chooses.** The `Registry` looks first at the element (`applies_to`: by default the UI Automation class in
   `classes`, for example `SunAwt` for Java, which runs inside any process), then at the class of the foreground
@@ -102,7 +107,8 @@ Chrome, with browse mode); everything else uses the default module, `Module` in
 - **What a module can change.** Only the points where applications behave differently: `focus_now` (who really has
   the focus), `on_focus` and `released`, `menu_open`, `text_at_cursor`, `follows_bar_cursor`, `can_write` (echo and
   copy of the line), `reads_at_cursor` (reading after an arrow key), `rotor_context`, `read_from_here`, `notice` (a UI
-  Automation notification from the app, with its text intact and its activity), `key` (the user pressed a key). The
+  Automation notification from the app, with its text intact and its activity), `key` (the user pressed a key), `line_and_position`,
+  `line_with_selection` and `selection` (the cursor line for Backspace and the bar, the selection). The
   default does for everyone what the reader has always done; a module inherits and replaces only what it needs.
 - **To add one.** A file in `grillo/app_modules/` with a subclass of `Module` that declares `name`, `classes` or
   `programs`; a line in `Registry.stock`; its tests. The program name of a process is read with
