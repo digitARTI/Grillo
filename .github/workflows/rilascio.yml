@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 # L'installatore di Grillo: costruito dal codice pubblico, firmato da SignPath e aggiunto alla release.
-# Progetto: docs/installatore.md. La firma dell'aggiornamento del solo codice (chiave Ed25519) NON si fa qui:
+# Progetto: docs/installer.md (in italiano: docs/it/installatore.md). La firma dell'aggiornamento del solo codice (chiave Ed25519) NON si fa qui:
 # quella chiave resta sul computer del proprietario (tools/publish_release.py).
 name: Installatore
 
@@ -70,11 +70,11 @@ jobs:
           choco install innosetup --version 6.7.1 --no-progress -y   # fissata: è l'unico pezzo che non viene dal repo
           .venv\Scripts\python tools\create_installer.py $v
 
-      - name: Installatore, non firmato
+      - name: Installer, unsigned
         id: carica
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
-          name: installatore-non-firmato
+          name: installer-unsigned
           path: dist/installatore/Grillo-Setup-*.exe
           retention-days: 14
 
@@ -99,12 +99,12 @@ jobs:
           TAG: ${{ inputs.tag }}
           COMMIT: ${{ inputs.commit || github.sha }}
         run: |
-          # Con la firma di SignPath si carica il file firmato; senza, quello costruito qui, con «non-firmato» nel nome
-          # e il suo SHA-256 accanto, così chi lo scarica può controllarlo. Le bozze non si trovano per tag: si cerca
-          # l'identificativo, e i file si caricano con curl (1,6 GB).
+          # With SignPath's signature the signed file is uploaded; without, the one built here, with «-unsigned» in
+          # the name (0.1.x had «-non-firmato») and its SHA-256 next to it, so whoever downloads it can check it.
+          # Drafts cannot be found by tag: the id is looked up, and the files are uploaded with curl (1.6 GB).
           $firmato = $env:FIRMA -ne ''
           $file = if ($firmato) { Get-ChildItem dist\firmato\Grillo-Setup-*.exe } else { Get-ChildItem dist\installatore\Grillo-Setup-*.exe }
-          $nome = if ($firmato) { $file.Name } else { $file.BaseName + '-non-firmato.exe' }
+          $nome = if ($firmato) { $file.Name } else { $file.BaseName + '-unsigned.exe' }
           $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
           $bozza = (gh api "repos/$env:GITHUB_REPOSITORY/releases" | ConvertFrom-Json) | Where-Object { $_.draft -and $_.tag_name -eq $env:TAG } | Select-Object -First 1
           if (-not $bozza) { throw "Nessuna bozza di release con il tag ${env:TAG}: la crea tools/publish_release.py" }
@@ -127,4 +127,4 @@ jobs:
         if: ${{ env.FIRMA == '' }}
         shell: pwsh
         run: |
-          Write-Host "::warning::Nessun segreto SIGNPATH_API_TOKEN: l'installatore non è firmato (se c'è un tag, va alla bozza con «non-firmato» nel nome)."
+          Write-Host "::warning::Nessun segreto SIGNPATH_API_TOKEN: l'installatore non è firmato (se c'è un tag, va alla bozza con «-unsigned» nel nome)."

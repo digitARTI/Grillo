@@ -18,9 +18,9 @@ In the package:
              Grillo imports the .env into the user's settings. Board and microphone
              automatic, decider on the brain's engine;
 - policies.json with --solo-lettore: the assistant off by default;
-- «Installa Grillo.cmd» and LEGGIMI.txt.
+- «Install Grillo.cmd», README.txt (English, then Italian) and SOURCE_CODE.txt.
 
-It goes in a shared folder (or the .zip is passed on): the colleague opens «Installa Grillo.cmd»
+It goes in a shared folder (or the .zip is passed on): the colleague opens «Install Grillo.cmd»
 and follows the window (see grillo/installa.py).
 """
 
@@ -54,23 +54,99 @@ QT_RUNTIME = ("msvcp140", "vcruntime140", "concrt140", "vccorlib140")
 ENV_PACKAGE = {"SERIAL_PORT": "auto", "MIC_DEVICE": "", "DECIDER": "local"}  # decider on the PC
 SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD)$", re.I)  # key-like names: they do not go in the package
 
+# The package files are in English, with the Italian text after it (in 0.1.x they were «Installa Grillo.cmd»,
+# LEGGIMI.txt and CODICE_SORGENTE.txt). The install window itself speaks Grillo's language (grillo/installa.py).
+INSTALL_CMD_NAME = "Install Grillo.cmd"
+README_NAME = "README.txt"
+SOURCE_NAME = "SOURCE_CODE.txt"
+OLD_INSTALL_CMD_NAME = "Installa Grillo.cmd"  # a package made by 0.1.x
+
 INSTALL_CMD = f"""@echo off
+rem Installs Grillo for this user, in %LOCALAPPDATA%\\Grillo: no administrator permissions are needed.
 rem Installa Grillo per questo utente, in %LOCALAPPDATA%\\Grillo: non servono permessi di amministratore.
 if not exist "%~dp0python\\pythonw.exe" (
+    echo I cannot find Grillo's files. Extract the whole zip into a folder and try again.
     echo Non trovo i file di Grillo. Estrai tutto lo zip in una cartella e riprova.
     pause
     exit /b 1
 )
+echo Opening Grillo's installation. A window opens: press Enter to install, Escape to cancel.
+echo If you hear nothing within ten seconds, press Alt and Tab.
 echo Sto aprendo l'installazione di Grillo. Si apre una finestra: premi Invio per installare, Esc per annullare.
 echo Se non senti niente entro dieci secondi, premi Alt e Tab.
 start "" "%~dp0python\\pythonw.exe" {FLAGS} -m grillo.installa
 timeout /t 5 >nul
 """
 
-README = """Grillo, lettore di schermo e assistente vocale
+README = """Grillo, screen reader and voice assistant
+(Il testo in italiano è più sotto.)
+
+How to install
+Open «Install Grillo.cmd». A window opens: press Enter to install, Escape to cancel.
+It takes about a minute and no administrator permissions are needed. At the end Grillo starts
+and speaks.
+
+The first start
+A guided setup asks for the few things it needs: the Grillo key, the speed of the voice, starting
+with Windows, the assistant and the microphone.
+
+The assistant needs your key for a service compatible with OpenAI. Write it in the page «The
+assistant» and press «Test the connection». It can also be added later: Grillo menu (Grillo key
+and N), Settings, Assistant engines.
+
+The key stays in the Windows Credential Manager of your user, not in a file. Without a key
+Grillo works anyway as a screen reader.
+
+The main commands
+While you move with the keyboard Grillo says where you are. Commands are given by holding down
+the Grillo key (Insert or Caps Lock) together with another key, as in NVDA.
+Grillo key and 1: all the commands.
+Grillo key and N: the Grillo menu.
+Grillo key and V, held down: you talk to the assistant, let go when you have finished.
+Grillo key and H: repeats the last answer.
+Grillo key and Escape: stops the assistant.
+Control: silences Grillo.
+Grillo key and Q, twice: closes Grillo.
+
+If you already use NVDA, JAWS or Narrator
+They use Insert too and, sometimes, Caps Lock. Keep only one screen reader on, or choose for
+Grillo a single key different from the other reader's: settings, Keyboard category, Grillo key.
+
+If Windows blocks the installation
+A file taken from the internet can have the «from elsewhere» mark, and Windows can warn you
+(«Windows protected your PC»). Before extracting the zip: select it, press Alt and Enter, go with
+Tab to the «Unblock» check box, press it with Space and confirm with Enter. If the warning appears
+anyway, choose «More info» with Tab and Enter, then «Run anyway» and Enter. The antivirus may ask
+for confirmation: the program is not digitally signed, because it is a test package.
+
+Test version
+This is a test package. When an official version comes out, Grillo will tell you by voice
+(Grillo key and U to update).
+
+Risky actions
+Sending, closing, deleting and commands: the assistant does them only after your confirmation.
+Grillo asks for it by voice: Y for yes, N for no.
+
+Starting and removing
+Grillo starts by itself when you sign in to Windows. To start it whenever you want press Control,
+Alt and G, from anywhere. You also find it on the desktop and in the Start menu, with its
+settings («Grillo Settings»). To remove it: Start menu, Grillo, «Uninstall Grillo». The names of
+these two shortcuts follow Grillo's language: in Italian they are «Impostazioni di Grillo» and
+«Disinstalla Grillo».
+
+Privacy
+The assistant sends your requests and, when needed, the images of the windows to the service
+you chose. Screen reading, voice and transcription stay on the PC.
+
+If something goes wrong
+Grillo menu, Diagnostics, Copy the report. The logs are in %LOCALAPPDATA%\\Grillo\\logs.
+
+
+------------------------------------------------------------------------------------------------
+Grillo, lettore di schermo e assistente vocale
 
 Come si installa
-Apri «Installa Grillo.cmd». Si apre una finestra: premi Invio per installare, Esc per annullare.
+Apri «Install Grillo.cmd». Si apre una finestra: premi Invio per installare, Esc per annullare.
 Ci vuole circa un minuto e non servono permessi di amministratore. Alla fine Grillo parte e
 parla.
 
@@ -118,8 +194,10 @@ la chiede a voce: S per sì, N per no.
 
 Avvio e rimozione
 Grillo parte da solo all'accesso a Windows. Per avviarlo quando vuoi premi Ctrl, Alt e G,
-da qualsiasi punto. Lo trovi anche sul desktop e nel menu Start, con le sue impostazioni. Per
-toglierlo: menu Start, Grillo, Disinstalla Grillo.
+da qualsiasi punto. Lo trovi anche sul desktop e nel menu Start, con le sue impostazioni
+(«Impostazioni di Grillo»). Per toglierlo: menu Start, Grillo, «Disinstalla Grillo». I nomi di
+questi due collegamenti seguono la lingua di Grillo: in inglese sono «Grillo Settings» e
+«Uninstall Grillo».
 
 Privacy
 L'assistente manda le tue richieste e, quando serve, le immagini delle finestre al servizio che
@@ -127,6 +205,17 @@ hai scelto. Lettura dello schermo, voce e trascrizione restano sul PC.
 
 Se qualcosa non va
 Menu di Grillo, Diagnostica, Copia il rapporto. I log sono in %LOCALAPPDATA%\\Grillo\\logs.
+"""
+
+SOURCE_CODE = """Grillo {version}
+The source code of this package is at https://github.com/digitARTI/Grillo
+commit {commit}
+License: GNU General Public License version 3 or later (file LICENSE).
+The licenses of libraries and models are in THIRD_PARTY.md.
+
+Il codice sorgente di questo pacchetto è su https://github.com/digitARTI/Grillo, al commit indicato sopra.
+Licenza: GNU General Public License versione 3 o successiva (file LICENSE).
+Le licenze di librerie e modelli sono in THIRD_PARTY.md.
 """
 
 
@@ -352,7 +441,7 @@ def main() -> None:
     parser.add_argument("--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="package folder", dest='output')
     parser.add_argument("--zip", action="store_true", help="also create the .zip next to the folder")
     parser.add_argument("--commit", default="", help="the commit of github.com/digitARTI/Grillo the code comes from "
-                        "(for CODICE_SORGENTE.txt; by default the one of this folder, if it is a repository)")
+                        "(for SOURCE_CODE.txt; by default the one of this folder, if it is a repository)")
     parser.add_argument("--ignora-lock", action="store_true",
                         help="build even if the .venv libraries are not those of requirements-windows.lock")
     parser.add_argument("--solo-lettore", action="store_true",
@@ -365,7 +454,7 @@ def main() -> None:
                              "`pip install -r requirements-windows.lock`, or use --ignora-lock):\n  " + "\n  ".join(different))
     out: Path = args.output.resolve()
     if out.exists():
-        if any(out.iterdir()) and not (out / "Installa Grillo.cmd").exists():
+        if any(out.iterdir()) and not any((out / n).exists() for n in (INSTALL_CMD_NAME, OLD_INSTALL_CMD_NAME)):
             raise SystemExit(f"{out} is not empty and is not a Grillo package: choose another folder")
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -403,12 +492,10 @@ def main() -> None:
     commit = args.commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     from grillo import version
 
-    (out / "CODICE_SORGENTE.txt").write_text(
-        f"Grillo {version.VERSION}\r\nIl codice sorgente di questo pacchetto è su https://github.com/digitARTI/Grillo\r\n"
-        f"commit {commit or 'sconosciuto'}\r\nLicenza: GNU General Public License versione 3 o successiva (file LICENSE).\r\n"
-        "Le licenze di librerie e modelli sono in THIRD_PARTY.md.\r\n", encoding="utf-8")
-    (out / "Installa Grillo.cmd").write_text(INSTALL_CMD.replace("\n", "\r\n"), encoding="ascii")
-    (out / "LEGGIMI.txt").write_text(README.replace("\n", "\r\n"), encoding="utf-8-sig")
+    (out / SOURCE_NAME).write_text(SOURCE_CODE.format(version=version.VERSION, commit=commit or "unknown")
+                                   .replace("\n", "\r\n"), encoding="utf-8")
+    (out / INSTALL_CMD_NAME).write_text(INSTALL_CMD.replace("\n", "\r\n"), encoding="ascii")
+    (out / README_NAME).write_text(README.replace("\n", "\r\n"), encoding="utf-8-sig")
     for part in ("python", "grillo", "modelli"):
         log(f"  {part:8} {size_of(out / part) / 2**20:7.0f} MB")
     log(f"Package ready in {out} ({size_of(out) / 2**30:.2f} GB)")

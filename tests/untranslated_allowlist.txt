@@ -165,8 +165,7 @@ grillo/updater.py: "errore"  # internal state value, not shown
 grillo/updater.py: "apri"  # type of a message between processes
 grillo/channel.py: "tutti"  # target of a message between processes
 grillo/channel.py: "canale-leggi"  # thread name, not shown
-grillo/installa.py: "-E -s -m grillo --impostazioni"  # file name on disk (shortcut); command line of the shortcut, not a message
-grillo/installa.py: "Impostazioni di Grillo.lnk"  # file name on disk (shortcut); command line of the shortcut, not a message
+grillo/installa.py: "Impostazioni di Grillo.lnk"  # file name on disk (the Italian shortcut), not a message
 grillo/installa.py: "--non-avviare"  # command line flag
 grillo/installa_passi.py: "--ferma"  # command line flag
 grillo/ui/__init__.py: "impostazioni"  # name of a window or message value, internal

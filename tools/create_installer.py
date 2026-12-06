@@ -2,11 +2,12 @@
 # Copyright (C) 2026 digitARTI
 r"""Builds Grillo's installer (installatore\grillo.iss) with Inno Setup.
 
-    .venv\Scripts\python tools\create_installer.py VERSION [--origine dist\Grillo]
+    .venv\Scripts\python tools\create_installer.py VERSION [--source dist\Grillo]
 
-VERSION is the release's, without the «v» (for example 0.2.0). The origin is the package made by
+VERSION is the release's, without the «v» (for example 0.2.0). The source is the package made by
 tools\create_package.py. The result is dist\installatore\Grillo-Setup-VERSION.exe, unsigned: signing
-is done afterwards, from the release build (.github/workflows/rilascio.yml). Inno Setup 6 is needed
+is done afterwards, from the release build (.github/workflows/rilascio.yml), which publishes the unsigned one
+as Grillo-Setup-VERSION-unsigned.exe. Inno Setup 6 is needed
 (`winget install JRSoftware.InnoSetup`); the compiler is looked for in PATH and in the install folders.
 """
 
@@ -37,13 +38,13 @@ def find_iscc() -> str | None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("version")
-    ap.add_argument("--origine", type=Path, default=ROOT / "dist" / "Grillo", dest='origin')
+    ap.add_argument("--source", "--origine", type=Path, default=ROOT / "dist" / "Grillo", dest="origin")
     a = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
         print("The version has the form 1.2.3")
         return 1
     origin = a.origin.resolve()
-    if not (origin / "Installa Grillo.cmd").exists() or not (origin / "python" / "pythonw.exe").exists():
+    if not (origin / "Install Grillo.cmd").exists() or not (origin / "python" / "pythonw.exe").exists():
         print(f"{origin} is not a Grillo package: build it first with tools\\create_package.py")
         return 1
     iscc = find_iscc()
@@ -52,7 +53,7 @@ def main() -> int:
         return 1
     output = ROOT / "dist" / "installatore"
     output.mkdir(parents=True, exist_ok=True)
-    r = subprocess.run([iscc, f"/DVersione={a.version}", f"/DOrigine={origin}", str(ROOT / "installatore" / "grillo.iss")])
+    r = subprocess.run([iscc, f"/DVersion={a.version}", f"/DSource={origin}", str(ROOT / "installatore" / "grillo.iss")])
     exe = output / f"Grillo-Setup-{a.version}.exe"
     if r.returncode or not exe.is_file():
         print("The build failed.")

@@ -2,8 +2,8 @@
 # Copyright (C) 2026 digitARTI
 """Installing Grillo for colleagues, from the package made with tools\\create_package.py.
 
-    "Installa Grillo.cmd" in the package       python\\pythonw -m grillo.installa
-    Start menu > Grillo > Disinstalla Grillo    python\\pythonw -m grillo.installa --rimuovi
+    "Install Grillo.cmd" in the package       python\\pythonw -m grillo.installa
+    Start menu > Grillo > Uninstall Grillo     python\\pythonw -m grillo.installa --rimuovi
 
 It copies the package to %LOCALAPPDATA%\\Grillo (no administrator permissions), puts Grillo
 in Automatic Run (reader and assistant together, see supervisor.py), in the Start menu,
@@ -36,14 +36,17 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QProgressBar, Q
 
 from . import overlay as ui
 from .config import ROOT
-from .i18n import N_, _
+from .i18n import N_, _, current_language
 from .installa_passi import is_grillo_dir, stop_running, remove_user_data
 
 log = logging.getLogger("grillo.installa")
 
 DEFAULT_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Grillo"
 SYNCED = ("grillo", "python", "modelli")  # put back identical to the package (old files removed)
-NOT_COPIED = {"logs", "memoria", "overlay.ini", "Installa Grillo.cmd", "LEGGIMI.txt"}
+# The package files of 0.2 and of 0.1.x (create_package.py): they stay in the package.
+NOT_COPIED = {"logs", "memoria", "overlay.ini", "Install Grillo.cmd", "README.txt",
+              "Installa Grillo.cmd", "LEGGIMI.txt"}
+OLD_FILES = ("CODICE_SORGENTE.txt",)  # renamed in 0.2 (SOURCE_CODE.txt): removed from an old install
 CARD = 440
 MAX_PATH = 259  # Windows, if long paths are not enabled (usually they are not)
 FLAGS = ["-E", "-s"]  # as in create_package: no PYTHONPATH & co. nor the user's libraries
@@ -136,6 +139,8 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
         shutil.rmtree(dst / "grillo.vecchia", ignore_errors=True)
         shutil.rmtree(dst / "grillo.guasta", ignore_errors=True)
         shutil.rmtree(dst / "aggiornamenti", ignore_errors=True)
+        for old in OLD_FILES:
+            (dst / old).unlink(missing_ok=True)
         # The libraries' .pyc files are not in the package: making them now halves the first start
         # of Grillo (from about a minute to half a minute), when the colleague plugs in the board and waits.
         progress(1, _("Getting Python ready for the first start…"))
@@ -148,10 +153,13 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
     startup, menu = shortcut_dirs(links)
     folders = {"avvio": startup, "menu": menu, "desktop": desktop_dir(links)}
     for folder, name, args, what in LINKS:
+        if not isinstance(name, str):  # the other language's one goes away (and the one of 0.1.x, in Italian)
+            for other in name.values():
+                (folders[folder] / other).unlink(missing_ok=True)
         if folder == "avvio" and not _start_wanted():
             continue
         key = START_KEY if (folder, name) == ("menu", "Grillo.lnk") else ""
-        _link(folders[folder], name, args, what, dst, key)
+        _link(folders[folder], link_name(name), args, what, dst, key)
     if not start:
         return
     progress(1, _("Starting Grillo…"))
@@ -164,14 +172,27 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
 # The same key is in installatore/grillo.iss.
 START_KEY = "CTRL+ALT+G"
 
-# (where, file name, pythonw arguments, description to translate with _() when the shortcut is written)
+# The Settings and Uninstall shortcuts have the name of Grillo's language, like those of the installer
+# (installatore/grillo.iss). Each install removes the other language's ones, so there are never two of each.
+SETTINGS_LINK = {"en": "Grillo Settings.lnk", "it": "Impostazioni di Grillo.lnk"}
+UNINSTALL_LINK = {"en": "Uninstall Grillo.lnk", "it": "Disinstalla Grillo.lnk"}
+
+# (where, file name, or the names by language, pythonw arguments, description to translate with _() when the
+# shortcut is written). The Startup shortcut is always Grillo.lnk: autostart() and every uninstaller look for it.
 LINKS = (
     ("avvio", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant, when you sign in to Windows")),
     ("menu", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant")),
     ("desktop", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant (Ctrl+Alt+G)")),
-    ("menu", "Impostazioni di Grillo.lnk", "-E -s -m grillo --impostazioni", N_("The Grillo settings")),
-    ("menu", "Disinstalla Grillo.lnk", "-E -s -m grillo.installa --rimuovi", N_("Removes Grillo from this PC")),
+    ("menu", SETTINGS_LINK, "-E -s -m grillo --settings", N_("The Grillo settings")),
+    ("menu", UNINSTALL_LINK, "-E -s -m grillo.installa --rimuovi", N_("Removes Grillo from this PC")),
 )
+
+
+def link_name(name: str | dict[str, str]) -> str:
+    """The file name of a shortcut in Grillo's language (English if the language has none)."""
+    if isinstance(name, str):
+        return name
+    return name.get(current_language(), name["en"])
 
 
 def _link(folder: Path, name: str, args: str, what: str, dst: Path, key: str = "") -> None:
