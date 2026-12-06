@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Lettura dello schermo con UI Automation di Windows (tutto in locale).
+"""Screen reading with Windows UI Automation (all local).
 
-Grillo legge i controlli della finestra attiva (pulsanti, campi, voci di elenco...),
-ognuno con un numero [N] che resta lo stesso finché il controllo non cambia, e li
-clicca per numero. Dopo ogni azione rilegge la finestra e racconta cosa è cambiato
-(effect): è così che si accorge se un clic ha aperto, chiuso o non fatto niente.
-Descrivere il controllo a parole resta possibile; quando il nome non basta a
-scegliere, prima si prova in locale (choice.py), poi decide il decisore rapido
-(vedi decider.py).
+Grillo reads the controls of the active window (buttons, fields, list items...),
+each with a number [N] that stays the same until the control changes, and
+clicks them by number. After every action it rereads the window and tells what has changed
+(effect): that is how it notices whether a click opened, closed or did nothing.
+Describing the control in words remains possible; when the name is not enough to
+choose, it first tries locally (choice.py), then the quick decider decides
+(see decider.py).
 
-Le finestre di cui UI Automation non vede l'interno (app in sessione remota) si
-leggono con l'OCR (vedi ocr.py): le scritte diventano elementi «scritta» cliccabili
-con il mouse. look_at_screen fa vedere l'immagine della finestra al modello, per le
-icone e per capire com'è fatta una schermata.
+The windows whose inside UI Automation cannot see (apps in a remote session) are
+read with OCR (see ocr.py): the texts become "scritta" (text) elements that can be clicked
+with the mouse. look_at_screen shows the window image to the model, for
+icons and to understand how a screen is made.
 """
 
 import ctypes
@@ -35,49 +35,49 @@ from .tools import DESCRIBERS, bring_to_front, tool
 
 log = logging.getLogger("grillo.screen")
 
-# Coordinate in pixel veri per finestre, immagini e mouse anche con lo schermo scalato.
-# Per monitor v2, la stessa che vuole Qt per l'overlay; se manca (Windows vecchi), per monitor.
+# Coordinates in real pixels for windows, images and mouse even with a scaled screen.
+# Per-monitor v2, the same that Qt wants for the overlay; if missing (old Windows), per-monitor.
 try:
     if not ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception:
     pass
 
-# Chiamate prima di ogni clic col mouse con il punto (x, y) in pixel veri: l'overlay di Grillo,
-# se copre quel punto, si toglie per un momento (vedi overlay.step_aside).
+# Called before every mouse click with the point (x, y) in real pixels: Grillo's overlay,
+# if it covers that point, steps away for a moment (see overlay.step_aside).
 before_mouse: list = []
 
-# Finestre di sessioni remote: RemoteApp, Desktop remoto, Citrix. Dentro sono solo pixel.
+# Windows of remote sessions: RemoteApp, Remote Desktop, Citrix. Inside they are only pixels.
 _REMOTE = {"RAIL_WINDOW", "TscShellContainerClass", "Transparent Windows Client", "CtxICADisp"}
-_LABEL = "scritta"  # elemento letto con l'OCR: si clicca con il mouse
+_LABEL = "scritta"  # element read with OCR: it is clicked with the mouse
 
-# Tipi di controllo UI Automation che si possono cliccare o compilare. Sono id interni (restano nelle
-# mappe delle app salvate, vedi memory.py, e nel banco di prova): al modello arrivano in inglese (_KINDS).
+# UI Automation control types that can be clicked or filled in. They are internal ids (they stay in the
+# saved app maps, see memory.py, and in the test bench): the model gets them in English (_KINDS).
 _TYPES = {50000: "pulsante", 50002: "casella", 50003: "menu a tendina", 50004: "campo di testo",
           50005: "link", 50007: "voce", 50011: "voce di menu", 50013: "opzione", 50019: "scheda",
           50024: "voce", 50029: "riga", 50031: "pulsante"}
-# Il nome di ogni tipo per il modello, nella lingua dei prompt (inglese).
+# The name of each type for the model, in the language of the prompts (English).
 _KINDS = {"pulsante": "button", "casella": "check box", "menu a tendina": "combo box", "campo di testo": "text field",
           "link": "link", "voce": "item", "voce di menu": "menu item", "opzione": "radio button", "scheda": "tab",
           "riga": "row", _LABEL: "text", "icona": "icon", "riquadro": "box", "elemento": "element"}
-_TEXT = 50020  # testo semplice: non si clicca, ma è quello che c'è scritto (display, risposte, messaggi)
+_TEXT = 50020  # plain text: it is not clicked, but it is what is written there (display, answers, messages)
 _NAME, _TYPE, _RECT, _OFFSCREEN, _ENABLED, _VALUE = 30005, 30003, 30001, 30022, 30010, 30045
 _INVOKE, _SELECT, _TOGGLE, _EXPAND = 10000, 10010, 10015, 10005
 
-# Clic che fanno qualcosa di non annullabile, verso l'esterno o sui dati dell'utente: chiedono
-# conferma. «Non salvare» butta le modifiche: il modello a volte lo sceglie da solo per chiudere.
+# Clicks that do something irreversible, toward the outside or on the user's data: they ask for
+# confirmation. "Don't save" throws away the changes: the model sometimes chooses it on its own to close.
 _DANGER = re.compile(r"\b(invia|send|elimina|delete|cancella|rimuovi|remove|paga|pay|acquista|buy|"
                      r"compra|ordina|pubblica|publish|post|sottoscrivi|subscribe|esci|disconnetti|"
                      r"sign out|log ?out|formatta|reset|non salvare|don.t save|scarta|discard)\b", re.I)
-# Il pulsante che chiude una finestra intera (non "Chiudi scheda" o simili).
+# The button that closes a whole window (not "Close tab" or the like).
 _CLOSE = {"chiudi", "close"}
 
-# Sotto questa fiducia il decisore non clicca e restituisce i candidati a chi pianifica.
+# Below this confidence the decider does not click and returns the candidates to whoever plans.
 MIN_CONFIDENCE = 0.35
-MAX_CONTROLS = 600  # controlli letti al massimo per finestra
-MAX_TEXTS = 800     # testi letti al massimo per finestra
-SHOW = 150          # controlli mostrati da leggi_schermo (gli altri si trovano con cerca)
-SHOW_TEXT = 1500    # caratteri di testo mostrati da leggi_schermo (tutto con leggi_testo)
+MAX_CONTROLS = 600  # controls read at most per window
+MAX_TEXTS = 800     # texts read at most per window
+SHOW = 150          # controls shown by read_screen (the others are found with find)
+SHOW_TEXT = 1500    # characters of text shown by read_screen (everything with read_text)
 
 _local = threading.local()
 _NO_NAME = "(no name)"
@@ -92,12 +92,12 @@ class Control:
     element: object
 
     def label(self) -> str:
-        """Come la vede il modello: «button «Send»» (senza nome: icone dai pixel)."""
+        """How the model sees it: "button "Send"" (without a name: icons from the pixels)."""
         return f"{kind_name(self.kind)} «{self.name}»" if self.name else kind_name(self.kind)
 
 
 def kind_name(kind: str) -> str:
-    """Il nome di un tipo di controllo per il modello."""
+    """The name of a control type for the model."""
     return _KINDS.get(kind, kind)
 
 
@@ -107,18 +107,18 @@ class Snapshot:
     title: str
     rect: tuple[int, int, int, int]
     controls: list[Control]
-    focus: str  # il campo attivo, con il testo che contiene
-    texts: list[str] = field(default_factory=list)  # testi visibili (etichette, risposte, display)
-    ocr: bool = False  # letta dai pixel: scritte al posto di controlli veri
-    app: str = ""  # programma della finestra (vedi app_of)
-    at: float = 0.0  # quando è stata letta (time.monotonic)
-    pixels: bytes = b""  # impronta dell'immagine, per le letture dai pixel (vedi _signature)
+    focus: str  # the active field, with the text it contains
+    texts: list[str] = field(default_factory=list)  # visible texts (labels, answers, display)
+    ocr: bool = False  # read from the pixels: texts in place of real controls
+    app: str = ""  # the window's program (see app_of)
+    at: float = 0.0  # when it was read (time.monotonic)
+    pixels: bytes = b""  # fingerprint of the image, for readings from the pixels (see _signature)
 
     def labels(self) -> Counter:
         return Counter(c.label() for c in self.controls)
 
     def to_dict(self) -> dict:
-        """Senza gli oggetti UI Automation: per salvarla (banco di prova) e rileggerla."""
+        """Without the UI Automation objects: to save it (test bench) and reread it."""
         return {"title": self.title, "app": self.app, "rect": self.rect, "ocr": self.ocr, "focus": self.focus,
                 "controls": [{"kind": c.kind, "name": c.name, "rect": c.rect} for c in self.controls],
                 "texts": self.texts}
@@ -130,14 +130,14 @@ class Snapshot:
                    d.get("ocr", False), d.get("app", ""))
 
 
-# Programmi che ospitano finestre di altre app: l'app vera si riconosce dal titolo.
+# Programs that host windows of other apps: the real app is recognized from the title.
 _HOSTS = {"mstsc", "msrdc", "msrdcw", "wfica32", "cdviewer", "applicationframehost"}
 
 
 def app_of(hwnd: int, title: str) -> str:
-    """Nome breve del programma di una finestra: 'olk', 'teams', 'mstsc:gestionale'...
-    Per le finestre ospitate (RemoteApp, Citrix, app UWP) il nome viene dal titolo: l'ultima
-    parte dopo « - », che di solito è l'app («Offerta.docx - Word» → word), senza cifre."""
+    """Short name of a window's program: 'olk', 'teams', 'mstsc:gestionale'...
+    For hosted windows (RemoteApp, Citrix, UWP apps) the name comes from the title: the last
+    part after " - ", which is usually the app ("Offerta.docx - Word" -> word), without digits."""
     import psutil
     import win32process
 
@@ -145,7 +145,7 @@ def app_of(hwnd: int, title: str) -> str:
         __, pid = win32process.GetWindowThreadProcessId(hwnd)
         exe = psutil.Process(pid).name().lower().removesuffix(".exe")
     except Exception:
-        return "sconosciuta"  # anche il nome del file della mappa delle app (memory.py): non cambia
+        return "sconosciuta"  # also the file name of the app map (memory.py): it does not change
     if exe in _HOSTS:
         name = re.sub(r"\s*\(.*?\)", "", title).split(" - ")[-1]
         name = re.sub(r"\s+", " ", re.sub(r"[\d\W_]+", " ", name.lower())).strip()
@@ -153,14 +153,14 @@ def app_of(hwnd: int, title: str) -> str:
     return exe
 
 
-last: Snapshot | None = None       # l'ultima lettura della finestra in primo piano
-last_work: Snapshot | None = None  # l'ultima di una finestra che non è la console di Grillo
-OWN_TITLE = "Grillo"  # titolo della console di Grillo (lo imposta __main__) e dell'overlay
-OWN: set[int] = set()  # con Grillo intero: i processi di Grillo (li manda il supervisore)
+last: Snapshot | None = None       # the last reading of the foreground window
+last_work: Snapshot | None = None  # the last of a window that is not Grillo's console
+OWN_TITLE = "Grillo"  # title of Grillo's console (set by __main__) and of the overlay
+OWN: set[int] = set()  # with the whole Grillo: Grillo's processes (sent by the supervisor)
 
 
 def is_own(hwnd: int) -> bool:
-    """Una finestra di Grillo (console, overlay, impostazioni): non sono app su cui lavorare."""
+    """A Grillo window (console, overlay, settings): they are not apps to work on."""
     import win32gui
 
     try:
@@ -176,9 +176,9 @@ def is_own(hwnd: int) -> bool:
 
 
 def work_snapshot(max_age: float = 5.0) -> Snapshot | None:
-    """La finestra su cui l'utente sta lavorando: quella in primo piano, oppure, se in primo
-    piano c'è la console di Grillo, l'ultima finestra di lavoro letta. Riusa l'ultima lettura
-    se è recente."""
+    """The window the user is working on: the foreground one, or, if the foreground
+    is Grillo's console, the last work window read. It reuses the last reading
+    if it is recent."""
     import win32gui
 
     fg = win32gui.GetForegroundWindow()
@@ -190,7 +190,7 @@ def work_snapshot(max_age: float = 5.0) -> Snapshot | None:
 
 
 def _uia():
-    # Grillo chiama gli strumenti da thread diversi: COM va inizializzato in ognuno.
+    # Grillo calls the tools from different threads: COM must be initialized in each.
     if not getattr(_local, "uia", None):
         import comtypes
         import comtypes.client
@@ -203,9 +203,9 @@ def _uia():
     return _local.uia
 
 
-# Numeri stabili: lo stesso controllo (finestra, tipo, nome, posizione) tiene lo stesso
-# numero tra una lettura e l'altra, quelli nuovi prendono numeri mai usati. Così un
-# numero visto qualche passaggio fa non può finire per indicare un altro controllo.
+# Stable numbers: the same control (window, type, name, position) keeps the same
+# number from one reading to the next, new ones get numbers never used. This way a
+# number seen a few steps ago cannot end up pointing to another control.
 _ids: dict[tuple, int] = {}
 _where: dict[int, tuple] = {}
 _next_id = itertools.count(1)
@@ -221,17 +221,17 @@ def _number(key: tuple) -> int:
 
 
 def capture(hwnd: int | None = None) -> Snapshot:
-    """Controlli visibili e abilitati di una finestra (quella attiva se hwnd manca)."""
+    """Visible and enabled controls of a window (the active one if hwnd is missing)."""
     import win32gui
 
-    with _ids_lock:  # pulizia prima di numerare, mai a metà di una lettura
+    with _ids_lock:  # cleanup before numbering, never in the middle of a reading
         if len(_ids) > 50_000:
             _ids.clear(), _where.clear()
     hwnd = hwnd or win32gui.GetForegroundWindow()
     try:
         title = win32gui.GetWindowText(hwnd)
         wrect = win32gui.GetWindowRect(hwnd)
-    except Exception:  # finestra chiusa nel frattempo
+    except Exception:  # window closed in the meantime
         return Snapshot(hwnd, "", (0, 0, 1, 1), [], "")
     uia = _uia()
     out, texts = [], []
@@ -247,7 +247,7 @@ def capture(hwnd: int | None = None) -> Snapshot:
             types = c if types is None else uia.CreateOrCondition(types, c)
         visible = uia.CreateAndCondition(uia.CreatePropertyCondition(_OFFSCREEN, False),
                                          uia.CreatePropertyCondition(_ENABLED, True))
-        found = root.FindAllBuildCache(4, uia.CreateAndCondition(types, visible), cache)  # 4 = discendenti
+        found = root.FindAllBuildCache(4, uia.CreateAndCondition(types, visible), cache)  # 4 = descendants
         for i in range(found.Length):
             el = found.GetElement(i)
             name = (el.CachedName or "").strip().replace("\n", " ")
@@ -256,14 +256,14 @@ def capture(hwnd: int | None = None) -> Snapshot:
                 if name and len(texts) < MAX_TEXTS:
                     texts.append(name[:400])
                 continue
-            if not name and ctype != 50004:  # i campi di testo senza nome servono lo stesso
+            if not name and ctype != 50004:  # text fields without a name are needed anyway
                 continue
             r = el.CachedBoundingRectangle
             if r.right - r.left < 2 or r.bottom - r.top < 2 or len(out) >= MAX_CONTROLS:
                 continue
             kind, name, rect = _TYPES[ctype], name[:80] or _NO_NAME, (r.left, r.top, r.right, r.bottom)
             out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el))
-    except Exception as e:  # finestra che si chiude o non risponde (timeout di UI Automation)
+    except Exception as e:  # window closing or not responding (UI Automation timeout)
         log.warning('UI Automation cannot read "%s": %s', title, e)
     log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), title, time.monotonic() - t0)
     snap = Snapshot(hwnd, title, wrect, out, _focused(uia), texts)
@@ -287,8 +287,8 @@ def _inside(rect, boxes) -> bool:
 
 
 def _read_pixels(snap: Snapshot) -> None:
-    """Aggiunge a una lettura quello che si vede solo nei pixel: le scritte (OCR) e gli
-    elementi senza testo (detect.py), entrambi cliccabili con il mouse."""
+    """Adds to a reading what is seen only in the pixels: the texts (OCR) and the
+    elements without text (detect.py), both clickable with the mouse."""
     from . import detect
 
     img = ocr.grab(snap.rect)
@@ -298,14 +298,14 @@ def _read_pixels(snap: Snapshot) -> None:
     written = []
     for text, rect in ocr.read_image(img, (x0, y0)):
         if _inside(rect, known):
-            continue  # è il disegno di un controllo che UI Automation vede già (es. la X di chiusura)
-        name = text[:80]  # lo stesso nome nella chiave e nel controllo, se no il numero non si ritrova
+            continue  # it is the drawing of a control that UI Automation already sees (e.g. the close X)
+        name = text[:80]  # the same name in the key and in the control, otherwise the number is not found again
         snap.controls.append(Control(_number((snap.hwnd, _LABEL, name, rect)), _LABEL, name, rect, None))
         snap.texts.append(text)
         written.append(rect)
     for b in detect.propose(img):
         rect = (x0 + b[0], y0 + b[1], x0 + b[2], y0 + b[3])
-        # Le scritte le ha già l'OCR (con il loro testo): qui restano icone, caselle, campi vuoti.
+        # The texts are already given by OCR (with their text): here remain icons, boxes, empty fields.
         if _inside(rect, known) or _inside(rect, written) or any(_inside(w, [rect]) for w in written):
             continue
         kind = "icona" if max(rect[2] - rect[0], rect[3] - rect[1]) <= 64 else "riquadro"
@@ -314,8 +314,8 @@ def _read_pixels(snap: Snapshot) -> None:
 
 
 def _needs_ocr(snap: Snapshot) -> bool:
-    """Una finestra remota, o una che UI Automation vede vuota, si legge dai pixel. Solo se è
-    in primo piano: l'OCR legge lo schermo, e di una finestra coperta vedrebbe quelle sopra."""
+    """A remote window, or one that UI Automation sees as empty, is read from the pixels. Only if it is
+    in front: OCR reads the screen, and of a covered window it would see those on top."""
     import win32gui
 
     w, h = snap.rect[2] - snap.rect[0], snap.rect[3] - snap.rect[1]
@@ -340,7 +340,7 @@ def _focused(uia) -> str:
 
 
 def _zone(c: Control, w: tuple[int, int, int, int]) -> str:
-    """Dove sta il controllo nella finestra, per orientarsi (barra a sinistra, in alto...)."""
+    """Where the control is in the window, to get one's bearings (bar on the left, at the top...)."""
     x = ((c.rect[0] + c.rect[2]) / 2 - w[0]) / max(1, w[2] - w[0])
     y = ((c.rect[1] + c.rect[3]) / 2 - w[1]) / max(1, w[3] - w[1])
     v = "top " if y < 0.15 else "bottom " if y > 0.85 else ""
@@ -348,11 +348,11 @@ def _zone(c: Control, w: tuple[int, int, int, int]) -> str:
 
 
 def _lines(snap: Snapshot, items: list[Control], limit: int) -> list[str]:
-    """Una riga per controllo; quelli identici (es. venti «Espandi conversazione») una volta sola."""
+    """One line per control; identical ones (e.g. twenty "Expand conversation") only once."""
     counts = Counter(c.label() for c in items)
     shown, lines = set(), []
     for c in items:
-        if not c.name:  # icone senza nome: ognuna è un elemento diverso, non si raggruppano
+        if not c.name:  # icons without a name: each is a different element, they are not grouped
             lines.append(f"[{c.id}] {kind_name(c.kind)} · {_zone(c, snap.rect)}")
             if len(lines) >= limit:
                 break
@@ -367,7 +367,7 @@ def _lines(snap: Snapshot, items: list[Control], limit: int) -> list[str]:
     return lines
 
 
-# --- effetto delle azioni -------------------------------------------------------------
+# --- effect of the actions -------------------------------------------------------------
 
 def _changed(a: Snapshot, b: Snapshot) -> bool:
     return (a.hwnd != b.hwnd or a.title != b.title or a.focus != b.focus or a.labels() != b.labels()
@@ -375,7 +375,7 @@ def _changed(a: Snapshot, b: Snapshot) -> bool:
 
 
 def _quote(texts, limit: int) -> str:
-    """Testi tra «», fino a limit caratteri in tutto."""
+    """Texts between «», up to limit characters in all."""
     out, used = [], 0
     for t in texts:
         if used + len(t) > limit and out:
@@ -387,10 +387,10 @@ def _quote(texts, limit: int) -> str:
 
 
 def _signature(img) -> bytes:
-    """Impronta leggera di un'immagine (piccola, in grigi): costa pochi millisecondi."""
+    """Light fingerprint of an image (small, in grayscale): costs a few milliseconds."""
     img = img.convert("L")
     img.thumbnail((160, 160))
-    return bytes(b // 16 for b in img.tobytes())  # 16 livelli: ignora le sfumature dell'antialiasing
+    return bytes(b // 16 for b in img.tobytes())  # 16 levels: ignores antialiasing shades
 
 
 def _pixels(rect: tuple[int, int, int, int]) -> bytes:
@@ -398,9 +398,9 @@ def _pixels(rect: tuple[int, int, int, int]) -> bytes:
 
 
 def observe(before: Snapshot, wait: float) -> Snapshot:
-    """Rilegge la finestra dopo un'azione, aspettando fino a wait secondi che reagisca
-    e poi che smetta di cambiare (un'app che si apre mostra prima la sola cornice).
-    Le letture sono almeno due anche se una dura più di wait."""
+    """Rereads the window after an action, waiting up to wait seconds for it to react
+    and then to stop changing (an app that opens shows only the frame first).
+    There are at least two readings even if one lasts longer than wait."""
     import win32gui
 
     deadline = time.monotonic() + wait
@@ -414,18 +414,18 @@ def observe(before: Snapshot, wait: float) -> Snapshot:
         samples += 1
         steady = steady + 1 if not _changed(after, latest) else 0
         after = latest
-        # Una finestra nuova ci mette di più ad assestarsi; con i soli pulsanti del titolo sta ancora caricando.
+        # A new window takes longer to settle; with only the title buttons it is still loading.
         new_window = after.hwnd != before.hwnd
         loading = new_window and len(after.controls) <= 5
         if _changed(before, after) and steady >= (2 if new_window else 1) and not loading:
-            return after  # cambiata e ferma
+            return after  # changed and still
     return after
 
 
 def _observe_pixels(before: Snapshot, deadline: float) -> Snapshot:
-    """Per le finestre lette con l'OCR (lento): aspetta guardando solo l'impronta dei pixel,
-    e fa l'OCR una volta sola quando l'immagine ha smesso di cambiare o il tempo è finito.
-    Le app remote ridisegnano con ritardo: si guarda almeno per 0,8 s."""
+    """For windows read with OCR (slow): waits looking only at the pixel fingerprint,
+    and does OCR just once when the image has stopped changing or time is up.
+    Remote apps redraw with a delay: it looks for at least 0.8 s."""
     import win32gui
 
     start = _pixels(before.rect)
@@ -434,20 +434,20 @@ def _observe_pixels(before: Snapshot, deadline: float) -> Snapshot:
     while True:
         time.sleep(0.25)
         if win32gui.GetForegroundWindow() != before.hwnd:
-            break  # è cambiata la finestra: la legge capture()
+            break  # the window has changed: capture() reads it
         now = _pixels(before.rect)
         moved = moved or now != start
         steady = steady + 1 if now == prev else 0
         prev = now
         if moved and steady >= 2 and time.monotonic() - first >= 0.8:
-            break  # cambiata e ferma
+            break  # changed and still
         if time.monotonic() >= deadline and time.monotonic() - first >= 0.8:
             break
     return capture()
 
 
 def delta(before: Snapshot, after: Snapshot) -> tuple[set[str], set[str]]:
-    """Cosa è comparso e cosa è sparito (controlli e testi), per confrontare un'azione con le precedenti."""
+    """What appeared and what disappeared (controls and texts), to compare an action with the previous ones."""
     if after.hwnd != before.hwnd:
         return {f"window «{after.title}»"}, {f"window «{before.title}»"}
     a = after.labels() + Counter(after.texts)
@@ -456,8 +456,8 @@ def delta(before: Snapshot, after: Snapshot) -> tuple[set[str], set[str]]:
 
 
 def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
-    """Cosa è cambiato sullo schermo: la «propriocezione» di Grillo dopo ogni azione.
-    waiting: era un'attesa, quindi «niente di nuovo» non vuol dire che qualcosa non ha funzionato."""
+    """What changed on the screen: Grillo's "proprioception" after every action.
+    waiting: it was a wait, so "nothing new" does not mean that something did not work."""
     lines = []
     if after.hwnd != before.hwnd:
         was = (f"before «{before.title}», now «{after.title}»" if before.title != after.title
@@ -473,7 +473,7 @@ def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
     else:
         if after.title != before.title:
             lines.append(f"the window title changed from «{before.title}» to «{after.title}»")
-        # Le icone senza nome lette dai pixel cambiano a ogni ridisegno: si contano soltanto.
+        # The unnamed icons read from the pixels change at every redraw: they are only counted.
         named = lambda s: Counter(c.label() for c in s.controls if c.name)  # noqa: E731
         added, removed = named(after) - named(before), named(before) - named(after)
         if added:
@@ -486,7 +486,7 @@ def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
         icons = sum(1 for c in after.controls if not c.name) - sum(1 for c in before.controls if not c.name)
         if icons and (added or removed or after.title != before.title):
             lines.append(f"elements without text: {'+' if icons > 0 else ''}{icons}")
-        # Con l'OCR i testi sono le stesse scritte già elencate come controlli.
+        # With OCR the texts are the same texts already listed as controls.
         new_texts = [] if after.ocr else list(Counter(after.texts) - Counter(before.texts))
         old_texts = [] if after.ocr else list(Counter(before.texts) - Counter(after.texts))
         if new_texts:
@@ -507,7 +507,7 @@ def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
     return "Effect: " + "\n".join(lines)
 
 
-# --- scelta del controllo ---------------------------------------------------------
+# --- choosing the control ---------------------------------------------------------
 
 def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"\w+", text.lower()) if len(w) > 2]
@@ -528,10 +528,10 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
     import win32gui
 
     if kind == _LABEL and win32gui.GetForegroundWindow() != hwnd:
-        # Una scritta si rilegge solo dai pixel della finestra in primo piano: per la conferma
-        # vale l'ultima posizione vista; clicca riporta davanti la finestra e la ricontrolla.
+        # A text is reread only from the pixels of the foreground window: for the confirmation
+        # the last position seen counts; click brings the window back to the front and rechecks it.
         return win32gui.GetWindowText(hwnd), Control(n, kind, name, rect, None), ""
-    # Una lettura di meno di un secondo fa della stessa finestra va ancora bene.
+    # A reading of the same window less than a second ago is still fine.
     fresh = last and last.hwnd == hwnd and time.monotonic() - last.at < 1.0
     snap = last if fresh else capture(hwnd)
     same = [c for c in snap.controls if (c.kind, c.name, c.rect) == (kind, name, rect)]
@@ -545,12 +545,12 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
 
 
 _resolved: dict[tuple, tuple[float, str, Control | None, str]] = {}
-RESOLVED_TTL = 45  # più dell'attesa della conferma (30 s): il clic usa il controllo confermato
+RESOLVED_TTL = 45  # more than the confirmation wait (30 s): the click uses the confirmed control
 
 
 def _local_choice(target: str, title: str, items: list[Control]) -> Control | None:
-    """La scelta locale (choice.py) su tutti i controlli della finestra, non solo sui primi venti:
-    «uno solo ha le parole dell'obiettivo» vale solo se lo si è controllato su tutti."""
+    """The local choice (choice.py) on all the window's controls, not just the first twenty:
+    "only one has the words of the goal" holds only if it was checked on all."""
     if not choice.activate():
         return None
     try:
@@ -567,8 +567,8 @@ def _local_choice(target: str, title: str, items: list[Control]) -> Control | No
 
 
 def _resolve(target: str) -> tuple[str, Control | None, str]:
-    """Trova il controllo descritto a parole nella finestra in primo piano. Ricorda il risultato,
-    così la conferma e il clic usano lo stesso controllo anche se l'utente ci mette un po'."""
+    """Finds the control described in words in the foreground window. It remembers the result,
+    so the confirmation and the click use the same control even if the user takes a while."""
     import win32gui
 
     key = (target, win32gui.GetForegroundWindow())
@@ -577,7 +577,7 @@ def _resolve(target: str) -> tuple[str, Control | None, str]:
         return hit[1], hit[2], hit[3]
     snap = capture()
     title, items = snap.title, snap.controls
-    # Un nome tra virgolette («Copilot») vale più della descrizione intorno.
+    # A name in quotes ("Copilot") counts more than the description around it.
     quoted = re.findall(r"[«\"“]([^»\"”]+)[»\"”]", target)
     exact = [c for c in items if quoted and c.name.lower() == quoted[0].strip().lower()]
     rest = [c for c in items if c.id not in {e.id for e in exact}]
@@ -587,18 +587,18 @@ def _resolve(target: str) -> tuple[str, Control | None, str]:
         result = (title, None, "The window has no readable controls")
     elif len(exact) == 1 or (not exact and _similarity(target, best) >= 0.85
                              and (len(ranked) < 2 or _similarity(target, ranked[1]) < 0.85)):
-        result = (title, best, "")  # un solo candidato evidente: niente decisore
+        result = (title, best, "")  # a single evident candidate: no decider
     elif (local := _local_choice(target, title, items)) is not None:
         result = (title, local, "")
     else:
         candidates = ranked[:20]
         options = {str(c.id): c.label() for c in candidates}
-        options["0"] = decider.NONE_OF_THESE  # senza questa scelta il decisore ne prende uno a caso
+        options["0"] = decider.NONE_OF_THESE  # without this choice the decider picks one at random
         try:
             d = decider.choose(decider.STATE.format(title), decider.QUESTION.format(target), options, locale=False)
             chosen = next((c for c in candidates if str(c.id) == d.choice), None)
             sure = d.confidence >= MIN_CONFIDENCE
-        except Exception as e:  # decisore lento o spento: decide il modello che pianifica
+        except Exception as e:  # decider slow or off: the model that plans decides
             log.warning("Decider not available: %s", e)
             chosen, sure = None, False
         if not chosen or not sure:
@@ -612,7 +612,7 @@ def _resolve(target: str) -> tuple[str, Control | None, str]:
 
 
 def _spoken_number(args: dict) -> int:
-    """Il numero del controllo, anche se arriva come testo («[240]», «240»)."""
+    """The control number, even if it arrives as text ("[240]", "240")."""
     digits = re.sub(r"\D", "", str(args.get("number") or ""))
     return int(digits) if digits else 0
 
@@ -623,8 +623,8 @@ def _target(args: dict) -> tuple[str, Control | None, str]:
 
 
 def prepare(args: dict) -> None:
-    """Prima di un clic per numero su un'altra finestra: la porta davanti, così la lettura
-    «prima» dell'Effetto e il clic riguardano la stessa finestra."""
+    """Before a click by number on another window: brings it to the front, so the "before"
+    reading of the Effect and the click concern the same window."""
     import win32gui
 
     key = _where.get(_spoken_number(args))
@@ -645,7 +645,7 @@ def _describe(args: dict) -> str:
 
 
 def _spoken_label(c: Control) -> str:
-    """Il controllo detto all'utente nella conferma, nella lingua di Grillo: «pulsante «Invia»»."""
+    """The control as told to the user in the confirmation, in Grillo's language: "button "Send"" ."""
     kinds = {"pulsante": _("button"), "casella": _("check box"), "menu a tendina": _("combo box"),
              "campo di testo": _("edit"), "link": _("link"), "voce": _("item"), "voce di menu": _("menu item"),
              "opzione": _("radio button"), "scheda": _("tab"), "riga": _("row"), _LABEL: _("text"),
@@ -665,7 +665,7 @@ def _click(c: Control) -> str:
                                (_SELECT, U.IUIAutomationSelectionItemPattern, "Select"),
                                (_TOGGLE, U.IUIAutomationTogglePattern, "Toggle"),
                                (_EXPAND, U.IUIAutomationExpandCollapsePattern, "Expand")):
-        if el is None:  # scritta letta con l'OCR: solo il mouse
+        if el is None:  # text read with OCR: only the mouse
             break
         try:
             pattern = el.GetCurrentPattern(pid)
@@ -674,7 +674,7 @@ def _click(c: Control) -> str:
                 return "uia"
         except Exception:
             continue
-    # Nessun comando di accessibilità: clic vero del mouse al centro del controllo.
+    # No accessibility command: a real mouse click at the center of the control.
     x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
     for hook in before_mouse:
         try:
@@ -683,12 +683,12 @@ def _click(c: Control) -> str:
             log.exception("Error before the click")
     user32 = ctypes.windll.user32
     user32.SetCursorPos(x, y)
-    user32.mouse_event(0x0002, 0, 0, 0, 0)  # sinistro giù
-    user32.mouse_event(0x0004, 0, 0, 0, 0)  # sinistro su
+    user32.mouse_event(0x0002, 0, 0, 0, 0)  # left down
+    user32.mouse_event(0x0004, 0, 0, 0, 0)  # left up
     return "mouse"
 
 
-# --- strumenti -----------------------------------------------------------------------
+# --- tools -----------------------------------------------------------------------
 
 @tool("Reads the controls of the active window (buttons, fields, list items, tabs), each with its number [N] "
       "to use with click. With find it shows only the controls that contain those words: use it in crowded "
@@ -733,8 +733,8 @@ def read_screen(find: str = "") -> str:
       find="if given, only the texts that contain these words (optional)")
 def read_text(find: str = "") -> str:
     snap = capture()
-    # Solo i doppioni di fila (UI Automation ripete a volte lo stesso testo tra elemento e figlio):
-    # i valori uguali in punti diversi, come le ore di una tabella, restano tutti.
+    # Only consecutive duplicates (UI Automation sometimes repeats the same text between element and child):
+    # equal values at different points, like the hours of a table, all stay.
     texts = [t for i, t in enumerate(snap.texts) if i == 0 or t != snap.texts[i - 1]]
     if find:
         words = _words(find) or [find.lower()]
@@ -747,7 +747,7 @@ def read_text(find: str = "") -> str:
     return f"Text of «{snap.title}»{cut}:\n{body}"
 
 
-VISION_WIDTH = 1600  # larghezza massima dell'immagine mandata al modello
+VISION_WIDTH = 1600  # maximum width of the image sent to the model
 _VISION_SYSTEM = (
     "You look at the screen of a PC on behalf of an assistant that has to act. Be precise and concise. The red "
     "boxes with a number are clickable elements: to point at one, use its number in square brackets, for example "
@@ -756,34 +756,34 @@ _VISION_SYSTEM = (
     "number, describe where it is compared with the numbered elements nearby. Report the texts exactly as you "
     "see them and do not make up what cannot be read. Reply in {language}.")
 
-# I numeri sull'immagine, come nel set-of-marks. Ognuno sta in un'etichetta attaccata al suo
-# riquadro e il posto si sceglie solo dalla geometria: riquadri dei controlli, scritte
-# dell'immagine, numeri già messi, bordi dell'immagine. Vale per qualsiasi programma.
+# The numbers on the image, as in set-of-marks. Each one sits in a label attached to its
+# box and the place is chosen only from geometry: control boxes, texts
+# of the image, numbers already placed, image borders. It works for any program.
 _MARK_RED = (230, 0, 60)
-_MARK_FONTS = (13, 10)  # se per il numero normale non c'è un posto libero, uno più piccolo
-_MARK_SIDE_SPOTS = 40  # posti provati lungo ogni lato, quando gli angoli sono occupati
-_MARK_LINE = 40  # quanto si allunga a destra e a sinistra la riga di lettura di un controllo
-_MARK_REACH = 400  # fin dove si cerca posto per un numero con la linea, se attaccato non c'è
+_MARK_FONTS = (13, 10)  # if there is no free place for the normal number, a smaller one
+_MARK_SIDE_SPOTS = 40  # places tried along each side, when the corners are taken
+_MARK_LINE = 40  # how far the reading line of a control extends to the right and left
+_MARK_REACH = 400  # how far we look for a place for a number with a line, if there is none attached
 
 
 def _straight_lines(e, n: int = 16):
-    """I punti di e (una maschera) che stanno su una riga orizzontale lunga almeno n pixel.
-    16 è più dell'asta di una lettera e meno del bordo di un campo alto una riga."""
+    """The points of e (a mask) that lie on a horizontal line at least n pixels long.
+    16 is more than the stem of a letter and less than the border of a one-line-high field."""
     import numpy as np
 
     c = np.pad(e.cumsum(1, dtype=np.int32), ((0, 0), (1, 0)))
-    full = (c[:, n:] - c[:, :-n]) == n  # la finestra di n pixel che comincia lì è tutta piena
+    full = (c[:, n:] - c[:, :-n]) == n  # the n-pixel window that starts there is all full
     f = np.pad(full.cumsum(1, dtype=np.int32), ((0, 0), (1, 0)))
     x = np.arange(e.shape[1])
     return (f[:, np.minimum(x + 1, full.shape[1])] - f[:, np.clip(x - n + 1, 0, full.shape[1])]) > 0
 
 
 def ink_map(img: Image.Image):
-    """Dove ci sono scritte o disegni: i punti in cui la luminosità cambia di colpo, tolte le linee
-    dritte lunghe (bordi, separatori, il fondo della barra del titolo) e gli archi degli angoli
-    arrotondati (Windows 11), cioè quello che sta a 4 px dalla fine di una linea: coprirli non
-    nasconde niente. Gli angoli dei riquadri senza bordo disegnato restano: spesso sono il
-    rettangolo stretto intorno a un testo, e lì ci sono le lettere."""
+    """Where there are texts or drawings: the points where brightness changes abruptly, minus the long
+    straight lines (borders, separators, the title bar background) and the arcs of rounded
+    corners (Windows 11), that is what lies 4 px from the end of a line: covering them hides
+    nothing. The corners of boxes without a drawn border stay: often they are the
+    tight rectangle around a text, and the letters are there."""
     import numpy as np
 
     g = np.asarray(img.convert("L"), dtype=np.int16)
@@ -796,7 +796,7 @@ def ink_map(img: Image.Image):
     ends[:, :-1] |= across[:, :-1] & ~across[:, 1:]
     ends[1:, :] |= down[1:, :] & ~down[:-1, :]
     ends[:-1, :] |= down[:-1, :] & ~down[1:, :]
-    r = 4  # vicino alla fine di una linea: somma sul quadrato (2r+1)² con l'immagine integrale
+    r = 4  # near the end of a line: sum over the square (2r+1)² with the integral image
     s = np.pad(ends.cumsum(0, dtype=np.int32).cumsum(1), ((r + 1, r), (r + 1, r)), mode="edge")
     s[:r + 1], s[:, :r + 1] = 0, 0
     near_end = (s[2 * r + 1:, 2 * r + 1:] - s[:-2 * r - 1, 2 * r + 1:] - s[2 * r + 1:, :-2 * r - 1]
@@ -805,13 +805,13 @@ def ink_map(img: Image.Image):
 
 
 def _mark_spots(box: tuple[int, int, int, int], lw: int, lh: int, sides: bool):
-    """I posti di un'etichetta lw×lh attaccata al riquadro: (x, y, dentro, preferenza). Prima gli
-    angoli fuori (sopra a sinistra, a sinistra, a destra, sopra a destra, sotto), poi gli angoli
-    in alto dentro: un numero dentro un campo vuoto si può leggere come il suo valore, uno dentro
-    il riquadro di un altro controllo si attribuisce a quello. Con sides anche i posti lungo
-    tutti i lati, dentro e fuori, e gli angoli in diagonale."""
+    """The places of a label lw×lh attached to the box: (x, y, inside, preference). First the corners
+    outside (above left, left, right, above right, below), then the top corners
+    inside: a number inside an empty field can be read as its value, one inside
+    another control's box is attributed to that one. With sides also the places along
+    all the sides, inside and outside, and the diagonal corners."""
     x0, y0, x1, y1 = box
-    xs = (x0 - lw, x0, x1 + 1 - lw, x1 + 1)  # prima, all'inizio, alla fine, dopo il riquadro
+    xs = (x0 - lw, x0, x1 + 1 - lw, x1 + 1)  # before, at the start, at the end, after the box
     ys = (y0 - lh, y0, y1 + 1 - lh, y1 + 1)
     corners = [(xs[1], ys[0], False), (xs[0], ys[1], False), (xs[3], ys[1], False), (xs[2], ys[0], False),
                (xs[1], ys[3], False), (xs[2], ys[3], False), (xs[2] - 1, ys[1] + 1, True),
@@ -820,15 +820,15 @@ def _mark_spots(box: tuple[int, int, int, int], lw: int, lh: int, sides: bool):
     if not sides:
         return
     yield from ((x, y, False, 5) for x in (xs[0], xs[3]) for y in (ys[0], ys[3]))
-    # Lungo i lati, a parità, più vicino a un angolo: lontano dai testi che stanno in mezzo.
+    # Along the sides, all else equal, closer to a corner: away from the texts in the middle.
     for x in range(xs[1], xs[2] + 1, max(2, (xs[2] - xs[1]) // _MARK_SIDE_SPOTS)):
         p = 5 + 0.05 * min(x - xs[1], xs[2] - x)
         yield from ((x, ys[0], False, p), (x, ys[3], False, p), (x, ys[1] + 1, True, p), (x, ys[2] - 1, True, p))
     for y in range(ys[1], ys[2] + 1, max(2, (ys[2] - ys[1]) // _MARK_SIDE_SPOTS)):
         p = 5 + 0.05 * min(y - ys[1], ys[2] - y)
         yield from ((xs[0], y, False, p), (xs[3], y, False, p), (xs[1] + 1, y, True, p), (xs[2] - 1, y, True, p))
-    # Un po' staccati: quando il riquadro è stretto intorno al testo e i vicini lo toccano (le
-    # voci di un albero o di un elenco), il posto libero è dopo la fine del testo.
+    # A bit detached: when the box is tight around the text and the neighbors touch it (the
+    # items of a tree or a list), the free place is after the end of the text.
     for g in (4, 8):
         for y in (ys[1], ys[2]):
             yield from ((xs[0] - g, y, False, 6 + g), (xs[3] + g, y, False, 6 + g))
@@ -837,13 +837,13 @@ def _mark_spots(box: tuple[int, int, int, int], lw: int, lh: int, sides: bool):
 
 
 def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, int]]]) -> list:
-    """Disegna i riquadri rossi e i loro numeri, e dice dove li ha messi: [(numero, riquadro,
-    etichetta, linea o None)]. Un numero non va mai sopra una scritta e non tocca le scritte:
-    prima stava sempre sopra il riquadro, e nelle maschere e nelle tabelle fitte toccava
-    l'inizio del valore o copriva la riga sopra; la vista leggeva «12» invece di «4512» o dava
-    il numero del controllo vicino. Poi evita i riquadri e le righe degli altri controlli e i
-    numeri già messi. Se gli angoli non vanno, prova lungo i lati, poi con un numero più
-    piccolo; se nemmeno così c'è posto, lo mette più in là con una linea verso il riquadro."""
+    """Draws the red boxes and their numbers, and says where it put them: [(number, box,
+    label, line or None)]. A number never goes over a text and does not touch the texts:
+    before, it always sat above the box, and in masks and dense tables it touched
+    the start of the value or covered the row above; the vision read "12" instead of "4512" or gave
+    the number of the neighboring control. Then it avoids the boxes and rows of the other controls and the
+    numbers already placed. If the corners do not work, it tries along the sides, then with a smaller
+    number; if there is no room even so, it puts it farther away with a line toward the box."""
     import numpy as np
     from PIL import ImageDraw, ImageFont
 
@@ -851,22 +851,22 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
     ink_pixels = ink_map(img)
     integral = np.pad(ink_pixels.cumsum(0, dtype=np.int32).cumsum(1), ((1, 0), (1, 0)))
     boxes = np.array([r for __, r in marks] or [(0, 0, 0, 0)])
-    taken = np.zeros((H, W), dtype=bool)  # dove ci sono già numeri
+    taken = np.zeros((H, W), dtype=bool)  # where there are already numbers
     draw = ImageDraw.Draw(img)
-    for __, r in marks:  # prima tutti i riquadri, così nessun bordo passa sopra un numero
+    for __, r in marks:  # first all the boxes, so no border passes over a number
         draw.rectangle(r, outline=_MARK_RED)
     fonts = [ImageFont.load_default(size=s) for s in _MARK_FONTS]
 
     def ink_at(x: int, y: int, lw: int, lh: int) -> int:
-        """Punti di scritta toccati. Il margine è più largo di fianco (5 px) che sopra e sotto
-        (2): un numero sulla stessa riga di un testo si legge come parte del testo."""
+        """Text points touched. The margin is wider at the sides (5 px) than above and below
+        (2): a number on the same line as a text is read as part of the text."""
         a, b, c, d = max(0, x - 5), max(0, y - 2), min(W, x + lw + 5), min(H, y + lh + 2)
         return int(integral[d, c] - integral[b, c] - integral[d, a] + integral[b, a])
 
     def crowding(x: int, y: int, lw: int, lh: int, others) -> tuple[float, int]:
-        """Pixel sui riquadri degli altri controlli (e, meno, sulla loro riga: un numero sulla
-        stessa riga di un controllo vicino si attribuisce a quello, come «[430]» a fianco
-        dell'etichetta «N. ticket») e pixel sui numeri già messi."""
+        """Pixels on the boxes of the other controls (and, less, on their row: a number on the
+        same row as a nearby control is attributed to that one, like "[430]" beside
+        the label "N. ticket") and pixels on the numbers already placed."""
         ox = np.maximum(np.minimum(boxes[:, 2] + 1, x + lw) - np.maximum(boxes[:, 0], x), 0)
         oy = np.maximum(np.minimum(boxes[:, 3] + 1, y + lh) - np.maximum(boxes[:, 1], y), 0)
         line = np.maximum(np.minimum(boxes[:, 2] + _MARK_LINE + 1, x + lw) - np.maximum(boxes[:, 0] - _MARK_LINE, x), 0)
@@ -884,12 +884,12 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
         return sum(1 for x, y, __, ___ in _mark_spots(box, lw, lh, True)
                    if x >= 0 and y >= 0 and x + lw <= W and y + lh <= H and not ink_at(x, y, lw, lh))
 
-    # Prima i controlli con meno posti liberi, come si fa per le etichette delle mappe: chi ne ha
-    # uno solo non se lo vede prendere da un vicino che poteva andare altrove. Da 6 in su conta
-    # l'ordine di lettura.
+    # First the controls with the fewest free places, as is done for map labels: whoever has
+    # only one does not see it taken by a neighbor who could go elsewhere. From 6 up the
+    # reading order counts.
     order = sorted(range(len(marks)), key=lambda i: (min(6, free_spots(*clipped[i])), i))
 
-    def area_sums(table, x0, y0, x1, y1):  # somme su tanti rettangoli insieme (x1 e y1 esclusi)
+    def area_sums(table, x0, y0, x1, y1):  # sums over many rectangles at once (x1 and y1 excluded)
         h, w = table.shape[0] - 1, table.shape[1] - 1
         x0, x1 = np.clip(x0, 0, w), np.clip(x1, 0, w)
         y0, y1 = np.clip(y0, 0, h), np.clip(y1, 0, h)
@@ -898,8 +898,8 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
     def integral_of(a):
         return np.pad(a.cumsum(0, dtype=np.int32).cumsum(1), ((1, 0), (1, 0)))
 
-    # Quanti riquadri coprono ogni punto, senza i contenitori grandi: un numero con la linea va
-    # meglio nello spazio vuoto che dentro un altro controllo.
+    # How many boxes cover each point, without the large containers: a number with a line does
+    # better in empty space than inside another control.
     cover = np.zeros((H, W), dtype=np.int16)
     for __, (a, b, c, d) in clipped:
         if (c - a) * (d - b) < W * H / 8:
@@ -907,15 +907,15 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
     cover_sums = integral_of(cover)
 
     def with_line(box, lw: int, lh: int):
-        """Il posto libero più vicino entro _MARK_REACH px, per un numero collegato al riquadro
-        da una linea: niente scritte né numeri sotto l'etichetta, e la linea che ne attraversa
-        meno possibile. (x, y, linea) o None."""
+        """The nearest free place within _MARK_REACH px, for a number connected to the box
+        by a line: no texts or numbers under the label, and the line crossing as
+        little as possible. (x, y, line) or None."""
         bx0, by0, bx1, by1 = box
         X, Y = np.meshgrid(np.arange(max(0, bx0 - _MARK_REACH), min(W - lw, bx1 + _MARK_REACH) + 1, 3),
                            np.arange(max(0, by0 - _MARK_REACH), min(H - lh, by1 + _MARK_REACH) + 1, 3))
         if not X.size:
             return None
-        # I numeri già messi: l'immagine integrale solo della zona dove si cerca.
+        # The numbers already placed: the integral image only of the area being searched.
         ax, ay = max(0, int(X.min()) - 2), max(0, int(Y.min()) - 2)
         local = integral_of(taken[ay:int(Y.max()) + lh + 2, ax:int(X.max()) + lw + 2])
         free = (area_sums(integral, X - 5, Y - 2, X + lw + 5, Y + lh + 2) == 0) & \
@@ -926,11 +926,11 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
         dy = np.maximum(0, np.maximum(by0 - (Y + lh - 1), Y - by1))
         score = np.where(free, 3 * np.hypot(dx, dy) + 0.5 * area_sums(cover_sums, X, Y, X + lw, Y + lh), np.inf)
         best = None
-        for k in np.argsort(score, axis=None)[:40]:  # i più vicini: quanto attraversa la linea
+        for k in np.argsort(score, axis=None)[:40]:  # the nearest: how much the line crosses
             if not np.isfinite(score.flat[k]):
                 break
             x, y = int(X.flat[k]), int(Y.flat[k])
-            # Dal bordo dell'etichetta al punto più vicino del riquadro.
+            # From the label's edge to the nearest point of the box.
             cx, cy = min(max(x + lw // 2, bx0), bx1), min(max(y + lh // 2, by0), by1)
             sx, sy = min(max(cx, x), x + lw - 1), min(max(cy, y), y + lh - 1)
             steps = max(abs(cx - sx), abs(cy - sy), 1)
@@ -946,9 +946,9 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
     for i in order:
         n, (x0, y0, x1, y1) = marks[i]
         tag, box = str(n), clipped[i][1]
-        # Gli altri controlli: non quelli che contengono questo (la riga delle celle, il riquadro).
+        # The other controls: not those that contain this one (the row of cells, the box).
         others = ~((boxes[:, 0] <= x0) & (boxes[:, 1] <= y0) & (boxes[:, 2] >= x1) & (boxes[:, 3] >= y1))
-        best = None  # (punteggio, x, y, lw, lh, font, scritte, altri, numeri)
+        best = None  # (score, x, y, lw, lh, font, texts, others, numbers)
         for f, font in enumerate(fonts):
             lw, lh = size(tag, font)
             for sides in (False, True):
@@ -958,26 +958,26 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
                     ink = ink_at(x, y, lw, lh)
                     score = 10 * ink + (60 if inside else 0) + pref + 20 * f
                     if best is not None and score >= best[0]:
-                        continue  # il resto si aggiunge soltanto: non può più vincere
+                        continue  # the rest is only added: it can no longer win
                     over, other_marks = crowding(x, y, lw, lh, others)
                     score += 0.5 * over + 100 * other_marks
                     if best is None or score < best[0]:
                         best = (score, x, y, lw, lh, font, ink, over, other_marks)
-                # Agli angoli basta un posto libero da tutto; lungo i lati, libero da scritte e numeri.
+                # At the corners a place free of everything is enough; along the sides, free of texts and numbers.
                 if best and best[6] == best[8] == 0 and (sides or best[7] == 0):
                     break
             if best and best[6] == best[8] == 0:
                 break
         line = None
         if best is None or best[6] or best[8]:
-            # Attaccato al riquadro non c'è posto senza coprire scritte o numeri: più in là, con
-            # una linea (il numero normale, che lì lo spazio c'è).
+            # Attached to the box there is no place without covering texts or numbers: farther away, with
+            # a line (the normal number, since there is room there).
             lw, lh = size(tag, fonts[0])
             far = with_line(box, lw, lh)
             if far:
                 best = (0, far[0], far[1], lw, lh, fonts[0])
                 line = far[2]
-        if best is None:  # più grande dell'immagine: nell'angolo
+        if best is None:  # bigger than the image: in the corner
             best = (0, 0, 0, *size(tag, fonts[-1]), fonts[-1])
         __, x, y, lw, lh, font = best[:6]
         taken[y:y + lh, x:x + lw] = True
@@ -989,7 +989,7 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
                   np.linspace(sx, cx, steps + 1).round().astype(int)] = True
         labels.append((tag, font, x, y, lw, lh))
         placed[i] = (n, (x0, y0, x1, y1), (x, y, x + lw - 1, y + lh - 1), line)
-    for line in lines:  # prima le linee, poi i numeri sopra
+    for line in lines:  # first the lines, then the numbers on top
         draw.line(line, fill=_MARK_RED, width=1)
     for tag, font, x, y, lw, lh in labels:
         left, top, __, ___ = draw.textbbox((0, 0), tag, font=font)
@@ -999,12 +999,12 @@ def _draw_marks(img: Image.Image, marks: list[tuple[int, tuple[int, int, int, in
 
 
 def vision_image(snap: Snapshot) -> tuple[Image.Image, Image.Image, list]:
-    """L'immagine della finestra come la riceve la vista: rimpicciolita a VISION_WIDTH, con i
-    riquadri e i numeri dei controlli. Restituisce (pulita, con i numeri, dove sono i numeri)."""
+    """The window image as the vision receives it: shrunk to VISION_WIDTH, with the
+    boxes and numbers of the controls. Returns (clean, with the numbers, where the numbers are)."""
     w = snap.rect
     img = ocr.grab(w).convert("RGB")
-    # Prima si rimpicciolisce, poi si disegnano i numeri: così restano leggibili anche
-    # quando la finestra è molto più larga dell'immagine mandata.
+    # First it is shrunk, then the numbers are drawn: so they stay legible even
+    # when the window is much wider than the image sent.
     k = min(1.0, VISION_WIDTH / max(1, img.width))
     if k < 1:
         img = img.resize((VISION_WIDTH, round(img.height * k)), Image.LANCZOS)
@@ -1061,13 +1061,13 @@ def click(number: int = 0, goal: str = "") -> str:
         return note
     key, moved = _where.get(c.id), ""
     if key and win32gui.GetForegroundWindow() != key[0]:
-        bring_to_front(key[0])  # il controllo è in un'altra finestra: prima la si mostra
+        bring_to_front(key[0])  # the control is in another window: first it is shown
         time.sleep(0.4)
         if win32gui.GetForegroundWindow() != key[0]:
             return f"I cannot bring «{title}» to the foreground: I did not click"
         moved = f" (I brought «{title}» back to the foreground)"
-        # Con la finestra davanti si ricontrolla che il controllo ci sia ancora, nello stesso posto:
-        # una scritta vista prima potrebbe ora essere coperta da un'altra schermata.
+        # With the window in front, it is rechecked that the control is still there, in the same place:
+        # a text seen earlier might now be covered by another screen.
         title, again, note = _by_number(c.id)
         if not again or (again.kind, again.name) != (c.kind, c.name):
             return note or f"Where [{c.id}] {c.label()} was there is now something else: read the screen again"
