@@ -54,6 +54,37 @@ DEPENDS_ON = {
        for field in ("service", "model", "url", "key", "reasoning")},
 }
 
+# The audio devices: (direction, the setting with the API they are listed from). See audio_devices.py.
+AUDIO_DEVICES = {"listening.microphone": ("input", "audio.microphone_api"),
+                 "audio.speech_output": ("output", "audio.speech_output_api")}
+
+
+def fill_devices(w, kind: str, api: str, value: str) -> int:
+    """Fills the list with "The Windows default" and the API's devices; selects value. A name saved
+    earlier (cut by MME, or from another API) selects the row of the same device and keeps the saved
+    value, so it does not count as changed; an unplugged device stays, "not connected".
+    Returns how many devices are in the list."""
+    from .. import audio_devices as A
+
+    try:
+        found = A.listing(kind, api)
+        index = A.resolve(kind, value, api) if value else None
+    except Exception as e:
+        log.warning("Audio devices not listed: %s", e)
+        found, index = [], None
+    w.clear()
+    w.addItem(_("The Windows default"), "")
+    for d in found:
+        w.addItem(d.name, d.name)
+    if value and w.findData(value) < 0:
+        row = next((i + 1 for i, d in enumerate(found) if d.index == index), -1)
+        if row > 0:
+            w.setItemData(row, value)
+        else:
+            w.addItem(_("{device} (not connected)").format(device=value), value)
+    w.setCurrentIndex(max(0, w.findData(value or "")))
+    return len(found)
+
 
 def name_widget(w, name: str, description: str = "") -> None:
     w.setAccessibleName(name)
@@ -139,6 +170,10 @@ class SettingsWindow(QDialog):
             if isinstance(w, QComboBox):
                 w.currentIndexChanged.connect(lambda __=0: self._show_advanced(self.advanced.isChecked()))
         self._connect_model_search()
+        for key, (__, api_key) in AUDIO_DEVICES.items():
+            w = self.controls.get(api_key)
+            if isinstance(w, QComboBox):
+                w.currentIndexChanged.connect(lambda __=0, k=key: self._refill_devices(k))
         self.categories.setFocus()
 
     # --- construction ------------------------------------------------------------------------
@@ -232,6 +267,10 @@ class SettingsWindow(QDialog):
             help = (help + " " if help else "") + (
                 ngettext("{n} voice in the list.", "{n} voices in the list.", how_many).format(n=how_many) if how_many
                 else _("No voice installed: Windows OneCore is used."))
+        elif spec.key in AUDIO_DEVICES:
+            kind, api_key = AUDIO_DEVICES[spec.key]
+            w = QComboBox()
+            fill_devices(w, kind, str(self._chosen(api_key) or "auto"), str(value or ""))
         elif spec.key == "assistant.voice_kokoro":
             w = QComboBox()
             for_language = voices.kokoro_voices()
@@ -374,6 +413,15 @@ class SettingsWindow(QDialog):
             for k in keys:
                 form, w = self._lines[k]
                 form.setRowVisible(w, all_ones or visible(k))
+
+    def _refill_devices(self, key: str) -> None:
+        """The API changed (advanced settings): the list of its devices, with the earlier choice if present."""
+        w = self.controls.get(key)
+        if not isinstance(w, QComboBox):
+            return  # locked by IT or by a variable: a text field
+        kind, api_key = AUDIO_DEVICES[key]
+        n = fill_devices(w, kind, str(self._chosen(api_key) or "auto"), str(w.currentData() or ""))
+        self.ui.say(ngettext("{n} device in the list.", "{n} devices in the list.", n).format(n=n))
 
     # --- values ------------------------------------------------------------------------------
 

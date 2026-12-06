@@ -199,3 +199,4 @@ grillo/app_modules/web.py: "testo"  # rotor context key (see rotore.py), not spo
 grillo/reader.py: "Lettore"  # string annotation of Lettore.per_prove (a class name), not spoken
 grillo/app_modules/console.py: "finestra"  # internal request kind of the console thread, not spoken
 grillo/settings.py: "nessuno"  # the value of GRILLO_IMPOSTAZIONI/GRILLO_CRITERI (0.1.x) that turns a file off, still accepted
+grillo/audio_devices.py: "stereo ?mix|missaggio stereo|mezcla estéreo|mixage stéréo|stereomix|what u hear|wave out mix|loopback"  # names of the Windows inputs that record the speakers, matched, never spoken

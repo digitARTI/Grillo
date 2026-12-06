@@ -455,8 +455,26 @@ def _schema() -> dict[str, Setting]:
     add("listening.whisper", "testo", "small", N_("Whisper model"), "ascolto",
         N_("Transcription is always on the PC. base is fast, small is the compromise, medium is more accurate "
            "and slower."), env=("WHISPER_MODEL",))
-    add("listening.microphone", "testo", "", N_("Microphone"), "ascolto",
-        N_("The name or the number of the device. Empty: the Windows default one."), env=("MIC_DEVICE",))
+
+    # --- Audio ----------------------------------------------------------------------------------
+    # The devices are listed and opened by audio_devices.py. The microphone key stays the earlier one.
+    add("listening.microphone", "testo", "", N_("Microphone"), "audio",
+        N_("The one you talk to the assistant with, holding down Grillo plus V. Default: the Windows one. "
+           "If it is unplugged, the Windows default one is used."), env=("MIC_DEVICE",))
+    add("audio.speech_output", "testo", "", N_("Speech output"), "audio",
+        N_("Where the reader and the assistant speak: for example headphones, while the other sounds stay on "
+           "the speakers. Default: the Windows one. If it is unplugged, the Windows default one is used."),
+        process="lettore")
+    api_names = (N_("Automatic (recommended)"), "Windows WASAPI", "Windows MME", "Windows DirectSound",
+                 "Windows WDM-KS")
+    add("audio.microphone_api", "testo", "auto", N_("Audio system of the microphone"), "audio",
+        N_("Automatic shows each microphone once, without the inputs that record the speakers. Choosing a "
+           "system shows everything it has: useful if a microphone works only with one of them."),
+        choices=("auto", "wasapi", "mme", "directsound", "wdmks"), choice_names=api_names, advanced=True)
+    add("audio.speech_output_api", "testo", "auto", N_("Audio system of the speech output"), "audio",
+        N_("Automatic is WASAPI, the most responsive. Choosing a system shows everything it has."),
+        process="lettore", choices=("auto", "wasapi", "mme", "directsound", "wdmks"), choice_names=api_names,
+        advanced=True)
 
     # --- Smart features ------------------------------------------------------------------------
     add("smart.ocr", "testo", "windows", N_("OCR engine"), "intelligenti",

@@ -51,7 +51,10 @@ def _open(folder: Path, policies=(), environment=None) -> settings.Settings:
 def test_alias_tables_cover_the_schema():
     assert len(migrate.SETTING_ALIASES) == 103
     new = set(migrate.SETTING_ALIASES.values())
-    assert new | {"general.language", "braille.driver", "braille.brltty"} == set(settings.SCHEMA)
+    # Keys added after 0.1.x have no old name to migrate from.
+    added = {"general.language", "braille.driver", "braille.brltty",
+             "audio.speech_output", "audio.microphone_api", "audio.speech_output_api"}
+    assert new | added == set(settings.SCHEMA)
     assert len(new) == len(migrate.SETTING_ALIASES)  # never two old keys on one new key
     for key, values in migrate.VALUE_ALIASES.items():
         assert set(values.values()) <= set(settings.SCHEMA[key].choices), key

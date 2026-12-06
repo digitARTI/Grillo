@@ -24,6 +24,7 @@ class Recorder:
         self._on_level = on_level
         self._chunks: list[np.ndarray] = []
         self._stream: sd.InputStream | None = None
+        self._rate = RATE
         self._lock = threading.Lock()
 
     def start(self) -> None:
@@ -31,10 +32,30 @@ class Recorder:
             if self._stream:
                 return
             self._chunks = []
-            device = CONFIG.mic_device or None
-            self._stream = sd.InputStream(samplerate=RATE, channels=1, dtype="float32",
-                                          device=device, callback=self._callback)
+            self._stream, self._rate = self._open()
             self._stream.start()
+
+    def _open(self) -> tuple[sd.InputStream, int]:
+        """The chosen microphone (see audio_devices.py) at 16 kHz; if that fails (WDM-KS opens only at its
+        own rate) at its own rate, and stop() brings the audio to 16 kHz; if it does not open, the Windows one."""
+        from . import audio_devices
+
+        device = audio_devices.resolve(audio_devices.INPUT, CONFIG.mic_device, CONFIG.mic_api)
+        tries = [(device, RATE)]
+        if device is not None and (rate := audio_devices.device_rate(device)) and rate != RATE:
+            tries.append((device, rate))
+        if device is not None:
+            tries.append((None, RATE))
+        for n, (d, rate) in enumerate(tries):
+            try:
+                return sd.InputStream(samplerate=rate, channels=audio_devices.input_channels(d), dtype="float32",
+                                      device=d, extra_settings=audio_devices.extra_settings(d),
+                                      callback=self._callback), rate
+            except Exception as e:
+                if n == len(tries) - 1:
+                    raise
+                log.warning("Microphone %s at %d Hz not available (%s)", d, rate, e)
+        raise AssertionError("unreachable")
 
     def stop(self) -> np.ndarray:
         with self._lock:
@@ -42,7 +63,13 @@ class Recorder:
                 self._stream.stop()
                 self._stream.close()
                 self._stream = None
-            return np.concatenate(self._chunks)[:, 0] if self._chunks else np.zeros(0, np.float32)
+            if not self._chunks:
+                return np.zeros(0, np.float32)
+            audio = np.concatenate(self._chunks)[:, 0]
+            if self._rate != RATE:  # Whisper wants 16 kHz
+                n = int(len(audio) * RATE / self._rate)
+                audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
+            return audio
 
     def _callback(self, data, frames, time_info, status) -> None:
         self._chunks.append(data.copy())

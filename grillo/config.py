@@ -31,6 +31,9 @@ class Config:
 
     serial_port: str = read("board.port")                # auto | COM7 | off
     mic_device: str = read("listening.microphone")
+    mic_api: str = read("audio.microphone_api")          # auto | wasapi | mme | directsound | wdmks
+    output_device: str = read("audio.speech_output")     # only without the core: with the core, the core speaks
+    output_api: str = read("audio.speech_output_api")
     confirm_wait: int = read("security.confirm_timeout")  # seconds
 
     models_dir: Path = ROOT / "modelli"
