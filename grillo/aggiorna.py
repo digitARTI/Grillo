@@ -2,7 +2,7 @@
 # Copyright (C) 2026 digitARTI
 r"""Updates from the GitHub releases: the code only (the grillo\ folder), signed.
 
-The design is in docs/aggiornamenti.md. In short:
+The design is in docs/updates.md. In short:
 - check(): an anonymous request to the releases; the manifest of the new one is read only if the
   Ed25519 signature is from one of the KEYS written below;
 - download(), prepare(): the zip is checked (signature, SHA-256, size, entries) before touching

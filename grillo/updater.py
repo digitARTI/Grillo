@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Who decides when to check, what to say and when to restart (design: docs/aggiornamenti.md).
+"""Who decides when to check, what to say and when to restart (design: docs/updates.md).
 
 The real work is done by aggiorna.py. Here are the rules that touch the user: no network request if
 updates are off; the announcement only once; never a restart while the assistant is working or a

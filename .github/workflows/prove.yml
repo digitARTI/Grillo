@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 # Le prove automatiche (tests\) su Windows, a ogni modifica. Non usa segreti e non scrive niente.
-# Le prove che hanno bisogno della libreria client di NVDA qui si saltano: si lanciano a mano (docs/sviluppo.md).
+# Le prove che hanno bisogno della libreria client di NVDA qui si saltano: si lanciano a mano (docs/development.md).
 # Sono le sole che si devono saltare: le altre girano tutte.
 name: Prove
 

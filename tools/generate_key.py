@@ -7,7 +7,7 @@
 The secret keys (uso.key and riserva.key, permissions 600) stay in FOLDER, which must be OUTSIDE every
 git repository: both must also be copied to a safe place. The script prints the public
 keys to put in KEYS (grillo/aggiorna.py). Without the key in use no update can be
-published; with that one compromised the complete package is needed (see docs/aggiornamenti.md).
+published; with that one compromised the complete package is needed (see docs/updates.md).
 """
 
 import os
