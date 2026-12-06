@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Decisore rapido: sceglie un'opzione tra poche, per esempio quale controllo cliccare.
+"""Quick decider: chooses one option among a few, for example which control to click.
 
-Tre motori, scelti con l'impostazione decisore.motore (DECIDER):
-  locale  sul PC, un reranker (local_decider.py): niente rete, il testo dello schermo resta sul
-          PC (predefinito dal 20/11/2026). Se non è sicuro risponde «nessuno» e i candidati tornano
-          al cervello
-  llm     un modello di linguaggio, con una domanda a scelta multipla. È quello del cervello,
-          oppure un altro indicato con DECIDER_PROVIDER / DECIDER_MODEL
-  jev     TypeSafe Jev in cloud: il testo dello schermo esce dal PC
-Per la scelta di un controllo (DOMANDA) prima si prova la regola sulle parole (choice.py, se
-accesa): quando un candidato solo ha le parole dell'obiettivo si risponde subito.
+Three engines, chosen with the decider.engine setting (DECIDER):
+  local   on the PC, a reranker (local_decider.py): no network, the screen text stays on the
+          PC (the default since 20/11/2026). If it is not sure it answers "none" and the candidates go
+          back to the brain
+  llm     a language model, with a multiple-choice question. It is the brain's own,
+          or another one given by DECIDER_PROVIDER / DECIDER_MODEL
+  jev     TypeSafe Jev in the cloud: the screen text leaves the PC
+For the choice of a control (QUESTION) the rule on the words is tried first (choice.py, if
+on): when a single candidate has the words of the goal, the answer is immediate.
 """
 
 import logging
@@ -25,8 +25,8 @@ from .config import CONFIG
 
 log = logging.getLogger("grillo.decider")
 
-# La domanda di screen._resolve, lo stato che la accompagna e l'opzione «nessuno di questi» (id «0»): sono
-# per il modello, quindi in inglese come tutti i prompt.
+# The question from screen._resolve, the state that goes with it and the option "none of these" (id "0"): they are
+# for the model, so in English like all prompts.
 QUESTION = "Which control should be used for: {}?"
 _QUESTION = re.compile(r"Which control should be used for: (.+?)\?", re.S)
 STATE = "Window: {}"
@@ -44,10 +44,10 @@ class Decision:
 
 def choose(state: str, question: str, options: dict[str, str], locale: bool = True,
            engine: str | None = None) -> Decision:
-    """options: id -> descrizione. Restituisce l'id scelto e quanto è sicuro (0..1).
-    locale: prova prima la regola sulle parole, se la domanda è DOMANDA (chi l'ha già provata su tutti
-    i controlli della finestra passa False: su una parte sola un candidato può sembrare l'unico).
-    motore: quello da usare al posto dell'impostazione (il contratto della suite misura «llm»)."""
+    """options: id -> description. Returns the chosen id and how sure it is (0..1).
+    locale: tries the rule on the words first, if the question is QUESTION (whoever has already tried it on all
+    the controls of the window passes False: on a part only, one candidate can look like the only one).
+    engine: the one to use instead of the setting (the suite's contract measures "llm")."""
     t0 = time.monotonic()
     m = _QUESTION.fullmatch(question.strip())
     if locale and m and choice.activate():
@@ -56,16 +56,16 @@ def choose(state: str, question: str, options: dict[str, str], locale: bool = Tr
         try:
             s = choice.choose(m.group(1), options, window)
         except Exception:
-            log.exception("Scelta locale non riuscita")
+            log.exception("Local choice failed")
             s = None
         if s and s.choice:
-            d = Decision(s.choice, 0.9, time.monotonic() - t0, "regola")  # fiducia convenzionale, come _llm
-            log.info("Decisione locale su %d opzioni: %r", len(options), d)
+            d = Decision(s.choice, 0.9, time.monotonic() - t0, "regola")  # conventional confidence, like _llm
+            log.info("Local decision on %d options: %r", len(options), d)
             return d
         if s:
-            log.info("Scelta locale: decide il motore (%s)", s.reason)
+            log.info("Local choice: the engine decides (%s)", s.reason)
     used_engine = engine or CONFIG.decider
-    if used_engine == "locale":
+    if used_engine == "local":
         chosen, conf = _locale(m.group(1) if m else question, options)
     elif used_engine == "jev":
         chosen, conf = _jev(state, question, options)
@@ -73,20 +73,20 @@ def choose(state: str, question: str, options: dict[str, str], locale: bool = Tr
         used_engine = "llm"
         chosen, conf = _llm(state, question, options)
     d = Decision(chosen, conf, time.monotonic() - t0, used_engine)
-    log.info("Decisione %s su %d opzioni: %r", used_engine, len(options), d)
+    log.info("Decision %s on %d options: %r", used_engine, len(options), d)
     return d
 
 
 def _locale(goal: str, options: dict[str, str]) -> tuple[str, float]:
-    """Il reranker sul PC. Se manca il modello o non è sicuro: «0» con fiducia 0, e decide il cervello."""
+    """The reranker on the PC. If the model is missing or it is not sure: "0" with confidence 0, and the brain decides."""
     from . import local_decider
 
     if not local_decider.available():
-        log.warning("Decisore locale: manca il modello %s in %s", local_decider.model(), local_decider.FOLDER)
+        log.warning("Local decider: model %s missing in %s", local_decider.model(), local_decider.FOLDER)
         return "0", 0.0
     s = local_decider.choose(goal, options)
-    log.info("Decisore locale per «%s»: %s (primo %.2f, distacco %.2f, %.0f ms; migliori %s)", goal,
-             s.choice or "nessuno", s.score, s.gap, s.ms,
+    log.info('Local decider for "%s": %s (first %.2f, gap %.2f, %.0f ms; best %s)', goal,
+             s.choice or "none", s.score, s.gap, s.ms,
              ", ".join(f"{options[k][:30]}={p:.2f}" for k, p in s.order[:3]))
     return (s.choice, max(s.score, 0.5)) if s.choice else ("0", 0.0)
 
@@ -110,8 +110,8 @@ def _llm(state: str, question: str, options: dict[str, str]) -> tuple[str, float
     ids = list(options)[: len(string.ascii_uppercase)]
     letters = dict(zip(string.ascii_uppercase, ids))
     listing = "\n".join(f"{l}) {options[i]}" for l, i in letters.items())
-    # Il ragionamento a volte si allunga per decine di secondi: oltre DECIDER_TIMEOUT si rinuncia
-    # e i candidati tornano al modello che pianifica.
+    # The reasoning sometimes drags on for tens of seconds: beyond DECIDER_TIMEOUT it gives up
+    # and the candidates go back to the model that plans.
     api = llm.client("decisore").with_options(timeout=CONFIG.decider_timeout, max_retries=0)
     r = provider.create(
         api, "decisore", **provider.arguments("decisore", 2048),
@@ -120,15 +120,15 @@ def _llm(state: str, question: str, options: dict[str, str]) -> tuple[str, float
     letter = _letter(r.choices[0].message.content or "", letters)
     if letter is None:
         return ids[0], 0.0
-    return letters[letter], 0.9  # un LLM non dà probabilità: fiducia convenzionale
+    return letters[letter], 0.9  # an LLM gives no probabilities: conventional confidence
 
 
 def _letter(answer: str, letters) -> str | None:
-    """La lettera dell'opzione nella risposta del decisore, None se non c'è o se è ambigua.
+    """The letter of the option in the decider's answer, None if there is none or if it is ambiguous.
 
-    Prima la risposta fatta solo della lettera («B», «B.», «**B**»). Se no le maiuscole isolate che sono
-    opzioni, tranne «I» e «A» usate come parole inglesi (seguite da una parola minuscola: «I think B»,
-    «A good fit is C»). Se restano lettere diverse la risposta è ambigua: nessuna decisione."""
+    First an answer made only of the letter ("B", "B.", "**B**"). Otherwise the isolated capitals that are
+    options, except "I" and "A" used as English words (followed by a lowercase word: "I think B",
+    "A good fit is C"). If different letters remain the answer is ambiguous: no decision."""
     answer = re.sub(r"<think>.*?</think>", "", answer, flags=re.S)
     bare = answer.strip().strip("*_`.,:;!?()[]{}\"'«» \t\n")
     if len(bare) == 1 and bare in letters:
@@ -137,7 +137,7 @@ def _letter(answer: str, letters) -> str | None:
     for m in re.finditer(r"(?<![A-Za-z0-9])([A-Z])(?![A-Za-z0-9'’])", answer):
         c = m.group(1)
         if c in "IA" and re.match(r"\s+[a-z]", answer[m.end():]):
-            continue  # «I think», «A good fit»: parole, non opzioni
+            continue  # "I think", "A good fit": words, not options
         if c in letters:
             found.append(c)
     return found[-1] if len(set(found)) == 1 else None

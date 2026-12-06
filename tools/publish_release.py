@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prepara e pubblica una release con l'aggiornamento del solo codice.
+"""Prepares and publishes a release with the code-only update.
 
-    python tools/publish_release.py VERSIONE --chiave ~/.grillo-firma/uso.key [--prova]
+    python tools/publish_release.py VERSION --chiave ~/.grillo-firma/uso.key [--prova]
 
-VERSIONE deve essere più alta di quella in grillo/version.py. Costruisce in dist/release/ lo zip dei file di
-grillo\\ che git conosce (con la versione nuova), il manifesto e la firma; poi salva la versione con un commit,
-fa il push, crea la BOZZA `gh release create vVERSIONE --draft --target <commit>` e avvia la CI, che aggiunge
-l'installatore firmato. La release si pubblica a mano, alla fine. Con --prova costruisce e controlla tutto
-senza toccare niente. Senza --prova l'albero deve essere pulito. Rifiuta di partire se il file della chiave sta
-dentro il repository, e di caricare se un file della release contiene i byte della chiave segreta.
+VERSION must be higher than the one in grillo/version.py. It builds in dist/release/ the zip of the files of
+grillo\\ that git knows (with the new version), the manifest and the signature; then it saves the version with a commit,
+pushes, creates the DRAFT `gh release create vVERSION --draft --target <commit>` and starts the CI, which also adds
+the signed installer. The release is published by hand, at the end. With --prova it builds and checks everything
+without touching anything. Without --prova the tree must be clean. It refuses to start if the key file is
+inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
+(with --prova too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not.
 """
 
 import argparse
@@ -29,6 +30,14 @@ from grillo import aggiorna  # noqa: E402
 SKIP = {"__pycache__"}
 
 
+def bump_version(text: str, version: str) -> str:
+    """The text of grillo/version.py with VERSION set to the new version (an error if it is not there)."""
+    new, n = re.subn(r'(?m)^VERSION = "[^"]*"', f'VERSION = "{version}"', text)
+    if n != 1:
+        raise SystemExit("grillo/version.py has no VERSION = \"...\" line to bump")
+    return new
+
+
 def key_outside_repo(signing_key: Path, repo: Path = ROOT) -> bool:
     return not signing_key.resolve().is_relative_to(repo.resolve())
 
@@ -38,8 +47,54 @@ def contains_key(file: Path, secret_hex: str) -> bool:
     return bytes.fromhex(secret_hex) in data or secret_hex.encode() in data
 
 
+# A code-only update replaces grillo\ alone: new files here need the full package, so a higher BASE.
+NEEDS_BASE = ("nativo/", "modelli.sha256")
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout
+
+
+def previous_tag(repo: Path = ROOT) -> str | None:
+    """The highest vX.Y.Z tag in the history of HEAD: the last published release (drafts have no tag)."""
+    tags = [t for t in _git(repo, "tag", "--merged", "HEAD", "--list", "v*").split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+    return max(tags, key=lambda t: aggiorna.numbers(t[1:]), default=None)
+
+
+def base_of(text: str) -> int | None:
+    m = re.search(r"(?m)^BASE = (\d+)", text)
+    return int(m.group(1)) if m else None
+
+
+def base_problem(changed: list[str], old_base: int | None, new_base: int, tag: str) -> str | None:
+    """An explanation if files outside grillo\\ changed since the tag but BASE did not; otherwise None."""
+    outside = sorted(f for f in changed if f.startswith(NEEDS_BASE))
+    if not outside or old_base is None or new_base > old_base:
+        return None
+    shown = ", ".join(outside[:5]) + (f" and {len(outside) - 5} more" if len(outside) > 5 else "")
+    return (f"Files in nativo/ or modelli.sha256 changed since {tag} ({shown}), but BASE is still {new_base}. "
+            "A code-only update replaces only grillo\\, so the installs that take it would miss these files. "
+            "Raise BASE in grillo/version.py: older versions will then say that the full package is needed.")
+
+
+def check_base(repo: Path = ROOT) -> str | None:
+    """base_problem() against the previous release tag; None if there is no tag to compare with."""
+    tag = previous_tag(repo)
+    if tag is None:
+        return None
+    changed = _git(repo, "diff", "--name-only", f"{tag}..HEAD").splitlines()
+    old = None
+    for name in ("grillo/version.py", "grillo/versione.py"):  # versione.py up to 0.1.19
+        r = subprocess.run(["git", "-C", str(repo), "show", f"{tag}:{name}"], capture_output=True, text=True)
+        if r.returncode == 0:
+            old = base_of(r.stdout)
+            break
+    new = base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8"))
+    return base_problem(changed, old, new if new is not None else 0, tag)
+
+
 def tracked(repo: Path) -> list[str]:
-    """I file di grillo\\ che git conosce: niente file locali, .DS_Store o segreti dimenticati."""
+    """The files of grillo\\ that git knows: no local files, .DS_Store or forgotten secrets."""
     r = subprocess.run(["git", "-C", str(repo), "ls-files", "grillo"], capture_output=True, text=True, check=True)
     return [f for f in r.stdout.splitlines() if f and not SKIP & set(Path(f).parts) and not f.endswith(".pyc")]
 
@@ -51,11 +106,11 @@ def build(version: str, base: int, minimums: dict, note: str, output: Path, repo
     names = sorted(tracked(repo))
     missing = {"grillo/__init__.py", "grillo/version.py", "grillo/aggiorna.py"} - set(names)
     if missing:
-        raise SystemExit(f"Questi file non sono in git, quindi non entrerebbero nell'aggiornamento: {sorted(missing)}")
+        raise SystemExit(f"These files are not in git, so they would not go into the update: {sorted(missing)}")
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
         for name in names:
             if name == "grillo/version.py" and py_version is not None:
-                zf.writestr(name, py_version)  # la versione nuova, senza toccare il file prima del commit
+                zf.writestr(name, py_version)  # the new version, without touching the file before the commit
             else:
                 zf.write(repo / name, name)
     aggiorna.check_zip(z)
@@ -74,63 +129,73 @@ def signature(version: str, key_hex: str, output: Path) -> Path:
     s = output / f"grillo-{version}.json.sig"
     s.write_bytes(k.sign(m).signature)
     if k.verify_key.encode().hex() not in aggiorna.KEYS:
-        raise SystemExit("La chiave con cui firmi non è tra CHIAVI in grillo/aggiorna.py: nessuno accetterebbe la release.")
+        raise SystemExit("The key you sign with is not among KEYS in grillo/aggiorna.py: nobody would accept the release.")
     return s
 
 
-def main() -> int:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("version")
     ap.add_argument("--chiave", required=True, type=Path, dest="signing_key")
     ap.add_argument("--note", default="")
     ap.add_argument("--prova", action="store_true", dest='trial')
-    a = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def main() -> int:
+    a = parse_arguments()
     if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
-        print("La versione ha la forma 1.2.3")
+        print("The version has the form 1.2.3")
         return 1
-    signing_key = a.key.expanduser()
+    signing_key = a.signing_key.expanduser()
     if not key_outside_repo(signing_key):
-        print("Il file della chiave segreta sta dentro il repository: spostalo fuori.")
+        print("The secret key file is inside the repository: move it out.")
         return 1
     secret = signing_key.read_text().strip()
     from grillo import version as v
 
     if aggiorna.numbers(a.version) <= aggiorna.numbers(v.VERSION):
-        print(f"La versione deve essere più alta di quella in grillo/version.py ({v.VERSION}).")
+        print(f"The version must be higher than the one in grillo/version.py ({v.VERSION}).")
+        return 1
+    # The local tags may be behind GitHub: fetch them first (offline, the check uses what there is).
+    subprocess.run(["git", "-C", str(ROOT), "fetch", "--tags", "--quiet"], capture_output=True)
+    problem = check_base()
+    if problem:
+        print(problem)
         return 1
     dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
     if dirty and not a.trial:
-        print("Ci sono modifiche non salvate: fai prima il commit, poi pubblica.\n" + dirty)
+        print("There are uncommitted changes: commit first, then publish.\n" + dirty)
         return 1
     text = (ROOT / "grillo" / "version.py").read_text(encoding="utf-8")
-    new = re.sub(r'VERSIONE = "[^"]*"', f'VERSIONE = "{a.version}"', text)
+    new = bump_version(text, a.version)
     output = ROOT / "dist" / "release"
     z = build(a.version, v.BASE, {}, a.note, output, py_version=new)
     s = signature(a.version, secret, output)
     file = [z, output / f"grillo-{a.version}.json", s]
     if any(contains_key(f, secret) for f in file):
-        print("Un file della release contiene la chiave segreta: non pubblico.")
+        print("A release file contains the secret key: not publishing.")
         return 1
-    print("Pronti:", *[str(f) for f in file], sep="\n  ")
+    print("Ready:", *[str(f) for f in file], sep="\n  ")
     if a.trial:
         return 0
-    # Il tag deve stare sul commit che contiene il codice dello zip: prima il commit e il push.
+    # The tag must sit on the commit that contains the zip's code: first the commit and the push.
     (ROOT / "grillo" / "version.py").write_text(new, encoding="utf-8")
-    for command in (["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Versione {a.version}"], ["git", "push"]):
+    for command in (["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Version {a.version}"], ["git", "push"]):
         if subprocess.run(command, cwd=ROOT).returncode:
-            print("Il commit o il push non sono andati a buon fine: non pubblico la release.")
+            print("The commit or the push failed: not publishing the release.")
             return 1
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    # Una BOZZA: nessuno vede la versione nuova (nemmeno l'aggiornatore) finché non la pubblichi tu a mano, dopo
-    # che la CI ha aggiunto anche l'installatore firmato.
+    # A DRAFT: nobody sees the new version (not even the updater) until you publish it by hand, after
+    # the CI has also added the signed installer.
     r = subprocess.run(["gh", "release", "create", f"v{a.version}", *map(str, file), "--draft", "--title", f"Grillo {a.version}",
                         "--target", sha, "--notes", a.note or f"Grillo {a.version}"])
     if r.returncode:
         return r.returncode
     r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"versione={a.version}", "-f", f"tag=v{a.version}",
                         "-f", f"commit={sha}"])
-    print("\nBozza creata. La CI sta costruendo e firmando l'installatore (venti o trenta minuti): `gh run list --workflow=rilascio.yml`.\n"
-          "Quando ha finito, apri la bozza su GitHub, controlla i file e premi «Publish release».")
+    print("\nDraft created. The CI is building and signing the installer (twenty or thirty minutes): `gh run list --workflow=rilascio.yml`.\n"
+          "When it has finished, open the draft on GitHub, check the files and press «Publish release».")
     return r.returncode
 
 

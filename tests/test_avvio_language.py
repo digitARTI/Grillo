@@ -16,15 +16,15 @@ import avvio  # noqa: E402
 @pytest.fixture
 def environment(tmp_path, monkeypatch):
     monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
-    monkeypatch.setenv("GRILLO_IMPOSTAZIONI", str(tmp_path / "impostazioni.json"))
-    monkeypatch.setenv("GRILLO_CRITERI", str(tmp_path / "criteri.json"))
+    monkeypatch.setenv("GRILLO_SETTINGS", str(tmp_path / "settings.json"))
+    monkeypatch.setenv("GRILLO_POLICIES", str(tmp_path / "policies.json"))
     monkeypatch.setattr(avvio, "ROOT", tmp_path)
     monkeypatch.setattr(avvio, "_windows_it", lambda: False)
     return tmp_path
 
 
 def _user(environment, value):
-    (environment / "impostazioni.json").write_text(json.dumps({"valori": {"general.language": value}}))
+    (environment / "settings.json").write_text(json.dumps({"values": {"general.language": value}}))
 
 
 def test_the_environment_wins(environment, monkeypatch):
@@ -53,22 +53,22 @@ def test_without_a_file_it_follows_windows(environment, monkeypatch):
 
 
 def test_unreadable_file(environment, monkeypatch):
-    (environment / "impostazioni.json").write_text("{non json")
+    (environment / "settings.json").write_text("{non json")
     assert avvio.language() == "en"
-    (environment / "impostazioni.json").write_text("[1, 2]")
+    (environment / "settings.json").write_text("[1, 2]")
     assert avvio.language() == "en"
-    (environment / "impostazioni.json").write_text(json.dumps({"valori": 5}))
+    (environment / "settings.json").write_text(json.dumps({"values": 5}))
     assert avvio.language() == "en"
 
 
 def test_blocked_policies_win(environment):
     _user(environment, "en")
-    (environment / "criteri.json").write_text(json.dumps({"bloccate": {"general.language": "it"}}))
+    (environment / "policies.json").write_text(json.dumps({"locked": {"general.language": "it"}}))
     assert avvio.language() == "it"
 
 
 def test_default_policies_only_if_the_user_does_not_choose(environment):
-    (environment / "criteri.json").write_text(json.dumps({"predefinite": {"general.language": "it"}}))
+    (environment / "policies.json").write_text(json.dumps({"defaults": {"general.language": "it"}}))
     assert avvio.language() == "it"
     _user(environment, "en")
     assert avvio.language() == "en"

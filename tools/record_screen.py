@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Registra la finestra in primo piano per il banco di prova della percezione.
+"""Records the foreground window for the perception test bench.
 
-    registra.bat [secondi] [nome]
+    registra.bat [seconds] [name]
 
-Dopo il conto alla rovescia (5 secondi: il tempo di portare davanti la finestra) salva
-in banco/schermate/<nome>/ quello che Grillo vede (controlli, testi, scritte lette con
-l'OCR) e l'immagine della finestra. Le schermate restano sul PC (sono in .gitignore).
+After the countdown (5 seconds: time to bring the window to the front) it saves
+in banco/schermate/<name>/ what Grillo sees (controls, texts, texts read with
+OCR) and the window image. The screens stay on the PC (they are in .gitignore).
 """
 
 import json
@@ -27,7 +27,7 @@ FOLDER = ROOT / "banco" / "schermate"
 def main() -> None:
     wait = int(sys.argv[1]) if len(sys.argv) > 1 else 5
     for i in range(wait, 0, -1):
-        print(f"Porta davanti la finestra da registrare... {i}", end="\r", flush=True)
+        print(f"Bring the window to record to the front... {i}", end="\r", flush=True)
         time.sleep(1)
     snap = screen.capture()
     name = sys.argv[2] if len(sys.argv) > 2 else "__".join(
@@ -37,9 +37,9 @@ def main() -> None:
     (folder / "snapshot.json").write_text(json.dumps(snap.to_dict(), ensure_ascii=False, indent=1), encoding="utf-8")
     ocr.grab(snap.rect).save(folder / "schermata.png")
     kinds = Counter(c.kind for c in snap.controls)
-    print(f"\nRegistrata «{snap.title}» ({snap.app}) in {folder.relative_to(ROOT)}")
-    print(f"  {len(snap.controls)} elementi: " + ", ".join(f"{n} {k}" for k, n in kinds.most_common()))
-    print(f"  {len(snap.texts)} testi" + (", letta con l'OCR" if snap.ocr else ""))
+    print(f"\nRecorded «{snap.title}» ({snap.app}) in {folder.relative_to(ROOT)}")
+    print(f"  {len(snap.controls)} elements: " + ", ".join(f"{n} {k}" for k, n in kinds.most_common()))
+    print(f"  {len(snap.texts)} texts" + (", read with OCR" if snap.ocr else ""))
 
 
 if __name__ == "__main__":

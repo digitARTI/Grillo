@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Le voci Piper del catalogo che mancano sul PC: catalogo, scaricamento controllato, Grillo più U.
-Niente rete: i file «scaricati» sono finti, serviti da una funzione al posto di quella vera."""
+"""The catalog's Piper voices that are missing on the PC: catalog, checked download, Grillo plus U.
+No network: the "downloaded" files are fake, served by a function in place of the real one."""
 
 import copy
 import hashlib
@@ -17,7 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def fake_voice(name="it_IT-prova-medium", onnx=b"modello" * 100, json_=b'{"x": 1}') -> tuple[dict, dict]:
-    """Una voce del catalogo con i suoi file veri (piccoli): (voce, {url: contenuto})."""
+    """A catalog voice with its real (small) files: (voice, {url: content})."""
     voice = {"nome": name, "etichetta": "Prova", "repo": "rhasspy/piper-voices", "onnx": f"x/{name}.onnx",
             "json": f"x/{name}.onnx.json",
             "sha256": {"onnx": hashlib.sha256(onnx).hexdigest(), "json": hashlib.sha256(json_).hexdigest()},
@@ -36,14 +36,14 @@ def serve(file: dict):
 
 
 def put(voice: dict, where: pathlib.Path) -> None:
-    """La voce «c'è»: file della dimensione giusta (vuoti dentro, non serve altro)."""
+    """The voice is "there": files of the right size (empty inside, nothing else is needed)."""
     where.mkdir(parents=True, exist_ok=True)
     for key, ext in (("onnx", ".onnx"), ("json", ".onnx.json")):
         with open(where / (voice["nome"] + ext), "wb") as f:
             f.truncate(voice["dimensione"][key])
 
 
-# --- il catalogo ---------------------------------------------------------------------------------
+# --- the catalog ---------------------------------------------------------------------------------
 
 def test_the_catalog_matches_sha256_models():
     entries = {r.split()[1]: r.split()[0] for r in (ROOT / "modelli.sha256").read_text(encoding="utf-8").splitlines() if r.strip()}
@@ -85,7 +85,7 @@ def test_a_voice_is_missing_with_a_single_file_or_of_the_wrong_size(tmp_path):
     assert [v["nome"] for v in S.missing_ones(tmp_path)] == [serena["nome"], ugo["nome"]]
 
 
-# --- lo scaricamento -----------------------------------------------------------------------------
+# --- the download ---------------------------------------------------------------------------
 
 def test_a_right_voice_is_downloaded_and_then_not_downloaded_again(tmp_path):
     voice, file = fake_voice()
@@ -104,7 +104,7 @@ def test_a_voice_that_does_not_match_is_discarded_whole(tmp_path, fault):
     file[u] = {"sha": b'{"y": 1}', "corto": b"{", "lungo": file[u] + b" " * 10}[fault]
     with pytest.raises(S.VoiceError, match="non supera il controllo"):
         S.download(voice, tmp_path, open_=serve(file))
-    assert list(tmp_path.iterdir()) == []  # né il .json né l'.onnx già controllato
+    assert list(tmp_path.iterdir()) == []  # neither the .json nor the .onnx already checked
 
 
 def test_the_network_that_falls_is_said_well(tmp_path):
@@ -132,11 +132,11 @@ def test_a_redirect_outside_hugging_face_stops():
     assert S._AllowedOnly().redirect_request(req, None, 307, "", {}, "https://huggingface.co/api/resolve-cache/x") is not None
 
 
-# --- Grillo più U ---------------------------------------------------------------------------------
+# --- Grillo plus U ---------------------------------------------------------------------------------
 
 @pytest.fixture
 def catalog(monkeypatch):
-    """Un catalogo di due voci finte, con i loro file."""
+    """A catalog of two fake voices, with their files."""
     a, action = fake_voice("it_IT-anna-medium")
     b, fb = fake_voice("it_IT-bruno-medium", onnx=b"altro" * 50)
     a["etichetta"], b["etichetta"] = "Anna", "Bruno"
@@ -144,7 +144,7 @@ def catalog(monkeypatch):
     return (a, b), {**action, **fb}
 
 
-def new(tmp_path, monkeypatch, file, mode="chiedi", r=None, outcome="ok"):
+def new(tmp_path, monkeypatch, file, mode="ask", r=None, outcome="ok"):
     def check(*_a, **_k):
         aggiorna.last_outcome = outcome
         return r
@@ -163,14 +163,14 @@ def test_the_missing_voices_are_announced_once(tmp_path, monkeypatch, catalog):
     g.check_and_announce()
     g.check_and_announce()
     assert spoken_texts == ["È disponibile la voce Bruno. Tasto Grillo più U per scaricarla."]
-    g, spoken_texts = new(tmp_path, monkeypatch, file, mode="avvisa")
+    g, spoken_texts = new(tmp_path, monkeypatch, file, mode="notify")
     g.check_and_announce()
     assert spoken_texts == ["È disponibile la voce Bruno."]
 
 
 def test_with_updates_off_nothing_is_announced_and_nothing_is_downloaded(tmp_path, monkeypatch, catalog):
     _, file = catalog
-    g, spoken_texts = new(tmp_path, monkeypatch, file, mode="spento")
+    g, spoken_texts = new(tmp_path, monkeypatch, file, mode="off")
     g.check_and_announce()
     g.request()
     assert spoken_texts == ["Gli aggiornamenti sono spenti nelle impostazioni di Grillo."] and not g.open_item.asked
@@ -203,7 +203,7 @@ def test_grillo_plus_u_with_a_wrong_voice_says_so(tmp_path, monkeypatch, catalog
     g, spoken_texts = new(tmp_path, monkeypatch, file)
     g.request()
     assert spoken_texts[-1] == "La voce Bruno scaricata non supera il controllo: la scarto."
-    assert [v["nome"] for v in S.missing_ones(tmp_path / "piper")] == [b["nome"]]  # Anna resta
+    assert [v["nome"] for v in S.missing_ones(tmp_path / "piper")] == [b["nome"]]  # Anna stays
 
 
 def test_without_network_voices_are_not_downloaded(tmp_path, monkeypatch, catalog):

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove dell'elenco delle voci di Windows: la logica pura gira ovunque, l'elenco vero solo su Windows."""
+"""Tests of the list of Windows voices: the pure logic runs everywhere, the real list only on Windows."""
 
 import sys
 
@@ -44,25 +44,25 @@ def test_find_prefers_the_exact_name_to_the_piece():
     assert v.locate(names, "elsa") == 0 and v.locate(names, "") is None and v.locate(names, "paola") is None
 
 
-# --- i motori: OneCore, SAPI5 di Microsoft, SAPI5 personalizzate -----------------------------------
+# --- the engines: OneCore, Microsoft SAPI5, custom SAPI5 -----------------------------------
 
 ELSA_ONECORE = {**ELSA, "famiglia": "onecore"}
 ELSA_SAPI = {**ELSA_DESKTOP, "famiglia": "sapi5"}
-LOQUENDO = {"nome": "Loquendo Paola", "lingua": "410", "famiglia": "sapi5_altre"}
+LOQUENDO = {"nome": "Loquendo Paola", "lingua": "410", "famiglia": "sapi5_other"}
 
 
 def test_the_family_comes_from_the_registry_and_the_vendor():
     assert v.family(0, "Microsoft") == "onecore"
     assert v.family(1, "Microsoft") == "sapi5" and v.family(2, " microsoft ") == "sapi5"
-    assert v.family(1, "Nuance") == "sapi5_altre" and v.family(2, "") == "sapi5_altre"
+    assert v.family(1, "Nuance") == "sapi5_other" and v.family(2, "") == "sapi5_other"
 
 
 def test_every_engine_lists_only_its_voices():
     all_ones = [ELSA_ONECORE, ELSA_SAPI, LOQUENDO]
     assert [n for n, _ in v.choices(all_ones, family="onecore")[1:]] == [ELSA["nome"]]
     assert [n for n, _ in v.choices(all_ones, family="sapi5")[1:]] == [ELSA_DESKTOP["nome"]]
-    assert [n for n, _ in v.choices(all_ones, family="sapi5_altre")[1:]] == ["Loquendo Paola"]
-    assert len(v.choices(all_ones)) == 4  # senza famiglia: tutte, come prima
+    assert [n for n, _ in v.choices(all_ones, family="sapi5_other")[1:]] == ["Loquendo Paola"]
+    assert len(v.choices(all_ones)) == 4  # without a family: all of them, as before
 
 
 class FakeSettings:
@@ -83,40 +83,40 @@ class FakeSettings:
 
 
 def test_the_previous_voice_goes_in_its_engine():
-    spec = FakeSettings(**{"lettore.motore": "windows", "lettore.voce_windows": "Loquendo"})
-    assert v.migrate(spec, [ELSA_ONECORE, LOQUENDO]) == ["lettore.voce_sapi5_altre", "lettore.motore"]
-    assert spec.user == {"lettore.motore": "sapi5_altre", "lettore.voce_sapi5_altre": "Loquendo"}
+    spec = FakeSettings(**{"reader.engine": "windows", "lettore.voce_windows": "Loquendo"})
+    assert v.migrate(spec, [ELSA_ONECORE, LOQUENDO]) == ["reader.voice_sapi5_other", "reader.engine"]
+    assert spec.user == {"reader.engine": "sapi5_other", "reader.voice_sapi5_other": "Loquendo"}
 
 
 def test_with_piper_the_previous_voice_stays_as_fallback_and_the_engine_does_not_change():
-    spec = FakeSettings(**{"lettore.motore": "piper", "lettore.voce_windows": "Elsa Desktop"})
+    spec = FakeSettings(**{"reader.engine": "piper", "lettore.voce_windows": "Elsa Desktop"})
     v.migrate(spec, [ELSA_ONECORE, ELSA_SAPI])
-    assert spec.user == {"lettore.motore": "piper", "lettore.voce_sapi5": "Elsa Desktop"}
+    assert spec.user == {"reader.engine": "piper", "reader.voice_sapi5": "Elsa Desktop"}
 
 
 def test_a_previous_voice_that_no_longer_exists_goes_to_onecore():
     spec = FakeSettings(**{"lettore.voce_windows": "Sparita"})
-    assert v.migrate(spec, [ELSA_ONECORE]) == ["lettore.voce_onecore"] and spec.user == {"lettore.voce_onecore": "Sparita"}
+    assert v.migrate(spec, [ELSA_ONECORE]) == ["reader.voice_onecore"] and spec.user == {"reader.voice_onecore": "Sparita"}
 
 
 def test_without_a_previous_voice_the_migration_does_nothing():
-    spec = FakeSettings(**{"lettore.motore": "windows"})
-    assert v.migrate(spec, [ELSA_ONECORE]) == [] and spec.user == {"lettore.motore": "windows"}  # ci pensa l'alias
+    spec = FakeSettings(**{"reader.engine": "windows"})
+    assert v.migrate(spec, [ELSA_ONECORE]) == [] and spec.user == {"reader.engine": "windows"}  # the alias takes care of it
 
 
 def test_the_settings_understand_the_previous_engines():
     from grillo import settings as I
 
-    engine, assistant = I.SCHEMA["lettore.motore"], I.SCHEMA["assistente.motore_voce"]
+    engine, assistant = I.SCHEMA["reader.engine"], I.SCHEMA["assistant.voice_engine"]
     assert engine.convert("windows")[0] == "onecore" and engine.convert("SAPI")[0] == "sapi5"
-    assert engine.choices == ("piper", "onecore", "sapi5", "sapi5_altre")
-    assert assistant.convert("windows")[0] == "lettore" and "windows" not in assistant.choices
+    assert engine.choices == ("piper", "onecore", "sapi5", "sapi5_other")
+    assert assistant.convert("windows")[0] == "reader" and "windows" not in assistant.choices
     assert set(v.FAMILIES.values()) <= set(I.SCHEMA) and v.OLD not in I.SCHEMA
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="la finestra si importa solo su Windows")
 def test_every_field_depending_on_an_engine_points_to_a_choice_that_exists():
-    pytest.importorskip("PySide6")  # la finestra è Qt: nelle prove di GitHub PySide6 non c'è
+    pytest.importorskip("PySide6")  # the window is Qt: PySide6 is not there in the GitHub tests
     from grillo import settings as I
     from grillo.ui.settings_window import DEPENDS_ON
 
@@ -131,7 +131,7 @@ def test_on_windows_there_is_at_least_one_voice_with_name_and_language():
     assert len({e["nome"] for e in listing}) == len(listing)
 
 
-# --- le voci Piper del pacchetto ---------------------------------------------------------------
+# --- the package's Piper voices ---------------------------------------------------------------
 
 def test_the_piper_voices_are_read_with_their_name():
     lines = v.piper_choices(["it_IT-serena-medium", "it_IT-paola-medium"], "it_IT-paola-medium")
@@ -182,8 +182,8 @@ def test_every_package_voice_has_a_pinned_revision_and_hash():
 
 
 def test_the_package_has_all_the_catalog_voices_and_the_chosen_ones():
-    # Non solo la voce in uso: le impostazioni fanno scegliere Paola, Serena e Ugo, e devono esserci tutte.
-    # Il pacchetto è uno per tutte le lingue: c'è anche la voce inglese predefinita.
+    # Not only the voice in use: the settings let you choose Paola, Serena and Ugo, and they must all be there.
+    # The package is one for all languages: the default English voice is there too.
     names = v.package_piper({"it_IT-paola-medium", ""})
     assert names == ["it_IT-paola-medium", "it_IT-serena-medium", "it_IT-ugo-medium", "en_US-ljspeech-medium"]
     assert v.package_piper({"en_US-amy-low"})[-1] == "en_US-amy-low" and len(v.package_piper({"en_US-amy-low"})) == 5

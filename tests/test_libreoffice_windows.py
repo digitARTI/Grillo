@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del modulo LibreOffice (grillo/moduli/libreoffice.py) con un oggetto IAccessible2 finto: Writer al
-cursore, il contenuto delle celle di Calc, su e giù tra paragrafi. Servono Windows; altrove si saltano."""
+"""Tests of the LibreOffice module (grillo/app_modules/libreoffice.py) with a fake IAccessible2 object: Writer at
+the cursor, the content of Calc cells, up and down between paragraphs. They need Windows; elsewhere they are skipped."""
 
 import sys
 import time
@@ -11,11 +11,11 @@ import pytest
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
-PARAGRAPH, CELL = 1054, 29  # ruoli IA2
+PARAGRAPH, CELL = 1054, 29  # IA2 roles
 
 
 class FakeObject:
-    """Un oggetto IA2 con il suo testo (il finto è anche il suo IAccessibleText)."""
+    """An IA2 object with its text (the fake is also its own IAccessibleText)."""
 
     def __init__(self, role=PARAGRAPH, name="", value=None, text="Seconda parola qui", cursor=2, sel=()):
         self.ia2_role, self.name, self.value = role, name, value
@@ -54,7 +54,7 @@ class FakeObject:
 
 @pytest.fixture
 def lo(fake_reader, monkeypatch):
-    """Il lettore con il modulo LibreOffice; `lo.oggetto` è quello che IA2 darebbe per il focus attuale."""
+    """The reader with the LibreOffice module; `state.object` is what IA2 would give for the current focus."""
     from grillo import ia2
     from grillo.app_modules.libreoffice import LibreOfficeModule
 
@@ -72,7 +72,7 @@ def lo(fake_reader, monkeypatch):
 
 
 def _new_paragraph():
-    """Il focus classico passa a un altro paragrafo (dopo il tasto)."""
+    """The classic focus moves to another paragraph (after the key)."""
     from grillo import events
 
     events.last_classic_focus = (5, -4, -919, time.perf_counter())
@@ -106,9 +106,9 @@ def test_the_selection_comes_from_ia2(lo):
 
 
 def test_a_paragraph_without_caret_leaves_it_to_the_default(lo, monkeypatch):
-    # Il paragrafo di prima, dopo freccia giù, non ha più il cursore: decide il predefinito (UI Automation, che
-    # in LibreOffice non dà niente). Il predefinito qui è finto, per non dipendere da che cosa c'è sullo
-    # schermo del PC che fa le prove (su GitHub è la sua console).
+    # The previous paragraph, after down arrow, no longer has the cursor: the default decides (UI Automation,
+    # which in LibreOffice gives nothing). The default here is fake, so as not to depend on what is on the
+    # screen of the PC running the tests (on GitHub it is its console).
     from grillo import events
 
     l, m, state = lo
@@ -137,7 +137,7 @@ def test_the_cell_says_its_content(lo, language):
 
 def test_a_cell_that_is_not_the_focused_one_is_unchanged(lo):
     l, m, state = lo
-    state.object = FakeObject(role=CELL, name="B7", value="99")   # la riga di inserimento, un dialogo
+    state.object = FakeObject(role=CELL, name="B7", value="99")   # the input line, a dialog
     d = m.focus_now({"nome": "A1", "tipo": 50025}, 1)
     assert "cella" not in d and "valore" not in d
 
@@ -154,9 +154,9 @@ def test_down_to_the_next_paragraph_says_the_line_not_the_paragraph(lo):
     m.key(0x28, 3)
     _new_paragraph()
     assert m.on_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is True
-    assert l._read and l._read[0] == 3                       # la riga, letta dal cursore
+    assert l._read and l._read[0] == 3                       # the line, read from the cursor
     l._read = None
-    assert m.on_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is False   # una volta per tasto
+    assert m.on_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is False   # once per key
     assert l._read is None
 
 
@@ -182,12 +182,12 @@ def test_without_ia2_everything_as_the_default(lo, monkeypatch):
 
     d = {"tipo": 50025, "nome": "A1"}
     assert m.focus_now(dict(d), 1) == d
-    monkeypatch.setattr(events, "text_at_cursor", lambda unit: "da UI Automation")   # non lo schermo vero
+    monkeypatch.setattr(events, "text_at_cursor", lambda unit: "da UI Automation")   # not the real screen
     assert m.text_at_cursor({"tipo": 50004}, 0) == "da UI Automation"
 
 
 def test_the_object_of_another_window_does_not_count(fake_reader, monkeypatch):
-    # Un dialogo o un'altra app: la finestra dell'evento non è dentro quella in primo piano.
+    # A dialog or another app: the event's window is not inside the foreground one.
     import ctypes
 
     from grillo import events, ia2
@@ -201,10 +201,10 @@ def test_the_object_of_another_window_does_not_count(fake_reader, monkeypatch):
 
 
 
-# --- dalla revisione finale ---------------------------------------------------------------------------
+# --- from the final review ----------------------------------------------------------------------------
 
 def test_without_ia2_up_down_and_arrows_work_as_before(lo):
-    # LibreOffice in un'altra cartella, o IA2 che non risponde: il paragrafo si dice intero, come prima.
+    # LibreOffice in another folder, or IA2 not answering: the paragraph is said whole, as before.
     l, m, state = lo
     state.object = None
     m.key(0x28, 3)
@@ -217,15 +217,15 @@ def test_if_the_new_paragraph_line_was_already_read_it_is_not_said_again(lo):
     l, m, state = lo
     m.key(0x28, 3)
     _new_paragraph()
-    assert m.text_at_cursor({"paragrafo": True}, 3) == "Seconda parola qui"   # _cursore è passato dopo il focus
+    assert m.text_at_cursor({"paragrafo": True}, 3) == "Seconda parola qui"   # _cursor ran after the focus
     l._read = None
-    # Il paragrafo intero non si dice (vero), e la riga, già detta, non si chiede di nuovo.
+    # The whole paragraph is not said (True), and the line, already said, is not asked for again.
     assert m.on_focus({"paragrafo": True, "nome": "Seconda parola qui"}, 1) is True and l._read is None
 
 
 def test_shift_down_past_the_paragraph_says_the_selection(lo):
     l, m, state = lo
-    m.key(0x28, -1)                                            # -1: la selezione (lettore._SELEZIONE)
+    m.key(0x28, -1)                                            # -1: the selection (reader._SELECTION)
     _new_paragraph()
     assert m.on_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is True
     assert l._read[0] == -1
@@ -233,15 +233,15 @@ def test_shift_down_past_the_paragraph_says_the_selection(lo):
 
 def test_right_at_the_end_of_a_paragraph_says_the_character_not_the_paragraph(lo):
     l, m, state = lo
-    m.key(0x27, 0)                                             # 0: il carattere
+    m.key(0x27, 0)                                             # 0: the character
     _new_paragraph()
     assert m.on_focus({"paragrafo": True, "nome": "Seconda parola qui"}, 1) is True
     assert l._read[0] == 0
 
 
 def test_if_the_focus_stays_in_the_paragraph_nothing_is_read_again(lo):
-    # Maiuscolo+Inizio: LibreOffice manda anche «selezione cambiata» sullo stesso paragrafo, e il lettore
-    # riguarda il focus. Non è un paragrafo nuovo: la selezione, già detta, non si ridice.
+    # Shift+Home: LibreOffice also sends "selection changed" on the same paragraph, and the reader
+    # looks at the focus again. It is not a new paragraph: the selection, already said, is not said again.
     l, m, state = lo
-    m.key(0x24, -1)                                    # l'evento di focus resta quello di prima
+    m.key(0x24, -1)                                    # the focus event stays the previous one
     assert m.on_focus({"paragrafo": True, "nome": "Prima riga"}, 1) is False and l._read is None

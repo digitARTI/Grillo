@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prova dal vivo dei ricevitori: quello che le applicazioni dicono a NVDA e a JAWS arriva a Grillo?
+"""Live test of the receivers: does what the applications say to NVDA and JAWS reach Grillo?
 
-    .venv\\Scripts\\python tools\\check_receivers.py            muto: controlla che cosa direbbe
-    .venv\\Scripts\\python tools\\check_receivers.py --suona    con la voce vera
-    ... --client DLL     la nvdaControllerClient a 64 bit da usare (se no, la variabile GRILLO_CLIENT_NVDA):
-                         si scarica da NV Access, pacchetto «controller client»
-    ... --esito FILE     in più scrive l'esito per passo in FILE (JSON)
+    .venv\\Scripts\\python tools\\check_receivers.py            mute: checks what it would say
+    .venv\\Scripts\\python tools\\check_receivers.py --suona    with the real voice
+    ... --client DLL     the 64-bit nvdaControllerClient to use (otherwise, the GRILLO_CLIENT_NVDA variable):
+                         download it from NV Access, «controller client» package
+    ... --esito FILE     also writes the outcome per step to FILE (JSON)
 
-Avvia un lettore vero e gli parla da un altro processo come farebbe un'applicazione: con la vera
-libreria client di NVDA e con FreedomSci.JawsApi chiamato per nome (come Sonarpad). Non manda
-tasti e, senza --suona, non fa rumore. Non va lanciata con NVDA o JAWS aperti, né con Grillo
-aperto: i ricevitori si farebbero da parte, o il lettore non partirebbe.
+Starts a real reader and talks to it from another process the way an application would: with the real
+NVDA client library and with FreedomSci.JawsApi called by name (like Sonarpad). It sends no
+keys and, without --suona, makes no noise. It must not be launched with NVDA or JAWS open, nor with Grillo
+open: the receivers would step aside, or the reader would not start.
 """
 
 import argparse
@@ -28,11 +28,11 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import outcome  # noqa: E402
 
 if __name__ == "__main__":
-    outcome.remove_old(sys.argv[1:])  # prima di ciò che può rompersi: un esito vecchio non deve restare
+    outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
-# L'applicazione finta. Argomenti: la DLL client di NVDA, poi una mossa per volta:
-#   n:TESTO  speakText a NVDA      j:TESTO  SayString a JAWS      t  testIfRunning      J  solo Dispatch di JAWS
-# Stampa una riga per mossa: quello che il lettore ha risposto, e per JAWS i secondi impiegati.
+# The fake application. Arguments: the NVDA client DLL, then one move at a time:
+#   n:TEXT  speakText to NVDA      j:TEXT  SayString to JAWS      t  testIfRunning      J  only JAWS's Dispatch
+# Prints one line per move: what the reader answered, and for JAWS the seconds taken.
 APP = r'''
 import ctypes, sys, time
 nvda = jaws = None
@@ -60,7 +60,7 @@ for mossa in sys.argv[2:]:
 
 def trial(args: argparse.Namespace, steps: list[dict]) -> None:
     logging.basicConfig(level=logging.WARNING)
-    faulthandler.dump_traceback_later(180, exit=True)  # se si pianta dice dove, invece di restare appesa
+    faulthandler.dump_traceback_later(180, exit=True)  # if it hangs it says where, instead of staying stuck
     from grillo import receivers
     from grillo.dictionary import Pronunciation
     from grillo.reader import Reader
@@ -68,29 +68,29 @@ def trial(args: argparse.Namespace, steps: list[dict]) -> None:
 
     client = args.client or os.environ.get("GRILLO_CLIENT_NVDA") or ""
     if not os.path.exists(client):
-        sys.exit("Manca la libreria client di NVDA: indicala con --client o con GRILLO_CLIENT_NVDA")
+        sys.exit("The NVDA client library is missing: give it with --client or GRILLO_CLIENT_NVDA")
     open_ones = receivers.open_processes() & {"nvda.exe", "jfw.exe"}
     if open_ones:
-        sys.exit(f"È aperto {', '.join(sorted(open_ones))}: i ricevitori si farebbero da parte. Chiudilo e riprova.")
+        sys.exit(f"{', '.join(sorted(open_ones))} is open: the receivers would step aside. Close it and try again.")
 
     def app(*moves: str) -> list[str]:
         done = subprocess.run([sys.executable, "-c", APP, client, *moves], capture_output=True, text=True, timeout=60)
         return done.stdout.split("\n")[:-1]
 
     voice = Speaker(mute=not args.play)
-    voice.pronunciation = Pronunciation([])  # le frasi attese sono quelle scritte: niente parole inglesi riscritte
+    voice.pronunciation = Pronunciation([])  # the expected sentences are the written ones: no rewritten English words
     reader = Reader(voice=voice)
     voice = reader.voice
     try:
         if not reader.ready_flag():
-            sys.exit("Il lettore non è partito")
+            sys.exit("The reader did not start")
         end = time.monotonic() + 5
         while reader.receivers.active_ones() != {"nvda", "jaws"} and time.monotonic() < end:
             time.sleep(0.05)
 
         def spoken_by(n: int) -> list[str]:
             voice.wait_for(30)
-            time.sleep(0.2)   # l'ultima frase può essere ancora nella coda del lettore
+            time.sleep(0.2)   # the last sentence may still be in the reader's queue
             voice.wait_for(30)
             return list(voice.spoken)[n:]
 
@@ -112,7 +112,7 @@ def trial(args: argparse.Namespace, steps: list[dict]) -> None:
         step("JAWS SayString", answers == ["True"] and spoken == ["prova jaws uno"], answers + spoken)
 
         n = len(voice.spoken)
-        app("j:", "n:doppio canale", "j:      doppio canale")   # il primo j: apre JAWS prima, così le due chiamate sono vicine
+        app("j:", "n:doppio canale", "j:      doppio canale")   # the first j: opens JAWS beforehand, so the two calls are close
         spoken = spoken_by(n)
         step("Doppione fra i canali: 1 volta", spoken == ["doppio canale"], spoken)
 
@@ -133,12 +133,12 @@ def trial(args: argparse.Namespace, steps: list[dict]) -> None:
         spoken = spoken_by(n)
         step("Non interrompe", spoken == [long, "arrivo dopo"] and voice._gen == generation, spoken)
 
-        # Un'app che legge un testo lo manda un paragrafo per volta, tutto subito: non se ne perde.
+        # An app that reads a text sends it one paragraph at a time, all at once: none is lost.
         paragraphs = [f"n:paragrafo numero {i}: " + "parole di un articolo da leggere, " * 15 for i in range(6)]
         app(*paragraphs)
         time.sleep(0.5)
         passed = sum(1 for line in open(LOG, encoding="utf-8") if "Detto da un'app" in line and "paragrafo" in line)
-        voice.silence()            # non serve ascoltarli tutti
+        voice.silence()            # no need to listen to them all
         stopped = time.perf_counter() + 1.0
         while voice.speak() and time.perf_counter() < stopped:
             time.sleep(0.01)
@@ -148,12 +148,12 @@ def trial(args: argparse.Namespace, steps: list[dict]) -> None:
         n = len(voice.spoken)
         burst = [f"n:raffica numero {i}, una frase abbastanza lunga da durare qualche secondo quando viene detta"
                    for i in range(50)]
-        one_message = len(burst[0]) / receivers.CHARS_PER_SECOND   # l'ultimo accettato può sforare di tanto
+        one_message = len(burst[0]) / receivers.CHARS_PER_SECOND   # the last one accepted may overshoot by that much
         app(*burst)
         time.sleep(0.5)
         waiting = reader._backlog.seconds(time.perf_counter())
         t = time.perf_counter()
-        voice.silence()            # quello che fa un tasto dell'utente
+        voice.silence()            # what a user's key does
         stopped = time.perf_counter() + 1.0
         while voice.speak() and time.perf_counter() < stopped:
             time.sleep(0.01)
@@ -182,7 +182,7 @@ def trial(args: argparse.Namespace, steps: list[dict]) -> None:
         reader.receivers.close()
         reader.keys.close()
     correct_total = sum(p["ok"] for p in steps)
-    print(f"\n{correct_total}/{len(steps)} passi giusti.")
+    print(f"\n{correct_total}/{len(steps)} steps right.")
 
 
 LOG = os.path.join(os.environ.get("TEMP", "."), "prova_ricevitori.log")
@@ -190,11 +190,11 @@ LOG = os.path.join(os.environ.get("TEMP", "."), "prova_ricevitori.log")
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("--suona", action="store_true", help="con la voce vera invece che muto", dest='play')
-    parser.add_argument("--client", metavar="DLL", help="la nvdaControllerClient a 64 bit da usare")
-    parser.add_argument("--esito", metavar="FILE", help="scrive in FILE l'esito per passo", dest='outcome')
+    parser.add_argument("--suona", action="store_true", help="with the real voice instead of muted", dest='play')
+    parser.add_argument("--client", metavar="DLL", help="the 64-bit nvdaControllerClient to use")
+    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
-    # Il diario del lettore su file: la prova della raffica conta lì quanti messaggi sono passati.
+    # The reader's journal on file: the burst test counts there how many messages got through.
     handler = logging.FileHandler(LOG, mode="w", encoding="utf-8")
     logging.getLogger("grillo.reader").addHandler(handler)
     logging.getLogger("grillo.reader").setLevel(logging.INFO)

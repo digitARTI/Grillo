@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove delle finestre dell'interfaccia (fase 5), senza schermo (Qt offscreen) e senza Grillo aperto.
+"""Tests of the interface windows (phase 5), without a screen (Qt offscreen) and without Grillo open.
 
     .venv\\Scripts\\python tools\\check_windows.py
-    ... --esito FILE     in più scrive l'esito per passo in FILE (JSON)
+    ... --esito FILE     also writes the outcome per step to FILE (JSON)
 
-Controlla che ogni impostazione dello schema abbia il suo controllo, che ogni controllo che prende
-il focus abbia un nome per il lettore, e che Applica salvi e avvisi gli altri processi. Le
-impostazioni sono in una cartella temporanea. La prova con il lettore vero e i tasti veri
-(bench_impostazioni) è un'altra cosa e vuole il proprietario lontano dalla tastiera.
+Checks that every setting in the schema has its control, that every control that takes
+focus has a name for the reader, and that Apply saves and notifies the other processes. The
+settings are in a temporary folder. The test with the real reader and real keys
+(bench_settings) is another matter and needs the owner away from the keyboard.
 """
 
 import argparse
@@ -24,15 +24,15 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import outcome  # noqa: E402
 
 if __name__ == "__main__":
-    outcome.remove_old(sys.argv[1:])  # prima di ciò che può rompersi: un esito vecchio non deve restare
+    outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
 TMP = Path(tempfile.mkdtemp(prefix="grillo-finestre-"))
-os.environ["GRILLO_IMPOSTAZIONI"] = str(TMP / "impostazioni.json")
-os.environ["GRILLO_CRITERI"] = "nessuno"
+os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
+os.environ["GRILLO_POLICIES"] = "none"
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
-for name in ("LETTORE_VELOCITA", "TTS_BACKEND"):  # in sviluppo il .env le fisserebbe: qui si provano dall'interfaccia
+for name in ("LETTORE_VELOCITA", "TTS_BACKEND"):  # in development the .env would pin them: here they are tried from the interface
     os.environ[name] = ""
-for name in ("OPENAI_API_KEY", "LLM_API_KEY"):  # come sul PC di un collega: il pacchetto non ha chiavi
+for name in ("OPENAI_API_KEY", "LLM_API_KEY"):  # as on a colleague's PC: the package has no keys
     os.environ[name] = ""
 
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit,  # noqa: E402
@@ -50,7 +50,7 @@ def step(name: str, ok, detail_text: str = "") -> None:
 
 
 class FakeUi:
-    """Al posto di interfaccia.Interfaccia: registra quello che le finestre chiedono."""
+    """In place of the interface class: records what the windows ask for."""
 
     pid: dict = {}
     col = None
@@ -76,7 +76,7 @@ class FakeUi:
 
 
 def without_name(w: QWidget) -> list[str]:
-    """I controlli che prendono il focus e non hanno un nome da dire."""
+    """The controls that take focus and have no name to say."""
     types = (QAbstractButton, QAbstractSpinBox, QComboBox, QLineEdit, QListWidget, QPlainTextEdit, QTableWidget,
             QTreeWidget)
     out = []
@@ -87,7 +87,7 @@ def without_name(w: QWidget) -> list[str]:
 
 
 def fake_service() -> str:
-    """Un servizio compatibile con OpenAI che sa solo dare l'elenco dei modelli, con la chiave «giusta»."""
+    """An OpenAI-compatible service that only knows how to give the list of models, with the «right» key."""
     import http.server
     import json
     import threading
@@ -130,40 +130,40 @@ def wait_until(app, cond, seconds: float = 10) -> bool:
 
 
 def check_models(app, ui, guide) -> None:
-    """La ricerca dei modelli: da sola quando si finisce di scrivere la chiave, nella procedura e nelle impostazioni."""
+    """The model search: on its own when you finish typing the key, in the wizard and in the settings."""
     from grillo.ui.settings_window import SettingsWindow
 
     url = fake_service()
     g = guide.Guide(ui)
-    g.service.setCurrentIndex(g.service.findData("compatibile"))
+    g.service.setCurrentIndex(g.service.findData("compatible"))
     g.address.setText(url)
     g.key.setText("giusta")
-    g.key.editingFinished.emit()  # come quando si esce dal campo
+    g.key.editingFinished.emit()  # as when leaving the field
     found_ones = wait_until(app, lambda: g.model.count() == 2)
-    step("guida: finita la chiave, i modelli arrivano da soli (senza embedding)", found_ones and
+    step("wizard: once the key is entered, the models arrive by themselves (without embedding)", found_ones and
           [g.model.itemText(i) for i in range(g.model.count())] == ["modello-a", "modello-b"]
           and "2 modelli" in g.models_result, g.models_result)
     g.model.setEditText("modello-b")
-    step("guida: il modello scelto va nelle impostazioni del cervello", g._engine().get("motori.cervello.modello") ==
-          "modello-b" and g._engine().get("servizi.compatibile.indirizzo") == url)
+    step("wizard: the chosen model goes into the brain settings", g._engine().get("engines.brain.model") ==
+          "modello-b" and g._engine().get("services.compatible.url") == url)
     spoken_texts = len(ui.spoken_texts)
     g.key.setText("sbagliata")
     g.find_models(by_itself=False)
     rejected = wait_until(app, lambda: any("non è valida" in d for d in ui.spoken_texts[spoken_texts:]))
-    step("guida: con una chiave sbagliata lo dice", rejected, "; ".join(ui.spoken_texts[spoken_texts:])[:120])
+    step("wizard: with a wrong key it says so", rejected, "; ".join(ui.spoken_texts[spoken_texts:])[:120])
 
     w = SettingsWindow(ui)
-    w.controls["motori.cervello.servizio"].setCurrentIndex(w.controls["motori.cervello.servizio"].findData("compatibile"))
-    w.controls["servizi.compatibile.indirizzo"].setText(url)
-    w.controls["servizi.compatibile.chiave"].setText("giusta")
+    w.controls["engines.brain.service"].setCurrentIndex(w.controls["engines.brain.service"].findData("compatible"))
+    w.controls["services.compatible.url"].setText(url)
+    w.controls["services.compatible.key"].setText("giusta")
     w.find_models(by_itself=False)
-    brain = w.controls["motori.cervello.modello"]
+    brain = w.controls["engines.brain.model"]
     found_ones = wait_until(app, lambda: brain.count() == 2 and w.models_result)
-    step("impostazioni: Cerca i modelli riempie l'elenco del cervello e chiede di sceglierlo", found_ones and
+    step("settings: Search models fills the brain list and asks to choose", found_ones and
           any("Scegli il modello del cervello" in f for f in w.models_result), "; ".join(w.models_result))
     brain.setCurrentIndex(1)
-    step("impostazioni: il modello scelto dall'elenco è il valore del campo",
-          w._value("motori.cervello.modello") == "modello-b")
+    step("settings: the model chosen from the list is the field value",
+          w._value("engines.brain.model") == "modello-b")
     w.close()
 
 
@@ -175,40 +175,40 @@ def tries() -> None:
     ui = FakeUi()
     w = SettingsWindow(ui)
     missing = [k for k in I.SCHEMA if k not in w.controls]
-    step("impostazioni: ogni chiave dello schema ha il suo controllo", not missing, ", ".join(missing) or
-          f"{len(w.controls)} controlli, {w.categories.count()} categorie")
-    step("impostazioni: tutti i controlli hanno un nome", not without_name(w), ", ".join(without_name(w)))
-    voice = w.controls["lettore.voce_onecore"]
-    step("impostazioni: la voce OneCore si sceglie da un elenco, con la predefinita per prima",
+    step("settings: every key of the schema has its control", not missing, ", ".join(missing) or
+          f"{len(w.controls)} controls, {w.categories.count()} categories")
+    step("settings: all controls have a name", not without_name(w), ", ".join(without_name(w)))
+    voice = w.controls["reader.voice_onecore"]
+    step("settings: the OneCore voice is chosen from a list, with the default first",
           isinstance(voice, QComboBox) and not voice.isEditable() and voice.count() >= 2 and voice.itemData(0) == ""
           and voice.currentIndex() == 0, f"{voice.count() - 1} voci" if isinstance(voice, QComboBox) else type(voice).__name__)
     if isinstance(voice, QComboBox) and voice.count() >= 2:
         voice.setCurrentIndex(1)
-        step("impostazioni: scelta una voce, il valore da salvare è il suo nome",
-              w._value("lettore.voce_onecore") == voice.itemText(1) != "", str(w._value("lettore.voce_onecore")))
+        step("settings: after choosing a voice, the value to save is its name",
+              w._value("reader.voice_onecore") == voice.itemText(1) != "", str(w._value("reader.voice_onecore")))
         voice.setCurrentIndex(0)
-    engine = w.controls["lettore.motore"]
+    engine = w.controls["reader.engine"]
     if isinstance(engine, QComboBox):
         before = engine.currentIndex()
         seen_ones = {}
-        for choice in ("piper", "onecore", "sapi5", "sapi5_altre"):
+        for choice in ("piper", "onecore", "sapi5", "sapi5_other"):
             engine.setCurrentIndex(engine.findData(choice))
-            seen_ones[choice] = [k for k in ("lettore.voce_piper", "lettore.voce_onecore", "lettore.voce_sapi5",
-                                         "lettore.voce_sapi5_altre") if w._lines[k][0].isRowVisible(w._lines[k][1])]
+            seen_ones[choice] = [k for k in ("reader.voice_piper", "reader.voice_onecore", "reader.voice_sapi5",
+                                         "reader.voice_sapi5_other") if w._lines[k][0].isRowVisible(w._lines[k][1])]
         engine.setCurrentIndex(before)
-        step("impostazioni: si vede solo la voce del motore scelto",
-              all(v == [f"lettore.voce_{m}"] for m, v in seen_ones.items()), str(seen_ones))
-    piper = w.controls["lettore.voce_piper"]
+        step("settings: only the voice of the chosen engine is shown",
+              all(v == [f"reader.voice_{m}"] for m, v in seen_ones.items()), str(seen_ones))
+    piper = w.controls["reader.voice_piper"]
     names = [piper.itemText(i) for i in range(piper.count())] if isinstance(piper, QComboBox) else []
-    step("impostazioni: la voce Piper del lettore si sceglie da un elenco, con «come l'assistente» per prima",
+    step("settings: the reader's Piper voice is chosen from a list, with «as the assistant» first",
           isinstance(piper, QComboBox) and not piper.isEditable() and names[:1] != []
           and names[0].startswith("Come la voce Piper dell'assistente")
-          and piper.itemData(0) == "" and isinstance(w.controls["assistente.voce_piper"], QComboBox), ", ".join(names))
+          and piper.itemData(0) == "" and isinstance(w.controls["assistant.voice_piper"], QComboBox), ", ".join(names))
     after = w.categories.nextInFocusChain()
     while after is not w.categories and not (after.focusPolicy() & 0x1 and after.isEnabled()):
         after = after.nextInFocusChain()
-    step("impostazioni: da Tab dall'elenco si va al primo controllo della pagina",
-          w.pages.isAncestorOf(after) and after is w.controls["generale.avvisa_altri_lettori"],
+    step("settings: Tab from the list goes to the first control of the page",
+          w.pages.isAncestorOf(after) and after is w.controls["general.warn_other_readers"],
           f"{type(after).__name__} «{after.accessibleName()}»")
     w.show()
     wrong = []
@@ -222,29 +222,29 @@ def tries() -> None:
         first = next((w._lines[k][1] for k in keys if w._lines[k][0].isRowVisible(w._lines[k][1])), None)
         if keys and first is not None and not (f is first or first.isAncestorOf(f)):
             wrong.append(f"{w.categories.item(i).text()} -> {f.accessibleName() or type(f).__name__}")
-    step("impostazioni: da ogni categoria Tab va al primo controllo (anche se è fissato)", not wrong,
+    step("settings: from every category Tab goes to the first control (even if it is locked)", not wrong,
           "; ".join(wrong))
     w._show_advanced(False)
     web = [k for k in I.SCHEMA if I.SCHEMA[k].category == "web"]
-    step("impostazioni: una pagina con sole avanzate non resta vuota",
+    step("settings: a page with only advanced settings is not left empty",
           all(w._lines[k][0].isRowVisible(w._lines[k][1]) for k in web), ", ".join(web))
-    w.controls["lettore.velocita"].setValue(7)
-    w.controls["tastiera.eco_parole"].setChecked(False)
-    w.controls["servizi.openai.chiave"].setText("")  # vuota: non tocca le credenziali
+    w.controls["reader.rate"].setValue(7)
+    w.controls["keyboard.echo_words"].setChecked(False)
+    w.controls["services.openai.key"].setText("")  # empty: it does not touch the credentials
     w.applica()
-    step("impostazioni: Applica salva e avvisa", I.SETTINGS.value("lettore.velocita") == 7
-          and I.SETTINGS.value("tastiera.eco_parole") is False
-          and set(ui.changed_ones) == {"lettore.velocita", "tastiera.eco_parole"}, ", ".join(ui.changed_ones))
+    step("settings: Apply saves and notifies", I.SETTINGS.value("reader.rate") == 7
+          and I.SETTINGS.value("keyboard.echo_words") is False
+          and set(ui.changed_ones) == {"reader.rate", "keyboard.echo_words"}, ", ".join(ui.changed_ones))
     w._show_advanced(False)
     hidden_rows = sum(1 for k, (form, c) in w._lines.items() if not form.isRowVisible(c))
     w._show_advanced(True)
     from grillo.ui.settings_window import DEPENDS_ON
 
-    # Con le avanzate si vede tutto, tranne i campi di un motore che non è quello scelto.
+    # With the advanced ones everything is seen, except the fields of an engine that is not the chosen one.
     wrong = [k for k, (form, c) in w._lines.items()
                  if form.isRowVisible(c) != (k not in DEPENDS_ON or w._chosen(DEPENDS_ON[k][0]) in DEPENDS_ON[k][1])]
-    step("impostazioni: le avanzate si nascondono e si mostrano", hidden_rows > 0 and not wrong,
-          f"{hidden_rows} nascoste" + (f"; sbagliate: {', '.join(wrong)}" if wrong else ""))
+    step("settings: advanced settings hide and show", hidden_rows > 0 and not wrong,
+          f"{hidden_rows} hidden" + (f"; wrong: {', '.join(wrong)}" if wrong else ""))
     w.close()
 
     for name, cls in (("menu", windows.MenuGrillo), ("comandi", windows.CommandsWindow),
@@ -254,10 +254,10 @@ def tries() -> None:
             f = cls(ui)
             f.show()
             app.processEvents()
-            step(f"{name}: si apre e ogni controllo ha un nome", not without_name(f), ", ".join(without_name(f)))
+            step(f"{name}: opens and every control has a name", not without_name(f), ", ".join(without_name(f)))
             f.close()
         except Exception as e:
-            step(f"{name}: si apre e ogni controllo ha un nome", False, f"{type(e).__name__}: {e}")
+            step(f"{name}: opens and every control has a name", False, f"{type(e).__name__}: {e}")
 
     from PySide6.QtCore import QEvent, Qt
     from PySide6.QtGui import QKeyEvent
@@ -266,92 +266,92 @@ def tries() -> None:
 
     c = windows.CommandsWindow(ui)
     branches = [c.tree.topLevelItem(i).text(0) for i in range(c.tree.topLevelItemCount())]
-    step("comandi: divisi per argomento, più i tasti senza Grillo",
+    step("commands: split by topic, plus the keys without Grillo",
           branches == [n for n, _ in commands.CATEGORIES] + [r[0] for r in commands.WITHOUT_GRILLO], ", ".join(branches))
-    voice = c.voices["leggi_titolo"]
+    voice = c.voices["read_title"]
     c.tree.setCurrentItem(voice)
-    step("comandi: la voce dice tasto e spiegazione", "Grillo più T" in voice.data(0, Qt.AccessibleTextRole)
-          and commands.EXPLANATIONS["leggi_titolo"] in voice.data(0, Qt.AccessibleTextRole)
-          and c.explanation.text() == commands.EXPLANATIONS["leggi_titolo"])
-    done = c.applica("leggi_titolo", (True, False, 0x4B))  # Control+K: libero
-    step("comandi: un tasto nuovo si salva e il lettore lo sa", done and "tasti" in ui.changed_ones
-          and commands.custom().get("leggi_titolo") == (True, False, 0x4B)
+    step("commands: the voice says the key and the explanation", "Grillo più T" in voice.data(0, Qt.AccessibleTextRole)
+          and commands.EXPLANATIONS["read_title"] in voice.data(0, Qt.AccessibleTextRole)
+          and c.explanation.text() == commands.EXPLANATIONS["read_title"])
+    done = c.applica("read_title", (True, False, 0x4B))  # Control+K: libero
+    step("commands: a new key is saved and the reader knows it", done and "tasti" in ui.changed_ones
+          and commands.custom().get("read_title") == (True, False, 0x4B)
           and "Control più K" in voice.text(1) and c.tree.currentItem() is voice)
     c.tree.setCurrentItem(c.tree.topLevelItem(0))
-    step("comandi: un argomento non si cambia", c._method() is None)
+    step("commands: a topic cannot be changed", c._method() is None)
     cat = windows.KeyCapture(ui, "il titolo della finestra")
     cat.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key_Shift, Qt.ShiftModifier, 0, 0x10, 0, ""))
     shift_only = cat.key is None
     cat.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key_J, Qt.ShiftModifier, 0, 0x4A, 0, "J"))
-    step("comandi: la cattura aspetta il tasto vero, con i modificatori", shift_only and cat.key == (False, True, 0x4A),
+    step("commands: the capture waits for the real key, with the modifiers", shift_only and cat.key == (False, True, 0x4A),
           str(cat.key))
     c._save({}, "")
 
     m = windows.MenuGrillo(ui)
     m.listing.setCurrentRow(0)
     m._choice(m.listing.currentItem())
-    step("menu: Invio apre la voce scelta", ("apri", "impostazioni") in ui.sent)
+    step("menu: Enter opens the chosen item", ("apri", "impostazioni") in ui.sent)
 
     d = windows.DictionaryWindow(ui)
-    d._line({"scritto": "ACME", "detto": "a ci emme e", "maiuscole": True})
+    d._line({"written": "ACME", "spoken": "a ci emme e", "match_case": True})
     d._save()
     from grillo import dictionary
 
-    step("dizionario: si salva e avvisa", dictionary.read_voices()[0]["detto"] == "a ci emme e" and "dizionario" in ui.changed_ones)
+    step("dictionary: saves and notifies", dictionary.read_voices()[0]["spoken"] == "a ci emme e" and "dizionario" in ui.changed_ones)
 
     g = guide.Guide(ui)
     g.speed.setValue(-2)
     g.key.setCurrentIndex(1)
     g.accept()
-    step("guida: Fine salva le scelte", I.SETTINGS.value("lettore.velocita") == -2
-          and I.SETTINGS.value("tastiera.tasto_grillo") == "ins" and I.SETTINGS.value("generale.guida_fatta"))
+    step("wizard: Finish saves the choices", I.SETTINGS.value("reader.rate") == -2
+          and I.SETTINGS.value("keyboard.grillo_key") == "insert" and I.SETTINGS.value("general.first_start_done"))
 
-    # Senza chiave (il pacchetto non ne ha): la procedura lo dice prima di andare avanti.
-    if I.SETTINGS.value("servizi.openai.chiave"):
-        step("guida: prova senza chiave", False, "c'è una chiave di OpenAI nelle credenziali di questo utente")
+    # Without a key (the package has none): the wizard says so before going on.
+    if I.SETTINGS.value("services.openai.key"):
+        step("wizard: test without key", False, "there is an OpenAI key in this user's credentials")
     else:
         g = guide.Guide(ui)
         g.assistant.setChecked(True)
         g.service.setCurrentIndex(g.service.findData("openai"))
         questions = []
         answer = {"r": guide.QMessageBox.No}
-        guide.QMessageBox.question = lambda *a, **k: questions.append(a[2]) or answer["r"]  # niente finestre modali
+        guide.QMessageBox.question = lambda *a, **k: questions.append(a[2]) or answer["r"]  # no modal windows
         stop = not g.key_not_needed()
         answer["r"] = guide.QMessageBox.Yes
         forward = g.key_not_needed()
-        step("guida: senza chiave chiede prima di andare avanti", stop and forward and len(questions) == 2
-              and "chiave di OpenAI" in questions[0], questions[0][:70] if questions else "nessuna domanda")
+        step("wizard: without a key it asks before going on", stop and forward and len(questions) == 2
+              and "chiave di OpenAI" in questions[0], questions[0][:70] if questions else "no question")
         g.key.setText("una-chiave-scritta")
         with_key = g.key_not_needed()
         g.key.clear()
         g.assistant.setChecked(False)
         without_assistant = g.key_not_needed()
-        step("guida: con la chiave scritta o senza assistente non chiede", with_key and without_assistant
+        step("wizard: with the key typed or without the assistant it does not ask", with_key and without_assistant
               and len(questions) == 2)
         from grillo import provider
 
         outcome = provider.try_link()
-        step("prova del collegamento senza chiave: frase chiara", outcome.startswith("Manca la chiave di OpenAI")
+        step("connection test without a key: clear sentence", outcome.startswith("Manca la chiave di OpenAI")
               and "API_KEY" not in outcome, outcome)
         try:
             provider.profile("cervello")
-            step("senza chiave il profilo dà MancaChiave", False, "nessun errore")
+            step("without a key the profile raises MissingKey", False, "no error")
         except provider.MissingKey as e:
-            step("senza chiave il profilo dà MancaChiave", e.service == "OpenAI", str(e))
+            step("without a key the profile raises MissingKey", e.service == "OpenAI", str(e))
 
     check_models(app, ui, guide)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("--esito", metavar="FILE", help="scrive in FILE l'esito per passo", dest='outcome')
+    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     try:
         tries()
-        print(f"\n{sum(e['ok'] for e in outcomes)} su {len(outcomes)}", flush=True)
+        print(f"\n{sum(e['ok'] for e in outcomes)} of {len(outcomes)}", flush=True)
     except BaseException as e:
         code = outcome.write(args.outcome, "finestre", outcome.unique_names(outcomes), outcome.reason(e))
-        if isinstance(e, SystemExit) and e.code in (None, 0):  # finita a metà: non è riuscita
+        if isinstance(e, SystemExit) and e.code in (None, 0):  # ended halfway: it did not succeed
             os._exit(code)
         raise
     os._exit(outcome.write(args.outcome, "finestre", outcome.unique_names(outcomes)))

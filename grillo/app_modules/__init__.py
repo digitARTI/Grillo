@@ -1,130 +1,130 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""I moduli per programma del lettore: dove una famiglia di applicazioni dice come va letta.
+"""The per-program modules of the reader: where a family of applications says how it should be read.
 
-Il lettore chiede al modulo dell'elemento che ha il focus nei punti in cui le applicazioni si comportano
-in modo diverso (chi ha davvero il focus, il testo al cursore, la barra braille, la pagina web...). Il
-modulo predefinito (`Modulo`) fa quello che il lettore fa per tutti; un modulo per una famiglia di
-applicazioni eredita e sostituisce solo i punti che gli servono.
+The reader asks the module of the element that has the focus at the points where applications behave
+differently (who really has the focus, the text at the cursor, the braille display, the web page...). The
+default module (`Module`) does what the reader does for everyone; a module for a family of
+applications inherits and replaces only the points it needs.
 
-Chi sceglie il modulo è solo il `Registro`: prima l'elemento stesso (`vale_per`, di base la sua classe in
-`classi`: per esempio Java, che gira dentro processi qualsiasi), poi il programma della finestra in primo
-piano (`programmi`), altrimenti il predefinito. Per aggiungere una famiglia: un file qui accanto con la sua sottoclasse, e una riga in
-`Registro.di_serie`.
+Only the `Registry` chooses the module: first the element itself (`applies_to`, by default its class in
+`classes`: for example Java, which runs inside any process), then the program of the foreground window
+(`programs`), otherwise the default. To add a family: a file here next to it with its subclass, and a line in
+`Registry.stock`.
 
-Qui non si carica niente di Windows finché un punto non lo chiede: il registro si prova anche altrove.
-Progetto: docs/superpowers/specs/2026-12-05-moduli-app-design.md.
+Nothing of Windows is loaded here until a point asks for it: the registry can also be tried elsewhere.
+Design: docs/superpowers/specs/2026-12-05-moduli-app-design.md.
 """
 
 from typing import Callable
 
-FIELD, DOCUMENT = 50004, 50030  # tipi di UI Automation dove si scrive
+FIELD, DOCUMENT = 50004, 50030  # UI Automation types where one writes
 WRITABLE = {FIELD, DOCUMENT}
 
 
 class Module:
-    """Il modulo predefinito: il comportamento del lettore per tutte le applicazioni."""
+    """The default module: the reader's behavior for all applications."""
 
     name = "predefinito"
-    classes: tuple[str, ...] = ()            # prefissi della classe UI Automation dell'elemento
-    window_classes: tuple[str, ...] = ()   # prefissi della classe della finestra in primo piano
-    programs: frozenset[str] = frozenset()  # eseguibili senza «.exe» (vedi programmi.nome)
+    classes: tuple[str, ...] = ()            # prefixes of the element's UI Automation class
+    window_classes: tuple[str, ...] = ()   # prefixes of the foreground window's class
+    programs: frozenset[str] = frozenset()  # executables without ".exe" (see programs.name)
 
     def __init__(self, reader):
         self.l = reader
 
     def applies_to(self, d: dict) -> bool:
-        """Vero se l'elemento è di questo modulo per quello che è, prima del programma in primo piano: di
-        base, se la sua classe comincia con uno dei prefissi di `classi`."""
+        """True if the element belongs to this module by what it is, before the foreground program: by
+        default, if its class starts with one of the prefixes in `classes`."""
         class_name = str(d.get("classe") or "")
         return any(class_name.startswith(c) for c in self.classes)
 
-    # --- il focus ---------------------------------------------------------------------------------
+    # --- the focus ---------------------------------------------------------------------------
 
     def focus_now(self, d: dict, window: int) -> dict | None:
-        """L'elemento che ha il focus, a partire da quello che dice UI Automation; finestra è quella in primo
-        piano (i moduli non la chiedono a Windows da sé: la sa il lettore)."""
+        """The element that has the focus, starting from what UI Automation says; window is the foreground
+        one (modules do not ask Windows for it themselves: the reader knows it)."""
         return d
 
     def on_focus(self, d: dict, window: int) -> bool:
-        """Il lettore sta per annunciare d. Vero se l'annuncio va saltato (l'ha già fatto il modulo)."""
+        """The reader is about to announce d. True if the announcement is to be skipped (the module already did it)."""
         return False
 
     def released(self) -> None:
-        """Il focus è passato a un elemento di un altro modulo."""
+        """The focus has moved to an element of another module."""
 
     def notice(self, text: str, activity: str, t: float) -> bool:
-        """Una notifica di UI Automation dell'app che si sta usando (testo intatto, attività). Vero se il
-        modulo la tiene per sé; altrimenti il lettore la dice come avviso."""
+        """A UI Automation notification from the app in use (text intact, activity). True if the
+        module keeps it for itself; otherwise the reader says it as a notice."""
         return False
 
     def key(self, vk: int, unit: int | None = None) -> None:
-        """L'utente ha premuto un tasto (nel thread del lettore, dopo che la voce è già stata zittita).
-        unita: che cosa il lettore leggerà al cursore dopo questo tasto (carattere, parola, riga, la
-        selezione), o None se niente."""
+        """The user pressed a key (in the reader's thread, after the voice has already been silenced).
+        unit: what the reader will read at the cursor after this key (character, word, line, the
+        selection), or None if nothing."""
 
     def menu_open(self, last: dict | None) -> bool:
-        """Vero se l'ultimo elemento detto è la voce di un menu ancora aperto: allora vale lui, non quello
-        che dice UI Automation (che resta sulla barra dei menu o sulla casella)."""
+        """True if the last element said is the entry of a menu that is still open: then it counts, not what
+        UI Automation says (which stays on the menu bar or on the box)."""
         if not (last and last.get("menu")):
             return False
         from .. import menu
 
         return menu.opened(last.get("classe_menu"))
 
-    # --- il testo -----------------------------------------------------------------------------------
+    # --- the text -------------------------------------------------------------------------------
 
     def text_at_cursor(self, d: dict, unit: int) -> str | None:
-        """Il carattere, la parola o la riga al cursore dell'elemento d (None se non espone il testo)."""
+        """The character, word or line at the cursor of element d (None if it does not expose the text)."""
         from .. import events
 
         return events.text_at_cursor(unit)
 
     def line_and_position(self, d: dict) -> tuple[str, int] | None:
-        """La riga del cursore e quanti caratteri ci sono prima di lui (eco di Backspace, barra), o None."""
+        """The cursor line and how many characters come before the cursor (Backspace echo, bar), or None."""
         from .. import events
 
         return events.line_and_position()
 
     def line_with_selection(self, d: dict) -> tuple[str, int, tuple[int, int] | None] | None:
-        """Come riga_e_posizione, più la parte selezionata della riga (punti 7 e 8 della barra)."""
+        """Like line_and_position, plus the selected part of the line (dots 7 and 8 of the bar)."""
         from .. import events
 
         return events.line_with_selection()
 
     def selection(self, d: dict) -> str:
-        """Il testo selezionato nell'elemento col focus."""
+        """The selected text in the element with the focus."""
         from .. import events
 
         return events.selection()
 
     def follows_bar_cursor(self, d: dict) -> bool:
-        """Vero se la barra braille segue il cursore di d anche quando lo muove il mouse o l'applicazione."""
+        """True if the braille display follows d's cursor even when the mouse or the application moves it."""
         return d.get("tipo") in WRITABLE and not d.get("password")
 
     def can_write(self, d: dict) -> bool:
-        """Vero se in d si scrive: l'eco dei tasti e il rotore del testo. Vale anche il paragrafo di Writer."""
+        """True if d is written in: key echo and the text rotor. Writer's paragraph counts too."""
         return d.get("tipo") in WRITABLE or bool(d.get("paragrafo"))
 
     def reads_at_cursor(self, d: dict) -> bool:
-        """Vero se dopo una freccia si legge al cursore. Di base nel paragrafo di Writer no (lo dice il focus,
-        che passa al paragrafo nuovo): sì con il modulo LibreOffice, che lo legge con IAccessible2."""
+        """True if after an arrow the text is read at the cursor. By default not in Writer's paragraph (the focus
+        says it, which moves to the new paragraph): yes with the LibreOffice module, which reads it with IAccessible2."""
         return d.get("tipo") in WRITABLE
 
-    # --- il rotore e la lettura continua ------------------------------------------------------------------
+    # --- the rotor and continuous reading ---------------------------------------------------------
 
     def rotor_context(self, d: dict, window: int) -> str:
-        """«testo» dove si scrive, altrimenti «altro» (vedi rotor.py). finestra: quella in primo piano."""
+        """"testo" where one writes, otherwise "altro" (see rotor.py). window: the foreground one."""
         return "testo" if self.can_write(d) else "altro"
 
     def read_from_here(self) -> bool:
-        """Vero se il modulo ha cominciato da sé la lettura continua (Grillo+A)."""
+        """True if the module started the continuous reading by itself (Grillo+A)."""
         return False
 
 
 class Registry:
-    """Sceglie il modulo per un elemento. nome_finestra(hwnd) dà il programma di una finestra,
-    classe_finestra(hwnd) la sua classe."""
+    """Chooses the module for an element. window_name(hwnd) gives the program of a window,
+    window_class(hwnd) its class."""
 
     def __init__(self, app_modules: list[Module], default: Module, window_name: Callable[[int], str],
                  window_class: Callable[[int], str] = lambda hwnd: ""):
@@ -150,8 +150,8 @@ class Registry:
     @classmethod
     def stock(cls, reader, window_name: Callable[[int], str] | None = None,
                  window_class: Callable[[int], str] | None = None) -> "Registry":
-        """I moduli di Grillo per questo lettore. Le prove passano nome_finestra per non dipendere da che
-        cosa c'è in primo piano sul PC: allora anche la classe della finestra è vuota, se non la passano."""
+        """Grillo's modules for this reader. The tests pass window_name so as not to depend on what
+        is in the foreground on the PC: then the window class is empty too, if they do not pass it."""
         if window_name is None:
             from . import programs
 

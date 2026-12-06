@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il driver HumanWare Brailliant (braille_produttori/brailliant.py) senza barra vera: i pacchetti, i tasti
-e un collegamento intero con porte finte che rispondono come la barra."""
+"""The HumanWare Brailliant driver (braille_vendors/brailliant.py) without a real bar: the packets, the keys
+and a whole connection with fake ports that answer like the bar."""
 
 import pytest
 
@@ -10,7 +10,7 @@ from grillo import braille_io
 from grillo.braille_vendors import brailliant as b
 
 
-# --- funzioni pure -----------------------------------------------------------------------------
+# --- pure functions -----------------------------------------------------------------------
 
 def test_serial_cell_packet():
     assert b.cells_packet_out([0x01, 0x03, 0xFF]) == b"\x1b\x02\x03\x01\x03\xff"
@@ -30,7 +30,7 @@ def test_cells_from_the_feature_or_from_the_report_length():
 
 def test_serial_init_answer():
     assert b.cells_from_init(b"\x00\x00\x28") == 40
-    assert b.cells_from_init(b"\x01\x00\x28") is None   # comunicazione non permessa
+    assert b.cells_from_init(b"\x01\x00\x28") is None   # communication not allowed
     assert b.cells_from_init(b"\x00") is None
 
 
@@ -41,7 +41,7 @@ def test_inches_joystick_and_dots_have_the_common_names():
     assert b.decode({21})[0] == {"joystick_su"}
     assert b.decode({25})[0] == {"joystick_centro"}
     assert b.decode({2, 9, 10})[0] == {"punto1", "punto8", "spazio"}
-    assert b.decode({11, 1})[0] == {"bilanciere_su", "power"}   # c1: riga precedente, come in NVDA
+    assert b.decode({11, 1})[0] == {"bilanciere_su", "power"}   # c1: previous line, as in NVDA
     assert b.decode({15})[0] == {"avanti"} and b.decode({14})[0] == {"c4"}
     for name in b.decode(set(range(1, 26)))[0]:
         assert name == name.lower()
@@ -76,7 +76,7 @@ def test_usb_devices():
     assert len(b.DEVICES) == 12
 
 
-# --- con porte finte ---------------------------------------------------------------------------
+# --- with fake ports ---------------------------------------------------------------------
 
 class FakeHid:
     last = None
@@ -116,7 +116,7 @@ class FakeSerial:
         FakeSerial.last = self
 
     def send(self, data):
-        """La barra manda dei byte: uno a ricevi(), il resto con leggi()."""
+        """The bar sends bytes: one to receive(), the rest with read()."""
         self._buf += data
         while self._buf:
             first, self._buf = self._buf[:1], self._buf[1:]
@@ -130,7 +130,7 @@ class FakeSerial:
     def write(self, data):
         self.written.append(bytes(data))
         if bytes(data) == b"\x1b\x00\x00" and self.respond:
-            self.send(b"\x1b\x01\x03\x00\x00\x20")   # permesso, 32 celle
+            self.send(b"\x1b\x01\x03\x00\x00\x20")   # allowed, 32 cells
 
     def wait_for(self, seconds):
         ok, self._arrived = self._arrived, False
@@ -162,9 +162,9 @@ def test_hid_cells_writing_and_keys(fakes):
         port = FakeHid.last
         d._send([0x01] * 40)
         assert port.written[-1] == b"\x05\x01\x00\x28" + b"\x01" * 40
-        port.receive(b"\x04\x13\x00\x00")          # pollice destro giù
-        port.receive(b"\x04\x00\x00\x00")          # e su
-        port.receive(b"\x04\x52\x00")              # instradamento sulla terza cella
+        port.receive(b"\x04\x13\x00\x00")          # right thumb down
+        port.receive(b"\x04\x00\x00\x00")          # and up
+        port.receive(b"\x04\x52\x00")              # routing on the third cell
         port.receive(b"\x04\x00")
         assert fakes == [h.Gesture(frozenset({"avanti"})), h.Gesture(frozenset(), (2,))]
     finally:
@@ -190,7 +190,7 @@ def test_hid_standard_rejected(fakes):
         _open(braille_io.Found("hid", 0x1C71, 0xC131, "x", "BI 40X", page=0), fakes)
     with pytest.raises(OSError):
         _open(braille_io.Found("hid", 0x1C71, 0xC006, "x", "BI 40", page=0x41), fakes)
-    assert FakeHid.last is None                  # rifiutato prima di aprire
+    assert FakeHid.last is None                  # refused before opening
 
 
 def test_serial_cells_writing_and_keys(fakes):
@@ -201,10 +201,10 @@ def test_serial_cells_writing_and_keys(fakes):
         assert d.cells == 32 and d.name == "Brailliant BI 32/40/80"
         d._send([0x3F] * 32)
         assert port.written[-1] == b"\x1b\x02\x20" + b"\x3f" * 32
-        port.send(b"\xaa")                                    # rumore prima dell'intestazione
-        port.send(b"\x1b\x05\x01\x0a\x1b\x05\x01\x02")        # spazio e punto 1 giù
-        port.send(b"\x1b\x06\x01\x02\x1b\x06\x01\x0a")        # su tutti e due
-        port.send(b"\x1b\x05\x01\x12\x1b\x06\x01\x12")        # pollice sinistro
+        port.send(b"\xaa")                                    # noise before the header
+        port.send(b"\x1b\x05\x01\x0a\x1b\x05\x01\x02")        # space and dot 1 down
+        port.send(b"\x1b\x06\x01\x02\x1b\x06\x01\x0a")        # both up
+        port.send(b"\x1b\x05\x01\x12\x1b\x06\x01\x12")        # left thumb
         assert fakes == [h.Gesture(frozenset({"spazio", "punto1"})), h.Gesture(frozenset({"indietro"}))]
     finally:
         d.close()

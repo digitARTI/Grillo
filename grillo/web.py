@@ -1,28 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Pagine web per il lettore di schermo (fase C): modalità di navigazione in Edge e Chrome.
+"""Web pages for the screen reader (phase C): browse mode in Edge and Chrome.
 
-Dentro una pagina le lettere non vanno al browser ma al lettore, come in NVDA: H il titolo
-successivo, K il collegamento, F il campo, T la tabella, D il punto di riferimento, con Maiuscolo
-all'indietro; frecce su e giù per scorrere la pagina un elemento alla volta; Invio per attivare.
-Quando il focus entra in un campo si passa da soli alla modalità di scrittura, e i tasti tornano
-alla pagina.
+Inside a page the letters do not go to the browser but to the reader, as in NVDA: H the next
+heading, K the link, F the field, T the table, D the landmark, with Shift
+for backwards; up and down arrows to move through the page one element at a time; Enter to activate.
+When the focus enters a field it switches by itself to typing mode, and the keys go back
+to the page.
 
-Leggere l'albero di una pagina costa (misurato: circa mezzo millisecondo a elemento, un secondo
-per 2000 elementi), quindi non si fa a ogni tasto: la pagina si legge una volta, in un thread a
-parte, e i tasti cercano in quell'indice. L'indice si rifà quando cambia il titolo della finestra
-e, se è vecchio, dopo ogni tasto: il tasto risponde subito con quello che c'è.
+Reading a page's tree is costly (measured: about half a millisecond per element, one second
+for 2000 elements), so it is not done at every key: the page is read once, in a separate
+thread, and the keys search in that index. The index is rebuilt when the window title changes
+and, if it is old, after each key: the key answers right away with what is there.
 
-Una pagina nuova si legge in due passi. Quasi tutto il tempo è della domanda unica al browser
-(FindAllBuildCache: 400-900 ms in Edge, circa un secondo in Chrome per 2000 elementi; il ciclo in
-Python ne pesa 150-200), e quella domanda non si può fermare a metà. Il primo passo legge allora
-solo l'inizio della pagina con il TreeWalker, un elemento per domanda (più caro a elemento, ma si
-ferma quando vuole): i tasti funzionano dopo 0,1-0,3 s invece di 0,4-1,3 (tools/measure_page.py,
-a freddo). Il secondo passo è la lettura di sempre, e il suo indice prende il posto del primo
-restando sullo stesso elemento; mentre lo si legge il browser risponde alle altre domande. Un tasto
-che arriva in fondo all'indice parziale aspetta il resto invece di dire «non ce ne sono altri».
-Una pagina corta il primo passo la legge tutta, e basta quello. Quando l'indice si rilegge per la
-stessa pagina il primo passo non serve: c'è già quello vecchio.
+A new page is read in two steps. Almost all the time goes into the single question to the browser
+(FindAllBuildCache: 400-900 ms in Edge, about one second in Chrome for 2000 elements; the loop in
+Python weighs 150-200), and that question cannot be stopped halfway. So the first step reads
+only the start of the page with the TreeWalker, one element per question (more costly per element, but it
+can stop whenever it wants): the keys work after 0.1-0.3 s instead of 0.4-1.3 (tools/measure_page.py,
+cold). The second step is the usual reading, and its index takes the place of the first
+staying on the same element; while it is being read the browser answers the other questions. A key
+that reaches the end of the partial index waits for the rest instead of saying "there are no more".
+A short page is read whole by the first step, and that is enough. When the index is reread for the
+same page the first step is not needed: the old one is already there.
 """
 
 import ctypes
@@ -41,26 +41,26 @@ log = logging.getLogger("grillo.web")
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 BROWSER = {"msedge.exe", "chrome.exe"}
-OLD_VALUE = read("web.rileggi_dopo")  # secondi dopo i quali, a un tasto, l'indice si rifà (in sottofondo)
-MINE = 1.5       # secondi entro cui un focus sull'elemento appena raggiunto è opera del lettore
-FIRST_COUNT = 200     # elementi letti dal primo passo: più della prima schermata, per i primi tasti
-FIRST_STEP = 0.2  # secondi al massimo per il primo passo, anche se non è arrivato a PRIMI
-# Secondi per cui un tasto arrivato in fondo all'indice parziale aspetta il resto. Un altro tasto o
-# il focus che si sposta lo annullano già; questo è solo un limite di buon senso.
+OLD_VALUE = read("web.reread_after")  # seconds after which, at a key, the index is rebuilt (in the background)
+MINE = 1.5       # seconds within which a focus on the element just reached is the reader's doing
+FIRST_COUNT = 200     # elements read by the first step: more than the first screen, for the first keys
+FIRST_STEP = 0.2  # seconds at most for the first step, even if it has not reached FIRST_COUNT
+# Seconds that a key that reached the end of the partial index waits for the rest. Another key or
+# the focus moving already cancel it; this is only a common-sense limit.
 WAIT = 30.0
 
-_NO_HEADING = 80050  # HeadingLevel: 80050 nessuno, 80051 livello 1, ...
+_NO_HEADING = 80050  # HeadingLevel: 80050 none, 80051 level 1, ...
 _PROPERTIES = {"rid": 30000, "nome": 30005, "tipo": 30003, "titolo": 30173, "rif": 30157, "aria": 30101,
               "tab": 30009}
 _DOCUMENT, _TEXT, _LINE, _TABLE, _FIELD, _COMBO_BOX = 50030, 50020, 50029, 50036, 50004, 50003
 _LINK, _BUTTON, _CHECKBOX, _RADIO, _IMAGE, _LIST = 50005, 50000, 50002, 50013, 50006, 50008
-# Elementi che per funzionare vogliono le frecce o le lettere: arrivandoci con Tab si scrive.
+# Elements that, to work, want the arrows or the letters: arriving there with Tab you type.
 _WRITES = {_FIELD, _COMBO_BOX, _LIST, 50007, 50015, 50016, 50019, 50011, 50024, _RADIO}
-_WITH_STATE = {_FIELD, _COMBO_BOX, _CHECKBOX, _RADIO}  # il loro annuncio dipende da com'è adesso
+_WITH_STATE = {_FIELD, _COMBO_BOX, _CHECKBOX, _RADIO}  # their announcement depends on how they are now
 
 
 def _reference(ref: int, aria: str) -> str:
-    """Come si dice il punto di riferimento di una voce: dal tipo di UI Automation, se no dal ruolo ARIA."""
+    """How an entry's landmark is said: from the UI Automation type, otherwise from the ARIA role."""
     by_kind = {80001: _("form"), 80002: _("main"), 80003: _("navigation"), 80004: _("search")}
     by_aria = {"contentinfo": _("footer"), "banner": _("page header"), "complementary": _("complementary"),
                 "region": _("region"), "form": _("form"), "search": _("search")}
@@ -71,8 +71,8 @@ def _per_level(n: int) -> Callable[[], str]:
     return lambda: _("more level {level} headings").format(level=n)
 
 
-# tasto -> (come si dice «non ce ne sono altri», condizione sulla voce dell'indice); il testo si
-# traduce quando serve, non all'importazione
+# key -> (how "there are no more" is said, condition on the index entry); the text is
+# translated when needed, not at import
 WHICH: dict[int, tuple[Callable[[], str], Callable]] = {
     VK["h"]: (lambda: _("more headings"), lambda v: v.level > 0),
     VK["k"]: (lambda: _("more links"), lambda v: v.kind == _LINK),
@@ -90,26 +90,26 @@ WHICH: dict[int, tuple[Callable[[], str], Callable]] = {
 }
 _UP, _DOWN, _LEFT, _RIGHT, _ENTER, _SPACE, _ESC = (VK["su"], VK["giu"], VK["sinistra"], VK["destra"],
                                                          VK["invio"], VK["spazio"], VK["esc"])
-# (con Ctrl+Alt, tasto): quello che il lettore si prende in una pagina, nelle due modalità
+# (with Ctrl+Alt, key): what the reader takes in a page, in the two modes
 _NAVIGATION_KEYS = frozenset({(False, vk) for vk in (*WHICH, _UP, _DOWN, _ENTER, _SPACE)}
                                | {(True, vk) for vk in (_UP, _DOWN, _LEFT, _RIGHT)})
 _TYPING_KEYS = frozenset({(False, _ESC)})
 
 
 class Entry:
-    """Una voce dell'indice: un elemento della pagina con quel poco che serve a cercarlo e a dirlo."""
+    """An index entry: an element of the page with the little that is needed to look it up and say it."""
     __slots__ = ("el", "rid", "name", "kind", "level", "ref", "aria", "tab")
 
 
 class Index:
     def __init__(self, hwnd: int, title: str):
-        # ms: quanto si è aspettato prima di poter usare i tasti (con due passi, il primo);
-        # ms_tutto: quanto è costato leggere tutta la pagina (con due passi, la somma; 0 se non si sa ancora).
+        # ms: how long we waited before being able to use the keys (with two steps, the first);
+        # ms_tutto (ms_all): how much it cost to read the whole page (with two steps, the sum; 0 if not yet known).
         self.hwnd, self.title, self.when, self.ms, self.ms_total = hwnd, title, time.perf_counter(), 0.0, 0.0
         self.voices: list[Entry] = []
         self.by_rid: dict[tuple, int] = {}
         self.doc_rid: tuple = ()
-        self.complete = True  # False: solo l'inizio della pagina (il primo passo), il resto sta arrivando
+        self.complete = True  # False: only the start of the page (the first step), the rest is coming
 
 
 def window_title(hwnd: int) -> str:
@@ -139,7 +139,7 @@ def _rid(value) -> tuple:
 
 
 def _add(index: Index, el) -> None:
-    """Un elemento letto con la cache di _PROPRIETA, in fondo all'indice."""
+    """An element read with the _PROPERTIES cache, at the end of the index."""
     value = {}
     for name, pid in _PROPERTIES.items():
         try:
@@ -165,7 +165,7 @@ def _document(u, index: Index):
 
 
 def build(hwnd: int) -> Index | None:
-    """Legge tutta la pagina della finestra. Lento (vedi in cima): va chiamato fuori dal thread del lettore."""
+    """Reads the whole page of the window. Slow (see the top): it must be called outside the reader's thread."""
     try:
         u = events.uia()
         index = Index(hwnd, window_title(hwnd))
@@ -180,15 +180,15 @@ def build(hwnd: int) -> Index | None:
         index.when = time.perf_counter()
         return index
     except Exception as e:
-        log.info("Pagina non letta nella finestra %s: %s", hwnd, e)
+        log.info("Page not read in window %s: %s", hwnd, e)
         return None
 
 
 def build_start(hwnd: int, amount: int = FIRST_COUNT, seconds: float = FIRST_STEP) -> Index | None:
-    """Il primo passo: i primi elementi della pagina, nello stesso ordine di costruisci (quello del
-    documento, nella vista dei controlli), letti con il TreeWalker una domanda al browser per volta.
-    Si ferma a `quanti` elementi o dopo `secondi`: allora l'indice ha completo=False. Se arriva in
-    fondo alla pagina prima, l'indice è completo e il secondo passo non serve."""
+    """The first step: the first elements of the page, in the same order as build (the document's,
+    in the control view), read with the TreeWalker one question to the browser at a time.
+    It stops at `amount` elements or after `seconds`: then the index has complete=False. If it reaches
+    the end of the page sooner, the index is complete and the second step is not needed."""
     try:
         u = events.uia()
         index = Index(hwnd, window_title(hwnd))
@@ -197,12 +197,12 @@ def build_start(hwnd: int, amount: int = FIRST_COUNT, seconds: float = FIRST_STE
         if not doc:
             return None
         w, c, t1 = u.ControlViewWalker, _cache(), time.perf_counter()
-        # giu: quanti livelli sotto il documento si è. Tornati a zero, la pagina è finita: non si
-        # confronta con il documento a ogni risalita, e non si esce mai nell'interfaccia del browser.
+        # depth: how many levels below the document we are. Back at zero, the page is over: it is not
+        # compared with the document at every climb, and we never get out into the browser's interface.
         el, down = w.GetFirstChildElementBuildCache(doc, c), 1
         while el:
             n = len(index.voices)
-            # Almeno un elemento: un indice vuoto vuol dire «la pagina non c'è ancora» (vedi _con_pazienza).
+            # At least one element: an empty index means "the page is not there yet" (see _with_patience).
             if n >= amount or (n and time.perf_counter() - t1 > seconds):
                 index.complete = False
                 break
@@ -211,7 +211,7 @@ def build_start(hwnd: int, amount: int = FIRST_COUNT, seconds: float = FIRST_STE
             if child:
                 el, down = child, down + 1
                 continue
-            while True:  # niente figli: il fratello dopo, o quello del primo antenato che ne ha uno
+            while True:  # no children: the next sibling, or that of the first ancestor that has one
                 sibling = w.GetNextSiblingElementBuildCache(el, c)
                 if sibling:
                     el = sibling
@@ -221,7 +221,7 @@ def build_start(hwnd: int, amount: int = FIRST_COUNT, seconds: float = FIRST_STE
                     el = None
                     break
                 el = w.GetParentElementBuildCache(el, c)
-                if not el:  # l'elemento non c'è più: il resto lo legge il secondo passo
+                if not el:  # the element is no longer there: the second step reads the rest
                     index.complete = False
                     break
         index.ms = (time.perf_counter() - t0) * 1000
@@ -230,14 +230,14 @@ def build_start(hwnd: int, amount: int = FIRST_COUNT, seconds: float = FIRST_STE
         index.when = time.perf_counter()
         return index
     except Exception as e:
-        log.info("Inizio della pagina non letto nella finestra %s: %s", hwnd, e)
+        log.info("Start of the page not read in window %s: %s", hwnd, e)
         return None
 
 
 def _with_patience(read: Callable[[], Index | None]) -> Index | None:
-    """I browser accendono l'accessibilità alla prima domanda, e una pagina appena aperta non c'è
-    ancora: la risposta arriva dopo (misurato: 0,1-0,8 s). Si riprova spesso, per un paio di secondi
-    in tutto: un tentativo a vuoto costa pochi millisecondi."""
+    """Browsers turn accessibility on at the first question, and a page just opened is not
+    there yet: the answer comes later (measured: 0.1-0.8 s). It is retried often, for a couple of seconds
+    in all: an empty attempt costs a few milliseconds."""
     index = read()
     for __ in range(24):
         if index is not None and index.voices:
@@ -248,14 +248,14 @@ def _with_patience(read: Callable[[], Index | None]) -> Index | None:
 
 
 def _readable(voices: list[Entry], i: int) -> bool:
-    """Quello su cui si fermano le frecce: tutto ciò che ha qualcosa da dire, una volta sola."""
+    """What the arrows stop on: everything that has something to say, only once."""
     v = voices[i]
     if v.ref:
         return True
     if not v.name or (v.kind == _LINE and v.aria == "row"):
         return False
     if v.kind == _TEXT:
-        # L'etichetta scritta accanto a un campo e la didascalia di una tabella: le dice già l'elemento.
+        # The label written next to a field and the caption of a table: the element already says them.
         neighbors = [voices[j] for j in (i - 1, i + 1) if 0 <= j < len(voices)]
         if any(o.name == v.name and o.kind != _TEXT for o in neighbors):
             return False
@@ -263,40 +263,40 @@ def _readable(voices: list[Entry], i: int) -> bool:
 
 
 class Page:
-    """Lo stato della navigazione nella pagina che si ha davanti. Tutto nel thread del lettore,
-    tranne la lettura dell'indice, che ha il suo thread e avvisa con accoda(("indice", ...))."""
+    """The state of the navigation in the page in front of you. All in the reader's thread,
+    except the index reading, which has its own thread and notifies with queue_up(("indice", ...))."""
 
     def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable):
         self.voice, self.keys, self.phrase, self.roles, self.queue_up = voice, keys, phrase, roles, queue_up
         self.index: Index | None = None
-        self.cursor = -1          # la voce dell'indice dove si è arrivati (-1: da nessuna parte)
-        self.inside = False        # il focus è nella pagina (non nella barra del browser)
+        self.cursor = -1          # the index entry where we arrived (-1: nowhere)
+        self.inside = False        # the focus is in the page (not in the browser's bar)
         self.typing = False
-        self._a_mano = False       # la modalità è stata scelta con il tasto: il focus non la cambia
-        self._mine: tuple[tuple, float] = ((), 0.0)  # elemento a cui il lettore ha dato il focus, e quando
-        self._focus_rid: tuple = ()  # l'elemento che aveva il focus all'ultima occhiata
+        self._a_mano = False       # the mode was chosen with the key: the focus does not change it
+        self._mine: tuple[tuple, float] = ((), 0.0)  # element the reader gave the focus to, and when
+        self._focus_rid: tuple = ()  # the element that had the focus at the last look
         self._requests: queue.Queue = queue.Queue()
-        self._in_progress = False     # una lettura è in corso: vale fino all'indice completo (o a None)
-        # Con l'indice parziale: quello che aspetta il resto della pagina (indice, quando, cosa rifare
-        # quando arriva), e la lettura di Grillo+A da continuare (rid dell'ultima voce detta, quante ancora).
+        self._in_progress = False     # a reading is under way: valid until the complete index (or None)
+        # With the partial index: what waits for the rest of the page (index, when, what to redo
+        # when it arrives), and the Grillo+A reading to continue (rid of the last entry said, how many remain).
         self._suspended: tuple[Index, float, Callable] | None = None
         self._resume: tuple[tuple, int] | None = None
         threading.Thread(target=self._reads, name="pagina", daemon=True).start()
 
-    # --- l'indice ------------------------------------------------------------------------------
+    # --- the index -----------------------------------------------------------------------------
 
     def _reads(self) -> None:
         while True:
             hwnd, first = self._requests.get()
-            while not self._requests.empty():  # conta solo l'ultima richiesta
+            while not self._requests.empty():  # only the last request counts
                 hwnd, first = self._requests.get()
             index = begin = None
             try:
                 if first:
-                    # Pagina nuova: prima l'inizio, perché i tasti funzionino subito (vedi in cima).
+                    # New page: first the start, so that the keys work at once (see the top).
                     begin = _with_patience(lambda: build_start(hwnd))
                     if begin is None or begin.complete:
-                        index, begin = begin, None  # niente pagina, o pagina corta già letta tutta
+                        index, begin = begin, None  # no page, or a short page already read whole
                     else:
                         self.queue_up(("indice", hwnd, begin))
                 if index is None and (begin is not None or not first):
@@ -304,11 +304,11 @@ class Page:
                     if index is not None and begin is not None:
                         index.ms, index.ms_total = begin.ms, begin.ms + index.ms
             except Exception:
-                log.exception("Errore leggendo la pagina della finestra %s", hwnd)
+                log.exception("Error reading the page of window %s", hwnd)
                 index = None
             if index is None:
-                log.info("Nessuna pagina leggibile nella finestra %s", hwnd)
-            self.queue_up(("indice", hwnd, index))  # sempre: chiude la lettura (_in_corso)
+                log.info("No readable page in window %s", hwnd)
+            self.queue_up(("indice", hwnd, index))  # always: it closes the reading (_in_progress)
 
     def _request(self, hwnd: int) -> None:
         if not self._in_progress:
@@ -318,8 +318,8 @@ class Page:
             self._requests.put((hwnd, first))
 
     def ready_flag(self, hwnd: int, index: Index | None, focus: dict | None) -> None:
-        """È arrivato un indice nuovo: solo l'inizio della pagina (completo False, e allora la
-        lettura continua), tutta la pagina, o None (la pagina non si legge)."""
+        """A new index has arrived: only the start of the page (complete False, and then the
+        reading continues), the whole page, or None (the page cannot be read)."""
         partial = index is not None and not index.complete
         if not partial:
             self._in_progress = False
@@ -330,32 +330,32 @@ class Page:
         if window_title(hwnd) != index.title:
             if not partial:
                 self._suspended = self._resume = None
-                self._request(hwnd)  # nel frattempo la pagina è cambiata
-            return  # (con l'inizio si aspetta il resto: a quel punto si rilegge)
+                self._request(hwnd)  # in the meantime the page has changed
+            return  # (with the start we wait for the rest: at that point it is reread)
         old_value = self.index
         same_word = bool(old_value) and old_value.hwnd == hwnd and old_value.title == index.title
         if partial and same_word and old_value.complete:
-            return  # c'è già tutta la pagina (anche se vecchia): l'inizio non serve
+            return  # the whole page is already there (even if old): the start is not needed
         if same_word and 0 <= self.cursor < len(old_value.voices):
-            # Stessa pagina riletta, o completata dopo l'inizio: si resta sullo stesso elemento.
+            # Same page reread, or completed after the start: we stay on the same element.
             self.cursor = index.by_rid.get(old_value.voices[self.cursor].rid, min(self.cursor, len(index.voices) - 1))
         else:
             self.cursor = -1
         self.index = index
         if partial:
-            log.info("Pagina «%s»: i primi %d elementi in %.0f ms", index.title[:60], len(index.voices), index.ms)
+            log.info('Page "%s": first %d elements in %.0f ms', index.title[:60], len(index.voices), index.ms)
         else:
-            log.info("Pagina «%s»: %d elementi in %.0f ms (tutta in %.0f ms)", index.title[:60],
+            log.info('Page "%s": %d elements in %.0f ms (whole page in %.0f ms)', index.title[:60],
                      len(index.voices), index.ms, index.ms_total)
         if focus:
-            self._evaluate(focus)  # (se il focus è andato altrove, qui si scordano tasto e lettura in attesa)
+            self._evaluate(focus)  # (if the focus went elsewhere, here the waiting key and reading are forgotten)
         if partial:
             return
         suspended, resume = self._suspended, self._resume
         self._suspended = self._resume = None
         if not same_word:
             return
-        # La pagina è completa: quello che aspettava il resto riparte (se nel frattempo non si è fatto altro).
+        # The page is complete: what was waiting for the rest starts again (if nothing else was done meanwhile).
         if suspended and suspended[0].hwnd == hwnd and suspended[0].title == index.title \
                 and time.perf_counter() - suspended[1] < WAIT:
             suspended[2]()
@@ -374,24 +374,24 @@ class Page:
         self.keys.quick_ones = None if not self.inside else _TYPING_KEYS if self.typing else _NAVIGATION_KEYS
 
     def _evaluate(self, d: dict) -> bool:
-        """Dove sta il focus rispetto alla pagina, e in che modalità si è. True se il focus ce l'ha
-        messo il lettore navigando (allora è già stato detto)."""
+        """Where the focus is relative to the page, and which mode we are in. True if the focus was
+        put there by the reader navigating (then it has already been said)."""
         index, rid = self.index, _rid(d.get("rid"))
         mine = bool(rid) and rid == self._mine[0] and time.perf_counter() - self._mine[1] < MINE
         before = (self.inside, self.typing)
         pos = index.by_rid.get(rid) if rid else None
         self.inside = pos is not None or (bool(rid) and rid == index.doc_rid)
-        # Cursore e modalità si rivedono solo quando il focus va davvero su un altro elemento. Il
-        # lettore guarda il focus anche dopo ogni tasto: se ogni volta riportasse lì il cursore, le
-        # frecce ripartirebbero dal focus invece che da dove si è arrivati; e lo stesso campo che
-        # cambia valore non deve riportare in scrittura chi ne è uscito con Esc.
+        # Cursor and mode are reviewed only when the focus really goes to another element. The
+        # reader looks at the focus after every key too: if each time it brought the cursor back there, the
+        # arrows would restart from the focus instead of from where we arrived; and the same field that
+        # changes value must not bring back to typing whoever left it with Esc.
         moved = rid != self._focus_rid
         if index.complete or self.inside:
-            # Con solo l'inizio della pagina, un focus che non c'è forse è più avanti: lo si guarda
-            # di nuovo, come nuovo, quando arriva tutta la pagina.
+            # With only the start of the page, a focus that is not there may be further on: it is looked at
+            # again, as new, when the whole page arrives.
             self._focus_rid = rid
         if moved and not mine:
-            self._suspended = self._resume = None  # il focus è andato altrove: il tasto in attesa non vale più
+            self._suspended = self._resume = None  # the focus went elsewhere: the waiting key no longer applies
         if pos is not None and moved and not mine:
             self.cursor = pos
         if self.inside and moved and not mine and not self._a_mano:
@@ -402,8 +402,8 @@ class Page:
         return mine
 
     def on_focus(self, d: dict, window: int) -> bool:
-        """Chiamata ogni volta che il lettore guarda il focus in un browser (moduli/web.py). True se l'annuncio va
-        saltato (vedi _valuta)."""
+        """Called every time the reader looks at the focus in a browser (app_modules/web.py). True if the announcement
+        is to be skipped (see _evaluate)."""
         index = self.index
         if index is None or index.hwnd != window or index.title != window_title(window):
             self.outside()
@@ -412,10 +412,10 @@ class Page:
             return False
         mine = self._evaluate(d)
         if not self.inside and time.perf_counter() - index.when > 1.0:
-            self._request(window)  # un elemento che l'indice non conosce: forse la pagina è cambiata
+            self._request(window)  # an element the index does not know: maybe the page has changed
         return mine
 
-    # --- i tasti -------------------------------------------------------------------------------
+    # --- the keys -------------------------------------------------------------------------------
 
     def _announcement(self, v: Entry) -> str:
         if v.level:
@@ -424,7 +424,7 @@ class Page:
             which_one = _reference(v.ref, v.aria)
             return ", ".join(p for p in (v.name, which_one, _("landmark")) if p)
         if v.kind in _WITH_STATE:
-            try:  # una domanda al browser (5-30 ms): il valore e la spunta sono quelli di adesso
+            try:  # a question to the browser (5-30 ms): the value and the tick are those of now
                 return self.phrase(events.describe(v.el.BuildUpdatedCache(events.cache())))
             except Exception:
                 pass
@@ -446,8 +446,8 @@ class Page:
         v = self.index.voices[pos]
         self.cursor = pos
         self.voice.say(text or self._announcement(v), since=t)
-        # Dopo la voce, non prima: il focus segue il cursore (così Tab riparte da qui e la pagina
-        # scorre), ma è una domanda al browser e non deve ritardare il suono.
+        # After the voice, not before: the focus follows the cursor (so Tab restarts from here and the page
+        # scrolls), but it is a question to the browser and must not delay the sound.
         try:
             if v.tab:
                 self._mine = (v.rid, time.perf_counter())
@@ -459,7 +459,7 @@ class Page:
                 if scroll:
                     scroll.QueryInterface(IUIAutomationScrollItemPattern).ScrollIntoView()
         except Exception as e:
-            log.debug("Focus non spostato su «%s»: %s", v.name[:40], e)
+            log.debug('Focus not moved to "%s": %s', v.name[:40], e)
 
     def _find(self, applies: Callable[[int], bool], back: bool) -> int | None:
         n = len(self.index.voices)
@@ -467,9 +467,9 @@ class Page:
         return next((i for i in turn if applies(i)), None)
 
     def quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> object | None:
-        """Un tasto preso dal lettore dentro una pagina. Restituisce l'elemento da attivare, se il
-        tasto era Invio o Spazio: l'attivazione e il suo esito li dice il lettore."""
-        self._suspended = self._resume = None  # un tasto nuovo prende il posto di quello in attesa
+        """A key taken by the reader inside a page. Returns the element to activate, if the
+        key was Enter or Space: the activation and its outcome are told by the reader."""
+        self._suspended = self._resume = None  # a new key takes the place of the waiting one
         index = self._in_front()
         if index is None:
             return None
@@ -510,9 +510,9 @@ class Page:
         self._if_stale(index)
         return to_activate
 
-    # I controlli di rapido, che valgono anche per il rotore (dal_rotore).
+    # The quick-nav controls, which also count for the rotor (from_rotor).
     def _in_front(self) -> Index | None:
-        """L'indice, se è della finestra in primo piano; altrimenti si esce dalla pagina."""
+        """The index, if it is of the window in front; otherwise we leave the page."""
         index = self.index
         if index is None or user32.GetForegroundWindow() != index.hwnd:
             self.outside()
@@ -520,7 +520,7 @@ class Page:
         return index
 
     def _changed(self, index: Index, t: float) -> bool:
-        """Il titolo della finestra è cambiato (si è andati a un'altra pagina): l'indice non vale più."""
+        """The window title has changed (we went to another page): the index is no longer valid."""
         if window_title(index.hwnd) == index.title:
             return False
         self.voice.say(_("Page loading"), since=t)
@@ -534,7 +534,7 @@ class Page:
             self._request(index.hwnd)
 
     def from_rotor(self, vk_kind: int, back: bool, t: float) -> None:
-        """Il rotore su un tipo (titoli, collegamenti...): come il tasto, con gli stessi controlli della pagina."""
+        """The rotor on a type (headings, links...): like the key, with the same page controls."""
         self._suspended = self._resume = None
         index = self._in_front()
         if index is None or self._changed(index, t):
@@ -543,8 +543,8 @@ class Page:
         self._if_stale(index)
 
     def go_kind(self, vk_kind: int, back: bool, t: float) -> None:
-        """Al prossimo (o al precedente) elemento di un tipo: il tasto di QUALI (H, K, ...), o il rotore.
-        In avanti, oltre la parte della pagina già letta, aspetta il resto invece di dire «non ci sono»."""
+        """To the next (or previous) element of a type: the key of WHICH (H, K, ...), or the rotor.
+        Going forward, beyond the part of the page already read, it waits for the rest instead of saying "there are none"."""
         self._suspended = self._resume = None
         index = self.index
         others, applies = WHICH[vk_kind]
@@ -558,15 +558,15 @@ class Page:
                 things=others(), where=_("above") if back else _("below")), since=t)
 
     def _wait_for(self, index: Index, t: float, redo: Callable[[], object]) -> None:
-        """Si è arrivati in fondo all'indice parziale: all'indietro c'è tutto (l'indice parziale è
-        l'inizio della pagina), in avanti il resto deve ancora arrivare. Il tasto si rifà allora
-        quando arriva (vedi pronto), invece di dire «non ce ne sono altri»."""
+        """We reached the end of the partial index: backwards there is everything (the partial index
+        is the start of the page), forwards the rest has yet to arrive. The key is then redone
+        when it arrives (see ready_flag), instead of saying "there are no more"."""
         self._suspended = (index, t, redo)
         self.voice.say(_("Reading the rest of the page"), since=t)
-        self._request(index.hwnd)  # di solito la lettura è già in corso, e allora non fa niente
+        self._request(index.hwnd)  # usually the reading is already under way, and then it does nothing
 
     def change(self) -> None:
-        """Tasto Grillo + Spazio: da navigazione a scrittura e ritorno, a mano."""
+        """Grillo + Space key: from navigation to typing and back, by hand."""
         if not self.inside:
             self.voice.say(_("There is no web page here"))
             return
@@ -576,21 +576,21 @@ class Page:
         self.voice.say(_("focus mode") if self.typing else _("browse mode"))
 
     def _spoken(self, v: Entry) -> str:
-        """Come _annuncio, ma senza domande al browser: per leggere o mandare via tutta la pagina."""
+        """Like _announcement, but without questions to the browser: to read or send away the whole page."""
         if v.level or v.ref:
             return self._announcement(v)
         return ", ".join(p for p in (v.name, self.roles.get(v.kind, "")) if p)
 
     def text(self, hwnd: int) -> str:
-        """Il testo della pagina di quella finestra, un elemento per riga. Vuoto se non è stata letta
-        tutta: con solo l'inizio, chi chiede (understand.py) fa meglio a prendere il testo per altre vie."""
+        """The text of that window's page, one element per line. Empty if it was not read
+        whole: with only the start, whoever asks (understand.py) does better to take the text by other ways."""
         index = self.index
         if index is None or index.hwnd != hwnd or not index.complete:
             return ""
         return "\n".join(self._spoken(index.voices[i]) for i in range(len(index.voices)) if _readable(index.voices, i))
 
     def read_from_here(self) -> bool:
-        """Legge la pagina dal cursore in poi. False se non si è in navigazione: decide il lettore."""
+        """Reads the page from the cursor on. False if not in navigation: the reader decides."""
         if not self.inside or self.typing or self.index is None:
             return False
         self._suspended = self._resume = None
@@ -600,18 +600,18 @@ class Page:
         if not to_say:
             if index.complete:
                 self.voice.say(_("End of page"))
-            else:  # con solo l'inizio della pagina, si ricomincia quando arriva il resto
+            else:  # with only the start of the page, we start again when the rest arrives
                 self._wait_for(index, time.perf_counter(), self.read_from_here)
             return True
         for n, i in enumerate(to_say):
             self.voice.say(self._spoken(voices[i]), interrupt=n == 0)
         if not index.complete and len(to_say) < amount:
-            # Con solo l'inizio della pagina, il resto si mette in coda quando arriva, se intanto la
-            # lettura non è stata interrotta (vedi pronto).
+            # With only the start of the page, the rest is queued when it arrives, if the
+            # reading was not interrupted meanwhile (see ready_flag).
             self._resume = (voices[to_say[-1]].rid, amount - len(to_say))
         return True
 
-    # --- tabelle: Ctrl+Alt+frecce --------------------------------------------------------------
+    # --- tables: Ctrl+Alt+arrows ---------------------------------------------------------------
 
     def _table(self, vk: int, t: float) -> None:
         from comtypes.gen import UIAutomationClient as U
@@ -627,7 +627,7 @@ class Page:
                 line, column, motion = 0, 0, (0, 0)
             else:
                 cell = None
-                for __ in range(6):  # la cella è l'elemento stesso o uno dei suoi contenitori
+                for __ in range(6):  # the cell is the element itself or one of its containers
                     if el is None:
                         break
                     schema = el.GetCurrentPattern(10007)
@@ -647,7 +647,7 @@ class Page:
                 return
             new_one = grid.GetItem(line, column)
             parts = []
-            if motion[1] and line > 0:  # cambiando colonna si dice prima di che colonna si tratta
+            if motion[1] and line > 0:  # when the column changes, which column it is is said first
                 head = grid.GetItem(0, column)
                 if head and (head.CurrentAriaRole or "") == "columnheader":
                     parts.append(self._text(head))
@@ -660,7 +660,7 @@ class Page:
                 self.cursor = pos
             self.voice.say(", ".join(p for p in parts if p), since=t)
         except Exception as e:
-            log.info("Tabella non letta: %s", e)
+            log.info("Table not read: %s", e)
             self.voice.say(_("I can't read the table"), since=t)
 
     @staticmethod

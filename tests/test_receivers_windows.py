@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove dei ricevitori che hanno bisogno di Windows vero: COM, registro, il programma di NVDA.
+"""Tests of the receivers that need real Windows: COM, the registry, the NVDA program.
 
-Si lanciano su Windows (python -m pytest tests/test_receivers_windows.py); altrove si saltano.
-Il client di NVDA si cerca in GRILLO_CLIENT_NVDA (una nvdaControllerClient a 64 bit): senza, le
-prove che lo usano si saltano.
+Run them on Windows (python -m pytest tests/test_receivers_windows.py); elsewhere they are skipped.
+The NVDA client is looked up in GRILLO_CLIENT_NVDA (a 64-bit nvdaControllerClient): without it, the
+tests that use it are skipped.
 """
 
 import os
@@ -20,7 +20,7 @@ from grillo import receivers as r  # noqa: E402
 
 KEY = r"Software\Classes\FreedomSci.JawsApi"
 
-# Come chiama Sonarpad: per nome, in modo tardivo. Stampa quello che risponde e quanto ci mette.
+# How Sonarpad calls: by name, late-bound. It prints what it answers and how long it takes.
 JAWS_CLIENT = r'''
 import sys, time
 import win32com.client.dynamic as d
@@ -36,7 +36,7 @@ except Exception as e:
 print("secondi", round(time.perf_counter() - t, 2))
 '''
 
-# Un lettore finto in un altro processo: tiene acceso il ricevitore di JAWS finché non lo si uccide.
+# A fake reader in another process: it keeps the JAWS receiver on until it is killed.
 SERVER = r'''
 import sys, time
 sys.coinit_flags = 0
@@ -86,7 +86,7 @@ def test_jaws_say_string_reaches_grillo(jaws):
     _, seen_ones = jaws
     output = _client("      Copiato", "")
     assert output.count("SayString True") == 2 and "RunFunction True" in output and "ERRORE" not in output
-    # Il vuoto risponde vero e non si dice; BrailleString("x") arriva per la barra.
+    # The empty string answers true and is not spoken; BrailleString("x") arrives for the bar.
     assert [(e[0], e[1], e[2]) for e in seen_ones] == [("detto_da_app", "Copiato", "jaws"), ("braille_da_app", "x", "jaws")]
 
 
@@ -106,7 +106,7 @@ def test_jaws_fallen_reader_does_not_make_wait():
         assert "SayString True" in _client("vivo")
         server.kill()
         server.wait(5)
-        assert _registered()                         # la caduta lascia le chiavi
+        assert _registered()                         # the crash leaves the keys
         output = _client("morto")
         assert "ERRORE" in output and _seconds(output) < 2
     finally:
@@ -116,7 +116,7 @@ def test_jaws_fallen_reader_does_not_make_wait():
 
 
 def test_jaws_restarts_on_the_remains_of_a_crash():
-    r.JawsReceiver._register()                     # chiavi rimaste, nessuno che serve
+    r.JawsReceiver._register()                     # leftover keys, nobody serving
     j = r.JawsReceiver(r.Intake(lambda e: None))
     try:
         assert j.start()
@@ -156,17 +156,17 @@ def test_nvda_real_program_and_real_client():
         assert call("prova nvda") == ["0", "0"]
         assert _wait_for(lambda: seen_ones)
         assert [(e[1], e[2]) for e in seen_ones] == [("prova nvda", "nvda")]
-        assert call("riga 3", "braille") == ["0", "0"]   # brailleMessage: arriva come braille, non come voce
+        assert call("riga 3", "braille") == ["0", "0"]   # brailleMessage: it arrives as braille, not as voice
         assert _wait_for(lambda: len(seen_ones) == 2)
         assert seen_ones[1][:3] == ("braille_da_app", "riga 3", "nvda")
-        assert not r.NvdaReceiver(r.Intake(lambda e: None)).start()   # il nome è già preso
+        assert not r.NvdaReceiver(r.Intake(lambda e: None)).start()   # the name is already taken
         n.stop()
-        assert call()[0] != "0"                    # chiuso il programma, il nome è libero
+        assert call()[0] != "0"                    # program closed, the name is free
     finally:
         n.stop()
 
 
-# Un'applicazione che crea l'oggetto una volta e lo tiene: parla a ogni riga che riceve.
+# An application that creates the object once and keeps it: it speaks at every line it receives.
 CLIENT_THAT_HOLDS = r'''
 import sys
 import win32com.client.dynamic as d
@@ -189,17 +189,17 @@ def test_jaws_an_app_holding_the_object_no_longer_speaks_to_a_stopped_grillo(jaw
         app.stdin.write("prima\n")
         app.stdin.flush()
         assert app.stdout.readline().strip() == "True"
-        j.stop()                                    # Grillo si fa da parte (JAWS aperto, o impostazione spenta)
+        j.stop()                                    # Grillo steps aside (JAWS open, or setting off)
         app.stdin.write("dopo\n")
         app.stdin.flush()
-        # Falso (l'oggetto risponde ancora) o errore COM (non c'è più): in tutti e due i casi, per l'app, JAWS qui non c'è.
+        # False (the object still answers) or COM error (it is gone): either way, for the app, JAWS is not here.
         assert app.stdout.readline().strip() in ("False", "ERRORE com_error")
         assert [e[1] for e in seen_ones] == ["prima"]
     finally:
         app.kill()
 
 
-# --- applicazioni a 32 bit: il PowerShell a 32 bit di Windows fa da applicazione --------------
+# --- 32-bit applications: the 32-bit PowerShell of Windows acts as the application --------------
 
 PS32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "SysWOW64", "WindowsPowerShell", "v1.0",
                     "powershell.exe")
@@ -215,7 +215,7 @@ def _ps32(commands):
 def test_jaws_from_a_32_bit_application(jaws):
     _, seen_ones = jaws
     output = _ps32("[IntPtr]::Size; $j = New-Object -ComObject FreedomSci.JawsApi; $j.SayString('da trentadue', $false)")
-    assert output == ["4", "True"]                   # 4: è davvero un processo a 32 bit
+    assert output == ["4", "True"]                   # 4: it really is a 32-bit process
     assert [(e[1], e[2]) for e in seen_ones] == [("da trentadue", "jaws")]
 
 
@@ -238,9 +238,9 @@ def test_nvda_from_a_32_bit_application():
         n.stop()
 
 
-# --- il programma di NVDA vero, senza client: nome, chiusura, caduta del lettore ----------------
+# --- the real NVDA program, without a client: name, shutdown, reader crash ----------------------------------
 
-# Un lettore finto in un altro processo: tiene acceso il programma di NVDA finché non lo si uccide.
+# A fake reader in another process: it keeps the NVDA program on until it is killed.
 NVDA_PARENT = r"""
 import time
 from grillo import receivers as r
@@ -258,10 +258,10 @@ def test_nvda_the_name_belongs_to_one_only_and_is_freed():
     first, second = _nvda_mute(), _nvda_mute()
     try:
         assert first.start() and first.active
-        assert not second.start() and "1740" in second.reason   # il nome del servizio è già preso
+        assert not second.start() and "1740" in second.reason   # the service name is already taken
         first.stop()
         assert not first.active
-        assert second.start()                       # chiuso il programma, il nome è libero subito
+        assert second.start()                       # program closed, the name is free at once
     finally:
         first.stop()
         second.stop()
@@ -272,10 +272,10 @@ def test_nvda_fallen_reader_the_program_exits_and_frees_the_name():
     after = _nvda_mute()
     try:
         assert parent.stdout.readline().strip() == "avviato True"
-        assert not after.start()                      # finché il lettore vive il nome è suo
+        assert not after.start()                      # while the reader lives the name is its own
         parent.kill()
         parent.wait(5)
-        assert _wait_for(after.start, 5.0)             # caduto il lettore, il programma esce da solo
+        assert _wait_for(after.start, 5.0)             # reader crashed, the program exits by itself
     finally:
         parent.kill()
         after.stop()
@@ -299,10 +299,10 @@ def test_jaws_failed_registration_leaves_no_keys(monkeypatch):
 def test_open_processes_only_of_this_session():
     io = os.path.basename(sys.executable).lower()
     assert io in r.open_processes()
-    assert io not in r.open_processes(session=0x7FFFFFF0)   # una sessione che non esiste: non siamo lì
+    assert io not in r.open_processes(session=0x7FFFFFF0)   # a session that does not exist: we are not there
 
 
-# --- il programma di NVDA vero con il client vero e ingresso ostile -------------------------------
+# --- the real NVDA program with the real client and hostile input -------------------------------
 
 HOSTILE_CLIENT = r"""
 import ctypes, sys, threading
@@ -330,7 +330,7 @@ elif modo == "insieme":
 
 
 class Everything:
-    """Un ingresso senza limiti, per vedere tutto quello che il programma di NVDA passa."""
+    """An input with no limits, to see everything the NVDA program passes on."""
 
     def __init__(self):
         self.seen_ones = []
@@ -359,7 +359,7 @@ with_client = pytest.mark.skipif(not os.path.exists(CLIENT_NVDA), reason="manca 
 @with_client
 def test_nvda_speak_ssml_with_the_real_client(real_nvda):
     n, seen_ones = real_nvda
-    assert _hostile("ssml") == ["0", "0"]             # asincrono e sincrono: tutti e due tornano subito
+    assert _hostile("ssml") == ["0", "0"]             # async and sync: both return at once
     assert _wait_for(lambda: len(seen_ones) == 2)
     assert seen_ones == ["uno due & tre", "quattro due & tre"] and n.active
 
@@ -375,7 +375,7 @@ def test_nvda_a_huge_message_is_cut_and_the_program_stays(real_nvda):
 @with_client
 def test_nvda_half_a_character_breaks_nothing(real_nvda):
     n, seen_ones = real_nvda
-    assert _hostile("surrogato")[-1] == "0"           # quello dopo arriva comunque
+    assert _hostile("surrogato")[-1] == "0"           # the next one arrives anyway
     assert _wait_for(lambda: "dopo" in seen_ones)
     assert n.active and all("\ud83d" not in v for v in seen_ones)
     if len(seen_ones) == 2:
@@ -387,17 +387,17 @@ def test_nvda_many_calls_at_once_arrive_whole(real_nvda):
     import re
 
     n, seen_ones = real_nvda
-    assert _hostile("insieme") == ["400", "0"]        # 8 fili per 50 messaggi, nessun errore
+    assert _hostile("insieme") == ["400", "0"]        # 8 threads for 50 messages, no error
     assert _wait_for(lambda: len(seen_ones) == 400, 10.0)
     correct = re.compile(r"filo \d messaggio \d+ (abc ){39}abc")
-    assert all(correct.fullmatch(v) for v in seen_ones)   # nessuna riga mescolata con un'altra
+    assert all(correct.fullmatch(v) for v in seen_ones)   # no line mixed with another
     assert len(set(seen_ones)) == 400 and n.active
 
 
-# --- come il lettore dice quello che riceve (Lettore._detto_da_app, senza avviare un lettore) -----
+# --- how the Reader says what it receives (Reader._spoken_from_app, without starting a reader) -----
 
 class FakeVoice:
-    """Segna quello che le viene chiesto di dire. Con tasto=True, dopo il primo pezzo arriva un tasto."""
+    """Records what it is asked to say. With key=True, a key arrives after the first piece."""
 
     def __init__(self, key=False):
         self.gen, self.key, self.spoken_texts = 0, key, []
@@ -429,7 +429,7 @@ def test_reader_a_key_halfway_stops_the_following_pieces_too(fake_reader):
     fake.voice = FakeVoice(key=True)
     Reader._spoken_from_app(fake, "parole da dire " * 80, "nvda", time.perf_counter())
     assert len(fake.voice.spoken_texts) >= 4
-    # Tutti i pezzi con la generazione di prima del tasto: la voce, che ora ne ha un'altra, li scarta.
+    # All the pieces with the generation from before the key: the voice, which now has another, discards them.
     assert {g for _, g in fake.voice.spoken_texts} == {0}
 
 
@@ -438,7 +438,7 @@ def test_reader_after_a_long_message_the_following_one_passes(fake_reader):
     t = time.perf_counter()
     Reader._spoken_from_app(fake, "x" * 4000, "nvda", t)
     before = len(fake.voice.spoken_texts)
-    Reader._spoken_from_app(fake, "dopo", "nvda", t)   # la voce è ferma: niente in attesa
+    Reader._spoken_from_app(fake, "dopo", "nvda", t)   # the voice is idle: nothing waiting
     assert fake.voice.spoken_texts[before:] == [("dopo", 0)]
 
 
@@ -446,11 +446,11 @@ def test_reader_notice_and_message_equal_are_said_once(fake_reader):
     Reader, fake = fake_reader
     t = time.perf_counter()
     Reader._spoken_from_app(fake, "Copiato", "nvda", t)
-    Reader._announcement(fake, "Copiato", 0, t)         # la stessa frase come notifica di Windows
+    Reader._announcement(fake, "Copiato", 0, t)         # the same sentence as a Windows notification
     assert [d[0] for d in fake.voice.spoken_texts] == ["Copiato"]
     Reader._announcement(fake, "Salvato", 0, t)
     Reader._spoken_from_app(fake, "Salvato", "jaws", t)
     assert [d[0] for d in fake.voice.spoken_texts] == ["Copiato", "Salvato"]
     Reader._spoken_from_app(fake, "Riga 3", "nvda", t)
-    Reader._spoken_from_app(fake, "Riga 3", "nvda", t)   # l'app l'ha detto due volte apposta: due volte
+    Reader._spoken_from_app(fake, "Riga 3", "nvda", t)   # the app said it twice on purpose: twice
     assert [d[0] for d in fake.voice.spoken_texts][2:] == ["Riga 3", "Riga 3"]

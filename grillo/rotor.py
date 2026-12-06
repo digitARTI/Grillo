@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La logica del rotore: quali modi valgono in ogni contesto e come si gira tra loro.
+"""The rotor logic: which modes are valid in each context and how to turn between them.
 
-Le azioni dei modi non stanno qui: il lettore le collega per `chiave`.
+The actions of the modes are not here: the reader attaches them by `key`.
 """
 
 from dataclasses import dataclass
@@ -16,7 +16,7 @@ _ALL = frozenset({"web", "testo", "altro"})
 
 
 def _names() -> dict[str, str]:
-    """Come si dice ogni modo, nella lingua di adesso (le chiavi restano in italiano, sono interne)."""
+    """How each mode is said, in the current language (the keys stay in Italian, they are internal)."""
     return {"titoli": _("Headings"), "collegamenti": _("Links"), "campi": _("Fields"),
             "pulsanti": _("Buttons"), "riferimenti": _("Landmarks"), "caratteri": _("Characters"),
             "parole": _("Words"), "righe": _("Lines"), "velocita": _("Speed"), "volume": _("Volume"),
@@ -31,7 +31,7 @@ class Mode:
 
     @property
     def name(self) -> str:
-        """Il nome detto a voce: si traduce al momento, non quando il modulo viene importato."""
+        """The name said aloud: translated at the moment, not when the module is imported."""
         return _names()[self.key]
 
 
@@ -57,12 +57,12 @@ class Rotor:
         self._context: Context = "altro"
         self._chosen: Mode | None = None
         self._remembered: dict[str, Mode] = {}
-        # Contesti in cui l'utente ha girato di persona (e non per ripiego).
+        # Contexts where the user turned the rotor in person (and not as a fallback).
         self._rotated: set[str] = set()
         self._fallback = False
 
     def context(self, c: Context) -> None:
-        """Entra in un contesto: il modo scelto resta se vale, altrimenti si torna a quello ricordato."""
+        """Enters a context: the chosen mode stays if it is valid, otherwise it goes back to the remembered one."""
         self._context = c
         valid = self.valid()
         if self._chosen in valid and not self._fallback:

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """The service names in the sentences of provider.py are said in the language of Grillo (the tests speak
-Italian): «Ollama, sul PC», not the English msgid of the settings schema."""
+Italian): "Ollama, sul PC", not the English msgid of the settings schema."""
 
 import importlib.util
 import sys
@@ -25,7 +25,7 @@ def provider(monkeypatch):
 
 
 def test_find_models_says_the_italian_name(provider, settings_tmp):
-    models, phrase = provider.find_models("compatibile")
+    models, phrase = provider.find_models("compatible")
     assert models == [] and "Altro servizio compatibile con OpenAI" in phrase
     assert "Other service" not in phrase
 
@@ -34,7 +34,7 @@ def test_rejected_key_says_the_italian_name(provider, settings_tmp, monkeypatch)
     class Rejected(Exception):
         pass
 
-    settings_tmp.set("motori.cervello.servizio", "ollama")
+    settings_tmp.set("engines.brain.service", "ollama")
     monkeypatch.setattr(provider, "AuthenticationError", Rejected)
 
     def profile(role="cervello"):

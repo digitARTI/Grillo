@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""I comandi del lettore di schermo: tasto Grillo + tasto -> cosa fa.
+"""The screen reader's commands: Grillo key + key -> what it does.
 
-Stanno qui e non in reader.py perché li mostra anche l'interfaccia (finestra «Comandi da
-tastiera»), che non deve caricare il lettore: il lettore imposta COM in modo multithread e Qt,
-nello stesso processo, non potrebbe più usare gli appunti.
+They live here and not in reader.py because the interface also shows them ("Keyboard commands"
+window), and it must not load the reader: the reader sets COM to multithreaded mode and Qt,
+in the same process, could no longer use the clipboard.
 
-I testi (nomi dei tasti, cosa fa ogni comando, spiegazioni) si fanno al momento dell'uso, nella lingua di
-Grillo: COMANDI, CATEGORIE, SPIEGAZIONI e SENZA_GRILLO si usano come tabelle e liste, ma si costruiscono
-alla prima lettura (la lingua si sceglie dopo l'importazione).
+The texts (key names, what each command does, explanations) are built at the time of use, in Grillo's
+language: COMMANDS, CATEGORIES, EXPLANATIONS and WITHOUT_GRILLO are used as tables and lists, but are built
+on first read (the language is chosen after the import).
 
-I tasti si possono cambiare (fase 5 del piano): le scelte dell'utente stanno in tasti.json accanto
-alle impostazioni, come {metodo: [control, maiuscolo, tasto]} (con Alt, un quarto elemento true)
-oppure {metodo: null} per un comando senza tasto. attivi() mette insieme i tasti di base e quelli scelti.
+The keys can be changed (phase 5 of the plan): the user's choices are in keys.json next to the
+settings (tasti.json in 0.1.x, with the Italian command ids, which are still valid), as {method: [control, shift, key]} (with Alt, a fourth element true)
+or {method: null} for a command with no key. active_ones() puts together the base keys and the chosen ones.
 """
 
 import json
@@ -23,12 +23,13 @@ from functools import reduce
 from pathlib import Path
 from typing import Callable
 
+from . import migrate
 from .i18n import _, current_language
 from .keys import VK, TablePerLanguage
 
 log = logging.getLogger("grillo.commands")
-# (control, maiuscolo, codice del tasto), e un quarto elemento true se c'è anche Alt: senza Alt restano
-# tre elementi, così i COMANDI di sempre e i tasti.json di oggi non cambiano.
+# (control, shift, key code), and a fourth element true if Alt is also there: without Alt there are still
+# three elements, so the COMMANDS of old and today's keys.json do not change.
 Key = tuple[bool, bool, int] | tuple[bool, bool, int, bool]
 
 
@@ -37,7 +38,7 @@ def key(ctrl: bool, shift: bool, vk: int, alt: bool = False) -> Key:
 
 
 class ListPerLanguage(Sequence):
-    """Come TabellaPerLingua (keys.py), ma una lista: si fa alla prima lettura, nella lingua di Grillo."""
+    """Like TablePerLanguage (keys.py), but a list: built on first read, in Grillo's language."""
 
     def __init__(self, build: Callable[[], list]):
         self._build = build
@@ -57,227 +58,176 @@ class ListPerLanguage(Sequence):
 
 
 def _plus(*parts: str) -> str:
-    """«Control più Maiuscolo più K»: i nomi uniti da «plus» (l'ordine delle parole è della lingua)."""
+    """"Control plus Shift plus K": the names joined by "plus" (the word order belongs to the language)."""
     return reduce(lambda a, b: _("{first} plus {second}").format(first=a, second=b), parts)
 
 
 def _commands() -> dict[Key, tuple[str, str, str]]:
     return {
-        (False, False, VK["tab"]): ("leggi_focus", "Tab", _("the element that has focus")),
-        (False, False, VK["t"]): ("leggi_titolo", "T", _("the window title")),
-        (False, False, VK["b"]): ("leggi_finestra", "B", _("the whole window")),
-        (False, True, VK["b"]): ("leggi_ocr", _("Shift plus B"), _("the text in the window, read from the pixels")),
-        (False, True, VK["r"]): ("revisione", _("Shift plus R"),
+        (False, False, VK["tab"]): ("read_focus", "Tab", _("the element that has focus")),
+        (False, False, VK["t"]): ("read_title", "T", _("the window title")),
+        (False, False, VK["b"]): ("read_window", "B", _("the whole window")),
+        (False, True, VK["b"]): ("read_ocr", _("Shift plus B"), _("the text in the window, read from the pixels")),
+        (False, True, VK["r"]): ("review", _("Shift plus R"),
                                  _("screen review: text and icons from the pixels, to move through and click")),
-        (False, False, VK["d"]): ("descrivi_schermata", "D", _("describes the screen, with the model")),
-        (False, True, VK["d"]): ("descrivi_immagine", _("Shift plus D"),
+        (False, False, VK["d"]): ("describe_screen", "D", _("describes the screen, with the model")),
+        (False, True, VK["d"]): ("describe_image", _("Shift plus D"),
                                  _("describes the image or element I have reached, with the model")),
-        (False, False, VK["u"]): ("aggiorna", "U", _("checks for a new version of Grillo and installs it")),
-        (False, False, VK["e"]): ("etichetta", "E", _("give a name to the element I have reached")),
-        (False, True, VK["e"]): ("etichetta_vista", _("Shift plus E"),
+        (False, False, VK["u"]): ("update", "U", _("checks for a new version of Grillo and installs it")),
+        (False, False, VK["e"]): ("label", "E", _("give a name to the element I have reached")),
+        (False, True, VK["e"]): ("vision_label", _("Shift plus E"),
                                  _("asks the model to name the element I have reached")),
-        (False, False, VK["r"]): ("riassumi", "R", _("summarizes the page or document, with the model")),
-        (False, False, VK["g"]): ("chiedi", "G", _("a question about the screen, with the model")),
-        (False, False, VK["fine"]): ("leggi_stato", _("End"), _("the status bar")),
-        (False, True, VK["s"]): ("leggi_selezione", _("Shift plus S"), _("the selected text")),
-        (False, False, VK["l"]): ("leggi_riga", _("L, or up arrow"), _("the line with the cursor")),
-        (False, False, VK["su"]): ("leggi_riga", "", ""),
-        (False, False, VK["a"]): ("leggi_da_qui", _("A, or down arrow"), _("all the text from here on")),
-        (False, False, VK["giu"]): ("leggi_da_qui", "", ""),
-        (False, True, VK["destra"]): ("oggetto_successivo", _("Shift plus right arrow"), _("the next element")),
-        (False, True, VK["sinistra"]): ("oggetto_precedente", _("Shift plus left arrow"), _("the previous element")),
-        (False, True, VK["su"]): ("oggetto_contenitore", _("Shift plus up arrow"), _("the container")),
-        (False, True, VK["giu"]): ("oggetto_contenuto", _("Shift plus down arrow"), _("the first element inside")),
-        (False, True, VK["o"]): ("oggetto_corrente", _("Shift plus O"), _("the element I have reached")),
-        (False, False, VK["invio"]): ("oggetto_attiva", _("Enter"), _("activates the element I have reached")),
-        (True, False, VK["f"]): ("cerca", _("Control plus F"), _("searches for an element by name")),
-        (False, False, VK["f3"]): ("cerca_successivo", "F3", _("the next result")),
-        (False, True, VK["f3"]): ("cerca_precedente", _("Shift plus F3"), _("the previous result")),
-        (False, False, VK["spazio"]): ("cambia_modalita", _("Space"), _("on web pages, browse mode or focus mode")),
-        (False, False, VK["canc"]): ("dove_sono", _("Delete"), _("where I am")),
-        (False, False, VK["f12"]): ("leggi_ora", "F12", _("the time and date")),
-        (True, False, VK["su"]): ("piu_veloce", _("Control plus up arrow"), _("faster voice")),
-        (True, False, VK["giu"]): ("piu_lento", _("Control plus down arrow"), _("slower voice")),
-        (True, False, VK["destra"]): ("piu_forte", _("Control plus right arrow"), _("louder volume")),
-        (True, False, VK["sinistra"]): ("piu_piano", _("Control plus left arrow"), _("lower volume")),
-        (False, False, VK["2"]): ("cambia_eco_caratteri", "2", _("character echo")),
-        (False, False, VK["3"]): ("cambia_eco_parole", "3", _("word echo")),
-        (False, False, VK["s"]): ("cambia_voce", "S", _("speech on or off")),
-        (False, False, VK["v"]): ("parla_assistente", _("V, held down"), _("talk to the assistant while you hold it")),
-        (False, False, VK["h"]): ("ripeti_risposta", "H", _("repeats the assistant's last answer")),
-        (False, False, VK["esc"]): ("annulla", "Esc", _("stops the assistant's work")),
+        (False, False, VK["r"]): ("summarize", "R", _("summarizes the page or document, with the model")),
+        (False, False, VK["g"]): ("ask", "G", _("a question about the screen, with the model")),
+        (False, False, VK["fine"]): ("read_status_bar", _("End"), _("the status bar")),
+        (False, True, VK["s"]): ("read_selection", _("Shift plus S"), _("the selected text")),
+        (False, False, VK["l"]): ("read_line", _("L, or up arrow"), _("the line with the cursor")),
+        (False, False, VK["su"]): ("read_line", "", ""),
+        (False, False, VK["a"]): ("read_from_here", _("A, or down arrow"), _("all the text from here on")),
+        (False, False, VK["giu"]): ("read_from_here", "", ""),
+        (False, True, VK["destra"]): ("object_next", _("Shift plus right arrow"), _("the next element")),
+        (False, True, VK["sinistra"]): ("object_previous", _("Shift plus left arrow"), _("the previous element")),
+        (False, True, VK["su"]): ("object_parent", _("Shift plus up arrow"), _("the container")),
+        (False, True, VK["giu"]): ("object_first_child", _("Shift plus down arrow"), _("the first element inside")),
+        (False, True, VK["o"]): ("object_current", _("Shift plus O"), _("the element I have reached")),
+        (False, False, VK["invio"]): ("object_activate", _("Enter"), _("activates the element I have reached")),
+        (True, False, VK["f"]): ("find", _("Control plus F"), _("searches for an element by name")),
+        (False, False, VK["f3"]): ("find_next", "F3", _("the next result")),
+        (False, True, VK["f3"]): ("find_previous", _("Shift plus F3"), _("the previous result")),
+        (False, False, VK["spazio"]): ("change_mode", _("Space"), _("on web pages, browse mode or focus mode")),
+        (False, False, VK["canc"]): ("where_am_i", _("Delete"), _("where I am")),
+        (False, False, VK["f12"]): ("read_time", "F12", _("the time and date")),
+        (True, False, VK["su"]): ("faster", _("Control plus up arrow"), _("faster voice")),
+        (True, False, VK["giu"]): ("slower", _("Control plus down arrow"), _("slower voice")),
+        (True, False, VK["destra"]): ("louder", _("Control plus right arrow"), _("louder volume")),
+        (True, False, VK["sinistra"]): ("quieter", _("Control plus left arrow"), _("lower volume")),
+        (False, False, VK["2"]): ("change_character_echo", "2", _("character echo")),
+        (False, False, VK["3"]): ("change_word_echo", "3", _("word echo")),
+        (False, False, VK["s"]): ("change_voice", "S", _("speech on or off")),
+        (False, False, VK["v"]): ("talk_to_assistant", _("V, held down"), _("talk to the assistant while you hold it")),
+        (False, False, VK["h"]): ("repeat_answer", "H", _("repeats the assistant's last answer")),
+        (False, False, VK["esc"]): ("cancel", "Esc", _("stops the assistant's work")),
         (False, False, VK["n"]): ("menu", "N", _("the Grillo menu: settings, history, exit")),
-        (False, False, VK["1"]): ("aiuto", "1", _("the commands window")),
-        (False, False, VK["q"]): ("chiudi", "Q", _("closes Grillo")),
-        (False, False, VK["destra"], True): ("rotore_destra", _("Alt plus right arrow"), _("turns the rotor forward")),
-        (False, False, VK["sinistra"], True): ("rotore_sinistra", _("Alt plus left arrow"), _("turns the rotor back")),
-        (False, False, VK["su"], True): ("rotore_su", _("Alt plus up arrow"), _("goes to the previous one, following the rotor")),
-        (False, False, VK["giu"], True): ("rotore_giu", _("Alt plus down arrow"), _("goes to the next one, following the rotor")),
-        (False, True, VK["t"]): ("modalita_touchpad", _("Shift plus T"), _("rotor on the touchpad: enter and leave")),
+        (False, False, VK["1"]): ("help", "1", _("the commands window")),
+        (False, False, VK["q"]): ("close", "Q", _("closes Grillo")),
+        (False, False, VK["destra"], True): ("rotor_right", _("Alt plus right arrow"), _("turns the rotor forward")),
+        (False, False, VK["sinistra"], True): ("rotor_left", _("Alt plus left arrow"), _("turns the rotor back")),
+        (False, False, VK["su"], True): ("rotor_up", _("Alt plus up arrow"), _("goes to the previous one, following the rotor")),
+        (False, False, VK["giu"], True): ("rotor_down", _("Alt plus down arrow"), _("goes to the next one, following the rotor")),
+        (False, True, VK["t"]): ("touchpad_mode", _("Shift plus T"), _("rotor on the touchpad: enter and leave")),
     }
 
 
-# (ctrl, maiusc, tasto) -> (metodo, come si dice il tasto, cosa fa). Dove esiste, è il tasto di NVDA.
+# (ctrl, shift, key) -> (method, how the key is said, what it does). Where it exists, it is NVDA's key.
 COMMANDS = TablePerLanguage(_commands)
 
-# The command ids are data: the keys of tasti.json, «comando:<id>» in braille_tasti.json, the «comando»
-# message of the channel. They keep their Italian names (docs/compat-contracts.md, 9.A); the reader's
-# methods are English. method() goes from one to the other; an id it does not know is taken as the
-# method name itself, so the English names work too.
-METHODS = {
-    "aggiorna": "aggiorna",
-    "aiuto": "help",
-    "annulla": "cancel",
-    "cambia_eco_caratteri": "change_character_echo",
-    "cambia_eco_parole": "change_word_echo",
-    "cambia_modalita": "change_mode",
-    "cambia_voce": "change_voice",
-    "cerca": "find",
-    "cerca_precedente": "find_previous",
-    "cerca_successivo": "find_next",
-    "chiedi": "ask",
-    "chiudi": "close",
-    "descrivi_immagine": "describe_image",
-    "descrivi_schermata": "describe_screen",
-    "dove_sono": "where_am_i",
-    "etichetta": "label",
-    "etichetta_vista": "vision_label",
-    "leggi_da_qui": "read_from_here",
-    "leggi_finestra": "read_window",
-    "leggi_focus": "read_focus",
-    "leggi_ocr": "read_ocr",
-    "leggi_ora": "read_time",
-    "leggi_riga": "read_line",
-    "leggi_selezione": "read_selection",
-    "leggi_stato": "read_status_bar",
-    "leggi_titolo": "read_title",
-    "menu": "menu",
-    "modalita_touchpad": "touchpad_mode",
-    "oggetto_attiva": "object_activate",
-    "oggetto_contenitore": "object_parent",
-    "oggetto_contenuto": "object_first_child",
-    "oggetto_corrente": "object_current",
-    "oggetto_precedente": "object_previous",
-    "oggetto_successivo": "object_next",
-    "parla_assistente": "talk_to_assistant",
-    "piu_forte": "louder",
-    "piu_lento": "slower",
-    "piu_piano": "quieter",
-    "piu_veloce": "faster",
-    "revisione": "review",
-    "riassumi": "summarize",
-    "ripeti_risposta": "repeat_answer",
-    "rotore_destra": "rotor_right",
-    "rotore_giu": "rotor_down",
-    "rotore_sinistra": "rotor_left",
-    "rotore_su": "rotor_up",
-}
-
-
+# The command ids are the reader's method names. They are data too: the keys of keys.json, «command:<id>» in
+# braille_keys.json, the «comando» message of the channel. Grillo 0.1.x wrote Italian ids (tasti.json,
+# braille_tasti.json): migrate.COMMAND_ALIASES maps them, forever (docs/compat-contracts.md, 9.A).
 def method(command_id: str) -> str:
-    """The reader's method for a command id (Italian, as stored) or a method name."""
-    return METHODS.get(command_id, command_id)
+    """The reader's method for a command id, old (Italian) or new."""
+    return migrate.command_id(command_id)
 
 
 def _categories() -> list[tuple[str, list[str]]]:
     return [
-        (_("Reading"), ["leggi_focus", "leggi_titolo", "leggi_finestra", "leggi_riga", "leggi_da_qui",
-                        "leggi_selezione", "leggi_stato", "dove_sono", "leggi_ora"]),
-        (_("Moving between elements"), ["oggetto_successivo", "oggetto_precedente", "oggetto_contenitore",
-                                        "oggetto_contenuto", "oggetto_corrente", "oggetto_attiva",
-                                        "cambia_modalita"]),
-        (_("Searching"), ["cerca", "cerca_successivo", "cerca_precedente"]),
-        (_("Rotor"), ["rotore_destra", "rotore_sinistra", "rotore_su", "rotore_giu", "modalita_touchpad"]),
-        (_("Reading the screen from pixels, and labels"), ["leggi_ocr", "revisione", "etichetta", "etichetta_vista"]),
-        (_("Voice and echo"), ["cambia_voce", "piu_veloce", "piu_lento", "piu_forte", "piu_piano",
-                               "cambia_eco_caratteri", "cambia_eco_parole"]),
-        (_("Assistant and model"), ["parla_assistente", "chiedi", "ripeti_risposta", "annulla", "descrivi_schermata",
-                                    "descrivi_immagine", "riassumi"]),
-        (_("Grillo"), ["aiuto", "menu", "aggiorna", "chiudi"]),
+        (_("Reading"), ["read_focus", "read_title", "read_window", "read_line", "read_from_here",
+                        "read_selection", "read_status_bar", "where_am_i", "read_time"]),
+        (_("Moving between elements"), ["object_next", "object_previous", "object_parent",
+                                        "object_first_child", "object_current", "object_activate",
+                                        "change_mode"]),
+        (_("Searching"), ["find", "find_next", "find_previous"]),
+        (_("Rotor"), ["rotor_right", "rotor_left", "rotor_up", "rotor_down", "touchpad_mode"]),
+        (_("Reading the screen from pixels, and labels"), ["read_ocr", "review", "label", "vision_label"]),
+        (_("Voice and echo"), ["change_voice", "faster", "slower", "louder", "quieter",
+                               "change_character_echo", "change_word_echo"]),
+        (_("Assistant and model"), ["talk_to_assistant", "ask", "repeat_answer", "cancel", "describe_screen",
+                                    "describe_image", "summarize"]),
+        (_("Grillo"), ["help", "menu", "update", "close"]),
     ]
 
 
-# Gli argomenti della finestra «Comandi da tastiera», in ordine: ogni comando principale sta in uno.
+# The topics of the "Keyboard commands" window, in order: each main command is in one of them.
 CATEGORIES: Sequence[tuple[str, list[str]]] = ListPerLanguage(_categories)
 
 
 def _explanations() -> dict[str, str]:
     return {
-        "leggi_focus": _("Repeats the name, type and state of the element you are on, for example a button or a "
+        "read_focus": _("Repeats the name, type and state of the element you are on, for example a button or a "
                          "field."),
-        "leggi_titolo": _("Says the title of the window in front: useful to know which program you are in."),
-        "leggi_finestra": _("Reads, one after another, all the named elements in the window in front."),
-        "leggi_riga": _("In a field or a document, reads the line with the cursor."),
-        "leggi_da_qui": _("In a field or a document, reads all the text from the cursor on. Any key stops it."),
-        "leggi_selezione": _("Reads the text you selected, for example with Shift and the arrow keys."),
-        "leggi_stato": _("Reads the status bar at the bottom of the window, where programs show page, line or "
+        "read_title": _("Says the title of the window in front: useful to know which program you are in."),
+        "read_window": _("Reads, one after another, all the named elements in the window in front."),
+        "read_line": _("In a field or a document, reads the line with the cursor."),
+        "read_from_here": _("In a field or a document, reads all the text from the cursor on. Any key stops it."),
+        "read_selection": _("Reads the text you selected, for example with Shift and the arrow keys."),
+        "read_status_bar": _("Reads the status bar at the bottom of the window, where programs show page, line or "
                          "notices."),
-        "dove_sono": _("Says the window title and the element you are on, together."),
-        "leggi_ora": _("Says today's time and date."),
-        "oggetto_successivo": _("Explores the window without moving focus: goes to the element after the one you "
+        "where_am_i": _("Says the window title and the element you are on, together."),
+        "read_time": _("Says today's time and date."),
+        "object_next": _("Explores the window without moving focus: goes to the element after the one you "
                                 "have reached and reads it."),
-        "oggetto_precedente": _("Explores the window without moving focus: goes to the element before and reads "
+        "object_previous": _("Explores the window without moving focus: goes to the element before and reads "
                                 "it."),
-        "oggetto_contenitore": _("Leaves the element you have reached and goes to the one that contains it, for "
+        "object_parent": _("Leaves the element you have reached and goes to the one that contains it, for "
                                  "example from the button to its box."),
-        "oggetto_contenuto": _("Enters the element you have reached and goes to the first one it contains."),
-        "oggetto_corrente": _("Reads again the element you have reached by exploring, which can be different from "
+        "object_first_child": _("Enters the element you have reached and goes to the first one it contains."),
+        "object_current": _("Reads again the element you have reached by exploring, which can be different from "
                               "the one with focus."),
-        "oggetto_attiva": _("Activates the element you have reached by exploring, as if you clicked it."),
-        "cambia_modalita": _("On web pages, switches from browse mode, where letters jump between headings and "
+        "object_activate": _("Activates the element you have reached by exploring, as if you clicked it."),
+        "change_mode": _("On web pages, switches from browse mode, where letters jump between headings and "
                              "links, to focus mode, where you type in fields, and back."),
-        "cerca": _("Searches the window for an element by name: type a part of the name and press Enter."),
-        "cerca_successivo": _("After a search, goes to the next result."),
-        "cerca_precedente": _("After a search, goes back to the previous result."),
-        "leggi_ocr": _("Recognizes the text drawn in the window and reads it one piece after another. Useful "
+        "find": _("Searches the window for an element by name: type a part of the name and press Enter."),
+        "find_next": _("After a search, goes to the next result."),
+        "find_previous": _("After a search, goes back to the previous result."),
+        "read_ocr": _("Recognizes the text drawn in the window and reads it one piece after another. Useful "
                        "when the program tells the reader nothing."),
-        "revisione": _("Turns the window into a list of text and icons recognized from the pixels, to move through "
+        "review": _("Turns the window into a list of text and icons recognized from the pixels, to move through "
                        "with the arrow keys and click with Enter. Esc leaves. All its keys are in the topic "
                        "\"Screen review, without the Grillo key\"."),
-        "etichetta": _("Gives a name to an element that has none, like an icon: type the name and press Enter. "
+        "label": _("Gives a name to an element that has none, like an icon: type the name and press Enter. "
                        "From then on the reader uses it."),
-        "etichetta_vista": _("Like Grillo plus E, but the model suggests the name by looking at the element: Enter "
+        "vision_label": _("Like Grillo plus E, but the model suggests the name by looking at the element: Enter "
                              "saves it."),
-        "cambia_voce": _("Turns the reader's voice off or on again."),
-        "piu_veloce": _("The voice speaks faster. It stays that way next time too."),
-        "piu_lento": _("The voice speaks slower. It stays that way next time too."),
-        "piu_forte": _("Raises the volume of the voice. It stays that way next time too."),
-        "piu_piano": _("Lowers the volume of the voice. It stays that way next time too."),
-        "cambia_eco_caratteri": _("Turns on or off reading every character as you type. It stays that way "
+        "change_voice": _("Turns the reader's voice off or on again."),
+        "faster": _("The voice speaks faster. It stays that way next time too."),
+        "slower": _("The voice speaks slower. It stays that way next time too."),
+        "louder": _("Raises the volume of the voice. It stays that way next time too."),
+        "quieter": _("Lowers the volume of the voice. It stays that way next time too."),
+        "change_character_echo": _("Turns on or off reading every character as you type. It stays that way "
                                   "next time too."),
-        "cambia_eco_parole": _("Turns on or off reading every word when you finish typing it. It stays that "
+        "change_word_echo": _("Turns on or off reading every word when you finish typing it. It stays that "
                                "way next time too."),
-        "parla_assistente": _("Hold down the Grillo key and V, say what you want and let go: the assistant listens "
+        "talk_to_assistant": _("Hold down the Grillo key and V, say what you want and let go: the assistant listens "
                               "and answers, and can also act for you."),
-        "chiedi": _("Type a question or a request to the assistant, who looks at the screen to answer."),
-        "ripeti_risposta": _("Says the assistant's last answer again."),
-        "annulla": _("Stops what the assistant is doing."),
-        "descrivi_schermata": _("Sends the screen to the model and tells you what is there."),
-        "descrivi_immagine": _("Sends the model only the image or element you have reached and describes it to "
+        "ask": _("Type a question or a request to the assistant, who looks at the screen to answer."),
+        "repeat_answer": _("Says the assistant's last answer again."),
+        "cancel": _("Stops what the assistant is doing."),
+        "describe_screen": _("Sends the screen to the model and tells you what is there."),
+        "describe_image": _("Sends the model only the image or element you have reached and describes it to "
                                "you."),
-        "riassumi": _("Has the model summarize the page or document in front of you."),
-        "aiuto": _("Opens this window, with all the commands divided by topic."),
+        "summarize": _("Has the model summarize the page or document in front of you."),
+        "help": _("Opens this window, with all the commands divided by topic."),
         "menu": _("Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
                   "diagnostics, setup guide, update, going back to the previous version, exit."),
-        "aggiorna": _("Checks for a new version of Grillo and, if there is one, installs it."),
-        "chiudi": _("Closes Grillo. Asks you to press it a second time, so you do not close it by mistake."),
-        "rotore_destra": _("Turns the rotor to the next mode, for example from Headings to Links, and says the name "
+        "update": _("Checks for a new version of Grillo and, if there is one, installs it."),
+        "close": _("Closes Grillo. Asks you to press it a second time, so you do not close it by mistake."),
+        "rotor_right": _("Turns the rotor to the next mode, for example from Headings to Links, and says the name "
                            "of the mode. The modes depend on where you are: on web pages headings, links, fields, "
                            "buttons and landmarks; in text fields characters, words and lines; always speed, "
                            "volume and echo. It uses the left Alt: the right Alt is AltGr."),
-        "rotore_sinistra": _("Turns the rotor to the previous mode and says the name of the mode."),
-        "rotore_su": _("Does backwards what the rotor says: the previous heading or link, the character before, or "
+        "rotor_left": _("Turns the rotor to the previous mode and says the name of the mode."),
+        "rotor_up": _("Does backwards what the rotor says: the previous heading or link, the character before, or "
                        "raises the speed or the volume or turns the echo on and off. What you change stays saved."),
-        "rotore_giu": _("Does forwards what the rotor says: the next heading or link, the character after, or "
+        "rotor_down": _("Does forwards what the rotor says: the next heading or link, the character after, or "
                         "lowers the speed or the volume or turns the echo on and off. What you change stays saved."),
-        "modalita_touchpad": _("Turns the rotor on the touchpad on and off, with the VoiceOver gestures: the "
+        "touchpad_mode": _("Turns the rotor on the touchpad on and off, with the VoiceOver gestures: the "
                                "gestures are in the topic \"Rotor on the touchpad, gestures\". While it is on, the "
                                "touchpad and the mouse do not move the pointer: Esc to leave. It needs Windows 11 "
                                "and a precision touchpad."),
     }
 
 
-# Una spiegazione breve per comando: la finestra la mostra sotto l'elenco e il lettore la dice arrivandoci.
+# A short explanation per command: the window shows it under the list and the reader says it on arriving there.
 EXPLANATIONS = TablePerLanguage(_explanations)
 
 
@@ -286,17 +236,17 @@ def argument_of(method: str) -> str | None:
     return next((name for name, methods in CATEGORIES if method in methods), None)
 
 
-# --- tasti scelti dall'utente ---------------------------------------------------------------------
+# --- keys chosen by the user ---------------------------------------------------------------------
 
-# Come si chiamano a voce i tasti che non sono una lettera o una cifra.
+# How the keys that are not a letter or a digit are said aloud.
 def _names() -> dict[int, str]:
     return {VK["tab"]: "Tab", VK["invio"]: _("Enter"), VK["esc"]: "Esc", VK["spazio"]: _("Space"),
             VK["pagsu"]: _("Page up"), VK["paggiu"]: _("Page down"), VK["fine"]: _("End"), VK["inizio"]: _("Home"),
             VK["sinistra"]: _("left arrow"), VK["su"]: _("up arrow"), VK["destra"]: _("right arrow"),
             VK["giu"]: _("down arrow"), VK["canc"]: _("Delete"),
             0x08: "Backspace", 0x2D: "Ins", **{0x70 + i: f"F{i + 1}" for i in range(12)},
-            # I tasti accanto alle lettere hanno un nome che dipende dalla tastiera: qui quello della tastiera
-            # americana, e la traduzione italiana dice quello della tastiera italiana.
+            # The keys next to the letters have a name that depends on the keyboard: here the American keyboard's,
+            # and the Italian translation gives the Italian keyboard's.
             0xBA: _("semicolon key"), 0xBB: _("equals key"), 0xBC: _("comma key"), 0xBD: _("minus key"),
             0xBE: _("period key"), 0xBF: _("slash key"), 0xC0: _("grave accent key"), 0xDB: _("open bracket key"),
             0xDC: _("backslash key"), 0xDD: _("close bracket key"), 0xDE: _("apostrophe key"),
@@ -304,11 +254,11 @@ def _names() -> dict[int, str]:
 
 
 _NAMES = TablePerLanguage(_names)
-UNASSIGNABLE = {0x10, 0x11, 0x12, 0x14, 0x2D, 0x5D, 0x91, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5}  # modificatori e tasto Grillo
+UNASSIGNABLE = {0x10, 0x11, 0x12, 0x14, 0x2D, 0x5D, 0x91, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5}  # modifiers and Grillo key
 
 
 def key_name(key: Key | None) -> str:
-    """Come si dice a voce: «Control più Maiuscolo più K»."""
+    """How it is said aloud: "Control plus Shift plus K"."""
     if key is None:
         return _("no key")
     ctrl, shift, vk, *rest = key
@@ -318,7 +268,7 @@ def key_name(key: Key | None) -> str:
 
 
 def main() -> dict[str, Key]:
-    """Il tasto di base di ogni comando (quello che ha un nome: gli altri sono doppioni)."""
+    """The base key of each command (the one that has a name: the others are duplicates)."""
     return {method: key for key, (method, spoken, _) in COMMANDS.items() if spoken}
 
 
@@ -330,7 +280,7 @@ def file() -> Path | None:
     from . import settings
 
     user = settings.SETTINGS.user_file
-    return user.parent / "tasti.json" if user else None
+    return user.parent / "keys.json" if user else None
 
 
 def custom(f: Path | None = None) -> dict[str, Key | None]:
@@ -346,6 +296,7 @@ def custom(f: Path | None = None) -> dict[str, Key | None]:
         return {}
     methods = set(main())
     out: dict[str, Key | None] = {}
+    data = migrate.translate_keys_file(data)  # the Italian command ids of 0.1.x too
     for method, t in (data.items() if isinstance(data, dict) else ()):
         if method not in methods:
             continue
@@ -369,14 +320,14 @@ def save_custom(choices: dict[str, Key | None], f: Path | None = None) -> None:
 
 
 def active_ones(choices: dict[str, Key | None] | None = None) -> dict[Key, tuple[str, str, str]]:
-    """La mappa che usa il lettore: i tasti di base, con quelli scelti al posto dei principali. Un tasto
-    scelto vince su chi lo aveva (l'interfaccia chiede prima di toglierlo); i doppioni restano."""
+    """The map the reader uses: the base keys, with the chosen ones in place of the main ones. A chosen
+    key wins over whoever had it (the interface asks before removing it); the duplicates stay."""
     choices = custom() if choices is None else choices
     out = dict(COMMANDS)
     for method, key in choices.items():
         for t, (m, spoken, __) in list(out.items()):
             if m == method and spoken:
-                del out[t]  # il tasto principale di prima
+                del out[t]  # the main key from before
     for method, key in choices.items():
         if key is None:
             continue
@@ -431,9 +382,9 @@ def _always_keys() -> list[tuple[str, str]]:
 
 
 def _without_grillo() -> list[tuple[str, str, list[tuple[str, str]], bool]]:
-    """I tasti senza tasto Grillo, che non si cambiano: la finestra dei comandi li mostra in rami solo da leggere,
-    dopo gli argomenti, e il lettore senza interfaccia li dice dopo i comandi. Ogni ramo è (argomento, dove valgono,
-    tasti con cosa fanno, se Maiuscolo con una lettera va all'indietro)."""
+    """The keys without the Grillo key, which cannot be changed: the commands window shows them in read-only branches,
+    after the topics, and the reader without an interface says them after the commands. Each branch is (topic, where they apply,
+    keys with what they do, whether Shift with a letter goes backwards)."""
     return [
         (_("Web pages, without the Grillo key"), _("On web pages, in browse mode."), _web_keys(), True),
         (_("Screen review, without the Grillo key"), _("After Grillo plus Shift plus R, until you leave."),

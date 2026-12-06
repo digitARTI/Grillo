@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del client BrlAPI (braille_brlapi.py) con un BRLTTY finto dall'altra parte di un socket."""
+"""Tests of the BrlAPI client (braille_brlapi.py) with a fake BRLTTY on the other side of a socket."""
 
 import socket
 import struct
@@ -28,7 +28,7 @@ def _receive(s):
 
 
 class Brltty:
-    """Il server: versione 8, autenticazione come si chiede, 40 celle, driver «bm». Ricorda i pacchetti."""
+    """The server: version 8, authentication as requested, 40 cells, driver "bm". It remembers the packets."""
 
     def __init__(self, auth=(b.AUTH_NONE,), cells=40, lines=1):
         self.side, client = socket.socketpair()
@@ -43,7 +43,7 @@ class Brltty:
     def _run(self):
         try:
             self.send(b.P_VERSION, struct.pack(">I", 8))
-            self.seen_ones.append(_receive(self.side))                       # la versione del client
+            self.seen_ones.append(_receive(self.side))                       # the client's version
             self.send(b.P_AUTH, b"".join(struct.pack(">I", a) for a in self.auth))
             if self.auth == (b.AUTH_KEY,):
                 self.seen_ones.append(_receive(self.side))
@@ -74,7 +74,7 @@ def test_connection_size_and_tty_mode():
     d = b.Driver(lambda g: None, lambda d: None, connection=srv.client)
     assert d.cells == 40 and d.lines == 1 and d.name == "BRLTTY (bm)"
     assert srv.seen_ones[0] == (b.P_VERSION, struct.pack(">I", 8))
-    assert (b.P_TTY, struct.pack(">I", 0) + b"\x00") in srv.seen_ones     # niente terminale, comandi di BRLTTY
+    assert (b.P_TTY, struct.pack(">I", 0) + b"\x00") in srv.seen_ones     # no terminal, BRLTTY commands
     d.close()
 
 
@@ -86,8 +86,8 @@ def test_the_cells_are_written_like_brlapi_writedots():
     text = content[16:16 + long_length].decode("utf-8")
     assert text == "⠁⣃"
     rest = content[16 + long_length:]
-    assert rest[:2] == b"\0\0" and rest[2:4] == bytes([0x01, 0xC3])   # AND a zero, OR con i punti
-    assert rest[4:8] == struct.pack(">I", 0) and rest[8:] == b"\x05utf-8"   # cursore spento, caratteri
+    assert rest[:2] == b"\0\0" and rest[2:4] == bytes([0x01, 0xC3])   # AND to zero, OR with the dots
+    assert rest[4:8] == struct.pack(">I", 0) and rest[8:] == b"\x05utf-8"   # cursor off, characters
 
 
 def test_the_cells_reach_brltty():
@@ -97,7 +97,7 @@ def test_the_cells_reach_brltty():
     assert _wait_for(lambda: any(t == b.P_WRITE for t, _ in srv.seen_ones))
     assert (b.P_WRITE, b.typing([1, 2, 3, 4])) in srv.seen_ones
     d.close()
-    assert _wait_for(lambda: any(t == b.P_LEAVE_TTY for t, _ in srv.seen_ones))   # la barra torna a BRLTTY
+    assert _wait_for(lambda: any(t == b.P_LEAVE_TTY for t, _ in srv.seen_ones))   # the bar goes back to BRLTTY
 
 
 def test_brltty_keys_become_grillo_gestures():
@@ -151,7 +151,7 @@ def test_if_brltty_closes_the_bar_is_lost():
 def test_the_variants_that_skip_empty_windows_scroll_too():
     assert b.key(0x20000000 | 25) == (frozenset({"indietro"}), ())
     assert b.key(0x20000000 | 26) == (frozenset({"avanti"}), ())
-    assert b.key(b.UNICODE | 0xFFFFFF) is None          # fuori da Unicode: ignorato, non un errore
+    assert b.key(b.UNICODE | 0xFFFFFF) is None          # outside Unicode: ignored, not an error
 
 
 def test_the_tcp_connection_does_not_expire_while_waiting_for_keys(monkeypatch):

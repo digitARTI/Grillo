@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Da dove si scaricano i modelli di voce. Un modulo piccolo e senza importazioni pesanti: lo usano sia
-grillo/tts.py sia tools/download_models.py (che deve poter girare prima di installare tutte le librerie)."""
+"""Where the voice models are downloaded from. A small module with no heavy imports: both
+grillo/tts.py and tools/download_models.py use it (which must be able to run before all the libraries are installed)."""
 
 PIPER_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/{revision}/{lang}/{loc}/{name}/{q}/{voice}{ext}"
 KOKORO_URL = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/{name}"
-# fp32 e non int8: l'int8 è più piccolo ma qui è 3 volte più lento, perché onnxruntime su CPU
-# non ha una versione veloce delle sue convoluzioni a 8 bit (ConvInteger).
+# fp32 and not int8: int8 is smaller but here it is 3 times slower, because onnxruntime on CPU
+# has no fast version of its 8-bit convolutions (ConvInteger).
 KOKORO_MODEL, KOKORO_VOICES = "kokoro-v1.0.onnx", "voices-v1.0.bin"
 
-# Le voci Piper del catalogo, una tupla per lingua, nell'ordine in cui le mostrano le impostazioni: VOCI_PIPER
-# le italiane, VOCI_PIPER_INGLESI le inglesi (CATALOGO_PIPER per lingua, TUTTE_LE_VOCI_PIPER tutte: vanno
-# tutte nel pacchetto, le impostazioni mostrano quelle della lingua di Grillo). nome è il file in
-# modelli\piper (senza estensione); onnx e json sono i percorsi nel repository di Hugging Face, fermo alla
-# revisione in REVISIONI_PIPER. sha256 e dimensione dicono come devono essere i file: li usano sia
-# tools/scarica_modelli.py (il pacchetto) sia grillo/scarica_voci.py (le voci che mancano a chi ha già
-# Grillo). Devono combaciare con modelli.sha256 (lo controlla tests/test_voci.py). Le licenze in THIRD_PARTY.md.
+# The Piper voices of the catalog, one tuple per language, in the order the settings show them: PIPER_VOICES
+# the Italian ones, ENGLISH_PIPER_VOICES the English ones (PIPER_CATALOG per language, ALL_PIPER_VOICES all of them: all
+# go in the package, the settings show those of Grillo's language). name is the file in
+# modelli\piper (without extension); onnx and json are the paths in the Hugging Face repository, pinned at the
+# revision in PIPER_REVISIONS. sha256 and size say what the files must be: both
+# tools/download_models.py (the package) and grillo/download_voices.py (the voices that are missing for whoever already has
+# Grillo) use them. They must match modelli.sha256 (tests/test_voci.py checks it). The licenses are in THIRD_PARTY.md.
 _COLLECTION, _UGO = "rhasspy/piper-voices", "Einrich99/PiperTTS-UGO-Italian"
-PIPER_REVISIONS = {  # commit dei repository di Hugging Face
-    _COLLECTION: "9642c3d66c983be64ac78d7c95eaa30aee17f638",  # al 2026-12-03
-    _UGO: "9866449b3c8ff677289816ffbb784709a5662a43",       # al 2026-12-04
+PIPER_REVISIONS = {  # commits of the Hugging Face repositories
+    _COLLECTION: "9642c3d66c983be64ac78d7c95eaa30aee17f638",  # as of 2026-12-03
+    _UGO: "9866449b3c8ff677289816ffbb784709a5662a43",       # as of 2026-12-04
 }
 HF_URL = "https://huggingface.co/{repo}/resolve/{revision}/{file}"
 
@@ -45,7 +45,7 @@ PIPER_VOICES = (
      "dimensione": {"onnx": 63516050, "json": 5094}},
 )
 ENGLISH_PIPER_VOICES = (
-    # Dati di addestramento: LJ Speech, di pubblico dominio; addestrata da zero (scheda della voce).
+    # Training data: LJ Speech, public domain; trained from scratch (voice card).
     {"nome": "en_US-ljspeech-medium", "etichetta": "Linda", "lingua": "en", "licenza": "dominio pubblico",
      **_official("ljspeech", "medium", "en_US"),
      "sha256": {"onnx": "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22",

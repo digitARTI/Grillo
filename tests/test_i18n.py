@@ -174,10 +174,10 @@ def test_language_setting_schema():
 _SHOW_SETTINGS = """
 from grillo import settings as I
 s = I.SCHEMA
-print(s["generale.avvia_lettore"].label_text())
-print(s["servizi.ollama.chiave"].label_text())
-print(s["motori.vista.modello"].label_text())
-print(s["servizi.openai.indirizzo"].help_text())
+print(s["general.start_reader"].label_text())
+print(s["services.ollama.key"].label_text())
+print(s["engines.vision.model"].label_text())
+print(s["services.openai.url"].help_text())
 print("|".join(s["general.language"].choice_texts()))
 print(I.category_name("motori"))
 print(I.service_name("lmstudio"))
@@ -195,8 +195,8 @@ print(I.service_name("lmstudio"))
 def test_settings_shown_in_the_language_of_a_fresh_process(language, expected):
     """The schema is built while grillo.settings is imported, before the language is final: its texts
     are only marked (N_) and translated when shown, so a new process shows them in its language."""
-    env = {**os.environ, "GRILLO_LANGUAGE": language, "GRILLO_IMPOSTAZIONI": "nessuno",
-           "GRILLO_CRITERI": "nessuno", "PYTHONIOENCODING": "utf-8"}
+    env = {**os.environ, "GRILLO_LANGUAGE": language, "GRILLO_SETTINGS": "none",
+           "GRILLO_POLICIES": "none", "PYTHONIOENCODING": "utf-8"}
     r = subprocess.run([sys.executable, "-c", _SHOW_SETTINGS], cwd=ROOT, env=env, capture_output=True,
                        text=True, encoding="utf-8", timeout=120)
     assert r.returncode == 0, r.stderr
@@ -244,12 +244,20 @@ def test_mo_is_compiled():
 def test_settings_shown_in_the_language_of_the_setting(tmp_path, language, expected):
     """Without GRILLO_LANGUAGE the language comes from general.language, which can be read only after the
     schema is built: the labels still follow it."""
-    f = tmp_path / "impostazioni.json"
-    f.write_text('{"versione": 1, "valori": {"general.language": "%s"}}' % language, encoding="utf-8")
+    f = tmp_path / "settings.json"
+    f.write_text('{"version": 2, "values": {"general.language": "%s"}}' % language, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k != "GRILLO_LANGUAGE"}
-    env.update(GRILLO_IMPOSTAZIONI=str(f), GRILLO_CRITERI="nessuno", PYTHONIOENCODING="utf-8")
-    code = "from grillo import settings as I; print(I.SCHEMA['generale.avvia_lettore'].label_text())"
+    env.update(GRILLO_SETTINGS=str(f), GRILLO_POLICIES="none", PYTHONIOENCODING="utf-8")
+    code = "from grillo import settings as I; print(I.SCHEMA['general.start_reader'].label_text())"
     r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True,
                        encoding="utf-8", timeout=120)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == expected
+
+
+def test_braille_names_are_translated(language):
+    from grillo.i18n import _
+
+    on = _("{name} on {port}").format(name="Baum", port="COM3")
+    assert on == ("Baum su COM3" if language == "it" else "Baum on COM3")
+    assert _("braille display") == ("barra braille" if language == "it" else "braille display")

@@ -1,51 +1,51 @@
-# Politica di firma del codice
+# Code signing policy
 
-Grillo è software libero (GPL-3.0-or-later). Torna al [README](README.md).
+Grillo is free software (GPL-3.0-or-later). Back to the [README](README.md).
 
-**Stato attuale: gli installatori NON sono ancora firmati.** La richiesta alla SignPath Foundation non è stata
-accettata (il progetto è nuovo e ha ancora poca reputazione pubblica); si riprova quando ci saranno una storia di
-release e degli utenti. Le release hanno un installatore con `-non-firmato` nel nome, con il suo SHA-256 nelle note.
-Questa politica descrive come si firmerà quando la firma ci sarà. Il flusso di build e firma è già pronto in
-[.github/workflows/rilascio.yml](.github/workflows/rilascio.yml) e si attiva da solo con il segreto
+**Current status: the installers are NOT signed yet.** The request to the SignPath Foundation was not accepted (the
+project is new and still has little public reputation); we will try again when there is a history of releases and
+users. Releases have an installer named `Grillo-Setup-X.Y.Z-unsigned.exe`, with its SHA-256 in the notes (installers
+of 0.1.x had `-non-firmato` at the end of the name instead). This policy describes how signing will work when it is
+in place. The build and signing flow is already ready in
+[.github/workflows/rilascio.yml](.github/workflows/rilascio.yml) and turns on by itself with the secret
 `SIGNPATH_API_TOKEN`.
 
-Quando la firma sarà attiva, qui comparirà la riga richiesta: «Free code signing provided by SignPath.io,
-certificate by SignPath Foundation».
+When signing is active, the required line will appear here: «Free code signing provided by SignPath.io, certificate
+by SignPath Foundation».
 
-## Che cosa si firma
+## What is signed
 
-- Solo gli installatori `Grillo-Setup-X.Y.Z.exe` delle release pubblicate su
+- Only the installers `Grillo-Setup-X.Y.Z.exe` of the releases published on
   <https://github.com/digitARTI/Grillo/releases>.
-- Si firma soltanto quello che la build di GitHub Actions di questo repository produce dal codice sorgente
-  pubblico, con i passi scritti in [.github/workflows/rilascio.yml](.github/workflows/rilascio.yml). Un file
-  costruito altrove non si firma.
-- Il disinstallatore creato dentro l'installatore e i programmi di terzi che l'installatore contiene (Python, Qt,
-  librerie) non sono firmati da noi: restano con le firme e le licenze dei loro autori, elencate in
+- Only what the GitHub Actions build of this repository produces from the public source code is signed, with the
+  steps written in [.github/workflows/rilascio.yml](.github/workflows/rilascio.yml). A file built elsewhere is not
+  signed.
+- The uninstaller created inside the installer and the third-party programs the installer contains (Python, Qt,
+  libraries) are not signed by us: they keep the signatures and licenses of their authors, listed in
   [THIRD_PARTY.md](THIRD_PARTY.md).
 
-## Chi decide
+## Who decides
 
-- **Autore e approvatore delle firme:** digitARTI (account GitHub `digitARTI`), proprietario del progetto.
-  Approva ogni richiesta di firma di una release.
-- **Chi contribuisce con codice:** le modifiche arrivano con richieste di integrazione (pull request) che
-  l'autore rivede. Nessun contributo esterno entra in una release senza la sua revisione.
-- Chi firma e chi approva usa la verifica a due fattori su GitHub e su SignPath.
+- **Author and approver of signatures:** digitARTI (GitHub account `digitARTI`), owner of the project. Approves every
+  signing request for a release.
+- **Code contributors:** changes arrive as pull requests that the author reviews. No external contribution goes into a
+  release without that review.
+- Whoever signs and approves uses two-factor authentication on GitHub and on SignPath.
 
-## Aggiornamenti del solo codice
+## Code-only updates
 
-L'aggiornatore di Grillo scarica soltanto il codice, mai programmi eseguibili, e lo verifica con una firma
-Ed25519 diversa da questa (la chiave resta sul computer del proprietario). È descritto in
-[docs/aggiornamenti.md](docs/aggiornamenti.md). Non va confusa con la firma di Windows.
+Grillo's updater downloads only the code, never executable programs, and verifies it with an Ed25519 signature that is
+different from this one (the key stays on the owner's computer). It is described in [docs/updates.md](docs/updates.md).
+It must not be confused with the Windows signature.
 
-## Riservatezza
+## Privacy
 
-Grillo e il suo installatore non inviano dati personali a nessuno. L'unica richiesta di rete non chiesta
-dall'utente è il controllo giornaliero degli aggiornamenti a `api.github.com`, anonimo e spegnibile dalle
-impostazioni. L'assistente manda le richieste dell'utente al servizio che l'utente stesso sceglie e configura.
-Le chiavi di quel servizio restano nella Gestione credenziali di Windows. Dettagli nel
-[README](README.md), sezione Privacy.
+Grillo and its installer do not send personal data to anyone. The only network request the user did not ask for is the
+daily check for updates to `api.github.com`, anonymous and possible to turn off in the settings. The assistant sends
+the user's requests to the service the user chooses and configures. The keys of that service stay in the Windows
+Credential Manager. Details in the [README](README.md#privacy), Privacy section.
 
-## Come segnalare un problema
+## How to report a problem
 
-Per un file firmato che sembra manomesso, o per una richiesta di revoca, apri una segnalazione su
+For a signed file that looks tampered with, or for a revocation request, open an issue on
 <https://github.com/digitARTI/Grillo/issues>.

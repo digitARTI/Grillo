@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Crea le due coppie di chiavi Ed25519 per firmare le release: quella in uso e quella di riserva.
+"""Creates the two Ed25519 key pairs to sign releases: the one in use and the spare one.
 
-    python tools/generate_key.py CARTELLA
+    python tools/generate_key.py FOLDER
 
-Le chiavi segrete (uso.key e riserva.key, permessi 600) restano in CARTELLA, che deve stare FUORI da ogni
-repository git: l'una e l'altra vanno anche copiate in un posto sicuro. Lo script stampa le chiavi
-pubbliche da mettere in CHIAVI (grillo/aggiorna.py). Senza la chiave in uso non si può pubblicare
-nessun aggiornamento; con quella compromessa serve il pacchetto completo (vedi docs/aggiornamenti.md).
+The secret keys (uso.key and riserva.key, permissions 600) stay in FOLDER, which must be OUTSIDE every
+git repository: both must also be copied to a safe place. The script prints the public
+keys to put in KEYS (grillo/aggiorna.py). Without the key in use no update can be
+published; with that one compromised the complete package is needed (see docs/updates.md).
 """
 
 import os
@@ -30,12 +30,12 @@ def main() -> int:
     folder = Path(sys.argv[1]).expanduser().resolve()
     folder.mkdir(parents=True, exist_ok=True)
     if inside_repo(folder):
-        print(f"{folder} sta dentro un repository git: scegli una cartella fuori.")
+        print(f"{folder} is inside a git repository: choose a folder outside.")
         return 1
     public = []
     for name in ("uso", "riserva"):
         if (folder / f"{name}.key").exists():
-            print(f"{folder / (name + '.key')} esiste già: non sovrascrivo niente.")
+            print(f"{folder / (name + '.key')} already exists: not overwriting anything.")
             return 1
     for name in ("uso", "riserva"):
         path = folder / f"{name}.key"
@@ -44,8 +44,8 @@ def main() -> int:
         with os.fdopen(fd, "w") as f:
             f.write(k.encode().hex() + "\n")
         public.append(k.verify_key.encode().hex())
-        print(f"Chiave segreta «{name}»: {path}")
-    print("\nDa mettere in CHIAVI (grillo/aggiorna.py):")
+        print(f"Secret key «{name}»: {path}")
+    print("\nTo put in KEYS (grillo/aggiorna.py):")
     for p in public:
         print(f'    "{p}",')
     return 0

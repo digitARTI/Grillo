@@ -1,0 +1,633 @@
+# The screen reader
+
+How Grillo's screen reader works and how to use it from the keyboard. Back to the [README](../README.md).
+
+## Start and commands
+
+`python -m grillo --lettore` starts the reader alone: no assistant, no keys, no network. It announces the
+element that gets focus as you move with Tab, the arrow keys and Alt+Tab, says what changes after a key (a
+check mark, a value) and echoes letters and words as you type.
+
+You give commands by holding down the **Grillo key**, and they follow NVDA's where NVDA has one. The Grillo
+key is Insert or Caps Lock. In the settings (Keyboard category, «Grillo key») you can keep only one of the
+two, or choose the Applications key or Scroll Lock, which NVDA, JAWS and Narrator do not use. Pressed twice
+in a row, the key does its normal job.
+
+They are the same as in the commands window (Grillo + 1), divided by topic in the same way. There each command
+also has a short explanation, and you can change its key.
+
+**Reading**
+
+- **Tab**: the element that has focus
+- **T**: the window title
+- **B**: the whole window (if the program tells the reader nothing, the text read from the pixels)
+- **L, or up arrow**: the line with the cursor
+- **A, or down arrow**: all the text from here on; any key stops it
+- **Shift + S**: the selected text
+- **End**: the status bar
+- **Delete**: where I am, that is the window title and the element, together
+- **F12**: the time and date
+
+**Moving between elements** (without moving the focus)
+
+- **Shift + right arrow**: the next element
+- **Shift + left arrow**: the previous element
+- **Shift + up arrow**: the container
+- **Shift + down arrow**: the first element inside
+- **Shift + O**: reads again the element you have reached
+- **Enter**: activates the element you have reached, like a click
+- **Space**: on web pages, switches between browse mode and focus mode (typing in fields)
+
+**Searching**
+
+- **Control + F**: searches for an element by name: type a part of the name and press Enter
+- **F3**: the next result
+- **Shift + F3**: the previous result
+
+**Rotor** (see [Rotor](#rotor))
+
+- **Alt + right arrow**: turns the rotor to the next mode
+- **Alt + left arrow**: turns the rotor to the previous mode
+- **Alt + up arrow**: in the chosen mode, goes to the previous one (or raises the value)
+- **Alt + down arrow**: in the chosen mode, goes to the next one (or lowers the value)
+- **Shift + T**: the rotor on the touchpad, on and off
+
+**Reading the screen from pixels, and labels**
+
+- **Shift + B**: the text in the window, read from the pixels (Windows OCR)
+- **Shift + R**: [screen review](#keys-without-the-grillo-key): text and icons from the pixels, to move through
+  and click
+- **E**: gives a name to the element you have reached, for example an icon with no name
+- **Shift + E**: like E, but the model suggests the name by looking at the element
+
+**Voice and echo** (speed, volume and echo stay saved for next time too)
+
+- **S**: speech on or off
+- **Control + up arrow**: faster voice
+- **Control + down arrow**: slower voice
+- **Control + right arrow**: louder volume
+- **Control + left arrow**: lower volume
+- **2**: character echo, on or off
+- **3**: word echo, on or off
+
+**Assistant and model** (see [assistant.md](assistant.md))
+
+- **V, held down**: talk to the assistant while you hold it
+- **G**: a question or a written request to the assistant, who looks at the screen
+- **H**: says the assistant's last answer again
+- **Esc**: stops the assistant's work
+- **D**: describes the screen, with the model
+- **Shift + D**: describes the image or element you have reached, with the model
+- **R**: summarizes the page or document, with the model
+
+**Grillo**
+
+- **1**: the commands window (with the reader alone, without an interface, it says them aloud)
+- **N**: the Grillo menu: settings, commands, dictionary, history, overlay, pause voice, diagnostics, guided
+  setup, update, going back to the previous version, exit
+- **U**: checks for a new version of Grillo and installs it (see [updates.md](updates.md))
+- **Q**: closes Grillo; press it twice within three seconds, so you do not close it by mistake (with the
+  reader alone, once is enough)
+
+### Keys without the Grillo key
+
+These keys cannot be changed. The commands window shows them at the bottom, in the same groups.
+
+**Web pages, without the Grillo key** (in Edge and Chrome, in browse mode; with Shift the letters go
+backwards)
+
+- **H**: the next heading
+- **1 … 6**: the heading of that level
+- **K**: the next link
+- **F**: the next field
+- **E**: the next text field
+- **B**: the next button
+- **X**: the next check box
+- **C**: the next combo box
+- **R**: the next radio button
+- **T**: the next table
+- **D**: the next landmark
+- **G**: the next image
+- **L**: the next list
+- **Up and down arrow**: one element at a time
+- **Enter, Space**: activates the element
+- **Control plus Alt plus arrow keys**: in tables, one cell at a time
+- **Esc**: from focus mode goes back to browse mode
+
+**Screen review, without the Grillo key** (after Grillo + Shift + R, until you leave)
+
+- **Down arrow, up arrow**: the element after and the one before (also Tab and Shift + Tab)
+- **Home, End**: the first and the last element
+- **Page down, Page up**: the line after and the one before
+- **A letter**: the next text that starts with that letter
+- **Space**: moves only the mouse over the element, for the tooltips that appear
+- **Enter**: clicks the element
+- **Shift plus Enter**: double click
+- **Applications key**: right click
+- **Esc**: leaves the review
+
+**Rotor on the touchpad, gestures** (after Grillo + Shift + T; details in [The rotor on the
+touchpad](#the-rotor-on-the-touchpad))
+
+- **Turn two fingers**: turns the rotor, one mode every 30 degrees or so: clockwise goes forward
+- **One finger up or down**: like Grillo + Alt + up or down arrow
+- **One finger right or left**: the element after or before
+- **Double tap**: activates the element
+- **Tap with two fingers**: silences the voice
+- **Esc**: leaves touchpad mode
+
+**Always, without the Grillo key**
+
+- **Control**: silences the voice (any other key also stops the sentence)
+- **Grillo key twice**: does its normal job, for example Caps Lock
+- **Control plus Alt plus G**: starts Grillo when it is off, from anywhere (available after installing)
+- **Y confirms; N or Esc cancels**: in an assistant confirmation: confirms, or cancels
+- **Arrow keys in text fields**: the character to the right and left, the line up and down, the word with Control
+
+- The voice (`grillo/speech.py`) is synthesized in memory and played with low latency. You choose the engine
+  with `reader.engine` in the settings, or with `READER_ENGINE` in the `.env` (the `LETTORE_*` names of 0.1.x
+  still work):
+  - `piper` (default): a neural voice on the PC, the one in `PIPER_VOICE` or another one set with
+    `READER_PIPER_VOICE`. First sound after 40-160 ms on the reader's sentences, up to 450 ms on a long sentence
+    with no commas. It loads in 5-7 s at start. If the model is not in `modelli/piper`, the reader uses
+    Windows OneCore.
+  - `onecore`: the modern Windows voices, the quickest (about 50 ms). `READER_VOICE` (a part of the name, for
+    example `Aria` or `Elsa`) chooses which one.
+  - `sapi5`: Microsoft's SAPI5 voices (the «Desktop» ones); `sapi5_other` (formerly `sapi5_altre`, which
+    still works): custom SAPI5 voices, installed by other programs (Eloquence, Vocalizer...). You choose the
+    voice in the settings. An engine with no voices falls back to OneCore. The old `windows` means `onecore`.
+  `READER_RATE` (from -10 to 10) and `READER_VOLUME` apply to every engine.
+- In fields and documents the arrow keys read what is at the cursor: the character with right and left, the
+  word with Ctrl, the line with up and down.
+- It says by itself what applications announce: Windows notifications, the notices that apps send to screen
+  readers (the result in Calculator) and the areas of a window or page that update. From apps only when they
+  are in the foreground, and after the sentence being said.
+- `tools/bench_reader_app.py` runs the same test on real applications: Notepad, File Explorer, Calculator, a
+  page in Edge and a Windows notification.
+- The reader is woken by the classic Windows events, which arrive a few milliseconds after the key, and
+  describes the element with UI Automation (`grillo/events.py`).
+- `tools/bench_reader.py` opens a test window, sends it real keys and measures what is said and how long it
+  takes. For about twenty seconds it holds the keyboard and the foreground: do not run it while you work (it
+  stops by itself if the window loses the foreground). At the end it splits the delay into phases (Windows
+  event, reader queue, UI Automation, voice queue, synthesis, handing to the sound card, output) with median,
+  p95, p99 and maximum for each: so you can see where the time goes. With about twenty steps p99 and maximum
+  almost coincide: the queues need more rounds.
+- **Web pages** (Edge and Chrome, [grillo/web.py](../grillo/web.py)): in browse mode the single-letter keys work
+  as in NVDA, that is H headings, K links, F fields, B buttons, D landmarks, with Shift backwards (the full list
+  is in [Keys without the Grillo key](#keys-without-the-grillo-key)). The arrow keys move one element at a time.
+  - The page is read in two steps. First the beginning, so the keys work at once: on the test page with 2002
+    elements, after 137 ms in Edge and 246 ms in Chrome, against 592 and 934 with a single read.
+  - Then all the rest, in the background.
+  - A key that searches beyond the part already read says «Reading the rest of the page» and answers as soon
+    as it is there.
+  - Measures without keys: `tools\measure_page.py`.
+- **Classic Windows menus** ([grillo/menu.py](../grillo/menu.py)): the items of drop-down and right-click menus
+  are read from the classic Windows event, because with the menu open UI Automation keeps pointing at the menu
+  bar item. You hear the name, then «checked», «submenu», the shortcut, «unavailable» and the position: «New,
+  Ctrl+N, 1 of 12».
+  - The same goes for the list of a classic combo box: with the arrow keys you hear each item with its
+    position («Arial Black, 2 of 146»), with the list open or closed.
+  - An element that moves on the screen while a menu appears is not repeated, and Grillo does not announce the
+    menu bar alone, nor the window that hosts a modern menu: the item comes right after.
+- **Pages hosted inside an app** (WhatsApp, [grillo/focus.py](../grillo/focus.py)): in an app that shows a web
+  page inside a modern window, to the question «who has the focus?» Windows answers with the panel that hosts
+  the page, with no name. There Grillo uses the element brought by the UI Automation focus event (the button,
+  the chat, the field).
+- **When Windows's answer is not enough** ([grillo/focus.py](../grillo/focus.py)): the same rule, «the element
+  of the focus event counts, if it still has the focus», covers other cases found by testing one family of
+  programs at a time.
+  - Open menus and lists of **Qt 5** (VLC), **Chrome** menus, column header menus: Windows answers with the
+    menu bar, the box or the page, and the item is only in the event.
+  - **LibreOffice**: Windows answers with the whole window. This way the right-click menus and the dialogs are
+    read; the text of the document and the cells are not (see the limits below).
+  - **Passing** elements: while a window opens or closes, the focus touches for a moment the window itself, a
+    panel or the element of the window below. They are said only if the focus stays there for a quarter of a
+    second; the whole desktop, which Windows gives when it does not know what to answer, never.
+  - An element that moves on the screen (a panel that slides closed) is not repeated.
+- **What was chosen without taking the focus** comes only as the classic «selection» event:
+  - the suggestions under a search box (Windows Settings): with the arrow keys you hear the chosen item, not
+    the line of the field;
+  - the tab of a window with tabs: after Ctrl+Tab you hear «Folders tab» before the control.
+- **How some elements are said**: the switches of modern windows are «switch, on» or «off»; tree items
+  with a check box «checked» or «not checked»; a menu item that opens another one is «submenu»; a modern combo
+  box says the chosen item.
+- **Java programs (Swing)** ([grillo/java.py](../grillo/java.py)): of a Swing window Windows sees only the
+  frame. Grillo asks Java for the rest through its «bridge» (Java Access Bridge), the library
+  `windowsaccessbridge-64.dll` in the `bin` folder of every Java: it loads it from there the first time it
+  reaches a Java window.
+  - Text fields (with the arrow keys: character, word, line), check boxes, radio buttons, combo boxes with
+    their value, lists and tabs with their position, menus and submenus are read.
+  - The bridge must be on for the user: Control Panel, Ease of Access, «Enable Java Access Bridge», or
+    `jabswitch -enable` from Java's `bin` folder. If it is off, of a Java program you hear only the title:
+    screen review remains.
+  - Limits: the items of an open drop-down are not heard until you choose one; in trees you hear the chosen
+    node but not always its children; the Backspace echo does not say the deleted character.
+- **Text areas in web pages**: up and down arrow read the line with the cursor
+  ([grillo/lines.py](../grillo/lines.py)), even if the browser returns the whole field as the «line».
+- **Piper voices**: the package has Paola (the Italian default), Serena and Ugo in Italian, and Linda (the
+  English default). You choose them in the settings, «Piper voice», which lists the voices in `modelli\piper`;
+  a voice put there by hand (files `.onnx` and `.onnx.json`) appears with the file name. The catalog voices
+  that are missing (for example on a PC installed before 0.1.6) appear as «(to download)» and are downloaded when
+  you choose them, or with Grillo + U (see [updates.md](updates.md), «New voices»).
+- **Windows voices** ([grillo/voices.py](../grillo/voices.py)): three engines, each with its own list of
+  installed voices in the settings (the voices of Grillo's language first): «Windows OneCore» (the modern
+  voices), «Windows SAPI5» (Microsoft's SAPI5 voices) and «Custom SAPI5» (the 64-bit SAPI5 voices of other
+  programs, recognized by their vendor). 32-bit SAPI5 voices do not appear: Grillo is 64-bit and cannot load
+  them. The voice chosen with versions up to 0.1.9 (only one, «Windows voice») moves by itself to the right
+  engine. The settings show only the fields of the chosen engine.
+- **Backspace** says the deleted character even when you did not just type it.
+  - The reader keeps a copy of the line, taken when it reaches the field and after every arrow key, and
+    updates it with every letter typed.
+  - After the key it reads the line again.
+  - If exactly one character before the cursor has gone, it says it; otherwise it stays quiet.
+- **English words for an Italian voice** ([grillo/dictionary.py](../grillo/dictionary.py)): an Italian voice
+  reads «download» or «browser» with Italian rules, and they cannot be understood.
+  - Grillo has a built-in list of English words common in programs, already respelled so that an Italian voice
+    says them well («download» becomes «daunlod»). It is in `grillo/risorse/pronuncia_inglese.json` and arrives
+    with the updates. The words were also chosen among the English loanwords listed by the Italian Wiktionary.
+  - It is used only when Grillo speaks Italian: an English voice already says these words well.
+  - The user's pronunciation dictionary always wins: to remove a respelling, add the word there with «said»
+    equal to «written».
+  - Words that also exist in Italian (come, sale, fine) are not in the list.
+  - It applies to navigation: control names, menus, titles, notices, web pages. The text of a field or a
+    document is read as it is written: the arrow keys, the word echo while you type, the line, the selection
+    and «read from here» use only the user's dictionary.
+  - You turn it off in the settings, «Common English words said well» (`reader.english_words`). It applies to
+    the assistant's voice too.
+- **File names** ([grillo/file_names.py](../grillo/file_names.py)): Piper, unlike the Windows voices, does not
+  normalize the text, and «IMG_20240312_154502.jpg» reaches it as a single word.
+  - Only what looks like a file name is rewritten: a word with a known extension or with an underscore, plus
+    dates written 2024-03-12.
+  - The name is split on hyphens, dots, CamelCase and between letters and digits; dates become «March 12,
+    2024», «v2» becomes «version 2», long numbers or numbers with leading zeros are said digit by digit,
+    acronyms (IMG, CV) and words with no vowels letter by letter.
+  - The extension is said after «dot» («dot P D F»), even a double one (.tar.gz, .xml.p7m). The extensions are
+    in the module and not in the dictionary because many are also words (app, log, c).
+  - The words for dates, «dot» and «version» follow Grillo's language
+    ([grillo/languages](../grillo/languages/__init__.py)).
+  - It applies to every voice, before the dictionary, but like the English words not to the text of a field or
+    a document.
+- **Learned labels** ([grillo/labels.py](../grillo/labels.py)): for controls that have no name, like icons.
+  - Grillo+E gives the element a name: type it and press Enter.
+  - Grillo+Shift+E asks the vision model for the name, on the cut-out of the element: Enter saves it.
+  - From then on the reader uses that name. The labels are in `labels.json` next to the settings
+    (`etichette.json` in 0.1.x: it is copied at the first start).
+  - An element is recognized by program, type and AutomationId; if the AutomationId is missing, by class and
+    position in the window.
+- **Grillo+Shift+D** describes the image or element you have reached, sending its cut-out to the vision model.
+- **Screen review, Grillo+Shift+R** ([grillo/review.py](../grillo/review.py)): for the windows that UI Automation
+  cannot see inside, like an app in a remote session (for example a management program), a Java program
+  without its bridge on, or one drawn by hand. There the reader finds only pixels: Grillo+B reads their text in
+  a row, but you cannot stop on one piece and click it.
+  - The text (Windows OCR) and the elements without text (icons, boxes, empty fields) become a list in reading
+    order. All on the PC and without a model: 0.2-1 s per screen.
+  - The role is said only when a fixed rule recognizes it ([grillo/roles.py](../grillo/roles.py)): button,
+    field, check box or option with its state (selected), drop-down. An icon is named from the text next to it
+    («icon, before Print»).
+  - Keys, while in review: down and up arrow (or Tab and Shift+Tab) the element after and before; Home and End
+    the first and the last; Page down and Page up the line after and before; a letter the next text that starts
+    with it; Space moves only the mouse over it (for tooltips); Enter clicks, Shift+Enter double-clicks, the
+    Applications key right-clicks; Esc leaves.
+  - After a click you leave the review, because the screen changes or you type into the app: to review it
+    again, press Grillo+Shift+R again. You also leave if the foreground window changes.
+  - Only the inside of the window is read, not the title bar. Live test: `tools\check_review.py` (16 steps,
+    holds keyboard and mouse for about twenty seconds).
+- **Commands window, Grillo+1** (or «Keyboard commands» in the Grillo menu): a tree with the commands divided by
+  topic (reading, moving between elements, searching, rotor, screen from pixels, voice, assistant, Grillo) and,
+  at the bottom, the [keys without the Grillo key](#keys-without-the-grillo-key): web pages, screen review,
+  touchpad gestures and the ones that always work. Each item says what it does, the key and a short
+  explanation; the same explanation is written under the tree.
+- **Keys you can change**: in the commands window choose a command, «Change key…», and press the new key.
+  The keys without the Grillo key cannot be changed.
+  - If the key is already used by another command, the window says so and asks before removing it.
+  - The choices are in `keys.json` (`tasti.json` in 0.1.x: it is copied at the first start, and the Italian
+    command ids still work), and the reader uses them at once.
+- Known limits: it does not read apps started as administrator, nor the lock screen (that needs `uiAccess`).
+  - **LibreOffice**: the text of a Writer document and of Calc cells is not read while you move (that would
+    need IAccessible2, which Grillo does not use yet). Right-click menus and dialogs are read; the menu bar only
+    if LibreOffice has already turned on its accessibility. The echo of what you type works.
+  - **GTK programs** (Geany, GIMP, Inkscape): on Windows they expose nothing to any screen reader. Screen review
+    remains (Grillo+Shift+R).
+- **Apps the reader cannot read**: run `tools\diagnosi.bat` (or `tools\diagnose_app.py`) with Grillo open. For
+  every window you move through it writes what the reader receives: process, element with focus, element tree,
+  what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--testi`
+  shows them); the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in
+  `.gitignore`).
+
+## Rotor
+
+Like VoiceOver's: you turn between some «modes» and then, with up and down, you do that mode. You use it with
+the Grillo key held down, like the other commands, and with the **left Alt**: on many keyboards, the right Alt
+is AltGr.
+
+- **Grillo + Alt + right and left arrow**: turns the rotor to the next and previous mode. It says the name of
+  the mode and, for settings, the value («Speed, 3»). After the last one it goes back to the first.
+- **Grillo + Alt + up and down arrow**: does what the mode says, backwards with up and forwards with down. For
+  settings, up raises and down lowers.
+
+The modes available depend on where you are:
+
+- **On a web page in browse mode**: headings, links, fields, buttons, landmarks. Up and down go to the previous
+  and the next one, like H, K, F, B and D with and without Shift.
+- **In a text field** (or on a page in focus mode): characters, words, lines. Up and down are the left and right
+  arrow (characters), Ctrl plus arrow (words), up and down arrow (lines), and you hear what that key would read.
+- **Always**: speed, volume, character echo, word echo. You hear the value at every step. Character and word
+  echo are turned on and off with up and down.
+
+The rotor remembers the chosen mode for each kind of place. If the chosen mode also applies where you go
+(speed, volume, echo), it stays; otherwise it goes back to the last one chosen there, and in a place where you
+have never been it starts from the first mode.
+
+- What you change from the rotor is **saved**, as with the settings: speed and volume stay for next time. The
+  same goes for Grillo + Ctrl + arrow keys (speed and volume) and for Grillo + 2 and 3 (echo). If a setting is
+  locked by IT policies, Grillo says so and the value does not change.
+- The arrow keys the rotor sends to the application arrive **without Alt**: Grillo removes Alt before sending
+  them, otherwise in the browser Alt + left arrow would mean «back». With every command given with Alt held,
+  Grillo at once sends (while Alt is still down) a key that does nothing, so that when you let go of Alt
+  Windows **does not open the menu** of the application.
+- **On screen**: for sighted people, a disc with the modes appears in the middle of the screen that holds the
+  foreground window, with the chosen mode highlighted and its value. It disappears by itself after a second and
+  a half, does not take the foreground, cannot be clicked and does not appear in screenshots
+  ([grillo/ui/disc.py](../grillo/ui/disc.py)). To see it without Grillo: `tools\demo_disc.py`.
+
+How to test it by hand (with Grillo open):
+
+- Notepad: Grillo + Alt + right arrow, then let go of Alt. The menu bar does not activate (the next key types in
+  the document, it does not open a menu).
+- Notepad with some text, rotor on «Characters»: Grillo + Alt + down arrow. The cursor moves forward one
+  character, you hear the character, and no menu opens.
+- Edge on a page with headings, rotor on «Headings»: Grillo + Alt + down arrow, then let go of Alt. You go to
+  the next heading, and letting go of Alt does not go back to the previous page.
+
+### The rotor on the touchpad
+
+**Grillo + Shift + T** turns touchpad mode on, and off. It says «Rotor on the touchpad, the mouse is frozen too.
+Esc to leave»; when it leaves, «Normal touchpad». **Esc** also leaves. With Esc and with Grillo + Shift + T the
+mouse is released at once, even if the reader is busy with an application that does not answer.
+
+While it is on, the touchpad no longer moves the pointer and does not click: it is only for the gestures. The
+mouse stays still too. For sighted people, a small «Rotor» label stays in a corner of the screen.
+
+Gestures:
+
+- **Two fingers turning**: turns the rotor, one step every 30 degrees or so (like Grillo + Alt + right or left
+  arrow: clockwise goes forward).
+- **One finger sliding up or down**: like Grillo + Alt + up or down arrow.
+- **One finger sliding right or left**: the next or previous element. Inside a page in browse mode it is the
+  down or up arrow; elsewhere, like Grillo + Shift + right or left arrow (without moving the focus).
+- **Double tap** with one finger: activates the element (Enter on the page, elsewhere like Grillo + Enter).
+- **Tap with two fingers**: silences the voice, like Ctrl.
+
+Limits:
+
+- It needs **Windows 11** and a **precision touchpad**. Otherwise Grillo says «Touchpad mode needs Windows 11» or
+  «No precision touchpad: use the rotor from the keyboard», and the rotor stays the keyboard one.
+- While it is on, Grillo turns off the Windows touchpad gestures (tap, tap and drag, two-finger tap, scrolling,
+  zoom), so they do not get in the way of its own, and puts them back as they were when it leaves. If Grillo
+  crashes while it is on, it puts them back at the next start.
+- The Windows **three and four finger** gestures (switching desktops, open windows) stay on and still work.
+  Grillo ignores them.
+- With a window started **as administrator** in the foreground, the mouse block and Esc do not work there,
+  unless Grillo is administrator too; taps stay off, because the Windows gestures are off for every window.
+- The restore file of the Windows gestures (`%APPDATA%\Grillo\touchpad_ripristino.json`), if it is left over from
+  a fall, puts the gestures back as they were then: if you changed them in the Windows settings in the meantime,
+  they go back to how they were before.
+- In the test benches that make Grillo react also to keys sent by a program (`also_injected`), moving in the
+  text from the rotor (characters, words, lines) does not work.
+- **It has not yet been tested on a real touchpad**: the logic is tested automatically, the rest is not. To test
+  it: `tools\check_rotor.py` (Windows 11, Grillo closed) turns the mode on, asks you to tap, turn and slide, and
+  at the end writes on the screen how many finger frames arrived, the gestures recognized and the clicks that
+  reached a button (they must be zero). It lasts at most 60 seconds, Esc to finish.
+
+## Command Prompt and terminal
+
+In the Command Prompt and in PowerShell, both in the classic Windows console and in Windows Terminal, Grillo
+reads by itself what the commands write: one line after another, after what it is saying, including the new
+prompt at the end. What you type is heard with the character and word echo, as in a text field, and is not
+repeated as output; with the arrow keys you read characters, words and lines.
+
+- **Long output.** If a command writes more than 50 lines at once, Grillo says «N more lines above» and then
+  only the last 20. In the classic console only the screen can be seen: when the output goes past it, Grillo
+  says «more lines above», without the number, and then the lines of the screen.
+- **Stopping the reading.** Any key stops it, as always (Control alone too); the lines not yet said are dropped.
+  If the command keeps writing, the new lines are read again.
+- **Up and down arrow** recall the earlier commands: you hear the command once. **Tab** completes a name: in
+  Windows Terminal you hear the completion.
+
+## LibreOffice
+
+In LibreOffice Grillo reads with IAccessible2, the accessibility that LibreOffice exposes (LibreOffice must be
+installed normally: its interfaces are in `program\UAccCOM.dll`).
+
+- **Writer.** With the right and left arrows you hear the character, with Control plus arrows the word, with
+  Home, End, up and down the line (not the whole paragraph); with Shift plus arrows the selection;
+  Grillo + L says the line, Grillo + Shift + S the selection. An empty paragraph is said as «empty». The
+  braille display follows the cursor.
+- **Calc.** Moving between cells you hear the coordinates and the content: «A1, 42», «A3, empty». If the
+  content of the cell changes, you hear the new value.
+
+## Apps that talk only to NVDA or JAWS
+
+Some applications made for blind people (Sonarpad, for example) do not describe to Windows what happens: they
+tell it directly to the screen reader they know. With another reader they would stay silent. Grillo takes the
+place of the receiver, on two channels:
+
+- **NVDA**: the local service that `nvdaControllerClient.dll` talks to. A small separate program,
+  `nativo\grillo_nvdactl.exe`, hosts it; the reader starts and closes it
+  ([how it is made](../nativo/nvdactl/LEGGIMI.md), in Italian).
+- **JAWS**: the `FreedomSci.JawsApi` object, for the apps that call it by name. Grillo registers it only for your
+  user and only while it is open.
+
+What arrives is said after what Grillo is saying, without interrupting it; a key stops it like any other reading.
+The same message sent to both channels is said only once.
+
+**You turn it off** in the settings, General category: «Receive the messages meant for NVDA» and «Receive the
+messages meant for JAWS».
+
+**With real NVDA or JAWS.** If NVDA or JAWS are open (or JAWS is installed) Grillo steps aside, to leave the
+messages to them. This behavior is tested only automatically, not with real NVDA and JAWS: if after starting NVDA
+the apps no longer talk to it, turn off «Receive the messages meant for NVDA» and restart NVDA.
+
+**Limits.**
+
+- Any program on the PC can talk to these two channels, as happens with NVDA. That is why at most 5000
+  characters of each message are said, and if an app talks faster than can be said (over about three minutes of
+  voice waiting) the extra messages are lost. A key stops the voice and empties the queue.
+- A message from an app waits in the queue for the end of what Grillo is saying, but it is interrupted, like any
+  reading, if right after it Grillo has something else to read (for example a change of focus). The same happens
+  with NVDA.
+- For JAWS, the apps that call it by name work; those that load its DLL usually try NVDA too.
+- The libraries that recognize NVDA or JAWS by their window, before talking, do not find Grillo.
+- Requests to be quiet are accepted and ignored. The messages for braille (`brailleMessage` of NVDA,
+  `BrailleString` of JAWS) go to the braille display as messages, without voice; NVDA's only with the
+  `grillo_nvdactl.exe` of version 0.1.14 or later, which comes with a reinstall.
+- Whoever installed Grillo before this feature and only updated it does not have `grillo_nvdactl.exe` (an update
+  brings only the code): the NVDA channel stays off until they reinstall. The JAWS one works.
+
+## Braille display
+
+Grillo shows on the braille display what it says: the element with focus, the line with the cursor in fields and
+documents, web pages, what the commands and the assistant answer, the notices of applications. You can also use
+it with the voice off.
+
+**Connecting it.** Usually there is nothing to do: just plug it in. Grillo looks for it by itself every few
+seconds, says «Braille display connected» with the name and the number of cells, and «Braille display
+disconnected» when you unplug it; if you plug it back in, it takes it again.
+
+- **Over USB** it finds the displays of the **HID braille standard**, which Windows recognizes without the
+  manufacturer's driver (Orbit Reader 20 and 40 set as HID, Orbit Slate 340, APH Mantis Q40, recent Focus 40,
+  Brailliant in OpenBraille mode), and those of four families with the **manufacturer's protocol**: Help Tech
+  (Handy Tech: Active Braille, Activator, Actilino, Basic Braille, Braille Star and the others), Eurobraille
+  (Esys, Esytime, b.note, b.book), Baum and those that use its protocol (VarioUltra, Pronto, Refreshabraille, Orbit
+  Reader in Baum mode), HumanWare Brailliant (also APH Mantis Q40 and Chameleon 20, BrailleOne, NLS eReader) in the
+  HumanWare protocol.
+- **Over Bluetooth** just pair it once in Windows (Settings, Bluetooth & devices, Add device): Grillo recognizes it
+  by the name it presents, like NVDA. If it is off or far away, it tries again every half minute, so it connects by
+  itself when you turn it on.
+- **With BRLTTY.** If [BRLTTY](https://brltty.app), the free program that knows almost every display, is installed
+  and running on the PC, and Grillo does not find the display by itself, it uses it through BRLTTY: so the displays
+  Grillo cannot drive directly work too (old Focus, HIMS, ALVA, Papenmeier, Seika and the others). The keys are
+  those BRLTTY has for that display. It is experimental: tested with a fake BRLTTY, not with the real one.
+- If you connect a display that Grillo recognizes but cannot drive yet (an old Focus, an ALVA), it says so.
+- If the display is already open in another screen reader (NVDA, JAWS, Narrator), Grillo says so once and takes it
+  by itself as soon as the other one lets it go. If Windows Narrator holds it even when closed, in Windows Settings,
+  Accessibility, Narrator, Braille, choose another driver or turn braille off.
+- **If it does not find it**, in the Braille settings choose «Display type» and, for a display over Bluetooth or on
+  a serial cable, «Display port» (Windows shows the COM port in Bluetooth & devices, More Bluetooth settings, COM
+  Ports). The older Help Tech displays with an FTDI USB-serial cable must be chosen this way: that chip is in many
+  other boards (like Grillo's), which Grillo must not disturb by searching by itself.
+
+**Manufacturer drivers: experimental.** They are ported from NVDA, but **none has yet been tested with a real
+display**. They are on by default and try only the devices they recognize by brand and model; you turn them off
+with «Manufacturer drivers (experimental)». If your display is one of these and something does not work, send the
+braille log (below, «If the display does not work»).
+
+**Multi-line displays.** HID displays with several lines (APH/HumanWare Monarch, Dot Pad and the others that
+present themselves as HID braille) all work: Grillo says how many lines and cells they have, and the text flows from
+one line to the next without breaking words: a word that does not fit starts on the next line. The routing keys work
+on every line. There is no real two-dimensional layout yet (tables in columns, a fixed status line) nor tactile
+graphics: they must be designed with the people who use these displays.
+
+**What you see.**
+
+- An element: the full name, the role and the state abbreviated. «Send btn», «Volume sldr 40»; check boxes with a
+  dot pattern, as in NVDA: ⣏⣿⣹ checked, ⣏⠀⣹ not, ⣏⠤⣹ partly. The abbreviations are provisional and can be changed
+  (below, «How an element is shown»). When a state changes (a check mark, a value) the display updates; object
+  navigation goes to the display too.
+- In a field or a document: the line with the cursor, with the cursor on dots 7 and 8 of its cell. The display
+  follows the cursor even when the mouse or the application moves it. Of passwords you see only the element, never
+  the text.
+- When you change window, its title at the end of the element.
+- On a web page in browse mode: the element you reach with the arrow keys, H, K and the other keys; it stays until
+  you move.
+- What a command answers (title, where I am, time, status bar, OCR, screen review) and the descriptions of the smart
+  features: as a message, which lasts according to how long it is and gets longer while you scroll it; long ones
+  stay to be read by scrolling.
+- The assistant's answer, while the voice says it: you can scroll it, and what comes after does not move your
+  reading.
+- A notice from an application, including those sent to the NVDA or JAWS display: it stays for the time chosen in
+  the settings (4 seconds), then what was there comes back, even if it changed in the meantime.
+- The display does not depend on the voice: with the voice silenced it keeps showing everything.
+
+**Display keys.** The basic ones follow NVDA; you change them in `braille_keys.json` (below).
+
+| Key | What it does |
+|---|---|
+| Scroll forward / back | The part after or before of the line. At the end of a line of text it goes to the start of the next line; at the start, to the end of the line before |
+| Routing key above a cell | In text it moves the cursor to that character; on a message it closes it. In study mode it says the character |
+| Joystick, d-pad or rocker up and down; space+dot 1, space+dot 4 | Up and down arrow |
+| Joystick or d-pad left and right; space+dot 3, space+dot 6 | Left and right arrow |
+| Center of the joystick or d-pad, rocker pressed; dot 8 | Enter |
+| Space+dots 4-6 / space+dots 1-3 | Tab / Shift+Tab |
+| Space+dots 1-5 | Esc |
+| Space+dots 1-3-4 | Alt |
+| Space+dots 3-4 / space+dots 1-4-5 | Windows / Windows+D |
+| Space+dots 2-3-4-5 | Alt+Tab |
+| Space+dots 1-2-3-4-5-6 | Read from here (continuous reading) |
+| Space+dots 1-3-4-5 | The Grillo menu |
+| Space+dots 2-3-4 (s for study) | Study mode on and off |
+
+**Typing from the display.** The dots without space type, with the chosen table: as from the PC keyboard, with
+the character and word echo. Space alone is the space, dot 7 alone deletes the last letter, dot 8 is Enter. With 6
+dots a sign (capital, number) is written together with the next cell. Italian 6-dot braille gives «à» and «[» the
+same cell, and «ì» and «/» too: after a letter Grillo types the accented letter («città», «lunedì»), at the start of
+a word the symbol; to type symbols the 8-dot table is better.
+
+**Study mode.** As in JAWS: a routing key says the character under the cell instead of moving the cursor, to learn
+or check a sign.
+
+**Continuous reading.** With «read from here» the display shows the sentence the voice is saying, and moves to the
+next one when the voice gets there.
+
+**Selection, formatting and tables.** In text the selected part has dots 7 and 8. With «Formatting on dots 7 and
+8» on (off by default), bold, italic and underline have them too, like JAWS attributes. In a table cell (Excel,
+Word, web pages) the display shows the column header when you change column.
+
+**Assistant confirmations.** When the assistant asks for a confirmation, the question stays on the display until
+you answer: y or n typed on the braille keyboard count as Y and N.
+
+**Changing the keys.** In the file `braille_keys.json`, next to `braille.json`, one combination per line: the key
+names joined by «+» (`dot1`…`dot8`, `space`, `space_left`, `space_right`, `forward`, `back`, `joystick_up`,
+`rocker_up`, `key_home`… and, for the manufacturer displays, the names you read in the braille log) and the
+action. For example:
+
+```json
+{
+  "space+dot1+dot4": "command:read_focus",
+  "rocker_up": "display:back",
+  "dot8": null
+}
+```
+
+The actions are `display:forward`, `display:back`, `display:study`, `keys:` with a combination (`keys:ctrl+s`,
+`keys:alt+f4`, `keys:shift+tab`) and `command:` with the name of a Grillo command (those of the commands window;
+the name is in the braille log when a key has no command). `null` removes a combination. The file is read again
+like `braille.json`.
+
+The names of 0.1.x still work, forever: the file `braille_tasti.json` (read if `braille_keys.json` is not there;
+the two are not merged), the keys `punto1`, `spazio`, `avanti`, `bilanciere_su`, `tasto_inizio`…, the actions
+`barra:avanti`, `tasti:maiusc+tab`, `comando:leggi_focus` with the Italian command ids. The file is never copied
+or rewritten: it is written by hand.
+
+**Settings**, Braille category: whether to use the display, the manufacturer drivers, the display type and port
+(for those that are not found by themselves), the table, how long messages last, the blinking cursor. They apply
+at once. The tables are: the default of Grillo's language (Italian 6 dot in Italian, English UEB grade 1 in
+English), Italian 6 dot, Italian 8 dot computer braille, English UEB grade 1, English (U.S.) 8 dot computer
+braille, and the Italian 8-dot fallback table. They are those of [liblouis](../nativo/liblouis/LEGGIMI.md) (page
+in Italian), the same as NVDA's; without liblouis (a code-only update does not bring it) Grillo uses the 8-dot
+fallback table.
+
+**How an element is shown.** What goes on the display for an element, the order and the abbreviations are chosen
+in the file `braille.json`, next to the settings (in the same folder as `keys.json`). Everything is optional; what
+is missing stays as it is. For example:
+
+```json
+{
+  "order": ["name", "role", "state", "position"],
+  "roles": {"button": "btn", "link": ""},
+  "states": {"not selected": ""},
+  "per_role": {"link": {"order": ["role", "name"]}},
+  "app": {"excel": {"order": ["name", "state"]}}
+}
+```
+
+- `order`: the pieces (`header`, `name`, `role`, `state`, `position`, `context`) and their sequence; a missing one is
+  not shown. `header` is the column header in a table, `context` the window title when you change window.
+- `roles`, `states`: how a role or a state is written, with its English id (`button`, `check box`, `checked`…, in
+  [grillo/braille_presentation.py](../grillo/braille_presentation.py)) or with the name the voice says; `""`
+  removes it.
+- `per_role`: a different order for a role. For the elements whose role the voice does not say (a list item) the
+  name Windows gives it applies.
+- `app`: the same rules, only for one program (the name of the executable without `.exe`).
+
+The names of 0.1.x still work, forever: `ordine`, `ruoli`, `stati`, `per_ruolo`, the pieces `nome`, `ruolo`…, the
+Italian ids of roles and states (`pulsante`, `non selezionata`…). If the same file has the Italian name and the
+English one, the English one wins.
+
+The file is read again when you change a braille setting or restart the reader (Diagnostics, «Restart the
+reader»). If something is wrong, `logs\braille.log` says what was dropped and why.
+
+**If the display does not work.** Grillo writes everything it sees of the display in `logs\braille.log`: the display
+found, how many cells it has, the keys it declares, every key pressed. In the Grillo menu, Diagnostics, you can read
+the «braille» log, and «Copy the report» puts it on the clipboard together with the others: that is the one to send
+with your report.

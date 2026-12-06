@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Banco del classificatore dei comandi detti (grillo/route.py) su questo portatile.
+"""Bench of the spoken-command classifier (grillo/route.py) on this laptop.
 
     .venv\\Scripts\\python tools\\bench_route.py [--modello int8|fp32|tutti]
 
-La lingua è quella di Grillo (GRILLO_LANGUAGE=it o en): esempi e regole dal suo profilo (grillo/languages),
-prove da PROVA (italiano) o PROVA_EN (inglese).
+The language is Grillo's (GRILLO_LANGUAGE=it or en): examples and rules from its profile (grillo/languages),
+tests from CHECK (Italian) or CHECK_EN (English).
 
-Misura, per la versione int8 e per quella intera di multilingual-e5-small:
-- caricamento e memoria;
-- tempo di una frase (una alla volta, come arriva da Whisper) con 1, 2 e tutti i thread;
-- precisione sulle frasi di PROVA, che non sono negli esempi della lingua (instrada.esempi_di()):
-  comandi riconosciuti, comandi sbagliati, richieste per l'assistente prese per comandi.
+Measures, for the int8 version and for the full one of multilingual-e5-small:
+- loading and memory;
+- time of one sentence (one at a time, as it arrives from Whisper) with 1, 2 and all the threads;
+- accuracy on the CHECK sentences, which are not in the language's examples (route.examples_of()):
+  commands recognized, wrong commands, requests for the assistant taken for commands.
 
-Le soglie si scelgono sugli esempi (lasciandone fuori uno alla volta), non sulle prove: le prove
-dicono come va su frasi nuove. La regola: nessuna richiesta per l'assistente presa per un comando,
-nessun comando scambiato con un altro; poi più comandi riconosciuti possibile.
+The thresholds are chosen on the examples (leaving one out at a time), not on the tests: the tests
+say how it does on new sentences. The rule: no request for the assistant taken for a command,
+no command mistaken for another; then as many commands recognized as possible.
 """
 
 import argparse
@@ -37,30 +37,30 @@ from grillo.route import BRAIN, Classifier, Embedding, _clean  # noqa: E402
 
 MODELS = {"int8": "model_qint8_avx512_vnni.onnx", "fp32": "model.onnx"}
 
-# Frasi nuove, scritte come le trascrive Whisper. Per i comandi, altri modi di dirli; per
-# l'assistente, soprattutto frasi che somigliano a un comando ma non lo sono.
+# New sentences, written as Whisper transcribes them. For commands, other ways of saying them; for
+# the assistant, mostly sentences that look like a command but are not.
 CHECK: dict[str, list[str]] = {
-    "leggi_titolo": ["mi leggi il titolo per favore", "Grillo, in che finestra mi trovo?", "che finestra ho aperto",
+    "read_title": ["mi leggi il titolo per favore", "Grillo, in che finestra mi trovo?", "che finestra ho aperto",
                      "come si chiama la finestra", "qual è il titolo di questa finestra"],
-    "dove_sono": ["dimmi dove mi trovo adesso", "ehm dove sono?", "su quale elemento mi trovo", "dove sono finito"],
-    "leggi_ora": ["sai dirmi che ore sono?", "che ore sono adesso", "oggi che giorno è", "mi dici la data",
+    "where_am_i": ["dimmi dove mi trovo adesso", "ehm dove sono?", "su quale elemento mi trovo", "dove sono finito"],
+    "read_time": ["sai dirmi che ore sono?", "che ore sono adesso", "oggi che giorno è", "mi dici la data",
                   "che ora abbiamo"],
-    "leggi_finestra": ["leggimi l'intera finestra", "leggi tutto il contenuto", "leggimi tutta la finestra per favore",
+    "read_window": ["leggimi l'intera finestra", "leggi tutto il contenuto", "leggimi tutta la finestra per favore",
                        "cosa c'è scritto in questa finestra"],
-    "leggi_da_qui": ["continua pure a leggere", "vai avanti con la lettura", "leggi da qui fino alla fine",
+    "read_from_here": ["continua pure a leggere", "vai avanti con la lettura", "leggi da qui fino alla fine",
                      "riprendi a leggere"],
-    "leggi_selezione": ["leggi la parte selezionata", "che testo ho selezionato", "dimmi il testo evidenziato"],
-    "leggi_stato": ["cosa c'è nella barra di stato", "leggimi la barra di stato", "cosa dice la barra in basso"],
-    "leggi_riga": ["rileggi la riga", "leggimi questa riga", "che c'è scritto su questa riga"],
-    "descrivi_schermata": ["descrivimi lo schermo", "cosa c'è in questa schermata", "dimmi cosa vedi sullo schermo",
+    "read_selection": ["leggi la parte selezionata", "che testo ho selezionato", "dimmi il testo evidenziato"],
+    "read_status_bar": ["cosa c'è nella barra di stato", "leggimi la barra di stato", "cosa dice la barra in basso"],
+    "read_line": ["rileggi la riga", "leggimi questa riga", "che c'è scritto su questa riga"],
+    "describe_screen": ["descrivimi lo schermo", "cosa c'è in questa schermata", "dimmi cosa vedi sullo schermo",
                            "com'è fatto lo schermo adesso"],
-    "riassumi": ["fammi un riassunto della pagina", "riassumimi questa pagina", "di che parla questa schermata",
+    "summarize": ["fammi un riassunto della pagina", "riassumimi questa pagina", "di che parla questa schermata",
                  "in poche parole cosa dice la pagina"],
-    "piu_veloce": ["puoi parlare più veloce", "velocizza la voce", "parla un po' più veloce"],
-    "piu_lento": ["parla più lentamente per favore", "rallenta", "parla un po' più lento"],
-    "piu_forte": ["parla un po' più forte", "voce più alta per favore", "alza un po' la voce"],
-    "piu_piano": ["abbassa un po' la voce", "parla più piano di volume", "voce un po' più bassa"],
-    "ripeti_risposta": ["ripetimi la risposta", "scusa non ho capito puoi ripetere", "come hai detto?",
+    "faster": ["puoi parlare più veloce", "velocizza la voce", "parla un po' più veloce"],
+    "slower": ["parla più lentamente per favore", "rallenta", "parla un po' più lento"],
+    "louder": ["parla un po' più forte", "voce più alta per favore", "alza un po' la voce"],
+    "quieter": ["abbassa un po' la voce", "parla più piano di volume", "voce un po' più bassa"],
+    "repeat_answer": ["ripetimi la risposta", "scusa non ho capito puoi ripetere", "come hai detto?",
                         "mi ripeti quello che hai detto"],
     BRAIN: [
         "che ore sono a Tokyo", "a che ora chiude la posta", "che giorno è il mio compleanno",
@@ -84,28 +84,28 @@ CHECK: dict[str, list[str]] = {
 }
 
 
-# Le stesse prove in inglese: frasi nuove per i comandi, e richieste per l'assistente che somigliano a un comando.
+# The same tests in English: new sentences for the commands, and requests for the assistant that look like a command.
 CHECK_EN: dict[str, list[str]] = {
-    "leggi_titolo": ["can you read me the title please", "Grillo, which window am I in?", "what window do I have open",
+    "read_title": ["can you read me the title please", "Grillo, which window am I in?", "what window do I have open",
                      "what's the name of this window", "what is the title of this window"],
-    "dove_sono": ["tell me where I am now", "um where am I?", "which element am I on", "where did I end up"],
-    "leggi_ora": ["can you tell me what time it is?", "what time is it now", "what day is today", "tell me the date",
+    "where_am_i": ["tell me where I am now", "um where am I?", "which element am I on", "where did I end up"],
+    "read_time": ["can you tell me what time it is?", "what time is it now", "what day is today", "tell me the date",
                   "what's the time right now"],
-    "leggi_finestra": ["read me the entire window", "read all the content", "read me the whole window please",
+    "read_window": ["read me the entire window", "read all the content", "read me the whole window please",
                        "what's written in this window"],
-    "leggi_da_qui": ["go ahead and keep reading", "carry on reading", "read from here to the end", "resume reading"],
-    "leggi_selezione": ["read the selected part", "what text did I select", "tell me the highlighted text"],
-    "leggi_stato": ["what's in the status bar", "read me the status bar", "what does the bar at the bottom say"],
-    "leggi_riga": ["reread the line", "read me this line", "what's written on this line"],
-    "descrivi_schermata": ["describe the screen for me", "what's on this screen", "tell me what you see on the screen",
+    "read_from_here": ["go ahead and keep reading", "carry on reading", "read from here to the end", "resume reading"],
+    "read_selection": ["read the selected part", "what text did I select", "tell me the highlighted text"],
+    "read_status_bar": ["what's in the status bar", "read me the status bar", "what does the bar at the bottom say"],
+    "read_line": ["reread the line", "read me this line", "what's written on this line"],
+    "describe_screen": ["describe the screen for me", "what's on this screen", "tell me what you see on the screen",
                            "what does the screen look like now"],
-    "riassumi": ["give me a summary of the page", "summarize this page for me", "what is this screen about",
+    "summarize": ["give me a summary of the page", "summarize this page for me", "what is this screen about",
                  "in a few words what does the page say"],
-    "piu_veloce": ["can you speak faster", "speed up your voice", "talk a bit faster"],
-    "piu_lento": ["speak more slowly please", "slow down", "talk a bit slower"],
-    "piu_forte": ["speak a bit louder", "louder voice please", "raise your voice a bit"],
-    "piu_piano": ["lower your voice a bit", "speak more softly", "a bit quieter voice"],
-    "ripeti_risposta": ["repeat the answer for me", "sorry I didn't understand can you repeat", "what was that?",
+    "faster": ["can you speak faster", "speed up your voice", "talk a bit faster"],
+    "slower": ["speak more slowly please", "slow down", "talk a bit slower"],
+    "louder": ["speak a bit louder", "louder voice please", "raise your voice a bit"],
+    "quieter": ["lower your voice a bit", "speak more softly", "a bit quieter voice"],
+    "repeat_answer": ["repeat the answer for me", "sorry I didn't understand can you repeat", "what was that?",
                         "repeat what you said"],
     BRAIN: [
         "what time is it in Tokyo", "what time does the post office close", "what day is my birthday",
@@ -190,7 +190,7 @@ def leave_out(clf: Classifier) -> dict:
 
 
 def memory(file: str) -> str:
-    """Da dove viene la memoria: il tokenizzatore, la sessione, la sessione senza «arena»."""
+    """Where the memory comes from: the tokenizer, the session, the session without the «arena»."""
     import onnxruntime
     from tokenizers import Tokenizer
 
@@ -199,7 +199,7 @@ def memory(file: str) -> str:
     r0 = proc.memory_info().rss
     tok = Tokenizer.from_file(str(route.FOLDER / "onnx" / "tokenizer.json"))
     r1 = proc.memory_info().rss
-    out.append(f"tokenizzatore +{(r1 - r0) / 2**20:.0f} MB")
+    out.append(f"tokenizer +{(r1 - r0) / 2**20:.0f} MB")
     for arena in (True, False):
         o = onnxruntime.SessionOptions()
         o.enable_cpu_mem_arena = arena
@@ -222,19 +222,19 @@ def memory(file: str) -> str:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--modello", choices=["int8", "fp32", "tutti"], default="tutti", dest='model')
-    p.add_argument("--radice", type=int, help="lettere della radice al posto di quelle del profilo (per provarne altre)", dest='root')
+    p.add_argument("--radice", type=int, help="stem letters in place of the profile's (to try others)", dest='root')
     a = p.parse_args()
     trial = CHECK if current_language() == "it" else CHECK_EN
-    print(f"Lingua: {current_language()}, radice {a.root or route.profile().stem_length} lettere")
+    print(f"Language: {current_language()}, stem {a.root or route.profile().stem_length} letters")
     all_ones = [f for phrases in trial.values() for f in phrases]
     n_commands = sum(len(v) for k, v in trial.items() if k != BRAIN)
     gram = {f: route.grammar(f) for f in all_ones}
     e = outcome(trial, gram)
-    print(f"Solo grammatica: {e['giusti']}/{n_commands} comandi riconosciuti, {e['presi']} richieste per l'assistente "
-          f"prese per comandi, {e['sbagliati']} scambiati")
+    print(f"Grammar only: {e['giusti']}/{n_commands} commands recognized, {e['presi']} requests for the assistant "
+          f"taken for commands, {e['sbagliati']} mixed up")
     for name in (["int8", "fp32"] if a.model == "tutti" else [a.model]):
         if not (route.FOLDER / "onnx" / MODELS[name]).exists():
-            print(f"\n== {name}: manca {MODELS[name]} in {route.FOLDER / 'onnx'}, salto")
+            print(f"\n== {name}: {MODELS[name]} missing in {route.FOLDER / 'onnx'}, skipping")
             continue
         print(f"\n== {name} ({MODELS[name]}, {(route.FOLDER / 'onnx' / MODELS[name]).stat().st_size / 2**20:.0f} MB)")
         proc = psutil.Process()
@@ -248,31 +248,31 @@ def main() -> None:
             clf.root = a.root
             clf.roots = {c: {w[:a.root] for f in el for w in route.content(f)} for c, el in clf.examples.items()}
         examples = time.perf_counter() - t0
-        print(f"   caricato in {load:.2f} s, {len(clf.classes)} esempi in {examples:.2f} s, "
-              f"memoria +{(proc.memory_info().rss - ram0) / 2**20:.0f} MB")
+        print(f"   loaded in {load:.2f} s, {len(clf.classes)} examples in {examples:.2f} s, "
+              f"memory +{(proc.memory_info().rss - ram0) / 2**20:.0f} MB")
         for threads in (1, 2, 0):
             e2 = Embedding(file=MODELS[name], threads=threads)
-            measure_times(e2, all_ones[:5])  # riscaldamento
+            measure_times(e2, all_ones[:5])  # warm-up
             times = measure_times(e2, all_ones)
-            print(f"   una frase, {threads or 'tutti i'} thread: mediana {statistics.median(times):.1f} ms, "
-                  f"p95 {sorted(times)[int(len(times) * 0.95)]:.1f} ms, massimo {max(times):.1f} ms")
-        print(f"   memoria: {memory(MODELS[name])}")
+            print(f"   one sentence, {threads or 'all'} threads: median {statistics.median(times):.1f} ms, "
+                  f"p95 {sorted(times)[int(len(times) * 0.95)]:.1f} ms, maximum {max(times):.1f} ms")
+        print(f"   memory: {memory(MODELS[name])}")
         v = leave_out(clf)
-        print(f"   esempi, uno alla volta lasciato fuori: {v['giusti']}/{v['comandi']} comandi riconosciuti, "
-              f"{v['errori']} errori")
+        print(f"   examples, one at a time left out: {v['giusti']}/{v['comandi']} commands recognized, "
+              f"{v['errori']} errors")
         for r in v["sbagli"]:
             print("     ~", r)
         vectors = embedder([_clean(f) for f in all_ones])
         scores = {f: clf.scores(f, v) for f, v in zip(all_ones, vectors)}
         dec = {f: (gram[f] or clf.decide(scores[f], f)) for f in all_ones}
         e = outcome(trial, dec)
-        print(f"   prove (frasi nuove), soglia {clf.threshold:.2f}, margine {clf.margin:+.2f}: {e['giusti']}/{n_commands} "
-              f"comandi riconosciuti, {e['mancati']} al cervello, {e['sbagliati']} scambiati, {e['presi']} richieste "
-              f"per l'assistente prese per comandi (su {len(trial[BRAIN])})")
+        print(f"   tests (new sentences), threshold {clf.threshold:.2f}, margin {clf.margin:+.2f}: {e['giusti']}/{n_commands} "
+              f"commands recognized, {e['mancati']} to the brain, {e['sbagliati']} mixed up, {e['presi']} requests "
+              f"for the assistant taken for commands (of {len(trial[BRAIN])})")
         for r in e["errori"]:
             print("     !", r)
         missed = [f for c, phrases in trial.items() if c != BRAIN for f in phrases if dec[f] is None]
-        print("   comandi mandati al cervello:", "; ".join(missed))
+        print("   commands sent to the brain:", "; ".join(missed))
     sys.stdout.flush()
     os._exit(0)
 

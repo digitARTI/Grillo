@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-# Portato da brailleDisplayDrivers/brailliantB.py di NVDA (GPL-2.0-or-later, qui sotto GPL-3.0-or-later):
+# Ported from NVDA's brailleDisplayDrivers/brailliantB.py (GPL-2.0-or-later, here under GPL-3.0-or-later):
 # Copyright (C) 2012-2026 NV Access Limited, Babbage B.V., Leonard de Ruijter
-"""Le barre HumanWare con il protocollo HumanWare: Brailliant BI 14, BI 32/40/80, BI 20X/40X, BrailleNote
-Touch, BrailleOne 20, NLS eReader 20, APH Mantis Q40 e Chameleon 20. SPERIMENTALE: portato da NVDA senza
-una barra vera per provarlo.
+"""The HumanWare displays with the HumanWare protocol: Brailliant BI 14, BI 32/40/80, BI 20X/40X, BrailleNote
+Touch, BrailleOne 20, NLS eReader 20, APH Mantis Q40 and Chameleon 20. EXPERIMENTAL: ported from NVDA without
+a real display to try it.
 
-Due modi di parlare, come in NVDA:
-- HID: le celle con un rapporto d'uscita (HR_BRAILLE, modulo 1, posizione 0, lunghezza, celle) mandato con
-  HidD_SetOutputReport; i tasti giù in un rapporto d'ingresso (HR_KEYS) con i loro codici fino al primo
-  zero; il numero di celle dalla feature HR_CAPS (byte 24) o, se lì è zero, dalla lunghezza del rapporto
-  d'uscita meno 4;
-- seriale (115200 baud, parità pari): pacchetti ESC, tipo, lunghezza, dati. MSG_INIT chiede chi c'è, la
-  risposta MSG_INIT_RESP ha il permesso nel byte 0 e le celle nel byte 2; MSG_KEY_DOWN e MSG_KEY_UP
-  portano un tasto alla volta.
+Two ways of talking, as in NVDA:
+- HID: the cells with an output report (HR_BRAILLE, module 1, position 0, length, cells) sent with
+  HidD_SetOutputReport; the keys down in an input report (HR_KEYS) with their codes up to the first
+  zero; the number of cells from the HR_CAPS feature (byte 24) or, if that is zero, from the length of the
+  output report minus 4;
+- serial (115200 baud, even parity): packets ESC, type, length, data. MSG_INIT asks who is there, the
+  answer MSG_INIT_RESP has the permission in byte 0 and the cells in byte 2; MSG_KEY_DOWN and MSG_KEY_UP
+  carry one key at a time.
 
-Il Bluetooth non c'è: NVDA riconosce quelle barre dal nome Bluetooth o dal produttore HID, e Grillo per ora
-trova solo dispositivi USB con VID e PID.
+Bluetooth is not there: NVDA recognizes those displays by the Bluetooth name or the HID manufacturer, and Grillo for now
+finds only USB devices with VID and PID.
 
-Mantis Q40, Chameleon 20 e Brailliant BI 20X/40X hanno anche (o solo, in modalità OpenBraille) l'interfaccia
-HID braille standard (pagina 0x41), che Grillo sa già usare: come NVDA, qui si prende solo la collezione
-con la pagina HumanWare (0x93), e le altre si rifiutano perché le prenda il driver HID standard.
+Mantis Q40, Chameleon 20 and Brailliant BI 20X/40X also have (or only, in OpenBraille mode) the standard
+braille HID interface (page 0x41), which Grillo already knows how to use: as NVDA does, here only the collection
+with the HumanWare page (0x93) is taken, and the others are refused so the standard HID driver takes them.
 """
 
 import logging
@@ -34,14 +34,14 @@ NAME = "HumanWare Brailliant"
 
 VID = 0x1C71
 
-# Gli apparecchi che hanno anche l'HID standard: di questi si prende solo la collezione HumanWare.
+# The devices that also have the standard HID: of these only the HumanWare collection is taken.
 HID_HUMANWARE_PAGE = {
     0xC111: "APH Mantis Q40",
     0xC101: "APH Chameleon 20",
     0xC131: "Brailliant BI 40X",
     0xC141: "Brailliant BI 20X",
 }
-# Gli altri HID (NVDA li prende senza guardare la pagina).
+# The other HID ones (NVDA takes them without looking at the page).
 HID_OTHERS = {
     0xC121: "HumanWare BrailleOne 20",
     0xCE01: "NLS eReader 20",
@@ -56,22 +56,22 @@ SERIALS = {
 }
 MODELS = {**HID_HUMANWARE_PAGE, **HID_OTHERS}
 
-# I nomi Bluetooth delle porte seriali che riconosce NVDA («Brailliant 80» è un nome intero, non un prefisso,
-# ma nessun altro nome comincia così). Le Brailliant via Bluetooth HID passano dall'elenco HID.
+# The Bluetooth names of the serial ports that NVDA recognizes ("Brailliant 80" is a whole name, not a prefix,
+# but no other name starts like that). Brailliant over Bluetooth HID goes through the HID list.
 BLUETOOTH_NAMES = ("Brailliant B", "Brailliant 80", "BrailleNote Touch")
 DEVICES = ([("hid", VID, pid) for pid in HID_HUMANWARE_PAGE]
                + [("hid", VID, pid) for pid in HID_OTHERS]
                + [("seriale", VID, pid) for pid in SERIALS])
 
-# Tempi e parametri della seriale (come in NVDA).
+# Serial timings and parameters (as in NVDA).
 TIMEOUT = 0.2
 BAUD_RATE = 115200
 PARITY = "E"
-WAIT_AFTER_OPEN = 1.0    # la Brailliant può non rispondere se le si parla subito dopo l'apertura
+WAIT_AFTER_OPEN = 1.0    # the Brailliant may not answer if spoken to right after opening
 TRIES = 3
 WAIT_BETWEEN_TRIES = 0.2
 
-# Seriale
+# Serial
 HEADER = b"\x1b"
 MSG_INIT = b"\x00"
 MSG_INIT_RESP = b"\x01"
@@ -85,22 +85,22 @@ HR_KEYS = b"\x04"
 HR_BRAILLE = b"\x05"
 HR_POWEROFF = b"\x07"
 HID_USAGE_PAGE = 0x93
-STANDARD_PAGE = 0x41        # l'HID braille standard: lo usa braille_hid
-CAPS_CELLS = 24               # il byte della feature HR_CAPS con il numero di celle
+STANDARD_PAGE = 0x41        # the standard braille HID: braille_hid uses it
+CAPS_CELLS = 24               # the byte of the HR_CAPS feature with the number of cells
 
-# I codici dei tasti, con i nomi di NVDA.
+# The key codes, with NVDA's names.
 KEY_NAMES = {
-    1: "power",  # Brailliant BI 32, 40 e 80.
-    # Tastiera braille (tutte tranne la Brailliant 80).
+    1: "power",  # Brailliant BI 32, 40 and 80.
+    # Braille keyboard (all except the Brailliant 80).
     2: "dot1", 3: "dot2", 4: "dot3", 5: "dot4", 6: "dot5", 7: "dot6", 8: "dot7", 9: "dot8",
     10: "space",
-    # Tasti di comando (Brailliant BI 32, 40 e 80).
+    # Command keys (Brailliant BI 32, 40 and 80).
     11: "c1", 12: "c2", 13: "c3", 14: "c4", 15: "c5", 16: "c6",
-    # Tasti per i pollici (tutte).
+    # Thumb keys (all).
     17: "up", 18: "left", 19: "right", 20: "down",
     # Joystick (Brailliant BI 14).
     21: "stickUp", 22: "stickDown", 23: "stickLeft", 24: "stickRight", 25: "stickAction",
-    # Calibrazione della BrailleNote Touch.
+    # BrailleNote Touch calibration.
     30: "calibrationOk", 31: "calibrationFail", 32: "calibrationEmpty", 34: "calibrationReset",
 }
 FIRST_ROUTING_KEY = 80
@@ -108,12 +108,12 @@ DOT1_KEY = 2
 DOT8_KEY = 9
 SPACE_KEY = 10
 
-# I tasti che fanno quello che in Grillo ha un nome comune (braille_hid.NOMI): in NVDA i pollici
-# sinistro e destro scorrono indietro e avanti, su e giù vanno alla riga prima e dopo, il joystick
-# della BI 14 fa le frecce e Invio.
+# The keys that do what has a common name in Grillo (braille_hid.NAMES): in NVDA the left and right
+# thumbs scroll back and forward, up and down go to the line before and after, the BI 14 joystick
+# does the arrows and Enter.
 _COMMON = {
     "left": "indietro", "right": "avanti", "up": "bilanciere_su", "down": "bilanciere_giu",
-    # Sulle BI 32/40/80 i tasti di comando fanno lo stesso (come nella mappa di NVDA).
+    # On the BI 32/40/80 the command keys do the same (as in NVDA's map).
     "c2": "indietro", "c5": "avanti", "c1": "bilanciere_su", "c3": "bilanciere_giu",
     "stickUp": "joystick_su", "stickDown": "joystick_giu", "stickLeft": "joystick_sinistra",
     "stickRight": "joystick_destra", "stickAction": "joystick_centro",
@@ -121,7 +121,7 @@ _COMMON = {
 
 
 def key_name(code: int) -> str | None:
-    """Il nome Grillo di un tasto che non è di instradamento; None se il codice non si conosce."""
+    """The Grillo name of a key that is not a routing key; None if the code is not known."""
     if DOT1_KEY <= code <= DOT8_KEY:
         return f"punto{code - DOT1_KEY + 1}"
     if code == SPACE_KEY:
@@ -133,7 +133,7 @@ def key_name(code: int) -> str | None:
 
 
 def decode(codes) -> tuple[frozenset[str], tuple[int, ...]]:
-    """Dai codici dei tasti di una combinazione ai nomi e alle celle (da 0) dei tasti di instradamento."""
+    """From the key codes of a combination to the names and cells (from 0) of the routing keys."""
     names, cells = set(), []
     for k in codes:
         if k >= FIRST_ROUTING_KEY:
@@ -141,22 +141,22 @@ def decode(codes) -> tuple[frozenset[str], tuple[int, ...]]:
             continue
         n = key_name(k)
         if n is None:
-            log.debug("Brailliant: tasto sconosciuto %d", k)
+            log.debug("Brailliant: unknown key %d", k)
         else:
             names.add(n)
     return frozenset(names), tuple(sorted(cells))
 
 
 def hid_keys(report: bytes) -> frozenset[int]:
-    """I tasti giù in un rapporto HR_KEYS: i codici dopo il numero del rapporto, fino al primo zero."""
+    """The keys down in an HR_KEYS report: the codes after the report number, up to the first zero."""
     return frozenset(report[1:].split(b"\x00", 1)[0])
 
 
 def packet(kind: bytes, data: bytes = b"") -> bytes:
-    """Un pacchetto seriale: ESC, tipo, lunghezza, dati."""
+    """A serial packet: ESC, type, length, data."""
     data = bytes(data)
     if len(data) > 255:
-        raise ValueError("pacchetto troppo lungo")
+        raise ValueError("packet too long")
     return HEADER + bytes(kind) + bytes([len(data)]) + data
 
 
@@ -165,42 +165,42 @@ def cells_packet_out(cells: list[int]) -> bytes:
 
 
 def cells_report(cells: list[int], n: int) -> bytes:
-    """Il rapporto d'uscita HID con le celle: id, modulo 1, posizione 0, lunghezza, celle."""
+    """The HID output report with the cells: id, module 1, position 0, length, cells."""
     return HR_BRAILLE + b"\x01\x00" + bytes([n & 0xFF]) + bytes(c & 0xFF for c in cells)
 
 
 def cells_from_caps(caps: bytes, write_size: int) -> int:
-    """Le celle di una barra HID: quelle della feature HR_CAPS, o se lì non ci sono la lunghezza del
-    rapporto d'uscita meno 4 (id, modulo, posizione, lunghezza)."""
+    """The cells of an HID display: those of the HR_CAPS feature, or if they are not there the length of the
+    output report minus 4 (id, module, position, length)."""
     if len(caps) > CAPS_CELLS and caps[CAPS_CELLS] > 0:
         return caps[CAPS_CELLS]
-    log.debug("Brailliant: HR_CAPS senza numero di celle, uso la lunghezza del rapporto d'uscita")
+    log.debug("Brailliant: HR_CAPS without a cell count, using the output report length")
     return max(0, (write_size or 0) - 4)
 
 
 def cells_from_init(data: bytes) -> int | None:
-    """Le celle dalla risposta seriale MSG_INIT_RESP; None se la barra non permette di comunicare."""
+    """The cells from the serial answer MSG_INIT_RESP; None if the display does not allow communication."""
     if len(data) < 3:
         return None
     if data[0] != 0:
-        log.debug("Brailliant: la barra dice che la comunicazione non è permessa")
+        log.debug("Brailliant: the display says communication is not allowed")
         return None
     return data[2]
 
 
 def hid_accepted(found_item) -> bool:
-    """Come i filtri di NVDA: per gli apparecchi che hanno anche l'HID standard solo la collezione con la
-    pagina HumanWare; per gli altri qualunque collezione, tranne quella braille standard."""
+    """Like NVDA's filters: for devices that also have the standard HID only the collection with the
+    HumanWare page; for the others any collection, except the standard braille one."""
     if found_item.pid in HID_HUMANWARE_PAGE:
         return found_item.page == HID_USAGE_PAGE
-    # Né la braille standard né tastiera (0x01) o tasti multimediali (0x0C): quelle collezioni Windows non le
-    # lascia aprire, e sembrerebbe una barra «usata da un altro programma».
+    # Neither standard braille nor keyboard (0x01) or media keys (0x0C): Windows does not let those collections
+    # be opened, and it would look like a display "used by another program".
     return found_item.page not in (STANDARD_PAGE, 0x01, 0x0C)
 
 
 class Combinations:
-    """I tasti giù e quando mandare il gesto: al primo rilascio di una combinazione, poi si ignorano gli
-    altri rilasci finché non si preme di nuovo (come _handleKeyRelease di NVDA)."""
+    """The keys down and when to send the gesture: at the first release of a combination, then the
+    other releases are ignored until a key is pressed again (like NVDA's _handleKeyRelease)."""
 
     def __init__(self):
         self.down: frozenset[int] = frozenset()
@@ -213,7 +213,7 @@ class Combinations:
         return self.down
 
     def report(self, down: frozenset[int]) -> frozenset[int] | None:
-        """HID: lo stato intero dei tasti. Restituisce la combinazione finita, se c'è."""
+        """HID: the whole key state. Returns the finished combination, if there is one."""
         out = None
         if len(down) > len(self.down):
             self._ignore = False
@@ -238,7 +238,7 @@ class Driver(braille_io.DisplayDriver):
         self._hid = found_item.kind == "hid"
         self._keys = Combinations()
         self._init_cells = 0
-        self._convert = None   # il thread di lettura può partire prima che l'apertura torni
+        self._convert = None   # the reading thread can start before the open returns
         if self._hid and not hid_accepted(found_item):
             raise OSError(f"HID collection with page {found_item.page:#x}: not a HumanWare one")
         if self._hid:
@@ -264,7 +264,7 @@ class Driver(braille_io.DisplayDriver):
             raise OSError("no response")
         self.cells = cells
         self.name = MODELS.get(found_item.pid) or SERIALS.get(found_item.pid) or found_item.name or NAME
-        log.info("Brailliant: %s, %d celle (%s su %s)", self.name, cells, found_item.kind, found_item.where)
+        log.info("Brailliant: %s, %d cells (%s on %s)", self.name, cells, found_item.kind, found_item.where)
         self._start()
 
     def _try(self) -> int:
@@ -272,18 +272,18 @@ class Driver(braille_io.DisplayDriver):
             try:
                 caps = self._convert.read_feature(HR_CAPS[0])
             except OSError as e:
-                log.debug("Brailliant: HR_CAPS non riuscita: %s", e)
+                log.debug("Brailliant: HR_CAPS failed: %s", e)
                 return 0
             return cells_from_caps(caps, getattr(self._convert, "write_size", 0))
         self._convert.write(packet(MSG_INIT))
         self._convert.wait_for(TIMEOUT)
         return self._init_cells
 
-    # --- scrittura ---
+    # --- writing ---
 
     def _send(self, cells: list[int]) -> None:
         if self._hid:
-            # Le HID HumanWare vogliono HidD_SetOutputReport: con WriteFile si bloccano o non ricevono.
+            # HumanWare HIDs want HidD_SetOutputReport: with WriteFile they block or do not receive.
             self._convert.set_output_report(cells_report(cells, self.cells))
         else:
             self._convert.write(cells_packet_out(cells))
@@ -291,16 +291,16 @@ class Driver(braille_io.DisplayDriver):
     def _turn_off(self) -> None:
         self._convert.close()
 
-    # --- lettura ---
+    # --- reading ---
 
     def _receive_serial(self, b: bytes) -> None:
         if b != HEADER:
-            log.debug("Brailliant: byte ignorato prima dell'inizio di un pacchetto: %r", b)
+            log.debug("Brailliant: byte ignored before the start of a packet: %r", b)
             return
         kind = self._convert.read(1)
         length_byte = self._convert.read(1)
         if not kind or not length_byte:
-            log.debug("Brailliant: pacchetto tronco")
+            log.debug("Brailliant: truncated packet")
             return
         data = self._convert.read(length_byte[0]) if length_byte[0] else b""
         self._packet(kind, data)
@@ -315,16 +315,16 @@ class Driver(braille_io.DisplayDriver):
         elif kind == MSG_KEY_UP and data:
             self._send_gesture(self._keys.released(data[0]))
         else:
-            log.debug("Brailliant: messaggio sconosciuto %r %r", kind, data)
+            log.debug("Brailliant: unknown message %r %r", kind, data)
 
     def _receive_hid(self, report: bytes) -> None:
         rid = report[0:1]
         if rid == HR_KEYS:
             self._send_gesture(self._keys.report(hid_keys(report)))
         elif rid == HR_POWEROFF:
-            log.info("Brailliant: la barra si spegne")
+            log.info("Brailliant: the display is turning off")
         else:
-            log.debug("Brailliant: rapporto sconosciuto %s", report.hex())
+            log.debug("Brailliant: unknown report %s", report.hex())
 
     def _send_gesture(self, codes) -> None:
         if not codes:

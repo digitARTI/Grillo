@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il modulo delle pagine web in Edge e Chrome: la modalità navigazione di grillo/web.py (`lettore.web`).
+"""The module for web pages in Edge and Chrome: the browse mode of grillo/web.py (`reader.web`).
 
-Vale quando la finestra in primo piano è di uno dei browser di `web.BROWSER`: non basta la classe, che è la
-stessa di Teams e di VS Code. Quando il focus passa a un altro modulo la pagina esce dalla modalità
-navigazione e i suoi tasti rapidi si spengono (`lasciato`)."""
+It applies when the foreground window is one of the browsers in `web.BROWSER`: the class is not enough, as it is the
+same as Teams and VS Code. When the focus moves to another module the page leaves browse mode
+and its quick keys turn off (`released`)."""
 
 from . import Module
 
@@ -30,7 +30,7 @@ class WebModule(Module):
             self.l.web.outside()
 
     def rotor_context(self, d: dict, window: int) -> str:
-        # Il focus dentro la pagina (non nella barra degli indirizzi) della finestra in primo piano.
+        # The focus inside the page (not in the address bar) of the foreground window.
         p = self.l.web
         page = p.inside and p.index is not None and p.index.hwnd == window
         if page and not p.typing:

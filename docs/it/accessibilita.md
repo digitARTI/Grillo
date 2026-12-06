@@ -3,7 +3,7 @@
 Grillo è fatto per chi non vede. Prima della pubblicazione tutto il codice è stato riletto con
 questo criterio, parte per parte: finestre Qt, overlay, installatore, lettore, voce, assistente,
 file di avvio. Questo documento dice che cosa è stato corretto e che cosa resta da fare. Torna al
-[README](../README.md).
+[README](../../README.it.md).
 
 La revisione è stata fatta leggendo il codice, non con un lettore di schermo reale. Va confermata
 su Windows con NVDA, Narrator e Accessibility Insights. Chi lo fa può scrivere i risultati in una
@@ -21,11 +21,12 @@ segnalazione: è il contributo più utile che si possa dare.
 - Ogni pagina della procedura guidata ha un testo raggiungibile con Tab, letto insieme al titolo.
 - Messaggi di errore a voce senza testo tecnico: microfono, trascrizione, avvio dell'assistente.
 - Se la tastiera di Grillo non parte, il saluto lo dice.
-- La conferma a voce (S o N) si dice anche a voce spenta.
+- La conferma a voce (S o N; Y o N in inglese) si dice anche a voce spenta.
 - Conflitti di mnemonici (Alt + lettera) nel dizionario e nella procedura guidata.
 - «Togli», «Copia tutto» e il ripristino di un tasto dicono che cosa è successo. «Cancella la
   cronologia» chiede conferma.
-- Il campo «Scrivi a Grillo» dell'overlay ha un nome. «Installa Grillo.cmd» e `avvia.bat` dicono
+- Il campo «Scrivi a Grillo» dell'overlay ha un nome. «Install Grillo.cmd» (nella 0.1.x «Installa
+  Grillo.cmd») e `avvia.bat` dicono
   che cosa fanno e non si chiudono in silenzio se manca qualcosa.
 
 ## Corretto dopo la pubblicazione
@@ -42,6 +43,9 @@ segnalazione: è il contributo più utile che si possa dare.
   annunciati anche come evento di accessibilità di Qt, così li sente chi usa NVDA o Narrator. Con le
   versioni di Qt più vecchie della 6.8 si usa la descrizione del controllo che cambia.
   Non provato con un lettore vero.
+- **Lingua.** Grillo parla italiano e inglese, scelti dalla lingua di Windows o dalle impostazioni. I messaggi
+  sono brevi e detti a voce, nella lingua dell'utente. Gli errori sono in parole semplici, senza nomi di eccezioni
+  o percorsi tecnici; i dettagli vanno nel diario, in inglese.
 
 ## Ancora da fare, dal più importante
 
@@ -59,8 +63,8 @@ segnalazione: è il contributo più utile che si possa dare.
 5. **Errori in rete.** «Il mio cervello non risponde» vale per rete assente, chiave rifiutata ed
    errore del servizio: vanno distinti.
 6. **Voce.** Mancano pausa e ripresa, la ripetizione dell'ultima frase del lettore e il cambio
-   voce da tastiera. I testi in altre lingue sono letti
-   con la voce italiana.
+   voce da tastiera. I testi in un'altra lingua sono letti
+   con la voce della lingua di Grillo.
 7. **Impostazioni.** Lo stato della chiave («impostata», «non impostata») sta in un testo che i
    lettori di schermo non leggono. Cambiare servizio con le frecce lancia una ricerca di rete per
    ogni freccia. Il dizionario scarta le modifiche alla chiusura senza chiedere.

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""I programmi Java (Swing) attraverso il Java Access Bridge.
+"""Java (Swing) programs through the Java Access Bridge.
 
-Di una finestra Swing Windows vede solo la cornice: dentro, per UI Automation e per l'accessibilità
-classica, non c'è niente. Java espone i suoi controlli per un'altra strada, il «ponte» (Java Access
-Bridge): una libreria che sta dentro ogni Java, `windowsaccessbridge-64.dll`, con cui si chiede alla
-macchina virtuale chi ha il focus e com'è fatto. Qui la si usa per descrivere quell'elemento nella
-stessa forma di eventi.descrivi, così il lettore lo dice come tutti gli altri.
+Of a Swing window, Windows sees only the frame: inside, for UI Automation and for classic
+accessibility, there is nothing. Java exposes its controls another way, the "bridge" (Java Access
+Bridge): a library that lives inside every Java, `windowsaccessbridge-64.dll`, used to ask the
+virtual machine who has the focus and what it is made of. Here it is used to describe that element in the
+same form as events.describe, so the reader says it like all the others.
 
-Il ponte funziona solo se è acceso per l'utente: Pannello di controllo, Accessibilità, «Attiva Java
-Access Bridge», oppure `jabswitch -enable` dalla cartella `bin` di Java (scrive
-`.accessibility.properties` nella cartella dell'utente). Se è spento, di Java si legge solo il titolo.
+The bridge works only if it is turned on for the user: Control Panel, Accessibility, "Enable Java
+Access Bridge", or `jabswitch -enable` from Java's `bin` folder (it writes
+`.accessibility.properties` in the user's folder). If it is off, only the title of a Java program can be read.
 
-descrizione() e dove_cercare() sono logica pura e si provano ovunque; Ponte ha bisogno di Windows.
+description() and where_to_look() are pure logic and can be tried anywhere; Bridge needs Windows.
 """
 
 import ctypes
@@ -30,7 +30,7 @@ log = logging.getLogger("grillo.java")
 LIBRARY = "windowsaccessbridge-64.dll"
 LIST_ENTRY, TREE_ITEM, MENU_ITEM, TAB, COMBO_BOX, CHECKBOX, RADIO = 50007, 50024, 50011, 50019, 50003, 50002, 50013
 BUTTON, FIELD = 50000, 50004
-# Il ruolo che Java dà (in inglese, uguale su ogni PC) -> il tipo con cui il lettore sa già dirlo.
+# The role Java gives (in English, the same on every PC) -> the type the reader already knows how to say.
 KINDS = {"push button": BUTTON, "toggle button": BUTTON, "check box": CHECKBOX, "radio button": RADIO,
         "combo box": COMBO_BOX, "text": FIELD, "password text": FIELD, "list": 50008, "menu": MENU_ITEM,
         "menu item": MENU_ITEM, "menu bar": 50010, "popup menu": 50009, "page tab": TAB, "page tab list": 50018,
@@ -40,16 +40,16 @@ KINDS = {"push button": BUTTON, "toggle button": BUTTON, "check box": CHECKBOX, 
         "root pane": 50033, "layered pane": 50033, "glass pane": 50033, "viewport": 50033, "scroll pane": 50033,
         "split pane": 50033, "editor pane": 50030, "file chooser": 50033, "color chooser": 50033, "canvas": 50033,
         "separator": 50038, "icon": 50006, "table header": 50034, "column header": 50035, "row header": 50035}
-# Chi tiene il focus mentre dentro si sceglie una voce: di questi si dice la voce scelta, col tipo giusto.
+# Whoever holds the focus while an item is chosen inside: for these the chosen item is said, with the right type.
 WITH_ITEMS = {"list": LIST_ENTRY, "tree": TREE_ITEM, "table": LIST_ENTRY, "page tab list": TAB}
 
 
 def description(info: dict, hwnd: int = 0, pid: int = 0, kind: int | None = None, amount: int = 0) -> dict:
-    """Un elemento di Java nella forma di eventi.descrivi (vedi lettore.frase e lettore.stati).
+    """A Java element in the form of events.describe (see reader.phrase and reader.states).
 
-    info sono i campi che il ponte restituisce: name, description, role_en_US, states_en_US,
-    indexInParent, x, y, width, height. tipo forza il tipo (la voce scelta in un elenco arriva da Java
-    come «etichetta»); quanti è quante voci ha chi la contiene, per dire «2 di 3»."""
+    info are the fields the bridge returns: name, description, role_en_US, states_en_US,
+    indexInParent, x, y, width, height. kind forces the type (the item chosen in a list comes from Java
+    as "label"); amount is how many items the one that contains it has, to say "2 of 3"."""
     role = str(info.get("role_en_US") or "").strip().lower()
     states = {s.strip().lower() for s in str(info.get("states_en_US") or "").split(",") if s.strip()}
     wanted_one = kind if kind is not None else KINDS.get(role)
@@ -60,7 +60,7 @@ def description(info: dict, hwnd: int = 0, pid: int = 0, kind: int | None = None
     ticked = "checked" in states
     if wanted_one == MENU_ITEM:
         d["menu_java"] = True
-        # (di un menu aperto Java dice anche «checked»: la spunta vale solo per le voci che ce l'hanno)
+        # (of an open menu Java also says "checked": the check mark counts only for the items that have one)
         d["di_menu"] = [word for applies, word in ((ticked and role in ("check box", "radio button"), pgettext("menu item", "checked")),
                                                    (role == "menu", _("submenu"))) if applies]
     elif role in ("check box", "toggle button"):
@@ -80,15 +80,15 @@ def description(info: dict, hwnd: int = 0, pid: int = 0, kind: int | None = None
 
 
 def choice_now(states) -> bool:
-    """Vero se tra gli stati nuovi di un elemento c'è «scelto» o «a fuoco». Delle voci di menu semplici
-    Java non manda eventi di focus: si sa che ci si è arrivati solo da questo cambio di stato."""
+    """True if among an element's new states there is "selected" or "focused". For simple menu items
+    Java sends no focus events: the only way to know you got there is this change of state."""
     present_ones = {s.strip().lower() for s in str(states or "").split(",")}
     return "selected" in present_ones or "focused" in present_ones
 
 
 def where_to_look(executable: str | None, environment: dict | None = None) -> list[str]:
-    """Dove può stare la libreria del ponte, in ordine: accanto al Java che ha aperto la finestra (ogni
-    Java ha la sua), nel Java indicato da JAVA_HOME, tra le librerie di Windows (i Java più vecchi)."""
+    """Where the bridge library can be, in order: next to the Java that opened the window (each
+    Java has its own), in the Java given by JAVA_HOME, among the Windows libraries (older Javas)."""
     environment = os.environ if environment is None else environment
     folders = []
     if executable:
@@ -100,7 +100,7 @@ def where_to_look(executable: str | None, environment: dict | None = None) -> li
 
 
 def java_window(d: dict | None) -> bool:
-    """Vero se l'elemento che Windows dà a fuoco è la cornice di una finestra Java."""
+    """True if the element Windows gives as focused is the frame of a Java window."""
     return bool(d) and str(d.get("classe") or "").startswith("SunAwt")
 
 
@@ -123,33 +123,33 @@ class _Pieces(ctypes.Structure):
     _fields_ = [("letter", ctypes.c_wchar), ("word", ctypes.c_wchar * 256), ("sentence", ctypes.c_wchar * 1024)]
 
 
-_OBJECT = ctypes.c_int64   # un oggetto di Java, visto da fuori
+_OBJECT = ctypes.c_int64   # a Java object, seen from outside
 _ON_EVENT = ctypes.CFUNCTYPE(None, ctypes.c_long, _OBJECT, _OBJECT)
 _ON_DESCENDANT = ctypes.CFUNCTYPE(None, ctypes.c_long, _OBJECT, _OBJECT, _OBJECT, _OBJECT)
 _ON_STATE = ctypes.CFUNCTYPE(None, ctypes.c_long, _OBJECT, _OBJECT, ctypes.c_wchar_p, ctypes.c_wchar_p)
-CHARACTER, WORD, LINE = 0, 2, 3  # le stesse unità di eventi.py
+CHARACTER, WORD, LINE = 0, 2, 3  # the same units as events.py
 
 
 class Bridge:
-    """Il collegamento con i programmi Java aperti. Parte da solo la prima volta che serve (focus_ora) e
-    resta in piedi: un thread suo smaltisce i messaggi con cui il ponte parla alle macchine virtuali.
+    """The connection with the open Java programs. It starts by itself the first time it is needed (focus_now) and
+    stays up: a thread of its own pumps the messages the bridge uses to talk to the virtual machines.
 
-    su_focus(istante): Java dice che il focus, o la voce scelta in un elenco, è cambiato: conviene guardare.
-    su_menu(descrizione, istante): si è arrivati su una voce di un menu di Java."""
+    on_focus(instant): Java says the focus, or the item chosen in a list, changed: worth a look.
+    on_menu(description, instant): an item of a Java menu was reached."""
 
     def __init__(self, on_focus: Callable[[float], None], on_menu: Callable[[dict, float], None]):
         self.on_focus, self.on_menu = on_focus, on_menu
         self._dll = None
         self._start_lock = threading.Lock()
-        self._tried: set[str] = set()   # librerie che non si sono caricate: non si riprovano a ogni tasto
-        self._focused: tuple[int, int] | None = None   # (macchina virtuale, elemento) dell'ultimo focus_ora
-        self._voice: tuple[int, int] | None = None      # l'ultima voce di menu annunciata
+        self._tried: set[str] = set()   # libraries that did not load: not tried again on every key
+        self._focused: tuple[int, int] | None = None   # (virtual machine, element) of the last focus_now
+        self._voice: tuple[int, int] | None = None      # the last menu item announced
         self.ready_since = 0.0
 
-    # --- avvio ---------------------------------------------------------------------------------
+    # --- start ---------------------------------------------------------------------------------
 
     def _start(self, hwnd: int) -> bool:
-        """Carica la libreria del ponte, cercandola a partire dal Java che ha aperto la finestra."""
+        """Loads the bridge library, looking for it starting from the Java that opened the window."""
         if self._dll is not None:
             return True
         with self._start_lock:
@@ -172,12 +172,12 @@ class Bridge:
                 threading.Thread(target=self._run, args=(path, ready), name="java", daemon=True).start()
                 ready.wait(5)
                 if self._dll is not None:
-                    log.info("Java Access Bridge caricato da %s", path)
+                    log.info("Java Access Bridge loaded from %s", path)
                     return True
             return False
 
     def _run(self, path: str, ready: threading.Event) -> None:
-        """Il thread del ponte: lo avvia e smaltisce i suoi messaggi (le risposte di Java arrivano così)."""
+        """The bridge's thread: starts it and pumps its messages (Java's answers arrive this way)."""
         from ctypes import wintypes
 
         try:
@@ -199,7 +199,7 @@ class Bridge:
                      [c_long, _OBJECT, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p, ctypes.c_short])):
                 function = getattr(dll, name)
                 function.restype, function.argtypes = return_type, arguments
-            # Tenuti in vita: il ponte li richiama finché il processo vive.
+            # Kept alive: the bridge calls them back as long as the process lives.
             self._callbacks = (_ON_EVENT(self._focus), _ON_EVENT(self._menu), _ON_DESCENDANT(self._descendant),
                               _ON_STATE(self._state))
             dll.setFocusGainedFP(self._callbacks[0])
@@ -208,7 +208,7 @@ class Bridge:
             dll.setPropertyStateChangeFP(self._callbacks[3])
             self._dll, self.ready_since = dll, time.perf_counter()
         except Exception as e:
-            log.info("Java Access Bridge non caricato da %s: %s", path, e)
+            log.info("Java Access Bridge not loaded from %s: %s", path, e)
             ready.set()
             return
         ready.set()
@@ -218,7 +218,7 @@ class Bridge:
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
 
-    # --- quello che Java dice da solo (thread del ponte: solo cose immediate) --------------------
+    # --- what Java says by itself (bridge thread: only immediate things) --------------------
 
     def _focus(self, vm: int, event: int, event_source: int) -> None:
         self._leave(vm, event, event_source)
@@ -239,11 +239,11 @@ class Bridge:
             if d and d["nome"]:
                 self.on_menu(d, t)
         except Exception:
-            log.debug("Voce di menu di Java non letta", exc_info=True)
+            log.debug("Java menu item not read", exc_info=True)
 
     def _state(self, vm: int, event: int, event_source: int, before, after) -> None:
-        """Uno stato è cambiato. Interessa quando una voce di menu diventa «scelta»: è così che Java dice
-        che ci si è arrivati sopra con le frecce."""
+        """A state changed. It matters when a menu item becomes "selected": that is how Java says
+        it was reached with the arrows."""
         try:
             self._leave(vm, event)
             if choice_now(after) and not choice_now(before):
@@ -254,10 +254,10 @@ class Bridge:
                     return self._menu(vm, 0, event_source)
             self._leave(vm, event_source)
         except Exception:
-            log.debug("Cambio di stato di Java non letto", exc_info=True)
+            log.debug("Java state change not read", exc_info=True)
 
     def _leave(self, vm: int, *objects: int) -> None:
-        """Dice a Java che questi oggetti non servono più: finché non lo si dice, non li butta."""
+        """Tells Java these objects are no longer needed: until it is told, it does not throw them away."""
         for o in objects:
             if o:
                 try:
@@ -265,7 +265,7 @@ class Bridge:
                 except Exception:
                     pass
 
-    # --- domande ---------------------------------------------------------------------------------
+    # --- questions ---------------------------------------------------------------------------------
 
     def _info(self, vm: int, object: int) -> _Info | None:
         info = _Info()
@@ -281,7 +281,7 @@ class Bridge:
         if kind is not None or role in ("menu", "menu item", "page tab"):
             amount = self._siblings(vm, object)
         if kind is None and role in ("check box", "radio button") and self._in_a_menu(vm, object):
-            kind = MENU_ITEM  # le voci di menu con la spunta: Java le chiama caselle
+            kind = MENU_ITEM  # menu items with a check mark: Java calls them check boxes
         d = description(fields, hwnd, 0, kind, amount)
         if role == "combo box" and info.accessibleSelection:
             choice = self._dll.getAccessibleSelectionFromContext(vm, object, 0)
@@ -295,7 +295,7 @@ class Bridge:
         return d
 
     def _siblings(self, vm: int, object: int) -> int:
-        """Quante voci ha chi contiene questo elemento."""
+        """How many items the one that contains this element has."""
         parent = self._dll.getAccessibleParentFromContext(vm, object)
         if not parent:
             return 0
@@ -322,8 +322,8 @@ class Bridge:
         return buffer.value
 
     def focus_now(self, hwnd: int) -> dict | None:
-        """L'elemento di Java che ha il focus nella finestra, o None se il ponte non c'è, è spento o non
-        ha ancora risposto. Di un elenco, un albero o un gruppo di schede dice la voce scelta."""
+        """The Java element that has the focus in the window, or None if the bridge is not there, is off or has not
+        answered yet. Of a list, a tree or a group of tabs it gives the chosen item."""
         if not hwnd or not self._start(hwnd):
             return None
         try:
@@ -354,12 +354,12 @@ class Bridge:
                         return d
             return self._describe(vm, object, hwnd)
         except Exception:
-            log.debug("Focus di Java non letto", exc_info=True)
+            log.debug("Java focus not read", exc_info=True)
             return None
 
     def menu_open(self) -> bool:
-        """Vero se l'ultima voce di menu annunciata è ancora quella scelta: con un menu aperto Java
-        continua a dire che il focus è dov'era prima, e non va ripetuto."""
+        """True if the last menu item announced is still the chosen one: with an open menu Java
+        keeps saying the focus is where it was before, and it must not be repeated."""
         if self._dll is None or not self._voice:
             return False
         try:
@@ -370,8 +370,8 @@ class Bridge:
             return False
 
     def text_at_cursor(self, unit: int) -> str | None:
-        """Il carattere, la parola o la riga dove sta il cursore nel campo di Java che ha il focus.
-        None se non è un campo di testo."""
+        """The character, word or line where the cursor is in the Java field that has the focus.
+        None if it is not a text field."""
         if self._dll is None or not self._focused:
             return None
         try:
@@ -380,7 +380,7 @@ class Bridge:
             if not self._dll.getAccessibleTextInfo(vm, object, ctypes.byref(text), 0, 0):
                 return None
             if text.caretIndex >= text.charCount:
-                return ""  # in fondo al testo
+                return ""  # at the end of the text
             if unit == LINE:
                 begin, end = ctypes.c_int(), ctypes.c_int()
                 if not self._dll.getAccessibleTextLineBounds(vm, object, text.caretIndex, ctypes.byref(begin),
@@ -397,5 +397,5 @@ class Bridge:
                 return None
             return chunks.word if unit == WORD else chunks.letter
         except Exception:
-            log.debug("Testo di Java non letto", exc_info=True)
+            log.debug("Java text not read", exc_info=True)
             return None

@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""L'assistente dentro Grillo intero: python -m grillo --assistente (lo avvia il supervisore).
+"""The assistant inside the whole of Grillo: python -m grillo --assistente (started by the supervisor).
 
-È il Grillo di __main__ (cervello, microfono, trascrizione, voce Kokoro), ma senza Qt e senza
-un'uscita audio sua:
-- quello che prima l'overlay mostrava va all'interfaccia (Remoto); chi non vede sente invece
-  suoni brevi e i messaggi importanti, detti dal nucleo;
-- la voce va al nucleo, che ha l'unica uscita audio (AudioNelNucleo): Kokoro sintetizza qui e
-  manda il suono a pezzi, la voce del lettore riceve il testo;
-- le conferme le chiede il nucleo a voce, l'interfaccia sull'overlay e la scheda sul display;
-- i comandi del lettore detti a voce («leggi il titolo») vanno al nucleo (route.py).
+It is the Grillo of __main__ (brain, microphone, transcription, Kokoro voice), but without Qt and
+without an audio output of its own:
+- what the overlay used to show goes to the interface (Remote); whoever cannot see hears short
+  sounds and the important messages instead, said by the core;
+- the voice goes to the core, which has the only audio output (AudioInCore): Kokoro synthesizes
+  here and sends the sound in pieces, the reader's voice receives the text;
+- the core asks for confirmations by voice, the interface on the overlay and the board on the display;
+- the reader commands said aloud ("leggi il titolo" / "read the title") go to the core (route.py).
 """
 
 import itertools
@@ -34,11 +34,11 @@ def suggestion() -> str:
 
 
 class AudioInCore:
-    """L'uscita della voce dell'assistente quando c'è il nucleo (tts.Speaker(uscita=...))."""
+    """The output of the assistant's voice when the core is there (tts.Speaker(output=...))."""
 
     def __init__(self, col: Link):
         self.col = col
-        self.core = False  # il supervisore dice se il nucleo è vivo (messaggio «pid»)
+        self.core = False  # the supervisor says whether the core is alive ("pid" message)
         self._numbers = itertools.count(1)
         self._waits: dict[int, threading.Event] = {}
         self._outcomes: dict[int, str] = {}
@@ -47,7 +47,7 @@ class AudioInCore:
         return self.core
 
     def display(self, text: str) -> None:
-        """Il testo che l'assistente sta per dire, per la barra braille del lettore (con qualunque voce)."""
+        """The text the assistant is about to say, for the reader's braille bar (with any voice)."""
         self.col.send({"t": "braille_assistente", "a": "nucleo", "testo": str(text)[:5000]})
 
     def play(self, audio: np.ndarray, rate: int, stop: threading.Event, on_level=None) -> None:
@@ -56,7 +56,7 @@ class AudioInCore:
         self.col.send({"t": "parla_audio", "a": "nucleo", "id": n, "hz": int(rate)},
                        np.ascontiguousarray(audio, dtype=np.int16).tobytes())
         duration = len(audio) / rate
-        # La sfera dell'overlay si muove con la voce: il livello ogni 50 ms, come quando suonava qui.
+        # The overlay sphere moves with the voice: the level every 50 ms, as when the sound played here.
         win = max(1, rate // 20)
         frames = audio[: len(audio) // win * win].astype(np.float32).reshape(-1, win)
         env = np.sqrt((frames ** 2).mean(axis=1)) if len(frames) else np.zeros(1)
@@ -64,7 +64,7 @@ class AudioInCore:
         self._wait_for(n, done, stop, duration, env, on_level)
 
     def text(self, text: str, stop: threading.Event) -> None:
-        """Lo dice il nucleo con la sua voce («la voce del lettore»)."""
+        """Said by the core with its voice ("the reader's voice")."""
         n = next(self._numbers)
         done = self._waits[n] = threading.Event()
         self.col.send({"t": "parla", "a": "nucleo", "canale": "assistente", "id": n, "testo": text})
@@ -72,7 +72,7 @@ class AudioInCore:
 
     def _wait_for(self, n, done, stop, duration, env, on_level) -> None:
         begin = time.monotonic()
-        # Il nucleo può farla aspettare (sta leggendo): la scadenza è larga, la fine la dice lui.
+        # The core may make it wait (it is reading): the deadline is wide, it says when it ends.
         deadline = begin + duration * 3 + 20
         try:
             while not done.wait(0.03):
@@ -80,13 +80,13 @@ class AudioInCore:
                     self.silence()
                     return
                 if time.monotonic() > deadline:
-                    log.warning("Il nucleo non ha detto quando ha finito il pezzo %d", n)
+                    log.warning("The core did not say when it finished chunk %d", n)
                     return
                 if on_level is not None and env is not None:
                     i = min(int((time.monotonic() - begin) * 20), len(env) - 1)
                     on_level(float(env[i]))
             if self._outcomes.get(n) == "interrotto":
-                stop.set()  # un tasto dell'utente l'ha zittita: il resto della risposta non si dice
+                stop.set()  # a user key silenced it: the rest of the answer is not said
         finally:
             self._waits.pop(n, None)
             self._outcomes.pop(n, None)
@@ -107,8 +107,8 @@ class AudioInCore:
 
 
 class Remote:
-    """Al posto dell'overlay per __main__.Grillo: stessa interfaccia, ma i messaggi vanno
-    all'interfaccia e, per chi non vede, suoni e frasi al nucleo."""
+    """In place of the overlay for __main__.Grillo: same interface, but the messages go
+    to the interface and, for whoever cannot see, sounds and sentences to the core."""
 
     @property
     def hint(self) -> str:
@@ -132,7 +132,7 @@ class Remote:
     def state(self, s: str, msg: str = "", icon: str = "") -> None:
         self._a("interfaccia", {"t": "stato", "s": s, "msg": msg, "icona": icon})
         busy = s in ("listening", "thinking", "speaking", "confirm")
-        if busy != getattr(self, "_busy", False):  # il supervisore non riavvia mentre l'assistente lavora
+        if busy != getattr(self, "_busy", False):  # the supervisor does not restart while the assistant is working
             self._busy = busy
             self._a("supervisore", {"t": "occupato", "v": busy})
         if s == "listening":
@@ -152,7 +152,7 @@ class Remote:
     def level(self, v: float) -> None:
         now = time.monotonic()
         if v and now - self._level_at < 0.045:
-            return  # basta un aggiornamento ogni 50 ms
+            return  # one update every 50 ms is enough
         self._level_at = now
         self._a("interfaccia", {"t": "livello", "v": round(float(v), 1)})
 
@@ -177,12 +177,12 @@ class Remote:
         self._say(message)
 
     def step_aside(self, x: int, y: int) -> None:
-        # Aspetta che l'overlay si sia tolto, ma non più di un secondo: il clic deve partire.
+        # Waits for the overlay to go away, but no more than a second: the click must go through.
         self.col.ask({"t": "scansati", "a": "interfaccia", "x": x, "y": y}, wait=1.0)
 
 
 def main(Grillo) -> None:
-    """Grillo: la classe di __main__ (passata da lì: importare __main__ una seconda volta lo rifarebbe)."""
+    """Grillo: the class of __main__ (passed in from there: importing __main__ a second time would redo it)."""
     end = threading.Event()
     state: dict = {"grillo": None, "error": ""}
     pronunciation = Pronunciation()
@@ -210,11 +210,11 @@ def main(Grillo) -> None:
             screen.OWN.update(int(p) for p in pid.values())
         elif t == "esci":
             end.set()
-            if g is None:  # sta ancora caricando i modelli nel thread principale: niente da salvare
+            if g is None:  # still loading the models in the main thread: nothing to save
                 os._exit(0)
         elif t == "impostazioni_cambiate":
             settings.SETTINGS.reload()
-            if {"dizionario", "lettore.parole_inglesi"} & set(msg.get("chiavi") or []):
+            if {"dizionario", "reader.english_words"} & set(msg.get("chiavi") or []):
                 pronunciation.load()
         elif t == "capire":
             threading.Thread(target=work_out, args=(msg,), name="capire", daemon=True).start()
@@ -231,42 +231,42 @@ def main(Grillo) -> None:
         name = route.command(text)
         if not name or not audio.core:
             return False
-        log.info("Comando del lettore detto a voce: %s -> %s", text, name)
+        log.info("Reader command spoken aloud: %s -> %s", text, name)
         col.send({"t": "comando", "a": "nucleo", "nome": name})
         return True
 
-    # audio e ui prima del canale: appena collegati il supervisore manda «pid», e messaggio() li usa
-    # (creati dopo, quel primo «pid» andava perso e l'assistente credeva che il nucleo non ci fosse)
+    # audio and ui before the channel: as soon as they connect the supervisor sends "pid", and message() uses them
+    # (created later, that first "pid" was lost and the assistant thought the core was not there)
     audio = AudioInCore(None)
     ui = Remote(None, end)
     col = Link("assistente", message, on_closed=end.set)
     audio.col = ui.col = col
-    if settings.read("intelligenti.contesto_lettore"):  # spento di base: vedi l'impostazione
+    if settings.read("smart.reader_context"):  # off by default: see the setting
         tools.context = lambda: col.ask({"t": "contesto?", "a": "nucleo"}, wait=3.0)
     try:
         g = Grillo(overlay=ui, output=audio, pronunciation=pronunciation)
         g.route = route_to_core
         state["grillo"] = g
-        log.info("Assistente pronto")
-        route.prepare()  # il classificatore dei comandi detti, in sottofondo (circa 2 s)
-        if settings.read("decisore.motore") == "locale":
+        log.info("Assistant ready")
+        route.prepare()  # the classifier of spoken commands, in the background (about 2 s)
+        if settings.read("decider.engine") == "local":
             from . import local_decider
 
-            local_decider.prepare()  # il decisore sul PC (circa 1,3 s): il primo clic non lo aspetta
-    except provider.MissingKey as e:  # il pacchetto non ha chiavi: ognuno mette la sua
-        log.warning("L'assistente non parte: %s", e)
+            local_decider.prepare()  # the decider on the PC (about 1.3 s): the first click does not wait for it
+    except provider.MissingKey as e:  # the package has no keys: everyone puts in their own
+        log.warning("The assistant does not start: %s", e)
         state["error"] = _("The assistant does not start because your {service} key is missing. You can enter it "
                             "from Grillo's menu, Grillo plus N, Settings, Assistant engines.").format(service=e.service)
-    except BaseException as e:  # anche SystemExit: per esempio un servizio scritto male
-        log.exception("L'assistente non parte")
+    except BaseException as e:  # SystemExit too: for example a badly written service
+        log.exception("The assistant does not start")
         state["error"] = (_("The assistant cannot start: {details}. Check Grillo's settings.").format(details=e)
                            if isinstance(e, SystemExit)
-                           else _("The assistant cannot start. The details are in the file assistente.log, in "
+                           else _("The assistant cannot start. The details are in the file assistant.log, in "
                                   "Grillo's logs folder."))
     if state["error"]:
         ui.alone(state["error"])
-    # Se non è partito resta acceso lo stesso, senza fare niente: riavviarlo non servirebbe, ci pensa
-    # il supervisore quando cambiano le impostazioni.
+    # If it did not start it stays on anyway, doing nothing: restarting it would not help, the
+    # supervisor takes care of it when the settings change.
     end.wait()
     if state["grillo"]:
         state["grillo"].brain.cancel()

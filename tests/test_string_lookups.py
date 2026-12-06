@@ -183,8 +183,8 @@ def _tree(name: str) -> ast.Module:
 
 def _table(tree: ast.Module, name: str):
     for node in tree.body:
-        if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-                and node.targets[0].id == name):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if len(targets) == 1 and isinstance(targets[0], ast.Name) and targets[0].id == name and node.value is not None:
             # literals and `("x",) * 2`: our own constant tables, evaluated without builtins
             return eval(compile(ast.Expression(node.value), name, "eval"), {"__builtins__": {}})  # noqa: S307
     raise AssertionError(f"{name} not found")
@@ -201,8 +201,9 @@ def _reader_attributes() -> set[str]:
 
 
 def _method(command_id: str) -> str:
-    """commands.method() without importing commands (it needs Windows): the table, or the id itself."""
-    return _table(_tree("commands.py"), "METHODS").get(command_id, command_id)
+    """commands.method() without importing commands (it needs Windows): the old ids of 0.1.x through
+    migrate.COMMAND_ALIASES, the new ones as they are."""
+    return _table(_tree("migrate.py"), "COMMAND_ALIASES").get(command_id, command_id)
 
 
 def _command_ids() -> set[str]:
@@ -220,9 +221,9 @@ def _command_ids() -> set[str]:
 
 def test_every_command_reaches_a_method_of_the_reader():
     attrs = _reader_attributes()
-    methods = _table(_tree("commands.py"), "METHODS")
+    methods = _table(_tree("migrate.py"), "COMMAND_ALIASES")
     ids = _command_ids()
-    assert {"leggi_focus", "leggi_titolo", "rotore_destra"} <= ids
+    assert {"read_focus", "read_title", "rotor_right"} <= ids
     assert sorted(m for m in methods.values() if m not in attrs) == []
     assert sorted(i for i in ids if _method(i) not in attrs) == []
 
@@ -256,9 +257,10 @@ def test_the_roles_of_python_m_grillo_are_argparse_destinations():
     for n in ast.walk(main):
         if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "add_argument" and n.args:
             dest = next((k.value for k in n.keywords if k.arg == "dest"), None)
-            option = _str(n.args[0])
-            if option and option.startswith("--"):
-                stored[option[2:]] = _str(dest) if dest is not None else option[2:].replace("-", "_")
+            for arg in n.args:  # every name of the option (--settings, --impostazioni)
+                option = _str(arg)
+                if option and option.startswith("--"):
+                    stored[option[2:]] = _str(dest) if dest is not None else _str(n.args[0])[2:].replace("-", "_")
         if isinstance(n, ast.For) and isinstance(n.iter, ast.Tuple) and "_DESTS[" in ast.unparse(n):
             looped.update(_str(e) for e in n.iter.elts)
         if isinstance(n, ast.GeneratorExp) and "_DESTS[" in ast.unparse(n):

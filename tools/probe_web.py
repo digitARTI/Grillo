@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Sonda per la Fase C: cosa espone UI Automation di una pagina web in Edge e in Chrome, e quanto costa.
+"""Probe for Phase C: what UI Automation exposes of a web page in Edge and in Chrome, and what it costs.
 
-    .venv\\Scripts\\python tools\\probe_web.py            tutti e due i browser
-    .venv\\Scripts\\python tools\\probe_web.py edge       uno solo
+    .venv\\Scripts\\python tools\\probe_web.py            both browsers
+    .venv\\Scripts\\python tools\\probe_web.py edge       just one
 
-Non manda tasti. Apre una pagina piccola (titoli, collegamenti, modulo, tabella, punti di
-riferimento) e una grande (circa 2000 elementi) in una finestra a sé con un profilo temporaneo,
-legge l'albero sotto il documento e stampa cosa c'è e in quanti millisecondi.
+It sends no keys. Opens a small page (headings, links, form, table, landmarks) and a large one
+(about 2000 elements) in a window of its own with a temporary profile, reads the tree under
+the document and prints what is there and in how many milliseconds.
 """
 
 import os
@@ -19,13 +19,13 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
 
-from grillo import events  # noqa: E402  (prima di tutto: imposta COM multithread)
+from grillo import events  # noqa: E402  (first of all: sets multithreaded COM)
 from grillo.reader import reader_present  # noqa: E402
 
 from bench_reader_app import BROWSER, WEB_PAGE as PAGE, open_page as open_, big_page  # noqa: E402
 
-# Oltre a quelle del lettore: ruolo e proprietà ARIA, livello del titolo, punto di riferimento,
-# livello, raggiungibile con Tab, riga e colonna della cella, righe e colonne della tabella.
+# Besides those of the reader: ARIA role and properties, heading level, landmark,
+# level, reachable with Tab, row and column of the cell, rows and columns of the table.
 EXTRA = {"aria": 30101, "aria_prop": 30102, "titolo": 30173, "riferimento": 30157, "riferimento_nome": 30158,
           "livello": 30154, "tab": 30009, "riga": 30064, "colonna": 30065, "ha_cella": 30029,
           "righe": 30062, "colonne": 30063, "ha_griglia": 30026, "fuori": 30022, "controllo": 30016}
@@ -37,13 +37,13 @@ def request(u):
         try:
             r.AddProperty(pid)
         except Exception as e:
-            print(f"  proprietà {pid} rifiutata: {e}")
+            print(f"  property {pid} rejected: {e}")
     return r
 
 
 def document(u, hwnd: int, seconds: float = 8.0):
-    """Il documento della pagina, quando ha dentro qualcosa (i browser accendono l'accessibilità
-    alla prima domanda di un client, non prima)."""
+    """The page's document, when it has something inside (browsers turn accessibility on
+    at a client's first query, not before)."""
     end, t0 = time.monotonic() + seconds, time.perf_counter()
     cond = u.CreatePropertyCondition(30003, 50030)
     while time.monotonic() < end:
@@ -75,7 +75,7 @@ def read(u, doc, r, vision) -> tuple[list, float]:
 
 def probe(which_one: str, folder: str) -> None:
     exe = next((e for e in BROWSER[which_one] if os.path.exists(e)), "")
-    print(f"\n===== {which_one}: {exe or 'non trovato'}")
+    print(f"\n===== {which_one}: {exe or 'not found'}")
     if not exe:
         return
     u = events.uia()
@@ -87,21 +87,21 @@ def probe(which_one: str, folder: str) -> None:
         child, hwnd = open_(exe, folder, name, html, title)
         try:
             if not hwnd:
-                print(f"  {name}: la finestra non si è aperta")
+                print(f"  {name}: the window did not open")
                 continue
             time.sleep(1.5)
             doc, ms = document(u, hwnd)
             if doc is None:
-                print(f"  {name}: nessun documento con contenuto sotto la finestra")
+                print(f"  {name}: no document with content under the window")
                 continue
-            print(f"  {name}: documento pronto dopo {ms:.0f} ms dalla prima domanda")
+            print(f"  {name}: document ready after {ms:.0f} ms from the first question")
             for label, vision in (("controlli", u.ControlViewCondition), ("contenuto", u.ContentViewCondition),
                                      ("tutto", u.RawViewCondition)):
                 times = []
                 for _ in range(3):
                     lines, ms = read(u, doc, r, vision)
                     times.append(ms)
-                print(f"  {name} vista «{label}»: {len(lines)} elementi, {min(times):.0f}-{max(times):.0f} ms")
+                print(f"  {name} view «{label}»: {len(lines)} elements, {min(times):.0f}-{max(times):.0f} ms")
                 if everything and label == "controlli":
                     for d in lines:
                         extra = {k: d[k] for k in ("aria", "aria_prop", "titolo", "riferimento", "riferimento_nome",

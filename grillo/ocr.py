@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Lettura del testo dai pixel con l'OCR (in locale, nella lingua di Grillo): quello di Windows o RapidOCR.
+"""Reading text from pixels with OCR (locally, in Grillo's language): the Windows one or RapidOCR.
 
-Serve per le finestre che UI Automation non vede dentro: app in sessione remota
-(RemoteApp, Desktop remoto, Citrix), che sul PC sono solo un'immagine. Le scritte
-riconosciute diventano elementi con la loro posizione sullo schermo, che Grillo può
-leggere e cliccare con il mouse come i controlli veri.
+It is for windows that UI Automation cannot see into: apps in a remote session
+(RemoteApp, Remote Desktop, Citrix), which on the PC are only an image. The recognized
+texts become elements with their position on the screen, which Grillo can read
+and click with the mouse like real controls.
 """
 
 import asyncio
@@ -14,8 +14,8 @@ import time
 
 from PIL import Image, ImageGrab
 
-# onnxruntime (RapidOCR, Piper) va caricato prima che parta l'OCR di Windows (WinRT):
-# nell'ordine opposto Python si chiude di colpo con un errore di memoria.
+# onnxruntime (RapidOCR, Piper) must be loaded before Windows OCR (WinRT) starts:
+# in the opposite order Python exits abruptly with a memory error.
 try:
     import onnxruntime  # noqa: F401
 except ImportError:
@@ -23,22 +23,22 @@ except ImportError:
 
 log = logging.getLogger("grillo.ocr")
 
-# Ingrandire l'immagine aiuta l'OCR con i caratteri piccoli delle interfacce.
+# Enlarging the image helps OCR with the small characters of interfaces.
 SCALE = 2
-# Due parole sulla stessa riga separate da più di tante altezze di riga sono
-# elementi diversi (voci di menu, celle di tabella, pulsanti affiancati).
+# Two words on the same line separated by more than this many line heights are
+# different elements (menu items, table cells, side-by-side buttons).
 GAP = 1.2
 
 _engine = None
 
 
 def grab(rect: tuple[int, int, int, int]) -> Image.Image:
-    """Immagine di una zona dello schermo (coordinate dello schermo)."""
+    """Image of an area of the screen (screen coordinates)."""
     return ImageGrab.grab(bbox=rect, all_screens=True)
 
 
 def language() -> str:
-    """La lingua dell'OCR di Windows chiesta per prima: quella di Grillo («it-IT», «en-US»)."""
+    """The Windows OCR language asked for first: Grillo's ("it-IT", "en-US")."""
     from .languages import profile
 
     return profile().ocr_language
@@ -50,7 +50,7 @@ def _get_engine():
         from winrt.windows.globalization import Language
         from winrt.windows.media.ocr import OcrEngine
 
-        # Prima la lingua di Grillo (grillo/languages); se Windows non ha quel pacchetto, quelle dell'utente.
+        # Grillo's language first (grillo/languages); if Windows does not have that pack, the user's own.
         _engine = OcrEngine.try_create_from_language(Language(language())) or \
             OcrEngine.try_create_from_user_profile_languages()
         if _engine is None:
@@ -62,8 +62,8 @@ async def _recognize(img: Image.Image):
     from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
     from winrt.windows.storage.streams import DataWriter
 
-    # A colori: in grigi è il 40% più veloce e in media legge uguale, ma in una tabella di prova
-    # perdeva dei numeri di ticket a inizio riga, sempre.
+    # In color: in grayscale it is 40% faster and on average reads the same, but in a test table
+    # it always lost ticket numbers at the start of a row.
     writer = DataWriter()
     writer.write_bytes(img.convert("RGBA").tobytes("raw", "BGRA"))
     bitmap = SoftwareBitmap.create_copy_from_buffer(writer.detach_buffer(), BitmapPixelFormat.BGRA8,
@@ -72,29 +72,29 @@ async def _recognize(img: Image.Image):
 
 
 def read(rect: tuple[int, int, int, int], engine: str | None = None) -> list[tuple[str, tuple[int, int, int, int]]]:
-    """Scritte nella zona dello schermo, nell'ordine di lettura: (testo, rettangolo sullo schermo)."""
+    """Texts in the screen area, in reading order: (text, rectangle on the screen)."""
     return read_image(grab(rect), (rect[0], rect[1]), engine)
 
 
 def read_image(img: Image.Image, origin: tuple[int, int] = (0, 0), engine: str | None = None,
                gap: float | None = None) -> list[tuple[str, tuple[int, int, int, int]]]:
-    """Come read, su un'immagine già catturata (anche dal banco di prova). Motori (OCR_ENGINE):
-    windows   OCR di Windows: veloce (0,2-0,4 s), salta cifre e simboli isolati
-    rapidocr  PaddleOCR PP-OCRv5 latino via onnxruntime: legge anche cifre e sigle, 1-3 s sulla CPU
-    gap: la distanza che separa due scritte sulla stessa riga, in altezze di riga (GAP se manca)."""
+    """Like read, on an image already captured (also from the test bench). Engines (OCR_ENGINE):
+    windows   Windows OCR: fast (0.2-0.4 s), skips isolated digits and symbols
+    rapidocr  PaddleOCR PP-OCRv5 Latin via onnxruntime: also reads digits and acronyms, 1-3 s on the CPU
+    gap: the distance that separates two texts on the same line, in line heights (GAP if missing)."""
     from .config import CONFIG
 
     t0 = time.monotonic()
     engine = engine or CONFIG.ocr_engine
     segments = _reading_order(_rapid(img, origin) if engine == "rapidocr" else _windows(img, origin, gap or GAP))
-    log.info("OCR %s: %d scritte in %.2fs", engine, len(segments), time.monotonic() - t0)
+    log.info("OCR %s: %d texts in %.2fs", engine, len(segments), time.monotonic() - t0)
     return segments
 
 
 def _reading_order(segments: list[tuple[str, tuple[int, int, int, int]]]) -> list:
-    """Dall'alto in basso e, nella stessa riga, da sinistra a destra. Una scritta sta nella riga
-    corrente se il suo centro verticale è entro metà altezza da quello della riga: così due celle
-    della stessa riga non si invertono per un pixel di differenza."""
+    """Top to bottom and, within the same line, left to right. A text is in the current
+    line if its vertical center is within half a height of the line's: so two cells
+    of the same row do not swap because of a one-pixel difference."""
     rows: list[list] = []
     for s in sorted(segments, key=lambda s: (s[1][1] + s[1][3]) / 2):
         cy, h = (s[1][1] + s[1][3]) / 2, s[1][3] - s[1][1]
@@ -109,7 +109,7 @@ def _reading_order(segments: list[tuple[str, tuple[int, int, int, int]]]) -> lis
 
 
 _rapid_engine = None
-MIN_SCORE = 0.6  # sotto questa fiducia RapidOCR legge spesso icone come lettere a caso
+MIN_SCORE = 0.6  # below this confidence RapidOCR often reads icons as random letters
 
 
 def _rapid(img: Image.Image, origin: tuple[int, int]) -> list[tuple[str, tuple[int, int, int, int]]]:
@@ -123,7 +123,7 @@ def _rapid(img: Image.Image, origin: tuple[int, int]) -> list[tuple[str, tuple[i
             "Rec.model_type": ModelType.MOBILE})
     import numpy as np
 
-    res = _rapid_engine(np.asarray(img.convert("RGB"))[:, :, ::-1])  # vuole BGR come OpenCV
+    res = _rapid_engine(np.asarray(img.convert("RGB"))[:, :, ::-1])  # it wants BGR like OpenCV
     out = []
     for quad, text, score in zip(res.boxes if res.boxes is not None else [], res.txts or [], res.scores or []):
         if score < MIN_SCORE or not text.strip():
@@ -135,7 +135,7 @@ def _rapid(img: Image.Image, origin: tuple[int, int]) -> list[tuple[str, tuple[i
 
 
 def _windows(img: Image.Image, origin: tuple[int, int], gap: float = GAP) -> list[tuple[str, tuple[int, int, int, int]]]:
-    """Le parole vicine sulla stessa riga restano insieme, quelle lontane si separano."""
+    """Nearby words on the same line stay together, distant ones are separated."""
     scale = SCALE if max(img.size) * SCALE <= 10_000 else 1
     if scale != 1:
         img = img.resize((img.width * scale, img.height * scale), Image.LANCZOS)

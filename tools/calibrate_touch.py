@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Calibra il touch del display: compaiono delle crocette agli angoli da toccare.
+"""Calibrates the display's touch: crosshairs appear at the corners to be touched.
 
     .venv\\Scripts\\python tools\\calibrate_touch.py [COM7]
 
-I valori restano salvati nella scheda. Chiudi Grillo prima di lanciarla.
+The values stay saved on the board. Close Grillo before launching it.
 """
 
 import json
@@ -19,13 +19,13 @@ ser.port, ser.baudrate, ser.timeout = port, 115200, 0.2
 ser.dtr = ser.rts = False
 ser.open()
 ser.write((json.dumps({"t": "calibrate"}) + "\n").encode())
-print("Tocca il centro di ogni crocetta sul display, una alla volta (hai 2 minuti)...")
+print("Touch the center of each cross on the display, one at a time (you have 2 minutes)...")
 buf, end = b"", time.time() + 120
 while time.time() < end:
     buf += ser.read(256)
     if b'"calibrated"' in buf:
-        print("Fatto: calibrazione salvata sul display.")
+        print("Done: calibration saved on the display.")
         break
 else:
-    print("Tempo scaduto: nessuna calibrazione ricevuta.")
+    print("Time is up: no calibration received.")
 ser.close()

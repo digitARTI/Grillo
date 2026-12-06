@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""Aggiornamenti dalle release di GitHub: solo il codice (la cartella grillo\), firmato.
+r"""Updates from the GitHub releases: the code only (the grillo\ folder), signed.
 
-Il progetto è in docs/aggiornamenti.md. In breve:
-- controlla(): una richiesta anonima alle release; il manifesto di quella nuova si legge solo se la
-  firma Ed25519 è di una delle CHIAVI scritte qui sotto;
-- scarica(), prepara(): lo zip si controlla (firma, SHA-256, dimensione, voci) prima di toccare
-  qualsiasi file fuori da aggiornamenti\;
-- applica(), all_avvio(), segna_riuscito(): lo scambio delle cartelle si fa con Grillo fermo (lo
-  chiama avvio.py, che sta fuori da grillo\ e quindi non viene mai sostituito); se la versione nuova
-  non parte, torna quella vecchia.
+The design is in docs/updates.md. In short:
+- check(): an anonymous request to the releases; the manifest of the new one is read only if the
+  Ed25519 signature is from one of the KEYS written below;
+- download(), prepare(): the zip is checked (signature, SHA-256, size, entries) before touching
+  any file outside aggiornamenti\;
+- applica(), all_avvio(), mark_succeeded(): the folders are swapped with Grillo stopped (avvio.py
+  calls them; it lives outside grillo\ and so is never replaced); if the new version does not
+  start, the old one comes back.
 
-Questo file deve poter essere caricato da solo (avvio.py lo legge dal percorso): per applica(),
-all_avvio() e segna_riuscito() usa solo la libreria standard. PyNaCl serve soltanto a controllare le
-firme. Gli indirizzi e le chiavi sono fissi: nessuna variabile d'ambiente li cambia. Chi fa un fork li
-cambia qui. I testi delle eccezioni sono già adatti a essere detti all'utente.
+This file must be loadable on its own (avvio.py reads it by path): applica(), all_avvio() and
+mark_succeeded() use only the standard library. PyNaCl is needed only to check signatures. The
+addresses and the keys are fixed: no environment variable changes them. Whoever makes a fork
+changes them here. The exception texts are already fit to be said to the user.
 """
 
 import hashlib
@@ -68,20 +68,20 @@ else:
 
 log = logging.getLogger("grillo.aggiorna")
 
-# Le chiavi pubbliche (Ed25519, in esadecimale): quella in uso e quella di riserva. Una release vale se il
-# manifesto è firmato da una qualsiasi delle due.
+# The public keys (Ed25519, in hexadecimal): the one in use and the spare one. A release is valid if the
+# manifest is signed by either of them.
 KEYS: tuple[str, ...] = (
-    "89a8a76ffd3c5c50a112c6d158ece4117778c20ee51967931c390adb0ef17831",  # in uso
-    "8a6281c7e26fc1a5c101be5fcb2df4e27d46ce374d9f86dbb0320dc724e95f9e",  # di riserva
+    "89a8a76ffd3c5c50a112c6d158ece4117778c20ee51967931c390adb0ef17831",  # in use
+    "8a6281c7e26fc1a5c101be5fcb2df4e27d46ce374d9f86dbb0320dc724e95f9e",  # spare
 )
-MAX_ZIP = 50 << 20            # un aggiornamento del solo codice è di pochi MB
+MAX_ZIP = 50 << 20            # a code-only update is a few MB
 MAX_UNPACKED = 200 << 20
 FORBIDDEN = {".exe", ".dll", ".pyd", ".bat", ".cmd", ".lnk", ".msi", ".scr", ".ps1", ".vbs", ".com"}
-START_TRIES = 2               # avvii senza successo dopo un aggiornamento prima di tornare indietro
-RETRIES = 5                   # tentativi di rinominare le cartelle (un antivirus può tenerle un attimo)
+START_TRIES = 2               # unsuccessful starts after an update before going back
+RETRIES = 5                   # attempts to rename the folders (an antivirus may hold them for a moment)
 FOLDER = "aggiornamenti"
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
-last_outcome = ""             # dell'ultimo controllo(): «ok» (c'è una versione nuova), «aggiornato» o «errore»
+last_outcome = ""             # of the last check(): "ok" (there is a new version), "aggiornato" (up to date) or "errore" (error)
 
 
 class ErroreAggiornamento(Exception):
@@ -91,7 +91,7 @@ class ErroreAggiornamento(Exception):
 @dataclass(frozen=True)
 class Source:
     api: str
-    allowed: tuple[str, ...]  # host ammessi; «.x.com» ammette anche i sottodomini
+    allowed: tuple[str, ...]  # allowed hosts; ".x.com" also allows subdomains
     https: bool = True
 
 
@@ -110,7 +110,7 @@ class Available:
     size: int
 
 
-# --- versioni e firme -----------------------------------------------------------------------------------
+# --- versions and signatures -----------------------------------------------------------------------------------
 
 def numbers(v: str) -> tuple[int, ...]:
     if not re.fullmatch(r"\d+(\.\d+){0,3}", str(v).strip().lstrip("v")):
@@ -119,7 +119,7 @@ def numbers(v: str) -> tuple[int, ...]:
 
 
 def verify_manifest(data: bytes, signature: bytes, public_keys: tuple[str, ...]) -> dict:
-    """Il manifesto come dizionario, se la firma è di una delle chiavi. Altrimenti ErroreAggiornamento."""
+    """The manifest as a dictionary, if the signature is from one of the keys. Otherwise ErroreAggiornamento."""
     try:
         from nacl.exceptions import BadSignatureError
         from nacl.signing import VerifyKey
@@ -135,7 +135,7 @@ def verify_manifest(data: bytes, signature: bytes, public_keys: tuple[str, ...])
 
 
 def packages_ok(minimums: dict) -> bool:
-    """Le librerie che il codice nuovo richiede ci sono, almeno alla versione indicata?"""
+    """Are the libraries the new code requires present, at least at the stated version?"""
     for name, minima in minimums.items():
         try:
             if numbers(metadata.version(name)) < numbers(minima):
@@ -145,7 +145,7 @@ def packages_ok(minimums: dict) -> bool:
     return True
 
 
-# --- rete -----------------------------------------------------------------------------------------------
+# --- network -----------------------------------------------------------------------------------------------
 
 def _allowed(url: str, source: Source) -> bool:
     u = urlparse(url)
@@ -162,7 +162,7 @@ def _current_version() -> tuple[str, int]:
 
 
 class _AllowedOnly(HTTPRedirectHandler):
-    """Anche i reindirizzamenti devono restare tra gli host ammessi, a ogni passo."""
+    """The redirects too must stay among the allowed hosts, at every step."""
 
     def __init__(self, source: Source):
         self.source = source
@@ -178,7 +178,7 @@ def _open_request(url: str, source: Source):
         raise ErroreAggiornamento(_("The update address is not allowed"))
     r = build_opener(_AllowedOnly(source)).open(
         Request(url, headers={"User-Agent": f"Grillo/{_current_version()[0]}"}), timeout=20)
-    if not _allowed(r.geturl(), source):  # anche dopo i reindirizzamenti
+    if not _allowed(r.geturl(), source):  # also after the redirects
         r.close()
         raise ErroreAggiornamento(_("The update address is not allowed"))
     return r
@@ -194,8 +194,8 @@ def _fetch(url: str, source: Source, maximum: int) -> bytes:
 
 def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, now_base: int | None = None,
               now_version: str | None = None) -> "Available | str | None":
-    """Una versione nuova: Disponibile; un testo da dire se serve il pacchetto completo; None se non c'è
-    niente (o se non si riesce a controllare: gli errori di rete vanno solo nel diario)."""
+    """A new version: Available; a text to say if the full package is needed; None if there is
+    nothing (or if the check cannot be done: network errors go only to the log)."""
     global last_outcome
     public_keys = KEYS if public_keys is None else public_keys
     if now_version is None or now_base is None:
@@ -208,7 +208,7 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
         name = f"grillo-{v}"
         man = verify_manifest(_fetch(url[f"{name}.json"], source, 1 << 16),
                                  _fetch(url[f"{name}.json.sig"], source, 1 << 10), public_keys)
-        # Si da' retta solo al manifesto firmato, non al resto di quello che dice l'API.
+        # Only the signed manifest is trusted, not the rest of what the API says.
         if str(man["versione"]) != v:
             raise ErroreAggiornamento(_("The manifest does not match the release"))
         if numbers(v) <= numbers(now_version) or v in fixed_discarded():
@@ -223,15 +223,15 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
                            str(man["sha256"]), int(man["dimensione"]))
     except ErroreAggiornamento as e:
         last_outcome = "errore"
-        log.warning("Controllo degli aggiornamenti: %s", e)
-    except Exception as e:  # rete assente, proxy, risposta strana: non è un problema dell'utente
+        log.warning("Update check: %s", e)
+    except Exception as e:  # no network, proxy, odd response: not a problem for the user
         last_outcome = "errore"
-        log.info("Controllo degli aggiornamenti non riuscito: %s", e)
+        log.info("Update check failed: %s", e)
     return None
 
 
 def fixed_discarded() -> set[str]:
-    """Versioni da non riproporre (le scrive all_avvio): ognuno le ha nella sua installazione."""
+    """Versions not to be proposed again (written by all_avvio): each installation has its own."""
     try:
         return set(discarded(_root()))
     except Exception:
@@ -243,7 +243,7 @@ def _root() -> Path:
 
 
 def download(d: Available, folder: Path, source: Source = SOURCE, progress=None) -> Path:
-    """Lo zip in cartella, controllato (dimensione e SHA-256). Un file a metà non resta."""
+    """The zip in the folder, checked (size and SHA-256). A half-downloaded file does not stay."""
     if d.size > MAX_ZIP:
         raise ErroreAggiornamento(_("The update is bigger than expected: I am not downloading it"))
     folder.mkdir(parents=True, exist_ok=True)
@@ -269,7 +269,7 @@ def download(d: Available, folder: Path, source: Source = SOURCE, progress=None)
 
 
 def check_zip(path: Path) -> None:
-    """Solo voci sotto grillo/, senza .., senza percorsi assoluti né collegamenti, senza eseguibili."""
+    """Only entries under grillo/, without .., without absolute paths or links, without executables."""
     try:
         with zipfile.ZipFile(path) as z:
             names, total = [], 0
@@ -277,7 +277,7 @@ def check_zip(path: Path) -> None:
                 p = PurePosixPath(i.filename.replace("\\", "/"))
                 if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0] != "grillo" or ":" in i.filename:
                     raise ErroreAggiornamento(_("The update has a path that is not allowed: I am discarding it"))
-                # Windows toglie punti e spazi finali dai nomi, e certi nomi sono dispositivi.
+                # Windows strips trailing dots and spaces from names, and some names are devices.
                 if any(s != s.rstrip(". ") or s.split(".")[0].upper() in RESERVED for s in p.parts):
                     raise ErroreAggiornamento(_("The update has a name that is not allowed: I am discarding it"))
                 if (i.external_attr >> 16) & 0o170000 == 0o120000:
@@ -294,7 +294,7 @@ def check_zip(path: Path) -> None:
         raise ErroreAggiornamento(_("The update file is damaged: I am discarding it")) from None
 
 
-# --- stato sul disco --------------------------------------------------------------------------------------
+# --- state on disk --------------------------------------------------------------------------------------
 
 def _cart(root: Path) -> Path:
     return root / FOLDER
@@ -325,7 +325,7 @@ def _discard(root: Path, version: str) -> None:
 
 
 def prepare(path: Path, d: Available, root: Path) -> None:
-    """Estrae lo zip (già scaricato e controllato) in aggiornamenti\\nuova e lo segna pronto."""
+    """Extracts the zip (already downloaded and checked) into aggiornamenti\\nuova and marks it ready."""
     check_zip(path)
     new_one = _cart(root) / "nuova"
     shutil.rmtree(new_one, ignore_errors=True)
@@ -346,11 +346,11 @@ def _rename(since: Path, a: Path) -> None:
 
 
 def applica(root: Path) -> str | None:
-    """Scambia grillo\\ con la versione pronta (Grillo deve essere fermo). La versione applicata, o None."""
+    """Swaps grillo\\ with the ready version (Grillo must be stopped). The version applied, or None."""
     ready_flag = _cart(root) / "pronto.json"
     new_one = _cart(root) / "nuova" / "grillo"
     grillo, old = root / "grillo", root / "grillo.vecchia"
-    if not ready_flag.exists() or not grillo.is_dir():  # senza grillo\\ non si tocca niente: la vecchia è l'unica copia
+    if not ready_flag.exists() or not grillo.is_dir():  # without grillo\\ nothing is touched: the old one is the only copy
         return None
     info = _read(ready_flag, {})
     if not new_one.is_dir() or not info.get("versione"):
@@ -358,16 +358,16 @@ def applica(root: Path) -> str | None:
         return None
     trial = _cart(root) / "in_prova.json"
     try:
-        _write(trial, {"versione": info["versione"], "avvii": 0})  # prima dello scambio: la rete di sicurezza c'è già
+        _write(trial, {"versione": info["versione"], "avvii": 0})  # before the swap: the safety net is already in place
         shutil.rmtree(old, ignore_errors=True)
         _rename(grillo, old)
         try:
             _rename(new_one, grillo)
-        except OSError:  # non è entrata: la vecchia torna al suo posto subito
+        except OSError:  # did not go in: the old one goes straight back to its place
             _rename(old, grillo)
             raise
     except OSError as e:
-        log.exception("Aggiornamento non applicato")
+        log.exception("Update not applied")
         trial.unlink(missing_ok=True)
         raise ErroreAggiornamento(_("I could not apply the update: a Grillo folder was locked. I will try again at the next start.")) from e
     try:
@@ -375,7 +375,7 @@ def applica(root: Path) -> str | None:
         ready_flag.unlink(missing_ok=True)
         shutil.rmtree(_cart(root) / "nuova", ignore_errors=True)
     except OSError:
-        log.exception("Aggiornamento applicato, ma lo stato non si scrive")
+        log.exception("Update applied, but the state file cannot be written")
     return info["versione"]
 
 
@@ -389,9 +389,9 @@ def _swap_with_old(root: Path) -> None:
 
 
 def all_avvio(root: Path) -> str | None:
-    """Da chiamare a ogni avvio, prima di tutto. Il testo da dire all'utente, o None."""
+    """To be called at every start, before anything else. The text to say to the user, or None."""
     grillo, old = root / "grillo", root / "grillo.vecchia"
-    if not grillo.exists() and old.is_dir():  # l'applicazione si è interrotta tra le due rinomine
+    if not grillo.exists() and old.is_dir():  # the application was interrupted between the two renames
         _rename(old, grillo)
         return _("The update did not finish: I put the previous version back.")
     trial = _cart(root) / "in_prova.json"
@@ -417,7 +417,7 @@ def _go_back(root: Path, version: str, requested: bool = False) -> str:
 
 
 def mark_succeeded(root: Path) -> None:
-    """La versione nuova ha girato bene: da qui non si torna più indietro da sola."""
+    """The new version ran fine: from here on it does not go back by itself."""
     (_cart(root) / "in_prova.json").unlink(missing_ok=True)
 
 
@@ -426,8 +426,8 @@ def on_trial(root: Path) -> bool:
 
 
 def mark_failed(root: Path) -> bool:
-    """La versione nuova non funziona (lo dice chi la vede girare): al prossimo avvio, che avvio.py fa
-    con Grillo fermo, torna la vecchia. False se non c'era niente in prova."""
+    """The new version does not work (said by whoever sees it run): at the next start, which avvio.py does
+    with Grillo stopped, the old one comes back. False if nothing was on trial."""
     trial = _cart(root) / "in_prova.json"
     info = _read(trial, None)
     if not info or not (root / "grillo.vecchia").is_dir():
@@ -437,8 +437,8 @@ def mark_failed(root: Path) -> bool:
 
 
 def fallita(root: Path) -> str | None:
-    """Come segna_fallita, ma subito (solo con Grillo fermo: lo chiama avvio.py quando la versione
-    nuova non si carica). Il testo da dire, o None se non c'era niente in prova."""
+    """Like mark_failed, but at once (only with Grillo stopped: avvio.py calls it when the new
+    version does not load). The text to say, or None if nothing was on trial."""
     info = _read(_cart(root) / "in_prova.json", None)
     if not info or not (root / "grillo.vecchia").is_dir():
         return None
@@ -446,7 +446,7 @@ def fallita(root: Path) -> str | None:
 
 
 def ask_rollback(root: Path) -> bool:
-    """L'utente vuole la versione precedente: si fa al prossimo avvio, con Grillo fermo. False se non c'è."""
+    """The user wants the previous version: done at the next start, with Grillo stopped. False if there is none."""
     if not (root / "grillo.vecchia").is_dir():
         return False
     version = _read(_cart(root) / "stato.json", {}).get("ultima", "")
@@ -455,7 +455,7 @@ def ask_rollback(root: Path) -> bool:
 
 
 def go_back(root: Path) -> bool:
-    """A richiesta dell'utente: rimette la versione precedente, se c'è. Vale dal prossimo avvio."""
+    """At the user's request: puts the previous version back, if there is one. Valid from the next start."""
     if not (root / "grillo.vecchia").is_dir():
         return False
     version = _read(_cart(root) / "stato.json", {}).get("ultima", "")

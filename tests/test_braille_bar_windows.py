@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del braille che servono Windows: liblouis.dll vera, la ricerca dei dispositivi HID, i tasti della
-barra nel lettore. Una barra vera non serve: quella si prova a mano (logs/braille.log)."""
+"""Braille tests that need Windows: the real liblouis.dll, the search for HID devices, the bar's keys
+in the reader. A real bar is not needed: that is tested by hand (logs/braille.log)."""
 
 import sys
 import time
@@ -20,10 +20,10 @@ def test_liblouis_at_6_dots_puts_the_capital_sign_and_positions_match():
     t = Louis("it-it-comp6")
     assert t.version.startswith("3.")
     cells, since, a = t("Ciao")
-    assert len(cells) == 5                    # il segno di maiuscola prende una cella in più
-    assert since == [0, 2, 3, 4]                 # la C è dopo il segno
+    assert len(cells) == 5                    # the capital sign takes one more cell
+    assert since == [0, 2, 3, 4]                 # the C comes after the sign
     assert a[0] == a[1] == 0 and a[2:] == [1, 2, 3]
-    assert all(0 <= c <= 0x3F for c in cells)  # 6 punti: niente punti 7 e 8
+    assert all(0 <= c <= 0x3F for c in cells)  # 6 dots: no dots 7 and 8
 
 
 def test_liblouis_at_8_dots_is_one_character_one_cell_like_the_fallback_table():
@@ -60,7 +60,7 @@ def test_the_finder_starts_and_stops_without_a_bar():
     c = braille_hid.Finder(arrived.append, each=0.2)
     time.sleep(0.6)
     c.stop()
-    # Su questo PC non c'è una barra: niente deve arrivare al lettore, e niente deve cadere.
+    # There is no bar on this PC: nothing must reach the reader, and nothing must fall over.
     assert all(m[0] != "barra" or m[1] is None for m in arrived)
 
 
@@ -93,7 +93,7 @@ def test_at_the_end_of_the_line_forward_goes_to_the_next_line(with_bar, monkeypa
     l._line = ("ciao", 1)
     l._line_to_braille()
     l._bar_keys(Gesture(frozenset({"avanti"})), time.perf_counter())
-    assert arrows == [0x28, 0x24]   # giù e Inizio
+    assert arrows == [0x28, 0x24]   # down and Home
 
 
 def test_a_routing_key_brings_the_cursor_to_that_character(with_bar):
@@ -172,12 +172,12 @@ def _dots(*n):
 
 def test_from_the_braille_keyboard_it_writes_and_the_bar_and_echo_follow(written):
     l, sent, Gesture = written
-    for p in ((1, 4), (2, 4), (1,), (1, 3, 5)):            # c i a o, tabella a 8 punti di riserva
+    for p in ((1, 4), (2, 4), (1,), (1, 3, 5)):            # c i a o, fallback 8-dot table
         l._bar_keys(Gesture(_dots(*p)), time.perf_counter())
     l._bar_keys(Gesture(frozenset({"spazio"})), time.perf_counter())
     assert "".join(t for c, t in sent) == "ciao "
     assert l._line == ("ciao ", 5)
-    assert "ciao" in l.voice.spoken                            # l'eco della parola, come dalla tastiera
+    assert "ciao" in l.voice.spoken                            # the echo of the word, as from the keyboard
 
 
 def test_the_dot_7_deletes_the_last_letter_of_the_word(written):
@@ -198,7 +198,7 @@ def test_study_mode_says_the_character_and_does_not_move_the_cursor(with_bar):
     l._line = ("ciao", 0)
     l._line_to_braille()
     l._bar_keys(Gesture(_dots(2, 3, 4) | {"spazio"}), time.perf_counter())
-    assert l._studio and display.line == "studio"        # anche chi non sente lo sa
+    assert l._studio and display.line == "studio"        # even someone who cannot hear it knows
     l.braille.close_message()
     l._bar_keys(Gesture(frozenset(), (2,)), time.perf_counter())
     assert l.voice.spoken[-1] == "a" and arrows == []
@@ -211,14 +211,14 @@ def test_an_assistant_confirmation_is_given_with_s_on_the_braille_keyboard(with_
     l.keys = SimpleNamespace(capture=None)
     l._ask_confirm("Invio il messaggio a Marco")
     assert display.line.startswith("Invio il messaggio")
-    l._confirm_asked -= 1.0                                     # la domanda è stata letta
+    l._confirm_asked -= 1.0                                     # the question has been read
     l._bar_keys(Gesture(_dots(2, 3, 4)), time.perf_counter())   # s
     assert sent == [{"t": "confirm", "a": "assistente", "v": True, "src": "nucleo"}]
     assert not display.line.startswith("Invio il messaggio")
 
 
-# I casi della segnalazione liblouis #1783 (NVDA #18110): a 6 punti si scrivevano cifre al posto di a-j, a 8
-# punti la lettera dopo «h» spariva. Testo -> celle -> testo deve tornare uguale, con liblouis vera.
+# The cases of liblouis report #1783 (NVDA #18110): with 6 dots digits were written instead of a-j, with 8
+# dots the letter after "h" vanished. Text -> cells -> text must come back equal, with the real liblouis.
 ITALIAN_CASES = ["abcdefghij", "hai", "chiave", "(prova)", "è però più così perché città lunedì", "Ciao Mondo",
                  "perché?"]
 
@@ -270,7 +270,7 @@ def test_at_6_dots_a_symbol_with_an_accented_letter_cell_stays_a_symbol_at_word_
 
 def test_in_a_one_line_field_scrolling_past_the_end_sends_no_arrows(with_bar, monkeypatch):
     l, display, arrows, Gesture = with_bar
-    monkeypatch.setattr(type(l), "_more_lines", lambda self, when: False)   # barra degli indirizzi, ricerca
+    monkeypatch.setattr(type(l), "_more_lines", lambda self, when: False)   # address bar, search
     l._line = ("ciao", 1)
     l._line_to_braille()
     l._bar_keys(Gesture(frozenset({"avanti"})), time.perf_counter())
@@ -301,7 +301,7 @@ def test_a_window_that_refuses_the_keys_is_said_and_the_line_does_not_change(lan
     monkeypatch.setattr(braille_keys, "write", lambda text, delete=0: False)
     l._bar_keys(Gesture(_dots(1)), time.perf_counter())
     assert l._line == ("", 0) and l.voice.spoken[-1] == _("This window does not accept typing from the display")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert l.voice.spoken[-1] == "Questa finestra non accetta la scrittura dalla barra"
 
 
@@ -314,9 +314,9 @@ def test_during_a_confirmation_a_notice_does_not_cover_the_question_and_it_can_b
     assert display.line.startswith("Invio il messaggio")
     spoken_texts = len(l.voice.spoken)
     l._bar_keys(Gesture(frozenset({"avanti"})), time.perf_counter())
-    assert not display.line.startswith("Invio") and len(l.voice.spoken) == spoken_texts   # scorre, non ripete
+    assert not display.line.startswith("Invio") and len(l.voice.spoken) == spoken_texts   # it scrolls, it does not repeat
     l._bar_keys(Gesture(frozenset(), (1,)), time.perf_counter())
-    assert l._confirm_asked is not None                                             # l'instradamento non risponde
+    assert l._confirm_asked is not None                                             # routing does not answer
 
 
 def test_a_multi_line_bar_is_described_with_lines_and_cells_and_the_text_fills_them(fake_reader):
@@ -328,7 +328,7 @@ def test_a_multi_line_bar_is_described_with_lines_and_cells_and_the_text_fills_t
     fake_reader._bar(bar)
     assert fake_reader.voice.spoken[-1] == "Barra braille collegata: Monarch, 10 righe da 32 celle"
     cells, cursor = written_ones[-1]
-    assert len(cells) == 320 and cursor == 35    # la riga di 40 caratteri va a capo nella seconda riga della barra
+    assert len(cells) == 320 and cursor == 35    # the 40-character line wraps onto the bar's second line
 
 
 def test_what_a_command_says_goes_on_the_bar_if_the_command_has_not_already_updated_it(with_bar):
@@ -338,14 +338,14 @@ def test_what_a_command_says_goes_on_the_bar_if_the_command_has_not_already_upda
 
     def say(text):
         l.voice.say(text)
-        l._eco.append(text)                               # come fa la voce avvolta del lettore vero
+        l._eco.append(text)                               # as the real Reader's wrapped voice does
 
     l._with_echo(lambda: say("Ore 10 e 30"))
     assert display.line == "Ore 10 e 30"
     l.braille.close_message()
     l._with_echo(lambda: (say("Documenti"), l.braille.element([("nome", "Documenti")])))
-    assert display.line == "Documenti"                     # già sulla barra: niente avviso in più
-    l._with_echo(lambda: say("Titolo, Esempio Dominio"), reading=True)   # una pagina web: resta
+    assert display.line == "Documenti"                     # already on the bar: no extra notice
+    l._with_echo(lambda: say("Titolo, Esempio Dominio"), reading=True)   # a web page: it stays
     l.braille.timestamp(time.perf_counter() + 1000)
     assert display.line == "Titolo, Esempio Domin"[:20]
 
@@ -355,14 +355,14 @@ def test_the_assistant_answer_accumulates_on_the_bar(with_bar):
     l._assistant = ("", 0.0)
     l._assistant_answer("Ho aperto")
     l._assistant_answer("il Blocco note.")
-    assert display.line == "Ho aperto il Blocco"   # la riga del finto toglie gli spazi in fondo
+    assert display.line == "Ho aperto il Blocco"   # the fake's line strips the trailing spaces
 
 
 def test_the_usb_list_and_bluetooth_ports_are_read_without_errors():
     from grillo import braille_io
 
     usb = braille_io.usb_present()
-    # Una macchina virtuale (la CI) può non avere nessun dispositivo USB: l'elenco può essere vuoto.
+    # A virtual machine (the CI) may have no USB device at all: the list can be empty.
     assert isinstance(usb, list) and all(isinstance(v, int) and isinstance(p, int) for v, p in usb)
     assert all(t.bluetooth and t.where.upper().startswith("COM") for t in braille_io.bluetooth_present())
 
@@ -392,7 +392,7 @@ def test_a_new_question_to_the_assistant_restarts_the_answer(with_bar):
     l, display, arrows, Gesture = with_bar
     l._assistant = ("", 0.0)
     l._assistant_answer("Risposta di prima.")
-    l._assistant = ("", 0.0)          # come fa Grillo+V quando si comincia a parlare
+    l._assistant = ("", 0.0)          # as Grillo+V does when speech starts
     l._assistant_answer("Nuova.")
     assert display.line == "Nuova."
 
@@ -410,7 +410,7 @@ def test_with_formatting_on_the_bold_of_the_line_goes_on_the_bar(with_bar, monke
     l._line_to_braille()
     assert display.line == "ciao MONDO"
     l._line_to_braille()
-    assert len(asked) == 1                     # la stessa riga non si richiede
+    assert len(asked) == 1                     # the same line is not asked for again
 
 
 def the_events():
@@ -425,7 +425,7 @@ def test_without_brltty_the_attempt_fails_at_once():
     t = time.perf_counter()
     with pytest.raises(OSError):
         braille_brlapi.Driver(lambda g: None, lambda d: None)
-    assert time.perf_counter() - t < 2.0     # la ricerca ogni 3 secondi non deve rallentare
+    assert time.perf_counter() - t < 2.0     # the search every 3 seconds must not slow things down
 
 
 def test_a_confirmation_is_also_given_with_the_s_translated_by_brltty(with_bar):

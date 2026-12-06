@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della scelta tra il focus chiesto a Windows e quello dell'ultimo evento (girano ovunque)."""
+"""Tests of the choice between the focus asked of Windows and the one from the last event (they run everywhere)."""
 
 from grillo import focus as f
 
@@ -31,7 +31,7 @@ def test_without_an_event_or_with_an_empty_event_the_answer_stays():
     assert not f.event_is_better(PANE, dict(PANE), 100, 100)
 
 
-# --- elementi di passaggio: mentre una finestra si apre o si chiude il focus tocca cose che non restano ---
+# --- transient elements: while a window opens or closes the focus touches things that do not stay ---
 
 def test_a_window_or_a_panel_are_pass_through():
     assert f.is_passing({"tipo": 50032, "nome": "Opzioni", "abilitato": True})
@@ -39,7 +39,7 @@ def test_a_window_or_a_panel_are_pass_through():
 
 
 def test_an_unavailable_element_is_pass_through():
-    # la voce dell'elenco dietro una finestra di dialogo appena aperta: la finestra di sotto è bloccata
+    # the list item behind a dialog just opened: the window below is blocked
     assert f.is_passing({"tipo": 50007, "nome": "due.txt", "abilitato": False})
 
 
@@ -60,16 +60,16 @@ def test_the_whole_desktop_never_has_the_focus():
     assert not f.root(None)
 
 
-# --- elenchi aperti: il focus resta sulla casella o sul pulsante, la voce sta solo nell'evento ---
+# --- open lists: the focus stays on the box or the button, the item is only in the event ---
 
 COMBO_BOX = {"tipo": 50003, "nome": "Mostra la notifica di cambio media"}
 ITEM = {"tipo": 50007, "nome": "Sempre"}
 
 
 def test_the_voice_of_an_open_list_counts_more_than_the_checkbox_that_opens_it():
-    # VLC (Qt 5): con la tendina aperta Windows risponde con la casella, l'evento porta la voce
+    # VLC (Qt 5): with the dropdown open Windows answers with the box, the event carries the item
     assert f.item_of_open_list(COMBO_BOX, ITEM)
-    # l'intestazione di colonna di Esplora file, che apre un menu di filtri
+    # the column header of File Explorer, which opens a filter menu
     assert f.item_of_open_list({"tipo": 50031, "nome": "Nome"}, {"tipo": 50011, "nome": "0 – 9"})
 
 
@@ -81,19 +81,19 @@ def test_only_voices_and_only_from_who_opens_a_list():
 
 
 def test_the_menu_bar_also_opens_a_list():
-    # i menu di Qt 5 (VLC): Windows risponde con la barra dei menu, senza nome; la voce sta nell'evento
+    # Qt 5 menus (VLC): Windows answers with the menu bar, with no name; the item is in the event
     assert f.item_of_open_list({"tipo": 50010, "nome": ""}, {"tipo": 50011, "nome": "Apri file... Ctrl+O"})
 
 
 def test_back_to_who_opens_the_list():
-    # tra una voce e l'altra di una tendina aperta Windows risponde per un attimo con la casella
+    # between one item and the next of an open dropdown Windows answers for a moment with the box
     voice = {"tipo": 50007, "nome": "Sempre", "elenco_aperto": True}
     assert f.is_returning(voice, COMBO_BOX)
-    assert not f.is_returning({"tipo": 50007, "nome": "Sempre"}, COMBO_BOX)       # una voce d'elenco qualsiasi
+    assert not f.is_returning({"tipo": 50007, "nome": "Sempre"}, COMBO_BOX)       # any list item
     assert not f.is_returning(voice, {"tipo": 50000, "nome": "OK"}) and not f.is_returning(None, COMBO_BOX)
 
 
-# --- lo stesso elemento che si sposta sullo schermo non è un elemento nuovo ---
+# --- the same element moving on the screen is not a new element ---
 
 def test_same_identifier_same_element_even_if_it_moved():
     a = {"tipo": 50000, "nome": "Modalità aereo", "rid": (42, 7, 1), "rect": (10, 10, 50, 20)}
@@ -103,14 +103,14 @@ def test_same_identifier_same_element_even_if_it_moved():
 def test_two_buttons_with_the_same_name_are_not_the_same_element():
     a = {"tipo": 50000, "nome": "Elimina", "rid": (42, 7, 1)}
     assert not f.same_element(a, {**a, "rid": (42, 7, 2)})
-    assert not f.same_element({**a, "rid": None}, {**a, "rid": None})   # senza identificativo non si sa
+    assert not f.same_element({**a, "rid": None}, {**a, "rid": None})   # without an identifier there is no telling
     assert not f.same_element(a, {**a, "nome": "Modifica"}) and not f.same_element(a, None)
 
 
-# --- la «scelta» degli eventi classici: un suggerimento sotto un campo, la scheda di una finestra ---
+# --- the "choice" of classic events: a suggestion under a field, a window's tab ---
 
 def test_a_voice_chosen_while_in_a_field_is_a_suggestion():
-    # la ricerca di Impostazioni: freccia giù, il focus resta nel campo, la voce scelta sta nell'evento
+    # Settings search: down arrow, the focus stays in the field, the chosen item is in the event
     assert f.what_is_the_choice(34, 50004) == "voce"
     assert f.what_is_the_choice(34, 50003) == "voce"
 
@@ -120,7 +120,7 @@ def test_a_voice_chosen_outside_a_field_is_already_said_by_the_focus():
 
 
 def test_the_chosen_tab_is_always_said():
-    # Ctrl+Tab in una finestra a schede: il focus va al primo controllo, la scheda sta nell'evento
+    # Ctrl+Tab in a tabbed window: the focus goes to the first control, the tab is in the event
     assert f.what_is_the_choice(37, 50002) == "scheda" and f.what_is_the_choice(37, None) == "scheda"
 
 
@@ -129,18 +129,18 @@ def test_other_roles_do_not_matter():
 
 
 def test_a_menu_item_in_focus_counts_whatever_windows_answers():
-    # i menu di Chrome: Windows risponde con l'elemento della pagina, la voce del menu sta nell'evento
+    # Chrome menus: Windows answers with the page element, the menu item is in the event
     assert f.item_of_open_list({"tipo": 50019, "nome": "Scheda uno"}, {"tipo": 50011, "nome": "Indietro"})
     assert f.item_of_open_list({"tipo": 50030, "nome": "pagina"}, {"tipo": 50011, "nome": "Nuova scheda"})
-    # se Windows risponde già con una voce di menu, vale la sua risposta
+    # if Windows already answers with a menu item, its answer holds
     assert not f.item_of_open_list({"tipo": 50011, "nome": "File"}, {"tipo": 50011, "nome": "Apri"})
 
 
-# --- la finestra al posto dell'elemento (LibreOffice): vale l'evento, se porta qualcosa di più preciso ---
+# --- the window in place of the element (LibreOffice): the event holds, if it carries something more precise ---
 
 def test_if_windows_answers_with_the_window_the_event_element_counts():
     window = {"tipo": 50032, "nome": "Senza nome 1 — LibreOffice Writer"}
-    assert f.inside_window(window, {"tipo": 50025, "nome": ""})       # il paragrafo di Writer, senza nome
+    assert f.inside_window(window, {"tipo": 50025, "nome": ""})       # the Writer paragraph, with no name
     assert f.inside_window(window, {"tipo": 50000, "nome": "OK"})
 
 
@@ -153,15 +153,15 @@ def test_an_event_bringing_another_window_or_a_panel_says_no_more():
 
 
 def test_an_element_without_a_name_can_take_the_classic_text():
-    # il paragrafo di LibreOffice Writer: per UI Automation non ha nome né valore, il testo sta nel
-    # «valore» dell'accessibilità classica
+    # the LibreOffice Writer paragraph: for UI Automation it has no name or value, the text is in the
+    # "value" of classic accessibility
     assert f.wants_classic_text({"tipo": 50025, "nome": "", "ha_valore": False})
     assert not f.wants_classic_text({"tipo": 50025, "nome": "Tela", "ha_valore": False})
     assert not f.wants_classic_text({"tipo": 50004, "nome": "", "ha_valore": True})
     assert not f.wants_classic_text({"tipo": 50000, "nome": ""})
 
 
-# --- il titolo della scrivania: Windows la chiama «Program Manager» ---
+# --- the desktop title: Windows calls it "Program Manager" ---
 
 def test_the_desktop_is_called_desktop():
     assert f.title_to_say("Program Manager", "Progman") == "Desktop"
@@ -170,5 +170,5 @@ def test_the_desktop_is_called_desktop():
 
 def test_the_other_windows_keep_their_title():
     assert f.title_to_say("Senza nome - Blocco note", "Notepad") == "Senza nome - Blocco note"
-    assert f.title_to_say("Program Manager", "Notepad") == "Program Manager"   # un documento che si chiama così
+    assert f.title_to_say("Program Manager", "Notepad") == "Program Manager"   # a document with that name
     assert f.title_to_say("", "") == ""

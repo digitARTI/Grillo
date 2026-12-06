@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il supervisore di Grillo: python -m grillo.
+"""Grillo's supervisor: python -m grillo.
 
-Un Grillo per sessione di Windows. Avvia il nucleo (il lettore di schermo, che deve parlare
-subito), l'interfaccia (icona, impostazioni, overlay) e l'assistente (il più pesante); li tiene
-collegati con il canale (channel.py) e li riavvia se cadono, al massimo RIAVVII volte in FINESTRA
-secondi. Non carica niente di pesante: deve restare in piedi anche quando gli altri cadono.
+One Grillo per Windows session. It starts the core (the screen reader, which must speak
+right away), the interface (icon, settings, overlay) and the assistant (the heaviest); it keeps them
+connected with the channel (channel.py) and restarts them if they fall, at most RESTARTS times in WINDOW
+seconds. It loads nothing heavy: it must stay up even when the others fall.
 
-Perché un processo a sé e non il nucleo: chi riavvierebbe il nucleo se cadesse?
+Why a process of its own and not the core: who would restart the core if it fell?
 """
 
 import ctypes
@@ -25,35 +25,35 @@ from .settings import read
 
 log = logging.getLogger("grillo.supervisor")
 
-RESTARTS = 3          # riavvii permessi per processo...
-WINDOW = 300.0     # ...in questi secondi
-EXIT_TIME = 3.0         # secondi che un processo ha per chiudersi da solo prima di essere fermato
-CORE_WAIT = 20.0  # secondi al massimo che l'assistente aspetta il lettore pronto, all'avvio
-STUCK_AFTER = 30.0      # secondi senza «vivo» dal thread del lettore oltre i quali il nucleo si ferma e si riavvia
-JUMP = 5.0          # un giro di controllo più lontano di così dal precedente: il PC era sospeso
-SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # il collegamento «Impostazioni di Grillo» lo accende
+RESTARTS = 3          # restarts allowed per process...
+WINDOW = 300.0     # ...in these seconds
+EXIT_TIME = 3.0         # seconds a process has to close by itself before being stopped
+CORE_WAIT = 20.0  # maximum seconds the assistant waits for the reader to be ready, at startup
+STUCK_AFTER = 30.0      # seconds without an "alive" from the reader thread after which the core is stopped and restarted
+JUMP = 5.0          # a check round farther than this from the previous one: the PC was suspended
+SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortcut sets it
 
 
 def reset_touchpad() -> None:
-    """Il nucleo è caduto in modalità touchpad e non ripartirà: i gesti di Windows tornano da qui. Non
-    solleva mai: il supervisore deve restare in piedi."""
+    """The core fell in touchpad mode and will not restart: the Windows gestures come back from here. It
+    never raises: the supervisor must stay up."""
     try:
-        from . import touchpad  # solo qui: user32 e hid.dll, niente di pesante, ma servono solo ora
+        from . import touchpad  # only here: user32 and hid.dll, nothing heavy, but needed only now
 
         touchpad.reset_if_needed()
     except Exception:
-        log.exception("Gesti del touchpad non rimessi")
+        log.exception("Touchpad gestures not restored")
 
 
 class Child:
     def __init__(self, who: str):
         self.who = who
         self.process: subprocess.Popen | None = None
-        self.starts: list[float] = []   # quando è stato (ri)avviato, per contare i riavvii
+        self.starts: list[float] = []   # when it was (re)started, to count the restarts
         self.connected = False
-        self.give_up = False          # caduto troppe volte: non si riavvia più da solo
+        self.give_up = False          # fell too many times: it no longer restarts by itself
         self.last_code: int | None = None
-        self.heartbeat = 0.0             # l'ultimo «vivo» (time.monotonic); 0: non ancora, o non lo manda
+        self.heartbeat = 0.0             # the last "alive" (time.monotonic); 0: not yet, or it does not send it
 
 
 class Supervisor:
@@ -64,29 +64,32 @@ class Supervisor:
         self.core_ready = threading.Event()
         self._lock = threading.Lock()
         self.hub = channel.Hub(self._message)
-        self.busy = False  # l'assistente sta ascoltando, pensando, parlando o aspetta una conferma
-        self._round_at = time.monotonic()  # l'ultimo giro di controllo (per accorgersi della sospensione)
-        self._notice = os.environ.pop("GRILLO_AVVISO", "")  # lo dice avvio.py (aggiornato, ritorno indietro...)
+        self.busy = False  # the assistant is listening, thinking, speaking or waiting for a confirmation
+        self._round_at = time.monotonic()  # the last check round (to notice suspension)
+        # avvio.py says it (updated, rolled back...): GRILLO_NOTICE, or GRILLO_AVVISO from the avvio.py of
+        # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
+        notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
+        self._notice = notice or old_notice
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root())
 
     def _healthy(self) -> bool:
-        # Contano il lettore e l'interfaccia: un assistente che cade per cause sue (microfono, servizio spento)
-        # non è un aggiornamento rotto.
+        # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
+        # is not a broken update.
         return not any(f.give_up for who, f in self.children.items() if who != "assistente") and (
             "nucleo" not in self.processes or self.core_ready.is_set())
 
     @staticmethod
     def restart_environment(environment=None) -> dict:
-        """L'ambiente del Grillo che riparte. La lingua messa da avvio.py (non dall'utente) non passa: il nuovo
-        avvio la rilegge dalle impostazioni, che nel frattempo possono essere cambiate."""
+        """The environment of the Grillo that restarts. The language set by avvio.py (not by the user) does not pass: the new
+        start rereads it from the settings, which may have changed in the meantime."""
         env = dict(os.environ if environment is None else environment)
         if env.pop("GRILLO_LANGUAGE_FROM_LAUNCHER", ""):
             env.pop("GRILLO_LANGUAGE", None)
         return env
 
     def relaunch(self) -> None:
-        """Un Grillo nuovo parte quando questo si è chiuso (avvio.py lo aspetta): dopo un aggiornamento."""
+        """A new Grillo starts when this one has closed (avvio.py waits for it): after an update."""
         options = (["-E"] if sys.flags.ignore_environment else []) + (["-s"] if sys.flags.no_user_site else [])
         subprocess.Popen([sys.executable, *options, "-m", "avvio", "--dopo", str(os.getpid())],
                          cwd=str(aggiorna._root()), close_fds=True, env=self.restart_environment(),
@@ -96,14 +99,14 @@ class Supervisor:
     @staticmethod
     def _to_start() -> list[str]:
         out = []
-        if read("generale.avvia_lettore"):
+        if read("general.start_reader"):
             out.append("nucleo")
-        out.append("interfaccia")  # l'icona serve sempre: da lì si esce e si cambiano le impostazioni
-        if read("generale.avvia_assistente"):
+        out.append("interfaccia")  # the icon is always needed: from there you quit and change the settings
+        if read("general.start_assistant"):
             out.append("assistente")
         return out
 
-    # --- processi ------------------------------------------------------------------------------
+    # --- processes -----------------------------------------------------------------------------
 
     def _command(self, who: str) -> list[str]:
         options = []
@@ -117,12 +120,12 @@ class Supervisor:
         f = self.children[who]
         environment = {**os.environ, **self.hub.environment()}
         if restarting:
-            environment["GRILLO_RIAVVIO"] = "1"
+            environment["GRILLO_RESTARTED"] = "1"
         f.process = subprocess.Popen(self._command(who), cwd=ROOT, env=environment)
         f.starts.append(time.monotonic())
         f.connected = False
         f.heartbeat = 0.0
-        log.info("Avviato %s (processo %d)%s", who, f.process.pid, " di nuovo" if restarting else "")
+        log.info("Started %s (process %d)%s", who, f.process.pid, " again" if restarting else "")
         self._send_pid()
 
     def pid(self) -> dict[str, int]:
@@ -146,20 +149,20 @@ class Supervisor:
 
     @staticmethod
     def _who_says(who: str) -> str:
-        """Who is named in a spoken message: the reader (nucleo), the assistant or the interface."""
+        """Who is named in a spoken message: the reader (core), the assistant or the interface."""
         return {"nucleo": _("The reader"), "assistente": _("The assistant"),
                 "interfaccia": _("The interface")}[who]
 
     def _say(self, text: str) -> None:
-        """Lo dice il nucleo, se c'è; lo mostra l'interfaccia."""
+        """The core says it, if there is one; the interface shows it."""
         self.hub.send("nucleo", {"t": "parla", "testo": text, "canale": "avvisi"})
         self.hub.send("interfaccia", {"t": "avviso", "msg": text})
 
     def _look(self) -> None:
-        """Un giro di controllo: chi è caduto si riavvia (entro 3 secondi dal crollo); il lettore fermo
-        (niente «vivo» da BLOCCATO secondi) si ferma, e al giro dopo si riavvia come se fosse caduto."""
+        """A check round: whoever fell is restarted (within 3 seconds of the crash); the stopped reader
+        (no "alive" for STUCK_AFTER seconds) is stopped, and on the next round restarted as if it had fallen."""
         now = time.monotonic()
-        if now - self._round_at > JUMP:  # il PC si è appena svegliato: i battiti di prima non dicono niente
+        if now - self._round_at > JUMP:  # the PC has just woken up: the earlier beats say nothing
             for f in self.children.values():
                 if f.heartbeat:
                     f.heartbeat = now
@@ -170,20 +173,20 @@ class Supervisor:
             code = f.process.poll()
             if code is None:
                 if f.heartbeat and now - f.heartbeat > STUCK_AFTER:
-                    log.error("%s non risponde da %.0f s: lo fermo per riavviarlo", who, now - f.heartbeat)
+                    log.error("%s has not responded for %.0f s: stopping it to restart", who, now - f.heartbeat)
                     f.heartbeat = 0.0
                     f.process.kill()
                 continue
             f.last_code = code
             now = time.monotonic()
             recent = [a for a in f.starts if now - a < WINDOW]
-            log.warning("%s si è chiuso (codice %s): avvii negli ultimi %.0f s: %d", who, code, WINDOW, len(recent))
+            log.warning("%s exited (code %s): starts in the last %.0f s: %d", who, code, WINDOW, len(recent))
             if len(recent) > RESTARTS:
                 f.give_up = True
                 f.process = None
                 if who == "nucleo":
-                    reset_touchpad()  # il lettore non torna a rimettere i gesti del touchpad
-                if who != "assistente" and aggiorna.on_trial(aggiorna._root()):  # appena aggiornato e già rotto
+                    reset_touchpad()  # the reader does not come back to restore the touchpad gestures
+                if who != "assistente" and aggiorna.on_trial(aggiorna._root()):  # just updated and already broken
                     threading.Thread(target=self.updater.fail, daemon=True).start()
                     continue
                 self._say(_("{who} keeps closing: I am not restarting it any more. "
@@ -191,17 +194,17 @@ class Supervisor:
                 self._send_pid()
                 continue
             self.start(who, restarting=True)
-            if who != "nucleo":  # il nucleo, ripartendo, dice da sé che si è riavviato
+            if who != "nucleo":  # the core, when it restarts, says by itself that it restarted
                 self._say(_("{who} restarted.").format(who=self._who_says(who)))
 
     def restart(self, who: str) -> None:
-        """Dopo un cambio di impostazioni che vale al riavvio, o dalla diagnostica."""
+        """After a settings change that takes effect on restart, or from diagnostics."""
         if self.exit.is_set():
             return
-        with self._lock:  # il giro di controllo non deve vederlo cadere e riavviarlo anche lui
+        with self._lock:  # the check round must not see it fall and restart it as well
             f = self.children.get(who)
             if f is None:
-                if who in channel.PROCESSES:  # spento nelle impostazioni e ora acceso
+                if who in channel.PROCESSES:  # turned off in the settings and now on
                     self.children[who] = Child(who)
                     self.start(who)
                 return
@@ -216,7 +219,7 @@ class Supervisor:
             self.start(who, restarting=True)
 
     def stop(self, who: str) -> None:
-        """Spento nelle impostazioni: si chiude e non si riavvia."""
+        """Turned off in the settings: it closes and does not restart."""
         with self._lock:
             f = self.children.get(who)
             if f is None or f.process is None:
@@ -228,10 +231,10 @@ class Supervisor:
             except subprocess.TimeoutExpired:
                 f.process.kill()
             f.process = None
-            log.info("Fermato %s (spento nelle impostazioni)", who)
+            log.info("Stopped %s (turned off in the settings)", who)
             self._send_pid()
 
-    # --- canale --------------------------------------------------------------------------------
+    # --- channel -------------------------------------------------------------------------------
 
     def _message(self, since: str, msg: dict, data: bytes) -> None:
         t = msg.get("t")
@@ -248,7 +251,7 @@ class Supervisor:
         elif t == "pronto" and since == "nucleo":
             self.core_ready.set()
         elif t == "esci":
-            log.info("Uscita chiesta da %s", since)
+            log.info("Exit asked by %s", since)
             self.exit.set()
         elif t == "riavvia":
             who = msg.get("chi") or ""
@@ -266,7 +269,7 @@ class Supervisor:
                                      "pid": self.pid()})
 
     def _settings_from_start_menu(self) -> None:
-        """Il collegamento «Impostazioni di Grillo» accende un evento: l'interfaccia apre la finestra."""
+        """The "Grillo Settings" shortcut sets an event: the interface opens the window."""
         k = ctypes.windll.kernel32
         k.CreateEventW.restype = ctypes.c_void_p
         event = k.CreateEventW(None, False, False, SETTINGS_EVENT)
@@ -274,17 +277,17 @@ class Supervisor:
             if k.WaitForSingleObject(ctypes.c_void_p(event), 1000) == 0:
                 self.hub.send("interfaccia", {"t": "apri", "cosa": "impostazioni"})
 
-    # --- vita ----------------------------------------------------------------------------------
+    # --- life ----------------------------------------------------------------------------------
 
     def run(self) -> int:
-        # Prima il lettore, che deve parlare subito; interfaccia e assistente quando il lettore è pronto
-        # (o dopo ATTESA_NUCLEO secondi): Qt e i modelli toglierebbero il processore al lettore che si
-        # prepara (misurato: Piper si carica in 2,5 s da solo, in 9 con gli altri che partono insieme).
+        # The reader first, which must speak right away; interface and assistant when the reader is ready
+        # (or after CORE_WAIT seconds): Qt and the models would take the processor from the reader that is
+        # getting ready (measured: Piper loads in 2.5 s alone, in 9 with the others starting together).
         for who in self.processes:
             if who != "nucleo" and "nucleo" in self.processes and not self.core_ready.is_set():
                 t0 = time.monotonic()
                 ready_flag = self.core_ready.wait(CORE_WAIT)
-                log.info("Lettore %s dopo %.1f s: avvio il resto", "pronto" if ready_flag else "non ancora pronto",
+                log.info("Reader %s after %.1f s: starting the rest", "ready" if ready_flag else "not yet ready",
                          time.monotonic() - t0)
             if self.exit.is_set():
                 break
@@ -304,7 +307,7 @@ class Supervisor:
         return 0
 
     def close(self) -> None:
-        log.info("Chiudo Grillo")
+        log.info("Closing Grillo")
         self.exit.set()
         self.hub.to_all({"t": "esci"})
         end = time.monotonic() + EXIT_TIME
@@ -314,9 +317,9 @@ class Supervisor:
             try:
                 f.process.wait(max(0.1, end - time.monotonic()))
             except subprocess.TimeoutExpired:
-                log.warning("%s non si chiude: lo fermo", f.who)
+                log.warning("%s does not close: stopping it", f.who)
                 f.process.kill()
-        reset_touchpad()  # un lettore fermato a forza non ha rimesso i gesti del touchpad
+        reset_touchpad()  # a reader stopped by force has not restored the touchpad gestures
 
 
 def already_open() -> bool:
@@ -327,7 +330,7 @@ def already_open() -> bool:
 
 
 def open_settings_in_grillo() -> bool:
-    """Se Grillo è aperto, gli chiede di aprire le impostazioni. False se Grillo non c'è."""
+    """If Grillo is open, asks it to open the settings. False if Grillo is not there."""
     if not already_open():
         return False
     k = ctypes.windll.kernel32
@@ -352,5 +355,5 @@ def main() -> int:
         log.info("Grillo is already open: not starting another one")
         print(_("Grillo is already open."))
         return 0
-    log.info("Avvio Grillo da %s", ROOT)
+    log.info("Starting Grillo from %s", ROOT)
     return Supervisor().run()

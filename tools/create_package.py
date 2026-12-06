@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Crea il pacchetto di Grillo per i colleghi: tutto quello che serve, senza internet.
+"""Creates Grillo's package for colleagues: everything needed, without internet.
 
     .venv\\Scripts\\python tools\\create_package.py [--uscita dist\\Grillo] [--zip] [--solo-lettore]
 
-Nel pacchetto:
-- python\\    il Python del .venv (3.12) senza test, tkinter e documentazione, con le librerie
-             di requirements.txt e le loro dipendenze copiate dal .venv: le stesse versioni
-             provate qui, senza scaricare niente (la rete aziendale a volte blocca i download);
-- grillo\\    il codice, con l'icona e le traduzioni compilate (locale\\*\\LC_MESSAGES\\grillo.mo);
-- modelli\\   le voci Piper del catalogo (Paola, Serena, Ugo) e quelle scelte, il Whisper e Kokoro scelti nelle
-             impostazioni, il classificatore dei comandi detti (e5-small int8, 130 MB) e il
-             decisore sul PC (mMiniLM int8, 130 MB); con --solo-lettore solo Piper: circa 1 GB in meno;
-- .env       le impostazioni del .env di questo PC **senza chiavi** (dal 19/11/2026, decisione del
-             proprietario): ognuno mette la sua nella procedura del primo avvio o nelle
-             impostazioni, e finisce nella Gestione credenziali del suo utente. Al primo avvio
-             Grillo importa il .env nelle impostazioni dell'utente. Scheda e microfono in
-             automatico, decisore sul motore del cervello;
-- criteri.json  con --solo-lettore: l'assistente spento di base;
-- «Installa Grillo.cmd» e LEGGIMI.txt.
+In the package:
+- python\\    the .venv's Python (3.12) without tests, tkinter and documentation, with the libraries
+             of requirements.txt and their dependencies copied from the .venv: the same versions
+             tested here, without downloading anything (the company network sometimes blocks downloads);
+- grillo\\    the code, with the icon and the compiled translations (locale\\*\\LC_MESSAGES\\grillo.mo);
+- modelli\\   the Piper voices of the catalog (Paola, Serena, Ugo) and the chosen ones, the Whisper and Kokoro chosen in the
+             settings, the spoken-command classifier (e5-small int8, 130 MB) and the
+             on-PC decider (mMiniLM int8, 130 MB); with --solo-lettore only Piper: about 1 GB less;
+- .env       the settings of this PC's .env **without keys** (since 19/11/2026, a decision of the
+             owner): everyone puts their own in the first-start wizard or in the
+             settings, and it ends up in their user's Credential Manager. At first start
+             Grillo imports the .env into the user's settings. Board and microphone
+             automatic, decider on the brain's engine;
+- policies.json with --solo-lettore: the assistant off by default;
+- «Install Grillo.cmd», README.txt (English, then Italian) and SOURCE_CODE.txt.
 
-Si mette in una cartella condivisa (o si passa lo .zip): il collega apre «Installa Grillo.cmd»
-e segue la finestra (vedi grillo/installa.py).
+It goes in a shared folder (or the .zip is passed on): the colleague opens «Install Grillo.cmd»
+and follows the window (see grillo/installa.py).
 """
 
 import argparse
@@ -40,37 +40,114 @@ from packaging.utils import canonicalize_name
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))  # per leggere le impostazioni di Grillo (i modelli da mettere nel pacchetto)
-FLAGS = "-E -s"  # il Python del pacchetto ignora PYTHONPATH & co. e le librerie dell'utente
+sys.path.insert(0, str(ROOT))  # to read Grillo's settings (the models to put in the package)
+FLAGS = "-E -s"  # the package's Python ignores PYTHONPATH & co. and the user's libraries
 
 LIB_SKIP = {"site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3"}
 DLL_SKIP = {"_tkinter.pyd", "tcl86t.dll", "tk86t.dll"}
-# Di PySide6 l'overlay usa solo Core, Gui e Widgets: il resto (Qt Quick, QML, Designer, OpenGL
-# software, traduzioni, strumenti) resta fuori dal pacchetto.
+# Of PySide6 the overlay uses only Core, Gui and Widgets: the rest (Qt Quick, QML, Designer, software
+# OpenGL, translations, tools) stays out of the package.
 QT_KEEP = {"__init__.py", "_config.py", "_git_pyside_version.py", "py.typed", "pyside6.abi3.dll",
            "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "QtCore.pyd", "QtGui.pyd", "QtWidgets.pyd"}
 QT_KEEP_DIRS = ("support/", "plugins/platforms/qwindows.dll", "plugins/imageformats/qico.dll", "plugins/styles/")
 QT_RUNTIME = ("msvcp140", "vcruntime140", "concrt140", "vccorlib140")
-ENV_PACKAGE = {"SERIAL_PORT": "auto", "MIC_DEVICE": "", "DECIDER": "locale"}  # decisore sul PC
-SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD)$", re.I)  # nomi da chiave: non vanno nel pacchetto
+ENV_PACKAGE = {"SERIAL_PORT": "auto", "MIC_DEVICE": "", "DECIDER": "local"}  # decider on the PC
+SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD)$", re.I)  # key-like names: they do not go in the package
+
+# The package files are in English, with the Italian text after it (in 0.1.x they were «Installa Grillo.cmd»,
+# LEGGIMI.txt and CODICE_SORGENTE.txt). The install window itself speaks Grillo's language (grillo/installa.py).
+INSTALL_CMD_NAME = "Install Grillo.cmd"
+README_NAME = "README.txt"
+SOURCE_NAME = "SOURCE_CODE.txt"
+OLD_INSTALL_CMD_NAME = "Installa Grillo.cmd"  # a package made by 0.1.x
 
 INSTALL_CMD = f"""@echo off
+rem Installs Grillo for this user, in %LOCALAPPDATA%\\Grillo: no administrator permissions are needed.
 rem Installa Grillo per questo utente, in %LOCALAPPDATA%\\Grillo: non servono permessi di amministratore.
 if not exist "%~dp0python\\pythonw.exe" (
+    echo I cannot find Grillo's files. Extract the whole zip into a folder and try again.
     echo Non trovo i file di Grillo. Estrai tutto lo zip in una cartella e riprova.
     pause
     exit /b 1
 )
+echo Opening Grillo's installation. A window opens: press Enter to install, Escape to cancel.
+echo If you hear nothing within ten seconds, press Alt and Tab.
 echo Sto aprendo l'installazione di Grillo. Si apre una finestra: premi Invio per installare, Esc per annullare.
 echo Se non senti niente entro dieci secondi, premi Alt e Tab.
 start "" "%~dp0python\\pythonw.exe" {FLAGS} -m grillo.installa
 timeout /t 5 >nul
 """
 
-README = """Grillo, lettore di schermo e assistente vocale
+README = """Grillo, screen reader and voice assistant
+(Il testo in italiano è più sotto.)
+
+How to install
+Open «Install Grillo.cmd». A window opens: press Enter to install, Escape to cancel.
+It takes about a minute and no administrator permissions are needed. At the end Grillo starts
+and speaks.
+
+The first start
+A guided setup asks for the few things it needs: the Grillo key, the speed of the voice, starting
+with Windows, the assistant and the microphone.
+
+The assistant needs your key for a service compatible with OpenAI. Write it in the page «The
+assistant» and press «Test the connection». It can also be added later: Grillo menu (Grillo key
+and N), Settings, Assistant engines.
+
+The key stays in the Windows Credential Manager of your user, not in a file. Without a key
+Grillo works anyway as a screen reader.
+
+The main commands
+While you move with the keyboard Grillo says where you are. Commands are given by holding down
+the Grillo key (Insert or Caps Lock) together with another key, as in NVDA.
+Grillo key and 1: all the commands.
+Grillo key and N: the Grillo menu.
+Grillo key and V, held down: you talk to the assistant, let go when you have finished.
+Grillo key and H: repeats the last answer.
+Grillo key and Escape: stops the assistant.
+Control: silences Grillo.
+Grillo key and Q, twice: closes Grillo.
+
+If you already use NVDA, JAWS or Narrator
+They use Insert too and, sometimes, Caps Lock. Keep only one screen reader on, or choose for
+Grillo a single key different from the other reader's: settings, Keyboard category, Grillo key.
+
+If Windows blocks the installation
+A file taken from the internet can have the «from elsewhere» mark, and Windows can warn you
+(«Windows protected your PC»). Before extracting the zip: select it, press Alt and Enter, go with
+Tab to the «Unblock» check box, press it with Space and confirm with Enter. If the warning appears
+anyway, choose «More info» with Tab and Enter, then «Run anyway» and Enter. The antivirus may ask
+for confirmation: the program is not digitally signed, because it is a test package.
+
+Test version
+This is a test package. When an official version comes out, Grillo will tell you by voice
+(Grillo key and U to update).
+
+Risky actions
+Sending, closing, deleting and commands: the assistant does them only after your confirmation.
+Grillo asks for it by voice: Y for yes, N for no.
+
+Starting and removing
+Grillo starts by itself when you sign in to Windows. To start it whenever you want press Control,
+Alt and G, from anywhere. You also find it on the desktop and in the Start menu, with its
+settings («Grillo Settings»). To remove it: Start menu, Grillo, «Uninstall Grillo». The names of
+these two shortcuts follow the language of the installation (the language of the installer,
+or Grillo's language if you installed with «Install Grillo.cmd»): in Italian they are
+«Impostazioni di Grillo» and «Disinstalla Grillo».
+
+Privacy
+The assistant sends your requests and, when needed, the images of the windows to the service
+you chose. Screen reading, voice and transcription stay on the PC.
+
+If something goes wrong
+Grillo menu, Diagnostics, Copy the report. The logs are in %LOCALAPPDATA%\\Grillo\\logs.
+
+
+------------------------------------------------------------------------------------------------
+Grillo, lettore di schermo e assistente vocale
 
 Come si installa
-Apri «Installa Grillo.cmd». Si apre una finestra: premi Invio per installare, Esc per annullare.
+Apri «Install Grillo.cmd». Si apre una finestra: premi Invio per installare, Esc per annullare.
 Ci vuole circa un minuto e non servono permessi di amministratore. Alla fine Grillo parte e
 parla.
 
@@ -118,8 +195,11 @@ la chiede a voce: S per sì, N per no.
 
 Avvio e rimozione
 Grillo parte da solo all'accesso a Windows. Per avviarlo quando vuoi premi Ctrl, Alt e G,
-da qualsiasi punto. Lo trovi anche sul desktop e nel menu Start, con le sue impostazioni. Per
-toglierlo: menu Start, Grillo, Disinstalla Grillo.
+da qualsiasi punto. Lo trovi anche sul desktop e nel menu Start, con le sue impostazioni
+(«Impostazioni di Grillo»). Per toglierlo: menu Start, Grillo, «Disinstalla Grillo». I nomi di
+questi due collegamenti seguono la lingua dell'installazione (quella dell'installatore, o quella
+di Grillo se hai installato con «Install Grillo.cmd»): in inglese sono «Grillo Settings» e
+«Uninstall Grillo».
 
 Privacy
 L'assistente manda le tue richieste e, quando serve, le immagini delle finestre al servizio che
@@ -127,6 +207,17 @@ hai scelto. Lettura dello schermo, voce e trascrizione restano sul PC.
 
 Se qualcosa non va
 Menu di Grillo, Diagnostica, Copia il rapporto. I log sono in %LOCALAPPDATA%\\Grillo\\logs.
+"""
+
+SOURCE_CODE = """Grillo {version}
+The source code of this package is at https://github.com/digitARTI/Grillo
+commit {commit}
+License: GNU General Public License version 3 or later (file LICENSE).
+The licenses of libraries and models are in THIRD_PARTY.md.
+
+Il codice sorgente di questo pacchetto è su https://github.com/digitARTI/Grillo, al commit indicato sopra.
+Licenza: GNU General Public License versione 3 o successiva (file LICENSE).
+Le licenze di librerie e modelli sono in THIRD_PARTY.md.
 """
 
 
@@ -155,7 +246,7 @@ def requirements() -> list[str]:
 
 
 def closure(names: list[str]) -> dict[str, metadata.Distribution]:
-    """Le distribuzioni installate nel .venv che servono a requirements.txt, dipendenze comprese."""
+    """The distributions installed in the .venv that requirements.txt needs, dependencies included."""
     todo, found = [Requirement(n) for n in names], {}
     while todo:
         req = todo.pop()
@@ -172,7 +263,7 @@ def closure(names: list[str]) -> dict[str, metadata.Distribution]:
 
 
 def check_lock() -> list[str]:
-    """Le librerie di questo .venv sono quelle di requirements-windows.lock? Le differenze, una per riga."""
+    """Are this .venv's libraries those of requirements-windows.lock? The differences, one per line."""
     lock = ROOT / "requirements-windows.lock"
     if not lock.exists():
         return []
@@ -185,10 +276,10 @@ def check_lock() -> list[str]:
         try:
             found_one = metadata.version(name)
         except metadata.PackageNotFoundError:
-            different.append(f"{name}: manca (serve {wanted})")
+            different.append(f"{name}: missing (needs {wanted})")
             continue
         if found_one.split("!")[-1] != wanted.split("!")[-1]:
-            different.append(f"{name}: c'è {found_one}, serve {wanted}")
+            different.append(f"{name}: found {found_one}, needs {wanted}")
     return different
 
 
@@ -197,8 +288,8 @@ def copy_libraries(site: Path) -> int:
     count = 0
     for key, dist in sorted(dists.items()):
         for f in dist.files or []:
-            # Scripts\\*.exe e simili sono fuori da site-packages e non servono; i .pyc li rifà
-            # Python al primo avvio (sono 4700 file in meno, e i percorsi più lunghi del pacchetto)
+            # Scripts\\*.exe and the like are outside site-packages and are not needed; Python
+            # rebuilds the .pyc at first start (that is 4700 fewer files, and the package's longer paths)
             if ".." in f.parts or "__pycache__" in f.parts:
                 continue
             src = Path(dist.locate_file(f))
@@ -207,7 +298,7 @@ def copy_libraries(site: Path) -> int:
                 shutil.copy2(src, site / f)
                 count += 1
         log(f"    {dist.metadata['Name']} {dist.version}")
-    # Grillo si importa da qualsiasi cartella: la radice del pacchetto è 3 livelli sopra site-packages.
+    # Grillo is imported from any folder: the package root is 3 levels above site-packages.
     (site / "grillo.pth").write_text("../../..\n", encoding="utf-8")
     prune_qt(site / "PySide6")
     return len(dists)
@@ -229,7 +320,7 @@ def prune_qt(qt: Path) -> None:
 
 
 def make_icon(path: Path) -> None:
-    """L'icona di Grillo: la sfera verde con il riflesso, come nell'overlay."""
+    """Grillo's icon: the green sphere with the reflection, as in the overlay."""
     n = 256
     img = Image.new("RGBA", (n, n))
     px = img.load()
@@ -252,8 +343,8 @@ def make_icon(path: Path) -> None:
 
 
 def secret_names() -> set[str]:
-    """Le variabili del .env che sono chiavi: quelle delle impostazioni «segreto» e, per prudenza, ogni
-    nome da chiave (…_KEY, TOKEN, SECRET, PASSWORD), anche di cose che Grillo non conosce."""
+    """The .env variables that are keys: those of the «segreto» (secret) settings and, to be safe, every
+    key-like name (…_KEY, TOKEN, SECRET, PASSWORD), even for things Grillo does not know."""
     from grillo.settings import SCHEMA
 
     names = {e for spec in SCHEMA.values() if spec.kind == "segreto" for e in spec.env}
@@ -263,66 +354,66 @@ def secret_names() -> set[str]:
 
 
 def write_env(dst: Path) -> None:
-    """Il .env del pacchetto: le impostazioni di questo PC senza nessuna chiave. Ognuno mette la sua
-    (procedura del primo avvio o impostazioni), che finisce nella Gestione credenziali del suo utente."""
-    from grillo.settings import _BY_VARIABLE  # le variabili che Grillo conosce
+    """The package's .env: this PC's settings without any key. Everyone puts their own
+    (first-start wizard or settings), and it ends up in their user's Credential Manager."""
+    from grillo.settings import _BY_VARIABLE  # the variables Grillo knows
 
-    event_source = ROOT / ".env" if (ROOT / ".env").exists() else ROOT / ".env.example"  # chi clona non ha un .env
+    event_source = ROOT / ".env" if (ROOT / ".env").exists() else ROOT / ".env.example"  # whoever clones has no .env
     values = dotenv_values(event_source)
     secrets = secret_names()
     out, removed, old_cells = [], [], []
     for line in event_source.read_text(encoding="utf-8").splitlines():
-        body = line.strip().lstrip("#").strip()  # anche le righe commentate: una chiave vecchia resta una chiave
+        body = line.strip().lstrip("#").strip()  # commented lines too: an old key is still a key
         key = body.split("=", 1)[0].strip().removeprefix("export ").strip()
         if "=" in body and (key in secrets or SECRET_NAME.search(key)):
             removed.append(key)
             continue
         if "=" in line and not line.lstrip().startswith("#") and key not in _BY_VARIABLE:
-            old_cells.append(key)  # non più usata (STT_BACKEND, RIZZO_URL...): non serve ai colleghi
+            old_cells.append(key)  # no longer used (STT_BACKEND, RIZZO_URL...): not needed by colleagues
             continue
         if "=" in line and not line.lstrip().startswith("#") and key in ENV_PACKAGE:
             line = f"{key}={ENV_PACKAGE[key]}"
         out.append(line)
     text = "\n".join(out) + "\n"
-    # Controllo finale: nessun valore di una chiave di questo PC, sotto nessun nome.
+    # Final check: no value of a key of this PC, under any name.
     for name in secrets:
         v = (values.get(name) or "").strip()
         if len(v) >= 8 and v in text:
-            raise SystemExit(f"Il valore di {name} è ancora nel .env del pacchetto: non lo creo")
+            raise SystemExit(f"The value of {name} is still in the package .env: not creating it")
     (dst / ".env").write_text(text, encoding="utf-8")
-    log(f"  .env senza chiavi (tolte: {', '.join(sorted(removed)) or 'nessuna'}; non più usate: "
-        f"{', '.join(sorted(old_cells)) or 'nessuna'})")
+    log(f"  .env without keys (removed: {', '.join(sorted(removed)) or 'none'}; no longer used: "
+        f"{', '.join(sorted(old_cells)) or 'none'})")
 
 
 def copy_models(dst: Path, reader_only: bool = False) -> None:
-    from grillo.settings import read  # le stesse impostazioni con cui gira Grillo qui
+    from grillo.settings import read  # the same settings Grillo runs with here
 
-    from grillo.voices import package_piper  # tutte le voci che le impostazioni fanno scegliere
+    from grillo.voices import package_piper  # all the voices the settings let you choose
 
-    for voice in package_piper({read("assistente.voce_piper"), read("lettore.voce_piper")}):
+    for voice in package_piper({read("assistant.voice_piper"), read("reader.voice_piper")}):
         for ext in (".onnx", ".onnx.json"):
             src = ROOT / "modelli" / "piper" / (voice + ext)
             if not src.exists():
-                raise SystemExit(f"Manca la voce Piper {src.name} in modelli/piper: lancia tools/download_models.py")
+                raise SystemExit(f"Piper voice {src.name} is missing in modelli/piper: run tools/download_models.py")
             (dst / "piper").mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst / "piper" / src.name)
     if reader_only:
         return
-    whisper = read("ascolto.whisper")
+    whisper = read("listening.whisper")
     found = list((ROOT / "modelli" / "whisper").glob(f"models--*--faster-whisper-{whisper}"))
     if not found:
-        raise SystemExit(f"Manca il modello Whisper '{whisper}' in modelli/whisper: avvia Grillo una volta")
+        raise SystemExit(f"Whisper model '{whisper}' is missing in modelli/whisper: start Grillo once")
     for folder in found:
         shutil.copytree(folder, dst / "whisper" / folder.name, ignore=shutil.ignore_patterns(".locks"))
-    if read("assistente.motore_voce") == "kokoro":
-        for name in ("kokoro-v1.0.onnx", "voices-v1.0.bin"):  # gli stessi di grillo/tts.py
+    if read("assistant.voice_engine") == "kokoro":
+        for name in ("kokoro-v1.0.onnx", "voices-v1.0.bin"):  # the same as grillo/tts.py
             src = ROOT / "modelli" / "kokoro" / name
             if not src.exists():
-                raise SystemExit(f"Manca {name} in modelli/kokoro: avvia Grillo una volta")
+                raise SystemExit(f"{name} is missing in modelli/kokoro: start Grillo once")
             (dst / "kokoro").mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst / "kokoro" / name)
-    # Il classificatore dei comandi detti (instrada.py): solo la versione int8 e il tokenizzatore,
-    # 130 MB. Se manca non è un errore: l'assistente usa solo la grammatica fissa.
+    # The spoken-command classifier (route.py): only the int8 version and the tokenizer,
+    # 130 MB. If it is missing it is not an error: the assistant uses only the fixed grammar.
     from grillo import route
 
     origin = route.FOLDER / "onnx"
@@ -332,14 +423,14 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
         for name in (route.MODEL_FILE, "tokenizer.json"):
             shutil.copy2(origin / name, target / name)
     else:
-        log(f"  (classificatore assente in {origin}: nel pacchetto vale solo la grammatica dei comandi detti)")
-    # Il decisore sul PC (decisore_locale.py), circa 130 MB: senza, quando la regola sulle parole non
-    # basta, i candidati tornano al cervello.
+        log(f"  (classifier missing in {origin}: the package has only the spoken-command grammar)")
+    # The on-PC decider (local_decider.py), about 130 MB: without it, when the word rule is not
+    # enough, the candidates go back to the brain.
     from grillo import local_decider
 
-    model_name = read("decisore.modello_locale") or local_decider.DEFAULT_VALUE
-    if not local_decider.available(model_name):  # il pacchetto ha DECIDER=locale (ENV_PACKAGE): il modello serve
-        raise SystemExit(f"Manca il decisore {model_name} in {local_decider.FOLDER}: vedi tools/bench_local_decider.py")
+    model_name = read("decider.local_model") or local_decider.DEFAULT_VALUE
+    if not local_decider.available(model_name):  # the package has DECIDER=locale (ENV_PACKAGE): the model is needed
+        raise SystemExit(f"The decider {model_name} is missing in {local_decider.FOLDER}: see tools/bench_local_decider.py")
     origin = local_decider.FOLDER / model_name
     for part in ("config.json", "tokenizer.json", f"onnx/{local_decider.MODELS[model_name][0]}"):
         target = dst / "decisore" / model_name / part
@@ -348,73 +439,71 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Crea il pacchetto di Grillo per i colleghi.")
-    parser.add_argument("--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="cartella del pacchetto", dest='output')
-    parser.add_argument("--zip", action="store_true", help="crea anche lo .zip accanto alla cartella")
-    parser.add_argument("--commit", default="", help="il commit di github.com/digitARTI/Grillo da cui nasce il codice "
-                        "(per CODICE_SORGENTE.txt; di base quello di questa cartella, se è un repository)")
+    parser = argparse.ArgumentParser(description="Create the Grillo package for colleagues.")
+    parser.add_argument("--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="package folder", dest='output')
+    parser.add_argument("--zip", action="store_true", help="also create the .zip next to the folder")
+    parser.add_argument("--commit", default="", help="the commit of github.com/digitARTI/Grillo the code comes from "
+                        "(for SOURCE_CODE.txt; by default the one of this folder, if it is a repository)")
     parser.add_argument("--ignora-lock", action="store_true",
-                        help="costruisce anche se le librerie del .venv non sono quelle di requirements-windows.lock")
+                        help="build even if the .venv libraries are not those of requirements-windows.lock")
     parser.add_argument("--solo-lettore", action="store_true",
-                        help="senza Whisper e Kokoro, con l'assistente spento di base (si accende dalle impostazioni)", dest='reader_only')
+                        help="without Whisper and Kokoro, with the assistant off by default (it is turned on from the settings)", dest='reader_only')
     args = parser.parse_args()
     if not args.ignora_lock:
         different = check_lock()
         if different:
-            raise SystemExit("Il .venv non è quello di requirements-windows.lock (installalo con "
-                             "`pip install -r requirements-windows.lock`, o usa --ignora-lock):\n  " + "\n  ".join(different))
+            raise SystemExit("The .venv is not the one of requirements-windows.lock (install it with "
+                             "`pip install -r requirements-windows.lock`, or use --ignora-lock):\n  " + "\n  ".join(different))
     out: Path = args.output.resolve()
     if out.exists():
-        if any(out.iterdir()) and not (out / "Installa Grillo.cmd").exists():
-            raise SystemExit(f"{out} non è vuota e non è un pacchetto di Grillo: scegli un'altra cartella")
+        if any(out.iterdir()) and not any((out / n).exists() for n in (INSTALL_CMD_NAME, OLD_INSTALL_CMD_NAME)):
+            raise SystemExit(f"{out} is not empty and is not a Grillo package: choose another folder")
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
     icon = ROOT / "grillo" / "risorse" / "grillo.ico"
     if not icon.exists():
-        log("Disegno l'icona")
+        log("Drawing the icon")
         make_icon(icon)
-    log(f"Python {sys.version.split()[0]} da {sys.base_prefix}")
+    log(f"Python {sys.version.split()[0]} from {sys.base_prefix}")
     copy_python(out / "python")
-    log("Librerie dal .venv:")
+    log("Libraries from the .venv:")
     n = copy_libraries(out / "python" / "Lib" / "site-packages")
-    log(f"  {n} librerie")
-    log("Codice di Grillo")
-    # Con il codice anche le traduzioni compilate (grillo/locale/*/LC_MESSAGES/grillo.mo, nel repo):
-    # senza, Grillo parlerebbe solo inglese.
+    log(f"  {n} libraries")
+    log("Grillo code")
+    # With the code also the compiled translations (grillo/locale/*/LC_MESSAGES/grillo.mo, in the repo):
+    # without them, Grillo would speak only English.
     if not list((ROOT / "grillo" / "locale").glob("*/LC_MESSAGES/grillo.mo")):
-        raise SystemExit("Mancano le traduzioni compilate in grillo/locale: lancia tools/i18n.py compile")
+        raise SystemExit("The compiled translations are missing in grillo/locale: run tools/i18n.py compile")
     shutil.copytree(ROOT / "grillo", out / "grillo", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy2(ROOT / "avvio.py", out / "avvio.py")  # fuori da grillo\\: gli aggiornamenti non lo sostituiscono
-    # Il programma che riceve i messaggi destinati a NVDA (grillo/ricevitori.py): fuori da grillo\\ anche lui,
-    # perché un aggiornamento non può contenere programmi.
+    shutil.copy2(ROOT / "avvio.py", out / "avvio.py")  # outside grillo\\: updates do not replace it
+    # The program that receives the messages meant for NVDA (grillo/receivers.py): outside grillo\\ too,
+    # because an update cannot contain programs.
     (out / "nativo").mkdir(exist_ok=True)
     shutil.copy2(ROOT / "nativo" / "grillo_nvdactl.exe", out / "nativo" / "grillo_nvdactl.exe")
-    # liblouis per il braille (grillo/braille_traduci.py): DLL separata e sostituibile (LGPL), con le tabelle
-    # italiane e la licenza. Senza, il braille usa la tabella di riserva.
+    # liblouis for braille (grillo/braille_translate.py): a separate, replaceable DLL (LGPL), with the Italian
+    # tables and the license. Without it, braille uses the fallback table.
     shutil.copytree(ROOT / "nativo" / "liblouis", out / "nativo" / "liblouis", dirs_exist_ok=True)
-    log("Modelli" + (" (solo il lettore)" if args.reader_only else ""))
+    log("Models" + (" (reader only)" if args.reader_only else ""))
     copy_models(out / "modelli", args.reader_only)
     write_env(out)
     if args.reader_only:
-        (out / "criteri.json").write_text('{"predefinite": {"generale.avvia_assistente": false}}\n', encoding="utf-8")
-    for name in ("LICENSE", "THIRD_PARTY.md"):  # obblighi della GPL e della LGPL: la licenza viaggia con i file
+        (out / "policies.json").write_text('{"defaults": {"general.start_assistant": false}}\n', encoding="utf-8")
+    for name in ("LICENSE", "THIRD_PARTY.md"):  # GPL and LGPL obligations: the license travels with the files
         shutil.copy2(ROOT / name, out / name)
     commit = args.commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     from grillo import version
 
-    (out / "CODICE_SORGENTE.txt").write_text(
-        f"Grillo {version.VERSION}\r\nIl codice sorgente di questo pacchetto è su https://github.com/digitARTI/Grillo\r\n"
-        f"commit {commit or 'sconosciuto'}\r\nLicenza: GNU General Public License versione 3 o successiva (file LICENSE).\r\n"
-        "Le licenze di librerie e modelli sono in THIRD_PARTY.md.\r\n", encoding="utf-8")
-    (out / "Installa Grillo.cmd").write_text(INSTALL_CMD.replace("\n", "\r\n"), encoding="ascii")
-    (out / "LEGGIMI.txt").write_text(README.replace("\n", "\r\n"), encoding="utf-8-sig")
+    (out / SOURCE_NAME).write_text(SOURCE_CODE.format(version=version.VERSION, commit=commit or "unknown")
+                                   .replace("\n", "\r\n"), encoding="utf-8")
+    (out / INSTALL_CMD_NAME).write_text(INSTALL_CMD.replace("\n", "\r\n"), encoding="ascii")
+    (out / README_NAME).write_text(README.replace("\n", "\r\n"), encoding="utf-8-sig")
     for part in ("python", "grillo", "modelli"):
         log(f"  {part:8} {size_of(out / part) / 2**20:7.0f} MB")
-    log(f"Pacchetto pronto in {out} ({size_of(out) / 2**30:.2f} GB)")
+    log(f"Package ready in {out} ({size_of(out) / 2**30:.2f} GB)")
     if args.zip:
         archive = out.with_suffix(".zip")
-        log(f"Comprimo in {archive}…")
+        log(f"Compressing into {archive}…")
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
             for f in sorted(out.rglob("*")):
                 if f.is_file():

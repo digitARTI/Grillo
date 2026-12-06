@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Avvio di Grillo:
-    python -m grillo                 Grillo intero: il supervisore avvia lettore, interfaccia e
-                                     assistente e li tiene collegati (supervisor.py)
-    python -m grillo --impostazioni  la finestra delle impostazioni (in Grillo aperto, se c'è)
-    python -m grillo --lettore       solo il lettore di schermo (reader.py), per i banchi
-    python -m grillo --console       solo l'assistente, nella console (sviluppo)
+"""Starting Grillo:
+    python -m grillo                 the whole of Grillo: the supervisor starts the reader, the interface
+                                     and the assistant and keeps them connected (supervisor.py)
+    python -m grillo --settings      the settings window (in the running Grillo, if there is one;
+                                     also --impostazioni, from the 0.1.x shortcuts)
+    python -m grillo --lettore       only the screen reader (reader.py), for the test benches
+    python -m grillo --console       only the assistant, in the console (development)
     python -m grillo --overlay [--con-scheda] [--porta COM7]
-                                     solo l'assistente con l'overlay, come lo avvia l'agente della
-                                     scheda (agent.py) nei pacchetti di prima
---nucleo, --assistente e --interfaccia sono i processi che avvia il supervisore.
+                                     only the assistant with the overlay, as the board agent
+                                     (agent.py) starts it in the earlier packages
+--nucleo (core), --assistente (assistant) and --interfaccia (interface) are the processes the supervisor starts.
 
-Comandi nella console (--console, utili anche senza display):
-  Invio            inizia / finisce di parlare
-  testo + Invio    scrive a Grillo invece di parlargli
-  s / n            conferma o annulla un'azione rischiosa
-  /stop            ferma il lavoro in corso (anche toccando il display)
-  /nuova           dimentica la conversazione
-  /esci            chiude Grillo
+Commands in the console (--console, also useful without a display):
+  Enter            starts / ends speaking
+  text + Enter     writes to Grillo instead of speaking to it
+  y / n            confirms or cancels a risky action
+  /stop            stops the work in progress (also by touching the display)
+  /nuova           forgets the conversation
+  /esci            closes Grillo
 """
 
 import argparse
@@ -40,8 +41,8 @@ from .languages import profile
 
 log = logging.getLogger("grillo")
 
-# Le librerie dell'assistente (modello, schermo, microfono, voce: 3,4 s di import) si caricano solo
-# nei processi che lo fanno girare. Supervisore e lettore devono partire subito.
+# The assistant libraries (model, display, microphone, voice: 3.4 s of import) load only
+# in the processes that run it. The supervisor and the reader must start at once.
 llm = provider = screen = tools = Device = Recorder = Transcriber = Speaker = None
 
 
@@ -52,32 +53,32 @@ def _assistant_modules() -> None:
     from .stt import Recorder, Transcriber  # noqa: F811
     from .tts import Speaker  # noqa: F811
 
-DISPLAY_CHARS = 100  # testo che il display riesce a mostrare nella conferma (3 righe)
-UNPLUGGED_QUIT = 8   # secondi senza scheda dopo i quali Grillo avviato con --con-scheda si chiude
+DISPLAY_CHARS = 100  # text the display can show in the confirmation (3 lines)
+UNPLUGGED_QUIT = 8   # seconds without the board after which a Grillo started with --con-scheda closes
 _instance = None
 
 
 class Grillo:
     def __init__(self, overlay=None, port: str | None = None, with_board: bool = False, output=None,
                  pronunciation=None):
-        # l'overlay di vetro sul PC (overlay.Overlay), oppure con Grillo intero assistente.Remoto
+        # the glass overlay on the PC (overlay.Overlay), or with the whole of Grillo assistant.Remote
         self.overlay = overlay
-        self.with_board = with_board  # avviato dall'agente: si chiude quando la scheda viene staccata
-        self.pronunciation = pronunciation    # il dizionario di pronuncia, se c'è
-        # Con Grillo intero: una frase che è un comando del lettore va al nucleo (vedi assistente.py).
+        self.with_board = with_board  # started by the agent: closes when the board is unplugged
+        self.pronunciation = pronunciation    # the pronunciation dictionary, if there is one
+        # With the whole of Grillo: a sentence that is a reader command goes to the core (see assistant.py).
         self.route = None
-        self._last = ""             # l'ultima risposta, per Grillo+H
+        self._last = ""             # the last answer, for Grillo+H
         provider.verify()
         api = llm.client()
         port = port or CONFIG.serial_port
         self.device = Device(port, self.handle, on_link=self._link) if port != "off" else None
-        if overlay:  # i clic col mouse di Grillo non devono finire sull'overlay
+        if overlay:  # Grillo's mouse clicks must not end up on the overlay
             screen.before_mouse.append(overlay.step_aside)
         self.recorder = Recorder(on_level=self._level)
         print(_("Getting transcription and voice ready..."))
-        self.transcribe = Transcriber()  # trascrizione e voce sempre sul PC
+        self.transcribe = Transcriber()  # transcript and voice always on the PC
         self.speaker = Speaker(on_level=self._level, output=output)
-        # La voce comincia a prepararsi mentre il modello scrive ancora la risposta.
+        # The voice starts getting ready while the model is still writing the answer.
         self.brain = llm.Brain(api, confirm=self._confirm, on_tool=self._on_tool, on_text=self._anticipate)
         tools.on_timer = self._reminder
 
@@ -85,27 +86,27 @@ class Grillo:
         self._phase = "idle"  # idle | listening | thinking | speaking
         self._confirm_q: queue.Queue[bool] = queue.Queue()
         self._awaiting_confirm = False
-        self._console_only = False  # conferma troppo lunga per il display: vale solo quella in console
-        self._reminders: list[str] = []  # promemoria arrivati mentre Grillo era occupato
+        self._console_only = False  # confirmation too long for the display: only the one in the console counts
+        self._reminders: list[str] = []  # reminders that arrived while Grillo was busy
         self._state("idle")
         if overlay:
             overlay.notice(overlay.hint)
         if with_board and self.device:
             self._spawn(self._watch_board)
 
-    # --- eventi (display e console) -------------------------------------------
+    # --- events (display and console) -------------------------------------------
 
     def _anticipate(self, partial: str | None) -> None:
-        """Il testo che il modello sta scrivendo va alla voce già passato dal dizionario di pronuncia,
-        come lo sarà in say(): se no le frasi preparate in anticipo non sono quelle che poi si dicono."""
+        """The text the model is writing goes to the voice already run through the pronunciation dictionary,
+        as it will be in say(): otherwise the sentences prepared in advance are not the ones that get spoken."""
         self.speaker.prefetch(self.pronunciation(partial) if self.pronunciation and partial else partial)
 
     def handle(self, ev: dict) -> None:
         t = ev.get("t")
         if t == "confirm":
             if self._awaiting_confirm:
-                # console e overlay mostrano il testo intero e il nucleo lo dice tutto; il display
-                # solo l'inizio
+                # console and overlay show the whole text and the core says all of it; the display
+                # only the beginning
                 if ev.get("v") and self._console_only and ev.get("src") not in ("console", "overlay", "nucleo"):
                     self._notice(_("The text is long: read it and confirm it here") if self.overlay else
                                  _("The text is long: read it and confirm it in the console (y/n)"))
@@ -117,7 +118,7 @@ class Grillo:
             self._stop_listening()
         elif t == "cancel":
             self.speaker.stop()
-            if self._phase == "thinking":  # ferma anche il lavoro sul PC, non solo la voce
+            if self._phase == "thinking":  # also stops the work on the PC, not only the voice
                 self.brain.cancel()
                 if self._awaiting_confirm:
                     self._confirm_q.put(False)
@@ -130,7 +131,7 @@ class Grillo:
                 self._notice(_("Wait until I have finished."))
                 return
             self._spawn(self._answer, ev["msg"])
-        elif t == "nuova":  # dall'overlay, come /nuova nella console
+        elif t == "nuova":  # from the overlay, like /nuova in the console
             if self._phase != "idle":
                 self._notice(_("Wait until I have finished, then start a new conversation."))
             else:
@@ -142,9 +143,9 @@ class Grillo:
     def _start_listening(self) -> None:
         with self._lock:
             if self._phase == "speaking":
-                self.speaker.stop()  # parlargli sopra lo interrompe
+                self.speaker.stop()  # speaking over it interrupts it
             elif self._phase == "thinking" and not self._awaiting_confirm:
-                self.brain.cancel()  # toccarlo mentre lavora lo ferma al prossimo passaggio
+                self.brain.cancel()  # touching it while it works stops it at the next step
                 self._state("thinking", _("Stopping..."), "cross")
                 return
             elif self._phase != "idle":
@@ -152,7 +153,7 @@ class Grillo:
             self._phase = "listening"
         try:
             self.recorder.start()
-        except Exception:  # nessun microfono, o Windows non lo lascia usare alle app
+        except Exception:  # no microphone, or Windows does not let apps use it
             log.exception("Microphone not available")
             return self._fail(_("I cannot use the microphone. In Settings > Privacy > Microphone, check that "
                                 "desktop apps can use it."))
@@ -170,7 +171,7 @@ class Grillo:
     def listening(self) -> bool:
         return self._phase == "listening"
 
-    # --- lavoro in background ------------------------------------------------
+    # --- background work ------------------------------------------------
 
     def _spawn(self, fn, *args) -> None:
         threading.Thread(target=fn, args=args, daemon=True).start()
@@ -186,7 +187,7 @@ class Grillo:
             return self._finish(_("I heard nothing"), "question")
         if self.route and self.route(text):
             self._text("user", text)
-            return self._finish()  # un comando del lettore: lo esegue il nucleo, il modello non serve
+            return self._finish()  # a reader command: the core runs it, the model is not needed
         self._answer(text)
 
     def _answer(self, text: str) -> None:
@@ -198,7 +199,7 @@ class Grillo:
             answer = self.brain.ask(text)
         except Exception as e:
             log.exception("The model does not answer")
-            self.speaker.prefetch(None)  # la voce preparata a metà risposta non serve più
+            self.speaker.prefetch(None)  # the voice prepared halfway through the answer is no longer needed
             return self._fail(_("My brain is not answering, try again in a moment"))
         print(f"Grillo: {answer}\n")
         log.info("Answer: %s", answer)
@@ -207,7 +208,7 @@ class Grillo:
         self._speak_only(answer)
 
     def repeat(self) -> None:
-        """Grillo+H: ridice l'ultima risposta (interrotta da un tasto, o non capita)."""
+        """Grillo+H: says the last answer again (interrupted by a key, or not understood)."""
         with self._lock:
             busy = self._phase != "idle"
             if not busy and self._last:
@@ -221,7 +222,7 @@ class Grillo:
     def _speak_only(self, text: str) -> None:
         with self._lock:
             if self._phase == "listening":
-                self.speaker.prefetch(None)  # l'utente ha ripreso a parlare: la risposta non si dice
+                self.speaker.prefetch(None)  # the user started speaking again: the answer is not spoken
                 return
             self._phase = "speaking"
         self._state("speaking", "", "speaker")
@@ -233,7 +234,7 @@ class Grillo:
 
     def _finish(self, msg: str = "", icon: str = "") -> None:
         with self._lock:
-            if self._phase == "listening":  # l'utente ha già ripreso a parlare
+            if self._phase == "listening":  # the user has already started speaking again
                 return
             self._phase = "idle"
             reminder = self._reminders.pop(0) if self._reminders else None
@@ -242,7 +243,7 @@ class Grillo:
             self._spawn(self._speak_only, reminder)
 
     def _reminder(self, msg: str) -> None:
-        """Un timer è scaduto: lo dice subito se Grillo è libero, se no appena finisce."""
+        """A timer has expired: says it at once if Grillo is free, otherwise as soon as it is done."""
         msg = _("Reminder: {message}").format(message=msg)
         if self.overlay:
             self.overlay.notice(msg)
@@ -258,14 +259,14 @@ class Grillo:
         with self._lock:
             self._phase = "idle"
 
-    # --- callback del cervello -------------------------------------------------
+    # --- brain callbacks -------------------------------------------------
 
     def _confirm(self, what: str) -> bool:
         while not self._confirm_q.empty():
             self._confirm_q.get_nowait()
-        # Il display mostra circa 100 caratteri: oltre, la parte rischiosa potrebbe non vedersi,
-        # quindi il display mostra l'inizio e la conferma va data nella console o nell'overlay,
-        # che hanno tutto.
+        # The display shows about 100 characters: beyond that, the risky part might not be visible,
+        # so the display shows the beginning and the confirmation must be given in the console or in the overlay,
+        # which show everything.
         self._console_only = len(what) > DISPLAY_CHARS
         where = _("… confirm on the PC") if self.overlay else _("… confirm in the console")
         shown = what[:DISPLAY_CHARS - 25] + where if self._console_only else what
@@ -282,7 +283,7 @@ class Grillo:
             expired = False
         self._awaiting_confirm = False
         self._console_only = False
-        done = getattr(self.overlay, "confirm_done", None)  # con Grillo intero: il nucleo smette di aspettare S o N
+        done = getattr(self.overlay, "confirm_done", None)  # with the whole of Grillo: the core stops waiting for Y or N
         if done:
             done(ok, expired)
         self._state("thinking", *((_("OK, going ahead..."), "check") if ok else (_("Cancelled"), "cross")))
@@ -291,10 +292,10 @@ class Grillo:
     def _on_tool(self, name: str) -> None:
         self._state("thinking", name.replace("_", " ").capitalize() + "...", "gear")
 
-    # --- uscita verso display e console -------------------------------------
+    # --- output to display and console -------------------------------------
 
     def _state(self, s: str, msg: str = "", icon: str = "") -> None:
-        # Sul display il messaggio diventa un'icona: verde ok, gialla al lavoro, rossa problema.
+        # On the display the message becomes an icon: green ok, yellow working, red problem.
         if self.device:
             self.device.state(s, msg, icon)
         if self.overlay:
@@ -317,15 +318,15 @@ class Grillo:
         if self.overlay:
             self.overlay.notice(msg)
 
-    # --- scheda e uscita ---------------------------------------------------------------
+    # --- board and exit ---------------------------------------------------------------
 
     def _link(self, on: bool) -> None:
-        """La scheda si è collegata o scollegata (dal thread del display)."""
+        """The board has connected or disconnected (from the display thread)."""
         if not self.overlay:
             return
-        confirming = getattr(self, "_awaiting_confirm", False)  # la richiesta di conferma resta visibile
+        confirming = getattr(self, "_awaiting_confirm", False)  # the confirmation request stays visible
         if on:
-            if self.with_board and not confirming:  # via «scheda scollegata»
+            if self.with_board and not confirming:  # via the "board unplugged" path
                 self.overlay.state(getattr(self, "_phase", None) or "avvio")
             self.overlay.notice(_("Board connected: hold down the Grillo screen and speak"))
         elif self.with_board:
@@ -339,7 +340,7 @@ class Grillo:
             self.overlay.notice(_("Board disconnected: you can talk to Grillo with the microphone here"))
 
     def _watch_board(self) -> None:
-        """Avviato dall'agente: quando la scheda resta staccata per qualche secondo, Grillo si chiude."""
+        """Started by the agent: when the board stays unplugged for a few seconds, Grillo closes."""
         gone_since = None
         while True:
             time.sleep(1)
@@ -360,8 +361,8 @@ class Grillo:
 
 
 def confirm_answer(text: str) -> bool | None:
-    """Sì o no a una conferma scritta nella console: le parole del sì e del no della lingua, o la loro
-    iniziale (s, n in italiano; y, n in inglese). None se non è né l'una né l'altra."""
+    """Yes or no to a confirmation typed in the console: the language's yes and no words, or their
+    initial (s, n in Italian; y, n in English). None if it is neither."""
     p, t = profile(), text.strip().lower()
     if t in p.yes_words:
         return True
@@ -387,7 +388,7 @@ def console(g: Grillo) -> None:
             g.brain.cancel()
             print(_("I will stop at the next step."))
         elif line == "/nuova":
-            if g._phase != "idle":  # azzerare a metà lascerebbe il compito in corso senza storia
+            if g._phase != "idle":  # resetting halfway would leave the current task without history
                 print(_("Wait until I have finished, then {command}.").format(command="/nuova"))
                 continue
             g.brain.reset()
@@ -402,8 +403,8 @@ def console(g: Grillo) -> None:
 
 
 def run_overlay(args: argparse.Namespace, started: float) -> int:
-    """Grillo con l'overlay di vetro: l'overlay compare subito, Grillo si prepara dietro."""
-    from . import overlay  # Qt solo quando serve
+    """Grillo with the glass overlay: the overlay appears at once, Grillo gets ready behind it."""
+    from . import overlay  # Qt only when needed
 
     app = overlay.app()
     grillo: list[Grillo] = []
@@ -421,7 +422,7 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
         try:
             grillo.append(Grillo(overlay=ov, port=args.port, with_board=args.con_scheda))
             log.info("Grillo ready in %.0f s", time.time() - started)
-        except BaseException as e:  # anche SystemExit, per esempio se manca la chiave del modello
+        except BaseException as e:  # SystemExit too, for example if the model key is missing
             log.exception("Grillo does not start")
             ov.alone(_("Grillo cannot start: {error}").format(error=e) if isinstance(e, SystemExit) else
                      _("Grillo cannot start. The details are in the Grillo logs folder."))
@@ -431,7 +432,7 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
 
 
 def _end(code: int) -> None:
-    """Esce senza aspettare i thread di microfono, voce, modelli e canale."""
+    """Exits without waiting for the microphone, voice, model and channel threads."""
     logging.shutdown()
     os._exit(code or 0)
 
@@ -448,7 +449,9 @@ _DESTS = {
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m grillo", description="Grillo: screen reader and assistant.")
-    parser.add_argument("--impostazioni", action="store_true", help="open the Grillo settings", dest='settings')
+    # --impostazioni: the Start-menu shortcut of every 0.1.x installer, kept forever (docs/compat-contracts.md, 5.4).
+    parser.add_argument("--settings", "--impostazioni", action="store_true", help="open the Grillo settings",
+                        dest='settings')
     parser.add_argument("--lettore", action="store_true",
                         help="only the screen reader: no assistant, no keys, no network", dest='reader')
     parser.add_argument("--console", action="store_true", help="only the assistant, in the console")
@@ -458,31 +461,32 @@ def main() -> None:
     for who in ("nucleo", "assistente", "interfaccia"):
         parser.add_argument(f"--{who}", action="store_true", help=argparse.SUPPRESS, dest=_DESTS[who])
     args = parser.parse_args()
-    started = psutil.Process().create_time()  # dall'avvio del processo, import compresi
+    started = psutil.Process().create_time()  # since the process started, imports included
     role = next((r for r in ("nucleo", "assistente", "interfaccia", "lettore", "impostazioni") if getattr(args, _DESTS[r])),
                  "grillo" if args.console or args.overlay else "supervisore")
     (ROOT / "logs").mkdir(exist_ok=True)
-    # Un diario per processo (logs/<ruolo>.log, ultimi 4 MB): due processi sullo stesso file si
-    # rubano la rotazione. Quello dell'assistente da solo resta grillo.log, come prima.
-    log_name = {"nucleo": "lettore", "lettore": "lettore", "impostazioni": "interfaccia"}.get(role, role)
-    if sys.stderr is None:  # avviato con pythonw, senza console: gli errori non gestiti vanno in un file
+    # One log per process (logs/<name>.log, last 4 MB): two processes on the same file would
+    # steal each other's rotation. The assistant's own one alone stays grillo.log, as before.
+    log_name = {"supervisore": "supervisor", "nucleo": "reader", "lettore": "reader", "assistente": "assistant",
+                "interfaccia": "interface", "impostazioni": "interface"}.get(role, role)
+    if sys.stderr is None:  # started with pythonw, without a console: unhandled errors go to a file
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
-        sys.stderr = open(ROOT / "logs" / f"errori-{log_name}.log", "a", encoding="utf-8", buffering=1)
-        logging.getLogger().setLevel(logging.INFO)  # il diario solo nel suo file, non anche negli errori
+        sys.stderr = open(ROOT / "logs" / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
+        logging.getLogger().setLevel(logging.INFO)  # the log only in its own file, not in the errors too
     else:
         logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{role}] %(name)s: %(message)s",
                             datefmt="%H:%M:%S")
     try:
         file_log = RotatingFileHandler(ROOT / "logs" / f"{log_name}.log", maxBytes=1_000_000, backupCount=3,
                                        encoding="utf-8")
-    except PermissionError:  # lo tiene aperto un altro processo con lo stesso ruolo
+    except PermissionError:  # another process with the same role keeps it open
         file_log = RotatingFileHandler(ROOT / "logs" / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
                                        encoding="utf-8")
     file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
-    if log_name == "lettore":
-        # La barra braille ha anche un diario suo (logs/braille.log), da mandare se la barra non va: dispositivi
-        # trovati, celle, tasti. Le stesse righe restano anche in quello del lettore.
+    if log_name == "reader":
+        # The braille bar also has a log of its own (logs/braille.log), to send if the bar does not work: devices
+        # found, cells, keys. The same lines also stay in the reader's log.
         try:
             file_braille = RotatingFileHandler(ROOT / "logs" / "braille.log", maxBytes=300_000, backupCount=1,
                                                encoding="utf-8")
@@ -490,8 +494,8 @@ def main() -> None:
             logging.getLogger("grillo.barra").addHandler(file_braille)
         except PermissionError:
             pass
-    settings.tell()  # da dove vengono le impostazioni e cosa non andava, ora che c'è il diario
-    threading.excepthook = lambda a: log.error("Errore non gestito nel thread %s", getattr(a.thread, "name", "?"),
+    settings.tell()  # where the settings come from and what was wrong, now that the log exists
+    threading.excepthook = lambda a: log.error("Unhandled error in thread %s", getattr(a.thread, "name", "?"),
                                                exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
     for noisy in ("httpx", "openai", "faster_whisper"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
@@ -502,8 +506,8 @@ def main() -> None:
         except locale.Error:
             pass
     if args.reader or args.core:
-        # Un processo a sé, apposta: il lettore interroga le finestre con UI Automation e non deve
-        # condividere il processo con una finestra propria (l'overlay), altrimenti si bloccano.
+        # A process of its own, on purpose: the reader queries windows with UI Automation and must not
+        # share its process with a window of its own (the overlay), otherwise they block.
         from . import reader
         log.info("Starting the screen reader%s", " (Grillo core)" if args.core else "")
         reader.main(with_channel=args.core)
@@ -526,8 +530,8 @@ def main() -> None:
         from . import supervisor
         _end(supervisor.main())
     _assistant_modules()
-    # Un Grillo solo per volta: due si contenderebbero la scheda e il microfono. L'agente
-    # guarda questo stesso nome per sapere se Grillo è già aperto.
+    # One Grillo at a time: two would fight over the board and the microphone. The agent
+    # looks at this same name to know whether Grillo is already open.
     global _instance
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
@@ -542,8 +546,8 @@ def main() -> None:
         code = run_overlay(args, started)
         log.info("Grillo closed")
         logging.shutdown()
-        os._exit(code)  # senza aspettare i thread del microfono, della voce e dei modelli
-    # Il titolo fa riconoscere la console come «di Grillo»: lì non si lavora, ci si parla.
+        os._exit(code)  # without waiting for the microphone, voice and model threads
+    # The title makes the console recognizable as "Grillo's": there you talk, you do not work.
     ctypes.windll.kernel32.SetConsoleTitleW(screen.OWN_TITLE)
     g = Grillo(port=args.port)
     log.info("Grillo ready in %.0f s", time.time() - started)

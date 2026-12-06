@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il modulo di LibreOffice (Writer e Calc), letto con IAccessible2 (grillo/ia2.py).
+"""The LibreOffice module (Writer and Calc), read with IAccessible2 (grillo/ia2.py).
 
-- Writer: il testo al cursore (carattere, parola, riga), la selezione e la riga per la barra vengono dal
-  paragrafo che ha il cursore; un paragrafo vuoto si dice «vuoto». Con freccia su o giù il cursore passa a
-  un altro paragrafo e il focus lo annuncerebbe intero: qui si dice solo la riga, come per le altre frecce.
-- Calc: la cella dice anche il suo contenuto («A1, 42»; «A3, vuota»).
+- Writer: the text at the cursor (character, word, line), the selection and the line for the bar come from
+  the paragraph that has the cursor; an empty paragraph is said as "empty". With up or down arrow the cursor
+  moves to another paragraph and the focus would announce it whole: here only the line is said, as for the
+  other arrows.
+- Calc: the cell also says its content ("A1, 42"; "A3, empty").
 
-L'oggetto IA2 è quello dell'ultimo evento classico di focus (eventi.ultimo_focus_classico), e vale solo se
-è nella finestra in primo piano: così un dialogo o la barra laterale non si confondono con il documento.
-Senza la libreria di LibreOffice il modulo fa quello che fa il predefinito.
-Progetto: docs/superpowers/specs/2026-12-05-libreoffice-design.md.
+The IA2 object is the one of the last classic focus event (events.last_classic_focus), and counts only if it
+is in the foreground window: so a dialog or the sidebar is not mixed up with the document.
+Without the LibreOffice library the module does what the default does.
+Design: docs/superpowers/specs/2026-12-05-libreoffice-design.md.
 """
 
 import ctypes
@@ -19,8 +20,8 @@ import time
 from ..i18n import _
 from . import Module
 
-PARAGRAPH, CELL = 1054, 29  # ruoli IA2 (IA2_ROLE_PARAGRAPH; ROLE_SYSTEM_CELL)
-AFTER_THE_ARROW = 0.5  # secondi in cui il paragrafo nuovo è quello dove la freccia ha portato il cursore
+PARAGRAPH, CELL = 1054, 29  # IA2 roles (IA2_ROLE_PARAGRAPH; ROLE_SYSTEM_CELL)
+AFTER_THE_ARROW = 0.5  # seconds in which the new paragraph is the one the arrow moved the cursor to
 
 
 class LibreOfficeModule(Module):
@@ -29,16 +30,16 @@ class LibreOfficeModule(Module):
 
     def __init__(self, reader):
         super().__init__(reader)
-        self._key: tuple[int, int | None, float] = (0, None, 0.0)  # l'ultimo tasto, cosa legge, quando
-        self._rearmed = 0.0        # il tasto per cui la lettura è già stata richiesta (on_focus si chiama due volte)
-        self._read_from: tuple | None = None  # (evento di focus, tasto) da cui si è letto al cursore l'ultima volta
-        self._event_at_key = None  # l'evento di focus quando è stato premuto l'ultimo tasto
-        self._cache: tuple | None = None  # (evento di focus, oggetto IA2)
+        self._key: tuple[int, int | None, float] = (0, None, 0.0)  # the last key, what it reads, when
+        self._rearmed = 0.0        # the key for which the reading was already requested (on_focus is called twice)
+        self._read_from: tuple | None = None  # (focus event, key) from which the text at the cursor was read last time
+        self._event_at_key = None  # the focus event when the last key was pressed
+        self._cache: tuple | None = None  # (focus event, IA2 object)
 
-    # --- l'oggetto IA2 del focus ----------------------------------------------------------------------
+    # --- the IA2 object of the focus -------------------------------------------------------------------
 
     def _object(self, window: int | None = None):
-        """L'oggetto IA2 dell'ultimo focus classico, se è nella finestra in primo piano; altrimenti None."""
+        """The IA2 object of the last classic focus, if it is in the foreground window; otherwise None."""
         from .. import events, ia2
         from . import programs
 
@@ -47,7 +48,7 @@ class LibreOfficeModule(Module):
             return None
         user32 = ctypes.windll.user32
         in_front = window or user32.GetForegroundWindow()
-        root = user32.GetAncestor(event[0], 2)  # GA_ROOT; 0 per una finestra che non c'è più
+        root = user32.GetAncestor(event[0], 2)  # GA_ROOT; 0 for a window that is gone
         if not root or root != user32.GetAncestor(in_front, 2):
             return None
         if self._cache and self._cache[0] == event[:3]:
@@ -55,7 +56,7 @@ class LibreOfficeModule(Module):
         if ia2.types(programs.folder_of_window(in_front)) is None:
             return None
         object = ia2.from_event(*event[:3])
-        if object is not None:  # un fallimento può essere passeggero: non si ricorda
+        if object is not None:  # a failure may be temporary: it is not remembered
             self._cache = (event[:3], object)
         return object
 
@@ -66,17 +67,17 @@ class LibreOfficeModule(Module):
             return None
 
     def _with_caret(self):
-        """L'oggetto del focus se ha il cursore (un paragrafo, un campo), altrimenti None."""
+        """The focus object if it has the cursor (a paragraph, a field), otherwise None."""
         from .. import ia2
 
         o = self._object()
         return o if o is not None and ia2.has_caret(o) else None
 
     def _paragraph(self, d: dict) -> bool:
-        """Un paragrafo di Writer che si può leggere con IA2 (senza IA2 vale il comportamento di prima)."""
+        """A Writer paragraph that can be read with IA2 (without IA2 the earlier behaviour holds)."""
         return bool(d.get("paragrafo")) and self._object() is not None
 
-    # --- il focus ---------------------------------------------------------------------------------------
+    # --- the focus --------------------------------------------------------------------------------------
 
     def focus_now(self, d: dict, window: int) -> dict | None:
         o = self._object(window)
@@ -90,19 +91,19 @@ class LibreOfficeModule(Module):
             elif role == PARAGRAPH and not d.get("nome"):
                 d["nome"], d["paragrafo"] = _("empty"), True
         except Exception:
-            pass  # l'oggetto è sparito: resta quello che dice UI Automation
+            pass  # the object is gone: what UI Automation says stays
         return d
 
     def on_focus(self, d: dict, window: int) -> bool:
-        """Un tasto che sposta il cursore lo ha portato in un altro paragrafo: invece del paragrafo intero si
-        dice quello che il lettore leggeva per quel tasto (la riga, il carattere, la parola, la selezione).
-        Una volta per tasto, e non se l'ha già letto dal paragrafo nuovo."""
+        """A key that moves the cursor took it to another paragraph: instead of the whole paragraph, say what
+        the reader would read for that key (the line, the character, the word, the selection).
+        Once per key, and not if it was already read from the new paragraph."""
         _vk, unit, when = self._key
         now = time.perf_counter()
         event = self._event()
         if (unit is None or now - when > AFTER_THE_ARROW or self._rearmed == when
                 or event == self._event_at_key or not self._paragraph(d)):
-            return False  # niente tasto che legge, o il focus è ancora sul paragrafo di prima
+            return False  # no reading key, or the focus is still on the previous paragraph
         self._rearmed = when
         if self._read_from != (event, when):
             self.l.read_again(unit, now)
@@ -118,7 +119,7 @@ class LibreOfficeModule(Module):
         e = events.last_classic_focus
         return e[:3] if e else None
 
-    # --- il testo ---------------------------------------------------------------------------------------
+    # --- the text ---------------------------------------------------------------------------------------
 
     def reads_at_cursor(self, d: dict) -> bool:
         return self._paragraph(d) or super().reads_at_cursor(d)

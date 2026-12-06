@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della base IAccessible2 con un oggetto di testo finto (grillo/ia2.py). Servono Windows."""
+"""Tests of the IAccessible2 base with a fake text object (grillo/ia2.py). They need Windows."""
 
 import sys
 
@@ -10,7 +10,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 
 class FakeText:
-    """Quanto basta di IAccessibleText per un paragrafo «Seconda parola qui» con il cursore su «c»."""
+    """Just enough IAccessibleText for a paragraph "Seconda parola qui" with the cursor on "c"."""
 
     def __init__(self, text="Seconda parola qui", cursor=2, selezioni=()):
         self.t, self.caretOffset, self.sel = text, cursor, list(selezioni)
@@ -48,7 +48,7 @@ class Broken:
 def ia2(monkeypatch):
     from grillo import ia2
 
-    monkeypatch.setattr(ia2, "_text", lambda object: object)  # il finto è già il suo IAccessibleText
+    monkeypatch.setattr(ia2, "_text", lambda object: object)  # the fake is already its own IAccessibleText
     return ia2
 
 
@@ -85,13 +85,13 @@ def test_without_the_libreoffice_library_there_is_no_ia2(ia2, monkeypatch):
 
 
 def test_a_selection_made_backwards_is_read_anyway(ia2):
-    # Maiuscolo+Inizio: LibreOffice dà gli estremi dalla fine all'inizio.
+    # Shift+Home: LibreOffice gives the ends from the end to the start.
     assert ia2.selection(FakeText(text="Prima riga del documento", selezioni=[(24, 0)])) == "Prima riga del documento"
 
 
 
 def test_at_the_end_of_the_text_the_character_is_empty(ia2):
-    # LibreOffice può sollevare chiedendo il carattere dopo l'ultimo: il lettore dirà «fine».
+    # LibreOffice may raise when asked for the character after the last one: the reader will say "end".
     class AtTheEnd(FakeText):
         def textAtOffset(self, off, boundary):
             if off >= self.nCharacters:

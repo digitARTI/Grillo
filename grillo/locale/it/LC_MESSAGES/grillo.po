@@ -15,7 +15,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.16.0\n"
 
 #: grillo/reader.py
 msgid " and "
@@ -30,27 +30,22 @@ msgstr ""
 "va all'assistente. Spento, valgono solo le frasi esatte («leggi il titolo»)."
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "\"{value}\" does not have the right form"
 msgstr "«{value}» non ha la forma giusta"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "\"{value}\" is neither yes nor no"
 msgstr "«{value}» non è né sì né no"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "\"{value}\" is not a number"
 msgstr "«{value}» non è un numero"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "\"{value}\" is not a whole number"
 msgstr "«{value}» non è un numero intero"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "\"{value}\" is not one of the possible choices ({choices})"
 msgstr "«{value}» non è tra le scelte possibili ({choices})"
 
@@ -175,7 +170,6 @@ msgid "(no key needed on this PC)"
 msgstr "(sul PC non serve una chiave)"
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid "(no log {name})"
 msgstr "(nessun diario {name})"
 
@@ -204,12 +198,10 @@ msgid "(to write: the address of the API)"
 msgstr "(da scrivere: l'indirizzo delle API)"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "; discarded: {keys}"
 msgstr "; scartate: {keys}"
 
 #: grillo/__main__.py
-#, python-brace-format
 msgid ">>> Do you confirm? {what}  [y/n]"
 msgstr ">>> Confermi? {what}  [s/n]"
 
@@ -246,7 +238,6 @@ msgid "Adding Grillo to the Start menu and the desktop…"
 msgstr "Aggiungo Grillo al menu Start e al desktop…"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Address ({role})"
 msgstr "Indirizzo ({role})"
 
@@ -475,7 +466,6 @@ msgid "Board connected: hold down the Grillo screen and speak"
 msgstr "Scheda collegata: tieni premuto lo schermo di Grillo e parla"
 
 #: grillo/__main__.py
-#, python-brace-format
 msgid "Board disconnected: if you do not plug it back in, I close Grillo in {n} second"
 msgid_plural "Board disconnected: if you do not plug it back in, I close Grillo in {n} seconds"
 msgstr[0] "Scheda scollegata: se non la riattacchi chiudo Grillo tra {n} secondo"
@@ -494,7 +484,6 @@ msgid "Braille"
 msgstr "Braille"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Braille display connected: {name}, {size}"
 msgstr "Barra braille collegata: {name}, {size}"
 
@@ -503,7 +492,6 @@ msgid "Braille display disconnected"
 msgstr "Barra braille scollegata"
 
 #: grillo/braille_hid.py
-#, python-brace-format
 msgid "Braille display {name} is in use by another program"
 msgstr "La barra braille {name} è usata da un altro programma"
 
@@ -528,7 +516,6 @@ msgid "Cancelled"
 msgstr "Annullato"
 
 #: grillo/download_voices.py
-#, python-brace-format
 msgid "Cannot download the voice {voice}: check the connection and try again."
 msgstr "Non riesco a scaricare la voce {voice}: controlla la connessione e riprova."
 
@@ -629,7 +616,6 @@ msgid "Clear the history"
 msgstr "Cancella la cronologia"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Clear {setting}"
 msgstr "Cancella {setting}"
 
@@ -650,7 +636,6 @@ msgid "Click to talk and again to finish, or hold down"
 msgstr "Clicca per parlare e di nuovo per finire, oppure tieni premuto"
 
 #: grillo/screen.py
-#, python-brace-format
 msgid "Click {control} in \"{window}\""
 msgstr "Clicco {control} in «{window}»"
 
@@ -659,14 +644,12 @@ msgid "Close"
 msgstr "Chiudi"
 
 #: grillo/tools.py
-#, python-brace-format
 msgid "Close {names} ({n} process)"
 msgid_plural "Close {names} ({n} processes)"
 msgstr[0] "Chiudo {names} ({n} processo)"
 msgstr[1] "Chiudo {names} ({n} processi)"
 
 #: grillo/tools.py
-#, python-brace-format
 msgid "Close {name}"
 msgstr "Chiudo {name}"
 
@@ -703,7 +686,6 @@ msgid "Confirm"
 msgstr "Conferma"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Confirmation needed. {question}. Press Y for yes, N for no."
 msgstr "Conferma richiesta. {question}. Premi S per sì, N per no."
 
@@ -780,7 +762,6 @@ msgid "Copy the re&port"
 msgstr "Copia il &rapporto"
 
 #: grillo/installa.py
-#, python-brace-format
 msgid "Copying files… {done} of {total} MB"
 msgstr "Copio i file… {done} di {total} MB"
 
@@ -825,7 +806,6 @@ msgid "Default: the first voice in your language"
 msgstr "Predefinita: la prima voce italiana"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Default: {voice}"
 msgstr "Predefinita: {voice}"
 
@@ -834,7 +814,6 @@ msgid "Delete"
 msgstr "Canc"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Development: {answer}"
 msgstr "Sviluppo: {answer}"
 
@@ -855,7 +834,6 @@ msgid "Dictionary words"
 msgstr "Parole del dizionario"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Discarded: {setting}"
 msgstr "Scartata: {setting}"
 
@@ -920,12 +898,10 @@ msgid "Down arrow, up arrow"
 msgstr "Freccia giù, freccia su"
 
 #: grillo/download_voices.py
-#, python-brace-format
 msgid "Download of {voice} stopped"
 msgstr "Scaricamento di {voice} interrotto"
 
 #: grillo/updater.py
-#, python-brace-format
 msgid "Downloading Grillo {version}."
 msgstr "Scarico Grillo {version}."
 
@@ -934,12 +910,10 @@ msgid "Downloading the voice"
 msgstr "Scarico la voce"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Downloading {names}"
 msgstr "Scarico {names}"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Downloading {names}…"
 msgstr "Scarico {names}…"
 
@@ -968,12 +942,10 @@ msgid "Empty: the same as the brain."
 msgstr "Vuoto: lo stesso del cervello."
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Empty: {model}."
 msgstr "Vuoto: {model}."
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Empty: {url}."
 msgstr "Vuoto: {url}."
 
@@ -1158,7 +1130,6 @@ msgid "Grillo cannot start. The details are in the Grillo logs folder."
 msgstr "Grillo non riesce a partire. Il dettaglio è nella cartella logs di Grillo."
 
 #: grillo/__main__.py
-#, python-brace-format
 msgid "Grillo cannot start: {error}"
 msgstr "Grillo non riesce a partire: {error}"
 
@@ -1191,7 +1162,6 @@ msgid "Grillo is already open."
 msgstr "Grillo è già aperto."
 
 #: grillo/updater.py
-#, python-brace-format
 msgid "Grillo is already up to date, version {version}."
 msgstr "Grillo è già aggiornato, versione {version}."
 
@@ -1208,7 +1178,6 @@ msgid "Grillo is ready"
 msgstr "Grillo è pronto"
 
 #: grillo/updater.py
-#, python-brace-format
 msgid "Grillo is up to date. I am downloading the voice {names}, about {mb} megabytes."
 msgid_plural "Grillo is up to date. I am downloading the voices {names}, about {mb} megabytes."
 msgstr[0] "Grillo è aggiornato. Scarico la voce {names}, circa {mb} megabyte."
@@ -1245,12 +1214,10 @@ msgid "Grillo menu"
 msgstr "Menu di Grillo"
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid "Grillo plus {key}"
 msgstr "Grillo più {key}"
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid ""
 "Grillo plus {key} already does \"{command}\". Do I move it here? That command will have no key "
 "until you give it one."
@@ -1259,7 +1226,6 @@ msgstr ""
 "gliene dai uno."
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid "Grillo plus {key}: {command}"
 msgstr "Grillo più {key}: {command}"
 
@@ -1272,7 +1238,6 @@ msgid "Grillo pronunciation dictionary"
 msgstr "Dizionario di pronuncia di Grillo"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close."
 msgstr "Lettore di Grillo attivo. Tasto Grillo ({key}) + 1: comandi; + Q: chiudi."
 
@@ -1315,14 +1280,12 @@ msgid "Grillo updates"
 msgstr "Aggiornamenti di Grillo"
 
 #: grillo/aggiorna.py
-#, python-brace-format
 msgid "Grillo {version} is available, but it needs the full package: download it from the releases page."
 msgstr ""
 "È disponibile Grillo {version}, ma serve il pacchetto completo: scaricalo dalla pagina delle "
 "release."
 
 #: grillo/updater.py
-#, python-brace-format
 msgid "Grillo {version} is available."
 msgstr "È disponibile Grillo {version}."
 
@@ -1337,7 +1300,6 @@ msgstr ""
 "installarlo, poi stacca e riattacca la scheda."
 
 #: grillo/installa.py
-#, python-brace-format
 msgid ""
 "Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 1.4 GB, "
 "no administrator permissions needed).\n"
@@ -1402,7 +1364,6 @@ msgid "Hold down Grillo plus V and speak, or click the microphone on the overlay
 msgstr "Tieni premuto Grillo più V e parla, oppure clicca il microfono sull'overlay"
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid ""
 "Hold down the Grillo key ({key}) and press the key of the command. The commands are grouped by "
 "topic: up and down arrows to move, right and left to open and close a topic. To change a key, "
@@ -1471,7 +1432,6 @@ msgid "I am going back to the previous version. I am restarting, I will be back 
 msgstr "Torno alla versione precedente. Mi riavvio, torno tra pochi secondi."
 
 #: grillo/installa.py
-#, python-brace-format
 msgid ""
 "I am removing Grillo from this PC: the program in {folder}, the shortcuts, the memory of the "
 "apps, the logs, your settings and the saved keys."
@@ -1524,7 +1484,6 @@ msgid "I cannot download the voice."
 msgstr "Non riesco a scaricare la voce."
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid "I cannot save: {error}"
 msgstr "Non riesco a salvare: {error}"
 
@@ -1541,7 +1500,6 @@ msgstr ""
 "desktop possano usarlo."
 
 #: grillo/installa.py
-#, python-brace-format
 msgid ""
 "I cannot write in {folder}. Close Grillo and the other programs that use that folder, then try "
 "again."
@@ -1572,7 +1530,6 @@ msgid "I got lost in too many steps, can you say it more simply?"
 msgstr "Mi sono perso tra troppi passaggi, puoi ripetere in modo più semplice?"
 
 #: grillo/llm.py
-#, python-brace-format
 msgid "I got stuck at step {n}, {step}: I tried several ways without success. Can you give me a hint?"
 msgstr ""
 "Mi sono bloccato al passo {n}, {step}: ho provato in vari modi senza riuscirci. Mi dai "
@@ -1599,7 +1556,6 @@ msgid "I put the previous version back."
 msgstr "Ho rimesso la versione precedente."
 
 #: grillo/llm.py
-#, python-brace-format
 msgid "I stopped at step {n} of {total}, {step}. Tell me if I should go on."
 msgstr "Mi sono fermato al passo {n} di {total}, {step}. Dimmi se continuo."
 
@@ -1618,7 +1574,6 @@ msgstr ""
 "direttamente. Sperimentale."
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Ignored: {names}"
 msgstr "Ignorate: {names}"
 
@@ -1631,14 +1586,12 @@ msgid "Import the settings"
 msgstr "Importa le impostazioni"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Imported {n} setting"
 msgid_plural "Imported {n} settings"
 msgstr[0] "Importata {n} impostazione"
 msgstr[1] "Importate {n} impostazioni"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Imported: {names}"
 msgstr "Importate: {names}"
 
@@ -1705,7 +1658,6 @@ msgstr ""
 "predefinito del servizio, se ce l'ha."
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "It is {hour}:{minute:02d}, {weekday} {month} {day}"
 msgstr "Sono le {hour} e {minute:02d}, {weekday} {day} {month}"
 
@@ -1742,7 +1694,6 @@ msgid "June"
 msgstr "giugno"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Key ({role})"
 msgstr "Chiave ({role})"
 
@@ -1763,7 +1714,6 @@ msgid "Keys"
 msgstr "Tasti"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Keys in the credentials: {names}"
 msgstr "Chiavi nelle credenziali: {names}"
 
@@ -1792,7 +1742,6 @@ msgid "Label removed"
 msgstr "Etichetta tolta"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Label saved: {name}"
 msgstr "Etichetta salvata: {name}"
 
@@ -1917,7 +1866,6 @@ msgid "Model"
 msgstr "Modello"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Model ({role})"
 msgstr "Modello ({role})"
 
@@ -1942,7 +1890,6 @@ msgid "My brain is not answering, try again in a moment"
 msgstr "Il mio cervello non risponde, riprova tra poco"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Name for {element}."
 msgstr "Nome per {element}."
 
@@ -1959,7 +1906,6 @@ msgid "New key"
 msgstr "Nuovo tasto"
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid ""
 "New key for \"{command}\". Press the key to use with the Grillo key, with Control, Shift or Alt "
 "if you like. Escape cancels."
@@ -1992,7 +1938,6 @@ msgid "No element to look at"
 msgstr "Nessun elemento da guardare"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "No element with {text}"
 msgstr "Nessun elemento con {text}"
 
@@ -2033,7 +1978,6 @@ msgid "No voice installed: Windows OneCore is used."
 msgstr "Nessuna voce installata: si usa Windows OneCore."
 
 #: grillo/braille_hid.py
-#, python-brace-format
 msgid "No {name} display answers on port {port}. I will keep trying"
 msgstr "Nessuna barra {name} risponde sulla porta {port}. Continuo a provare"
 
@@ -2046,7 +1990,6 @@ msgid "Nothing inside"
 msgstr "Non contiene altro"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Nothing starts with {letter}"
 msgstr "Niente che comincia con {letter}"
 
@@ -2179,7 +2122,6 @@ msgstr ""
 "si usa Windows OneCore."
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Policies: {files}"
 msgstr "Criteri: {files}"
 
@@ -2202,17 +2144,14 @@ msgid "Press Grillo plus U to update."
 msgstr "Tasto Grillo più U per aggiornare."
 
 #: grillo/tools.py
-#, python-brace-format
 msgid "Press {keys} in \"{window}\""
 msgstr "Premo {keys} in «{window}»"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Problem: {problem}"
 msgstr "Problema: {problem}"
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid "Problem: {text}"
 msgstr "Problema: {text}"
 
@@ -2261,7 +2200,6 @@ msgid "Re&fresh"
 msgstr "A&ggiorna"
 
 #: grillo/overlay.py
-#, python-brace-format
 msgid "Read and confirm. If you do not answer, I cancel in {n} second."
 msgid_plural "Read and confirm. If you do not answer, I cancel in {n} seconds."
 msgstr[0] "Leggi e conferma. Se non rispondi, annullo tra {n} secondo."
@@ -2330,7 +2268,6 @@ msgid "Ready"
 msgstr "Pronto"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "Reasoning ({role})"
 msgstr "Ragionamento ({role})"
 
@@ -2355,7 +2292,6 @@ msgid "Remember how apps are made"
 msgstr "Ricorda come sono fatte le app"
 
 #: grillo/__main__.py
-#, python-brace-format
 msgid "Reminder: {message}"
 msgstr "Promemoria: {message}"
 
@@ -2440,7 +2376,6 @@ msgid "Rotor on the touchpad, the mouse is frozen too. Esc to leave"
 msgstr "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
 
 #: grillo/tools.py
-#, python-brace-format
 msgid "Run: {command}"
 msgstr "Eseguo: {command}"
 
@@ -2465,7 +2400,6 @@ msgid "Same voice as the assistant"
 msgstr "Come la voce Piper dell'assistente"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Same voice as the assistant ({voice})"
 msgstr "Come la voce Piper dell'assistente ({voice})"
 
@@ -2518,7 +2452,6 @@ msgid "Screen review, without the Grillo key"
 msgstr "Revisione dello schermo, senza tasto Grillo"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Screen review, {n} element. Arrow keys to move, Enter to click, Esc to leave."
 msgid_plural "Screen review, {n} elements. Arrow keys to move, Enter to click, Esc to leave."
 msgstr[0] "Revisione, {n} elemento. Frecce per scorrere, Invio per cliccare, Esc per uscire."
@@ -2553,12 +2486,10 @@ msgid "Security and privacy"
 msgstr "Sicurezza e riservatezza"
 
 #: grillo/ui/guide.py
-#, python-brace-format
 msgid "Selected {model}."
 msgstr "Scelto {model}."
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Selected: {text}"
 msgstr "Selezionato: {text}"
 
@@ -2567,7 +2498,6 @@ msgid "Send"
 msgstr "Invia"
 
 #: grillo/tools.py
-#, python-brace-format
 msgid "Send in \"{window}\" the message: \"{text}\""
 msgstr "Invio in «{window}» il messaggio: «{text}»"
 
@@ -2604,7 +2534,6 @@ msgid "Settings exported, without the keys"
 msgstr "Impostazioni esportate, senza le chiavi"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Settings file: {file}"
 msgstr "File delle impostazioni: {file}"
 
@@ -2705,7 +2634,6 @@ msgstr ""
 "Acceso, Grillo riceve quei messaggi e li legge. Se NVDA è aperto Grillo si fa da parte."
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Some changes apply from the next start: shall I restart {what} now?"
 msgstr "Alcune modifiche valgono dal prossimo avvio: riavvio {what} adesso?"
 
@@ -2714,7 +2642,6 @@ msgid "Something did not work."
 msgstr "Qualcosa non è andato."
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "Something is missing in the settings. {details}"
 msgstr "Manca qualcosa nelle impostazioni. {details}"
 
@@ -2751,7 +2678,6 @@ msgid "Speed"
 msgstr "Velocità"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Speed {value}"
 msgstr "Velocità {value}"
 
@@ -2828,7 +2754,6 @@ msgid "Study mode: the routing keys say the character"
 msgstr "Modalità studio: i tasti di instradamento dicono il carattere"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Suggested name: {name}. Enter to save it, Esc to leave it."
 msgstr "La vista propone: {name}. Invio per salvarlo, Esc per lasciar stare."
 
@@ -2901,7 +2826,6 @@ msgid "The Windows default"
 msgstr "Quello predefinito di Windows"
 
 #: grillo/provider.py
-#, python-brace-format
 msgid ""
 "The address for the {role} ({variable}) is missing in Grillo's settings, category Assistant "
 "engines: \"{service}\" has no known one"
@@ -2910,7 +2834,6 @@ msgstr ""
 "dell'assistente: «{service}» non ne ha uno noto"
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "The address of {service} is missing: write it in the address field."
 msgstr "Manca l'indirizzo di {service}: scrivilo nel campo dell'indirizzo."
 
@@ -2923,13 +2846,12 @@ msgid "The assistant"
 msgstr "L'assistente"
 
 #: grillo/assistant.py
-msgid "The assistant cannot start. The details are in the file assistente.log, in Grillo's logs folder."
+msgid "The assistant cannot start. The details are in the file assistant.log, in Grillo's logs folder."
 msgstr ""
-"L'assistente non riesce a partire. Il dettaglio è nel file assistente.log, nella cartella logs di"
-" Grillo."
+"L'assistente non riesce a partire. Il dettaglio è nel file assistant.log, nella cartella logs di "
+"Grillo."
 
 #: grillo/assistant.py
-#, python-brace-format
 msgid "The assistant cannot start: {details}. Check Grillo's settings."
 msgstr "L'assistente non riesce a partire: {details}. Controlla le impostazioni di Grillo."
 
@@ -2938,7 +2860,6 @@ msgid "The assistant did not answer."
 msgstr "L'assistente non ha risposto."
 
 #: grillo/assistant.py
-#, python-brace-format
 msgid ""
 "The assistant does not start because your {service} key is missing. You can enter it from "
 "Grillo's menu, Grillo plus N, Settings, Assistant engines."
@@ -2996,12 +2917,10 @@ msgid "The chosen command goes back to its basic key"
 msgstr "Il comando scelto torna al suo tasto di base"
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "The connection does not work: {error}"
 msgstr "Il collegamento non funziona: {error}"
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "The connection works: {service} answered."
 msgstr "Il collegamento funziona: {service} ha risposto."
 
@@ -3022,12 +2941,10 @@ msgid "The downloaded update fails the check: I am discarding it"
 msgstr "L'aggiornamento scaricato non supera il controllo: lo scarto"
 
 #: grillo/download_voices.py
-#, python-brace-format
 msgid "The downloaded voice {voice} fails the check: discarding it."
 msgstr "La voce {voice} scaricata non supera il controllo: la scarto."
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "The file cannot be read: {error}"
 msgstr "Il file non si legge: {error}"
 
@@ -3048,12 +2965,10 @@ msgid "The key is not set."
 msgstr "La chiave non c'è."
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "The key is not valid: {service} refuses it."
 msgstr "La chiave non è valida: {service} la rifiuta."
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "The key is not valid: {service} refuses it. Check that you copied all of it and try again."
 msgstr "La chiave non è valida: {service} la rifiuta. Controlla di averla copiata intera e riprova."
 
@@ -3098,7 +3013,6 @@ msgid "The model does not know what it is. Press Grillo plus E to type the name 
 msgstr "La vista non sa che cosa sia. Con Grillo più E puoi scrivere tu il nome."
 
 #: grillo/provider.py
-#, python-brace-format
 msgid ""
 "The model for the {role} ({variable}) is missing in Grillo's settings, category Assistant "
 "engines: say which one to use with \"{service}\""
@@ -3225,7 +3139,6 @@ msgid "The update signature is not valid"
 msgstr "La firma dell'aggiornamento non è valida"
 
 #: grillo/aggiorna.py
-#, python-brace-format
 msgid "The version number \"{version}\" is not valid"
 msgstr "Il numero di versione «{version}» non si capisce"
 
@@ -3242,14 +3155,12 @@ msgid "The voice speaks slower. It stays that way next time too."
 msgstr "La voce parla più lentamente. Resta così anche alla prossima volta."
 
 #: grillo/updater.py
-#, python-brace-format
 msgid "The voice {names} is available."
 msgid_plural "The voices {names} are available."
 msgstr[0] "È disponibile la voce {names}."
 msgstr[1] "Sono disponibili le voci {names}."
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid ""
 "The voice {names} is not on the PC. Shall I download it now from Hugging Face? It is about {mb} "
 "megabytes."
@@ -3276,24 +3187,20 @@ msgstr ""
 "esattamente così, maiuscole comprese."
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "The {service} key ({variable}) is missing in Grillo's settings, category Assistant engines"
 msgstr ""
 "Manca la chiave di {service} ({variable}) nelle impostazioni di Grillo, categoria Motori "
 "dell'assistente"
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "The {service} key is missing: write it in the key field and try again."
 msgstr "Manca la chiave di {service}: scrivila nel campo della chiave e riprova."
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "The {service} key is missing: write it in the key field."
 msgstr "Manca la chiave di {service}: scrivila nel campo della chiave."
 
 #: grillo/web.py
-#, python-brace-format
 msgid "There are no {things} {where}"
 msgstr "Non ci sono {things} {where}"
 
@@ -3520,7 +3427,6 @@ msgid "Up and down arrow"
 msgstr "Freccia su e giù"
 
 #: grillo/updater.py
-#, python-brace-format
 msgid "Update ready. {notes}"
 msgstr "Aggiornamento pronto. {notes}"
 
@@ -3549,7 +3455,6 @@ msgid "Use the &assistant too"
 msgstr "Usa anche l'a&ssistente"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "User's file: {file}"
 msgstr "File dell'utente: {file}"
 
@@ -3566,7 +3471,6 @@ msgid "Voice and echo"
 msgstr "Voce ed eco"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Voice downloaded: {names}"
 msgid_plural "Voices downloaded: {names}"
 msgstr[0] "Voce scaricata: {names}"
@@ -3581,7 +3485,6 @@ msgid "Voice not downloaded"
 msgstr "Voce non scaricata"
 
 #: grillo/updater.py
-#, python-brace-format
 msgid "Voice ready: {names}. You choose it in the settings, under Reader voice or Assistant voice."
 msgid_plural "Voices ready: {names}. You choose them in the settings, under Reader voice or Assistant voice."
 msgstr[0] "Voce pronta: {names}. Si sceglie nelle impostazioni, Voce del lettore o Voce dell'assistente."
@@ -3600,7 +3503,6 @@ msgid "Volume"
 msgstr "Volume"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "Volume {value}"
 msgstr "Volume {value}"
 
@@ -3609,7 +3511,6 @@ msgid "Wait until I have finished, then start a new conversation."
 msgstr "Aspetta che abbia finito, poi ricomincia una nuova conversazione."
 
 #: grillo/__main__.py
-#, python-brace-format
 msgid "Wait until I have finished, then {command}."
 msgstr "Aspetta che abbia finito, poi {command}."
 
@@ -3622,7 +3523,6 @@ msgid "Warn if another screen reader is open"
 msgstr "Avvisa se è aperto un altro lettore di schermo"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "Warning, {service} does not have {models}."
 msgstr "Attenzione, {service} non ha {models}."
 
@@ -3737,7 +3637,6 @@ msgid "Windows is fast; RapidOCR reads small text better but is slower."
 msgstr "Windows è veloce; RapidOCR legge meglio le scritte piccole ma è più lento."
 
 #: grillo/ui/guide.py
-#, python-brace-format
 msgid ""
 "Without your {service} key the assistant cannot start. You can also set it later, from the Grillo"
 " menu: Settings, Assistant engines. Do I go on without a key?"
@@ -3810,7 +3709,6 @@ msgid "You connected an Optelec ALVA. Grillo cannot use it yet"
 msgstr "Hai collegato una barra ALVA di Optelec: Grillo non la sa ancora usare"
 
 #: grillo/__main__.py
-#, python-brace-format
 msgid "You:     {text}"
 msgstr "Tu:     {text}"
 
@@ -3874,6 +3772,10 @@ msgstr "più avanti"
 msgid "box"
 msgstr "riquadro"
 
+#: grillo/braille_hid.py
+msgid "braille display"
+msgstr "barra braille"
+
 #: grillo/provider.py grillo/settings.py
 msgid "brain"
 msgstr "cervello"
@@ -3891,7 +3793,6 @@ msgid "calendar"
 msgstr "calendario"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "capital {letter}"
 msgstr "{letter} maiuscola"
 
@@ -3963,7 +3864,6 @@ msgid "colon"
 msgstr "due punti"
 
 #: grillo/web.py
-#, python-brace-format
 msgid "column {number}"
 msgstr "colonna {number}"
 
@@ -4182,7 +4082,6 @@ msgid "item"
 msgstr "voce"
 
 #: grillo/commands.py
-#, python-brace-format
 msgid "key {code}"
 msgstr "tasto {code}"
 
@@ -4287,7 +4186,6 @@ msgid "more landmarks"
 msgstr "altri punti di riferimento"
 
 #: grillo/web.py
-#, python-brace-format
 msgid "more level {level} headings"
 msgstr "altri titoli di livello {level}"
 
@@ -4480,12 +4378,10 @@ msgid "row"
 msgstr "riga"
 
 #: grillo/web.py
-#, python-brace-format
 msgid "row {number}"
 msgstr "riga {number}"
 
 #: grillo/web.py
-#, python-brace-format
 msgid "row {row}, column {column}"
 msgstr "riga {row}, colonna {column}"
 
@@ -4523,7 +4419,6 @@ msgid "selected"
 msgstr "scelta"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "selected {text}"
 msgstr "selezionato {text}"
 
@@ -4636,7 +4531,6 @@ msgid "tab control"
 msgstr "schede"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "tab {name}. {text}"
 msgstr "scheda {name}. {text}"
 
@@ -4893,297 +4787,248 @@ msgid "yes, the .env counts too"
 msgstr "sì, vale anche il .env"
 
 #: grillo/settings.py
-#, python-brace-format
+msgid "{file} and {other} set {key} differently: {file} counts"
+msgstr "{file} e {other} danno a {key} valori diversi: vale {file}"
+
+#: grillo/settings.py
 msgid "{file} cannot be read ({kind}: {error})"
 msgstr "{file} non si legge ({kind}: {error})"
 
 #: grillo/settings.py
-#, python-brace-format
-msgid "{file}: \"valori\" is not an object"
-msgstr "{file}: «valori» non è un oggetto"
-
-#: grillo/settings.py
-#, python-brace-format
 msgid "{file}: \"{part}\" is not an object"
 msgstr "{file}: «{part}» non è un oggetto"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{file}: keys do not go in the policies (\"{key}\")"
 msgstr "{file}: le chiavi non vanno nei criteri («{key}»)"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{file}: not a JSON object"
 msgstr "{file}: non è un oggetto JSON"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{file}: unknown setting \"{key}\""
 msgstr "{file}: impostazione sconosciuta «{key}»"
 
 #: grillo/download_voices.py grillo/ui/settings_window.py
-#, python-brace-format
 msgid "{first} and {second}"
 msgstr "{first} e {second}"
 
 #: grillo/commands.py
-#, python-brace-format
 msgid "{first} plus {second}"
 msgstr "{first} più {second}"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{item}, {number} of {total}"
 msgstr "{item}, {number} di {total}"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{key}: keys do not go in the file, I ignored it (use the credentials)"
 msgstr "{key}: le chiavi non vanno nel file, l'ho ignorata (usa le credenziali)"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{kind}, after {text}"
 msgstr "{kind}, dopo {text}"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{kind}, before {text}"
 msgstr "{kind}, prima di {text}"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{label} ({key}) {where}: {problem}"
 msgstr "{label} ({key}) {where}: {problem}"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{label}: set by the IT policies"
 msgstr "{label}: la fissano i criteri dell'IT"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "{model}, written in {setting}"
 msgstr "{model}, scritto in {setting}"
 
 #: grillo/download_voices.py
-#, python-brace-format
 msgid "{names} and {last}"
 msgstr "{names} e {last}"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{names} has also been opened: two voices will overlap."
 msgid_plural "{names} have also been opened: two voices will overlap."
 msgstr[0] "Attenzione: è stato aperto anche {names}, le due voci si sovrappongono."
 msgstr[1] "Attenzione: è stato aperto anche {names}, le due voci si sovrappongono."
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{names} is also open: two voices will overlap."
 msgid_plural "{names} are also open: two voices will overlap."
 msgstr[0] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
 msgstr[1] "Attenzione: è aperto anche {names}, le due voci si sovrappongono."
 
+#: grillo/braille_hid.py
+msgid "{name} on {port}"
+msgstr "{name} su {port}"
+
 #: grillo/web.py
-#, python-brace-format
 msgid "{name}, heading level {level}"
 msgstr "{name}, titolo di livello {level}"
 
 #: grillo/web.py
-#, python-brace-format
 msgid "{name}, table, {n} row, 1 column"
 msgid_plural "{name}, table, {n} rows, 1 column"
 msgstr[0] "{name}, tabella, {n} riga, 1 colonna"
 msgstr[1] "{name}, tabella, {n} righe, 1 colonna"
 
 #: grillo/web.py
-#, python-brace-format
 msgid "{name}, table, {n} row, {columns} columns"
 msgid_plural "{name}, table, {n} rows, {columns} columns"
 msgstr[0] "{name}, tabella, {n} riga, {columns} colonne"
 msgstr[1] "{name}, tabella, {n} righe, {columns} colonne"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{n} cell"
 msgid_plural "{n} cells"
 msgstr[0] "{n} cella"
 msgstr[1] "{n} celle"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{n} character selected"
 msgid_plural "{n} characters selected"
 msgstr[0] "selezionato {n} carattere"
 msgstr[1] "selezionati {n} caratteri"
 
 #: grillo/i18n.py
-#, python-brace-format
 msgid "{n} item"
 msgid_plural "{n} items"
 msgstr[0] "{n} elemento"
 msgstr[1] "{n} elementi"
 
 #: grillo/app_modules/console.py
-#, python-brace-format
 msgid "{n} more line above"
 msgid_plural "{n} more lines above"
 msgstr[0] "altra {n} riga sopra"
 msgstr[1] "altre {n} righe sopra"
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "{n} voice in the list."
 msgid_plural "{n} voices in the list."
 msgstr[0] "{n} voce in elenco."
 msgstr[1] "{n} voci in elenco."
 
 #: grillo/installa.py
-#, python-brace-format
 msgid "{percent} percent."
 msgstr "{percent} per cento."
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{position} of {total}"
 msgstr "{position} di {total}"
 
 #: grillo/installa.py
-#, python-brace-format
-msgid "{problem} The details are in the installazione.log file, in the Grillo logs folder."
-msgstr "{problem} Il dettaglio è nel file installazione.log, nella cartella logs di Grillo."
+msgid "{problem} The details are in the install.log file, in the Grillo logs folder."
+msgstr "{problem} Il dettaglio è nel file install.log, nella cartella logs di Grillo."
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{question} y/n"
 msgstr "{question} s/n"
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{question}. Press Y for yes, N for no."
 msgstr "{question}. Premi S per sì, N per no."
 
 #: grillo/reader.py
-#, python-brace-format
 msgid "{rows} rows of {cells} cells"
 msgstr "{rows} righe da {cells} celle"
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "{service} answers, but the list of models is empty. You can write the model by hand."
 msgstr "{service} risponde, ma l'elenco dei modelli è vuoto. Il modello si può scrivere a mano."
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "{service} answers, but with an empty text."
 msgstr "{service} risponde, ma con un testo vuoto."
 
 #: grillo/provider.py
-#, python-brace-format
 msgid "{service} does not give the list of models ({error}). You can write the model by hand."
 msgstr "{service} non dà l'elenco dei modelli ({error}). Il modello si può scrivere a mano."
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "{service} has one model: {model}."
 msgstr "{service} ha un modello: {model}."
 
 #: grillo/ui/guide.py
-#, python-brace-format
 msgid "{service} has {n} model."
 msgid_plural "{service} has {n} models."
 msgstr[0] "{service} ha {n} modello."
 msgstr[1] "{service} ha {n} modelli."
 
 #: grillo/ui/settings_window.py
-#, python-brace-format
 msgid "{service} has {n} models: choose them with the arrows in the model fields."
 msgstr "{service} ha {n} modelli: si scelgono con le frecce nei campi del modello."
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{service}: address"
 msgstr "Indirizzo di {service}"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{service}: key"
 msgstr "Chiave di {service}"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{service}: model"
 msgstr "Modello di {service}"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{service}: reasoning"
 msgstr "Ragionamento con {service}"
 
 #: grillo/installa.py
-#, python-brace-format
 msgid "{title}. Press Enter to install, Escape to cancel."
 msgstr "{title}. Premi Invio per installare, Esc per annullare."
 
 #: grillo/installa.py
-#, python-brace-format
 msgid "{title}. Press Enter to uninstall, Escape to cancel."
 msgstr "{title}. Premi Invio per disinstallare, Esc per annullare."
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid "{topic}: {n} command."
 msgid_plural "{topic}: {n} commands."
 msgstr[0] "{topic}: {n} comando."
 msgstr[1] "{topic}: {n} comandi."
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{value} is above the maximum: using {maximum}"
 msgstr "{value} è sopra il massimo: uso {maximum}"
 
 #: grillo/settings.py
-#, python-brace-format
 msgid "{value} is below the minimum: using {minimum}"
 msgstr "{value} è sotto il minimo: uso {minimum}"
 
 #: grillo/voices.py
-#, python-brace-format
 msgid "{voice} (not found)"
 msgstr "{voice} (non trovata)"
 
 #: grillo/voices.py
-#, python-brace-format
 msgid "{voice} (not installed)"
 msgstr "{voice} (non installata)"
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid "{where} This key cannot be changed."
 msgstr "{where} Questo tasto non si cambia."
 
 #: grillo/ui/windows.py
-#, python-brace-format
 msgid "{where} With Shift it goes backwards. This key cannot be changed."
 msgstr "{where} Con Maiuscolo va all'indietro. Questo tasto non si cambia."
 
 #: grillo/supervisor.py
-#, python-brace-format
 msgid "{who} keeps closing: I am not restarting it any more. Look at the diagnostics in the Grillo menu."
 msgstr ""
 "{who} di Grillo continua a chiudersi: non lo riavvio più. Guarda la diagnostica nel menu di "
 "Grillo."
 
 #: grillo/supervisor.py
-#, python-brace-format
 msgid "{who} restarted."
 msgstr "{who} si è riavviato."
 
 #: grillo/settings.py
-msgid "| Category | Key | Label | Type | Default | Old variable |"
-msgstr "| Categoria | Chiave | Etichetta | Tipo | Predefinito | Variabile di prima |"
+msgid "| Category | Key | Label | Type | Default | Environment variables |"
+msgstr "| Categoria | Chiave | Etichetta | Tipo | Predefinito | Variabili d'ambiente |"
 
 #: grillo/__main__.py
 msgid "… confirm in the console"

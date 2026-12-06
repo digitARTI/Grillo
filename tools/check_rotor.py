@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prova dal vivo della modalità touchpad, su Windows 11 con un touchpad di precisione.
+"""Live test of touchpad mode, on Windows 11 with a precision touchpad.
 
     .venv\\Scripts\\python tools\\check_rotor.py
 
-Apre una finestra con un pulsante che conta i clic, ci mette sopra il puntatore ed entra in
-modalità touchpad (touchpad.Touchpad: gesti di Windows spenti, mouse fermo, dita da Raw Input).
-A voce chiede di toccare, ruotare due dita e scorrere. Finisce con Esc o dopo 60 secondi, e stampa:
-quadri di dita ricevuti, gesti riconosciuti (gesti.Gesti) e clic arrivati al pulsante.
+Opens a window with a button that counts clicks, puts the pointer on it and enters
+touchpad mode (touchpad.Touchpad: Windows gestures off, mouse still, fingers from Raw Input).
+By voice it asks to tap, rotate two fingers and scroll. It ends with Esc or after 60 seconds, and prints:
+finger frames received, gestures recognized (gestures.Gestures) and clicks that reached the button.
 
-Atteso: clic arrivati = 0, quadri ricevuti > 0, gesti riconosciuti. Se i quadri sono 0, Raw Input
-tace con i gesti di Windows spenti: il progetto dipende da questo, va riferito.
+Expected: clicks received = 0, frames received > 0, gestures recognized. If the frames are 0, Raw Input
+stays silent with Windows gestures off: the project depends on this, it must be reported.
 
-Sicurezza: i gesti di Windows si rimettono nel finally e, se lo script viene ucciso, dal file di
-ripristino al prossimo avvio di Grillo o di questo script. Il mouse si sblocca da sé alla fine del
-processo (Windows toglie l'hook). Non va lanciata con Grillo aperto.
+Safety: the Windows gestures are put back in the finally and, if the script is killed, from the
+restore file at the next start of Grillo or of this script. The mouse unlocks by itself at the end of
+the process (Windows removes the hook). It must not be launched with Grillo open.
 """
 
 import ctypes
@@ -43,13 +43,13 @@ def _windows_gestures() -> dict | None:
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
     if touchpad.reset_if_needed():
-        print("Gesti del touchpad rimessi da una prova precedente interrotta.")
+        print("Touchpad gestures restored after an earlier interrupted test.")
     why = touchpad.available()
     if why:
         print(why)
         return 1
     before = _windows_gestures()
-    print("Gesti di Windows prima:", before)
+    print("Windows gestures before:", before)
 
     try:
         from grillo.speech import Speaker
@@ -60,7 +60,7 @@ def main() -> int:
             print(text)
             voice.say(text, interrupt=False)
     except Exception as e:
-        print(f"(senza voce: {e})")
+        print(f"(no voice: {e})")
         voice, say = None, print
 
     import tkinter as tk
@@ -74,14 +74,14 @@ def main() -> int:
                                         button.configure(text=f"Clic arrivati: {mouse_click[0]}")))
     button.pack(expand=True, fill="both", padx=30, pady=30)
     root.update()
-    # Il puntatore sul pulsante: un tocco che diventasse clic finirebbe lì.
+    # The pointer on the button: a tap that turned into a click would end up there.
     ctypes.windll.user32.SetCursorPos(button.winfo_rootx() + button.winfo_width() // 2,
                                       button.winfo_rooty() + button.winfo_height() // 2)
 
     pending_queue: queue.Queue = queue.Queue()
     recognized: list[str] = []
-    frames = [0, 0]  # quadri ricevuti, il massimo di dita viste insieme
-    gestures = Gestures(lambda name: (recognized.append(name), print("Gesto:", name)))
+    frames = [0, 0]  # frames received, the maximum of fingers seen together
+    gestures = Gestures(lambda name: (recognized.append(name), print("Gesture:", name)))
     tp = touchpad.Touchpad(lambda d, t: pending_queue.put((d, t)), lambda: pending_queue.put(None))
     end = time.monotonic() + DURATION
     dropped = [False]
@@ -108,7 +108,7 @@ def main() -> int:
 
     try:
         tp.turn_on()
-        print("Gesti di Windows durante la prova:", _windows_gestures())
+        print("Windows gestures during the test:", _windows_gestures())
         say(INSTRUCTIONS)
         root.after(20, turn)
         root.mainloop()
@@ -122,16 +122,16 @@ def main() -> int:
             pass
 
     print()
-    print("Quadri di dita ricevuti:", frames[0], "- dita insieme al massimo:", frames[1])
-    print("Gesti riconosciuti:", recognized or "nessuno")
-    print("Clic arrivati al pulsante:", mouse_click[0])
-    print("Gesti di Windows dopo:", after, "(uguali a prima)" if after == before else "DIVERSI DA PRIMA!")
+    print("Finger frames received:", frames[0], "- most fingers together:", frames[1])
+    print("Gestures recognized:", recognized or "none")
+    print("Clicks that reached the button:", mouse_click[0])
+    print("Windows gestures after:", after, "(same as before)" if after == before else "DIFFERENT FROM BEFORE!")
     if dropped[0]:
-        print("ATTENZIONE: il thread del touchpad si è fermato da solo (vedi il diario sopra).")
+        print("WARNING: the touchpad thread stopped by itself (see the log above).")
     ok = mouse_click[0] == 0 and frames[0] > 0 and bool(recognized) and after == before
     if frames[0] == 0:
-        print("ATTENZIONE: Raw Input non ha dato contatti con i gesti di Windows spenti. Va riferito.")
-    print("ESITO:", "OK" if ok else "NON VA")
+        print("WARNING: Raw Input gave no contacts with Windows gestures off. This must be reported.")
+    print("RESULT:", "OK" if ok else "FAILED")
     if voice is not None:
         voice.say("Prova finita. " + ("Tutto bene." if ok else "Qualcosa non va: guarda il terminale."))
         voice.wait_for(4)

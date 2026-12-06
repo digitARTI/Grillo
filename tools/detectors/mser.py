@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Proposte di elementi cliccabili con le regioni stabili MSER, senza addestramento.
+"""Proposals of clickable elements with MSER stable regions, no training.
 
-MSER trova sulla scala di grigi le zone di colore uniforme che restano uguali al variare
-della soglia, chiare su scuro e scure su chiaro: lettere, pezzi di icone, caselle, l'interno
-dei campi e dei pulsanti. I pezzi piccoli vicini si uniscono in parole e icone; le zone piene
-di misura giusta diventano campi e pulsanti, tranne le celle vuote ripetute delle griglie;
-poi si tolgono i doppioni.
+On the grayscale image MSER finds the zones of uniform color that stay the same as the
+threshold varies, light on dark and dark on light: letters, pieces of icons, checkboxes,
+the inside of fields and buttons. Small nearby pieces merge into words and icons; solid zones
+of the right size become fields and buttons, except the repeated empty cells of grids;
+then duplicates are removed.
 """
 
 import os
@@ -15,44 +15,44 @@ import cv2
 import numpy as np
 from PIL import Image
 
-# Le schermate più grandi si rimpiccioliscono a questo lato (HiDPI): stessa resa, meno tempo.
+# Larger screens are shrunk to this side (HiDPI): same result, less time.
 MAX_SIDE = 2000
-# MSER: passo di soglia, variazione massima, diversità minima tra regioni annidate (0: le
-# interfacce hanno bordi netti e le regioni annidate quasi uguali vanno tenute tutte).
+# MSER: threshold step, maximum variation, minimum diversity between nested regions (0: UIs
+# have sharp edges and nested regions that are almost equal must all be kept).
 DELTA = 2
 MAX_VARIATION = 1.0
 MIN_DIVERSITY = 0.0
 MIN_AREA = 6
 MAX_AREA = 2500
-# Pezzi (lettere, parti di icone): lato massimo e distanza massima per unirli,
-# in orizzontale (parole, icone) e in verticale (icone a righe come ≡).
+# Pieces (letters, parts of icons): maximum side and maximum distance to join them,
+# horizontally (words, icons) and vertically (icons in rows like ≡).
 PIECE_MAX = 48
 GAP = 4
 VGAP = 1
-# Elementi uniti: lato lungo minimo, lato minimo a cui si allargano, misure massime.
+# Merged elements: minimum long side, minimum side they are widened to, maximum sizes.
 MIN_LEN = 6
 MIN_SIDE = 8
 MAX_W = 500
 MAX_H = 64
-# Zone piene (campi, pulsanti, caselle): misure e quanto devono riempire il loro riquadro.
+# Solid zones (fields, buttons, checkboxes): sizes and how much they must fill their box.
 FILL_MIN = 0.75
 BOX_MIN = 10
 BOX_MAX_H = 64
 BOX_MAX_W = 800
-# Celle vuote delle griglie: zone piene uniformi (deviazione sotto EMPTY_STD) larghe almeno
-# REPEAT_MIN_W con la stessa misura ripetuta almeno REPEAT volte.
+# Empty cells of grids: uniform solid zones (deviation below EMPTY_STD) at least REPEAT_MIN_W
+# wide with the same size repeated at least REPEAT times.
 EMPTY_STD = 4.0
 REPEAT = 6
 REPEAT_MIN_W = 24
-# Due proposte con sovrapposizione (IoU) oltre questa soglia sono la stessa.
+# Two proposals with overlap (IoU) above this threshold are the same one.
 NMS_IOU = 0.5
 
 _threads_ok = False
 
 
 def _cv2_threads() -> None:
-    """Con l'OCR di Grillo già caricato, la prima funzione parallela di OpenCV a volte fallisce
-    ("Unknown C++ exception") mentre sceglie quanti thread usare: glielo si dice esplicitamente."""
+    """With Grillo's OCR already loaded, the first parallel OpenCV function sometimes fails
+    ("Unknown C++ exception") while choosing how many threads to use: tell it explicitly."""
     global _threads_ok
     if not _threads_ok:
         try:
@@ -63,7 +63,7 @@ def _cv2_threads() -> None:
 
 
 def _mser(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Riquadri (x, y, w, h) delle regioni MSER, senza doppioni, e quanto riempiono il riquadro."""
+    """Boxes (x, y, w, h) of the MSER regions, without duplicates, and how much they fill the box."""
     m = cv2.MSER_create(delta=DELTA, min_area=MIN_AREA, max_area=MAX_AREA,
                         max_variation=MAX_VARIATION, min_diversity=MIN_DIVERSITY)
     regions, boxes = m.detectRegions(gray)
@@ -71,17 +71,17 @@ def _mser(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return np.zeros((0, 4), int), np.zeros(0)
     boxes = np.asarray(boxes, dtype=int)
     fill = np.fromiter((len(r) for r in regions), float, len(regions)) / np.maximum(boxes[:, 2] * boxes[:, 3], 1)
-    order = np.argsort(-fill)  # tra i doppioni resta il più pieno
+    order = np.argsort(-fill)  # among duplicates the fullest one stays
     boxes, fill = boxes[order], fill[order]
     _, first = np.unique(boxes, axis=0, return_index=True)
     return boxes[first], fill[first]
 
 
 def _groups(boxes: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
-    """Unisce i pezzi vicini: si disegnano pieni, si allargano di GAP in orizzontale e VGAP
-    in verticale e ogni macchia connessa diventa un elemento (x1, y1, x2, y2)."""
+    """Merges nearby pieces: they are drawn filled, widened by GAP horizontally and VGAP
+    vertically, and every connected blob becomes an element (x1, y1, x2, y2)."""
     h, w = shape
-    # Disegno vettoriale dei rettangoli: +1/-1 ai quattro angoli e immagine integrale.
+    # Vector drawing of the rectangles: +1/-1 at the four corners and integral image.
     diff = np.zeros((h + 1, w + 1), np.float32)
     x1, y1 = boxes[:, 0], boxes[:, 1]
     x2, y2 = x1 + boxes[:, 2], y1 + boxes[:, 3]
@@ -97,12 +97,12 @@ def _groups(boxes: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
 
 
 def _solid(boxes: np.ndarray, fill: np.ndarray, gray: np.ndarray) -> np.ndarray:
-    """Zone piene della misura di campi e pulsanti, senza le celle vuote ripetute (griglie)."""
+    """Solid zones of the size of fields and buttons, without the repeated empty cells (grids)."""
     w, h = boxes[:, 2], boxes[:, 3]
     b = boxes[(fill >= FILL_MIN) & (h >= BOX_MIN) & (h <= BOX_MAX_H) & (w >= BOX_MIN) & (w <= BOX_MAX_W)]
     if len(b) == 0:
         return np.zeros((0, 4), int)
-    # Deviazione del grigio dentro la zona, con le immagini integrali.
+    # Deviation of the gray inside the zone, with the integral images.
     s, sq = cv2.integral2(gray, sdepth=cv2.CV_64F)
     x1, y1, x2, y2 = b[:, 0] + 1, b[:, 1] + 1, b[:, 0] + b[:, 2] - 1, b[:, 1] + b[:, 3] - 1
     n = np.maximum((x2 - x1) * (y2 - y1), 1)
@@ -117,7 +117,7 @@ def _solid(boxes: np.ndarray, fill: np.ndarray, gray: np.ndarray) -> np.ndarray:
 
 
 def _nms(boxes: np.ndarray) -> np.ndarray:
-    """Tiene la prima proposta di ogni gruppo di proposte sovrapposte."""
+    """Keeps the first proposal of each group of overlapping proposals."""
     b = boxes.astype(float)
     area = (b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1])
     alive = np.ones(len(b), bool)
@@ -134,7 +134,7 @@ def _nms(boxes: np.ndarray) -> np.ndarray:
 
 
 def propose(img: Image.Image) -> list[tuple[int, int, int, int]]:
-    """Riquadri (x1, y1, x2, y2) in pixel dell'immagine degli elementi probabili."""
+    """Boxes (x1, y1, x2, y2) in image pixels of the probable elements."""
     if img.width < 8 or img.height < 8:
         return []
     _cv2_threads()
@@ -149,7 +149,7 @@ def propose(img: Image.Image) -> list[tuple[int, int, int, int]]:
     g = _groups(pieces, gray.shape) if len(pieces) else np.zeros((0, 4), int)
     gw, gh = g[:, 2] - g[:, 0], g[:, 3] - g[:, 1]
     g = g[(np.maximum(gw, gh) >= MIN_LEN) & (gw <= MAX_W) & (gh <= MAX_H)]
-    # I pezzi sottili (trattini, linee di un'icona) si allargano attorno al centro.
+    # Thin pieces (dashes, lines of an icon) are widened around the center.
     cx, cy = (g[:, 0] + g[:, 2]) // 2, (g[:, 1] + g[:, 3]) // 2
     half = MIN_SIDE // 2
     g = np.stack([np.minimum(g[:, 0], cx - half), np.minimum(g[:, 1], cy - half),

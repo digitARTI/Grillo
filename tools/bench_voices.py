@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Quanto ci mette una voce a dare il primo suono: Piper (neurale) contro la voce di Windows del lettore.
+"""How long a voice takes to give the first sound: Piper (neural) against the reader's Windows voice.
 
-    .venv\\Scripts\\python tools\\bench_voices.py                      Windows e la voce Piper del .env
-    .venv\\Scripts\\python tools\\bench_voices.py percorso\\voce.onnx    in più, un altro modello Piper
+    .venv\\Scripts\\python tools\\bench_voices.py                      Windows and the Piper voice from .env
+    .venv\\Scripts\\python tools\\bench_voices.py path\\voice.onnx      plus another Piper model
 
-Non suona niente e non manda tasti: sintetizza in memoria le frasi tipiche del lettore (una lettera,
-un pulsante, un focus, una frase lunga) e misura il tempo fino all'audio pronto, il silenzio che la
-voce mette in testa (che il lettore taglia) e quanto dura l'audio. Per una frase sola il tempo fino
-all'audio pronto è il ritardo che si aggiunge al primo suono.
+It plays nothing and sends no keys: it synthesizes in memory the reader's typical sentences (a letter,
+a button, a focus, a long sentence) and measures the time until the audio is ready, the silence the
+voice puts at the head (which the reader cuts) and how long the audio lasts. For a single sentence the time until the
+audio is ready is the delay added to the first sound.
 """
 
 import os
@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import numpy as np  # noqa: E402
 
-from grillo import events  # noqa: E402,F401  COM multithread, come nel lettore
+from grillo import events  # noqa: E402,F401  multithreaded COM, as in the reader
 from grillo.config import CONFIG  # noqa: E402
 from grillo.speech import _NON_XML, _THRESHOLD, Speaker  # noqa: E402
 
@@ -36,13 +36,13 @@ ROUNDS = 7
 
 
 def _head(pcm: np.ndarray, hz: int) -> float:
-    """Millisecondi di silenzio all'inizio."""
+    """Milliseconds of silence at the start."""
     loud = np.flatnonzero(np.abs(pcm.astype(np.int32)) > _THRESHOLD)
     return (loud[0] if len(loud) else len(pcm)) / hz * 1000
 
 
 def measure(name: str, synthesize) -> None:
-    """sintetizza(testo) -> (campioni int16, hz). Il primo giro scalda e non conta."""
+    """synthesize(text) -> (int16 samples, Hz). The first round warms up and does not count."""
     print(f"\n== {name}")
     for label, text in PHRASES.items():
         synthesize(text)
@@ -52,9 +52,9 @@ def measure(name: str, synthesize) -> None:
             pcm, hz = synthesize(text)
             times.append((time.perf_counter() - t0) * 1000)
         duration = len(pcm) / hz * 1000
-        print(f"  {label:12s} sintesi mediana {statistics.median(times):6.0f} ms (min {min(times):.0f}, max {max(times):.0f})"
-              f"   silenzio in testa {_head(pcm, hz):4.0f} ms   audio {duration / 1000:5.2f} s"
-              f"   {statistics.median(times) / duration:4.2f} volte il tempo reale")
+        print(f"  {label:12s} synthesis median {statistics.median(times):6.0f} ms (min {min(times):.0f}, max {max(times):.0f})"
+              f"   leading silence {_head(pcm, hz):4.0f} ms   audio {duration / 1000:5.2f} s"
+              f"   {statistics.median(times) / duration:4.2f} times real time")
 
 
 def windows():
@@ -75,7 +75,7 @@ def windows():
             voice.Speak(text, _NON_XML)
             return np.frombuffer(bytes(mem.GetData()), dtype=np.int16), mem.Format.GetWaveFormatEx().SamplesPerSec
 
-        measure(f"Windows: {voice.Voice.GetDescription()}, velocità {speed}", synthesize)
+        measure(f"Windows: {voice.Voice.GetDescription()}, speed {speed}", synthesize)
 
 
 def piper(model: str) -> None:
@@ -83,8 +83,8 @@ def piper(model: str) -> None:
 
     t0 = time.perf_counter()
     voice = PiperVoice.load(model)
-    print(f"\nPiper {os.path.basename(model)}: caricato in {(time.perf_counter() - t0) * 1000:.0f} ms")
-    for scale in (1.0, 0.6):  # length_scale: sotto 1 parla più veloce
+    print(f"\nPiper {os.path.basename(model)}: loaded in {(time.perf_counter() - t0) * 1000:.0f} ms")
+    for scale in (1.0, 0.6):  # length_scale: below 1 it talks faster
         cfg = SynthesisConfig(length_scale=scale)
 
         def synthesize(text: str):
@@ -101,4 +101,4 @@ if __name__ == "__main__":
         if os.path.exists(m):
             piper(m)
         else:
-            print(f"\nModello Piper non trovato: {m}")
+            print(f"\nPiper model not found: {m}")

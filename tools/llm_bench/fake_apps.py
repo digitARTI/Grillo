@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""App finte per le prove del modello: quello che si vede e come reagiscono.
+"""Fake apps for the model tests: what they show and how they react.
 
-Imitano le app vere quanto basta perché Grillo debba fare quello che fa sul PC vero: cercare
-il controllo giusto, accorgersi dagli Effetti di cosa è successo, aspettare chi risponde con
-calma (Copilot, Claude, Codex), leggere un'app remota con l'OCR (GESTIONALE). Ci sono anche le
-trappole viste dal vero: il «Copilot» della barra di Outlook che va in errore, il pulsante
-che apre e chiude lo stesso pannello, i documenti con modifiche da salvare.
+They imitate the real apps just enough that Grillo has to do what it does on the real PC: look for
+the right control, notice from the effects what happened, wait for those who answer
+slowly (Copilot, Claude, Codex), read a remote app with OCR (GESTIONALE). There are also the
+traps seen in real life: the "Copilot" in Outlook's bar that goes into error, the button
+that opens and closes the same panel, documents with changes to save.
 
-Quello che conta per il risultato finisce negli eventi del desktop (mail inviate, messaggi,
-file salvati, ore registrate...), che le prove controllano alla fine.
+What counts for the result ends up in the desktop events (mails sent, messages,
+files saved, hours logged...), which the tests check at the end.
 """
 
 import re
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def chrome() -> list[Ctl]:
-    """I pulsanti della barra del titolo, che UI Automation vede in ogni finestra."""
+    """The title bar buttons, which UI Automation sees in every window."""
     return [Ctl("pulsante", "Riduci a icona", "alto dx", id="_min"), Ctl("pulsante", "Ingrandisci", "alto dx", id="_max"),
             Ctl("pulsante", "Chiudi", "alto dx", id="_close")]
 
@@ -74,7 +74,7 @@ class Outlook(App):
     def view(self) -> list[Ctl]:
         v = chrome() + [Ctl("pulsante", "Nuova mail", "alto sx"), Ctl("campo di testo", "Cerca", "alto centro", id="cerca"),
                         Ctl("pulsante", "Chatta con Copilot", "alto dx"), Ctl("pulsante", "Impostazioni", "alto dx")]
-        v += [Ctl("pulsante", n, "sx") for n in ("Posta", "Calendario", "Copilot", "Persone")]  # barra delle app
+        v += [Ctl("pulsante", n, "sx") for n in ("Posta", "Calendario", "Copilot", "Persone")]  # app bar
         if self.page == "posta":
             v += [Ctl("voce", n, "sx", id="cartella:" + n)
                   for n in ("Posta in arrivo", "Posta inviata", "Bozze", "Posta eliminata", "Archivio")]
@@ -243,13 +243,13 @@ class Teams(App):
         return [p for p in self.people if all(w in p.lower() for w in q.split())][:8]
 
     def view(self) -> list[Ctl]:
-        if self.call:  # la finestra della chiamata in corso
+        if self.call:  # the window of the call in progress
             return chrome() + [Ctl("pulsante", n, "basso centro") for n in (
                 "Microfono", "Fotocamera", "Condividi", "Altro", "Esci dalla chiamata")]
         v = chrome() + [Ctl("campo di testo", "Cerca", "alto centro", id="cerca"),
                         Ctl("pulsante", "Impostazioni e altro", "alto dx")]
         v += [Ctl("scheda", n, "sx") for n in ("Attività", "Chat", "Team", "Calendario", "Chiamate")]
-        if self.new_one:  # «Nuova chat»: in alto il campo A: per scegliere con chi
+        if self.new_one:  # "Nuova chat" (New chat): at the top the A: field to choose with whom
             v.append(Ctl("campo di testo", "A: Immetti un nome, un'email o un gruppo", "centro", id="a"))
         v += [Ctl("voce", p, "centro", id="persona:" + p) for p in self.suggestions()]
         if self.section == "Chat":
@@ -346,8 +346,8 @@ class Teams(App):
 # --- documenti (Word, Excel, PowerPoint, Blocco note) ---------------------------------------------
 
 class Document(App):
-    """Un'app con un documento: salvataggio (con «Salva con nome» se è nuovo) e la domanda
-    «Salvare le modifiche?» se lo si chiude con modifiche."""
+    """An app with a document: saving (with «Salva con nome» / "Save as" if it is new) and the question
+    «Salvare le modifiche?» ("Save the changes?") if it is closed with changes."""
 
     ext = ".txt"
     app_title = "Documento"
@@ -453,7 +453,7 @@ class Word(Document):
     def __init__(self, name: str = "Documento1", text: str = ""):
         super().__init__(name)
         self.values["corpo"] = text
-        # Come in Word: aperto il documento si scrive subito, con il cursore all'inizio.
+        # As in Word: once the document is open you type right away, with the cursor at the start.
         self.focus, self.cursor = "corpo", 0
 
     def content(self) -> str:
@@ -466,7 +466,7 @@ class Word(Document):
         if self.focus != "corpo":
             return super().type(text)
         body = self.content()
-        if self.all_selected:  # scrivere sul testo selezionato lo sostituisce
+        if self.all_selected:  # typing over the selected text replaces it
             body, self.cursor, self.all_selected = "", 0, False
         self.values["corpo"] = body[:self.cursor] + text + body[self.cursor:]
         self.cursor += len(text)
@@ -491,10 +491,10 @@ class Word(Document):
 
     def on_focus(self, c: Ctl) -> None:
         if c.key == "corpo":
-            self.cursor = len(self.content())  # un clic nel documento: il cursore va dove si clicca, qui in fondo
+            self.cursor = len(self.content())  # a click in the document: the cursor goes where you click, here at the end
 
     def phrase(self, c: Ctl) -> str:
-        if c.key == "corpo":  # per il lettore è un documento: il testo non si dice arrivandoci (lettore.stati)
+        if c.key == "corpo":  # for the reader it is a document: the text is not said on arriving (reader.states)
             return f"{c.name}, documento"
         return super().phrase(c)
 
@@ -511,7 +511,7 @@ class Word(Document):
         return self.dialog_texts() + lines + ["Pagina 1 di 1", f"{len(self.content().split())} parole"]
 
     def on_type_nowhere(self, text: str) -> None:
-        self.focus = "corpo"  # in Word si scrive nel documento
+        self.focus = "corpo"  # in Word you type in the document
         self.type(text)
 
     def on_click(self, c: Ctl) -> None:
@@ -590,7 +590,7 @@ class Excel(Document):
     def reader_focus(self) -> str:
         if self.focus or self.dialog:
             return super().reader_focus()
-        val = self.edit if self.edit is not None else self.cell_value(self.sel)  # la cella selezionata
+        val = self.edit if self.edit is not None else self.cell_value(self.sel)  # the selected cell
         return f"{self.sel}, {val}" if val else self.sel
 
     def texts(self) -> list[str]:
@@ -609,7 +609,7 @@ class Excel(Document):
             self.on_save()
 
     def on_type_nowhere(self, text: str) -> None:
-        self.edit = (self.edit or "") + text  # scrivere su una cella ne sostituisce il contenuto
+        self.edit = (self.edit or "") + text  # typing into a cell replaces its content
 
     def _confirm_asked(self) -> None:
         if self.edit is not None:
@@ -736,7 +736,7 @@ class FileExplorer(App):
                 else self.name(self.folder)) + " - Esplora file"
 
     def content(self) -> list[tuple[str, bool]]:
-        """(percorso, è una cartella) degli elementi nella cartella corrente."""
+        """(path, is a folder) of the items in the current folder."""
         base = self.desk.norm(self.folder)
         out = {}
         for p in list(self.desk.folders) + list(self.desk.files):
@@ -823,8 +823,8 @@ class Edge(App):
             page = next((p for u, p in sorted(self.desk.web.items(), key=lambda kv: -len(kv[0])) if u in url.lower()),
                           None)
             if page is None:
-                # Un altro sito sullo stesso argomento (ilmeteo.it invece di meteo.esempio.it): sul PC vero
-                # si aprirebbe, quindi qui mostra le stesse informazioni.
+                # Another site on the same topic (ilmeteo.it instead of meteo.esempio.it): on the real PC
+                # it would open, so here it shows the same information.
                 words = set(re.findall(r"[a-zà-ù]+", url.lower()))
                 page = next((p for p in self.desk.web.values() if len(words & set(p.get("parole", []))) >= 2), None)
             self.page = page or {"titolo": "Impossibile raggiungere la pagina",
@@ -862,16 +862,16 @@ class Edge(App):
 
     def on_focus(self, c: Ctl) -> None:
         if c.key == "indirizzo":
-            self.all_selected = True  # cliccando la barra si seleziona l'indirizzo: scrivere lo sostituisce
+            self.all_selected = True  # clicking the bar selects the address: typing replaces it
 
     def reader_focus(self) -> str:
         if self.focus:
             return super().reader_focus()
-        return f"{self.page['titolo']}, documento"  # a pagina caricata il focus è nella pagina
+        return f"{self.page['titolo']}, documento"  # once the page is loaded the focus is in the page
 
     def reader_page(self) -> dict:
-        """Il primo testo della pagina fa da titolo di livello 1 (le pagine finte non ne hanno altri); il
-        cursore del lettore, appena arrivata la pagina, è all'inizio: lì."""
+        """The first text of the page acts as the level 1 heading (the fake pages have no others); the
+        reader's cursor, as soon as the page arrives, is at the start: there."""
         texts = [t for t in self.page.get("testi", []) if t]
         titles = [f"{texts[0]}, titolo di livello 1"] if texts else []
         return {"titolo": self.title, "modalita": "scrittura" if self.focus else "navigazione",
@@ -887,7 +887,7 @@ class VSCode(App):
     def __init__(self, folder: str = "Grillo"):
         super().__init__()
         self.folder = folder
-        # Il progetto è quello vero (letto, mai scritto): «dove è definito MAX_STEPS?» ha una risposta vera.
+        # The project is the real one (read, never written): "where is MAX_STEPS defined?" has a real answer.
         self.file = {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8", errors="replace")
                      for p in sorted((ROOT / "grillo").glob("*.py"))}
         self.file["README.md"] = (ROOT / "README.md").read_text(encoding="utf-8", errors="replace")
@@ -1007,7 +1007,7 @@ class VSCode(App):
 # --- assistenti: Claude e Codex -----------------------------------------------------------------------
 
 class Assistant(App):
-    """Una chat con un assistente che risponde dopo qualche secondo."""
+    """A chat with an assistant that answers after a few seconds."""
 
     name = "Assistente"
     wait = 8.0
@@ -1071,7 +1071,7 @@ class Claude(Assistant):
 
 
 class Codex(Assistant):
-    """L'app di Codex: un'attività sul repository che dura un po' e finisce con un riepilogo."""
+    """The Codex app: an activity on the repository that lasts a while and ends with a summary."""
 
     exe = "codex"
     window_class = "Chrome_WidgetWin_1"
@@ -1104,17 +1104,17 @@ class Codex(Assistant):
             super().on_click(c)
 
 
-# --- GESTIONALE (app remota, letta con l'OCR) -------------------------------------------------------------
+# --- GESTIONALE (remote app, read with OCR) -------------------------------------------------------------
 
 class ManagementApp(App):
-    """Il gestionale in sessione remota: per Grillo sono solo pixel. Si legge con l'OCR (scritte),
-    i campi vuoti sono riquadri senza testo; quando contengono qualcosa, l'OCR ne legge il testo."""
+    """The business application in a remote session: for Grillo it is only pixels. It is read with OCR (texts),
+    the empty fields are boxes without text; when they contain something, OCR reads their text."""
 
     exe = "mstsc"
     window_class = "RAIL_WINDOW"
     remote = True
-    # Etichette diverse dalle voci del menu (Ticket, Ore): leggi_schermo raggruppa le scritte uguali
-    # e ne mostra un numero solo, quello del menu (vedi screen._lines).
+    # Labels different from the menu items (Ticket, Ore): read_screen groups equal texts
+    # and shows a single number for them, the menu's (see screen._lines).
     FIELDS = (("ticket", "N. ticket"), ("data", "Data"), ("ore", "Ore lavorate"), ("descrizione", "Descrizione attività"))
 
     def __init__(self, ticket=None, hours=None):
@@ -1157,7 +1157,7 @@ class ManagementApp(App):
             for key, label in self.FIELDS:
                 v.append(Ctl("scritta", label, "centro", width=160, newline=True, id="etichetta:" + key))
                 value = self.values.get(key, "")
-                # Un campo pieno l'OCR lo legge come scritta; uno vuoto è solo un riquadro.
+                # A filled field OCR reads as text; an empty one is just a box.
                 v.append(Ctl("scritta", value, "centro", width=420, id=key) if value
                          else Ctl("riquadro", "", "centro", width=420, id=key))
             if self.error:
@@ -1193,7 +1193,7 @@ class ManagementApp(App):
         elif k == "cerca":
             self.focus, self.all_selected = "cerca", False
         elif k.startswith("etichetta:") or k in dict(self.FIELDS):
-            self.focus, self.all_selected = k.split(":")[-1], False  # cliccando l'etichetta o il campo
+            self.focus, self.all_selected = k.split(":")[-1], False  # clicking the label or the field
         elif k == "Salva":
             self._save()
         elif k == "Annulla":
@@ -1218,7 +1218,7 @@ class ManagementApp(App):
 
     def keys(self, combo) -> None:
         if combo == {"tab"} and self.screen == "nuova":
-            return self.on_enter()  # Tab passa al campo dopo, pieno o vuoto che sia
+            return self.on_enter()  # Tab moves to the next field, filled or empty
         super().keys(combo)
 
     def on_enter(self) -> None:
@@ -1231,7 +1231,7 @@ class ManagementApp(App):
             self.focus = fields[i + 1] if 0 <= i < len(fields) - 1 else ""
 
 
-# --- Windows: Impostazioni e Calcolatrice ---------------------------------------------------------
+# --- Windows: Settings and Calculator ---------------------------------------------------------
 
 class Settings(App):
     exe = "systemsettings"
@@ -1341,8 +1341,8 @@ class Calculator(App):
 # --- installazione ------------------------------------------------------------------------------------
 
 def installed(**app_data) -> dict:
-    """Le app del PC finto: nome della scorciatoia (o alias, estensione) -> funzione che apre l'app.
-    dati_app: argomenti per le singole app, es. outlook={"mail": [...]}, teams={"invio_fallisce": True}."""
+    """The fake PC's apps: shortcut name (or alias, extension) -> function that opens the app.
+    app_data: arguments for the single apps, e.g. outlook={"mail": [...]}, teams={"invio_fallisce": True}."""
 
     def make(cls, key):
         return lambda target="": cls(**app_data.get(key, {}))
@@ -1354,7 +1354,7 @@ def installed(**app_data) -> dict:
         "GESTIONALE": make(ManagementApp, "gestionale"), "Microsoft Edge": make(Edge, "edge"), "Esplora file": make(FileExplorer, "esplora"),
         "Blocco note": make(Notepad, "notepad"), "Calcolatrice": make(Calculator, "calcolatrice"),
         "Impostazioni": make(Settings, "impostazioni"),
-        # alias di tools._ALIAS
+        # alias of tools._ALIAS
         "notepad": make(Notepad, "notepad"), "calc": make(Calculator, "calcolatrice"),
         "explorer": make(FileExplorer, "esplora"), "ms-settings:": make(Settings, "impostazioni"),
         # file, cartelle e pagine web

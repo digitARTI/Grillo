@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Proposte di elementi con una griglia di celle (v2, prova)."""
+"""Proposals of elements with a grid of cells (v2, trial)."""
 
 import cv2
 import numpy as np
 from PIL import Image
 
-# Con onnxruntime nello stesso processo il pool di thread di OpenCV a volte non parte
-# ("Unknown C++ exception" o blocco): un thread solo basta e non sbaglia.
+# With onnxruntime in the same process the OpenCV thread pool sometimes does not start
+# ("Unknown C++ exception" or a hang): a single thread is enough and does not get it wrong.
 try:
     cv2.setNumThreads(1)
 except cv2.error:
@@ -26,7 +26,7 @@ USE = {"densita"}
 
 
 def _edges(rgb: np.ndarray) -> np.ndarray:
-    """Maschera 0/1 dei pixel dove il colore cambia rispetto al vicino a destra o sotto."""
+    """0/1 mask of the pixels where the color changes compared with the neighbor to the right or below."""
     h, w = rgb.shape[:2]
     dx = cv2.split(cv2.absdiff(rgb[:, 1:], rgb[:, :-1]))
     dy = cv2.split(cv2.absdiff(rgb[1:, :], rgb[:-1, :]))
@@ -42,7 +42,7 @@ def _edges(rgb: np.ndarray) -> np.ndarray:
 
 
 def _cells(a: np.ndarray, c: int) -> np.ndarray:
-    """Media di a su celle c x c (le righe e colonne in avanzo si scartano)."""
+    """Mean of a over c x c cells (the leftover rows and columns are discarded)."""
     hh, ww = a.shape[0] // c, a.shape[1] // c
     return cv2.resize(a[:hh * c, :ww * c], (ww, hh), interpolation=cv2.INTER_AREA)
 

@@ -1,17 +1,17 @@
 @echo off
 rem SPDX-License-Identifier: GPL-3.0-or-later
 rem Copyright (C) 2026 digitARTI
-rem Avvia Grillo con l'ambiente Python del progetto.
+rem Start Grillo with the project's Python environment.
 cd /d "%~dp0"
 set PYTHONIOENCODING=utf-8
 chcp 65001 >nul
 if not exist ".venv\Scripts\python.exe" (
-    echo Manca l'ambiente Python di Grillo. Crealo come scritto nel README e riprova.
+    echo Grillo's Python environment is missing. Create it as described in the README and try again.
     pause
     exit /b 1
 )
 ".venv\Scripts\python.exe" -m avvio
 if errorlevel 1 (
-    echo Grillo si e' fermato con un errore. Il dettaglio e' nella cartella logs.
+    echo Grillo stopped with an error. The details are in the logs folder.
     pause
 )

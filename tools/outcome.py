@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""L'esito di una prova: lo scrive lo strumento su Windows, lo giudica il Mac.
+"""The outcome of a test: written by the tool on Windows, judged by the Mac.
 
-Solo libreria standard. Un passo è {"nome": str, "ok": bool, "detto": str}.
+Standard library only. A step is {"nome": str, "ok": bool, "detto": str}.
 """
 
 import argparse
@@ -13,10 +13,10 @@ from pathlib import Path
 
 
 def remove_old(arguments: list[str]) -> None:
-    """Toglie il file indicato da --esito. Ogni prova lo chiama prima di tutto il resto.
+    """Removes the file given by --esito. Every test calls it before everything else.
 
-    Se poi si rompe senza scrivere niente (anche già agli import), l'esito di un giro di prima
-    non resta lì a sembrare quello di adesso.
+    If it then breaks without writing anything (even already at the imports), the outcome of an earlier round
+    does not stay there looking like the current one.
     """
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--esito", dest='outcome')
@@ -26,16 +26,16 @@ def remove_old(arguments: list[str]) -> None:
 
 
 def reason(exception: BaseException) -> str:
-    """Il testo di «errore» per una prova finita prima: il messaggio di sys.exit, o l'eccezione."""
+    """The «errore» (error) text for a test that ended early: the sys.exit message, or the exception."""
     if isinstance(exception, SystemExit) and isinstance(exception.code, str):
         return exception.code
     return repr(exception)
 
 
 def unique_names(steps: list[dict]) -> list[dict]:
-    """Copie dei passi con nomi tutti diversi: «nome», «nome (2)»… nell'ordine in cui compaiono.
+    """Copies of the steps with all-different names: «nome», «nome (2)»… in the order they appear.
 
-    Ogni prova passa di qui prima di scrivi: il giudizio rifiuta un esito con nomi ripetuti.
+    Every test goes through here before write: the judgment rejects an outcome with repeated names.
     """
     used: set[str] = set()
     unique = []
@@ -50,12 +50,12 @@ def unique_names(steps: list[dict]) -> list[dict]:
 
 
 def write(path: str | None, trial: str, steps: list[dict], error: str | None = None) -> int:
-    """Scrive l'esito (se c'è un percorso) e ritorna il codice di uscita della prova.
+    """Writes the outcome (if there is a path) and returns the test's exit code.
 
-    0 solo se non c'è un errore, c'è almeno un passo e ogni passo ha "ok" uguale a True.
+    0 only if there is no error, there is at least one step and every step has "ok" equal to True.
     """
     if path is not None:
-        # con i soli caratteri ASCII anche un testo rotto letto dallo schermo si può scrivere
+        # with ASCII characters only, even a broken text read from the screen can be written
         text = json.dumps({"prova": trial, "errore": error, "passi": steps}, indent=2)
         _replace(Path(path), text)
     succeeded = error is None and bool(steps) and all(p.get("ok") is True for p in steps)
@@ -63,7 +63,7 @@ def write(path: str | None, trial: str, steps: list[dict], error: str | None = N
 
 
 def _replace(destination: Path, text: str) -> None:
-    """Scrive su un file temporaneo e poi lo rinomina: l'esito c'è intero o non c'è."""
+    """Writes to a temporary file and then renames it: the outcome is there whole or not at all."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     descriptor, name = tempfile.mkstemp(dir=destination.parent, suffix=".tmp")
     temporary = Path(name)
