@@ -76,7 +76,7 @@ def click_on_field(key: str):
     def check(e):
         if not e.motion or not e.motion["strumenti"] or e.motion["strumenti"][0][0] != "click":
             return ["non ha cliccato un campo"]
-        n = re.sub(r"\D", "", str(e.motion["strumenti"][0][1].get("numero", "")))
+        n = re.sub(r"\D", "", str(e.motion["strumenti"][0][1].get("number", "")))
         where = screen._where.get(int(n)) if n else None
         app = e.desk.windows[e.desk.foreground()]
         place = next((rect for c, rect in e.desk.layout(app) if c.key == key), None)

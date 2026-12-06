@@ -86,9 +86,9 @@ def _work_lock(check_id: str, rip: int, variant: dict | None = None) -> dict:
     different configurations in the same group of processes, each with its own transcripts."""
     from tools.llm_bench import engine
 
-    trial = _worker["prove"][check_id]
+    trial = _worker["tries"][check_id]
     cfg = engine.Config(**variant["cfg"]) if variant else _worker["cfg"]
-    folder = Path(variant["cartella"]) if variant else _worker["cartella"]
+    folder = Path(variant["cartella"]) if variant else _worker["folder"]
     logging.getLogger("banco_llm").info("=== %s, repetition %d%s", check_id, rip,
                                      f", {variant['nome']}" if variant else "")
     r = engine.run(trial, cfg, _worker["client"])

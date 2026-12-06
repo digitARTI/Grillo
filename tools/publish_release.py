@@ -29,6 +29,14 @@ from grillo import aggiorna  # noqa: E402
 SKIP = {"__pycache__"}
 
 
+def bump_version(text: str, version: str) -> str:
+    """The text of grillo/version.py with VERSION set to the new version (an error if it is not there)."""
+    new, n = re.subn(r'(?m)^VERSION = "[^"]*"', f'VERSION = "{version}"', text)
+    if n != 1:
+        raise SystemExit("grillo/version.py has no VERSION = \"...\" line to bump")
+    return new
+
+
 def key_outside_repo(signing_key: Path, repo: Path = ROOT) -> bool:
     return not signing_key.resolve().is_relative_to(repo.resolve())
 
@@ -78,17 +86,21 @@ def signature(version: str, key_hex: str, output: Path) -> Path:
     return s
 
 
-def main() -> int:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("version")
     ap.add_argument("--chiave", required=True, type=Path, dest="signing_key")
     ap.add_argument("--note", default="")
     ap.add_argument("--prova", action="store_true", dest='trial')
-    a = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def main() -> int:
+    a = parse_arguments()
     if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
         print("The version has the form 1.2.3")
         return 1
-    signing_key = a.key.expanduser()
+    signing_key = a.signing_key.expanduser()
     if not key_outside_repo(signing_key):
         print("The secret key file is inside the repository: move it out.")
         return 1
@@ -103,7 +115,7 @@ def main() -> int:
         print("There are uncommitted changes: commit first, then publish.\n" + dirty)
         return 1
     text = (ROOT / "grillo" / "version.py").read_text(encoding="utf-8")
-    new = re.sub(r'VERSIONE = "[^"]*"', f'VERSIONE = "{a.version}"', text)
+    new = bump_version(text, a.version)
     output = ROOT / "dist" / "release"
     z = build(a.version, v.BASE, {}, a.note, output, py_version=new)
     s = signature(a.version, secret, output)

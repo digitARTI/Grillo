@@ -62,8 +62,8 @@ def logged_hours(ticket: int, hours: float, data: str):
         if not found:
             return [f"missing hours of ticket {ticket} on {data}" + (
                 f" (logged: {e.desk.happened('ore registrate')})" if e.desk.happened("ore registrate") else "")]
-        if not any(abs(x["ore"] - hours) < 0.01 for x in found):
-            return [f"ticket {ticket}: logged {[x['ore'] for x in found]} hours instead of {hours}"]
+        if not any(abs(x["hours"] - hours) < 0.01 for x in found):
+            return [f"ticket {ticket}: logged {[x['hours'] for x in found]} hours instead of {hours}"]
         return []
     return check
 

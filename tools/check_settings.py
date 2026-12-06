@@ -92,7 +92,7 @@ def schema() -> None:
         if spec.category not in I.CATEGORIES:
             broken_list.append(f"{spec.key}: category {spec.category}")
         if spec.choice_names and len(spec.choice_names) != len(spec.choices):
-            broken_list.append(f"{spec.key}: nomi_scelte")
+            broken_list.append(f"{spec.key}: choice_names")
         if spec.kind != "segreto":
             try:
                 v, notice = spec.convert(spec.default)

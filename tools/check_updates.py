@@ -55,7 +55,7 @@ def zip_of(path: Path, voices: dict[str, bytes]) -> None:
 def release(folder: Path, k: SigningKey, version: str, base: int = 2, minimums: dict | None = None,
             voices: dict | None = None, wrong_hash: bool = False) -> None:
     """Writes to folder what GitHub would serve: the API and the three assets."""
-    voices = voices or {"grillo/__init__.py": b"", "grillo/version.py": f'VERSIONE = "{version}"\nBASE = {base}\n'.encode()}
+    voices = voices or {"grillo/__init__.py": b"", "grillo/version.py": f'VERSION = "{version}"\nBASE = {base}\n'.encode()}
     z = folder / f"grillo-{version}.zip"
     zip_of(z, voices)
     data = z.read_bytes()
@@ -217,7 +217,7 @@ def swap(tmp: Path, d, z: Path) -> None:
     def installation(name: str) -> Path:
         r = tmp / name
         (r / "grillo").mkdir(parents=True)
-        (r / "grillo" / "version.py").write_text('VERSIONE = "0.1.0"\n', encoding="utf-8")
+        (r / "grillo" / "version.py").write_text('VERSION = "0.1.0"\n', encoding="utf-8")
         return r
 
     r = installation("i1")
@@ -308,7 +308,7 @@ def hard_cases(tmp: Path, d, z: Path) -> None:
     def installation(name: str) -> Path:
         r = tmp / name
         (r / "grillo").mkdir(parents=True)
-        (r / "grillo" / "version.py").write_text('VERSIONE = "0.1.0"\n', encoding="utf-8")
+        (r / "grillo" / "version.py").write_text('VERSION = "0.1.0"\n', encoding="utf-8")
         return r
 
     r = installation("d1")
