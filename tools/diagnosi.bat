@@ -9,7 +9,7 @@ if not exist "%PY%" set "PY=%LOCALAPPDATA%\Grillo\python\python.exe"
 rem On the test VM (environment/): the tests' Python, next to C:\Grillo-prove\codice.
 if not exist "%PY%" set "PY=C:\Grillo-prove\venv\Scripts\python.exe"
 if not exist "%PY%" (
-  echo Non trovo il Python di Grillo: installa Grillo e riprova.
+  echo Cannot find Grillo's Python: install Grillo and try again.
   pause
   exit /b 1
 )
