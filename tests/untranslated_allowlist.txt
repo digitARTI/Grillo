@@ -3,7 +3,6 @@
 # The literal is written as in the source, normalized like tools/i18n_check_moved.normalize (every
 # placeholder becomes {}, runs of whitespace become one space), as a JSON string. One entry covers
 # every occurrence of that literal in that file, so moving code around does not break it.
-grillo/labels.py: "Nessun file dell'utente: le etichette non si possono salvare"  # exception message, never spoken
 grillo/events.py: "selezionato"  # internal dict key of the element description, not spoken
 grillo/focus.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/focus.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
@@ -12,12 +11,7 @@ grillo/reader.py: "selezionato"  # internal dict key of the element description,
 grillo/reader.py: "cerca"  # internal key or protocol field, not spoken
 grillo/reader.py: "lettore"  # internal key or protocol field, not spoken
 grillo/reader.py: "indietro"  # internal key of a braille display key name, not spoken
-grillo/reader.py: "Traduzione dalle celle non riuscita: uso la tabella di riserva"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/reader.py: "Tasti della barra: {}"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
 grillo/reader.py: "avanti"  # internal key of a braille display key name, not spoken
-grillo/reader.py: "Tasti della barra senza comando: {}"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/reader.py: "Scrittura dalla barra rifiutata dalla finestra (forse aperta come amministratore)"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/reader.py: "Instradamento sulla cella {}: niente da fare qui"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
 grillo/reader.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/reader.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/reader.py: "testo"  # internal key or protocol field, not spoken
@@ -29,19 +23,7 @@ grillo/reader.py: "finestra"  # internal key or protocol field, not spoken
 grillo/reader.py: "pagina"  # internal key or protocol field, not spoken
 grillo/reader.py: "qui"  # internal key or protocol field, not spoken
 grillo/reader.py: "ricevitori-chiudi"  # thread name, not spoken
-grillo/receivers.py: "NVDA è aperto: i suoi messaggi restano a lui"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "JAWS è aperto: i suoi messaggi restano a lui"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "FreedomSci.JawsApi è già registrato da un altro programma (JAWS installato)"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "non parte {} ({})"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "nessuna risposta dal programma"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
 grillo/receivers.py: "testo"  # internal key or protocol field, not spoken
-grillo/receivers.py: "la chiusura di prima non è ancora finita"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "COM non ha risposto in tempo"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "errore ({}: {})"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "si è chiuso da solo"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "spento nelle impostazioni"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "non parte"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
-grillo/receivers.py: "Ricevitore «{}» non acceso: {} (si riprova)"  # diary text (shown only in the log): its logger or helper is not one the guard knows, to be rewritten in English when it is
 grillo/rotor.py: "testo"  # internal context key, not spoken
 grillo/roles.py: "campo"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
 grillo/roles.py: "pulsante"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
@@ -54,7 +36,6 @@ grillo/web.py: "pagina"  # thread name, not spoken
 grillo/commands.py: "cerca"  # internal command id (method name of the reader), not spoken
 grillo/commands.py: "annulla"  # internal command id (method name of the reader), not spoken
 grillo/commands.py: "chiudi"  # internal command id (method name of the reader), not spoken
-grillo/dictionary.py: "Elenco integrato di pronuncia"  # diary text (the name of the file in a log line), not spoken
 grillo/speech.py: "coda voce"  # internal key of the speech timing stages (diagnostics), not spoken
 grillo/speech.py: "lettore"  # internal key of the speech timing stages (diagnostics), not spoken
 grillo/speech.py: "voce-lettore"  # thread name, not spoken
@@ -62,20 +43,6 @@ grillo/speech.py: "voce-detti"  # thread name, not spoken
 grillo/speech.py: "voce-muta"  # thread name, not spoken
 grillo/speech.py: "errore"  # internal sound name, not spoken
 grillo/speech.py: "fatto"  # internal sound name, not spoken
-grillo/touchpad.py: "Gesti del touchpad di una volta precedente non rimessi"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "Impostazioni del touchpad non lette"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "Impostazioni del touchpad non cambiate"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "non è un dizionario"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "Dati del touchpad non letti"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "HidP_GetCaps non riuscita"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "HidP_GetValueCaps non riuscita"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "Nessuna collezione-dito nel touchpad"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "il thread del touchpad non risponde"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "hook del mouse non installato (errore {})"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "finestra non creata (errore {})"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "Raw Input non registrato (errore {})"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "il hook del mouse non risponde"  # exception message, only written to the log (to be rewritten in English with the other diary text)
-grillo/touchpad.py: "errore nel thread del touchpad"  # exception message, only written to the log (to be rewritten in English with the other diary text)
 grillo/tts.py: "lettore"  # value of the tts_backend setting, not spoken
 grillo/voices.py: "lettore.voce_windows"  # name of a setting, not spoken
 grillo/braille_brlapi.py: "avanti"  # internal key of a braille display key name, not spoken

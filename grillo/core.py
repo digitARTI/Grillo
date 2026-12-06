@@ -73,11 +73,11 @@ class Core:
         dopo ESCI_ENTRO secondi lo chiude da qui: chiudersi conta più dell'ordine."""
         self.l._q.put(("esci",))
         if not self.l.closing.wait(EXIT_WITHIN):
-            log.warning("Il thread del lettore non risponde: chiudo da qui")
+            log.warning("The reader thread is not responding: closing from here")
             self.l.close(from_outside=True)
 
     def _orphan(self) -> None:
         """Il supervisore non c'è più: senza di lui nessuno riavvia niente, e un Grillo nuovo avvierebbe
         un secondo lettore. Meglio chiudersi."""
-        log.warning("Il supervisore è caduto: chiudo il lettore")
+        log.warning("The supervisor went down: closing the reader")
         self._exit()

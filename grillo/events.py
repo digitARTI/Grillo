@@ -102,7 +102,7 @@ def uia():
                     new.ConnectionTimeout = CONNECTION_WAIT
                     new.TransactionTimeout = QUESTION_WAIT
                 except Exception:
-                    log.info("Tempi massimi di UI Automation non impostati", exc_info=True)
+                    log.info("UI Automation time limits not set", exc_info=True)
                 request = new.CreateCacheRequest()
                 for pid in PROPERTIES.values():
                     request.AddProperty(pid)
@@ -474,7 +474,7 @@ def find(hwnd: int, text: str, limit: int = 2000) -> list:
                 out.append(el)
         return out
     except Exception as e:
-        log.info("Ricerca non riuscita nella finestra %s: %s", hwnd, e)
+        log.info("Search failed in window %s: %s", hwnd, e)
         return []
 
 
@@ -487,7 +487,7 @@ def descendants(hwnd: int, limit: int = 400) -> list[dict]:
         found_ones = root.FindAllBuildCache(4, visible, cache())  # 4 = tutti i discendenti
         return [describe(found_ones.GetElement(i)) for i in range(min(found_ones.Length, limit))]
     except Exception as e:
-        log.info("Non riesco a leggere la finestra %s: %s", hwnd, e)
+        log.info("Cannot read window %s: %s", hwnd, e)
         return []
 
 
@@ -554,18 +554,18 @@ class Signals:
         except queue.Full:
             self._lost += 1
             if self._lost == 1:
-                log.warning("Eventi di Windows persi: chi li legge è fermo su un'applicazione")
+                log.warning("Windows events lost: their reader is stuck on an application")
 
     def _read(self) -> None:
         while True:
             kind, hwnd, object, child, t = self._queue.get()
             if self._lost:
-                log.info("Eventi di Windows di nuovo letti (%d persi)", self._lost)
+                log.info("Windows events read again (%d lost)", self._lost)
                 self._lost = 0
             try:
                 self._one(kind, hwnd, object, child, t)
             except Exception:
-                log.exception("Evento di Windows non letto")
+                log.exception("Windows event not read")
 
     def _one(self, kind: int, hwnd, object: int, child: int, t: float) -> None:
         # Menu classici e tendine: il focus (e, nelle tendine, la selezione) portano la voce vera.
@@ -598,9 +598,9 @@ class Signals:
         # 0: fuori dal processo delle applicazioni, gli eventi arrivano qui come messaggi
         hooks = [user32.SetWinEventHook(a, b, None, self._proc, 0, 0, 0) for a, b in HOOKS]
         if not all(hooks):
-            log.error("Eventi di Windows non agganciati (errore %d)", ctypes.get_last_error())
+            log.error("Windows events not hooked (error %d)", ctypes.get_last_error())
         else:
-            log.info("In ascolto degli eventi di Windows")
+            log.info("Listening to Windows events")
         self.ready_flag.set()
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -653,7 +653,7 @@ class Announcements:
                 def HandleAutomationEvent(self, sender, eventId):
                     t = time.perf_counter()
                     try:
-                        log.debug("Evento %s da «%s» (%s)", eventId, (sender.CachedName or "")[:60],
+                        log.debug('Event %s from "%s" (%s)', eventId, (sender.CachedName or "")[:60],
                                   sender.CachedClassName)
                         if eventId == announcements._WINDOW:
                             if "Toast" not in (sender.CachedClassName or ""):
@@ -662,7 +662,7 @@ class Announcements:
                         else:
                             announcements.read_later(sender, int(sender.CachedProcessId or 0), t)
                     except Exception as e:  # l'elemento può sparire mentre lo si legge
-                        log.debug("Annuncio non letto: %s", e)
+                        log.debug("Announcement not read: %s", e)
                     return 0
 
             class Notifications(comtypes.COMObject):
@@ -671,14 +671,14 @@ class Announcements:
                 def HandleNotificationEvent(self, sender, kind, processing, text, activity):
                     t = time.perf_counter()
                     try:
-                        log.debug("Notifica «%s» (%s)", (text or "")[:60], activity)
+                        log.debug('Notification "%s" (%s)', (text or "")[:60], activity)
                         pid = int(sender.CachedProcessId or 0)
                         if announcements.on_notification:
                             announcements.on_notification(str(text or ""), pid, str(activity or ""), t)
                         else:
                             announcements.on_announcement(" ".join((text or "").split()), pid, t)
                     except Exception as e:
-                        log.debug("Notifica non letta: %s", e)
+                        log.debug("Notification not read: %s", e)
                     return 0
 
             class Focus(comtypes.COMObject):
@@ -691,7 +691,7 @@ class Announcements:
                         if announcements.on_focus:
                             announcements.on_focus(t)
                     except Exception as e:
-                        log.debug("Evento di focus non letto: %s", e)
+                        log.debug("Focus event not read: %s", e)
                     return 0
 
             self._handlers = (Events(), Notifications(), Focus())  # devono restare vivi quanto le iscrizioni
@@ -701,14 +701,14 @@ class Announcements:
             try:
                 u.AddNotificationEventHandler(root, 7, request, self._handlers[1])
             except AttributeError:  # Windows troppo vecchio: restano aree vive e notifiche di Windows
-                log.warning("Questo Windows non ha le notifiche di UI Automation")
+                log.warning("This Windows has no UI Automation notifications")
             try:
                 u.AddFocusChangedEventHandler(request, self._handlers[2])
             except Exception as e:  # senza, resta il focus chiesto a Windows: come prima
-                log.warning("Eventi di focus di UI Automation non agganciati: %s", e)
-            log.info("In ascolto di notifiche e aree vive")
+                log.warning("UI Automation focus events not hooked: %s", e)
+            log.info("Listening to notifications and live regions")
         except Exception:
-            log.exception("Non riesco a iscrivermi a notifiche e aree vive")
+            log.exception("Cannot subscribe to notifications and live regions")
         self.ready_flag.set()
         while True:
             time.sleep(3600)
@@ -718,7 +718,7 @@ class Announcements:
         try:
             self._to_read.put_nowait((element, pid, t))
         except queue.Full:
-            log.debug("Annuncio perso: chi li legge è fermo su un'applicazione")
+            log.debug("Announcement lost: its reader is stuck on an application")
 
     def _read(self) -> None:
         u, request = uia(), cache()
@@ -728,7 +728,7 @@ class Announcements:
             try:
                 self.on_announcement(_text_of(el, everything, request), pid, t)
             except Exception as e:  # l'elemento può sparire mentre lo si legge
-                log.debug("Annuncio non letto: %s", e)
+                log.debug("Announcement not read: %s", e)
 
 
 def _text_of(el, everything, request) -> str:

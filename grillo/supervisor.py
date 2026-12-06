@@ -42,7 +42,7 @@ def reset_touchpad() -> None:
 
         touchpad.reset_if_needed()
     except Exception:
-        log.exception("Gesti del touchpad non rimessi")
+        log.exception("Touchpad gestures not restored")
 
 
 class Child:
@@ -125,7 +125,7 @@ class Supervisor:
         f.starts.append(time.monotonic())
         f.connected = False
         f.heartbeat = 0.0
-        log.info("Avviato %s (processo %d)%s", who, f.process.pid, " di nuovo" if restarting else "")
+        log.info("Started %s (process %d)%s", who, f.process.pid, " again" if restarting else "")
         self._send_pid()
 
     def pid(self) -> dict[str, int]:
@@ -173,14 +173,14 @@ class Supervisor:
             code = f.process.poll()
             if code is None:
                 if f.heartbeat and now - f.heartbeat > STUCK_AFTER:
-                    log.error("%s non risponde da %.0f s: lo fermo per riavviarlo", who, now - f.heartbeat)
+                    log.error("%s has not responded for %.0f s: stopping it to restart", who, now - f.heartbeat)
                     f.heartbeat = 0.0
                     f.process.kill()
                 continue
             f.last_code = code
             now = time.monotonic()
             recent = [a for a in f.starts if now - a < WINDOW]
-            log.warning("%s si è chiuso (codice %s): avvii negli ultimi %.0f s: %d", who, code, WINDOW, len(recent))
+            log.warning("%s exited (code %s): starts in the last %.0f s: %d", who, code, WINDOW, len(recent))
             if len(recent) > RESTARTS:
                 f.give_up = True
                 f.process = None
@@ -231,7 +231,7 @@ class Supervisor:
             except subprocess.TimeoutExpired:
                 f.process.kill()
             f.process = None
-            log.info("Fermato %s (spento nelle impostazioni)", who)
+            log.info("Stopped %s (turned off in the settings)", who)
             self._send_pid()
 
     # --- canale --------------------------------------------------------------------------------
@@ -251,7 +251,7 @@ class Supervisor:
         elif t == "pronto" and since == "nucleo":
             self.core_ready.set()
         elif t == "esci":
-            log.info("Uscita chiesta da %s", since)
+            log.info("Exit asked by %s", since)
             self.exit.set()
         elif t == "riavvia":
             who = msg.get("chi") or ""
@@ -287,7 +287,7 @@ class Supervisor:
             if who != "nucleo" and "nucleo" in self.processes and not self.core_ready.is_set():
                 t0 = time.monotonic()
                 ready_flag = self.core_ready.wait(CORE_WAIT)
-                log.info("Lettore %s dopo %.1f s: avvio il resto", "pronto" if ready_flag else "non ancora pronto",
+                log.info("Reader %s after %.1f s: starting the rest", "ready" if ready_flag else "not yet ready",
                          time.monotonic() - t0)
             if self.exit.is_set():
                 break
@@ -307,7 +307,7 @@ class Supervisor:
         return 0
 
     def close(self) -> None:
-        log.info("Chiudo Grillo")
+        log.info("Closing Grillo")
         self.exit.set()
         self.hub.to_all({"t": "esci"})
         end = time.monotonic() + EXIT_TIME
@@ -317,7 +317,7 @@ class Supervisor:
             try:
                 f.process.wait(max(0.1, end - time.monotonic()))
             except subprocess.TimeoutExpired:
-                log.warning("%s non si chiude: lo fermo", f.who)
+                log.warning("%s does not close: stopping it", f.who)
                 f.process.kill()
         reset_touchpad()  # un lettore fermato a forza non ha rimesso i gesti del touchpad
 
@@ -355,5 +355,5 @@ def main() -> int:
         log.info("Grillo is already open: not starting another one")
         print(_("Grillo is already open."))
         return 0
-    log.info("Avvio Grillo da %s", ROOT)
+    log.info("Starting Grillo from %s", ROOT)
     return Supervisor().run()

@@ -144,10 +144,10 @@ class Keys:
         self._proc = HOOKPROC(self._hook)  # tenuto in vita: Windows lo richiama
         self._h = self._install_hook()
         if not self._h:
-            log.error("Hook di tastiera non installato (errore %d)", ctypes.get_last_error())
+            log.error("Keyboard hook not installed (error %d)", ctypes.get_last_error())
             self.ready_flag.set()
             return
-        log.info("Tastiera in ascolto (tasto Grillo: %s)", self.grillo_name)
+        log.info("Keyboard listening (Grillo key: %s)", self.grillo_name)
         self.ok = True
         self.ready_flag.set()
         key_guard.start(self)
@@ -158,9 +158,9 @@ class Keys:
                 new = self._install_hook()
                 if new:
                     self._h, self._to_say = new, True
-                    log.warning("Gancio della tastiera rimesso")
+                    log.warning("Keyboard hook reinstalled")
                 else:
-                    log.error("Gancio della tastiera non rimesso (errore %d)", ctypes.get_last_error())
+                    log.error("Keyboard hook not reinstalled (error %d)", ctypes.get_last_error())
         user32.UnhookWindowsHookEx(self._h)
 
     def _install_hook(self):
@@ -194,7 +194,7 @@ class Keys:
             if code == 0 and self._key(wparam in _DOWN, ctypes.cast(lparam, ctypes.POINTER(_KBD)).contents):
                 return 1  # mangiato: non arriva all'applicazione
         except Exception:
-            log.exception("Errore nel hook di tastiera")
+            log.exception("Error in the keyboard hook")
         return user32.CallNextHookEx(None, code, wparam, lparam)
 
     def _key(self, down: bool, k: _KBD) -> bool:

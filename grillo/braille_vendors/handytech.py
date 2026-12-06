@@ -321,7 +321,7 @@ def names(model: Model, keys: frozenset[int]) -> tuple[set[str], list[int]]:
     for k in others:
         n = model.keys.get(k)
         if n is None:
-            log.debug("Help Tech %s: tasto sconosciuto 0x%02X", model.name, k)
+            log.debug("Help Tech %s: unknown key 0x%02X", model.name, k)
             n = f"tasto_{k:02x}"
         vendor.append(n)
     if len(vendor) == 1 and not cells and vendor[0] in _ALONE:
@@ -380,7 +380,7 @@ class Driver(DisplayDriver):
             raise
         self.name = f"Help Tech {self._model.name}"
         self.cells = self._cells
-        log.info("Help Tech: trovata %s (modello 0x%02X, %d celle) su %s %s", self._model.name,
+        log.info("Help Tech: found %s (model 0x%02X, %d cells) on %s %s", self._model.name,
                  self._model.id, self.cells, found_item.kind, found_item.where)
         self._start()
 
@@ -415,7 +415,7 @@ class Driver(DisplayDriver):
     def _receive_hid(self, report: bytes) -> None:
         p = hid_packet(report)
         if p is None:
-            log.debug("Help Tech: rapporto corto %s", report.hex())
+            log.debug("Help Tech: short report %s", report.hex())
             return
         self._packet(*p)
 
@@ -435,14 +435,14 @@ class Driver(DisplayDriver):
             if self._model is None:
                 m = MODELS.get(id)
                 if m is None:
-                    log.warning("Help Tech: modello 0x%02X sconosciuto", id)
+                    log.warning("Help Tech: unknown model 0x%02X", id)
                     self._unknown = id
                     return
                 self._model = m
                 self._cells = cells or m.cells
             elif id != self._model.id:
                 # Un'altra barra sulla stessa porta: NVDA chiude il driver.
-                log.warning("Help Tech: il modello è cambiato (0x%02X invece di 0x%02X)", id, self._model.id)
+                log.warning("Help Tech: the model changed (0x%02X instead of 0x%02X)", id, self._model.id)
                 self._lost()
         elif kind == "ack":
             self._confirm_asked.set()
@@ -453,7 +453,7 @@ class Driver(DisplayDriver):
             if ev[1]:
                 self._cells = ev[1]
                 if self.cells and self.cells != ev[1]:
-                    log.info("Help Tech: ora %d celle", ev[1])
+                    log.info("Help Tech: now %d cells", ev[1])
                     self.cells = ev[1]
                     self.redraw()
         elif kind == "tasto":
@@ -464,4 +464,4 @@ class Driver(DisplayDriver):
                 n, cells = names(self._model, keys)
                 self._gesture(n, cells)
         elif kind == "sconosciuto":
-            log.debug("Help Tech: pacchetto sconosciuto %s", ev[1].hex())
+            log.debug("Help Tech: unknown packet %s", ev[1].hex())

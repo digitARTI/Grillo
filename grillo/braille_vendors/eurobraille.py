@@ -145,7 +145,7 @@ def hid_blocks(p: bytes, write_size: int) -> list[bytes]:
     """Il pacchetto in rapporti HID: 0x00, poi dim_scrittura - 1 byte del pacchetto riempiti di 0x55."""
     lock = write_size - 1
     if lock <= 0:
-        raise ValueError(f"rapporto d'uscita troppo corto ({write_size} byte)")
+        raise ValueError(f"output report too short ({write_size} bytes)")
     out = []
     for i in range(0, len(p), lock):
         chunk = p[i:i + lock]
@@ -192,7 +192,7 @@ def serial_body(first: bytes, read) -> tuple | None:
     length = int.from_bytes(n, "big") - 2
     body = read(length) if length > 0 else b""
     if len(body) < length:
-        log.debug("Eurobraille: pacchetto incompleto %s", (first + n + body).hex())
+        log.debug("Eurobraille: incomplete packet %s", (first + n + body).hex())
         return None
     return ("pacchetto", body[:1], body[1:2], body[2:])
 
@@ -315,7 +315,7 @@ class Driver(io.DisplayDriver):
             raise OSError("no response")
         self.name = f"Eurobraille {self._type}"
         self._state = KeyState(iris=self._type.startswith("Iris"))
-        log.info("Eurobraille: trovata %s (%s, %s), %d celle, protocollo %s, ACK %s", self._type,
+        log.info("Eurobraille: found %s (%s, %s), %d cells, protocol %s, ACK %s", self._type,
                  found_item.kind, found_item.where, self.cells,
                  self._system_data.get(EB_SYSTEM_PROTOCOL, b"?").decode("latin-1"), self._with_ack)
         if self._bnote_bbook():
@@ -348,7 +348,7 @@ class Driver(io.DisplayDriver):
         frame = self._send_packet(EB_BRAILLE_DISPLAY, EB_BRAILLE_DISPLAY_STATIC, bytes(cells[:self.cells]))
         if frame is not None and not self._ack.wait(TIMEOUT):
             # Come il timeout dell'ACK in NVDA: si va avanti lo stesso.
-            log.debug("Eurobraille: nessun ACK per il frame %#x", frame)
+            log.debug("Eurobraille: no ACK for frame %#x", frame)
             self._waiting.pop(frame, None)
 
     def _turn_off(self) -> None:
@@ -356,7 +356,7 @@ class Driver(io.DisplayDriver):
             if self._bnote_bbook():
                 self._send_packet(EB_SYSTEM, EB_CONNECTION_NAME, b"")
         except Exception:
-            log.debug("Eurobraille: nome della connessione non tolto", exc_info=True)
+            log.debug("Eurobraille: connection name not removed", exc_info=True)
         finally:
             # Come NVDA: chiudere subito può lasciare la barra in uno stato da cui non si ricollega.
             time.sleep(TIMEOUT)
@@ -374,7 +374,7 @@ class Driver(io.DisplayDriver):
             what = serial_body(data[:1], port.read)
         if what is None:
             if self._hid and not self._rest and data[1:2] not in (b"", b"\x00", b"\x55"):
-                log.debug("Eurobraille: rapporto ignorato %s", data.hex())
+                log.debug("Eurobraille: report ignored %s", data.hex())
             return
         if what[0] == "ack":
             self._on_ack(what[1])
@@ -383,10 +383,10 @@ class Driver(io.DisplayDriver):
 
     def _on_ack(self, frame: int) -> None:
         if not self._with_ack:
-            log.debug("Eurobraille: ACK per il frame %#x senza ACK attivi", frame)
+            log.debug("Eurobraille: ACK for frame %#x with no ACK pending", frame)
             return
         if self._waiting.pop(frame, None) is None:
-            log.debug("Eurobraille: ACK per il frame %#x non atteso", frame)
+            log.debug("Eurobraille: unexpected ACK for frame %#x", frame)
         self._ack.set()
 
     def _packet(self, kind: bytes, below: bytes, data: bytes) -> None:
@@ -394,10 +394,10 @@ class Driver(io.DisplayDriver):
             self._system(below, data)
         elif kind == EB_MODE:
             if below == EB_MODE_DRIVER:
-                log.debug("Eurobraille: la barra è tornata al driver")
+                log.debug("Eurobraille: the display went back to the driver")
                 self.redraw()   # la barra ha perso la riga mentre era nel suo modo interno
             elif below == EB_MODE_INTERNAL:
-                log.debug("Eurobraille: la barra è passata al modo interno")
+                log.debug("Eurobraille: the display switched to internal mode")
         elif kind == EB_KEY:
             self._key(below, data)
         elif kind == EB_IRIS_TEST and below == EB_IRIS_TEST_sub:
@@ -406,14 +406,14 @@ class Driver(io.DisplayDriver):
         elif kind in (EB_VISU, EB_ENCRYPTION_KEY):
             pass
         else:
-            log.debug("Eurobraille: pacchetto ignorato %s", (kind + below + data).hex())
+            log.debug("Eurobraille: packet ignored %s", (kind + below + data).hex())
 
     def _system(self, below: bytes, data: bytes) -> None:
         if below == EB_SYSTEM_TYPE and data:
             self._type = DEVICE_TYPES.get(data[0], f"tipo {data[0]:#04x}")
             self._keys = model_keys(data[0])
             if not self._keys:
-                log.debug("Eurobraille: tipo di barra sconosciuto %s", data.hex())
+                log.debug("Eurobraille: unknown display type %s", data.hex())
         elif below == EB_SYSTEM_DISPLAY_LENGTH and data:
             self.cells = data[0]
         elif below == EB_SYSTEM_PROTOCOL and self._hid:
@@ -429,7 +429,7 @@ class Driver(io.DisplayDriver):
         if not self._type:
             return
         if group == EB_KEY_USB_HID_MODE:
-            log.debug("Eurobraille: simulazione della tastiera HID %s", data == EB_TRUE)
+            log.debug("Eurobraille: HID keyboard simulation %s", data == EB_TRUE)
             return
         photo = self._state.packet(group, data)
         if photo is None:

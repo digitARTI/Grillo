@@ -180,7 +180,7 @@ def build(hwnd: int) -> Index | None:
         index.when = time.perf_counter()
         return index
     except Exception as e:
-        log.info("Pagina non letta nella finestra %s: %s", hwnd, e)
+        log.info("Page not read in window %s: %s", hwnd, e)
         return None
 
 
@@ -230,7 +230,7 @@ def build_start(hwnd: int, amount: int = FIRST_COUNT, seconds: float = FIRST_STE
         index.when = time.perf_counter()
         return index
     except Exception as e:
-        log.info("Inizio della pagina non letto nella finestra %s: %s", hwnd, e)
+        log.info("Start of the page not read in window %s: %s", hwnd, e)
         return None
 
 
@@ -304,10 +304,10 @@ class Page:
                     if index is not None and begin is not None:
                         index.ms, index.ms_total = begin.ms, begin.ms + index.ms
             except Exception:
-                log.exception("Errore leggendo la pagina della finestra %s", hwnd)
+                log.exception("Error reading the page of window %s", hwnd)
                 index = None
             if index is None:
-                log.info("Nessuna pagina leggibile nella finestra %s", hwnd)
+                log.info("No readable page in window %s", hwnd)
             self.queue_up(("indice", hwnd, index))  # sempre: chiude la lettura (_in_corso)
 
     def _request(self, hwnd: int) -> None:
@@ -343,9 +343,9 @@ class Page:
             self.cursor = -1
         self.index = index
         if partial:
-            log.info("Pagina «%s»: i primi %d elementi in %.0f ms", index.title[:60], len(index.voices), index.ms)
+            log.info('Page "%s": first %d elements in %.0f ms', index.title[:60], len(index.voices), index.ms)
         else:
-            log.info("Pagina «%s»: %d elementi in %.0f ms (tutta in %.0f ms)", index.title[:60],
+            log.info('Page "%s": %d elements in %.0f ms (whole page in %.0f ms)', index.title[:60],
                      len(index.voices), index.ms, index.ms_total)
         if focus:
             self._evaluate(focus)  # (se il focus è andato altrove, qui si scordano tasto e lettura in attesa)
@@ -459,7 +459,7 @@ class Page:
                 if scroll:
                     scroll.QueryInterface(IUIAutomationScrollItemPattern).ScrollIntoView()
         except Exception as e:
-            log.debug("Focus non spostato su «%s»: %s", v.name[:40], e)
+            log.debug('Focus not moved to "%s": %s', v.name[:40], e)
 
     def _find(self, applies: Callable[[int], bool], back: bool) -> int | None:
         n = len(self.index.voices)
@@ -660,7 +660,7 @@ class Page:
                 self.cursor = pos
             self.voice.say(", ".join(p for p in parts if p), since=t)
         except Exception as e:
-            log.info("Tabella non letta: %s", e)
+            log.info("Table not read: %s", e)
             self.voice.say(_("I can't read the table"), since=t)
 
     @staticmethod

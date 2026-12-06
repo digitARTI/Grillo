@@ -274,7 +274,7 @@ class Driver(DisplayDriver):
     def _receive(self) -> tuple[int, bytes]:
         long_length, kind = struct.unpack(">II", self._c.read(8))
         if long_length > 65536:
-            raise ConnectionError(f"pacchetto di BRLTTY troppo lungo ({long_length})")
+            raise ConnectionError(f"BRLTTY packet too long ({long_length})")
         return kind, self._c.read(long_length) if long_length else b""
 
     def _wait_for(self, expected: int) -> bytes:
@@ -285,7 +285,7 @@ class Driver(DisplayDriver):
             if kind in (P_ERROR, P_EXCEPTION):
                 code = struct.unpack(">I", data[:4])[0] if len(data) >= 4 else -1
                 raise OSError(f"BRLTTY answers with an error ({code})")
-            log.debug("BRLTTY: pacchetto %c ignorato in attesa di %c", kind & 0xFF, expected)
+            log.debug("BRLTTY: packet %c ignored while waiting for %c", kind & 0xFF, expected)
 
     def _greet(self) -> None:
         version = struct.unpack(">I", self._wait_for(P_VERSION)[:4])[0]
@@ -322,7 +322,7 @@ class Driver(DisplayDriver):
         self._wait_for(P_ACK)
         self.lines, self.cells = max(1, y), x * max(1, y)
         self.name = f"BRLTTY ({driver})" if driver else "BRLTTY"
-        log.info("BRLTTY: protocollo %d, driver %s, %d celle per %d righe", version, driver or "?", x, y)
+        log.info("BRLTTY: protocol %d, driver %s, %d cells by %d rows", version, driver or "?", x, y)
 
     # --- DriverBarra --------------------------------------------------------------------------
 
@@ -347,12 +347,12 @@ class Driver(DisplayDriver):
                     except Exception:
                         g = None
                     if g is None:
-                        log.info("BRLTTY: tasto %08X%08X senza significato per Grillo", top, low)
+                        log.info("BRLTTY: key %08X%08X has no meaning for Grillo", top, low)
                     else:
                         self._gesture(*g)
                 elif kind in (P_ERROR, P_EXCEPTION):
-                    log.warning("BRLTTY: errore %s", data[:16].hex())
+                    log.warning("BRLTTY: error %s", data[:16].hex())
         except Exception as e:
             if not self._closed:
-                log.warning("BRLTTY: collegamento perso (%s)", e)
+                log.warning("BRLTTY: connection lost (%s)", e)
                 self._lost()

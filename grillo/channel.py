@@ -67,7 +67,7 @@ class _Output:
         if self.is_closed:
             return False
         if self._queue.qsize() > _TOO_MANY:
-            log.warning("Il processo %s non legge: butto un messaggio", self.name)
+            log.warning("Process %s is not reading: dropping a message", self.name)
             return False
         self._queue.put(packet)
         return True
@@ -133,7 +133,7 @@ class Hub:
             try:
                 conn = self._listener.accept()
             except Exception as e:  # chiave sbagliata, client caduto a metà: si aspetta il prossimo
-                log.warning("Collegamento al canale rifiutato: %s: %s", type(e).__name__, e)
+                log.warning("Connection to the channel refused: %s: %s", type(e).__name__, e)
                 continue
             threading.Thread(target=self._serve, args=(conn,), name="canale-figlio", daemon=True).start()
 
@@ -143,7 +143,7 @@ class Hub:
             msg, _ = _decode(conn.recv_bytes())
             who = msg.get("chi", "")
             if msg.get("t") != "ciao" or who not in PROCESSES or msg.get("v") != VERSION:
-                log.warning("Saluto non valido sul canale: %s", msg)
+                log.warning("Invalid greeting on the channel: %s", msg)
                 conn.close()
                 return
             output = _Output(conn, who)
@@ -151,7 +151,7 @@ class Hub:
                 old, self._children[who] = self._children.get(who), output
             if old:
                 old.close()
-            log.info("Sul canale: %s (processo %s)", who, msg.get("pid"))
+            log.info("On the channel: %s (process %s)", who, msg.get("pid"))
             self.on_message(who, {"t": "collegato", "pid": msg.get("pid")}, b"")
             while True:
                 msg, data = _decode(conn.recv_bytes())
@@ -164,7 +164,7 @@ class Hub:
                     if self._children.get(who) is output:
                         del self._children[who]
                 output.close()
-                log.info("Fuori dal canale: %s", who)
+                log.info("Off the channel: %s", who)
                 self.on_message(who, {"t": "scollegato"}, b"")
 
     def _forward(self, since: str, msg: dict, data: bytes) -> None:
@@ -179,7 +179,7 @@ class Hub:
                 # Chi ha chiesto non aspetta invano: il destinatario non c'è.
                 self.send(since, {"t": "risposta", "id": msg["id"], "assente": True})
         else:
-            log.warning("Messaggio senza destinatario da %s: %s", since, msg.get("t"))
+            log.warning("Message without a recipient from %s: %s", since, msg.get("t"))
 
 
 class Link:
@@ -242,7 +242,7 @@ class Link:
                     self._jobs.put((msg, data))
         except (EOFError, OSError, ValueError):
             pass
-        log.info("Canale chiuso: il supervisore non c'è più")
+        log.info("Channel closed: the supervisor is gone")
         self._jobs.put(None)
         self._broken()
 
@@ -251,4 +251,4 @@ class Link:
             try:
                 self.on_message(*work)
             except Exception:
-                log.exception("Errore su un messaggio del canale (%s)", work[0].get("t"))
+                log.exception("Error on a channel message (%s)", work[0].get("t"))

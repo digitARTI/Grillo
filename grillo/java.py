@@ -172,7 +172,7 @@ class Bridge:
                 threading.Thread(target=self._run, args=(path, ready), name="java", daemon=True).start()
                 ready.wait(5)
                 if self._dll is not None:
-                    log.info("Java Access Bridge caricato da %s", path)
+                    log.info("Java Access Bridge loaded from %s", path)
                     return True
             return False
 
@@ -208,7 +208,7 @@ class Bridge:
             dll.setPropertyStateChangeFP(self._callbacks[3])
             self._dll, self.ready_since = dll, time.perf_counter()
         except Exception as e:
-            log.info("Java Access Bridge non caricato da %s: %s", path, e)
+            log.info("Java Access Bridge not loaded from %s: %s", path, e)
             ready.set()
             return
         ready.set()
@@ -239,7 +239,7 @@ class Bridge:
             if d and d["nome"]:
                 self.on_menu(d, t)
         except Exception:
-            log.debug("Voce di menu di Java non letta", exc_info=True)
+            log.debug("Java menu item not read", exc_info=True)
 
     def _state(self, vm: int, event: int, event_source: int, before, after) -> None:
         """Uno stato è cambiato. Interessa quando una voce di menu diventa «scelta»: è così che Java dice
@@ -254,7 +254,7 @@ class Bridge:
                     return self._menu(vm, 0, event_source)
             self._leave(vm, event_source)
         except Exception:
-            log.debug("Cambio di stato di Java non letto", exc_info=True)
+            log.debug("Java state change not read", exc_info=True)
 
     def _leave(self, vm: int, *objects: int) -> None:
         """Dice a Java che questi oggetti non servono più: finché non lo si dice, non li butta."""
@@ -354,7 +354,7 @@ class Bridge:
                         return d
             return self._describe(vm, object, hwnd)
         except Exception:
-            log.debug("Focus di Java non letto", exc_info=True)
+            log.debug("Java focus not read", exc_info=True)
             return None
 
     def menu_open(self) -> bool:
@@ -397,5 +397,5 @@ class Bridge:
                 return None
             return chunks.word if unit == WORD else chunks.letter
         except Exception:
-            log.debug("Testo di Java non letto", exc_info=True)
+            log.debug("Java text not read", exc_info=True)
             return None

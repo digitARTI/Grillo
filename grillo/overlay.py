@@ -261,7 +261,7 @@ class GlassCard(QWidget):
             # Fuori dalle catture: Grillo non legge la scheda e la scheda può fotografare cosa ha dietro.
             self._can_frost = bool(_user32.SetWindowDisplayAffinity(int(self.winId()), _WDA_EXCLUDEFROMCAPTURE))
             if not self._can_frost:
-                log.warning("Windows non esclude la scheda dalle catture: niente vetro sfocato")
+                log.warning("Windows does not exclude the card from captures: no blurred glass")
         self._frost_timer.start()
         QTimer.singleShot(0, self._refrost)
 
@@ -883,7 +883,7 @@ class Overlay(GlassCard):
                 if self.on_event:
                     self.on_event(ev)
             except Exception:
-                log.exception("Evento dell'overlay non gestito: %s", ev)
+                log.exception("Overlay event not handled: %s", ev)
 
     def _mic_down(self) -> None:
         if self.phase == "listening" and self._mic_toggled:

@@ -72,14 +72,14 @@ class Labels:
             except FileNotFoundError:
                 pass
             except (OSError, ValueError) as e:
-                log.warning("Etichette illeggibili (%s): le ignoro", e)
+                log.warning("Labels unreadable (%s): ignoring them", e)
         with self._lock:
             self.voices = voices
 
     def _save(self) -> None:
         f = self.file()
         if f is None:
-            raise RuntimeError("Nessun file dell'utente: le etichette non si possono salvare")
+            raise RuntimeError("No user file: the labels cannot be saved")
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_name(f.name + ".tmp")
         tmp.write_text(json.dumps(self.voices, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -106,7 +106,7 @@ class Labels:
             else:
                 self.voices.pop(key, None)
             self._save()
-        log.info("Etichetta %s: %s", "salvata" if name.strip() else "tolta", key)
+        log.info("Label %s: %s", "saved" if name.strip() else "removed", key)
         return True
 
 

@@ -223,10 +223,10 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
                            str(man["sha256"]), int(man["dimensione"]))
     except ErroreAggiornamento as e:
         last_outcome = "errore"
-        log.warning("Controllo degli aggiornamenti: %s", e)
+        log.warning("Update check: %s", e)
     except Exception as e:  # rete assente, proxy, risposta strana: non è un problema dell'utente
         last_outcome = "errore"
-        log.info("Controllo degli aggiornamenti non riuscito: %s", e)
+        log.info("Update check failed: %s", e)
     return None
 
 
@@ -367,7 +367,7 @@ def applica(root: Path) -> str | None:
             _rename(old, grillo)
             raise
     except OSError as e:
-        log.exception("Aggiornamento non applicato")
+        log.exception("Update not applied")
         trial.unlink(missing_ok=True)
         raise ErroreAggiornamento(_("I could not apply the update: a Grillo folder was locked. I will try again at the next start.")) from e
     try:
@@ -375,7 +375,7 @@ def applica(root: Path) -> str | None:
         ready_flag.unlink(missing_ok=True)
         shutil.rmtree(_cart(root) / "nuova", ignore_errors=True)
     except OSError:
-        log.exception("Aggiornamento applicato, ma lo stato non si scrive")
+        log.exception("Update applied, but the state file cannot be written")
     return info["versione"]
 
 

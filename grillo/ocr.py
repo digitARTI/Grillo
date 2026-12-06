@@ -87,7 +87,7 @@ def read_image(img: Image.Image, origin: tuple[int, int] = (0, 0), engine: str |
     t0 = time.monotonic()
     engine = engine or CONFIG.ocr_engine
     segments = _reading_order(_rapid(img, origin) if engine == "rapidocr" else _windows(img, origin, gap or GAP))
-    log.info("OCR %s: %d scritte in %.2fs", engine, len(segments), time.monotonic() - t0)
+    log.info("OCR %s: %d texts in %.2fs", engine, len(segments), time.monotonic() - t0)
     return segments
 
 

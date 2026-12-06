@@ -30,7 +30,7 @@ def driver() -> list:
         try:
             out.append(importlib.import_module(f"{__name__}.{name}"))
         except Exception:
-            log.exception("Driver %s non caricato", name)
+            log.exception("Driver %s not loaded", name)
     return out
 
 

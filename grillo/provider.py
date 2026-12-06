@@ -176,14 +176,14 @@ def find_models(service: str, address: str = "", key: str = "") -> tuple[list[st
         api = OpenAI(base_url=url, api_key=key, timeout=15, max_retries=0)
         all_items = sorted({m.id for m in api.models.list()}, key=str.lower)
     except (AuthenticationError, PermissionDeniedError) as e:
-        log.warning("Elenco dei modelli di %s: chiave rifiutata (%s)", name, e)
+        log.warning("Model list of %s: key rejected (%s)", name, e)
         return [], _("The key is not valid: {service} refuses it.").format(service=name)
     except Exception as e:
-        log.warning("Elenco dei modelli di %s non disponibile: %s: %s", name, type(e).__name__, e)
+        log.warning("Model list of %s not available: %s: %s", name, type(e).__name__, e)
         return [], _("{service} does not give the list of models ({error}). You can write the model by hand.").format(
             service=name, error=type(e).__name__)
     chat = [m for m in all_items if not _NOT_CHAT.search(m)]
-    log.info("Modelli di %s (%s): %d, %d da conversazione", name, url, len(all_items), len(chat))
+    log.info("Models of %s (%s): %d, %d for conversation", name, url, len(all_items), len(chat))
     if not all_items:
         return [], _("{service} answers, but the list of models is empty. You can write the model by hand.").format(
             service=name)
@@ -218,24 +218,24 @@ def try_link() -> str:
     except SystemExit as e:
         return _("Something is missing in the settings. {details}").format(details=e)
     except (AuthenticationError, PermissionDeniedError) as e:
-        log.warning("Chiave rifiutata: %s", e)
+        log.warning("Key rejected: %s", e)
         service = read("engines.brain.service")
         name = service_name(service) if service in PROVIDERS else _("The service")
         return _("The key is not valid: {service} refuses it. Check that you copied all of it and try again.").format(
             service=name)
     except Exception as e:
-        log.warning("Prova del collegamento: %s", e)
+        log.warning("Connection test: %s", e)
         return _("The connection does not work: {error}").format(error=f"{type(e).__name__}: {str(e)[:200]}")
 
 
 def _fits(p: Profile, kw: dict, error: str) -> bool:
     if "reasoning_effort" in kw and "reasoning" in error:
-        log.warning("%s non accetta reasoning_effort: da ora non lo mando", p)
+        log.warning("%s does not accept reasoning_effort: not sending it from now on", p)
         p.reasoning = False
         del kw["reasoning_effort"]
         return True
     if "max_tokens" in kw and "max_completion_tokens" in error:
-        log.warning("%s vuole max_completion_tokens al posto di max_tokens", p)
+        log.warning("%s wants max_completion_tokens instead of max_tokens", p)
         p.token = "max_completion_tokens"
         kw["max_completion_tokens"] = kw.pop("max_tokens")
         return True

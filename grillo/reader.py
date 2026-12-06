@@ -35,7 +35,7 @@ from .rotor import Mode, Rotor
 from .keys import ALT, CTRL, SHIFT, VK, WIN, TablePerLanguage, Keys
 
 log = logging.getLogger("grillo.reader")
-log_bar = logging.getLogger("grillo.barra.lettore")  # finisce anche in logs/braille.log
+log_bar = logging.getLogger("grillo.barra.reader")  # finisce anche in logs/braille.log
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 def _roles() -> dict[int, str]:
@@ -536,7 +536,7 @@ class Reader:
                         self._gestures.timestamp(now)
                     self.braille.timestamp(now)
                 except Exception:
-                    log.exception("Errore del lettore dopo l'attesa")
+                    log.exception("Reader error after the wait")
                 continue
             # Per il banco: da quando il lettore ci lavora e, se a svegliarlo è un evento di Windows, quando è arrivato.
             self.voice.mark(time.perf_counter(), ev[-1] if ev[0] in _FROM_EVENT else None)
@@ -545,7 +545,7 @@ class Reader:
                 # Anche quando gli eventi non lasciano mai la coda vuota: un messaggio non resta sulla barra.
                 self.braille.timestamp(time.perf_counter())
             except Exception:
-                log.exception("Errore del lettore su %s", ev[0])
+                log.exception("Reader error on %s", ev[0])
 
     def _look(self, t: float) -> None:
         """Windows dice che il focus o l'elemento sono cambiati: si va a vedere, una volta per raffica."""
@@ -560,12 +560,12 @@ class Reader:
     def _announcement(self, text: str, pid: int, t: float) -> None:
         """Qualcosa che un'applicazione dice da sola: una notifica, un'area che si aggiorna."""
         if not text:
-            log.debug("Annuncio senza testo (processo %d)", pid)
+            log.debug("Announcement without text (process %d)", pid)
             return
         if pid:  # le notifiche di Windows (pid 0) valgono sempre; il resto solo dall'app che si sta usando
             in_front = front_processes()
             if pid not in in_front:
-                log.debug("Annuncio da un'app non in primo piano (%d, davanti %s): %s", pid, sorted(in_front),
+                log.debug("Announcement from an app not in the foreground (%d, in front %s): %s", pid, sorted(in_front),
                           text[:80])
                 return
         now = time.perf_counter()
@@ -575,7 +575,7 @@ class Reader:
         if now - self._spoken_by_apps.get(receivers.clean(text), -REPEATED) < REPEATED:
             return  # l'app l'ha appena detto anche a NVDA o a JAWS: una volta basta
         self._announced[text] = now
-        log.info("Annuncio: %s", text[:120])
+        log.info("Announcement: %s", text[:120])
         # In coda a quello che sta dicendo: un avviso non deve tagliare la frase che si sta ascoltando.
         self.voice.say(text[:600], interrupt=False, since=t)
         self.braille.message(text[:600], time.perf_counter())
@@ -620,9 +620,9 @@ class Reader:
         generation = self.voice.generation()
         if not self._backlog.accept(text, now, generation, stop=not self.voice.speak()):
             # Un'app che parla più in fretta di quanto si riesca a dire: il resto si perde.
-            log.info("Troppa voce in attesa, scartato (%s): %s", channel, text[:80])
+            log.info("Too much speech waiting, discarded (%s): %s", channel, text[:80])
             return
-        log.info("Detto da un'app (%s): %s", channel, text[:120])
+        log.info("Spoken by an app (%s): %s", channel, text[:120])
         self.braille.message(text[:600], now)
         for chunk in receivers.in_chunks(text):   # a pezzi: fra uno e l'altro un tasto ferma la voce
             self.voice.say(chunk, interrupt=False, since=t, generation=generation)
@@ -630,7 +630,7 @@ class Reader:
     def _braille_from_app(self, text: str, channel: str, t: float) -> None:
         """Un messaggio che un'app ha mandato alla barra di NVDA o di JAWS: sulla barra come avviso, senza voce."""
         self.intake.spoken()
-        log_bar.info("Braille da un'app (%s): %s", channel, text[:120])
+        log_bar.info("Braille from an app (%s): %s", channel, text[:120])
         self.braille.message(text, time.perf_counter())
 
     def _more_lines(self, when: float) -> bool:
@@ -717,14 +717,14 @@ class Reader:
             cells = bar.cells // lines
             measure = (_("{rows} rows of {cells} cells").format(rows=lines, cells=cells) if lines > 1
                       else ngettext("{n} cell", "{n} cells", bar.cells).format(n=bar.cells))
-            log_bar.info("Barra braille collegata: %s, %s", bar.name, measure)
+            log_bar.info("Braille display connected: %s, %s", bar.name, measure)
             self.voice.say(_("Braille display connected: {name}, {size}").format(name=bar.name, size=measure),
                          interrupt=False)
         else:
             self.voice.say(_("Braille display disconnected"), interrupt=False)
 
     def _bar_notice(self, text: str) -> None:
-        log_bar.info("Barra: %s", text)
+        log_bar.info("Display: %s", text)
         self.voice.say(text, interrupt=False)
 
     def _back(self, cells: list[int]) -> str:
@@ -733,13 +733,13 @@ class Reader:
         try:
             return back(cells)
         except Exception:
-            log_bar.exception("Traduzione dalle celle non riuscita: uso la tabella di riserva")
+            log_bar.exception("Translation from the cells failed: using the fallback table")
             return braille_translate.back_8_dots(cells)
 
     def _bar_keys(self, g: "braille_hid.Gesture", t: float) -> None:
         """Un gesto della barra: la mappa (braille_keys.py), poi la scrittura dalla tastiera braille e i tasti
         di instradamento."""
-        log_bar.info("Tasti della barra: %s", g)
+        log_bar.info("Display keys: %s", g)
         self.voice.origin = t
         # I nomi inglesi (braille_keys.gesture_name): alcuni driver danno ancora quelli italiani.
         # Barre con lo spazio sinistro e destro: per i comandi e per scrivere valgono come lo spazio.
@@ -776,7 +776,7 @@ class Reader:
             self._typing.end()
             self._bar_write(0, " ")
         else:
-            log_bar.info("Tasti della barra senza comando: %s", g)
+            log_bar.info("Display keys without a command: %s", g)
 
     def _bar_action(self, action: str) -> None:
         kind, what = action.split(":", 1)
@@ -817,7 +817,7 @@ class Reader:
             return
         if not braille_keys.write(text, delete):
             self._typing.end()
-            log_bar.warning("Scrittura dalla barra rifiutata dalla finestra (forse aperta come amministratore)")
+            log_bar.warning("Write from the display refused by the window (maybe it runs as administrator)")
             self.voice.say(_("This window does not accept typing from the display"), force=True)
             return
         t = time.perf_counter()
@@ -883,7 +883,7 @@ class Reader:
             return
         where = self.braille.route(cell)
         if where is None or not self._line:
-            log_bar.info("Instradamento sulla cella %d: niente da fare qui", cell + 1)
+            log_bar.info("Routing on cell %d: nothing to do here", cell + 1)
             return
         steps = where - self._line[1]
         vk = 0x27 if steps > 0 else 0x25
@@ -1004,7 +1004,7 @@ class Reader:
     def _suggestion(self) -> None:
         """Il suggerimento scelto con le frecce sotto un campo: il focus è rimasto nel campo, lo si dice."""
         (name, t), self._spoken_choice = self._spoken_choice, None
-        log.info("Scelta: %s", name)
+        log.info("Choice: %s", name)
         self.voice.say(name, since=self._key_at if t - self._key_at < 1.0 else t)
 
     def _focus(self, d: dict, t: float) -> None:
@@ -1197,7 +1197,7 @@ class Reader:
         new_ones = changes(d, [s for s in states(d) if s not in before], self._vk in _ARROWS)
         self._last_element = d
         if new_ones:
-            log.info("Cambiato: %s", new_ones)
+            log.info("Changed: %s", new_ones)
             self.voice.say(", ".join(new_ones), since=self._key_at)
             if not self.braille.with_cursor():
                 self._element_to_braille(d)  # la spunta o il valore nuovi anche sulla barra
@@ -1375,7 +1375,7 @@ class Reader:
         """Un gesto riconosciuto (gestures.py): fa quello che fanno i tasti, come in VoiceOver."""
         t = time.perf_counter()
         self.voice.origin = t
-        log.info("Gesto: %s", name)
+        log.info("Gesture: %s", name)
         if name == "tocco_due":
             self.voice.silence()  # come Ctrl da solo
         elif name in _ROTOR_GESTURES:
@@ -1391,7 +1391,7 @@ class Reader:
         name = self.commands.get(commands.key(ctrl, shift, vk, alt))
         if name:
             self.voice.origin = t  # il ritardo si conta dal tasto, non da quando la frase è pronta
-            log.info("Comando: %s", name[0])
+            log.info("Command: %s", name[0])
             self._with_echo(getattr(self, commands.method(name[0])))
 
     def read_focus(self) -> None:
@@ -1572,7 +1572,7 @@ class Reader:
 
     def _without_focus(self) -> None:
         text, self._col_focus = self._col_focus[0], None
-        log.info("Pagina: %s", text)
+        log.info("Page: %s", text)
         self.voice.say(text, interrupt=False)
 
     def _channel(self, msg: dict) -> None:
@@ -2068,7 +2068,7 @@ class Reader:
             self._braille_settings({k for k in keys if k.startswith("braille.")})
         if "etichette" in keys:
             LABELS.load()
-        log.info("Impostazioni applicate: %s", ", ".join(sorted(keys)) or "-")
+        log.info("Settings applied: %s", ", ".join(sorted(keys)) or "-")
 
     def _keyboard_restored(self) -> None:
         """Windows aveva staccato il gancio della tastiera e la guardia l'ha rimesso (key_guard.py)."""

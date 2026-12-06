@@ -69,7 +69,7 @@ def probe(port: str) -> bool | None:
     try:
         ser.open()
     except serial.SerialException as e:
-        log.info("Porta %s occupata (%s)", port, e)
+        log.info("Port %s is busy (%s)", port, e)
         return None
     try:
         end, buf = time.monotonic() + PROBE_SECONDS, b""
@@ -85,7 +85,7 @@ def probe(port: str) -> bool | None:
 
 
 def launch(args: list[str]) -> subprocess.Popen:
-    log.info("Avvio %s", " ".join(args))
+    log.info("Starting %s", " ".join(args))
     # -E -s: il Python del pacchetto ignora PYTHONPATH & co. e le librerie installate dall'utente
     return subprocess.Popen([_pythonw(), "-E", "-s", "-m", *args], cwd=ROOT)
 
@@ -101,15 +101,15 @@ def main() -> None:
     global _mutex  # resta aperto finché l'agente gira
     _mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloAgente")
     if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
-        log.info("L'agente è già in esecuzione")
+        log.info("The agent is already running")
         return
-    log.info("Agente avviato (%s), aspetto la scheda di Grillo", ROOT)
+    log.info("Agent started (%s), waiting for the Grillo board", ROOT)
     agent = Agent()
     while True:
         try:
             agent.tick()
         except Exception:
-            log.exception("Errore dell'agente")
+            log.exception("Agent error")
         time.sleep(POLL)
 
 
@@ -135,19 +135,19 @@ class Agent:
             del self.crashes[p]
         if self.child and self.child.poll() is not None:
             code, port = self.child.returncode, self.child_port
-            log.info("Grillo si è chiuso (codice %s)", code)
+            log.info("Grillo exited (code %s)", code)
             self.child = None
             if code == 0:  # chiuso dall'utente, o scheda staccata
                 self.quiet.add(port)
             else:
                 self.crashes[port] = self.crashes.get(port, 0) + 1
                 if self.crashes[port] > MAX_CRASHES:
-                    log.warning("Grillo si è chiuso per errore troppe volte: aspetto che la scheda si stacchi")
+                    log.warning("Grillo exited with an error too many times: waiting for the board to be unplugged")
                     self.quiet.add(port)
         if not ports:
             problems = [p for p in self.problems() if p]
             if problems and not self.warned:
-                log.warning("Scheda attaccata senza porta COM (problema %s): manca il driver?", problems)
+                log.warning("Board plugged in without a COM port (problem %s): is the driver missing?", problems)
                 self.launch(["grillo.overlay", "--avviso", driver_help()])
             self.warned = bool(problems)
             return
@@ -167,7 +167,7 @@ class Agent:
                 self.child_port = port
                 return
             if found is False:
-                log.info("Su %s c'è una scheda che non è Grillo: la ignoro finché resta attaccata", port)
+                log.info("On %s there is a board that is not Grillo: ignoring it while it stays plugged in", port)
                 self.foreign.add(port)
 
 

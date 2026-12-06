@@ -111,7 +111,7 @@ def load() -> Reranker:
         if _reranker is None or _reranker.name != model():
             t0 = time.perf_counter()
             _reranker = Reranker(model())
-            log.info("Decisore locale %s caricato in %.1f s", _reranker.name, time.perf_counter() - t0)
+            log.info("Local decider %s loaded in %.1f s", _reranker.name, time.perf_counter() - t0)
         return _reranker
 
 
@@ -125,7 +125,7 @@ def _try(f) -> None:
     try:
         f()
     except Exception:
-        log.exception("Decisore locale non caricato")
+        log.exception("Local decider not loaded")
 
 
 def choose(goal: str, options: dict[str, str], threshold: float | None = None, margin: float | None = None,

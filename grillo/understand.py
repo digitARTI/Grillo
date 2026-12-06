@@ -103,7 +103,7 @@ def ocr_text(hwnd: int) -> list[str]:
         top = center
     if line:
         lines.append(" ".join(line))
-    log.info("OCR di «%s»: %d righe in %.0f ms", title(hwnd)[:40], len(lines), (time.perf_counter() - t0) * 1000)
+    log.info('OCR of "%s": %d lines in %.0f ms', title(hwnd)[:40], len(lines), (time.perf_counter() - t0) * 1000)
     return lines
 
 
@@ -115,7 +115,7 @@ def text(hwnd: int, page=None) -> tuple[str, str]:
     try:
         return "\n".join(ocr_text(hwnd))[:TEXT_MAX], "ocr"
     except Exception as e:
-        log.warning("OCR non riuscito: %s", e)
+        log.warning("OCR failed: %s", e)
         return "", "ocr"
 
 
@@ -192,7 +192,7 @@ def _ask(role: str, system: str, request: str, image: str = "", max_token: int =
             choice = r.choices[0]
             answer = re.sub(r"<think>.*?</think>", "", choice.message.content or "", flags=re.S)
             answer = " ".join(re.sub(r"[*#`_]+", "", answer).split())
-            log.info("Risposta di %s in %.1f s, fine=%s, ragionamento %d caratteri: %s", provider.profile(role),
+            log.info("Answer from %s in %.1f s, end=%s, reasoning %d characters: %s", provider.profile(role),
                      time.perf_counter() - t0, choice.finish_reason,
                      len(provider.reasoning(getattr(choice.message, "model_extra", None))), answer[:200])
             if answer or choice.finish_reason != "length":

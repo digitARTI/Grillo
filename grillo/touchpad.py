@@ -178,10 +178,10 @@ def _turn_off_gestures() -> dict[str, bool]:
         # di quelli veri. Se non riesce, il file (con i valori veri) resta e la modalità non parte.
         reset_if_needed()
         if _file().exists():
-            raise OSError("Gesti del touchpad di una volta precedente non rimessi")
+            raise OSError("Touchpad gestures from an earlier run were not restored")
     p = _read_parameters()
     if p is None:
-        raise OSError("Impostazioni del touchpad non lette")
+        raise OSError("Touchpad settings could not be read")
     saved = {n: bool(getattr(p, n)) for n in WINDOWS_GESTURES}
     _file().parent.mkdir(parents=True, exist_ok=True)
     _file().write_text(json.dumps(saved), encoding="utf-8")  # prima di cambiarli: se si cade dopo, si rimettono
@@ -189,7 +189,7 @@ def _turn_off_gestures() -> dict[str, bool]:
         setattr(p, n, 0)
     if not _write_parameters(p):
         _file().unlink(missing_ok=True)
-        raise OSError("Impostazioni del touchpad non cambiate")
+        raise OSError("Touchpad settings could not be changed")
     return saved
 
 
@@ -219,7 +219,7 @@ def reset_if_needed() -> bool:
     try:
         saved = json.loads(f.read_text(encoding="utf-8"))
         if not isinstance(saved, dict):
-            raise ValueError("non è un dizionario")
+            raise ValueError("not a dictionary")
     except (OSError, ValueError):
         log.exception("Touchpad restore file is damaged: removing it")
         f.unlink(missing_ok=True)
@@ -309,14 +309,14 @@ class _Device:
         self._pp = ctypes.create_string_buffer(n.value)
         if not n.value or user32.GetRawInputDeviceInfoW(h, _RIDI_PREPARSEDDATA, self._pp, ctypes.byref(n)) in (
                 0, 0xFFFFFFFF):
-            raise OSError("Dati del touchpad non letti")
+            raise OSError("Touchpad data could not be read")
         caps = HIDP_CAPS()
         if hid.HidP_GetCaps(self._pp, ctypes.byref(caps)) != _HIDP_OK:
-            raise OSError("HidP_GetCaps non riuscita")
+            raise OSError("HidP_GetCaps failed")
         amount = wintypes.USHORT(caps.NumberInputValueCaps)
         values = (HIDP_VALUE_CAPS * max(1, amount.value))()
         if hid.HidP_GetValueCaps(_HIDP_INPUT, values, ctypes.byref(amount), self._pp) != _HIDP_OK:
-            raise OSError("HidP_GetValueCaps non riuscita")
+            raise OSError("HidP_GetValueCaps failed")
         values = values[:amount.value]
         self.count = next((c.LinkCollection for c in values if _covers(c, _DIGITIZER_PAGE, _COUNT)),
                               None)
@@ -328,7 +328,7 @@ class _Device:
             if y is not None:
                 self.fingers.append((lc, (x.LogicalMin, x.LogicalMax, y.LogicalMin, y.LogicalMax), self._ha(lc, _CONFIDENCE)))
         if not self.fingers:
-            raise OSError("Nessuna collezione-dito nel touchpad")
+            raise OSError("No finger collection in the touchpad")
         for lc, (x0, x1, y0, y1), with_confidence in self.fingers:  # per la prova dal vivo: un touchpad nuovo, una volta
             log.info("Touchpad %#x, finger collection %d: x from %d to %d, y from %d to %d%s", h, lc, x0, x1, y0, y1,
                      ", with confidence" if with_confidence else "")
@@ -404,7 +404,7 @@ class Touchpad:
         self._thread = threading.Thread(target=self._run, name="touchpad", daemon=True)
         self._thread.start()
         if not self._ready_event.wait(_WAIT) or self._error:
-            error = self._error or "il thread del touchpad non risponde"
+            error = self._error or "the touchpad thread does not answer"
             self.turn_off()
             raise OSError(error)
         log.info("Touchpad mode on")
@@ -441,7 +441,7 @@ class Touchpad:
             user32.PeekMessageW(ctypes.byref(wintypes.MSG()), None, 0, 0, 0)  # la coda, prima del WM_QUIT
             hook = user32.SetWindowsHookExW(_WH_MOUSE_LL, self._proc, kernel32.GetModuleHandleW(None), 0)
             if not hook:
-                self._error = f"hook del mouse non installato (errore {ctypes.get_last_error()})"
+                self._error = f"mouse hook not installed (error {ctypes.get_last_error()})"
                 return
             if go.is_set():
                 return  # fermato mentre si installava (un WM_QUIT può essersi perso)
@@ -481,11 +481,11 @@ class Touchpad:
             hwnd = user32.CreateWindowExW(0, "STATIC", "Grillo touchpad", 0, 0, 0, 0, 0,
                                           ctypes.c_void_p(_HWND_MESSAGE), None, hmod, None)
             if not hwnd:
-                self._error = f"finestra non creata (errore {ctypes.get_last_error()})"
+                self._error = f"window not created (error {ctypes.get_last_error()})"
                 return
             dev = (_RAWINPUTDEVICE * 1)(_RAWINPUTDEVICE(_DIGITIZER_PAGE, _TOUCHPAD, _RIDEV_INPUTSINK, hwnd))
             if not user32.RegisterRawInputDevices(dev, 1, ctypes.sizeof(_RAWINPUTDEVICE)):
-                self._error = f"Raw Input non registrato (errore {ctypes.get_last_error()})"
+                self._error = f"Raw Input not registered (error {ctypes.get_last_error()})"
                 return
             registered = True
             mouse_ready, self._mouse_quit = threading.Event(), threading.Event()
@@ -493,7 +493,7 @@ class Touchpad:
                                                  args=(mouse_ready, self._mouse_quit, threading.get_native_id()))
             self._mouse_thread.start()
             if not mouse_ready.wait(_WAIT):
-                self._error = "il hook del mouse non risponde"
+                self._error = "the mouse hook does not answer"
                 return
             if self._error:
                 return
@@ -508,7 +508,7 @@ class Touchpad:
                 user32.DispatchMessageW(ctypes.byref(msg))  # WM_INPUT vuole DefWindowProc per liberare i dati
         except Exception:
             log.exception("Error in the touchpad thread")
-            self._error = self._error or "errore nel thread del touchpad"
+            self._error = self._error or "error in the touchpad thread"
         finally:
             self.active = False
             self._stop_mouse()

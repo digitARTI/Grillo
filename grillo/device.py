@@ -125,7 +125,7 @@ class Device:
             try:
                 self._on_link(on)
             except Exception:
-                log.exception("Errore avvisando del collegamento della scheda")
+                log.exception("Error notifying about the board connection")
 
     def _send(self, msg: dict) -> None:
         with self._lock:
@@ -135,7 +135,7 @@ class Device:
                 self._ser.write((json.dumps(msg, ensure_ascii=False) + "\n").encode())
                 return
             except serial.SerialException:
-                log.warning("ESP32 scollegato")
+                log.warning("ESP32 unplugged")
                 self._close()
         self._linked(False)
 
@@ -157,12 +157,12 @@ class Device:
             ser.dtr = ser.rts = False
             ser.open()
         except serial.SerialException as e:
-            log.debug("Porta %s non disponibile: %s", port, e)
+            log.debug("Port %s not available: %s", port, e)
             return False
         with self._lock:
             self._ser = ser
         self.port = port
-        log.info("ESP32 collegato su %s", port)
+        log.info("ESP32 connected on %s", port)
         self._linked(True)
         if self._last_state:
             self._send(self._last_state)
@@ -181,7 +181,7 @@ class Device:
                     was_open = self._ser is not None  # se no l'ha già chiusa _send
                     self._close()
                 if was_open:
-                    log.warning("ESP32 scollegato")
+                    log.warning("ESP32 unplugged")
                     self._linked(False)
                 continue
             while b"\n" in buf:
@@ -194,11 +194,11 @@ class Device:
                 except ValueError:
                     continue
                 if event.get("t") == "hello":
-                    log.info("Display pronto (%s %s)", event.get("fw"), event.get("ver", ""))
+                    log.info("Display ready (%s %s)", event.get("fw"), event.get("ver", ""))
                     if self._last_state:
                         self._send(self._last_state)
                     continue
                 try:  # un errore nella gestione di un evento non deve fermare la lettura
                     self._on_event(event)
                 except Exception:
-                    log.exception("Errore gestendo l'evento %s", event)
+                    log.exception("Error handling event %s", event)

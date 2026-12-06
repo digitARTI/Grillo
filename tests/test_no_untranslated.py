@@ -52,6 +52,40 @@ def test_no_untranslated():
     assert not hits, f"{len(hits)} Italian literals outside _():\n" + "\n".join(hits)
 
 
+def _log_arguments(source: str):
+    """(line, text) of the string arguments of every logging call in the source."""
+    import ast
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Call) and chk._is_log_call(node):
+            func = node.func.attr
+            if func in ("getChild", "setLevel", "addHandler", "isEnabledFor"):
+                continue
+            for arg in node.args:
+                for x in ast.walk(arg):
+                    if isinstance(x, ast.Constant) and isinstance(x.value, str):
+                        yield x.lineno, x.value
+
+
+def test_log_messages_are_english():
+    """Log messages (and the strings they carry) are plain English: they do not go through _()."""
+    hits = []
+    files = sorted((ROOT / "grillo").rglob("*.py")) + [ROOT / "avvio.py"]
+    for path in files:
+        rel = path.relative_to(ROOT).as_posix()
+        if rel in chk.EXCLUDED:
+            continue
+        for line, text in _log_arguments(path.read_text(encoding="utf-8")):
+            if chk.has_italian(text):
+                hits.append(f"{rel}:{line}: {text!r}")
+    assert not hits, f"{len(hits)} Italian log messages:\n" + "\n".join(hits)
+
+
+def test_log_helpers_count_as_logging():
+    src = 'log_bar.info("Non va")\nself._log_note(c, "x", "Non va")\nlogging.warning("Non va")\n'
+    assert [t for _, t in _log_arguments(src)] == ["Non va", "x", "Non va", "Non va"]
+    assert chk.literals(src, translated=False) == []  # none of them is a literal outside the log
+
+
 def test_msgids_are_english():
     """The message ids (in _()/ngettext() and in grillo.pot) are English: Italian goes in it.po.
 

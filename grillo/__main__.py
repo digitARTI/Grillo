@@ -494,7 +494,7 @@ def main() -> None:
         except PermissionError:
             pass
     settings.tell()  # da dove vengono le impostazioni e cosa non andava, ora che c'è il diario
-    threading.excepthook = lambda a: log.error("Errore non gestito nel thread %s", getattr(a.thread, "name", "?"),
+    threading.excepthook = lambda a: log.error("Unhandled error in thread %s", getattr(a.thread, "name", "?"),
                                                exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
     for noisy in ("httpx", "openai", "faster_whisper"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

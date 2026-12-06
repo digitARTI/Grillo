@@ -398,7 +398,7 @@ class Bar:
         # il testo continua da una riga all'altra.
         equal = [r for r in lines if r.ReportCount == lines[0].ReportCount]
         if len(equal) != len(lines):
-            log.warning("Righe di lunghezze diverse (%s): uso solo la prima", [r.ReportCount for r in lines])
+            log.warning("Rows of different lengths (%s): using only the first", [r.ReportCount for r in lines])
             equal = lines[:1]
         self._lines = equal
         self.lines, self.columns = len(equal), equal[0].ReportCount
@@ -408,11 +408,11 @@ class Bar:
             "indice_min": b.u.DataIndexMin, "indice_max": b.u.DataIndexMax if b.IsRange else b.u.DataIndexMin,
             "collezione": b.LinkCollection, "uso_collezione": b.LinkUsage, "pagina_collezione": b.LinkUsagePage,
         } for b in d.buttons()])
-        log.info("Barra %s: %d righe da %d celle, rapporti uscita %d byte, ingresso %d byte, %d tasti noti",
+        log.info("Display %s: %d rows of %d cells, output reports %d bytes, input %d bytes, %d known keys",
                  name, self.lines, self.columns, d.caps.OutputReportByteLength, d.caps.InputReportByteLength,
                  len(self._meaning))
-        log.info("Tasti della barra: %s", ", ".join(
-            f"{i}={p.name or f'cella{p.cell + 1}'}" for i, p in sorted(self._meaning.items())))
+        log.info("Display keys: %s", ", ".join(
+            f"{i}={p.name or f'cell{p.cell + 1}'}" for i, p in sorted(self._meaning.items())))
         self._chords = Chords()
         self._line: tuple[list[int], int | None] | None = None
         self._new = threading.Event()
@@ -471,7 +471,7 @@ class Bar:
                 last = cells
             except OSError as e:
                 if not self._closed:
-                    log.warning("Scrittura sulla barra non riuscita: %s", e)
+                    log.warning("Write to the display failed: %s", e)
                     self._lost()
                 return
 
@@ -494,7 +494,7 @@ class Bar:
             written = wintypes.DWORD()
             if k32.WriteFile(self._hs, report, n, ctypes.byref(written), None):
                 return
-            log.info("WriteFile sulla barra non riuscita (errore %d): provo HidD_SetOutputReport",
+            log.info("WriteFile to the display failed (error %d): trying HidD_SetOutputReport",
                      ctypes.get_last_error())
             self._use_set_report = True
         if not hid.HidD_SetOutputReport(self._hs, report, n):
@@ -516,7 +516,7 @@ class Bar:
             err = ctypes.get_last_error()
             if err != _IN_PROGRESS:
                 if not self._closed:
-                    log.warning("Lettura dalla barra non riuscita (errore %d)", err)
+                    log.warning("Read from the display failed (error %d)", err)
                     self._lost()
                 return None
         while k32.WaitForSingleObject(ov.hEvent, 500) == _WAIT_TIMEOUT:
@@ -526,7 +526,7 @@ class Bar:
                 return None
         if not k32.GetOverlappedResult(self._hl, ctypes.byref(ov), ctypes.byref(read_back), False):
             if not self._closed:
-                log.warning("Lettura dalla barra non riuscita (errore %d)", ctypes.get_last_error())
+                log.warning("Read from the display failed (error %d)", ctypes.get_last_error())
                 self._lost()
             return None
         return read_back.value
@@ -535,7 +535,7 @@ class Bar:
         hid, __, k32 = _win()
         n = self._d.caps.InputReportByteLength
         if not n:
-            log.info("La barra non manda rapporti di tasti")
+            log.info("The display does not send key reports")
             return
         max_count = hid.HidP_MaxDataListLength(_INPUT, self._d.pp) or 64
         buf = (ctypes.c_ubyte * n)()
@@ -556,19 +556,19 @@ class Bar:
         amount = wintypes.ULONG(max_count)
         st = hid.HidP_GetData(_INPUT, data, ctypes.byref(amount), self._d.pp, buf, read_back)
         if st != _HIDP_OK:
-            log.info("Rapporto della barra non letto (0x%08X): %s", st & 0xFFFFFFFF, bytes(buf[:read_back]).hex())
+            log.info("Display report not read (0x%08X): %s", st & 0xFFFFFFFF, bytes(buf[:read_back]).hex())
             return
         down = frozenset(d.DataIndex for d in data[:amount.value]
                         if d.DataIndex in self._meaning and d.RawValue & 0xFF)
         unknown_pieces = [d.DataIndex for d in data[:amount.value] if d.DataIndex not in self._meaning]
         if unknown_pieces:
-            log.debug("Dati della barra senza significato: %s", unknown_pieces)
+            log.debug("Display data without meaning: %s", unknown_pieces)
         g = self._chords.report(down, self._meaning)
         if g is not None:
             try:
                 self._on_gesture(g)
             except Exception:
-                log.exception("Gesto della barra non gestito")
+                log.exception("Display gesture not handled")
 
     def _lost(self) -> None:
         with self._lock:
@@ -624,14 +624,14 @@ class Finder:
     def _run(self) -> None:
         if sys.platform != "win32":
             return
-        log.info("Cerco una barra braille HID")
+        log.info("Looking for an HID braille display")
         while not self._stop.is_set():
             if self.bar is None:
                 try:
                     self._find()
                     self._warn_unsupported()
                 except Exception:
-                    log.exception("Ricerca della barra non riuscita")
+                    log.exception("Display search failed")
             self._wake.wait(self._every)
             self._wake.clear()
 
@@ -674,7 +674,7 @@ class Finder:
             if not braille:
                 self._discarded.add(p)
                 continue
-            log.info("Trovata %s (VID %04X PID %04X, versione %04X): %s", name, attr.VendorID, attr.ProductID,
+            log.info("Found %s (VID %04X PID %04X, version %04X): %s", name, attr.VendorID, attr.ProductID,
                      attr.VersionNumber, p)
             if self._connect(p, name):
                 return
@@ -692,7 +692,7 @@ class Finder:
         if hs is None or hl is None:
             if hs is not None:
                 k32.CloseHandle(hs)
-            log.warning("Non riesco ad aprire %s (errore %d)", name, err)
+            log.warning("Cannot open %s (error %d)", name, err)
             if err in (_ERROR_SHARING, _ERROR_ACCESS) and p not in self._busy:
                 self._busy.add(p)
                 self._send(("barra_avviso", _("Braille display {name} is in use by another program").format(name=name)))
@@ -701,7 +701,7 @@ class Finder:
             d = _Descriptor(hs)
             bar = Bar(p, hs, hl, d, name, self._gesture, self._lost, self.blinks)
         except Exception as e:
-            log.warning("La barra %s non si può usare: %s", name, e)
+            log.warning("The display %s cannot be used: %s", name, e)
             k32.CloseHandle(hs)
             k32.CloseHandle(hl)
             self._discarded.add(p)
@@ -744,7 +744,7 @@ class Finder:
             # compare come USB un attimo prima della sua parte HID, che Grillo poi usa.
             if (vid, pid) in seen_before:
                 self._unsupported.add((vid, pid))
-                log.info("Barra non supportata collegata: %04X:%04X", vid, pid)
+                log.info("Unsupported display connected: %04X:%04X", vid, pid)
                 self._send(("barra_avviso", braille_io.unsupported_warning(vid)))
 
     def _loaded_modules(self, only: str | None = None) -> list:
@@ -752,7 +752,7 @@ class Finder:
 
         if self._modules is None:
             self._modules = braille_vendors.driver()
-            log.info("Driver dei produttori: %s", ", ".join(m.NAME for m in self._modules) or "nessuno")
+            log.info("Manufacturer drivers: %s", ", ".join(m.NAME for m in self._modules) or "none")
         return [m for m in self._modules if only is None or m.__name__.rsplit(".", 1)[-1] == only]
 
     def _try_port(self) -> bool:
@@ -809,13 +809,13 @@ class Finder:
                 else:
                     self._discarded_vendors.add(t.where)   # non è di nessuna famiglia: non si riapre finché resta attaccato
                 continue
-            log.info("Possibile barra %s: %s", "/".join(m.NAME for m in app_modules), t)
+            log.info("Possible display %s: %s", "/".join(m.NAME for m in app_modules), t)
             retry = False
             for m in app_modules:
                 try:
                     bar = m.Driver(t, self._gesture, self._lost, self.blinks)
                 except OSError as e:
-                    log.warning("Driver %s su %s: %s", m.NAME, t.where, e)
+                    log.warning("Driver %s on %s: %s", m.NAME, t.where, e)
                     if e.errno in (_ERROR_SHARING, _ERROR_ACCESS):
                         retry = True   # la tiene un altro lettore: quando la lascia, la si prende
                         if t.where not in self._busy:
@@ -826,7 +826,7 @@ class Finder:
                         retry = True   # appena attaccata, o ancora accesa a metà: si riprova qualche volta
                     continue
                 except Exception:
-                    log.exception("Driver %s su %s non riuscito", m.NAME, t.where)
+                    log.exception("Driver %s on %s failed", m.NAME, t.where)
                     continue
                 if self._keep(bar):
                     self._tries.pop(t.where, None)
@@ -870,6 +870,6 @@ class Finder:
                 return
             self.bar = None
         bar.close()
-        log.info("Barra %s scollegata", bar.name)
+        log.info("Display %s unplugged", bar.name)
         self._send(("barra", None))
         self._wake.set()

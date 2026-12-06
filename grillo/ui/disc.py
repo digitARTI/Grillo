@@ -33,7 +33,7 @@ def _without_taking_foreground(w: QWidget) -> None:
     """Il comportamento di una scheda di vetro (GlassCard): mai attiva, fuori dalle catture."""
     overlay.GlassCard.set_noactivate(w, True)
     if not _user32.SetWindowDisplayAffinity(int(w.winId()), overlay._WDA_EXCLUDEFROMCAPTURE):
-        overlay.log.warning("Windows non esclude il disco dalle catture")
+        overlay.log.warning("Windows does not exclude the disc from captures")
 
 
 class _Window(QWidget):

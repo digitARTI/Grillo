@@ -167,7 +167,7 @@ def read_arg(read, n: int) -> bytes:
         if b[0] == ESCAPE:
             after = read(1)
             if after and after[0] != ESCAPE:
-                log.debug("Baum: ESC non raddoppiato negli argomenti (%s)", after.hex())
+                log.debug("Baum: ESC not doubled in the arguments (%s)", after.hex())
         out += b
     return bytes(out)
 
@@ -265,7 +265,7 @@ class Driver(braille_io.DisplayDriver):
             raise OSError("no response")
         self.cells = self._cells
         self.name = self._id or f"Baum {found_item.name}".strip()
-        log.info("Baum: trovata %s con %d celle (%s %s)", self.name, self.cells, found_item.kind, found_item.where)
+        log.info("Baum: found %s with %d cells (%s %s)", self.name, self.cells, found_item.kind, found_item.where)
         self._start()
 
     def _open_request(self, command: int, arg: bytes = b"") -> None:
@@ -289,7 +289,7 @@ class Driver(braille_io.DisplayDriver):
             read = stream.read
         else:
             if data != bytes([ESCAPE]):
-                log.debug("Baum: byte prima di ESC ignorato: %s", bytes(data).hex())
+                log.debug("Baum: byte before ESC ignored: %s", bytes(data).hex())
                 return
             if port is None:
                 return
@@ -312,17 +312,17 @@ class Driver(braille_io.DisplayDriver):
             if arg:
                 self._cells = arg[0]
                 if self.cells and arg[0] != self.cells:
-                    log.info("Baum: la barra dice %d celle (erano %d)", arg[0], self.cells)
+                    log.info("Baum: the display says %d cells (was %d)", arg[0], self.cells)
         elif command == BAUM_DEVICE_ID:
             self._id = identity(arg)
-            log.info("Baum: identità «%s»", self._id)
+            log.info('Baum: identity "%s"', self._id)
         elif command in KEY_NAMES:
             gesture = self._keys.packet(command, arg, self._cells)
             if gesture is not None:
                 self._gesture(*gesture)
         elif command == BAUM_POWERDOWN:
-            log.debug("Baum: spegnimento")
+            log.debug("Baum: shutting down")
         elif command in (BAUM_COMMUNICATION_CHANNEL, BAUM_SERIAL_NUMBER):
             pass
         else:
-            log.debug("Baum: pacchetto sconosciuto %02x %s", command, arg.hex())
+            log.debug("Baum: unknown packet %02x %s", command, arg.hex())

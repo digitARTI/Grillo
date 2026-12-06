@@ -57,7 +57,7 @@ def _read(f: Path, what: str) -> list[dict]:
 
 def read_voices(f: Path | None = None) -> list[dict]:
     f = f or file()
-    return _read(f, "Dizionario di pronuncia") if f else []
+    return _read(f, "Pronunciation dictionary") if f else []
 
 
 def read_built_in(f: Path | None = None) -> list[dict]:
@@ -66,7 +66,7 @@ def read_built_in(f: Path | None = None) -> list[dict]:
     if not f.exists():
         log.warning("Built-in pronunciation list not found (%s): going without it", f)
         return []
-    return _read(f, "Elenco integrato di pronuncia")
+    return _read(f, "Built-in pronunciation list")
 
 
 def merge(integrate: list[dict], user: list[dict]) -> list[dict]:

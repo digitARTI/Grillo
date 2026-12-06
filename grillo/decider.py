@@ -56,14 +56,14 @@ def choose(state: str, question: str, options: dict[str, str], locale: bool = Tr
         try:
             s = choice.choose(m.group(1), options, window)
         except Exception:
-            log.exception("Scelta locale non riuscita")
+            log.exception("Local choice failed")
             s = None
         if s and s.choice:
             d = Decision(s.choice, 0.9, time.monotonic() - t0, "regola")  # fiducia convenzionale, come _llm
-            log.info("Decisione locale su %d opzioni: %r", len(options), d)
+            log.info("Local decision on %d options: %r", len(options), d)
             return d
         if s:
-            log.info("Scelta locale: decide il motore (%s)", s.reason)
+            log.info("Local choice: the engine decides (%s)", s.reason)
     used_engine = engine or CONFIG.decider
     if used_engine == "local":
         chosen, conf = _locale(m.group(1) if m else question, options)
@@ -73,7 +73,7 @@ def choose(state: str, question: str, options: dict[str, str], locale: bool = Tr
         used_engine = "llm"
         chosen, conf = _llm(state, question, options)
     d = Decision(chosen, conf, time.monotonic() - t0, used_engine)
-    log.info("Decisione %s su %d opzioni: %r", used_engine, len(options), d)
+    log.info("Decision %s on %d options: %r", used_engine, len(options), d)
     return d
 
 
@@ -82,11 +82,11 @@ def _locale(goal: str, options: dict[str, str]) -> tuple[str, float]:
     from . import local_decider
 
     if not local_decider.available():
-        log.warning("Decisore locale: manca il modello %s in %s", local_decider.model(), local_decider.FOLDER)
+        log.warning("Local decider: model %s missing in %s", local_decider.model(), local_decider.FOLDER)
         return "0", 0.0
     s = local_decider.choose(goal, options)
-    log.info("Decisore locale per «%s»: %s (primo %.2f, distacco %.2f, %.0f ms; migliori %s)", goal,
-             s.choice or "nessuno", s.score, s.gap, s.ms,
+    log.info('Local decider for "%s": %s (first %.2f, gap %.2f, %.0f ms; best %s)', goal,
+             s.choice or "none", s.score, s.gap, s.ms,
              ", ".join(f"{options[k][:30]}={p:.2f}" for k, p in s.order[:3]))
     return (s.choice, max(s.score, 0.5)) if s.choice else ("0", 0.0)
 

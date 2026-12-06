@@ -292,7 +292,7 @@ def read(rect: tuple[int, int, int, int], img=None, with_roles: bool = False) ->
         # Il quadratino della casella o il cerchietto dell'opzione ora fanno parte della scritta:
         # non restano come un'icona a sé prima di lei.
         result = [e for e in result if e.text or not _inside(e.rect, marks)]
-    log.info("Revisione: %d elementi (%d scritte) in %.2fs, OCR %.2fs, %d ritagli", len(result),
+    log.info("Review: %d elements (%d texts) in %.2fs, OCR %.2fs, %d crops", len(result),
              sum(1 for e in elements if e.text), time.perf_counter() - t0, t_ocr, crops)
     return result
 

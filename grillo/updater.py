@@ -50,7 +50,7 @@ class Updater:
         try:
             return download_voices.missing_ones(self.voices_folder)
         except Exception:
-            log.exception("Controllo delle voci")
+            log.exception("Voice check")
             return []
 
     def fail(self) -> None:
@@ -61,7 +61,7 @@ class Updater:
             self.say(_("The update does not work: I am going back to the previous version. I am restarting."))
             self._restart_after_phrase()
         except Exception:
-            log.exception("Ritorno alla versione precedente non riuscito")
+            log.exception("Going back to the previous version failed")
 
     def back(self) -> None:
         """Dal menu di Grillo: la versione precedente, se c'è."""
@@ -80,7 +80,7 @@ class Updater:
         try:
             self.relaunch()
         except Exception:
-            log.exception("Riavvio non riuscito")
+            log.exception("Restart failed")
             self.say(_("I could not restart Grillo. Close it and open it again yourself."))
 
     # --- ogni giorno --------------------------------------------------------------------------------------
@@ -101,7 +101,7 @@ class Updater:
             try:
                 self.check_and_announce()
             except Exception:
-                log.exception("Controllo degli aggiornamenti")
+                log.exception("Update check")
             if self.stopped.wait(EVERY):
                 return
 
@@ -145,10 +145,10 @@ class Updater:
         try:
             self._open_request()
         except aggiorna.ErroreAggiornamento as e:
-            log.warning("Aggiornamento: %s", e)
+            log.warning("Update: %s", e)
             self.say(str(e))
         except Exception:
-            log.exception("Aggiornamento non riuscito")
+            log.exception("Update failed")
             self.say(_("I could not download the update. Try again later."))
         finally:
             self._work_lock.release()
@@ -189,7 +189,7 @@ class Updater:
             download_voices.download_all(voices, self.voices_folder, stopped=self.stopped.is_set,
                                        **({"open_": self.open_item} if self.open_item else {}))
         except download_voices.VoiceError as e:
-            log.warning("Voci: %s", e)
+            log.warning("Voices: %s", e)
             self.say(str(e))
             return True
         self.say(ngettext("Voice ready: {names}. You choose it in the settings, under Reader voice or Assistant voice.",
@@ -210,5 +210,5 @@ class Updater:
         try:
             self.relaunch()
         except Exception:
-            log.exception("Riavvio non riuscito")
+            log.exception("Restart failed")
             self.say(_("I could not restart Grillo. Close it and open it again yourself."))

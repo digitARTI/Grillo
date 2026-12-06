@@ -55,7 +55,7 @@ def remove_user_data() -> None:
     folder = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Grillo"
     if folder.name == "Grillo" and folder.is_dir():
         shutil.rmtree(folder, ignore_errors=True)
-        log.info("Tolta %s", folder)
+        log.info("Removed %s", folder)
     try:
         import pywintypes
         import win32cred
@@ -66,9 +66,9 @@ def remove_user_data() -> None:
             names = []
         for name in names:
             win32cred.CredDelete(name, win32cred.CRED_TYPE_GENERIC, 0)
-        log.info("Tolte %d chiavi dalla Gestione credenziali", len(names))
+        log.info("Removed %d keys from Credential Manager", len(names))
     except Exception as e:
-        log.warning("Chiavi non tolte dalla Gestione credenziali: %s", e)
+        log.warning("Keys not removed from Credential Manager: %s", e)
 
 
 def main() -> None:
@@ -79,7 +79,7 @@ def main() -> None:
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.stop and args.folder:
-        print(f"Fermati {stop_running(args.folder)} processi")
+        print(f"Stopped {stop_running(args.folder)} processes")
     if args.pulisci_dati:
         remove_user_data()
 

@@ -90,7 +90,7 @@ class AppMap:
                 try:
                     data = json.loads(path.read_text(encoding="utf-8"))
                 except ValueError:
-                    log.warning("Mappa di %s illeggibile, ricomincio", app)
+                    log.warning("Map of %s unreadable, starting over", app)
             self._apps[app] = data or {"app": app, "schermate": {}, "transizioni": [], "note": [], "prossima": 1}
         return self._apps[app]
 

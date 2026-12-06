@@ -264,14 +264,14 @@ def capture(hwnd: int | None = None) -> Snapshot:
             kind, name, rect = _TYPES[ctype], name[:80] or _NO_NAME, (r.left, r.top, r.right, r.bottom)
             out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el))
     except Exception as e:  # finestra che si chiude o non risponde (timeout di UI Automation)
-        log.warning("UI Automation non legge «%s»: %s", title, e)
-    log.info("Letti %d controlli e %d testi di «%s» in %.2fs", len(out), len(texts), title, time.monotonic() - t0)
+        log.warning('UI Automation cannot read "%s": %s', title, e)
+    log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), title, time.monotonic() - t0)
     snap = Snapshot(hwnd, title, wrect, out, _focused(uia), texts)
     if _needs_ocr(snap):
         try:
             _read_pixels(snap)
         except Exception as e:
-            log.warning("OCR non riuscito su «%s»: %s", title, e)
+            log.warning('OCR failed on "%s": %s', title, e)
     snap.app, snap.at = app_of(hwnd, title), time.monotonic()
     global last, last_work
     if hwnd == win32gui.GetForegroundWindow():
@@ -556,13 +556,13 @@ def _local_choice(target: str, title: str, items: list[Control]) -> Control | No
     try:
         s = choice.choose(target, {str(c.id): c.label() for c in items}, title)
     except Exception:
-        log.exception("Scelta locale non riuscita")
+        log.exception("Local choice failed")
         return None
     if not s.choice:
-        log.info("Scelta locale per «%s»: decide il decisore (%s)", target, s.reason)
+        log.info('Local choice for "%s": the decider decides (%s)', target, s.reason)
         return None
     c = next(c for c in items if str(c.id) == s.choice)
-    log.info("Scelta locale per «%s»: [%d] %s su %d controlli in %.0f ms", target, c.id, c.label(), len(items), s.ms)
+    log.info('Local choice for "%s": [%d] %s out of %d controls in %.0f ms', target, c.id, c.label(), len(items), s.ms)
     return c
 
 
@@ -599,7 +599,7 @@ def _resolve(target: str) -> tuple[str, Control | None, str]:
             chosen = next((c for c in candidates if str(c.id) == d.choice), None)
             sure = d.confidence >= MIN_CONFIDENCE
         except Exception as e:  # decisore lento o spento: decide il modello che pianifica
-            log.warning("Decisore non disponibile: %s", e)
+            log.warning("Decider not available: %s", e)
             chosen, sure = None, False
         if not chosen or not sure:
             names = "; ".join(f"[{c.id}] {c.label()}" for c in candidates[:10])
@@ -680,7 +680,7 @@ def _click(c: Control) -> str:
         try:
             hook(x, y)
         except Exception:
-            log.exception("Errore prima del clic")
+            log.exception("Error before the click")
     user32 = ctypes.windll.user32
     user32.SetCursorPos(x, y)
     user32.mouse_event(0x0002, 0, 0, 0, 0)  # sinistro giù
@@ -1041,7 +1041,7 @@ def look_at_screen(question: str) -> str:
                   {"role": "user", "content": [{"type": "text", "text": f"Window «{snap.title}». {question}"},
                                                {"type": "image_url", "image_url": {"url": url}}]}])
     answer = re.sub(r"<think>.*?</think>", "", r.choices[0].message.content or "", flags=re.S).strip()
-    log.info("Visto «%s» in %.1fs: %s", snap.title, time.monotonic() - t0, answer[:300])
+    log.info('Saw "%s" in %.1fs: %s', snap.title, time.monotonic() - t0, answer[:300])
     return f"Looking at «{snap.title}»: {answer or 'I could not make out the screen'}"
 
 
@@ -1074,5 +1074,5 @@ def click(number: int = 0, goal: str = "") -> str:
         c = again
     _resolved.pop((goal, win32gui.GetForegroundWindow()), None)
     how = _click(c)
-    log.info("Cliccato [%d] %s (%s)", c.id, c.label(), how)
+    log.info("Clicked [%d] %s (%s)", c.id, c.label(), how)
     return f"Clicked [{c.id}] {c.label()} in «{title}»{moved}"

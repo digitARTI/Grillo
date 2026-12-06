@@ -188,17 +188,17 @@ def prepare(wait: bool = False) -> None:
             from .settings import read
 
             if not read("smart.classifier"):
-                log.info("Classificatore dei comandi detti: spento nelle impostazioni")
+                log.info("Spoken-command classifier: turned off in the settings")
                 return
             if not (FOLDER / "onnx" / MODEL_FILE).exists():
-                log.info("Classificatore dei comandi detti: modello assente (%s), vale solo la grammatica", FOLDER)
+                log.info("Spoken-command classifier: model missing (%s), only the grammar applies", FOLDER)
                 return
             t0 = time.perf_counter()
             _classifier = Classifier(Embedding(), threshold=read("smart.command_threshold"))
-            log.info("Classificatore dei comandi detti pronto in %.1f s (%d esempi)", time.perf_counter() - t0,
+            log.info("Spoken-command classifier ready in %.1f s (%d examples)", time.perf_counter() - t0,
                      len(_classifier.classes))
         except Exception:
-            log.exception("Classificatore dei comandi detti non disponibile: vale solo la grammatica")
+            log.exception("Spoken-command classifier not available: only the grammar applies")
 
     t = threading.Thread(target=load, name="classificatore", daemon=True)
     t.start()
@@ -215,6 +215,6 @@ def command(text: str) -> str | None:
     p = _classifier.scores(text)
     found_item = _classifier.decide(p, text)
     best = max((c for c in p if c != BRAIN), key=p.get)
-    log.info("Classificatore: «%s» -> %s (%s %.3f, cervello %.3f, %.0f ms)", text[:80], found_item or BRAIN,
+    log.info('Classifier: "%s" -> %s (%s %.3f, brain %.3f, %.0f ms)', text[:80], found_item or BRAIN,
              best, p[best], p.get(BRAIN, 0), (time.perf_counter() - t0) * 1000)
     return found_item

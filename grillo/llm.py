@@ -179,7 +179,7 @@ class Brain:
 
     def _ask(self, text: str) -> str:
         if self._plan and time.monotonic() - self._plan_at > PLAN_TTL:
-            log.info("Piano scaduto, lo dimentico")
+            log.info("Plan expired, forgetting it")
             self._plan = []
         if self._plan and not self._pending():
             self._plan = []  # completato in una richiesta finita senza risposta: non serve più
@@ -201,7 +201,7 @@ class Brain:
             if self._stuck():
                 return self._stop_stuck()
             if time.monotonic() - started > MAX_SECONDS:
-                log.info("Richiesta oltre %d s, mi fermo", MAX_SECONDS)
+                log.info("Request over %d s, stopping", MAX_SECONDS)
                 return self._stop_stuck()
             step += 1
             self._since_update += 1
@@ -217,11 +217,11 @@ class Brain:
                 tools=tools.schemas() + PLAN_TOOLS,
                 **provider.arguments("cervello", MAX_TOKENS, effort),
             )
-            log.info("Passo %d: %.1fs (%s), fine=%s, ragionamento %d caratteri, strumenti=%s, testo=%r",
+            log.info("Step %d: %.1fs (%s), end=%s, reasoning %d characters, tools=%s, text=%r",
                      step, time.monotonic() - t0, effort, reply.finish, len(reply.reasoning),
                      [c["function"]["name"] for c in reply.calls], reply.text[:200])
             if reply.reasoning:
-                log.debug("Ragionamento: %s", reply.reasoning)
+                log.debug("Reasoning: %s", reply.reasoning)
             if not reply.calls:
                 answer = _strip_think(reply.text)
                 if not answer and empty < 1:  # risposta vuota: chiede di concludere
@@ -358,7 +358,7 @@ class Brain:
 
     def _abort(self) -> str:
         """Richiesta interrotta (Annulla sul display o /nuova): la storia resta coerente."""
-        log.info("Richiesta interrotta")
+        log.info("Request interrupted")
         if self._history and self._history[-1]["role"] != "assistant":
             self._history.append({"role": "assistant", "content": "(Interrupted by the user.)"})
         self._trim()
@@ -369,7 +369,7 @@ class Brain:
 
     def _stop_stuck(self) -> str:
         """Meglio fermarsi e chiedere che girare a vuoto per minuti."""
-        log.info("Bloccato: %d azioni di fila a vuoto, %d passaggi sul passo corrente, %d senza progressi",
+        log.info("Stuck: %d empty actions in a row, %d passes on the current step, %d without progress",
                  self._bad_streak, self._since_update, self._since_progress)
         if self._pending():
             n, cur = self._current()
@@ -433,7 +433,7 @@ class Brain:
         if not self._pending():
             self._plan = []
             return "Plan cancelled"
-        log.info("Piano:%s", self._plan_prompt(False))
+        log.info("Plan:%s", self._plan_prompt(False))
         n, cur = self._current()
         return f"Plan of {len(self._plan)} steps. Start from step {n}: {cur['step']}"
 
@@ -444,7 +444,7 @@ class Brain:
         cur["done"], cur["outcome"] = True, outcome.strip()[:2000]  # può contenere un riepilogo da usare dopo
         self._plan_at = time.monotonic()
         self._since_update = self._since_progress = 0
-        log.info("Passo %d del piano fatto: %s", n, cur["outcome"])
+        log.info("Plan step %d done: %s", n, cur["outcome"])
         if not self._pending():
             return "All the steps are done: now answer the user"
         n, nxt = self._current()
@@ -484,7 +484,7 @@ class Brain:
         try:
             return self._run_tool(name, raw_args)
         except Exception as e:
-            log.exception("Errore in %s", name)
+            log.exception("Error in %s", name)
             return f"Error: {e}"
 
     def _run_tool(self, name: str, raw_args: str) -> str:
@@ -503,7 +503,7 @@ class Brain:
             return "Invalid arguments"
         if not isinstance(args, dict):
             return "Invalid arguments"
-        log.info("Strumento %s %s", name, args)
+        log.info("Tool %s %s", name, args)
         if name in plan_tools:
             self._on_tool(name)
             try:
@@ -516,7 +516,7 @@ class Brain:
         if risky:
             target = win32gui.GetForegroundWindow()
             if not self._confirm(tools.describe_call(name, args)):
-                log.info("Annullato dall'utente")
+                log.info("Cancelled by the user")
                 return self._note(name, args, "The user cancelled the action")
             # Per confermare l'utente può aver cliccato la console o un'altra finestra: l'azione
             # confermata va fatta dove è stata mostrata, o non va fatta.
@@ -546,7 +546,7 @@ class Brain:
             try:
                 result = str(t["fn"](**args))[:6000]
             except Exception as e:
-                log.exception("Errore in %s", name)
+                log.exception("Error in %s", name)
                 result = f"Error: {e}"
             change, after = None, None
             if before and not result.startswith(_FAILED):
@@ -558,7 +558,7 @@ class Brain:
                     result += "\n" + effect
                     change = screen.delta(before, after)
                 except Exception:
-                    log.exception("Non riesco a vedere l'effetto di %s", name)
+                    log.exception("Cannot see the effect of %s", name)
         if wait:
             result = self._note(name, args, result, change)
         if before and after and read("security.app_memory"):
@@ -566,15 +566,15 @@ class Brain:
             try:  # la mappa delle app impara che cosa succede facendo questa azione da qui
                 memory.MAP.record(before, after, j["azione"], j["esito"], j["effetto"])
             except Exception:
-                log.exception("Non riesco ad aggiornare la mappa delle app")
-        log.info("Risultato %s: %s", name, result[:1500].replace("\n", " | "))
+                log.exception("Cannot update the app map")
+        log.info("Result %s: %s", name, result[:1500].replace("\n", " | "))
         return result
 
     def _look(self) -> "screen.Snapshot | None":
         try:
             return screen.capture()
         except Exception:
-            log.exception("Non riesco a leggere lo schermo")
+            log.exception("Cannot read the screen")
             return None
 
     def _where(self) -> str:
@@ -588,7 +588,7 @@ class Brain:
                 return ""
             return "\n\n" + memory.MAP.describe(snap, self._since)
         except Exception:
-            log.exception("Non riesco a leggere la mappa delle app")
+            log.exception("Cannot read the app map")
             return ""
 
     def _annotate_app(self, remark: str) -> str:
@@ -598,7 +598,7 @@ class Brain:
         if not snap or not str(remark).strip():
             return "I cannot tell which app you are in"
         app = memory.MAP.note(snap, str(remark))
-        log.info("Nota su %s: %s", app, remark)
+        log.info("Note on %s: %s", app, remark)
         return f"Noted for {app}"
 
     def _trim(self) -> None:

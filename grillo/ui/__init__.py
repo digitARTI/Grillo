@@ -80,7 +80,7 @@ def announce_qt(text: str) -> None:
             QtGui.QAccessible.updateAccessibility(
                 QtGui.QAccessibleEvent(target, QtGui.QAccessible.Event.DescriptionChanged))
     except Exception:
-        log.debug("Annuncio Qt non riuscito", exc_info=True)
+        log.debug("Qt announcement failed", exc_info=True)
 
 class Interface(QObject):
     arrived = Signal(dict, bytes)  # dal thread del canale a quello di Qt
@@ -222,7 +222,7 @@ class Interface(QObject):
             try:
                 settings.SETTINGS.set("appearance.overlay", self.overlay is not None)
             except Exception as e:
-                log.warning("Overlay: impostazione non salvata (%s)", e)
+                log.warning("Overlay: setting not saved (%s)", e)
             return
         if what in ("aggiorna", "indietro"):
             self.send("supervisore", {"t": "aggiorna" if what == "aggiorna" else "torna_indietro"})
@@ -240,7 +240,7 @@ class Interface(QObject):
             "guida": lambda: guide.Guide(self),
         }
         if what not in factories:
-            log.warning("Finestra sconosciuta: %s", what)
+            log.warning("Unknown window: %s", what)
             return
         w = self._windows.get(what)
         if w is None or not w.isVisible():
@@ -312,7 +312,7 @@ def main(settings_only: bool = False) -> int:
         bring_to_front(w)
         return app.exec()
     ui = Interface()
-    log.info("Interfaccia pronta")
+    log.info("Interface ready")
     threading.current_thread().name = "interfaccia"
     code = app.exec()
     ui.icon.hide()

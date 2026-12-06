@@ -75,7 +75,7 @@ class HidPort:
         self._closed = False
         self._wait = _Wait()
         self._lock = threading.Lock()
-        log.info("HID %04X:%04X «%s» aperto: ingresso %d, uscita %d, feature %d byte", self.vid, self.pid,
+        log.info('HID %04X:%04X "%s" opened: input %d, output %d, feature %d bytes', self.vid, self.pid,
                  self.product, self.read_size, self.write_size, self.dim_feature)
         threading.Thread(target=self._read, name="barra-hid-leggi", daemon=True).start()
 
@@ -150,7 +150,7 @@ class HidPort:
                 try:
                     self._receive(bytes(buf[:read_back.value]))
                 except Exception:
-                    log.exception("Rapporto della barra non gestito: %s", bytes(buf[:read_back.value]).hex())
+                    log.exception("Display report not handled: %s", bytes(buf[:read_back.value]).hex())
                 self._wait.arrived()
         finally:
             k32.CloseHandle(event)
@@ -161,7 +161,7 @@ class HidPort:
     def _end(self, why: str) -> None:
         if not self._closed:
             self._closed = True
-            log.warning("Barra HID %s: %s", self.path, why)
+            log.warning("HID display %s: %s", self.path, why)
             if self._lost:
                 self._lost()
 
@@ -177,7 +177,7 @@ class SerialPort:
                                 write_timeout=write_wait)
         self._closed = False
         self._wait = _Wait()
-        log.info("Porta %s aperta a %d baud, parità %s", port, speed, parity)
+        log.info("Port %s opened at %d baud, parity %s", port, speed, parity)
         threading.Thread(target=self._read, name="barra-seriale-leggi", daemon=True).start()
 
     def write(self, data: bytes) -> None:
@@ -205,7 +205,7 @@ class SerialPort:
                 except Exception as e:
                     if not self._closed:
                         self._closed = True
-                        log.warning("Porta %s: lettura non riuscita (%s)", self.port, e)
+                        log.warning("Port %s: read failed (%s)", self.port, e)
                         if self._lost:
                             self._lost()
                     return
@@ -214,7 +214,7 @@ class SerialPort:
                 try:
                     self._receive(b)
                 except Exception:
-                    log.exception("Dati della barra non gestiti (porta %s)", self.port)
+                    log.exception("Display data not handled (port %s)", self.port)
                 self._wait.arrived()
         finally:
             try:
@@ -244,7 +244,7 @@ class DisplayDriver:
         self._last: list[int] | None = None   # l'ultima riga mandata davvero
 
     def _start(self) -> None:
-        log.info("Barra %s collegata con il driver %s: %d celle", self.name, type(self).__module__, self.cells)
+        log.info("Display %s connected with driver %s: %d cells", self.name, type(self).__module__, self.cells)
         threading.Thread(target=self._write, name="barra-scrivi", daemon=True).start()
 
     def write(self, cells: list[int], cursor: int | None) -> None:
@@ -260,7 +260,7 @@ class DisplayDriver:
         try:
             self._turn_off()
         except Exception:
-            log.exception("Chiusura della barra non riuscita")
+            log.exception("Closing the display failed")
 
     def redraw(self) -> None:
         """Riscrive la riga anche se è uguale all'ultima: la barra l'ha persa (cambio di modo, celle nuove)."""
@@ -278,7 +278,7 @@ class DisplayDriver:
         try:
             self._on_gesture(g)
         except Exception:
-            log.exception("Gesto della barra non gestito")
+            log.exception("Display gesture not handled")
 
     def _lost(self) -> None:
         with self._lock:
@@ -307,7 +307,7 @@ class DisplayDriver:
                 self._send(cells)
                 self._last = cells
             except Exception as e:
-                log.warning("Scrittura sulla barra %s non riuscita: %s", self.name, e)
+                log.warning("Write to display %s failed: %s", self.name, e)
                 self._lost()
                 return
 

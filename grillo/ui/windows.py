@@ -357,7 +357,7 @@ class History:
                 with self._file.open("a", encoding="utf-8") as f:
                     f.write(json.dumps({"time": voice[0], "role": role, "text": text}, ensure_ascii=False) + "\n")
             except OSError as e:
-                log.warning("Cronologia non salvata: %s", e)
+                log.warning("History not saved: %s", e)
 
     def _remove_files(self) -> None:
         # The copy left for a rollback goes too: the user asked for the history not to stay on disk.

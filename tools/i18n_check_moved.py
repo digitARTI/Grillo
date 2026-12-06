@@ -47,7 +47,8 @@ _ITALIAN = re.compile(
 )
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_.]*$")
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}|%\([^)]*\)[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]|%[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]")
-_LOG_NAMES = {"log", "logger", "logging", "_log", "_logger", "LOG", "LOGGER"}
+_LOG_NAMES = {"log", "logger", "logging", "_log", "_logger", "LOG", "LOGGER", "log_bar"}
+_LOG_HELPERS = {"_log_note"}  # methods that pass their message on to the log
 _TRANSLATE = {"_", "N_", "ngettext", "pgettext"}  # N_(): a message marked for translation, translated later
 
 
@@ -71,6 +72,8 @@ def _name(node: ast.AST) -> str | None:
 
 def _is_log_call(node: ast.Call) -> bool:
     f = node.func
+    if isinstance(f, ast.Attribute) and f.attr in _LOG_HELPERS:
+        return True
     return isinstance(f, ast.Attribute) and _name(f.value) in _LOG_NAMES
 
 

@@ -80,7 +80,7 @@ class AudioInCore:
                     self.silence()
                     return
                 if time.monotonic() > deadline:
-                    log.warning("Il nucleo non ha detto quando ha finito il pezzo %d", n)
+                    log.warning("The core did not say when it finished chunk %d", n)
                     return
                 if on_level is not None and env is not None:
                     i = min(int((time.monotonic() - begin) * 20), len(env) - 1)
@@ -231,7 +231,7 @@ def main(Grillo) -> None:
         name = route.command(text)
         if not name or not audio.core:
             return False
-        log.info("Comando del lettore detto a voce: %s -> %s", text, name)
+        log.info("Reader command spoken aloud: %s -> %s", text, name)
         col.send({"t": "comando", "a": "nucleo", "nome": name})
         return True
 
@@ -247,18 +247,18 @@ def main(Grillo) -> None:
         g = Grillo(overlay=ui, output=audio, pronunciation=pronunciation)
         g.route = route_to_core
         state["grillo"] = g
-        log.info("Assistente pronto")
+        log.info("Assistant ready")
         route.prepare()  # il classificatore dei comandi detti, in sottofondo (circa 2 s)
         if settings.read("decider.engine") == "local":
             from . import local_decider
 
             local_decider.prepare()  # il decisore sul PC (circa 1,3 s): il primo clic non lo aspetta
     except provider.MissingKey as e:  # il pacchetto non ha chiavi: ognuno mette la sua
-        log.warning("L'assistente non parte: %s", e)
+        log.warning("The assistant does not start: %s", e)
         state["error"] = _("The assistant does not start because your {service} key is missing. You can enter it "
                             "from Grillo's menu, Grillo plus N, Settings, Assistant engines.").format(service=e.service)
     except BaseException as e:  # anche SystemExit: per esempio un servizio scritto male
-        log.exception("L'assistente non parte")
+        log.exception("The assistant does not start")
         state["error"] = (_("The assistant cannot start: {details}. Check Grillo's settings.").format(details=e)
                            if isinstance(e, SystemExit)
                            else _("The assistant cannot start. The details are in the file assistente.log, in "

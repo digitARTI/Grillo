@@ -141,7 +141,7 @@ def decode(codes) -> tuple[frozenset[str], tuple[int, ...]]:
             continue
         n = key_name(k)
         if n is None:
-            log.debug("Brailliant: tasto sconosciuto %d", k)
+            log.debug("Brailliant: unknown key %d", k)
         else:
             names.add(n)
     return frozenset(names), tuple(sorted(cells))
@@ -156,7 +156,7 @@ def packet(kind: bytes, data: bytes = b"") -> bytes:
     """Un pacchetto seriale: ESC, tipo, lunghezza, dati."""
     data = bytes(data)
     if len(data) > 255:
-        raise ValueError("pacchetto troppo lungo")
+        raise ValueError("packet too long")
     return HEADER + bytes(kind) + bytes([len(data)]) + data
 
 
@@ -174,7 +174,7 @@ def cells_from_caps(caps: bytes, write_size: int) -> int:
     rapporto d'uscita meno 4 (id, modulo, posizione, lunghezza)."""
     if len(caps) > CAPS_CELLS and caps[CAPS_CELLS] > 0:
         return caps[CAPS_CELLS]
-    log.debug("Brailliant: HR_CAPS senza numero di celle, uso la lunghezza del rapporto d'uscita")
+    log.debug("Brailliant: HR_CAPS without a cell count, using the output report length")
     return max(0, (write_size or 0) - 4)
 
 
@@ -183,7 +183,7 @@ def cells_from_init(data: bytes) -> int | None:
     if len(data) < 3:
         return None
     if data[0] != 0:
-        log.debug("Brailliant: la barra dice che la comunicazione non è permessa")
+        log.debug("Brailliant: the display says communication is not allowed")
         return None
     return data[2]
 
@@ -264,7 +264,7 @@ class Driver(braille_io.DisplayDriver):
             raise OSError("no response")
         self.cells = cells
         self.name = MODELS.get(found_item.pid) or SERIALS.get(found_item.pid) or found_item.name or NAME
-        log.info("Brailliant: %s, %d celle (%s su %s)", self.name, cells, found_item.kind, found_item.where)
+        log.info("Brailliant: %s, %d cells (%s on %s)", self.name, cells, found_item.kind, found_item.where)
         self._start()
 
     def _try(self) -> int:
@@ -272,7 +272,7 @@ class Driver(braille_io.DisplayDriver):
             try:
                 caps = self._convert.read_feature(HR_CAPS[0])
             except OSError as e:
-                log.debug("Brailliant: HR_CAPS non riuscita: %s", e)
+                log.debug("Brailliant: HR_CAPS failed: %s", e)
                 return 0
             return cells_from_caps(caps, getattr(self._convert, "write_size", 0))
         self._convert.write(packet(MSG_INIT))
@@ -295,12 +295,12 @@ class Driver(braille_io.DisplayDriver):
 
     def _receive_serial(self, b: bytes) -> None:
         if b != HEADER:
-            log.debug("Brailliant: byte ignorato prima dell'inizio di un pacchetto: %r", b)
+            log.debug("Brailliant: byte ignored before the start of a packet: %r", b)
             return
         kind = self._convert.read(1)
         length_byte = self._convert.read(1)
         if not kind or not length_byte:
-            log.debug("Brailliant: pacchetto tronco")
+            log.debug("Brailliant: truncated packet")
             return
         data = self._convert.read(length_byte[0]) if length_byte[0] else b""
         self._packet(kind, data)
@@ -315,16 +315,16 @@ class Driver(braille_io.DisplayDriver):
         elif kind == MSG_KEY_UP and data:
             self._send_gesture(self._keys.released(data[0]))
         else:
-            log.debug("Brailliant: messaggio sconosciuto %r %r", kind, data)
+            log.debug("Brailliant: unknown message %r %r", kind, data)
 
     def _receive_hid(self, report: bytes) -> None:
         rid = report[0:1]
         if rid == HR_KEYS:
             self._send_gesture(self._keys.report(hid_keys(report)))
         elif rid == HR_POWEROFF:
-            log.info("Brailliant: la barra si spegne")
+            log.info("Brailliant: the display is turning off")
         else:
-            log.debug("Brailliant: rapporto sconosciuto %s", report.hex())
+            log.debug("Brailliant: unknown report %s", report.hex())
 
     def _send_gesture(self, codes) -> None:
         if not codes:

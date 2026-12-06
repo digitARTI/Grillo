@@ -160,11 +160,11 @@ def can_start(channel: str, processes: set[str], foreign_progid: bool) -> tuple[
     """Se il ricevitore di un canale può stare acceso, e perché no: davanti al lettore vero ci si fa da parte."""
     if channel == "nvda":
         if "nvda.exe" in processes:
-            return False, "NVDA è aperto: i suoi messaggi restano a lui"
+            return False, "NVDA is open: its messages are left to it"
     elif "jfw.exe" in processes:
-        return False, "JAWS è aperto: i suoi messaggi restano a lui"
+        return False, "JAWS is open: its messages are left to it"
     elif foreign_progid:
-        return False, "FreedomSci.JawsApi è già registrato da un altro programma (JAWS installato)"
+        return False, "FreedomSci.JawsApi is already registered by another program (JAWS installed)"
     return True, ""
 
 
@@ -225,7 +225,7 @@ class Intake:
         """Una riga di diario ogni tanto, non una per messaggio: una raffica non deve riempirlo."""
         self._discarded += 1
         if t - self._notice_at >= NOTICE_EVERY:
-            log.info("Troppi messaggi in attesa: scartati %d (l'ultimo da %s)", self._discarded, channel)
+            log.info("Too many messages waiting: discarded %d (the last from %s)", self._discarded, channel)
             self._notice_at, self._discarded = t, 0
 
     def spoken(self) -> None:
@@ -267,7 +267,7 @@ class NvdaReceiver:
                 self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except OSError as e:
-            self.reason = f"non parte {self.command[0]} ({e.strerror or e})"
+            self.reason = f"cannot start {self.command[0]} ({e.strerror or e})"
             return False
         before: list[bytes] = []
         reading = threading.Thread(target=lambda: before.append(child.stdout.readline(LINE)), daemon=True)
@@ -276,7 +276,7 @@ class NvdaReceiver:
         answer = clean(before[0].decode("utf-8", "replace"))[:80] if before else ""
         if answer.split(" ")[0] != "pronto":   # dopo «pronto» un programma più nuovo può aggiungere altro
             # «errore 1740»: il nome del servizio è di un altro processo (NVDA, un altro Grillo).
-            self.reason = answer or "nessuna risposta dal programma"
+            self.reason = answer or "no answer from the program"
             self._close(child)
             reading.join(1.0)
             if not reading.is_alive():
@@ -307,7 +307,7 @@ class NvdaReceiver:
                 elif kind == "braille":   # da grillo_nvdactl.exe nuovo; quello vecchio non la manda
                     self.intake.braille(text, "nvda")
         except Exception as e:
-            log.warning("Ricevitore di NVDA: lettura interrotta (%s)", type(e).__name__)
+            log.warning("NVDA receiver: reading interrupted (%s)", type(e).__name__)
         finally:
             self._close(child)
             try:
@@ -334,7 +334,7 @@ class NvdaReceiver:
                 child.kill()
                 child.wait(2.0)
             except (OSError, subprocess.TimeoutExpired):
-                log.warning("Il programma di NVDA non si chiude (processo %s)", child.pid)
+                log.warning("The NVDA program does not close (process %s)", child.pid)
 
 
 # --- JAWS: un oggetto COM servito da questo processo e registrato solo mentre è aperto ---------
@@ -365,7 +365,7 @@ class JawsObject:
         try:
             intake.text(None if text is None else str(text)[:RAW], "jaws")
         except Exception as e:
-            log.warning("Ricevitore di JAWS: messaggio non letto (%s)", type(e).__name__)
+            log.warning("JAWS receiver: message not read (%s)", type(e).__name__)
         return True
 
     def StopSpeech(self):
@@ -380,7 +380,7 @@ class JawsObject:
             if text is not None:
                 intake.braille(text, "jaws")
         except Exception as e:
-            log.warning("Ricevitore di JAWS: braille non letto (%s)", type(e).__name__)
+            log.warning("JAWS receiver: braille not read (%s)", type(e).__name__)
         return True
 
     def RunScript(self, name=None):
@@ -483,7 +483,7 @@ class JawsReceiver:
         if self._thread is not None:
             # Il thread di prima non è ancora uscito: partendo ora, quando esce toglierebbe dal
             # registro le chiavi appena scritte. Si riprova al prossimo giro.
-            self.reason = "la chiusura di prima non è ancora finita"
+            self.reason = "the previous shutdown has not finished yet"
             return False
         ready_flag = threading.Event()
         self._enough = threading.Event()
@@ -492,7 +492,7 @@ class JawsReceiver:
         self._thread.start()
         ready_flag.wait(5.0)
         if not self.active and not self.reason:
-            self.reason = "COM non ha risposto in tempo"
+            self.reason = "COM did not answer in time"
         return self.active
 
     def _serve(self, ready_flag: threading.Event, enough: threading.Event) -> None:
@@ -532,7 +532,7 @@ class JawsReceiver:
                 pythoncom.CoUninitialize()
         except Exception as e:
             self.reason = f"{type(e).__name__}: {e}"[:200]
-            log.debug("Ricevitore di JAWS non attivo", exc_info=True)
+            log.debug("JAWS receiver not active", exc_info=True)
         finally:
             ready_flag.set()
 
@@ -659,7 +659,7 @@ class Receivers:
             try:
                 self._check(channel, self._processes())
             except Exception as e:
-                self._failed(channel, f"errore ({type(e).__name__}: {e})"[:200])
+                self._failed(channel, f"error ({type(e).__name__}: {e})"[:200])
 
     def _check(self, channel: str, open_ones: set[str]) -> None:
         receiver = self._receivers[channel]
@@ -667,9 +667,9 @@ class Receivers:
         now = self._clock()
         if self._started[channel] and not on:   # era acceso e non lo è più: è caduto da solo
             self._started[channel] = False
-            self._failed(channel, "si è chiuso da solo")
+            self._failed(channel, "closed by itself")
         if not self._wants(channel):
-            can, reason = False, "spento nelle impostazioni"
+            can, reason = False, "turned off in the settings"
         else:
             # Il registro si guarda solo per JAWS, e solo da spento: da acceso il nome è il nostro.
             can, reason = can_start(channel, open_ones, channel == "jaws" and not on and self._foreign())
@@ -678,7 +678,7 @@ class Receivers:
                 receiver.stop()
             self._started[channel] = False
             self._wait[channel] = self._retry_at[channel] = 0.0   # quando si potrà, si riparte subito
-            self._log_note(channel, reason, "Ricevitore «%s» spento: %s", channel, reason)
+            self._log_note(channel, reason, 'Receiver "%s" turned off: %s', channel, reason)
         elif on:
             if now - self._started_at[channel] > STABLE:
                 self._wait[channel] = 0.0
@@ -687,16 +687,16 @@ class Receivers:
                 receiver = self._receivers[channel] = self._factories[channel](self.intake)
             if receiver.start():
                 self._started[channel], self._started_at[channel] = True, now
-                self._log_note(channel, "acceso", "Ricevitore «%s» acceso", channel)
+                self._log_note(channel, "on", 'Receiver "%s" turned on', channel)
             else:
-                self._failed(channel, getattr(receiver, "reason", "") or "non parte")
+                self._failed(channel, getattr(receiver, "reason", "") or "does not start")
 
     def _failed(self, channel: str, reason: str) -> None:
         """Si riprova, ma sempre più di rado: un ricevitore che non può partire (il programma manca,
         il nome è di un altro) non deve riempire il diario né avviare un processo ogni mezzo secondo."""
         self._wait[channel] = min(RETRY, max(EVERY, self._wait[channel] * 2))
         self._retry_at[channel] = self._clock() + self._wait[channel]
-        self._log_note(channel, "fallito: " + reason, "Ricevitore «%s» non acceso: %s (si riprova)", channel, reason)
+        self._log_note(channel, "failed: " + reason, 'Receiver "%s" not turned on: %s (will retry)', channel, reason)
 
     def _log_note(self, channel: str, state: str, message: str, *arguments) -> None:
         if self._state.get(channel) != state:   # una riga a ogni cambio, non a ogni giro
@@ -713,4 +713,4 @@ class Receivers:
                     try:
                         receiver.stop()
                     except Exception as e:
-                        log.warning("Ricevitore «%s» non chiuso bene: %s", channel, e)
+                        log.warning('Receiver "%s" not closed cleanly: %s', channel, e)

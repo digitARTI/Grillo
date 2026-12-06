@@ -86,7 +86,7 @@ class Louis:
         self._dll.lou_getTable.restype = ctypes.c_void_p
         if not self._dll.lou_getTable(self.table):
             raise OSError(f"liblouis cannot load table {TABLES[table]}")
-        log.info("liblouis %s con %s", self.version, TABLES[table])
+        log.info("liblouis %s with %s", self.version, TABLES[table])
 
     def __call__(self, text: str) -> tuple[list[int], list[int], list[int]]:
         if not text:
@@ -142,5 +142,5 @@ def choose(name: str, folder: Path = FOLDER):
         try:
             return Louis(name, folder), f"liblouis, {TABLES[name]}"
         except Exception as e:
-            log.warning("liblouis non disponibile (%s): uso la tabella a 8 punti di riserva", e)
-    return table_8_dots, "tabella a 8 punti di riserva"
+            log.warning("liblouis not available (%s): using the 8-dot fallback table", e)
+    return table_8_dots, "8-dot fallback table"

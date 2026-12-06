@@ -132,7 +132,7 @@ def choice(hwnd, object: int, child: int) -> tuple[str, int] | None:
             return None
         return valid_choice(acc.accName(var), acc.accRole(var))
     except Exception as e:
-        log.debug("Scelta non letta: %s", e)
+        log.debug("Choice not read: %s", e)
         return None
 
 
@@ -169,5 +169,5 @@ def read(hwnd, object: int, child: int) -> dict | None:
         return voice(acc.accName(var), acc.accState(var), position, amount if position else 0, int(hwnd or 0),
                     pid.value, kind=MENU_ITEM if class_name == CLASS else LIST_ITEM, class_name=class_name)
     except Exception as e:  # il menu si è chiuso, o l'applicazione non risponde: si torna al modo solito
-        log.debug("Voce di menu non letta: %s", e)
+        log.debug("Menu item not read: %s", e)
         return None

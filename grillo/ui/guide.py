@@ -175,7 +175,7 @@ class Guide(QWizard):
             for name in sorted(names):
                 self.microphone.addItem(name, name)
         except Exception as e:
-            log.warning("Microfoni non elencati: %s", e)
+            log.warning("Microphones not listed: %s", e)
         current = read("listening.microphone")
         self.microphone.setCurrentIndex(max(0, self.microphone.findData(current)))
         name_widget(self.microphone, _("Microphone"))
@@ -296,7 +296,7 @@ class Guide(QWizard):
                     I.SETTINGS.set(k, v)
                     changed_ones.append(k)
             except (ValueError, I.Locked) as e:
-                log.warning("Procedura guidata: %s non salvata (%s)", k, e)
+                log.warning("Setup wizard: %s not saved (%s)", k, e)
         return changed_ones
 
     def _try_voice(self) -> None:

@@ -107,7 +107,7 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
         if len(str(dst)) + 1 + longest > MAX_PATH:
             raise RuntimeError(f"the path {dst} is too long for Windows: choose a folder of at most "
                                f"{MAX_PATH - 1 - longest} characters")
-        log.info("Copio %d file (%d MB) da %s in %s", len(todo), sum(s for *__, s in todo) >> 20, src, dst)
+        log.info("Copying %d files (%d MB) from %s to %s", len(todo), sum(s for *__, s in todo) >> 20, src, dst)
         for top in SYNCED:  # file di una versione vecchia che il pacchetto non ha più
             for old in (dst / top).rglob("*") if (dst / top).exists() else ():
                 if old.is_file() and old.relative_to(dst) not in wanted and "__pycache__" not in old.parts:
@@ -131,7 +131,7 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
         with ThreadPoolExecutor(8) as pool:
             for f in [pool.submit(_copy, path, target, step) for path, target, __ in todo]:
                 f.result()
-        log.info("Copiati in %.0f s", time.monotonic() - t0)
+        log.info("Copied in %.0f s", time.monotonic() - t0)
         # Un pacchetto completo riparte da zero: gli avanzi degli aggiornamenti del solo codice non servono più.
         shutil.rmtree(dst / "grillo.vecchia", ignore_errors=True)
         shutil.rmtree(dst / "grillo.guasta", ignore_errors=True)
@@ -143,7 +143,7 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
         subprocess.run([str(dst / "python" / "python.exe"), *FLAGS, "-m", "compileall", "-q", "-j", "0",
                         str(dst / "python" / "Lib" / "site-packages"), str(dst / "grillo")],
                        cwd=dst, creationflags=subprocess.CREATE_NO_WINDOW, capture_output=True, timeout=900)
-        log.info("Python compilato in %.0f s", time.monotonic() - t0)
+        log.info("Python compiled in %.0f s", time.monotonic() - t0)
     progress(1, _("Adding Grillo to the Start menu and the desktop…"))
     startup, menu = shortcut_dirs(links)
     folders = {"avvio": startup, "menu": menu, "desktop": desktop_dir(links)}
@@ -200,7 +200,7 @@ def autostart(yes: bool, links: Path | None = None) -> bool:
     """Mette o toglie Grillo dall'Esecuzione automatica (impostazione «Avvia Grillo all'accesso a
     Windows»). Solo da installato: in sviluppo non c'è un pacchetto da avviare. True se fatto."""
     if not is_grillo_dir(ROOT):
-        log.info("Avvio con Windows: Grillo non è installato qui (%s), non cambio niente", ROOT)
+        log.info("Start with Windows: Grillo is not installed here (%s), changing nothing", ROOT)
         return False
     startup, __ = shortcut_dirs(links)
     if yes:
@@ -208,7 +208,7 @@ def autostart(yes: bool, links: Path | None = None) -> bool:
         _link(startup, name, args, what, ROOT)
     else:
         (startup / "Grillo.lnk").unlink(missing_ok=True)
-    log.info("Avvio con Windows %s", "acceso" if yes else "spento")
+    log.info("Start with Windows %s", "on" if yes else "off")
     return True
 
 
@@ -227,7 +227,7 @@ def remove(dst: Path, links: Path | None) -> None:
 
         receivers.remove_registration()
     except Exception as e:
-        log.warning("Registrazione di JAWS non tolta: %s", e)
+        log.warning("JAWS registration not removed: %s", e)
     if links is None:  # nelle prove con --collegamenti i dati veri dell'utente restano
         remove_user_data()
 
@@ -258,7 +258,7 @@ def _speak(text: str) -> None:
         _voice = _voice or win32com.client.Dispatch("SAPI.SpVoice")
         _voice.Speak(text, 1 | 2)  # asincrono, e interrompe la frase precedente
     except Exception:
-        log.debug("La voce di Windows non è disponibile", exc_info=True)
+        log.debug("The Windows voice is not available", exc_info=True)
 
 
 _voice = None
@@ -437,7 +437,7 @@ class Window(ui.GlassCard):
                 _speak(_("{percent} percent.").format(percent=fourth * 25))
 
     def _on_done(self, ok: bool, text: str) -> None:
-        log.info("Finito (%s): %s", "ok" if ok else "errore", text)
+        log.info("Finished (%s): %s", "ok" if ok else "error", text)
         self.code = 0 if ok else 1
         self._orb.set_mode("idle" if ok else "error")
         self._bar.hide()
@@ -473,7 +473,7 @@ def main() -> None:
                             format="%(asctime)s %(levelname)s %(message)s")
     except OSError:
         pass
-    log.info("%s da %s verso %s", "Disinstallo" if args.rimuovi else "Installo", ROOT, args.folder)
+    log.info("%s from %s to %s", "Uninstalling" if args.rimuovi else "Installing", ROOT, args.folder)
     app = ui.app()
     w = Window(args.rimuovi, ROOT, args.folder, args.collegamenti, args.immediately)
     w.do_not_start = args.do_not_start

@@ -22,7 +22,7 @@ def test_the_fallback_table_lets_braille_characters_through_and_marks_the_unknow
 
 def test_without_liblouis_the_fallback_table_is_used(tmp_path):
     translate, description = choose("it-it-comp8", tmp_path)  # cartella senza DLL
-    assert translate is table_8_dots and "riserva" in description
+    assert translate is table_8_dots and "fallback" in description
     assert choose("grillo8")[0] is table_8_dots
 
 
