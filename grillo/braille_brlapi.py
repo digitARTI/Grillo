@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il ripiego su BRLTTY: se sul PC gira BRLTTY (https://brltty.app), Grillo usa la barra attraverso di lui.
+"""The fallback on BRLTTY: if BRLTTY runs on the PC (https://brltty.app), Grillo uses the bar through it.
 
-BRLTTY conosce una cinquantina di famiglie di barre, anche quelle che Grillo non sa usare da solo (Focus
-vecchie, HIMS, ALVA, Papenmeier, Seika...). Si parla con il suo server, BrlAPI, con il protocollo descritto
-in Programs/brlapi_protocol.h di BRLTTY (versione 8), scritto qui in Python: niente DLL né moduli compilati.
-SPERIMENTALE: provato con un server finto, non con BRLTTY vero.
+BRLTTY knows about fifty families of bars, including ones Grillo cannot use on its own (old Focus,
+HIMS, ALVA, Papenmeier, Seika...). It talks to its server, BrlAPI, with the protocol described
+in BRLTTY's Programs/brlapi_protocol.h (version 8), written here in Python: no DLLs or compiled modules.
+EXPERIMENTAL: tried with a fake server, not with a real BRLTTY.
 
-Il protocollo: ogni pacchetto è lunghezza (32 bit) + tipo (32 bit) + contenuto, tutto in ordine di rete.
-1. Il server manda la sua versione, il client la sua; il server dice come autenticarsi (nessuna chiave, o la
-   chiave del file brlapi.key di BRLTTY), il client risponde, il server conferma.
-2. Il client chiede le dimensioni della barra e il nome del driver, poi entra in «modalità tty» senza nome di
-   driver: così i tasti arrivano come comandi di BRLTTY, con le mappe di tasti che BRLTTY ha per ogni barra.
-3. Le celle si scrivono come fa brlapi_writeDots; i tasti arrivano come pacchetti «k» da 64 bit.
+The protocol: each packet is length (32 bits) + type (32 bits) + content, all in network order.
+1. The server sends its version, the client its own; the server says how to authenticate (no key, or the
+   key from BRLTTY's brlapi.key file), the client answers, the server confirms.
+2. The client asks for the bar size and the driver name, then enters "tty mode" without a driver
+   name: this way the keys arrive as BRLTTY commands, with the key maps BRLTTY has for each bar.
+3. Cells are written as brlapi_writeDots does; keys arrive as 64-bit "k" packets.
 
-Su Windows il server si trova in \\\\.\\pipe\\BrlAPI0 (si prova anche TCP, 127.0.0.1:4101).
+On Windows the server is at \\\\.\\pipe\\BrlAPI0 (TCP is tried too, 127.0.0.1:4101).
 """
 
 import ctypes
@@ -40,11 +40,11 @@ P_ACK, P_ERROR, P_EXCEPTION = ord("A"), ord("e"), ord("E")
 AUTH_NONE, AUTH_KEY = ord("N"), ord("K")
 WF_REGION, WF_TEXT, WF_AND, WF_OR, WF_CURSOR, WF_CHARS = 0x02, 0x04, 0x08, 0x10, 0x20, 0x40
 
-# I codici dei tasti (brlapi_keycodes.h e brl_cmds.h di BRLTTY).
+# The key codes (BRLTTY's brlapi_keycodes.h and brl_cmds.h).
 TYPE_MASK, COMMAND_TYPE = 0xE0000000, 0x20000000
 BLOCK_ROUTE, BLOCK_PASSKEY, BLOCK_PASSCHAR, BLOCK_PASSDOTS = 1, 0x20, 0x21, 0x22
-# LNUP, LNDN, FWINLT, FWINRT e le varianti che saltano le finestre vuote (FWINLTSKIP, FWINRTSKIP): molte mappe di
-# tasti di BRLTTY usano queste per scorrere.
+# LNUP, LNDN, FWINLT, FWINRT and the variants that skip empty windows (FWINLTSKIP, FWINRTSKIP): many BRLTTY key
+# maps use these to scroll.
 COMMANDS = {1: "bilanciere_su", 2: "bilanciere_giu", 23: "indietro", 24: "avanti", 25: "indietro", 26: "avanti"}
 BRL_KEYS = {0: "joystick_centro", 1: "tasto_tab", 2: "tasto_backspace", 3: "tasto_esc", 4: "joystick_sinistra",
              5: "joystick_destra", 6: "joystick_su", 7: "joystick_giu", 10: "tasto_inizio", 11: "tasto_fine",
@@ -52,7 +52,7 @@ BRL_KEYS = {0: "joystick_centro", 1: "tasto_tab", 2: "tasto_backspace", 3: "tast
 SYMBOLS = {0xFF08: "tasto_backspace", 0xFF09: "tasto_tab", 0xFF0D: "joystick_centro", 0xFF1B: "tasto_esc",
            0xFF50: "tasto_inizio", 0xFF51: "joystick_sinistra", 0xFF52: "joystick_su", 0xFF53: "joystick_destra",
            0xFF54: "joystick_giu", 0xFF57: "tasto_fine", 0xFFFF: "tasto_canc"}   # BRLAPI_KEY_SYM_*
-UNICODE = 0x1000000   # BRLAPI_KEY_SYM_UNICODE: il resto è un carattere
+UNICODE = 0x1000000   # BRLAPI_KEY_SYM_UNICODE: the rest is a character
 
 
 def packet(kind: int, data: bytes = b"") -> bytes:
@@ -60,8 +60,8 @@ def packet(kind: int, data: bytes = b"") -> bytes:
 
 
 def typing(cells: list[int]) -> bytes:
-    """Il contenuto di un pacchetto «w» con queste celle, come brlapi_writeDots: regione da 1 per tutte le
-    celle, il testo come caratteri braille Unicode, maschere AND a zero e OR con i punti, cursore spento."""
+    """The content of a "w" packet with these cells, as brlapi_writeDots does: a region from 1 for all the
+    cells, the text as Unicode braille characters, AND masks at zero and OR with the dots, cursor off."""
     n = len(cells)
     text = "".join(chr(0x2800 + (c & 0xFF)) for c in cells).encode("utf-8")
     flag = WF_REGION | WF_TEXT | WF_AND | WF_OR | WF_CURSOR | WF_CHARS
@@ -70,15 +70,15 @@ def typing(cells: list[int]) -> bytes:
 
 
 def tty(driver: str = "") -> bytes:
-    """Il contenuto di «t»: nessun percorso di terminale (su Windows non c'è) e il nome del driver; vuoto
-    vuol dire comandi di BRLTTY, con le sue mappe di tasti."""
+    """The content of "t": no terminal path (there is none on Windows) and the driver name; empty
+    means BRLTTY commands, with its key maps."""
     name = driver.encode("ascii")
     return struct.pack(">I", 0) + bytes([len(name)]) + name
 
 
 def key(code: int) -> tuple[frozenset[str], tuple[int, ...]] | None:
-    """Da un codice di tasto BrlAPI (64 bit) ai nomi di Grillo e alle celle di instradamento; None se non
-    serve (un comando di BRLTTY che Grillo non usa, che resta nel diario)."""
+    """From a BrlAPI key code (64 bits) to Grillo's names and the routing cells; None if it is not
+    needed (a BRLTTY command Grillo does not use, which stays in the log)."""
     low = code & 0xFFFFFFFF
     if low & TYPE_MASK == COMMAND_TYPE:
         lock, arg = (low >> 16) & 0x1FFF, low & 0xFFFF
@@ -110,7 +110,7 @@ def key(code: int) -> tuple[frozenset[str], tuple[int, ...]] | None:
     return None
 
 
-# --- il collegamento: la pipe di Windows o TCP ---------------------------------------------
+# --- the connection: the Windows pipe or TCP ---------------------------------------------
 
 class _Socket:
     def __init__(self, s: socket.socket):
@@ -136,8 +136,8 @@ class _Socket:
 
 
 class _Pipe:
-    """La named pipe di BrlAPI, con letture e scritture sovrapposte: il thread che aspetta un tasto non blocca
-    quello che scrive le celle."""
+    """BrlAPI's named pipe, with overlapped reads and writes: the thread waiting for a key does not block
+    the one writing the cells."""
 
     def __init__(self, name: str):
         from . import braille_hid as h
@@ -150,18 +150,18 @@ class _Pipe:
             err = ctypes.get_last_error()
             if hd and hd != h._INVALID:
                 break
-            if err != 231:   # ERROR_PIPE_BUSY: un'altra istanza la sta aprendo, si riprova
+            if err != 231:   # ERROR_PIPE_BUSY: another instance is opening it, try again
                 raise OSError(err, f"{name} not found: BRLTTY is not running")
             time.sleep(0.2)
         else:
             raise OSError(231, f"{name} is busy")
         self._h, self._hmod = hd, h
-        self._in_progress = 0                 # operazioni avviate: chiudi aspetta che finiscano
+        self._in_progress = 0                 # operations started: close waits for them to finish
         self._lock = threading.Lock()
 
     def _do(self, function, buf, n: int, limit_ms: int | None = None) -> int:
-        """Un'operazione sovrapposta, aspettata fino in fondo (anche se annullata: il kernel scrive nel buffer
-        finché non ha finito). limite_ms: oltre, si annulla (una scrittura che BRLTTY non prende)."""
+        """An overlapped operation, waited for to the end (even if cancelled: the kernel writes into the buffer
+        until it is done). limit_ms: beyond it, it is cancelled (a write that BRLTTY does not take)."""
         h, k32 = self._hmod, self._k32
         with self._lock:
             if self._h is None:
@@ -202,7 +202,7 @@ class _Pipe:
             raise ConnectionError("BRLTTY does not accept what is written")
 
     def close(self) -> None:
-        """Annulla quello che è in corso, aspetta che finisca (al massimo un secondo), poi chiude."""
+        """Cancels what is in progress, waits for it to finish (one second at most), then closes."""
         with self._lock:
             handle, self._h = self._h, None
         if not handle:
@@ -215,23 +215,23 @@ class _Pipe:
 
 
 def connect():
-    """Il server di BRLTTY: la pipe locale, se no TCP. OSError se non c'è."""
+    """BRLTTY's server: the local pipe, otherwise TCP. OSError if it is not there."""
     try:
         return _Pipe(PIPE)
     except OSError as e:
         why = e
-    except Exception as e:   # fuori da Windows: niente pipe
+    except Exception as e:   # outside Windows: no pipe
         why = OSError(str(e))
     try:
         s = socket.create_connection(("127.0.0.1", PORT), timeout=0.5)
     except OSError:
         raise why
-    s.settimeout(None)   # il limite valeva per collegarsi: poi si aspettano i tasti quanto serve
+    s.settimeout(None)   # the limit was for connecting: afterwards keys are waited for as long as needed
     return _Socket(s)
 
 
 def brlapi_key() -> bytes | None:
-    """La chiave di BrlAPI (brlapi.key) dalla cartella di BRLTTY, se c'è."""
+    """The BrlAPI key (brlapi.key) from BRLTTY's folder, if there is one."""
     places = [os.environ.get("BRLAPI_AUTH", "").removeprefix("keyfile:")]
     for base in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""),
                  os.environ.get("ProgramData", ""), "C:\\"):
@@ -249,7 +249,7 @@ def brlapi_key() -> bytes | None:
 
 
 class Driver(DisplayDriver):
-    """La barra che BRLTTY tiene: si scrive e si leggono i tasti attraverso il suo server."""
+    """The bar BRLTTY holds: cells are written and keys read through its server."""
 
     NAME = "BRLTTY"
 
@@ -265,7 +265,7 @@ class Driver(DisplayDriver):
         threading.Thread(target=self._read, name="barra-brltty-leggi", daemon=True).start()
         self._start()
 
-    # --- protocollo ---------------------------------------------------------------------------
+    # --- protocol ---------------------------------------------------------------------------
 
     def _send_packet(self, kind: int, data: bytes = b"") -> None:
         with self._write_lock:
@@ -307,7 +307,7 @@ class Driver(DisplayDriver):
                 try:
                     self._wait_for(P_ACK)
                 except OSError:
-                    continue   # chiave rifiutata: come il client di BRLTTY, si prova il modo dopo
+                    continue   # key refused: like BRLTTY's client, the next mode is tried
                 done = True
                 break
         if not done:
@@ -324,14 +324,14 @@ class Driver(DisplayDriver):
         self.name = f"BRLTTY ({driver})" if driver else "BRLTTY"
         log.info("BRLTTY: protocol %d, driver %s, %d cells by %d rows", version, driver or "?", x, y)
 
-    # --- DriverBarra --------------------------------------------------------------------------
+    # --- DisplayDriver --------------------------------------------------------------------------
 
     def _send(self, cells: list[int]) -> None:
         self._send_packet(P_WRITE, typing(cells))
 
     def _turn_off(self) -> None:
         try:
-            self._send_packet(P_LEAVE_TTY)   # la barra torna a BRLTTY
+            self._send_packet(P_LEAVE_TTY)   # the bar goes back to BRLTTY
         except Exception:
             pass
         self._c.close()

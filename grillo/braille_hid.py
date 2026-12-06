@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Le barre braille dello standard HID (pagina di utilizzo 0x41): trovarle, scriverci, leggerne i tasti.
+"""HID standard braille bars (usage page 0x41): finding them, writing to them, reading their keys.
 
-Lo standard è del 2018 (Microsoft, Apple, Google e i produttori): Orbit Reader, Mantis Q40, Focus 40,
-Brailliant in modalità OpenBraille e altre. Non serve nessun driver del produttore: Windows le vede come
-qualunque dispositivo HID e hid.dll fa il resto. Il modello è il driver di NVDA (hidBrailleStandard.py,
-GPL-2.0-or-later), riscritto qui.
+The standard dates from 2018 (Microsoft, Apple, Google and the manufacturers): Orbit Reader, Mantis Q40,
+Focus 40, Brailliant in OpenBraille mode and others. No manufacturer driver is needed: Windows sees them
+like any HID device and hid.dll does the rest. The model is NVDA's driver (hidBrailleStandard.py,
+GPL-2.0-or-later), rewritten here.
 
-Tre thread, nessuno è quello del lettore:
-- `Cercatore`: ogni pochi secondi, se non c'è una barra, cerca tra i dispositivi HID quello con la
-  pagina 0x41 e lo apre. Se la barra si stacca, torna a cercare. Così una barra attaccata dopo, o
-  riattaccata, si collega da sola.
-- scrittura (`Barra._scrivi`): tiene solo l'ultima riga chiesta (le vecchie non servono più) e fa
-  lampeggiare il cursore (punti 7 e 8).
-- lettura (`Barra._leggi`): i rapporti dei tasti. Un gesto parte quando si lascia il primo tasto di una
-  combinazione, come in NVDA: due tasti insieme sono un gesto solo.
+Three threads, none of them the reader's:
+- `Finder`: every few seconds, if there is no bar, it looks among the HID devices for the one with
+  page 0x41 and opens it. If the bar is unplugged, it goes back to looking. So a bar plugged in later,
+  or plugged in again, connects by itself.
+- writing (`Bar._write`): keeps only the last line asked for (the old ones are no longer needed) and
+  blinks the cursor (dots 7 and 8).
+- reading (`Bar._read`): the key reports. A gesture starts when the first key of a combination is
+  released, as in NVDA: two keys together are a single gesture.
 
-Quello che serve al lettore gli arriva con `manda` (la coda del lettore): ("barra", Barra | None),
-("barra_tasti", Gesto, istante), ("barra_avviso", testo).
+What the reader needs reaches it through `send` (the reader's queue): ("barra", Bar | None),
+("barra_tasti", Gesture, instant), ("barra_avviso", text).
 
-Diagnostica: tutto va nel logger «grillo.barra», che il nucleo scrive anche in logs/braille.log (vedi
-__main__.py): dispositivi trovati, descrittore (celle, tasti), rapporti dei tasti non riconosciuti.
+Diagnostics: everything goes to the "grillo.barra" logger, which the core also writes to logs/braille.log
+(see __main__.py): devices found, descriptor (cells, keys), key reports not recognized.
 """
 
 import ctypes
@@ -40,11 +40,11 @@ PAGE = 0x41
 LINE, CELL_8, CELL_6, CELL_COUNT = 0x02, 0x03, 0x04, 0x05
 ROUTING_1, ROUTING_2, ROUTING_3 = 0xFA, 0xFB, 0xFC
 ROUTING_KEY = 0x100
-CURSOR = 0xC0                # punti 7 e 8
-BLINK = 0.5               # secondi tra acceso e spento
-EVERY = 3.0                    # secondi tra una ricerca e l'altra
+CURSOR = 0xC0                # dots 7 and 8
+BLINK = 0.5               # seconds between on and off
+EVERY = 3.0                    # seconds between one search and the next
 
-# I nomi dei tasti dello standard (pagina 0x41), come li chiama Grillo.
+# The names of the standard's keys (page 0x41), as Grillo calls them.
 NAMES = {0x201: "punto1", 0x202: "punto2", 0x203: "punto3", 0x204: "punto4", 0x205: "punto5", 0x206: "punto6",
         0x207: "punto7", 0x208: "punto8", 0x209: "spazio", 0x20A: "spazio_sinistro", 0x20B: "spazio_destro",
         0x210: "joystick_centro", 0x211: "joystick_su", 0x212: "joystick_giu", 0x213: "joystick_sinistra",
@@ -55,8 +55,8 @@ NAMES = {0x201: "punto1", 0x202: "punto2", 0x203: "punto3", 0x204: "punto4", 0x2
 
 @dataclasses.dataclass(frozen=True)
 class Gesture:
-    """Una combinazione di tasti della barra: i nomi (NOMI, o «pagina:uso» per quelli fuori standard) e le
-    celle dei tasti di instradamento premuti."""
+    """A combination of bar keys: the names (NAMES, or "page:usage" for those outside the standard) and the
+    cells of the routing keys pressed."""
     keys: frozenset[str]
     cells: tuple[int, ...] = ()
 
@@ -67,21 +67,21 @@ class Gesture:
 
 @dataclasses.dataclass(frozen=True)
 class Button:
-    """Che cosa vuol dire un indice di dati (DataIndex) di un rapporto: il tasto o la cella."""
+    """What a report's data index (DataIndex) means: the key or the cell."""
     name: str | None
     cell: int | None = None
 
 
 def buttons(caps: list[dict]) -> dict[int, Button]:
-    """Dai pulsanti del descrittore (HIDP_BUTTON_CAPS, come dizionari: pagina, uso_min, uso_max, indice_min,
-    indice_max, collezione, uso_collezione) a DataIndex -> Pulsante.
-
-    Windows dà le capacità in ordine inverso, e i tasti di instradamento a volte come un intervallo di usi
-    (bit da 1 che Windows unisce): qualunque cosa sta in una collezione «Router Set 1» è un tasto di
-    instradamento (lezione di NVDA, PR 18248). La cella si conta di seguito in tutte le collezioni «Router Set 1»:
-    su una barra a più righe con una collezione per riga, la prima cella della seconda riga viene dopo l'ultima
-    della prima, come le celle che si scrivono (per_rapporto). Gli altri insiemi di instradamento (2 e 3) per ora
-    si nominano e basta."""
+    """From the descriptor's buttons (HIDP_BUTTON_CAPS, as dictionaries: pagina, uso_min, uso_max, indice_min,
+    indice_max, collezione, uso_collezione) to DataIndex -> Button.
+    
+    Windows gives the capabilities in reverse order, and the routing keys sometimes as a range of usages
+    (bits from 1 that Windows merges): anything in a "Router Set 1" collection is a routing key
+    (lesson from NVDA, PR 18248). The cell is counted continuously across all "Router Set 1" collections:
+    on a multi-row bar with one collection per row, the first cell of the second row comes after the last
+    of the first, like the cells that are written (per_report). The other routing sets (2 and 3) are for
+    now only named."""
     out: dict[int, Button] = {}
     seen_cells = 0
     for c in reversed(caps):
@@ -102,10 +102,10 @@ def buttons(caps: list[dict]) -> dict[int, Button]:
 
 
 def per_report(lines: list[tuple[int, int, int, int]], cells: list[int]) -> list[tuple[int, list]]:
-    """Le celle di tutta la barra (una riga dopo l'altra) divise per rapporto d'uscita. righe: per ogni riga del
-    descrittore (numero del rapporto, collezione, uso, quante celle), nell'ordine delle righe. Restituisce
-    [(numero del rapporto, [(collezione, uso, celle della riga), ...]), ...]: le righe che stanno nello stesso
-    rapporto si scrivono insieme (come in NVDA), le altre in rapporti a parte."""
+    """The cells of the whole bar (one row after the other) split by output report. lines: for each row of the
+    descriptor (report number, collection, usage, how many cells), in row order. Returns
+    [(report number, [(collection, usage, cells of the row), ...]), ...]: rows in the same
+    report are written together (as in NVDA), the others in separate reports."""
     out: list[tuple[int, list]] = []
     since = 0
     for rid, collection, use, n in lines:
@@ -119,8 +119,8 @@ def per_report(lines: list[tuple[int, int, int, int]], cells: list[int]) -> list
 
 
 class Chords:
-    """Dai tasti premuti in ogni rapporto ai gesti: si manda la combinazione quando il numero di tasti
-    giù cala, poi si ignorano gli altri rilasci della stessa combinazione (come in NVDA)."""
+    """From the keys pressed in each report to the gestures: the combination is sent when the number of keys
+    down drops, then the other releases of the same combination are ignored (as in NVDA)."""
 
     def __init__(self):
         self._down: frozenset[int] = frozenset()
@@ -157,7 +157,7 @@ _OPEN_EXISTING = 3
 _DIGCF = 0x00000002 | 0x00000010          # DIGCF_PRESENT | DIGCF_DEVICEINTERFACE
 _INVALID = ctypes.c_void_p(-1).value
 _ERROR_SHARING, _ERROR_ACCESS = 32, 5
-_OVERLAPPED_FLAG = 0x40000000                 # FILE_FLAG_OVERLAPPED: la lettura non blocca il thread per sempre
+_OVERLAPPED_FLAG = 0x40000000                 # FILE_FLAG_OVERLAPPED: reading does not block the thread forever
 _IN_PROGRESS, _WAIT_TIMEOUT = 997, 258     # ERROR_IO_PENDING, WAIT_TIMEOUT
 
 
@@ -193,7 +193,7 @@ class HIDP_CAPS(ctypes.Structure):
 
 
 class _Range(ctypes.Structure):
-    # L'unione Range/NotRange di hidpi.h: con NotRange, UsageMin è Usage e DataIndexMin è DataIndex.
+    # The Range/NotRange union of hidpi.h: with NotRange, UsageMin is Usage and DataIndexMin is DataIndex.
     _fields_ = [("UsageMin", wintypes.USHORT), ("UsageMax", wintypes.USHORT),
                 ("StringMin", wintypes.USHORT), ("StringMax", wintypes.USHORT),
                 ("DesignatorMin", wintypes.USHORT), ("DesignatorMax", wintypes.USHORT),
@@ -232,7 +232,7 @@ _dll: dict = {}
 
 
 def _win():
-    """hid.dll, setupapi.dll e kernel32 con i tipi degli argomenti: caricati solo quando servono."""
+    """hid.dll, setupapi.dll and kernel32 with the argument types: loaded only when needed."""
     if _dll:
         return _dll["hid"], _dll["setup"], _dll["k32"]
     hid = ctypes.WinDLL("hid")
@@ -295,7 +295,7 @@ def _win():
 
 
 def paths() -> list[str]:
-    """I percorsi di tutti i dispositivi HID presenti."""
+    """The paths of all the HID devices present."""
     hid, setup, __ = _win()
     guid = _GUID()
     hid.HidD_GetHidGuid(ctypes.byref(guid))
@@ -315,7 +315,7 @@ def paths() -> list[str]:
             if not serve.value:
                 continue
             buf = ctypes.create_string_buffer(serve.value)
-            # SP_DEVICE_INTERFACE_DETAIL_DATA_W: cbSize vale 8 a 64 bit, 6 a 32 (un DWORD e un WCHAR, allineati).
+            # SP_DEVICE_INTERFACE_DETAIL_DATA_W: cbSize is 8 on 64 bits, 6 on 32 (a DWORD and a WCHAR, aligned).
             ctypes.c_uint32.from_buffer(buf).value = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6
             if setup.SetupDiGetDeviceInterfaceDetailW(h, ctypes.byref(data), buf, serve, None, None):
                 out.append(ctypes.wstring_at(ctypes.addressof(buf) + 4))
@@ -339,7 +339,7 @@ def _string(h: int, f: str) -> str:
 
 
 class _Descriptor:
-    """Quello che hid.dll sa di un dispositivo: capacità, celle, pulsanti."""
+    """What hid.dll knows about a device: capabilities, cells, buttons."""
 
     def __init__(self, h: int):
         hid, __, __ = _win()
@@ -381,7 +381,7 @@ class _Descriptor:
 
 
 class Bar:
-    """Una barra HID braille aperta. `celle`, `nome`, `scrivi(celle, cursore)`, `chiudi()`."""
+    """An open HID braille bar. `cells`, `name`, `write(cells, cursor)`, `close()`."""
 
     def __init__(self, path: str, h_write: int, h_read: int, d: _Descriptor, name: str,
                  on_gesture: Callable[[Gesture], None], on_lost: Callable[["Bar"], None],
@@ -394,8 +394,8 @@ class Bar:
                  and v.u.UsageMin in (CELL_8, CELL_6) and v.ReportCount > 0]
         if not lines:
             raise OSError("the display has no cell rows in its descriptor")
-        # Le barre a più righe (Monarch, Dot Pad come HID): tutte le righe, se hanno le stesse celle (come NVDA);
-        # il testo continua da una riga all'altra.
+        # Multi-row bars (Monarch, Dot Pad as HID): all the rows, if they have the same cells (as NVDA);
+        # the text continues from one row to the next.
         equal = [r for r in lines if r.ReportCount == lines[0].ReportCount]
         if len(equal) != len(lines):
             log.warning("Rows of different lengths (%s): using only the first", [r.ReportCount for r in lines])
@@ -417,20 +417,20 @@ class Bar:
         self._line: tuple[list[int], int | None] | None = None
         self._new = threading.Event()
         self._closed = False
-        self._alive = 2                     # i thread ancora aperti: l'ultimo che esce libera il descrittore
+        self._alive = 2                     # threads still open: the last one out frees the descriptor
         self._lock = threading.Lock()
         self._use_set_report = False
         threading.Thread(target=self._write, name="barra-scrivi", daemon=True).start()
         threading.Thread(target=self._read, name="barra-leggi", daemon=True).start()
 
-    # --- dal thread del lettore -----------------------------------------------------------------
+    # --- from the reader's thread -----------------------------------------------------------------
 
     def write(self, cells: list[int], cursor: int | None) -> None:
         self._line = (list(cells[:self.cells]) + [0] * max(0, self.cells - len(cells)), cursor)
         self._new.set()
 
     def close(self) -> None:
-        """Si può chiamare da qualunque thread: ognuno dei due thread chiude il suo handle uscendo."""
+        """Can be called from any thread: each of the two threads closes its own handle as it exits."""
         self._closed = True
         self._new.set()
 
@@ -442,7 +442,7 @@ class Bar:
         if last:
             self._d.release()
 
-    # --- scrittura -------------------------------------------------------------------------------
+    # --- writing -------------------------------------------------------------------------------
 
     def _write(self) -> None:
         try:
@@ -500,7 +500,7 @@ class Bar:
         if not hid.HidD_SetOutputReport(self._hs, report, n):
             raise OSError(f"HidD_SetOutputReport failed (error {ctypes.get_last_error()})")
 
-    # --- lettura ---------------------------------------------------------------------------------
+    # --- reading ---------------------------------------------------------------------------------
 
     def _read(self) -> None:
         try:
@@ -509,7 +509,7 @@ class Bar:
             self._exits(self._hl)
 
     def _report(self, buf, n: int, ov: _OVERLAPPED) -> int | None:
-        """Un rapporto in buf: quanti byte. None se la barra è chiusa o persa."""
+        """A report into buf: how many bytes. None if the bar is closed or lost."""
         __, __, k32 = _win()
         read_back = wintypes.DWORD()
         if not k32.ReadFile(self._hl, buf, n, None, ctypes.byref(ov)):
@@ -580,37 +580,37 @@ class Bar:
 
 
 class Finder:
-    """Cerca la barra e la tiene collegata. Parla con il lettore solo con `manda`."""
+    """Looks for the bar and keeps it connected. Talks to the reader only through `send`."""
 
     def __init__(self, send: Callable[[tuple], None], blinks: bool = True, each: float = EVERY,
                  vendors: bool = False, exclude: set[str] | None = None, driver: str = "auto",
                  port: str = "auto", brltty: bool = False):
         self._send, self.blinks, self._every = send, blinks, each
-        self.vendors = vendors       # prima i driver dei produttori (braille_produttori/, sperimentali)
-        # Scelti a mano (braille.driver, braille.port): solo quella famiglia, e su quella porta se c'è.
+        self.vendors = vendors       # manufacturer drivers first (braille_vendors/, experimental)
+        # Chosen by hand (braille.driver, braille.port): only that family, and on that port if there is one.
         self.driver, self.port = driver or "auto", (port or "auto").upper()
-        self.brltty = brltty               # ultimo tentativo: BRLTTY, se gira sul PC (braille_brlapi.py)
+        self.brltty = brltty               # last attempt: BRLTTY, if it runs on the PC (braille_brlapi.py)
         self._brltty_said = False
-        self._brltty_after = 0.0            # senza BRLTTY si riprova ogni tanto, non a ogni giro
+        self._brltty_after = 0.0            # without BRLTTY it is tried again now and then, not on every pass
         self._port_said = False
-        self._bt_after: dict[str, float] = {}     # porte Bluetooth: quando riprovarle (una barra spenta si accende dopo)
-        self._unsupported: set[tuple[int, int]] = set()   # già dette, finché restano collegate
+        self._bt_after: dict[str, float] = {}     # Bluetooth ports: when to try them again (a bar that is off turns on later)
+        self._unsupported: set[tuple[int, int]] = set()   # already announced, while they stay connected
         self._seen_usb: set[tuple[int, int]] = set()
         self._usb_after = 0.0
-        self._hid_after: dict[str, float] = {}   # dispositivi HID che non si aprono: si riprovano ogni tanto
+        self._hid_after: dict[str, float] = {}   # HID devices that do not open: tried again now and then
         self._modules: list | None = None
         self._discarded_vendors: set[str] = set()
-        self._tries: dict[str, int] = {}    # barre dei produttori che non hanno risposto, e quante volte
-        self._lock = threading.Lock()         # self.barra fra il thread che cerca e chi la perde o ferma
-        self._lost_early: set[int] = set()    # barre perse mentre si stavano ancora collegando
-        # Porte da non toccare mai: la scheda di Grillo (board.port). Il chip FTDI di Help Tech è anche in
-        # tante altre schede, e mandargli i comandi di una barra le disturberebbe.
+        self._tries: dict[str, int] = {}    # manufacturer bars that did not answer, and how many times
+        self._lock = threading.Lock()         # self.bar between the finding thread and whoever loses or stops it
+        self._lost_early: set[int] = set()    # bars lost while they were still connecting
+        # Ports never to touch: Grillo's board (board.port). Help Tech's FTDI chip is also in
+        # many other boards, and sending it a bar's commands would disturb them.
         self._exclude = {p.upper() for p in (exclude or ()) if p}
         self._stop = threading.Event()
         self._wake = threading.Event()
         self.bar: Bar | None = None
-        self._discarded: set[str] = set()   # dispositivi già visti che non sono barre
-        self._busy: set[str] = set()   # barre che un altro programma tiene aperte: si dice una volta
+        self._discarded: set[str] = set()   # devices already seen that are not bars
+        self._busy: set[str] = set()   # bars another program holds open: announced once
         threading.Thread(target=self._run, name="barra-cerca", daemon=True).start()
 
     def stop(self) -> None:
@@ -654,7 +654,7 @@ class Finder:
         for p in present_ones:
             if p in self._discarded or self._stop.is_set():
                 continue
-            h, err = _open(p, 0)  # solo per chiedere: si apre anche una tastiera o un mouse
+            h, err = _open(p, 0)  # only to ask: a keyboard or a mouse is opened too
             if h is None:
                 self._discarded.add(p)
                 continue
@@ -709,8 +709,8 @@ class Finder:
         return self._keep(bar)
 
     def _try_brltty(self, say_it: bool = False) -> bool:
-        """BRLTTY, se gira: la barra che tiene lui (le famiglie che Grillo non sa usare da solo). Senza BRLTTY la
-        pipe non c'è e il tentativo costa pochissimo."""
+        """BRLTTY, if it runs: the bar it holds (the families Grillo cannot use on its own). Without BRLTTY the
+        pipe is not there and the attempt costs almost nothing."""
         from . import braille_brlapi
 
         with self._lock:
@@ -727,7 +727,7 @@ class Finder:
         return self._keep(bar)
 
     def _warn_unsupported(self) -> None:
-        """Una barra che Grillo riconosce ma non sa usare: lo dice una volta, appena la si collega."""
+        """A bar Grillo recognizes but cannot use: says so once, as soon as it is connected."""
         if self.bar is not None:
             return
         from . import braille_io
@@ -735,13 +735,13 @@ class Finder:
         now = time.monotonic()
         if now < self._usb_after:
             return
-        self._usb_after = now + 10.0   # l'elenco di tutti i dispositivi USB costa: non a ogni giro
+        self._usb_after = now + 10.0   # listing all the USB devices is costly: not on every pass
         present_ones = {vp for vp in braille_io.usb_present() if vp[0] in braille_io.UNSUPPORTED}
         self._unsupported &= present_ones
         seen_before, self._seen_usb = self._seen_usb, present_ones
         for vid, pid in sorted(present_ones - self._unsupported):
-            # Solo se c'era già al giro prima e intanto non si è collegata: una Focus recente appena attaccata
-            # compare come USB un attimo prima della sua parte HID, che Grillo poi usa.
+            # Only if it was already there on the previous pass and has not connected in the meantime: a recent Focus just plugged in
+            # shows up as USB a moment before its HID part, which Grillo then uses.
             if (vid, pid) in seen_before:
                 self._unsupported.add((vid, pid))
                 log.info("Unsupported display connected: %04X:%04X", vid, pid)
@@ -756,8 +756,8 @@ class Finder:
         return [m for m in self._modules if only is None or m.__name__.rsplit(".", 1)[-1] == only]
 
     def _try_port(self) -> bool:
-        """La famiglia e la porta scelte a mano (una barra via Bluetooth, o su un cavo seriale): si prova quella,
-        finché la barra non risponde."""
+        """The family and port chosen by hand (a bar over Bluetooth, or on a serial cable): that one is tried,
+        until the bar answers."""
         from . import braille_io
 
         app_modules = self._loaded_modules(self.driver)
@@ -780,12 +780,12 @@ class Finder:
         return self._keep(bar)
 
     def _try_vendors(self, only: str | None = None) -> bool:
-        """Le barre con il protocollo del produttore, riconosciute da VID e PID come fa NVDA. solo: una famiglia
-        scelta a mano (braille.driver)."""
+        """Bars with the manufacturer's protocol, recognized by VID and PID as NVDA does. only: a family
+        chosen by hand (braille.driver)."""
         from . import braille_io, braille_vendors
 
         with self._lock:
-            self._lost_early.clear()   # solo quelle perse durante questo giro contano
+            self._lost_early.clear()   # only the ones lost during this pass count
         chosen_modules = self._loaded_modules(only)
         now = time.monotonic()
         skip = self._discarded_vendors | {p for p, when in self._hid_after.items() if now < when}
@@ -805,9 +805,9 @@ class Finder:
             app_modules = braille_vendors.for_device(t, chosen_modules)
             if not app_modules:
                 if t.bluetooth and not t.name:
-                    self._bt_after[t.where] = now + 30.0   # il nome dell'abbinamento non si legge ancora: dopo
+                    self._bt_after[t.where] = now + 30.0   # the pairing's name cannot be read yet: later
                 else:
-                    self._discarded_vendors.add(t.where)   # non è di nessuna famiglia: non si riapre finché resta attaccato
+                    self._discarded_vendors.add(t.where)   # it is not in any family: not reopened while it stays plugged in
                 continue
             log.info("Possible display %s: %s", "/".join(m.NAME for m in app_modules), t)
             retry = False
@@ -817,13 +817,13 @@ class Finder:
                 except OSError as e:
                     log.warning("Driver %s on %s: %s", m.NAME, t.where, e)
                     if e.errno in (_ERROR_SHARING, _ERROR_ACCESS):
-                        retry = True   # la tiene un altro lettore: quando la lascia, la si prende
+                        retry = True   # another reader holds it: when it lets go, it is taken
                         if t.where not in self._busy:
                             self._busy.add(t.where)
                             self._send(("barra_avviso",
                                          _("Braille display {name} is in use by another program").format(name=t.name or m.NAME)))
                     elif "no response" in str(e):
-                        retry = True   # appena attaccata, o ancora accesa a metà: si riprova qualche volta
+                        retry = True   # just plugged in, or still half on: tried a few times more
                     continue
                 except Exception:
                     log.exception("Driver %s on %s failed", m.NAME, t.where)
@@ -832,7 +832,7 @@ class Finder:
                     self._tries.pop(t.where, None)
                     return True
             if t.bluetooth:
-                # Abbinata ma spenta o lontana: la porta resta, si riprova ogni tanto (aprirla costa secondi).
+                # Paired but off or far away: the port stays, tried now and then (opening it takes seconds).
                 self._bt_after[t.where] = time.monotonic() + 30.0
                 continue
             n = self._tries.get(t.where, 0) + 1
@@ -844,8 +844,8 @@ class Finder:
         return False
 
     def _keep(self, bar) -> bool:
-        """La barra appena collegata diventa quella di Grillo, se nel frattempo non si è persa e nessuno ha
-        fermato la ricerca."""
+        """The newly connected bar becomes Grillo's, if it was not lost in the meantime and nobody
+        stopped the search."""
         with self._lock:
             lost = id(bar) in self._lost_early
             self._lost_early.discard(id(bar))
@@ -865,7 +865,7 @@ class Finder:
     def _lost(self, bar) -> None:
         with self._lock:
             if bar is not self.bar:
-                # Ancora in collegamento (o già sostituita): la ricerca la scarta appena finisce di collegarla.
+                # Still connecting (or already replaced): the search discards it as soon as it finishes connecting it.
                 self._lost_early.add(id(bar))
                 return
             self.bar = None

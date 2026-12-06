@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Agente di Grillo: parte all'accesso a Windows e aspetta che si attacchi la scheda.
+"""Grillo's agent: starts when Windows logs in and waits for the board to be plugged in.
 
-    pythonw -m grillo.agent        (lo registra l'installazione, in Esecuzione automatica)
+    pythonw -m grillo.agent        (registered by the installation, in Automatic Run)
 
-Ogni 2 secondi guarda le porte seriali: quando compare una scheda USB-seriale, controlla che
-sia quella di Grillo (il firmware saluta con {"fw":"grillo"} finché il PC tace) e avvia
-Grillo con l'overlay; Grillo si chiude da solo quando la scheda viene staccata. Non usa Qt né
-i modelli: resta in memoria con pochi MB.
+Every 2 seconds it looks at the serial ports: when a USB-serial board appears, it checks that
+it is Grillo's (the firmware greets with {"fw":"grillo"} while the PC is silent) and starts
+Grillo with the overlay; Grillo closes by itself when the board is unplugged. It uses neither Qt
+nor the models: it stays in memory with a few MB.
 
-- Se Grillo viene chiuso dall'utente, l'agente non lo riapre finché la scheda non viene
-  staccata e riattaccata. Se si chiude per un errore, lo riapre al massimo due volte.
-- Una scheda USB-seriale che non saluta (un Arduino, un adattatore) viene ignorata finché
-  resta attaccata.
-- Se la scheda è attaccata ma Windows non ha il driver del chip USB (niente porta COM),
-  mostra un avviso con l'overlay, una volta per ogni volta che la si attacca.
+- If the user closes Grillo, the agent does not reopen it until the board is unplugged and
+  plugged in again. If it closes because of an error, the agent reopens it at most twice.
+- A USB-serial board that does not greet (an Arduino, an adapter) is ignored for as long as it
+  stays plugged in.
+- If the board is plugged in but Windows does not have the driver for the USB chip (no COM port),
+  it shows a warning with the overlay, once each time the board is plugged in.
 
-Il diario è in logs/agente.log.
+The log is in logs/agente.log.
 """
 
 import ctypes
@@ -36,7 +36,7 @@ from .i18n import _
 log = logging.getLogger("grillo.agent")
 
 POLL = 2.0
-PROBE_SECONDS = 12  # il firmware saluta ogni 2 s, ma solo dopo 8 s senza notizie dal PC
+PROBE_SECONDS = 12  # the firmware greets every 2 s, but only after 8 s without news from the PC
 MAX_CRASHES = 2
 _mutex = None
 
@@ -54,7 +54,7 @@ def _pythonw() -> str:
 
 
 def grillo_running() -> bool:
-    """Grillo è già aperto (dall'agente, dal menu Start o dalla console)."""
+    """Grillo is already open (started by the agent, the Start menu or the console)."""
     handle = ctypes.windll.kernel32.OpenMutexW(0x00100000, False, INSTANCE_MUTEX)  # SYNCHRONIZE
     if handle:
         ctypes.windll.kernel32.CloseHandle(handle)
@@ -62,10 +62,10 @@ def grillo_running() -> bool:
 
 
 def probe(port: str) -> bool | None:
-    """True se sulla porta c'è la scheda di Grillo, False se è un'altra cosa, None se la porta è occupata."""
+    """True if Grillo's board is on the port, False if it is something else, None if the port is busy."""
     ser = serial.Serial()
     ser.port, ser.baudrate, ser.timeout = port, 115200, 0.3
-    ser.dtr = ser.rts = False  # così aprire la porta non riavvia la scheda
+    ser.dtr = ser.rts = False  # so that opening the port does not restart the board
     try:
         ser.open()
     except serial.SerialException as e:
@@ -86,7 +86,7 @@ def probe(port: str) -> bool | None:
 
 def launch(args: list[str]) -> subprocess.Popen:
     log.info("Starting %s", " ".join(args))
-    # -E -s: il Python del pacchetto ignora PYTHONPATH & co. e le librerie installate dall'utente
+    # -E -s: the package's Python ignores PYTHONPATH & co. and the libraries installed by the user
     return subprocess.Popen([_pythonw(), "-E", "-s", "-m", *args], cwd=ROOT)
 
 
@@ -98,7 +98,7 @@ def main() -> None:
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
-    global _mutex  # resta aperto finché l'agente gira
+    global _mutex  # stays open as long as the agent runs
     _mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloAgente")
     if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
         log.info("The agent is already running")
@@ -114,30 +114,30 @@ def main() -> None:
 
 
 class Agent:
-    """Le decisioni dell'agente, un giro ogni POLL secondi. Le funzioni che toccano porte,
-    processi e USB si possono sostituire (per le prove senza scheda)."""
+    """The agent's decisions, one pass every POLL seconds. The functions that touch ports,
+    processes and USB can be replaced (for the tests without a board)."""
 
     def __init__(self, ports=device.candidate_ports, problems=device.usb_problems, probe=probe,
                  launch=launch, running=grillo_running):
         self.ports, self.problems, self.probe, self.launch, self.running = ports, problems, probe, launch, running
         self.child: subprocess.Popen | None = None
         self.child_port = ""
-        self.quiet: set[str] = set()    # porte dove Grillo è stato chiuso: non lo riapro finché non si staccano
-        self.foreign: set[str] = set()  # porte con una scheda che non è Grillo
+        self.quiet: set[str] = set()    # ports where Grillo was closed: I do not reopen it until they are unplugged
+        self.foreign: set[str] = set()  # ports with a board that is not Grillo
         self.crashes: dict[str, int] = {}
-        self.warned = False             # avviso del driver mancante già mostrato
+        self.warned = False             # missing-driver warning already shown
 
     def tick(self) -> None:
         ports = self.ports()
         for s in (self.quiet, self.foreign):
-            s.intersection_update(ports)  # staccata: la prossima volta si riprova
+            s.intersection_update(ports)  # unplugged: next time it is tried again
         for p in [p for p in self.crashes if p not in ports]:
             del self.crashes[p]
         if self.child and self.child.poll() is not None:
             code, port = self.child.returncode, self.child_port
             log.info("Grillo exited (code %s)", code)
             self.child = None
-            if code == 0:  # chiuso dall'utente, o scheda staccata
+            if code == 0:  # closed by the user, or board unplugged
                 self.quiet.add(port)
             else:
                 self.crashes[port] = self.crashes.get(port, 0) + 1
@@ -154,8 +154,8 @@ class Agent:
         if self.child:
             return
         if self.running():
-            # Grillo aperto dal menu Start o dalla console: la scheda è sua, e quando l'utente lo
-            # chiude non lo riapro finché la scheda non viene staccata e riattaccata.
+            # Grillo opened from the Start menu or the console: the board is its own, and when the user
+            # closes it I do not reopen it until the board is unplugged and plugged in again.
             self.quiet.update(ports)
             return
         for port in ports:
