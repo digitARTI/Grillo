@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il nome del programma di un processo, in un posto solo: lo usano il registro dei moduli, la pagina web
-(che browser è), le etichette imparate e le regole per programma della barra braille.
+"""The name of a process's program, in one place: used by the module registry, the web page
+(which browser it is), the learned labels and the per-program rules of the braille display.
 
-Si legge con QueryFullProcessImageNameW, che basta il permesso più basso (PROCESS_QUERY_LIMITED_INFORMATION):
-niente psutil. Un processo che non si può aprire (protetto, già finito) non ha nome."""
+It is read with QueryFullProcessImageNameW, which needs only the lowest permission (PROCESS_QUERY_LIMITED_INFORMATION):
+no psutil. A process that cannot be opened (protected, already finished) has no name."""
 
 import ctypes
 import ntpath
@@ -17,13 +17,13 @@ kernel32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wintypes.DWORD,
                                                 ctypes.POINTER(wintypes.DWORD)]
 kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 
-MAX_ENTRIES = 200  # voci oltre le quali la cache si svuota: i pid si riusano, e i processi aperti non sono tanti
+MAX_ENTRIES = 200  # entries beyond which the cache is emptied: pids are reused, and the open processes are not many
 
 _cache: dict[int, str] = {}
 
 
 def _read(pid: int) -> str:
-    """Il nome del file eseguibile del processo, in minuscolo, o una stringa vuota."""
+    """The process's executable file name, in lowercase, or an empty string."""
     h = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
         return ""
@@ -37,7 +37,7 @@ def _read(pid: int) -> str:
 
 
 def executable(pid: int) -> str:
-    """Il nome del file eseguibile (msedge.exe, soffice.bin), in minuscolo; vuoto se non si sa."""
+    """The executable file name (msedge.exe, soffice.bin), in lowercase; empty if not known."""
     if not pid:
         return ""
     if pid not in _cache:
@@ -48,12 +48,12 @@ def executable(pid: int) -> str:
 
 
 def name(pid: int) -> str:
-    """Il nome del programma senza «.exe» (msedge, soffice.bin): quello dei moduli e di braille.json."""
+    """The program name without ".exe" (msedge, soffice.bin): the one of the modules and of braille.json."""
     return executable(pid).removesuffix(".exe")
 
 
 def for_window(hwnd: int) -> str:
-    """Il nome del programma a cui appartiene la finestra; vuoto senza finestra."""
+    """The name of the program the window belongs to; empty without a window."""
     if not hwnd:
         return ""
     pid = wintypes.DWORD()
@@ -62,7 +62,7 @@ def for_window(hwnd: int) -> str:
 
 
 def window_class_of(hwnd: int) -> str:
-    """La classe della finestra (ConsoleWindowClass, Chrome_WidgetWin_1...); vuota senza finestra."""
+    """The window's class (ConsoleWindowClass, Chrome_WidgetWin_1...); empty without a window."""
     if not hwnd:
         return ""
     buf = ctypes.create_unicode_buffer(256)

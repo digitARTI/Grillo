@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il modulo dei programmi Java (Swing, AWT): Windows ne vede solo la cornice, il resto si chiede al ponte di
-Java (grillo/java.py, che il lettore crea e tiene in `lettore.java`).
+"""The module for Java programs (Swing, AWT): Windows sees only the frame, the rest is asked of the Java
+bridge (grillo/java.py, which the reader creates and keeps in `reader.java`).
 
-Vale per gli elementi la cui classe comincia con «SunAwt», in qualsiasi processo (java.exe, javaw.exe o
-l'eseguibile del programma). Quando il ponte non ha risposto (spento, appena partito) l'elemento resta la
-cornice di Windows, senza «java», e per il testo e la barra vale il predefinito, come per tutti."""
+It applies to elements whose class starts with "SunAwt", in any process (java.exe, javaw.exe or
+the program's executable). When the bridge has not answered (off, just started) the element stays the
+Windows frame, without "java", and for the text and the display the default applies, as for everyone."""
 
 import time
 
 from . import Module
 
-BRIDGE_STARTUP = 3.0  # secondi che il ponte di Java può metterci, appena caricato, a conoscere i programmi aperti
+BRIDGE_STARTUP = 3.0  # seconds the Java bridge may take, just loaded, to learn the open programs
 
 
 class JavaModule(Module):
@@ -19,13 +19,13 @@ class JavaModule(Module):
     classes = ("SunAwt",)
 
     def applies_to(self, d: dict) -> bool:
-        # La cornice che vede Windows (SunAwt...), oppure un elemento che il ponte ha già descritto (classe
-        # «Java», vedi java.descrizione): è quello che il lettore annuncia quando il ponte risponde.
+        # The frame Windows sees (SunAwt...), or an element the bridge has already described (class
+        # "Java", see java.description): it is what the reader announces when the bridge answers.
         return bool(d.get("java")) or super().applies_to(d)
 
     def focus_now(self, d: dict, window: int) -> dict | None:
-        """L'elemento che ha il focus per Java; se il ponte è appena partito e non sa ancora rispondere, la
-        cornice e un'altra occhiata tra poco."""
+        """The element that has the focus for Java; if the bridge has just started and cannot answer yet, the
+        frame and another look shortly."""
         bridge = self.l.java
         inside = bridge.focus_now(d.get("hwnd") or window)
         if inside:
@@ -35,7 +35,7 @@ class JavaModule(Module):
         return d
 
     def menu_open(self, last: dict | None) -> bool:
-        # Anche con un menu di Java aperto il focus, per Java, resta dov'era: vale la voce detta.
+        # Even with a Java menu open the focus, for Java, stays where it was: the entry said counts.
         if last and last.get("menu_java") and self.l.java.menu_open():
             return True
         return super().menu_open(last)
