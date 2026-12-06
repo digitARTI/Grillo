@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove di come il lettore dice un elemento (frase e stati): serve Windows, perché reader.py lo carica.
+"""Tests of how the Reader says an element (phrase and states): Windows is required, because reader.py loads it.
 
-Si lanciano su Windows (python -m pytest tests/test_reader_windows.py); altrove si saltano.
+Run them on Windows (python -m pytest tests/test_reader_windows.py); elsewhere they are skipped.
 """
 
 import sys
@@ -22,12 +22,12 @@ def reader():
 
 
 def pos(position, amount):
-    """«1 di 22» in italiano, «1 of 22» in inglese: come il lettore dice la posizione."""
+    """"1 di 22" in Italian, "1 of 22" in English: how the Reader says the position."""
     return _("{position} of {total}").format(position=position, total=amount)
 
 
 def locked(key):
-    """Il testo detto quando i criteri dell'IT fissano un'impostazione, con la sua etichetta nella lingua di Grillo."""
+    """The text said when IT policies pin a setting, with its label in Grillo's language."""
     from grillo import settings
 
     label = settings.SCHEMA[key].label_text()
@@ -38,7 +38,7 @@ def test_a_switch_is_called_switch_and_is_on_or_off(language, reader):
     d = {"nome": "Ancoraggio finestre", "tipo": 50000, "classe": "ToggleSwitch", "ha_spunta": True, "spunta": 1}
     assert reader.phrase(d) == f"Ancoraggio finestre, {_('switch')}, {pgettext("switch", "on")}"
     assert reader.phrase({**d, "spunta": 0}) == f"Ancoraggio finestre, {_('switch')}, {pgettext("switch", "off")}"
-    if language == "it":  # ancora: il catalogo italiano
+    if language == "it":  # anchor: the Italian catalog
         assert reader.phrase(d) == "Ancoraggio finestre, interruttore, attivato"
 
 
@@ -48,7 +48,7 @@ def test_the_parts_of_an_element_are_those_of_the_sentence_with_their_field(lang
     d = {"nome": "Ricordami", "tipo": 50002, "ha_spunta": True, "spunta": 0}
     assert reader.parts(d) == [("nome", "Ricordami"), ("ruolo", _("check box")), ("stato", _("not checked"))]
     assert reader.phrase(d) == f"Ricordami, {_('check box')}, {_('not checked')}"
-    if language == "it":  # ancora: il catalogo italiano
+    if language == "it":  # anchor: the Italian catalog
         assert reader.phrase(d) == "Ricordami, casella di controllo, non selezionata"
 
 
@@ -65,7 +65,7 @@ def test_writing_in_a_field_the_bar_follows_the_line(fake_reader, fake_display):
     l._last_element, l._line, l._word = {"tipo": 50004}, ("cia", 3), ""
     l._key(0x4F, "o", 0.0)
     assert fake_display.line == "ciao" and fake_display.cursor == 4
-    l._key(0x08, "", 0.1)  # Backspace di una lettera appena scritta
+    l._key(0x08, "", 0.1)  # Backspace of a letter just typed
     assert fake_display.line == "cia" and fake_display.cursor == 3
 
 
@@ -88,7 +88,7 @@ def test_a_tree_item_with_a_check_is_checked_not_pressed(language, reader):
     d = {"nome": "Mostra file nascosti", "tipo": 50024, "ha_spunta": True, "spunta": 1, "posizione": 1, "quanti": 22}
     assert reader.phrase(d) == f"Mostra file nascosti, {pgettext("item with a check box", "checked")}, {pos(1, 22)}"
     assert reader.states({**d, "spunta": 0}) == [pgettext("item with a check box", "not checked")]
-    if language == "it":  # ancora: il catalogo italiano
+    if language == "it":  # anchor: the Italian catalog
         assert reader.phrase(d) == "Mostra file nascosti, spuntato, 1 di 22"
 
 
@@ -110,7 +110,7 @@ def test_a_combo_box_says_the_chosen_voice(language, reader):
 
 
 def test_an_option_button_only_says_whether_it_is_selected(language, reader):
-    # Firefox espone dei pulsanti di opzione sia la spunta sia la selezione: una volta basta
+    # Firefox exposes both the tick and the selection of radio buttons: once is enough
     d = {"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 0, "ha_selezione": True, "selezionato": False}
     assert reader.states(d) == [_("not selected")]
     assert reader.states({"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 1}) == [_("selected")]
@@ -124,7 +124,7 @@ def test_a_voice_that_loses_the_selection_to_an_arrow_is_not_announced(language,
     assert reader.changes({"tipo": 50007}, [ticked], arrow=True) == [ticked]
 
 
-# --- il lettore intero, finto: che cosa dice quando il focus cambia (vedi anche test_menu_windows.py) ---
+# --- the whole fake Reader: what it says when the focus changes (see also test_menu_windows.py) ---
 
 OK = {"nome": "OK", "tipo": 50000, "rect": (10, 10, 60, 20), "hwnd": 5, "pid": 1, "abilitato": True}
 WINDOW = {"nome": "Opzioni", "tipo": 50032, "rect": (0, 0, 400, 300), "hwnd": 4, "pid": 1, "abilitato": True}
@@ -172,7 +172,7 @@ def test_a_pass_through_window_is_not_said_if_the_element_arrives_right_after(fa
     L, f = fake
     f.answer = dict(WINDOW)
     L._look_again(f)
-    assert f.voice.spoken_texts == [] and f._verify > 0     # si tornerà a guardare
+    assert f.voice.spoken_texts == [] and f._verify > 0     # it will look again
     f.answer = dict(OK)
     L._look_again(f)
     assert f.voice.spoken_texts == ["OK, pulsante"]
@@ -195,7 +195,7 @@ def test_the_whole_desktop_is_never_said_but_tried_again(fake, reader, monkeypat
     monkeypatch.setattr(reader, "NO_ANSWER", 0.0)
     f._verify = 0.0
     L._look_again(f)
-    assert f.voice.spoken_texts == [] and f._verify == 0.0   # dopo un po' si smette di riprovare
+    assert f.voice.spoken_texts == [] and f._verify == 0.0   # after a while it stops retrying
 
 
 def test_if_the_application_does_not_answer_it_retries(fake):
@@ -217,12 +217,12 @@ def test_after_ctrl_tab_it_says_which_tab_you_ended_up_on(fake):
     assert f.voice.spoken_texts == ["scheda Cartelle. OK, pulsante"]
     f.answer = {**OK, "nome": "Annulla"}
     L._look_again(f)
-    assert f.voice.spoken_texts[-1] == "Annulla, pulsante"     # una volta sola
+    assert f.voice.spoken_texts[-1] == "Annulla, pulsante"     # once only
 
 
 def test_the_text_of_a_grillo_page_is_said_by_the_focus_that_follows(fake):
-    # La procedura guidata dice la pagina nuova, e subito dopo il focus ci arriva: detta a parte, il
-    # focus (che interrompe) la zittiva e restavano solo il titolo della finestra e il pulsante.
+    # The wizard says the new page, and right after the focus arrives there: said separately, the
+    # focus (which interrupts) silenced it and only the window title and the button were left.
     L, f = fake
     L._speak_with_focus(f, "Benvenuto in Grillo. Grillo legge lo schermo.")
     assert f.voice.spoken_texts == []
@@ -230,7 +230,7 @@ def test_the_text_of_a_grillo_page_is_said_by_the_focus_that_follows(fake):
     assert f.voice.spoken_texts == ["Benvenuto in Grillo. Grillo legge lo schermo. OK, pulsante"]
     assert f._col_focus is None
     L._look_again(f)
-    assert len(f.voice.spoken_texts) == 1                        # una volta sola
+    assert len(f.voice.spoken_texts) == 1                        # once only
 
 
 def test_the_label_of_the_page_taking_focus_does_not_repeat_the_title(fake):
@@ -253,7 +253,7 @@ def test_a_suggestion_chosen_under_a_field_is_said_if_the_focus_stays_in_the_fie
     now = time.perf_counter()
     f._last_element, f._key_at, f._read = dict(FIELD), now, (3, now)
     L._choice(f, "Dimensione puntatore mouse", 34, now)
-    assert f._read is None                              # la riga del campo non si legge
+    assert f._read is None                              # the field's line is not read
     L._suggestion(f)
     assert f.voice.spoken_texts == ["Dimensione puntatore mouse"] and f._spoken_choice is None
 
@@ -287,10 +287,10 @@ def test_the_same_paragraph_changed_by_writing_is_not_reread(fake):
     assert f.voice.spoken_texts == ["seconda riga"]
     f.answer = {**par, "nome": "terza riga", "rid": (42, 3, 8), "rect": (0, 20, 300, 20)}
     L._look_again(f)
-    assert f.voice.spoken_texts[-1] == "terza riga"             # un altro paragrafo: si legge
+    assert f.voice.spoken_texts[-1] == "terza riga"             # another paragraph: it is read
 
 
-# --- programmi Java: Windows dà la cornice, l'elemento lo dà il ponte (java.py) ---
+# --- Java programs: Windows gives the frame, the bridge gives the element (java.py) ---
 
 FRAME = {"nome": "audit-grillo swing", "tipo": 50032, "classe": "SunAwtFrame", "rect": (0, 0, 400, 500), "hwnd": 77,
            "pid": 5, "abilitato": True}
@@ -308,12 +308,12 @@ def test_of_a_java_window_the_element_given_by_the_bridge_is_spoken(language, fa
     L._look_again(f)
     phrase = ", ".join(["Accetto la prova", _("check box"), _("not checked")])
     assert asked == [77] and f.voice.spoken_texts == [phrase]
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert f.voice.spoken_texts == ["Accetto la prova, casella di controllo, non selezionata"]
     checkbox["spunta"] = 1
     L._look_again(f)
-    assert f.voice.spoken_texts[-1] == _("checked")            # lo stato che cambia dopo Spazio
-    if language == "it":  # ancora
+    assert f.voice.spoken_texts[-1] == _("checked")            # the state that changes after Space
+    if language == "it":  # anchor
         assert f.voice.spoken_texts[-1] == "selezionata"
 
 
@@ -323,7 +323,7 @@ def test_if_the_bridge_does_not_answer_the_frame_stays_and_it_retries_as_soon_as
     f.java.ready_since = time.perf_counter()
     assert L._focus_now(f)["tipo"] == 50032 and f._verify > 0
     f.java.ready_since, f._verify = 0.0, 0.0
-    assert L._focus_now(f)["tipo"] == 50032 and f._verify == 0.0   # ponte spento: non si insiste
+    assert L._focus_now(f)["tipo"] == 50032 and f._verify == 0.0   # bridge off: no insisting
 
 
 def test_with_a_java_menu_open_it_does_not_go_back_to_the_previous_focus(fake):
@@ -338,7 +338,7 @@ def test_with_a_java_menu_open_it_does_not_go_back_to_the_previous_focus(fake):
 
 
 def test_with_a_java_menu_open_the_bridge_answering_the_previous_element_is_not_heard(language, fake):
-    # Il ponte risponde davvero: per Java il focus resta sulla casella di prima, ma il menu è aperto.
+    # The bridge really answers: for Java the focus stays on the earlier box, but the menu is open.
     L, f = fake
     voice = {"java": True, "menu_java": True, "nome": "Apri", "tipo": 50011, "di_menu": [], "classe": "Java",
             "hwnd": 77, "pid": 0, "rect": (0, 0, 80, 20), "abilitato": True, "posizione": 2, "quanti": 4}
@@ -348,7 +348,7 @@ def test_with_a_java_menu_open_the_bridge_answering_the_previous_element_is_not_
     f.answer = dict(FRAME)
     L._look_again(f)
     assert f.voice.spoken_texts == ["Apri, " + pos(2, 4)]
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert f.voice.spoken_texts == ["Apri, 2 di 4"]
 
 
@@ -372,7 +372,7 @@ def test_without_a_windows_event_the_time_goes_to_the_next_phase():
 
 @pytest.fixture
 def arrow(fake, monkeypatch, reader):
-    """Il lettore finto subito dopo freccia giù in un campo: arriva l'evento del cursore."""
+    """The fake Reader right after down arrow in a field: the cursor event arrives."""
     L, f = fake
     f._last_element, f._vk, f._lines = dict(FIELD), 0x28, None
     f._more_lines = lambda when: L._more_lines(f, when)
@@ -398,15 +398,15 @@ def test_in_a_one_line_field_the_voice_of_the_suggestions_is_waited_for(arrow, m
     now = time.perf_counter()
     f._read = (reader.events.LINE, now)
     L._cursor(f, now)
-    L._cursor(f, now)  # un secondo evento del cursore per lo stesso tasto: non si richiede il testo
+    L._cursor(f, now)  # a second cursor event for the same key: the text is not requested again
     assert f.voice.spoken_texts == [] and f._read is not None and len(asked) == 1
 
 
-# --- velocità, volume ed eco si salvano (le fixture sono in conftest.py) ---
+# --- speed, volume and echo are saved (the fixtures are in conftest.py) ---
 
 def test_speed_is_saved(language, fake_reader, settings_tmp):
     fake_reader.faster()
-    assert settings_tmp.value("reader.rate") == 4  # predefinito 3
+    assert settings_tmp.value("reader.rate") == 4  # default 3
     assert fake_reader.voice.speed == 4
     assert fake_reader.voice.spoken[-1] == _("Speed {value}").format(value=4)
 
@@ -447,21 +447,21 @@ def test_echo_is_saved_and_can_be_forced(language, fake_reader, settings_tmp):
     assert settings_tmp.value("keyboard.echo_words") is False
     assert fake_reader.eco("parole", True) is True
     assert fake_reader.word_echo is True
-    assert fake_reader.voice.spoken[-1] != _("Word echo on")  # eco() non parla: parlano i comandi
+    assert fake_reader.voice.spoken[-1] != _("Word echo on")  # eco() does not speak: the commands do
 
 
 def test_key_echo_says_the_same_sentence_as_before(language, fake_reader):
     fake_reader.change_word_echo()
     fake_reader.change_word_echo()
     assert fake_reader.voice.spoken == [_("Word echo off"), _("Word echo on")]
-    if language == "it":  # ancora: il catalogo italiano
+    if language == "it":  # anchor: the Italian catalog
         assert fake_reader.voice.spoken == ["Eco delle parole spento", "Eco delle parole attivo"]
 
 
 def test_blocked_setting_does_not_change_and_says_so(language, fake_reader, policies_lock_speed):
     fake_reader.faster()
     assert fake_reader.voice.spoken == [locked("reader.rate")]
-    if language == "it":  # ancora: il catalogo italiano
+    if language == "it":  # anchor: the Italian catalog
         assert fake_reader.voice.spoken == ["Velocità: la fissano i criteri dell'IT"]
     assert fake_reader.voice.speed == 3
     assert fake_reader.change_setting("reader.rate", 7) is None
@@ -492,7 +492,7 @@ def test_blocked_volume_and_echo_return_none(language, fake_reader, settings_tmp
     fake_reader.change_word_echo()
     assert len(fake_reader.voice.spoken) == 4
     pending_queue = _("{label}: set by the IT policies").format(label="X").split("X", 1)[1]
-    assert all(d.endswith(pending_queue) for d in fake_reader.voice.spoken)  # e nient'altro
+    assert all(d.endswith(pending_queue) for d in fake_reader.voice.spoken)  # and nothing else
 
 
 def test_the_core_applies_like_the_keys(fake_reader):
@@ -502,17 +502,17 @@ def test_the_core_applies_like_the_keys(fake_reader):
     assert (fake_reader.voice.speed, fake_reader.voice.volume, fake_reader.word_echo) == (7, 40, False)
 
 
-# --- il rotore da tastiera (Grillo+Alt+frecce) ---
+# --- the keyboard rotor (Grillo+Alt+arrows) ---
 
 @pytest.fixture
 def in_front(reader, monkeypatch):
-    """La finestra in primo piano è la 7."""
+    """The foreground window is 7."""
     monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: 7)
 
 
 @pytest.fixture
 def keys_sent(reader, monkeypatch):
-    """I tasti che il lettore manda con keybd_event: (vk, flag); i codici di scansione in mandati.scan."""
+    """The keys the Reader sends with keybd_event: (vk, flag); the scan codes in sent_scan."""
     sent = []
     sent_scan = {}
 
@@ -527,7 +527,7 @@ def keys_sent(reader, monkeypatch):
 
 @pytest.fixture
 def alt_held(fake_reader):
-    """L'utente tiene Alt sinistro (Grillo+Alt+freccia): il hook lo vede giù."""
+    """The user holds left Alt (Grillo+Alt+arrow): the hook sees it down."""
     fake_reader.keys = SimpleNamespace(_down={0xA4})
 
 
@@ -538,48 +538,48 @@ def test_web_context_text_other(fake_reader, in_front):
     assert l.rotor_context() == "altro"
     l._last_element = {"tipo": 50004}
     assert l.rotor_context() == "testo"
-    l._last_element = {"tipo": 50020, "paragrafo": True}  # un paragrafo di LibreOffice
+    l._last_element = {"tipo": 50020, "paragrafo": True}  # a LibreOffice paragraph
     assert l.rotor_context() == "testo"
     l._last_element = {"tipo": 50000}
-    l.module = WebModule(l)  # il focus è passato nella pagina del browser
+    l.module = WebModule(l)  # the focus has moved into the browser page
     l.web.index, l.web.inside = SimpleNamespace(hwnd=7), True
     assert l.rotor_context() == "web"
     l.web.typing = True
     assert l.rotor_context() == "testo"
-    l.web.index.hwnd = 8  # la pagina è di un'altra finestra
+    l.web.index.hwnd = 8  # the page belongs to another window
     assert l.rotor_context() == "altro"
 
 
 def test_in_the_address_bar_it_is_not_the_page(fake_reader, in_front):
     l = fake_reader
-    l.web.index, l.web.inside = SimpleNamespace(hwnd=7), False  # il focus è fuori dalla pagina
-    l._last_element = {"tipo": 50004}                                   # nella barra degli indirizzi
+    l.web.index, l.web.inside = SimpleNamespace(hwnd=7), False  # the focus is outside the page
+    l._last_element = {"tipo": 50004}                                   # in the address bar
     assert l.rotor_context() == "testo"
-    l._last_element = {"tipo": 50000}                                   # su un pulsante del browser
+    l._last_element = {"tipo": 50000}                                   # on a browser button
     assert l.rotor_context() == "altro"
-    l.web.typing = True                                        # rimasta da prima: non conta
+    l.web.typing = True                                        # left over from before: it does not count
     assert l.rotor_context() == "altro"
 
 
 def test_turn_says_name_and_value(language, fake_reader):
     fake_reader.rotor.context("altro")
-    fake_reader.rotor_right()          # da velocità a volume
+    fake_reader.rotor_right()          # from speed to volume
     assert fake_reader.voice.spoken[-1] == f"{_('Volume')}, 100"
 
 
 def test_turning_backwards_says_the_echo(language, fake_reader):
-    fake_reader.rotor_left()        # da velocità all'ultimo: l'eco delle parole
+    fake_reader.rotor_left()        # from speed to the last: word echo
     assert fake_reader.voice.spoken[-1] == f"{_('Word echo')}, {_('on')}"
 
 
 def test_turning_on_a_mode_that_is_not_a_setting_only_the_name_is_said(language, fake_reader, in_front):
     fake_reader._last_element = {"tipo": 50004}
-    fake_reader.rotor_right()          # da caratteri a parole
+    fake_reader.rotor_right()          # from characters to words
     assert fake_reader.voice.spoken == [_("Words")]
 
 
 def test_up_down_on_the_speed_saves(language, fake_reader, settings_tmp):
-    fake_reader.rotor_down()             # sul modo velocità: giù = più lento
+    fake_reader.rotor_down()             # on the speed mode: down = slower
     assert settings_tmp.value("reader.rate") == 2
     fake_reader.rotor_up()
     fake_reader.rotor_up()
@@ -596,7 +596,7 @@ def test_up_down_on_the_volume(language, fake_reader, settings_tmp):
 
 def test_up_and_down_on_the_echo_change_it(language, fake_reader, settings_tmp):
     fake_reader.rotor_right()
-    fake_reader.rotor_right()          # eco dei caratteri
+    fake_reader.rotor_right()          # character echo
     fake_reader.rotor_up()
     assert settings_tmp.value("keyboard.echo_characters") is False
     fake_reader.rotor_down()
@@ -625,12 +625,12 @@ def test_in_the_page_up_and_down_go_to_the_chosen_type(language, fake_reader, in
     asked = []
     fake_reader.web = SimpleNamespace(index=SimpleNamespace(hwnd=7), typing=False, inside=True,
                                         from_rotor=lambda vk, back, t: asked.append((vk, back)))
-    fake_reader.module = WebModule(fake_reader)  # il focus è nella pagina del browser
-    fake_reader.rotor_down()             # titoli, avanti
-    fake_reader.rotor_right()          # collegamenti
-    fake_reader.rotor_up()              # collegamenti, indietro
+    fake_reader.module = WebModule(fake_reader)  # the focus is in the browser page
+    fake_reader.rotor_down()             # headings, forward
+    fake_reader.rotor_right()          # links
+    fake_reader.rotor_up()              # links, backward
     assert asked == [(VK["h"], False), (VK["k"], True)]
-    assert fake_reader.voice.spoken == [_("Links")]  # quello che si trova lo dice la pagina
+    assert fake_reader.voice.spoken == [_("Links")]  # what it finds is said by the page
 
 
 def test_the_disc_also_shows_when_moving_in_the_page_and_in_the_text(language, fake_reader, in_front, keys_sent,
@@ -641,30 +641,30 @@ def test_the_disc_also_shows_when_moving_in_the_page_and_in_the_text(language, f
     l.channel = SimpleNamespace(send=l.sent.append)
     l.web = SimpleNamespace(index=SimpleNamespace(hwnd=7), typing=False, inside=True,
                             from_rotor=lambda vk, back, t: None)
-    l.module = WebModule(l)                # il focus è nella pagina del browser
-    l.rotor_down()                         # titoli, avanti
+    l.module = WebModule(l)                # the focus is in the browser page
+    l.rotor_down()                         # headings, forward
     assert l.sent[-1]["t"] == "rotore" and l.sent[-1]["valore"] == ""
     assert l.sent[-1]["modi"][l.sent[-1]["scelto"]] == _("Headings")
     l.web.inside = False
     l._last_element = {"tipo": 50004}
     del l.sent[:]
-    l.rotor_down()                         # caratteri, avanti
+    l.rotor_down()                         # characters, forward
     assert len(l.sent) == 1 and l.sent[0]["modi"][l.sent[0]["scelto"]] == _("Characters")
 
 
 def test_characters_sends_the_arrow_and_asks_for_reading(fake_reader, keys_sent, reader, in_front, alt_held):
     fake_reader._last_element = {"tipo": 50004}
-    fake_reader.rotor_down()             # caratteri: avanti
-    # Prima un tasto neutro e Alt su (l'utente tiene ancora Alt), poi la freccia destra (tasto esteso).
+    fake_reader.rotor_down()             # characters: forward
+    # First a neutral key and Alt up (the user still holds Alt), then the right arrow (extended key).
     assert keys_sent == [(0xFF, 0), (0xFF, 2), (0x12, 2), (0x27, 1), (0x27, 3)]
     assert fake_reader._read[0] == reader.events.CHARACTER
-    assert fake_reader.voice.spoken == []  # il carattere lo legge _cursore
-    # Con il codice di scansione, come i tasti veri (quelli che non sono nessun tasto: 0).
+    assert fake_reader.voice.spoken == []  # the character is read by _cursor
+    # With the scan code, like real keys (those that are no key at all: 0).
     assert reader._scan_mandati == {0xFF: 0, 0x12: 0x38, 0x27: 0x4D}
 
 
 def test_without_held_alt_only_the_arrow_goes(fake_reader, keys_sent, in_front):
-    # Dai gesti del touchpad Alt non è giù: niente Alt su né tasto neutro.
+    # From the touchpad gestures Alt is not down: no Alt up and no neutral key.
     fake_reader.keys = SimpleNamespace(_down=set())
     fake_reader._last_element = {"tipo": 50004}
     fake_reader.rotor_down()
@@ -673,26 +673,26 @@ def test_without_held_alt_only_the_arrow_goes(fake_reader, keys_sent, in_front):
 
 def test_in_a_libreoffice_paragraph_like_the_real_arrow(fake_reader, keys_sent, in_front, alt_held):
     fake_reader._last_element = {"tipo": 50020, "paragrafo": True}
-    fake_reader.rotor_down()             # caratteri: la freccia va, ma non si legge al cursore (lo fa _tasto)
+    fake_reader.rotor_down()             # characters: the arrow goes, but it is not read at the cursor (_key does that)
     assert keys_sent[3:] == [(0x27, 1), (0x27, 3)]
     assert fake_reader._read is None and fake_reader._vk == 0x27
 
 
 def test_words_and_lines_send_ctrl_arrow_and_up_arrow(fake_reader, keys_sent, reader, in_front, alt_held):
     fake_reader._last_element = {"tipo": 50004}
-    fake_reader.rotor_right()          # parole
+    fake_reader.rotor_right()          # words
     del keys_sent[:]
     fake_reader.rotor_up()
     assert keys_sent[3:] == [(0x11, 0), (0x25, 1), (0x25, 3), (0x11, 2)]
     assert fake_reader._read[0] == reader.events.WORD
-    fake_reader.rotor_right()          # righe
+    fake_reader.rotor_right()          # lines
     del keys_sent[:]
     fake_reader.rotor_up()
     assert keys_sent[3:] == [(0x26, 1), (0x26, 3)] and fake_reader._vk == 0x26
     assert fake_reader._read[0] == reader.events.LINE
 
 
-# --- il disco dell'interfaccia sa quando il touchpad è acceso ---
+# --- the interface disc knows when the touchpad is on ---
 
 class _FakeTouchpad:
     def __init__(self, on_fingers, on_crash=None):
@@ -728,9 +728,9 @@ def test_the_touchpad_on_and_off_is_known_by_the_ui(reader_with_channel):
 def test_the_touchpad_off_by_esc_or_by_closing_is_known_by_the_ui(reader_with_channel):
     l = reader_with_channel
     l.touchpad_mode()
-    l._exit_touchpad(l.touchpad)             # Esc o caduta del thread
+    l._exit_touchpad(l.touchpad)             # Esc or the thread crashed
     l.touchpad_mode()
-    l._turn_off_touchpad()                     # chiusura del lettore
+    l._turn_off_touchpad()                     # the Reader closing
     assert [m["attivo"] for m in l.sent] == [True, False, True, False]
 
 
