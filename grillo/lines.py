@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La riga dove sta il cursore, quando l'applicazione come «riga» restituisce più righe insieme.
+"""The line where the cursor is, when the application returns several lines together as the "line".
 
-Nelle aree di testo delle pagine web (Chrome, Edge) UI Automation, alla richiesta della riga del
-cursore, risponde con tutto il campo: freccia giù e si sentiva ogni volta il testo intero. Qui, dal
-testo ricevuto e da quanti caratteri ci sono prima del cursore, si ricava la riga vera.
+In the text areas of web pages (Chrome, Edge) UI Automation, asked for the cursor's line,
+answers with the whole field: pressing down arrow you heard the whole text every time. Here, from the
+text received and how many characters come before the cursor, the real line is worked out.
 
-Logica pura: si prova ovunque. Chi la usa è events.py.
+Pure logic: it can be tried anywhere. It is used by events.py.
 """
 
 
 def line_at(text: str, position: int) -> str:
-    """La riga di testo in cui cade posizione (i caratteri prima del cursore). Un testo di una riga
-    sola resta com'è, con il suo a capo in fondo."""
+    """The line of text in which position falls (the characters before the cursor). A one-line
+    text stays as it is, with its line break at the end."""
     body = text.rstrip("\r\n")
     if "\n" not in body and "\r" not in body:
         return text

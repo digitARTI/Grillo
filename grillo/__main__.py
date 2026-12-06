@@ -94,7 +94,7 @@ class Grillo:
         if with_board and self.device:
             self._spawn(self._watch_board)
 
-    # --- eventi (display e console) -------------------------------------------
+    # --- events (display and console) -------------------------------------------
 
     def _anticipate(self, partial: str | None) -> None:
         """The text the model is writing goes to the voice already run through the pronunciation dictionary,

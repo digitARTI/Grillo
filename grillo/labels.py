@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Etichette imparate (fase D): il nome che l'utente, o la vista, dà a un elemento che non ne ha.
+"""Learned labels (phase D): the name the user, or the vision model, gives to an element that has none.
 
-Tanti pulsanti fatti di sola icona non hanno un nome per UI Automation, e il lettore direbbe solo
-«pulsante». Con Grillo+E l'utente scrive come si chiama; con Grillo+Maiuscolo+E lo propone la
-vista guardando il ritaglio dell'elemento. Da lì in poi il lettore lo dice con quel nome.
+Many icon-only buttons have no name for UI Automation, and the reader would just say
+"button". With Grillo+E the user types what it is called; with Grillo+Shift+E the vision
+model proposes it by looking at the element's crop. From then on the reader says it with that name.
 
-Un elemento si riconosce da programma, tipo e AutomationId; se l'AutomationId manca, da classe e
-posizione nella finestra (a passi di 8 pixel: regge piccoli spostamenti, non un ridisegno della
-finestra). Le etichette stanno in labels.json accanto alle impostazioni dell'utente.
+An element is recognized by program, type and AutomationId; if the AutomationId is missing, by class and
+position in the window (in steps of 8 pixels: it survives small shifts, not a redraw of the
+window). The labels are in labels.json next to the user's settings.
 """
 
 import ctypes
@@ -24,16 +24,16 @@ from .app_modules import programs
 
 log = logging.getLogger("grillo.labels")
 user32 = ctypes.WinDLL("user32", use_last_error=True)
-STEP = 8  # pixel: la posizione si arrotonda a questo passo
+STEP = 8  # pixels: the position is rounded to this step
 
 def program(pid: int) -> str:
-    """Il nome dell'eseguibile di un processo (msedge.exe, outlook.exe...), in minuscolo: con «.exe», perché
-    sta nella firma delle etichette già salvate."""
+    """The name of a process's executable (msedge.exe, outlook.exe...), in lowercase: with ".exe", because
+    it is in the signature of the labels already saved."""
     return programs.executable(pid)
 
 
 def signature(d: dict, window: int | None = None) -> str | None:
-    """Come si riconosce l'elemento la prossima volta. None se non si può (manca il processo)."""
+    """How the element is recognized next time. None if it cannot be (the process is missing)."""
     pid = d.get("pid")
     if not pid:
         return None
@@ -86,7 +86,7 @@ class Labels:
         os.replace(tmp, f)
 
     def name(self, d: dict) -> str:
-        """L'etichetta dell'elemento, o una stringa vuota. Costa quasi niente se non ce ne sono."""
+        """The element's label, or an empty string. Costs almost nothing if there are none."""
         if not self.voices:
             return ""
         try:
@@ -96,7 +96,7 @@ class Labels:
         return self.voices.get(key, "") if key else ""
 
     def set(self, d: dict, name: str) -> bool:
-        """Salva (o, con un nome vuoto, toglie) l'etichetta dell'elemento. False se non si riconosce."""
+        """Saves (or, with an empty name, removes) the element's label. False if it is not recognized."""
         key = signature(d)
         if not key:
             return False

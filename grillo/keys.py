@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Tastiera globale del lettore di schermo: il «tasto Grillo» e l'eco di quello che si scrive.
+"""The screen reader's global keyboard: the "Grillo key" and the echo of what is typed.
 
-Come in NVDA, Ins e Bloc Maiusc fanno da modificatore: tenuti premuti insieme a un altro tasto
-danno un comando al lettore, e quei tasti non arrivano all'applicazione. Premuti due volte di
-fila fanno il loro mestiere normale. Serve un hook di tastiera a basso livello: RegisterHotKey
-non permette un modificatore proprio né di sentire tutti i tasti.
+As in NVDA, Ins and Caps Lock act as a modifier: held together with another key they
+give the reader a command, and those keys do not reach the application. Pressed twice
+in a row they do their normal job. A low-level keyboard hook is needed: RegisterHotKey
+does not allow a modifier of its own nor hearing all the keys.
 
-Il hook deve tornare in pochi millisecondi (Windows lo stacca se è lento): qui si decide solo
-se il tasto è per Grillo, il resto si fa altrove.
+The hook must return in a few milliseconds (Windows detaches it if it is slow): here we only decide
+whether the key is for Grillo, the rest is done elsewhere.
 """
 
 import ctypes
@@ -47,19 +47,19 @@ kernel32.GetModuleHandleW.restype = ctypes.c_void_p
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 
 _DOWN = (0x0100, 0x0104)  # WM_KEYDOWN, WM_SYSKEYDOWN
-_REINSTALL = 0x8001        # WM_APP + 1: al thread del hook, «rimetti il gancio»
-# Il gancio si considera staccato se negli ultimi due controlli della guardia (uno al secondo) la tastiera,
-# vista col raw input, ha mandato almeno MINIMO eventi (un tasto premuto e lasciato ne fa due) e il gancio
-# nessuno. Su due secondi, un tasto a cavallo tra un controllo e l'altro non basta a sbagliare.
-# Si rimette al massimo una volta ogni RIMETTI_OGNI secondi.
+_REINSTALL = 0x8001        # WM_APP + 1: to the hook's thread, "put the hook back"
+# The hook is considered detached if in the last two guard checks (one per second) the keyboard,
+# seen with raw input, sent at least MINIMUM events (a key pressed and released makes two) and the hook
+# none. Over two seconds, a key straddling two checks is not enough to get it wrong.
+# It is put back at most once every RESTORE_EVERY seconds.
 MINIMUM, RESTORE_EVERY = 3, 10.0
-_INJECTED = 0x10            # tasto mandato da un programma (anche da Grillo quando scrive)
+_INJECTED = 0x10            # key sent by a program (also by Grillo when it types)
 
 
 class TablePerLanguage(Mapping):
-    """Una tabella di testi detti a voce, fatta al momento dell'uso nella lingua di Grillo: costruisci() chiama
-    _(), e il risultato si tiene per lingua. Così una tabella a livello di modulo non fissa la lingua
-    all'importazione (si sceglie solo dopo, dalle impostazioni)."""
+    """A table of texts said aloud, built at the time of use in Grillo's language: build() calls
+    _(), and the result is kept per language. This way a module-level table does not fix the language
+    at import (it is chosen later, from the settings)."""
 
     def __init__(self, build: Callable[[], dict]):
         self._build = build
@@ -84,19 +84,19 @@ class TablePerLanguage(Mapping):
 def _grillo_keys() -> dict:
     return {"both": ((0x2D, 0x14), _("Insert or Caps Lock")), "insert": ((0x2D,), _("Insert")),
             "capslock": ((0x14,), _("Caps Lock")),
-            # Due tasti che NVDA, JAWS e Narrator non usano: per chi vuole tenerli accesi insieme a Grillo.
+            # Two keys that NVDA, JAWS and Narrator do not use: for whoever wants to keep them on together with Grillo.
             "applications": ((0x5D,), _("the Applications key")), "scrolllock": ((0x91,), _("Scroll Lock"))}
 
 
-# Il tasto Grillo (keyboard.grillo_key nelle impostazioni) -> (tasti, come si chiamano a voce)
+# The Grillo key (keyboard.grillo_key in the settings) -> (keys, how they are said aloud)
 GRILLO_KEYS = TablePerLanguage(_grillo_keys)
 CTRL, SHIFT, ALT, WIN = {0x11, 0xA2, 0xA3}, {0x10, 0xA0, 0xA1}, {0x12, 0xA4, 0xA5}, {0x5B, 0x5C}
 _ALTGR = 0xA5
 _ESC = 0x1B
-_NEUTRAL = 0xFF           # un codice che non è nessun tasto: manda a vuoto Alt (vedi Tasti._tasto)
-DOUBLE = 0.5             # secondi entro cui il secondo colpo del tasto Grillo lo fa passare
+_NEUTRAL = 0xFF           # a code that is no key: sends Alt to nothing (see Keys._key)
+DOUBLE = 0.5             # seconds within which the second press of the Grillo key lets it through
 
-# Nomi dei tasti usati nei comandi (vedi lettore.COMANDI).
+# Names of the keys used in the commands (see reader.COMMANDS).
 VK = {"tab": 0x09, "invio": 0x0D, "esc": 0x1B, "spazio": 0x20, "pagsu": 0x21, "paggiu": 0x22, "fine": 0x23,
       "inizio": 0x24, "sinistra": 0x25, "su": 0x26, "destra": 0x27, "giu": 0x28, "canc": 0x2E, "f1": 0x70, "f3": 0x72,
       "f12": 0x7B,
@@ -104,44 +104,44 @@ VK = {"tab": 0x09, "invio": 0x0D, "esc": 0x1B, "spazio": 0x20, "pagsu": 0x21, "p
 
 
 class Keys:
-    """su_tasto(vk, carattere): un tasto arrivato all'applicazione. su_comando(ctrl, maiusc, vk, alt):
-    un tasto premuto insieme al tasto Grillo. Tutte e due chiamate dal thread del hook: devono
-    solo mettere in coda."""
+    """on_key(vk, character): a key that reached the application. on_command(ctrl, shift, vk, alt):
+    a key pressed together with the Grillo key. Both called from the hook's thread: they must
+    only queue."""
 
     def __init__(self, on_key: Callable[[int, str], None], on_command: Callable[[bool, bool, int, bool], None],
                  also_injected: bool = False, on_quick: Callable[[bool, bool, int], None] | None = None):
         self.on_key, self.on_command, self.on_quick = on_key, on_command, on_quick
-        # Nelle pagine web: i tasti (con Ctrl+Alt, tasto) che vanno al lettore invece che al browser,
-        # senza tasto Grillo. Chi la imposta la sostituisce intera: il hook la legge da un altro thread.
+        # In web pages: the keys (with Ctrl+Alt, key) that go to the reader instead of the browser,
+        # without the Grillo key. Whoever sets it replaces it whole: the hook reads it from another thread.
         self.quick_ones: frozenset[tuple[bool, int]] | None = None
-        self.also_injected = also_injected  # per le prove: reagisce anche ai tasti mandati da programma
+        self.also_injected = also_injected  # for tests: it also reacts to keys sent by a program
         self.grillo, self.grillo_name = GRILLO_KEYS[read("keyboard.grillo_key")]
-        # Il rilascio di un tasto dato come comando (Grillo+V tenuto: parla all'assistente finché lo tieni).
+        # The release of a key given as a command (Grillo+V held: speaks to the assistant as long as you hold it).
         self.on_release: Callable[[int], None] | None = None
         self.ready_flag = threading.Event()
-        # Se impostata, riceve (vk, carattere) di ogni tasto e l'applicazione non lo vede: serve
-        # per scrivere qualcosa al lettore (il testo da cercare) senza scriverlo nel documento.
+        # If set, it receives (vk, character) of every key and the application does not see it: used
+        # to type something to the reader (the text to search for) without typing it into the document.
         self.capture: Callable[[int, str], None] | None = None
-        # Se impostata, Esc da solo va qui e non all'applicazione; gli altri tasti passano (la modalità touchpad).
+        # If set, Esc alone goes here and not to the application; the other keys pass (touchpad mode).
         self.on_esc: Callable[[], None] | None = None
         self._down: set[int] = set()
-        self._grillo = 0           # il tasto Grillo tenuto premuto (0: nessuno)
-        self._used = False        # con quel tasto premuto è stato dato un comando
+        self._grillo = 0           # the Grillo key held down (0: none)
+        self._used = False        # a command was given with that key down
         self._swallowed: set[int] = set()
         self._last_stroke = (0, 0.0)
-        self._leave = 0           # tasti Grillo che stiamo mandando noi e devono passare
-        self.ok = False            # vero quando Windows ci ha dato il gancio della tastiera
-        # Windows stacca senza dirlo un gancio che risponde troppo piano (LowLevelHooksTimeout): da lì
-        # Grillo non sentirebbe più i tasti. su_rimesso() quando la guardia l'ha rimesso e funziona.
+        self._leave = 0           # Grillo keys we are sending ourselves and must pass
+        self.ok = False            # true when Windows has given us the keyboard hook
+        # Windows silently detaches a hook that answers too slowly (LowLevelHooksTimeout): from then on
+        # Grillo would no longer hear the keys. on_restored() when the guard has put it back and it works.
         self.on_restored: Callable[[], None] | None = None
-        self.seen_ones = 0             # gli eventi che il gancio ha visto (li conta la guardia)
-        self._reinstalled_at = 0.0      # quando la guardia l'ha rimesso l'ultima volta
-        self._to_say = False      # rimesso: si dice al primo tasto che il gancio vede di nuovo
+        self.seen_ones = 0             # the events the hook has seen (the guard counts them)
+        self._reinstalled_at = 0.0      # when the guard last put it back
+        self._to_say = False      # put back: said at the first key the hook sees again
         self._thread = threading.Thread(target=self._run, name="tasti", daemon=True)
         self._thread.start()
 
     def _run(self) -> None:
-        self._proc = HOOKPROC(self._hook)  # tenuto in vita: Windows lo richiama
+        self._proc = HOOKPROC(self._hook)  # kept alive: Windows calls it back
         self._h = self._install_hook()
         if not self._h:
             log.error("Keyboard hook not installed (error %d)", ctypes.get_last_error())
@@ -153,8 +153,8 @@ class Keys:
         key_guard.start(self)
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            if msg.message == _REINSTALL:  # dalla guardia: il gancio va rimesso, da questo thread
-                user32.UnhookWindowsHookEx(self._h)  # se Windows l'ha già tolto non fa niente
+            if msg.message == _REINSTALL:  # from the guard: the hook must be put back, from this thread
+                user32.UnhookWindowsHookEx(self._h)  # if Windows has already removed it, it does nothing
                 new = self._install_hook()
                 if new:
                     self._h, self._to_say = new, True
@@ -167,20 +167,20 @@ class Keys:
         return user32.SetWindowsHookExW(13, self._proc, kernel32.GetModuleHandleW(None), 0)  # WH_KEYBOARD_LL
 
     def restore(self) -> None:
-        """Rimette il gancio (lo fa il suo thread, che è quello che riceve i tasti)."""
+        """Puts the hook back (done by its thread, which is the one that receives the keys)."""
         self._reinstalled_at = time.monotonic()
         user32.PostThreadMessageW(self._thread.ident, _REINSTALL, 0, 0)
 
     def detached(self, raw_count: int, seen_ones: int, now: float) -> bool:
-        """Vero se in una finestra di controllo la tastiera ha mandato grezzi eventi (dal raw input) e il
-        gancio ne ha visti visti. Non dice niente sul primo piano: vedi guardia_tasti."""
+        """True if in a control window the keyboard sent raw events (from raw input) and the
+        hook saw none. It says nothing about the foreground: see key_guard."""
         return self.ok and raw_count >= MINIMUM and seen_ones == 0 and now - self._reinstalled_at >= RESTORE_EVERY
 
     def close(self) -> None:
         user32.PostThreadMessageW(self._thread.ident, 0x0012, 0, 0)  # WM_QUIT
 
     def change_key(self, which_one: str) -> None:
-        """Il tasto Grillo cambiato nelle impostazioni: vale dal prossimo tasto."""
+        """The Grillo key changed in the settings: valid from the next key."""
         self.grillo, self.grillo_name = GRILLO_KEYS[which_one]
         self._grillo = 0
 
@@ -189,10 +189,10 @@ class Keys:
         if self._to_say:
             self._to_say = False
             if self.on_restored:
-                self.on_restored()  # deve solo mettere in coda, come gli altri
+                self.on_restored()  # it must only queue, like the others
         try:
             if code == 0 and self._key(wparam in _DOWN, ctypes.cast(lparam, ctypes.POINTER(_KBD)).contents):
-                return 1  # mangiato: non arriva all'applicazione
+                return 1  # eaten: it does not reach the application
         except Exception:
             log.exception("Error in the keyboard hook")
         return user32.CallNextHookEx(None, code, wparam, lparam)
@@ -204,7 +204,7 @@ class Keys:
                 self._leave -= 1
                 return False
             if not self.also_injected:
-                return False  # quello che Grillo scrive da sé non va letto né interrompe la voce
+                return False  # what Grillo types by itself must not be read nor interrupt the voice
         if vk in self.grillo:
             if down:
                 if not self._grillo:
@@ -215,7 +215,7 @@ class Keys:
                     self._stroke(vk)
             return True
         if k.flags & _INJECTED and vk == _NEUTRAL:
-            return False  # il tasto neutro che mandiamo noi (vedi sotto): non è di nessuno
+            return False  # the neutral key we send (see below): it is nobody's
         if not down:
             self._down.discard(vk)
             if vk in self._swallowed:
@@ -234,16 +234,16 @@ class Keys:
             return True
         if self._grillo:
             if vk in CTRL | SHIFT | ALT:
-                return False  # i modificatori passano: servono a comporre il comando
+                return False  # the modifiers pass: they are needed to compose the command
             self._used = True
             self._swallowed.add(vk)
             alt = bool(self._down & ALT)
             if not repeated:
                 if alt:
-                    # Alt tenuto: l'applicazione l'ha visto scendere e non vedrà questo tasto, così al rilascio
-                    # aprirebbe la barra dei menu. Un tasto che non fa niente, adesso che Alt è ancora giù, lo
-                    # impedisce (lo stesso trucco di NVDA). Al rilascio sarebbe tardi: quello che il hook manda
-                    # arriva dopo l'evento in corso, cioè dopo Alt su.
+                    # Alt held: the application saw it go down and will not see this key, so on release it
+                    # would open the menu bar. A key that does nothing, now that Alt is still down,
+                    # prevents it (the same trick as NVDA). On release it would be too late: what the hook sends
+                    # arrives after the current event, that is, after Alt up.
                     user32.keybd_event(_NEUTRAL, 0, 0, 0)
                     user32.keybd_event(_NEUTRAL, 0, 2, 0)
                 self.on_command(bool(self._down & CTRL), bool(self._down & SHIFT), vk, alt)
@@ -255,7 +255,7 @@ class Keys:
         quick_ones = self.quick_ones
         if quick_ones and self.on_quick and vk not in CTRL | SHIFT | ALT | WIN and not self._down & WIN:
             ctrl, alt = bool(self._down & CTRL), bool(self._down & ALT)
-            if ctrl == alt and (ctrl, vk) in quick_ones:  # Ctrl o Alt da soli sono scorciatoie del browser
+            if ctrl == alt and (ctrl, vk) in quick_ones:  # Ctrl or Alt alone are browser shortcuts
                 self._swallowed.add(vk)
                 self.on_quick(ctrl, bool(self._down & SHIFT), vk)
                 return True
@@ -263,7 +263,7 @@ class Keys:
         return False
 
     def _stroke(self, vk: int) -> None:
-        """Tasto Grillo premuto da solo: al secondo colpo ravvicinato fa quello che farebbe di suo."""
+        """Grillo key pressed alone: at the second close press it does what it would do on its own."""
         before, when = self._last_stroke
         now = time.monotonic()
         if before == vk and now - when < DOUBLE:
@@ -275,7 +275,7 @@ class Keys:
             self._last_stroke = (vk, now)
 
     def _character(self, vk: int, scan: int) -> str:
-        """Il carattere che questo tasto scrive, se ne scrive uno (con Ctrl o Alt è una scorciatoia)."""
+        """The character this key types, if it types one (with Ctrl or Alt it is a shortcut)."""
         altgr = _ALTGR in self._down
         if (self._down & (CTRL | ALT | WIN)) and not altgr:
             return ""
@@ -289,6 +289,6 @@ class Keys:
         buf = ctypes.create_unicode_buffer(8)
         window = user32.GetForegroundWindow()
         layout = user32.GetKeyboardLayout(user32.GetWindowThreadProcessId(window, None))
-        # 4: non toccare lo stato della tastiera, altrimenti gli accenti morti si rompono
+        # 4: do not touch the keyboard state, otherwise dead accents break
         n = user32.ToUnicodeEx(vk, scan, state, buf, 8, 4, layout)
         return buf.value[:n] if n > 0 and buf.value[:n].isprintable() else ""

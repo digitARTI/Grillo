@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il cervello di Grillo: il modello con gli strumenti per il PC."""
+"""Grillo's brain: the model with the tools for the PC."""
 
 import datetime as dt
 import json
@@ -49,44 +49,44 @@ You remember the apps you have already used: the «Where you are» section tells
 It is now {now}.{where}{plan}{journal}"""
 
 MAX_STEPS = 14
-# Con un piano il limite di passaggi cresce con il numero di passi, fino a un tetto.
+# With a plan the step limit grows with the number of steps, up to a ceiling.
 STEPS_PER_TASK = 8
 MAX_STEPS_PLAN = 60
-# Senza piano il limite si allunga fino a questo finché il lavoro avanza (un modulo da compilare,
-# i tasti della calcolatrice): si ferma chi gira a vuoto, non chi sta lavorando.
+# Without a plan the limit stretches up to this as long as the work progresses (a form to fill in,
+# the calculator keys): it stops whoever spins idly, not whoever is working.
 MAX_STEPS_PROGRESS = 24
-# Dopo tanti passaggi sullo stesso passo del piano Grillo si sente ricordare di sbloccarsi.
-# Si ferma e chiede aiuto dopo STALL_STOP passaggi senza progressi (nessuna azione che abbia
-# cambiato qualcosa sullo schermo): un passo lungo che avanza, come compilare un modulo campo
-# per campo, non è un passo bloccato. Si ferma anche dopo troppe azioni di fila andate a vuoto.
+# After so many steps on the same plan step, Grillo is reminded to unblock itself.
+# It stops and asks for help after STALL_STOP steps without progress (no action that
+# changed anything on the screen): a long step that advances, like filling in a form field
+# by field, is not a blocked step. It also stops after too many actions in a row that came to nothing.
 STALL_STEPS = 8
 STALL_STOP = 16
 MAX_BAD_STREAK = 6
-MAX_SECONDS = 10 * 60  # oltre, una richiesta si ferma e chiede aiuto (con un piano, «continua» riparte)
-# Un piano lasciato a metà resta valido per riprenderlo ("continua"), poi scade.
+MAX_SECONDS = 10 * 60  # beyond this, a request stops and asks for help (with a plan, "continua" restarts it)
+# A plan left half done stays valid so it can be resumed ("continua"), then it expires.
 PLAN_TTL = 15 * 60
 MAX_HISTORY = 30
-# Molti modelli ragionano prima di rispondere e il ragionamento consuma token: il limite di
-# token deve lasciare spazio al ragionamento, se no la risposta arriva vuota.
+# Many models reason before answering and the reasoning consumes tokens: the token limit
+# must leave room for the reasoning, otherwise the answer comes back empty.
 MAX_TOKENS = 4096
 
-# Azioni dopo le quali Grillo rilegge la finestra per vedere cosa è cambiato,
-# con i secondi massimi da aspettare che l'app reagisca.
+# Actions after which Grillo rereads the window to see what changed,
+# with the maximum seconds to wait for the app to react.
 _WATCH = {"click": 2.0, "press_keys": 2.0, "write_text": 1.0, "show_window": 1.0, "wait_for": 1.0,
           "open_program": 8.0, "open_web": 5.0, "write_clipboard": 1.0}
-# Letture dello schermo ed effetti: valgono solo finché non si agisce, i vecchi si accorciano.
+# Screen readings and effects: valid only until you act, the old ones are shortened.
 _SCREEN_READS = {"read_screen", "list_windows"}
 _STALE_KEEP = 300
-# Risultati che dicono che l'azione non è stata fatta.
+# Results that say the action was not done.
 _FAILED = ("No program called", "Unknown control", "Control [", "I am not sure which control", "No window",
            "No open windows", "No process", "Unknown key", "Error", "Unknown tool", "Invalid arguments",
            "Give me the number", "The window has no", "Invalid command", "Invalid action", "The user cancelled")
 
-# Indizi di una richiesta composta da più azioni.
+# Hints of a request made of several actions.
 
-# Al modello, quando risponde vuoto: la si toglie dalla storia appena risponde.
+# To the model, when it answers empty: it is removed from the history as soon as it answers.
 _ANSWER_NOW = "(Answer the user now, in one sentence.)"
-# Il diario: un clic chiesto descrivendo il controllo, non con il numero.
+# The log: a click requested by describing the control, not by number.
 _CLICK_BY_WORDS = "click describing the control in words"
 
 PLAN_TOOLS = [
@@ -120,12 +120,12 @@ PLAN_TOOLS = [
 
 
 def client(role: str = "cervello") -> OpenAI:
-    """Il client del motore scelto per il ruolo (cervello, decisore o vista): vedi provider.py."""
+    """The client of the engine chosen for the role (brain, decider or vision): see provider.py."""
     return provider.client(role)
 
 
 class _Reply:
-    """Un passaggio del modello, ricomposto allo stesso modo con o senza streaming."""
+    """One step of the model, recomposed the same way with or without streaming."""
 
     def __init__(self, text: str, reasoning: str, calls: list[dict], finish: str | None):
         self.text, self.reasoning, self.calls, self.finish = text, reasoning, calls, finish
@@ -137,27 +137,27 @@ class Brain:
         self._api = api
         self._confirm = confirm
         self._on_tool = on_tool
-        # Riceve il testo mentre il modello lo scrive, per cominciare a preparare la voce; None se poi
-        # arrivano chiamate a strumenti (era un commento, non la risposta). Senza, niente streaming.
+        # Receives the text while the model writes it, to start preparing the voice; None if tool
+        # calls arrive afterwards (it was a comment, not the answer). Without it, no streaming.
         self._on_text = on_text
         self._history: list[dict] = []
-        self._tool_names: dict[str, str] = {}  # id chiamata -> strumento, per accorciare le letture vecchie
-        # Piano della richiesta in corso: [{"passo": ..., "fatto": bool, "esito": ...}]
+        self._tool_names: dict[str, str] = {}  # call id -> tool, to shorten old readings
+        # Plan of the request in progress: [{"step": ..., "done": bool, "outcome": ...}]
         self._plan: list[dict] = []
         self._plan_at = 0.0
-        self._since_update = 0  # passaggi del modello dall'ultimo aggiornamento del piano
-        self._since_progress = 0  # passaggi senza un'azione che abbia cambiato lo schermo (o il piano)
-        # Diario delle azioni di questa richiesta: [{"azione", "esito", "effetto"}]. Serve a
-        # non ripetere quello che non funziona e ad accorgersi degli interruttori.
+        self._since_update = 0  # model steps since the last plan update
+        self._since_progress = 0  # steps without an action that changed the screen (or the plan)
+        # Journal of this request's actions: [{"azione", "esito", "effetto"}]. Used to
+        # avoid repeating what does not work and to notice the toggles.
         self._journal: list[dict] = []
-        self._bad_streak = 0  # azioni di fila fallite o senza effetto
-        self._busy = threading.Lock()  # una richiesta alla volta
-        self._granted = 0  # passaggi concessi alla richiesta in corso (vedi _more_steps)
-        self._gen = 0  # cresce a ogni reset: una richiesta in corso se ne accorge e si ferma
-        self._since = 0.0  # inizio della richiesta in corso (time.time), per la mappa delle app
+        self._bad_streak = 0  # actions in a row that failed or had no effect
+        self._busy = threading.Lock()  # one request at a time
+        self._granted = 0  # steps granted to the request in progress (see _more_steps)
+        self._gen = 0  # grows at every reset: a request in progress notices and stops
+        self._since = 0.0  # start of the request in progress (time.time), for the app map
 
     def cancel(self) -> None:
-        """Ferma la richiesta in corso al prossimo passaggio (tasto Annulla del display)."""
+        """Stops the request in progress at the next step (the display's Cancel key)."""
         self._gen += 1
 
     def reset(self) -> None:
@@ -174,7 +174,7 @@ class Brain:
             return self._ask(text)
         finally:
             if self._pending():
-                self._plan_at = time.monotonic()  # la scadenza del piano parte da quando si è fermato
+                self._plan_at = time.monotonic()  # the plan's expiry starts from when it stopped
             self._busy.release()
 
     def _ask(self, text: str) -> str:
@@ -182,9 +182,9 @@ class Brain:
             log.info("Plan expired, forgetting it")
             self._plan = []
         if self._plan and not self._pending():
-            self._plan = []  # completato in una richiesta finita senza risposta: non serve più
+            self._plan = []  # completed in a request that ended without an answer: no longer needed
         if not self._pending():
-            self._journal = []  # richiesta nuova: i tentativi di prima non contano più
+            self._journal = []  # new request: the earlier attempts no longer count
         gen, self._since = self._gen, time.time()
         self._history.append({"role": "user", "content": text})
         now = dt.datetime.now().strftime("%H:%M on %A %d %B %Y")
@@ -209,7 +209,7 @@ class Brain:
             self._compact()
             system = SYSTEM.format(user=_user(), language=profile().llm_language_name, now=now, where=self._where(),
                                    plan=self._plan_prompt(hint and not self._plan), journal=self._journal_prompt())
-            # Dopo qualche colpo a vuoto conviene che ragioni un po' di più.
+            # After a few idle blows it is better that it reasons a bit more.
             effort = "medium" if self._bad_streak >= 2 else "low"
             t0 = time.monotonic()
             reply = self._complete(
@@ -224,7 +224,7 @@ class Brain:
                 log.debug("Reasoning: %s", reply.reasoning)
             if not reply.calls:
                 answer = _strip_think(reply.text)
-                if not answer and empty < 1:  # risposta vuota: chiede di concludere
+                if not answer and empty < 1:  # empty answer: asks it to conclude
                     empty += 1
                     self._history.append({"role": "user", "content": _ANSWER_NOW})
                     continue
@@ -232,13 +232,13 @@ class Brain:
                 self._history = [m for m in self._history if m.get("content") != _ANSWER_NOW]
                 self._history.append({"role": "assistant", "content": answer})
                 if self._plan and not self._pending():
-                    self._plan = []  # tutto fatto: il piano non serve più
+                    self._plan = []  # all done: the plan is no longer needed
                 self._trim()
                 return answer
             if gen != self._gen:
                 return self._abort()
-            # Le risposte si preparano tutte e si aggiungono insieme alla chiamata: nella storia
-            # una chiamata a strumento non resta mai senza la sua risposta (l'API la rifiuterebbe).
+            # The answers are all prepared and added together with the call: in the history
+            # a tool call never stays without its answer (the API would refuse it).
             results = []
             for call in reply.calls:
                 self._tool_names[call["id"]] = call["function"]["name"]
@@ -249,7 +249,7 @@ class Brain:
             self._history.append({"role": "assistant", "content": reply.text, "tool_calls": reply.calls})
             self._history += results
         if self._pending():
-            # Il piano resta: con "continua" Grillo riparte dal passo dove si è fermato.
+            # The plan stays: with "continua" Grillo restarts from the step where it stopped.
             n, cur = self._current()
             answer = _("I stopped at step {n} of {total}, {step}. Tell me if I should go on.").format(
                 n=n, total=len(self._plan), step=cur["step"])
@@ -266,7 +266,7 @@ class Brain:
             msg = choice.message
             return _Reply(msg.content or "", provider.reasoning(msg.model_extra),
                           [c.model_dump() for c in msg.tool_calls or []], choice.finish_reason)
-        # In streaming: il ragionamento arriva per primo, poi il testo e le eventuali chiamate a strumenti.
+        # When streaming: the reasoning arrives first, then the text and any tool calls.
         text, reasoning, calls, finish = "", [], {}, None
         for chunk in provider.create(self._api, "cervello", stream=True, **kw):
             if not chunk.choices:
@@ -287,33 +287,33 @@ class Brain:
                     call["function"]["arguments"] += c.function.arguments or ""
             finish = choice.finish_reason or finish
         if calls and text.strip():
-            self._on_text(None)  # il testo era un commento prima degli strumenti, non va detto
+            self._on_text(None)  # the text was a comment before the tools, it must not be said
         return _Reply(text, "".join(reasoning), [calls[i] for i in sorted(calls)], finish)
 
-    # --- diario delle azioni ----------------------------------------------------------
+    # --- action journal ----------------------------------------------------------
 
     def _note(self, name: str, args: dict, result: str,
               change: tuple[set[str], set[str]] | None = None) -> str:
-        """Registra l'esito di un'azione e, se serve, aggiunge al risultato un avviso
-        basato sui tentativi precedenti (stessa azione già fallita, interruttori).
-        change: cosa è comparso e cosa è sparito sullo schermo dopo l'azione."""
+        """Records the outcome of an action and, if needed, adds to the result a warning
+        based on the earlier attempts (the same action already failed, toggles).
+        change: what appeared and what disappeared on the screen after the action."""
         if result.startswith(_FAILED):
             outcome = "failed"
         elif "Effect: no visible change" in result:
             outcome = "no effect"
         else:
-            outcome = "ok"  # anche un'attesa senza novità: aspettare non è un tentativo fallito
+            outcome = "ok"  # a wait with nothing new too: waiting is not a failed attempt
         clicked = re.match(r"Clicked \[\d+\] (.+?) in «", result)
         if clicked:
             sig = f"click on {clicked.group(1)}"
         elif name == "click" and not args.get("number"):
             sig = _CLICK_BY_WORDS
-        elif name in ("write_text", "write_clipboard"):  # il testo scritto non serve e non va ricordato
+        elif name in ("write_text", "write_clipboard"):  # the text written is not needed and must not be remembered
             sig = f"{name} ({len(str(args.get('text', '')))} characters)"
         else:
             sig = f"{name} {json.dumps(args, ensure_ascii=False)}"
         effect = result.partition("Effect: ")[2]
-        # Riassunto di una riga: gli elenchi «[N] tipo «nome» · zona» diventano solo i nomi.
+        # One-line summary: the lists "[N] type "name" · zone" become just the names.
         parts = []
         for line in effect.splitlines():
             if line.startswith("["):
@@ -327,8 +327,8 @@ class Brain:
         self._journal.append({"azione": sig, "esito": outcome, "effetto": summary,
                               "comparsi": appeared, "spariti": gone})
         self._bad_streak = 0 if outcome == "ok" else self._bad_streak + 1
-        # Il lavoro avanza se l'azione ha cambiato qualcosa: controlli, testi, campo attivo, finestra,
-        # pixel. Non contano le attese a vuoto e gli spostamenti del cursore, che non si vedono.
+        # The work progresses if the action changed something: controls, texts, active field, window,
+        # pixels. Idle waits and cursor movements, which cannot be seen, do not count.
         if outcome == "ok" and effect.strip() and not effect.startswith(("while waiting", "nothing visible")):
             self._since_progress = 0
         failed_before = [j for j in same if j["esito"] != "ok"]
@@ -338,7 +338,7 @@ class Brain:
             return (f"{result}\nWarning: this is attempt {len(failed_before) + 1} at this action that does not work "
                     f"in this request. Do not repeat it: {hint}.")
         prev = next((j for j in reversed(same) if j["esito"] == "ok"), None)
-        # Interruttore: questa volta è ricomparso solo ciò che era sparito la volta prima (o viceversa).
+        # Toggle: this time only what had disappeared the time before reappeared (or vice versa).
         if prev and (appeared or gone) and appeared <= prev["spariti"] and gone <= prev["comparsi"]:
             return (f"{result}\nWarning: this action undid what it had done the previous time "
                     "(before: " + prev["effetto"][:150] + "). It is a toggle that opens and closes the same thing: "
@@ -357,7 +357,7 @@ class Brain:
         return "\n\nIn this request these actions did not work, do not repeat them:\n" + "\n".join(lines)
 
     def _abort(self) -> str:
-        """Richiesta interrotta (Annulla sul display o /nuova): la storia resta coerente."""
+        """Request interrupted (Cancel on the display or /nuova): the history stays consistent."""
         log.info("Request interrupted")
         if self._history and self._history[-1]["role"] != "assistant":
             self._history.append({"role": "assistant", "content": "(Interrupted by the user.)"})
@@ -368,7 +368,7 @@ class Brain:
         return self._bad_streak >= MAX_BAD_STREAK or (self._pending() and self._since_progress >= STALL_STOP)
 
     def _stop_stuck(self) -> str:
-        """Meglio fermarsi e chiedere che girare a vuoto per minuti."""
+        """Better to stop and ask than to spin idly for minutes."""
         log.info("Stuck: %d empty actions in a row, %d passes on the current step, %d without progress",
                  self._bad_streak, self._since_update, self._since_progress)
         if self._pending():
@@ -381,7 +381,7 @@ class Brain:
         self._trim()
         return _("I got stuck: I tried several ways without success. Can you give me a hint?")
 
-    # --- piano -------------------------------------------------------------------
+    # --- plan -------------------------------------------------------------------
 
     def _pending(self) -> bool:
         return any(not p["done"] for p in self._plan)
@@ -390,9 +390,9 @@ class Brain:
         return next((i + 1, p) for i, p in enumerate(self._plan) if not p["done"])
 
     def _more_steps(self, step: int) -> bool:
-        """Si continua entro il limite di passaggi. Il limite non scende mai durante una richiesta:
-        annullare il piano alla fine (create_plan vuoto) non deve fermare Grillo a un passo dalla
-        risposta. Senza piano si allunga fino a MAX_STEPS_PROGRESS finché il lavoro avanza."""
+        """Continues within the step limit. The limit never drops during a request:
+        cancelling the plan at the end (empty create_plan) must not stop Grillo one step from
+        the answer. Without a plan it stretches up to MAX_STEPS_PROGRESS as long as the work progresses."""
         self._granted = max(self._granted, self._budget())
         return step < self._granted or (step < MAX_STEPS_PROGRESS and self._since_progress <= 2)
 
@@ -423,7 +423,7 @@ class Brain:
         return out
 
     def _create_plan(self, steps: list[str] | str) -> str:
-        if isinstance(steps, str):  # qualche volta arriva come testo, un passo per riga
+        if isinstance(steps, str):  # sometimes it arrives as text, one step per line
             steps = re.split(r"\n|;", steps)
         clean_steps = [re.sub(r"^\s*\d+[.)]\s*", "", str(s)).strip() for s in steps]
         done = [p for p in self._plan if p["done"]]
@@ -441,7 +441,7 @@ class Brain:
         if not self._pending():
             return "There is no step to mark: if needed, create the plan first"
         n, cur = self._current()
-        cur["done"], cur["outcome"] = True, outcome.strip()[:2000]  # può contenere un riepilogo da usare dopo
+        cur["done"], cur["outcome"] = True, outcome.strip()[:2000]  # may contain a summary to use later
         self._plan_at = time.monotonic()
         self._since_update = self._since_progress = 0
         log.info("Plan step %d done: %s", n, cur["outcome"])
@@ -451,11 +451,11 @@ class Brain:
         return f"Step done. Now step {n} of {len(self._plan)}: {nxt['step']}"
 
     def _compact(self) -> None:
-        """Accorcia le letture dello schermo e gli effetti superati da altri più recenti:
-        tengono il contesto pieno e dopo un'azione non descrivono più lo schermo. Restano
-        interi l'ultima lettura e gli ultimi due effetti; il diario ricorda gli esiti.
-        Di read_text resta intera l'ultima lettura di ogni finestra: il testo di un'altra
-        finestra (la risposta di Copilot letta prima) può servire ancora."""
+        """Shortens the screen readings and the effects superseded by more recent ones:
+        they keep the context full and after an action they no longer describe the screen. The last
+        reading and the last two effects stay whole; the journal remembers the outcomes.
+        Of read_text the last reading of each window stays whole: the text of another
+        window (the Copilot answer read earlier) may still be needed."""
         reads, actions, texts = 0, 0, set()
         for m in reversed(self._history):
             if m["role"] != "tool":
@@ -476,11 +476,11 @@ class Brain:
             if old and len(m["content"]) > _STALE_KEEP + 50:
                 m["content"] = m["content"][:_STALE_KEEP] + " … (old, read the screen again if needed)"
 
-    # --- strumenti -----------------------------------------------------------------
+    # --- tools -----------------------------------------------------------------
 
     def _run(self, name: str, raw_args: str) -> str:
-        """Esegue uno strumento e restituisce sempre un testo, anche se qualcosa va storto:
-        un'eccezione qui lascerebbe nella storia una chiamata senza risposta."""
+        """Runs a tool and always returns a text, even if something goes wrong:
+        an exception here would leave a call without an answer in the history."""
         try:
             return self._run_tool(name, raw_args)
         except Exception as e:
@@ -511,15 +511,15 @@ class Brain:
             except (TypeError, AttributeError) as e:
                 return f"Invalid arguments: {e}"
         if name == "click":
-            screen.prepare(args)  # un clic su un'altra finestra: la porta davanti prima di valutarlo
+            screen.prepare(args)  # a click on another window: bring it to the front before evaluating it
         risky = t["rischioso"](args) if callable(t["rischioso"]) else t["rischioso"]
         if risky:
             target = win32gui.GetForegroundWindow()
             if not self._confirm(tools.describe_call(name, args)):
                 log.info("Cancelled by the user")
                 return self._note(name, args, "The user cancelled the action")
-            # Per confermare l'utente può aver cliccato la console o un'altra finestra: l'azione
-            # confermata va fatta dove è stata mostrata, o non va fatta.
+            # To confirm, the user may have clicked the console or another window: the confirmed
+            # action must be done where it was shown, or not done at all.
             if win32gui.GetForegroundWindow() != target and win32gui.IsWindow(target):
                 tools.bring_to_front(target)
                 time.sleep(0.4)
@@ -529,12 +529,12 @@ class Brain:
         self._on_tool(name)
         wait = _WATCH.get(name)
         before = None
-        if wait:  # una lettura di meno di un secondo fa della stessa finestra va ancora bene
+        if wait:  # a reading of the same window less than a second ago is still fine
             last = screen.last
             fresh = last and last.hwnd == win32gui.GetForegroundWindow() and time.monotonic() - last.at < 1.0
             before = last if fresh else self._look()
         if name == "wait_for":
-            # Aspetta fino al primo cambiamento (o fino allo scadere), non alla cieca.
+            # Waits until the first change (or until the deadline), not blindly.
             seconds = max(1.0, min(30.0, float(args.get("seconds") or 5)))
             t0 = time.monotonic()
             after = screen.observe(before, seconds) if before else (time.sleep(seconds) or None)
@@ -563,7 +563,7 @@ class Brain:
             result = self._note(name, args, result, change)
         if before and after and read("security.app_memory"):
             j = self._journal[-1]
-            try:  # la mappa delle app impara che cosa succede facendo questa azione da qui
+            try:  # the app map learns what happens when this action is done from here
                 memory.MAP.record(before, after, j["azione"], j["esito"], j["effetto"])
             except Exception:
                 log.exception("Cannot update the app map")
@@ -578,8 +578,8 @@ class Brain:
             return None
 
     def _where(self) -> str:
-        """La sezione «Dove sei» del prompt, dalla mappa delle app, sulla finestra di lavoro
-        (non la console di Grillo). Usa l'ultima lettura se è recente, se no rilegge."""
+        """The "Where you are" section of the prompt, from the app map, about the working window
+        (not Grillo's console). Uses the last reading if it is recent, otherwise rereads."""
         try:
             if not read("security.app_memory"):
                 return ""
@@ -602,14 +602,14 @@ class Brain:
         return f"Noted for {app}"
 
     def _trim(self) -> None:
-        """Taglia la storia togliendo i turni vecchi interi. Se l'ultimo turno da solo è troppo
-        lungo ne toglie i passaggi con strumenti più vecchi (chiamata e risposte insieme), ma tiene
-        la domanda e la risposta. Una chiamata a strumento non resta mai senza la sua risposta."""
+        """Cuts the history by removing whole old turns. If the last turn alone is too
+        long, it removes its older tool steps (call and answers together), but keeps
+        the question and the answer. A tool call never stays without its answer."""
         h = self._history
         while len(h) > MAX_HISTORY:
             nxt = next((i for i in range(1, len(h)) if h[i]["role"] == "user"), None)
             if nxt is None:
-                break  # resta solo l'ultimo turno
+                break  # only the last turn remains
             del h[:nxt]
         while len(h) > MAX_HISTORY:
             i = next((i for i in range(1, len(h) - 1) if h[i]["role"] == "assistant" and h[i].get("tool_calls")), None)
@@ -623,16 +623,16 @@ class Brain:
         self._tool_names = {k: v for k, v in self._tool_names.items() if k in alive}
 
 
-# Tasti che spostano solo il cursore o la selezione: UI Automation non lo vede, quindi «nessun
-# cambiamento visibile» è normale e non vuol dire che l'azione non abbia funzionato.
+# Keys that only move the cursor or the selection: UI Automation does not see it, so "no visible
+# change" is normal and does not mean the action did not work.
 _NAV_KEYS = {"su", "giu", "sinistra", "destra", "home", "end", "pagsu", "paggiu"}
-_SAVE = {"ctrl", "s"}  # salvare un file che ha già un nome non cambia niente di visibile
+_SAVE = {"ctrl", "s"}  # saving a file that already has a name changes nothing visible
 
 
 def _expected_silence(name: str, args: dict, result: str, after) -> str:
-    """L'Effetto delle azioni che di solito non cambiano niente di visibile ('' se non è il caso):
-    senza, il diario le conterebbe come tentativi falliti e dopo qualche spostamento del cursore
-    Grillo si fermerebbe proprio mentre sta facendo la cosa giusta."""
+    """The Effect of actions that usually change nothing visible ('' if it is not the case):
+    without it, the journal would count them as failed attempts and after a few cursor movements
+    Grillo would stop just when it is doing the right thing."""
     if name == "press_keys":
         combos = tools._combos(args)
         if combos and all(c == _SAVE for c in combos):
@@ -651,7 +651,7 @@ def _expected_silence(name: str, args: dict, result: str, after) -> str:
 
 
 def _looks_complex(text: str) -> bool:
-    """Indizio grossolano: più azioni in fila ("apri X, cerca Y, poi Z") o una richiesta lunga."""
+    """A rough hint: several actions in a row ("open X, search Y, then Z") or a long request."""
     words = profile().multi_step_words
     multi = re.search(r"\b(?:" + "|".join(re.escape(w) for w in words) + r")\b", text, re.I) if words else None
     return bool(multi) or text.count(",") >= 2 or len(text.split()) >= 25
