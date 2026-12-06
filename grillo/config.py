@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Configurazione dell'assistente. I valori vengono da settings.py: schema, file dell'utente,
-criteri dell'IT, variabili d'ambiente e, in sviluppo, il .env (vedi .env.example)."""
+"""The assistant's configuration. The values come from settings.py: schema, the user's file,
+IT policies, environment variables and, in development, the .env (see .env.example)."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,29 +9,29 @@ from pathlib import Path
 from .settings import ROOT, read
 from .languages import profile
 
-INSTANCE_MUTEX = "Local\\Grillo"  # c'è finché Grillo è aperto (lo guarda anche l'agente)
+INSTANCE_MUTEX = "Local\\Grillo"  # it exists while Grillo is open (the agent looks at it too)
 
 
 @dataclass(frozen=True)
 class Config:
-    # Il motore del cervello, del decisore e della vista si sceglie in provider.py (engines.*).
-    # Trascrizione e voce sono sempre sul PC: l'audio non va a nessun servizio in rete.
+    # The engine of the brain, the decider and the vision is chosen in provider.py (engines.*).
+    # Transcription and voice are always on the PC: the audio goes to no online service.
     whisper_model: str = read("listening.whisper")
 
-    tts_backend: str = read("assistant.voice_engine")      # kokoro | piper | reader («windows» di prima vale reader)
-    # «» vuol dire la voce predefinita della lingua: si decide quando serve (kokoro_voice, piper_voice).
+    tts_backend: str = read("assistant.voice_engine")      # kokoro | piper | reader (the earlier "windows" is the same as reader)
+    # "" means the language's default voice: decided when needed (kokoro_voice, piper_voice).
     kokoro_voice_choice: str = read("assistant.voice_kokoro")
     piper_voice_choice: str = read("assistant.voice_piper")
 
-    decider: str = read("decider.engine")                 # local | llm (il motore del ruolo «decisore») | jev
-    decider_timeout: float = read("decider.timeout")       # secondi
-    ocr_engine: str = read("smart.ocr")             # windows | rapidocr (vedi ocr.py)
+    decider: str = read("decider.engine")                 # local | llm (the engine of the "decisore" role) | jev
+    decider_timeout: float = read("decider.timeout")       # seconds
+    ocr_engine: str = read("smart.ocr")             # windows | rapidocr (see ocr.py)
     typesafe_url: str = read("decider.typesafe_url")
     jev_model: str = read("decider.jev_model")
 
     serial_port: str = read("board.port")                # auto | COM7 | off
     mic_device: str = read("listening.microphone")
-    confirm_wait: int = read("security.confirm_timeout")  # secondi
+    confirm_wait: int = read("security.confirm_timeout")  # seconds
 
     models_dir: Path = ROOT / "modelli"
 
@@ -45,7 +45,7 @@ class Config:
 
     @property
     def typesafe_api_key(self) -> str:
-        # Dalle credenziali di Windows solo quando serve: il lettore importa questo modulo e non la usa.
+        # From the Windows credentials only when needed: the reader imports this module and does not use it.
         return read("decider.typesafe_key")
 
 

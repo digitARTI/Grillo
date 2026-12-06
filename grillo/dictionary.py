@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Dizionario di pronuncia: le parole che la voce sbaglia e come dirle (fase 5 del piano).
+"""Pronunciation dictionary: the words the voice gets wrong and how to say them (phase 5 of the plan).
 
-Sta in dictionary.json accanto alle impostazioni dell'utente, come elenco di voci:
+It lives in dictionary.json next to the user's settings, as a list of entries:
     [{"written": "ACME", "spoken": "a ci emme e", "match_case": false}, ...]
-«match_case» vero: la parola si sostituisce solo scritta esattamente così (utile per le sigle che
-sono anche parole). Vale per la voce del lettore e per quella dell'assistente.
+"match_case" true: the word is replaced only when written exactly like this (useful for acronyms that
+are also words). It applies to the reader's voice and the assistant's.
 
-Sotto quello dell'utente c'è un elenco integrato, risorse/pronuncia_inglese.json, nello stesso formato:
-le parole inglesi più comuni nei programmi, riscritte perché una voce italiana le dica bene. Una parola
-dell'utente vince sempre su quella integrata; l'elenco si spegne con reader.english_words, e non vale
-quando Grillo parla inglese (respell_english_words del profilo della lingua).
-Prima delle parole, i nomi di file si spezzano perché la voce li dica bene (vedi nomi_file).
-Il testo di un campo o di un documento si legge senza l'elenco integrato e senza toccare i nomi di file
-(vedi Voce.di, scritto=True).
+Under the user's there is a built-in list, risorse/pronuncia_inglese.json, in the same format:
+the most common English words in programs, rewritten so that an Italian voice says them well. A word
+from the user always wins over the built-in one; the list is turned off with reader.english_words, and does not apply
+when Grillo speaks English (respell_english_words of the language profile).
+Before the words, file names are split so that the voice says them well (see file_names).
+The text of a field or a document is read without the built-in list and without touching file names
+(see Speaker.say, written=True).
 """
 
 import json
@@ -61,7 +61,7 @@ def read_voices(f: Path | None = None) -> list[dict]:
 
 
 def read_built_in(f: Path | None = None) -> list[dict]:
-    """Le parole dell'elenco integrato. Se il file manca o è rotto si parla lo stesso, senza."""
+    """The words of the built-in list. If the file is missing or broken, speech goes on without it."""
     f = f or BUILT_IN
     if not f.exists():
         log.warning("Built-in pronunciation list not found (%s): going without it", f)
@@ -70,7 +70,7 @@ def read_built_in(f: Path | None = None) -> list[dict]:
 
 
 def merge(integrate: list[dict], user: list[dict]) -> list[dict]:
-    """Le voci integrate che l'utente non ha ridefinito, poi le sue: a parità di parola vince lui."""
+    """The built-in entries the user has not redefined, then theirs: for the same word the user wins."""
     own = {v["written"].casefold() for v in user}
     return [v for v in integrate if v["written"].casefold() not in own] + list(user)
 
@@ -86,7 +86,7 @@ def save_voices(voices: list[dict], f: Path | None = None) -> None:
 
 
 def _rules(voices: list[dict]) -> list[tuple]:
-    """Le voci pronte per sostituire: prima quelle da scrivere esattamente così, poi le altre."""
+    """The entries ready to replace: first those to be written exactly like this, then the others."""
     exact = {v["written"]: v["spoken"] for v in voices if v["match_case"]}
     free = {v["written"].lower(): v["spoken"] for v in voices if not v["match_case"]}
     rules = []
@@ -104,27 +104,27 @@ def _apply(rules: list[tuple], text: str) -> str:
 
 
 class Pronunciation:
-    """pronuncia(testo) -> testo con le parole del dizionario sostituite. Si ricarica quando cambia."""
+    """pronounce(text) -> text with the dictionary words replaced. It reloads when it changes."""
 
     def __init__(self, voices: list[dict] | None = None, integrate: list[dict] | None = None):
         self.load(voices, integrate)
 
     def load(self, voices: list[dict] | None = None, integrate: list[dict] | None = None) -> None:
-        """Senza argomenti legge dal disco il dizionario dell'utente e, se è acceso, l'elenco integrato.
-        Con le voci date usa quelle (e le integrate date, se ci sono) senza toccare il disco."""
+        """With no arguments it reads the user's dictionary from disk and, if it is on, the built-in list.
+        With the given entries it uses those (and the built-in ones given, if any) without touching the disk."""
         if voices is None:
             voices = read_voices()
-            # L'elenco integrato riscrive le parole inglesi per una voce italiana: solo nelle lingue che lo
-            # vogliono (grillo/languages), mai in inglese.
+            # The built-in list rewrites English words for an Italian voice: only in the languages that
+            # want it (grillo/languages), never in English.
             integrate = (read_built_in() if settings.read("reader.english_words")
                          and profile().respell_english_words else [])
-        # insieme, in un colpo solo: chi parla intanto vede o le regole di prima o quelle nuove
+        # together, in one go: whoever speaks in the meantime sees either the old rules or the new ones
         self._all, self._own = _rules(merge(integrate or [], voices)), _rules(voices)
 
     def __call__(self, text: str, integrate: bool = True) -> str:
-        """integrate=False: solo il dizionario dell'utente. Serve per il testo di un campo o di un
-        documento, dove una parola inglese riscritta nasconderebbe quello che c'è scritto davvero.
-        Con integrate anche i nomi di file si spezzano in parole (nomi_file), prima del dizionario."""
+        """integrate=False: only the user's dictionary. Used for the text of a field or a
+        document, where a rewritten English word would hide what is really written.
+        With integrate, file names are also split into words (file_names), before the dictionary."""
         if not integrate:
             return _apply(self._own, text)
         return _apply(self._all, _file_names(text))

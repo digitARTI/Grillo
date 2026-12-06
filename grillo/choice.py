@@ -1,30 +1,30 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Scelta locale del controllo da usare, prima del decisore in rete (decider.py).
+"""Local choice of the control to use, before the online decider (decider.py).
 
-Quando clicca riceve un controllo descritto a parole e il nome non basta (screen._resolve), i
-candidati vanno al decisore, cioè a un modello in rete: da 1 a 5 secondi, a volte 30. Qui si
-prova prima sul PC, in meno di 10 ms anche con 600 controlli.
+When a click receives a control described in words and the name is not enough (screen._resolve), the
+candidates go to the decider, that is, to an online model: 1 to 5 seconds, sometimes 30. Here
+we try first on the PC, in under 10 ms even with 600 controls.
 
-Si sceglie da soli solo quando un candidato, e uno solo, «spiega» l'obiettivo:
-- ogni parola di contenuto dell'obiettivo sta nella sua etichetta (anche con un'altra desinenza:
-  «inoltrare» e «Inoltra»). Non servono i tipi di controllo e i verbi generici (pulsante, apri...),
-  gli oggetti generici (mail, messaggio, file...) e le parole del titolo della finestra;
-- almeno una di quelle parole non è generica: «apri la mail» non dice quale;
-- se lo spiegano in più d'uno, vince chi ha anche le altre parole dell'obiettivo (il titolo, il
-  tipo di controllo): «chiudi la scheda di YouTube» in Chrome è «Chiudi scheda YouTube», non
-  «Chiudi scheda Gmail». A parità decide il modello in rete.
-Se nessun candidato spiega l'obiettivo («la chat con Paolo Neri» senza Paolo tra i candidati),
-decide il modello in rete, come prima: può rispondere «nessuno di questi», la scelta locale no.
-Un clic sbagliato fatto con sicurezza è peggio di un secondo di attesa.
+It chooses on its own only when one candidate, and only one, "explains" the goal:
+- every content word of the goal is in its label (even with another ending:
+  "inoltrare" and "Inoltra"). Control types and generic verbs (button, open...), generic objects
+  (mail, message, file...) and the words of the window title are not needed;
+- at least one of those words is not generic: "apri la mail" (open the mail) does not say which;
+- if more than one explains it, the one with the other words of the goal too wins (the title, the
+  control type): "chiudi la scheda di YouTube" (close the YouTube tab) in Chrome is "Chiudi scheda YouTube", not
+  "Chiudi scheda Gmail". On a tie the online model decides.
+If no candidate explains the goal ("la chat con Paolo Neri", the chat with Paolo Neri, without Paolo among the candidates),
+the online model decides, as before: it can answer "none of these", the local choice cannot.
+A wrong click made with confidence is worse than a second of waiting.
 
-Il modello di significato dei comandi detti (multilingual-e5-small, route.py) qui non si usa,
-anche se la ricerca lo prevedeva (PROGETTO_SCREEN_READER.md, sezione 5). Misurato il 18/11/2026
-(tools/bench_choice.py --griglia): i candidati stanno tutti tra 0,80 e 0,95, il primo stacca il
-secondo di 0,005-0,06 anche quando è sbagliato, e le voci lunghe finiscono in fondo («la chat con
-Mario» mette «Mario Rossi, Ci sei domani?, 10:02» sedicesima su venti). Messo in ordine con le
-parole migliora poco l'ordine dei candidati, e dare al decisore solo i primi 5 ha fatto peggio
-(11 giuste su 17 e 3 timeout, contro 14 su 18 con tutti).
+The model of the meaning of spoken commands (multilingual-e5-small, route.py) is not used here,
+even though the research foresaw it (PROGETTO_SCREEN_READER.md, section 5). Measured on 18/11/2026
+(tools/bench_choice.py --griglia): the candidates are all between 0.80 and 0.95, the first beats the
+second by 0.005-0.06 even when it is wrong, and long entries end up at the bottom ("la chat con
+Mario" puts "Mario Rossi, Ci sei domani?, 10:02" sixteenth out of twenty). Put in order with the
+words it improves the order of the candidates little, and giving the decider only the first 5 did worse
+(11 right out of 17 and 3 timeouts, against 14 out of 18 with all of them).
 """
 
 import functools
@@ -36,16 +36,16 @@ from dataclasses import dataclass
 from .i18n import current_language
 from .languages import profile
 
-# Acceso o spento: l'impostazione «smart.local_choice» se c'è, se no GRILLO_LOCAL_CHOICE
-# (o GRILLO_SCELTA_LOCALE, il nome della 0.1.x) (1/0), se no PREDEFINITA. Accesa: nella suite (^s-decisore × 2) stesso esito con 8 chiamate al
-# decisore invece di 24, nessuna scelta locale sbagliata sui 92 casi di bench_scelta, compiti del
-# livello 3 invariati.
+# On or off: the setting "smart.local_choice" if there is one, otherwise GRILLO_LOCAL_CHOICE
+# (or GRILLO_SCELTA_LOCALE, the 0.1.x name) (1/0), otherwise the DEFAULT. On: in the suite (^s-decider x 2) same outcome with 8 calls to the
+# decider instead of 24, no wrong local choice on the 92 cases of bench_choice, level 3
+# tasks unchanged.
 DEFAULT = True
 
 _ACCENTS = str.maketrans("àáèéìíòóùú", "aaeeiioouu")
-# Le parole che non dicono quale controllo (articoli, preposizioni, congiunzioni) e quelle generiche,
-# che non servono e non bastano (tipi di controllo, verbi e oggetti generici: li hanno in tanti), sono
-# quelle della lingua: grillo/languages, control_stopwords e control_generic.
+# The words that do not say which control (articles, prepositions, conjunctions) and the generic ones,
+# which are not needed and not enough (control types, generic verbs and objects: many have them), are
+# those of the language: grillo/languages, control_stopwords and control_generic.
 
 
 def activate() -> bool:
@@ -64,9 +64,9 @@ def words(text: str) -> tuple[str, ...]:
     return _words(text, current_language())
 
 
-@functools.lru_cache(maxsize=20_000)  # le etichette tornano uguali a ogni lettura della finestra
+@functools.lru_cache(maxsize=20_000)  # the labels come back the same at every reading of the window
 def _words(text: str, language: str) -> tuple[str, ...]:
-    # Anche le parole dell'inglese: l'obiettivo lo scrive il modello, che legge prompt in inglese.
+    # The English words too: the goal is written by the model, which reads prompts in English.
     empty_ones = profile(language).control_stopwords | profile("en").control_stopwords
     text = text.lower().translate(_ACCENTS)
     return tuple(w for w in re.findall(r"[a-z]+|\d+", text) if w.isdigit() or (len(w) > 1 and w not in empty_ones))
@@ -74,37 +74,37 @@ def _words(text: str, language: str) -> tuple[str, ...]:
 
 @functools.lru_cache(maxsize=50_000)
 def same_word(a: str, b: str) -> bool:
-    """La stessa parola, anche con un'altra desinenza: «inoltrare» e «inoltra», «registrare» e
-    «registrazione», «dispositivo» e «dispositivi»; non «commerciale» e «commenti», né «ora» e «ore»."""
+    """The same word, even with another ending: "inoltrare" and "inoltra", "registrare" and
+    "registrazione", "dispositivo" and "dispositivi"; not "commerciale" and "commenti", nor "ora" and "ore"."""
     if a == b:
         return True
     if a.isdigit() or b.isdigit():
         return False
     short = min(len(a), len(b))
-    if short < 5:  # parole corte: solo il plurale («team» e «teams»)
+    if short < 5:  # short words: only the plural ("team" and "teams")
         return abs(len(a) - len(b)) == 1 and (a.startswith(b) or b.startswith(a))
     return len(os.path.commonprefix([a, b])) >= max(5, short - 2)
 
 
 def in_common(goal: str, label: str) -> set[str]:
-    """Le parole dell'obiettivo che stanno nell'etichetta."""
+    """The words of the goal that are in the label."""
     own = words(label)
     return {w for w in words(goal) if any(same_word(w, x) for x in own)}
 
 
 @dataclass
 class Choice:
-    choice: str | None  # l'id scelto, None se deve decidere il modello in rete
-    reason: str         # perché non si è scelto da soli (per il diario)
+    choice: str | None  # the chosen id, None if the online model must decide
+    reason: str         # why it did not choose on its own (for the log)
     ms: float
 
 
 def choose(goal: str, options: dict[str, str], window: str = "") -> Choice:
-    """Il controllo per obiettivo tra le opzioni (id -> etichetta), se lo si può dire con sicurezza.
-    finestra: il titolo, le cui parole possono mancare nell'etichetta. L'opzione «nessuno di questi»
-    non si considera."""
+    """The control for a goal among the options (id -> label), if it can be said with confidence.
+    window: the title, whose words may be missing from the label. The option "none of these"
+    is not considered."""
     t0 = time.perf_counter()
-    ids = [i for i in options if i != "0"]  # «0»: nessuno di questi (decider.NONE_OF_THESE)
+    ids = [i for i in options if i != "0"]  # "0": none of these (decider.NONE_OF_THESE)
     if not ids or not goal.strip():
         return Choice(None, "nothing to compare", 0.0)
     ha = {i: in_common(goal, options[i]) for i in ids}
@@ -112,9 +112,9 @@ def choose(goal: str, options: dict[str, str], window: str = "") -> Choice:
     generic = profile().control_generic | profile("en").control_generic
     distinguishing = [w for w in dict.fromkeys(words(goal)) if w not in generic]
     needed = [w for w in distinguishing if not any(same_word(w, t) for t in title)]
-    # Chi spiega l'obiettivo: ha tutte le parole che servono e almeno una che non sia generica.
+    # Who explains the goal: has all the words that matter and at least one that is not generic.
     explain = [i for i in ids if all(w in ha[i] for w in needed) and ha[i] & set(distinguishing)]
-    # Tra questi, chi ha tutte le parole degli altri e qualcuna in più.
+    # Among these, who has all the words of the others and some more.
     better = [i for i in explain if all(ha[j] < ha[i] for j in explain if j != i)]
     if not explain:
         without = [w for w in needed if not any(w in ha[i] for i in ids)]

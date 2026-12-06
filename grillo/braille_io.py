@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La base comune dei driver delle barre braille con protocollo del produttore (braille_produttori/).
+"""The common base of the drivers for braille bars with the manufacturer's protocol (braille_vendors/).
 
-Tre pezzi, con le stesse idee di hwIo di NVDA perché i driver si possano portare da lì:
+Three pieces, with the same ideas as NVDA's hwIo so that drivers can be ported from there:
 
-- `PortaHid`: un dispositivo HID aperto in condivisione. `ricevi(rapporto)` arriva da un thread di lettura
-  con ogni rapporto d'ingresso intero (il primo byte è il numero del rapporto); `scrivi(dati)` riempie di
-  zeri fino alla lunghezza del rapporto d'uscita (`dim_scrittura`) e lo manda; `leggi_feature`,
-  `imposta_feature`, `imposta_rapporto_uscita` come HidD_*.
-- `PortaSeriale`: una porta seriale (USB, o Bluetooth che Windows fa vedere come COM) con pyserial.
-  `ricevi(byte)` arriva con un byte alla volta, e dentro `ricevi` si può chiamare `leggi(n)` per il resto
-  del pacchetto, come in NVDA.
-- `DriverBarra`: quello che il lettore vede (`nome`, `celle`, `scrivi(celle, cursore)`, `chiudi()`,
-  `lampeggia`), con il thread di scrittura che tiene solo l'ultima riga e fa lampeggiare il cursore. Un
-  driver implementa `_manda(celle)` e chiama `_gesto(...)` e `_persa()`.
+- `HidPort`: an HID device opened shared. `receive(report)` arrives from a reading thread
+  with each whole input report (the first byte is the report number); `write(data)` pads with
+  zeros up to the length of the output report (`write_size`) and sends it; `read_feature`,
+  `set_feature`, `set_output_report` as HidD_*.
+- `SerialPort`: a serial port (USB, or Bluetooth that Windows shows as COM) with pyserial.
+  `receive(byte)` arrives with one byte at a time, and inside `receive` you can call `read(n)` for the
+  rest of the packet, as in NVDA.
+- `DisplayDriver`: what the reader sees (`name`, `cells`, `write(cells, cursor)`, `close()`,
+  `blinks`), with the writing thread that keeps only the last row and blinks the cursor. A
+  driver implements `_send(cells)` and calls `_gesture(...)` and `_lost()`.
 
-Tutte e due le porte hanno `aspetta(secondi)`: True se nel frattempo è arrivato e si è letto qualcosa
-(come waitForRead di NVDA, per le domande al momento del collegamento).
+Both ports have `wait_for(seconds)`: True if something arrived in the meantime and was read
+(like NVDA's waitForRead, for the questions asked when connecting).
 """
 
 import ctypes
@@ -33,7 +33,7 @@ log = logging.getLogger("grillo.barra")
 
 
 class _Wait:
-    """Il «qualcosa è arrivato» per aspetta(): si azzera prima di aspettare."""
+    """The "something arrived" flag for wait_for(): it is cleared before waiting."""
 
     def __init__(self):
         self._ev = threading.Event()
@@ -86,8 +86,8 @@ class HidPort:
             data = data + bytes(self.write_size - len(data))
         buf = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
         with self._lock:
-            # Come hwIo di NVDA: niente ripiego automatico su HidD_SetOutputReport (un driver che lo vuole
-            # chiama imposta_rapporto_uscita). Un rapporto che la barra non conosce dà errore e basta.
+            # Like NVDA's hwIo: no automatic fallback to HidD_SetOutputReport (a driver that wants it
+            # calls set_output_report). A report the bar does not know just gives an error.
             written = wintypes.DWORD()
             if not k32.WriteFile(self._hs, buf, len(data), ctypes.byref(written), None):
                 raise OSError(ctypes.get_last_error(), "write to the display failed")
@@ -123,7 +123,7 @@ class HidPort:
         return self._wait.wait_for(seconds)
 
     def close(self) -> None:
-        self._closed = True   # il thread di lettura se ne accorge entro mezzo secondo e chiude tutto
+        self._closed = True   # the reading thread notices within half a second and closes everything
 
     def _read(self) -> None:
         __, __, k32 = h._win()
@@ -169,7 +169,7 @@ class HidPort:
 class SerialPort:
     def __init__(self, port: str, receive: Callable[[bytes], None], lost: Callable[[], None] | None = None,
                  speed: int = 9600, parity: str = "N", wait: float = 0.2, write_wait: float | None = None):
-        import serial  # pyserial: è già nelle dipendenze
+        import serial  # pyserial: it is already in the dependencies
 
         self.port = port
         self._receive, self._lost = receive, lost
@@ -184,7 +184,7 @@ class SerialPort:
         self._s.write(bytes(data))
 
     def read(self, n: int) -> bytes:
-        """Dentro ricevi(): il resto di un pacchetto. Meno byte se non arrivano in tempo."""
+        """Inside receive(): the rest of a packet. Fewer bytes if they do not arrive in time."""
         return self._s.read(n)
 
     def wait_for(self, seconds: float) -> bool:
@@ -224,11 +224,11 @@ class SerialPort:
 
 
 class DisplayDriver:
-    """La parte comune dei driver: scrittura con l'ultima riga e il cursore che lampeggia, gesti, perdita.
-
-    Un driver: nel suo __init__ chiama DriverBarra.__init__, apre la porta, scopre `nome` e `celle`, poi
-    chiama `self._parti()`. Implementa `_manda(celle)` (celle già con il cursore) e `_spegni()` (chiude la
-    porta). Quando arriva una combinazione di tasti chiama `self._gesto(nomi, celle_instradamento)`."""
+    """The common part of the drivers: writing with the last row and the blinking cursor, gestures, loss.
+    
+    A driver: in its __init__ calls DisplayDriver.__init__, opens the port, finds out `name` and `cells`, then
+    calls `self._start()`. It implements `_send(cells)` (cells already with the cursor) and `_turn_off()` (closes the
+    port). When a key combination arrives it calls `self._gesture(names, routing_cells)`."""
 
     name = "barra braille"
     cells = 0
@@ -241,7 +241,7 @@ class DisplayDriver:
         self._new = threading.Event()
         self._closed = False
         self._lock = threading.Lock()
-        self._last: list[int] | None = None   # l'ultima riga mandata davvero
+        self._last: list[int] | None = None   # the last row really sent
 
     def _start(self) -> None:
         log.info("Display %s connected with driver %s: %d cells", self.name, type(self).__module__, self.cells)
@@ -263,7 +263,7 @@ class DisplayDriver:
             log.exception("Closing the display failed")
 
     def redraw(self) -> None:
-        """Riscrive la riga anche se è uguale all'ultima: la barra l'ha persa (cambio di modo, celle nuove)."""
+        """Rewrites the row even if it is the same as the last one: the bar lost it (mode change, new cells)."""
         self._last = None
         self._new.set()
 
@@ -299,7 +299,7 @@ class DisplayDriver:
             if line is None:
                 continue
             on = True if arrived else (not on if blinks else True)
-            n = self.cells   # può cambiare dopo il collegamento (Help Tech dice le celle vere più tardi)
+            n = self.cells   # can change after connecting (Help Tech reports the real cells later)
             cells = h.with_cursor(line[0][:n] + [0] * max(0, n - len(line[0])), line[1], on)
             if cells == self._last:
                 continue
@@ -312,11 +312,11 @@ class DisplayDriver:
                 return
 
 
-# --- che cosa c'è attaccato -------------------------------------------------------------------
+# --- what is plugged in -------------------------------------------------------------------
 
 class Found:
-    """Un dispositivo USB che potrebbe essere una barra: tipo «hid» o «seriale», VID, PID, dove (il percorso
-    HID o la porta COM), il nome del prodotto e, per l'HID, la pagina di utilizzo."""
+    """A USB device that might be a bar: kind "hid" or "serial", VID, PID, where (the HID path
+    or the COM port), the product name and, for HID, the usage page."""
 
     def __init__(self, kind: str, vid: int, pid: int, where: str, name: str = "", page: int = 0):
         self.kind, self.vid, self.pid, self.where, self.name, self.page = kind, vid, pid, where, name, page
@@ -327,8 +327,8 @@ class Found:
 
 
 def hid_present(skip: set[str] | None = None, failed: set[str] | None = None) -> list[Found]:
-    """I dispositivi HID, con VID, PID e pagina. Quelli in `salta` non si aprono nemmeno; quelli che non si
-    aprono finiscono in `falliti`."""
+    """The HID devices, with VID, PID and page. Those in `skip` are not even opened; those that do not
+    open end up in `failed`."""
     hid, __, k32 = h._win()
     out = []
     for p in h.paths():
@@ -354,7 +354,7 @@ def hid_present(skip: set[str] | None = None, failed: set[str] | None = None) ->
 
 
 def serials_present() -> list[Found]:
-    """Le porte seriali USB con VID e PID (pyserial). Quelle Bluetooth non hanno VID e PID: non ci sono."""
+    """The USB serial ports with VID and PID (pyserial). Bluetooth ones have no VID and PID: they are not there."""
     try:
         from serial.tools import list_ports
     except ImportError:
@@ -367,7 +367,7 @@ _BT_ADDRESS = re.compile(r"&([0-9A-F]{12})_", re.IGNORECASE)
 
 
 def bluetooth_name(address: str) -> str:
-    """Il nome con cui si è presentato un dispositivo Bluetooth abbinato (dal registro, come fa NVDA)."""
+    """The name a paired Bluetooth device introduced itself with (from the registry, as NVDA does)."""
     try:
         import winreg
 
@@ -382,8 +382,8 @@ def bluetooth_name(address: str) -> str:
 
 
 def bluetooth_address(hwid: str) -> str | None:
-    """L'indirizzo del dispositivo da una porta seriale Bluetooth (BTHENUM\\...&0007800C1234_C...). None per le porte
-    in ingresso, che non hanno un dispositivo dall'altra parte (indirizzo tutto zero)."""
+    """The device address from a Bluetooth serial port (BTHENUM\\...&0007800C1234_C...). None for incoming
+    ports, which have no device on the other end (address all zeros)."""
     if "BTHENUM" not in (hwid or "").upper():
         return None
     m = _BT_ADDRESS.search(hwid)
@@ -393,8 +393,8 @@ def bluetooth_address(hwid: str) -> str | None:
 
 
 def ports_present() -> tuple[list[Found], list[Found]]:
-    """Le porte seriali USB (con VID e PID) e quelle Bluetooth (con il nome), chiedendo a Windows una volta sola:
-    l'elenco delle porte è lento."""
+    """The USB serial ports (with VID and PID) and the Bluetooth ones (with the name), asking Windows only once:
+    the list of ports is slow."""
     try:
         from serial.tools import list_ports
     except ImportError:
@@ -412,7 +412,7 @@ def ports_present() -> tuple[list[Found], list[Found]]:
 
 
 def bluetooth_present() -> list[Found]:
-    """Le porte seriali Bluetooth in uscita, con il nome del dispositivo abbinato (VID e PID non ci sono)."""
+    """The outgoing Bluetooth serial ports, with the name of the paired device (VID and PID are not there)."""
     try:
         from serial.tools import list_ports
     except ImportError:
@@ -427,12 +427,12 @@ def bluetooth_present() -> list[Found]:
     return out
 
 
-# Barre che Grillo riconosce ma non sa ancora usare: lo si dice appena le si collega, invece di tacere.
-UNSUPPORTED = {0x0F4E: "Freedom Scientific Focus", 0x0798: "Optelec ALVA"}   # i VID e i modelli
+# Bars that Grillo recognizes but cannot use yet: this is said as soon as they are connected, instead of staying silent.
+UNSUPPORTED = {0x0F4E: "Freedom Scientific Focus", 0x0798: "Optelec ALVA"}   # the VIDs and the models
 
 
 def unsupported_warning(vid: int) -> str:
-    """Che cosa si dice di una barra riconosciuta ma non supportata (vedi NON_SUPPORTATE)."""
+    """What is said about a bar that is recognized but not supported (see UNSUPPORTED)."""
     if vid == 0x0F4E:
         return _("You connected a Freedom Scientific Focus. For now Grillo only uses it if it is a recent "
                  "model set to HID braille")
@@ -440,7 +440,7 @@ def unsupported_warning(vid: int) -> str:
 
 
 def usb_present() -> list[tuple[int, int]]:
-    """VID e PID di tutti i dispositivi USB collegati (anche quelli senza driver, che non sono HID)."""
+    """VID and PID of all the USB devices connected (also those without a driver, which are not HID)."""
     __, setup, __ = h._win()
     if not hasattr(setup, "_instance_ready"):
         setup.SetupDiGetClassDevsW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR, wintypes.HWND, ctypes.c_uint32]

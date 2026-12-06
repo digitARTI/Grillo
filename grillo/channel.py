@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il canale tra i processi di Grillo (fase 2 del piano per l'applicazione unica).
+"""The channel between Grillo's processes (phase 2 of the single-application plan).
 
-Il supervisore apre una named pipe della sessione e i figli (nucleo, assistente, interfaccia) si
-collegano con la chiave casuale che il supervisore passa loro nell'ambiente (GRILLO_CHANNEL).
-L'autenticazione è nei due sensi (multiprocessing.connection): un programma che non ha la chiave
-non può né parlare a Grillo né fingersi il supervisore.
+The supervisor opens a named pipe for the session and the children (core, assistant, interface) connect with
+the random key the supervisor passes them in the environment (GRILLO_CHANNEL).
+Authentication goes both ways (multiprocessing.connection): a program without the key
+can neither talk to Grillo nor pose as the supervisor.
 
-Ogni messaggio è un dizionario JSON con «t» (che cos'è) e «a» (a chi va: nucleo, assistente,
-interfaccia, supervisore, tutti); il supervisore lo inoltra e aggiunge «da». Un messaggio può
-portare dei byte, per esempio l'audio di una risposta.
+Each message is a JSON dictionary with "t" (what it is) and "a" (who it goes to: core, assistant,
+interface, supervisor, everyone); the supervisor forwards it and adds "da" (from). A message can
+carry bytes, for example the audio of an answer.
 
-Regole:
-- invia() non aspetta mai: mette in coda e torna. Il thread dell'hook di tastiera lo può chiamare;
-- i messaggi arrivano in un thread a parte, uno alla volta: chi li riceve non deve bloccarsi a lungo;
-- chiedi() aspetta una risposta, ma non va chiamato dal thread che riceve i messaggi;
-- una conferma di un'azione rischiosa la dà solo chi ha sentito l'utente (i tasti del nucleo,
-  l'overlay, il display): il canale la porta, non la inventa.
+Rules:
+- send() never waits: it queues and returns. The keyboard hook thread can call it;
+- messages arrive on a separate thread, one at a time: whoever receives them must not block for long;
+- ask() waits for an answer, but must not be called from the thread that receives messages;
+- a confirmation of a risky action is given only by whoever heard the user (the core's keys,
+  the overlay, the display): the channel carries it, it does not invent it.
 """
 
 import ctypes
@@ -36,11 +36,11 @@ log = logging.getLogger("grillo.channel")
 VERSION = 1
 ENVIRONMENT = "GRILLO_CHANNEL"
 PROCESSES = ("nucleo", "assistente", "interfaccia")
-_TOO_MANY = 2000  # messaggi in coda verso un processo che non legge: oltre si buttano
+_TOO_MANY = 2000  # messages queued towards a process that is not reading: beyond this they are dropped
 
 
 def present() -> bool:
-    """Questo processo è stato avviato dal supervisore."""
+    """This process was started by the supervisor."""
     return bool(os.environ.get(ENVIRONMENT))
 
 
@@ -55,7 +55,7 @@ def _decode(packet: bytes) -> tuple[dict, bytes]:
 
 
 class _Output:
-    """Una connessione con la sua coda e il suo thread di invio: chi invia non aspetta mai."""
+    """A connection with its queue and its sending thread: whoever sends never waits."""
 
     def __init__(self, conn, name: str, on_broken: Callable[[], None] | None = None):
         self.conn, self.name, self.on_broken = conn, name, on_broken
@@ -92,10 +92,10 @@ class _Output:
 
 
 class Hub:
-    """Nel supervisore: accetta i figli e inoltra i loro messaggi.
-
-    su_messaggio(da, msg, dati) riceve quelli per il supervisore e anche «collegato» e
-    «scollegato» quando un figlio arriva o se ne va."""
+    """In the supervisor: accepts the children and forwards their messages.
+    
+    on_message(from, msg, data) receives those for the supervisor and also "linked" and
+    "unlinked" when a child arrives or leaves."""
 
     def __init__(self, on_message: Callable[[str, dict, bytes], None]):
         self.on_message = on_message
@@ -103,8 +103,8 @@ class Hub:
         session = ctypes.c_ulong()
         ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session))
         user = re.sub(r"[^A-Za-z0-9_.-]", "_", os.environ.get("USERNAME", "utente"))
-        # PID e una parte casuale nel nome: un altro programma non può aprire la pipe prima di noi con
-        # un nome noto (e la chiave fa il resto).
+        # PID and a random part in the name: another program cannot open the pipe before us with
+        # a known name (and the key does the rest).
         self.address = f"\\\\.\\pipe\\Grillo-{session.value}-{user}-{os.getpid()}-{secrets.token_hex(4)}"
         self._listener = Listener(self.address, "AF_PIPE", authkey=self.key)
         self._children: dict[str, _Output] = {}
@@ -132,7 +132,7 @@ class Hub:
         while True:
             try:
                 conn = self._listener.accept()
-            except Exception as e:  # chiave sbagliata, client caduto a metà: si aspetta il prossimo
+            except Exception as e:  # wrong key, client dropped halfway: wait for the next one
                 log.warning("Connection to the channel refused: %s: %s", type(e).__name__, e)
                 continue
             threading.Thread(target=self._serve, args=(conn,), name="canale-figlio", daemon=True).start()
@@ -176,14 +176,14 @@ class Hub:
             self.to_all(msg, data, except_for=since)
         elif a in PROCESSES:
             if not self.send(a, msg, data) and msg.get("id") is not None and msg.get("t") != "risposta":
-                # Chi ha chiesto non aspetta invano: il destinatario non c'è.
+                # Whoever asked does not wait in vain: the recipient is not there.
                 self.send(since, {"t": "risposta", "id": msg["id"], "assente": True})
         else:
             log.warning("Message without a recipient from %s: %s", since, msg.get("t"))
 
 
 class Link:
-    """In un figlio: il suo capo del canale. su_messaggio(msg, dati) gira in un thread a parte."""
+    """In a child: its end of the channel. on_message(msg, data) runs on a separate thread."""
 
     def __init__(self, who: str, on_message: Callable[[dict, bytes], None],
                  on_closed: Callable[[], None] | None = None):
@@ -204,7 +204,7 @@ class Link:
         return self._output.send(_encode(msg, data))
 
     def ask(self, msg: dict, wait: float = 2.0) -> dict | None:
-        """Manda una domanda e aspetta la risposta (None se non arriva in tempo o se non c'è nessuno)."""
+        """Sends a question and waits for the answer (None if it does not arrive in time or if there is nobody)."""
         n = next(self._numbers)
         event = threading.Event()
         self._waits[n] = [event, None]

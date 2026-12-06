@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""I tasti della barra braille: che cosa fa ogni combinazione, e la scrittura dalla tastiera braille.
+"""The braille bar keys: what each combination does, and writing from the braille keyboard.
 
-Una combinazione (braille_hid.Gesto) si scrive come i nomi dei tasti in ordine alfabetico uniti da «+»,
-per esempio «dot1+space», «forward», «joystick_center» (valgono anche i nomi italiani della 0.1.x,
-«punto1+spazio», «avanti»: vedi gesture_name()). I tasti di instradamento non stanno nella mappa:
-li gestisce il lettore (cursore, avvisi, modalità studio).
+A combination (braille_hid.Gesture) is written as the key names in alphabetical order joined by "+",
+for example "dot1+space", "forward", "joystick_center" (the Italian names of 0.1.x are valid too,
+"punto1+spazio", "avanti": see gesture_name()). The routing keys are not in the map:
+the reader handles them (cursor, notices, study mode).
 
-Le azioni:
-- «display:forward», «display:back»: scorrono la barra; «display:study» accende e spegne la modalità studio;
-- «keys:<combinazione>»: tasti mandati all'applicazione, come «keys:shift+tab», «keys:alt+tab»;
-- «command:<nome>»: un comando di Grillo, con il nome del metodo che si vede in commands.py (per esempio
-  «command:read_focus», «command:read_title»).
-I nomi della 0.1.x («barra:avanti», «tasti:maiusc+tab», «comando:leggi_focus») valgono ancora.
+The actions:
+- "display:forward", "display:back": scroll the bar; "display:study" turns study mode on and off;
+- "keys:<combination>": keys sent to the application, like "keys:shift+tab", "keys:alt+tab";
+- "command:<name>": a Grillo command, with the method name seen in commands.py (for example
+  "command:read_focus", "command:read_title").
+The names of 0.1.x ("barra:avanti", "tasti:maiusc+tab", "comando:leggi_focus") are still valid.
 
-La mappa di base segue quella di NVDA per le barre HID; braille_keys.json (o braille_tasti.json, il nome della
-0.1.x, se braille_keys.json non c'è), accanto alle impostazioni, la cambia:
-{"combinazione": "azione"} aggiunge o sostituisce, {"combinazione": null} toglie.
+The base map follows NVDA's for HID bars; braille_keys.json (or braille_tasti.json, the 0.1.x name,
+if braille_keys.json is not there), next to the settings, changes it:
+{"combination": "action"} adds or replaces, {"combination": null} removes.
 
-Le combinazioni di soli punti che non sono nella mappa si scrivono (Scrittura): la tastiera braille della
-barra scrive come la tastiera del PC. Spazio da solo è lo spazio, punto 7 da solo cancella, punto 8 da
-solo è Invio (come in NVDA).
+Combinations of dots only that are not in the map are written (Writing): the bar's braille keyboard
+writes like the PC keyboard. Space alone is the space, dot 7 alone deletes, dot 8 alone is
+Enter (as in NVDA).
 """
 
 import json
@@ -33,15 +33,15 @@ from . import migrate
 
 log = logging.getLogger("grillo.barra")
 
-# Gesture, key and action names are English. The Italian names of Grillo 0.1.x («punto1+spazio»,
-# «tasti:maiusc+tab», «barra:avanti», «comando:leggi_focus») are accepted forever in braille_keys.json and
+# Gesture, key and action names are English. The Italian names of Grillo 0.1.x ("punto1+spazio",
+# "tasti:maiusc+tab", "barra:avanti", "comando:leggi_focus") are accepted forever in braille_keys.json and
 # braille_tasti.json, written by hand (docs/compat-contracts.md, 9.6 and decision 4). The drivers still
 # name some keys in Italian: gesture_name() turns them into the English names before anything compares them.
 _WORDS = {"spazio": "space", "sinistro": "left", "destro": "right", "sinistra": "left", "destra": "right",
           "su": "up", "giu": "down", "centro": "center", "avanti": "forward", "indietro": "back",
           "bilanciere": "rocker", "premuto": "pressed", "tasto": "key", "inizio": "home", "fine": "end",
           "canc": "delete"}
-# Key names in «keys:...» actions.
+# Key names in "keys:..." actions.
 _KEY_WORDS = {"maiusc": "shift", "invio": "enter", "spazio": "space", "canc": "delete", "ins": "insert",
               "inizio": "home", "fine": "end", "pagsu": "pageup", "paggiu": "pagedown", "su": "up", "giu": "down",
               "sinistra": "left", "destra": "right", "applicazioni": "applications"}
@@ -92,7 +92,7 @@ BASE: dict[str, str] = {
     "joystick_left": "keys:left", "dpad_left": "keys:left",
     "joystick_right": "keys:right", "dpad_right": "keys:right",
     "joystick_center": "keys:enter", "dpad_center": "keys:enter", "rocker_pressed": "keys:enter",
-    # Come la mappa HID di NVDA (hidBrailleStandard.py).
+    # Like NVDA's HID map (hidBrailleStandard.py).
     "dot1+space": "keys:up", "dot4+space": "keys:down",
     "dot3+space": "keys:left", "dot6+space": "keys:right",
     "dot1+dot3+space": "keys:shift+tab", "dot4+dot6+space": "keys:tab",
@@ -102,17 +102,17 @@ BASE: dict[str, str] = {
     "dot1+dot2+dot3+dot4+dot5+dot6+space": "command:read_from_here",
     "dot1+dot3+dot4+dot5+space": "command:menu",
     "dot7": "keys:backspace", "dot8": "keys:enter",
-    # I tasti che arrivano da BRLTTY (braille_brlapi.py) con il loro nome.
+    # The keys that come from BRLTTY (braille_brlapi.py) with their name.
     "key_tab": "keys:tab", "key_backspace": "keys:backspace", "key_esc": "keys:esc",
     "key_home": "keys:home", "key_end": "keys:end", "key_delete": "keys:delete",
-    # Di Grillo: s come studio (study).
+    # Grillo's own: s for study.
     "dot2+dot3+dot4+space": "display:study",
 }
 
 BAR_ACTIONS = {"forward", "back", "study"}
 
-# I tasti per nome, con il codice virtuale e se sono «estesi» (frecce, Inizio, Fine...: servono a Windows
-# per non confonderli con quelli del tastierino).
+# The keys by name, with the virtual code and whether they are "extended" (arrows, Home, End...: Windows needs this
+# to tell them from the numeric keypad ones).
 KEYS = {"shift": (0x10, False), "ctrl": (0x11, False), "alt": (0x12, False), "win": (0x5B, True),
         "tab": (0x09, False), "enter": (0x0D, False), "esc": (0x1B, False), "backspace": (0x08, False),
         "space": (0x20, False), "delete": (0x2E, True), "insert": (0x2D, True), "home": (0x24, True),
@@ -123,7 +123,7 @@ KEYS = {"shift": (0x10, False), "ctrl": (0x11, False), "alt": (0x12, False), "wi
 
 
 def key(keys) -> str:
-    """A gesture as a map key: the English names in alphabetical order, joined by «+»."""
+    """A gesture as a map key: the English names in alphabetical order, joined by "+"."""
     return "+".join(sorted(gesture_name(k) for k in keys))
 
 
@@ -132,12 +132,12 @@ def only_dots(keys) -> bool:
 
 
 def dots(keys) -> int:
-    """I punti di una combinazione di soli punti, come cella (punto 1 = bit 0)."""
+    """The dots of a combination of dots only, as a cell (dot 1 = bit 0)."""
     return sum(1 << (int(n[3:]) - 1) for n in map(gesture_name, keys) if n in DOTS)
 
 
 def combination(text: str) -> list[tuple[int, bool]] | None:
-    """«shift+tab» (or «maiusc+tab») -> [(codice, esteso), ...]; None se un tasto non si conosce."""
+    """"shift+tab" (or "maiusc+tab") -> [(code, extended), ...]; None if a key is not known."""
     names = [n.strip().lower() for n in text.split("+") if n.strip()]
     names = [_KEY_WORDS.get(n, n) for n in names]
     if not names or any(n not in KEYS for n in names):
@@ -146,7 +146,7 @@ def combination(text: str) -> list[tuple[int, bool]] | None:
 
 
 def validate(action, commands: set[str]) -> str | None:
-    """Perché un'azione non va (None se va)."""
+    """Why an action is not valid (None if it is)."""
     action = action_name(action)
     if not isinstance(action, str) or ":" not in action:
         return "an action is written \"display:...\", \"keys:...\" or \"command:...\""
@@ -161,9 +161,9 @@ def validate(action, commands: set[str]) -> str | None:
 
 
 def key_map(f: Path | None, commands: set[str], base: dict[str, str] = BASE) -> dict[str, str]:
-    """La mappa di base con le scelte dell'utente (braille_keys.json, o braille_tasti.json della 0.1.x).
-    Quello che non va si scarta con una riga nel diario della barra; il resto vale. Combinazioni e azioni
-    si tengono con i nomi inglesi."""
+    """The base map with the user's choices (braille_keys.json, or braille_tasti.json of 0.1.x).
+    What is wrong is discarded with a line in the bar's log; the rest is valid. Combinations and actions
+    are kept with the English names."""
     out = {key(k.split("+")): action_name(v) for k, v in base.items()}
     out = {k: v for k, v in out.items() if v.split(":", 1)[0] != "command" or v.split(":", 1)[1] in commands}
     if f is None or not f.exists():
@@ -191,9 +191,9 @@ def key_map(f: Path | None, commands: set[str], base: dict[str, str] = BASE) -> 
 
 
 class Writing:
-    """La parola che si sta scrivendo dalla tastiera braille. Le celle si traducono tutte insieme a ogni cella
-    nuova (un segno di maiuscola o di numero cambia la cella dopo): fra quello che si è già mandato e il testo
-    nuovo, si cancella quello che è cambiato e si scrive il resto. Lo spazio chiude la parola."""
+    """The word being written from the braille keyboard. The cells are all translated together at every new
+    cell (a capital or number sign changes the next cell): between what was already sent and the new
+    text, what changed is deleted and the rest is written. Space closes the word."""
 
     def __init__(self, back: Callable[[list[int]], str]):
         self.back = back
@@ -210,29 +210,29 @@ class Writing:
         return delete, write
 
     def cell(self, dots: int) -> tuple[int, str]:
-        """(quanti caratteri cancellare, testo da scrivere)."""
+        """(how many characters to delete, text to write)."""
         self.cells.append(dots)
         return self._redo()
 
     def delete(self) -> tuple[int, str]:
-        """Punto 7: toglie l'ultima cella della parola; fuori da una parola cancella un carattere."""
+        """Dot 7: removes the last cell of the word; outside a word it deletes one character."""
         if not self.cells:
             return 1, ""
         self.cells.pop()
         return self._redo()
 
     def end(self) -> None:
-        """La parola è finita (spazio, Invio, un altro tasto, il focus che si sposta)."""
+        """The word is finished (space, Enter, another key, the focus moving)."""
         self.cells, self.sent = [], ""
 
 
-# --- Windows: mandare tasti e testo all'applicazione -----------------------------------------
+# --- Windows: sending keys and text to the application -----------------------------------------
 
 _UP, _EXTENDED, _UNICODE = 0x0002, 0x0001, 0x0004
 
 
 def _send_input(events: list[tuple[int, int, int]]) -> bool:
-    """eventi: (codice virtuale, scansione, flag), con SendInput in un colpo solo."""
+    """events: (virtual code, scan code, flag), with SendInput in one go."""
     import ctypes
     from ctypes import wintypes
 
@@ -254,7 +254,7 @@ def _send_input(events: list[tuple[int, int, int]]) -> bool:
 
 
 def press(text: str) -> bool:
-    """Una combinazione come «maiusc+tab» all'applicazione. False se un tasto non si conosce."""
+    """A combination like "maiusc+tab" to the application. False if a key is not known."""
     import ctypes
 
     codes = combination(text)
@@ -267,9 +267,9 @@ def press(text: str) -> bool:
 
 
 def write(text: str, delete: int = 0) -> bool:
-    """Cancella quanti caratteri servono (Backspace) e scrive il testo con caratteri Unicode, come una
-    tastiera che non dipende dalla lingua di Windows. False se Windows non l'ha accettato (una finestra
-    aperta come amministratore non accetta tasti da un programma che non lo è)."""
+    """Deletes as many characters as needed (Backspace) and writes the text with Unicode characters, like a
+    keyboard that does not depend on the Windows language. False if Windows did not accept it (a window
+    opened as administrator does not accept keys from a program that is not)."""
     events = [(0x08, 0x0E, 0), (0x08, 0x0E, _UP)] * delete
     for ch in text:
         if ch == "\n":

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""I comandi del lettore di schermo: tasto Grillo + tasto -> cosa fa.
+"""The screen reader's commands: Grillo key + key -> what it does.
 
-Stanno qui e non in reader.py perché li mostra anche l'interfaccia (finestra «Comandi da
-tastiera»), che non deve caricare il lettore: il lettore imposta COM in modo multithread e Qt,
-nello stesso processo, non potrebbe più usare gli appunti.
+They live here and not in reader.py because the interface also shows them ("Keyboard commands"
+window), and it must not load the reader: the reader sets COM to multithreaded mode and Qt,
+in the same process, could no longer use the clipboard.
 
-I testi (nomi dei tasti, cosa fa ogni comando, spiegazioni) si fanno al momento dell'uso, nella lingua di
-Grillo: COMANDI, CATEGORIE, SPIEGAZIONI e SENZA_GRILLO si usano come tabelle e liste, ma si costruiscono
-alla prima lettura (la lingua si sceglie dopo l'importazione).
+The texts (key names, what each command does, explanations) are built at the time of use, in Grillo's
+language: COMMANDS, CATEGORIES, EXPLANATIONS and WITHOUT_GRILLO are used as tables and lists, but are built
+on first read (the language is chosen after the import).
 
-I tasti si possono cambiare (fase 5 del piano): le scelte dell'utente stanno in keys.json accanto
-alle impostazioni (tasti.json nella 0.1.x, con gli id italiani dei comandi, che valgono ancora), come {metodo: [control, maiuscolo, tasto]} (con Alt, un quarto elemento true)
-oppure {metodo: null} per un comando senza tasto. attivi() mette insieme i tasti di base e quelli scelti.
+The keys can be changed (phase 5 of the plan): the user's choices are in keys.json next to the
+settings (tasti.json in 0.1.x, with the Italian command ids, which are still valid), as {method: [control, shift, key]} (with Alt, a fourth element true)
+or {method: null} for a command with no key. active_ones() puts together the base keys and the chosen ones.
 """
 
 import json
@@ -28,8 +28,8 @@ from .i18n import _, current_language
 from .keys import VK, TablePerLanguage
 
 log = logging.getLogger("grillo.commands")
-# (control, maiuscolo, codice del tasto), e un quarto elemento true se c'è anche Alt: senza Alt restano
-# tre elementi, così i COMANDI di sempre e i keys.json di oggi non cambiano.
+# (control, shift, key code), and a fourth element true if Alt is also there: without Alt there are still
+# three elements, so the COMMANDS of old and today's keys.json do not change.
 Key = tuple[bool, bool, int] | tuple[bool, bool, int, bool]
 
 
@@ -38,7 +38,7 @@ def key(ctrl: bool, shift: bool, vk: int, alt: bool = False) -> Key:
 
 
 class ListPerLanguage(Sequence):
-    """Come TabellaPerLingua (keys.py), ma una lista: si fa alla prima lettura, nella lingua di Grillo."""
+    """Like TablePerLanguage (keys.py), but a list: built on first read, in Grillo's language."""
 
     def __init__(self, build: Callable[[], list]):
         self._build = build
@@ -58,7 +58,7 @@ class ListPerLanguage(Sequence):
 
 
 def _plus(*parts: str) -> str:
-    """«Control più Maiuscolo più K»: i nomi uniti da «plus» (l'ordine delle parole è della lingua)."""
+    """"Control plus Shift plus K": the names joined by "plus" (the word order belongs to the language)."""
     return reduce(lambda a, b: _("{first} plus {second}").format(first=a, second=b), parts)
 
 
@@ -118,7 +118,7 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
     }
 
 
-# (ctrl, maiusc, tasto) -> (metodo, come si dice il tasto, cosa fa). Dove esiste, è il tasto di NVDA.
+# (ctrl, shift, key) -> (method, how the key is said, what it does). Where it exists, it is NVDA's key.
 COMMANDS = TablePerLanguage(_commands)
 
 # The command ids are the reader's method names. They are data too: the keys of keys.json, «command:<id>» in
@@ -147,7 +147,7 @@ def _categories() -> list[tuple[str, list[str]]]:
     ]
 
 
-# Gli argomenti della finestra «Comandi da tastiera», in ordine: ogni comando principale sta in uno.
+# The topics of the "Keyboard commands" window, in order: each main command is in one of them.
 CATEGORIES: Sequence[tuple[str, list[str]]] = ListPerLanguage(_categories)
 
 
@@ -227,7 +227,7 @@ def _explanations() -> dict[str, str]:
     }
 
 
-# Una spiegazione breve per comando: la finestra la mostra sotto l'elenco e il lettore la dice arrivandoci.
+# A short explanation per command: the window shows it under the list and the reader says it on arriving there.
 EXPLANATIONS = TablePerLanguage(_explanations)
 
 
@@ -236,17 +236,17 @@ def argument_of(method: str) -> str | None:
     return next((name for name, methods in CATEGORIES if method in methods), None)
 
 
-# --- tasti scelti dall'utente ---------------------------------------------------------------------
+# --- keys chosen by the user ---------------------------------------------------------------------
 
-# Come si chiamano a voce i tasti che non sono una lettera o una cifra.
+# How the keys that are not a letter or a digit are said aloud.
 def _names() -> dict[int, str]:
     return {VK["tab"]: "Tab", VK["invio"]: _("Enter"), VK["esc"]: "Esc", VK["spazio"]: _("Space"),
             VK["pagsu"]: _("Page up"), VK["paggiu"]: _("Page down"), VK["fine"]: _("End"), VK["inizio"]: _("Home"),
             VK["sinistra"]: _("left arrow"), VK["su"]: _("up arrow"), VK["destra"]: _("right arrow"),
             VK["giu"]: _("down arrow"), VK["canc"]: _("Delete"),
             0x08: "Backspace", 0x2D: "Ins", **{0x70 + i: f"F{i + 1}" for i in range(12)},
-            # I tasti accanto alle lettere hanno un nome che dipende dalla tastiera: qui quello della tastiera
-            # americana, e la traduzione italiana dice quello della tastiera italiana.
+            # The keys next to the letters have a name that depends on the keyboard: here the American keyboard's,
+            # and the Italian translation gives the Italian keyboard's.
             0xBA: _("semicolon key"), 0xBB: _("equals key"), 0xBC: _("comma key"), 0xBD: _("minus key"),
             0xBE: _("period key"), 0xBF: _("slash key"), 0xC0: _("grave accent key"), 0xDB: _("open bracket key"),
             0xDC: _("backslash key"), 0xDD: _("close bracket key"), 0xDE: _("apostrophe key"),
@@ -254,11 +254,11 @@ def _names() -> dict[int, str]:
 
 
 _NAMES = TablePerLanguage(_names)
-UNASSIGNABLE = {0x10, 0x11, 0x12, 0x14, 0x2D, 0x5D, 0x91, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5}  # modificatori e tasto Grillo
+UNASSIGNABLE = {0x10, 0x11, 0x12, 0x14, 0x2D, 0x5D, 0x91, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5}  # modifiers and Grillo key
 
 
 def key_name(key: Key | None) -> str:
-    """Come si dice a voce: «Control più Maiuscolo più K»."""
+    """How it is said aloud: "Control plus Shift plus K"."""
     if key is None:
         return _("no key")
     ctrl, shift, vk, *rest = key
@@ -268,7 +268,7 @@ def key_name(key: Key | None) -> str:
 
 
 def main() -> dict[str, Key]:
-    """Il tasto di base di ogni comando (quello che ha un nome: gli altri sono doppioni)."""
+    """The base key of each command (the one that has a name: the others are duplicates)."""
     return {method: key for key, (method, spoken, _) in COMMANDS.items() if spoken}
 
 
@@ -320,14 +320,14 @@ def save_custom(choices: dict[str, Key | None], f: Path | None = None) -> None:
 
 
 def active_ones(choices: dict[str, Key | None] | None = None) -> dict[Key, tuple[str, str, str]]:
-    """La mappa che usa il lettore: i tasti di base, con quelli scelti al posto dei principali. Un tasto
-    scelto vince su chi lo aveva (l'interfaccia chiede prima di toglierlo); i doppioni restano."""
+    """The map the reader uses: the base keys, with the chosen ones in place of the main ones. A chosen
+    key wins over whoever had it (the interface asks before removing it); the duplicates stay."""
     choices = custom() if choices is None else choices
     out = dict(COMMANDS)
     for method, key in choices.items():
         for t, (m, spoken, __) in list(out.items()):
             if m == method and spoken:
-                del out[t]  # il tasto principale di prima
+                del out[t]  # the main key from before
     for method, key in choices.items():
         if key is None:
             continue
@@ -382,9 +382,9 @@ def _always_keys() -> list[tuple[str, str]]:
 
 
 def _without_grillo() -> list[tuple[str, str, list[tuple[str, str]], bool]]:
-    """I tasti senza tasto Grillo, che non si cambiano: la finestra dei comandi li mostra in rami solo da leggere,
-    dopo gli argomenti, e il lettore senza interfaccia li dice dopo i comandi. Ogni ramo è (argomento, dove valgono,
-    tasti con cosa fanno, se Maiuscolo con una lettera va all'indietro)."""
+    """The keys without the Grillo key, which cannot be changed: the commands window shows them in read-only branches,
+    after the topics, and the reader without an interface says them after the commands. Each branch is (topic, where they apply,
+    keys with what they do, whether Shift with a letter goes backwards)."""
     return [
         (_("Web pages, without the Grillo key"), _("On web pages, in browse mode."), _web_keys(), True),
         (_("Screen review, without the Grillo key"), _("After Grillo plus Shift plus R, until you leave."),

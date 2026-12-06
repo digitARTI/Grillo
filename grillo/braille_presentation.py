@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Come un elemento va sulla barra braille: quali pezzi, in che ordine, con quali abbreviazioni.
+"""How an element goes on the braille bar: which parts, in what order, with which abbreviations.
 
-Il lettore dà i pezzi dell'annuncio (lettore.parti: nome, ruolo, stato, posizione). Qui si decide come
-scriverli, con le regole di base qui sotto e quelle dell'utente in braille.json, accanto alle
-impostazioni. È la richiesta più commentata di NVDA sul braille (#7232, aperta dal 2017): scegliere
-l'ordine e togliere quello che non serve.
+The reader gives the parts of the announcement (reader.parts: name, role, state, position). Here we decide how to
+write them, with the base rules below and the user's in braille.json, next to the
+settings. It is NVDA's most commented braille request (#7232, open since 2017): choosing the
+order and removing what is not needed.
 
-braille.json, tutto facoltativo:
+braille.json, all optional:
 
     {
       "order": ["name", "role", "state", "position"],
@@ -18,19 +18,19 @@ braille.json, tutto facoltativo:
       "app": {"excel": {"order": ["name", "state"]}}
     }
 
-- «order»: i pezzi (header, name, role, state, position, context) e la loro sequenza; un pezzo che manca
-  non si mostra.
-- «roles», «states»: come si scrive un ruolo o uno stato, per id (ROLE_ALIASES, STATE_ALIASES: gli id
-  inglesi e quelli italiani della 0.1.x) o per testo detto. "" lo toglie. Quelli non elencati restano
-  quelli di base, e quelli che non hanno un'abbreviazione restano interi.
-- «per_role»: un ordine diverso per un ruolo (l'id, o il nome del ruolo come lo dice la voce).
-- «app»: le stesse chiavi, solo per un programma (il nome dell'eseguibile senza «.exe»).
+- "order": the parts (header, name, role, state, position, context) and their sequence; a part that is
+  missing is not shown.
+- "roles", "states": how a role or state is written, by id (ROLE_ALIASES, STATE_ALIASES: the English
+  ids and the Italian ones of 0.1.x) or by spoken text. "" removes it. Those not listed stay
+  the base ones, and those with no abbreviation stay whole.
+- "per_role": a different order for a role (the id, or the role name as the voice says it).
+- "app": the same keys, only for one program (the executable name without ".exe").
 
-I nomi italiani della 0.1.x («ordine», «ruoli», «stati», «per_ruolo», «nome», «ruolo», «pulsante»,
-«selezionata»...) valgono ancora, per sempre: il file si scrive a mano e non si migra.
+The Italian names of 0.1.x ("ordine", "ruoli", "stati", "per_ruolo", "nome", "ruolo", "pulsante",
+"selezionata"...) are still valid, forever: the file is written by hand and is not migrated.
 
-Il ruolo di un elemento senza ruolo detto (una voce di elenco, un testo) per «per_role» si chiama
-come lo chiama Windows, se il lettore lo sa (tipo_locale), altrimenti «element».
+The role of an element with no spoken role (a list item, a text) is called, for "per_role", what
+Windows calls it, if the reader knows (tipo_locale), otherwise "element".
 """
 
 import copy
@@ -42,7 +42,7 @@ from .i18n import _, current_language, pgettext
 
 log = logging.getLogger("grillo.barra")
 
-# header: della colonna, in una tabella; context: il titolo della finestra quando si cambia finestra.
+# header: of the column, in a table; context: the window title when the window changes.
 PIECES = ("header", "name", "role", "state", "position", "context")
 
 # braille.json is written by hand: the Italian names of Grillo 0.1.x are accepted forever, and mean the same
@@ -69,11 +69,11 @@ STATE_ALIASES = {"selezionata": "checked", "non selezionata": "not checked",
                  "attivato": "on", "disattivato": "off", "espanso": "expanded", "compresso": "collapsed",
                  "non disponibile": "unavailable", "sola lettura": "read only", "sottomenu": "submenu"}
 
-# Ruoli e stati hanno un id interno uguale per ogni lingua (in inglese; in braille.json valgono anche gli id
-# italiani della 0.1.x) e un testo detto, che cambia con la lingua. Il lettore passa il testo detto; qui
-# si risale all'id e si cerca l'abbreviazione di quella lingua.
+# Roles and states have an internal id that is the same for every language (in English; in braille.json the
+# Italian ids of 0.1.x are valid too) and a spoken text, which changes with the language. The reader passes the spoken text; here
+# we go back to the id and look for the abbreviation in that language.
 def _spoken_roles() -> dict[str, str]:
-    """id del ruolo -> come lo dice il lettore (stessi testi di lettore.RUOLI e interruttore)."""
+    """role id -> how the reader says it (same texts as reader.ROLES and the switch)."""
     return {"button": _("button"), "calendar": _("calendar"), "check box": _("check box"),
             "combo box": _("combo box"), "edit": _("edit"), "link": _("link"),
             "image": _("image"), "list": _("list"), "menu": _("menu"), "menu bar": _("menu bar"),
@@ -87,7 +87,7 @@ def _spoken_roles() -> dict[str, str]:
 
 
 def _spoken_states() -> dict[str, str]:
-    """id dello stato -> come lo dice il lettore (lettore.stati)."""
+    """state id -> how the reader says it (reader.states)."""
     return {"checked": _("checked"), "not checked": _("not checked"),
             "half checked": _("half checked"), "ticked": pgettext("item with a check box", "checked"),
             "not ticked": pgettext("item with a check box", "not checked"),
@@ -98,9 +98,9 @@ def _spoken_states() -> dict[str, str]:
             "submenu": _("submenu")}
 
 
-# Le abbreviazioni per lingua, per id. Provvisorie: vanno scelte con chi legge il braille ogni giorno, e
-# ognuno può cambiarle in braille.json. Caselle e spunte con i pittogrammi di NVDA in italiano; in inglese
-# le sigle di NVDA.
+# The abbreviations by language, by id. Provisional: they must be chosen with people who read braille every day, and
+# anyone can change them in braille.json. Checkboxes and ticks with NVDA's pictograms in Italian; in English
+# NVDA's abbreviations.
 ABBREVIATED_ROLES = {
     "it": {
         "button": "pls", "calendar": "cal", "check box": "csl", "combo box": "cmb",
@@ -139,14 +139,14 @@ ABBREVIATED_STATES = {
         "expanded": "+", "collapsed": "-", "unavailable": "unav", "read only": "ro", "submenu": "submnu",
     },
 }
-# Come il lettore scrive «3 di 7» (_("{position} of {total}")) e come si abbrevia sulla barra.
+# How the reader writes "3 of 7" (_("{position} of {total}")) and how it is abbreviated on the bar.
 SPOKEN_POSITION = {"it": " di ", "en": " of "}
 _inverses: dict[str, tuple[dict[str, list[str]], dict[str, list[str]]]] = {}
 
 
 def _inverse() -> tuple[dict[str, list[str]], dict[str, list[str]]]:
-    """(testo detto -> id dei ruoli, testo detto -> id degli stati) nella lingua di Grillo. Più id possono
-    avere lo stesso testo detto (in inglese «checked» è sia di una casella sia di una voce con la sua casella)."""
+    """(spoken text -> role ids, spoken text -> state ids) in Grillo's language. Several ids can
+    have the same spoken text (in English "checked" is both a checkbox's and a list item's with its checkbox)."""
     language = current_language()
     if language not in _inverses:
         inverses: tuple[dict[str, list[str]], dict[str, list[str]]] = ({}, {})
@@ -162,8 +162,8 @@ def _language() -> str:
 
 
 def _abbreviate(t: str, user: dict, base: dict, inverse: dict) -> str:
-    """Il testo detto -> la sua abbreviazione: prima la regola dell'utente (per testo detto o per uno degli id
-    che si dicono così), poi quella di base per l'id; un testo che non è un ruolo o uno stato noto resta com'è."""
+    """The spoken text -> its abbreviation: first the user's rule (by spoken text or by one of the ids
+    that are said this way), then the base one for the id; a text that is not a known role or state stays as it is."""
     if t in user:
         return user[t]
     ids = inverse.get(t)
@@ -179,7 +179,7 @@ BASE = {"order": list(PIECES), "roles": {}, "states": {}, "per_role": {}, "app":
 
 
 def _merge(base: dict, above: dict) -> dict:
-    """Le regole di `sopra` su quelle di `base`: i dizionari si fondono, il resto si sostituisce."""
+    """The rules of `over` on those of `base`: dictionaries are merged, the rest is replaced."""
     out = copy.deepcopy(base)
     for k, v in (above or {}).items():
         if isinstance(v, dict) and isinstance(out.get(k), dict):
@@ -211,8 +211,8 @@ def _ids(texts: dict, aliases: dict) -> dict:
 
 
 def validate(data) -> tuple[dict, list[str]]:
-    """Le regole che si possono usare e gli avvisi su quelle scartate. Un file scritto a mano può avere
-    di tutto: quello che non torna si scarta con un avviso, il resto vale."""
+    """The rules that can be used and the warnings about the discarded ones. A hand-written file can have
+    anything: what does not fit is discarded with a warning, the rest is valid."""
     warnings: list[str] = []
 
     def order(v, where: str) -> list[str] | None:
@@ -282,13 +282,13 @@ class Presentation:
         return cls(rules)
 
     def need_app(self) -> bool:
-        """Ci sono regole per programma: solo allora vale la pena di chiedere il nome del programma."""
+        """There are rules per program: only then is it worth asking for the program name."""
         return bool(self.rules.get("app"))
 
     def text(self, parts: list[tuple[str, str]], app: str = "", kind: str = "") -> str:
-        """parti: lettore.parti (field names in Italian or English); app: il programma; tipo: come Windows
-        chiama il tipo dell'elemento (serve a «per_role» quando il lettore non dice il ruolo, come per le voci
-        di elenco)."""
+        """parts: reader.parts (field names in Italian or English); app: the program; kind: what Windows
+        calls the element's type (needed by "per_role" when the reader does not say the role, as for list
+        items)."""
         parts = [(PIECE_ALIASES.get(field, field), t) for field, t in parts]
         r = self.rules
         if app and app.lower() in r.get("app", {}):

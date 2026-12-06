@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Collegamento USB seriale con l'ESP32 (display di Grillo).
+"""USB serial connection with the ESP32 (Grillo's display).
 
-Protocollo: una riga JSON per messaggio, 115200 baud. Le righe che non sono
-JSON (log dell'ESP32) vengono ignorate.
+Protocol: one JSON line per message, 115200 baud. Lines that are not
+JSON (ESP32 log) are ignored.
 
 PC -> ESP32
   {"t":"state","s":"idle|listening|thinking|speaking|confirm|error","msg":"...","icon":"..."}
-                                   icon: mic speaker check (verdi), dots gear question (gialle),
-                                   alert cross (rosse); msg si vede solo nella conferma
+                                   icon: mic speaker check (green), dots gear question (yellow),
+                                   alert cross (red); msg is visible only in the confirmation
   {"t":"text","role":"user|grillo","msg":"..."}
-  {"t":"level","v":0-100}          livello del microfono o della voce, per animare la sfera
-  {"t":"ping","time":"HH:MM","cpu":12,"ram":45}   ogni 3 s
+  {"t":"level","v":0-100}          microphone or voice level, to animate the sphere
+  {"t":"ping","time":"HH:MM","cpu":12,"ram":45}   every 3 s
 
 ESP32 -> PC
   {"t":"hello","fw":"grillo","ver":"..."}
-  {"t":"talk","s":"down|up"}       tieni premuto per parlare
-  {"t":"confirm","v":true|false}   conferma o annulla un'azione rischiosa
-  {"t":"cancel"}                   interrompe la risposta in corso
+  {"t":"talk","s":"down|up"}       hold to speak
+  {"t":"confirm","v":true|false}   confirm or cancel a risky action
+  {"t":"cancel"}                   interrupts the answer in progress
 """
 
 import ctypes
@@ -34,13 +34,13 @@ from serial.tools import list_ports
 
 log = logging.getLogger("grillo.device")
 
-# Chip USB-seriale tipici delle schede ESP32: CH340, CP210x, CH9102, FTDI.
+# Typical USB-serial chips of ESP32 boards: CH340, CP210x, CH9102, FTDI.
 _USB_IDS = {(0x1A86, 0x7523), (0x1A86, 0x55D4), (0x10C4, 0xEA60), (0x0403, 0x6001)}
-HELLO = b'"fw":"grillo"'  # nel saluto che il firmware manda ogni 2 s finché il PC tace
+HELLO = b'"fw":"grillo"'  # in the greeting the firmware sends every 2 s while the PC is silent
 
 
 def candidate_ports() -> list[str]:
-    """Le porte COM con un chip USB-seriale da scheda ESP32 (non per forza quella di Grillo)."""
+    """The COM ports with a USB-serial chip of an ESP32 board (not necessarily Grillo's)."""
     return sorted(p.device for p in list_ports.comports() if (p.vid, p.pid) in _USB_IDS)
 
 
@@ -50,8 +50,8 @@ def find_port() -> str | None:
 
 
 def usb_problems() -> list[int]:
-    """Le schede USB-seriale attaccate, ognuna con il suo codice problema di Windows:
-    0 se funziona, 28 se manca il driver (allora non compare nessuna porta COM)."""
+    """The USB-serial boards plugged in, each with its Windows problem code:
+    0 if it works, 28 if the driver is missing (then no COM port appears)."""
     cfgmgr = ctypes.WinDLL("cfgmgr32")
     found = []
     for vid, pid in _USB_IDS:
@@ -59,7 +59,7 @@ def usb_problems() -> list[int]:
         try:
             key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"SYSTEM\CurrentControlSet\Enum\USB\{name}")
         except OSError:
-            continue  # mai attaccata a questo PC
+            continue  # never plugged into this PC
         with key:
             for i in range(64):
                 try:
@@ -67,7 +67,7 @@ def usb_problems() -> list[int]:
                 except OSError:
                     break
                 node, status, problem = ctypes.c_uint32(), ctypes.c_ulong(), ctypes.c_ulong()
-                # Senza flag trova solo i dispositivi attaccati adesso.
+                # Without the flag it finds only the devices plugged in right now.
                 if cfgmgr.CM_Locate_DevNodeW(ctypes.byref(node), ctypes.c_wchar_p(rf"USB\{name}\{instance}"), 0):
                     continue
                 if not cfgmgr.CM_Get_DevNode_Status(ctypes.byref(status), ctypes.byref(problem), node, 0):
@@ -80,7 +80,7 @@ class Device:
                  on_link: Callable[[bool], None] | None = None):
         self._wanted = port
         self._on_event = on_event
-        self._on_link = on_link  # True quando la scheda si collega, False quando si scollega
+        self._on_link = on_link  # True when the board connects, False when it disconnects
         self.port: str | None = None
         self._ser: serial.Serial | None = None
         self._lock = threading.Lock()
@@ -102,13 +102,13 @@ class Device:
 
     def level(self, v: float) -> None:
         now = time.monotonic()
-        if now - self._last_level >= 0.06:  # ~15 aggiornamenti al secondo
+        if now - self._last_level >= 0.06:  # ~15 updates per second
             self._last_level = now
             self._send({"t": "level", "v": int(max(0, min(100, v)))})
 
     def _heartbeat(self) -> None:
-        # Ogni 3 s: ora e carico del PC per la barra in alto. Senza notizie dal
-        # PC per 8 s il display mostra "In attesa del PC".
+        # Every 3 s: time and PC load for the top bar. With no news from the
+        # PC for 8 s the display shows "In attesa del PC" (waiting for the PC).
         psutil.cpu_percent()
         while True:
             time.sleep(3)
@@ -116,7 +116,7 @@ class Device:
                         "cpu": round(psutil.cpu_percent()), "ram": round(psutil.virtual_memory().percent)})
 
     def port_present(self) -> bool:
-        """La porta della scheda c'è ancora (la scheda è attaccata), anche se non è aperta."""
+        """The board's port is still there (the board is plugged in), even if it is not open."""
         port = self.port or (self._wanted if self._wanted not in ("auto", "off") else None)
         return bool(port) and port in {p.device for p in list_ports.comports()}
 
@@ -153,7 +153,7 @@ class Device:
         try:
             ser = serial.Serial()
             ser.port, ser.baudrate, ser.timeout = port, 115200, 0.2
-            # Con DTR/RTS bassi l'apertura della porta non resetta l'ESP32.
+            # With DTR/RTS low, opening the port does not reset the ESP32.
             ser.dtr = ser.rts = False
             ser.open()
         except serial.SerialException as e:
@@ -178,7 +178,7 @@ class Device:
                 buf += self._ser.read(256)
             except (serial.SerialException, AttributeError, TypeError):
                 with self._lock:
-                    was_open = self._ser is not None  # se no l'ha già chiusa _send
+                    was_open = self._ser is not None  # otherwise _send has already closed it
                     self._close()
                 if was_open:
                     log.warning("ESP32 unplugged")
@@ -198,7 +198,7 @@ class Device:
                     if self._last_state:
                         self._send(self._last_state)
                     continue
-                try:  # un errore nella gestione di un evento non deve fermare la lettura
+                try:  # an error in handling an event must not stop the reading
                     self._on_event(event)
                 except Exception:
                     log.exception("Error handling event %s", event)
