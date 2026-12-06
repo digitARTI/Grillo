@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Comandi del lettore detti a voce all'assistente: «leggi il titolo», «dove sono», «che ore sono».
+"""Reader commands said aloud to the assistant: "leggi il titolo" ("read the title"), "dove sono" ("where am I"), "che ore sono" ("what time is it").
 
-Due passi, e nel dubbio la frase va al cervello (un comando sbagliato eseguito con sicurezza è
-peggio di un secondo di attesa):
+Two steps, and when in doubt the sentence goes to the brain (a wrong command executed with confidence is
+worse than a second of waiting):
 
-1. una grammatica fissa e stretta: la frase, ripulita, è proprio una di quelle note;
-2. il classificatore locale (multilingual-e5-small, licenza MIT, in modelli\\classificatore): la
-   frase detta con parole proprie («mi dici in che finestra sono?») si confronta per significato
-   con gli esempi di ogni comando e con quelli delle richieste per l'assistente. Diventa un comando
-   solo se:
-   - è vicina a un suo esempio (SOGLIA) e non più vicina a una richiesta per l'assistente (MARGINE);
-   - ogni sua parola di contenuto c'è negli esempi di quel comando (la radice, le prime 5 lettere):
-     la somiglianza da sola non distingue «rallenta» da «rallenta il video», o «riassumi» da
-     «riassumi la riunione di ieri»;
-   - non contiene un verbo d'azione (seleziona, copia, apri...) che quel comando non usa;
-   - ha almeno una parola di contenuto: «dimmi dove sono» lo decide solo la grammatica.
-   Il comando si sceglie tra quelli che passano questi controlli. Misure in tools/bench_route.py.
+1. a fixed, narrow grammar: the cleaned-up sentence is exactly one of the known ones;
+2. the local classifier (multilingual-e5-small, MIT license, in modelli\\classificatore): the
+   sentence said in one's own words ("mi dici in che finestra sono?" / "can you tell me which window I am in?") is compared by meaning
+   with the examples of each command and with those of the requests for the assistant. It becomes a command
+   only if:
+   - it is close to one of its examples (THRESHOLD) and not closer to a request for the assistant (MARGIN);
+   - each of its content words is in the examples of that command (the stem, the first 5 letters):
+     similarity alone does not tell "rallenta" ("slow down") from "rallenta il video" ("slow down the video"), or "riassumi" ("summarize") from
+     "riassumi la riunione di ieri" ("summarize yesterday's meeting");
+   - it does not contain an action verb (select, copy, open...) that the command does not use;
+   - it has at least one content word: "dimmi dove sono" ("tell me where I am") is decided by the grammar alone.
+   The command is chosen among those that pass these checks. Measurements in tools/bench_route.py.
 
-Il classificatore si carica in sottofondo nel processo dell'assistente (prepara()); finché non
-c'è vale solo la grammatica. Senza il modello, o spento nelle impostazioni, vale solo la grammatica.
+The classifier is loaded in the background in the assistant's process (prepare()); until it
+is there only the grammar counts. Without the model, or turned off in the settings, only the grammar counts.
 """
 
 import functools
@@ -34,17 +34,17 @@ from .languages import profile
 
 log = logging.getLogger("grillo.route")
 
-# --- 1. grammatica fissa ------------------------------------------------------------------------
+# --- 1. fixed grammar ------------------------------------------------------------------------
 
-# Le frasi, le parole neutre, i verbi d'azione e gli esempi sono quelli della lingua (grillo/languages):
-# command_phrases è la frase intera (dopo la pulizia) -> metodo del lettore (lettore.COMANDI).
+# The phrases, the neutral words, the action verbs and the examples are those of the language (grillo/languages):
+# command_phrases is the whole sentence (after cleaning) -> reader method (reader.COMMANDS).
 _ACCENTS = str.maketrans("àáèéìíòóùú", "aaeeiioouu")
 
 
 @functools.lru_cache(maxsize=None)
 def _grammar(language: str) -> tuple[dict[str, str], re.Pattern]:
-    """(frase -> comando, le parole di richiamo da togliere all'inizio e alla fine) di una lingua. Le parole
-    di richiamo sono parole semplici, già pulite: entrano nell'espressione così come sono."""
+    """(sentence -> command, the call words to remove at the start and end) of a language. The call
+    words are simple, already cleaned words: they go into the expression as they are."""
     p = profile(language)
     by_phrase = {f: command for phrases, command in p.command_phrases.items() for f in phrases.split("|")}
     callbacks = re.compile(r"^(?:(?:" + "|".join(p.fillers) + r")\s+)+|"
@@ -53,7 +53,7 @@ def _grammar(language: str) -> tuple[dict[str, str], re.Pattern]:
 
 
 def _clean(text: str) -> str:
-    """Minuscole, niente punteggiatura, niente «Grillo», «per favore», «ehm» all'inizio o alla fine."""
+    """Lowercase, no punctuation, no "Grillo", "please", "um" at the start or end."""
     text = re.sub(r"[^\w\s']", " ", text.lower()).replace("'", " ")
     return _grammar(current_language())[1].sub("", " ".join(text.split())).strip()
 
@@ -62,24 +62,24 @@ def grammar(text: str) -> str | None:
     return _grammar(current_language())[0].get(_clean(text).translate(_ACCENTS))
 
 
-# --- 2. classificatore locale ---------------------------------------------------------------------
+# --- 2. local classifier ---------------------------------------------------------------------
 
 BRAIN = "cervello"
 FOLDER = Path(__file__).resolve().parent.parent / "modelli" / "classificatore" / "multilingual-e5-small"
 MODEL_FILE = "model_qint8_avx512_vnni.onnx"
-THRESHOLD = 0.85   # somiglianza minima con un esempio del comando
-MARGIN = 0.0   # di quanto deve battere la richiesta per l'assistente più simile
+THRESHOLD = 0.85   # minimum similarity with an example of the command
+MARGIN = 0.0   # by how much it must beat the most similar request for the assistant
 
 
 def examples_of(language: str | None = None) -> dict[str, list[str]]:
-    """Esempi per comando, detti come li direbbe una persona (Whisper scrive senza punteggiatura sicura),
-    e per ultime le richieste per l'assistente: sono tante e varie apposta, sono loro a tenere stretto il campo."""
+    """Examples per command, said the way a person would say them (Whisper writes without reliable punctuation),
+    and last the requests for the assistant: they are many and varied on purpose, they are what keeps the field tight."""
     p = profile(language)
     return {**p.command_examples, BRAIN: p.assistant_examples}
 
 
 class Embedding:
-    """Il modello: frasi -> vettori normalizzati (media sui token, come vuole e5, con «query: »)."""
+    """The model: sentences -> normalized vectors (mean over tokens, as e5 wants, with "query: ")."""
 
     def __init__(self, folder: Path = FOLDER, file: str = MODEL_FILE, threads: int = 0):
         import onnxruntime
@@ -89,7 +89,7 @@ class Embedding:
         self.tok.enable_truncation(64)
         self.pad = self.tok.token_to_id("<pad>") or 1
         options = onnxruntime.SessionOptions()
-        options.enable_cpu_mem_arena = False  # 16 MB in meno, stessa velocità (misurato)
+        options.enable_cpu_mem_arena = False  # 16 MB less, same speed (measured)
         if threads:
             options.intra_op_num_threads, options.inter_op_num_threads = threads, 1
         self.onnx_session = onnxruntime.InferenceSession(str(folder / "onnx" / file), sess_options=options,
@@ -122,7 +122,7 @@ def _words(text: str) -> list[str]:
 
 
 def content(text: str) -> list[str]:
-    """Le parole che dicono di che cosa si parla (non quelle neutre della lingua)."""
+    """The words that say what is being talked about (not the neutral ones of the language)."""
     neutral = profile().stopwords
     return [w for w in _words(text) if w not in neutral and len(w) > 1]
 
@@ -134,17 +134,17 @@ class Classifier:
         examples = examples_of() if examples is None else examples
         self.embedding, self.threshold, self.margin = embedding, threshold, margin
         self.examples = examples
-        # RADICE: le lettere che contano per dire che una parola c'è negli esempi (it: 5, «lentamente» e
-        # «lento» no). AZIONI: i verbi che chiedono di fare qualcosa (seleziona, copia, apri...).
+        # STEM: the letters that count to say that a word is in the examples (it: 5, so "lentamente" and
+        # "lento" do not match). ACTIONS: the verbs that ask to do something (select, copy, open...).
         self.root, self.actions = p.stem_length, p.action_verbs
         self.classes = [c for c, listing in examples.items() for _ in listing]
         self.vectors = embedding([_clean(f) for listing in examples.values() for f in listing])
-        # Per ogni comando: le radici delle parole di contenuto dei suoi esempi, e le parole intere.
+        # For each command: the stems of the content words of its examples, and the whole words.
         self.roots = {c: {w[:self.root] for f in listing for w in content(f)} for c, listing in examples.items()}
         self.words = {c: {w for f in listing for w in _words(f)} for c, listing in examples.items()}
 
     def scores(self, text: str, vector=None) -> dict[str, float]:
-        """Per ogni classe, la somiglianza con il suo esempio più vicino."""
+        """For each class, the similarity with its closest example."""
         v = self.embedding([_clean(text)])[0] if vector is None else vector
         sim = self.vectors @ v
         out: dict[str, float] = {}
@@ -154,14 +154,14 @@ class Classifier:
         return out
 
     def is_allowed(self, text: str, command: str) -> bool:
-        """Le parole della frase stanno tutte negli esempi del comando, e non c'è un'azione che non usa."""
+        """The words of the sentence are all in the command's examples, and there is no action it does not use."""
         if any(w in self.actions and w not in self.words[command] for w in _words(text)):
             return False
         return all(w[:self.root] in self.roots[command] for w in content(text))
 
     def decide(self, scores: dict[str, float], text: str) -> str | None:
         if not content(text):
-            return None  # solo parole neutre: la somiglianza non basta a dire quale comando
+            return None  # only neutral words: similarity is not enough to say which command
         candidates = [c for c in scores if c != BRAIN and self.is_allowed(text, c)]
         if not candidates:
             return None
@@ -175,13 +175,13 @@ class Classifier:
         return self.decide(self.scores(text), text)
 
 
-# --- insieme ----------------------------------------------------------------------------------------
+# --- together ----------------------------------------------------------------------------------------
 
 _classifier: Classifier | None = None
 
 
 def prepare(wait: bool = False) -> None:
-    """Carica il classificatore in un thread a parte (nel processo dell'assistente)."""
+    """Loads the classifier in a separate thread (in the assistant's process)."""
     def load() -> None:
         global _classifier
         try:
@@ -207,7 +207,7 @@ def prepare(wait: bool = False) -> None:
 
 
 def command(text: str) -> str | None:
-    """Il comando del lettore se la frase lo è (grammatica, poi classificatore), se no None: va al cervello."""
+    """The reader command if the sentence is one (grammar, then classifier), otherwise None: it goes to the brain."""
     found_item = grammar(text)
     if found_item or _classifier is None:
         return found_item

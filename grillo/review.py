@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Revisione dello schermo: le finestre che UI Automation non vede dentro, rese navigabili.
+"""Screen review: the windows that UI Automation cannot see into, made navigable.
 
-Un'app in sessione remota, un programma Java senza Access Bridge o uno disegnato a mano per il
-lettore sono solo pixel: «Leggi finestra» ne legge le scritte di fila, ma non ci si può fermare su
-una e cliccarla. Qui le scritte (OCR) e gli elementi senza testo (detect.py: icone, caselle, campi
-vuoti) diventano un elenco nell'ordine di lettura, che il lettore scorre con le frecce e clicca col
-mouse con Invio.
+An app in a remote session, a Java program without Access Bridge or one drawn by hand for the
+reader are only pixels: "Read window" reads their texts in a row, but you cannot stop on
+one and click it. Here the texts (OCR) and the elements without text (detect.py: icons, boxes, empty
+fields) become a list in reading order, which the reader scrolls with the arrows and clicks with the
+mouse with Enter.
 
-Tutto in locale e senza modello: mezzo secondo, un secondo a schermata. È la base su cui il passo
-successivo del piano mette i ruoli e i nomi dati dalla vista.
+All local and without a model: half a second, a second per screen. It is the base on which the next
+step of the plan puts the roles and the names given by the vision.
 """
 
 import ctypes
@@ -27,25 +27,25 @@ user32.WindowFromPoint.restype = wintypes.HWND
 user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 user32.GetAncestor.restype = wintypes.HWND
 
-ICON_MAX = 64  # un elemento senza testo più grande di così è un riquadro (campo, area), non un'icona
-# Un rettangolo disegnato di queste misure (pixel) è un campo o un pulsante; più grande è un pannello.
+ICON_MAX = 64  # an element without text larger than this is a frame (field, area), not an icon
+# A drawn rectangle of these sizes (pixels) is a field or a button; larger is a panel.
 RECT_MIN_W, RECT_MAX_W, RECT_MIN_H, RECT_MAX_H = 30, 900, 16, 80
-RECT_JUMP = 20  # salto di colore (0-255) che fa bordo per i rettangoli
-# Parole sulla stessa riga più distanti di tante altezze sono elementi diversi. L'OCR ne usa 1,2: qui
-# meno, perché le voci di un menu o di una barra («File Modifica Visualizza») vanno raggiunte una
-# per una (GroundCUA, parte sviluppo: 91,5% degli elementi trovati con 1,2, 94,4% con 0,6).
+RECT_JUMP = 20  # color jump (0-255) that makes an edge for rectangles
+# Words on the same line farther apart than this many heights are different elements. OCR uses 1.2: here
+# less, because the items of a menu or a bar ("File Edit View") must be reached one
+# by one (GroundCUA, development part: 91.5% of the elements found with 1.2, 94.4% with 0.6).
 GAP = 0.6
-MAX_CROPS = 60  # letture OCR in più, sui ritagli, per schermata (ognuna qualche centesimo di secondo)
+MAX_CROPS = 60  # extra OCR readings, on crops, per screen (each a few hundredths of a second)
 
 
 @dataclass
 class Element:
-    text: str                           # vuoto per icone e riquadri
-    kind: str                            # «scritta», «icona» o «riquadro»
-    rect: tuple[int, int, int, int]      # sullo schermo, in pixel veri
-    role: str = ""                      # pulsante, campo, casella... (ruoli.py), vuoto se incerto
-    state: str = ""                      # per caselle e opzioni: selezionata, non selezionata...
-    frame: tuple | None = None         # il rettangolo disegnato che contiene la scritta, se c'è
+    text: str                           # empty for icons and frames
+    kind: str                            # "scritta" (text), "icona" (icon) or "riquadro" (frame)
+    rect: tuple[int, int, int, int]      # on the screen, in real pixels
+    role: str = ""                      # button, field, checkbox... (roles.py), empty if uncertain
+    state: str = ""                      # for checkboxes and options: selected, not selected...
+    frame: tuple | None = None         # the drawn rectangle that contains the text, if there is one
 
     @property
     def center(self) -> tuple[int, int]:
@@ -58,7 +58,7 @@ def _inside(rect, boxes) -> bool:
 
 
 def zone(rect: tuple[int, int, int, int], window: tuple[int, int, int, int]) -> str:
-    """Dove sta un elemento nella finestra, a parole: «in alto a sinistra», «al centro»."""
+    """Where an element is in the window, in words: "top left", "center"."""
     x = ((rect[0] + rect[2]) / 2 - window[0]) / max(1, window[2] - window[0])
     y = ((rect[1] + rect[3]) / 2 - window[1]) / max(1, window[3] - window[1])
     v = "in alto" if y < 0.2 else "in basso" if y > 0.8 else ""
@@ -67,8 +67,8 @@ def zone(rect: tuple[int, int, int, int], window: tuple[int, int, int, int]) -> 
 
 
 def lines(elements: list[Element]) -> list[int]:
-    """L'indice della riga di ogni elemento (elementi già nell'ordine di lettura): una riga nuova
-    comincia quando il centro verticale si stacca da quello della riga di più di mezza altezza."""
+    """The row index of each element (elements already in reading order): a new row
+    starts when the vertical center departs from the row's by more than half a height."""
     out, line, line_cy, line_h = [], -1, None, 0
     for e in elements:
         cy, h = (e.rect[1] + e.rect[3]) / 2, e.rect[3] - e.rect[1]
@@ -79,34 +79,34 @@ def lines(elements: list[Element]) -> list[int]:
 
 
 def rectangles(img) -> list[tuple[int, int, int, int]]:
-    """I rettangoli disegnati che hanno la misura di un campo o di un pulsante (bordo chiuso, o
-    fondo di un altro colore), in pixel dell'immagine. detect.py toglie le linee lunghe e di un campo
-    vuoto lascia solo due stanghette: qui il campo si ritrova intero."""
+    """The drawn rectangles that have the size of a field or a button (closed border, or
+    background of another color), in image pixels. detect.py removes the long lines and of an empty
+    field leaves only two small bars: here the field is found whole again."""
     import cv2
     import numpy as np
 
     a = np.asarray(img.convert("RGB"))
     g = cv2.morphologyEx(a, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
-    # Soglia bassa: i campi di Windows 7 e successivi hanno il bordo grigio chiaro su bianco. Il
-    # rumore lo fermano le condizioni sotto (bordo chiuso, buco grande quasi quanto il rettangolo).
+    # Low threshold: the fields of Windows 7 and later have a light gray border on white. The
+    # noise is stopped by the conditions below (closed border, hole almost as big as the rectangle).
     edge = (cv2.max(cv2.max(g[:, :, 0], g[:, :, 1]), g[:, :, 2]) >= RECT_JUMP).astype(np.uint8)
-    # Un campo o un pulsante è un buco rettangolare nel bordo (l'interno), anche quando fuori il bordo
-    # tocca altro (i due punti dell'etichetta accanto). Gli spazi tra le linee di una griglia o di una
-    # tabella sono buchi uguali, ma uno attaccato all'altro: quelli no.
+    # A field or a button is a rectangular hole in the border (the inside), even when outside the border
+    # touches something else (the colon of the label next to it). The spaces between the lines of a grid or of a
+    # table are equal holes, but one attached to the other: those are not.
     contours, hierarchy = cv2.findContours(edge, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     holes = []
     for i, c in enumerate(contours):
         if hierarchy[0][i][3] == -1:
-            continue  # è un contorno esterno
+            continue  # it is an outer contour
         x, y, w, h = cv2.boundingRect(c)
-        x, y, w, h = x - 1, y - 1, w + 2, h + 2  # il buco sta dentro la linea del bordo
+        x, y, w, h = x - 1, y - 1, w + 2, h + 2  # the hole is inside the border line
         if not (RECT_MIN_W <= w <= RECT_MAX_W and RECT_MIN_H <= h <= RECT_MAX_H) or w < h:
             continue
-        if cv2.contourArea(c) < 0.9 * (w - 2) * (h - 2):  # non è un rettangolo
+        if cv2.contourArea(c) < 0.9 * (w - 2) * (h - 2):  # it is not a rectangle
             continue
         holes.append((x, y, x + w, y + h))
 
-    def neighbors(a, b) -> bool:  # attaccati lungo un lato, con una linea sola in mezzo
+    def neighbors(a, b) -> bool:  # attached along a side, with a single line in between
         above = min(a[2], b[2]) - max(a[0], b[0]) > 0.5 * min(a[2] - a[0], b[2] - b[0])
         flank = min(a[3], b[3]) - max(a[1], b[1]) > 0.5 * min(a[3] - a[1], b[3] - b[1])
         return (above and (abs(a[3] - b[1]) <= 4 or abs(b[3] - a[1]) <= 4)) or                (flank and (abs(a[2] - b[0]) <= 4 or abs(b[2] - a[0]) <= 4))
@@ -115,16 +115,16 @@ def rectangles(img) -> list[tuple[int, int, int, int]]:
     for r in holes:
         if any(o is not r and neighbors(r, o) for o in holes):
             continue
-        r = (r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1)  # con la linea del bordo
+        r = (r[0] - 1, r[1] - 1, r[2] + 1, r[3] + 1)  # with the border line
         if all(_iou(r, o) < 0.8 for o in out):
             out.append(r)
-    # Del bordo spesso escono due contorni, quello esterno e quello interno: resta il più grande.
+    # A thick border gives two contours, the outer and the inner one: the larger stays.
     return [r for r in out if not any(o != r and o[0] <= r[0] and o[1] <= r[1] and o[2] >= r[2] and o[3] >= r[3]
                                       and _iou(r, o) > 0.6 for o in out)]
 
 
 def _ink(img):
-    """Dove l'immagine cambia colore di colpo (bordi e tratti), come maschera di bool."""
+    """Where the image suddenly changes color (edges and strokes), as a bool mask."""
     import cv2
     import numpy as np
 
@@ -134,9 +134,9 @@ def _ink(img):
 
 
 def _split(b, ink) -> list:
-    """Un riquadro largo e basso fatto di pezzi separati da colonne vuote (i pulsanti Riduci,
-    Ingrandisci, Chiudi; icone vicine in una barra) diventa un riquadro per pezzo. Le scritte no:
-    tra le lettere le colonne vuote sono di un pixel, qui ne servono almeno 2."""
+    """A wide, low frame made of pieces separated by empty columns (the Minimize,
+    Maximize, Close buttons; close icons in a bar) becomes one frame per piece. Texts do not:
+    between letters the empty columns are one pixel, here at least 2 are needed."""
     col = ink[b[1]:b[3], b[0]:b[2]].any(axis=0)
     chunks, begin, empty_ones = [], None, 0
     for x, full in enumerate(list(col) + [False, False]):
@@ -163,14 +163,14 @@ def _iou(a, b) -> float:
 
 
 def _ocr_crop(img, r: tuple[int, int, int, int], origin: tuple[int, int]) -> str:
-    """Le scritte di un pezzo dell'immagine. L'OCR di Windows, sulla finestra intera, salta spesso il
-    testo dentro i pulsanti (misurato: «Salva», «Annulla» su fondo grigio, persi tutti e tre in riga,
-    letti uno a uno); sul ritaglio li legge."""
+    """The texts of a piece of the image. Windows OCR, on the whole window, often skips the
+    text inside buttons (measured: "Salva", "Annulla" on gray background, all three lost in a row,
+    read one by one); on the crop it reads them."""
     return _ocr_crop_where(img, r, origin)[0]
 
 
 def _ocr_crop_where(img, r: tuple[int, int, int, int], origin: tuple[int, int]) -> tuple[str, tuple | None]:
-    """Come _ocr_ritaglio, con il riquadro delle scritte sullo schermo (None se non ce ne sono)."""
+    """Like _ocr_crop, with the frame of the texts on the screen (None if there are none)."""
     from . import ocr
 
     m = 3
@@ -184,9 +184,9 @@ def _ocr_crop_where(img, r: tuple[int, int, int, int], origin: tuple[int, int]) 
 
 
 def read(rect: tuple[int, int, int, int], img=None, with_roles: bool = False) -> list[Element]:
-    """Gli elementi della zona dello schermo (di solito una finestra), nell'ordine di lettura.
-    img: un'immagine già catturata di quella zona (banco di prova). con_ruoli: anche il ruolo di
-    ognuno, dalle regole di roles.py."""
+    """The elements of the screen area (usually a window), in reading order.
+    img: an already captured image of that area (test bench). with_roles: also the role of
+    each, from the rules of roles.py."""
     from . import detect, ocr
 
     t0 = time.perf_counter()
@@ -209,15 +209,15 @@ def read(rect: tuple[int, int, int, int], img=None, with_roles: bool = False) ->
     for b in detect.propose(img):
         w, h = b[2] - b[0], b[3] - b[1]
         if min(w, h) < 6 and max(w, h) > 4 * min(w, h) and _inside(b, edges) and not _inside(b, inner_rects):
-            continue  # una stanghetta sul bordo di un campo: il pezzo del bordo, non un elemento
+            continue  # a small bar on the edge of a field: the piece of the border, not an element
         if max(w, h) < 12 and (b[0] <= 2 or b[2] >= img.width - 2) and (b[1] <= 2 or b[3] >= img.height - 2):
-            continue  # un puntino nell'angolo: l'angolo arrotondato della finestra
+            continue  # a dot in the corner: the rounded corner of the window
         proposals.extend(_split(b, ink) if w > 2.2 * h else [b])
-    # Campi e pulsanti disegnati. Un rettangolo con dentro una scritta già letta è quella scritta (il
-    # clic va comunque al centro); uno con dentro altri elementi è un contenitore (una barra degli
-    # strumenti): restano loro. Se no si legge il ritaglio, e se è vuoto è un campo.
-    # Una scritta che entra in un campo è l'etichetta più il valore («CAP: 20100»): l'OCR le ha unite
-    # perché vicine. Si divide sul bordo del campo e si rileggono i due pezzi.
+    # Drawn fields and buttons. A rectangle with a text already read inside is that text (the
+    # click goes to the center anyway); one with other elements inside is a container (a toolbar):
+    # they stay. Otherwise the crop is read, and if it is empty it is a field.
+    # A text that enters a field is the label plus the value ("ZIP: 20100"): OCR joined them
+    # because they were close. It is split at the field's border and the two pieces are reread.
     for b in rects:
         r = screen(b)
         for e in list(elements):
@@ -237,7 +237,7 @@ def read(rect: tuple[int, int, int, int], img=None, with_roles: bool = False) ->
         r = screen(b)
         contained = [e for e in elements if _inside(e.rect, [r])]
         if contained:
-            for e in contained:  # la scritta sta in un campo o in un pulsante: serve a capire quale
+            for e in contained:  # the text is in a field or in a button: needed to tell which
                 if e.frame is None or (r[2] - r[0]) * (r[3] - r[1]) < (e.frame[2] - e.frame[0]) * (e.frame[3] - e.frame[1]):
                     e.frame = r
             continue
@@ -247,31 +247,31 @@ def read(rect: tuple[int, int, int, int], img=None, with_roles: bool = False) ->
             continue
         text, where = _ocr_crop_where(img, b, (x0, y0)) if crops < MAX_CROPS else ("", None)
         crops += 1
-        # La scritta resta dove sta davvero, con il rettangolo come cornice: dove sta dentro dice
-        # se è un pulsante (al centro) o il valore di un campo (a sinistra).
+        # The text stays where it really is, with the rectangle as a frame: where it sits inside says
+        # whether it is a button (center) or the value of a field (left).
         elements.append(Element(text, "scritta", where, frame=r) if text else Element("", "campo", r))
         fields.append(r)
     written_ones = [e.rect for e in elements if e.text]
     for b in proposals:
         r = screen(b)
         w, h = r[2] - r[0], r[3] - r[1]
-        # Le scritte le ha già l'OCR, con il loro testo; i campi sono già presi: qui restano icone,
-        # caselle, e le scritte che l'OCR della finestra intera ha saltato.
-        # Un riquadro che contiene una scritta ma è molto più grande è un'altra cosa (l'icona e la
-        # sua scritta prese insieme, un gruppo): resta.
+        # The texts are already given by OCR, with their text; the fields are already taken: here remain icons,
+        # boxes, and the texts that the OCR of the whole window skipped.
+        # A frame that contains a text but is much bigger is something else (the icon and its
+        # text taken together, a group): it stays.
         area = w * h
         if _inside(r, written_ones) or _inside(r, fields) or any(
                 _inside(s, [r]) and area <= 2.5 * (s[2] - s[0]) * (s[3] - s[1]) for s in written_ones):
             continue
-        word = w >= 2 * h and w >= 20  # ha la forma di una scritta: vale la pena rileggerla
+        word = w >= 2 * h and w >= 20  # it has the shape of a text: worth rereading
         text = _ocr_crop(img, b, (x0, y0)) if word and crops < MAX_CROPS else ""
         crops += word
         kind = "scritta" if text else "icona" if max(w, h) <= ICON_MAX else "riquadro"
         elements.append(Element(text, kind, r))
     ordered = ocr._reading_order([(e, e.rect) for e in elements])
     result = [e for e, _ in ordered]
-    # Le scritte rilette dal ritaglio di un elemento del rilevatore non sanno ancora se stanno in un
-    # rettangolo disegnato: il più piccolo che le contiene è la loro cornice.
+    # The texts reread from the crop of a detector element do not yet know whether they are in a
+    # drawn rectangle: the smallest that contains them is their frame.
     screen_rects = [screen(b) for b in rects]
     for e in result:
         if e.text and e.frame is None:
@@ -289,8 +289,8 @@ def read(rect: tuple[int, int, int, int], img=None, with_roles: bool = False) ->
                 e.text = r["testo"]
             if r["segno"]:
                 marks.append(r["segno"])
-        # Il quadratino della casella o il cerchietto dell'opzione ora fanno parte della scritta:
-        # non restano come un'icona a sé prima di lei.
+        # The small square of the checkbox or the circle of the option now belong to the text:
+        # they do not stay as an icon on their own before it.
         result = [e for e in result if e.text or not _inside(e.rect, marks)]
     log.info("Review: %d elements (%d texts) in %.2fs, OCR %.2fs, %d crops", len(result),
              sum(1 for e in elements if e.text), time.perf_counter() - t0, t_ocr, crops)
@@ -298,9 +298,9 @@ def read(rect: tuple[int, int, int, int], img=None, with_roles: bool = False) ->
 
 
 def click(e: Element, window: int, how_many: int = 1, right: bool = False) -> str:
-    """Clic vero del mouse al centro dell'elemento. Prima controlla che in quel punto ci sia
-    proprio la finestra rivista: se nel frattempo qualcosa la copre, non clicca. Torna una stringa
-    vuota se ha cliccato, altrimenti il motivo."""
+    """A real mouse click at the center of the element. First it checks that at that point there is
+    the reviewed window itself: if something covers it in the meantime, it does not click. It returns an empty
+    string if it clicked, otherwise the reason."""
     x, y = e.center
     below = user32.WindowFromPoint(wintypes.POINT(x, y))
     root = user32.GetAncestor(below, 2) if below else None  # GA_ROOT
@@ -315,9 +315,9 @@ def click(e: Element, window: int, how_many: int = 1, right: bool = False) -> st
 
 
 def area(window: int) -> tuple[int, int, int, int]:
-    """La parte interna della finestra, sullo schermo: senza bordi invisibili, ombra e barra del
-    titolo. Il titolo lo dice già Grillo+T, e i pulsanti Riduci e Chiudi tra gli elementi da cliccare
-    sarebbero solo una trappola."""
+    """The inner part of the window, on the screen: without invisible borders, shadow and title
+    bar. Grillo+T already says the title, and the Minimize and Close buttons among the elements to click
+    would just be a trap."""
     r = wintypes.RECT()
     user32.GetClientRect(window, ctypes.byref(r))
     p = wintypes.POINT(0, 0)
