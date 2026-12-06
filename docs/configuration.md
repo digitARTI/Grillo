@@ -37,8 +37,12 @@ The service **keys** do not go in files: they are in the Windows Credential Mana
 (`OPENAI_API_KEY`...) work for them as well.
 
 In development (there is a `.git` next to the code) the `.env` works as always. In the installed package the `.env`
-is imported at the first start, and again if it changes: the values go to the user's file, the keys to the
-credentials. After that it is no longer read. The variable names of 0.1.x work too (`LETTORE_VELOCITA`,
+is imported at the first start, and again if it changes (an update): the values go to the user's file, the keys to
+the credentials. The import **only fills what the user has not set**: a setting already in the user's file, or a
+key already in the credentials, stays as it is, so an update never undoes the user's choices. An empty variable
+(`KOKORO_VOICE=`) is not imported: the setting keeps its default, which for the voices is the voice of Grillo's
+language. After that the `.env` is no longer read. `--import-env`, run by hand, replaces the values that are
+already there. The variable names of 0.1.x work too (`LETTORE_VELOCITA`,
 `COMPATIBILE_API_KEY`, `GRILLO_SCELTA_LOCALE`...): if both the new name and the old one are there, the new one wins.
 `GRILLO_SETTINGS` and `GRILLO_POLICIES` (or `GRILLO_IMPOSTAZIONI` and `GRILLO_CRITERI`) point to another file, or to
 none with `none` (or `nessuno`).

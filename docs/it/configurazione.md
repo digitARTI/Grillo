@@ -37,8 +37,13 @@ già nella 0.1.x tengono per sempre il loro nome, `Grillo:<impostazione della 0.
 indietro. Le variabili d'ambiente (`OPENAI_API_KEY`...) valgono anche per loro.
 
 In sviluppo (accanto al codice c'è `.git`) il `.env` vale come sempre. Nel pacchetto installato il
-`.env` si importa al primo avvio, e di nuovo se cambia: i valori nel file dell'utente, le chiavi
-nelle credenziali. Poi non si legge più. Valgono anche i nomi di variabile della 0.1.x
+`.env` si importa al primo avvio, e di nuovo se cambia (un aggiornamento): i valori nel file
+dell'utente, le chiavi nelle credenziali. L'importazione **riempie solo quello che l'utente non ha
+impostato**: un'impostazione già nel file dell'utente, o una chiave già nelle credenziali, resta
+com'è, così un aggiornamento non disfa mai le scelte dell'utente. Una variabile vuota
+(`KOKORO_VOICE=`) non si importa: l'impostazione resta predefinita, che per le voci è la voce della
+lingua di Grillo. Poi il `.env` non si legge più. `--import-env`, lanciato a mano, sostituisce i
+valori che ci sono già. Valgono anche i nomi di variabile della 0.1.x
 (`LETTORE_VELOCITA`, `COMPATIBILE_API_KEY`, `GRILLO_SCELTA_LOCALE`...): se ci sono il nome nuovo e
 quello vecchio, vince il nuovo. `GRILLO_SETTINGS` e `GRILLO_POLICIES` (o `GRILLO_IMPOSTAZIONI` e
 `GRILLO_CRITERI`) indicano un altro file, o nessuno con `none` (o `nessuno`).
