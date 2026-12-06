@@ -154,8 +154,9 @@ fattori sono del proprietario del repo, non si fanno da un programma.
 - **Provare la build senza pubblicare:** da GitHub, scheda Actions, il workflow dell'installatore
   (`rilascio.yml`), «Run workflow». Produce
   l'installatore non firmato nell'artefatto della build (14 giorni). Il segreto `SIGNPATH_API_TOKEN` non serve.
-- **Pubblicare una versione:** `tools/publish_release.py X.Y.Z --chiave ~/.grillo-firma/uso.key`. Crea la bozza e
-  avvia la CI; quando `gh run list --workflow=rilascio.yml` dice che è finita, apri la bozza e pubblicala.
+- **Pubblicare una versione:** `tools/publish_release.py X.Y.Z --key ~/.grillo-firma/uso.key` (`--chiave`,
+  l'opzione italiana della 0.2.1 e precedenti, funziona ancora). Crea la bozza e avvia la CI (input `version`,
+  `versione` fino alla 0.2.1); quando `gh run list --workflow=rilascio.yml` dice che è finita, apri la bozza e pubblicala.
 - **Provarlo in locale su Windows:** `winget install JRSoftware.InnoSetup`, poi `tools\create_package.py`
   e `tools\create_installer.py X.Y.Z`.
 - **L'avvio automatico** è acceso di base nell'installatore (scelta del proprietario); chi usa già NVDA o JAWS lo

@@ -151,8 +151,9 @@ to the owner of the repo, they are not done by a program.
 - **Test the build without publishing:** on GitHub, Actions tab, the installer workflow (`rilascio.yml`), «Run
   workflow». It produces the unsigned installer in the build artifact (14 days). The `SIGNPATH_API_TOKEN` secret is not
   needed.
-- **Publish a version:** `tools/publish_release.py X.Y.Z --chiave ~/.grillo-firma/uso.key`. It creates the draft and
-  starts the CI; when `gh run list --workflow=rilascio.yml` says it has finished, open the draft and publish it.
+- **Publish a version:** `tools/publish_release.py X.Y.Z --key ~/.grillo-firma/uso.key` (`--chiave`, the Italian
+  flag of 0.2.1 and earlier, still works). It creates the draft and starts the CI (input `version`, `versione` up to
+  0.2.1); when `gh run list --workflow=rilascio.yml` says it has finished, open the draft and publish it.
 - **Test it locally on Windows:** `winget install JRSoftware.InnoSetup`, then `tools\create_package.py` and
   `tools\create_installer.py X.Y.Z`.
 - **The automatic start** is on by default in the installer (the owner's choice); whoever already uses NVDA or JAWS

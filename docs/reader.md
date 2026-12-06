@@ -4,7 +4,8 @@ How Grillo's screen reader works and how to use it from the keyboard. Back to th
 
 ## Start and commands
 
-`python -m grillo --lettore` starts the reader alone: no assistant, no keys, no network. It announces the
+`python -m grillo --reader` starts the reader alone: no assistant, no keys, no network (`--lettore`, the Italian
+flag of 0.2.1 and earlier, still works). It announces the
 element that gets focus as you move with Tab, the arrow keys and Alt+Tab, says what changes after a key (a
 check mark, a value) and echoes letters and words as you type.
 

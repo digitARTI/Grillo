@@ -4,7 +4,8 @@ Come funziona il lettore di Grillo e come si usa con la tastiera. Torna al [READ
 
 ## Avvio e comandi
 
-`python -m grillo --lettore` avvia solo il lettore: niente assistente, niente chiavi, niente rete.
+`python -m grillo --reader` avvia solo il lettore: niente assistente, niente chiavi, niente rete (`--lettore`,
+l'opzione italiana della 0.2.1 e precedenti, funziona ancora).
 Annuncia l'elemento che prende il focus mentre ci si sposta con Tab, frecce e Alt+Tab, dice cosa
 cambia dopo un tasto (una spunta, un valore) e fa l'eco di lettere e parole mentre si scrive.
 
