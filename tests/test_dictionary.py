@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del dizionario di pronuncia: l'elenco integrato di parole inglesi e quello dell'utente, che vince."""
+"""Tests of the pronunciation dictionary: the built-in list of English words and the user's, which wins."""
 
 import json
 import re
@@ -41,7 +41,7 @@ def test_apostrophe_and_punctuation():
 
 
 def test_given_voices_without_built_ins_do_not_read_the_file():
-    # chi passa solo le voci (come tools/prova_unica.py) non riceve l'elenco integrato
+    # whoever passes only the entries (as tools/check_unified.py does) does not get the built-in list
     assert d.Pronunciation([])("download") == "download"
 
 
@@ -64,20 +64,20 @@ def test_switch_turns_off(tmp_path, monkeypatch):
 
 
 def test_declared_setting():
-    # dallo schema, non dal file dell'utente: la prova non dipende dal PC su cui gira
+    # from the schema, not from the user's file: the test does not depend on the PC it runs on
     assert settings._schema()["reader.english_words"].default is True
 
 
-# --- l'elenco integrato vero ---------------------------------------------------------------------
+# --- the real built-in list ---------------------------------------------------------------
 
-# Parole che esistono anche in italiano: non devono mai entrare nell'elenco.
+# Words that also exist in Italian: they must never enter the list.
 ITALIAN = {"come", "sale", "fine", "more", "pace", "dove", "cane", "mare", "male", "case", "due", "sole",
             "note", "base", "pure", "rate", "ago", "pane", "dare", "fare", "care", "cave", "rose", "lame",
             "nove", "date", "mine", "pile", "code", "tale", "tende", "estate", "camera", "piano", "data",
             "video", "radio", "menu", "audio", "in", "a", "i", "o", "e", "no", "me", "re", "su",
             "mobile", "remote", "mute", "core", "paste", "mode", "quote", "state", "macro", "volume",
             "gemini", "beta", "drone", "invite", "serie", "are", "idea", "per", "pin", "bar",
-            # si dicono all'italiana o alla francese: «site in via Roma», «il water», «uno stage», «Rossi junior»
+            # they are said the Italian or French way: "site in via Roma", "il water", "uno stage", "Rossi junior"
             "site", "water", "stage", "junior"}
 
 
@@ -106,26 +106,26 @@ def test_does_not_make_itself_heard():
     begin = time.perf_counter()
     for _ in range(100):
         p(phrase)
-    assert (time.perf_counter() - begin) / 100 < 0.002  # 2 ms su una frase di 200 caratteri
+    assert (time.perf_counter() - begin) / 100 < 0.002  # 2 ms on a 200-character sentence
 
 
 def test_rewriting_twice_changes_nothing():
-    # con «la voce del lettore» la risposta dell'assistente passa dal dizionario due volte
+    # with "the Reader's voice" the assistant's reply goes through the dictionary twice
     p = d.Pronunciation([], d.read_built_in())
     changed_ones = {v["written"]: p(p(v["written"])) for v in d.read_built_in() if p(p(v["written"])) != v["spoken"]}
     assert not changed_ones
 
 
 def test_rewriting_before_or_after_the_split_into_sentences_is_the_same():
-    # la voce dell'assistente prepara le frasi in anticipo: devono essere le stesse che poi dirà
+    # the assistant's voice prepares the sentences in advance: they must be the same ones it will then say
     p = d.Pronunciation([], d.read_built_in())
     text = "Apri il browser e scarica il file. Poi fai l'update: serve il Wi-Fi! Chiudi Word, e basta."
-    split = lambda t: [x for x in re.split(r"(?<=[.!?;:])\s+", t) if x.strip()]  # noqa: E731  come tts._sentences
+    split = lambda t: [x for x in re.split(r"(?<=[.!?;:])\s+", t) if x.strip()]  # noqa: E731  as tts._sentences
     assert split(p(text)) == [p(x) for x in split(text)]
 
 
 def test_in_written_texts_the_built_ins_are_silent():
-    # in un campo o in un documento si deve sentire quello che c'è scritto
+    # in a field or a document you must hear what is written
     p = d.Pronunciation([], INT)
     assert p("Il download è finito", integrate=False) == "Il download è finito"
     assert p("Il download è finito") == "Il daunlod è finito"

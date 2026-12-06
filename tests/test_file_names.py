@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della lettura dei nomi di file: spezzati in parole, con date, sigle ed estensioni dette bene."""
+"""Tests of reading file names: split into words, with dates, acronyms and extensions said properly."""
 
 import pytest
 
@@ -34,7 +34,7 @@ def test_split_words(written, spoken):
     ("IMG_20240312_154502.jpg", "i emme gi 12 marzo 2024 ore 15 e 45 e 2 punto gei peg"),
     ("verbale 2024-03-01.docx", "verbale 1 marzo 2024 punto doc ics"),
     ("scansione_05-11-2023.pdf", "scansione 5 novembre 2023 punto pi di effe"),
-    ("codice_20241399.txt", "codice 2 0 2 4 1 3 9 9 punto ti ics ti"),  # non è una data
+    ("codice_20241399.txt", "codice 2 0 2 4 1 3 9 9 punto ti ics ti"),  # not a date
     ("ordine_00123.csv", "ordine 0 0 1 2 3 punto ci esse vu"),
     ("pagina_12.pdf", "pagina 12 punto pi di effe"),
 ])
@@ -63,7 +63,7 @@ def test_acronyms(written, spoken):
 @pytest.mark.parametrize("text", [
     "Il download è finito.",
     "Costa 3.50 euro, vedi www.esempio.com",
-    "YouTube e WhatsApp",            # CamelCase da solo non basta: i marchi restano interi
+    "YouTube e WhatsApp",            # CamelCase alone is not enough: the brands stay whole
     "Fine. Inizio",
     "versione 2.0",
     "app",
@@ -75,7 +75,7 @@ def test_the_normal_text_does_not_change(text):
 def test_date_alone():
     assert n("Screenshot 2024-11-03 alle 10.15.22.png") == \
         "Screenshot 3 novembre 2024 alle 10 15 22 punto pi enne gi"
-    assert n("codice 2024-13-45") == "codice 2024-13-45"  # non è una data
+    assert n("codice 2024-13-45") == "codice 2024-13-45"  # not a date
 
 
 def test_in_the_middle_of_a_sentence():
@@ -90,7 +90,7 @@ def test_inside_the_dictionary():
 
 
 def test_the_written_text_stays_as_it_is():
-    # nel testo di un campo o di un documento si sente quello che c'è scritto
+    # in the text of a field or a document you hear what is written
     assert d.Pronunciation([], [])("relazione.pdf", integrate=False) == "relazione.pdf"
 
 
@@ -107,7 +107,7 @@ SPOKEN = {
 
 
 def test_in_every_language(language):
-    """Senza dire la lingua, i nomi si dicono in quella di Grillo (i18n)."""
+    """Without saying the language, names are said in Grillo's (i18n)."""
     for written, spoken in SPOKEN[language]:
         assert n(written) == spoken
-        assert n(written, language) == spoken  # e dicendola è lo stesso
+        assert n(written, language) == spoken  # and when it is given the result is the same

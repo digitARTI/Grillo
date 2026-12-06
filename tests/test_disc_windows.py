@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del disco del rotore a schermo (Qt offscreen): serve Windows, perché overlay.py carica user32.
+"""Tests of the on-screen rotor disc (Qt offscreen): Windows is required, because overlay.py loads user32.
 
-Si lanciano su Windows (python -m pytest tests/test_disc_windows.py); altrove si saltano.
+Run them on Windows (python -m pytest tests/test_disc_windows.py); elsewhere they are skipped.
 """
 
 import os
@@ -111,7 +111,7 @@ def test_the_indicator_goes_toward_the_chosen_mode(disc):
     disc.display(MODES, 1, "")
     wait_for(300)
     assert disc.indicator_angle == pytest.approx(0, abs=0.5)
-    disc.display(MODES, 3, "")  # da 1 a 3 passando dal lato corto: non fa il giro largo
+    disc.display(MODES, 3, "")  # from 1 to 3 through the short side: it does not take the long way round
     wait_for(300)
     assert disc.indicator_angle % 360 == pytest.approx(180, abs=0.5)
 
@@ -183,7 +183,7 @@ def test_rotor_message_reaches_the_disc(fake_ui):
 
 
 def test_the_demo_starts_and_ends(tmp_path):
-    pytest.importorskip("PySide6")  # la demo apre il disco con Qt: nelle prove di GitHub PySide6 non c'è
+    pytest.importorskip("PySide6")  # the demo opens the disc with Qt: PySide6 is not there in the GitHub tests
     import subprocess
     from pathlib import Path
 

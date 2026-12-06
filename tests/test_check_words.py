@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della parte senza voce di tools/check_words.py."""
+"""Tests of the part of tools/check_words.py that needs no voice."""
 
 import os
 import sys
