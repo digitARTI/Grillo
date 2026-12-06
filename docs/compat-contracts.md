@@ -1,0 +1,433 @@
+# Compatibility contracts for the English rename
+
+This document lists every name that leaves a Grillo process or stays on disk, and decides what happens to it
+when the code moves from Italian to English. Task 8 (identifiers) and Task 9 (settings keys, files,
+environment variables) follow it. Nothing here changes code.
+
+The items were found by reading the code of this branch (`claude/inglese`), the installer, the release
+tooling and the released `avvio.py`/`grillo/aggiorna.py` (tags `v0.1.1` to `v0.1.19`; the `avvio.py`
+contract has not changed since `v0.1.1`).
+
+## How to read it
+
+### Why some names cannot move
+
+An automatic update replaces **only the `grillo\` folder** (the zip may contain nothing else, see
+`grillo/aggiorna.py:controlla_zip`). Everything below stays as the user's last full install left it, and
+the new `grillo\` code meets it on the first start after the update:
+
+- `avvio.py` in the install folder: the launcher of every shortcut. It loads `grillo\aggiorna.py` by path
+  and calls functions in it, before the new code is in charge.
+- `python\`, `modelli\`, `nativo\` (including `grillo_nvdactl.exe`), `criteri.json` and `.env` beside the
+  program.
+- Start-menu, desktop and Startup shortcuts, and the Inno uninstaller `unins000.exe`, which runs Python
+  modules of whatever `grillo\` is there when the user uninstalls.
+- Registry entries written by the installer (the uninstall key, its display icon path).
+- The user's data in `%APPDATA%\Grillo`, the IT policies in `%PROGRAMDATA%\Grillo`, the Windows credentials.
+
+There is also **rollback**: if the new version does not start, or the user asks for the previous version,
+`grillo.vecchia\` (an older `grillo\`, possibly 0.1.15) comes back and reads the same files and folders.
+
+The channel between Grillo's own processes is different: the supervisor and its children always run from
+the same `grillo\` folder, and the folders are swapped only by `avvio.py` with Grillo stopped (it checks
+the `Local\Grillo` mutex). Old and new message names never meet.
+
+### Decisions
+
+| Decision | Meaning |
+|---|---|
+| **Unchanged** | The name stays as it is, forever. Task 8 may give the Python identifier around it an English name, but the string, file, flag or key itself does not change. |
+| **Alias** | The English name is the main one; the old name is accepted forever, on input. Where both are present, the rule is given in the row. |
+| **Rename+migrate** | The new name is written. The old one is read once, to migrate, and the old data is **copied, never moved or deleted** (see decision 1 at the end). |
+| **Rename** | Only Grillo's own code, from the same `grillo\` folder, writes and reads it: rename freely, no compatibility code. |
+
+"0.1.x" below means every released version up to this one, including 0.1.15.
+
+### New contracts created by this release
+
+A few English names introduced now are read by `avvio.py` or written into shortcuts. `avvio.py` is replaced
+only by a full install, so from this release on these names are **frozen** like the old ones:
+
+- the new settings file name and its `values` → `general.language` path (read by the new `avvio.py`);
+- the new policies file name and its `defaults` / `locked` sections (read by the new `avvio.py`);
+- `GRILLO_NOTICE` (written by the new `avvio.py`, read by the supervisor);
+- any English command-line flag that a new installer writes into a shortcut (for example `--settings`);
+- what the new `avvio.py` accepts when it reads the language: both the old and the new environment
+  variables for the settings and policies files (`GRILLO_IMPOSTAZIONI`/`GRILLO_SETTINGS`,
+  `GRILLO_CRITERI`/`GRILLO_POLICIES`), both `nessuno` and `none`, `criteri.json` when `policies.json` is
+  missing, and the Italian sections `predefinite`/`bloccate` as well as `defaults`/`locked`;
+- `grillo/aggiorna.py` reading its catalog when it is loaded, before any folder swap (row 1.20).
+
+---
+
+## 1. Install folder (`%LOCALAPPDATA%\Grillo`)
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 1.1 | `%LOCALAPPDATA%\Grillo` | `grillo/installa.py:44`, `installatore/grillo.iss:26` | installers, shortcuts, `tools/diagnosi.bat` | Unchanged | | Product name. |
+| 1.2 | `grillo\` (the package) | whole tree; `avvio.py:195` `runpy.run_module("grillo")` | 0.1.x `avvio.py` (runs it), 0.1.x `controlla_zip` (zip entries must start with `grillo/`, `aggiorna.py:268-291`), shortcuts `-m grillo` | Unchanged | | Every installed launcher and updater depends on it. |
+| 1.3 | `grillo\aggiorna.py` and its functions `applica`, `all_avvio`, `fallita`, the class name `ErroreAggiornamento` | `grillo/aggiorna.py:84,345,388,436` | 0.1.x `avvio.py` loads the file by path (`avvio.py:90-103`) and calls the three functions; it tests `type(e).__name__ == "ErroreAggiornamento"` (`avvio.py:186`) to decide whether to speak the exception text | Unchanged | | Old `avvio.py` stays installed after the update. The file must also keep loading with the standard library only. English aliases may be added next to them; the old names must remain the real ones (an alias class would change `__name__`). Call contract, also frozen: each function takes one positional argument, the install root as a `pathlib.Path`; `applica` returns the applied version string or `None`; `all_avvio` and `fallita` return the text to speak or `None`; only the message of an `ErroreAggiornamento` is spoken as is. |
+| 1.4 | `grillo\installa.py` (module) | `grillo/installa.py` | zip-install Start-menu shortcut `-m grillo.installa --rimuovi` (0.1.x); marker file checked by `is_grillo_dir` (`grillo/installa_passi.py:24-26`) | Unchanged | | Old shortcuts call it; a newer installer checks for this file in an older install folder. If ever moved, `is_grillo_dir` must accept both names. |
+| 1.5 | `grillo\installa_passi.py` (module) | `grillo/installa_passi.py` | Inno `PrepareToInstall` and the uninstaller (`installatore/grillo.iss:96,176`), run against the code already installed | Unchanged | | A new installer calls it in an old install; an old uninstaller calls it in a newer `grillo\`. |
+| 1.6 | `grillo\risorse\grillo.ico` | `installatore/grillo.iss:34,72-76`; `grillo/installa.py:184` | icon of every shortcut created by 0.1.x installers; `UninstallDisplayIcon` stored in the registry at install time | Unchanged | | The path is baked into existing shortcuts and the uninstall entry; renaming `risorse\` would blank them after an update. Other files may leave `risorse\`; this one may not. |
+| 1.7 | `grillo\__init__.py` | | 0.1.x `controlla_zip` rejects a zip without it (`aggiorna.py:288`) | Unchanged | | |
+| 1.8 | `python\` (`python.exe`, `pythonw.exe`) | `tools/crea_pacchetto.py`, `installatore/grillo.iss` | shortcuts, uninstaller, `is_grillo_dir` | Unchanged | | Already English; not touched by updates. |
+| 1.9 | `modelli\` and its subfolders `piper\`, `kokoro\`, `whisper\`, `classificatore\multilingual-e5-small\`, `decisore\<model>\` | `grillo/config.py:36`, `grillo/instrada.py:68`, `grillo/decisore_locale.py:24`, `grillo/scarica_voci.py:42` | full installer only; voices downloaded by the user also land in `modelli\piper\` | Unchanged | | An update cannot move them (they are outside `grillo\`). Renaming needs a `BASE` bump plus a fallback lookup: not worth it. |
+| 1.10 | `nativo\grillo_nvdactl.exe`, `nativo\liblouis\` | `grillo/ricevitori.py:242`, `grillo/braille_traduci.py:27` | full installer only | Unchanged | | Outside `grillo\`; updates cannot ship programs (`aggiorna.py` `VIETATE`). |
+| 1.11 | `avvio.py` (module `avvio`) | `avvio.py` | every shortcut `-m avvio`; the supervisor relaunches `-m avvio --dopo PID` (`grillo/supervisore.py:91`) | Unchanged | | Installed shortcuts and the supervisor of any version call it by this name. |
+| 1.12 | `logs\` | `grillo/__main__.py:454` | all processes; the diagnostics window; users are told to send it | Unchanged | | Already English. |
+| 1.13 | Log file names: `supervisore.log`, `lettore.log`, `assistente.log`, `interfaccia.log`, `grillo.log`, `<role>-<pid>.log`, `errori-<role>.log`, `braille.log`, `agente.log`, `installazione.log` | `grillo/__main__.py:455-477`, `grillo/agente.py:95`, `grillo/installa.py:472`, read by `grillo/interfaccia/finestre.py:482` | written and read by the same version | Rename | `supervisor.log`, `reader.log`, `assistant.log`, `interface.log`, `grillo.log`, `errors-<role>.log`, `braille.log`, `agent.log`, `install.log` | Nothing else reads them. Old files simply stop growing; update `docs/` and the error messages that name them (`installa.py:278`, `assistente.py:264`). |
+| 1.14 | `memoria\` | `grillo/memory.py:28`; kept by `installa.py:46` `NOT_COPIED` | assistant (all versions, including after rollback) | Unchanged | | See section 10 and decision 6. |
+| 1.15 | `overlay.ini` (keys `x`, `edge`, `bottom`) | `grillo/overlay.py:616,993` | overlay; kept by `installa.py:46` | Unchanged | | Already English. |
+| 1.16 | `criteri.json` beside the program (package policies; `--solo-lettore` packages write `{"predefinite": {"generale.avvia_assistente": false}}`) | `grillo/impostazioni.py:823`, `avvio.py:60`, `tools/crea_pacchetto.py:400` | written once by the package; read by every later `grillo\` | Alias | `policies.json` | Old packages keep this file with Italian section and setting keys after any number of updates. Same rule as 8.1. |
+| 1.17 | `.env` beside the program | `grillo/impostazioni.py:824-847` | written by `crea_pacchetto`; imported into the user's settings when it changes | Unchanged | | Standard name. The variable names inside are section 6. |
+| 1.18 | `LICENSE`, `THIRD_PARTY.md` | `tools/crea_pacchetto.py:402` | users | Unchanged | | Already English. |
+| 1.19 | `CODICE_SORGENTE.txt`, `LEGGIMI.txt`, `Installa Grillo.cmd` | `tools/crea_pacchetto.py:57,406-411`; `installa.py:46`; `tools/crea_installatore.py:46`; `installatore/grillo.iss:55` | people opening the package; the build checks `Installa Grillo.cmd` exists | Unchanged for now (decision 7) | later `SOURCE_CODE.txt`, `README.txt`, `Install Grillo.cmd` | User-visible and Italian like the installer pages. They change in Task 11, when the installer gets English pages; package tools and installers then change together. |
+| 1.20 | gettext domain `grillo`, `grillo\locale\<lang>\LC_MESSAGES\grillo.mo` | `grillo/i18n.py`; `grillo/aggiorna.py:37-64` | `grillo/i18n.py` in the running package; `grillo/aggiorna.py` when `avvio.py` loads it by path | Unchanged | | Product name. **Contract:** loaded by path, `aggiorna.py` reads its catalog when the file is loaded, **before any folder swap** (commit `4204ede`, test `test_il_ritorno_indietro_parla_nella_lingua_anche_senza_locale_dopo_lo_scambio`). After a rollback swap, `grillo\` is an older version that may have no `locale\` (0.1.15 to 0.1.19), and the texts of `all_avvio`, `_ritorna` and `fallita` are translated after the swap. Before this fix they came out in English. |
+| 1.21 | `python\Lib\site-packages\grillo.pth`, content `../../..` | `tools/crea_pacchetto.py:210-211` | the packaged Python at every start: it puts the install folder on `sys.path`, so `-m avvio` and `-m grillo` work from any working folder | Unchanged | | Outside `grillo\`, so updates never touch it, and every shortcut depends on it. Its name and content stay. |
+
+## 2. Updater state (install folder)
+
+All of these are written by one version and read by another: the running version downloads and prepares,
+the old `aggiorna.py` applies, the new one counts the starts, an old one may come back on rollback.
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 2.1 | `grillo.vecchia\` | `grillo/aggiorna.py:349,382,390`; `avvio.py:93,103` | 0.1.x `avvio.py` (`_recupera`, fallback load), 0.1.x `aggiorna.py`, `installa.py:136`, `installatore/grillo.iss:62` | Unchanged | | The old launcher looks for it by name. |
+| 2.2 | `grillo.guasta\` | `grillo/aggiorna.py:382` | 0.1.x `aggiorna.py`, `installa.py:137`, `installatore/grillo.iss:63` | Unchanged | | Same pair of folders, same readers. |
+| 2.3 | `aggiornamenti\` | `grillo/aggiorna.py:79` | every `aggiorna.py`, `installa.py:138`, `installatore/grillo.iss:64` | Unchanged | | Shared by old and new updater code. |
+| 2.4 | `aggiornamenti\nuova\`, `aggiornamenti\scarico\`, `grillo-<v>.zip`, `grillo-<v>.zip.parte` | `grillo/aggiorna.py:242-264,327,348`; `grillo/aggiornatore.py:174` | prepared by the running version, applied by the `aggiorna.py` that `avvio.py` loads at the next start | Unchanged | | Keeping the whole tree frozen removes any doubt about which version prepares and which applies. |
+| 2.5 | `pronto.json`, keys `versione`, `base`, `note` | `grillo/aggiorna.py:331,347`; `grillo/aggiornatore.py:160` | written by the running version, read by `applica` at the next start | Unchanged | | Shared between versions. |
+| 2.6 | `in_prova.json`, keys `versione`, `avvii`, `fallita`, `richiesto` | `grillo/aggiorna.py:356-462` | written by the **old** `applica` during the update, read by the **new** `all_avvio` and `segna_riuscito`; read by the old code on rollback | Unchanged | | Crosses the version boundary in both directions. |
+| 2.7 | `stato.json`, keys `scartate`, `ultima` | `grillo/aggiorna.py:315-321,371,449,458` | every version | Unchanged | | Same. |
+
+## 3. Release and manifest
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 3.1 | Repository `digitARTI/Grillo`, API `…/releases/latest` | `grillo/aggiorna.py:97-98` | 0.1.x clients | Unchanged | | Installed clients ask this URL. |
+| 3.2 | Tag `v<X.Y.Z>` | `tools/pubblica_release.py:126` | 0.1.x clients (`tag_name`, `lstrip("v")`, `aggiorna.py:203`) | Unchanged | | |
+| 3.3 | Assets `grillo-<v>.zip`, `grillo-<v>.json`, `grillo-<v>.json.sig` | `tools/pubblica_release.py:50,65,74`; `grillo/aggiorna.py:205-218` | 0.1.x clients | Unchanged | | Fixed by the plan. |
+| 3.4 | Manifest keys `versione`, `base`, `pacchetti_minimi`, `note`, `sha256`, `dimensione`, `file` | `tools/pubblica_release.py:62-63`; `grillo/aggiorna.py:209-218` | 0.1.x clients (all except `file`, which nobody reads) | Unchanged | | Fixed by the plan; `file` stays to avoid two manifest formats. |
+| 3.5 | Zip layout and the 0.1.x limits a new zip must pass: only `grillo/…` entries, no absolute paths, no `..`, no `:`, no links; must contain `grillo/__init__.py`; download at most `MAX_ZIP` = 50 MB; unpacked at most `MAX_DECOMPRESSO` = 200 MB; no file with an extension in `VIETATE` (`.exe .dll .pyd .bat .cmd .lnk .msi .scr .ps1 .vbs .com`); no path part that ends in a dot or a space, or whose name before the first dot is a reserved device name (`RISERVATI`: `CON PRN AUX NUL COM1-9 LPT1-9`) | `grillo/aggiorna.py:76-82,242-264,268-291` | 0.1.x clients check every new release with these rules | Unchanged | | A release that breaks any of them is refused by every installed 0.1.x Grillo. The limits may only get looser in new code; the release must still pass the oldest ones. |
+| 3.6 | User-Agent `Grillo/<version>` | `grillo/aggiorna.py:177` | GitHub | Unchanged | | Product name. |
+| 3.7 | Installer asset `Grillo-Setup-<v>.exe` and its `.sha256` | `installatore/grillo.iss:31`; `tools/crea_installatore.py:56`; `.github/workflows/rilascio.yml:78,106` | people, links in docs, `CODE_SIGNING_POLICY.md:17` | Unchanged | | Already English; links and the signing policy name it. |
+| 3.8 | Suffix `-non-firmato.exe` of the unsigned installer asset; workflow artifact `installatore-non-firmato` | `.github/workflows/rilascio.yml:77,107` | the suffix is a public asset name, named in `README.md:39,47`, `CODE_SIGNING_POLICY.md:7` and `docs/installatore.md:139`; the artifact name only inside the workflow | Suffix: Unchanged for now; artifact: Rename | artifact `installer-unsigned` | Users read the suffix and the docs tell them to check it. Change it only with those three documents, together with the other user-visible names (decision 7, Task 11). The artifact is passed to SignPath by id, not by name. |
+| 3.9 | Workflow file `rilascio.yml`, inputs `versione`, `tag`, `commit`, env `VERSIONE`, `FIRMA` | `.github/workflows/rilascio.yml`; `tools/pubblica_release.py:130` | `pubblica_release.py`, `CODE_SIGNING_POLICY.md:9,20`, `docs/installatore.md` | File name: Unchanged (decision 8). Inputs and env: Rename | inputs `version`, `tag`, `commit` | Inputs change together with `pubblica_release.py`. |
+| 3.10 | SignPath `project-slug: grillo`, `signing-policy-slug: release-signing` | `.github/workflows/rilascio.yml:88-89` | SignPath configuration | Unchanged | | External configuration. |
+| 3.11 | Inno defines `/DVersione=`, `/DOrigine=` | `installatore/grillo.iss:10-15`; `tools/crea_installatore.py:55` | the build only | Rename | `/DVersion=`, `/DSource=` | Change both files together. |
+| 3.12 | `grillo/versione.py`: `VERSIONE`, `BASE` | `grillo/versione.py`; `tools/pubblica_release.py`; `grillo/aggiorna.py:155-158` | the same version's code and the release tool | Rename | e.g. `VERSION`, `BASE` | Each version imports only its own copy. The release tool rewrites the file, so update its template at the same time. |
+| 3.13 | Tool scripts and flags called by the release workflow: `tools\genera_terze_parti.py --controlla`, `tools\scarica_modelli.py`, `tools\crea_pacchetto.py --commit <sha>`, `tools\crea_installatore.py <version>` | `.github/workflows/rilascio.yml:50,57,69,71` | the CI build of every release | Rename only together with the workflow | per Task 8 | The workflow calls them by path and flag. Rename a script or a flag in the same commit as the workflow lines, and run the workflow once ("Run workflow" without a tag) before the next release. |
+
+## 4. Installers and shortcuts
+
+There is **no Run registry value and no scheduled task**: start with Windows is the Startup-folder shortcut
+`Grillo.lnk` (`grillo/installa.py:199-212`, `installatore/grillo.iss:76`).
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 4.1 | AppId `{21765D78-E765-48B9-B046-B7F8FE818924}` (uninstall key `…_is1`) | `installatore/grillo.iss:18` | Windows, Inno upgrades | Unchanged | | Fixed by the plan. |
+| 4.2 | `AppName`, `DefaultDirName={localappdata}\Grillo`, `DefaultGroupName=Grillo` | `installatore/grillo.iss:19,26,27` | Windows | Unchanged | | Product name. |
+| 4.3 | `[Tasks]` names `avvio`, `desktop` | `installatore/grillo.iss:51-52` | Inno stores the chosen task names in the uninstall key and pre-selects them on the next install | Unchanged | | Renaming makes upgrades forget the user's choices. The labels (`Description`) stay Italian until the installer gets English pages (decision 7, Task 11). |
+| 4.4 | `[InstallDelete]`: `{app}\grillo`, `python`, `modelli`, `grillo.vecchia`, `grillo.guasta`, `aggiornamenti`, `{userstartup}\Grillo.lnk` | `installatore/grillo.iss:59-67` | the new installer, over an old install | Unchanged | | These are the names an old install may contain (sections 1 and 2). If any folder is ever renamed, the old name must stay listed here too. |
+| 4.5 | Shortcut `Grillo.lnk` (Start menu, desktop, Startup), target `pythonw -E -s -m avvio`, hotkey Ctrl+Alt+G | `installatore/grillo.iss:72-76`; `grillo/installa.py:168-171` | Windows; `generale.avvio_con_windows` creates/deletes the Startup one (`installa.py:206-210`) | Unchanged | | Product name; the target is item 5.1. |
+| 4.6 | Shortcut name `Impostazioni di Grillo` | `installatore/grillo.iss:74`; `grillo/installa.py:172` | Start menu | Unchanged for now (decision 7, Task 11) | later `Grillo settings` | User-visible. If renamed, the installer must delete the old `.lnk` (Inno does not remove shortcuts it no longer lists). The target flag is 5.4. |
+| 4.7 | Shortcut name `Disinstalla Grillo` (Inno: `unins000.exe`; zip install: `-m grillo.installa --rimuovi`) | `installatore/grillo.iss:75`; `grillo/installa.py:173` | Start menu | Unchanged for now (decision 7, Task 11) | later `Uninstall Grillo` | Same as 4.6. The zip-install target is 5.5. |
+| 4.8 | Uninstaller parameter `/PULISCIDATI=si` | `installatore/grillo.iss:145,152` | admins' scripts, `docs/installatore.md`; read by the `unins000.exe` of the version that installed | Alias | `/CLEANDATA=yes` | Each uninstaller only knows the name it was compiled with: new installers accept both. |
+| 4.9 | Installer parameter `/VOCELOG=<file>` | `installatore/voce.iss:23` | installer tests | Rename | `/VOICELOG=<file>` | Tests only; change the tests with it. |
+| 4.10 | `[Run]` and `Ferma`: `python -m compileall …`, `-m grillo.installa_passi --ferma --cartella "<dir>"`, `--pulisci-dati` | `installatore/grillo.iss:79-80,96,176` | see 5.7 | Unchanged | | |
+
+## 5. Command lines and module entry points
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 5.1 | `python -m avvio` | `avvio.py` | every Grillo shortcut and the installer `[Run]` | Unchanged | | 0.1.x shortcuts. |
+| 5.2 | `--dopo PID` | `avvio.py:162-167`; sent by `grillo/supervisore.py:91` and `avvio.py:156` | the supervisor of **any** version calls the installed `avvio.py`, which may be 0.1.x | Unchanged | | The sender must keep writing `--dopo` forever, because the receiver may be an old `avvio.py`. A new `avvio.py` may also accept `--after`. |
+| 5.3 | `python -m grillo` (no arguments) | `grillo/__main__.py:439` | Startup and Start-menu shortcuts of the first zip installs (`-E -s -m grillo`, see the `[InstallDelete]` comment) | Unchanged | | Old shortcuts may still exist. |
+| 5.4 | `--impostazioni` | `grillo/__main__.py:441` | Start-menu shortcut `Impostazioni di Grillo` of every 0.1.x installer | Alias | `--settings` | Old shortcuts stay after updates; new installers may write `--settings` (then it is frozen too). |
+| 5.5 | `python -m grillo.installa --rimuovi`, `--cartella` | `grillo/installa.py:464-465` | zip-install shortcut `Disinstalla Grillo`; `Installa Grillo.cmd` runs `-m grillo.installa` | Unchanged (English aliases allowed) | `--remove`, `--folder` as aliases | Old shortcuts. |
+| 5.6 | `grillo.installa` test flags `--collegamenti`, `--subito`, `--non-avviare` | `grillo/installa.py:466-468` | tests and `tools/` | Rename | `--shortcuts`, `--now`, `--no-start` | Same-version callers only. |
+| 5.7 | `python -m grillo.installa_passi --ferma`, `--pulisci-dati`, `--cartella` | `grillo/installa_passi.py:76-78` | Inno installer (against the old install) and the old uninstaller (against a newer `grillo\`) | Unchanged | (`--stop`, `--clean-data`, `--folder` may be added as aliases) | Compiled into every existing `unins000.exe`. |
+| 5.8 | `--nucleo`, `--assistente`, `--interfaccia` (hidden) | `grillo/__main__.py:448-449`; sent by `grillo/supervisore.py:114` | the supervisor, same version | Rename | `--core`, `--assistant`, `--interface` | Parent and child always come from the same `grillo\`. |
+| 5.9 | `--lettore`, `--console`, `--overlay`, `--con-scheda`, `--porta` | `grillo/__main__.py:442-447` | developers, benches, docs; `grillo/agente.py:166` (same version) | Rename | `--reader`, `--console`, `--overlay`, `--with-board`, `--port` | No installed artifact uses them. Update `docs/lettore.md`, `docs/assistente.md`, `tools/bench_*`. |
+| 5.10 | `python -m grillo.agente` | `grillo/agente.py` | none today (only an old docstring says an installer registered it; no released installer did) | Rename | per Task 8 | No shortcut in any released installer calls it. |
+| 5.11 | `python -m grillo.overlay --avviso TEXT` | `grillo/overlay.py:1027`; `grillo/agente.py:151` | the agent, same version | Rename | `--notice` | |
+| 5.12 | `python -m grillo.impostazioni [--schema] [--importa-env FILE]` | `grillo/impostazioni.py:880-885` | developers, `docs/configurazione.md` | Rename | per Task 8; `--import-env` | Development command; update the docs. |
+
+## 6. Environment variables
+
+The settings schema keeps a list of variable names per setting (`Impostazione.env`); they are read in
+development (`.env`), by benches, and when a package's `.env` is imported. Installed packages carry `.env`
+files with the old names.
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 6.1 | `GRILLO_AVVISO` | `avvio.py:114,193,204`; read `grillo/supervisore.py:69` | written by 0.1.x `avvio.py`, read by the supervisor | Alias | `GRILLO_NOTICE` | An old `avvio.py` keeps writing the old name. The supervisor reads both (new first). The new `avvio.py` writes the new name. |
+| 6.2 | `GRILLO_CANALE` | `grillo/canale.py:37` | supervisor → its children | Rename | `GRILLO_CHANNEL` | Same version only. |
+| 6.3 | `GRILLO_RIAVVIO` | `grillo/supervisore.py:120`; `grillo/lettore.py:2180` | supervisor → reader | Rename | `GRILLO_RESTARTED` | Same version only. |
+| 6.4 | `GRILLO_MUTO` | `grillo/parlato.py:122`; `grillo/installa.py:250,453` | developers, tests, `tools/prova_unica.py`, `docs/assistente.md` | Alias | `GRILLO_MUTE` | Developer and test setups may have it set. |
+| 6.5 | `GRILLO_IMPOSTAZIONI` (value `nessuno` = no file) | `grillo/impostazioni.py:811-815,821`; `avvio.py:58` | tests, tools, developers | Alias | `GRILLO_SETTINGS` (value `none`, `nessuno` still accepted) | |
+| 6.6 | `GRILLO_CRITERI` (same `nessuno`) | `grillo/impostazioni.py:822`; `avvio.py:59` | same | Alias | `GRILLO_POLICIES` | |
+| 6.7 | `GRILLO_SCELTA_LOCALE` | `grillo/impostazioni.py:453`; `grillo/scelta.py:59` | `.env`, benches, `docs/assistente.md` | Alias | `GRILLO_LOCAL_CHOICE` | Schema variable. |
+| 6.8 | `GRILLO_OVERLAY_TEMA` (values `sistema`/`chiaro`/`scuro`) | `grillo/impostazioni.py:483` | `.env`, `tools/demo_overlay.py` | Alias | `GRILLO_OVERLAY_THEME` | Schema variable; values follow 7.4. |
+| 6.9 | `LETTORE_MOTORE`, `LETTORE_PIPER`, `LETTORE_VOCE`, `LETTORE_VELOCITA`, `LETTORE_VOLUME` | `grillo/impostazioni.py:260-287` | packaged `.env` files, developers | Alias | `READER_ENGINE`, `READER_PIPER_VOICE`, `READER_VOICE`, `READER_RATE`, `READER_VOLUME` | Installed `.env` files contain them. |
+| 6.10 | `COMPATIBILE_API_KEY`, `COMPATIBILE_BASE_URL`, `COMPATIBILE_MODEL`, `COMPATIBILE_REASONING` | `grillo/impostazioni.py:401-413` (from the service id `compatibile`) | `.env` | Alias | `COMPATIBLE_*` | Follows the service id (7.4). |
+| 6.11 | Already English: `TTS_BACKEND`, `KOKORO_VOICE`, `PIPER_VOICE`, `LLM_*`, `DECIDER_*`, `VISION_*`, `<SERVICE>_API_KEY/_BASE_URL/_MODEL/_REASONING` for the other eight services, `DECIDER`, `DECIDER_LOCAL_MODEL`, `DECIDER_TIMEOUT`, `TYPESAFE_URL`, `TYPESAFE_API_KEY`, `JEV_MODEL`, `WHISPER_MODEL`, `MIC_DEVICE`, `OCR_ENGINE`, `SERIAL_PORT` | `grillo/impostazioni.py:223-490`; `tools/crea_pacchetto.py:54` | `.env` | Unchanged | | Values inside follow 7.4 (`DECIDER=locale` is in every package `.env`). |
+| 6.12 | `GRILLO_LANGUAGE`, `GRILLO_LANGUAGE_FROM_LAUNCHER` | `grillo/i18n.py:54`; `avvio.py:48,149-174`; `grillo/supervisore.py:84` | developers, tests, `avvio.py` → supervisor | Unchanged | | Already English, new in this release. |
+| 6.13 | `GRILLO_CLIENT_NVDA`, `GRILLO_CLIENT_NVDA_32` | `tests/test_ricevitori_windows.py:134,206`; `tools/prova_ricevitori.py:69` | test machines | Unchanged | | Already English. |
+| 6.14 | `BRLAPI_AUTH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `USERNAME`, `TEMP` | various | Windows, BRLTTY | Unchanged | | Not ours. |
+
+## 7. User settings (`%APPDATA%\Grillo\impostazioni.json`) and credentials
+
+Format today: `{"versione": 1, "valori": {"<key>": value, …}, "importato": {"da", "impronta", "quando",
+"ignorate"}}`. 0.1.x keeps unknown keys in `valori` and writes them back (`grillo/impostazioni.py:737-738`),
+and writes `"versione": 1`.
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 7.1 | `impostazioni.json` | `grillo/impostazioni.py:821`; `avvio.py:58` | every version; the new `avvio.py`; all other user files sit beside it (`file_utente.parent`) | Rename+migrate | `settings.json` | First start: if `settings.json` is missing and `impostazioni.json` exists, translate keys and values into the new file; leave the old file untouched for a rollback. The new `avvio.py` reads `settings.json`, then `impostazioni.json`. |
+| 7.2 | File keys `versione`, `valori`, `importato` (`da`, `impronta`, `quando`, `ignorate`) | `grillo/impostazioni.py:681,727-728,795-797` | settings code; `avvio.py:62` reads `valori` | Rename+migrate | `version` (2), `values`, `imported` (`from`, `fingerprint`, `when`, `ignored`) | Only inside the new file. The fingerprint must be carried over, or the package `.env` is imported again over the user's choices. |
+| 7.3 | The 106 setting keys | `grillo/impostazioni.py:223-490` | user file, policies, exported files, `python -m grillo.impostazioni`, docs | Rename+migrate in the user file; Alias in policies and imported files | table 7.A | |
+| 7.4 | Choice values stored in settings | `grillo/impostazioni.py` (`scelte`, `alias`) | user file, policies, `.env` | Alias (through the existing `Impostazione.alias` map) | table 7.B | Policies and `.env` files with old values must keep working; the migration also rewrites the values. |
+| 7.5 | Damaged-file names `impostazioni.json.rotto-<timestamp>`, temporary `*.tmp` | `grillo/impostazioni.py:683,711` | nobody reads them back | Rename | `<file>.damaged-<timestamp>` | |
+| 7.6 | Exported settings: default name `impostazioni-grillo.json`, keys `versione`, `valori` | `grillo/interfaccia/finestra_impostazioni.py:685-713` | users move them between PCs and versions | Alias on import (old container and setting keys); Rename the default name | `grillo-settings.json`, keys as 7.2 | A file exported by 0.1.x must import into the new version. The reverse does not work: 0.1.x looks only for `valori` and Italian keys, so a new export imported into 0.1.x imports nothing (it says so, without harm). Accepted; say it in the docs. |
+| 7.7 | Credential target names `Grillo:<setting key>` for the 13 secret settings: `Grillo:motori.{cervello,decisore,vista}.chiave`, `Grillo:servizi.{openai,openrouter,deepseek,groq,mistral,gemini,ollama,lmstudio,compatibile}.chiave`, `Grillo:decisore.typesafe_chiave` | `grillo/impostazioni.py:504-507` | every version; uninstall deletes `Grillo:*` | Unchanged (decision 2) | | Target names embed the setting key. |
+| 7.8 | Credential prefix `Grillo:`, `UserName` `Grillo`, enumeration filter `Grillo:*` | `grillo/impostazioni.py:504,531`; `grillo/installa_passi.py:64` | every version, every uninstaller | Unchanged | | Uninstallers of any version delete by this filter. |
+| 7.9 | Credential `Comment` `Grillo: <label>` | `grillo/impostazioni.py:531` | shown in Credential Manager | Rename | (follows the label language) | Display text, never read. |
+
+### 7.A Setting keys
+
+Categories: `generale`→`general`, `lettore`→`reader`, `assistente`→`assistant`, `tastiera`→`keyboard`,
+`braille`, `web`, `motori`→`engines`, `servizi`→`services`, `decisore`→`decider`, `ascolto`→`listening`,
+`intelligenti`→`smart`, `sicurezza`→`security`, `aspetto`→`appearance`, `scheda`→`board`,
+`aggiornamenti`→`updates`. The category ids in `CATEGORIE` are only UI and need no compatibility.
+
+| Line | Current key | New key |
+|---|---|---|
+| 223 | `aggiornamenti.modo` | `updates.mode` |
+| 230 | `general.language` | unchanged |
+| 234 | `generale.avvisa_altri_lettori` | `general.warn_other_readers` |
+| 237 | `lettore.ricevi_nvda` | `reader.receive_nvda` |
+| 241 | `lettore.ricevi_jaws` | `reader.receive_jaws` |
+| 244 | `generale.avvia_lettore` | `general.start_reader` |
+| 248 | `generale.avvia_assistente` | `general.start_assistant` |
+| 251 | `generale.avvio_con_windows` | `general.start_with_windows` |
+| 253 | `generale.suoni` | `general.sounds` |
+| 256 | `generale.guida_fatta` | `general.first_start_done` |
+| 260 | `lettore.motore` | `reader.engine` |
+| 268 | `lettore.voce_piper` | `reader.voice_piper` |
+| 271 | `lettore.voce_onecore` | `reader.voice_onecore` |
+| 274 | `lettore.voce_sapi5` | `reader.voice_sapi5` |
+| 277 | `lettore.voce_sapi5_altre` | `reader.voice_sapi5_other` |
+| 280 | `lettore.parole_inglesi` | `reader.english_words` |
+| 284 | `lettore.velocita` | `reader.rate` |
+| 286 | `lettore.volume` | `reader.volume` |
+| 288 | `lettore.fili_piper` | `reader.piper_threads` |
+| 296 | `assistente.motore_voce` | `assistant.voice_engine` |
+| 304 | `assistente.voce_kokoro` | `assistant.voice_kokoro` |
+| 306 | `assistente.voce_piper` | `assistant.voice_piper` |
+| 311 | `tastiera.tasto_grillo` | `keyboard.grillo_key` |
+| 316 | `tastiera.eco_caratteri` | `keyboard.echo_characters` |
+| 319 | `tastiera.eco_parole` | `keyboard.echo_words` |
+| 323 | `web.rileggi_dopo` | `web.reread_after` |
+| 328 | `braille.attivo` | `braille.enabled` |
+| 333 | `braille.produttori` | `braille.manufacturer_drivers` |
+| 340 | `braille.driver` | unchanged |
+| 348 | `braille.brltty` | unchanged |
+| 352 | `braille.porta` | `braille.port` |
+| 357 | `braille.tabella` | `braille.table` |
+| 364 | `braille.tempo_messaggi` | `braille.message_timeout` |
+| 367 | `braille.formattazione` | `braille.formatting` |
+| 371 | `braille.cursore_lampeggia` | `braille.cursor_blink` |
+| 383-398 | `motori.<role>.<field>`, role `cervello`/`decisore`/`vista`, field `servizio`/`modello`/`indirizzo`/`chiave`/`ragionamento` (15 keys) | `engines.<role>.<field>`, role `brain`/`decider`/`vision`, field `service`/`model`/`url`/`key`/`reasoning` |
+| 400-413 | `servizi.<service>.<field>`, 9 services, field `chiave`/`indirizzo`/`modello`/`ragionamento` (36 keys) | `services.<service>.<field>`, service `compatibile`→`compatible`, field `key`/`url`/`model`/`reasoning` |
+| 418 | `decisore.motore` | `decider.engine` |
+| 423 | `decisore.modello_locale` | `decider.local_model` |
+| 426 | `decisore.attesa` | `decider.timeout` |
+| 428 | `decisore.typesafe_indirizzo` | `decider.typesafe_url` |
+| 430 | `decisore.typesafe_chiave` | `decider.typesafe_key` |
+| 431 | `decisore.jev_modello` | `decider.jev_model` |
+| 436 | `ascolto.whisper` | `listening.whisper` |
+| 439 | `ascolto.microfono` | `listening.microphone` |
+| 443 | `intelligenti.ocr` | `smart.ocr` |
+| 447 | `intelligenti.classificatore` | `smart.classifier` |
+| 451 | `intelligenti.scelta_locale` | `smart.local_choice` |
+| 454 | `intelligenti.contesto_lettore` | `smart.reader_context` |
+| 460 | `intelligenti.soglia_comandi` | `smart.command_threshold` |
+| 465 | `sicurezza.attesa_conferma` | `security.confirm_timeout` |
+| 468 | `sicurezza.powershell` | `security.powershell` |
+| 470 | `sicurezza.memoria_app` | `security.app_memory` |
+| 473 | `sicurezza.cronologia` | `security.history` |
+| 478 | `aspetto.overlay` | `appearance.overlay` |
+| 482 | `aspetto.tema` | `appearance.theme` |
+| 487 | `scheda.porta` | `board.port` |
+
+The old→new map is one table in code, used by the migration, by the policies reader and by the settings
+import. The migration also keeps unknown keys (as today), so a key added by a later version survives.
+
+### 7.B Stored choice values
+
+| Setting (new key) | Current values | New values (old ones stay as aliases) |
+|---|---|---|
+| `updates.mode` | `chiedi`, `avvisa`, `spento` | `ask`, `notify`, `off` |
+| `reader.engine` | `piper`, `onecore`, `sapi5`, `sapi5_altre` (+ aliases `windows`, `sapi`, `sapi5_custom`, `personalizzate`) | `sapi5_altre`→`sapi5_other`; the rest unchanged; all existing aliases kept |
+| `assistant.voice_engine` | `kokoro`, `piper`, `lettore` (+ alias `windows`) | `lettore`→`reader`; alias `windows` kept |
+| `keyboard.grillo_key` | `entrambi`, `ins`, `blocmaiusc`, `applicazioni`, `bloccscorr` | `both`, `insert`, `capslock`, `applications`, `scrolllock` |
+| `engines.*.service`, service ids in `services.*` | …, `compatibile` | `compatible`; the other ids unchanged |
+| `engines.*.reasoning`, `services.*.reasoning` | `""`, `si`, `no` (+ aliases `vero`, `falso`, `sì`, `true`, …) | `yes` instead of `si`; all aliases kept |
+| `decider.engine` | `locale`, `llm`, `jev` | `locale`→`local` |
+| `appearance.theme` | `sistema`, `chiaro`, `scuro` | `system`, `light`, `dark` |
+| `general.language`, `braille.driver`, `smart.ocr` | `auto`/`en`/`it`; `auto`/`hid`/…/`brltty`; `windows`/`rapidocr` | unchanged |
+| `braille.table` | liblouis table ids and `grillo8` | unchanged (external ids; `grillo8` is a product name) |
+| ports, voices, models (`braille.port`, `board.port`, `reader.voice_*`, `assistant.voice_*`, `listening.whisper`, `decider.local_model`, …) | `auto`, `off`, `COMn`, voice and model ids | unchanged (external ids) |
+
+Yes/no settings are stored as JSON booleans; the yes/no words of every language profile stay accepted.
+
+## 8. IT policies (`%PROGRAMDATA%\Grillo\criteri.json`)
+
+Written by hand or by deployment tools; one file may serve PCs with different Grillo versions.
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 8.1 | `criteri.json` (machine and package, 1.16) | `grillo/impostazioni.py:822-823`; `avvio.py:59-60` | admins; every version; `avvio.py` | Alias (decision 3) | `policies.json` | The new name is read first; if it is missing, the old one. Two files at the same level are never merged. |
+| 8.2 | Sections `predefinite`, `bloccate` | `grillo/impostazioni.py:744`; `avvio.py:61-63` | same | Alias | `defaults`, `locked` | Accepted in either file. |
+| 8.3 | Setting keys and values inside | table 7.A / 7.B | same | Alias | 7.A / 7.B | Old keys and values accepted forever. Admins with mixed fleets keep the old names, which every version reads; 0.1.x ignores English keys (reports "unknown setting"). |
+
+## 9. Other user files (`%APPDATA%\Grillo`)
+
+All of them except `touchpad_ripristino.json` sit beside the settings file (`IMPOSTAZIONI.file_utente.parent`); `touchpad_ripristino.json` is always in `%APPDATA%\Grillo` itself, even when `GRILLO_IMPOSTAZIONI` moves the settings. The folder
+`%APPDATA%\Grillo` and `%PROGRAMDATA%\Grillo` are **unchanged** (product name; the uninstall step deletes the
+whole folder, `grillo/installa_passi.py:55-58`).
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 9.1 | `tasti.json` | `grillo/comandi.py:271-275` | keyboard-commands window; every version | Rename+migrate | `keys.json` | Written by the UI. Copy-migration as 7.1. |
+| 9.2 | `tasti.json` content: `{<command id>: [ctrl, shift, vk(, alt)] \| null}` — the 46 command ids (table 9.A) | `grillo/comandi.py:64-121,278-311` | same | Alias (decision 5) | table 9.A | The ids are the reader's method names, which Task 8 renames; a hand-edited or restored old file must keep working. The list format is unchanged. |
+| 9.3 | `braille.json` (file name) | `grillo/lettore.py:2108`; `grillo/braille_presentazione.py:206` | written by hand | Unchanged | | Already English. |
+| 9.4 | `braille.json` vocabulary: sections `ordine`, `ruoli`, `stati`, `per_ruolo`, `app`; pieces `intestazione`, `nome`, `ruolo`, `stato`, `posizione`, `contesto`; default role `elemento`; 30 role ids (`pulsante`, `casella di controllo`, …) and 17 state ids (`selezionata`, `non selezionata`, …) | `grillo/braille_presentazione.py:41,46-69,148,162-205` | written by hand; documented in the module docstring and docs | Alias (decision 4) | `order`, `roles`, `states`, `per_role`, `app`; `header`, `name`, `role`, `state`, `position`, `context`; `element`; English role and state ids (e.g. `button`, `check box`, `checked`) | A file written by hand cannot be migrated behind the user's back. `per_role` may also use the spoken role text, as today. |
+| 9.5 | `braille_tasti.json` (file name) | `grillo/lettore.py:373,806` | written by hand | Alias (decision 4) | `braille_keys.json` | The new name is read first; if it is missing, the old one. |
+| 9.6 | `braille_tasti.json` vocabulary: gesture names (`punto1`…`punto8`, `spazio`, `spazio_sinistro`/`_destro`, `avanti`, `indietro`, `joystick_*`, `dpad_*`, `bilanciere_*`, `tasto_*`, `instradamento<n>_<k>`, `carattere:<c>`), action prefixes `barra:`, `tasti:`, `comando:`, bar actions `avanti`, `indietro`, `studio`, key names (`maiusc`, `invio`, `canc`, `inizio`, `fine`, `pagsu`, `paggiu`, `su`, `giu`, `sinistra`, `destra`, `applicazioni`, `spazio`, …) | `grillo/braille_tasti.py:30-66,90-130`; `grillo/braille_hid.py:48-52`; `grillo/braille_brlapi.py:48-109`; `grillo/braille_produttori/*.py` | written by hand | Alias (decision 4) | `dot1`…`dot8`, `space`, `forward`, `back`, `rocker_*`, `key_*`, `routing<n>_<k>`, `char:<c>`; `display:`, `keys:`, `command:`; `forward`, `back`, `study`; `shift`, `enter`, `delete`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `applications`, `space`, … | Same as 9.4. Command ids after `comando:` follow 9.A. |
+| 9.7 | `dizionario.json` | `grillo/dizionario.py:35-37` | dictionary window; every version | Rename+migrate | `dictionary.json` | Written by the UI. |
+| 9.8 | `dizionario.json` keys `scritto`, `detto`, `maiuscole` | `grillo/dizionario.py:40-52,76-83` | same; the built-in `grillo/risorse/pronuncia_inglese.json` uses the same keys | Rename+migrate | `written`, `spoken`, `match_case` | Migrated with the file; the built-in list ships inside `grillo\` and changes with the code. |
+| 9.9 | `etichette.json` | `grillo/etichette.py:63` | Grillo+E; every version | Rename+migrate | `labels.json` | Written by the reader. |
+| 9.10 | `etichette.json` keys: `<exe>\|<UIA control type>\|id=<AutomationId>` or `<exe>\|<type>\|<class>\|x,y,w,h` | `grillo/etichette.py:35-49` | same | Unchanged | | No Italian in it; changing the format would forget every label. |
+| 9.11 | `cronologia.jsonl` | `grillo/interfaccia/finestre.py:338` | history window | Rename+migrate | `history.jsonl` | |
+| 9.12 | `cronologia.jsonl` keys `ora`, `ruolo`, `testo` (role values `user`, `grillo`) | `grillo/interfaccia/finestre.py:341-357` | same | Rename+migrate | `time`, `role`, `text` | Migrated with the file. |
+| 9.13 | `touchpad_ripristino.json` (keys are Windows `TOUCHPAD_PARAMETERS` field names) | `grillo/touchpad.py:156-158,183` | written when touchpad mode starts, removed when the gestures are restored; read at the next reader start, which can be a **different** version (a crash with an update pending, or a rollback) | Unchanged | | Crash-recovery state that any version may have to read. A rollback version looks only for this name (`grillo/touchpad.py:158`), and with copy semantics a renamed file would never go away. The content already uses Windows' English field names. |
+
+### 9.A Command ids (`tasti.json` keys, `comando:` actions)
+
+Defined in `grillo/comandi.py:64-121`. The new ids are proposals; Task 8 fixes them when it renames the
+methods, and the old→new map is kept forever.
+
+| Current | Proposed | Current | Proposed |
+|---|---|---|---|
+| `leggi_focus` | `read_focus` | `cerca` | `find` |
+| `leggi_titolo` | `read_title` | `cerca_successivo` | `find_next` |
+| `leggi_finestra` | `read_window` | `cerca_precedente` | `find_previous` |
+| `leggi_riga` | `read_line` | `rotore_destra` | `rotor_next` |
+| `leggi_da_qui` | `say_all` | `rotore_sinistra` | `rotor_previous` |
+| `leggi_selezione` | `read_selection` | `rotore_su` | `rotor_up` |
+| `leggi_stato` | `read_status_bar` | `rotore_giu` | `rotor_down` |
+| `dove_sono` | `where_am_i` | `modalita_touchpad` | `touchpad_mode` |
+| `leggi_ora` | `read_time` | `leggi_ocr` | `read_ocr` |
+| `oggetto_successivo` | `object_next` | `revisione` | `screen_review` |
+| `oggetto_precedente` | `object_previous` | `etichetta` | `label` |
+| `oggetto_contenitore` | `object_parent` | `etichetta_vista` | `label_by_vision` |
+| `oggetto_contenuto` | `object_first_child` | `cambia_voce` | `switch_voice` |
+| `oggetto_corrente` | `object_current` | `piu_veloce` | `rate_up` |
+| `oggetto_attiva` | `object_activate` | `piu_lento` | `rate_down` |
+| `cambia_modalita` | `toggle_browse_mode` | `piu_forte` | `volume_up` |
+| `parla_assistente` | `talk_to_assistant` | `piu_piano` | `volume_down` |
+| `chiedi` | `ask` | `cambia_eco_caratteri` | `toggle_character_echo` |
+| `ripeti_risposta` | `repeat_answer` | `cambia_eco_parole` | `toggle_word_echo` |
+| `annulla` | `cancel` | `aiuto` | `help` |
+| `descrivi_schermata` | `describe_screen` | `menu` | `menu` |
+| `descrivi_immagine` | `describe_image` | `aggiorna` | `update` |
+| `riassumi` | `summarize` | `chiudi` | `quit` |
+
+## 10. Assistant memory (`<install>\memoria\<app>.json`)
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 10.1 | Folder `memoria\` (one file per app, unknown app → `sconosciuta.json`) | `grillo/memory.py:28,98,133-140` | assistant of every version (also after rollback); kept by both installers | Unchanged (decision 6) | | A cache of hints, never shown to users. |
+| 10.2 | JSON keys `app`, `schermate` {`nome`, `titolo`, `visite`, `elementi`, `creata`, `visto`}, `transizioni` [{`da`, `a`, `azione`, `esiti`, `volte`, `creata`, `effetto`, `visto`}], `note` [{`testo`, `schermata`, `quando`}], `prossima` | `grillo/memory.py:94,150-215` | same | Unchanged (decision 6) | | Shared with a rolled-back version; Task 8 maps English code names to these strings in one place. |
+| 10.3 | Feature strings `titolo:<title>`, `<kind>:<name>` with Italian control kinds (`pulsante`, `scheda`, `voce di menu`, `campo di testo`, `casella`, `menu a tendina`, `opzione`, `scritta`) from `grillo/screen.py`; outcomes `ok`, `failed`, `no effect` | `grillo/memory.py:39-69`; `grillo/llm.py:300-305` | same | Unchanged | | The stored kind strings stay Italian forever. If Task 8 renames the kinds in `screen.py`, it maps them to these Italian strings in one place, where features are built (`memory.features`), so saved screens keep matching and a rolled-back version can still read them. |
+| 10.4 | Action signatures in `azione`, made of LLM tool names and their arguments (`apri_programma {...}`, `clicca`, …) | `grillo/llm.py:307-314`; `grillo/tools.py` | stored hints only | Rename | per Task 8 | Old signatures just stop matching new ones; they are hints, nothing breaks. |
+
+## 11. Windows named objects and registry
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 11.1 | Mutex `Local\Grillo` | `grillo/config.py:12`; `avvio.py:24` | supervisor, console/overlay Grillo, agent; 0.1.x `avvio.py` checks it before swapping folders | Unchanged | | The old launcher must see a running new Grillo, or it would swap folders under it. |
+| 11.2 | Mutex `Local\GrilloLettore` | `grillo/lettore.py:2145` | the reader (installed, `--lettore`, benches) | Unchanged | | Two readers of different versions (installed + a development copy) must still exclude each other: two keyboard hooks. |
+| 11.3 | Mutex `Local\GrilloAgente` | `grillo/agente.py:102` | the board agent | Unchanged | | Same reason across versions. |
+| 11.4 | Event `Local\GrilloApriImpostazioni` | `grillo/supervisore.py:34,272,335` | `--impostazioni` process → running supervisor, from the same `grillo\` | Rename | `Local\GrilloOpenSettings` | Both ends always come from the same folder (the swap happens with Grillo stopped). |
+| 11.5 | Named pipe `\\.\pipe\Grillo-<session>-<user>-<pid>-<random>` | `grillo/canale.py:108` | supervisor and children | Rename (keep the `Grillo-` prefix) | | Address passed in the environment, same version. |
+| 11.6 | Window class `GrilloGuardiaTastiera<id>` (message-only window) | `grillo/guardia_tasti.py:69,154` | this process only | Rename | `GrilloKeyboardGuard<id>` | Nobody looks it up. |
+| 11.7 | Window and console title `Grillo`, Qt application name `Grillo` | `grillo/screen.py:158`; `grillo/overlay.py:49,1018` | Grillo recognizes its own windows by title | Unchanged | | Product name. |
+| 11.8 | COM ProgID `FreedomSci.JawsApi`, its methods `SayString`, `StopSpeech`, `RunFunction`, `RunScript`, `Enable`, `Disable` | `grillo/ricevitori.py:342,357` | applications that talk to JAWS | Unchanged | | Not ours. |
+| 11.9 | CLSID `{284CC687-5472-4502-9835-D9F3BB167048}` under `HKCU\Software\Classes` | `grillo/ricevitori.py:345` | Grillo of every version; removed by every uninstaller and at each start | Unchanged | | Old uninstallers remove it by this id. |
+| 11.10 | Registry default value `Grillo: messaggi destinati a JAWS`; value `PythonCOM` = `grillo.ricevitori.crea_oggetto_jaws` | `grillo/ricevitori.py:464-468` | rewritten at each reader start, read by pywin32 in the same process | Rename | English display text; the module path follows Task 8 automatically (`__name__`) | Written and read by the same running version. |
+
+## 12. Protocols with external programs and devices
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 12.1 | `grillo_nvdactl.exe` output lines: `pronto`, `testo<TAB>…`, `ssml<TAB>…`, `braille<TAB>…`, `errore <n>` | `nativo/nvdactl/nvdactl.c:66-115`; `grillo/ricevitori.py:277,303-308` | the compiled program in `nativo\`, which only a full install replaces | Unchanged | | New Python code meets an old binary after every update. If the C program is ever changed to English words, Python must accept both. |
+| 12.2 | NVDA RPC endpoint `NvdaCtlr.<session>.<desktop>`, interface `nvdaController` | `nativo/nvdactl/nvdactl.c:93`; `nvdaController.idl` | applications using `nvdaControllerClient.dll` | Unchanged | | NVDA's names. |
+| 12.3 | Process names `nvda.exe`, `jfw.exe`, `narrator.exe` | `grillo/lettore.py:2135`; `installatore/voce.iss:35` | Windows | Unchanged | | Not ours. |
+| 12.4 | Board serial protocol: `hello` with `"fw":"grillo"`, `state` (`idle`, `listening`, `thinking`, `speaking`, `confirm`, `error`), `text` (`role` `user`/`grillo`), `level`, `ping`, `talk`, `confirm`, `cancel`, `calibrate`, icon names `mic`, `speaker`, `check`, `dots`, `gear`, `question`, `alert`, `cross` | `grillo/device.py:9-39`; `firmware/src/main.cpp:187,614-692` | firmware already flashed on boards | Unchanged | | Already English; boards are not updated with Grillo. |
+| 12.5 | BrlAPI: pipe `\\.\pipe\BrlAPI0`, TCP 4101, `brlapi.key` | `grillo/braille_brlapi.py:17,36,234-240` | BRLTTY | Unchanged | | Not ours. |
+| 12.6 | Connection name shown by b.note/b.book: `Grillo/NN` | `grillo/braille_produttori/eurobraille.py:441-444` | Eurobraille devices | Unchanged | | Product name. |
+| 12.7 | TypeSafe request: question id `scelta` | `grillo/decider.py:100-103` | sent and read back by the same call | Rename | `choice` | Grillo picks the id; the server echoes it. |
+| 12.8 | LLM tool names and parameter names (`apri_programma`, `clicca`, `crea_piano`, `passo_fatto`, `numero`, `testo`, …) | `grillo/tools.py`, `grillo/llm.py` | sent to the model service in each request | Rename | per Task 8 | Not persisted (except as hints, 10.4). Update the prompts and `tools/banco_llm` cases together. |
+
+## 13. Channel between Grillo processes
+
+Old and new names **cannot coexist**: the supervisor starts every child from its own `grillo\` folder, and
+`avvio.py` swaps folders only when the `Local\Grillo` mutex is gone. The handshake carries `v` (`VERSIONE =
+1`, `grillo/canale.py:36`); bumping it on rename is optional.
+
+| # | Current name | Defined at | Read / written by | Decision | New name | Reason |
+|---|---|---|---|---|---|---|
+| 13.1 | Envelope keys `t`, `a`, `da`, `id`, `chi`, `pid`, `v`, `assente`; process names `nucleo`, `assistente`, `interfaccia`, `supervisore`, `tutti` | `grillo/canale.py:10-12,38,144-222` | the processes of one Grillo | Rename | e.g. `type`, `to`, `from`, `id`, `who`, `pid`, `v`, `absent`; `core`, `assistant`, `interface`, `supervisor`, `all` | Same version only. |
+| 13.2 | Message types: `ciao`, `risposta`, `collegato`, `scollegato`, `esci`, `pronto`, `vivo`, `occupato`, `riavvia`, `ferma`, `aggiorna`, `torna_indietro`, `stato?`, `pid`, `impostazioni_cambiate`, `parla`, `parla_audio`, `suono`, `taci_assistente`, `braille_assistente`, `comando`, `conferma`, `conferma_chiusa`, `contesto?`, `parla_col_focus`, `chiudi`, `parla_assistente`, `capire`, `detto`, `ripeti`, `nuova`, `apri`, `avviso`, `livello`, `rotore`, `rotore_via`, `scansati`, `solo`, `stato`, `testo`, `touchpad`; already English: `talk`, `cancel`, `confirm`, `typed`, `thinking` | `grillo/supervisore.py`, `grillo/nucleo.py`, `grillo/assistente.py`, `grillo/interfaccia/__init__.py`, `grillo/lettore.py`, `grillo/__main__.py` | same | Rename | per Task 8 | Same version only. Rename each type in sender and receiver in one commit; tests cover most pairs. |
+
+---
+
+## Needs the user's decision
+
+Decided: the user accepted all eight recommendations below. The rows above follow them.
+
+1. **How user files are migrated (7.1, 9.1, 9.7, 9.9, 9.11).** Recommended: write the new English file and
+   **leave the old file untouched**. A rolled-back version then finds the user's settings as they were
+   before the update. Cost: changes made in the new version are not seen by a rolled-back version, and
+   changes made during a rollback are not carried forward when the new version comes back (the new file
+   already exists). The alternative, renaming keys inside the same file, breaks the rollback outright: 0.1.x
+   would find no settings it knows.
+2. **Credential target names (7.7).** Recommended: keep the 13 existing `Grillo:<old key>` targets forever,
+   with a fixed map from the new setting key to the stored target; new secrets added later get English
+   targets. Copying to new targets leaves a second copy of each secret that survives when the user clears
+   the key in the new version. Moving them loses the keys on rollback.
+3. **Policies file (8.1-8.3).** Recommended: read `policies.json` if present, otherwise `criteri.json`;
+   accept Italian and English section and setting names in either, forever. Document that a fleet with
+   0.1.x PCs must keep `criteri.json` with Italian names. The alternative is to keep `criteri.json` as the
+   only name.
+4. **Vocabulary of the hand-written braille files (9.4-9.6).** Recommended: English names become the main
+   ones, Italian names are accepted forever, and `braille_keys.json` is read before `braille_tasti.json`.
+   The alternative is to keep the Italian vocabulary as fixed ids, as the code already does for role and
+   state ids today.
+5. **Command ids in `tasti.json` and in `comando:` actions (9.2, 9.A).** Recommended: English ids that
+   match the new method names, with the old→new map kept forever for reading. The alternative is to keep
+   the Italian ids as stable on-disk ids, separate from the method names.
+6. **Assistant memory (10.1-10.2).** Recommended: keep the folder name `memoria\` and its JSON keys. They
+   are hints that no user sees, shared with a rolled-back version, and losing them only makes the
+   assistant re-learn screens. Renaming would need a migration for little gain.
+7. **User-visible names in the installer and package (1.19, 4.6, 4.7).** These are `Impostazioni di
+   Grillo`, `Disinstalla Grillo`, `Installa Grillo.cmd`, `LEGGIMI.txt`, `CODICE_SORGENTE.txt` and the Inno
+   task labels. Recommended: keep them Italian while the installer has only Italian pages. When the
+   installer gets English, rename them and add `[InstallDelete]` entries for the old `.lnk` names.
+8. **Workflow file `rilascio.yml` (3.9).** Recommended: keep the name for now. `CODE_SIGNING_POLICY.md`
+   links to it, and a SignPath origin-verification rule may pin the workflow path. Rename it only together
+   with the policy text, once the SignPath configuration is known.

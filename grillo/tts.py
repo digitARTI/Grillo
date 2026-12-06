@@ -15,12 +15,13 @@ import sounddevice as sd
 from typing import Callable
 
 from .config import CONFIG
+from .languages import is_voice_language, profile
 
 log = logging.getLogger("grillo.tts")
 
-from .url_modelli import KOKORO_MODELLO as _KOKORO_MODEL  # noqa: E402
-from .url_modelli import KOKORO_URL as _KOKORO_URL  # noqa: E402
-from .url_modelli import KOKORO_VOCI as _KOKORO_VOICES  # noqa: E402
+from .model_urls import KOKORO_MODEL as _KOKORO_MODEL  # noqa: E402
+from .model_urls import KOKORO_URL as _KOKORO_URL  # noqa: E402
+from .model_urls import KOKORO_VOICES as _KOKORO_VOICES  # noqa: E402
 
 
 def _sentences(text: str) -> list[str]:
@@ -74,9 +75,9 @@ class Speaker:
     """uscita: con Grillo intero (supervisore) l'audio non esce da qui ma dal nucleo, che ha l'unica
     voce (vedi assistente.AudioNelNucleo); senza, suona da sé come prima."""
 
-    def __init__(self, on_level: Callable[[float], None] | None = None, uscita=None):
+    def __init__(self, on_level: Callable[[float], None] | None = None, output=None):
         self._on_level = on_level
-        self._uscita = uscita
+        self._output = output
         self._stop = threading.Event()
         self._piper = None
         self._kokoro = None
@@ -88,14 +89,14 @@ class Speaker:
         if CONFIG.tts_backend == "kokoro":
             self._load_kokoro()
         if CONFIG.tts_backend == "piper" or (CONFIG.tts_backend == "kokoro" and not self._kokoro) or \
-                (CONFIG.tts_backend == "lettore" and not uscita):
+                (CONFIG.tts_backend == "lettore" and not output):
             self._load_piper()
 
     def stop(self) -> None:
         self._stop.set()
         self._drop_jobs()
-        if self._uscita:
-            self._uscita.taci()
+        if self._output:
+            self._output.silence()
         else:
             sd.stop()
 
@@ -117,22 +118,22 @@ class Speaker:
         if not text:
             return
         self._stop.clear()
-        if self._uscita and hasattr(self._uscita, "mostra"):
-            self._uscita.mostra(text)   # anche sulla barra braille, qualunque voce la dica
-        if CONFIG.tts_backend == "lettore" and self._uscita:
-            return self._uscita.testo(text, self._stop)
+        if self._output and hasattr(self._output, "display"):
+            self._output.display(text)   # anche sulla barra braille, qualunque voce la dica
+        if CONFIG.tts_backend == "lettore" and self._output:
+            return self._output.text(text, self._stop)
         if CONFIG.tts_backend == "kokoro" and self._kokoro:
             try:
                 return self._say_kokoro(text)
             except Exception as e:
-                log.warning("Kokoro non riuscito (%s: %s): uso Piper", type(e).__name__, e)
+                log.warning("Kokoro failed (%s: %s): using Piper", type(e).__name__, e)
         if CONFIG.tts_backend in ("piper", "kokoro", "lettore"):
             if not self._piper:
                 self._load_piper()
             if self._piper:
                 return self._say_piper(text)
-        if self._uscita:  # la voce di Windows la usa il nucleo: due voci di sistema si parlerebbero sopra
-            return self._uscita.testo(text, self._stop)
+        if self._output:  # la voce di Windows la usa il nucleo: due voci di sistema si parlerebbero sopra
+            return self._output.text(text, self._stop)
         self._say_windows(text)
 
     # --- Piper ---------------------------------------------------------------
@@ -141,14 +142,14 @@ class Speaker:
         try:
             from piper import PiperVoice
         except ImportError:
-            log.warning("piper-tts non installato: uso la voce di Windows")
+            log.warning("piper-tts not installed: using the Windows voice")
             return
-        voice = CONFIG.piper_voice  # es. it_IT-paola-medium
+        voice = CONFIG.piper_voice  # es. it_IT-paola-medium (la predefinita della lingua, se non è scelta)
         folder = CONFIG.models_dir / "piper"
         # Niente scaricamento qui: una voce che manca si scarica, controllata, quando la si sceglie nelle
         # impostazioni o con Grillo più U (scarica_voci.py).
         if not all((folder / (voice + ext)).is_file() for ext in (".onnx", ".onnx.json")):
-            log.warning("Manca la voce Piper %s in %s: si scarica dalle impostazioni o con Grillo più U", voice, folder)
+            log.warning("The Piper voice %s is missing in %s: download it from the settings or with Grillo plus U", voice, folder)
             return
         self._piper = PiperVoice.load(str(folder / (voice + ".onnx")))
 
@@ -169,7 +170,7 @@ class Speaker:
         try:
             from kokoro_onnx import Kokoro
         except ImportError:
-            log.warning("kokoro-onnx non installato: uso Piper")
+            log.warning("kokoro-onnx not installed: using Piper")
             return
         # phonemizer avvisa a ogni parola inglese che toglie i marcatori di lingua: è voluto (vedi sotto)
         logging.getLogger("phonemizer").setLevel(logging.ERROR)
@@ -179,14 +180,14 @@ class Speaker:
             for name in (_KOKORO_MODEL, _KOKORO_VOICES):
                 path = folder / name
                 if not path.exists():
-                    log.info("Scarico %s...", name)
+                    log.info("Downloading %s...", name)
                     part = path.with_name(name + ".part")  # un download interrotto non lascia un file rotto
                     urllib.request.urlretrieve(_KOKORO_URL.format(name=name), part)
                     part.replace(path)
             self._kokoro = Kokoro(str(folder / _KOKORO_MODEL), str(folder / _KOKORO_VOICES))
             self._kokoro_audio("Pronto.")  # il primo giro è lento: meglio all'avvio che alla prima risposta
         except Exception as e:
-            log.warning("Kokoro non disponibile (%s: %s): uso Piper", type(e).__name__, e)
+            log.warning("Kokoro not available (%s: %s): using Piper", type(e).__name__, e)
             self._kokoro = None
             return
         threading.Thread(target=self._kokoro_worker, daemon=True, name="kokoro").start()
@@ -222,12 +223,13 @@ class Speaker:
 
         # I fonemi li facciamo noi: kokoro-onnx lascia i marcatori di lingua di espeak attorno alle
         # parole inglesi, e Kokoro li leggerebbe ("su Teams" diventava "su intimzit").
-        phonemes = phonemizer.phonemize(sentence, "it", preserve_punctuation=True, with_stress=True,
+        language = profile().phonemizer
+        phonemes = phonemizer.phonemize(sentence, language, preserve_punctuation=True, with_stress=True,
                                         language_switch="remove-flags")
         phonemes = self._kokoro.tokenizer.known(phonemes).strip()
         if not phonemes:
             return None
-        audio, rate = self._kokoro.create(phonemes, voice=CONFIG.kokoro_voice, lang="it", is_phonemes=True)
+        audio, rate = self._kokoro.create(phonemes, voice=CONFIG.kokoro_voice, lang=language, is_phonemes=True)
         return (np.clip(audio, -1, 1) * 32767).astype(np.int16), rate
 
     def _say_kokoro(self, text: str) -> None:
@@ -246,7 +248,7 @@ class Speaker:
                 if job.error:
                     if not played:
                         raise job.error  # niente detto ancora: say() ripete tutto con Piper
-                    log.warning("Kokoro si è fermato a metà (%s: %s)", type(job.error).__name__, job.error)
+                    log.warning("Kokoro stopped halfway (%s: %s)", type(job.error).__name__, job.error)
                     return
                 if job.audio is not None:
                     self._play(*job.audio)
@@ -261,7 +263,7 @@ class Speaker:
 
         sapi = win32com.client.Dispatch("SAPI.SpVoice")
         for v in sapi.GetVoices():
-            if "it-IT" in v.GetAttribute("Language") or "410" in v.GetAttribute("Language"):
+            if is_voice_language(v.GetAttribute("Language")):  # la prima voce della lingua di Grillo
                 sapi.Voice = v
                 break
         sapi.Speak(text)
@@ -269,8 +271,8 @@ class Speaker:
     def _play(self, audio: np.ndarray, rate: int) -> None:
         if self._stop.is_set():
             return
-        if self._uscita:
-            self._uscita.suona(audio, rate, self._stop, self._on_level)
+        if self._output:
+            self._output.play(audio, rate, self._stop, self._on_level)
             return
         sd.play(audio, rate)
         if self._on_level:

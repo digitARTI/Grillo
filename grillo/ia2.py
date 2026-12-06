@@ -21,68 +21,68 @@ log = logging.getLogger("grillo.ia2")
 
 # Unità di testo del lettore (quelle di UI Automation, vedi eventi: carattere 0, parola 2, riga 3) e i
 # confini di IAccessibleText (IA2_TEXT_BOUNDARY_CHAR 0, WORD 1, LINE 4).
-CONFINI = {0: 0, 2: 1, 3: 4}
+BOUNDARIES = {0: 0, 2: 1, 3: 4}
 
-_CARTELLE = [os.path.join(os.environ.get(v, ""), "LibreOffice", "program")
+_FOLDERS = [os.path.join(os.environ.get(v, ""), "LibreOffice", "program")
              for v in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)") if os.environ.get(v)]
-_tipi: list = []  # [modulo o None] dopo il primo tentativo
-_provate: set[str] = set()  # le cartelle dei programmi già provate senza successo
+_types: list = []  # [modulo o None] dopo il primo tentativo
+_tried: set[str] = set()  # le cartelle dei programmi già provate senza successo
 
 
-def attributi(testo: str) -> dict[str, str]:
+def attributes(text: str) -> dict[str, str]:
     """Gli attributi IA2 («a:b;c:d;», con \\: \\; e \\\\ per i caratteri stessi) come dizionario."""
     out: dict[str, str] = {}
-    chiave: str | None = None
-    pezzo: list[str] = []
+    key: str | None = None
+    chunk: list[str] = []
     i = 0
-    while i < len(testo):
-        c = testo[i]
-        if c == "\\" and i + 1 < len(testo):
-            pezzo.append(testo[i + 1])
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and i + 1 < len(text):
+            chunk.append(text[i + 1])
             i += 2
             continue
-        if c == ":" and chiave is None:
-            chiave, pezzo = "".join(pezzo), []
+        if c == ":" and key is None:
+            key, chunk = "".join(chunk), []
         elif c == ";":
-            if chiave is not None:
-                out[chiave] = "".join(pezzo)
-            chiave, pezzo = None, []
+            if key is not None:
+                out[key] = "".join(chunk)
+            key, chunk = None, []
         else:
-            pezzo.append(c)
+            chunk.append(c)
         i += 1
-    if chiave is not None:
-        out[chiave] = "".join(pezzo)
+    if key is not None:
+        out[key] = "".join(chunk)
     return out
 
 
-def tipi(cartella: str | None = None):
+def types(folder: str | None = None):
     """Le interfacce IA2 (il modulo generato da comtypes), o None se LibreOffice non c'è. cartella: dove sta
     il programma di LibreOffice in primo piano (anche fuori da Programmi): si prova anche lì, una volta."""
-    if _tipi and (_tipi[0] is not None or not cartella or cartella in _provate):
-        return _tipi[0]
-    if cartella:
-        _provate.add(cartella)
-    _tipi.clear()
-    trovato = None
-    for cartella in ([cartella] if cartella else []) + _CARTELLE:
-        dll = os.path.join(cartella, "UAccCOM.dll")
+    if _types and (_types[0] is not None or not folder or folder in _tried):
+        return _types[0]
+    if folder:
+        _tried.add(folder)
+    _types.clear()
+    found_item = None
+    for folder in ([folder] if folder else []) + _FOLDERS:
+        dll = os.path.join(folder, "UAccCOM.dll")
         if os.path.isfile(dll):
             try:
                 import comtypes.client
 
-                trovato = comtypes.client.GetModule(dll)
+                found_item = comtypes.client.GetModule(dll)
                 break
             except Exception as e:
-                log.info("Interfacce IAccessible2 non caricate da %s: %s", dll, e)
-    if trovato is None:
-        log.info("IAccessible2 non disponibile (LibreOffice non trovato)")
-    _tipi.append(trovato)
-    return trovato
+                log.info("IAccessible2 interfaces not loaded from %s: %s", dll, e)
+    if found_item is None:
+        log.info("IAccessible2 not available (LibreOffice not found)")
+    _types.append(found_item)
+    return found_item
 
 
-def da_evento(hwnd: int, oggetto: int, figlio: int):
+def from_event(hwnd: int, object: int, child: int):
     """L'oggetto IA2 di un evento classico (finestra, oggetto, figlio), o None."""
-    t = tipi()
+    t = types()
     if t is None:
         return None
     try:
@@ -90,68 +90,68 @@ def da_evento(hwnd: int, oggetto: int, figlio: int):
 
         from . import menu
 
-        acc, var = menu._da_evento(hwnd, oggetto, figlio)
+        acc, var = menu._from_event(hwnd, object, child)
         if acc is None:
             return None
         if var.value not in (0, None):  # un figlio dell'oggetto, non l'oggetto stesso
-            dentro = acc.accChild(var)
-            if not dentro:
+            inside = acc.accChild(var)
+            if not inside:
                 return None
-            acc = dentro.QueryInterface(menu._msaa())
+            acc = inside.QueryInterface(menu._msaa())
         ia2 = acc.QueryInterface(comtypes.IServiceProvider).QueryService(menu._msaa()._iid_, t.IAccessible2)
         return ia2 if ia2 else None
     except Exception as e:
-        log.debug("Oggetto IA2 non avuto: %s", e)
+        log.debug("IA2 object not obtained: %s", e)
         return None
 
 
-def _testo(oggetto):
-    return oggetto.QueryInterface(tipi().IAccessibleText)
+def _text(object):
+    return object.QueryInterface(types().IAccessibleText)
 
 
-def ha_il_cursore(oggetto) -> bool:
+def has_caret(object) -> bool:
     try:
-        return _testo(oggetto).caretOffset >= 0
+        return _text(object).caretOffset >= 0
     except Exception:
         return False
 
 
-def testo_al_cursore(oggetto, unita: int) -> str | None:
+def text_at_cursor(object, unit: int) -> str | None:
     """Il carattere, la parola o la riga al cursore (unità del lettore), o None."""
     try:
-        t = _testo(oggetto)
-        qui = t.caretOffset
-        if qui < 0:
+        t = _text(object)
+        here = t.caretOffset
+        if here < 0:
             return None
         try:
-            return t.textAtOffset(qui, CONFINI[unita])[2] or ""
+            return t.textAtOffset(here, BOUNDARIES[unit])[2] or ""
         except Exception:
-            if qui >= t.nCharacters:
+            if here >= t.nCharacters:
                 return ""  # dopo l'ultimo carattere (LibreOffice può sollevare): il lettore dirà «fine»
             raise
     except Exception as e:
-        log.debug("Testo IA2 al cursore non letto: %s", e)
+        log.debug("IA2 text at the caret not read: %s", e)
         return None
 
 
-def riga_e_posizione(oggetto) -> tuple[str, int] | None:
+def line_and_position(object) -> tuple[str, int] | None:
     """La riga del cursore e quanti caratteri ci sono prima di lui, o None."""
     try:
-        t = _testo(oggetto)
-        qui = t.caretOffset
-        if qui < 0:
+        t = _text(object)
+        here = t.caretOffset
+        if here < 0:
             return None
-        inizio, _fine, riga = t.textAtOffset(qui, CONFINI[3])
-        return (riga or "").rstrip("\r\n"), qui - inizio
+        begin, _end, line = t.textAtOffset(here, BOUNDARIES[3])
+        return (line or "").rstrip("\r\n"), here - begin
     except Exception as e:
-        log.debug("Riga IA2 non letta: %s", e)
+        log.debug("IA2 line not read: %s", e)
         return None
 
 
-def selezione(oggetto) -> str:
+def selection(object) -> str:
     """Il testo selezionato (la prima selezione), o una stringa vuota."""
     try:
-        t = _testo(oggetto)
+        t = _text(object)
         if t.nSelections < 1:
             return ""
         a, b = t.selection(0)

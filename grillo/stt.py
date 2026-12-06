@@ -10,6 +10,7 @@ import numpy as np
 import sounddevice as sd
 
 from .config import CONFIG
+from .languages import profile
 
 log = logging.getLogger("grillo.stt")
 
@@ -60,7 +61,7 @@ class Transcriber:
     def _load_whisper(self) -> None:
         from faster_whisper import WhisperModel
 
-        log.info("Carico Whisper '%s' (la prima volta lo scarica)...", CONFIG.whisper_model)
+        log.info("Loading Whisper '%s' (the first time it downloads it)...", CONFIG.whisper_model)
         folder = CONFIG.models_dir / "whisper"
         # Se c'è già (per esempio nel pacchetto per i colleghi) non chiede niente a internet:
         # in azienda il controllo degli aggiornamenti può restare appeso a lungo.
@@ -71,5 +72,5 @@ class Transcriber:
     def __call__(self, audio: np.ndarray) -> str:
         if len(audio) < RATE * 0.4:  # meno di 0,4 s: pressione accidentale
             return ""
-        segments, _ = self._whisper.transcribe(audio, language="it", beam_size=1, vad_filter=True)
+        segments, _ = self._whisper.transcribe(audio, language=profile().whisper, beam_size=1, vad_filter=True)
         return " ".join(s.text.strip() for s in segments).strip()

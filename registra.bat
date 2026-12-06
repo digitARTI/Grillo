@@ -6,5 +6,5 @@ rem   registra.bat [secondi] [nome]
 cd /d "%~dp0"
 set PYTHONIOENCODING=utf-8
 chcp 65001 >nul
-".venv\Scripts\python.exe" tools\registra_schermata.py %*
+".venv\Scripts\python.exe" tools\record_screen.py %*
 pause

@@ -5,5 +5,5 @@ rem Calibra il touch del display. Chiudi Grillo prima di lanciarla.
 cd /d "%~dp0"
 set PYTHONIOENCODING=utf-8
 chcp 65001 >nul
-".venv\Scripts\python.exe" tools\calibra_touch.py %*
+".venv\Scripts\python.exe" tools\calibrate_touch.py %*
 pause

@@ -9,12 +9,12 @@ import pytest
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 
-class FintoTesto:
+class FakeText:
     """Quanto basta di IAccessibleText per un paragrafo «Seconda parola qui» con il cursore su «c»."""
 
-    def __init__(self, testo="Seconda parola qui", cursore=2, selezioni=()):
-        self.t, self.caretOffset, self.sel = testo, cursore, list(selezioni)
-        self.nCharacters = len(testo)
+    def __init__(self, text="Seconda parola qui", cursor=2, selezioni=()):
+        self.t, self.caretOffset, self.sel = text, cursor, list(selezioni)
+        self.nCharacters = len(text)
 
     @property
     def nSelections(self):
@@ -26,21 +26,21 @@ class FintoTesto:
     def text(self, a, b):
         return self.t[a:b]
 
-    def textAtOffset(self, off, confine):
-        if confine == 0:
+    def textAtOffset(self, off, boundary):
+        if boundary == 0:
             return off, off + 1, self.t[off:off + 1]
-        if confine == 1:
-            inizio = self.t.rfind(" ", 0, off) + 1
-            fine = self.t.find(" ", off)
-            fine = len(self.t) if fine < 0 else fine
-            return inizio, fine, self.t[inizio:fine]
-        if confine == 4:
+        if boundary == 1:
+            begin = self.t.rfind(" ", 0, off) + 1
+            end = self.t.find(" ", off)
+            end = len(self.t) if end < 0 else end
+            return begin, end, self.t[begin:end]
+        if boundary == 4:
             return 0, len(self.t), self.t
-        raise ValueError(confine)
+        raise ValueError(boundary)
 
 
-class Rotto:
-    def __getattr__(self, nome):
+class Broken:
+    def __getattr__(self, name):
         raise OSError("oggetto sparito")
 
 
@@ -48,54 +48,54 @@ class Rotto:
 def ia2(monkeypatch):
     from grillo import ia2
 
-    monkeypatch.setattr(ia2, "_testo", lambda oggetto: oggetto)  # il finto è già il suo IAccessibleText
+    monkeypatch.setattr(ia2, "_text", lambda object: object)  # il finto è già il suo IAccessibleText
     return ia2
 
 
-def test_carattere_parola_e_riga_al_cursore(ia2):
-    t = FintoTesto()
-    assert ia2.testo_al_cursore(t, 0) == "c"
-    assert ia2.testo_al_cursore(t, 2) == "Seconda"
-    assert ia2.testo_al_cursore(t, 3) == "Seconda parola qui"
+def test_character_word_and_line_at_the_caret(ia2):
+    t = FakeText()
+    assert ia2.text_at_cursor(t, 0) == "c"
+    assert ia2.text_at_cursor(t, 2) == "Seconda"
+    assert ia2.text_at_cursor(t, 3) == "Seconda parola qui"
 
 
-def test_riga_e_posizione_del_cursore(ia2):
-    assert ia2.riga_e_posizione(FintoTesto()) == ("Seconda parola qui", 2)
+def test_line_and_position_of_the_caret(ia2):
+    assert ia2.line_and_position(FakeText()) == ("Seconda parola qui", 2)
 
 
-def test_selezione(ia2):
-    assert ia2.selezione(FintoTesto(selezioni=[(8, 14)])) == "parola"
-    assert ia2.selezione(FintoTesto()) == ""
+def test_selection(ia2):
+    assert ia2.selection(FakeText(selezioni=[(8, 14)])) == "parola"
+    assert ia2.selection(FakeText()) == ""
 
 
-def test_il_cursore_c_e_solo_con_un_offset_valido(ia2):
-    assert ia2.ha_il_cursore(FintoTesto()) and not ia2.ha_il_cursore(FintoTesto(cursore=-1))
+def test_there_is_a_caret_only_with_a_valid_offset(ia2):
+    assert ia2.has_caret(FakeText()) and not ia2.has_caret(FakeText(cursor=-1))
 
 
-def test_un_oggetto_che_solleva_non_ferma_niente(ia2):
-    rotto = Rotto()
-    assert ia2.testo_al_cursore(rotto, 0) is None and ia2.riga_e_posizione(rotto) is None
-    assert ia2.selezione(rotto) == "" and ia2.ha_il_cursore(rotto) is False
+def test_an_object_that_raises_stops_nothing(ia2):
+    broken = Broken()
+    assert ia2.text_at_cursor(broken, 0) is None and ia2.line_and_position(broken) is None
+    assert ia2.selection(broken) == "" and ia2.has_caret(broken) is False
 
 
-def test_senza_libreria_di_libreoffice_non_c_e_ia2(ia2, monkeypatch):
-    monkeypatch.setattr(ia2, "_CARTELLE", [r"C:\\non\\esiste"])
-    monkeypatch.setattr(ia2, "_tipi", [])
-    assert ia2.tipi() is None and ia2.da_evento(1, -4, 0) is None
+def test_without_the_libreoffice_library_there_is_no_ia2(ia2, monkeypatch):
+    monkeypatch.setattr(ia2, "_FOLDERS", [r"C:\\non\\esiste"])
+    monkeypatch.setattr(ia2, "_types", [])
+    assert ia2.types() is None and ia2.from_event(1, -4, 0) is None
 
 
-def test_la_selezione_fatta_all_indietro_si_legge_lo_stesso(ia2):
+def test_a_selection_made_backwards_is_read_anyway(ia2):
     # Maiuscolo+Inizio: LibreOffice dà gli estremi dalla fine all'inizio.
-    assert ia2.selezione(FintoTesto(testo="Prima riga del documento", selezioni=[(24, 0)])) == "Prima riga del documento"
+    assert ia2.selection(FakeText(text="Prima riga del documento", selezioni=[(24, 0)])) == "Prima riga del documento"
 
 
 
-def test_in_fondo_al_testo_il_carattere_e_vuoto(ia2):
+def test_at_the_end_of_the_text_the_character_is_empty(ia2):
     # LibreOffice può sollevare chiedendo il carattere dopo l'ultimo: il lettore dirà «fine».
-    class Fondo(FintoTesto):
-        def textAtOffset(self, off, confine):
+    class AtTheEnd(FakeText):
+        def textAtOffset(self, off, boundary):
             if off >= self.nCharacters:
                 raise ValueError("oltre la fine")
-            return super().textAtOffset(off, confine)
+            return super().textAtOffset(off, boundary)
 
-    assert ia2.testo_al_cursore(Fondo(testo="abc", cursore=3), 0) == ""
+    assert ia2.text_at_cursor(AtTheEnd(text="abc", cursor=3), 0) == ""

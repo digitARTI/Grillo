@@ -1,8 +1,8 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Copyright (C) 2026 digitARTI
-; L'installatore di Grillo (Inno Setup 6). Si compila con tools/crea_installatore.py, che passa:
+; L'installatore di Grillo (Inno Setup 6). Si compila con tools/create_installer.py, che passa:
 ;   /DVersione=0.2.0   la versione (senza la «v»)
-;   /DOrigine=...      la cartella del pacchetto fatta da tools/crea_pacchetto.py (dist\Grillo)
+;   /DOrigine=...      la cartella del pacchetto fatta da tools/create_package.py (dist\Grillo)
 ; Installa per l'utente, senza permessi di amministratore, in %LOCALAPPDATA%\Grillo: la stessa cartella
 ; dell'aggiornatore (docs/aggiornamenti.md) e dell'installatore a finestra di grillo/installa.py.
 ; Progetto: docs/installatore.md.

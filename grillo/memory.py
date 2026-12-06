@@ -70,11 +70,11 @@ def features(snap) -> set[str]:
 
 
 def private(text: str) -> str:
-    """Toglie i contenuti dei campi («campo attivo: ... che contiene «...»») prima di salvarli."""
-    return re.sub(r" che contiene «.*?»(?=\s|$)", "", text)
+    """Toglie i contenuti dei campi («active field: ... containing «...»», screen._focused) prima di salvarli."""
+    return re.sub(r" containing «.*?»(?=\s|$)", "", text)
 
 
-class Mappa:
+class AppMap:
     def __init__(self, folder: Path | None = DIR):
         self._dir = folder  # None: solo in memoria (banco di prova)
         self._apps: dict[str, dict] = {}
@@ -203,7 +203,7 @@ class Mappa:
                     data["transizioni"].remove(min(data["transizioni"], key=lambda t: (t["volte"], t.get("visto", 0))))
                 t = {"da": src, "azione": action, "esiti": {}, "volte": 0, "creata": now}
                 data["transizioni"].append(t)
-            t.update(a=to, effetto=private(effect)[:200], visto=now)
+            t.update(a=to, effetto=private(effect)[:200], seen=now)
             t["volte"] += 1
             t["esiti"][outcome] = t["esiti"].get(outcome, 0) + 1
             self._save(app)
@@ -224,8 +224,8 @@ class Mappa:
         other, _, sid = ref.rpartition("/")
         data = self._app(other or app)
         s = data["schermate"].get(sid)
-        name = f"«{s['nome']}»" if s else "una schermata dimenticata"
-        return f"{name} di {other}" if other else name
+        name = f"«{s['nome']}»" if s else "a forgotten screen"
+        return f"{name} of {other}" if other else name
 
     def describe(self, snap, since: float = 0.0) -> str:
         """Per il prompt: dove si trova Grillo e cosa sa di questa schermata e di questa app.
@@ -238,23 +238,23 @@ class Mappa:
             s = data["schermate"].get(sid) if sid else None
             if not s or s.get("creata", 0) >= since:
                 where = f"«{s['nome']}»" if s else f"«{screen_title(snap.title) or snap.title}»"
-                out = [f"Dove sei: {where} nell'app {app} (schermata nuova per te)."]
+                out = [f"Where you are: {where} in the app {app} (a screen new to you)."]
             else:
-                out = [f"Dove sei: «{s['nome']}» nell'app {app} (la conosci già)."]
+                out = [f"Where you are: «{s['nome']}» in the app {app} (you already know it)."]
                 moves = sorted((t for t in data["transizioni"] if t["da"] == sid and t.get("creata", 0) < since),
                                key=lambda t: -t["volte"])[:8]
                 if moves:
-                    out.append("Le altre volte, da qui:")
+                    out.append("The other times, from here:")
                     for t in moves:
-                        where = "rimasto qui" if t["a"] == sid else "andato in " + self._screen_name(t["a"], app)
+                        where = "stayed here" if t["a"] == sid else "went to " + self._screen_name(t["a"], app)
                         outcomes = ", ".join(f"{k} {v}" for k, v in t["esiti"].items())
                         effect = f": {t['effetto'][:120]}" if t.get("effetto") else ""
                         out.append(f"- {t['azione']} → {where}{effect} ({outcomes})")
             notes = sorted(data["note"], key=lambda n: (n["schermata"] != sid, -n["quando"]))[:6]
             if notes:
-                out.append(f"Le tue note su {app}:")
+                out.append(f"Your notes on {app}:")
                 out += [f"- {n['testo']}" for n in notes]
             return "\n".join(out)
 
 
-MAPPA = Mappa()
+MAP = AppMap()

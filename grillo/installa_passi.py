@@ -49,39 +49,39 @@ def stop_running(folder: Path) -> int:
     return len(found)
 
 
-def togli_dati_utente() -> None:
+def remove_user_data() -> None:
     """Impostazioni, dizionario e cronologia in %APPDATA%\\Grillo, e le chiavi Grillo:* della Gestione
     credenziali: dopo la disinstallazione non resta niente."""
-    cartella = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Grillo"
-    if cartella.name == "Grillo" and cartella.is_dir():
-        shutil.rmtree(cartella, ignore_errors=True)
-        log.info("Tolta %s", cartella)
+    folder = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Grillo"
+    if folder.name == "Grillo" and folder.is_dir():
+        shutil.rmtree(folder, ignore_errors=True)
+        log.info("Tolta %s", folder)
     try:
         import pywintypes
         import win32cred
 
         try:
-            nomi = [c["TargetName"] for c in win32cred.CredEnumerate("Grillo:*", 0)]
+            names = [c["TargetName"] for c in win32cred.CredEnumerate("Grillo:*", 0)]
         except pywintypes.error:
-            nomi = []
-        for nome in nomi:
-            win32cred.CredDelete(nome, win32cred.CRED_TYPE_GENERIC, 0)
-        log.info("Tolte %d chiavi dalla Gestione credenziali", len(nomi))
+            names = []
+        for name in names:
+            win32cred.CredDelete(name, win32cred.CRED_TYPE_GENERIC, 0)
+        log.info("Tolte %d chiavi dalla Gestione credenziali", len(names))
     except Exception as e:
         log.warning("Chiavi non tolte dalla Gestione credenziali: %s", e)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="grillo.installa_passi", description=__doc__)
-    parser.add_argument("--ferma", action="store_true", help="chiude Grillo se gira da --cartella")
-    parser.add_argument("--pulisci-dati", action="store_true", help="toglie impostazioni, memoria e chiavi dell'utente")
-    parser.add_argument("--cartella", type=Path, help="la cartella di Grillo")
+    parser.add_argument("--ferma", action="store_true", help="close Grillo if it runs from --cartella", dest='stop')
+    parser.add_argument("--pulisci-dati", action="store_true", help="remove the user's settings, memory and keys")
+    parser.add_argument("--cartella", type=Path, help="the Grillo folder", dest='folder')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    if args.ferma and args.cartella:
-        print(f"Fermati {stop_running(args.cartella)} processi")
+    if args.stop and args.folder:
+        print(f"Fermati {stop_running(args.folder)} processi")
     if args.pulisci_dati:
-        togli_dati_utente()
+        remove_user_data()
 
 
 if __name__ == "__main__":

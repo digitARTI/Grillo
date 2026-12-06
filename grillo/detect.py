@@ -6,7 +6,7 @@ simbolo) per le finestre che si vedono solo come pixel, a complemento dell'OCR.
 Segna i pixel di bordo con un gradiente morfologico, toglie le linee lunghe (cornici,
 separatori), unisce i tratti vicini con una piccola dilatazione (un'icona è fatta di più
 tratti) e prende le componenti connesse di dimensioni plausibili, senza doppioni.
-Nessun addestramento: misurato sul campione di GroundCUA (tools/bench_rilevatori.py,
+Nessun addestramento: misurato sul campione di GroundCUA (tools/bench_detectors.py,
 rilevatore "componenti") trova il 91% degli elementi che l'OCR di Windows non vede,
 con il 90% di precisione e 0,07 s a schermata.
 """

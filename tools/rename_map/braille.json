@@ -1,0 +1,510 @@
+{
+ "paths": {
+  "grillo/braille_presentazione.py": "grillo/braille_presentation.py",
+  "grillo/braille_produttori": "grillo/braille_vendors",
+  "grillo/braille_produttori/baum.py": "grillo/braille_vendors/baum.py",
+  "grillo/braille_produttori/brailliant.py": "grillo/braille_vendors/brailliant.py",
+  "grillo/braille_produttori/eurobraille.py": "grillo/braille_vendors/eurobraille.py",
+  "grillo/braille_produttori/handytech.py": "grillo/braille_vendors/handytech.py",
+  "grillo/braille_tabella.py": "grillo/braille_table.py",
+  "grillo/braille_tasti.py": "grillo/braille_keys.py",
+  "grillo/braille_traduci.py": "grillo/braille_translate.py"
+ },
+ "names": {
+  "ATTESA_CONFERMA": "CONFIRM_WAIT",
+  "ATTESA_DOPO_APERTURA": "WAIT_AFTER_OPEN",
+  "ATTESA_TRA_TENTATIVI": "WAIT_BETWEEN_TRIES",
+  "AUTH_CHIAVE": "AUTH_KEY",
+  "AUTH_NESSUNA": "AUTH_NONE",
+  "AZIONI_BARRA": "BAR_ACTIONS",
+  "Accordi": "Chords",
+  "BAUM_BRAILLE_KEYS": "BAUM_BRAILLE_KEYS",
+  "BAUM_CELL_COUNT": "BAUM_CELL_COUNT",
+  "BAUM_COMMUNICATION_CHANNEL": "BAUM_COMMUNICATION_CHANNEL",
+  "BAUM_DEVICE_ID": "BAUM_DEVICE_ID",
+  "BAUM_DISPLAY_DATA": "BAUM_DISPLAY_DATA",
+  "BAUM_DISPLAY_KEYS": "BAUM_DISPLAY_KEYS",
+  "BAUM_JOYSTICK_KEYS": "BAUM_JOYSTICK_KEYS",
+  "BAUM_POWERDOWN": "BAUM_POWERDOWN",
+  "BAUM_PROTOCOL_ONOFF": "BAUM_PROTOCOL_ONOFF",
+  "BAUM_REQUEST_INFO": "BAUM_REQUEST_INFO",
+  "BAUM_ROUTING_KEY": "BAUM_ROUTING_KEY",
+  "BAUM_ROUTING_KEYS": "BAUM_ROUTING_KEYS",
+  "BAUM_RSP_LENGTHS": "BAUM_RSP_LENGTHS",
+  "BAUM_SERIAL_NUMBER": "BAUM_SERIAL_NUMBER",
+  "BLOCCO_PASSCHAR": "BLOCK_PASSCHAR",
+  "BLOCCO_PASSDOTS": "BLOCK_PASSDOTS",
+  "BLOCCO_PASSKEY": "BLOCK_PASSKEY",
+  "BLOCCO_ROUTE": "BLOCK_ROUTE",
+  "Barra": "Bar",
+  "CAPS_CELLE": "CAPS_CELLS",
+  "CELLA_6": "CELL_6",
+  "CELLA_8": "CELL_8",
+  "CELLE_SENZA_DISPLAY": "CELLS_WITHOUT_DISPLAY",
+  "CONVERTITORI": "CONVERTERS",
+  "CURSORE": "CURSOR",
+  "Cercatore": "Finder",
+  "Combinazione": "Combination",
+  "Combinazioni": "Combinations",
+  "DISPOSITIVI": "DEVICES",
+  "DURATA_MESSAGGI": "MESSAGE_DURATION",
+  "DriverBarra": "DisplayDriver",
+  "EB_VISU": "EB_VISU",
+  "EB_VISU_DOT": "EB_VISU_DOT",
+  "FINE_ESTESO": "EXTENDED_END",
+  "FlussoConvertitore": "ConverterStream",
+  "GENERICI": "GENERIC",
+  "Gesto": "Gesture",
+  "HID_ALTRI": "HID_OTHERS",
+  "HID_PAGINA_HUMANWARE": "HID_HUMANWARE_PAGE",
+  "INSTRADAMENTO_1": "ROUTING_1",
+  "INSTRADAMENTO_2": "ROUTING_2",
+  "INSTRADAMENTO_3": "ROUTING_3",
+  "KEYS_ESITIME": "KEYS_ESITIME",
+  "LAMPEGGIO": "BLINK",
+  "MODULI": "MODULES",
+  "Modello": "Model",
+  "NOME": "NAME",
+  "NOMI": "NAMES",
+  "NOMI_BLUETOOTH": "BLUETOOTH_NAMES",
+  "NON_SUPPORTATE": "UNSUPPORTED",
+  "NUMERO_CELLE": "CELL_COUNT",
+  "PAGINA": "PAGE",
+  "PAGINA_STANDARD": "STANDARD_PAGE",
+  "PARITA": "PARITY",
+  "PEZZI": "PIECES",
+  "PORTA": "PORT",
+  "POSIZIONE_DETTA": "SPOKEN_POSITION",
+  "PUNTI": "DOTS",
+  "P_DIMENSIONI": "P_SIZE",
+  "P_ECCEZIONE": "P_EXCEPTION",
+  "P_ERRORE": "P_ERROR",
+  "P_LASCIA_TTY": "P_LEAVE_TTY",
+  "P_NOME": "P_NAME",
+  "P_SCRIVI": "P_WRITE",
+  "P_TASTO": "P_KEY",
+  "P_VERSIONE": "P_VERSION",
+  "PortaHid": "HidPort",
+  "PortaSeriale": "SerialPort",
+  "Presentazione": "Presentation",
+  "Pulsante": "Button",
+  "RISERVA": "FALLBACK",
+  "RUOLI_ABBREVIATI": "ABBREVIATED_ROLES",
+  "SCONOSCIUTO": "UNKNOWN",
+  "SERIALI": "SERIALS",
+  "SIMBOLI": "SYMBOLS",
+  "STATI_ABBREVIATI": "ABBREVIATED_STATES",
+  "Scrittura": "Writing",
+  "StatoTasti": "KeyState",
+  "TABELLE": "TABLES",
+  "TASTI": "KEYS",
+  "TASTI_BRL": "BRL_KEYS",
+  "TASTO_INSTRADAMENTO": "ROUTING_KEY",
+  "TENTATIVI": "TRIES",
+  "TIPO_COMANDO": "COMMAND_TYPE",
+  "TIPO_MASCHERA": "TYPE_MASK",
+  "Traduttore": "Translator",
+  "Trovato": "Found",
+  "WF_CARATTERI": "WF_CHARS",
+  "WF_CURSORE": "WF_CURSOR",
+  "WF_REGIONE": "WF_REGION",
+  "WF_TESTO": "WF_TEXT",
+  "_ACCENTATE_6": "_ACCENTED_6",
+  "_ATTESA_SCADUTA": "_WAIT_TIMEOUT",
+  "_Attesa": "_Wait",
+  "_COMUNI": "_COMMON",
+  "_COMUNI_BNOTE": "_COMMON_BNOTE",
+  "_CONDIVISO": "_SHARED",
+  "_DA_SOLI": "_ALONE",
+  "_DOPO_LETTERA": "_AFTER_LETTER",
+  "_Descrittore": "_Descriptor",
+  "_ERRORE_ACCESSO": "_ERROR_ACCESS",
+  "_ERRORE_CONDIVISIONE": "_ERROR_SHARING",
+  "_ESC_INVIO": "_ESC_ENTER",
+  "_INDIETRO": "_BACKWARD",
+  "_INDIRIZZO_BT": "_BT_ADDRESS",
+  "_INVALIDO": "_INVALID",
+  "_IN_CORSO": "_IN_PROGRESS",
+  "_Intervallo": "_Range",
+  "_Pipa": "_Pipe",
+  "_Regione": "_Region",
+  "_SERIALE": "_SERIAL",
+  "_SOVRAPPOSTO": "_OVERLAPPED_FLAG",
+  "_STATO": "_STATUS",
+  "_TASTI_BASE": "_BASE_KEYS",
+  "_abbrevia": "_abbreviate",
+  "_accordi": "_chords",
+  "_al_contrario": "_reversed",
+  "_avvisa_non_supportate": "_warn_unsupported",
+  "_blocco_scrivi": "_write_lock",
+  "_brltty_detto": "_brltty_said",
+  "_brltty_dopo": "_brltty_after",
+  "_bt_dopo": "_bt_after",
+  "_celle": "_cells",
+  "_celle_init": "_init_cells",
+  "_chiudi_messaggio": "_close_message",
+  "_chiusa": "_closed",
+  "_collega": "_connect",
+  "_combinazione": "_combination",
+  "_con_ack": "_with_ack",
+  "_convertitore": "_converter",
+  "_dati_sistema": "_system_data",
+  "_detto_porta": "_port_said",
+  "_elenco": "_list",
+  "_esce": "_exits",
+  "_escludi": "_exclude",
+  "_evento": "_event",
+  "_fai": "_do",
+  "_ferma": "_stop",
+  "_fine_messaggio": "_message_end",
+  "_finestra_con": "_window_with",
+  "_fisso": "_fixed",
+  "_flusso": "_stream",
+  "_hid_dopo": "_hid_after",
+  "_ignora": "_ignore",
+  "_ignora_rilasci": "_ignore_releases",
+  "_in_attesa": "_waiting",
+  "_inizio_messaggio": "_message_start",
+  "_interpreta": "_interpret",
+  "_inversi": "_inverses",
+  "_inverso": "_inverse",
+  "_invia": "_send_input",
+  "_istanza_pronta": "_instance_ready",
+  "_leggi_finche_aperta": "_read_while_open",
+  "_lingua": "_language",
+  "_manda": "_send",
+  "_manda_gesto": "_send_gesture",
+  "_manda_pacchetto": "_send_packet",
+  "_manda_rapporto": "_send_report",
+  "_moduli": "_modules",
+  "_moduli_caricati": "_loaded_modules",
+  "_non_supportate": "_unsupported",
+  "_nuova": "_new",
+  "_occupati": "_busy",
+  "_ogni": "_every",
+  "_pacchetto": "_packet",
+  "_parti": "_start",
+  "_persa": "_lost",
+  "_perse_presto": "_lost_early",
+  "_prova_brltty": "_try_brltty",
+  "_prova_porta": "_try_port",
+  "_prova_produttori": "_try_vendors",
+  "_rapporto": "_report",
+  "_regione": "_region",
+  "_resto": "_rest",
+  "_ricevi": "_receive",
+  "_ricevi_convertitore": "_receive_converter",
+  "_ricevi_hid": "_receive_hid",
+  "_ricevi_seriale": "_receive_serial",
+  "_rifai": "_redo",
+  "_ruoli_detti": "_spoken_roles",
+  "_saluta": "_greet",
+  "_scartati_prod": "_discarded_vendors",
+  "_sconosciuto": "_unknown",
+  "_scorri": "_scroll",
+  "_scrivi_finche_aperta": "_write_while_open",
+  "_significato": "_meaning",
+  "_sistema": "_system",
+  "_sotto": "_below",
+  "_spegni": "_turn_off",
+  "_stringa": "_string",
+  "_su_ack": "_on_ack",
+  "_su_persa": "_on_lost",
+  "_tentativi": "_tries",
+  "_tieni": "_keep",
+  "_tipo": "_type",
+  "_unisci": "_merge",
+  "_usa_set_report": "_use_set_report",
+  "_usb_dopo": "_usb_after",
+  "_visti_usb": "_seen_usb",
+  "_vivi": "_alive",
+  "a_capo": "wrap",
+  "a_testo": "to_text",
+  "accesso": "access",
+  "arrivata": "arrived",
+  "attesa_scrittura": "write_wait",
+  "avanti": "forward",
+  "avvisi": "warnings",
+  "avviso_non_supportata": "unsupported_warning",
+  "blocchi_hid": "hid_blocks",
+  "bluetooth_presenti": "bluetooth_present",
+  "bottoni": "buttons",
+  "cambia_traduttore": "change_translator",
+  "cambiata": "changed",
+  "carattere_alla_cella": "char_at_cell",
+  "celle_da_caps": "cells_from_caps",
+  "celle_da_init": "cells_from_init",
+  "celle_pacchetto": "cells_packet",
+  "celle_stato": "status_cells",
+  "celle_viste": "seen_cells",
+  "chiudi_messaggio": "close_message",
+  "coll": "collection",
+  "collega": "connect",
+  "collegamento": "connection",
+  "comandi": "commands",
+  "combinazione": "combination",
+  "con_app": "with_app",
+  "con_cursore": "with_cursor",
+  "corpo_seriale": "serial_body",
+  "da_file": "from_file",
+  "da_testo": "from_text",
+  "decodifica": "decode",
+  "dettos": "spokens",
+  "dillo": "say_it",
+  "dim_lettura": "read_size",
+  "dim_scrittura": "write_size",
+  "escludi": "exclude",
+  "eventi": "events",
+  "evidenzia": "highlight",
+  "falliti": "failed",
+  "fatti": "done",
+  "formati": "formats",
+  "frame_dopo": "frame_after",
+  "genere": "kind",
+  "gesto": "gesture",
+  "h_leggi": "h_read",
+  "h_scrivi": "h_write",
+  "ha_messaggio": "has_message",
+  "hid_accettato": "hid_accepted",
+  "hid_presenti": "hid_present",
+  "identita": "identity",
+  "ignoti": "unknown_pieces",
+  "imposta_feature": "set_feature",
+  "imposta_rapporto_uscita": "set_output_report",
+  "indietro_8_punti": "back_8_dots",
+  "indirizzo_bluetooth": "bluetooth_address",
+  "inversi": "inverses",
+  "inverso": "inverse",
+  "inviato": "sent",
+  "lasciato": "released",
+  "leggi_arg": "read_arg",
+  "leggi_feature": "read_feature",
+  "leggi_pacchetto": "read_packet",
+  "libera": "release",
+  "limite_ms": "limit_ms",
+  "lung": "length_byte",
+  "lunghezza": "length",
+  "lungo": "long_length",
+  "manda": "send",
+  "mappa": "key_map",
+  "mappa_scan": "map_scan",
+  "moduli_scelti": "chosen_modules",
+  "nome_bluetooth": "bluetooth_name",
+  "nome_connessione": "connection_name",
+  "nome_tabella": "table_name",
+  "nomi_comuni": "common_names",
+  "nomi_nvda": "nvda_names",
+  "nomi_tasti": "key_names",
+  "nuova_di": "new_of",
+  "pacchetto": "packet",
+  "pacchetto_celle": "cells_packet_out",
+  "pacchetto_esteso": "extended_packet",
+  "pacchetto_hid": "hid_packet",
+  "parita": "parity",
+  "per": "for_device",
+  "per_rapporto": "per_report",
+  "per_ruolo": "per_role",
+  "percorsi": "paths",
+  "persa": "lost",
+  "porta": "port",
+  "porte_presenti": "ports_present",
+  "posizioni": "positions",
+  "posti": "places",
+  "premuto": "pressed",
+  "prodotto": "product",
+  "produttori": "vendors",
+  "punti": "dots",
+  "punti_7_8": "dots_7_8",
+  "quanti_max": "max_count",
+  "raddoppia_esc": "double_esc",
+  "rapporti_hid": "hid_reports",
+  "rapporto_celle": "cells_report",
+  "rapporto_hid": "hid_report",
+  "regione": "region",
+  "resta": "stays",
+  "ricevi": "receive",
+  "ridisegna": "redraw",
+  "riprova": "retry",
+  "ruoli_inv": "roles_inv",
+  "saltate": "skipped",
+  "scritti": "written",
+  "segnate": "marked",
+  "seguente": "next_one",
+  "sei_punti": "six_dots",
+  "seriali": "serials",
+  "seriali_presenti": "serials_present",
+  "servono_app": "need_app",
+  "significato": "meaning",
+  "simbolo": "symbol",
+  "solo": "only",
+  "solo_punti": "only_dots",
+  "spazi": "spaces",
+  "spazi_laterali": "side_spaces",
+  "spazio": "space",
+  "speciali": "special",
+  "stati_inv": "states_inv",
+  "su_persa": "on_lost",
+  "tabella_8_punti": "table_8_dots",
+  "tasti_del_modello": "model_keys",
+  "tasti_hid": "hid_keys",
+  "tieni": "keep",
+  "tipi": "types",
+  "uguali": "equal",
+  "ultima": "last",
+  "un_carattere_una_cella": "one_char_one_cell",
+  "usb_presenti": "usb_present",
+  "valida": "validate",
+  "vecchie": "old_cells",
+  "visti_prima": "seen_before"
+ },
+ "_also": {
+  "PAGINA": [
+   "tools"
+  ],
+  "PORTA": [
+   "tools"
+  ],
+  "TASTI": [
+   "tools"
+  ],
+  "_celle": [
+   "tools",
+   "tests"
+  ],
+  "_invia": [
+   "tools"
+  ],
+  "_lingua": [
+   "tests"
+  ],
+  "_moduli": [
+   "tests"
+  ],
+  "_ricevi": [
+   "tests"
+  ],
+  "_sistema": [
+   "tools",
+   "tests"
+  ],
+  "_usb_dopo": [
+   "tests"
+  ],
+  "a_testo": [
+   "tests"
+  ],
+  "attesa_scrittura": [
+   "tests"
+  ],
+  "avanti": [
+   "tools",
+   "tests"
+  ],
+  "avvisi": [
+   "tests"
+  ],
+  "comandi": [
+   "tests"
+  ],
+  "da_testo": [
+   "tests"
+  ],
+  "dim_scrittura": [
+   "tests"
+  ],
+  "eventi": [
+   "tools",
+   "tests"
+  ],
+  "falliti": [
+   "tools",
+   "tests"
+  ],
+  "fatti": [
+   "tools",
+   "tests"
+  ],
+  "identita": [
+   "tests"
+  ],
+  "imposta_rapporto_uscita": [
+   "tests"
+  ],
+  "lasciato": [
+   "languages_i18n"
+  ],
+  "leggi_feature": [
+   "tests"
+  ],
+  "lungo": [
+   "tests"
+  ],
+  "manda": [
+   "tests"
+  ],
+  "mappa": [
+   "tools"
+  ],
+  "pacchetto": [
+   "tools",
+   "tests"
+  ],
+  "parita": [
+   "tests"
+  ],
+  "per": [
+   "languages_i18n",
+   "tools"
+  ],
+  "percorsi": [
+   "tests"
+  ],
+  "persa": [
+   "tests"
+  ],
+  "porta": [
+   "tests"
+  ],
+  "posti": [
+   "tools",
+   "tests"
+  ],
+  "punti": [
+   "tools"
+  ],
+  "resta": [
+   "tests"
+  ],
+  "ricevi": [
+   "tests"
+  ],
+  "scritti": [
+   "tests"
+  ],
+  "seguente": [
+   "tools"
+  ],
+  "significato": [
+   "tools"
+  ],
+  "solo": [
+   "tools"
+  ],
+  "su_persa": [
+   "tests"
+  ],
+  "tipi": [
+   "tools"
+  ],
+  "ultima": [
+   "tools",
+   "tests"
+  ],
+  "valida": [
+   "tools"
+  ],
+  "vecchie": [
+   "tools"
+  ]
+ }
+}
