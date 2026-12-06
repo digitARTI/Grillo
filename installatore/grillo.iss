@@ -1,180 +1,269 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Copyright (C) 2026 digitARTI
-; L'installatore di Grillo (Inno Setup 6). Si compila con tools/create_installer.py, che passa:
-;   /DVersione=0.2.0   la versione (senza la «v»)
-;   /DOrigine=...      la cartella del pacchetto fatta da tools/create_package.py (dist\Grillo)
-; Installa per l'utente, senza permessi di amministratore, in %LOCALAPPDATA%\Grillo: la stessa cartella
-; dell'aggiornatore (docs/aggiornamenti.md) e dell'installatore a finestra di grillo/installa.py.
-; Progetto: docs/installatore.md.
+; Grillo's installer (Inno Setup 6). It is built with tools/create_installer.py, which passes:
+;   /DVersion=0.2.0   the version (without the «v»)
+;   /DSource=...      the package folder made by tools/create_package.py (dist\Grillo)
+; It installs for the user, without administrator permissions, in %LOCALAPPDATA%\Grillo: the same folder as the
+; updater (docs/updates.md) and the window installer of grillo/installa.py.
+; Pages in English (the default) or Italian: Inno picks the language of the Windows interface (Italian for any
+; Italian locale, English for every other one). Design: docs/installer.md.
 
-#ifndef Versione
-  #error Manca /DVersione=X.Y.Z
+#ifndef Version
+  #error Missing /DVersion=X.Y.Z
 #endif
-#ifndef Origine
-  #error Manca /DOrigine=cartella del pacchetto
+#ifndef Source
+  #error Missing /DSource=package folder
 #endif
 
 [Setup]
+; The AppId never changes: Windows and Inno recognise an existing Grillo by it (docs/compat-contracts.md 4.1).
 AppId={{21765D78-E765-48B9-B046-B7F8FE818924}
 AppName=Grillo
-AppVersion={#Versione}
-AppVerName=Grillo {#Versione}
+AppVersion={#Version}
+AppVerName=Grillo {#Version}
 AppPublisher=digitARTI
 AppPublisherURL=https://github.com/digitARTI/Grillo
 AppSupportURL=https://github.com/digitARTI/Grillo/issues
-VersionInfoVersion={#Versione}
+VersionInfoVersion={#Version}
 DefaultDirName={localappdata}\Grillo
 DefaultGroupName=Grillo
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
-OutputBaseFilename=Grillo-Setup-{#Versione}
+OutputBaseFilename=Grillo-Setup-{#Version}
 OutputDir=..\dist\installatore
-SetupIconFile={#Origine}\grillo\risorse\grillo.ico
+SetupIconFile={#Source}\grillo\risorse\grillo.ico
 UninstallDisplayIcon={app}\grillo\risorse\grillo.ico
-InfoBeforeFile=info.txt
 Compression=lzma2/max
 SolidCompression=yes
 LZMAUseSeparateProcess=yes
 WizardStyle=modern
+; No language question (one more page to get through without a screen reader): the Windows interface language
+; decides, and English when it is neither of the two.
 ShowLanguageDialog=no
+LanguageDetectionMethod=uilanguage
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartApplications=no
-; Dopo un aggiornamento del solo codice ci sono file che Inno non conosce: la disinstallazione toglie tutto.
+; After a code-only update there are files Inno does not know about: uninstalling removes everything.
 
 [Languages]
-Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+; The first one is the default, used when the Windows language is not in the list.
+Name: "en"; MessagesFile: "compiler:Default.isl"; InfoBeforeFile: "info-en.txt"
+Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"; InfoBeforeFile: "info-it.txt"
+
+[CustomMessages]
+; Start menu shortcuts: their names follow the installer language. [InstallDelete] removes those of the other
+; language, so whoever reinstalls in the other language does not end up with two of each.
+en.SettingsShortcut=Grillo Settings
+it.SettingsShortcut=Impostazioni di Grillo
+en.UninstallShortcut=Uninstall Grillo
+it.UninstallShortcut=Disinstalla Grillo
+en.GrilloComment=Grillo: screen reader and assistant
+it.GrilloComment=Grillo: lettore di schermo e assistente
+en.DesktopComment=Grillo: screen reader and assistant (Ctrl+Alt+G)
+it.DesktopComment=Grillo: lettore di schermo e assistente (Ctrl+Alt+G)
+en.SettingsComment=The Grillo settings
+it.SettingsComment=Le impostazioni di Grillo
+en.UninstallComment=Removes Grillo from this PC
+it.UninstallComment=Toglie Grillo da questo PC
+en.StartupComment=Grillo, when you sign in to Windows
+it.StartupComment=Grillo, all'accesso a Windows
+; [Tasks] labels (the voice says them too, without the «&»)
+en.TaskStartup=Start Grillo when you &sign in to Windows
+it.TaskStartup=Avvia Grillo all'&accesso a Windows
+en.TaskDesktop=Put Grillo on the &desktop
+it.TaskDesktop=Metti Grillo sul &desktop
+; [Run]
+en.PreparingPython=Getting Python ready for the first start...
+it.PreparingPython=Preparo Python per il primo avvio...
+en.RunGrillo=&Start Grillo
+it.RunGrillo=&Avvia Grillo
+; Uninstalling
+en.RemoveDataQuestion=Do I also remove Grillo's settings, the apps' memory, the logs and the saved keys? Answer No if you want to reinstall Grillo and find them again.
+it.RemoveDataQuestion=Tolgo anche le impostazioni, la memoria delle app, i log e le chiavi salvate di Grillo? Rispondi No se vuoi reinstallare Grillo e ritrovarle.
+; The installer's voice (voce.iss). VoiceLanguages: the SAPI language ids (hex) of the voices to try, in order.
+en.VoiceLanguages=409 809 c09 1009 1409 1809 4009
+it.VoiceLanguages=410 810
+en.VoiceChecked=checked
+it.VoiceChecked=selezionata
+en.VoiceNotChecked=not checked
+it.VoiceNotChecked=non selezionata
+en.VoiceStart=Installing Grillo, version %1.
+it.VoiceStart=Installazione di Grillo, versione %1.
+en.VoiceWelcome=Press Enter to go on, Escape to cancel.
+it.VoiceWelcome=Premi Invio per andare avanti, Esc per annullare.
+en.VoiceInfo=Grillo is a screen reader and a voice assistant. It is installed for your user, without administrator permissions. Press Enter to go on, Escape to cancel.
+it.VoiceInfo=Grillo è un lettore di schermo e un assistente vocale. Si installa per il tuo utente, senza permessi di amministratore. Premi Invio per andare avanti, Esc per annullare.
+en.VoiceFolder=Install folder: %1. Press Enter to keep it.
+it.VoiceFolder=Cartella di installazione: %1. Premi Invio per tenerla.
+en.VoiceOptions=Options. %1: check box %2. Down arrow: %3. Space changes the check box, Enter goes on.
+it.VoiceOptions=Opzioni. %1: casella %2. Freccia giù: %3. Spazio cambia la casella, Invio va avanti.
+en.VoiceReady=All ready. Press Enter to install, Escape to cancel.
+it.VoiceReady=Tutto pronto. Premi Invio per installare, Esc per annullare.
+en.VoicePreparing=Getting the installation ready.
+it.VoicePreparing=Preparo l'installazione.
+en.VoiceInstalling=Installing Grillo. It takes a few minutes: I will tell you how far along I am.
+it.VoiceInstalling=Sto installando Grillo. Ci vuole qualche minuto: ti dico a che punto sono.
+en.VoiceFinished=Grillo is installed. From now on you can start it whenever you want with Control, Alt and G. Press Enter to close. Grillo starts right away if the Start Grillo check box stays checked.
+it.VoiceFinished=Grillo è installato. Da adesso lo avvii quando vuoi con Control, Alt e G. Premi Invio per chiudere. Grillo parte subito, se la casella Avvia Grillo resta selezionata.
+en.VoiceQuarter=A quarter.
+it.VoiceQuarter=Un quarto.
+en.VoiceHalf=Halfway.
+it.VoiceHalf=A metà.
+en.VoiceThreeQuarters=Three quarters.
+it.VoiceThreeQuarters=Tre quarti.
+en.VoiceCopied=Copy finished. Getting Grillo ready for the first start, one more moment.
+it.VoiceCopied=Copia finita. Preparo Grillo per il primo avvio, ancora un momento.
+en.VoiceCancel=Do you want to cancel the installation? Yes cancels it, No goes on.
+it.VoiceCancel=Vuoi annullare l'installazione? Sì la annulla, No la continua.
+en.VoiceUninstall=Uninstalling Grillo. Windows asks for confirmation: Yes removes Grillo, No leaves it.
+it.VoiceUninstall=Disinstallazione di Grillo. Windows chiede conferma: Sì toglie Grillo, No lo lascia.
+en.VoiceDefaultNo=The answer already chosen is No.
+it.VoiceDefaultNo=La risposta già scelta è No.
+en.VoiceRemoved=Grillo has been removed from this PC.
+it.VoiceRemoved=Grillo è stato tolto da questo PC.
 
 [Tasks]
-Name: "avvio"; Description: "Avvia Grillo all'&accesso a Windows"
-Name: "desktop"; Description: "Metti Grillo sul &desktop"
+; The names «avvio» and «desktop» never change: Inno keeps the user's choices by name (compat-contracts 4.3).
+Name: "avvio"; Description: "{cm:TaskStartup}"
+Name: "desktop"; Description: "{cm:TaskDesktop}"
 
 [Files]
-Source: "{#Origine}\*"; DestDir: "{app}"; Excludes: "Installa Grillo.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "Install Grillo.cmd,Installa Grillo.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [InstallDelete]
-; Una reinstallazione riparte dal pacchetto: via i file di una versione vecchia e gli avanzi degli aggiornamenti.
+; A reinstall starts again from the package: away with the files of an old version and the leftovers of updates.
 Type: filesandordirs; Name: "{app}\grillo"
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\modelli"
 Type: filesandordirs; Name: "{app}\grillo.vecchia"
 Type: filesandordirs; Name: "{app}\grillo.guasta"
 Type: filesandordirs; Name: "{app}\aggiornamenti"
-; Chi aveva installato dal vecchio zip («Installa Grillo.cmd») ha un avvio automatico che lancia «-m grillo»: via, così
-; vale la scelta di questa installazione (la casella sotto lo rimette, con «-m avvio»).
+; The package files of 0.1.x, renamed in 0.2 (README.txt, SOURCE_CODE.txt).
+Type: files; Name: "{app}\LEGGIMI.txt"
+Type: files; Name: "{app}\CODICE_SORGENTE.txt"
+; Whoever installed from the old zip («Installa Grillo.cmd») has a Startup shortcut that runs «-m grillo»: away,
+; so the choice of this installation counts (the check box below puts it back, with «-m avvio»).
 Type: files; Name: "{userstartup}\Grillo.lnk"
+; The Settings and Uninstall shortcuts in both languages (0.1.x and the zip installs had the Italian ones): [Icons]
+; then writes those of this installation's language. Inno does not remove shortcuts it no longer lists.
+Type: files; Name: "{group}\Impostazioni di Grillo.lnk"
+Type: files; Name: "{group}\Disinstalla Grillo.lnk"
+Type: files; Name: "{group}\Grillo Settings.lnk"
+Type: files; Name: "{group}\Uninstall Grillo.lnk"
 
 [Icons]
-; Ctrl+Alt+G avvia Grillo da qualsiasi punto, come Ctrl+Alt+N per NVDA. Windows legge il tasto solo dai collegamenti
-; nel menu Start e sul desktop: sta su quello del menu Start, che c'è sempre (l'icona sul desktop si può togliere).
-Name: "{group}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Grillo: lettore di schermo e assistente"; HotKey: ctrl+alt+g
-Name: "{userdesktop}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Grillo: lettore di schermo e assistente (Ctrl+Alt+G)"; Tasks: desktop
-Name: "{group}\Impostazioni di Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m grillo --impostazioni"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Le impostazioni di Grillo"
-Name: "{group}\Disinstalla Grillo"; Filename: "{uninstallexe}"; Comment: "Toglie Grillo da questo PC"
-Name: "{userstartup}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "Grillo, all'accesso a Windows"; Tasks: avvio
+; Ctrl+Alt+G starts Grillo from anywhere, like Ctrl+Alt+N for NVDA. Windows reads the key only from shortcuts in the
+; Start menu and on the desktop: it is on the Start menu one, which is always there (the desktop icon can be removed).
+Name: "{group}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:GrilloComment}"; HotKey: ctrl+alt+g
+Name: "{userdesktop}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:DesktopComment}"; Tasks: desktop
+Name: "{group}\{cm:SettingsShortcut}"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m grillo --settings"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:SettingsComment}"
+Name: "{group}\{cm:UninstallShortcut}"; Filename: "{uninstallexe}"; Comment: "{cm:UninstallComment}"
+Name: "{userstartup}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:StartupComment}"; Tasks: avvio
 
 [Run]
-Filename: "{app}\python\python.exe"; Parameters: "-E -s -m compileall -q -j 0 ""{app}\python\Lib\site-packages"" ""{app}\grillo"""; WorkingDir: "{app}"; StatusMsg: "Preparo Python per il primo avvio..."; Flags: runhidden
-Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; Description: "&Avvia Grillo"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\python\python.exe"; Parameters: "-E -s -m compileall -q -j 0 ""{app}\python\Lib\site-packages"" ""{app}\grillo"""; WorkingDir: "{app}"; StatusMsg: "{cm:PreparingPython}"; Flags: runhidden
+Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; Description: "{cm:RunGrillo}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
 
 [Code]
-// La voce dell'installatore: a che pagina si è e che cosa premere, per chi non ha ancora un lettore di schermo.
+// The installer's voice: which page it is on and what to press, for whoever does not have a screen reader yet.
 #include "voce.iss"
 
-procedure Ferma(Cartella: String);
+// grillo.installa_passi and its flags --ferma, --cartella, --pulisci-dati are compiled into every uninstaller:
+// they never change (docs/compat-contracts.md 5.7).
+procedure StopGrillo(Folder: String);
 var
   Python: String;
-  Codice: Integer;
+  Code: Integer;
 begin
-  Python := Cartella + '\python\python.exe';
+  Python := Folder + '\python\python.exe';
   if FileExists(Python) then
-    Exec(Python, '-E -s -m grillo.installa_passi --ferma --cartella "' + Cartella + '"', Cartella, SW_HIDE, ewWaitUntilTerminated, Codice);
+    Exec(Python, '-E -s -m grillo.installa_passi --ferma --cartella "' + Folder + '"', Folder, SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  Ferma(ExpandConstant('{app}'));  // Grillo aperto tiene in uso i suoi file
-  GrilloFermato := True;           // da qui, se leggeva Grillo, non legge più nessuno: parla l'installatore
+  StopGrillo(ExpandConstant('{app}'));  // an open Grillo keeps its files in use
+  GrilloStopped := True;                // from here, if Grillo was reading, nobody reads: the installer speaks
   Result := '';
 end;
 
 procedure InitializeWizard();
 begin
-  VoceInizio();
+  VoiceStart();
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  VocePagina(CurPageID, '{#Versione}');
+  VoicePage(CurPageID, '{#Version}');
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
 begin
-  VoceAvanzamento(CurProgress, MaxProgress);
+  VoiceProgress(CurProgress, MaxProgress);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
-    VoceDopoLaCopia();
+    VoiceAfterCopy();
 end;
 
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
-  VoceAnnulla();
+  VoiceCancel();
 end;
 
 procedure DeinitializeSetup();
 begin
-  VoceAspetta(5000);  // l'ultima frase finisce anche se la finestra si chiude subito
+  VoiceWait(5000);  // the last sentence finishes even if the window closes at once
 end;
 
 function InitializeUninstall(): Boolean;
 begin
-  VoceDisinstallazione();
+  VoiceUninstall();
   Result := True;
 end;
 
-// Impostazioni, memoria delle app, log e chiavi si tolgono solo con una scelta esplicita: la risposta predefinita
-// è «No» (anche in silenzio), così chi disinstalla per reinstallare non perde le sue chiavi. Per toglierle senza
-// domande: unins000.exe /VERYSILENT /CLEANDATA=yes (o /PULISCIDATI=si, il nome di prima, che vale ancora)
-const
-  DOMANDA_DATI = 'Tolgo anche le impostazioni, la memoria delle app, i log e le chiavi salvate di Grillo? ' +
-                 'Rispondi No se vuoi reinstallare Grillo e ritrovarle.';
-
-function VuoleTogliereDati(): Boolean;
+// Settings, the apps' memory, logs and keys are removed only by an explicit choice: the default answer is «No»
+// (also when silent), so whoever uninstalls to reinstall does not lose their keys. To remove them without
+// questions: unins000.exe /VERYSILENT /CLEANDATA=yes (or /PULISCIDATI=si, the old name, which still works)
+function WantsDataRemoved(): Boolean;
+var
+  Question: String;
 begin
   if (ExpandConstant('{param:CLEANDATA|no}') = 'yes') or (ExpandConstant('{param:PULISCIDATI|no}') = 'si') then
     Result := True
   else
   begin
-    VoceDomandaDati(DOMANDA_DATI);
-    Result := SuppressibleMsgBox(DOMANDA_DATI, mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
+    Question := CustomMessage('RemoveDataQuestion');
+    VoiceDataQuestion(Question);
+    Result := SuppressibleMsgBox(Question, mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES;
   end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Python: String;
-  Codice: Integer;
+  Code: Integer;
 begin
   if CurUninstallStep = usDone then
-    VoceTolto();
+    VoiceRemoved();
   if CurUninstallStep = usUninstall then
   begin
-    Ferma(ExpandConstant('{app}'));
-    GrilloFermato := True;
-    if VuoleTogliereDati() then
+    StopGrillo(ExpandConstant('{app}'));
+    GrilloStopped := True;
+    if WantsDataRemoved() then
     begin
       Python := ExpandConstant('{app}\python\python.exe');
       if FileExists(Python) then
         Exec(Python, '-E -s -m grillo.installa_passi --pulisci-dati --cartella "' + ExpandConstant('{app}') + '"',
-             ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Codice);
+             ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
     end;
   end;
 end;
