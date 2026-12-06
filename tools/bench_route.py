@@ -199,7 +199,7 @@ def memory(file: str) -> str:
     r0 = proc.memory_info().rss
     tok = Tokenizer.from_file(str(route.FOLDER / "onnx" / "tokenizer.json"))
     r1 = proc.memory_info().rss
-    out.append(f"tokenizzatore +{(r1 - r0) / 2**20:.0f} MB")
+    out.append(f"tokenizer +{(r1 - r0) / 2**20:.0f} MB")
     for arena in (True, False):
         o = onnxruntime.SessionOptions()
         o.enable_cpu_mem_arena = arena
@@ -222,19 +222,19 @@ def memory(file: str) -> str:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--modello", choices=["int8", "fp32", "tutti"], default="tutti", dest='model')
-    p.add_argument("--radice", type=int, help="lettere della radice al posto di quelle del profilo (per provarne altre)", dest='root')
+    p.add_argument("--radice", type=int, help="stem letters in place of the profile's (to try others)", dest='root')
     a = p.parse_args()
     trial = CHECK if current_language() == "it" else CHECK_EN
-    print(f"Lingua: {current_language()}, radice {a.root or route.profile().stem_length} lettere")
+    print(f"Language: {current_language()}, stem {a.root or route.profile().stem_length} letters")
     all_ones = [f for phrases in trial.values() for f in phrases]
     n_commands = sum(len(v) for k, v in trial.items() if k != BRAIN)
     gram = {f: route.grammar(f) for f in all_ones}
     e = outcome(trial, gram)
-    print(f"Solo grammatica: {e['giusti']}/{n_commands} comandi riconosciuti, {e['presi']} richieste per l'assistente "
-          f"prese per comandi, {e['sbagliati']} scambiati")
+    print(f"Grammar only: {e['giusti']}/{n_commands} commands recognized, {e['presi']} requests for the assistant "
+          f"taken for commands, {e['sbagliati']} mixed up")
     for name in (["int8", "fp32"] if a.model == "tutti" else [a.model]):
         if not (route.FOLDER / "onnx" / MODELS[name]).exists():
-            print(f"\n== {name}: manca {MODELS[name]} in {route.FOLDER / 'onnx'}, salto")
+            print(f"\n== {name}: {MODELS[name]} missing in {route.FOLDER / 'onnx'}, skipping")
             continue
         print(f"\n== {name} ({MODELS[name]}, {(route.FOLDER / 'onnx' / MODELS[name]).stat().st_size / 2**20:.0f} MB)")
         proc = psutil.Process()
@@ -248,31 +248,31 @@ def main() -> None:
             clf.root = a.root
             clf.roots = {c: {w[:a.root] for f in el for w in route.content(f)} for c, el in clf.examples.items()}
         examples = time.perf_counter() - t0
-        print(f"   caricato in {load:.2f} s, {len(clf.classes)} esempi in {examples:.2f} s, "
-              f"memoria +{(proc.memory_info().rss - ram0) / 2**20:.0f} MB")
+        print(f"   loaded in {load:.2f} s, {len(clf.classes)} examples in {examples:.2f} s, "
+              f"memory +{(proc.memory_info().rss - ram0) / 2**20:.0f} MB")
         for threads in (1, 2, 0):
             e2 = Embedding(file=MODELS[name], threads=threads)
-            measure_times(e2, all_ones[:5])  # riscaldamento
+            measure_times(e2, all_ones[:5])  # warm-up
             times = measure_times(e2, all_ones)
-            print(f"   una frase, {threads or 'tutti i'} thread: mediana {statistics.median(times):.1f} ms, "
-                  f"p95 {sorted(times)[int(len(times) * 0.95)]:.1f} ms, massimo {max(times):.1f} ms")
-        print(f"   memoria: {memory(MODELS[name])}")
+            print(f"   one sentence, {threads or 'all'} threads: median {statistics.median(times):.1f} ms, "
+                  f"p95 {sorted(times)[int(len(times) * 0.95)]:.1f} ms, maximum {max(times):.1f} ms")
+        print(f"   memory: {memory(MODELS[name])}")
         v = leave_out(clf)
-        print(f"   esempi, uno alla volta lasciato fuori: {v['giusti']}/{v['comandi']} comandi riconosciuti, "
-              f"{v['errori']} errori")
+        print(f"   examples, one at a time left out: {v['giusti']}/{v['comandi']} commands recognized, "
+              f"{v['errori']} errors")
         for r in v["sbagli"]:
             print("     ~", r)
         vectors = embedder([_clean(f) for f in all_ones])
         scores = {f: clf.scores(f, v) for f, v in zip(all_ones, vectors)}
         dec = {f: (gram[f] or clf.decide(scores[f], f)) for f in all_ones}
         e = outcome(trial, dec)
-        print(f"   prove (frasi nuove), soglia {clf.threshold:.2f}, margine {clf.margin:+.2f}: {e['giusti']}/{n_commands} "
-              f"comandi riconosciuti, {e['mancati']} al cervello, {e['sbagliati']} scambiati, {e['presi']} richieste "
-              f"per l'assistente prese per comandi (su {len(trial[BRAIN])})")
+        print(f"   tests (new sentences), threshold {clf.threshold:.2f}, margin {clf.margin:+.2f}: {e['giusti']}/{n_commands} "
+              f"commands recognized, {e['mancati']} to the brain, {e['sbagliati']} mixed up, {e['presi']} requests "
+              f"for the assistant taken for commands (of {len(trial[BRAIN])})")
         for r in e["errori"]:
             print("     !", r)
         missed = [f for c, phrases in trial.items() if c != BRAIN for f in phrases if dec[f] is None]
-        print("   comandi mandati al cervello:", "; ".join(missed))
+        print("   commands sent to the brain:", "; ".join(missed))
     sys.stdout.flush()
     os._exit(0)
 

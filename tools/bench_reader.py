@@ -47,7 +47,7 @@ def percentile(values: list[float], p: float) -> float:
 def print_phases(by_phase: dict[str, list[float]]) -> None:
     """Where the time goes, stage by stage (see grillo.speech.STAGES). A stage that is missing in a step
     (a key's echo does not wait for Windows events) does not count in that row."""
-    print(f"\n  {'fase':12s} {'passi':>5s} {'p50':>6s} {'p95':>6s} {'p99':>6s} {'max':>6s}   (ms)")
+    print(f"\n  {'phase':12s} {'steps':>5s} {'p50':>6s} {'p95':>6s} {'p99':>6s} {'max':>6s}   (ms)")
     for f, v in by_phase.items():
         if v:
             print(f"  {f:12s} {len(v):5d} {percentile(v, 50):6.1f} {percentile(v, 95):6.1f} "
@@ -107,7 +107,7 @@ def in_foreground(hwnd: int) -> bool:
 def script(reader: Reader, hwnd: int, outcome: dict) -> None:
     try:
         if not in_foreground(hwnd):
-            outcome["errore"] = "la finestra di prova non è andata in primo piano (PC bloccato?)"
+            outcome["errore"] = "the test window did not come to the foreground (PC locked?)"
             return
         voice, steps = reader.voice, []
         outcome["passi"] = steps  # even if the test is interrupted, the steps done stay
@@ -116,7 +116,7 @@ def script(reader: Reader, hwnd: int, outcome: dict) -> None:
             voice.wait_for(4)
             if user32.GetForegroundWindow() != hwnd:
                 # Someone is using the PC: the keys would end up in their window.
-                raise RuntimeError("la finestra di prova ha perso il primo piano: prova interrotta")
+                raise RuntimeError("the test window lost the foreground: test interrupted")
             n_spoken, n_measures, n_phases = len(voice.spoken), len(voice.measures), len(voice.phases)
             action()
             time.sleep(PAUSE)
@@ -154,7 +154,7 @@ def script(reader: Reader, hwnd: int, outcome: dict) -> None:
         step("Grillo+Tab: focus", lambda: (key(INS, up=False), key(TAB), key(INS, down=False)),
               "Nome, campo di testo, ciao")
         if user32.GetForegroundWindow() != hwnd:
-            raise RuntimeError("la finestra di prova ha perso il primo piano: prova interrotta")
+            raise RuntimeError("the test window lost the foreground: test interrupted")
         step("Grillo+F12: ora", lambda: (key(INS, up=False), key(0x7B), key(INS, down=False)), "Sono le")
         step("Oggetto successivo", lambda: (key(INS, up=False), key(SHIFT, up=False), key(RIGHT), key(SHIFT, down=False),
                                             key(INS, down=False)), "Ricordami, casella di controllo")
@@ -189,9 +189,9 @@ def script(reader: Reader, hwnd: int, outcome: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("--suona", action="store_true", help="con la voce vera invece che muto", dest='play')
+    parser.add_argument("--suona", action="store_true", help="with the real voice instead of muted", dest='play')
     parser.add_argument("--finestra", action="store_true", help=argparse.SUPPRESS, dest='window')
-    parser.add_argument("--esito", metavar="FILE", help="scrive in FILE l'esito per passo", dest='outcome')
+    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     if args.window:  # the child process: only the test window
         from PySide6 import QtWidgets
@@ -227,24 +227,24 @@ def trial(args: argparse.Namespace, result: dict) -> None:
     try:
         reader = Reader(voice=Speaker(mute=not args.play), also_injected=True, with_receivers=False)
         if not reader.ready_flag():
-            sys.exit("Il lettore non è partito")
+            sys.exit("The reader did not start")
         hwnd, end = 0, time.monotonic() + 15
         while not hwnd and time.monotonic() < end:
             hwnd = user32.FindWindowW(None, TITLE)
             time.sleep(0.05)
         if not hwnd:
-            sys.exit("La finestra di prova non si è aperta")
+            sys.exit("The test window did not open")
         script(reader, hwnd, result)
         reader.keys.close()
     finally:
         child.kill()
     if "errore" in result:
-        sys.exit("Prova non riuscita: " + result["errore"])
+        sys.exit("Test failed: " + result["errore"])
     times, by_phase = [], {f: [] for f in STAGES}
     for p in result["passi"]:
         ms = f"{p['ms']:.0f} ms" if p["ms"] is not None else "  -  "
-        print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo']:22s} {ms:>7s}  atteso «{p['atteso']}»"
-              + ("" if p["ok"] else f"  detto {p['detto']}"))
+        print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo']:22s} {ms:>7s}  expected «{p['atteso']}»"
+              + ("" if p["ok"] else f"  said {p['detto']}"))
         if p["ms"] is not None and p["passo"] != "Ctrl: silenzio":
             times.append(p["ms"])
         if p.get("fasi"):
@@ -253,9 +253,9 @@ def trial(args: argparse.Namespace, result: dict) -> None:
                 if v is not None:
                     by_phase[f].append(v)
     correct_total = sum(p["ok"] for p in result["passi"])
-    print(f"\n{correct_total}/{len(result['passi'])} passi giusti. Dal tasto al primo suono"
-          f"{'' if args.play else ' (muto, senza la latenza delle casse)'}: mediana {statistics.median(times):.0f} ms, "
-          f"p95 {percentile(times, 95):.0f} ms, massimo {max(times):.0f} ms")
+    print(f"\n{correct_total}/{len(result['passi'])} steps right. From key to first sound"
+          f"{'' if args.play else ' (muted, without the speakers\' latency)'}: median {statistics.median(times):.0f} ms, "
+          f"p95 {percentile(times, 95):.0f} ms, maximum {max(times):.0f} ms")
     print_phases(by_phase)
 
 

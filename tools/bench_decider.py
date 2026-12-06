@@ -63,7 +63,7 @@ def run(engine: str) -> None:
         try:
             d = decider.choose(decider.STATE.format(title), decider.QUESTION.format(target), options)
         except Exception as e:
-            print(f"  {engine}: errore {e}")
+            print(f"  {engine}: error {e}")
             return
         ok += d.choice == gold
         times.append(d.seconds)
@@ -72,8 +72,8 @@ def run(engine: str) -> None:
         print(f"  {mark} {target[:40]:40s} -> {options.get(d.choice, d.choice)[:42]:42s} {d.confidence:.2f} "
               f"{d.seconds:.2f}s {d.engine}")
     rule = sum(1 for e in engines if e == "regola")
-    print(f"{engine}: {ok}/{len(CASES)} giuste, tempo mediano {statistics.median(times):.2f}s, max {max(times):.2f}s, "
-          f"totale {sum(times):.1f}s; decise dalla regola sulle parole {rule}, dal motore {engine} "
+    print(f"{engine}: {ok}/{len(CASES)} right, median time {statistics.median(times):.2f}s, max {max(times):.2f}s, "
+          f"total {sum(times):.1f}s; decided by the word rule {rule}, by the {engine} engine "
           f"{len(engines) - rule}\n")
 
 

@@ -179,7 +179,7 @@ def trial(cases, details: bool = False) -> dict:
             decided += 1
             if chosen != correct:
                 errors += 1
-                mistakes.append(f"{goal} -> {chosen} (giusta: {correct})")
+                mistakes.append(f"{goal} -> {chosen} (right: {correct})")
         if details:
             mark_one = "--" if not chosen else ("ok" if chosen == correct else "NO")
             print(f"  {mark_one} {goal[:44]:44s} {(chosen or '')[:44]:44s} {s.reason[:60]}")
@@ -198,7 +198,7 @@ def grid(sets) -> None:
 
     t0 = time.perf_counter()
     embedder = route.Embedding()  # «query: » on both sides, as in route.py
-    print(f"Modello caricato in {time.perf_counter() - t0:.1f} s")
+    print(f"Model loaded in {time.perf_counter() - t0:.1f} s")
 
     def by_words(goal, labels):
         """Words in common weighted by rarity among the candidates: «Costa», which has only one, counts more than «chat»."""
@@ -216,7 +216,7 @@ def grid(sets) -> None:
 
     orderings = {"screen._similarity (prima)": by_similarity, "parole pesate per rarità": by_words}
     for weight in (0.0, 0.25, 0.5, 1.0):
-        orderings[f"e5 + {weight} × parole"] = (lambda p: lambda o, e: meaning(o, e) + p * by_words(o, e))(weight)
+        orderings[f"e5 + {weight} × words"] = (lambda p: lambda o, e: meaning(o, e) + p * by_words(o, e))(weight)
     for ordering_name, score in orderings.items():
         lines = []
         for name, cases in sets.items():
@@ -229,9 +229,9 @@ def grid(sets) -> None:
                 places.append(order.index(labels.index(correct)) + 1)
                 gaps.append(float(p[order[0]] - p[order[1]]))
             lines.append(f"{name} {sum(x <= 1 for x in places)}/{sum(x <= 3 for x in places)}/"
-                         f"{sum(x <= 5 for x in places)} su {len(places)} (peggiore {max(places)}, "
-                         f"stacco mediano {statistics.median(gaps):.3f})")
-        print(f"{ordering_name:28s} prime 1/3/5: " + "; ".join(lines))
+                         f"{sum(x <= 5 for x in places)} of {len(places)} (worst {max(places)}, "
+                         f"median gap {statistics.median(gaps):.3f})")
+        print(f"{ordering_name:28s} top 1/3/5: " + "; ".join(lines))
 
 
 def main() -> None:
@@ -250,11 +250,11 @@ def main() -> None:
         r = trial(cases, a.details)
         warm = trial(cases)["tempi"]
         without = sum(1 for c in cases if c[3] in ("0", "?"))
-        print(f"{name}: {r['decisi']}/{r['casi']} decisi in locale, {r['errori']} sbagliati "
-              f"({without} casi senza risposta giusta o ambigui). Tempo: mediana {statistics.median(r['tempi']):.1f} ms "
-              f"(max {max(r['tempi']):.1f}) con le etichette nuove, {statistics.median(warm):.1f} ms già viste")
+        print(f"{name}: {r['decisi']}/{r['casi']} decided locally, {r['errori']} wrong "
+              f"({without} cases with no right answer or ambiguous). Time: median {statistics.median(r['tempi']):.1f} ms "
+              f"(max {max(r['tempi']):.1f}) with new labels, {statistics.median(warm):.1f} ms already seen")
         for s in r["sbagli"]:
-            print(f"  SBAGLIATO: {s}")
+            print(f"  WRONG: {s}")
 
 
 if __name__ == "__main__":

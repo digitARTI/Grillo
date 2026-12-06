@@ -63,19 +63,19 @@ def main() -> None:
     try:
         reader = Reader(voice=Speaker(mute=True), also_injected=True, with_receivers=False)
         if not reader.ready_flag():
-            sys.exit("Il lettore non è partito")
+            sys.exit("The reader did not start")
         hwnd, end = 0, time.monotonic() + 30
         while not hwnd and time.monotonic() < end:
             hwnd = user32.FindWindowW(None, TITLE)
             time.sleep(0.1)
         if not hwnd or not in_foreground(hwnd):
-            sys.exit("La finestra delle impostazioni non si è aperta in primo piano (PC bloccato?)")
+            sys.exit("The settings window did not open in the foreground (PC locked?)")
         voice = reader.voice
 
         def step(name: str, action, expected: str) -> None:
             voice.wait_for(4)
             if user32.GetForegroundWindow() != hwnd:
-                raise RuntimeError("la finestra ha perso il primo piano: prova interrotta")
+                raise RuntimeError("the window lost the foreground: test interrupted")
             n_spoken, n_measures = len(voice.spoken), len(voice.measures)
             action()
             time.sleep(PAUSE)
@@ -109,12 +109,12 @@ def main() -> None:
     for p in steps:
         ms = f"{p['ms']:.0f} ms" if p["ms"] is not None else "  -  "
         print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo'][:44]:44s} {ms:>7s}"
-              + ("" if p["ok"] else f"  atteso «{p['atteso']}», detto {p['detto']}"))
+              + ("" if p["ok"] else f"  expected «{p['atteso']}», said {p['detto']}"))
     correct_total = sum(p["ok"] for p in steps)
     saved_one = (TMP / "settings.json").exists()
-    print(f"\n{correct_total}/{len(steps)} passi giusti; file delle impostazioni {'SCRITTO' if saved_one else 'non toccato'}. "
-          f"Dal tasto al primo suono (muto): mediana {statistics.median(times):.0f} ms, "
-          f"p95 {sorted(times)[max(0, round(len(times) * 0.95) - 1)]:.0f} ms, massimo {max(times):.0f} ms")
+    print(f"\n{correct_total}/{len(steps)} steps right; settings file {'WRITTEN' if saved_one else 'untouched'}. "
+          f"From key to first sound (muted): median {statistics.median(times):.0f} ms, "
+          f"p95 {sorted(times)[max(0, round(len(times) * 0.95) - 1)]:.0f} ms, maximum {max(times):.0f} ms")
 
 
 if __name__ == "__main__":

@@ -52,9 +52,9 @@ def measure(name: str, synthesize) -> None:
             pcm, hz = synthesize(text)
             times.append((time.perf_counter() - t0) * 1000)
         duration = len(pcm) / hz * 1000
-        print(f"  {label:12s} sintesi mediana {statistics.median(times):6.0f} ms (min {min(times):.0f}, max {max(times):.0f})"
-              f"   silenzio in testa {_head(pcm, hz):4.0f} ms   audio {duration / 1000:5.2f} s"
-              f"   {statistics.median(times) / duration:4.2f} volte il tempo reale")
+        print(f"  {label:12s} synthesis median {statistics.median(times):6.0f} ms (min {min(times):.0f}, max {max(times):.0f})"
+              f"   leading silence {_head(pcm, hz):4.0f} ms   audio {duration / 1000:5.2f} s"
+              f"   {statistics.median(times) / duration:4.2f} times real time")
 
 
 def windows():
@@ -75,7 +75,7 @@ def windows():
             voice.Speak(text, _NON_XML)
             return np.frombuffer(bytes(mem.GetData()), dtype=np.int16), mem.Format.GetWaveFormatEx().SamplesPerSec
 
-        measure(f"Windows: {voice.Voice.GetDescription()}, velocità {speed}", synthesize)
+        measure(f"Windows: {voice.Voice.GetDescription()}, speed {speed}", synthesize)
 
 
 def piper(model: str) -> None:
@@ -83,7 +83,7 @@ def piper(model: str) -> None:
 
     t0 = time.perf_counter()
     voice = PiperVoice.load(model)
-    print(f"\nPiper {os.path.basename(model)}: caricato in {(time.perf_counter() - t0) * 1000:.0f} ms")
+    print(f"\nPiper {os.path.basename(model)}: loaded in {(time.perf_counter() - t0) * 1000:.0f} ms")
     for scale in (1.0, 0.6):  # length_scale: below 1 it talks faster
         cfg = SynthesisConfig(length_scale=scale)
 
@@ -101,4 +101,4 @@ if __name__ == "__main__":
         if os.path.exists(m):
             piper(m)
         else:
-            print(f"\nModello Piper non trovato: {m}")
+            print(f"\nPiper model not found: {m}")

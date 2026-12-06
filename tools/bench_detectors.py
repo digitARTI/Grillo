@@ -201,17 +201,17 @@ def main() -> None:
     args = [a for a in args if a != "--json"]
     data = samples(part)[: limit or None]
     if not data:
-        print("Nessuna schermata: lancia prima tools\\download_groundcua.py")
+        print("No screens: run tools\\download_groundcua.py first")
         return
     names = args or ["windows", "rapidocr_det"] + sorted(p.stem for p in PROPOSERS.glob("*.py") if p.stem != "__init__")
     results = [evaluate(n, data) for n in names]
     if as_json:
         print(json.dumps(results, ensure_ascii=False, indent=1))
         return
-    print(f"{len(data)} schermate ({part}), {results[0]['elementi']} elementi annotati, "
-          f"{results[0]['n_mancati_ocr']} mancati dall'OCR di Windows, {results[0]['n_icone']} a forma di icona\n")
-    print(f"{'rilevatore':30} {'richiamo':>9} {'mancati OCR':>12} {'icone':>7} {'precisione':>11} "
-          f"{'proposte':>9} {'s/schermata':>12}")
+    print(f"{len(data)} screens ({part}), {results[0]['elementi']} annotated elements, "
+          f"{results[0]['n_mancati_ocr']} missed by Windows OCR, {results[0]['n_icone']} icon-shaped\n")
+    print(f"{'detector':30} {'recall':>9} {'OCR misses':>12} {'icons':>7} {'precision':>11} "
+          f"{'proposals':>9} {'s/screen':>12}")
     for r in results:
         print(f"{r['nome']:30} {r['richiamo']:9.1%} {r['mancati_ocr']:12.1%} {r['icone']:7.1%} "
               f"{r['precisione']:11.1%} {r['proposte_medie']:9.0f} {r['secondi_medi']:12.2f}")

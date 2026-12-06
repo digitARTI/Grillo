@@ -107,9 +107,9 @@ class Check:
                     self.reader.voice.wait_for(4)
                     return
             last = self.steps[-1] if self.steps else {}
-            raise RuntimeError(f"la finestra ha perso il primo piano: prova interrotta. Davanti c'è "
-                               f"«{win32gui.GetWindowText(in_front)}» ({win32gui.GetClassName(in_front)}), dopo "
-                               f"{len(self.steps)} passi; ultimo «{last.get('passo')}», detto {last.get('detto')}")
+            raise RuntimeError(f"the window lost the foreground: test interrupted. In front: "
+                               f"«{win32gui.GetWindowText(in_front)}» ({win32gui.GetClassName(in_front)}), after "
+                               f"{len(self.steps)} steps; last «{last.get('passo')}», said {last.get('detto')}")
 
     def step(self, name: str, action, expected: str, within: float = 0.0, until: float = 0.0) -> None:
         """entro: for the model's answers, which arrive after seconds. It waits up to that many
@@ -146,7 +146,7 @@ def notepad(reader: Reader, folder: str) -> Check | str:
     subprocess.Popen(["notepad.exe", file])
     hwnd = locate("grillo prova")
     if not hwnd or not in_foreground(hwnd):
-        return "il Blocco note non si è aperto in primo piano"
+        return "Notepad did not open in the foreground"
     p = Check("Blocco note", reader, hwnd)
     try:
         time.sleep(0.5)
@@ -178,7 +178,7 @@ def explorer(reader: Reader, folder: str) -> Check | str:
     subprocess.Popen(["explorer.exe", where])
     hwnd = locate(name)
     if not hwnd or not in_foreground(hwnd):
-        return "Esplora file non si è aperto in primo piano"
+        return "File Explorer did not open in the foreground"
     p = Check("Esplora file", reader, hwnd)
     try:
         time.sleep(1.5)  # the folder finishes loading
@@ -199,12 +199,12 @@ def explorer(reader: Reader, folder: str) -> Check | str:
 def calculator(reader: Reader, folder: str) -> Check | str:
     """Calculator says the result with a notification for screen readers."""
     if locate("Calcolatrice", 0.3) or locate("Calculator", 0.3):
-        return "la Calcolatrice è già aperta: non la tocco"
+        return "Calculator is already open: leaving it alone"
     subprocess.Popen(["calc.exe"])
     hwnd = locate("Calcolatrice", 8) or locate("Calculator", 2)
     time.sleep(1.5)
     if not hwnd or not in_foreground(hwnd):
-        return "la Calcolatrice non si è aperta in primo piano"
+        return "Calculator did not open in the foreground"
     p = Check("Calcolatrice (notifiche dell'app)", reader, hwnd)
     try:
         p.step("2", lambda: key(0x32), "Display is 2|Il display è 2|visualizzato è 2")
@@ -239,7 +239,7 @@ def page(reader: Reader, folder: str) -> Check | str:
     edge = next((e for e in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                              r"C:\Program Files\Microsoft\Edge\Application\msedge.exe") if os.path.exists(e)), "")
     if not edge:
-        return "Edge non trovato"
+        return "Edge not found"
     file = os.path.join(folder, "aree.html")
     with open(file, "w", encoding="utf-8") as f:
         f.write(PAGE)
@@ -250,7 +250,7 @@ def page(reader: Reader, folder: str) -> Check | str:
     time.sleep(2.0)
     if not hwnd or not in_foreground(hwnd):
         child.kill()
-        return "la pagina di prova non si è aperta in primo piano"
+        return "the test page did not open in the foreground"
     p = Check("Pagina web (aree vive)", reader, hwnd)
     try:
         p.step("Grillo+Tab: focus", lambda: grillo(0x09), "Aggiorna, pulsante")
@@ -348,7 +348,7 @@ def web(which_one: str):
     def trial(reader: Reader, folder: str) -> Check | str:
         exe = next((e for e in BROWSER[which_one] if os.path.exists(e)), "")
         if not exe:
-            return f"{which_one} non trovato"
+            return f"{which_one} not found"
         folder = os.path.join(folder, which_one)
         os.mkdir(folder)
         child, hwnd = open_page(exe, folder, "pagina.html", WEB_PAGE, "Grillo pagina di prova")
@@ -356,11 +356,11 @@ def web(which_one: str):
         try:
             time.sleep(1.5)
             if not hwnd or not in_foreground(hwnd):
-                return "la pagina di prova non si è aperta in primo piano"
+                return "the test page did not open in the foreground"
             if not _page_read(reader, hwnd):
                 f = events.focus_now() or {}
-                return (f"il lettore non è entrato nella pagina (indice {bool(reader.web.index)}, dentro "
-                        f"{reader.web.inside}, focus {f.get('nome', '')[:30]!r} tipo {f.get('tipo')})")
+                return (f"the reader did not enter the page (index {bool(reader.web.index)}, inside "
+                        f"{reader.web.inside}, focus {f.get('nome', '')[:30]!r} type {f.get('tipo')})")
             p.name += f": {len(reader.web.index.voices)} elementi letti in {reader.web.index.ms:.0f} ms"
             p.step("D: punto di riferimento", letter("D"), "Principale, navigazione, punto di riferimento")
             p.step("K: collegamento", letter("K"), "Home, collegamento")
@@ -446,7 +446,7 @@ def understand(reader: Reader, folder: str) -> Check | str:
     model."""
     exe = next((e for e in BROWSER["edge"] if os.path.exists(e)), "")
     if not exe:
-        return "Edge non trovato"
+        return "Edge not found"
     folder = os.path.join(folder, "capire")
     os.mkdir(folder)
     child, hwnd = open_page(exe, folder, "pagina.html", WEB_PAGE, "Grillo pagina di prova")
@@ -454,7 +454,7 @@ def understand(reader: Reader, folder: str) -> Check | str:
     try:
         time.sleep(1.5)
         if not hwnd or not in_foreground(hwnd) or not _page_read(reader, hwnd):
-            return "la pagina di prova non si è aperta, o il lettore non l'ha letta"
+            return "the test page did not open, or the reader did not read it"
         p.step("Grillo+R: subito", lambda: grillo(ord("R")), "Riassumo")
         p.step("Grillo+R: riassunto", lambda: None, "prezz|listino|ordine", within=60)
         p.step("Grillo+G: domanda", lambda: grillo(ord("G")), "Domanda sulla schermata")
@@ -523,10 +523,10 @@ CHECKS = {"blocconote": notepad, "esplora": explorer, "calcolatrice": calculator
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("which", nargs="*", choices=[*CHECKS, []], help="quali prove (predefinito: tutte)")
-    parser.add_argument("--suona", action="store_true", help="con la voce vera invece che muto", dest='play')
-    parser.add_argument("--dettagli", action="store_true", help="per ogni passo: tutto il detto e chi ha il focus", dest='details')
-    parser.add_argument("--esito", metavar="FILE", help="scrive in FILE l'esito per passo", dest='outcome')
+    parser.add_argument("which", nargs="*", choices=[*CHECKS, []], help="which tests (default: all)")
+    parser.add_argument("--suona", action="store_true", help="with the real voice instead of muted", dest='play')
+    parser.add_argument("--dettagli", action="store_true", help="for each step: everything said and who has the focus", dest='details')
+    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     steps: list[dict] = []
     try:
@@ -559,7 +559,7 @@ def turn(args: argparse.Namespace, steps: list[dict]) -> None:
     voice.pronunciation = Pronunciation([])  # the expected sentences are the written ones: no rewritten English words
     reader = Reader(voice=voice, also_injected=True, with_receivers=False)
     if not reader.ready_flag():
-        sys.exit("Il lettore non è partito")
+        sys.exit("The reader did not start")
     before = reader_present(True)  # as the real reader does at startup; the finally below puts it back
     folder = tempfile.mkdtemp(prefix="grillo_prova_")
     times, slow, correct_total, total = [], [], 0, 0
@@ -574,7 +574,7 @@ def turn(args: argparse.Namespace, steps: list[dict]) -> None:
                 result = repr(e)
             steps += by_outcome(name, result)
             if isinstance(result, str):
-                print(f"\n== {name}: non riuscita, {result}")
+                print(f"\n== {name}: failed, {result}")
                 continue
             print(f"\n== {result.name}")
             for p in result.steps:
@@ -582,10 +582,10 @@ def turn(args: argparse.Namespace, steps: list[dict]) -> None:
                 if p.get("secondi") is not None:
                     ms = f"{p['secondi']:.1f} s"
                     slow.append(p["secondi"])
-                print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo']:28s} {ms:>7s}  atteso «{p['atteso']}»"
-                      + ("" if p["ok"] and "lettura" not in p else f"  detto {p['detto']}"))
+                print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo']:28s} {ms:>7s}  expected «{p['atteso']}»"
+                      + ("" if p["ok"] and "lettura" not in p else f"  said {p['detto']}"))
                 if args.details:
-                    print(f"        detto {p['detto']}\n        focus {p['focus']}")
+                    print(f"        said {p['detto']}\n        focus {p['focus']}")
                 total += 1
                 correct_total += p["ok"]
                 if p["ms"] is not None and not p.get("lento"):
@@ -596,10 +596,10 @@ def turn(args: argparse.Namespace, steps: list[dict]) -> None:
         time.sleep(0.5)
         shutil.rmtree(folder, ignore_errors=True)
     if slow:
-        print(f"\nRisposte lente (modello e OCR): da {min(slow):.1f} a {max(slow):.1f} s")
+        print(f"\nSlow answers (model and OCR): from {min(slow):.1f} to {max(slow):.1f} s")
     if times:
-        print(f"\n{correct_total}/{total} passi giusti. Dal tasto al primo suono: mediana {statistics.median(times):.0f} ms, "
-              f"p95 {sorted(times)[max(0, round(len(times) * 0.95) - 1)]:.0f} ms, massimo {max(times):.0f} ms")
+        print(f"\n{correct_total}/{total} steps right. From key to first sound: median {statistics.median(times):.0f} ms, "
+              f"p95 {sorted(times)[max(0, round(len(times) * 0.95) - 1)]:.0f} ms, maximum {max(times):.0f} ms")
 
 
 if __name__ == "__main__":
