@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della memoria dei pezzi sintetizzati con Piper: serve Windows, perché speech.py carica events.py.
+"""Tests of the memory of the pieces synthesized with Piper: Windows is required, because speech.py loads events.py.
 
-Si lanciano su Windows (python -m pytest tests/test_speech_windows.py); altrove si saltano.
+Run them on Windows (python -m pytest tests/test_speech_windows.py); elsewhere they are skipped.
 """
 
 import collections
@@ -20,7 +20,7 @@ def speech():
 
 
 class FakePiper:
-    """Un «suono» per pezzo, lungo quanto il testo; conta quante volte sintetizza."""
+    """One "sound" per piece, as long as the text; it counts how many times it synthesizes."""
 
     def __init__(self):
         self.synthesized = []
@@ -49,7 +49,7 @@ def test_going_back_to_an_element_the_pieces_are_not_synthesized_again(voice):
     piper = FakePiper()
     before = voice.summary(piper, "Invia, pulsante")
     after = voice.summary(piper, "Invia, pulsante")
-    assert piper.synthesized == ["Invia,", "pulsante"]  # il pezzo tiene la virgola: cambia l'intonazione
+    assert piper.synthesized == ["Invia,", "pulsante"]  # the piece keeps the comma: the intonation changes
     assert [len(p) for p in after] == [len(p) for p in before] == [len(before[0]), len(before[1])]
 
 
@@ -64,7 +64,7 @@ def test_a_long_piece_is_not_remembered(voice, speech):
 def test_the_memory_forgets_the_least_recently_used_piece(voice, speech, monkeypatch):
     monkeypatch.setattr(speech, "_REMEMBER", 2)
     piper = FakePiper()
-    for text in ("uno", "due", "uno", "tre"):  # «uno» riusato: si dimentica «due»
+    for text in ("uno", "due", "uno", "tre"):  # "uno" reused: "due" is forgotten
         voice.summary(piper, text)
     voice.summary(piper, "uno")
     voice.summary(piper, "due")
@@ -116,13 +116,13 @@ def _output(speech):
 def test_on_start_is_called_when_the_sentence_starts_playing_not_before(speech):
     v, np = _output(speech)
     started_ones = []
-    v._audio = np.ones(100, np.int16)                       # la frase prima, ancora da suonare
+    v._audio = np.ones(100, np.int16)                       # the previous sentence, still to be played
     v._marks = [[0, lambda: started_ones.append("prima")], [100, lambda: started_ones.append("seconda")]]
     v._audio = np.concatenate((v._audio, np.ones(50, np.int16)))
     v.play(60)
     assert started_ones == ["prima"]
     v.play(39)
-    assert started_ones == ["prima"]                              # mancava ancora un campione
+    assert started_ones == ["prima"]                              # one sample was still missing
     v.play(10)
     assert started_ones == ["prima", "seconda"] and v._marks == []
 
@@ -137,7 +137,7 @@ def test_after_the_reading_is_silenced_the_queued_sentences_no_longer_start(spee
     assert started_ones == [] and v._marks == []
 
 
-# --- quali voci prova il lettore, e in che ordine ------------------------------------------------
+# --- which voices the Reader tries, and in what order ------------------------------------------------
 
 class FakeToken:
     def __init__(self, name, language="410", vendor="Microsoft"):
@@ -151,7 +151,7 @@ class FakeToken:
 
 
 def fake_com(by_category):
-    """com.Dispatch("SAPI.SpObjectTokenCategory") con le voci date per categoria (0 OneCore, 1 e 2 SAPI5)."""
+    """com.Dispatch("SAPI.SpObjectTokenCategory") with the voices given per category (0 OneCore, 1 and 2 SAPI5)."""
     class Category:
         def SetId(self, cat, _):
             self.n = speech_mod().__dict__["_VOICES"].index(cat)

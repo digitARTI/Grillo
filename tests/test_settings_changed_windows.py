@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove delle impostazioni cambiate dal lettore (rotore, tasti) con l'interfaccia aperta (Qt offscreen):
-serve Windows, perché overlay.py carica user32.
+"""Tests of settings changed by the Reader (rotor, keys) with the interface open (Qt offscreen):
+Windows is required, because overlay.py loads user32.
 
-Si lanciano su Windows (python -m pytest tests/test_settings_changed_windows.py); altrove si saltano.
+Run them on Windows (python -m pytest tests/test_settings_changed_windows.py); elsewhere they are skipped.
 """
 
 import os
@@ -49,8 +49,8 @@ def test_the_open_window_shows_the_reader_value_and_does_not_rewrite_it(window, 
     from grillo import settings
     from grillo.ui import Interface
 
-    core = settings._open()                  # l'altro processo, sullo stesso file
-    core.set("reader.rate", 5)          # dal rotore
+    core = settings._open()                  # the other process, on the same file
+    core.set("reader.rate", 5)          # from the rotor
     core.set("keyboard.echo_characters", False)
     Interface.settings_from_outside(SimpleNamespace(_windows={"impostazioni": window}),
                                       ["reader.rate", "keyboard.echo_characters"])

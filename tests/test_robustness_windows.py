@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove delle reti di sicurezza del lettore: avvisi delle app ospitate, tempi massimi di UI Automation,
-voce che non parte al primo colpo. Servono Windows; altrove si saltano."""
+"""Tests of the Reader's safety nets: notices from hosted apps, UI Automation time limits,
+a voice that does not start at the first try. They need Windows; elsewhere they are skipped."""
 
 import sys
 import time
@@ -29,7 +29,7 @@ def reader():
 
 
 def test_the_notice_of_the_process_hosted_in_the_window_counts(reader, monkeypatch):
-    # Nuovo Teams o WhatsApp: la finestra è dell'app, la pagina (che manda l'avviso) di msedgewebview2.
+    # New Teams or WhatsApp: the window is the app's, the page (which sends the notice) is msedgewebview2's.
     module, fake = reader
     monkeypatch.setattr(module, "front_processes", lambda: {100, 200})
     module.Reader._announcement(fake, "Nuovo messaggio da Anna", 200, time.perf_counter())
@@ -51,7 +51,7 @@ def test_the_processes_in_front_include_that_of_the_window():
     hwnd = module.user32.GetForegroundWindow()
     pids = module.front_processes()
     assert isinstance(pids, set)
-    if hwnd:  # via SSH, senza nessuno collegato, può non esserci una finestra in primo piano
+    if hwnd:  # over SSH, with nobody logged in, there may be no foreground window
         pid = wintypes.DWORD()
         module.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         assert pid.value in pids
@@ -80,7 +80,7 @@ def test_the_voice_that_does_not_start_retries_and_then_speaks(monkeypatch):
     monkeypatch.setattr(speech.Speaker, "_open", open_)
     monkeypatch.setattr(speech.Speaker, "_load_piper", lambda self: None)
     v = speech.Speaker(mute=True)
-    assert v._ready.wait(5)  # chi aspetta la voce non resta fermo anche se non è partita
+    assert v._ready.wait(5)  # whoever waits for the voice does not stay stuck even if it did not start
     end = time.monotonic() + 10
     while not v.engine and time.monotonic() < end:
         time.sleep(0.02)
