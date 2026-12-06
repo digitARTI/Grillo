@@ -85,7 +85,7 @@ def window() -> None:
             if x0 <= ev.x <= x1 and y0 <= ev.y <= y1:
                 print(f"{which_one} {name}", flush=True)
                 return
-        print(f"{which_one} niente {ev.x},{ev.y}", flush=True)
+        print(f"{which_one} nothing {ev.x},{ev.y}", flush=True)
 
     canvas.bind("<Button-1>", lambda ev: mouse_click(ev, "CLIC"))
     canvas.bind("<Double-Button-1>", lambda ev: mouse_click(ev, "DOPPIO"))
@@ -112,7 +112,7 @@ def grillo(vk: int, shift: bool = False) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
     parser.add_argument("--finestra", action="store_true", help=argparse.SUPPRESS, dest='window')
-    parser.add_argument("--esito", metavar="FILE", help="scrive in FILE l'esito per passo", dest='outcome')
+    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     if args.window:  # the child process: only the test window
         return window()
@@ -147,20 +147,20 @@ def trial(steps: list[tuple]) -> None:
     try:
         reader = Reader(voice=Speaker(mute=True), also_injected=True, with_receivers=False)
         if not reader.ready_flag():
-            sys.exit("Il lettore non è partito")
+            sys.exit("The reader did not start")
         hwnd, end = 0, time.monotonic() + 15
         while not hwnd and time.monotonic() < end:
             hwnd = user32.FindWindowW(None, TITLE)
             time.sleep(0.05)
         if not hwnd or not in_foreground(hwnd):
-            sys.exit("La finestra di prova non è in primo piano (PC bloccato?)")
+            sys.exit("The test window is not in the foreground (PC locked?)")
         user32.SetCursorPos(5, 5)  # away from the window: no tooltips open over it
         time.sleep(0.5)
         voice = reader.voice
 
         def step(name: str, action, expected: str, wait: float = 0.6, expected_click: str = "") -> None:
             if user32.GetForegroundWindow() != hwnd:
-                raise RuntimeError("la finestra di prova ha perso il primo piano")
+                raise RuntimeError("the test window lost the foreground")
             n = len(voice.spoken)
             action()
             end = time.monotonic() + wait
@@ -175,7 +175,7 @@ def trial(steps: list[tuple]) -> None:
                 try:
                     arrived = mouse_click.get(timeout=2)
                 except queue.Empty:
-                    arrived = "(nessun clic)"
+                    arrived = "(no click)"
             ok = (not expected or any(expected.lower() in d.lower() for d in spoken)) and \
                  (not expected_click or arrived == expected_click)
             steps.append((ok, name, spoken, arrived))
@@ -205,9 +205,9 @@ def trial(steps: list[tuple]) -> None:
         child.kill()
     for ok, name, spoken, arrived in steps:
         print(f"{'OK ' if ok else 'NO '} {name:28} {' | '.join(spoken)[:110]}{'  -> ' + arrived if arrived else ''}")
-    print(f"{sum(p[0] for p in steps)}/{len(steps)} passi riusciti")
+    print(f"{sum(p[0] for p in steps)}/{len(steps)} steps succeeded")
     if error:
-        sys.exit("Prova interrotta: " + error)
+        sys.exit("Test interrupted: " + error)
 
 
 if __name__ == "__main__":

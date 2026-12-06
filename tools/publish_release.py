@@ -51,7 +51,7 @@ def build(version: str, base: int, minimums: dict, note: str, output: Path, repo
     names = sorted(tracked(repo))
     missing = {"grillo/__init__.py", "grillo/version.py", "grillo/aggiorna.py"} - set(names)
     if missing:
-        raise SystemExit(f"Questi file non sono in git, quindi non entrerebbero nell'aggiornamento: {sorted(missing)}")
+        raise SystemExit(f"These files are not in git, so they would not go into the update: {sorted(missing)}")
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
         for name in names:
             if name == "grillo/version.py" and py_version is not None:
@@ -74,7 +74,7 @@ def signature(version: str, key_hex: str, output: Path) -> Path:
     s = output / f"grillo-{version}.json.sig"
     s.write_bytes(k.sign(m).signature)
     if k.verify_key.encode().hex() not in aggiorna.KEYS:
-        raise SystemExit("La chiave con cui firmi non è tra CHIAVI in grillo/aggiorna.py: nessuno accetterebbe la release.")
+        raise SystemExit("The key you sign with is not among KEYS in grillo/aggiorna.py: nobody would accept the release.")
     return s
 
 
@@ -86,21 +86,21 @@ def main() -> int:
     ap.add_argument("--prova", action="store_true", dest='trial')
     a = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
-        print("La versione ha la forma 1.2.3")
+        print("The version has the form 1.2.3")
         return 1
     signing_key = a.key.expanduser()
     if not key_outside_repo(signing_key):
-        print("Il file della chiave segreta sta dentro il repository: spostalo fuori.")
+        print("The secret key file is inside the repository: move it out.")
         return 1
     secret = signing_key.read_text().strip()
     from grillo import version as v
 
     if aggiorna.numbers(a.version) <= aggiorna.numbers(v.VERSION):
-        print(f"La versione deve essere più alta di quella in grillo/version.py ({v.VERSION}).")
+        print(f"The version must be higher than the one in grillo/version.py ({v.VERSION}).")
         return 1
     dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
     if dirty and not a.trial:
-        print("Ci sono modifiche non salvate: fai prima il commit, poi pubblica.\n" + dirty)
+        print("There are uncommitted changes: commit first, then publish.\n" + dirty)
         return 1
     text = (ROOT / "grillo" / "version.py").read_text(encoding="utf-8")
     new = re.sub(r'VERSIONE = "[^"]*"', f'VERSIONE = "{a.version}"', text)
@@ -109,16 +109,16 @@ def main() -> int:
     s = signature(a.version, secret, output)
     file = [z, output / f"grillo-{a.version}.json", s]
     if any(contains_key(f, secret) for f in file):
-        print("Un file della release contiene la chiave segreta: non pubblico.")
+        print("A release file contains the secret key: not publishing.")
         return 1
-    print("Pronti:", *[str(f) for f in file], sep="\n  ")
+    print("Ready:", *[str(f) for f in file], sep="\n  ")
     if a.trial:
         return 0
     # The tag must sit on the commit that contains the zip's code: first the commit and the push.
     (ROOT / "grillo" / "version.py").write_text(new, encoding="utf-8")
-    for command in (["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Versione {a.version}"], ["git", "push"]):
+    for command in (["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Version {a.version}"], ["git", "push"]):
         if subprocess.run(command, cwd=ROOT).returncode:
-            print("Il commit o il push non sono andati a buon fine: non pubblico la release.")
+            print("The commit or the push failed: not publishing the release.")
             return 1
     sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     # A DRAFT: nobody sees the new version (not even the updater) until you publish it by hand, after
@@ -129,8 +129,8 @@ def main() -> int:
         return r.returncode
     r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"versione={a.version}", "-f", f"tag=v{a.version}",
                         "-f", f"commit={sha}"])
-    print("\nBozza creata. La CI sta costruendo e firmando l'installatore (venti o trenta minuti): `gh run list --workflow=rilascio.yml`.\n"
-          "Quando ha finito, apri la bozza su GitHub, controlla i file e premi «Publish release».")
+    print("\nDraft created. The CI is building and signing the installer (twenty or thirty minutes): `gh run list --workflow=rilascio.yml`.\n"
+          "When it has finished, open the draft on GitHub, check the files and press «Publish release».")
     return r.returncode
 
 

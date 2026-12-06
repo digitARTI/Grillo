@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{v['written']} -> {v['spoken']}")
         return 0
     to_review = listen(voices)
-    print(f"\nDa rivedere: {len(to_review)}")
+    print(f"\nTo review: {len(to_review)}")
     for v in to_review:
         print(f"{v['written']} -> {v['spoken']}")
     return 0

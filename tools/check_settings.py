@@ -41,7 +41,7 @@ class FakeVault(I.Credentials):
 
     def write(self, key: str, value: str) -> None:
         if self.broken:
-            raise OSError("cassaforte non disponibile")
+            raise OSError("vault not available")
         if value:
             self.data[key] = value
         else:
@@ -82,46 +82,46 @@ def schema() -> None:
             "LETTORE_VOCE", "GRILLO_OVERLAY_TEMA", "READER_ENGINE", "READER_RATE", "READER_VOLUME",
             "READER_PIPER_VOICE", "READER_VOICE", "GRILLO_OVERLAY_THEME"]
     missing = [v for v in today if v not in I._BY_VARIABLE]
-    trial("schema: ci sono tutte le variabili di oggi", not missing, f"mancano {missing}" if missing else
-          f"{len(today)} variabili, {len(I.SCHEMA)} impostazioni")
+    trial("schema: all of today's variables are there", not missing, f"missing {missing}" if missing else
+          f"{len(today)} variables, {len(I.SCHEMA)} settings")
     example = re.findall(r"(?m)^#?\s*([A-Z][A-Z0-9_]+)=", (ROOT / ".env.example").read_text("utf-8"))
     missing = [v for v in example if v not in I._BY_VARIABLE]
-    trial("schema: c'è tutto .env.example", not missing, f"mancano {missing}" if missing else f"{len(example)} variabili")
+    trial("schema: everything in .env.example is there", not missing, f"missing {missing}" if missing else f"{len(example)} variables")
     broken_list = []
     for spec in I.SCHEMA.values():
         if spec.category not in I.CATEGORIES:
-            broken_list.append(f"{spec.key}: categoria {spec.category}")
+            broken_list.append(f"{spec.key}: category {spec.category}")
         if spec.choice_names and len(spec.choice_names) != len(spec.choices):
             broken_list.append(f"{spec.key}: nomi_scelte")
         if spec.kind != "segreto":
             try:
                 v, notice = spec.convert(spec.default)
                 if v != spec.default or notice:
-                    broken_list.append(f"{spec.key}: il predefinito non è valido ({v!r})")
+                    broken_list.append(f"{spec.key}: the default is not valid ({v!r})")
             except ValueError as e:
                 broken_list.append(f"{spec.key}: {e}")
-    trial("schema: predefiniti validi, categorie e scelte coerenti", not broken_list, "; ".join(broken_list))
+    trial("schema: valid defaults, consistent categories and choices", not broken_list, "; ".join(broken_list))
 
 
 def precedence(tmp: Path) -> None:
     k = "reader.rate"
     cases = [
-        ("predefinito dello schema", {}, 3, "predefinita"),
-        ("criteri del pacchetto", {"package": {"defaults": {k: 4}}}, 4, "criteri"),
-        ("criteri della macchina sul pacchetto", {"package": {"defaults": {k: 4}},
+        ("default of the schema", {}, 3, "predefinita"),
+        ("package policies", {"package": {"defaults": {k: 4}}}, 4, "criteri"),
+        ("machine policies over the package", {"package": {"defaults": {k: 4}},
                                                   "machine": {"defaults": {k: 5}}}, 5, "criteri"),
-        ("utente sui criteri", {"machine": {"defaults": {k: 5}}, "user": {k: 6}}, 6, "utente"),
-        ("ambiente sull'utente", {"user": {k: 6}, "environment": {"LETTORE_VELOCITA": "7"}}, 7, "ambiente"),
-        ("variabile vuota non conta", {"user": {k: 6}, "environment": {"LETTORE_VELOCITA": " "}}, 6, "utente"),
-        ("bloccata su tutto", {"user": {k: 6}, "environment": {"LETTORE_VELOCITA": "7"},
+        ("user over the policies", {"machine": {"defaults": {k: 5}}, "user": {k: 6}}, 6, "utente"),
+        ("environment over the user", {"user": {k: 6}, "environment": {"LETTORE_VELOCITA": "7"}}, 7, "ambiente"),
+        ("empty variable does not count", {"user": {k: 6}, "environment": {"LETTORE_VELOCITA": " "}}, 6, "utente"),
+        ("locked over everything", {"user": {k: 6}, "environment": {"LETTORE_VELOCITA": "7"},
                                "machine": {"locked": {k: 8}}}, 8, "bloccata"),
-        ("bloccata del pacchetto, la macchina la cambia", {"package": {"locked": {k: 8}},
+        ("package lock, the machine changes it", {"package": {"locked": {k: 8}},
                                                           "machine": {"locked": {k: 9}}}, 9, "bloccata"),
     ]
     for n, (name, kw, expected, origin) in enumerate(cases):
         spec = new(tmp / f"p{n}", **kw)
         v, o = spec.value(k), spec.origin(k)
-        trial(f"precedenza: {name}", (v, o) == (expected, origin), f"{v} da {o}")
+        trial(f"precedence: {name}", (v, o) == (expected, origin), f"{v} from {o}")
 
 
 def values(tmp: Path) -> None:
@@ -130,40 +130,40 @@ def values(tmp: Path) -> None:
                                     "board.port": "com7", "keyboard.echo_words": "off",
                                     "engines.brain.reasoning": "false"},
                 environment={"LETTORE_VOLUME": "-5"})
-    trial("limiti: 15 diventa 10, con l'avviso", spec.value("reader.rate") == 10 and "reader.rate" in spec.problems,
+    trial("limits: 15 becomes 10, with the notice", spec.value("reader.rate") == 10 and "reader.rate" in spec.problems,
           spec.problems.get("reader.rate", ""))
-    trial("limiti: -5 dall'ambiente diventa 0", spec.value("reader.volume") == 0, str(spec.value("reader.volume")))
+    trial("limits: -5 from the environment becomes 0", spec.value("reader.volume") == 0, str(spec.value("reader.volume")))
     settings2 = new(tmp / "v2", user={"reader.volume": "abc", "reader.rate": 3.5, "reader.engine": "pippo"},
                  package={"defaults": {"reader.volume": 80}})
-    trial("tipo sbagliato: si salta e vale il livello sotto", settings2.value("reader.volume") == 80
+    trial("wrong type: skipped, the level below applies", settings2.value("reader.volume") == 80
           and settings2.origin("reader.volume") == "criteri" and "reader.volume" in settings2.problems,
           settings2.problems.get("reader.volume", ""))
-    trial("intero con la virgola: rifiutato", settings2.value("reader.rate") == 3 and "reader.rate" in settings2.problems,
+    trial("integer with a decimal comma: rejected", settings2.value("reader.rate") == 3 and "reader.rate" in settings2.problems,
           settings2.problems.get("reader.rate", ""))
-    trial("scelta che non esiste: predefinito", settings2.value("reader.engine") == "piper", settings2.problems.get("reader.engine", ""))
-    trial("alias: SAPI è sapi5", (spec.value("reader.engine"), spec.value("decider.engine")) == ("sapi5", "llm"))
-    trial("scelte senza maiuscole: OpenRouter", spec.value("engines.brain.service") == "openrouter")
-    trial("porta: com7 diventa COM7", spec.value("board.port") == "COM7", spec.value("board.port"))
-    trial("sì e no: off e false", spec.value("keyboard.echo_words") is False
+    trial("choice that does not exist: default", settings2.value("reader.engine") == "piper", settings2.problems.get("reader.engine", ""))
+    trial("alias: SAPI is sapi5", (spec.value("reader.engine"), spec.value("decider.engine")) == ("sapi5", "llm"))
+    trial("choices ignore case: OpenRouter", spec.value("engines.brain.service") == "openrouter")
+    trial("port: com7 becomes COM7", spec.value("board.port") == "COM7", spec.value("board.port"))
+    trial("yes and no: off and false", spec.value("keyboard.echo_words") is False
           and spec.value("engines.brain.reasoning") == "no")
     settings3 = new(tmp / "v3", user={"board.port": "COMX", "services.openai.key": "segreta"},
                  machine={"defaults": {"keyboard.grillo_key": "insert", "services.openai.key": "x",
                                            "inventata.da.me": 1}})
-    trial("porta scritta male: rifiutata", settings3.value("board.port") == "auto" and "board.port" in settings3.problems)
-    trial("chiave nel file dell'utente: ignorata", settings3.value("services.openai.key") == ""
+    trial("badly written port: rejected", settings3.value("board.port") == "auto" and "board.port" in settings3.problems)
+    trial("key in the user file: ignored", settings3.value("services.openai.key") == ""
           and "services.openai.key" in settings3.problems)
-    trial("chiave o nome sconosciuto nei criteri: ignorati, il resto vale",
+    trial("unknown key or name in the policies: ignored, the rest applies",
           settings3.value("keyboard.grillo_key") == "insert" and "_criteri" in settings3.problems, settings3.problems.get("_criteri", ""))
 
 
 def updates(tmp: Path) -> None:
     spec = new(tmp / "ag1")
-    trial("aggiornamenti: predefinito «ask»", spec.value("updates.mode") == "ask")
+    trial("updates: default «ask»", spec.value("updates.mode") == "ask")
     spec = new(tmp / "ag2", machine={"locked": {"updates.mode": "off"}})
-    trial("aggiornamenti: l'amministratore può spegnerli", spec.value("updates.mode") == "off"
+    trial("updates: the administrator can turn them off", spec.value("updates.mode") == "off"
           and spec.origin("updates.mode") == "bloccata")
     spec = new(tmp / "ag3", user={"updates.mode": "tutto"})
-    trial("aggiornamenti: una scelta che non esiste vale il predefinito", spec.value("updates.mode") == "ask"
+    trial("updates: a choice that does not exist gets the default", spec.value("updates.mode") == "ask"
           and "updates.mode" in spec.problems)
 
 
@@ -172,34 +172,34 @@ def typing(tmp: Path) -> None:
     spec = new(tmp / "s1", machine={"locked": {"engines.brain.service": "openai"}}, vault=c)
     v = spec.set("reader.rate", "12")
     data = json.loads(spec.user_file.read_text("utf-8"))
-    trial("imposta: salva il valore convertito e nel limite", v == 10 and data["values"] == {"reader.rate": 10}, str(data))
+    trial("set: saves the converted value, within the limit", v == 10 and data["values"] == {"reader.rate": 10}, str(data))
     try:
         spec.set("engines.brain.service", "openai")
-        trial("imposta: una bloccata si rifiuta", False)
+        trial("set: a locked one is refused", False)
     except I.Locked as e:
-        trial("imposta: una bloccata si rifiuta", True, str(e))
+        trial("set: a locked one is refused", True, str(e))
     try:
         spec.set("reader.engine", "pippo")
-        trial("imposta: un valore sbagliato si rifiuta e il file resta", False)
+        trial("set: a wrong value is refused and the file stays", False)
     except ValueError:
         after = json.loads(spec.user_file.read_text("utf-8"))
-        trial("imposta: un valore sbagliato si rifiuta e il file resta", after == data)
+        trial("set: a wrong value is refused and the file stays", after == data)
     spec.set("services.openai.key", " sk-prova ")
     text = spec.user_file.read_text("utf-8")
-    trial("imposta: la chiave va nelle credenziali, non nel file",
+    trial("set: the key goes into the credentials, not the file",
           c.data.get("services.openai.key") == "sk-prova" and "sk-prova" not in text
           and spec.origin("services.openai.key") == "credenziali")
     spec.reset("reader.rate")
     spec.reset("services.openai.key")
-    trial("ripristina: torna al predefinito", spec.value("reader.rate") == 3
+    trial("reset: back to the default", spec.value("reader.rate") == 3
           and spec.origin("services.openai.key") == "manca")
-    trial("nessun file temporaneo lasciato", not list(spec.user_file.parent.glob("*.tmp")))
+    trial("no temporary file left behind", not list(spec.user_file.parent.glob("*.tmp")))
     # Another version wrote a setting this one does not know: it is not lost on saving.
     write_json(spec.user_file, {"version": 2, "values": {"futura.cosa": 1}, "altro": {"x": 1}})
     spec.reload()
     spec.set("reader.volume", 50)
     data = json.loads(spec.user_file.read_text("utf-8"))
-    trial("salvando non si perdono le cose sconosciute", data["values"].get("futura.cosa") == 1
+    trial("saving does not lose unknown things", data["values"].get("futura.cosa") == 1
           and data.get("altro") == {"x": 1} and data["values"]["reader.volume"] == 50, str(data))
 
 
@@ -209,7 +209,7 @@ def corrupted_file(tmp: Path) -> None:
     f.write_text("{ non è json", encoding="utf-8")
     spec = I.Settings(f, [], environment={}, credentials=FakeVault())
     set_aside = list(f.parent.glob("settings.json.damaged-*"))
-    trial("file rovinato: messo da parte, valgono i predefiniti", not f.exists() and len(set_aside) == 1
+    trial("damaged file: set aside, the defaults apply", not f.exists() and len(set_aside) == 1
           and spec.value("reader.rate") == 3 and spec.note, "; ".join(spec.note))
 
 
@@ -229,27 +229,27 @@ def engines(tmp: Path) -> None:
             provider._profiles.clear()
 
     p = profiles({"LLM_PROVIDER": "openai", "OPENAI_API_KEY": "g", "LLM_MODEL": "m0"})
-    trial("motori: con la sola chiave del servizio", isinstance(p, dict)
+    trial("engines: with only the service key", isinstance(p, dict)
           and all((x.provider, x.model, x.api_key, x.reasoning) == ("openai", "m0", "g", True) for x in p.values()))
     p = profiles({"LLM_PROVIDER": "openai", "OPENAI_API_KEY": "g", "LLM_API_KEY": "l", "VISION_API_KEY": "v", "LLM_MODEL": "M",
                  "VISION_REASONING": "no"})
-    trial("motori: ruolo, poi cervello, poi servizio", isinstance(p, dict) and
+    trial("engines: role, then brain, then service", isinstance(p, dict) and
           (p["cervello"].api_key, p["decisore"].api_key, p["vista"].api_key, p["vista"].model,
            p["vista"].reasoning, p["cervello"].reasoning) == ("l", "l", "v", "M", False, True))
     p = profiles({"LLM_PROVIDER": "openai", "OPENAI_API_KEY": "g", "LLM_API_KEY": "l", "LLM_MODEL": "M", "DECIDER_PROVIDER": "ollama", "DECIDER_MODEL": "qwen"})
-    trial("motori: un decisore diverso non prende le variabili del cervello", isinstance(p, dict)
+    trial("engines: a different decider does not take the brain variables", isinstance(p, dict)
           and (p["decisore"].provider, p["decisore"].api_key, p["decisore"].base_url) == ("ollama", "locale",
                                                                                          "http://127.0.0.1:11434/v1"))
     p = profiles({"LLM_PROVIDER": "openai", "LLM_MODEL": "M"})
-    trial("motori: chiave mancante ferma Grillo con un messaggio chiaro", isinstance(p, str) and "chiave di OpenAI" in p, p)
+    trial("engines: a missing key stops Grillo with a clear message", isinstance(p, str) and "chiave di OpenAI" in p, p)
     p = profiles({"LLM_PROVIDER": "openruoter", "OPENROUTER_API_KEY": "o"})
-    trial("motori: servizio scritto male ferma Grillo", isinstance(p, str) and "openruoter" in p, p)
+    trial("engines: a badly written service stops Grillo", isinstance(p, str) and "openruoter" in p, p)
     p = profiles({"LLM_PROVIDER": "openrouter", "OPENROUTER_API_KEY": "o"})
-    trial("motori: modello mancante ferma Grillo", isinstance(p, str) and "modello" in p, p)
+    trial("engines: a missing model stops Grillo", isinstance(p, str) and "modello" in p, p)
     c = FakeVault()
     c.data["services.openai.key"] = "dalla-cassaforte"
     p = profiles({"LLM_PROVIDER": "openai", "LLM_MODEL": "M"}, vault=c)
-    trial("motori: la chiave dalla Gestione credenziali", isinstance(p, dict) and p["cervello"].api_key == "dalla-cassaforte")
+    trial("engines: the key from Credential Manager", isinstance(p, dict) and p["cervello"].api_key == "dalla-cassaforte")
 
 
 def importing(tmp: Path) -> None:
@@ -259,19 +259,19 @@ def importing(tmp: Path) -> None:
                    "LETTORE_MOTORE=pippo\nRIZZO_URL=http://x\nMIC_DEVICE=\nTYPESAFE_API_KEY=\n", encoding="utf-8")
     c = FakeVault()
     spec = new(tmp / "i1", vault=c, environment={})
-    trial("importazione: da fare la prima volta", spec.to_import(env))
+    trial("import: to do the first time", spec.to_import(env))
     outcome = spec.import_env(env)
     data = json.loads(spec.user_file.read_text("utf-8"))
-    trial("importazione: valori nel file, chiave nelle credenziali, RIZZO_URL ignorata",
+    trial("import: values in the file, key in the credentials, RIZZO_URL ignored",
           data["values"] == {"services.openai.model": "m0", "decider.engine": "llm", "reader.rate": 10}
           and c.data == {"services.openai.key": "chiave-g"} and outcome["ignorate"] == ["RIZZO_URL"]
           and "chiave-g" not in spec.user_file.read_text("utf-8"), json.dumps(outcome, ensure_ascii=False))
-    trial("importazione: un valore sbagliato si scarta e si dice", len(outcome["scartate"]) == 1
+    trial("import: a wrong value is discarded and reported", len(outcome["scartate"]) == 1
           and "LETTORE_MOTORE" in outcome["scartate"][0])
-    trial("importazione: il numero fuori limite si salva al limite", spec.value("reader.rate") == 10)
-    trial("importazione: poi non si rifà", not spec.to_import(env))
+    trial("import: an out-of-limit number is saved at the limit", spec.value("reader.rate") == 10)
+    trial("import: then it is not redone", not spec.to_import(env))
     env.write_text(env.read_text("utf-8") + "LETTORE_VOLUME=50\n", encoding="utf-8")
-    trial("importazione: si rifà se il .env cambia", spec.to_import(env))
+    trial("import: redone if the .env changes", spec.to_import(env))
 
 
 def installed_start(tmp: Path) -> None:
@@ -288,16 +288,16 @@ def installed_start(tmp: Path) -> None:
         os.environ.pop("LETTORE_VOLUME", None)
         c = FakeVault()
         spec = I._open(credentials=c)
-        trial("avvio installato: il primo importa il .env", c.data.get("services.openai.key") == "chiave-pacchetto"
+        trial("installed start: the first imports the .env", c.data.get("services.openai.key") == "chiave-pacchetto"
               and spec.value("reader.volume") == 70 and spec.origin("reader.volume") == "utente"
               and any("Imported" in n for n in spec.note), "; ".join(spec.note))
         spec = I._open(credentials=c)
-        trial("avvio installato: il secondo non lo rilegge", not spec.note and "LETTORE_VOLUME" not in os.environ
+        trial("installed start: the second does not reread it", not spec.note and "LETTORE_VOLUME" not in os.environ
               and spec.value("reader.volume") == 70)
         (package / ".env").write_text("OPENAI_API_KEY=chiave-nuova\nLETTORE_VOLUME=60\n", encoding="utf-8")
         broken = FakeVault(broken=True)
         spec = I._open(credentials=broken)
-        trial("avvio installato: se le credenziali non vanno, vale il .env come prima",
+        trial("installed start: if the credentials fail, the .env applies as before",
               os.environ.get("LETTORE_VOLUME") == "60" and spec.value("reader.volume") == 60
               and any("failed" in n for n in spec.note), "; ".join(spec.note))
     finally:
@@ -318,10 +318,10 @@ def real_credentials() -> None:
         c.write(k, "seconda")
         second = c.read(k)
         c.delete(k)
-        trial("credenziali vere: scrivi, rileggi, sostituisci, cancella",
+        trial("real credentials: write, reread, replace, delete",
               (before, was_read, second, c.read(k)) == ("", "chiave-àè-✓-" + "x" * 200, "seconda", ""))
     except Exception as e:
-        trial("credenziali vere: scrivi, rileggi, sostituisci, cancella", False, f"{type(e).__name__}: {e}")
+        trial("real credentials: write, reread, replace, delete", False, f"{type(e).__name__}: {e}")
     finally:
         try:
             c.delete(k)
@@ -340,13 +340,13 @@ def cost() -> None:
         I._open()
         ms.append((time.perf_counter() - t) * 1000)
     ms.sort()
-    trial("costo: schema e apertura sotto i 10 ms", ms[3] < 10, f"mediana {ms[3]:.1f} ms")
+    trial("cost: schema and opening under 10 ms", ms[3] < 10, f"median {ms[3]:.1f} ms")
     spec = I.SETTINGS
     t = time.perf_counter()
     for _ in range(10000):
         spec.value("reader.rate")
     us = (time.perf_counter() - t) * 100
-    trial("costo: una lettura sotto i 20 µs", us < 20, f"{us:.1f} µs")
+    trial("cost: one read under 20 µs", us < 20, f"{us:.1f} µs")
 
 
 def main() -> None:
@@ -366,7 +366,7 @@ def main() -> None:
     for name, ok, detail_text in outcomes:
         print(f"{'ok ' if ok else 'NO '} {name}" + (f"  [{detail_text}]" if detail_text else ""))
     failed = sum(not ok for _, ok, _ in outcomes)
-    print(f"\n{len(outcomes) - failed} su {len(outcomes)}")
+    print(f"\n{len(outcomes) - failed} of {len(outcomes)}")
     sys.exit(1 if failed else 0)
 
 

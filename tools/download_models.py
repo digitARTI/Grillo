@@ -50,13 +50,13 @@ def download(url: str, path: Path, attempts: int = 3) -> None:
             return _download(url, path)
         except (OSError, TimeoutError) as e:
             if n == attempts:
-                raise SystemExit(f"{path.name}: non riesco a scaricarlo ({type(e).__name__}: {e}).")
-            print(f"  {path.name}: {type(e).__name__}, riprovo ({n} di {attempts - 1})…", flush=True)
+                raise SystemExit(f"{path.name}: cannot download it ({type(e).__name__}: {e}).")
+            print(f"  {path.name}: {type(e).__name__}, retrying ({n} of {attempts - 1})…", flush=True)
 
 
 def _download(url: str, path: Path) -> None:
     if path.exists() and path.stat().st_size > 0:
-        print(f"  c'è già: {path.name}")
+        print(f"  already there: {path.name}")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
@@ -80,7 +80,7 @@ def whisper(name: str) -> list[Path]:
     repo = f"Systran/faster-whisper-{name}"
     revision = REVISIONS.get(repo)
     if not revision:
-        raise SystemExit(f"Whisper «{name}» non è tra i modelli bloccati: per ora solo {sorted(r for r in REVISIONS if 'whisper' in r)}")
+        raise SystemExit(f"Whisper «{name}» is not among the pinned models: for now only {sorted(r for r in REVISIONS if 'whisper' in r)}")
     cache = MODELS / "whisper"
     folder = Path(snapshot_download(repo, revision=revision, allow_patterns=WHISPER_FILE, cache_dir=str(cache)))
     ref = cache / ("models--" + repo.replace("/", "--")) / "refs" / "main"
@@ -118,50 +118,50 @@ def check(voices: dict[str, Path], generate: bool) -> int:
     computed = {name: sha256(p) for name, p in voices.items()}
     if generate:
         LIST.write_text("".join(f"{h}  {n}\n" for n, h in sorted(computed.items())), encoding="utf-8")
-        print(f"Scritto {LIST.name}: {len(computed)} file.")
+        print(f"Written {LIST.name}: {len(computed)} files.")
         return 0
     if not LIST.exists():
-        print(f"Manca {LIST.name}: si crea con --genera-hash, dopo aver controllato i modelli.")
+        print(f"{LIST.name} is missing: create it with --genera-hash, after checking the models.")
         return 1
     expected = dict(r.split("  ", 1)[::-1] for r in LIST.read_text(encoding="utf-8").splitlines() if r.strip())
     expected = {n.strip(): h for n, h in expected.items()}
-    errors = [f"{n}: {'non è nella lista' if n not in expected else 'SHA-256 diverso'}" for n, h in computed.items()
+    errors = [f"{n}: {'is not in the list' if n not in expected else 'different SHA-256'}" for n, h in computed.items()
               if expected.get(n) != h]
-    errors += [f"{n}: è nella lista ma non è stato scaricato" for n in expected if n not in computed and n.split("/")[0] in {x.split("/")[0] for x in computed}]
+    errors += [f"{n}: is in the list but was not downloaded" for n in expected if n not in computed and n.split("/")[0] in {x.split("/")[0] for x in computed}]
     if errors:
-        print("I modelli non corrispondono a modelli.sha256:\n  " + "\n  ".join(errors))
+        print("The models do not match modelli.sha256:\n  " + "\n  ".join(errors))
         return 1
-    print(f"Controllati {len(computed)} file: tutti corrispondono a modelli.sha256.")
+    print(f"Checked {len(computed)} files: all match modelli.sha256.")
     return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--solo-lettore", action="store_true", help="solo la voce Piper del lettore", dest='reader_only')
-    ap.add_argument("--genera-hash", action="store_true", help="riscrive modelli.sha256 con i file scaricati (senza controllare)")
+    ap.add_argument("--solo-lettore", action="store_true", help="only the reader's Piper voice", dest='reader_only')
+    ap.add_argument("--genera-hash", action="store_true", help="rewrite modelli.sha256 with the downloaded files (without checking)")
     a = ap.parse_args()
     from grillo.settings import read
     from grillo.languages import profile
 
-    print("Voci Piper")
+    print("Piper voices")
     assistant = read("assistant.voice_piper") or profile().piper_voice  # «»: the language's default
     for voice in sorted({assistant, read("reader.voice_piper") or assistant}):
         loc, name, q = voice.split("-")
         for ext in (".onnx", ".onnx.json"):
             download(U.PIPER_URL.format(revision=REVISIONS["rhasspy/piper-voices"], lang=loc.split("_")[0], loc=loc, name=name,
                                        q=q, voice=voice, ext=ext), MODELS / "piper" / (voice + ext))
-    print("Voci Piper del pacchetto")
+    print("Piper voices of the package")
     for voice in U.ALL_PIPER_VOICES:  # of all languages: those the settings let you choose (grillo/voices.py)
         for key, ext in (("onnx", ".onnx"), ("json", ".onnx.json")):
             download(HF.format(repo=voice["repo"], revision=REVISIONS[voice["repo"]], file=urllib.parse.quote(voice[key])),
                     MODELS / "piper" / (voice["nome"] + ext))
     if not a.reader_only:
-        print("Voce Kokoro")
+        print("Kokoro voice")
         for name in (U.KOKORO_MODEL, U.KOKORO_VOICES):
             download(U.KOKORO_URL.format(name=name), MODELS / "kokoro" / name)
         print("Whisper")
         whisper(read("listening.whisper"))
-        print("Classificatore dei comandi detti e decisore")
+        print("Spoken-command classifier and decider")
         for repo, file, where in CLASSIFIER + DECIDER:
             download(HF.format(repo=repo, revision=REVISIONS[repo], file=file), MODELS / where)
     return check(files_to_check(a.reader_only), a.genera_hash)

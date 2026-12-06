@@ -185,10 +185,10 @@ def check_lock() -> list[str]:
         try:
             found_one = metadata.version(name)
         except metadata.PackageNotFoundError:
-            different.append(f"{name}: manca (serve {wanted})")
+            different.append(f"{name}: missing (needs {wanted})")
             continue
         if found_one.split("!")[-1] != wanted.split("!")[-1]:
-            different.append(f"{name}: c'è {found_one}, serve {wanted}")
+            different.append(f"{name}: found {found_one}, needs {wanted}")
     return different
 
 
@@ -288,10 +288,10 @@ def write_env(dst: Path) -> None:
     for name in secrets:
         v = (values.get(name) or "").strip()
         if len(v) >= 8 and v in text:
-            raise SystemExit(f"Il valore di {name} è ancora nel .env del pacchetto: non lo creo")
+            raise SystemExit(f"The value of {name} is still in the package .env: not creating it")
     (dst / ".env").write_text(text, encoding="utf-8")
-    log(f"  .env senza chiavi (tolte: {', '.join(sorted(removed)) or 'nessuna'}; non più usate: "
-        f"{', '.join(sorted(old_cells)) or 'nessuna'})")
+    log(f"  .env without keys (removed: {', '.join(sorted(removed)) or 'none'}; no longer used: "
+        f"{', '.join(sorted(old_cells)) or 'none'})")
 
 
 def copy_models(dst: Path, reader_only: bool = False) -> None:
@@ -303,7 +303,7 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
         for ext in (".onnx", ".onnx.json"):
             src = ROOT / "modelli" / "piper" / (voice + ext)
             if not src.exists():
-                raise SystemExit(f"Manca la voce Piper {src.name} in modelli/piper: lancia tools/download_models.py")
+                raise SystemExit(f"Piper voice {src.name} is missing in modelli/piper: run tools/download_models.py")
             (dst / "piper").mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst / "piper" / src.name)
     if reader_only:
@@ -311,14 +311,14 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
     whisper = read("listening.whisper")
     found = list((ROOT / "modelli" / "whisper").glob(f"models--*--faster-whisper-{whisper}"))
     if not found:
-        raise SystemExit(f"Manca il modello Whisper '{whisper}' in modelli/whisper: avvia Grillo una volta")
+        raise SystemExit(f"Whisper model '{whisper}' is missing in modelli/whisper: start Grillo once")
     for folder in found:
         shutil.copytree(folder, dst / "whisper" / folder.name, ignore=shutil.ignore_patterns(".locks"))
     if read("assistant.voice_engine") == "kokoro":
         for name in ("kokoro-v1.0.onnx", "voices-v1.0.bin"):  # the same as grillo/tts.py
             src = ROOT / "modelli" / "kokoro" / name
             if not src.exists():
-                raise SystemExit(f"Manca {name} in modelli/kokoro: avvia Grillo una volta")
+                raise SystemExit(f"{name} is missing in modelli/kokoro: start Grillo once")
             (dst / "kokoro").mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst / "kokoro" / name)
     # The spoken-command classifier (route.py): only the int8 version and the tokenizer,
@@ -332,14 +332,14 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
         for name in (route.MODEL_FILE, "tokenizer.json"):
             shutil.copy2(origin / name, target / name)
     else:
-        log(f"  (classificatore assente in {origin}: nel pacchetto vale solo la grammatica dei comandi detti)")
+        log(f"  (classifier missing in {origin}: the package has only the spoken-command grammar)")
     # The on-PC decider (local_decider.py), about 130 MB: without it, when the word rule is not
     # enough, the candidates go back to the brain.
     from grillo import local_decider
 
     model_name = read("decider.local_model") or local_decider.DEFAULT_VALUE
     if not local_decider.available(model_name):  # the package has DECIDER=locale (ENV_PACKAGE): the model is needed
-        raise SystemExit(f"Manca il decisore {model_name} in {local_decider.FOLDER}: vedi tools/bench_local_decider.py")
+        raise SystemExit(f"The decider {model_name} is missing in {local_decider.FOLDER}: see tools/bench_local_decider.py")
     origin = local_decider.FOLDER / model_name
     for part in ("config.json", "tokenizer.json", f"onnx/{local_decider.MODELS[model_name][0]}"):
         target = dst / "decisore" / model_name / part
@@ -348,42 +348,42 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Crea il pacchetto di Grillo per i colleghi.")
-    parser.add_argument("--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="cartella del pacchetto", dest='output')
-    parser.add_argument("--zip", action="store_true", help="crea anche lo .zip accanto alla cartella")
-    parser.add_argument("--commit", default="", help="il commit di github.com/digitARTI/Grillo da cui nasce il codice "
-                        "(per CODICE_SORGENTE.txt; di base quello di questa cartella, se è un repository)")
+    parser = argparse.ArgumentParser(description="Create the Grillo package for colleagues.")
+    parser.add_argument("--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="package folder", dest='output')
+    parser.add_argument("--zip", action="store_true", help="also create the .zip next to the folder")
+    parser.add_argument("--commit", default="", help="the commit of github.com/digitARTI/Grillo the code comes from "
+                        "(for CODICE_SORGENTE.txt; by default the one of this folder, if it is a repository)")
     parser.add_argument("--ignora-lock", action="store_true",
-                        help="costruisce anche se le librerie del .venv non sono quelle di requirements-windows.lock")
+                        help="build even if the .venv libraries are not those of requirements-windows.lock")
     parser.add_argument("--solo-lettore", action="store_true",
-                        help="senza Whisper e Kokoro, con l'assistente spento di base (si accende dalle impostazioni)", dest='reader_only')
+                        help="without Whisper and Kokoro, with the assistant off by default (it is turned on from the settings)", dest='reader_only')
     args = parser.parse_args()
     if not args.ignora_lock:
         different = check_lock()
         if different:
-            raise SystemExit("Il .venv non è quello di requirements-windows.lock (installalo con "
-                             "`pip install -r requirements-windows.lock`, o usa --ignora-lock):\n  " + "\n  ".join(different))
+            raise SystemExit("The .venv is not the one of requirements-windows.lock (install it with "
+                             "`pip install -r requirements-windows.lock`, or use --ignora-lock):\n  " + "\n  ".join(different))
     out: Path = args.output.resolve()
     if out.exists():
         if any(out.iterdir()) and not (out / "Installa Grillo.cmd").exists():
-            raise SystemExit(f"{out} non è vuota e non è un pacchetto di Grillo: scegli un'altra cartella")
+            raise SystemExit(f"{out} is not empty and is not a Grillo package: choose another folder")
         shutil.rmtree(out)
     out.mkdir(parents=True)
 
     icon = ROOT / "grillo" / "risorse" / "grillo.ico"
     if not icon.exists():
-        log("Disegno l'icona")
+        log("Drawing the icon")
         make_icon(icon)
-    log(f"Python {sys.version.split()[0]} da {sys.base_prefix}")
+    log(f"Python {sys.version.split()[0]} from {sys.base_prefix}")
     copy_python(out / "python")
-    log("Librerie dal .venv:")
+    log("Libraries from the .venv:")
     n = copy_libraries(out / "python" / "Lib" / "site-packages")
-    log(f"  {n} librerie")
-    log("Codice di Grillo")
+    log(f"  {n} libraries")
+    log("Grillo code")
     # With the code also the compiled translations (grillo/locale/*/LC_MESSAGES/grillo.mo, in the repo):
     # without them, Grillo would speak only English.
     if not list((ROOT / "grillo" / "locale").glob("*/LC_MESSAGES/grillo.mo")):
-        raise SystemExit("Mancano le traduzioni compilate in grillo/locale: lancia tools/i18n.py compile")
+        raise SystemExit("The compiled translations are missing in grillo/locale: run tools/i18n.py compile")
     shutil.copytree(ROOT / "grillo", out / "grillo", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy2(ROOT / "avvio.py", out / "avvio.py")  # outside grillo\\: updates do not replace it
     # The program that receives the messages meant for NVDA (grillo/receivers.py): outside grillo\\ too,
@@ -393,7 +393,7 @@ def main() -> None:
     # liblouis for braille (grillo/braille_translate.py): a separate, replaceable DLL (LGPL), with the Italian
     # tables and the license. Without it, braille uses the fallback table.
     shutil.copytree(ROOT / "nativo" / "liblouis", out / "nativo" / "liblouis", dirs_exist_ok=True)
-    log("Modelli" + (" (solo il lettore)" if args.reader_only else ""))
+    log("Models" + (" (reader only)" if args.reader_only else ""))
     copy_models(out / "modelli", args.reader_only)
     write_env(out)
     if args.reader_only:
@@ -411,10 +411,10 @@ def main() -> None:
     (out / "LEGGIMI.txt").write_text(README.replace("\n", "\r\n"), encoding="utf-8-sig")
     for part in ("python", "grillo", "modelli"):
         log(f"  {part:8} {size_of(out / part) / 2**20:7.0f} MB")
-    log(f"Pacchetto pronto in {out} ({size_of(out) / 2**30:.2f} GB)")
+    log(f"Package ready in {out} ({size_of(out) / 2**30:.2f} GB)")
     if args.zip:
         archive = out.with_suffix(".zip")
-        log(f"Comprimo in {archive}…")
+        log(f"Compressing into {archive}…")
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
             for f in sorted(out.rglob("*")):
                 if f.is_file():

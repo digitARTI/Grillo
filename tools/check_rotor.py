@@ -43,13 +43,13 @@ def _windows_gestures() -> dict | None:
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
     if touchpad.reset_if_needed():
-        print("Gesti del touchpad rimessi da una prova precedente interrotta.")
+        print("Touchpad gestures restored after an earlier interrupted test.")
     why = touchpad.available()
     if why:
         print(why)
         return 1
     before = _windows_gestures()
-    print("Gesti di Windows prima:", before)
+    print("Windows gestures before:", before)
 
     try:
         from grillo.speech import Speaker
@@ -60,7 +60,7 @@ def main() -> int:
             print(text)
             voice.say(text, interrupt=False)
     except Exception as e:
-        print(f"(senza voce: {e})")
+        print(f"(no voice: {e})")
         voice, say = None, print
 
     import tkinter as tk
@@ -81,7 +81,7 @@ def main() -> int:
     pending_queue: queue.Queue = queue.Queue()
     recognized: list[str] = []
     frames = [0, 0]  # frames received, the maximum of fingers seen together
-    gestures = Gestures(lambda name: (recognized.append(name), print("Gesto:", name)))
+    gestures = Gestures(lambda name: (recognized.append(name), print("Gesture:", name)))
     tp = touchpad.Touchpad(lambda d, t: pending_queue.put((d, t)), lambda: pending_queue.put(None))
     end = time.monotonic() + DURATION
     dropped = [False]
@@ -108,7 +108,7 @@ def main() -> int:
 
     try:
         tp.turn_on()
-        print("Gesti di Windows durante la prova:", _windows_gestures())
+        print("Windows gestures during the test:", _windows_gestures())
         say(INSTRUCTIONS)
         root.after(20, turn)
         root.mainloop()
@@ -122,16 +122,16 @@ def main() -> int:
             pass
 
     print()
-    print("Quadri di dita ricevuti:", frames[0], "- dita insieme al massimo:", frames[1])
-    print("Gesti riconosciuti:", recognized or "nessuno")
-    print("Clic arrivati al pulsante:", mouse_click[0])
-    print("Gesti di Windows dopo:", after, "(uguali a prima)" if after == before else "DIVERSI DA PRIMA!")
+    print("Finger frames received:", frames[0], "- most fingers together:", frames[1])
+    print("Gestures recognized:", recognized or "none")
+    print("Clicks that reached the button:", mouse_click[0])
+    print("Windows gestures after:", after, "(same as before)" if after == before else "DIFFERENT FROM BEFORE!")
     if dropped[0]:
-        print("ATTENZIONE: il thread del touchpad si è fermato da solo (vedi il diario sopra).")
+        print("WARNING: the touchpad thread stopped by itself (see the log above).")
     ok = mouse_click[0] == 0 and frames[0] > 0 and bool(recognized) and after == before
     if frames[0] == 0:
-        print("ATTENZIONE: Raw Input non ha dato contatti con i gesti di Windows spenti. Va riferito.")
-    print("ESITO:", "OK" if ok else "NON VA")
+        print("WARNING: Raw Input gave no contacts with Windows gestures off. This must be reported.")
+    print("RESULT:", "OK" if ok else "FAILED")
     if voice is not None:
         voice.say("Prova finita. " + ("Tutto bene." if ok else "Qualcosa non va: guarda il terminale."))
         voice.wait_for(4)

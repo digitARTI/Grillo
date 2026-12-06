@@ -55,26 +55,26 @@ with tempfile.TemporaryDirectory() as t:
     t = Path(t)
     r = installation(t, "import os\nopen(r'@LOG@','a').write('nuova avviso=' + os.environ.get('GRILLO_NOTICE','') + '\\n')\n", "buona")
     log = launch(r)
-    outcome("nuova avviso=Grillo è aggiornato alla versione 0.2.0" in log and (r / "grillo.vecchia").is_dir(), "versione nuova applicata e annunciata:" + " " + log.strip())
+    outcome("nuova avviso=Grillo è aggiornato alla versione 0.2.0" in log and (r / "grillo.vecchia").is_dir(), "new version applied and announced:" + " " + log.strip())
     r = installation(t, "import os\nopen(r'@LOG@','a').write('nuova avviso=' + os.environ.get('GRILLO_NOTICE','') + '\\n')\n", "buona-en")
     log = launch(r, "en")
-    outcome("nuova avviso=Grillo is updated to version 0.2.0" in log and (r / "grillo.vecchia").is_dir(), "in inglese, annunciata in inglese:" + " " + log.strip())
+    outcome("nuova avviso=Grillo is updated to version 0.2.0" in log and (r / "grillo.vecchia").is_dir(), "in English, announced in English:" + " " + log.strip())
     r = installation(t, "def (:\n", "rotta")
     log = launch(r)
-    outcome("vecchia" in log and not (r / "grillo.guasta").exists() and "0.2.0" in A.discarded(r), "versione nuova rotta: torna la vecchia e riparte:" + " " + log.strip())
+    outcome("vecchia" in log and not (r / "grillo.guasta").exists() and "0.2.0" in A.discarded(r), "broken new version: the old one returns and restarts:" + " " + log.strip())
 
     # The application was interrupted between the two renames: without grillo\\ Grillo must not stay mute.
     r = installation(t, "pass\n", "interrotta")
     A.applica(r)
     (r / "grillo").rename(r / "grillo.sparita")
     log = launch(r)
-    outcome("vecchia" in log and (r / "grillo").is_dir(), "grillo mancante: si rimette la vecchia e Grillo parte: " + log.strip())
+    outcome("vecchia" in log and (r / "grillo").is_dir(), "grillo missing: the old one is put back and Grillo starts: " + log.strip())
 
     # The new version has a broken aggiorna.py: the rollback must work all the same.
     r = installation(t, "def (:\n", "aggiorna-rotto")
     A.applica(r)
     (r / "grillo" / "aggiorna.py").write_text("def (:\n")
     log = launch(r)
-    outcome("vecchia" in log and "0.2.0" in "".join(A.discarded(r)), "aggiorna.py della versione nuova rotto: torna la vecchia: " + log.strip())
+    outcome("vecchia" in log and "0.2.0" in "".join(A.discarded(r)), "the new version's aggiorna.py is broken: the old one returns: " + log.strip())
 
 sys.exit(1 if failed else 0)

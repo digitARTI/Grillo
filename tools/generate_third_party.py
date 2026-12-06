@@ -101,15 +101,15 @@ def main() -> int:
         in_lock = {(canonical_name(n), short_version(v)) for n, v in read_lock()}
         in_doc = {(canonical_name(r[2:].split(" ")[0]), r[2:].split(" ")[1].rstrip(":")) for r in list_in_document()}
         if in_lock != in_doc:
-            print("THIRD_PARTY.md non combacia con requirements-windows.lock: rigenerarlo con tools/generate_third_party.py")
+            print("THIRD_PARTY.md does not match requirements-windows.lock: regenerate it with tools/generate_third_party.py")
             for x in sorted(in_lock ^ in_doc):
-                print("  ", "solo nel file" if x in in_lock else "solo nel documento", x)
+                print("  ", "only in the lock file" if x in in_lock else "only in the document", x)
             return 1
         missing_ones = [r for r in list_in_document() if "da verificare" in r]
         if missing_ones:
-            print("Licenze ancora da verificare:\n  " + "\n  ".join(missing_ones))
+            print("Licenses still to be verified:\n  " + "\n  ".join(missing_ones))
             return 1
-        print(f"THIRD_PARTY.md combacia con il file: {len(in_lock)} librerie.")
+        print(f"THIRD_PARTY.md matches the lock file: {len(in_lock)} libraries.")
         return 0
     lines = list_from_pypi()
     t = DOC.read_text(encoding="utf-8")
@@ -121,7 +121,7 @@ def main() -> int:
     print(f"{len(lines)} librerie scritte in THIRD_PARTY.md")
     for r in lines:
         if "da verificare" in r:
-            print("  da verificare:", r)
+            print("  to verify:", r)
     return 0
 
 

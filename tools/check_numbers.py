@@ -67,7 +67,7 @@ def written_ones(img: Image.Image, boxes: list) -> tuple[list[tuple[str, tuple[i
         try:
             by_engine[engine] = [s for s in ocr.read_image(img, engine=engine) if re.search(r"[^\W_]", s[0])]
         except Exception as e:  # Windows OCR without the language pack, for example
-            print(f"  (OCR {engine} non disponibile: {e})")
+            print(f"  (OCR {engine} not available: {e})")
             by_engine[engine] = []
     # Windows rectangles are word by word and tight; RapidOCR's are wider, sometimes
     # with the icon next to them. From RapidOCR only what Windows did not see is kept (the
@@ -176,10 +176,10 @@ def check(name: str, clean: Image.Image, marked: Image.Image, places: list, outp
         d.rectangle((lab[0] - 2, lab[1] - 2, lab[2] + 2, lab[3] + 2), outline=(255, 200, 0), width=2)
     trial.save(output / f"{file_name}-controllo.png")
     outcome = "ok " if not errors else "NO "
-    print(f"{outcome} {name}: {len(places)} numeri, {len(texts)} scritte; sbagliati {len(errors)}, "
-          f"accanto a un testo {beside}, staccati {detached}, dentro un altro riquadro {ambiguous}, "
-          f"sulla riga di un altro {foreign}, piccoli {small}, con la linea {with_line} "
-          f"(su una scritta {lines_on_labels})")
+    print(f"{outcome} {name}: {len(places)} numbers, {len(texts)} labels; wrong {len(errors)}, "
+          f"next to a text {beside}, detached {detached}, inside another box {ambiguous}, "
+          f"on the line of another {foreign}, small {small}, with the line {with_line} "
+          f"(on a label {lines_on_labels})")
     for _, msg in errors[:15]:
         print("      " + msg)
     return not errors
@@ -219,7 +219,7 @@ def fakes():
                     if not d.launch(name):
                         continue
                 except Exception as e:  # a fake program that wants a file to open
-                    print(f"    (finto {p.id}: {name} non si apre da solo: {e})")
+                    print(f"    (fake {p.id}: {name} does not open by itself: {e})")
                     continue
                 app = d.windows[d.foreground()]
                 if app.title not in seen_ones:
@@ -297,7 +297,7 @@ def real(output: Path):
         before = _windows()
         if any(matches(t, c) for t, c in before.values()) and class_name is None and name != "Edge":
             # Notepad would open a tab in the existing window, Settings would reuse it.
-            print(f"--  {name}: salto, è già aperta una finestra dell'utente")
+            print(f"--  {name}: skipping, a user window is already open")
             continue
         subprocess.Popen([a.replace("{pagina}", page.as_uri()) for a in command],
                          creationflags=subprocess.CREATE_NO_WINDOW)
@@ -309,14 +309,14 @@ def real(output: Path):
                 h = new[0]
                 break
         if h is None:
-            print(f"NO  {name}: in 20 s non è comparsa una finestra nuova")
+            print(f"NO  {name}: no new window appeared within 20 s")
             continue
         try:
             time.sleep(3)  # let it finish drawing
             bring_to_front(h)
             time.sleep(1)
             if win32gui.GetForegroundWindow() != h:
-                print(f"    ({name}: non è in primo piano, l'immagine può contenere altre finestre)")
+                print(f"    ({name}: not in the foreground, the image may contain other windows)")
             yield f"vera {name}", screen.capture(h)
         finally:
             win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
@@ -334,10 +334,10 @@ def redone(folder: Path):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--finto", action="store_true", help="solo il PC finto", dest='fake')
-    parser.add_argument("--vere", action="store_true", help="solo le finestre vere di questo PC", dest='real')
-    parser.add_argument("--rifai", metavar="CARTELLA", help="rimette i numeri sulle catture salvate in CARTELLA", dest='redo')
-    parser.add_argument("--cartella", help="dove salvare le immagini (predefinito banco/schermate/numeri/<data>)", dest='folder')
+    parser.add_argument("--finto", action="store_true", help="only the fake PC", dest='fake')
+    parser.add_argument("--vere", action="store_true", help="only the real windows of this PC", dest='real')
+    parser.add_argument("--rifai", metavar="CARTELLA", help="put the numbers again on the captures saved in CARTELLA", dest='redo')
+    parser.add_argument("--cartella", help="where to save the images (default banco/schermate/numeri/<date>)", dest='folder')
     args = parser.parse_args()
     all_ones = not args.fake and not args.real and not args.redo
     output = Path(args.folder) if args.folder else FOLDER / time.strftime("%Y-%m-%d_%H%M%S")
@@ -370,7 +370,7 @@ def main() -> None:
         windows += 1
         if not check(name, clean, marked, places, output):
             wrong += 1
-    print(f"\n{windows - wrong}/{windows} finestre senza numeri sulle scritte. Immagini in {output}")
+    print(f"\n{windows - wrong}/{windows} windows with no numbers on the labels. Images in {output}")
     sys.exit(1 if wrong else 0)
 
 

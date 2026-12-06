@@ -68,10 +68,10 @@ def trial(args: argparse.Namespace, steps: list[dict]) -> None:
 
     client = args.client or os.environ.get("GRILLO_CLIENT_NVDA") or ""
     if not os.path.exists(client):
-        sys.exit("Manca la libreria client di NVDA: indicala con --client o con GRILLO_CLIENT_NVDA")
+        sys.exit("The NVDA client library is missing: give it with --client or GRILLO_CLIENT_NVDA")
     open_ones = receivers.open_processes() & {"nvda.exe", "jfw.exe"}
     if open_ones:
-        sys.exit(f"È aperto {', '.join(sorted(open_ones))}: i ricevitori si farebbero da parte. Chiudilo e riprova.")
+        sys.exit(f"{', '.join(sorted(open_ones))} is open: the receivers would step aside. Close it and try again.")
 
     def app(*moves: str) -> list[str]:
         done = subprocess.run([sys.executable, "-c", APP, client, *moves], capture_output=True, text=True, timeout=60)
@@ -83,7 +83,7 @@ def trial(args: argparse.Namespace, steps: list[dict]) -> None:
     voice = reader.voice
     try:
         if not reader.ready_flag():
-            sys.exit("Il lettore non è partito")
+            sys.exit("The reader did not start")
         end = time.monotonic() + 5
         while reader.receivers.active_ones() != {"nvda", "jaws"} and time.monotonic() < end:
             time.sleep(0.05)
@@ -182,7 +182,7 @@ def trial(args: argparse.Namespace, steps: list[dict]) -> None:
         reader.receivers.close()
         reader.keys.close()
     correct_total = sum(p["ok"] for p in steps)
-    print(f"\n{correct_total}/{len(steps)} passi giusti.")
+    print(f"\n{correct_total}/{len(steps)} steps right.")
 
 
 LOG = os.path.join(os.environ.get("TEMP", "."), "prova_ricevitori.log")
@@ -190,9 +190,9 @@ LOG = os.path.join(os.environ.get("TEMP", "."), "prova_ricevitori.log")
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("--suona", action="store_true", help="con la voce vera invece che muto", dest='play')
-    parser.add_argument("--client", metavar="DLL", help="la nvdaControllerClient a 64 bit da usare")
-    parser.add_argument("--esito", metavar="FILE", help="scrive in FILE l'esito per passo", dest='outcome')
+    parser.add_argument("--suona", action="store_true", help="with the real voice instead of muted", dest='play')
+    parser.add_argument("--client", metavar="DLL", help="the 64-bit nvdaControllerClient to use")
+    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     # The reader's journal on file: the burst test counts there how many messages got through.
     handler = logging.FileHandler(LOG, mode="w", encoding="utf-8")

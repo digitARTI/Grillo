@@ -40,28 +40,28 @@ def main() -> int:
     ap.add_argument("--origine", type=Path, default=ROOT / "dist" / "Grillo", dest='origin')
     a = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
-        print("La versione ha la forma 1.2.3")
+        print("The version has the form 1.2.3")
         return 1
     origin = a.origin.resolve()
     if not (origin / "Installa Grillo.cmd").exists() or not (origin / "python" / "pythonw.exe").exists():
-        print(f"{origin} non è un pacchetto di Grillo: costruiscilo prima con tools\\create_package.py")
+        print(f"{origin} is not a Grillo package: build it first with tools\\create_package.py")
         return 1
     iscc = find_iscc()
     if not iscc:
-        print("Non trovo Inno Setup 6 (ISCC.exe). Installalo con: winget install JRSoftware.InnoSetup")
+        print("Cannot find Inno Setup 6 (ISCC.exe). Install it with: winget install JRSoftware.InnoSetup")
         return 1
     output = ROOT / "dist" / "installatore"
     output.mkdir(parents=True, exist_ok=True)
     r = subprocess.run([iscc, f"/DVersione={a.version}", f"/DOrigine={origin}", str(ROOT / "installatore" / "grillo.iss")])
     exe = output / f"Grillo-Setup-{a.version}.exe"
     if r.returncode or not exe.is_file():
-        print("La compilazione non è riuscita.")
+        print("The build failed.")
         return r.returncode or 1
     size = exe.stat().st_size
-    print(f"Pronto: {exe} ({size / 2**30:.2f} GiB), non firmato.")
+    print(f"Ready: {exe} ({size / 2**30:.2f} GiB), unsigned.")
     if size > LIMIT:
-        print(f"ATTENZIONE: GitHub accetta asset di al massimo 2 GiB e questo ne ha {size / 2**30:.2f}. "
-              "Va ridotto (per esempio i modelli più grandi scaricati al primo avvio) prima di pubblicarlo.")
+        print(f"WARNING: GitHub accepts assets of at most 2 GiB and this one is {size / 2**30:.2f}. "
+              "It must be reduced (for example the larger models downloaded on first start) before publishing.")
         return 1
     return 0
 

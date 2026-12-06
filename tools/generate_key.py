@@ -30,12 +30,12 @@ def main() -> int:
     folder = Path(sys.argv[1]).expanduser().resolve()
     folder.mkdir(parents=True, exist_ok=True)
     if inside_repo(folder):
-        print(f"{folder} sta dentro un repository git: scegli una cartella fuori.")
+        print(f"{folder} is inside a git repository: choose a folder outside.")
         return 1
     public = []
     for name in ("uso", "riserva"):
         if (folder / f"{name}.key").exists():
-            print(f"{folder / (name + '.key')} esiste già: non sovrascrivo niente.")
+            print(f"{folder / (name + '.key')} already exists: not overwriting anything.")
             return 1
     for name in ("uso", "riserva"):
         path = folder / f"{name}.key"
