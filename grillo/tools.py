@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Strumenti con cui Grillo agisce sul PC.
+"""The tools with which Grillo acts on the PC.
 
-Ogni strumento è una funzione Python registrata con @tool. Quelli segnati
-rischioso=True vengono eseguiti solo dopo una conferma sul display (o "s"
-nella console).
+Each tool is a Python function registered with @tool. Those marked
+risky=True run only after a confirmation on the display (or "s"
+in the console).
 """
 
 import ctypes
@@ -26,14 +26,14 @@ from .i18n import _, ngettext
 from .settings import read
 
 TOOLS: dict[str, dict] = {}
-# Testi di conferma degli strumenti definiti in altri moduli (es. screen.clicca).
+# Confirmation texts of the tools defined in other modules (e.g. screen.click).
 DESCRIBERS: dict[str, Callable[[dict], str]] = {}
 
 _TYPES = {str: "string", int: "integer", float: "number", bool: "boolean"}
 
 
 def tool(description: str, risky: bool = False, **params: str):
-    """Registra una funzione come strumento. params: nome -> descrizione."""
+    """Registers a function as a tool. params: name -> description."""
 
     def wrap(fn: Callable):
         sig = inspect.signature(fn)
@@ -59,14 +59,14 @@ def schemas() -> list[dict]:
 
 
 def off(name: str) -> bool:
-    """Strumento tolto: dalle impostazioni (Sicurezza e riservatezza), oppure reader_context quando il
-    lettore non c'è (l'assistente da solo, la suite del modello). Il modello non lo vede e non lo usa."""
+    """Tool removed: from the settings (Security and privacy), or reader_context when the
+    reader is not there (the assistant alone, the model suite). The model does not see it and does not use it."""
     if name == "reader_context":
         return context is None
     return name == "run_powershell" and not read("security.powershell")
 
 
-# Con Grillo intero: chiede al nucleo quello che il lettore sa già (assistente.py lo imposta).
+# With the whole Grillo: asks the core for what the reader already knows (assistant.py sets it).
 context: Callable[[], dict | None] | None = None
 
 
@@ -91,7 +91,7 @@ def reader_context() -> str:
 
 
 def describe_call(name: str, args: dict) -> str:
-    """Testo breve per chiedere conferma sul display."""
+    """Short text to ask for confirmation on the display."""
     if name in DESCRIBERS:
         return DESCRIBERS[name](args)
     if name == "run_powershell":
@@ -118,7 +118,7 @@ def describe_call(name: str, args: dict) -> str:
     return f"{name} {json.dumps(args, ensure_ascii=False)}"
 
 
-# --- Programmi e finestre ------------------------------------------------------
+# --- Programs and windows ------------------------------------------------------
 
 _ALIAS = {
     "calcolatrice": "calc", "blocco note": "notepad", "notepad": "notepad",
@@ -153,15 +153,15 @@ def _find_shortcut(name: str) -> Path | None:
 
 
 def _to_front_when_open(before: set[int], timeout: float = 6.0) -> str:
-    """Grillo non è la finestra attiva (si parla dal display mentre davanti c'è un'altra app),
-    quindi Windows apre i programmi che avvia dietro: aspetta la finestra nuova e la porta
-    davanti. Restituisce il suo titolo, o '' se non è comparsa."""
+    """Grillo is not the active window (it is spoken to from the display while another app is in front),
+    so Windows opens the programs it starts behind: it waits for the new window and brings it
+    to the front. Returns its title, or '' if it did not appear."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         time.sleep(0.4)
         new = [(h, t) for h, t in _windows() if h not in before]
         if new:
-            time.sleep(0.4)  # lascia che la finestra finisca di comparire
+            time.sleep(0.4)  # let the window finish appearing
             bring_to_front(new[0][0])
             return new[0][1]
     return ""
@@ -195,7 +195,7 @@ def open_program(name: str) -> str:
     if key in _ALIAS:
         if _ALIAS[key].endswith(":"):
             os.startfile(_ALIAS[key])
-        else:  # in una finestra sua: le shell non devono finire nella console di Grillo
+        else:  # in a window of its own: the shells must not end up in Grillo's console
             subprocess.Popen([_ALIAS[key]], creationflags=subprocess.CREATE_NEW_CONSOLE)
         return opened(name)
     lnk = _find_shortcut(key)
@@ -205,7 +205,7 @@ def open_program(name: str) -> str:
     return f"No program called '{name}' found"
 
 
-# Nome comune -> nomi degli eseguibili (senza .exe).
+# Common name -> names of the executables (without .exe).
 _PROCESSES = {"word": ["winword"], "excel": ["excel"], "powerpoint": ["powerpnt"], "edge": ["msedge"],
               "outlook": ["olk", "outlook"], "teams": ["ms-teams", "teams"], "chrome": ["chrome"],
               "firefox": ["firefox"], "blocco note": ["notepad"], "calcolatrice": ["calculatorapp"],
@@ -214,7 +214,7 @@ _PROCESSES = {"word": ["winword"], "excel": ["excel"], "powerpoint": ["powerpnt"
 
 
 def _matching(name: str) -> list:
-    """Processi con quel nome esatto (non quelli che lo contengono), escluso Grillo."""
+    """Processes with exactly that name (not those that contain it), excluding Grillo."""
     key = name.strip().lower().removesuffix(".exe")
     if len(key) < 3:
         return []
@@ -239,7 +239,7 @@ def close_program(name: str) -> str:
     closing = []
     for hwnd, title in _windows():
         if win32process.GetWindowThreadProcessId(hwnd)[1] in pids:
-            win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)  # chiusura ordinata, non uccide il processo
+            win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)  # orderly close, does not kill the process
             closing.append(title)
     if not closing:
         return f"{name} has no open windows to close"
@@ -261,7 +261,7 @@ def _windows() -> list[tuple[int, str]]:
     def cb(hwnd, _):
         title = win32gui.GetWindowText(hwnd)
         if (title and win32gui.IsWindowVisible(hwnd) and title not in ("Program Manager", "Settings")
-                and not is_own(hwnd)):  # la console e l'overlay di Grillo non sono finestre di lavoro
+                and not is_own(hwnd)):  # Grillo's console and overlay are not work windows
             found.append((hwnd, title))
 
     win32gui.EnumWindows(cb, None)
@@ -274,18 +274,18 @@ def list_windows() -> str:
 
 
 def bring_to_front(hwnd: int) -> bool:
-    """Porta davanti una finestra; False se Windows non lo permette."""
+    """Brings a window to the front; False if Windows does not allow it."""
     import win32con
     import win32gui
     import win32process
 
-    # Solo se è ridotta a icona: SW_RESTORE su una finestra massimizzata la rimpicciolisce.
+    # Only if it is minimized: SW_RESTORE on a maximized window shrinks it.
     if win32gui.IsIconic(hwnd):
         win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
     if win32gui.GetForegroundWindow() == hwnd:
-        return True  # già davanti: l'ALT finto qui aprirebbe il menu o i suggerimenti dei tasti
-    # Windows blocca SetForegroundWindow se non arriva prima un input: un ALT finto lo sblocca
-    # (arriva alla finestra di prima, che perde il menu quando perde il primo piano).
+        return True  # already in front: the fake ALT here would open the menu or the key hints
+    # Windows blocks SetForegroundWindow if no input comes first: a fake ALT unblocks it
+    # (it goes to the previous window, which loses the menu when it loses the foreground).
     user32 = ctypes.windll.user32
     user32.keybd_event(0x12, 0, 0, 0)
     user32.keybd_event(0x12, 0, 2, 0)
@@ -294,8 +294,8 @@ def bring_to_front(hwnd: int) -> bool:
     except Exception:
         pass
     if win32gui.GetForegroundWindow() != hwnd:
-        # Non è bastato (per esempio davanti c'è una notifica): ci si aggancia all'input della
-        # finestra in primo piano, che ha il permesso di cederlo.
+        # It was not enough (for example a notification is in front): attach to the input of the
+        # foreground window, which has the permission to give it up.
         fg_thread = win32process.GetWindowThreadProcessId(win32gui.GetForegroundWindow())[0]
         me = ctypes.windll.kernel32.GetCurrentThreadId()
         attached = fg_thread != me and user32.AttachThreadInput(me, fg_thread, True)
@@ -318,7 +318,7 @@ def show_window(title: str) -> str:
     return f"No window with '{title}' in its title"
 
 
-# --- Tastiera ------------------------------------------------------------------
+# --- Keyboard ------------------------------------------------------------------
 
 class _KeyInput(ctypes.Structure):
     _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort), ("dwFlags", ctypes.c_ulong),
@@ -348,11 +348,11 @@ _SEND_KEYS = {"invio", "enter"}
 _SYNONYMS = {"enter": "invio", "delete": "canc", "space": "spazio", "giù": "giu", "control": "ctrl",
              "up": "su", "down": "giu", "left": "sinistra", "right": "destra", "pageup": "pagsu", "pagedown": "paggiu",
              "pgup": "pagsu", "pgdn": "paggiu", "escape": "esc", "del": "canc"}
-# Scorciatoie che inviano, eliminano per sempre o chiudono: chiedono sempre conferma.
+# Shortcuts that send, delete forever or close: they always ask for confirmation.
 _RISKY_COMBOS = [{"alt", "s"}, {"ctrl", "invio"}, {"alt", "f4"}, {"ctrl", "w"}, {"shift", "canc"},
                  {"ctrl", "shift", "canc"}]
-# Testo scritto o incollato nella finestra attiva dall'ultimo Invio: Invio dopo un testo che sembra
-# un messaggio (almeno 3 parole) lo spedisce. Si azzera all'Invio e quando cambia la finestra.
+# Text typed or pasted in the active window since the last Enter: Enter after a text that looks like
+# a message (at least 3 words) sends it. It is reset at Enter and when the window changes.
 _typed = {"hwnd": 0, "text": ""}
 
 
@@ -381,9 +381,9 @@ def _note_typed(text: str) -> None:
 
 
 def _sends(args: dict) -> bool:
-    """Chiede conferma per: Invio dopo un testo che sembra un messaggio; le scorciatoie che inviano,
-    eliminano o chiudono; Invio o spazio quando il campo attivo è un pulsante come Invia o Elimina.
-    Invio dopo una parola sola (una ricerca, un nome) passa senza conferma."""
+    """Asks for confirmation for: Enter after a text that looks like a message; the shortcuts that send,
+    delete or close; Enter or space when the active field is a button like Send or Delete.
+    Enter after a single word (a search, a name) passes without confirmation."""
     import win32gui
 
     combos = _combos(args)
@@ -393,10 +393,10 @@ def _sends(args: dict) -> bool:
         return False
     typed = _typed["text"] if _typed["hwnd"] == win32gui.GetForegroundWindow() else ""
     if _has(args, {"ctrl"}) and any({"ctrl", "v"} <= c for c in combos):
-        typed += " " + _clipboard()  # ctrl+v e poi Invio: conta anche quello che si incolla
+        typed += " " + _clipboard()  # ctrl+v and then Enter: what is pasted counts too
     if _has(args, _SEND_KEYS) and len(typed.split()) >= 3:
         return True
-    from . import screen  # il pulsante che ha il focus: Invio o spazio lo premono
+    from . import screen  # the button that has the focus: Enter or space press it
 
     focus = screen._focused(screen._uia())
     return focus.startswith(screen.kind_name("pulsante") + " «") and bool(
@@ -439,7 +439,7 @@ def press_keys(keys: str) -> str:
 def write_text(text: str) -> str:
     _note_typed(text)
     for ch in text:
-        if ch == "\n":  # a capo con Maiusc+Invio, così non invia
+        if ch == "\n":  # a line break with Shift+Enter, so it does not send
             _send_key(0x10), _send_key(0x0D), _send_key(0x0D, flags=2), _send_key(0x10, flags=2)
             continue
         code = ord(ch)
@@ -450,7 +450,7 @@ def write_text(text: str) -> str:
     return f"Written in «{_active_title()}»"
 
 
-# --- File ----------------------------------------------------------------------
+# --- Files ----------------------------------------------------------------------
 
 @tool("Searches files by name in the user's folders (Desktop, Documents, Downloads, etc.).",
       text="part of the file name", folder="folder to start from (optional)")
@@ -470,7 +470,7 @@ def find_file(text: str, folder: str = "") -> str:
     return "\n".join(found[:15]) or f"No file with '{text}' in its name"
 
 
-# --- Sistema -------------------------------------------------------------------
+# --- System --------------------------------------------------------------------
 
 @tool("Information about the PC: CPU, memory, disk, battery, programs that use the most resources.")
 def system_info() -> str:
@@ -505,13 +505,13 @@ def volume(level: int) -> str:
 
         speakers = AudioUtilities.GetSpeakers()
         endpoint = getattr(speakers, "EndpointVolume", None)
-        if endpoint is None:  # pycaw più vecchie
+        if endpoint is None:  # older pycaw
             from comtypes import CLSCTX_ALL
             from pycaw.pycaw import IAudioEndpointVolume
             endpoint = speakers.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None).QueryInterface(IAudioEndpointVolume)
         endpoint.SetMasterVolumeLevelScalar(max(0, min(100, level)) / 100, None)
     except Exception:
-        _key(0xAE, 50)  # azzera, poi sale a passi di 2
+        _key(0xAE, 50)  # reset to zero, then rises in steps of 2
         _key(0xAF, max(0, min(100, level)) // 2)
     return f"Volume at {level}%"
 
@@ -545,14 +545,14 @@ def shutdown_pc(action: str) -> str:
 @tool("Runs a PowerShell command and returns the output. Use it only if no other tool is enough.",
       risky=True, command="PowerShell command")
 def run_powershell(command: str) -> str:
-    # Senza finestra: con l'overlay Grillo gira senza console e se ne aprirebbe una per ogni comando.
+    # Without a window: with the overlay Grillo runs without a console and one would open for every command.
     r = subprocess.run(["powershell", "-NoProfile", "-Command", command], creationflags=subprocess.CREATE_NO_WINDOW,
                        capture_output=True, text=True, timeout=60, encoding="utf-8", errors="replace")
     out = (r.stdout + r.stderr).strip()
     return out[-3000:] or f"Done (code {r.returncode})"
 
 
-# --- Appunti, web, tempo ---------------------------------------------------------
+# --- Clipboard, web, time ---------------------------------------------------------
 
 @tool("Reads the text copied to the clipboard.")
 def read_clipboard() -> str:
@@ -595,7 +595,7 @@ def wait_for(seconds: float) -> str:
 
 
 _timers: list[threading.Timer] = []
-on_timer: Callable[[str], None] = lambda msg: None  # impostato da main
+on_timer: Callable[[str], None] = lambda msg: None  # set by main
 
 
 @tool("Sets a timer or a reminder: when it is time, Grillo says it aloud.",
@@ -609,5 +609,5 @@ def timer(minutes: float, message: str = "") -> str:
     return f"Timer set for {at}"
 
 
-# Strumenti per leggere e cliccare lo schermo (registrati importando il modulo).
+# Tools for reading and clicking the screen (registered by importing the module).
 from . import screen  # noqa: E402,F401

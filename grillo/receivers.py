@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Ricevitori di quello che le applicazioni dicono direttamente a NVDA e a JAWS.
+"""Receivers of what applications say directly to NVDA and JAWS.
 
-Alcune applicazioni (Sonarpad è il caso da cui si è partiti) non descrivono a Windows quello che
-succede: chiamano il lettore di schermo che conoscono. Qui Grillo si mette al posto di chi
-riceve, su due canali:
-- «nvda»: il servizio locale a cui parla nvdaControllerClient.dll (vedi nativo/nvdactl/LEGGIMI.md);
-- «jaws»: l'oggetto COM FreedomSci.JawsApi, chiamato per nome.
-Tutti e due consegnano il testo a Ingresso, che lo mette nella coda del lettore.
+Some applications (Sonarpad is the case we started from) do not describe to Windows what
+happens: they call the screen reader they know. Here Grillo takes the place of whoever
+receives, on two channels:
+- "nvda": the local service that nvdaControllerClient.dll talks to (see nativo/nvdactl/LEGGIMI.md);
+- "jaws": the COM object FreedomSci.JawsApi, called by name.
+Both deliver the text to Intake, which puts it in the reader's queue.
 
-In cima solo libreria standard: quello che è di Windows si carica dentro le funzioni, così la
-logica si prova anche sul Mac (tests/test_receivers.py).
+At the top only the standard library: what belongs to Windows is loaded inside the functions, so the
+logic can also be tested on the Mac (tests/test_receivers.py).
 """
 
 import collections
@@ -26,30 +26,30 @@ from pathlib import Path
 
 log = logging.getLogger("grillo.receivers")
 
-# Chi parla qui è un programma qualsiasi del PC, anche uno chiuso in un contenitore: quello che
-# manda non è fidato. Ogni misura qui sotto è un limite a quanto può far lavorare o parlare Grillo.
-LONG = 5000     # caratteri: oltre, il messaggio di un'app si taglia
-RAW = 4 * LONG  # caratteri di un messaggio che si guardano prima di pulirlo: il resto si butta subito
-LINE = 4 * RAW + 64  # byte di una riga del programma di NVDA (UTF-8: fino a 4 byte per carattere)
-CHUNK = 300      # caratteri di un pezzo dato alla voce: fra un pezzo e l'altro un tasto la ferma
-QUEUED = 20     # messaggi non ancora presi dal lettore: oltre, i nuovi si scartano
-WAIT = 180.0   # secondi di voce delle app già in attesa oltre i quali non se ne accoda altra
-CHARS_PER_SECOND = 15.0  # quanto dura, a spanne, un testo detto
-DUPLICATE = 0.5   # secondi entro cui lo stesso testo arrivato dall'altro canale è lo stesso messaggio
-NOTICE_EVERY = 5.0     # secondi fra due righe di diario sui messaggi scartati
+# Whoever speaks here is any program on the PC, even one closed in a container: what it
+# sends is not trusted. Every measure below is a limit on how much it can make Grillo work or speak.
+LONG = 5000     # characters: beyond this, an app's message is cut
+RAW = 4 * LONG  # characters of a message that are looked at before cleaning it: the rest is thrown away at once
+LINE = 4 * RAW + 64  # bytes of a line from the NVDA program (UTF-8: up to 4 bytes per character)
+CHUNK = 300      # characters of a piece given to the voice: between one piece and the next a key stops it
+QUEUED = 20     # messages not yet taken by the reader: beyond this, new ones are discarded
+WAIT = 180.0   # seconds of voice from apps already waiting beyond which no more is queued
+CHARS_PER_SECOND = 15.0  # how long, roughly, a spoken text lasts
+DUPLICATE = 0.5   # seconds within which the same text arriving from the other channel is the same message
+NOTICE_EVERY = 5.0     # seconds between two journal lines about discarded messages
 
-# Caratteri di controllo e mezzi caratteri (surrogati spaiati, che non si possono né scrivere né dire).
+# Control characters and half characters (unpaired surrogates, which can be neither written nor said).
 _CONTROL = re.compile("[\x00-\x08\x0e-\x1f\x7f-\x9f\ud800-\udfff]")
-_MARKUP = re.compile(r"<[^<>]*>")  # senza «<» dentro: su un testo pieno di «<» non torna mai indietro
+_MARKUP = re.compile(r"<[^<>]*>")  # without "<" inside: on a text full of "<" it never backtracks
 
 
 def clean(text: str | None) -> str:
-    """Il testo come si dice: senza caratteri di controllo, spazi compattati, al massimo LUNGO."""
+    """The text as it is said: without control characters, spaces collapsed, at most LONG."""
     return " ".join(_CONTROL.sub("", (text or "")[:RAW]).split())[:LONG]
 
 
 def _without_comments(text: str) -> str:
-    """Via i commenti «<!-- ... -->» (uno non chiuso arriva fino in fondo). Una sola passata."""
+    """Removes the comments "<!-- ... -->" (an unclosed one runs to the end). A single pass."""
     chunks, since = [], 0
     while True:
         begin = text.find("<!--", since)
@@ -65,26 +65,26 @@ def _without_comments(text: str) -> str:
 
 
 def without_ssml(ssml: str | None) -> str:
-    """Il testo di un messaggio SSML: via i marcatori, sciolte le entità. Non solleva su SSML rotto."""
+    """The text of an SSML message: markers removed, entities resolved. Does not raise on broken SSML."""
     whole = ssml or ""
     text = whole[:RAW]
-    if len(whole) > RAW:   # tagliato: un marcatore rimasto a metà in fondo non è testo da dire
+    if len(whole) > RAW:   # cut: a marker left half open at the end is not text to say
         last = text.rfind("<")
         if last >= 0 and ">" not in text[last:]:
             text = text[:last]
-    text = _without_comments(text).replace("<![CDATA[", " ").replace("]]>", " ")   # il contenuto di CDATA resta
+    text = _without_comments(text).replace("<![CDATA[", " ").replace("]]>", " ")   # the CDATA content stays
     return clean(html.unescape(_MARKUP.sub(" ", text)))
 
 
 def in_chunks(text: str, maximum: int = CHUNK) -> list[str]:
-    """Un testo lungo diviso fra le parole in pezzi da dare alla voce uno per volta.
+    """A long text split between words into pieces to give to the voice one at a time.
 
-    La voce prepara un pezzo intero prima di poterlo interrompere: un messaggio di migliaia di
-    caratteri senza punteggiatura la terrebbe occupata mezzo minuto anche dopo un tasto."""
+    The voice prepares a whole piece before it can be interrupted: a message of thousands of
+    characters without punctuation would keep it busy for half a minute even after a key."""
     chunks: list[str] = []
     running = ""
     for word in text.split(" "):
-        while len(word) > maximum:   # una «parola» più lunga di un pezzo: si spezza
+        while len(word) > maximum:   # a "word" longer than a piece: it is broken
             if running:
                 chunks.append(running)
                 running = ""
@@ -103,14 +103,14 @@ def in_chunks(text: str, maximum: int = CHUNK) -> list[str]:
 
 
 class Backlog:
-    """Quanta voce delle app aspetta ancora di essere detta, stimata dalla lunghezza dei testi.
+    """How much app voice is still waiting to be said, estimated from the length of the texts.
 
-    Un messaggio si accetta se dietro non ci sono già più di ATTESA secondi: un'app che parla più
-    in fretta di quanto si riesca a dire non accumula minuti di ritardo. Un messaggio lungo, da
-    solo, passa. Quando la voce viene zittita (un tasto: cambia la sua generazione) si riparte da
-    zero, e così quando la voce è ferma: la durata è una stima, e se ha già finito (o è spenta)
-    in attesa non c'è niente. ATTESA è larga apposta: un'app che legge un testo lo manda un
-    paragrafo per volta, tutto subito, e non deve perderne. Si usa solo dal thread del lettore."""
+    A message is accepted if behind it there are not already more than WAIT seconds: an app that speaks faster
+    than it can be said does not accumulate minutes of delay. A long message, alone,
+    passes. When the voice is silenced (a key: its generation changes) it starts over from
+    zero, and the same when the voice is idle: the duration is an estimate, and if it has already finished (or is off)
+    there is nothing waiting. WAIT is wide on purpose: an app that reads a text sends it one
+    paragraph at a time, all at once, and must not lose any. It is used only from the reader's thread."""
 
     def __init__(self, wait: float = WAIT, chars_per_second: float = CHARS_PER_SECOND):
         self.wait, self.chars_per_second = wait, chars_per_second
@@ -121,7 +121,7 @@ class Backlog:
         return max(0.0, self._end - now)
 
     def accept(self, text: str, now: float, generation: int, stop: bool = False) -> bool:
-        """ferma: la voce in questo momento non sta dicendo né preparando niente."""
+        """idle: the voice is not saying or preparing anything at this moment."""
         if stop:
             self._end = now
         if generation != self._generation:
@@ -133,13 +133,13 @@ class Backlog:
 
 
 class Duplicates:
-    """Riconosce lo stesso messaggio arrivato da tutti e due i canali (Sonarpad lo manda a entrambi).
+    """Recognizes the same message arriving from both channels (Sonarpad sends it to both).
 
-    Lo stesso testo ripetuto sullo stesso canale non è un doppione: l'app l'ha detto due volte."""
+    The same text repeated on the same channel is not a duplicate: the app said it twice."""
 
     def __init__(self):
-        self._when: dict[tuple[str, str], float] = {}  # (testo, canale) -> quando
-        self._deadlines: collections.deque = collections.deque()  # (quando, chiave), in ordine di tempo
+        self._when: dict[tuple[str, str], float] = {}  # (text, channel) -> when
+        self._deadlines: collections.deque = collections.deque()  # (when, key), in time order
         self._lock = threading.Lock()
 
     def new(self, text: str, channel: str, t: float) -> bool:
@@ -157,7 +157,7 @@ class Duplicates:
 
 
 def can_start(channel: str, processes: set[str], foreign_progid: bool) -> tuple[bool, str]:
-    """Se il ricevitore di un canale può stare acceso, e perché no: davanti al lettore vero ci si fa da parte."""
+    """Whether a channel's receiver can be on, and why not: in front of the real reader we step aside."""
     if channel == "nvda":
         if "nvda.exe" in processes:
             return False, "NVDA is open: its messages are left to it"
@@ -172,8 +172,8 @@ _BRAILLE_STRING = re.compile(r'\s*BrailleString\s*\(\s*"((?:[^"\\]|\\.)*)"\s*\)\
 
 
 def braille_string(call: str | None) -> str | None:
-    """Il testo di una chiamata JAWS «BrailleString("...")» (RunFunction), o None se non è quella.
-    Dentro le virgolette \\" e \\\\ valgono una virgoletta e una barra; il resto si prende così com'è."""
+    """The text of a JAWS call "BrailleString("...")" (RunFunction), or None if it is not that one.
+    Inside the quotes \\" and \\\\ stand for a quote and a backslash; the rest is taken as it is."""
     if not isinstance(call, str) or len(call) > RAW + 64:
         return None
     m = _BRAILLE_STRING.fullmatch(call)
@@ -183,9 +183,9 @@ def braille_string(call: str | None) -> str | None:
 
 
 class Intake:
-    """Il punto dove i due ricevitori consegnano il testo: da qui va nella coda del lettore.
+    """The point where the two receivers deliver the text: from here it goes into the reader's queue.
 
-    testo() arriva dai thread dei ricevitori (servizio RPC, COM); detto() dal thread del lettore."""
+    text() comes from the receivers' threads (RPC service, COM); spoken() from the reader's thread."""
 
     def __init__(self, put: Callable[[tuple], None]):
         self._put = put
@@ -197,18 +197,18 @@ class Intake:
         self._lock = threading.Lock()
 
     def text(self, raw: str | None, channel: str, ssml: bool = False) -> None:
-        """ssml: grezzo è SSML, da cui togliere i marcatori (si fa qui, dopo il controllo della coda)."""
+        """ssml: raw is SSML, from which to remove the markers (done here, after the queue check)."""
         self._deliver(raw, channel, "detto_da_app", without_ssml if ssml else clean, self._duplicates)
 
     def braille(self, raw: str | None, channel: str) -> None:
-        """Un messaggio per la barra braille (brailleMessage di NVDA, BrailleString di JAWS): stessi limiti
-        della voce, e la stessa coda."""
+        """A message for the braille display (NVDA's brailleMessage, JAWS's BrailleString): same limits
+        as the voice, and the same queue."""
         self._deliver(raw, channel, "braille_da_app", clean, self._braille_duplicates)
 
     def _deliver(self, raw, channel: str, kind: str, cleaner, duplicates: "Duplicates") -> None:
         t = time.perf_counter()
         with self._lock:
-            if self._queued >= QUEUED:   # prima di ogni altro lavoro: una raffica non deve costare
+            if self._queued >= QUEUED:   # before any other work: a burst must not cost anything
                 self._discard(channel, t)
                 return
         text = cleaner(raw)
@@ -222,33 +222,33 @@ class Intake:
         self._put((kind, text, channel, t))
 
     def _discard(self, channel: str, t: float) -> None:
-        """Una riga di diario ogni tanto, non una per messaggio: una raffica non deve riempirlo."""
+        """A journal line now and then, not one per message: a burst must not fill it."""
         self._discarded += 1
         if t - self._notice_at >= NOTICE_EVERY:
             log.info("Too many messages waiting: discarded %d (the last from %s)", self._discarded, channel)
             self._notice_at, self._discarded = t, 0
 
     def spoken(self) -> None:
-        """Il lettore ha preso un messaggio dalla coda: c'è posto per un altro."""
+        """The reader has taken a message from the queue: there is room for another."""
         with self._lock:
             self._queued = max(0, self._queued - 1)
 
 
-# --- NVDA: il servizio sta in un programma figlio (nativo/nvdactl) ---------------------------
+# --- NVDA: the service lives in a child program (nativo/nvdactl) ---------------------------
 
-# Fuori da grillo\: un aggiornamento porta solo il codice e non può contenere programmi (aggiorna.py).
-# In un'installazione fatta prima che esistesse non c'è: il ricevitore di NVDA resta spento, e lo dice
-# una volta nel diario.
+# Outside grillo\: an update brings only the code and cannot contain programs (aggiorna.py).
+# In an installation made before it existed it is not there: the NVDA receiver stays off, and says so
+# once in the journal.
 NVDACTL = Path(__file__).parent.parent / "nativo" / "grillo_nvdactl.exe"
-READY = 5.0     # secondi che il figlio ha per dire «pronto»
+READY = 5.0     # seconds the child has to say "pronto" (ready)
 
 
 class NvdaReceiver:
-    """Avvia grillo_nvdactl.exe, che apre il servizio di NVDA, e legge quello che gli arriva.
+    """Starts grillo_nvdactl.exe, which opens NVDA's service, and reads what reaches it.
 
-    È un processo a parte perché Windows lascia il nome del servizio a chi l'ha aperto finché
-    vive: per lasciarlo a NVDA vero bisogna chiuderlo (ferma). Se avvia() non riesce il perché
-    sta in motivo: nel diario lo scrive il sorvegliante, una volta sola."""
+    It is a separate process because Windows leaves the service name to whoever opened it as long as
+    it lives: to leave it to the real NVDA it must be closed (stop). If start() fails the reason
+    is in reason: the watcher writes it in the journal, only once."""
 
     def __init__(self, intake: Intake, command: list[str] | None = None):
         self.intake = intake
@@ -274,8 +274,8 @@ class NvdaReceiver:
         reading.start()
         reading.join(READY)
         answer = clean(before[0].decode("utf-8", "replace"))[:80] if before else ""
-        if answer.split(" ")[0] != "pronto":   # dopo «pronto» un programma più nuovo può aggiungere altro
-            # «errore 1740»: il nome del servizio è di un altro processo (NVDA, un altro Grillo).
+        if answer.split(" ")[0] != "pronto":   # after "pronto" a newer program may add more
+            # "errore 1740": the service name belongs to another process (NVDA, another Grillo).
             self.reason = answer or "no answer from the program"
             self._close(child)
             reading.join(1.0)
@@ -288,15 +288,15 @@ class NvdaReceiver:
         return True
 
     def _read(self, child: subprocess.Popen) -> None:
-        """Una riga, un messaggio. Finisce quando il figlio chiude; se finisce per un errore il figlio
-        si chiude lo stesso: non deve restare «attivo» un servizio che nessuno ascolta."""
+        """One line, one message. It ends when the child closes; if it ends because of an error the child
+        closes anyway: a service that nobody listens to must not stay "active"."""
         try:
             while True:
                 raw_line = child.stdout.readline(LINE)
                 if not raw_line:
                     break
                 cut = not raw_line.endswith(b"\n")
-                while cut:   # una riga oltre misura: il resto si legge e si butta
+                while cut:   # a line over the limit: the rest is read and thrown away
                     rest = child.stdout.readline(LINE)
                     cut = bool(rest) and not rest.endswith(b"\n")
                 kind, _, text = raw_line.decode("utf-8", "replace").rstrip("\r\n").partition("\t")
@@ -304,7 +304,7 @@ class NvdaReceiver:
                     self.intake.text(text, "nvda")
                 elif kind == "ssml":
                     self.intake.text(text, "nvda", ssml=True)
-                elif kind == "braille":   # da grillo_nvdactl.exe nuovo; quello vecchio non la manda
+                elif kind == "braille":   # from a new grillo_nvdactl.exe; the old one does not send it
                     self.intake.braille(text, "nvda")
         except Exception as e:
             log.warning("NVDA receiver: reading interrupted (%s)", type(e).__name__)
@@ -318,11 +318,11 @@ class NvdaReceiver:
     def stop(self) -> None:
         child, self._child = self._child, None
         if child is not None:
-            self._close(child)   # lo standard output lo chiude il thread che legge, quando arriva in fondo
+            self._close(child)   # the standard output is closed by the reading thread, when it reaches the end
 
     @staticmethod
     def _close(child: subprocess.Popen) -> None:
-        """Chiude lo standard input (il figlio esce da solo) e, se non basta, lo termina."""
+        """Closes the standard input (the child exits by itself) and, if that is not enough, terminates it."""
         try:
             child.stdin.close()
         except OSError:
@@ -337,31 +337,31 @@ class NvdaReceiver:
                 log.warning("The NVDA program does not close (process %s)", child.pid)
 
 
-# --- JAWS: un oggetto COM servito da questo processo e registrato solo mentre è aperto ---------
+# --- JAWS: a COM object served by this process and registered only while it is open ---------
 
 PROGID_JAWS = "FreedomSci.JawsApi"
-# Identificativo di classe di Grillo, non quello di JAWS: chi cerca l'oggetto per nome lo trova,
-# e con chi lo cerca per identificativo (per caricare la DLL di JAWS) non ci si spaccia per lei.
+# Grillo's class identifier, not JAWS's: whoever looks for the object by name finds it,
+# and with whoever looks for it by identifier (to load JAWS's DLL) we do not pass for it.
 CLSID_GRILLO_JAWS = "{284CC687-5472-4502-9835-D9F3BB167048}"
 _CLASSES = "Software\\Classes\\"
-_VOLATILE = 1    # REG_OPTION_VOLATILE: la chiave sparisce alla chiusura della sessione
+_VOLATILE = 1    # REG_OPTION_VOLATILE: the key disappears when the session ends
 
-# Dove consegnano gli oggetti creati da pywin32 (uno per processo). None: il ricevitore è spento,
-# e gli oggetti che un'applicazione tiene ancora da prima rispondono «non riuscito».
+# Where the objects created by pywin32 deliver (one per process). None: the receiver is off,
+# and the objects that an application still holds from before answer "failed".
 _jaws_intake: Intake | None = None
 
 
 class JawsObject:
-    """Quello che le applicazioni vedono come FreedomSci.JawsApi, chiamato per nome (IDispatch)."""
+    """What applications see as FreedomSci.JawsApi, called by name (IDispatch)."""
 
     _public_methods_ = ["SayString", "StopSpeech", "RunFunction", "RunScript", "Enable", "Disable"]
 
     def SayString(self, text=None, bFlush=True):
-        # Vero anche con il testo vuoto: Sonarpad lo usa per sapere se JAWS c'è. bFlush si ignora:
-        # i ricevitori non interrompono mai quello che Grillo sta dicendo.
+        # True even with empty text: Sonarpad uses it to know whether JAWS is there. bFlush is ignored:
+        # the receivers never interrupt what Grillo is saying.
         intake = _jaws_intake
         if intake is None:
-            return False   # Grillo si è fatto da parte: per chi tiene ancora l'oggetto, JAWS qui non c'è
+            return False   # Grillo has stepped aside: for whoever still holds the object, JAWS is not here
         try:
             intake.text(None if text is None else str(text)[:RAW], "jaws")
         except Exception as e:
@@ -371,7 +371,7 @@ class JawsObject:
     def StopSpeech(self):
         return None
 
-    def RunFunction(self, name=None):   # di qui passa il braille: BrailleString("...")
+    def RunFunction(self, name=None):   # braille goes through here: BrailleString("...")
         intake = _jaws_intake
         if intake is None:
             return False
@@ -394,13 +394,13 @@ class JawsObject:
 
 
 def create_jaws_object() -> JawsObject:
-    """Chiamata da pywin32 quando un'applicazione chiede l'oggetto: il suo nome sta nel registro
-    (chiave PythonCOM), perché pywin32 non lascia scrivere in Python la fabbrica di classe."""
+    """Called by pywin32 when an application asks for the object: its name is in the registry
+    (PythonCOM key), because pywin32 does not let the class factory be written in Python."""
     return JawsObject()
 
 
 def _progid_of(root) -> str | None:
-    """L'identificativo di classe a cui punta FreedomSci.JawsApi sotto una radice del registro."""
+    """The class identifier that FreedomSci.JawsApi points to under a registry root."""
     import winreg
 
     try:
@@ -411,7 +411,7 @@ def _progid_of(root) -> str | None:
 
 
 def foreign_progid() -> bool:
-    """FreedomSci.JawsApi è registrato da un altro programma (JAWS installato)?"""
+    """Is FreedomSci.JawsApi registered by another program (JAWS installed)?"""
     import winreg
 
     of_all = _progid_of(winreg.HKEY_LOCAL_MACHINE)
@@ -420,14 +420,14 @@ def foreign_progid() -> bool:
 
 
 def remove_registration() -> None:
-    """Toglie dal registro dell'utente le chiavi di Grillo per JAWS; se non ci sono non è un errore.
+    """Removes Grillo's keys for JAWS from the user's registry; if they are not there it is not an error.
 
-    Si chiama alla chiusura, all'avvio (i resti di una caduta) e dalla disinstallazione."""
+    It is called at close, at startup (the leftovers of a crash) and from the uninstaller."""
     import winreg
 
     keys = ["CLSID\\" + CLSID_GRILLO_JAWS + "\\PythonCOM", "CLSID\\" + CLSID_GRILLO_JAWS]
     mine = _progid_of(winreg.HKEY_CURRENT_USER)
-    if mine is not None and mine.upper() == CLSID_GRILLO_JAWS:   # il nome si toglie solo se è il nostro
+    if mine is not None and mine.upper() == CLSID_GRILLO_JAWS:   # the name is removed only if it is ours
         keys = [PROGID_JAWS + "\\CLSID", PROGID_JAWS] + keys
     for key in keys:
         try:
@@ -437,12 +437,12 @@ def remove_registration() -> None:
 
 
 class JawsReceiver:
-    """Serve FreedomSci.JawsApi da questo processo finché è avviato.
+    """Serves FreedomSci.JawsApi from this process while it is running.
 
-    Nel registro c'è solo il nome che porta al nostro identificativo di classe, senza un comando
-    per avviare l'oggetto: se il lettore non c'è (chiuso, o caduto con le chiavi rimaste) chi lo
-    cerca riceve subito «classe non registrata», senza aspettare. Se avvia() non riesce il perché
-    sta in motivo: nel diario lo scrive il sorvegliante, una volta sola."""
+    The registry has only the name that leads to our class identifier, without a command
+    to start the object: if the reader is not there (closed, or fell with keys left over) whoever
+    looks for it gets "class not registered" right away, without waiting. If start() fails the reason
+    is in reason: the watcher writes it in the journal, only once."""
 
     def __init__(self, intake: Intake):
         self.intake = intake
@@ -457,12 +457,12 @@ class JawsReceiver:
         import winreg
 
         advapi = ctypes.WinDLL("advapi32", use_last_error=True)
-        # La chiave che contiene gli identificativi di classe dell'utente deve esistere e restare:
-        # creata qui sotto come volatile, sparirebbe alla chiusura della sessione con dentro le
-        # registrazioni degli altri programmi.
+        # The key that holds the user's class identifiers must exist and stay: if
+        # created below as volatile, it would disappear at the end of the session with the
+        # registrations of other programs inside.
         winreg.CloseKey(winreg.CreateKey(winreg.HKEY_CURRENT_USER, _CLASSES + "CLSID"))
         name = "Grillo: messaggi destinati a JAWS"
-        # PythonCOM dice a pywin32 che cosa creare; non c'è LocalServer32, quindi niente da avviare.
+        # PythonCOM tells pywin32 what to create; there is no LocalServer32, so nothing to start.
         for below, value in ((PROGID_JAWS, name), (PROGID_JAWS + "\\CLSID", CLSID_GRILLO_JAWS),
                               ("CLSID\\" + CLSID_GRILLO_JAWS, name),
                               ("CLSID\\" + CLSID_GRILLO_JAWS + "\\PythonCOM", __name__ + ".create_jaws_object")):
@@ -481,8 +481,8 @@ class JawsReceiver:
     def start(self) -> bool:
         self.stop()
         if self._thread is not None:
-            # Il thread di prima non è ancora uscito: partendo ora, quando esce toglierebbe dal
-            # registro le chiavi appena scritte. Si riprova al prossimo giro.
+            # The earlier thread has not exited yet: starting now, when it exits it would remove from the
+            # registry the keys just written. It is tried again on the next round.
             self.reason = "the previous shutdown has not finished yet"
             return False
         ready_flag = threading.Event()
@@ -496,12 +496,12 @@ class JawsReceiver:
         return self.active
 
     def _serve(self, ready_flag: threading.Event, enough: threading.Event) -> None:
-        """Registra la fabbrica e resta vivo: le chiamate arrivano sui thread di COM."""
+        """Registers the factory and stays alive: the calls arrive on COM's threads."""
         global _jaws_intake
         try:
-            # pythoncom, quando si carica, inizializza COM sul thread che lo carica: se nessuno ha
-            # scelto (nel lettore lo fa eventi.py) qui si vuole multithread, altrimenti questo thread
-            # diventa un appartamento senza coda dei messaggi e chi chiama resta appeso.
+            # pythoncom, when loaded, initializes COM on the thread that loads it: if nobody has
+            # chosen (in the reader events.py does) here we want multithreaded, otherwise this thread
+            # becomes an apartment without a message queue and whoever calls hangs.
             sys.coinit_flags = getattr(sys, "coinit_flags", 0)
             import pythoncom
 
@@ -514,7 +514,7 @@ class JawsReceiver:
                     token = pythoncom.CoRegisterClassObject(
                         CLSID_GRILLO_JAWS, factory, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.REGCLS_MULTIPLEUSE)
                 except Exception:
-                    remove_registration()   # niente chiavi a metà: nessuno le servirebbe
+                    remove_registration()   # no half keys: nobody would serve them
                     raise
                 try:
                     _jaws_intake = self.intake
@@ -539,7 +539,7 @@ class JawsReceiver:
     def stop(self) -> None:
         global _jaws_intake
         if _jaws_intake is self.intake:
-            _jaws_intake = None   # subito: chi tiene ancora un oggetto smette di parlare a Grillo
+            _jaws_intake = None   # at once: whoever still holds an object stops talking to Grillo
         self._enough.set()
         if self._thread is not None:
             self._thread.join(3.0)
@@ -547,22 +547,22 @@ class JawsReceiver:
                 self._thread = None
 
 
-# --- il sorvegliante: tiene accesi i ricevitori che possono esserlo ------------------------
+# --- the watcher: keeps on the receivers that can be on ------------------------
 
-EVERY = 0.5       # secondi fra un controllo e l'altro: NVDA, quando parte, deve trovare il suo nome libero
-JAWS_EVERY = 2.0  # per JAWS basta meno spesso: se è installato il suo nome non lo prendiamo mai
-RETRY = 60.0   # il massimo fra due tentativi di accendere un ricevitore che non parte
-STABLE = 60.0   # acceso da tanto: se cade si riparte dall'attesa più corta
+EVERY = 0.5       # seconds between one check and the next: NVDA, when it starts, must find its name free
+JAWS_EVERY = 2.0  # for JAWS less often is enough: if it is installed we never take its name
+RETRY = 60.0   # the maximum between two attempts to turn on a receiver that does not start
+STABLE = 60.0   # on for this long: if it falls we start again from the shortest wait
 
-_toolhelp = None  # (kernel32, la struttura): si prepara una volta sola
+_toolhelp = None  # (kernel32, the structure): prepared only once
 
 
 def open_processes(session: int | None = None) -> set[str]:
-    """I nomi (minuscoli) dei programmi aperti in questa sessione. Con l'elenco di Windows: pochi millisecondi.
+    """The names (lowercase) of the programs open in this session. With Windows' list: a few milliseconds.
 
-    Solo questa sessione (sessione si passa nelle prove): il lettore di un altro utente collegato
-    allo stesso PC ha il suo servizio e il suo registro, e non è un motivo per farsi da parte.
-    Un programma di cui non si riesce a sapere la sessione si conta: meglio farsi da parte per niente."""
+    Only this session (session is passed in the tests): another connected user's reader
+    on the same PC has its own service and its own registry, and is no reason to step aside.
+    A program whose session cannot be found out is counted: better to step aside for nothing."""
     global _toolhelp
     import ctypes
     from ctypes import wintypes
@@ -603,13 +603,13 @@ def open_processes(session: int | None = None) -> set[str]:
 
 
 class Receivers:
-    """I due ricevitori e chi li sorveglia: accesi se l'utente li vuole e il lettore vero non c'è.
+    """The two receivers and whoever watches them: on if the user wants them and the real reader is not there.
 
-    Ogni canale ha il suo thread e il suo blocco: l'avvio lento di uno non ritarda il controllo
-    dell'altro (NVDA, quando parte, deve trovare libero il nome del suo servizio).
-    vuole(canale) legge l'impostazione; processi, foreign, orologio e fabbriche (chi
-    costruisce il ricevitore di ogni canale) si passano solo nelle prove. Con ogni=0 non parte
-    nessun thread: i controlli si fanno chiamando passo()."""
+    Each channel has its own thread and its own lock: the slow start of one does not delay the check
+    of the other (NVDA, when it starts, must find the name of its service free).
+    wants(channel) reads the setting; processes, foreign, clock and factories (who
+    builds the receiver of each channel) are passed only in the tests. With every=0 no thread
+    starts: the checks are done by calling step()."""
 
     def __init__(self, put: Callable[[tuple], None], wants: Callable[[str], bool],
                  processes: Callable[[], set[str]] | None = None, each: float = EVERY,
@@ -625,16 +625,16 @@ class Receivers:
         channels = list(self._factories)
         self._receivers: dict[str, object | None] = dict.fromkeys(channels)
         self._locks = {channel: threading.Lock() for channel in channels}
-        self._started = dict.fromkeys(channels, False)        # l'abbiamo acceso noi e non l'abbiamo spento
+        self._started = dict.fromkeys(channels, False)        # we turned it on and have not turned it off
         self._started_at = dict.fromkeys(channels, 0.0)
-        self._wait = dict.fromkeys(channels, 0.0)      # quanto si aspetta prima di riprovare: raddoppia
+        self._wait = dict.fromkeys(channels, 0.0)      # how long to wait before retrying: it doubles
         self._retry_at = dict.fromkeys(channels, 0.0)
-        self._state: dict[str, str] = {}   # l'ultimo stato scritto nel diario, per non ripeterlo
+        self._state: dict[str, str] = {}   # the last state written in the journal, so as not to repeat it
         self._closed = threading.Event()
         if each > 0:
             for channel in channels:
-                # Misurato: un elenco dei programmi costa circa 2 ms; così i due canali insieme
-                # stanno sotto l'1% di un core.
+                # Measured: a list of programs costs about 2 ms; so the two channels together
+                # stay under 1% of a core.
                 step = max(each, JAWS_EVERY) if channel == "jaws" else each
                 threading.Thread(target=self._run, args=(channel, step), name=f"ricevitori-{channel}",
                                  daemon=True).start()
@@ -652,7 +652,7 @@ class Receivers:
             self.step_of(channel)
 
     def step_of(self, channel: str) -> None:
-        """Un controllo di un canale. Non solleva mai: un ricevitore rotto non ferma l'altro né il lettore."""
+        """A check of one channel. Never raises: a broken receiver does not stop the other or the reader."""
         with self._locks[channel]:
             if self._closed.is_set():
                 return
@@ -665,19 +665,19 @@ class Receivers:
         receiver = self._receivers[channel]
         on = receiver is not None and receiver.active
         now = self._clock()
-        if self._started[channel] and not on:   # era acceso e non lo è più: è caduto da solo
+        if self._started[channel] and not on:   # it was on and no longer is: it fell by itself
             self._started[channel] = False
             self._failed(channel, "closed by itself")
         if not self._wants(channel):
             can, reason = False, "turned off in the settings"
         else:
-            # Il registro si guarda solo per JAWS, e solo da spento: da acceso il nome è il nostro.
+            # The registry is looked at only for JAWS, and only when off: when on the name is ours.
             can, reason = can_start(channel, open_ones, channel == "jaws" and not on and self._foreign())
         if not can:
             if on:
                 receiver.stop()
             self._started[channel] = False
-            self._wait[channel] = self._retry_at[channel] = 0.0   # quando si potrà, si riparte subito
+            self._wait[channel] = self._retry_at[channel] = 0.0   # when it can, it starts again at once
             self._log_note(channel, reason, 'Receiver "%s" turned off: %s', channel, reason)
         elif on:
             if now - self._started_at[channel] > STABLE:
@@ -692,14 +692,14 @@ class Receivers:
                 self._failed(channel, getattr(receiver, "reason", "") or "does not start")
 
     def _failed(self, channel: str, reason: str) -> None:
-        """Si riprova, ma sempre più di rado: un ricevitore che non può partire (il programma manca,
-        il nome è di un altro) non deve riempire il diario né avviare un processo ogni mezzo secondo."""
+        """It is retried, but ever more rarely: a receiver that cannot start (the program is missing,
+        the name belongs to another) must not fill the journal nor start a process every half second."""
         self._wait[channel] = min(RETRY, max(EVERY, self._wait[channel] * 2))
         self._retry_at[channel] = self._clock() + self._wait[channel]
         self._log_note(channel, "failed: " + reason, 'Receiver "%s" not turned on: %s (will retry)', channel, reason)
 
     def _log_note(self, channel: str, state: str, message: str, *arguments) -> None:
-        if self._state.get(channel) != state:   # una riga a ogni cambio, non a ogni giro
+        if self._state.get(channel) != state:   # a line at every change, not at every round
             self._state[channel] = state
             log.info(message, *arguments)
 
@@ -707,7 +707,7 @@ class Receivers:
         self._closed.set()
         for channel in self._receivers:
             with self._locks[channel]:
-                receiver = self._receivers[channel]   # letto qui dentro: un giro in corso può averlo appena creato
+                receiver = self._receivers[channel]   # read in here: a round in progress may have just created it
                 self._started[channel] = False
                 if receiver is not None:
                     try:
