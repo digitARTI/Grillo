@@ -225,7 +225,7 @@ class SerialPort:
 
 class DisplayDriver:
     """The common part of the drivers: writing with the last row and the blinking cursor, gestures, loss.
-    
+
     A driver: in its __init__ calls DisplayDriver.__init__, opens the port, finds out `name` and `cells`, then
     calls `self._start()`. It implements `_send(cells)` (cells already with the cursor) and `_turn_off()` (closes the
     port). When a key combination arrives it calls `self._gesture(names, routing_cells)`."""

@@ -93,7 +93,7 @@ class _Output:
 
 class Hub:
     """In the supervisor: accepts the children and forwards their messages.
-    
+
     on_message(from, msg, data) receives those for the supervisor and also "linked" and
     "unlinked" when a child arrives or leaves."""
 

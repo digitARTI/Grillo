@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""I passi senza finestre dell'installazione: chiudere Grillo e togliere i dati dell'utente.
+r"""The installation steps without windows: closing Grillo and removing the user's data.
 
-    python -m grillo.installa_passi --ferma --cartella DIR      chiude Grillo se gira da DIR
-    python -m grillo.installa_passi --pulisci-dati              toglie impostazioni, memoria e chiavi dell'utente
+    python -m grillo.installa_passi --ferma --cartella DIR      closes Grillo if it runs from DIR
+    python -m grillo.installa_passi --pulisci-dati              removes the user's settings, memory and keys
 
-Li chiama l'installatore di Inno (installatore/grillo.iss) e li usa anche grillo/installa.py. Sono in un modulo a
-parte perché non devono importare Qt né le impostazioni di Grillo: importarle apre il file dell'utente e può
-scriverci (l'importazione del .env), e un installatore non deve toccare i dati che sta per lasciare o togliere.
+They are called by the Inno installer (installatore/grillo.iss) and also used by grillo/installa.py. They are in a separate
+module because they must not import Qt or Grillo's settings: importing them opens the user's file and may
+write to it (the .env import), and an installer must not touch the data it is about to keep or remove.
 """
 
 import argparse
@@ -22,12 +22,12 @@ log = logging.getLogger("grillo.installa")
 
 
 def is_grillo_dir(folder: Path) -> bool:
-    """Una cartella dove è installato Grillo: solo lì si chiudono processi e si cancella."""
+    """A folder where Grillo is installed: only there are processes closed and files deleted."""
     return (folder / "grillo" / "installa.py").is_file() and (folder / "python" / "pythonw.exe").is_file()
 
 
 def stop_running(folder: Path) -> int:
-    """Chiude Grillo e l'agente che girano da quella cartella (tranne questo processo)."""
+    """Closes the Grillo and the agent that run from that folder (except this process)."""
     if not is_grillo_dir(folder):
         return 0
     folder = folder.resolve()
@@ -50,8 +50,8 @@ def stop_running(folder: Path) -> int:
 
 
 def remove_user_data() -> None:
-    """Impostazioni, dizionario e cronologia in %APPDATA%\\Grillo, e le chiavi Grillo:* della Gestione
-    credenziali: dopo la disinstallazione non resta niente."""
+    """Settings, dictionary and history in %APPDATA%\\Grillo, and the Grillo:* keys of the Credential
+    Manager: after uninstalling nothing is left."""
     folder = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Grillo"
     if folder.name == "Grillo" and folder.is_dir():
         shutil.rmtree(folder, ignore_errors=True)

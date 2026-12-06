@@ -125,7 +125,7 @@ def _llm(state: str, question: str, options: dict[str, str]) -> tuple[str, float
 
 def _letter(answer: str, letters) -> str | None:
     """The letter of the option in the decider's answer, None if there is none or if it is ambiguous.
-    
+
     First an answer made only of the letter ("B", "B.", "**B**"). Otherwise the isolated capitals that are
     options, except "I" and "A" used as English words (followed by a lowercase word: "I think B",
     "A good fit is C"). If different letters remain the answer is ambiguous: no decision."""

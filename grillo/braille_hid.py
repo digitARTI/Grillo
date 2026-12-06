@@ -75,7 +75,7 @@ class Button:
 def buttons(caps: list[dict]) -> dict[int, Button]:
     """From the descriptor's buttons (HIDP_BUTTON_CAPS, as dictionaries: pagina, uso_min, uso_max, indice_min,
     indice_max, collezione, uso_collezione) to DataIndex -> Button.
-    
+
     Windows gives the capabilities in reverse order, and the routing keys sometimes as a range of usages
     (bits from 1 that Windows merges): anything in a "Router Set 1" collection is a routing key
     (lesson from NVDA, PR 18248). The cell is counted continuously across all "Router Set 1" collections:

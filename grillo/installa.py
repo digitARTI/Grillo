@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Installazione di Grillo per i colleghi, dal pacchetto fatto con tools\\create_package.py.
+"""Installing Grillo for colleagues, from the package made with tools\\create_package.py.
 
-    «Installa Grillo.cmd» nel pacchetto        python\\pythonw -m grillo.installa
-    menu Start > Grillo > Disinstalla Grillo    python\\pythonw -m grillo.installa --rimuovi
+    "Installa Grillo.cmd" in the package       python\\pythonw -m grillo.installa
+    Start menu > Grillo > Disinstalla Grillo    python\\pythonw -m grillo.installa --rimuovi
 
-Copia il pacchetto in %LOCALAPPDATA%\\Grillo (niente permessi di amministratore), mette Grillo
-in Esecuzione automatica (lettore e assistente insieme, vedi supervisor.py), nel menu Start,
-con le sue impostazioni, e sul desktop; poi avvia Grillo. Il collegamento nel menu Start ha il
-tasto Ctrl+Alt+G (TASTO_AVVIO), che avvia Grillo da qualsiasi punto. Se si attacca la scheda, la
-usa l'assistente.
-Reinstallare aggiorna il programma e tiene impostazioni, memoria delle app, log e posizione
-dell'overlay. Disinstallare toglie tutto: programma, collegamenti, memoria, log, impostazioni
-dell'utente e chiavi nella Gestione credenziali.
+It copies the package to %LOCALAPPDATA%\\Grillo (no administrator permissions), puts Grillo
+in Automatic Run (reader and assistant together, see supervisor.py), in the Start menu,
+with its settings, and on the desktop; then it starts Grillo. The Start menu shortcut has the
+key Ctrl+Alt+G (START_KEY), which starts Grillo from anywhere. If the board is plugged in, the
+assistant uses it.
+Reinstalling updates the program and keeps the settings, the apps' memory, the logs and the position
+of the overlay. Uninstalling removes everything: program, shortcuts, memory, logs, the user's
+settings and the keys in the Credential Manager.
 
-Per le prove: --cartella DIR installa altrove, --collegamenti DIR mette lì i collegamenti
-invece che in Esecuzione automatica, nel menu Start e sul desktop, --subito parte senza aspettare
-il clic e chiude la finestra alla fine.
+For tests: --cartella DIR installs elsewhere, --collegamenti DIR puts the shortcuts there
+instead of in Automatic Run, the Start menu and the desktop, --subito starts without waiting for
+the click and closes the window at the end.
 """
 
 import argparse
@@ -42,11 +42,11 @@ from .installa_passi import is_grillo_dir, stop_running, remove_user_data
 log = logging.getLogger("grillo.installa")
 
 DEFAULT_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Grillo"
-SYNCED = ("grillo", "python", "modelli")  # rimesse identiche al pacchetto (via i file vecchi)
+SYNCED = ("grillo", "python", "modelli")  # put back identical to the package (old files removed)
 NOT_COPIED = {"logs", "memoria", "overlay.ini", "Installa Grillo.cmd", "LEGGIMI.txt"}
 CARD = 440
-MAX_PATH = 259  # Windows, se i percorsi lunghi non sono abilitati (di solito non lo sono)
-FLAGS = ["-E", "-s"]  # come in crea_pacchetto: niente PYTHONPATH & co. né librerie dell'utente
+MAX_PATH = 259  # Windows, if long paths are not enabled (usually they are not)
+FLAGS = ["-E", "-s"]  # as in create_package: no PYTHONPATH & co. nor the user's libraries
 
 
 def _shell():
@@ -58,7 +58,7 @@ def _shell():
 
 
 def shortcut_dirs(override: Path | None) -> tuple[Path, Path]:
-    """(Esecuzione automatica, cartella Grillo nel menu Start)."""
+    """(Automatic Run, Grillo folder in the Start menu)."""
     if override:
         return override / "Esecuzione automatica", override / "Menu Start" / "Grillo"
     shell = _shell()
@@ -85,7 +85,7 @@ def _copy(src: Path, dst: Path, step) -> None:
 
 
 def install(src: Path, dst: Path, links: Path | None, progress, start: bool = True) -> None:
-    """Copia il pacchetto, sistema i collegamenti e avvia Grillo. progress(frazione, testo)."""
+    """Copies the package, sets up the shortcuts and starts Grillo. progress(fraction, text)."""
     progress(0, _("Closing Grillo, if it is open…"))
     stop_running(dst)
     if src.resolve() != dst.resolve():
@@ -101,14 +101,14 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
             if target.exists():
                 old = target.stat()
                 if old.st_size == st.st_size and int(old.st_mtime) == int(st.st_mtime):
-                    continue  # già uguale (reinstallazione)
+                    continue  # already the same (reinstalling)
             todo.append((path, target, st.st_size))
         longest = max((len(str(rel)) for rel in wanted), default=0)
         if len(str(dst)) + 1 + longest > MAX_PATH:
             raise RuntimeError(f"the path {dst} is too long for Windows: choose a folder of at most "
                                f"{MAX_PATH - 1 - longest} characters")
         log.info("Copying %d files (%d MB) from %s to %s", len(todo), sum(s for *__, s in todo) >> 20, src, dst)
-        for top in SYNCED:  # file di una versione vecchia che il pacchetto non ha più
+        for top in SYNCED:  # files of an old version the package no longer has
             for old in (dst / top).rglob("*") if (dst / top).exists() else ():
                 if old.is_file() and old.relative_to(dst) not in wanted and "__pycache__" not in old.parts:
                     old.unlink()
@@ -125,19 +125,19 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
                     last = time.monotonic()
                     progress(done / total, _("Copying files… {done} of {total} MB").format(done=done >> 20, total=total >> 20))
 
-        # Più file alla volta: su ogni file nuovo l'antivirus fa il suo controllo, e in fila
-        # (7500 file) l'attesa si somma.
+        # Several files at a time: on every new file the antivirus does its check, and one after another
+        # (7500 files) the wait adds up.
         t0 = time.monotonic()
         with ThreadPoolExecutor(8) as pool:
             for f in [pool.submit(_copy, path, target, step) for path, target, __ in todo]:
                 f.result()
         log.info("Copied in %.0f s", time.monotonic() - t0)
-        # Un pacchetto completo riparte da zero: gli avanzi degli aggiornamenti del solo codice non servono più.
+        # A full package starts from zero: the leftovers of the code-only updates are no longer needed.
         shutil.rmtree(dst / "grillo.vecchia", ignore_errors=True)
         shutil.rmtree(dst / "grillo.guasta", ignore_errors=True)
         shutil.rmtree(dst / "aggiornamenti", ignore_errors=True)
-        # I .pyc delle librerie non sono nel pacchetto: farli adesso dimezza il primo avvio
-        # di Grillo (da circa un minuto a mezzo), quando il collega attacca la scheda e aspetta.
+        # The libraries' .pyc files are not in the package: making them now halves the first start
+        # of Grillo (from about a minute to half a minute), when the colleague plugs in the board and waits.
         progress(1, _("Getting Python ready for the first start…"))
         t0 = time.monotonic()
         subprocess.run([str(dst / "python" / "python.exe"), *FLAGS, "-m", "compileall", "-q", "-j", "0",
@@ -159,12 +159,12 @@ def install(src: Path, dst: Path, links: Path | None, progress, start: bool = Tr
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
 
 
-# Avvia Grillo da qualsiasi punto, come Ctrl+Alt+N per NVDA. Windows legge il tasto solo dai collegamenti nel
-# menu Start e sul desktop: sta su quello del menu Start, che c'è sempre (l'icona sul desktop si può togliere).
-# Lo stesso tasto è in installatore/grillo.iss.
+# Starts Grillo from anywhere, like Ctrl+Alt+N for NVDA. Windows reads the key only from the shortcuts in the
+# Start menu and on the desktop: it is on the Start menu one, which is always there (the desktop icon can be removed).
+# The same key is in installatore/grillo.iss.
 START_KEY = "CTRL+ALT+G"
 
-# (dove, nome del file, argomenti di pythonw, descrizione da tradurre con _() quando si scrive il collegamento)
+# (where, file name, pythonw arguments, description to translate with _() when the shortcut is written)
 LINKS = (
     ("avvio", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant, when you sign in to Windows")),
     ("menu", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant")),
@@ -197,8 +197,8 @@ def _start_wanted() -> bool:
 
 
 def autostart(yes: bool, links: Path | None = None) -> bool:
-    """Mette o toglie Grillo dall'Esecuzione automatica (impostazione «Avvia Grillo all'accesso a
-    Windows»). Solo da installato: in sviluppo non c'è un pacchetto da avviare. True se fatto."""
+    """Puts Grillo in or takes it out of Automatic Run (the setting "Start Grillo when you sign in to
+    Windows"). Only when installed: in development there is no package to start. True if done."""
     if not is_grillo_dir(ROOT):
         log.info("Start with Windows: Grillo is not installed here (%s), changing nothing", ROOT)
         return False
@@ -213,8 +213,8 @@ def autostart(yes: bool, links: Path | None = None) -> bool:
 
 
 def remove(dst: Path, links: Path | None) -> None:
-    """Chiude Grillo, toglie i collegamenti, le impostazioni dell'utente e le chiavi; la cartella si
-    cancella all'uscita."""
+    """Closes Grillo, removes the shortcuts, the user's settings and the keys; the folder is
+    deleted on exit."""
     if not is_grillo_dir(dst):
         raise RuntimeError(f"there is no Grillo in {dst}")
     stop_running(dst)
@@ -222,31 +222,31 @@ def remove(dst: Path, links: Path | None) -> None:
     (startup / "Grillo.lnk").unlink(missing_ok=True)
     (desktop_dir(links) / "Grillo.lnk").unlink(missing_ok=True)
     shutil.rmtree(menu, ignore_errors=True)
-    try:  # il nome di JAWS che il lettore registra per sé mentre è aperto (ricevitori.py)
+    try:  # the JAWS name the reader registers for itself while it is open (receivers.py)
         from . import receivers
 
         receivers.remove_registration()
     except Exception as e:
         log.warning("JAWS registration not removed: %s", e)
-    if links is None:  # nelle prove con --collegamenti i dati veri dell'utente restano
+    if links is None:  # in tests with --collegamenti the user's real data stays
         remove_user_data()
 
 
 
 
 def delete_later(dst: Path) -> None:
-    """Cancella la cartella qualche secondo dopo l'uscita: il Python che gira è lì dentro."""
+    """Deletes the folder a few seconds after exit: the Python that is running is inside it."""
     if not is_grillo_dir(dst):
         return
     subprocess.Popen(f'cmd /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "{dst}"', cwd=os.environ.get("TEMP", "C:\\"),
                      creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS)
 
 
-# --- finestra ------------------------------------------------------------------------------
+# --- window ------------------------------------------------------------------------------
 
 def _speak(text: str) -> None:
-    """Dice il testo con la voce di Windows, senza aspettare. Grillo non è ancora in esecuzione:
-    chi non ha già un lettore di schermo acceso non sentirebbe niente. Con GRILLO_MUTE=1 (o GRILLO_MUTO=1) tace."""
+    """Says the text with the Windows voice, without waiting. Grillo is not running yet:
+    whoever does not already have a screen reader on would hear nothing. With GRILLO_MUTE=1 (or GRILLO_MUTO=1) it stays silent."""
     if "1" in (os.environ.get("GRILLO_MUTE"), os.environ.get("GRILLO_MUTO")):
         return
     try:
@@ -256,7 +256,7 @@ def _speak(text: str) -> None:
         pythoncom.CoInitialize()
         global _voice
         _voice = _voice or win32com.client.Dispatch("SAPI.SpVoice")
-        _voice.Speak(text, 1 | 2)  # asincrono, e interrompe la frase precedente
+        _voice.Speak(text, 1 | 2)  # asynchronous, and interrupts the previous sentence
     except Exception:
         log.debug("The Windows voice is not available", exc_info=True)
 
@@ -265,7 +265,7 @@ _voice = None
 
 
 def _spoken_error(e: BaseException, dst: Path) -> str:
-    """Un errore in parole semplici, adatte a essere ascoltate: il dettaglio resta nel diario."""
+    """An error in simple words, fit to be listened to: the detail stays in the log."""
     if isinstance(e, PermissionError):
         line = _("I cannot write in {folder}. Close Grillo and the other programs that use that folder, then "
                  "try again.").format(folder=dst)
@@ -279,7 +279,7 @@ def _spoken_error(e: BaseException, dst: Path) -> str:
 
 
 class Progress(QProgressBar):
-    """La barra di avanzamento: per Windows è una vera barra con il suo valore, non un disegno muto."""
+    """The progress bar: for Windows it is a real bar with its value, not a mute drawing."""
 
     def __init__(self, card: ui.GlassCard):
         super().__init__(card)
@@ -313,7 +313,7 @@ class Window(ui.GlassCard):
     def __init__(self, removing: bool, src: Path, dst: Path, links: Path | None, now: bool):
         super().__init__(CARD, overlay=False)
         self.removing, self.src, self.dst, self.links, self.now = removing, src, dst, links, now
-        self.do_not_start = False  # per le prove: installa senza avviare Grillo
+        self.do_not_start = False  # for tests: installs without starting Grillo
         self._delete_on_exit = False
         self.code = 0
         self.setWindowTitle(_("Uninstall Grillo") if removing else _("Install Grillo"))
@@ -329,7 +329,7 @@ class Window(ui.GlassCard):
         self._title.setFont(ui.text_font(17, QFont.DemiBold))
         head.addWidget(self._title, 1)
         root.addLayout(head)
-        self._orb.setAccessibleName("")  # decorativa: lo stato è già nel titolo e nel testo
+        self._orb.setAccessibleName("")  # decorative: the state is already in the title and the text
         self._body = QLabel(self)
         self._body.setWordWrap(True)
         self._body.setFont(ui.text_font(13))
@@ -377,7 +377,7 @@ class Window(ui.GlassCard):
         super().showEvent(e)
         if not self._yes.isHidden() and not self.now and not getattr(self, "_opened", False):
             self._opened = True
-            self._yes.setFocus()  # Invio avvia, Esc chiude: niente mouse
+            self._yes.setFocus()  # Enter starts, Esc closes: no mouse
             _speak((_("{title}. Press Enter to uninstall, Escape to cancel.") if self.removing else
                     _("{title}. Press Enter to install, Escape to cancel.")).format(title=self.windowTitle()))
 
@@ -395,7 +395,7 @@ class Window(ui.GlassCard):
     def _show(self, title: str, body: str) -> None:
         self._title.setText(title)
         self._body.setText(body)
-        self._yes.setAccessibleDescription(body)  # il lettore di schermo la dice insieme al pulsante
+        self._yes.setAccessibleDescription(body)  # the screen reader says it together with the button
         self.adjustSize()
 
     def _start(self) -> None:
@@ -431,7 +431,7 @@ class Window(ui.GlassCard):
         self._bar.setValue(int(value * 100))
         self._body.setText(text)
         fourth = int(value * 4)
-        if fourth > self._last_quarter and fourth < 4:  # un annuncio ogni quarto, non ogni passo
+        if fourth > self._last_quarter and fourth < 4:  # one announcement every quarter, not every step
             self._last_quarter = fourth
             if fourth:
                 _speak(_("{percent} percent.").format(percent=fourth * 25))
@@ -449,7 +449,7 @@ class Window(ui.GlassCard):
         self._ok.setFocus()
         self._ok.setAccessibleDescription(text)
         _speak(f"{self._title.text()}. {text}")
-        if self.now:  # chi lancia --subito non vede la finestra: il tempo di sentire l'esito
+        if self.now:  # whoever launches --subito does not see the window: time to hear the outcome
             QTimer.singleShot(2000 if "1" in (os.environ.get("GRILLO_MUTE"), os.environ.get("GRILLO_MUTO")) else 8000, self.close)
 
     def closeEvent(self, e):
@@ -467,7 +467,7 @@ def main() -> None:
     parser.add_argument("--subito", action="store_true", help="do not wait for the click, and close at the end", dest='immediately')
     parser.add_argument("--non-avviare", action="store_true", help="do not start Grillo at the end (for tests)", dest='do_not_start')
     args = parser.parse_args()
-    try:  # il diario dell'installazione, accanto a quello di Grillo
+    try:  # the installation log, next to Grillo's
         (args.folder / "logs").mkdir(parents=True, exist_ok=True)
         logging.basicConfig(level=logging.INFO, filename=args.folder / "logs" / "installazione.log", encoding="utf-8",
                             format="%(asctime)s %(levelname)s %(message)s")

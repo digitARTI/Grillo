@@ -66,7 +66,7 @@ def _decide() -> tuple[str, bool]:
     if env:
         return env, True
     try:
-        from grillo.settings import SETTINGS  # lazy: impostazioni will use _() itself
+        from grillo.settings import SETTINGS  # lazy: settings will use _() itself
 
         choice = SETTINGS.value("general.language")
     except Exception:
@@ -89,7 +89,7 @@ def _load(code: str) -> gettext.NullTranslations:
 def _resolve() -> tuple[str, gettext.NullTranslations]:
     """(language, catalog), deciding the language on first use.
 
-    A _() reached while this thread is deciding (the import of grillo.settings, or valore(),
+    A _() reached while this thread is deciding (the import of grillo.settings, or value(),
     calling _() in turn) must not wait for the lock this thread holds, nor decide again: it gets
     the environment or Windows language, not memorized."""
     global _language, _translations
