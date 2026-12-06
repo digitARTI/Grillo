@@ -367,22 +367,63 @@ def _create(new: Path, content: bytes) -> bool:
         raise
 
 
-def migrate_user_dir(folder: Path, settings: bool = True) -> list[str]:
+def _newer_note(old: Path, new: Path) -> str | None:
+    """A note when the old file changed after the copy (Grillo 0.1.x after a rollback): it is not read."""
+    try:
+        if old.stat().st_mtime > new.stat().st_mtime:
+            return (f"{old.name} is newer than {new.name} (changed by Grillo 0.1.x after a rollback?): "
+                    f"{new.name} is used, {old.name} is not read. Delete {new.name} with Grillo closed to copy it again")
+    except OSError:
+        pass
+    return None
+
+
+def _copy(folder: Path, old_name: str, new_name: str, make: Callable[[Path], bytes]) -> list[str]:
+    old, new = folder / old_name, folder / new_name
+    try:
+        if not old.is_file():
+            return []
+        if new.exists():
+            note = _newer_note(old, new)
+            return [note] if note else []
+        if _create(new, make(old)):
+            return [f"Copied {old_name} to {new_name} with the new names; {old_name} is left as it was"]
+        return []
+    except (OSError, ValueError) as e:
+        # The old file stays where it is; the new one is simply not there (the defaults apply).
+        return [f"{old_name} not copied to {new_name} ({type(e).__name__}: {e})"]
+
+
+def migrate_history(folder: Path, on: bool) -> list[str]:
+    """cronologia.jsonl -> history.jsonl only while the history is on (security.history). When it is off,
+    nothing is copied and a history.jsonl left over is removed: the user asked for no history on disk.
+    The old file is never touched."""
+    if on:
+        return _copy(folder, "cronologia.jsonl", "history.jsonl", _history)
+    new = folder / "history.jsonl"
+    try:
+        if new.exists():
+            new.unlink()
+            return ["Removed history.jsonl: the history is off"]
+    except OSError as e:
+        return [f"history.jsonl not removed ({type(e).__name__}: {e})"]
+    return []
+
+
+def migrate_user_dir(folder: Path, settings: bool = True, history: bool | None = None) -> list[str]:
     """Writes the English user files in `folder` from the Italian ones of 0.1.x, when the English one is
-    missing. Idempotent; the old files are never changed. settings=False leaves out the settings file
-    (when GRILLO_SETTINGS names another file). Returns what it did, in English, for the log."""
+    missing. Each file on its own: a file that appears later (first created by 0.1.x during a rollback) is
+    copied then, while changes to a file already copied are not carried forward (a note says so). Idempotent;
+    the old files are never changed. settings=False leaves out the settings file (when GRILLO_SETTINGS names
+    another file). history: whether the history is on (migrate_history); None leaves the history files alone,
+    for the caller to do once it knows the setting. Returns what it did, in English, for the log."""
     done: list[str] = []
     for old_name, new_name, make in _FILES:
         if not settings and old_name == OLD_SETTINGS_FILE:
             continue
-        old, new = folder / old_name, folder / new_name
-        try:
-            if new.exists() or not old.is_file():
-                continue
-            content = make(old)
-            if _create(new, content):
-                done.append(f"Copied {old_name} to {new_name} with the new names; {old_name} is left as it was")
-        except (OSError, ValueError) as e:
-            # The old file stays where it is; the new one is simply not there (the defaults apply).
-            done.append(f"{old_name} not copied to {new_name} ({type(e).__name__}: {e})")
+        if old_name == "cronologia.jsonl":
+            if history is not None:
+                done += migrate_history(folder, history)
+            continue
+        done += _copy(folder, old_name, new_name, make)
     return done

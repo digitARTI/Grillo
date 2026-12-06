@@ -54,8 +54,8 @@ only by a full install, so from this release on these names are **frozen** like 
 - any English command-line flag that a new installer writes into a shortcut (for example `--settings`);
 - what the new `avvio.py` accepts when it reads the language: both the old and the new environment
   variables for the settings and policies files (`GRILLO_IMPOSTAZIONI`/`GRILLO_SETTINGS`,
-  `GRILLO_CRITERI`/`GRILLO_POLICIES`), both `nessuno` and `none`, `criteri.json` when `policies.json` is
-  missing, and the Italian sections `predefinite`/`bloccate` as well as `defaults`/`locked`;
+  `GRILLO_CRITERI`/`GRILLO_POLICIES`), both `nessuno` and `none`, both `policies.json` and `criteri.json`
+  at each level (`criteri.json` winning where they disagree), and the Italian sections `predefinite`/`bloccate` as well as `defaults`/`locked`;
 - `grillo/aggiorna.py` reading its catalog when it is loaded, before any folder swap (row 1.20).
 
 ---
@@ -185,7 +185,7 @@ and writes `"versione": 1`.
 
 | # | Current name | Defined at | Read / written by | Decision | New name | Reason |
 |---|---|---|---|---|---|---|
-| 7.1 | `impostazioni.json` | `grillo/impostazioni.py:821`; `avvio.py:58` | every version; the new `avvio.py`; all other user files sit beside it (`file_utente.parent`) | Rename+migrate | `settings.json` | First start: if `settings.json` is missing and `impostazioni.json` exists, translate keys and values into the new file; leave the old file untouched for a rollback. The new `avvio.py` reads `settings.json`, then `impostazioni.json`. Changes made in 0.1.x after a rollback are not carried forward (the new file exists); deleting `settings.json` with Grillo closed copies the old file again. A file named by `GRILLO_SETTINGS`/`GRILLO_IMPOSTAZIONI` is read in either format and never copied. |
+| 7.1 | `impostazioni.json` | `grillo/impostazioni.py:821`; `avvio.py:58` | every version; the new `avvio.py`; all other user files sit beside it (`file_utente.parent`) | Rename+migrate | `settings.json` | First start: if `settings.json` is missing and `impostazioni.json` exists, translate keys and values into the new file; leave the old file untouched for a rollback. The new `avvio.py` reads `settings.json`, then `impostazioni.json`. Changes made in 0.1.x after a rollback are not carried forward (the new file exists); deleting `settings.json` with Grillo closed copies the old file again. A file named by `GRILLO_SETTINGS`/`GRILLO_IMPOSTAZIONI` is read in either format and never copied. Each user file (7.1, 9.1, 9.7, 9.9, 9.11) is copied on its own: a file first created during a rollback is copied when the new version is back, while edits to files already copied are not carried forward; when the old file is newer than its copy, the log names both and says the old one is not read. `cronologia.jsonl` is copied only while `security.history` is on (otherwise a leftover `history.jsonl` is removed). |
 | 7.2 | File keys `versione`, `valori`, `importato` (`da`, `impronta`, `quando`, `ignorate`) | `grillo/impostazioni.py:681,727-728,795-797` | settings code; `avvio.py:62` reads `valori` | Rename+migrate | `version` (2), `values`, `imported` (`from`, `fingerprint`, `when`, `ignored`) | Only inside the new file. The fingerprint must be carried over, or the package `.env` is imported again over the user's choices. |
 | 7.3 | The 106 setting keys | `grillo/impostazioni.py:223-490` | user file, policies, exported files, `python -m grillo.impostazioni`, docs | Rename+migrate in the user file; Alias in policies and imported files | table 7.A | |
 | 7.4 | Choice values stored in settings | `grillo/impostazioni.py` (`scelte`, `alias`) | user file, policies, `.env` | Alias (through the existing `Impostazione.alias` map) | table 7.B | Policies and `.env` files with old values must keep working; the migration also rewrites the values. |
@@ -289,8 +289,8 @@ Written by hand or by deployment tools; one file may serve PCs with different Gr
 
 | # | Current name | Defined at | Read / written by | Decision | New name | Reason |
 |---|---|---|---|---|---|---|
-| 8.1 | `criteri.json` (machine and package, 1.16) | `grillo/impostazioni.py:822-823`; `avvio.py:59-60` | admins; every version; `avvio.py` | Alias (decision 3) | `policies.json` | The new name is read first; if it is missing, the old one. Two files at the same level are never merged. |
-| 8.2 | Sections `predefinite`, `bloccate` | `grillo/impostazioni.py:744`; `avvio.py:61-63` | same | Alias | `defaults`, `locked` | Accepted in either file. |
+| 8.1 | `criteri.json` (machine and package, 1.16) | `grillo/impostazioni.py:822-823`; `avvio.py:59-60` | admins; every version; `avvio.py` | Alias (decision 3) | `policies.json` | At each level (package, machine) both files are read when both exist, and merged: a lock or a default from either applies. Where both set the same key to different values, `criteri.json` wins (the admin's existing file) and the disagreement is reported as a problem. Reason: BUILTIN\Users can create files in `%PROGRAMDATA%\Grillo`, so a new `policies.json` (even `{}`) must never hide a lock of `criteri.json`. Revised in fix round 1 of Task 9; the first version read only one file per level. `GRILLO_POLICIES`/`GRILLO_CRITERI` name a single machine file. |
+| 8.2 | Sections `predefinite`, `bloccate` | `grillo/impostazioni.py:744`; `avvio.py:61-63` | same | Alias | `defaults`, `locked` | Accepted in either file. Both names in one file: merged, the English one wins on the same key. |
 | 8.3 | Setting keys and values inside | table 7.A / 7.B | same | Alias | 7.A / 7.B | Old keys and values accepted forever. Admins with mixed fleets keep the old names, which every version reads; 0.1.x ignores English keys (reports "unknown setting"). |
 
 ## 9. Other user files (`%APPDATA%\Grillo`)
@@ -412,7 +412,8 @@ Decided: the user accepted all eight recommendations below. The rows above follo
    with a fixed map from the new setting key to the stored target; new secrets added later get English
    targets. Copying to new targets leaves a second copy of each secret that survives when the user clears
    the key in the new version. Moving them loses the keys on rollback.
-3. **Policies file (8.1-8.3).** Recommended: read `policies.json` if present, otherwise `criteri.json`;
+3. **Policies file (8.1-8.3).** Recommended: read `policies.json` if present, otherwise `criteri.json` (revised
+   in Task 9: both are read and merged, `criteri.json` winning, see 8.1);
    accept Italian and English section and setting names in either, forever. Document that a fleet with
    0.1.x PCs must keep `criteri.json` with Italian names. The alternative is to keep `criteri.json` as the
    only name.

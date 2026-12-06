@@ -13,6 +13,7 @@ grillo\aggiorna.py dal suo percorso (e, se quello non si carica, quello della ve
 
 import importlib.util
 import json
+import logging
 import os
 import runpy
 import subprocess
@@ -24,12 +25,23 @@ ROOT = Path(__file__).resolve().parent
 MUTEX = "Local\\Grillo"  # lo stesso di grillo/config.py (INSTANCE_MUTEX): c'è finché Grillo è aperto
 
 
-def _json(path: Path) -> dict:
+def _json(path: Path, policies: bool = False) -> dict:
+    """The JSON object in the file, {} if it is missing or broken. «utf-8-sig»: PowerShell 5 writes a BOM.
+    A broken policies file counts as empty (no lock from it), as in grillo/settings.py, with a log line."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
         return {}
+    except Exception as e:
+        if policies:
+            logging.getLogger("grillo.avvio").warning("%s cannot be read (%s): no policies from it", path,
+                                                      type(e).__name__)
+        return {}
+    if not isinstance(data, dict):
+        if policies:
+            logging.getLogger("grillo.avvio").warning("%s: not a JSON object, no policies from it", path)
+        return {}
+    return data
 
 
 def _windows_it() -> bool:
@@ -47,8 +59,8 @@ def language() -> str:
     importa niente da grillo\\, che a metà aggiornamento può essere a pezzi. Non solleva mai.
 
     Legge i nomi nuovi e quelli della 0.1.x (docs/compat-contracts.md): settings.json, se no
-    impostazioni.json (il primo avvio dopo l'aggiornamento non l'ha ancora copiato); policies.json, se no
-    criteri.json; le sezioni locked/defaults e bloccate/predefinite; GRILLO_SETTINGS o GRILLO_IMPOSTAZIONI,
+    impostazioni.json (il primo avvio dopo l'aggiornamento non l'ha ancora copiato); policies.json e
+    criteri.json, tutti e due (dove non concordano vince criteri.json); le sezioni locked/defaults e bloccate/predefinite; GRILLO_SETTINGS o GRILLO_IMPOSTAZIONI,
     GRILLO_POLICIES o GRILLO_CRITERI, col valore «none» o «nessuno»."""
     choice = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
     if choice in ("en", "it"):
@@ -64,6 +76,11 @@ def language() -> str:
         def first(*paths: Path) -> Path:
             return next((f for f in paths if f.exists()), paths[0])
 
+        def both(folder: Path) -> list[Path]:
+            # policies.json and criteri.json of one level both count; criteri.json comes last and wins where
+            # they disagree (grillo/settings.py, policies_files): a new policies.json never hides a lock.
+            return [f for f in (folder / "policies.json", folder / "criteri.json") if f.exists()]
+
         def section(data: dict, *names: str) -> dict:
             out = {}
             for name in names:  # l'ultimo vince: il nome inglese
@@ -76,10 +93,10 @@ def language() -> str:
         folder = appdata / "Grillo"
         user = file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"),
                     first(folder / "settings.json", folder / "impostazioni.json"))
-        machine = file(("GRILLO_POLICIES", "GRILLO_CRITERI"),
-                       first(programdata / "Grillo" / "policies.json", programdata / "Grillo" / "criteri.json"))
-        package = first(ROOT / "policies.json", ROOT / "criteri.json")
-        policies = [_json(f) for f in (package, machine) if f is not None]  # l'ultimo vince
+        machine_default = programdata / "Grillo" / "policies.json"
+        machine = file(("GRILLO_POLICIES", "GRILLO_CRITERI"), machine_default)
+        machine_files = both(machine_default.parent) if machine == machine_default else [machine] if machine else []
+        policies = [_json(f, policies=True) for f in both(ROOT) + machine_files]  # l'ultimo vince
         levels = [section(c, "bloccate", "locked") for c in policies]
         data = _json(user) if user is not None else {}
         values = data.get("values") if "values" in data else data.get("valori")

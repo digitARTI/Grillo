@@ -20,8 +20,11 @@ ognuna tipo, predefinito, limiti, etichetta e aiuto. Un valore viene, dal più f
 {"defaults": {"reader.rate": 5}, "locked": {"engines.brain.service": "openai"}}
 ```
 
-**I nomi della 0.1.x valgono ancora, per sempre**, nei criteri: dove `policies.json` manca si legge
-`criteri.json` (mai tutti e due allo stesso livello), e in tutti e due i file valgono le sezioni
+**I nomi della 0.1.x valgono ancora, per sempre**, nei criteri: allo stesso livello (accanto al programma, o in
+`%PROGRAMDATA%\Grillo\`) valgono **tutti e due** i file, `policies.json` e `criteri.json`, se ci sono. Un blocco o
+un predefinito di uno dei due vale; dove dicono cose diverse sulla stessa impostazione vince `criteri.json` (il file
+che l'amministratore aveva già), e il diario e la diagnostica lo segnalano. Così un `policies.json` nuovo, anche
+vuoto, non toglie mai un blocco: in `%PROGRAMDATA%` un utente qualsiasi può creare file. In tutti e due i file valgono le sezioni
 `predefinite`/`bloccate` e le chiavi e i valori italiani (`"bloccate": {"lettore.velocita": 5}`). Se lo stesso
 file ha la chiave italiana e quella inglese, vince l'inglese. Chi gestisce PC con Grillo 0.1.x e PC con
 questa versione tiene `criteri.json` con i nomi italiani, che leggono tutti: la 0.1.x non conosce i nomi
@@ -53,7 +56,10 @@ Al primo avvio dopo l'aggiornamento Grillo **copia** i file dell'utente con i no
 quelli vecchi**: `impostazioni.json` diventa `settings.json` (chiavi, valori e impronta del `.env` importato
 tradotti), `tasti.json` diventa `keys.json`, `dizionario.json` diventa `dictionary.json`, `etichette.json`
 diventa `labels.json`, `cronologia.jsonl` diventa `history.jsonl`. La copia si fa solo se il file nuovo non
-c'è ancora, e il diario dice cosa ha copiato. Spegnere o cancellare la cronologia toglie anche `cronologia.jsonl`.
+c'è ancora, file per file: un file che la 0.1.x crea per la prima volta durante un ritorno indietro si copia quando
+torna la versione nuova. Il diario dice cosa ha copiato, e avvisa quando un file vecchio è più recente della sua
+copia (cambiato dopo un ritorno indietro: non si legge). `cronologia.jsonl` si copia solo se la cronologia è accesa;
+spenta, un `history.jsonl` rimasto si toglie. Spegnere o cancellare la cronologia toglie anche `cronologia.jsonl`.
 I file scritti a mano (`braille.json`, `braille_tasti.json`) non si copiano: valgono così come sono, con i nomi
 italiani (vedi [lettore.md](lettore.md)).
 

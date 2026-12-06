@@ -7,6 +7,7 @@ e141048, grillo/impostazioni.py): its .env import, then a non-default value for 
 except the keys."""
 
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -100,8 +101,21 @@ def test_migration_idempotent(tmp_path):
     old = json.loads((folder / "impostazioni.json").read_text(encoding="utf-8"))
     old["valori"]["lettore.velocita"] = 9
     (folder / "impostazioni.json").write_text(json.dumps(old), encoding="utf-8")
-    assert migrate.migrate_user_dir(folder) == []
+    later = (folder / "settings.json").stat().st_mtime + 10
+    os.utime(folder / "impostazioni.json", (later, later))
+    done = migrate.migrate_user_dir(folder)
+    assert len(done) == 1 and "impostazioni.json is newer than settings.json" in done[0] and "not read" in done[0]
     assert _open(folder).value("reader.rate") == -4
+
+
+def test_a_file_first_created_during_a_rollback_is_copied(tmp_path):
+    """Each file on its own: one that 0.1.x creates during a rollback is copied when the new version is back."""
+    folder = _user_dir(tmp_path)
+    migrate.migrate_user_dir(folder)
+    (folder / "tasti.json").write_text(json.dumps({"leggi_ora": None}), encoding="utf-8")
+    done = migrate.migrate_user_dir(folder)
+    assert len(done) == 1 and "tasti.json to keys.json" in done[0]
+    assert json.loads((folder / "keys.json").read_text(encoding="utf-8")) == {"read_time": None}
 
 
 def test_a_damaged_old_file_is_not_copied(tmp_path):
@@ -148,20 +162,47 @@ def test_policies_accept_old_keys(tmp_path, file_name, sections, italian_keys):
     (tmp_path / file_name).write_text(json.dumps({
         sections[0]: {rate: 5, theme: "scuro" if italian_keys else "dark"},
         sections[1]: {mode: "spento" if italian_keys else "off"}}), encoding="utf-8")
-    f = settings.policies_file(tmp_path)
-    assert f.name == file_name
-    s = settings.Settings(None, [f], {}, FakeVault())
+    files = settings.policies_files(tmp_path)
+    assert [f.name for f in files] == [file_name]
+    s = settings.Settings(None, files, {}, FakeVault())
     assert not s.problems, s.problems
     assert (s.value("reader.rate"), s.origin("reader.rate")) == (5, "criteri")
     assert s.value("appearance.theme") == "dark"
     assert s.value("updates.mode") == "off" and s.locked("updates.mode")
 
 
-def test_policies_json_wins_over_criteri_json(tmp_path):
+def test_a_new_policies_json_never_removes_a_lock_of_criteri_json(tmp_path):
+    """A standard user can create %PROGRAMDATA%\\Grillo\\policies.json: the admin's criteri.json still counts."""
+    (tmp_path / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.velocita": 5},
+                                                       "predefinite": {"lettore.volume": 60}}), encoding="utf-8")
+    (tmp_path / "policies.json").write_text("{}", encoding="utf-8")
+    files = settings.policies_files(tmp_path)
+    assert [f.name for f in files] == ["policies.json", "criteri.json"]
+    s = settings.Settings(tmp_path / "settings.json", files, {}, FakeVault())
+    assert (s.value("reader.rate"), s.origin("reader.rate")) == (5, "bloccata") and s.locked("reader.rate")
+    assert (s.value("reader.volume"), s.origin("reader.volume")) == (60, "criteri") and not s.problems
+    with pytest.raises(settings.Locked):
+        s.set("reader.rate", 9)
+
+
+def test_both_policies_files_count_and_criteri_json_wins_a_disagreement(tmp_path):
     (tmp_path / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.velocita": 5}}), encoding="utf-8")
-    (tmp_path / "policies.json").write_text(json.dumps({"locked": {"reader.volume": 50}}), encoding="utf-8")
-    s = settings.Settings(None, [settings.policies_file(tmp_path)], {}, FakeVault())
-    assert s.value("reader.volume") == 50 and not s.locked("reader.rate")  # never merged
+    (tmp_path / "policies.json").write_text(json.dumps({"locked": {"reader.volume": 50, "reader.rate": 9},
+                                                        "defaults": {"reader.rate": 1}}), encoding="utf-8")
+    s = settings.Settings(None, settings.policies_files(tmp_path), {}, FakeVault())
+    assert s.value("reader.volume") == 50 and s.locked("reader.volume")  # the new file counts too
+    assert s.value("reader.rate") == 5 and s.locked("reader.rate")      # the admin's file wins
+    assert "reader.rate" in s.problems["_criteri"] and "criteri.json" in s.problems["_criteri"]
+
+
+def test_the_machine_still_beats_the_package_with_both_files(tmp_path):
+    package, machine = tmp_path / "pkg", tmp_path / "pc"
+    package.mkdir()
+    machine.mkdir()
+    (package / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.velocita": 5}}), encoding="utf-8")
+    (machine / "policies.json").write_text(json.dumps({"locked": {"reader.rate": 7}}), encoding="utf-8")
+    s = settings.Settings(None, settings.policies_files(package) + settings.policies_files(machine), {}, FakeVault())
+    assert s.value("reader.rate") == 7 and not s.problems  # different levels: no disagreement to report
 
 
 def test_policies_with_both_names_in_one_file(tmp_path):
@@ -327,12 +368,29 @@ def test_launcher_policies_with_old_and_new_names(launcher, file_name, locked, d
     assert avvio.language() == "it"  # the machine beats the package
 
 
-def test_launcher_policies_json_before_criteri_json(launcher):
+def test_launcher_reads_both_policies_files(launcher):
     machine = launcher / "ProgramData" / "Grillo"
     _write(machine / "criteri.json", {"bloccate": {"general.language": "it"}})
     assert avvio.language() == "it"
+    _write(machine / "policies.json", {})
+    assert avvio.language() == "it"  # an empty new file does not remove the lock
     _write(machine / "policies.json", {"locked": {"general.language": "en"}})
+    assert avvio.language() == "it"  # where they disagree, criteri.json wins
+    (machine / "criteri.json").unlink()
     assert avvio.language() == "en"
+
+
+def test_launcher_reads_files_with_a_bom_and_ignores_broken_policies(launcher, caplog):
+    user = launcher / "AppData" / "Grillo" / "settings.json"
+    user.write_bytes(b"\xef\xbb\xbf" + json.dumps({"values": {"general.language": "it"}}).encode())
+    assert avvio.language() == "it"
+    machine = launcher / "ProgramData" / "Grillo" / "criteri.json"
+    machine.write_bytes(b"\xef\xbb\xbf" + json.dumps({"bloccate": {"general.language": "en"}}).encode())
+    assert avvio.language() == "en"  # PowerShell 5 writes a BOM
+    machine.write_text("{non json", encoding="utf-8")
+    with caplog.at_level("WARNING"):
+        assert avvio.language() == "it"  # a broken policies file: no lock from it
+    assert "criteri.json" in caplog.text
 
 
 @pytest.mark.parametrize("settings_var,policies_var", [("GRILLO_SETTINGS", "GRILLO_POLICIES"),
@@ -371,7 +429,7 @@ def test_the_other_user_files_are_copied_with_the_new_names(tmp_path):
     folder = tmp_path / "Grillo"
     folder.mkdir()
     old = _old_files(folder)
-    done = migrate.migrate_user_dir(folder)
+    done = migrate.migrate_user_dir(folder, history=True)
     assert len(done) == 4
     assert json.loads((folder / "keys.json").read_text(encoding="utf-8")) == {
         "read_title": [True, False, 84], "rotor_right": [False, True, 39, True], "read_time": None}
@@ -382,14 +440,14 @@ def test_the_other_user_files_are_copied_with_the_new_names(tmp_path):
     assert lines == [{"time": "05/12 10:00", "role": "user", "text": "che ore sono"},
                      {"time": "05/12 10:00", "role": "grillo", "text": "Sono le 10."}]
     assert all((folder / name).read_bytes() == content for name, content in old.items())  # untouched
-    assert migrate.migrate_user_dir(folder) == []
+    assert migrate.migrate_user_dir(folder, history=True) == []
 
 
 def test_without_settings_the_other_files_are_still_copied(tmp_path):
     """GRILLO_SETTINGS names another file: its folder's impostazioni.json is left alone, the rest is copied."""
     folder = _user_dir(tmp_path)
     _old_files(folder)
-    done = migrate.migrate_user_dir(folder, settings=False)
+    done = migrate.migrate_user_dir(folder, settings=False, history=True)
     assert len(done) == 4 and not (folder / "settings.json").exists() and (folder / "keys.json").exists()
 
 
@@ -419,3 +477,32 @@ def test_every_old_command_id_reaches_a_command():
     assert len(migrate.COMMAND_ALIASES) == 46
     assert set(migrate.COMMAND_ALIASES.values()) <= ids, set(migrate.COMMAND_ALIASES.values()) - ids
     assert migrate.translate_keys_file({"leggi_titolo": 1, "read_title": 2}) == {"read_title": 2}
+
+
+def test_the_history_is_copied_only_when_it_is_on(tmp_path):
+    folder = tmp_path / "Grillo"
+    folder.mkdir()
+    old = _old_files(folder)
+    assert migrate.migrate_user_dir(folder) and not (folder / "history.jsonl").exists()  # None: left alone
+    assert migrate.migrate_history(folder, False) == [] and not (folder / "history.jsonl").exists()
+    (folder / "history.jsonl").write_text('{"time": "1", "role": "user", "text": "x"}\n', encoding="utf-8")
+    assert "Removed history.jsonl" in migrate.migrate_history(folder, False)[0]
+    assert not (folder / "history.jsonl").exists()
+    assert (folder / "cronologia.jsonl").read_bytes() == old["cronologia.jsonl"]  # the old file is never touched
+    assert "to history.jsonl" in migrate.migrate_history(folder, True)[0]
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_open_copies_the_history_only_when_the_setting_is_on(tmp_path, monkeypatch, on):
+    folder = tmp_path / "Grillo"
+    folder.mkdir()
+    _old_files(folder)
+    old = json.loads(OLD_SETTINGS.read_text(encoding="utf-8"))
+    old["valori"]["sicurezza.cronologia"] = on  # the fixture has it on
+    (folder / "impostazioni.json").write_text(json.dumps(old), encoding="utf-8")
+    monkeypatch.setenv("GRILLO_SETTINGS", str(folder / "settings.json"))
+    monkeypatch.setenv("GRILLO_POLICIES", "none")
+    monkeypatch.setattr(settings, "DEVELOPMENT", True)
+    monkeypatch.setattr(settings, "ROOT", tmp_path)
+    s = settings._open(FakeVault())
+    assert s.value("security.history") is on and (folder / "history.jsonl").exists() is on

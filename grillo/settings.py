@@ -16,8 +16,8 @@ Da dove viene un valore, dal più forte al più debole:
 5. il predefinito dello schema.
 
 I criteri stanno in due file: policies.json accanto al programma (quelli del pacchetto) e
-%PROGRAMDATA%\\Grillo\\policies.json (quelli della macchina, che vincono); al posto di ognuno vale
-criteri.json, il nome della 0.1.x, se policies.json non c'è. Un valore che non va bene
+%PROGRAMDATA%\\Grillo\\policies.json (quelli della macchina, che vincono); allo stesso livello vale anche
+criteri.json, il nome della 0.1.x, e dove i due non concordano vince criteri.json. Un valore che non va bene
 (tipo sbagliato, scelta che non esiste) si salta e vale il livello sotto; un numero fuori dai limiti
 si porta al limite. In tutti e due i casi resta scritto in `problemi`.
 
@@ -718,8 +718,20 @@ class Settings:
             self._spoken_texts.clear()
             self._user, self._other = self._read_user()
             self._defaults, self._locked = {}, {}
-            for f in self.policy_files:  # l'ultimo vince
+            # L'ultimo vince. Allo stesso livello (la stessa cartella) ci possono essere policies.json e criteri.json
+            # insieme: valgono tutti e due, e dove dicono cose diverse vince criteri.json, che viene dopo (il file
+            # che l'amministratore aveva già). Così un policies.json nuovo, anche vuoto, non toglie mai un blocco.
+            level: dict[tuple[Path, str, str], tuple[Path, Any]] = {}
+            for f in self.policy_files:
                 defaults, locked_ones = self._read_policies(f)
+                for part, values in (("defaults", defaults), ("locked", locked_ones)):
+                    for k, v in values.items():
+                        before = level.get((f.parent, part, k))
+                        if before is not None and before[0] != f and before[1] != v:
+                            self.problems["_criteri"] = _("{file} and {other} set {key} differently: {file} "
+                                                          "counts").format(file=f, other=before[0], key=k)
+                            log.warning("Policies: %s and %s set %s differently: %s counts", f, before[0], k, f)
+                        level[(f.parent, part, k)] = (f, v)
                 self._defaults.update(defaults)
                 self._locked.update(locked_ones)
 
@@ -862,19 +874,33 @@ def _file(variables: tuple[str, ...], normal: Path) -> Path | None:
     return normal
 
 
-def policies_file(folder: Path) -> Path:
-    """policies.json if it is there, otherwise criteri.json of 0.1.x: two files at the same level are never
-    merged (docs/compat-contracts.md, 8.1). With neither, policies.json (missing: no policies)."""
-    new, old = folder / migrate.POLICIES_FILE, folder / migrate.OLD_POLICIES_FILE
-    return old if not new.exists() and old.exists() else new
+def policies_files(folder: Path) -> list[Path]:
+    """The policies files of one level: policies.json and criteri.json of 0.1.x, both when both are there,
+    criteri.json last so that it wins where they disagree (docs/compat-contracts.md, 8.1). A standard user can
+    create a file in %PROGRAMDATA%\\Grillo: a new policies.json must never hide the admin's criteri.json.
+    With neither, policies.json (missing: no policies)."""
+    files = [f for f in (folder / migrate.POLICIES_FILE, folder / migrate.OLD_POLICIES_FILE) if f.exists()]
+    return files or [folder / migrate.POLICIES_FILE]
+
+
+def _migrate_history(spec: Settings) -> list[str]:
+    """cronologia.jsonl of 0.1.x: copied only if the history is on now (security.history, with the policies)."""
+    if spec.user_file is None:
+        return []
+    try:
+        return migrate.migrate_history(spec.user_file.parent, bool(spec.value("security.history")))
+    except Exception as e:
+        return [f"Migration of the history failed ({type(e).__name__}: {e})"]
 
 
 def _open(credentials: Credentials | None = None) -> Settings:
     appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
     user = _file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"), appdata / "Grillo" / migrate.SETTINGS_FILE)
-    machine = _file(("GRILLO_POLICIES", "GRILLO_CRITERI"), policies_file(programdata / "Grillo"))
-    policies = [policies_file(ROOT)] + ([machine] if machine else [])
+    machine_default = programdata / "Grillo" / migrate.POLICIES_FILE
+    machine = _file(("GRILLO_POLICIES", "GRILLO_CRITERI"), machine_default)
+    machine_files = policies_files(machine_default.parent) if machine == machine_default else [machine] if machine else []
+    policies = policies_files(ROOT) + machine_files
     notes: list[str] = []
     if user is not None:
         # The files of Grillo 0.1.x, copied once with the new names (the old ones stay, for a rollback).
@@ -889,10 +915,10 @@ def _open(credentials: Credentials | None = None) -> Settings:
 
             load_dotenv(env)  # come prima: non sostituisce le variabili già impostate
         spec = Settings(user, policies, credentials=credentials)
-        spec.note[:0] = notes
+        spec.note[:0] = notes + _migrate_history(spec)
         return spec
     spec = Settings(user, policies, credentials=credentials)
-    spec.note[:0] = notes
+    spec.note[:0] = notes + _migrate_history(spec)
     if spec.to_import(env):
         try:
             outcome = spec.import_env(env)

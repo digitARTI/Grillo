@@ -4601,6 +4601,10 @@ msgid "yes, the .env counts too"
 msgstr ""
 
 #: grillo/settings.py
+msgid "{file} and {other} set {key} differently: {file} counts"
+msgstr ""
+
+#: grillo/settings.py
 msgid "{file} cannot be read ({kind}: {error})"
 msgstr ""
 
