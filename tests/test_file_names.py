@@ -84,7 +84,7 @@ def test_in_the_middle_of_a_sentence():
 
 
 def test_inside_the_dictionary():
-    integrate = [{"scritto": "backup", "detto": "becàp", "maiuscole": False}]
+    integrate = [{"written": "backup", "spoken": "becàp", "match_case": False}]
     p = d.Pronunciation([], integrate)
     assert p("backup_marzo.zip") == "becàp marzo punto zip"
 

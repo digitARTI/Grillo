@@ -2,9 +2,9 @@
 # Copyright (C) 2026 digitARTI
 """Dizionario di pronuncia: le parole che la voce sbaglia e come dirle (fase 5 del piano).
 
-Sta in dizionario.json accanto alle impostazioni dell'utente, come elenco di voci:
-    [{"scritto": "ACME", "detto": "a ci emme e", "maiuscole": false}, ...]
-«maiuscole» vero: la parola si sostituisce solo scritta esattamente così (utile per le sigle che
+Sta in dictionary.json accanto alle impostazioni dell'utente, come elenco di voci:
+    [{"written": "ACME", "spoken": "a ci emme e", "match_case": false}, ...]
+«match_case» vero: la parola si sostituisce solo scritta esattamente così (utile per le sigle che
 sono anche parole). Vale per la voce del lettore e per quella dell'assistente.
 
 Sotto quello dell'utente c'è un elenco integrato, risorse/pronuncia_inglese.json, nello stesso formato:
@@ -22,7 +22,7 @@ import os
 import re
 from pathlib import Path
 
-from . import settings
+from . import migrate, settings
 from .i18n import _
 from .languages import profile
 from .file_names import normalize as _file_names
@@ -34,7 +34,7 @@ BUILT_IN = Path(__file__).parent / "risorse" / "pronuncia_inglese.json"
 
 def file() -> Path | None:
     user = settings.SETTINGS.user_file
-    return user.parent / "dizionario.json" if user else None
+    return user.parent / "dictionary.json" if user else None
 
 
 def _read(f: Path, what: str) -> list[dict]:
@@ -47,9 +47,11 @@ def _read(f: Path, what: str) -> list[dict]:
         return []
     voices = []
     for v in data if isinstance(data, list) else []:
-        if isinstance(v, dict) and str(v.get("scritto", "")).strip():
-            voices.append({"scritto": str(v["scritto"]).strip(), "detto": str(v.get("detto", "")).strip(),
-                         "maiuscole": bool(v.get("maiuscole"))})
+        if isinstance(v, dict):
+            v = migrate.dictionary_entry(v)  # also the Italian keys of 0.1.x (scritto, detto, maiuscole)
+        if isinstance(v, dict) and str(v.get("written", "")).strip():
+            voices.append({"written": str(v["written"]).strip(), "spoken": str(v.get("spoken", "")).strip(),
+                           "match_case": bool(v.get("match_case"))})
     return voices
 
 
@@ -69,8 +71,8 @@ def read_built_in(f: Path | None = None) -> list[dict]:
 
 def merge(integrate: list[dict], user: list[dict]) -> list[dict]:
     """Le voci integrate che l'utente non ha ridefinito, poi le sue: a parità di parola vince lui."""
-    own = {v["scritto"].casefold() for v in user}
-    return [v for v in integrate if v["scritto"].casefold() not in own] + list(user)
+    own = {v["written"].casefold() for v in user}
+    return [v for v in integrate if v["written"].casefold() not in own] + list(user)
 
 
 def save_voices(voices: list[dict], f: Path | None = None) -> None:
@@ -85,8 +87,8 @@ def save_voices(voices: list[dict], f: Path | None = None) -> None:
 
 def _rules(voices: list[dict]) -> list[tuple]:
     """Le voci pronte per sostituire: prima quelle da scrivere esattamente così, poi le altre."""
-    exact = {v["scritto"]: v["detto"] for v in voices if v["maiuscole"]}
-    free = {v["scritto"].lower(): v["detto"] for v in voices if not v["maiuscole"]}
+    exact = {v["written"]: v["spoken"] for v in voices if v["match_case"]}
+    free = {v["written"].lower(): v["spoken"] for v in voices if not v["match_case"]}
     rules = []
     for words, options, key in ((exact, 0, str), (free, re.I, str.lower)):
         if words:

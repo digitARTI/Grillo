@@ -8,7 +8,7 @@ vista guardando il ritaglio dell'elemento. Da lì in poi il lettore lo dice con 
 
 Un elemento si riconosce da programma, tipo e AutomationId; se l'AutomationId manca, da classe e
 posizione nella finestra (a passi di 8 pixel: regge piccoli spostamenti, non un ridisegno della
-finestra). Le etichette stanno in etichette.json accanto alle impostazioni dell'utente.
+finestra). Le etichette stanno in labels.json accanto alle impostazioni dell'utente.
 """
 
 import ctypes
@@ -60,7 +60,7 @@ class Labels:
         if self._f is not None:
             return self._f
         user = settings.SETTINGS.user_file
-        return user.parent / "etichette.json" if user else None
+        return user.parent / "labels.json" if user else None
 
     def load(self) -> None:
         f = self.file()

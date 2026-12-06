@@ -552,8 +552,8 @@ def test_the_touchpad_mode_that_does_not_start_says_so(language, reader_tp, monk
 def test_the_fingers_go_through_the_queue_and_become_gestures(reader_tp, monkeypatch):
     l = reader_tp
     done = []
-    for name in ("rotore_destra", "rotore_sinistra", "rotore_su", "rotore_giu", "oggetto_successivo",
-                 "oggetto_precedente", "oggetto_attiva"):
+    for name in ("rotor_right", "rotor_left", "rotor_up", "rotor_down", "object_next",
+                 "object_previous", "object_activate"):
         monkeypatch.setattr(l, sys.modules[type(l).__module__].commands.method(name),
                             lambda name=name: done.append(name), raising=False)
     l.rotor_context = lambda: "altro"
@@ -564,11 +564,11 @@ def test_the_fingers_go_through_the_queue_and_become_gestures(reader_tp, monkeyp
     l.touchpad.on_fingers({}, 1.2)
     assert done == []
     _drain(l)
-    assert done == ["oggetto_successivo"]
+    assert done == ["object_next"]
     for name in ("gira+", "gira-", "su", "giu", "sinistra", "doppio_tocco"):
         l._gesture(name)
-    assert done[1:] == ["rotore_destra", "rotore_sinistra", "rotore_su", "rotore_giu", "oggetto_precedente",
-                         "oggetto_attiva"]
+    assert done[1:] == ["rotor_right", "rotor_left", "rotor_up", "rotor_down", "object_previous",
+                         "object_activate"]
     l._gesture("tocco_due")
     assert l.voice.spoken[-1] == "[taci]"
 

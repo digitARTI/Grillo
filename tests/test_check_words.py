@@ -11,8 +11,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 
 import check_words as p  # noqa: E402
 
-VOICES = [{"scritto": "backup", "detto": "becap"}, {"scritto": "cloud", "detto": "claud"},
-        {"scritto": "download", "detto": "daunlod"}]
+VOICES = [{"written": "backup", "spoken": "becap"}, {"written": "cloud", "spoken": "claud"},
+        {"written": "download", "spoken": "daunlod"}]
 
 
 def test_arguments():

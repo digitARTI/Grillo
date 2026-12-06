@@ -228,7 +228,7 @@ class Interface(QObject):
             self.send("supervisore", {"t": "aggiorna" if what == "aggiorna" else "torna_indietro"})
             return
         if what == "voce":
-            self.send("nucleo", {"t": "comando", "nome": "cambia_voce"})
+            self.send("nucleo", {"t": "comando", "nome": "change_voice"})
             return
         factories = {
             "menu": lambda: windows.MenuGrillo(self),

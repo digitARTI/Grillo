@@ -199,23 +199,23 @@ def check_keys_labels_backspace() -> None:
     base = commands.active_ones({})
     step("tasti: senza scelte valgono quelli di base", base == commands.COMMANDS)
     k = (False, False, VK["k"])
-    new_ones = commands.active_ones({"leggi_titolo": k, "leggi_ora": None})
+    new_ones = commands.active_ones({"read_title": k, "read_time": None})
     old_t = (False, False, VK["t"])
     step("tasti: un comando cambia tasto e uno resta senza",
-          new_ones.get(k, ("",))[0] == "leggi_titolo" and old_t not in new_ones
-          and not any(m == "leggi_ora" for m, _, _ in new_ones.values())
+          new_ones.get(k, ("",))[0] == "read_title" and old_t not in new_ones
+          and not any(m == "read_time" for m, _, _ in new_ones.values())
           and new_ones[k][1] == "K", f"{new_ones.get(k)}")
-    stolen = commands.active_ones({"leggi_titolo": (False, False, VK["b"])})
-    step("tasti: un tasto preso a un altro comando vince", stolen[(False, False, VK["b"])][0] == "leggi_titolo")
-    f = TMP / "tasti.json"
-    commands.save_custom({"leggi_titolo": k, "leggi_ora": None}, f)
-    step("tasti: si salvano e si rileggono", commands.custom(f) == {"leggi_titolo": k, "leggi_ora": None})
+    stolen = commands.active_ones({"read_title": (False, False, VK["b"])})
+    step("tasti: un tasto preso a un altro comando vince", stolen[(False, False, VK["b"])][0] == "read_title")
+    f = TMP / "keys.json"
+    commands.save_custom({"read_title": k, "read_time": None}, f)
+    step("tasti: si salvano e si rileggono", commands.custom(f) == {"read_title": k, "read_time": None})
     step("tasti: nomi a voce", commands.key_name((True, True, VK["su"])) == "Control più Maiuscolo più freccia su")
 
-    e = Labels(TMP / "etichette.json")
+    e = Labels(TMP / "labels.json")
     d = {"pid": os.getpid(), "tipo": 50000, "id_auto": "btnAllega", "nome": "", "rect": (10, 10, 16, 16)}
     e.set(d, "Allega")
-    e2 = Labels(TMP / "etichette.json")
+    e2 = Labels(TMP / "labels.json")
     step("etichette: si salvano e si riconoscono dall'AutomationId", e2.name(d) == "Allega"
           and e2.name({**d, "id_auto": "altro"}) == "", signature(d) or "")
     old_cells = reader.LABELS.voices
@@ -223,7 +223,7 @@ def check_keys_labels_backspace() -> None:
     step("etichette: il lettore dice il nome imparato", reader.phrase(d) == "Allega, pulsante", reader.phrase(d))
     reader.LABELS.voices = old_cells
     e.set(d, "")
-    step("etichette: un nome vuoto toglie l'etichetta", Labels(TMP / "etichette.json").name(d) == "")
+    step("etichette: un nome vuoto toglie l'etichetta", Labels(TMP / "labels.json").name(d) == "")
 
     c = reader._deleted
     step("backspace: il carattere tolto dalla riga si riconosce",
@@ -247,9 +247,9 @@ def check_route_dictionary() -> None:
     from grillo import route
     from grillo.dictionary import Pronunciation
 
-    cases = {"Leggi il titolo.": "leggi_titolo", "Grillo, dove sono?": "dove_sono", "che ore sono": "leggi_ora",
-            "Che ore sono a New York?": None, "riassumi la pagina per favore": "riassumi",
-            "apri il blocco note": None, "ripeti": "ripeti_risposta"}
+    cases = {"Leggi il titolo.": "read_title", "Grillo, dove sono?": "where_am_i", "che ore sono": "read_time",
+            "Che ore sono a New York?": None, "riassumi la pagina per favore": "summarize",
+            "apri il blocco note": None, "ripeti": "repeat_answer"}
     wrong_cases = {f: route.command(f) for f, expected in cases.items() if route.command(f) != expected}
     step("comandi detti: la grammatica è stretta", not wrong_cases, str(wrong_cases) if wrong_cases else f"{len(cases)} frasi")
     name = "comandi detti: il classificatore capisce le parafrasi e lascia il resto al cervello"
@@ -258,7 +258,7 @@ def check_route_dictionary() -> None:
         t0 = time.perf_counter()
         route.prepare(wait=True)
         loaded = time.perf_counter() - t0
-        cases = {"mi leggi il titolo per favore": "leggi_titolo", "parla un po' più veloce": "piu_veloce",
+        cases = {"mi leggi il titolo per favore": "read_title", "parla un po' più veloce": "faster",
                 "che ore sono a Tokyo": None, "rallenta il video": None,
                 "fammi un riassunto della riunione di ieri": None, "seleziona tutto il testo": None}
         t0 = time.perf_counter()
@@ -269,8 +269,8 @@ def check_route_dictionary() -> None:
         route._classifier = None
     else:  # una prova saltata è un errore
         step(name, False, f"manca il modello del classificatore: {model}")
-    p = Pronunciation([{"scritto": "ACME", "detto": "a ci emme e", "maiuscole": True},
-                   {"scritto": "kokoro", "detto": "Cocòro", "maiuscole": False}])
+    p = Pronunciation([{"written": "ACME", "spoken": "a ci emme e", "match_case": True},
+                   {"written": "kokoro", "spoken": "Cocòro", "match_case": False}])
     spoken = p("La sigla ACME, non acme, e la voce Kokoro.")
     step("dizionario: sostituisce le parole intere", spoken == "La sigla a ci emme e, non acme, e la voce Cocòro.", spoken)
 

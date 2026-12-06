@@ -17,21 +17,21 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The grammar of the spoken commands as it was in grillo/instrada.py before the profiles (0.1.19).
 LEGACY_PHRASES = {
-    "leggi il titolo|che finestra e|in che finestra sono|titolo della finestra": "leggi_titolo",
-    "dove sono|dove mi trovo": "dove_sono",
-    "che ore sono|che ora e|dimmi l ora|che giorno e oggi|che giorno e": "leggi_ora",
-    "leggi la finestra|leggi tutta la finestra|leggi tutto": "leggi_finestra",
-    "leggi da qui|continua a leggere|leggi da qui in poi": "leggi_da_qui",
-    "leggi la selezione|cosa ho selezionato|che cosa ho selezionato": "leggi_selezione",
-    "leggi la barra di stato|barra di stato": "leggi_stato",
-    "leggi la riga|che riga e": "leggi_riga",
-    "descrivi la schermata|descrivi lo schermo|cosa c e sullo schermo|che cosa c e sullo schermo": "descrivi_schermata",
-    "riassumi|riassumi la pagina|riassumi la schermata|fammi un riassunto": "riassumi",
-    "parla piu veloce|piu veloce|voce piu veloce": "piu_veloce",
-    "parla piu lento|parla piu piano|piu lento|voce piu lenta": "piu_lento",
-    "parla piu forte|voce piu forte|alza la voce": "piu_forte",
-    "voce piu bassa|abbassa la voce": "piu_piano",
-    "ripeti|ripeti la risposta|cosa hai detto": "ripeti_risposta",
+    "leggi il titolo|che finestra e|in che finestra sono|titolo della finestra": "read_title",
+    "dove sono|dove mi trovo": "where_am_i",
+    "che ore sono|che ora e|dimmi l ora|che giorno e oggi|che giorno e": "read_time",
+    "leggi la finestra|leggi tutta la finestra|leggi tutto": "read_window",
+    "leggi da qui|continua a leggere|leggi da qui in poi": "read_from_here",
+    "leggi la selezione|cosa ho selezionato|che cosa ho selezionato": "read_selection",
+    "leggi la barra di stato|barra di stato": "read_status_bar",
+    "leggi la riga|che riga e": "read_line",
+    "descrivi la schermata|descrivi lo schermo|cosa c e sullo schermo|che cosa c e sullo schermo": "describe_screen",
+    "riassumi|riassumi la pagina|riassumi la schermata|fammi un riassunto": "summarize",
+    "parla piu veloce|piu veloce|voce piu veloce": "faster",
+    "parla piu lento|parla piu piano|piu lento|voce piu lenta": "slower",
+    "parla piu forte|voce piu forte|alza la voce": "louder",
+    "voce piu bassa|abbassa la voce": "quieter",
+    "ripeti|ripeti la risposta|cosa hai detto": "repeat_answer",
 }
 
 
@@ -51,16 +51,16 @@ def test_italian_profile_matches_legacy():
         for phrase in phrases.split("|"):
             assert route.grammar(phrase) == command, phrase
     # As people say them: accents, punctuation, «Grillo» and «per favore» around.
-    assert route.grammar("Grillo, che ore sono?") == "leggi_ora"
-    assert route.grammar("che finestra è per favore") == "leggi_titolo"
+    assert route.grammar("Grillo, che ore sono?") == "read_time"
+    assert route.grammar("che finestra è per favore") == "read_title"
     assert route.grammar("what time is it") is None
 
 
 def test_english_commands(english):
-    assert route.grammar("what time is it") == "leggi_ora"
-    assert route.grammar("Where am I?") == "dove_sono"
-    assert route.grammar("read the title") == "leggi_titolo"
-    assert route.grammar("Grillo, what's the time please") == "leggi_ora"
+    assert route.grammar("what time is it") == "read_time"
+    assert route.grammar("Where am I?") == "where_am_i"
+    assert route.grammar("read the title") == "read_title"
+    assert route.grammar("Grillo, what's the time please") == "read_time"
     assert route.grammar("che ore sono") is None
     assert (route.command("open notepad") or route.BRAIN) == route.BRAIN
 
@@ -202,7 +202,7 @@ def test_module_constants_follow_language(code, expected, tmp_path):
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert {k: out[k] for k in expected} == expected
     assert out["schema"] == ["", "", ""]  # the language's default, decided when used
-    assert out["time"] == "leggi_ora"
+    assert out["time"] == "read_time"
 
 
 def test_a_user_file_with_the_old_explicit_defaults_keeps_working(settings_tmp):

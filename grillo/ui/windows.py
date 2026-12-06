@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QPushButton, QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout)
 
-from .. import dictionary, settings
+from .. import dictionary, migrate, settings
 from ..config import ROOT
 from ..i18n import _, ngettext
 from ..settings import read
@@ -273,7 +273,7 @@ class DictionaryWindow(QDialog):
             self._line(voice)
         v.addWidget(self.table, 1)
         line = QHBoxLayout()
-        for b in (_button(_("&Add"), lambda: self._line({"scritto": "", "detto": "", "maiuscole": False}, True)),
+        for b in (_button(_("&Add"), lambda: self._line({"written": "", "spoken": "", "match_case": False}, True)),
                   _button(_("&Remove"), self._remove, _("Removes the selected word")),
                   _button(_("&Listen"), self._listen, _("Says how the selected word is pronounced")),
                   _button(_("&Save"), self._save), _button(_("&Close"), self.close)):
@@ -284,11 +284,11 @@ class DictionaryWindow(QDialog):
     def _line(self, voice: dict, new_one: bool = False) -> None:
         i = self.table.rowCount()
         self.table.insertRow(i)
-        self.table.setItem(i, 0, QTableWidgetItem(voice["scritto"]))
-        self.table.setItem(i, 1, QTableWidgetItem(voice["detto"]))
+        self.table.setItem(i, 0, QTableWidgetItem(voice["written"]))
+        self.table.setItem(i, 1, QTableWidgetItem(voice["spoken"]))
         check = QTableWidgetItem()
         check.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-        check.setCheckState(Qt.Checked if voice["maiuscole"] else Qt.Unchecked)
+        check.setCheckState(Qt.Checked if voice["match_case"] else Qt.Unchecked)
         self.table.setItem(i, 2, check)
         if new_one:
             self.table.setCurrentCell(i, 0)
@@ -299,8 +299,8 @@ class DictionaryWindow(QDialog):
         for i in range(self.table.rowCount()):
             written = (self.table.item(i, 0).text() if self.table.item(i, 0) else "").strip()
             if written:
-                out.append({"scritto": written, "detto": (self.table.item(i, 1).text() or "").strip(),
-                            "maiuscole": self.table.item(i, 2).checkState() == Qt.Checked})
+                out.append({"written": written, "spoken": (self.table.item(i, 1).text() or "").strip(),
+                            "match_case": self.table.item(i, 2).checkState() == Qt.Checked})
         return out
 
     def _remove(self) -> None:
@@ -332,18 +332,19 @@ class History:
 
     def __init__(self):
         self.voices: list[tuple[str, str, str]] = []  # (ora, ruolo, testo)
-        self._file = None
+        self._file = self._old_file = None
         user = settings.SETTINGS.user_file
         if user is not None:
-            self._file = user.parent / "cronologia.jsonl"
+            self._file = user.parent / "history.jsonl"
+            self._old_file = user.parent / "cronologia.jsonl"  # 0.1.x: copied once to history.jsonl (migrate.py)
             if read("security.history"):
                 self._load()
 
     def _load(self) -> None:
         try:
             for line in self._file.read_text(encoding="utf-8").splitlines()[-500:]:
-                d = json.loads(line)
-                self.voices.append((d["ora"], d["ruolo"], d["testo"]))
+                d = migrate.history_line(json.loads(line))  # the keys of 0.1.x too
+                self.voices.append((d["time"], d["role"], d["text"]))
         except (OSError, ValueError, KeyError):
             pass
 
@@ -354,18 +355,23 @@ class History:
             try:
                 self._file.parent.mkdir(parents=True, exist_ok=True)
                 with self._file.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps({"ora": voice[0], "ruolo": role, "testo": text}, ensure_ascii=False) + "\n")
+                    f.write(json.dumps({"time": voice[0], "role": role, "text": text}, ensure_ascii=False) + "\n")
             except OSError as e:
                 log.warning("Cronologia non salvata: %s", e)
 
+    def _remove_files(self) -> None:
+        # The copy left for a rollback goes too: the user asked for the history not to stay on disk.
+        for f in (self._file, self._old_file):
+            if f is not None:
+                f.unlink(missing_ok=True)
+
     def save_to_file(self, yes: bool) -> None:
-        if not yes and self._file is not None:
-            self._file.unlink(missing_ok=True)  # spenta: quello che c'era sul disco non resta
+        if not yes:
+            self._remove_files()  # spenta: quello che c'era sul disco non resta
 
     def delete(self) -> None:
         self.voices.clear()
-        if self._file is not None:
-            self._file.unlink(missing_ok=True)
+        self._remove_files()
 
     def text(self) -> str:
         who = {"user": _("You"), "grillo": "Grillo"}

@@ -268,14 +268,14 @@ def tries() -> None:
     branches = [c.tree.topLevelItem(i).text(0) for i in range(c.tree.topLevelItemCount())]
     step("comandi: divisi per argomento, più i tasti senza Grillo",
           branches == [n for n, _ in commands.CATEGORIES] + [r[0] for r in commands.WITHOUT_GRILLO], ", ".join(branches))
-    voice = c.voices["leggi_titolo"]
+    voice = c.voices["read_title"]
     c.tree.setCurrentItem(voice)
     step("comandi: la voce dice tasto e spiegazione", "Grillo più T" in voice.data(0, Qt.AccessibleTextRole)
-          and commands.EXPLANATIONS["leggi_titolo"] in voice.data(0, Qt.AccessibleTextRole)
-          and c.explanation.text() == commands.EXPLANATIONS["leggi_titolo"])
-    done = c.applica("leggi_titolo", (True, False, 0x4B))  # Control+K: libero
+          and commands.EXPLANATIONS["read_title"] in voice.data(0, Qt.AccessibleTextRole)
+          and c.explanation.text() == commands.EXPLANATIONS["read_title"])
+    done = c.applica("read_title", (True, False, 0x4B))  # Control+K: libero
     step("comandi: un tasto nuovo si salva e il lettore lo sa", done and "tasti" in ui.changed_ones
-          and commands.custom().get("leggi_titolo") == (True, False, 0x4B)
+          and commands.custom().get("read_title") == (True, False, 0x4B)
           and "Control più K" in voice.text(1) and c.tree.currentItem() is voice)
     c.tree.setCurrentItem(c.tree.topLevelItem(0))
     step("comandi: un argomento non si cambia", c._method() is None)
@@ -293,11 +293,11 @@ def tries() -> None:
     step("menu: Invio apre la voce scelta", ("apri", "impostazioni") in ui.sent)
 
     d = windows.DictionaryWindow(ui)
-    d._line({"scritto": "ACME", "detto": "a ci emme e", "maiuscole": True})
+    d._line({"written": "ACME", "spoken": "a ci emme e", "match_case": True})
     d._save()
     from grillo import dictionary
 
-    step("dizionario: si salva e avvisa", dictionary.read_voices()[0]["detto"] == "a ci emme e" and "dizionario" in ui.changed_ones)
+    step("dizionario: si salva e avvisa", dictionary.read_voices()[0]["spoken"] == "a ci emme e" and "dizionario" in ui.changed_ones)
 
     g = guide.Guide(ui)
     g.speed.setValue(-2)

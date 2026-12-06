@@ -348,3 +348,74 @@ def test_launcher_accepts_old_and_new_variables(launcher, monkeypatch, settings_
     _write(launcher / "ProgramData" / "Grillo" / "policies.json", {"locked": {"general.language": "it"}})
     monkeypatch.setenv(policies_var, off)
     assert avvio.language() == "en"  # no user file, no machine policies: Windows (not Italian)
+
+
+# --- the other user files (docs/compat-contracts.md, section 9) ----------------------------------
+
+def _old_files(folder: Path) -> dict[str, bytes]:
+    files = {
+        "tasti.json": json.dumps({"leggi_titolo": [True, False, 84], "rotore_destra": [False, True, 39, True],
+                                  "leggi_ora": None}).encode(),
+        "dizionario.json": json.dumps([{"scritto": "ACME", "detto": "a ci emme e", "maiuscole": True},
+                                       {"scritto": "kokoro", "detto": "Cocòro"}], ensure_ascii=False).encode(),
+        "etichette.json": json.dumps({"outlook.exe|50000|id=btnAllega": "Allega"}).encode(),
+        "cronologia.jsonl": ('{"ora": "05/12 10:00", "ruolo": "user", "testo": "che ore sono"}\n'
+                             '{"ora": "05/12 10:00", "ruolo": "grillo", "testo": "Sono le 10."}\n').encode(),
+    }
+    for name, content in files.items():
+        (folder / name).write_bytes(content)
+    return files
+
+
+def test_the_other_user_files_are_copied_with_the_new_names(tmp_path):
+    folder = tmp_path / "Grillo"
+    folder.mkdir()
+    old = _old_files(folder)
+    done = migrate.migrate_user_dir(folder)
+    assert len(done) == 4
+    assert json.loads((folder / "keys.json").read_text(encoding="utf-8")) == {
+        "read_title": [True, False, 84], "rotor_right": [False, True, 39, True], "read_time": None}
+    assert json.loads((folder / "dictionary.json").read_text(encoding="utf-8")) == [
+        {"written": "ACME", "spoken": "a ci emme e", "match_case": True}, {"written": "kokoro", "spoken": "Cocòro"}]
+    assert (folder / "labels.json").read_bytes() == old["etichette.json"]  # 9.10: the content does not change
+    lines = [json.loads(x) for x in (folder / "history.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert lines == [{"time": "05/12 10:00", "role": "user", "text": "che ore sono"},
+                     {"time": "05/12 10:00", "role": "grillo", "text": "Sono le 10."}]
+    assert all((folder / name).read_bytes() == content for name, content in old.items())  # untouched
+    assert migrate.migrate_user_dir(folder) == []
+
+
+def test_without_settings_the_other_files_are_still_copied(tmp_path):
+    """GRILLO_SETTINGS names another file: its folder's impostazioni.json is left alone, the rest is copied."""
+    folder = _user_dir(tmp_path)
+    _old_files(folder)
+    done = migrate.migrate_user_dir(folder, settings=False)
+    assert len(done) == 4 and not (folder / "settings.json").exists() and (folder / "keys.json").exists()
+
+
+def test_the_dictionary_reads_both_key_names(tmp_path):
+    from grillo import dictionary
+
+    f = tmp_path / "dictionary.json"
+    f.write_text(json.dumps([{"scritto": "ACME", "detto": "acme", "maiuscole": True},
+                             {"written": "kokoro", "spoken": "Cocòro"}]), encoding="utf-8")
+    assert dictionary.read_voices(f) == [{"written": "ACME", "spoken": "acme", "match_case": True},
+                                         {"written": "kokoro", "spoken": "Cocòro", "match_case": False}]
+
+
+def test_a_history_line_reads_both_key_names():
+    assert migrate.history_line({"ora": "1", "ruolo": "user", "testo": "x"}) == {"time": "1", "role": "user", "text": "x"}
+    assert migrate.history_line({"time": "1", "role": "user", "text": "x"}) == {"time": "1", "role": "user", "text": "x"}
+
+
+def test_every_old_command_id_reaches_a_command():
+    """Decision 5: the 46 Italian ids of 0.1.x map to ids that exist now (the reader's methods)."""
+    import ast
+
+    tree = ast.parse((ROOT / "grillo" / "commands.py").read_text(encoding="utf-8"))
+    ids = {n.elts[0].value for n in ast.walk(tree) if isinstance(n, ast.Tuple) and len(n.elts) == 3
+           and isinstance(n.elts[0], ast.Constant) and isinstance(n.elts[0].value, str)
+           and isinstance(n.elts[1], (ast.Constant, ast.Call))}
+    assert len(migrate.COMMAND_ALIASES) == 46
+    assert set(migrate.COMMAND_ALIASES.values()) <= ids, set(migrate.COMMAND_ALIASES.values()) - ids
+    assert migrate.translate_keys_file({"leggi_titolo": 1, "read_title": 2}) == {"read_title": 2}

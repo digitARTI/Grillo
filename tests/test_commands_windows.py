@@ -44,24 +44,28 @@ def test_name_with_alt(c, language):
 
 
 def test_rotor_keys(c):
-    assert c.COMMANDS[(False, False, 0x27, True)][0] == "rotore_destra"
-    assert c.COMMANDS[(False, False, 0x25, True)][0] == "rotore_sinistra"
-    assert c.COMMANDS[(False, False, 0x26, True)][0] == "rotore_su"
-    assert c.COMMANDS[(False, False, 0x28, True)][0] == "rotore_giu"
-    assert c.COMMANDS[(False, True, 0x54)][0] == "modalita_touchpad"
+    assert c.COMMANDS[(False, False, 0x27, True)][0] == "rotor_right"
+    assert c.COMMANDS[(False, False, 0x25, True)][0] == "rotor_left"
+    assert c.COMMANDS[(False, False, 0x26, True)][0] == "rotor_up"
+    assert c.COMMANDS[(False, False, 0x28, True)][0] == "rotor_down"
+    assert c.COMMANDS[(False, True, 0x54)][0] == "touchpad_mode"
 
 
 def test_old_and_new_json_keys(c, tmp_path):
-    f = tmp_path / "tasti.json"
-    f.write_text('{"leggi_titolo": [true, false, 84], "rotore_destra": [false, true, 39, true]}', encoding="utf-8")
-    assert c.custom(f) == {"leggi_titolo": (True, False, 84), "rotore_destra": (False, True, 39, True)}
-    c.save_custom({"rotore_destra": (False, True, 39, True)}, f)
-    assert c.custom(f) == {"rotore_destra": (False, True, 39, True)}
+    f = tmp_path / "keys.json"
+    f.write_text('{"read_title": [true, false, 84], "rotor_right": [false, true, 39, true]}', encoding="utf-8")
+    assert c.custom(f) == {"read_title": (True, False, 84), "rotor_right": (False, True, 39, True)}
+    # The Italian command ids of 0.1.x (tasti.json, decision 5) stay readable; the English one wins.
+    f.write_text('{"leggi_titolo": [true, false, 84], "rotore_destra": [false, true, 39, true], "leggi_ora": null, '
+                 '"rotor_right": [false, true, 40, true]}', encoding="utf-8")
+    assert c.custom(f) == {"read_title": (True, False, 84), "rotor_right": (False, True, 40, True), "read_time": None}
+    c.save_custom({"rotor_right": (False, True, 39, True)}, f)
+    assert c.custom(f) == {"rotor_right": (False, True, 39, True)}
 
 
 def test_the_reader_has_the_rotor_methods():
     reader = pytest.importorskip("grillo.reader")
-    for m in ("rotore_destra", "rotore_sinistra", "rotore_su", "rotore_giu", "modalita_touchpad"):
+    for m in ("rotor_right", "rotor_left", "rotor_up", "rotor_down", "touchpad_mode"):
         assert callable(getattr(reader.Reader, reader.commands.method(m)))
 
 
@@ -124,8 +128,8 @@ def test_every_branch_without_grillo_has_voices(c, language):
 
 
 def test_argument_of(c, language):
-    assert c.argument_of("leggi_titolo") == tr("Reading")
-    assert c.argument_of("rotore_giu") == tr("Rotor")
+    assert c.argument_of("read_title") == tr("Reading")
+    assert c.argument_of("rotor_down") == tr("Rotor")
     assert c.argument_of("non_esiste") is None
 
 # --- Alt tenuto dopo un comando -------------------------------------------------------------------
@@ -209,13 +213,13 @@ def test_even_with_fakes_the_neutral_key_is_not_a_command(keys):
 
 def test_the_tables_are_made_in_the_grillo_language(c, language):
     assert c.key_name(None) == tr("no key")
-    assert c.main()["leggi_ocr"] == (False, True, 0x42)
-    assert c.COMMANDS[(False, True, 0x42)] == ("leggi_ocr", tr("Shift plus B"),
+    assert c.main()["read_ocr"] == (False, True, 0x42)
+    assert c.COMMANDS[(False, True, 0x42)] == ("read_ocr", tr("Shift plus B"),
                                               tr("the text in the window, read from the pixels"))
     assert c.CATEGORIES[0][0] == tr("Reading")
     assert c.WITHOUT_GRILLO[0][0] == tr("Web pages, without the Grillo key")
     if language == "en":
-        assert c.COMMANDS[(False, True, 0x42)] == ("leggi_ocr", "Shift plus B",
+        assert c.COMMANDS[(False, True, 0x42)] == ("read_ocr", "Shift plus B",
                                                   "the text in the window, read from the pixels")
         assert c.key_name(None) == "no key"
 
@@ -223,5 +227,5 @@ def test_the_tables_are_made_in_the_grillo_language(c, language):
 def test_the_arguments_quoted_in_the_explanations_exist(c, language):
     titles = {r[0] for r in c.WITHOUT_GRILLO}
     quotes = ("«{}»" if language == "it" else '"{}"')
-    for method in ("revisione", "modalita_touchpad"):
+    for method in ("review", "touchpad_mode"):
         assert any(quotes.format(t) in c.EXPLANATIONS[method] for t in titles), method

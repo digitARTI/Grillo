@@ -152,7 +152,7 @@ There is **no Run registry value and no scheduled task**: start with Windows is 
 | 5.9 | `--lettore`, `--console`, `--overlay`, `--con-scheda`, `--porta` | `grillo/__main__.py:442-447` | developers, benches, docs; `grillo/agente.py:166` (same version) | Rename | `--reader`, `--console`, `--overlay`, `--with-board`, `--port` | No installed artifact uses them. Update `docs/lettore.md`, `docs/assistente.md`, `tools/bench_*`. |
 | 5.10 | `python -m grillo.agente` | `grillo/agente.py` | none today (only an old docstring says an installer registered it; no released installer did) | Rename | per Task 8 | No shortcut in any released installer calls it. |
 | 5.11 | `python -m grillo.overlay --avviso TEXT` | `grillo/overlay.py:1027`; `grillo/agente.py:151` | the agent, same version | Rename | `--notice` | |
-| 5.12 | `python -m grillo.impostazioni [--schema] [--importa-env FILE]` | `grillo/impostazioni.py:880-885` | developers, `docs/configurazione.md` | Rename | per Task 8; `--import-env` | Development command; update the docs. |
+| 5.12 | `python -m grillo.impostazioni [--schema] [--importa-env FILE]` | `grillo/impostazioni.py:880-885` | developers, `docs/configurazione.md` | Rename | `python -m grillo.settings`; `--import-env` (`--importa-env` still accepted) | Development command; update the docs. |
 
 ## 6. Environment variables
 
@@ -185,7 +185,7 @@ and writes `"versione": 1`.
 
 | # | Current name | Defined at | Read / written by | Decision | New name | Reason |
 |---|---|---|---|---|---|---|
-| 7.1 | `impostazioni.json` | `grillo/impostazioni.py:821`; `avvio.py:58` | every version; the new `avvio.py`; all other user files sit beside it (`file_utente.parent`) | Rename+migrate | `settings.json` | First start: if `settings.json` is missing and `impostazioni.json` exists, translate keys and values into the new file; leave the old file untouched for a rollback. The new `avvio.py` reads `settings.json`, then `impostazioni.json`. |
+| 7.1 | `impostazioni.json` | `grillo/impostazioni.py:821`; `avvio.py:58` | every version; the new `avvio.py`; all other user files sit beside it (`file_utente.parent`) | Rename+migrate | `settings.json` | First start: if `settings.json` is missing and `impostazioni.json` exists, translate keys and values into the new file; leave the old file untouched for a rollback. The new `avvio.py` reads `settings.json`, then `impostazioni.json`. Changes made in 0.1.x after a rollback are not carried forward (the new file exists); deleting `settings.json` with Grillo closed copies the old file again. A file named by `GRILLO_SETTINGS`/`GRILLO_IMPOSTAZIONI` is read in either format and never copied. |
 | 7.2 | File keys `versione`, `valori`, `importato` (`da`, `impronta`, `quando`, `ignorate`) | `grillo/impostazioni.py:681,727-728,795-797` | settings code; `avvio.py:62` reads `valori` | Rename+migrate | `version` (2), `values`, `imported` (`from`, `fingerprint`, `when`, `ignored`) | Only inside the new file. The fingerprint must be carried over, or the package `.env` is imported again over the user's choices. |
 | 7.3 | The 106 setting keys | `grillo/impostazioni.py:223-490` | user file, policies, exported files, `python -m grillo.impostazioni`, docs | Rename+migrate in the user file; Alias in policies and imported files | table 7.A | |
 | 7.4 | Choice values stored in settings | `grillo/impostazioni.py` (`scelte`, `alias`) | user file, policies, `.env` | Alias (through the existing `Impostazione.alias` map) | table 7.B | Policies and `.env` files with old values must keep working; the migration also rewrites the values. |
@@ -301,50 +301,52 @@ whole folder, `grillo/installa_passi.py:55-58`).
 
 | # | Current name | Defined at | Read / written by | Decision | New name | Reason |
 |---|---|---|---|---|---|---|
-| 9.1 | `tasti.json` | `grillo/comandi.py:271-275` | keyboard-commands window; every version | Rename+migrate | `keys.json` | Written by the UI. Copy-migration as 7.1. |
+| 9.1 | `tasti.json` | `grillo/comandi.py:271-275` | keyboard-commands window; every version | Rename+migrate | `keys.json` | Written by the UI. Copy-migration as 7.1, with the command ids translated. `keys.json` itself also accepts the old ids. |
 | 9.2 | `tasti.json` content: `{<command id>: [ctrl, shift, vk(, alt)] \| null}` — the 46 command ids (table 9.A) | `grillo/comandi.py:64-121,278-311` | same | Alias (decision 5) | table 9.A | The ids are the reader's method names, which Task 8 renames; a hand-edited or restored old file must keep working. The list format is unchanged. |
 | 9.3 | `braille.json` (file name) | `grillo/lettore.py:2108`; `grillo/braille_presentazione.py:206` | written by hand | Unchanged | | Already English. |
-| 9.4 | `braille.json` vocabulary: sections `ordine`, `ruoli`, `stati`, `per_ruolo`, `app`; pieces `intestazione`, `nome`, `ruolo`, `stato`, `posizione`, `contesto`; default role `elemento`; 30 role ids (`pulsante`, `casella di controllo`, …) and 17 state ids (`selezionata`, `non selezionata`, …) | `grillo/braille_presentazione.py:41,46-69,148,162-205` | written by hand; documented in the module docstring and docs | Alias (decision 4) | `order`, `roles`, `states`, `per_role`, `app`; `header`, `name`, `role`, `state`, `position`, `context`; `element`; English role and state ids (e.g. `button`, `check box`, `checked`) | A file written by hand cannot be migrated behind the user's back. `per_role` may also use the spoken role text, as today. |
+| 9.4 | `braille.json` vocabulary: sections `ordine`, `ruoli`, `stati`, `per_ruolo`, `app`; pieces `intestazione`, `nome`, `ruolo`, `stato`, `posizione`, `contesto`; default role `elemento`; 30 role ids (`pulsante`, `casella di controllo`, …) and 17 state ids (`selezionata`, `non selezionata`, …) | `grillo/braille_presentazione.py:41,46-69,148,162-205` | written by hand; documented in the module docstring and docs | Alias (decision 4) | `order`, `roles`, `states`, `per_role`, `app`; `header`, `name`, `role`, `state`, `position`, `context`; `element`; English role and state ids (`grillo/braille_presentation.py` `ROLE_ALIASES`, `STATE_ALIASES`: e.g. `button`, `check box`, `checked`; the item-with-a-check-box states `spuntato`, `non spuntato`, `spuntato in parte` are `ticked`, `not ticked`, `half ticked`, because in English they are spoken like `checked`) | A file written by hand cannot be migrated behind the user's back. `per_role` may also use the spoken role text, as today. With an Italian and an English name in one file, the English one wins. |
 | 9.5 | `braille_tasti.json` (file name) | `grillo/lettore.py:373,806` | written by hand | Alias (decision 4) | `braille_keys.json` | The new name is read first; if it is missing, the old one. |
-| 9.6 | `braille_tasti.json` vocabulary: gesture names (`punto1`…`punto8`, `spazio`, `spazio_sinistro`/`_destro`, `avanti`, `indietro`, `joystick_*`, `dpad_*`, `bilanciere_*`, `tasto_*`, `instradamento<n>_<k>`, `carattere:<c>`), action prefixes `barra:`, `tasti:`, `comando:`, bar actions `avanti`, `indietro`, `studio`, key names (`maiusc`, `invio`, `canc`, `inizio`, `fine`, `pagsu`, `paggiu`, `su`, `giu`, `sinistra`, `destra`, `applicazioni`, `spazio`, …) | `grillo/braille_tasti.py:30-66,90-130`; `grillo/braille_hid.py:48-52`; `grillo/braille_brlapi.py:48-109`; `grillo/braille_produttori/*.py` | written by hand | Alias (decision 4) | `dot1`…`dot8`, `space`, `forward`, `back`, `rocker_*`, `key_*`, `routing<n>_<k>`, `char:<c>`; `display:`, `keys:`, `command:`; `forward`, `back`, `study`; `shift`, `enter`, `delete`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `applications`, `space`, … | Same as 9.4. Command ids after `comando:` follow 9.A. |
+| 9.6 | `braille_tasti.json` vocabulary: gesture names (`punto1`…`punto8`, `spazio`, `spazio_sinistro`/`_destro`, `avanti`, `indietro`, `joystick_*`, `dpad_*`, `bilanciere_*`, `tasto_*`, `instradamento<n>_<k>`, `carattere:<c>`), action prefixes `barra:`, `tasti:`, `comando:`, bar actions `avanti`, `indietro`, `studio`, key names (`maiusc`, `invio`, `canc`, `inizio`, `fine`, `pagsu`, `paggiu`, `su`, `giu`, `sinistra`, `destra`, `applicazioni`, `spazio`, …) | `grillo/braille_tasti.py:30-66,90-130`; `grillo/braille_hid.py:48-52`; `grillo/braille_brlapi.py:48-109`; `grillo/braille_produttori/*.py` | written by hand | Alias (decision 4) | `dot1`…`dot8`, `space`, `space_left`/`space_right`, `forward`, `back`, `joystick_up`/`down`/`left`/`right`/`center`, `dpad_*` likewise, `rocker_up`/`down`/`pressed`, `key_<name>` (BrlAPI keys: `key_home`, `key_end`, `key_delete`, `key_tab`…), `routing<n>_<k>`, `char:<c>`; `display:`, `keys:`, `command:`; `forward`, `back`, `study`; `shift`, `enter`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right`, `applications`, `space` (`grillo/braille_keys.py` `gesture_name`, `action_name`) | Same as 9.4. Command ids after `comando:`/`command:` follow 9.A. The drivers may still produce Italian key names: the reader turns them into the English ones before using the map. |
 | 9.7 | `dizionario.json` | `grillo/dizionario.py:35-37` | dictionary window; every version | Rename+migrate | `dictionary.json` | Written by the UI. |
 | 9.8 | `dizionario.json` keys `scritto`, `detto`, `maiuscole` | `grillo/dizionario.py:40-52,76-83` | same; the built-in `grillo/risorse/pronuncia_inglese.json` uses the same keys | Rename+migrate | `written`, `spoken`, `match_case` | Migrated with the file; the built-in list ships inside `grillo\` and changes with the code. |
 | 9.9 | `etichette.json` | `grillo/etichette.py:63` | Grillo+E; every version | Rename+migrate | `labels.json` | Written by the reader. |
 | 9.10 | `etichette.json` keys: `<exe>\|<UIA control type>\|id=<AutomationId>` or `<exe>\|<type>\|<class>\|x,y,w,h` | `grillo/etichette.py:35-49` | same | Unchanged | | No Italian in it; changing the format would forget every label. |
-| 9.11 | `cronologia.jsonl` | `grillo/interfaccia/finestre.py:338` | history window | Rename+migrate | `history.jsonl` | |
+| 9.11 | `cronologia.jsonl` | `grillo/interfaccia/finestre.py:338` | history window | Rename+migrate | `history.jsonl` | Turning the history off, or deleting it, removes the old copy too: the user asked for nothing to stay on disk. |
 | 9.12 | `cronologia.jsonl` keys `ora`, `ruolo`, `testo` (role values `user`, `grillo`) | `grillo/interfaccia/finestre.py:341-357` | same | Rename+migrate | `time`, `role`, `text` | Migrated with the file. |
 | 9.13 | `touchpad_ripristino.json` (keys are Windows `TOUCHPAD_PARAMETERS` field names) | `grillo/touchpad.py:156-158,183` | written when touchpad mode starts, removed when the gestures are restored; read at the next reader start, which can be a **different** version (a crash with an update pending, or a rollback) | Unchanged | | Crash-recovery state that any version may have to read. A rollback version looks only for this name (`grillo/touchpad.py:158`), and with copy semantics a renamed file would never go away. The content already uses Windows' English field names. |
 
-### 9.A Command ids (`tasti.json` keys, `comando:` actions)
+### 9.A Command ids (`keys.json` keys, `command:` actions)
 
-Defined in `grillo/comandi.py:64-121`. The new ids are proposals; Task 8 fixes them when it renames the
-methods, and the old→new map is kept forever.
+Defined in `grillo/commands.py`; the old→new map is `grillo/migrate.py` `COMMAND_ALIASES`, kept forever for
+reading (decision 5). The new ids are the reader's method names as Task 8 renamed them (Task 9 also renamed the
+method `aggiorna` to `update`), so some differ from the proposals first written here (`say_all`, `rotor_next`,
+`switch_voice`, `rate_up`, `quit`...).
 
-| Current | Proposed | Current | Proposed |
+| 0.1.x | Now | 0.1.x | Now |
 |---|---|---|---|
-| `leggi_focus` | `read_focus` | `cerca` | `find` |
-| `leggi_titolo` | `read_title` | `cerca_successivo` | `find_next` |
-| `leggi_finestra` | `read_window` | `cerca_precedente` | `find_previous` |
-| `leggi_riga` | `read_line` | `rotore_destra` | `rotor_next` |
-| `leggi_da_qui` | `say_all` | `rotore_sinistra` | `rotor_previous` |
-| `leggi_selezione` | `read_selection` | `rotore_su` | `rotor_up` |
-| `leggi_stato` | `read_status_bar` | `rotore_giu` | `rotor_down` |
-| `dove_sono` | `where_am_i` | `modalita_touchpad` | `touchpad_mode` |
-| `leggi_ora` | `read_time` | `leggi_ocr` | `read_ocr` |
-| `oggetto_successivo` | `object_next` | `revisione` | `screen_review` |
-| `oggetto_precedente` | `object_previous` | `etichetta` | `label` |
-| `oggetto_contenitore` | `object_parent` | `etichetta_vista` | `label_by_vision` |
-| `oggetto_contenuto` | `object_first_child` | `cambia_voce` | `switch_voice` |
-| `oggetto_corrente` | `object_current` | `piu_veloce` | `rate_up` |
-| `oggetto_attiva` | `object_activate` | `piu_lento` | `rate_down` |
-| `cambia_modalita` | `toggle_browse_mode` | `piu_forte` | `volume_up` |
-| `parla_assistente` | `talk_to_assistant` | `piu_piano` | `volume_down` |
-| `chiedi` | `ask` | `cambia_eco_caratteri` | `toggle_character_echo` |
-| `ripeti_risposta` | `repeat_answer` | `cambia_eco_parole` | `toggle_word_echo` |
-| `annulla` | `cancel` | `aiuto` | `help` |
-| `descrivi_schermata` | `describe_screen` | `menu` | `menu` |
-| `descrivi_immagine` | `describe_image` | `aggiorna` | `update` |
-| `riassumi` | `summarize` | `chiudi` | `quit` |
+| `aggiorna` | `update` | `leggi_selezione` | `read_selection` |
+| `aiuto` | `help` | `leggi_stato` | `read_status_bar` |
+| `annulla` | `cancel` | `leggi_titolo` | `read_title` |
+| `cambia_eco_caratteri` | `change_character_echo` | `menu` | `menu` |
+| `cambia_eco_parole` | `change_word_echo` | `modalita_touchpad` | `touchpad_mode` |
+| `cambia_modalita` | `change_mode` | `oggetto_attiva` | `object_activate` |
+| `cambia_voce` | `change_voice` | `oggetto_contenitore` | `object_parent` |
+| `cerca` | `find` | `oggetto_contenuto` | `object_first_child` |
+| `cerca_precedente` | `find_previous` | `oggetto_corrente` | `object_current` |
+| `cerca_successivo` | `find_next` | `oggetto_precedente` | `object_previous` |
+| `chiedi` | `ask` | `oggetto_successivo` | `object_next` |
+| `chiudi` | `close` | `parla_assistente` | `talk_to_assistant` |
+| `descrivi_immagine` | `describe_image` | `piu_forte` | `louder` |
+| `descrivi_schermata` | `describe_screen` | `piu_lento` | `slower` |
+| `dove_sono` | `where_am_i` | `piu_piano` | `quieter` |
+| `etichetta` | `label` | `piu_veloce` | `faster` |
+| `etichetta_vista` | `vision_label` | `revisione` | `review` |
+| `leggi_da_qui` | `read_from_here` | `riassumi` | `summarize` |
+| `leggi_finestra` | `read_window` | `ripeti_risposta` | `repeat_answer` |
+| `leggi_focus` | `read_focus` | `rotore_destra` | `rotor_right` |
+| `leggi_ocr` | `read_ocr` | `rotore_giu` | `rotor_down` |
+| `leggi_ora` | `read_time` | `rotore_sinistra` | `rotor_left` |
+| `leggi_riga` | `read_line` | `rotore_su` | `rotor_up` |
 
 ## 10. Assistant memory (`<install>\memoria\<app>.json`)
 

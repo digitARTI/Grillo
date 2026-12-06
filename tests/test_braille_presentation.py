@@ -51,11 +51,32 @@ def test_the_rules_of_a_program_apply_only_there():
 def test_a_badly_written_file_counts_for_what_is_understood_and_says_the_rest():
     rules, warnings = validate({"ordine": ["nome", "colore"], "ruoli": {"pulsante": 3, "menu": "m"},
                              "boh": 1, "app": {"Excel.EXE": {"ordine": "nome"}}})
-    assert rules["ordine"] == ["nome"]
-    assert rules["ruoli"] == {"menu": "m"}
+    assert rules["order"] == ["name"]
+    assert rules["roles"] == {"menu": "m"}
     assert rules["app"] == {"excel": {}}
     assert any("colore" in a for a in warnings) and any("boh" in a for a in warnings)
     assert any("app.Excel.EXE" in a for a in warnings)
+
+
+def test_english_and_italian_names_give_the_same_rules():
+    """braille.json written by hand for 0.1.x keeps working (decision 4): Italian sections, parts, roles and
+    states mean the English ones."""
+    italian = {"ordine": ["ruolo", "nome", "stato"], "ruoli": {"pulsante": "pl", "elemento": "el"},
+               "stati": {"non selezionata": "no", "spuntato": "v"},
+               "per_ruolo": {"collegamento": {"ordine": ["ruolo", "nome"]}},
+               "app": {"excel": {"ordine": ["nome"], "stati": {"selezionata": "si"}}}}
+    english = {"order": ["role", "name", "state"], "roles": {"button": "pl", "element": "el"},
+               "states": {"not checked": "no", "ticked": "v"},
+               "per_role": {"link": {"order": ["role", "name"]}},
+               "app": {"excel": {"order": ["name"], "states": {"checked": "si"}}}}
+    assert validate(italian) == validate(english) and not validate(italian)[1]
+    p, q = Presentation(italian), Presentation(english)
+    for parts in (CHECKBOX, ITEM, LINK, [("nome", "Invia"), ("ruolo", "pulsante")]):
+        assert p.text(parts) == q.text(parts) and p.text(parts, app="excel") == q.text(parts, app="excel")
+    assert p.text(CHECKBOX) == "csl Ricordami no" and p.text(LINK) == "lnk Home"
+    # Both names in one file: the English one wins.
+    assert validate({"ordine": ["nome"], "order": ["role"], "ruoli": {"pulsante": "a"},
+                     "roles": {"button": "b"}})[0] == {"order": ["role"], "roles": {"button": "b"}}
 
 
 def test_it_reads_from_the_file_and_a_broken_file_leaves_the_base_presentation(tmp_path):
@@ -104,9 +125,11 @@ def test_every_role_and_state_has_its_abbreviation_in_every_language_and_in_ital
     assert set(bp.ABBREVIATED_ROLES[language]) == set(bp._spoken_roles())
     assert set(bp.ABBREVIATED_STATES[language]) == set(bp._spoken_states())
     if language == "it":
-        assert all(i == t for i, t in bp._spoken_roles().items())   # italiano: l'id è il detto di sempre
-        assert all(i == t for i, t in bp._spoken_states().items())
+        # In italiano il detto è l'id della 0.1.x, che braille.json accetta ancora: porta allo stesso id.
+        assert all(bp.ROLE_ALIASES.get(t, t) == i for i, t in bp._spoken_roles().items())
+        assert all(bp.STATE_ALIASES.get(t, t) == i for i, t in bp._spoken_states().items())
     else:
+        assert all(i == t for i, t in bp._spoken_roles().items())   # in inglese l'id è il detto
         spoken_texts = list(bp._spoken_roles().values())
         assert len(spoken_texts) == len(set(spoken_texts))
 

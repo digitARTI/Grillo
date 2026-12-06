@@ -269,12 +269,12 @@ touchpad](#il-rotore-sul-touchpad))
     estensioni stanno nel modulo e non nel dizionario perché molte sono anche parole (app, log, c).
   - Vale per tutte le voci, prima del dizionario, ma come le parole inglesi non per il testo di un
     campo o di un documento.
-- **Etichette imparate** ([grillo/etichette.py](grillo/etichette.py)): per i controlli che non
+- **Etichette imparate** ([grillo/labels.py](grillo/labels.py)): per i controlli che non
   hanno un nome, come le icone.
   - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.
   - Grillo+Maiuscolo+E chiede il nome alla vista sul ritaglio dell'elemento: Invio lo salva.
-  - Da lì il lettore usa quel nome. Le etichette stanno in `etichette.json` accanto alle
-    impostazioni.
+  - Da lì il lettore usa quel nome. Le etichette stanno in `labels.json` accanto alle
+    impostazioni (`etichette.json` nella 0.1.x: si copia al primo avvio).
   - Un elemento si riconosce da programma, tipo e AutomationId; se l'AutomationId manca, da
     classe e posizione nella finestra.
 - **Grillo+Maiuscolo+D** descrive l'immagine o l'elemento dove sei arrivato, mandando alla vista
@@ -304,7 +304,8 @@ touchpad](#il-rotore-sul-touchpad))
 - **Tasti personalizzabili**: nella finestra dei comandi scegli un comando, «Cambia il tasto» e
   premi il nuovo tasto. I tasti senza il tasto Grillo non si cambiano.
   - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
-  - Le scelte stanno in `tasti.json`, e il lettore le usa subito.
+  - Le scelte stanno in `keys.json` (`tasti.json` nella 0.1.x: si copia al primo avvio, e gli id italiani dei
+    comandi valgono ancora), e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
   `uiAccess`).
   - **LibreOffice**: del documento di Writer e delle celle di Calc non si legge il testo mentre ci
@@ -535,7 +536,7 @@ stato fissa) né la grafica tattile: vanno disegnate con chi usa queste barre.
   che c'era, anche se nel frattempo è cambiato.
 - La barra non dipende dalla voce: con la voce zittita continua a mostrare tutto.
 
-**Tasti della barra.** Quelli di base seguono NVDA; si cambiano in `braille_tasti.json` (qui sotto).
+**Tasti della barra.** Quelli di base seguono NVDA; si cambiano in `braille_keys.json` (qui sotto).
 
 | Tasto | Che cosa fa |
 |---|---|
@@ -573,22 +574,28 @@ pagine web) la barra mostra l'intestazione della colonna quando si cambia colonn
 **Conferme dell'assistente.** Quando l'assistente chiede una conferma la domanda resta sulla barra finché non si
 risponde: s o n scritte sulla tastiera braille valgono come S e N.
 
-**Cambiare i tasti.** Nel file `braille_tasti.json`, accanto a `braille.json`, una combinazione per riga: i nomi
-dei tasti uniti da «+» (`punto1`…`punto8`, `spazio`, `avanti`, `indietro`, `joystick_su`… e, per le barre dei
-produttori, i nomi che si leggono nel diario della barra) e l'azione. Per esempio:
+**Cambiare i tasti.** Nel file `braille_keys.json`, accanto a `braille.json`, una combinazione per riga: i nomi
+dei tasti uniti da «+» (`dot1`…`dot8`, `space`, `space_left`, `space_right`, `forward`, `back`, `joystick_up`,
+`rocker_up`, `key_home`… e, per le barre dei produttori, i nomi che si leggono nel diario della barra) e l'azione.
+Per esempio:
 
 ```json
 {
-  "spazio+punto1+punto4": "comando:leggi_focus",
-  "bilanciere_su": "barra:indietro",
-  "punto8": null
+  "space+dot1+dot4": "command:read_focus",
+  "rocker_up": "display:back",
+  "dot8": null
 }
 ```
 
-Le azioni sono `barra:avanti`, `barra:indietro`, `barra:studio`, `tasti:` con una combinazione (`tasti:ctrl+s`,
-`tasti:alt+f4`) e `comando:` con il nome di un comando di Grillo (quelli della finestra dei comandi; il nome è nel
-diario della barra quando un tasto non ha comando). `null` toglie una combinazione. Il file si rilegge come
-`braille.json`.
+Le azioni sono `display:forward`, `display:back`, `display:study`, `keys:` con una combinazione (`keys:ctrl+s`,
+`keys:alt+f4`, `keys:shift+tab`) e `command:` con il nome di un comando di Grillo (quelli della finestra dei comandi;
+il nome è nel diario della barra quando un tasto non ha comando). `null` toglie una combinazione. Il file si rilegge
+come `braille.json`.
+
+I nomi della 0.1.x valgono ancora, per sempre: il file `braille_tasti.json` (letto se `braille_keys.json` non c'è;
+i due non si fondono), i tasti `punto1`, `spazio`, `avanti`, `bilanciere_su`, `tasto_inizio`…, le azioni
+`barra:avanti`, `tasti:maiusc+tab`, `comando:leggi_focus` con gli id italiani dei comandi. Il file non si
+copia né si riscrive: è scritto a mano.
 
 **Impostazioni**, categoria Braille: usare o no la barra, i driver dei produttori, il tipo di barra e la porta
 (per quelle che non si trovano da sole), la tabella (italiano a 6 punti, italiano a 8 punti di braille
@@ -598,26 +605,32 @@ NVDA; senza liblouis (un aggiornamento del solo codice non la porta) Grillo usa 
 riserva.
 
 **Come si presenta un elemento.** Quello che va sulla barra per un elemento, l'ordine e le abbreviazioni si
-scelgono nel file `braille.json`, accanto alle impostazioni (nella stessa cartella di `tasti.json`). Tutto è
+scelgono nel file `braille.json`, accanto alle impostazioni (nella stessa cartella di `keys.json`). Tutto è
 facoltativo; quello che manca resta com'è. Per esempio:
 
 ```json
 {
-  "ordine": ["nome", "ruolo", "stato", "posizione"],
-  "ruoli": {"pulsante": "btn", "collegamento": ""},
-  "stati": {"non selezionato": ""},
-  "per_ruolo": {"collegamento": {"ordine": ["ruolo", "nome"]}},
-  "app": {"excel": {"ordine": ["nome", "stato"]}}
+  "order": ["name", "role", "state", "position"],
+  "roles": {"button": "btn", "link": ""},
+  "states": {"not selected": ""},
+  "per_role": {"link": {"order": ["role", "name"]}},
+  "app": {"excel": {"order": ["name", "state"]}}
 }
 ```
 
-- `ordine`: i pezzi (`intestazione`, `nome`, `ruolo`, `stato`, `posizione`, `contesto`) e la loro sequenza; uno
-  che manca non si mostra. `intestazione` è quella della colonna in una tabella, `contesto` il titolo della
+- `order`: i pezzi (`header`, `name`, `role`, `state`, `position`, `context`) e la loro sequenza; uno
+  che manca non si mostra. `header` è l'intestazione della colonna in una tabella, `context` il titolo della
   finestra quando si cambia finestra.
-- `ruoli`, `stati`: come si scrive un ruolo o uno stato, con il nome che dice la voce; `""` lo toglie.
-- `per_ruolo`: un ordine diverso per un ruolo. Per gli elementi di cui la voce non dice il ruolo (una voce di
+- `roles`, `states`: come si scrive un ruolo o uno stato, con il suo id inglese (`button`, `check box`,
+  `checked`…, in [grillo/braille_presentation.py](../grillo/braille_presentation.py)) o con il nome che dice la
+  voce; `""` lo toglie.
+- `per_role`: un ordine diverso per un ruolo. Per gli elementi di cui la voce non dice il ruolo (una voce di
   elenco) vale il nome che gli dà Windows.
 - `app`: le stesse regole, solo per un programma (il nome dell'eseguibile senza `.exe`).
+
+I nomi della 0.1.x valgono ancora, per sempre: `ordine`, `ruoli`, `stati`, `per_ruolo`, i pezzi `nome`,
+`ruolo`…, gli id italiani dei ruoli e degli stati (`pulsante`, `non selezionata`…). Se lo stesso file ha il nome
+italiano e quello inglese, vince l'inglese.
 
 Il file si rilegge quando cambi un'impostazione del braille o riavvii il lettore (Diagnostica, «Riavvia il
 lettore»). Se qualcosa non va, `logs\braille.log` dice che cosa è stato scartato e perché.

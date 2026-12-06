@@ -53,7 +53,9 @@ Al primo avvio dopo l'aggiornamento Grillo **copia** i file dell'utente con i no
 quelli vecchi**: `impostazioni.json` diventa `settings.json` (chiavi, valori e impronta del `.env` importato
 tradotti), `tasti.json` diventa `keys.json`, `dizionario.json` diventa `dictionary.json`, `etichette.json`
 diventa `labels.json`, `cronologia.jsonl` diventa `history.jsonl`. La copia si fa solo se il file nuovo non
-c'è ancora, e il diario dice cosa ha copiato.
+c'è ancora, e il diario dice cosa ha copiato. Spegnere o cancellare la cronologia toglie anche `cronologia.jsonl`.
+I file scritti a mano (`braille.json`, `braille_tasti.json`) non si copiano: valgono così come sono, con i nomi
+italiani (vedi [lettore.md](lettore.md)).
 
 Così, se si torna alla versione di prima (Grillo+N > Torna alla versione precedente, o un aggiornamento che
 non parte), la 0.1.x ritrova le impostazioni com'erano al momento dell'aggiornamento. Il prezzo:

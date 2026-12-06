@@ -165,12 +165,12 @@ _ECHO_ATTRIBUTES = {
     "eco_caratteri": "character_echo",
     "eco_parole": "word_echo",
 }
-_ROTOR_SETTINGS = {"velocita": ("piu_veloce", "piu_lento"), "volume": ("piu_forte", "piu_piano"),
-                        "eco_caratteri": ("cambia_eco_caratteri",) * 2, "eco_parole": ("cambia_eco_parole",) * 2}
+_ROTOR_SETTINGS = {"velocita": ("faster", "slower"), "volume": ("louder", "quieter"),
+                        "eco_caratteri": ("change_character_echo",) * 2, "eco_parole": ("change_word_echo",) * 2}
 # I gesti della modalità touchpad (gesti.py): sempre, solo in una pagina in navigazione, altrove.
-_ROTOR_GESTURES = {"gira+": "rotore_destra", "gira-": "rotore_sinistra", "su": "rotore_su", "giu": "rotore_giu"}
+_ROTOR_GESTURES = {"gira+": "rotor_right", "gira-": "rotor_left", "su": "rotor_up", "giu": "rotor_down"}
 _PAGE_GESTURES = {"destra": VK["giu"], "sinistra": VK["su"], "doppio_tocco": VK["invio"]}
-_OBJECT_GESTURES = {"destra": "oggetto_successivo", "sinistra": "oggetto_precedente", "doppio_tocco": "oggetto_attiva"}
+_OBJECT_GESTURES = {"destra": "object_next", "sinistra": "object_previous", "doppio_tocco": "object_activate"}
 _NEUTRAL = 0xFF  # un codice che non è nessun tasto (come in tasti.py): Alt lasciato dopo non apre il menu
 _EXTENDED, _KEY_UP = 1, 2  # KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP
 
@@ -453,7 +453,7 @@ class Reader:
         self.app_modules = Registry.stock(self, window_name)
         self.module = self.app_modules.default  # il modulo del focus annunciato
         self.rotor = Rotor()
-        self._bar_map = braille_keys.key_map(_file_braille("braille_tasti.json"), _command_methods())
+        self._bar_map = braille_keys.key_map(_file_braille_keys(), _command_methods())
         self._typing = braille_keys.Writing(self._back)   # la parola scritta dalla tastiera braille
         self._studio = False               # modalità studio: un tasto di instradamento dice il carattere
         self._header = ""            # l'intestazione di colonna mostrata per ultima sulla barra
@@ -487,7 +487,7 @@ class Reader:
     def _on_command(self, ctrl: bool, shift: bool, vk: int, alt: bool) -> None:
         t = time.perf_counter()
         tp = self.touchpad
-        if tp is not None and self.commands.get(commands.key(ctrl, shift, vk, alt), ("",))[0] == "modalita_touchpad":
+        if tp is not None and self.commands.get(commands.key(ctrl, shift, vk, alt), ("",))[0] == "touchpad_mode":
             # Esce dalla modalità touchpad: il mouse si sblocca subito, anche se il thread del lettore è fermo
             # su un'applicazione che non risponde. Il resto (gesti di Windows, voce) lo fa il comando dalla coda.
             tp.active = False
@@ -741,14 +741,16 @@ class Reader:
         di instradamento."""
         log_bar.info("Tasti della barra: %s", g)
         self.voice.origin = t
+        # I nomi inglesi (braille_keys.gesture_name): alcuni driver danno ancora quelli italiani.
         # Barre con lo spazio sinistro e destro: per i comandi e per scrivere valgono come lo spazio.
-        keys = frozenset("spazio" if k in ("spazio_sinistro", "spazio_destro") else k for k in g.keys)
+        keys = frozenset("space" if k in ("space_left", "space_right") else k
+                         for k in braille_keys.gesture_names(g.keys))
         if keys != g.keys:
             g = braille_hid.Gesture(keys, g.cells)
         if self._confirm_asked is not None:
             self._bar_confirm(g)
             return
-        if g.keys not in ({"avanti"}, {"indietro"}):
+        if g.keys not in ({"forward"}, {"back"}):
             self.voice.silence()   # come un tasto della tastiera; scorrere no: si segue la lettura con il dito
         if g.cells and not g.keys:
             self._typing.end()
@@ -757,20 +759,20 @@ class Reader:
             else:
                 self._bar_route(g.cells[0])
             return
-        if len(g.keys) == 1 and next(iter(g.keys)).startswith("carattere:"):
+        if len(g.keys) == 1 and next(iter(g.keys)).startswith("char:"):
             # Un carattere già tradotto da BRLTTY con la sua tabella: si scrive com'è.
             self._typing.end()
-            self._bar_write(0, next(iter(g.keys))[len("carattere:"):])
+            self._bar_write(0, next(iter(g.keys))[len("char:"):])
             return
         action = self._bar_map.get(braille_keys.key(g.keys))
-        if action == "tasti:backspace" and self._typing.cells:
+        if action == "keys:backspace" and self._typing.cells:
             self._bar_write(*self._typing.delete())   # punto 7 dentro una parola: via l'ultima cella
         elif action:
             self._typing.end()
             self._bar_action(action)
         elif braille_keys.only_dots(g.keys):
             self._bar_write(*self._typing.cell(braille_keys.dots(g.keys)))
-        elif g.keys == {"spazio"}:
+        elif g.keys == {"space"}:
             self._typing.end()
             self._bar_write(0, " ")
         else:
@@ -778,24 +780,24 @@ class Reader:
 
     def _bar_action(self, action: str) -> None:
         kind, what = action.split(":", 1)
-        if kind == "barra" and what == "avanti":
+        if kind == "display" and what == "forward":
             # Solo in un campo che va a capo: in uno di una riga (indirizzi, ricerca) giù sceglierebbe un suggerimento.
             if not self.braille.forward() and self.braille.with_cursor() and self._more_lines(time.perf_counter()):
                 # In fondo alla riga di un campo si passa alla riga dopo, dall'inizio (come in NVDA).
                 self._bar_arrow(0x28)
                 self._bar_arrow(0x24)
-        elif kind == "barra" and what == "indietro":
+        elif kind == "display" and what == "back":
             if not self.braille.back() and self.braille.with_cursor() and self._more_lines(time.perf_counter()):
                 # All'inizio della riga di un campo si torna alla fine della riga prima.
                 self._bar_arrow(0x26)
                 self._bar_arrow(0x23)
-        elif kind == "barra" and what == "studio":
+        elif kind == "display" and what == "study":
             self._studio = not self._studio
             spoken = (_("Study mode: the routing keys say the character") if self._studio
                      else _("Study mode off"))
             self.voice.say(spoken, force=True)
             self.braille.message(_("study") if self._studio else _("study off"), time.perf_counter())
-        elif kind == "tasti":
+        elif kind == "keys":
             codes = braille_keys.combination(what) or []
             if len(codes) == 1 and (codes[0][0] in _MOVES or codes[0][0] == 0x0D):
                 self._bar_arrow(codes[0][0], speak=True)
@@ -805,7 +807,7 @@ class Reader:
                 if len(codes) == 1:
                     self._key(codes[0][0], "", t, from_bar=True)   # Backspace, Tab, Esc: come dall'hook
                 self._key_at, self._verify = t, t + AFTER_KEY
-        elif kind == "comando":
+        elif kind == "command":
             self._with_echo(getattr(self, commands.method(what)))
 
     def _bar_write(self, delete: int, text: str) -> None:
@@ -838,19 +840,19 @@ class Reader:
     def _bar_confirm(self, g: "braille_hid.Gesture") -> None:
         """Una domanda dell'assistente in attesa: s o n scritte sulla tastiera braille rispondono. La risposta
         viene da chi ha davanti la barra, quindi da chi ha letto la domanda (channel.py)."""
-        if g.keys == {"avanti"}:
+        if g.keys == {"forward"}:
             self.braille.forward()      # una domanda più lunga della barra si legge scorrendo
             return
-        if g.keys == {"indietro"}:
+        if g.keys == {"back"}:
             self.braille.back()
             return
-        if self._bar_map.get(braille_keys.key(g.keys)) == "tasti:esc":
+        if self._bar_map.get(braille_keys.key(g.keys)) == "keys:esc":
             self._confirm_key(VK["esc"], time.perf_counter())
             return
         if braille_keys.only_dots(g.keys):
             letter = self._back([braille_keys.dots(g.keys)]).lower()
-        elif len(g.keys) == 1 and next(iter(g.keys)).startswith("carattere:"):
-            letter = next(iter(g.keys))[len("carattere:"):].lower()   # già tradotta da BRLTTY
+        elif len(g.keys) == 1 and next(iter(g.keys)).startswith("char:"):
+            letter = next(iter(g.keys))[len("char:"):].lower()   # già tradotta da BRLTTY
         else:
             letter = ""
         vk = {"s": VK["s"], "y": VK["y"], "n": VK["n"]}.get(letter, 0)  # sì o yes: la S e la Y valgono uguale
@@ -892,7 +894,7 @@ class Reader:
     def _braille_settings(self, keys: set[str]) -> None:
         """Le impostazioni del braille cambiate dall'interfaccia: valgono subito (thread del lettore)."""
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
-        self._bar_map = braille_keys.key_map(_file_braille("braille_tasti.json"), _command_methods())
+        self._bar_map = braille_keys.key_map(_file_braille_keys(), _command_methods())
         if "braille.table" in keys:
             translate, how = braille_translate.choose(read("braille.table"))
             log_bar.info("Braille: %s", how)
@@ -1540,7 +1542,7 @@ class Reader:
             self.channel.send({"t": "cancel", "a": "assistente"})
             self.voice.say(_("Stopping the assistant"))
 
-    def aggiorna(self) -> None:
+    def update(self) -> None:
         if not (self.channel and self.ui_alive):
             self.voice.say(_("Updates only work when Grillo is started normally"))
             return
@@ -1591,7 +1593,7 @@ class Reader:
             self.channel.reply(msg, **self.context())
         elif t == "comando":
             name = msg.get("nome", "")
-            if name in {c[0] for c in COMMANDS.values()} and name not in ("chiudi", "parla_assistente"):
+            if name in {c[0] for c in COMMANDS.values()} and name not in ("close", "talk_to_assistant"):
                 self.voice.origin = time.perf_counter()
                 getattr(self, commands.method(name))()
 
@@ -2149,7 +2151,7 @@ class Reader:
             return
         self.voice.say(_("Reader commands, with the Grillo key held down."))
         for method, key, what in self.commands.values():
-            if key and method != "aiuto":  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
+            if key and method != "help":  # i doppioni (lo stesso comando su un secondo tasto) non si ripetono
                 self.voice.say(f"{key}: {what}.", interrupt=False)
         for argument, where, listing, __ in commands.WITHOUT_GRILLO:
             self.voice.say(f"{argument}. {where}", interrupt=False)
@@ -2197,9 +2199,17 @@ def _window_phrases(window: int) -> list[str]:
 
 def _file_braille(name: str = "braille.json"):
     """I file del braille dell'utente, accanto alle impostazioni: braille.json (braille_presentation.py) e
-    braille_tasti.json (braille_keys.py)."""
+    braille_keys.json (braille_keys.py)."""
     f = settings.SETTINGS.user_file
     return f.parent / name if f else None
+
+
+def _file_braille_keys():
+    """braille_keys.json, o braille_tasti.json della 0.1.x se il primo non c'è: si scrivono a mano, e non si
+    copiano (docs/compat-contracts.md, 9.5)."""
+    new = _file_braille("braille_keys.json")
+    old = _file_braille("braille_tasti.json")
+    return old if new is not None and not new.exists() and old is not None and old.exists() else new
 
 
 def _command_methods() -> set[str]:

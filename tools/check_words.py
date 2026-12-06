@@ -39,7 +39,7 @@ def arguments(argv: list[str]) -> tuple[str, bool]:
 
 def index_from(voices: list[dict], since: str) -> int:
     """La posizione da cui riprendere: la parola, o la prima che viene dopo in ordine alfabetico."""
-    return next((i for i, v in enumerate(voices) if v["scritto"] >= since), len(voices))
+    return next((i for i, v in enumerate(voices) if v["written"] >= since), len(voices))
 
 
 def listen(voices: list[dict]) -> list[dict]:
@@ -50,12 +50,12 @@ def listen(voices: list[dict]) -> list[dict]:
     voice = Speaker()  # senza dizionario: la parola scritta deve sentirsi com'è
     to_review = []
     for n, v in enumerate(voices, 1):
-        print(f"{n}/{len(voices)}  {v['scritto']} -> {v['detto']}")
+        print(f"{n}/{len(voices)}  {v['written']} -> {v['spoken']}")
         while True:
-            voice.say(v["scritto"], force=True)
+            voice.say(v["written"], force=True)
             voice.wait_for()
             time.sleep(PAUSE)
-            voice.say(v["detto"], force=True)
+            voice.say(v["spoken"], force=True)
             voice.wait_for()
             answer = input("  Invio va bene, x da rivedere, r risenti, q esci: ").strip().lower()
             if answer != "r":
@@ -69,16 +69,16 @@ def listen(voices: list[dict]) -> list[dict]:
 
 def main(argv: list[str] | None = None) -> int:
     since, listing = arguments(sys.argv[1:] if argv is None else argv)
-    voices = sorted(dictionary.read_built_in(), key=lambda v: v["scritto"])
+    voices = sorted(dictionary.read_built_in(), key=lambda v: v["written"])
     voices = voices[index_from(voices, since):]
     if listing:
         for v in voices:
-            print(f"{v['scritto']} -> {v['detto']}")
+            print(f"{v['written']} -> {v['spoken']}")
         return 0
     to_review = listen(voices)
     print(f"\nDa rivedere: {len(to_review)}")
     for v in to_review:
-        print(f"{v['scritto']} -> {v['detto']}")
+        print(f"{v['written']} -> {v['spoken']}")
     return 0
 
 
