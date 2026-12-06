@@ -91,11 +91,11 @@ def test_every_command_has_an_explanation(c, language):
 
 # --- the window and the documentation say the same things -------------------------------------------
 
-DOC = Path(__file__).resolve().parent.parent / "docs" / "lettore.md"
+DOC = Path(__file__).resolve().parent.parent / "docs" / "reader.md"
 
 
 def test_every_window_command_is_in_the_documentation(c):
-    """docs/lettore.md has one item per command, with the key written as in the window ("più" becomes "+")
+    """docs/reader.md has one item per command, with the key written as in the window ("più" becomes "+")
     and under the title of its topic: whoever adds a command must add it there too."""
     text = DOC.read_text(encoding="utf-8")
     spoken_texts = {m: d for m, d, _ in c.COMMANDS.values() if d}
