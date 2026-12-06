@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della ricerca delle barre dei produttori (braille_hid.Cercatore._prova_produttori), con dispositivi
-e driver finti: girano ovunque, con il thread di ricerca spento."""
+"""Tests of the search for vendor bars (braille_hid.Finder._try_vendors), with fake devices
+and drivers: they run everywhere, with the search thread off."""
 
 from types import SimpleNamespace
 
@@ -11,7 +11,7 @@ from grillo import braille_hid, braille_io, braille_vendors
 
 
 class FakeDriver:
-    """Un driver che fa quello che gli si dice: risponde, tace, trova la barra occupata, si perde subito."""
+    """A driver that does what it is told: answers, stays silent, finds the bar busy, is lost at once."""
     outcome = "ok"
     created: list = []
 
@@ -23,7 +23,7 @@ class FakeDriver:
         if FakeDriver.outcome == "muta":
             raise OSError("no response")
         if FakeDriver.outcome == "persa":
-            on_lost(self)   # staccata mentre si collegava
+            on_lost(self)   # detached while it was connecting
 
     def close(self):
         self.closed = True
@@ -42,7 +42,7 @@ def finder(monkeypatch):
     monkeypatch.setattr(braille_hid, "paths", lambda: [t.where for t in found_ones if t.kind == "hid"])
     monkeypatch.setattr(braille_vendors, "driver", lambda: [module])
     FakeDriver.outcome, FakeDriver.created = "ok", []
-    # Il thread di ricerca esce subito, anche su Windows: qui la ricerca la fanno le prove, un giro alla volta.
+    # The search thread exits at once, even on Windows: here the tests do the search, one round at a time.
     monkeypatch.setattr(braille_hid, "sys", SimpleNamespace(platform="prova"))
     arrived = []
     c = braille_hid.Finder(arrived.append, vendors=True)
@@ -53,7 +53,7 @@ def test_the_bar_connects_and_the_generic_mouse_and_chips_are_not_touched(finder
     c, arrived = finder
     assert c._try_vendors()
     assert c.bar is FakeDriver.created[0] and arrived == [("barra", c.bar)]
-    assert len(FakeDriver.created) == 1   # né il mouse né il chip FTDI generico sono stati aperti
+    assert len(FakeDriver.created) == 1   # neither the mouse nor the generic FTDI chip were opened
 
 
 def test_a_busy_bar_is_said_once_and_retried_until_it_is_free(finder):
@@ -89,7 +89,7 @@ def test_a_search_stopped_while_connecting_closes_the_bar(finder, monkeypatch):
 
     def init_and_stop(self, *a, **k):
         real_init(self, *a, **k)
-        c._stop.set()   # ferma() arriva mentre il driver si sta collegando
+        c._stop.set()   # stop() arrives while the driver is connecting
 
     monkeypatch.setattr(FakeDriver, "__init__", init_and_stop)
     assert not c._try_vendors()
@@ -135,11 +135,11 @@ def test_a_bluetooth_bar_is_recognized_by_name_and_when_off_is_retried_every_so_
     monkeypatch.setattr(braille_io, "hid_present", lambda skip=None, failed=None: [])
     monkeypatch.setattr(braille_io, "ports_present", lambda: ([], [bt]))
     c._modules = None
-    FakeDriver.outcome = "muta"                        # abbinata ma spenta
+    FakeDriver.outcome = "muta"                        # paired but switched off
     c._try_vendors()
     c._try_vendors()
-    assert len(FakeDriver.created) == 1                # la seconda volta aspetta: aprire la porta costa secondi
-    assert "COM9" not in c._discarded_vendors              # non si lascia mai: la si può accendere dopo
+    assert len(FakeDriver.created) == 1                # the second time it waits: opening the port costs seconds
+    assert "COM9" not in c._discarded_vendors              # it is never given up: it can be switched on later
     c._bt_after["COM9"] = 0.0
     FakeDriver.outcome = "ok"
     assert c._try_vendors() and c.bar is not None
@@ -152,7 +152,7 @@ def test_a_recognized_but_unsupported_bar_is_said_once(finder, monkeypatch):
         c._usb_after = 0.0
         c._warn_unsupported()
     warnings = [m[1] for m in arrived if m[0] == "barra_avviso"]
-    # Al primo giro no: una Focus recente compare un attimo come USB prima di essere una barra HID.
+    # Not on the first round: a recent Focus shows up for a moment as USB before it becomes an HID bar.
     assert len(warnings) == 1 and warnings[0].startswith("Hai collegato una barra Focus di Freedom Scientific")
 
 

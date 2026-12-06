@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della mappa dei tasti della barra e della scrittura dalla tastiera braille (braille_keys.py)."""
+"""Tests of the bar's key map and of writing from the braille keyboard (braille_keys.py)."""
 
 import json
 
@@ -88,13 +88,13 @@ def _cells(text):
 def test_writing_letter_by_letter_with_the_8_dot_table():
     s = bt.Writing(back_8_dots)
     assert [s.cell(c) for c in _cells("Ciao")] == [(0, "C"), (0, "i"), (0, "a"), (0, "o")]
-    assert s.delete() == (1, "")    # punto 7: via l'ultima lettera
+    assert s.delete() == (1, "")    # dot 7: removes the last letter
     s.end()
-    assert s.delete() == (1, "")    # fuori da una parola: un Backspace
+    assert s.delete() == (1, "")    # outside a word: a Backspace
 
 
 def test_a_sign_that_changes_the_next_cell_is_corrected():
-    # Come il segno di maiuscola a 6 punti: da solo non scrive niente, con la lettera dopo diventa «C».
+    # Like the 6-dot capital sign: on its own it writes nothing, with the letter after it becomes "C".
     def back(cells):
         out, capital = "", False
         for c in cells:
@@ -111,5 +111,5 @@ def test_a_sign_that_changes_the_next_cell_is_corrected():
     assert s.cell(0x09) == (0, "C")
     assert s.cell(0x01) == (0, "a")
     assert s.delete() == (1, "")
-    assert s.delete() == (1, "")    # via la C: resta il segno, che da solo non scrive
+    assert s.delete() == (1, "")    # the C is gone: the sign stays, which on its own writes nothing
     assert s.delete() == (0, "")

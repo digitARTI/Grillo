@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della presentazione degli elementi sulla barra (braille_presentation.py, braille.json)."""
+"""Tests of how elements are presented on the bar (braille_presentation.py, braille.json)."""
 
 import json
 
@@ -97,11 +97,11 @@ def test_the_new_window_title_goes_at_the_end():
 
 
 def test_the_same_element_is_abbreviated_in_the_grillo_language(language):
-    # Le parti sono quelle che il lettore dice nella lingua scelta; l'id interno è lo stesso.
+    # The parts are what the Reader says in the chosen language; the internal id is the same.
     checkbox = [("nome", "Ricordami"), ("ruolo", _("check box")), ("stato", _("not checked"))]
     wait = {"it": "Ricordami csl ⣏⠀⣹", "en": "Ricordami chk ( )"}[language]
     assert Presentation().text(checkbox) == wait
-    if language == "it":  # ancora: i detti italiani di sempre sono gli id
+    if language == "it":  # anchor: the Italian spoken forms of always are the ids
         assert (_("check box"), _("not checked")) == ("casella di controllo", "non selezionata")
     else:
         assert Presentation().text([("nome", "Send"), ("ruolo", _("button"))]) == "Send btn"
@@ -125,11 +125,11 @@ def test_every_role_and_state_has_its_abbreviation_in_every_language_and_in_ital
     assert set(bp.ABBREVIATED_ROLES[language]) == set(bp._spoken_roles())
     assert set(bp.ABBREVIATED_STATES[language]) == set(bp._spoken_states())
     if language == "it":
-        # In italiano il detto è l'id della 0.1.x, che braille.json accetta ancora: porta allo stesso id.
+        # In Italian the spoken form is the id of 0.1.x, which braille.json still accepts: it leads to the same id.
         assert all(bp.ROLE_ALIASES.get(t, t) == i for i, t in bp._spoken_roles().items())
         assert all(bp.STATE_ALIASES.get(t, t) == i for i, t in bp._spoken_states().items())
     else:
-        assert all(i == t for i, t in bp._spoken_roles().items())   # in inglese l'id è il detto
+        assert all(i == t for i, t in bp._spoken_roles().items())   # in English the id is the spoken form
         spoken_texts = list(bp._spoken_roles().values())
         assert len(spoken_texts) == len(set(spoken_texts))
 
@@ -145,7 +145,7 @@ def test_the_user_rules_apply_by_id_or_by_text_spoken_in_the_grillo_language(lan
 
 
 def test_a_rule_by_id_counts_even_if_two_ids_are_said_the_same(language):
-    """In inglese «checked» è sia di una casella sia di una voce di menu spuntata: la regola dell'id vale."""
+    """In English "checked" is both a checkbox's and a ticked menu item's: the id rule holds."""
     p = Presentation({"stati": {"spuntato": "X"}})
     ticked = pgettext("item with a check box", "checked")
     assert p.text([("nome", "Docs"), ("stato", ticked)]) == "Docs X"
