@@ -85,8 +85,9 @@ non parte), la 0.1.x ritrova le impostazioni com'erano al momento dell'aggiornam
 
 Di solito però si cambiano dalla **finestra delle impostazioni**
 ([grillo/ui/settings_window.py](../../grillo/ui/settings_window.py)), che
-si apre con Grillo+N > Impostazioni, dall'icona o dal menu Start, «Grillo Settings» (`python -m grillo --settings`;
-vale anche `--impostazioni`, dei collegamenti della 0.1.x). È costruita dallo schema:
+si apre con Grillo+N > Impostazioni, dall'icona o dal menu Start, «Impostazioni di Grillo» (`python -m grillo
+--settings`; vale anche `--impostazioni`, dei collegamenti della 0.1.x). Il nome del collegamento segue la lingua
+scelta nell'installatore: in inglese è «Grillo Settings». È costruita dallo schema:
 - a sinistra le categorie, a destra un controllo con il suo nome per ogni impostazione;
 - le avanzate compaiono con una casella;
 - le chiavi dicono solo se ci sono;

@@ -35,7 +35,10 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
 - if Grillo is open, it uses Inno's «close the applications», with the standard window;
 - after the copy it prepares Python's `.pyc` files as `installa.py` does, removes the leftovers of old updates
   (`grillo.vecchia`, `aggiornamenti`) and creates the shortcuts in the Start menu: «Grillo» (which runs
-  `python -m avvio`, with the key **Ctrl+Alt+G**), «Grillo Settings» and «Uninstall Grillo»;
+  `python -m avvio`, with the key **Ctrl+Alt+G**), «Grillo Settings» (`python -m grillo --settings`) and
+  «Uninstall Grillo». The names of these two follow the language chosen by the installer: in Italian they are
+  «Impostazioni di Grillo» and «Disinstalla Grillo». A reinstall in the other language replaces them, it does not
+  add a second pair;
 - a check box, on by default, to start Grillo when you sign in to Windows, one, on by default, for the desktop icon,
   and one to start it at the end. The Ctrl+Alt+G key is on the Start menu shortcut, which is always there: Windows
   reads these keys only from shortcuts in the Start menu and on the desktop, and it works even without the icon;
@@ -55,12 +58,15 @@ in the installer's language (SAPI, no extra files), which page you are on and wh
   has been removed;
 - **it is silent if a screen reader is open** (NVDA, JAWS, Narrator, or a reader that declares itself to Windows,
   Grillo included until it is stopped) and in silent mode;
-- to test it without listening: `/VOCELOG=file` writes every sentence to that file, at zero volume, even with
-  `/VERYSILENT`.
+- to test it without listening: `/VOICELOG=file` (or `/VOCELOG=file`, the 0.1.x name) writes every sentence to
+  that file, at zero volume, even with `/VERYSILENT`.
 - Limits: it does not follow every Tab inside a page and does not say Inno's error messages; the Windows warnings
   before the installer (SmartScreen) do not depend on Grillo.
 
-**The language.** The installer pages are in English or in Italian (Inno's `Default.isl` and `Italian.isl`), and
+**The language.** The installer pages are in English or in Italian (Inno's `Default.isl` and `Italian.isl`). Inno
+chooses from the language of the Windows interface, without asking: Italian for any Italian locale, English for
+every other language. The texts of the installer (task labels, info page, shortcut names, the voice) are in
+`[CustomMessages]` of `grillo.iss`, in both languages. The uninstaller speaks the language of the installation. And
 Grillo starts in the language of Windows (setting `general.language`, `auto` by default: see
 [configuration.md](configuration.md#language)).
 
@@ -99,8 +105,10 @@ be tested on Windows. `requirements-windows.lock` lists every library with its e
 `tools/generate_third_party.py` regenerates `THIRD_PARTY.md` from the file; the CI checks that the two match.
 
 **Whoever installed 0.1.x.** The shortcuts of 0.1.x had Italian names («Impostazioni di Grillo», «Disinstalla
-Grillo»), and the installers of 0.1.x had `-non-firmato` at the end of the file name. A new installer replaces the
-shortcuts with the English names; the settings, the keys and the memory stay.
+Grillo»), and the installers of 0.1.x had `-non-firmato` at the end of the file name. A new installer removes the
+old shortcuts and writes those of its language (in Italian, the same names); the settings, the keys and the
+memory stay. The package files changed name too: «Installa Grillo.cmd», `LEGGIMI.txt` and `CODICE_SORGENTE.txt`
+are now «Install Grillo.cmd», `README.txt` (English, then Italian) and `SOURCE_CODE.txt`.
 
 **The signature.** To get it you need: a public repo with an OSI license (there is one), two-factor authentication for
 whoever signs, a published signing policy (`CODE_SIGNING_POLICY.md`), the thank-you line in the README and the request

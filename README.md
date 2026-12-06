@@ -21,7 +21,7 @@
 > Grillo is in development (version 0.1) and is tested by its author. The installer is not signed yet.
 > Tests by people who use a screen reader every day are the most useful contribution.
 
-### Technical sheet
+### At a glance
 
 | | |
 |---|---|

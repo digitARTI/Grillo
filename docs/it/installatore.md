@@ -36,7 +36,9 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 - se Grillo è aperto, usa il «chiudi le applicazioni» di Inno, con la finestra standard;
 - dopo la copia prepara i `.pyc` di Python come fa `installa.py`, toglie gli avanzi di vecchi aggiornamenti
   (`grillo.vecchia`, `aggiornamenti`) e crea i collegamenti nel menu Start: «Grillo» (che lancia
-  `python -m avvio`, con il tasto **Ctrl+Alt+G**), «Grillo Settings» e «Uninstall Grillo»;
+  `python -m avvio`, con il tasto **Ctrl+Alt+G**), «Impostazioni di Grillo» (`python -m grillo --settings`) e
+  «Disinstalla Grillo». I nomi di questi due seguono la lingua scelta dall'installatore: in inglese sono «Grillo
+  Settings» e «Uninstall Grillo». Una reinstallazione nell'altra lingua li sostituisce, non ne aggiunge altri due;
 - una casella, accesa di base, per l'avvio di Grillo all'accesso a Windows, una, accesa di base, per l'icona sul
   desktop, e una per avviarlo alla fine. Il tasto Ctrl+Alt+G sta sul collegamento del menu Start, che c'è sempre:
   Windows legge questi tasti solo dai collegamenti nel menu Start e sul desktop, e funziona anche senza l'icona;
@@ -55,11 +57,16 @@ di Windows nella lingua dell'installatore (SAPI, nessun file in più), a che pag
 - nella disinstallazione la conferma, la domanda sui dati («la risposta già scelta è No») e «Grillo è stato tolto»;
 - **tace se un lettore di schermo è aperto** (NVDA, JAWS, Assistente vocale, o un lettore che si dichiara a Windows,
   Grillo compreso finché non viene fermato) e in modalità silenziosa;
-- per provarlo senza ascoltare: `/VOCELOG=file` scrive ogni frase in quel file, a volume zero, anche con `/VERYSILENT`.
+- per provarlo senza ascoltare: `/VOICELOG=file` (o `/VOCELOG=file`, il nome della 0.1.x) scrive ogni frase in quel
+  file, a volume zero, anche con `/VERYSILENT`.
 - Limiti: non segue ogni Tab dentro una pagina e non dice i messaggi d'errore di Inno; gli avvisi di Windows prima
   dell'installatore (SmartScreen) non dipendono da Grillo.
 
-**La lingua.** Le pagine dell'installatore sono in inglese o in italiano (`Default.isl` e `Italian.isl` di Inno), e
+**La lingua.** Le pagine dell'installatore sono in inglese o in italiano (`Default.isl` e `Italian.isl` di Inno).
+Inno sceglie dalla lingua dell'interfaccia di Windows, senza chiedere: italiano per ogni variante dell'italiano,
+inglese per tutte le altre lingue. I testi dell'installatore (caselle, pagina informativa, nomi dei collegamenti,
+la voce) sono nella sezione `[CustomMessages]` di `grillo.iss`, nelle due lingue. Il disinstallatore parla la lingua
+dell'installazione. E
 Grillo parte nella lingua di Windows (impostazione `general.language`, `auto` di base: vedi
 [configurazione.md](configurazione.md#lingua)).
 
@@ -98,7 +105,10 @@ quella di Inno. Da provare su Windows. `requirements-windows.lock` elenca ogni l
 
 **Chi ha installato la 0.1.x.** I collegamenti della 0.1.x avevano nomi italiani («Impostazioni di Grillo»,
 «Disinstalla Grillo») e gli installatori della 0.1.x avevano `-non-firmato` in fondo al nome del file. Un
-installatore nuovo sostituisce i collegamenti con i nomi inglesi; impostazioni, chiavi e memoria restano.
+installatore nuovo toglie i vecchi collegamenti e scrive quelli della sua lingua (in italiano, gli stessi nomi);
+impostazioni, chiavi e memoria restano. Anche i file del pacchetto hanno cambiato nome: «Installa Grillo.cmd»,
+`LEGGIMI.txt` e `CODICE_SORGENTE.txt` ora sono «Install Grillo.cmd», `README.txt` (in inglese, poi in italiano) e
+`SOURCE_CODE.txt`.
 
 **La firma.** Per ottenerla servono: repo pubblico con licenza OSI (c'è), verifica a due fattori per chi firma,
 una politica di firma pubblicata (`CODE_SIGNING_POLICY.md`), la riga di ringraziamento nel README e la

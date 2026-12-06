@@ -384,7 +384,7 @@ Limits:
   «No precision touchpad: use the rotor from the keyboard», and the rotor stays the keyboard one.
 - While it is on, Grillo turns off the Windows touchpad gestures (tap, tap and drag, two-finger tap, scrolling,
   zoom), so they do not get in the way of its own, and puts them back as they were when it leaves. If Grillo
-  falls while it is on, it puts them back at the next start.
+  crashes while it is on, it puts them back at the next start.
 - The Windows **three and four finger** gestures (switching desktops, open windows) stay on and still work.
   Grillo ignores them.
 - With a window started **as administrator** in the foreground, the mouse block and Esc do not work there,

@@ -27,12 +27,13 @@ It creates `dist\Grillo` (about 1.4 GB) with everything needed, without internet
   or in the settings (Assistant engines), and Grillo keeps it in the Windows Credential Manager of their user.
   Without a key the reader works and the assistant says how to enter one. `create_package.py` stops if the value of
   a key of the development `.env` ends up in the package;
-- «Install Grillo.cmd» and `README.txt`.
+- «Install Grillo.cmd» and `README.txt` (English, then Italian).
 
 Whoever installs opens «Install Grillo.cmd» and clicks Install ([grillo/installa.py](../grillo/installa.py)). Grillo
 goes in `%LOCALAPPDATA%\Grillo` without administrator rights. The installation puts the whole of Grillo in the
 Windows startup (it can be turned off in the settings). In the Start menu it puts «Grillo», «Grillo Settings» and
-«Uninstall Grillo», then starts Grillo. At the first start the guided setup begins. Reinstalling updates the program
+«Uninstall Grillo» (named in Grillo's language: «Impostazioni di Grillo» and «Disinstalla Grillo» in Italian),
+then starts Grillo. At the first start the guided setup begins. Reinstalling updates the program
 and keeps settings, memory of the apps and logs. Uninstalling removes everything, including the user's settings and
 the `Grillo:*` keys in the Credential Manager. The normal way to install is now the installer
 ([installer.md](installer.md)); the package is what the installer contains.

@@ -86,7 +86,8 @@ start), 0.1.x finds the settings as they were at the moment of the update. The p
 Usually, though, you change them from the **settings window**
 ([grillo/ui/settings_window.py](../grillo/ui/settings_window.py)), which opens with Grillo+N > Settings, from the
 icon or from the Start menu, «Grillo Settings» (`python -m grillo --settings`; `--impostazioni` works too, the flag
-of the 0.1.x shortcuts). It is built from the schema:
+of the 0.1.x shortcuts). The shortcut's name follows the language chosen in the installer: in Italian it is
+«Impostazioni di Grillo». It is built from the schema:
 - on the left the categories, on the right a control with its name for each setting;
 - the advanced ones appear with a check box;
 - the keys only say whether they are set;

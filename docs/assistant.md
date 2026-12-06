@@ -10,8 +10,8 @@ How the reader, the assistant and the interface work together, and what the assi
 ```
 
 The supervisor starts the reader, the interface and, when the reader is ready, the assistant. If one of them
-falls it restarts it, at most 3 times in 5 minutes: a process that fell is back in less than half a second.
-The reader says so. If the supervisor falls, the others close.
+crashes it restarts it, at most 3 times in 5 minutes: a process that stops is back in less than half a second.
+The reader says so. If the supervisor crashes, the others close.
 
 Keys, always with the Grillo key (Insert or Caps Lock) held down:
 
@@ -30,7 +30,7 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
   silences it, and Grillo+H repeats it.
 - **Spoken confirmations.** A risky action is announced at once: Y confirms, N or Esc cancels (in Italian, S
   and N). Keys pressed within 0.4 s of the question do not count. You can also answer from the overlay or from
-  the board.
+  the board (Grillo's USB display, see [development.md](development.md#display-firmware)).
 - **Spoken commands.** «Read the title», «where am I», «what time is it», «summarize» and the like go
   straight to the reader, without the model ([grillo/route.py](../grillo/route.py)).
   - First a fixed grammar counts.
