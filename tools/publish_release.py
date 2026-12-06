@@ -9,7 +9,8 @@ grillo\\ that git knows (with the new version), the manifest and the signature; 
 pushes, creates the DRAFT `gh release create vVERSION --draft --target <commit>` and starts the CI, which also adds
 the signed installer. The release is published by hand, at the end. With --prova it builds and checks everything
 without touching anything. Without --prova the tree must be clean. It refuses to start if the key file is
-inside the repository, and to upload if a release file contains the bytes of the secret key.
+inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
+(with --prova too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not.
 """
 
 import argparse
@@ -44,6 +45,52 @@ def key_outside_repo(signing_key: Path, repo: Path = ROOT) -> bool:
 def contains_key(file: Path, secret_hex: str) -> bool:
     data = file.read_bytes()
     return bytes.fromhex(secret_hex) in data or secret_hex.encode() in data
+
+
+# A code-only update replaces grillo\ alone: new files here need the full package, so a higher BASE.
+NEEDS_BASE = ("nativo/", "modelli.sha256")
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout
+
+
+def previous_tag(repo: Path = ROOT) -> str | None:
+    """The highest vX.Y.Z tag in the history of HEAD: the last published release (drafts have no tag)."""
+    tags = [t for t in _git(repo, "tag", "--merged", "HEAD", "--list", "v*").split() if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+    return max(tags, key=lambda t: aggiorna.numbers(t[1:]), default=None)
+
+
+def base_of(text: str) -> int | None:
+    m = re.search(r"(?m)^BASE = (\d+)", text)
+    return int(m.group(1)) if m else None
+
+
+def base_problem(changed: list[str], old_base: int | None, new_base: int, tag: str) -> str | None:
+    """An explanation if files outside grillo\\ changed since the tag but BASE did not; otherwise None."""
+    outside = sorted(f for f in changed if f.startswith(NEEDS_BASE))
+    if not outside or old_base is None or new_base > old_base:
+        return None
+    shown = ", ".join(outside[:5]) + (f" and {len(outside) - 5} more" if len(outside) > 5 else "")
+    return (f"Files in nativo/ or modelli.sha256 changed since {tag} ({shown}), but BASE is still {new_base}. "
+            "A code-only update replaces only grillo\\, so the installs that take it would miss these files. "
+            "Raise BASE in grillo/version.py: older versions will then say that the full package is needed.")
+
+
+def check_base(repo: Path = ROOT) -> str | None:
+    """base_problem() against the previous release tag; None if there is no tag to compare with."""
+    tag = previous_tag(repo)
+    if tag is None:
+        return None
+    changed = _git(repo, "diff", "--name-only", f"{tag}..HEAD").splitlines()
+    old = None
+    for name in ("grillo/version.py", "grillo/versione.py"):  # versione.py up to 0.1.19
+        r = subprocess.run(["git", "-C", str(repo), "show", f"{tag}:{name}"], capture_output=True, text=True)
+        if r.returncode == 0:
+            old = base_of(r.stdout)
+            break
+    new = base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8"))
+    return base_problem(changed, old, new if new is not None else 0, tag)
 
 
 def tracked(repo: Path) -> list[str]:
@@ -109,6 +156,12 @@ def main() -> int:
 
     if aggiorna.numbers(a.version) <= aggiorna.numbers(v.VERSION):
         print(f"The version must be higher than the one in grillo/version.py ({v.VERSION}).")
+        return 1
+    # The local tags may be behind GitHub: fetch them first (offline, the check uses what there is).
+    subprocess.run(["git", "-C", str(ROOT), "fetch", "--tags", "--quiet"], capture_output=True)
+    problem = check_base()
+    if problem:
+        print(problem)
         return 1
     dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
     if dirty and not a.trial:

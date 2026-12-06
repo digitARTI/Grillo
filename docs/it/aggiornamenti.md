@@ -155,7 +155,12 @@ Grillo fa senza che l'utente la chieda: il README, sezione Privacy, lo dice chia
    dal repo (`uso.key` e `riserva.key`), e stampa le due chiavi pubbliche da mettere in `KEYS` in `grillo/aggiorna.py`. Conservane una
    copia in un posto sicuro: senza la chiave in uso non si pubblica nessun aggiornamento.
 2. Se `requirements.txt` o i modelli sono cambiati, alza `BASE` in `grillo/version.py`; il codice nuovo
-   che richiede librerie nuove lo dice con i `pacchetti_minimi` del manifesto.
+   che richiede librerie nuove lo dice con i `pacchetti_minimi` del manifesto. Alza `BASE` anche quando servono
+   file nuovi in `nativo\` o `modelli\`, per esempio le tabelle braille e la voce inglesi arrivate con l'inglese:
+   l'aggiornamento del solo codice sostituisce solo `grillo\`, e un'installazione più vecchia avrebbe codice che
+   cerca file che non ha. Con una `BASE` più alta Grillo 0.1.x dice che serve il pacchetto completo, e chi lo usa
+   lancia l'installatore. `publish_release.py` si rifiuta di pubblicare se `nativo/` o `modelli.sha256` sono
+   cambiati dall'ultimo tag di release e `BASE` no.
 3. `python tools/publish_release.py 0.2.0 --chiave ~/.grillo-firma/uso.key --prova` costruisce e controlla
    tutto in `dist/release/`. Senza `--prova` fa il commit della versione nuova in `grillo/version.py`, lo manda a
    GitHub, crea una **bozza** di release e avvia la build dell'installatore firmato

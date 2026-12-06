@@ -69,3 +69,55 @@ def test_bench_llm_worker_keys_match_between_writer_and_readers():
                 and isinstance(n.slice, ast.Constant)):
             read.add(n.slice.value)
     assert written and read <= written, read - written
+
+
+def test_base_problem_only_when_files_outside_grillo_changed_and_base_did_not():
+    native = ["nativo/liblouis/tables/en-ueb-g1.ctb", "grillo/reader.py"]
+    assert "Raise BASE" in P.base_problem(native, 2, 2, "v0.1.19")
+    assert "Raise BASE" in P.base_problem(["modelli.sha256"], 2, 2, "v0.1.19")
+    assert P.base_problem(native, 2, 3, "v0.1.19") is None  # BASE raised
+    assert P.base_problem(["grillo/reader.py", "docs/nativo/x.md"], 2, 2, "v0.1.19") is None  # only code
+    assert P.base_problem(native, None, 2, "v0.1.19") is None  # old BASE unreadable: nothing to compare
+
+
+def _git(repo, *args):
+    import subprocess
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                   check=True, capture_output=True)
+
+
+@pytest.mark.parametrize("old_file", ["grillo/version.py", "grillo/versione.py"])
+def test_check_base_compares_with_the_last_release_tag(tmp_path, old_file):
+    import shutil
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "grillo").mkdir()
+    (tmp_path / "nativo").mkdir()
+    (tmp_path / old_file).write_text('VERSION = "0.1.1"\nBASE = 2\n', encoding="utf-8")
+    (tmp_path / "nativo" / "a.dll").write_text("a")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "first")
+    _git(tmp_path, "tag", "v0.1.1")
+    _git(tmp_path, "tag", "v0.1.0")  # an older tag is not the one compared with
+    if old_file != "grillo/version.py":
+        _git(tmp_path, "mv", old_file, "grillo/version.py")
+    (tmp_path / "nativo" / "b.dll").write_text("b")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "new native file")
+    problem = P.check_base(tmp_path)
+    assert problem and "v0.1.1" in problem and "nativo/b.dll" in problem
+    (tmp_path / "grillo" / "version.py").write_text('VERSION = "0.1.1"\nBASE = 3\n', encoding="utf-8")
+    assert P.check_base(tmp_path) is None
+
+
+def test_check_base_without_tags_says_nothing(tmp_path):
+    import shutil
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "grillo").mkdir()
+    (tmp_path / "grillo" / "version.py").write_text("BASE = 2\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "first")
+    assert P.check_base(tmp_path) is None

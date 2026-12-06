@@ -152,7 +152,11 @@ asking: the README, Privacy section, says so clearly.
    (`uso.key` and `riserva.key`), and prints the two public keys to put in `KEYS` in `grillo/aggiorna.py`. Keep a copy
    in a safe place: without the key in use no update can be published.
 2. If `requirements.txt` or the models changed, raise `BASE` in `grillo/version.py`; new code that needs new libraries
-   says so with the `pacchetti_minimi` of the manifest.
+   says so with the `pacchetti_minimi` of the manifest. Also raise `BASE` when new files are needed in `nativo\` or
+   `modelli\`, for example the English braille tables and voice that came with English: the code-only update
+   replaces only `grillo\`, so an older install would get code that looks for files it does not have. With a higher
+   `BASE`, Grillo 0.1.x says that the full package is needed, and the user runs the installer. `publish_release.py`
+   refuses to publish when `nativo/` or `modelli.sha256` changed since the previous release tag and `BASE` did not.
 3. `python tools/publish_release.py 0.2.0 --chiave ~/.grillo-firma/uso.key --prova` builds and checks everything in
    `dist/release/`. Without `--prova` it commits the new version in `grillo/version.py`, pushes, creates a **draft**
    release on GitHub and starts the build of the signed installer ([installer.md](installer.md)); the release is
