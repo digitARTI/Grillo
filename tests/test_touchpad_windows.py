@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della modalità touchpad: ripristino dei gesti di Windows, disponibilità, decodifica delle
-dita e il collegamento col lettore. Senza hardware: user32 e SystemParametersInfo sono finti, e
-nessun hook del mouse o Raw Input vero viene installato.
+"""Tests of touchpad mode: restoring the Windows gestures, availability, decoding of the
+fingers and the link with the Reader. No hardware: user32 and SystemParametersInfo are fake, and
+no real mouse hook or Raw Input is installed.
 
-Si lanciano su Windows (python -m pytest tests/test_touchpad_windows.py); altrove si saltano.
+Run them on Windows (python -m pytest tests/test_touchpad_windows.py); elsewhere they are skipped.
 """
 
 import ctypes
@@ -25,15 +25,15 @@ GESTURES = ("tapEnabled", "tapAndDragEnabled", "twoFingerTapEnabled", "panEnable
 
 @pytest.fixture
 def tp(tmp_path, monkeypatch):
-    """Il modulo touchpad con il file di ripristino in tmp_path."""
+    """The touchpad module with the restore file in tmp_path."""
     module = pytest.importorskip("grillo.touchpad")
     monkeypatch.setenv("APPDATA", str(tmp_path))
     return module
 
 
 class FakeUser32:
-    """SystemParametersInfoW con un touchpad finto, e quanto basta del thread (finestra, Raw Input,
-    hook del mouse, coda dei messaggi) per farlo girare senza toccare niente di vero."""
+    """SystemParametersInfoW with a fake touchpad, and just enough of the thread (window, Raw Input,
+    mouse hook, message queue) to make it run without touching anything real."""
 
     def __init__(self, module, present=True, get_ok=True):
         self.state = module.TOUCHPAD_PARAMETERS()
@@ -43,17 +43,17 @@ class FakeUser32:
             setattr(self.state, n, 1)
         self.get_ok = get_ok
         self.set_ok = True
-        self.slow_hook: threading.Event | None = None  # se c'è, SetWindowsHookExW aspetta che la si accenda
-        self.quit_lost = False  # PostThreadMessageW che non arriva (coda del thread non ancora creata)
-        self.set = []            # i valori dei gesti a ogni SET
-        self.hook = None         # la funzione del hook del mouse, se installato
+        self.slow_hook: threading.Event | None = None  # if set, SetWindowsHookExW waits for it to be switched on
+        self.quit_lost = False  # PostThreadMessageW that does not arrive (thread queue not created yet)
+        self.set = []            # the gesture values at every SET
+        self.hook = None         # the mouse hook function, if installed
         self.hook_ok = True
-        self.removed = []          # hook tolti
-        self.raw = []            # dwFlags di ogni RegisterRawInputDevices
+        self.removed = []          # hooks removed
+        self.raw = []            # dwFlags of every RegisterRawInputDevices
         self.destroyed = []
-        self.code: dict[int, queue.Queue] = {}  # la coda dei messaggi di ogni thread
+        self.code: dict[int, queue.Queue] = {}  # the message queue of each thread
         self._lock = threading.Lock()
-        self.thread_hook = self.thread_raw = None  # in che thread si installa il hook, si registra Raw Input
+        self.thread_hook = self.thread_raw = None  # in which thread the hook is installed and Raw Input registered
 
     def pending_queue(self, tid):
         with self._lock:
@@ -77,7 +77,7 @@ class FakeUser32:
     def gestures(self):
         return {n: getattr(self.state, n) for n in GESTURES}
 
-    # il thread del touchpad
+    # the touchpad thread
     def CreateWindowExW(self, *a):
         return 99
 
@@ -134,7 +134,7 @@ def fake(tp, monkeypatch):
 
 
 def mouse(flags=0):
-    """Un MSLLHOOKSTRUCT (pt, mouseData, flags, time, extra) e il suo indirizzo, come lo passa Windows."""
+    """An MSLLHOOKSTRUCT (pt, mouseData, flags, time, extra) and its address, as Windows passes it."""
     from ctypes import wintypes
 
     class MSLL(ctypes.Structure):
@@ -148,24 +148,24 @@ def mouse(flags=0):
 mouse.alive = []
 
 
-# --- il file di ripristino ---
+# --- the restore file ---
 
 def test_restore_after_a_crash(tp, fake):
-    tp._turn_off_gestures()                      # quello che fa «accendi»: salva, poi spegne
+    tp._turn_off_gestures()                      # what turn_on does: it saves, then switches off
     assert tp._file().exists()
     assert fake.gestures() == dict.fromkeys(GESTURES, 0)
     fake.set.clear()
-    # Grillo cade qui. Al prossimo avvio:
+    # Grillo crashes here. At the next start:
     assert tp.reset_if_needed() is True
     assert fake.set == [dict.fromkeys(GESTURES, 1)]
     assert not tp._file().exists()
 
 
 def test_the_restore_only_puts_back_the_saved_gestures(tp, fake):
-    fake.state.zoomEnabled = 0             # spento già prima: resta spento
+    fake.state.zoomEnabled = 0             # already off before: it stays off
     fake.state.cursorSpeed = 7
     tp._turn_off_gestures()
-    fake.state.cursorSpeed = 12            # cambiato dall'utente nel frattempo: non si tocca
+    fake.state.cursorSpeed = 12            # changed by the user in the meantime: it is not touched
     tp.reset_if_needed()
     assert fake.gestures() == {**dict.fromkeys(GESTURES, 1), "zoomEnabled": 0}
     assert fake.state.cursorSpeed == 12
@@ -187,22 +187,22 @@ def test_if_windows_does_not_answer_the_file_stays(tp, fake):
     tp._turn_off_gestures()
     fake.get_ok = False
     assert tp.reset_if_needed() is False
-    assert tp._file().exists()               # si riprova al prossimo avvio
+    assert tp._file().exists()               # it is retried at the next start
 
 
-# --- disponibile ---
+# --- available ---
 
 def test_available_on_windows_10(language, tp, fake, monkeypatch):
     monkeypatch.setattr(sys, "getwindowsversion", lambda: SimpleNamespace(build=19045))
     assert tp.available() == _("Touchpad mode needs Windows 11")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert tp.available() == "La modalità touchpad vuole Windows 11"
 
 
 def test_available_without_precision_touchpad(language, tp, monkeypatch):
     monkeypatch.setattr(sys, "getwindowsversion", lambda: SimpleNamespace(build=22631))
     phrase = _("No precision touchpad: use the rotor from the keyboard")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert phrase == "Nessun touchpad di precisione: il rotore si usa da tastiera"
     monkeypatch.setattr(tp, "user32", FakeUser32(tp, present=False))
     assert tp.available() == phrase
@@ -218,7 +218,7 @@ def test_the_structure_is_that_of_windows(tp):
     assert ctypes.sizeof(tp.HIDP_CAPS) == 64
 
 
-# --- la decodifica (parte pura: valori già estratti dal rapporto -> dita) ---
+# --- decoding (pure part: values already extracted from the report -> fingers) ---
 
 LIM = (0, 1000, 0, 500)   # x min, x max, y min, y max
 
@@ -235,7 +235,7 @@ def test_decode_a_report_with_two_fingers(tp):
 def test_decode_logical_limits_do_not_start_from_zero(tp):
     m = tp.Assembly()
     assert m.report(1, [C(tp, 3, True, 150, 300, (100, 300, 200, 400))]) == {3: (0.25, 0.5)}
-    # fuori dai limiti (succede ai bordi): si tiene dentro 0..1
+    # outside the limits (it happens at the edges): it is kept within 0..1
     assert m.report(1, [C(tp, 3, True, 50, 900, (100, 300, 200, 400))]) == {3: (0.0, 1.0)}
 
 
@@ -246,14 +246,14 @@ def test_decode_lifted_finger_is_not_there_and_at_the_end_the_frame_is_empty(tp)
 
 
 def test_decode_spaces_beyond_the_count_are_ignored(tp):
-    # un rapporto con cinque collezioni-dito ma un solo contatto: le altre hanno valori a caso
+    # a report with five finger collections but a single contact: the others have random values
     m = tp.Assembly()
     rest = [C(tp, 7, True, 900, 400) for _ in range(4)]
     assert m.report(1, [C(tp, 2, True, 500, 250)] + rest) == {2: (0.5, 0.5)}
 
 
 def test_decode_hybrid_mode_one_frame_in_two_reports(tp):
-    # cinque dita su un touchpad che ne manda due per rapporto: tre rapporti, il conteggio solo nel primo
+    # five fingers on a touchpad that sends two per report: three reports, the count only in the first
     m = tp.Assembly()
     assert m.report(3, [C(tp, 0, True, 0, 0), C(tp, 1, True, 1000, 0)]) is None
     assert m.report(0, [C(tp, 2, True, 0, 500), C(tp, 9, True, 1, 1)]) == {
@@ -263,7 +263,7 @@ def test_decode_hybrid_mode_one_frame_in_two_reports(tp):
 def test_decode_an_unpaired_continuation_report_is_thrown_away(tp):
     m = tp.Assembly()
     assert m.report(0, [C(tp, 0, True, 0, 0)]) is None
-    # e un quadro nuovo che arriva prima della fine di quello vecchio lo sostituisce
+    # and a new frame arriving before the end of the old one replaces it
     assert m.report(3, [C(tp, 0, True, 0, 0)]) is None
     assert m.report(1, [C(tp, 5, True, 1000, 500)]) == {5: (1.0, 1.0)}
 
@@ -284,7 +284,7 @@ def test_decode_damaged_limits_do_not_divide_by_zero(tp):
     assert m.report(1, [C(tp, 0, True, 5, 5, (10, 10, 0, 0))]) == {0: (0.0, 0.0)}
 
 
-# --- accendi e spegni (thread con user32 finto) ---
+# --- turn on and off (thread with fake user32) ---
 
 def test_gestures_on_off_and_mouse_block_off_restores(tp, fake):
     t = tp.Touchpad(lambda d, t: None)
@@ -293,15 +293,15 @@ def test_gestures_on_off_and_mouse_block_off_restores(tp, fake):
         assert t.active
         assert fake.gestures() == dict.fromkeys(GESTURES, 0) and tp._file().exists()
         assert fake.raw == [0x100]                            # RIDEV_INPUTSINK
-        assert fake.hook(0, 0x0201, mouse()) == 1             # un clic: fermo
-        assert fake.hook(0, 0x0201, mouse(flags=0x1)) == 0    # un clic mandato da un programma (Grillo): passa
+        assert fake.hook(0, 0x0201, mouse()) == 1             # a click: stopped
+        assert fake.hook(0, 0x0201, mouse(flags=0x1)) == 0    # a click sent by a program (Grillo): it passes
     finally:
         t.turn_off()
     assert not t.active
     assert fake.gestures() == dict.fromkeys(GESTURES, 1) and not tp._file().exists()
-    assert fake.removed == [1234] and fake.raw[-1] == 0x1      # hook tolto, Raw Input via (RIDEV_REMOVE)
+    assert fake.removed == [1234] and fake.raw[-1] == 0x1      # hook removed, Raw Input gone (RIDEV_REMOVE)
     assert fake.destroyed == [99]
-    assert fake.hook(0, 0x0201, mouse()) == 0                 # e se Windows lo chiamasse ancora: passa
+    assert fake.hook(0, 0x0201, mouse()) == 0                 # and if Windows called it again: it passes
 
 
 def test_turning_off_twice_does_not_break(tp, fake):
@@ -309,7 +309,7 @@ def test_turning_off_twice_does_not_break(tp, fake):
     t.turn_on()
     t.turn_off()
     t.turn_off()
-    assert len(fake.set) == 2                                 # uno per spegnere, uno per rimettere
+    assert len(fake.set) == 2                                 # one to switch off, one to put back
 
 
 def test_if_the_hook_does_not_start_everything_goes_back_as_it_was(tp, fake):
@@ -335,18 +335,18 @@ def test_slow_thread_and_lost_quit_the_mouse_does_not_stay_stuck(tp, fake, monke
 
     monkeypatch.setattr(tp.threading, "Thread", thread)
     with pytest.raises(OSError):
-        t.turn_on()                                            # non ha aspettato il hook: già spento
+        t.turn_on()                                            # it did not wait for the hook: already off
     assert fake.gestures() == dict.fromkeys(GESTURES, 1)
-    fake.slow_hook.set()                                     # il hook arriva adesso, e il WM_QUIT è perso
-    for x in th:                                               # il thread del touchpad e quello del hook
+    fake.slow_hook.set()                                     # the hook arrives now, and the WM_QUIT is lost
+    for x in th:                                               # the touchpad thread and the hook's
         x.join(5)
         assert not x.is_alive()
     assert not t.active and fake.removed == [1234] and fake.raw == [0x100, 0x1]
 
 
 def test_old_restore_failed_the_mode_does_not_start(tp, fake):
-    tp._turn_off_gestures()                                         # Grillo cade: nel file i gesti veri (accesi)
-    fake.set_ok = False                                       # e al riavvio il ripristino non riesce
+    tp._turn_off_gestures()                                         # Grillo crashes: the real gestures (on) are in the file
+    fake.set_ok = False                                       # and at the restart the restore does not succeed
     t = tp.Touchpad(lambda d, t: None)
     with pytest.raises(OSError):
         t.turn_on()
@@ -366,12 +366,12 @@ def test_if_the_thread_falls_everything_is_put_back_and_it_is_said(tp, fake):
     assert not t.active
     assert fake.gestures() == dict.fromkeys(GESTURES, 1) and not tp._file().exists()
     assert fake.removed == [1234]
-    t.turn_off()                                                 # dopo la caduta: niente di doppio
+    t.turn_off()                                                 # after the crash: nothing doubled
     assert len(fake.set) == 2
 
 
 def test_the_mouse_hook_has_its_own_thread(tp, fake):
-    # Il thread del hook fa solo GetMessage: la decodifica (Raw Input) sta nell'altro e non lo rallenta.
+    # The hook thread only does GetMessage: decoding (Raw Input) is in the other one and does not slow it.
     t = tp.Touchpad(lambda d, t: None)
     t.turn_on()
     touchpad, mouse = t._thread, t._mouse_thread
@@ -399,7 +399,7 @@ def test_if_the_hook_thread_falls_everything_is_turned_off(tp, fake):
     assert len(fake.set) == 2
 
 
-# --- il lettore ---
+# --- the Reader ---
 
 class FakeTouchpad:
     def __init__(self, on_fingers, on_crash=None):
@@ -441,13 +441,13 @@ def test_the_touchpad_mode_enters_and_exits_with_the_same_key(language, reader_t
     l.touchpad_mode()
     assert l.touchpad.active and l.keys.on_esc is not None
     assert l.voice.spoken[0] == _("Rotor on the touchpad, the mouse is frozen too. Esc to leave")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert l.voice.spoken[0] == "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
     tp = l.touchpad
     l.touchpad_mode()
     assert tp.off == 1 and l.touchpad is None and l.keys.on_esc is None
     assert l.voice.spoken[-1] == _("Normal touchpad")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert l.voice.spoken[-1] == "Touchpad normale"
 
 
@@ -455,28 +455,28 @@ def test_the_touchpad_mode_exits_with_esc(language, reader_tp):
     l = reader_tp
     l.touchpad_mode()
     tp = l.touchpad
-    l.keys.on_esc()                         # dal thread del hook: il mouse si sblocca subito, il resto in coda
+    l.keys.on_esc()                         # from the hook thread: the mouse is released at once, the rest is queued
     assert not tp.active and tp.off == 0
     _drain(l)
     assert tp.off == 1 and l.touchpad is None and l.keys.on_esc is None
     assert l.voice.spoken[-1] == _("Normal touchpad")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert l.voice.spoken[-1] == "Touchpad normale"
 
 
 def test_grillo_capital_t_unblocks_the_mouse_from_the_hook(language, reader_tp):
-    # Il thread del lettore può essere fermo (UI Automation su un'app appesa): il mouse non deve aspettarlo.
+    # The Reader's thread may be stuck (UI Automation on a hung app): the mouse must not wait for it.
     l = reader_tp
     l.touchpad_mode()
     tp = l.touchpad
-    l._on_command(False, False, 0x27, True)  # un altro comando: la modalità resta
+    l._on_command(False, False, 0x27, True)  # another command: the mode stays
     assert tp.active
-    l._on_command(False, True, 0x54, False)  # Grillo+Maiuscolo+T, dal thread del hook
+    l._on_command(False, True, 0x54, False)  # Grillo+Shift+T, from the hook thread
     assert not tp.active and tp.off == 0
     _drain(l)
     assert tp.off == 1 and l.touchpad is None
     assert l.voice.spoken[-1] == _("Normal touchpad")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert l.voice.spoken[-1] == "Touchpad normale"
 
 
@@ -491,12 +491,12 @@ def test_the_touchpad_mode_exits_if_the_thread_falls(language, reader_tp):
     l = reader_tp
     l.touchpad_mode()
     tp = l.touchpad
-    tp.active = False                        # il touchpad ha già rimesso tutto da sé
+    tp.active = False                        # the touchpad has already put everything back by itself
     tp.on_crash()
     _drain(l)
     assert l.touchpad is None and l.keys.on_esc is None and tp.off == 1
     assert l.voice.spoken[-1] == _("Normal touchpad")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert l.voice.spoken[-1] == "Touchpad normale"
 
 
@@ -504,8 +504,8 @@ def test_an_esc_or_a_fall_of_an_old_time_does_not_turn_off_the_new_one(reader_tp
     l = reader_tp
     l.touchpad_mode()
     old_value, old_esc = l.touchpad, l.keys.on_esc
-    l.touchpad_mode()                    # esce
-    l.touchpad_mode()                    # e rientra
+    l.touchpad_mode()                    # leaves
+    l.touchpad_mode()                    # and comes back in
     new = l.touchpad
     old_value.on_crash()
     old_esc()
@@ -530,7 +530,7 @@ def test_the_touchpad_mode_not_available_says_so(language, reader_tp, monkeypatc
     monkeypatch.setattr(reader.touchpad, "available", lambda: _("Touchpad mode needs Windows 11"))
     reader_tp.touchpad_mode()
     assert reader_tp.voice.spoken == [_("Touchpad mode needs Windows 11")] and reader_tp.touchpad is None
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert reader_tp.voice.spoken == ["La modalità touchpad vuole Windows 11"]
 
 
@@ -544,7 +544,7 @@ def test_the_touchpad_mode_that_does_not_start_says_so(language, reader_tp, monk
     monkeypatch.setattr(reader.touchpad, "Touchpad", Broken)
     reader_tp.touchpad_mode()
     assert reader_tp.voice.spoken == [_("Touchpad mode did not start")]
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert reader_tp.voice.spoken == ["La modalità touchpad non è partita"]
     assert reader_tp.touchpad is None and reader_tp.keys.on_esc is None
 
@@ -558,7 +558,7 @@ def test_the_fingers_go_through_the_queue_and_become_gestures(reader_tp, monkeyp
                             lambda name=name: done.append(name), raising=False)
     l.rotor_context = lambda: "altro"
     l.touchpad_mode()
-    # un dito che scorre verso destra, dal thread del touchpad: in coda, non subito
+    # a finger sliding to the right, from the touchpad thread: queued, not at once
     l.touchpad.on_fingers({0: (0.2, 0.5)}, 1.0)
     l.touchpad.on_fingers({0: (0.6, 0.5)}, 1.1)
     l.touchpad.on_fingers({}, 1.2)
@@ -583,7 +583,7 @@ def test_in_the_page_the_gestures_are_the_arrows_and_enter_of_navigation(reader_
     assert quick_ones == [(False, False, 0x28), (False, False, 0x26), (False, False, 0x0D)]
 
 
-# --- Esc al lettore solo mentre la modalità è accesa (tasti.py) ---
+# --- Esc to the Reader only while the mode is on (keys.py) ---
 
 def test_esc_goes_to_the_reader_only_if_asked(monkeypatch):
     module = pytest.importorskip("grillo.keys")
@@ -599,17 +599,17 @@ def test_esc_goes_to_the_reader_only_if_asked(monkeypatch):
     def press(vk, down=True):
         return t._key(down, SimpleNamespace(vk=vk, flags=0, scan=0))
 
-    assert not press(0x1B) and not press(0x1B, False)          # senza modalità: Esc passa
+    assert not press(0x1B) and not press(0x1B, False)          # without the mode: Esc passes
     t.on_esc = lambda: esc.append(1)
-    assert press(0x1B) and press(0x1B, False)                  # mangiato, anche il rilascio
+    assert press(0x1B) and press(0x1B, False)                  # swallowed, the release too
     assert esc == [1]
-    assert not press(0x41) and not press(0x41, False)          # gli altri tasti passano
+    assert not press(0x41) and not press(0x41, False)          # the other keys pass
     press(0x11)
-    assert not press(0x1B)                                     # Ctrl+Esc è di Windows
+    assert not press(0x1B)                                     # Ctrl+Esc belongs to Windows
     assert esc == [1]
 
 
-# --- il ripristino all'avvio del lettore e dal supervisore ---
+# --- the restore at Reader start and from the supervisor ---
 
 def test_the_reader_puts_the_touchpad_back_before_starting(monkeypatch):
     reader = pytest.importorskip("grillo.reader")
@@ -686,7 +686,7 @@ def test_the_supervisor_puts_the_touchpad_back_if_it_gives_up_on_the_core(superv
         s.children = {who: f}
         s._look()
         assert f.give_up
-    assert done == ["ripristino"]                             # solo per il nucleo
+    assert done == ["ripristino"]                             # only for the core
 
 
 def test_the_supervisor_puts_the_touchpad_back_when_it_exits(supervisor):
