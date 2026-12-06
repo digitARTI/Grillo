@@ -614,7 +614,7 @@ class FakePc:
 
         def window_rect(h):
             if h not in d.windows:
-                raise ValueError("finestra inesistente")
+                raise ValueError("no such window")
             return (0, 0, W, H)
 
         def enum_windows(cb, extra):
@@ -647,7 +647,7 @@ class FakePc:
 
         def forbid(name):
             def no(*a, **k):
-                raise SimViolation(f"{name} chiamata durante una prova: avrebbe agito sul PC vero")
+                raise SimViolation(f"{name} called during a trial: it would have acted on the real PC")
             return no
 
         for name in ("SendInput", "mouse_event", "SetCursorPos", "LockWorkStation", "SetForegroundWindow",

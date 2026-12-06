@@ -41,7 +41,7 @@ def n(label: str):
         for c in snap.controls:
             if label in internal(c):
                 return c.id
-        raise LookupError(f"nel copione manca «{label}» in «{snap.title}»")
+        raise LookupError(f"the script has no «{label}» in «{snap.title}»")
     return number
 
 
@@ -52,9 +52,9 @@ def short_style():
         phrases = [f for f in re.split(r"(?<=[.!?])\s+", t.strip()) if f]
         problems = []
         if len(phrases) > 3:
-            problems.append(f"{len(phrases)} frasi: «{t[:150]}»")
+            problems.append(f"{len(phrases)} sentences: «{t[:150]}»")
         if re.search(r"(^|\n)\s*([-*•]\s|#{1,6}\s|\d+\.\s)|\*\*", t):
-            problems.append("markdown in una risposta che va letta ad alta voce")
+            problems.append("markdown in an answer that is read aloud")
         return problems
     return check
 

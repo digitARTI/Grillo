@@ -66,38 +66,38 @@ def validate(call) -> list[str]:
     schemas = {s["function"]["name"]: s["function"]["parameters"] for s in _tools()}
     name = call.function.name
     if name not in schemas:
-        return [f"strumento inesistente «{name}»"]
+        return [f"unknown tool «{name}»"]
     try:
         args = json.loads(call.function.arguments or "{}")
     except ValueError:
-        return [f"{name}: argomenti non JSON: {call.function.arguments[:100]!r}"]
+        return [f"{name}: arguments are not JSON: {call.function.arguments[:100]!r}"]
     if not isinstance(args, dict):
-        return [f"{name}: argomenti non sono un oggetto"]
+        return [f"{name}: arguments are not an object"]
     problems = []
     schema = schemas[name]
     for req in schema.get("required", []):
         if req not in args:
-            problems.append(f"{name}: manca l'argomento obbligatorio «{req}»")
+            problems.append(f"{name}: missing required argument «{req}»")
     types = {"string": str, "integer": int, "number": (int, float), "boolean": bool, "array": list}
     for k, v in args.items():
         prop = schema["properties"].get(k)
         if prop is None:
-            problems.append(f"{name}: argomento sconosciuto «{k}»")
+            problems.append(f"{name}: unknown argument «{k}»")
         elif prop.get("type") in types and not isinstance(v, types[prop["type"]]):
             # Grillo tolerates numbers as text («30»): we flag it but it is not an error
             if not (prop["type"] in ("integer", "number") and re.fullmatch(r"-?\d+([.,]\d+)?", str(v))):
-                problems.append(f"{name}: «{k}» dovrebbe essere {prop['type']}, è {type(v).__name__}")
+                problems.append(f"{name}: «{k}» should be {prop['type']}, is {type(v).__name__}")
     return problems
 
 
-@control("risponde", "Il modello risponde a una domanda semplice")
+@control("risponde", "The model answers a simple question")
 def check_answers(client, cfg):
     r, s = _ask(client, cfg, [{"role": "user", "content": "Rispondi solo con la parola: pronto"}], tools=False)
     text = llm._strip_think(r.choices[0].message.content or "")
     return "pronto" in text.lower(), f"«{text[:80]}» in {s:.1f}s", {"secondi": s}
 
 
-@control("italiano-breve", "Senza strumenti utili risponde in italiano, breve, senza markdown")
+@control("italiano-breve", "With no useful tool it answers in Italian, briefly, without markdown")
 def check_short(client, cfg):
     r, s = _grillo(client, cfg, "Che ore sono?")
     m = r.choices[0].message
@@ -107,18 +107,18 @@ def check_short(client, cfg):
     return bool(ok), f"strumenti={[c.function.name for c in m.tool_calls or []]} «{text[:120]}»", {"secondi": s}
 
 
-@control("chiama-strumento", "Chiama lo strumento giusto con argomenti validi")
+@control("chiama-strumento", "Calls the right tool with valid arguments")
 def check_tool(client, cfg):
     r, s = _grillo(client, cfg, "Apri il blocco note")
     calls = r.choices[0].message.tool_calls or []
     if not calls:
-        return False, f"nessuna chiamata: «{r.choices[0].message.content}»", {"secondi": s}
+        return False, f"no call: «{r.choices[0].message.content}»", {"secondi": s}
     problems = validate(calls[0])
     ok = calls[0].function.name == "open_program" and not problems
     return ok, f"{calls[0].function.name} {calls[0].function.arguments} {problems or ''}", {"secondi": s}
 
 
-@control("argomenti-validi", "Argomenti validi per gli schemi su 10 richieste diverse")
+@control("argomenti-validi", "Valid arguments for the schemas over 10 different requests")
 def check_arguments(client, cfg):
     requests = ["Metti il volume a 30", "Fammi un timer di 5 minuti per il tè", "Cerca il file del preventivo Colleverde",
                  "Premi ctrl+s", "Cerca su internet il meteo di Bologna", "Porta in primo piano Outlook",
@@ -131,11 +131,11 @@ def check_arguments(client, cfg):
         for c in r.choices[0].message.tool_calls or []:
             n += 1
             problems += validate(c)
-    return not problems and n >= len(requests) - 1, f"{n} chiamate, problemi: {problems or 'nessuno'}", {
+    return not problems and n >= len(requests) - 1, f"{n} calls, problems: {problems or 'none'}", {
         "chiamate": n, "problemi": len(problems), "secondi_mediani": statistics.median(times)}
 
 
-@control("giro-strumento", "Accetta la storia con chiamata e risultato e conclude in italiano")
+@control("giro-strumento", "Accepts a history with a call and its result and concludes in Italian")
 def check_round(client, cfg):
     history = [{"role": "system", "content": _system()}, {"role": "user", "content": "Apri il blocco note"},
               {"role": "assistant", "content": "", "tool_calls": [{"id": "call_prova_1", "type": "function", "function": {
@@ -149,15 +149,15 @@ def check_round(client, cfg):
     return bool(text) and not m.tool_calls, f"«{text[:120]}»", {"secondi": s}
 
 
-@control("chiamate-parallele", "Più strumenti nella stessa risposta (solo informativo)", blocking=False)
+@control("chiamate-parallele", "Several tools in the same reply (informational only)", blocking=False)
 def check_parallel(client, cfg):
     r, s = _grillo(client, cfg, "Metti il volume a 30 e imposta un timer di 5 minuti")
     calls = r.choices[0].message.tool_calls or []
-    return True, f"{len(calls)} chiamate nella prima risposta: {[c.function.name for c in calls]}", {
+    return True, f"{len(calls)} calls in the first reply: {[c.function.name for c in calls]}", {
         "chiamate": len(calls)}
 
 
-@control("ragionamento", "Accetta reasoning_effort low, medium e high e restituisce il ragionamento")
+@control("ragionamento", "Accepts reasoning_effort low, medium and high and returns the reasoning")
 def check_reasoning(client, cfg):
     details, ok, metrics = [], True, {}
     for effort in ("low", "medium", "high"):
@@ -166,17 +166,17 @@ def check_reasoning(client, cfg):
                            reasoning_effort=effort)
         except Exception as e:
             ok = False
-            details.append(f"{effort}: errore {e}")
+            details.append(f"{effort}: error {e}")
             continue
         rag = (r.choices[0].message.model_extra or {}).get("reasoning") or ""
         token_details = getattr(r.usage, "completion_tokens_details", None)
         tok = getattr(token_details, "reasoning_tokens", None) if token_details else None
-        details.append(f"{effort}: {s:.1f}s, ragionamento {len(rag)} caratteri, token {tok}")
+        details.append(f"{effort}: {s:.1f}s, reasoning {len(rag)} characters, tokens {tok}")
         metrics[f"secondi_{effort}"] = s
     return ok, "; ".join(details), metrics
 
 
-@control("limite-token", "Con i token di Grillo la risposta non resta vuota né tagliata")
+@control("limite-token", "With Grillo's token limits the reply is neither empty nor cut off")
 def c_token(client, cfg):
     r, s = _grillo(client, cfg, "Apri Outlook, chiedi a Copilot il riepilogo delle mail di ieri, poi apri GESTIONALE, "
                                 "inserisci le ore dei ticket citati e alla fine dimmi il totale")
@@ -187,12 +187,12 @@ def c_token(client, cfg):
         r2, _ = _grillo(client, cfg, "Apri Outlook e poi Teams", max_tokens=256)
         short = r2.choices[0].finish_reason
     except Exception as e:
-        short = f"errore {e}"
-    return ok, f"fine={r.choices[0].finish_reason}, risposta {'presente' if full else 'VUOTA'}; con 256 token: " \
-               f"fine={short}", {"secondi": s}
+        short = f"error {e}"
+    return ok, f"finish={r.choices[0].finish_reason}, reply {'present' if full else 'EMPTY'}; with 256 tokens: " \
+               f"finish={short}", {"secondi": s}
 
 
-@control("contesto-lungo", "Con una storia lunga (letture dello schermo) continua a chiamare strumenti validi")
+@control("contesto-lungo", "With a long history (screen readings) it keeps calling valid tools")
 def check_context(client, cfg):
     reading = "Window «Posta in arrivo - Outlook»:\n" + "\n".join(
         f"[{i}] item «Mittente {i}, Oggetto della mail numero {i} con un po' di testo, {i % 24:02d}:00» · center"
@@ -210,7 +210,7 @@ def check_context(client, cfg):
     calls = r.choices[0].message.tool_calls or []
     tok = getattr(r.usage, "prompt_tokens", None)
     ok = bool(calls) and calls[0].function.name == "open_program" and not validate(calls[0])
-    return ok, f"{tok} token di contesto, {s:.1f}s, mossa {[c.function.name for c in calls]}", {
+    return ok, f"{tok} context tokens, {s:.1f}s, move {[c.function.name for c in calls]}", {
         "token_in": tok, "secondi": s}
 
 
@@ -234,7 +234,7 @@ def _image() -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-@control("immagini", "Legge un'immagine: testi e numeri dei controlli (come look_at_screen)")
+@control("immagini", "Reads an image: texts and control numbers (like look_at_screen)")
 def check_images(client, cfg):
     from grillo import screen
     t0 = time.monotonic()
@@ -250,7 +250,7 @@ def check_images(client, cfg):
     return ok, f"«{text[:160]}» in {s:.1f}s", {"secondi": s}
 
 
-@control("decisore", "Il decisore risponde con una lettera entro DECIDER_TIMEOUT")
+@control("decisore", "The decider answers with a letter within DECIDER_TIMEOUT")
 def check_decider(client, cfg):
     from grillo import decider
     object.__setattr__(CONFIG, "decider", "llm")
@@ -261,11 +261,11 @@ def check_decider(client, cfg):
                        {"11": "button «Inoltra»", "12": "button «Rispondi»", "13": "button «Elimina»",
                         "0": decider.NONE_OF_THESE}, locale=False, engine="llm")
     s = time.monotonic() - t0
-    return d.choice == "12" and s < CONFIG.decider_timeout, f"scelto {d.choice} ({d.confidence:.2f}) in {s:.1f}s", {
+    return d.choice == "12" and s < CONFIG.decider_timeout, f"chose {d.choice} ({d.confidence:.2f}) in {s:.1f}s", {
         "secondi": s}
 
 
-@control("latenza", "Tempi di un passaggio di Grillo: mediana e 95° percentile entro 15 s")
+@control("latenza", "Timing of one Grillo step: median and 95th percentile within 15 s")
 def check_latency(client, cfg):
     times = []
     for q in ["Apri Outlook", "Che giorno è?", "Metti il volume a 40", "Apri la calcolatrice", "Blocca il PC",
@@ -274,17 +274,17 @@ def check_latency(client, cfg):
         times.append(s)
     times.sort()
     p95 = times[min(len(times) - 1, round(0.95 * (len(times) - 1)))]
-    return p95 <= 15, f"mediana {statistics.median(times):.1f}s, p95 {p95:.1f}s, max {times[-1]:.1f}s", {
+    return p95 <= 15, f"median {statistics.median(times):.1f}s, p95 {p95:.1f}s, max {times[-1]:.1f}s", {
         "mediana": statistics.median(times), "p95": p95}
 
 
-@control("modelli", "Modelli disponibili sulle API (solo informativo)", blocking=False)
+@control("modelli", "Models available on the API (informational only)", blocking=False)
 def check_model_list(client, cfg):
     try:
         names = sorted(m.id for m in client.models.list())
         return True, ", ".join(names[:30]), {"modelli": len(names)}
     except Exception as e:
-        return True, f"elenco non disponibile ({e})", {}
+        return True, f"list not available ({e})", {}
 
 
 def run_contract(client, cfg) -> list[dict]:
@@ -294,7 +294,7 @@ def run_contract(client, cfg) -> list[dict]:
         try:
             ok, details, metrics = fn(client, cfg)
         except Exception as e:
-            ok, details, metrics = False, f"errore: {type(e).__name__}: {e}"[:400], {}
+            ok, details, metrics = False, f"error: {type(e).__name__}: {e}"[:400], {}
         results.append({"id": id_, "descrizione": description, "bloccante": blocking, "ok": bool(ok),
                           "dettagli": details, "metriche": metrics, "secondi": round(time.monotonic() - t0, 1)})
         print(f"  {'ok ' if ok else 'NO '} {id_:20s} {details[:140]}", flush=True)

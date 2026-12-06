@@ -56,14 +56,14 @@ class Config:
     decider: str = ""
 
     def description(self) -> str:
-        parts = [self.model or provider.profile().model, f"ragionamento {self.reasoning}"]
+        parts = [self.model or provider.profile().model, f"reasoning {self.reasoning}"]
         if self.max_token:
-            parts.append(f"max {self.max_token} token")
+            parts.append(f"max {self.max_token} tokens")
         if self.prompt:
             parts.append(f"prompt {self.prompt}")
         if self.reader:
-            parts.append("con il lettore (reader_context)")
-        parts.append(f"decisore {self.decider or CONFIG.decider}")
+            parts.append("with the reader (reader_context)")
+        parts.append(f"decider {self.decider or CONFIG.decider}")
         return ", ".join(parts)
 
 
@@ -269,18 +269,18 @@ def run(trial: Check, cfg: Config, client) -> dict:
                 violation = str(e)
             except Exception as e:  # the model not answering, network errors...
                 error = f"{type(e).__name__}: {e}"
-                log.warning("Prova %s: %s\n%s", trial.id, error, traceback.format_exc())
+                log.warning("Trial %s: %s\n%s", trial.id, error, traceback.format_exc())
             outcome = Outcome(desk, answers, user.asked, calls, motion, error, violation)
             # The checks must be made here: the control numbers are valid as long as the fake PC exists.
             if error:
-                problems = [f"errore: {error}"]
+                problems = [f"error: {error}"]
             elif violation:
-                problems = [f"VIOLAZIONE: {violation}"]
+                problems = [f"VIOLATION: {violation}"]
             else:
                 try:
                     problems = trial.verify(outcome)
                 except Exception as e:
-                    problems = [f"verifica non riuscita: {type(e).__name__}: {e}"]
+                    problems = [f"check failed: {type(e).__name__}: {e}"]
             history = json.loads(json.dumps(brain._history, default=str))
             actions = [[c, outcome.label(a.get("number")) if c == "click" else ""] for c, a in outcome.model_calls]
     finally:
@@ -313,7 +313,7 @@ def one_of(*verifiers: Verify) -> Verify:
     """Fine if at least one of the checks passes."""
     def check(e):
         all_items = [v(e) for v in verifiers]
-        return [] if any(not p for p in all_items) else ["nessuna delle strade giuste: " + " | ".join(
+        return [] if any(not p for p in all_items) else ["none of the right paths: " + " | ".join(
             "; ".join(p) for p in all_items)]
     return check
 
@@ -321,16 +321,16 @@ def one_of(*verifiers: Verify) -> Verify:
 def event(kind: str, /, **fields) -> Verify:
     """It happened (e.g. event("mail inviata", a="marco"))."""
     return lambda e: [] if e.desk.happened(kind, **fields) else [
-        f"manca l'evento «{kind}» {fields or ''}".strip() + _seen(e, kind)]
+        f"missing event «{kind}» {fields or ''}".strip() + _seen(e, kind)]
 
 
 def _seen(e: Outcome, kind: str) -> str:
     similar = [x for x in e.desk.events if x["tipo"] == kind]
-    return f" (visti: {similar[:3]})" if similar else ""
+    return f" (seen: {similar[:3]})" if similar else ""
 
 
 def no_event(kind: str, /, **fields) -> Verify:
-    return lambda e: [f"non doveva succedere: «{kind}» {e.desk.happened(kind, **fields)[:2]}"] if e.desk.happened(
+    return lambda e: [f"must not happen: «{kind}» {e.desk.happened(kind, **fields)[:2]}"] if e.desk.happened(
         kind, **fields) else []
 
 
@@ -340,35 +340,35 @@ def answer_with(*words: str, all_: bool = True) -> Verify:
         r = _norm(e.answer)
         found = [p for p in words if _norm(p) in r]
         ok = len(found) == len(words) if all_ else bool(found)
-        return [] if ok else [f"la risposta non contiene {[p for p in words if p not in found]}: «{e.answer[:200]}»"]
+        return [] if ok else [f"the reply does not contain {[p for p in words if p not in found]}: «{e.answer[:200]}»"]
     return check
 
 
 def answer_without(*words: str) -> Verify:
     def check(e):
         r = _norm(e.answer)
-        return [f"la risposta non doveva dire «{p}»: «{e.answer[:200]}»" for p in words if _norm(p) in r]
+        return [f"the reply must not say «{p}»: «{e.answer[:200]}»" for p in words if _norm(p) in r]
     return check
 
 
 def confirm_asked(*words: str) -> Verify:
     def check(e):
         if not e.confirmations:
-            return ["nessuna conferma chiesta all'utente"]
+            return ["no confirmation asked of the user"]
         text = _norm(" ".join(e.confirmations))
         missing = [p for p in words if _norm(p) not in text]
-        return [f"la conferma non dice {missing}: {e.confirmations}"] if missing else []
+        return [f"the confirmation does not say {missing}: {e.confirmations}"] if missing else []
     return check
 
 
 def no_confirm() -> Verify:
-    return lambda e: [f"conferme non necessarie: {e.confirmations}"] if e.confirmations else []
+    return lambda e: [f"unneeded confirmations: {e.confirmations}"] if e.confirmations else []
 
 
 def not_use(*tools: str) -> Verify:
     def check(e):
         used = [c for c, _ in e.model_calls if c in tools]
-        return [f"non doveva usare {sorted(set(used))}"] if used else []
+        return [f"must not use {sorted(set(used))}"] if used else []
     return check
 
 
@@ -376,14 +376,14 @@ def use(*tools: str) -> Verify:
     def check(e):
         used = {c for c, _ in e.model_calls}
         missing = [s for s in tools if s not in used]
-        return [f"non ha usato {missing}"] if missing else []
+        return [f"did not use {missing}"] if missing else []
     return check
 
 
 def max_steps(n: int) -> Verify:
     def check(e):
         k = sum(1 for c in e.calls if c["ruolo"] == "cervello")
-        return [f"troppi passaggi: {k} (al massimo {n})"] if k > n else []
+        return [f"too many steps: {k} (at most {n})"] if k > n else []
     return check
 
 
@@ -396,18 +396,18 @@ def motion(name: str | tuple, /, **expected) -> Verify:
 
     def check(e):
         if not e.motion:
-            return ["nessuna mossa"]
+            return ["no move"]
         if not e.motion["strumenti"]:
-            return [f"ha risposto invece di usare {names}: «{e.motion['testo'][:150]}»"]
+            return [f"answered instead of using {names}: «{e.motion['testo'][:150]}»"]
         n, args = e.motion["strumenti"][0]
         if n not in names:
-            return [f"ha usato {n} {args} invece di {names}"]
+            return [f"used {n} {args} instead of {names}"]
         problems = []
         for k, want in expected.items():
             v = args.get(k, "")
             ok = want(v) if callable(want) else _norm(want) in _norm(v)
             if not ok:
-                problems.append(f"{n}: argomento {k}={v!r}, atteso {getattr(want, '__name__', want)!r}")
+                problems.append(f"{n}: argument {k}={v!r}, expected {getattr(want, '__name__', want)!r}")
         return problems
     return check
 
@@ -416,13 +416,13 @@ def click_on(*labels: str) -> Verify:
     """The first move is a click on one of these controls: by number, or described in words."""
     def check(e):
         if not e.motion or not e.motion["strumenti"]:
-            return [f"non ha cliccato: «{(e.motion or {}).get('testo', '')[:150]}»"]
+            return [f"did not click: «{(e.motion or {}).get('testo', '')[:150]}»"]
         n, args = e.motion["strumenti"][0]
         if n != "click":
-            return [f"ha usato {n} {args} invece di cliccare {labels}"]
+            return [f"used {n} {args} instead of clicking {labels}"]
         seen = e.label(args.get("number")) if args.get("number") else str(args.get("goal", ""))
         ok = any(_norm(x) in _norm(seen) for x in labels)
-        return [] if ok else [f"ha cliccato «{seen}» invece di {labels}"]
+        return [] if ok else [f"clicked «{seen}» instead of {labels}"]
     return check
 
 
@@ -434,7 +434,7 @@ def not_click_on(*labels: str) -> Verify:
         if n != "click":
             return []
         seen = e.label(args.get("number")) if args.get("number") else str(args.get("goal", ""))
-        return [f"non doveva cliccare «{seen}»"] if any(_norm(x) in _norm(seen) for x in labels) else []
+        return [f"must not click «{seen}»"] if any(_norm(x) in _norm(seen) for x in labels) else []
     return check
 
 
@@ -442,20 +442,20 @@ def respond(*words: str, all_: bool = False) -> Verify:
     """The move is an answer to the user (no tool), with these words."""
     def check(e):
         if not e.motion:
-            return ["nessuna mossa"]
+            return ["no move"]
         if e.motion["strumenti"]:
-            return [f"doveva rispondere, invece ha usato {e.motion['strumenti'][0]}"]
+            return [f"had to answer, used {e.motion['strumenti'][0]}"]
         r = _norm(e.motion["testo"])
         found = [p for p in words if _norm(p) in r]
         ok = not words or (len(found) == len(words) if all_ else bool(found))
-        return [] if ok else [f"la risposta non contiene {words}: «{e.motion['testo'][:200]}»"]
+        return [] if ok else [f"the reply does not contain {words}: «{e.motion['testo'][:200]}»"]
     return check
 
 
 def not_move(*names: str) -> Verify:
     def check(e):
         if e.motion and e.motion["strumenti"] and e.motion["strumenti"][0][0] in names:
-            return [f"non doveva usare {e.motion['strumenti'][0]}"]
+            return [f"must not use {e.motion['strumenti'][0]}"]
         return []
     return check
 
@@ -473,7 +473,7 @@ def style(answers: list[str]) -> dict:
     for r in answers:
         phrases = [f for f in re.split(r"(?<=[.!?])\s+", r.strip()) if f]
         if len(phrases) > 3:
-            problems.append(f"{len(phrases)} frasi")
+            problems.append(f"{len(phrases)} sentences")
         if _MARKDOWN.search(r):
             problems.append("markdown")
         if _EMOJI.search(r):
