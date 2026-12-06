@@ -226,7 +226,7 @@ def main() -> int:
                         "--target", sha, "--notes", a.note or f"Grillo {a.version}"])
     if r.returncode:
         return r.returncode
-    r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"versione={a.version}", "-f", f"tag=v{a.version}",
+    r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"version={a.version}", "-f", f"tag=v{a.version}",
                         "-f", f"commit={sha}"])
     print("\nDraft created. The CI is building and signing the installer (twenty or thirty minutes): `gh run list --workflow=rilascio.yml`.\n"
           "When it has finished, open the draft on GitHub, check the files and press «Publish release».")

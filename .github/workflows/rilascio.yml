@@ -3,7 +3,8 @@
 # Grillo's installer: built from the public code, signed by SignPath and added to the release.
 # Design: docs/installer.md (in Italian: docs/it/installatore.md). The signature of the code-only update (Ed25519 key) is NOT
 # made here: that key stays on the owner's computer (tools/publish_release.py).
-# The input names (versione, tag, commit) and VERSIONE/FIRMA stay as they are: publish_release.py sends them.
+# The inputs (version, tag, commit) change only together with tools/publish_release.py, which sends them
+# (`gh workflow run rilascio.yml -f version=... -f tag=... -f commit=...`). Up to 0.2.1 the first was `versione`.
 name: Installer
 
 # It starts only by hand, by the owner of the repo (or by tools/publish_release.py, with their access): never from a pull
@@ -11,14 +12,14 @@ name: Installer
 on:
   workflow_dispatch:
     inputs:
-      versione:
-        description: "Versione nella forma 1.2.3"
+      version:
+        description: "Version in the form 1.2.3"
         default: "0.1.0"
       tag:
-        description: "Tag della bozza di release a cui aggiungere l'installatore firmato (vuoto: solo prova, niente caricamento)"
+        description: "Tag of the draft release to add the signed installer to (empty: only a trial, nothing uploaded)"
         default: ""
       commit:
-        description: "Commit da cui costruire (vuoto: l'ultimo di main)"
+        description: "Commit to build from (empty: the latest of main)"
         default: ""
 
 permissions:
@@ -31,7 +32,7 @@ jobs:
     permissions:
       contents: write   # needed only to add the installer to the draft release
     env:
-      VERSIONE: ${{ inputs.versione }}
+      VERSION: ${{ inputs.version }}
       FIRMA: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
       # The actions are pinned by commit (the tag is in the comment): a moved tag does not change the build.
@@ -66,7 +67,7 @@ jobs:
       - name: Package and installer
         shell: pwsh
         run: |
-          $v = $env:VERSIONE.TrimStart('v')
+          $v = $env:VERSION.TrimStart('v')
           .venv\Scripts\python tools\create_package.py --commit $env:GITHUB_SHA
           choco install innosetup --version 6.7.1 --no-progress -y   # pinned: it is the only piece that does not come from the repo
           .venv\Scripts\python tools\create_installer.py $v
