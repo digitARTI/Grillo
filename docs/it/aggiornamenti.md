@@ -1,0 +1,175 @@
+# Aggiornamenti dalle release di GitHub (progetto)
+
+Stato: realizzato; da provare su Windows con un lettore di schermo (vedi «Prova su Windows» in fondo). Torna al [README](../../README.it.md).
+
+## Perché
+
+Chi usa Grillo deve poter ricevere le correzioni, comprese quelle di accessibilità, senza riscaricare il
+pacchetto da 1,2 GB. Grillo vede lo schermo e ogni tasto premuto: un aggiornamento manomesso sarebbe grave,
+quindi la verifica conta più della comodità.
+
+## Obiettivi
+
+- Controllare le release di `digitARTI/Grillo` e dire a voce che ne è uscita una nuova.
+- Scaricare e installare solo il codice (la cartella `grillo\`), su richiesta dell'utente.
+- Verificare una firma prima di toccare qualsiasi file.
+- Tornare alla versione precedente se la nuova non parte.
+- Non interrompere mai un lavoro in corso o una conferma, e non lasciare mai l'utente senza lettore.
+
+## Non obiettivi
+
+- Aggiornare Python, le librerie o i modelli: per quelli serve il pacchetto completo. Eccezione: le voci
+  Piper del catalogo (sotto, «Voci nuove»).
+- Installare senza chiedere. Nessun aggiornamento in tempi fissi, nessun invio di dati sull'utente.
+- Aggiornare le installazioni fatte prima di questa funzione: quelle si reinstallano una volta a mano.
+
+## Come funziona
+
+**Versione.** `grillo/version.py` ha `VERSION` (per esempio `0.2.0`) e `BASE` (un intero). `BASE` sale
+quando cambiano `requirements.txt` o i modelli: un aggiornamento del solo codice funziona solo con la
+stessa `BASE`. Il manifesto elenca anche i `pacchetti_minimi` (nome e versione) che il codice nuovo
+richiede: Grillo li confronta con quelli installati (`importlib.metadata`) e, se manca qualcosa, ripiega
+sul solo avviso a voce con il rimando al pacchetto completo.
+
+**Le installazioni che già esistono.** Non hanno né l'aggiornatore né la libreria di firma (PyNaCl).
+Il primo pacchetto con questa funzione ha `BASE` 2 e si installa a mano, una volta. Se PyNaCl non si
+carica, Grillo non scarica mai niente: avvisa soltanto.
+
+**Release.** Il tag è `vX.Y.Z`. Gli asset sono tre:
+
+- `grillo-X.Y.Z.zip`: la cartella `grillo\` intera, senza binari (niente `.exe`, `.dll`, `.pyd`, `.bat`,
+  `.cmd`, `.lnk`);
+- `grillo-X.Y.Z.json`: il manifesto, con versione, `BASE`, nome del file, dimensione, SHA-256 dello zip e le
+  note della versione in poche righe. Le sue chiavi (`versione`, `base`, `note`, `pacchetti_minimi`...) restano
+  per sempre con i nomi italiani, perché le leggono tutte le versioni installate;
+- `grillo-X.Y.Z.json.sig`: la firma Ed25519 del manifesto.
+
+Le chiavi pubbliche stanno nel codice (`KEYS` in `grillo/aggiorna.py`), in un elenco di due: quella in uso e una di riserva, già
+riconosciuta. Le chiavi segrete restano solo sul computer del proprietario, in due posti diversi, con
+una copia di sicurezza per ciascuna: mai nel repo né in una release. Lo script `tools/generate_key.py`
+le crea, `tools/publish_release.py` costruisce zip, manifesto e firma e li carica con `gh release create`.
+Lo script rifiuta di partire se il file della chiave segreta sta dentro la cartella del repo, e prima di
+caricare controlla che nessun file della release contenga i byte della chiave.
+
+**Ruotare la chiave.** Una release firmata con la chiave in uso può portare un nuovo elenco di chiavi
+pubbliche (per esempio la riserva diventa quella in uso). Se la chiave in uso è compromessa non si può
+revocare da lontano: chi l'ha già scaricata va sul pacchetto completo, che porta l'elenco nuovo. Per
+questo la riserva esiste.
+
+**Controllo.** All'avvio e poi una volta al giorno, in silenzio, nel supervisore: una richiesta anonima a
+`api.github.com/repos/digitARTI/Grillo/releases/latest`, con un `User-Agent` generico (`Grillo/versione`).
+Errori di rete, proxy e limiti vanno solo nel diario. Se la versione è più nuova della propria, della stessa
+`BASE`, con i pacchetti minimi soddisfatti e non scartata, Grillo dice una volta: «È disponibile Grillo X. Tasto Grillo più U per aggiornare.»
+Se la `BASE` è più alta dice invece che serve il pacchetto completo e dove trovarlo.
+
+**Voci nuove** ([grillo/download_voices.py](../../grillo/download_voices.py)). Il codice conosce le voci Piper del
+catalogo (`grillo/model_urls.py`: repository, revisione fissata, SHA-256 e dimensione di ogni file), in italiano e
+in inglese. Chi ha
+installato Grillo prima che una voce entrasse nel pacchetto (per esempio Serena e Ugo, dalla 0.1.6) non
+l'avrebbe mai, perché gli aggiornamenti portano solo il codice. Allora:
+
+- se non c'è codice nuovo e mancano voci del catalogo, Grillo lo dice una volta («È disponibile la voce
+  Ugo. Tasto Grillo più U per scaricarla»; in modo «avvisa» senza il tasto). Per saperlo guarda solo la
+  cartella `modelli\piper`: nessuna richiesta in più;
+- con tasto Grillo più U, se il codice è già aggiornato, le scarica da Hugging Face (`huggingface.co` e la
+  sua rete `*.hf.co`, solo https, anche dopo i reindirizzamenti) e controlla dimensione e SHA-256: un file
+  che non combacia si scarta e non resta niente a metà. Gli SHA-256 stanno nel codice firmato;
+- nelle impostazioni le voci che mancano compaiono come «Serena (da scaricare)»: scegliendone una, Applica
+  chiede se scaricarla (con la dimensione) e mostra l'avanzamento, che si può annullare. Se si rifiuta o non
+  riesce, resta la voce di prima;
+- con gli aggiornamenti spenti Grillo non annuncia e Grillo più U non scarica; dalle impostazioni si può
+  sempre, perché lo chiede l'utente e c'è la domanda.
+
+Per aggiungere una voce al catalogo: la si mette in `PIPER_VOICES` (italiane) o `ENGLISH_PIPER_VOICES` in
+`grillo/model_urls.py`, con revisione, SHA-256 e dimensione (gli stessi di `modelli.sha256`, lo controlla
+`tests/test_download_voices.py`). Non serve alzare `BASE`.
+
+**Aggiornamento.** Con tasto Grillo più U (o dal menu di Grillo):
+
+1. scarica in `%LOCALAPPDATA%\Grillo\aggiornamenti\X.Y.Z\`, dicendo l'avanzamento;
+2. verifica la firma del manifesto, poi lo SHA-256 e la dimensione dello zip;
+3. controlla ogni voce dello zip: sta sotto `grillo/`, niente `..`, percorsi assoluti o collegamenti,
+   nessun file eseguibile; la versione non è più vecchia di quella installata;
+4. se in quel momento c'è una conferma in attesa o l'assistente sta lavorando, non riavvia: dice «L'aggiornamento
+   è pronto. Quando l'assistente ha finito premi di nuovo tasto Grillo più U, oppure si applica al prossimo
+   avvio.» Un secondo tasto Grillo più U, a assistente libero, riavvia senza riscaricare; senza
+   la seconda pressione l'aggiornamento si applica comunque al prossimo avvio;
+5. prima del riavvio dice «Mi riavvio per aggiornarmi, torno tra pochi secondi». Se il riavvio non riesce,
+   suona i tre toni di errore e lo dice appena la voce torna.
+
+**Applicazione.** Un lanciatore, `avvio.py`, sta nella cartella di installazione, fuori da `grillo\`: un
+aggiornamento non lo sostituisce mai. Prima di avviare Grillo carica `grillo\aggiorna.py` dal suo percorso
+(solo libreria standard) e rinomina
+`grillo\` in `grillo.vecchia\` e la cartella nuova in `grillo\`, poi rifà i `.pyc`. Si fa con Grillo fermo,
+così non si mescolano file di due versioni. Chi lo applica non lascia mai l'utente senza voce: se
+riesce, la nuova versione dice «Grillo è aggiornato alla versione X» e legge le note.
+
+**Ritorno indietro.** Un file `in_prova.json` conta gli avvii. Dopo due minuti senza che nessun processo
+abbia rinunciato, Grillo lo cancella: l'aggiornamento è riuscito. Se invece la nuova versione non si carica
+(errore all'avvio, anche di sintassi), o il supervisore rinuncia a riavviare un processo, o i tre avvii
+di fila non arrivano a due minuti di funzionamento, `avvio.py` rimette `grillo.vecchia\`, segna la versione
+come scartata e al riavvio dice «L'aggiornamento non è partito: ho rimesso la versione precedente.» Il menu di Grillo ha anche «Aggiorna Grillo» e «Torna alla versione precedente» (anche questo al prossimo
+riavvio, con Grillo fermo).
+
+**Impostazione.** `updates.mode`: `ask` (predefinito: avvisa e aspetta il tasto), `notify` (solo
+l'avviso) o `off` (valgono anche `chiedi`, `avvisa` e `spento` della 0.1.x). È una impostazione come le altre: l'amministratore può fissarla con i criteri
+(`"locked": {"updates.mode": "off"}`), e la procedura guidata del primo avvio la propone con una
+casella «Controlla ogni giorno se c'è una versione nuova». Il controllo è la prima richiesta di rete che
+Grillo fa senza che l'utente la chieda: il README, sezione Privacy, lo dice chiaramente.
+
+## Sicurezza
+
+- La firma si verifica prima di leggere lo zip. Senza firma valida non si scrive niente fuori da
+  `aggiornamenti\`.
+- Gli indirizzi sono fissi nel codice (host `api.github.com` e `github.com`, solo `https`). Nessuna
+  variabile d'ambiente cambia l'indirizzo o la chiave: nelle prove si passano come argomenti di funzione.
+- Niente ritorno a una versione più vecchia dell'installata, salvo il ritorno indietro descritto sopra.
+- Chi fa un fork cambia l'indirizzo e la chiave pubblica nel codice.
+- La dipendenza nuova è PyNaCl (la sola verifica Ed25519), scelta perché pesa poco nel pacchetto.
+
+## Fasi
+
+1. **Il modulo.** `version.py`, `aggiorna.py` (controllo, scarico, verifica, preparazione, applicazione,
+   ritorno indietro, stato), `generate_key.py`, `publish_release.py`. Prove su Mac con una finta release
+   servita in locale: firma giusta e sbagliata, hash diverso, zip con `..`, versione vecchia, avvio che cade.
+2. **L'integrazione.** Il supervisore controlla e annuncia ([grillo/updater.py](../../grillo/updater.py)), il comando Grillo più U, l'impostazione, la
+   voce di menu, la conferma di riuscita dal lettore, il passo di avvio.
+3. **Documenti e prova su Windows.** README, accessibilità, e la prova vera su Windows con un lettore di
+   schermo, fatta dal proprietario: scambio delle cartelle con Grillo fermo, ritorno indietro, annunci.
+
+## Rischi
+
+- Su Windows la rinomina di `grillo\` fallisce se un processo ha un file aperto: il passo di avvio deve
+  riprovare e, se non riesce, rinunciare senza toccare niente e dirlo a voce.
+- Prove da scrivere, oltre a quelle della fase 1: nessuna applicazione mentre una conferma è in attesa o
+  l'assistente lavora; elenco di chiavi con la prima sbagliata e la seconda giusta; pacchetto minimo non
+  soddisfatto; PyNaCl assente; script di pubblicazione che rifiuta una chiave dentro il repo.
+- Le fasi 1 e 2 non si possono provare davvero senza Windows. Una prova su Mac non vale come prova
+  dello scambio di cartelle.
+- Se la chiave segreta si perde, le installazioni esistenti non possono più accettare nuove versioni: va
+  conservata con una copia.
+
+## Come si pubblica una release (per chi mantiene il progetto)
+
+1. `python tools/generate_key.py ~/.grillo-firma` (una volta): crea la chiave in uso e quella di riserva fuori
+   dal repo (`uso.key` e `riserva.key`), e stampa le due chiavi pubbliche da mettere in `KEYS` in `grillo/aggiorna.py`. Conservane una
+   copia in un posto sicuro: senza la chiave in uso non si pubblica nessun aggiornamento.
+2. Se `requirements.txt` o i modelli sono cambiati, alza `BASE` in `grillo/version.py`; il codice nuovo
+   che richiede librerie nuove lo dice con i `pacchetti_minimi` del manifesto.
+3. `python tools/publish_release.py 0.2.0 --chiave ~/.grillo-firma/uso.key --prova` costruisce e controlla
+   tutto in `dist/release/`. Senza `--prova` fa il commit della versione nuova in `grillo/version.py`, lo manda a
+   GitHub, crea una **bozza** di release e avvia la build dell'installatore firmato
+   ([installatore.md](installatore.md)); la release si pubblica a mano alla fine.
+
+## Prova su Windows (da fare)
+
+La logica, la rete (su un server locale) e il lanciatore si provano su qualsiasi PC con `tools/check_updates.py`,
+`tools/check_startup.py` e `tools/check_settings.py`. Restano da provare a mano su Windows, con un lettore
+di schermo vero:
+
+- tasto Grillo più U con una release di prova: le frasi dette, il riavvio e che Grillo riparta con la versione nuova;
+- la rinomina di `grillo\` con Grillo fermo (un antivirus o un file aperto possono impedirla): deve ripetere
+  e, se non riesce, dirlo senza lasciare Grillo senza `grillo\`;
+- una versione nuova rotta: deve tornare la vecchia, con la frase detta;
+- il comportamento con un proxy aziendale o senza rete;
+- che il collegamento «Grillo» creato dall'installatore (che ora lancia `-m avvio`) funzioni.
