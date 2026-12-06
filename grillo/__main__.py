@@ -431,9 +431,16 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
     return app.exec()
 
 
-def _end(code: int) -> None:
-    """Exits without waiting for the microphone, voice, model and channel threads."""
+def _end(code: int, at_once: bool = False) -> None:
+    """Exits without waiting for the microphone, voice, model and channel threads.
+
+    at_once (the reader): without the DLLs' own closing either. os._exit goes through ExitProcess, which
+    runs the code of every DLL for the process that ends: once a Windows OneCore voice has spoken,
+    MSTTSEngine_OneCore.dll waits 5 s there (measured on Windows 11 with the Italian voices) and the
+    supervisor, which gives 3, stopped the reader. TerminateProcess ends the process without it."""
     logging.shutdown()
+    if at_once and sys.platform == "win32":
+        ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), code or 0)  # -1: this process
     os._exit(code or 0)
 
 
@@ -511,7 +518,7 @@ def main() -> None:
         from . import reader
         log.info("Starting the screen reader%s", " (Grillo core)" if args.core else "")
         reader.main(with_channel=args.core)
-        _end(0)
+        _end(0, at_once=True)
     if args.assistant:
         _assistant_modules()
         from . import assistant
