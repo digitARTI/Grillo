@@ -41,7 +41,8 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
   Settings» e «Uninstall Grillo». Una reinstallazione nell'altra lingua li sostituisce, non ne aggiunge altri due;
 - una casella, accesa di base, per l'avvio di Grillo all'accesso a Windows, una, accesa di base, per l'icona sul
   desktop, e una per avviarlo alla fine. Una reinstallazione o un aggiornamento tiene le scelte di prima; l'icona
-  sul desktop è accesa di base solo alla prima installazione, così aggiornare un'installazione che non la offriva
+  sul desktop è accesa di base solo alla prima installazione: in un aggiornamento l'opzione del desktop è spenta, e un
+  collegamento già sul desktop resta dov'è. Così aggiornare un'installazione che non la offriva
   (0.1.1-0.1.10) non ne aggiunge una. Il tasto Ctrl+Alt+G sta sul collegamento del menu Start, che c'è sempre:
   Windows legge questi tasti solo dai collegamenti nel menu Start e sul desktop, e funziona anche senza l'icona;
 - la disinstallazione (`unins000.exe`) toglie la cartella, e chiede se togliere anche impostazioni, memoria delle
