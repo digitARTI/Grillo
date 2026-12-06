@@ -156,7 +156,7 @@ class Clock:
 
 def _receivers(open_ones=None, wants=lambda c: True, factories=None, foreign=lambda: False, clock=None):
     return r.Receivers(lambda e: None, wants, processes=lambda: set(open_ones or ()), each=0,
-                        factories=factories or {"nvda": Fake, "jaws": Fake}, foreign_progid=foreign,
+                        factories=factories or {"nvda": Fake, "jaws": Fake}, foreign=foreign,
                         clock=clock or Clock())
 
 
@@ -178,6 +178,19 @@ def test_steps_aside_and_comes_back():
 
 def test_installed_jaws_does_not_register():
     r_ = _receivers(foreign=lambda: True)
+    r_.step()
+    assert r_.active_ones() == {"nvda"}
+
+
+def test_without_foreign_the_module_check_is_used(monkeypatch):
+    """The reader builds Receivers without `foreign`: the default must be the module's foreign_progid,
+    looked up when the object is built (so a patched one counts). A wrong name here stopped the reader at start."""
+    built = r.Receivers(lambda e: None, lambda c: True, processes=lambda: set(), each=0,
+                        factories={"nvda": Fake, "jaws": Fake}, clock=Clock())
+    assert built._foreign is r.foreign_progid
+    monkeypatch.setattr(r, "foreign_progid", lambda: True)
+    r_ = r.Receivers(lambda e: None, lambda c: True, processes=lambda: set(), each=0,
+                     factories={"nvda": Fake, "jaws": Fake}, clock=Clock())
     r_.step()
     assert r_.active_ones() == {"nvda"}
 

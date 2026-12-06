@@ -607,19 +607,19 @@ class Receivers:
 
     Ogni canale ha il suo thread e il suo blocco: l'avvio lento di uno non ritarda il controllo
     dell'altro (NVDA, quando parte, deve trovare libero il nome del suo servizio).
-    vuole(canale) legge l'impostazione; processi, progid_altrui, orologio e fabbriche (chi
+    vuole(canale) legge l'impostazione; processi, foreign, orologio e fabbriche (chi
     costruisce il ricevitore di ogni canale) si passano solo nelle prove. Con ogni=0 non parte
     nessun thread: i controlli si fanno chiamando passo()."""
 
     def __init__(self, put: Callable[[tuple], None], wants: Callable[[str], bool],
                  processes: Callable[[], set[str]] | None = None, each: float = EVERY,
                  factories: dict[str, Callable[[Intake], object]] | None = None,
-                 foreign_progid: Callable[[], bool] | None = None,
+                 foreign: Callable[[], bool] | None = None,
                  clock: Callable[[], float] = time.monotonic):
         self.intake = Intake(put)
         self._wants = wants
         self._processes = processes or open_processes
-        self._foreign = foreign_progid or globals()["progid_altrui"]
+        self._foreign = foreign or foreign_progid
         self._clock = clock
         self._factories = factories or {"nvda": NvdaReceiver, "jaws": JawsReceiver}
         channels = list(self._factories)

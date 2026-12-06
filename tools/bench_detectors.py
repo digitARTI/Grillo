@@ -6,7 +6,7 @@ scaricato con tools\\download_groundcua.py, senza toccare lo schermo.
     .venv\\Scripts\\python tools\\bench_detectors.py [nomi...] [--parte sviluppo|prova|tutto] [--max N] [--dati pc]
 
 Nomi: windows, rapidocr, rapidocr_det (OCR), grillo (grillo/detect.py, quello in uso) e i
-rilevatori sperimentali in tools\\rilevatori\\<nome>.py,
+rilevatori sperimentali in tools\\detectors\\<nome>.py,
 ognuno con una funzione propose(img: PIL.Image) -> list[(x1, y1, x2, y2)].
 Senza nomi li misura tutti; "nome+windows" misura l'unione con l'OCR di Windows.
 
@@ -38,7 +38,7 @@ from grillo import ocr  # noqa: E402  (carica onnxruntime prima di WinRT)
 from grillo.config import ROOT  # noqa: E402
 
 DATA = ROOT / "banco" / "groundcua"
-PROPOSERS = Path(__file__).parent / "rilevatori"
+PROPOSERS = Path(__file__).parent / "detectors"
 MAX_RATIO = 4.0
 
 Box = tuple[float, float, float, float]
