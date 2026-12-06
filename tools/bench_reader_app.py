@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prova dal vivo del lettore su applicazioni vere: Blocco note, Esplora file, pagine web.
+"""Live test of the reader on real applications: Notepad, File Explorer, web pages.
 
-    .venv\\Scripts\\python tools\\bench_reader_app.py              tutte, muto
-    .venv\\Scripts\\python tools\\bench_reader_app.py blocconote   una sola
-    .venv\\Scripts\\python tools\\bench_reader_app.py web-edge web-chrome   la navigazione nelle pagine
-    .venv\\Scripts\\python tools\\bench_reader_app.py --suona      con la voce vera
-    ... --esito FILE                                          in più scrive l'esito per passo (JSON)
+    .venv\\Scripts\\python tools\\bench_reader_app.py              all, mute
+    .venv\\Scripts\\python tools\\bench_reader_app.py blocconote   just one
+    .venv\\Scripts\\python tools\\bench_reader_app.py web-edge web-chrome   navigation in the pages
+    .venv\\Scripts\\python tools\\bench_reader_app.py --suona      with the real voice
+    ... --esito FILE                                          also writes the outcome per step (JSON)
 
-La finestra di prova di bench_reader.py dice se il lettore funziona; questa dice se funziona
-con quello che le applicazioni vere espongono. Apre un file e una cartella temporanei, ci manda
-tasti veri e li richiude. Per un paio di minuti tiene tastiera e primo piano: non va lanciata mentre
-si lavora. Si interrompe da sola se la finestra perde il primo piano.
+The test window of bench_reader.py says whether the reader works; this one says whether it works
+with what real applications expose. It opens a temporary file and folder, sends them real
+keys and closes them again. For a couple of minutes it holds keyboard and foreground: it must not be launched while
+you are working. It stops by itself if the window loses the foreground.
 """
 
 import argparse
@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import outcome  # noqa: E402
 
 if __name__ == "__main__":
-    outcome.remove_old(sys.argv[1:])  # prima di ciò che può rompersi: un esito vecchio non deve restare
+    outcome.remove_old(sys.argv[1:])  # before anything that can break: an old outcome must not stay
 
 import win32gui  # noqa: E402
 
@@ -49,7 +49,7 @@ LINES = ("Prima riga", "Seconda riga qui", "Terza")
 
 
 def grillo(*keys: int) -> None:
-    """Un comando: tasto Grillo tenuto premuto, più gli altri."""
+    """A command: Grillo key held down, plus the others."""
     key(INS, up=False)
     for vk in keys[:-1]:
         key(vk, up=False)
@@ -66,7 +66,7 @@ def with_(modifier: int, vk: int) -> None:
 
 
 def locate(chunk: str, seconds: float = 15.0) -> int:
-    """La finestra visibile il cui titolo contiene il pezzo."""
+    """The visible window whose title contains the fragment."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         found: list[int] = []
@@ -83,8 +83,8 @@ def locate(chunk: str, seconds: float = 15.0) -> int:
 
 
 def _says(spoken: str, expected: str) -> bool:
-    """«=testo» vuole la frase esatta: serve quando il testo atteso sta dentro il suo contrario
-    («selezionata» in «non selezionata»)."""
+    """«=text» wants the exact sentence: needed when the expected text sits inside its opposite
+    («selezionata» ("selected") in «non selezionata» ("not selected"))."""
     if expected.startswith("="):
         return spoken.strip().lower() == expected[1:].lower()
     return expected.lower() in spoken.lower()
@@ -98,8 +98,8 @@ class Check:
         if user32.GetForegroundWindow() != self.hwnd:
             in_front = user32.GetForegroundWindow()
             if win32gui.GetClassName(in_front) == "Windows.UI.Core.CoreWindow":
-                # Una notifica di Windows comparsa per conto suo: si aspetta che se ne vada. Qualsiasi
-                # altra finestra invece è qualcuno che sta usando il PC, e lì ci si ferma.
+                # A Windows notification that appeared on its own: wait for it to go away. Any
+                # other window instead is someone using the PC, and there we stop.
                 end = time.monotonic() + 10
                 while time.monotonic() < end and user32.GetForegroundWindow() == in_front:
                     time.sleep(0.2)
@@ -107,15 +107,15 @@ class Check:
                     self.reader.voice.wait_for(4)
                     return
             last = self.steps[-1] if self.steps else {}
-            raise RuntimeError(f"la finestra ha perso il primo piano: prova interrotta. Davanti c'è "
-                               f"«{win32gui.GetWindowText(in_front)}» ({win32gui.GetClassName(in_front)}), dopo "
-                               f"{len(self.steps)} passi; ultimo «{last.get('passo')}», detto {last.get('detto')}")
+            raise RuntimeError(f"the window lost the foreground: test interrupted. In front: "
+                               f"«{win32gui.GetWindowText(in_front)}» ({win32gui.GetClassName(in_front)}), after "
+                               f"{len(self.steps)} steps; last «{last.get('passo')}», said {last.get('detto')}")
 
     def step(self, name: str, action, expected: str, within: float = 0.0, until: float = 0.0) -> None:
-        """entro: per le risposte del modello, che arrivano dopo secondi. Si aspetta fino a tanti
-        secondi che venga detta la frase attesa, e il tempo si conta a parte da quelli dei tasti.
-        fino: la frase attesa è in fondo a una lettura lunga, che la voce prepara un pezzo alla
-        volta: si aspetta che ci arrivi, ma il tempo che conta resta quello del primo suono."""
+        """entro: for the model's answers, which arrive after seconds. It waits up to that many
+        seconds for the expected sentence to be said, and the time is counted apart from the keys'.
+        fino: the expected sentence is at the end of a long reading, which the voice prepares one piece
+        at a time: it waits for it to get there, but the time that counts stays that of the first sound."""
         voice = self.reader.voice
         voice.wait_for(4)
         self.in_front()
@@ -146,7 +146,7 @@ def notepad(reader: Reader, folder: str) -> Check | str:
     subprocess.Popen(["notepad.exe", file])
     hwnd = locate("grillo prova")
     if not hwnd or not in_foreground(hwnd):
-        return "il Blocco note non si è aperto in primo piano"
+        return "Notepad did not open in the foreground"
     p = Check("Blocco note", reader, hwnd)
     try:
         time.sleep(0.5)
@@ -161,8 +161,8 @@ def notepad(reader: Reader, folder: str) -> Check | str:
         p.step("Grillo+A: da qui", lambda: grillo(ord("A")), LINES[2], until=6)
     finally:
         reader.voice.silence()
-        # Il Blocco note può avere altre schede dell'utente: si chiude solo quella di prova, e solo
-        # se è ancora lei quella davanti. Il file non è stato modificato, quindi non chiede niente.
+        # Notepad may have other tabs of the user's: only the test one is closed, and only
+        # if it is still the one in front. The file was not modified, so it asks nothing.
         if user32.GetForegroundWindow() == hwnd and "grillo prova" in win32gui.GetWindowText(hwnd).lower():
             with_(CTRL, W)
             time.sleep(0.5)
@@ -178,11 +178,11 @@ def explorer(reader: Reader, folder: str) -> Check | str:
     subprocess.Popen(["explorer.exe", where])
     hwnd = locate(name)
     if not hwnd or not in_foreground(hwnd):
-        return "Esplora file non si è aperto in primo piano"
+        return "File Explorer did not open in the foreground"
     p = Check("Esplora file", reader, hwnd)
     try:
-        time.sleep(1.5)  # la cartella finisce di caricarsi
-        # Esplora file apre la cartella con il primo file già a fuoco.
+        time.sleep(1.5)  # the folder finishes loading
+        # File Explorer opens the folder with the first file already focused.
         p.step("Giù: secondo file", lambda: key(DOWN), "beta.txt, 2 di 3")
         p.step("Giù: terzo file", lambda: key(DOWN), "gamma.txt, 3 di 3")
         p.step("Inizio: primo file", lambda: key(HOME), "alfa.txt, 1 di 3")
@@ -191,20 +191,20 @@ def explorer(reader: Reader, folder: str) -> Check | str:
         p.step("Grillo+Fine: barra di stato", lambda: grillo(END), "3 elementi")
     finally:
         reader.voice.silence()
-        win32gui.PostMessage(hwnd, 0x0010, 0, 0)  # WM_CLOSE a quella sola finestra
+        win32gui.PostMessage(hwnd, 0x0010, 0, 0)  # WM_CLOSE to that window only
         time.sleep(0.5)
     return p
 
 
 def calculator(reader: Reader, folder: str) -> Check | str:
-    """La Calcolatrice dice il risultato con una notifica per i lettori di schermo."""
+    """Calculator says the result with a notification for screen readers."""
     if locate("Calcolatrice", 0.3) or locate("Calculator", 0.3):
-        return "la Calcolatrice è già aperta: non la tocco"
+        return "Calculator is already open: leaving it alone"
     subprocess.Popen(["calc.exe"])
     hwnd = locate("Calcolatrice", 8) or locate("Calculator", 2)
     time.sleep(1.5)
     if not hwnd or not in_foreground(hwnd):
-        return "la Calcolatrice non si è aperta in primo piano"
+        return "Calculator did not open in the foreground"
     p = Check("Calcolatrice (notifiche dell'app)", reader, hwnd)
     try:
         p.step("2", lambda: key(0x32), "Display is 2|Il display è 2|visualizzato è 2")
@@ -235,22 +235,22 @@ document.getElementById('b').focus();
 
 
 def page(reader: Reader, folder: str) -> Check | str:
-    """Aree vive in una pagina web: una zona «gentile» e un allarme, aggiornate premendo un pulsante."""
+    """Live areas in a web page: a "polite" zone and an alert, updated by pressing a button."""
     edge = next((e for e in (r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                              r"C:\Program Files\Microsoft\Edge\Application\msedge.exe") if os.path.exists(e)), "")
     if not edge:
-        return "Edge non trovato"
+        return "Edge not found"
     file = os.path.join(folder, "aree.html")
     with open(file, "w", encoding="utf-8") as f:
         f.write(PAGE)
-    # Una finestra a sé con un profilo temporaneo: non tocca le schede né il profilo dell'utente.
+    # A window of its own with a temporary profile: it touches neither the user's tabs nor profile.
     child = subprocess.Popen([edge, "--app=file:///" + file.replace(os.sep, "/"),
                                "--user-data-dir=" + os.path.join(folder, "profilo"), "--no-first-run"])
     hwnd = locate("Grillo aree vive")
     time.sleep(2.0)
     if not hwnd or not in_foreground(hwnd):
         child.kill()
-        return "la pagina di prova non si è aperta in primo piano"
+        return "the test page did not open in the foreground"
     p = Check("Pagina web (aree vive)", reader, hwnd)
     try:
         p.step("Grillo+Tab: focus", lambda: grillo(0x09), "Aggiorna, pulsante")
@@ -299,7 +299,7 @@ WEB_PAGE = """<!doctype html><html lang="it"><head><meta charset="utf-8"><title>
 
 
 def big_page(sections: int = 400) -> str:
-    """Circa 2000 elementi: serve a misurare quanto costa leggere una pagina vera."""
+    """About 2000 elements: used to measure how much it costs to read a real page."""
     chunks = [f"<h2>Sezione {i}</h2><p>Testo della sezione {i}.</p><a href='#s{i}'>Collegamento {i}</a> "
              f"<button type='button'>Pulsante {i}</button> <input type='text' aria-label='Campo {i}'>"
              for i in range(sections)]
@@ -308,7 +308,7 @@ def big_page(sections: int = 400) -> str:
 
 
 def open_page(exe: str, folder: str, name: str, html: str, title: str):
-    """Una finestra a sé con un profilo temporaneo: non tocca le schede né il profilo dell'utente."""
+    """A window of its own with a temporary profile: it touches neither the user's tabs nor profile."""
     file = os.path.join(folder, name)
     with open(file, "w", encoding="utf-8") as f:
         f.write(html)
@@ -319,7 +319,7 @@ def open_page(exe: str, folder: str, name: str, html: str, title: str):
 
 
 def _page_read(reader: Reader, hwnd: int, seconds: float = 12.0) -> bool:
-    """Aspetta che il lettore abbia letto la pagina e si senta dentro (i tasti rapidi sono suoi)."""
+    """Waits for the reader to have read the page and feel inside it (the quick keys are its own)."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         index = reader.web.index
@@ -330,8 +330,8 @@ def _page_read(reader: Reader, hwnd: int, seconds: float = 12.0) -> bool:
 
 
 def web(which_one: str):
-    """La navigazione nelle pagine (fase C) in un browser: tasti a una lettera, modulo, tabella, e
-    quanto ci vuole a leggere una pagina grande."""
+    """Navigation in the pages (phase C) in a browser: single-letter keys, form, table, and
+    how long it takes to read a large page."""
     ALT, UP, ESC, ENTER, SPACE = 0x12, 0x26, 0x1B, 0x0D, 0x20
 
     def with_2(vk: int) -> None:
@@ -348,7 +348,7 @@ def web(which_one: str):
     def trial(reader: Reader, folder: str) -> Check | str:
         exe = next((e for e in BROWSER[which_one] if os.path.exists(e)), "")
         if not exe:
-            return f"{which_one} non trovato"
+            return f"{which_one} not found"
         folder = os.path.join(folder, which_one)
         os.mkdir(folder)
         child, hwnd = open_page(exe, folder, "pagina.html", WEB_PAGE, "Grillo pagina di prova")
@@ -356,11 +356,11 @@ def web(which_one: str):
         try:
             time.sleep(1.5)
             if not hwnd or not in_foreground(hwnd):
-                return "la pagina di prova non si è aperta in primo piano"
+                return "the test page did not open in the foreground"
             if not _page_read(reader, hwnd):
                 f = events.focus_now() or {}
-                return (f"il lettore non è entrato nella pagina (indice {bool(reader.web.index)}, dentro "
-                        f"{reader.web.inside}, focus {f.get('nome', '')[:30]!r} tipo {f.get('tipo')})")
+                return (f"the reader did not enter the page (index {bool(reader.web.index)}, inside "
+                        f"{reader.web.inside}, focus {f.get('nome', '')[:30]!r} type {f.get('tipo')})")
             p.name += f": {len(reader.web.index.voices)} elementi letti in {reader.web.index.ms:.0f} ms"
             p.step("D: punto di riferimento", letter("D"), "Principale, navigazione, punto di riferimento")
             p.step("K: collegamento", letter("K"), "Home, collegamento")
@@ -397,7 +397,7 @@ def web(which_one: str):
                 win32gui.PostMessage(hwnd, 0x0010, 0, 0)
             time.sleep(0.8)
             child.kill()
-        # La pagina grande: quanto ci mette il lettore a leggerla, e i tasti una volta letta.
+        # The large page: how long the reader takes to read it, and the keys once it is read.
         child, hwnd = open_page(exe, folder, "grande.html", big_page(), "Grillo pagina grande")
         p.hwnd = hwnd
         try:
@@ -406,15 +406,15 @@ def web(which_one: str):
                 p.steps.append({"passo": "Pagina grande", "nome_esito": "Pagina grande: lettura", "atteso": "letta",
                                 "detto": [], "ms": None, "focus": "", "ok": False})
                 return p
-            # Dal 18/11/2026 la pagina si legge in due tempi (web.py): indice.ms è quando i tasti funzionano,
-            # ms_tutto la lettura intera, che arriva dopo in sottofondo. Si aspetta quella per contare.
+            # Since 18/11/2026 the page is read in two steps (web.py): index.ms is when the keys work,
+            # ms_total the whole reading, which arrives later in the background. That one is awaited to count.
             end = time.monotonic() + 8
             while not getattr(reader.web.index, "complete", True) and time.monotonic() < end:
                 time.sleep(0.05)
             index = reader.web.index
             everything = getattr(index, "ms_total", index.ms)
             p.steps.append({"passo": f"Pagina grande: {len(index.voices)} elementi",
-                            "nome_esito": "Pagina grande: lettura",  # il numero di elementi cambia
+                            "nome_esito": "Pagina grande: lettura",  # the number of elements changes
                             "atteso": "tasti pronti in meno di 1 s",
                             "detto": [f"tasti pronti in {index.ms:.0f} ms, tutta in {everything:.0f} ms"], "ms": None,
                             "focus": "", "ok": index.ms < 1000, "lettura": index.ms})
@@ -441,12 +441,12 @@ def write(text: str) -> None:
 
 
 def understand(reader: Reader, folder: str) -> Check | str:
-    """Le funzioni con il modello (fase D) sulla pagina di prova. Le risposte del modello cambiano
-    a ogni giro: si controlla che dicano la cosa giusta, non le parole. Fa tre chiamate al
-    modello."""
+    """The functions with the model (phase D) on the test page. The model's answers change
+    every round: it is checked that they say the right thing, not the words. It makes three calls to the
+    model."""
     exe = next((e for e in BROWSER["edge"] if os.path.exists(e)), "")
     if not exe:
-        return "Edge non trovato"
+        return "Edge not found"
     folder = os.path.join(folder, "capire")
     os.mkdir(folder)
     child, hwnd = open_page(exe, folder, "pagina.html", WEB_PAGE, "Grillo pagina di prova")
@@ -454,7 +454,7 @@ def understand(reader: Reader, folder: str) -> Check | str:
     try:
         time.sleep(1.5)
         if not hwnd or not in_foreground(hwnd) or not _page_read(reader, hwnd):
-            return "la pagina di prova non si è aperta, o il lettore non l'ha letta"
+            return "the test page did not open, or the reader did not read it"
         p.step("Grillo+R: subito", lambda: grillo(ord("R")), "Riassumo")
         p.step("Grillo+R: riassunto", lambda: None, "prezz|listino|ordine", within=60)
         p.step("Grillo+G: domanda", lambda: grillo(ord("G")), "Domanda sulla schermata")
@@ -483,7 +483,7 @@ CANVAS = ("import tkinter as t; r=t.Tk(); r.title('Grillo tela di prova'); "
 
 
 def ocr(reader: Reader, folder: str) -> Check | str:
-    """L'OCR di Grillo su una finestra che UI Automation non vede dentro. Non usa il modello."""
+    """Grillo's OCR on a window that UI Automation cannot see inside. It does not use the model."""
     child = subprocess.Popen([sys.executable, "-c", CANVAS])
     hwnd = locate("Grillo tela di prova")
     p = Check("OCR", reader, hwnd)
@@ -496,13 +496,13 @@ def ocr(reader: Reader, folder: str) -> Check | str:
         p.step("Grillo+Maiusc+B: OCR", lambda: grillo(SHIFT, ord("B")), "Totale 300 euro", within=20)
     finally:
         reader.voice.silence()
-        # Il Python dell'ambiente virtuale è un lanciatore: chiudere solo lui lascia viva la finestra.
+        # The virtual environment's Python is a launcher: closing only it leaves the window alive.
         subprocess.run(["taskkill", "/PID", str(child.pid), "/T", "/F"], capture_output=True)
     return p
 
 
 def notification(reader: Reader, folder: str) -> Check | str:
-    """Una notifica di Windows, mandata a nome di PowerShell."""
+    """A Windows notification, sent in the name of PowerShell."""
     command = (
         "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]"
         " | Out-Null; [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]"
@@ -523,50 +523,50 @@ CHECKS = {"blocconote": notepad, "esplora": explorer, "calcolatrice": calculator
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split(chr(10))[0])
-    parser.add_argument("which", nargs="*", choices=[*CHECKS, []], help="quali prove (predefinito: tutte)")
-    parser.add_argument("--suona", action="store_true", help="con la voce vera invece che muto", dest='play')
-    parser.add_argument("--dettagli", action="store_true", help="per ogni passo: tutto il detto e chi ha il focus", dest='details')
-    parser.add_argument("--esito", metavar="FILE", help="scrive in FILE l'esito per passo", dest='outcome')
+    parser.add_argument("which", nargs="*", choices=[*CHECKS, []], help="which tests (default: all)")
+    parser.add_argument("--suona", action="store_true", help="with the real voice instead of muted", dest='play')
+    parser.add_argument("--dettagli", action="store_true", help="for each step: everything said and who has the focus", dest='details')
+    parser.add_argument("--esito", metavar="FILE", help="write the outcome per step to FILE", dest='outcome')
     args = parser.parse_args()
     steps: list[dict] = []
     try:
         turn(args, steps)
     except BaseException as e:
         code = outcome.write(args.outcome, "app", outcome.unique_names(steps), outcome.reason(e))
-        if isinstance(e, SystemExit) and e.code in (None, 0):  # finita a metà: non è riuscita
+        if isinstance(e, SystemExit) and e.code in (None, 0):  # ended halfway: it did not succeed
             sys.exit(code)
         raise
     sys.exit(outcome.write(args.outcome, "app", outcome.unique_names(steps)))
 
 
 def by_outcome(name: str, result: Check | str) -> list[dict]:
-    """I passi di una prova come vanno nell'esito. Una prova non riuscita è il passo «avvio»."""
+    """The steps of a test as they go into the outcome. A test that did not succeed is the «avvio» ("start") step."""
     if isinstance(result, str):
         return [{"nome": f"{name}: avvio", "ok": False, "detto": result}]
-    if not result.steps:  # una prova che non ha controllato niente non è riuscita
+    if not result.steps:  # a test that checked nothing did not succeed
         return [{"nome": f"{name}: nessun passo", "ok": False, "detto": "la prova è finita senza passi"}]
     return [{"nome": f"{name}: {p.get('nome_esito', p['passo'])}", "ok": bool(p["ok"]),
              "detto": " | ".join(map(str, p["detto"]))} for p in result.steps]
 
 
 def turn(args: argparse.Namespace, steps: list[dict]) -> None:
-    """Le prove scelte, una dopo l'altra. In passi si raccoglie quello che va nell'esito."""
+    """The chosen tests, one after the other. In steps is collected what goes into the outcome."""
     logging.basicConfig(level=logging.WARNING)
     if args.details:
         logging.getLogger("grillo.web").setLevel(logging.INFO)
-    sys.stdout.reconfigure(line_buffering=True)  # i risultati si vedono anche se la prova si pianta dopo
+    sys.stdout.reconfigure(line_buffering=True)  # the results are seen even if the test hangs afterwards
     voice = Speaker(mute=not args.play)
-    voice.pronunciation = Pronunciation([])  # le frasi attese sono quelle scritte: niente parole inglesi riscritte
+    voice.pronunciation = Pronunciation([])  # the expected sentences are the written ones: no rewritten English words
     reader = Reader(voice=voice, also_injected=True, with_receivers=False)
     if not reader.ready_flag():
-        sys.exit("Il lettore non è partito")
-    before = reader_present(True)  # come fa il lettore vero all'avvio; il finally qui sotto lo rimette
+        sys.exit("The reader did not start")
+    before = reader_present(True)  # as the real reader does at startup; the finally below puts it back
     folder = tempfile.mkdtemp(prefix="grillo_prova_")
     times, slow, correct_total, total = [], [], 0, 0
     try:
         for name in args.which or list(CHECKS):
-            # Mai lasciare la tastiera agganciata: se una prova si pianta, dopo tre minuti si scrive
-            # dove era ferma e si chiude tutto. Il conto riparte a ogni prova.
+            # Never leave the keyboard hooked: if a test hangs, after three minutes it writes
+            # where it was stuck and closes everything. The count restarts at every test.
             faulthandler.dump_traceback_later(180, exit=True)
             try:
                 result = CHECKS[name](reader, folder)
@@ -574,7 +574,7 @@ def turn(args: argparse.Namespace, steps: list[dict]) -> None:
                 result = repr(e)
             steps += by_outcome(name, result)
             if isinstance(result, str):
-                print(f"\n== {name}: non riuscita, {result}")
+                print(f"\n== {name}: failed, {result}")
                 continue
             print(f"\n== {result.name}")
             for p in result.steps:
@@ -582,10 +582,10 @@ def turn(args: argparse.Namespace, steps: list[dict]) -> None:
                 if p.get("secondi") is not None:
                     ms = f"{p['secondi']:.1f} s"
                     slow.append(p["secondi"])
-                print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo']:28s} {ms:>7s}  atteso «{p['atteso']}»"
-                      + ("" if p["ok"] and "lettura" not in p else f"  detto {p['detto']}"))
+                print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo']:28s} {ms:>7s}  expected «{p['atteso']}»"
+                      + ("" if p["ok"] and "lettura" not in p else f"  said {p['detto']}"))
                 if args.details:
-                    print(f"        detto {p['detto']}\n        focus {p['focus']}")
+                    print(f"        said {p['detto']}\n        focus {p['focus']}")
                 total += 1
                 correct_total += p["ok"]
                 if p["ms"] is not None and not p.get("lento"):
@@ -596,10 +596,10 @@ def turn(args: argparse.Namespace, steps: list[dict]) -> None:
         time.sleep(0.5)
         shutil.rmtree(folder, ignore_errors=True)
     if slow:
-        print(f"\nRisposte lente (modello e OCR): da {min(slow):.1f} a {max(slow):.1f} s")
+        print(f"\nSlow answers (model and OCR): from {min(slow):.1f} to {max(slow):.1f} s")
     if times:
-        print(f"\n{correct_total}/{total} passi giusti. Dal tasto al primo suono: mediana {statistics.median(times):.0f} ms, "
-              f"p95 {sorted(times)[max(0, round(len(times) * 0.95) - 1)]:.0f} ms, massimo {max(times):.0f} ms")
+        print(f"\n{correct_total}/{total} steps right. From key to first sound: median {statistics.median(times):.0f} ms, "
+              f"p95 {sorted(times)[max(0, round(len(times) * 0.95) - 1)]:.0f} ms, maximum {max(times):.0f} ms")
 
 
 if __name__ == "__main__":

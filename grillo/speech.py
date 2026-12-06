@@ -1,33 +1,33 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Voce veloce del lettore di schermo: parte subito e tace subito.
+"""The screen reader's fast voice: it starts at once and falls silent at once.
 
-Kokoro (tts.py) è la voce delle risposte lunghe e ci mette più di un secondo a partire. Qui
-serve l'opposto: una frase corta a ogni tasto, entro un decimo di secondo. I motori, scelti
-con lettore.motore nelle impostazioni (LETTORE_MOTORE in sviluppo):
+Kokoro (tts.py) is the voice of long answers and takes more than a second to start. Here we
+need the opposite: a short sentence at every key, within a tenth of a second. The engines, chosen
+with reader.engine in the settings (READER_ENGINE in development):
 
-- piper (predefinito, scelta del proprietario del 18/11/2026): voce neurale in locale. Più
-  naturale ma più lenta a sintetizzare: 30 ms una lettera, 100 ms «Invia, pulsante», 200-300 ms
-  un focus con lo stato (tools/bench_voices.py). Per questo la frase si sintetizza a pezzi, virgola
-  per virgola, e il primo pezzo suona mentre si preparano gli altri. Se il modello non c'è si
-  ripiega sulla voce di Windows;
-- onecore, sapi5, sapi5_altre: le voci di Windows (moderne, SAPI5 di Microsoft, SAPI5 di altri
-  programmi; vedi voices.py), 6-56 ms a frase. Le più pronte. Ognuno ha la sua voce nelle impostazioni;
-  se il motore non ha voci si usa OneCore.
+- piper (default, the owner's choice of 18/11/2026): local neural voice. More
+  natural but slower to synthesize: 30 ms a letter, 100 ms "Invia, pulsante" ("Send, button"), 200-300 ms
+  a focus with its state (tools/bench_voices.py). That is why the sentence is synthesized in pieces, comma
+  by comma, and the first piece plays while the others are prepared. If the model is not there it
+  falls back to the Windows voice;
+- onecore, sapi5, sapi5_other: the Windows voices (modern, Microsoft's SAPI5, other programs'
+  SAPI5; see voices.py), 6-56 ms per sentence. The most ready. Each has its own voice in the settings;
+  if the engine has no voices OneCore is used.
 
-In tutti e due i casi:
+In both cases:
 
-- la sintesi è fatta in memoria;
-- il silenzio che la voce mette all'inizio di ogni frase (oltre 100 ms) si taglia;
-- l'audio esce da un flusso sempre aperto e a bassa latenza: non si apre niente a ogni frase,
-  e per tacere basta svuotare la coda.
+- the synthesis is done in memory;
+- the silence that the voice puts at the start of every sentence (over 100 ms) is cut;
+- the audio goes out through an always-open, low-latency stream: nothing is opened at every sentence,
+  and to fall silent it is enough to empty the queue.
 
-Misurato su questo portatile: suonando con SAPI direttamente la prima parola arriva dopo circa
-260 ms; così resta sotto i 100.
+Measured on this laptop: playing with SAPI directly the first word arrives after about
+260 ms; this way it stays under 100.
 
-Con Grillo intero (fase 3 del piano) questa è l'unica voce: anche le risposte dell'assistente
-passano da qui, su un canale a parte. La lettura ha la precedenza: mentre il lettore parla la
-risposta aspetta, poi riprende; un tasto dell'utente (taci) zittisce tutte e due.
+With the whole Grillo (phase 3 of the plan) this is the only voice: the assistant's answers too
+go through here, on a separate channel. Reading has precedence: while the reader speaks the
+answer waits, then resumes; a user key (silence) silences both.
 """
 
 import collections
@@ -41,27 +41,27 @@ from typing import Callable
 
 import numpy as np
 
-from . import events  # noqa: F401  imposta COM multithread prima che si carichi pythoncom
+from . import events  # noqa: F401  sets multithreaded COM before pythoncom is loaded
 from . import voices
 from .settings import read
 from .languages import is_voice_language
 
 log = logging.getLogger("grillo.speech")
 
-_VOICES = tuple(rf"{root}\{path}" for root, path in voices.CATEGORIES)  # le stesse dell'elenco delle impostazioni
-_NON_XML = 16        # il testo si legge così com'è, anche se contiene < e >
-_THRESHOLD = 250        # ampiezza sotto la quale è silenzio (campioni a 16 bit)
+_VOICES = tuple(rf"{root}\{path}" for root, path in voices.CATEGORIES)  # the same as the settings list
+_NON_XML = 16        # the text is read as it is, even if it contains < and >
+_THRESHOLD = 250        # amplitude below which it is silence (16-bit samples)
 SPEED = (-10, 10)
-VOLUME = (10, 100)  # col silenzio non si saprebbe come tornare
-_LONG, _START = 7, 4  # un pezzo con più di 7 parole parte dalle prime 4
-VOICE_WAITS = (2.0, 5.0, 10.0, 30.0)  # secondi tra un tentativo e l'altro quando la voce non parte
-PREPARE_AFTER = 2.0      # secondi di silenzio dopo i quali la voce prepara una frase breve in anticipo
-# Pezzi di frase sintetizzati con Piper tenuti in memoria: tornando su un elemento (Tab avanti e
-# indietro in una finestra) il nome e il ruolo non si sintetizzano di nuovo. Solo pezzi corti: una
-# riga di testo difficilmente si ripete, e ogni secondo di audio a 48 kHz pesa circa 100 kB.
+VOLUME = (10, 100)  # with silence we would not know how to come back
+_LONG, _START = 7, 4  # a piece with more than 7 words starts from the first 4
+VOICE_WAITS = (2.0, 5.0, 10.0, 30.0)  # seconds between one attempt and the next when the voice does not start
+PREPARE_AFTER = 2.0      # seconds of silence after which the voice prepares a short sentence in advance
+# Sentence pieces synthesized with Piper kept in memory: going back to an element (Tab forward and
+# back in a window) the name and role are not synthesized again. Only short pieces: a
+# line of text is unlikely to repeat, and each second of audio at 48 kHz weighs about 100 kB.
 _REMEMBER, _SHORT_CHUNK = 300, 40
 _WORDS = re.compile(r"[^\s\\/]+[\\/]?|[\\/]")
-_PIECES = re.compile(r"(?<=[,;:.!?])\s+")  # dove una frase si può spezzare senza che si senta
+_PIECES = re.compile(r"(?<=[,;:.!?])\s+")  # where a sentence can be split without it being heard
 
 
 
@@ -73,7 +73,7 @@ def _description(token) -> str:
 
 
 def error_signal() -> None:
-    """Tre toni bassi, che non passano dalla sintesi: la voce non parte e l'utente deve saperlo."""
+    """Three low tones, which do not go through synthesis: the voice does not start and the user must know."""
     try:
         import winsound
 
@@ -83,20 +83,20 @@ def error_signal() -> None:
         log.debug("Not even the beep is available", exc_info=True)
 
 
-# Le tappe dal tasto al suono, in ordine. La loro somma è la misura intera (Voce.misure):
-# - evento: dal tasto all'evento classico di Windows che sveglia il lettore;
-# - lettore: dall'evento (o dal tasto) a quando il thread del lettore lo prende dalla sua coda;
-# - descrizione: UI Automation e composizione della frase, fino alla richiesta alla voce;
-# - coda voce: dalla richiesta a quando il thread della voce la prende;
-# - sintesi: fino al primo pezzo di audio pronto;
-# - consegna: fino a quando la scheda audio lo chiede (un giro del suo buffer);
-# - uscita: la latenza che il flusso audio dichiara, fino alle casse.
+# The stages from key to sound, in order. Their sum is the whole measurement (Speaker.measures):
+# - evento (event): from the key to the classic Windows event that wakes the reader;
+# - lettore (reader): from the event (or key) to when the reader thread takes it from its queue;
+# - descrizione (description): UI Automation and composing the sentence, up to the request to the voice;
+# - coda voce (voice queue): from the request to when the voice thread takes it;
+# - sintesi (synthesis): up to the first piece of audio ready;
+# - consegna (delivery): until the sound card asks for it (one turn of its buffer);
+# - uscita (output): the latency the audio stream declares, up to the speakers.
 STAGES = ("evento", "lettore", "descrizione", "coda voce", "sintesi", "consegna", "uscita")
 
 
 def phases(since: float, stages: dict, now: float, output: float) -> dict[str, float | None]:
-    """Il ritardo di una frase diviso in FASI, in millisecondi. None: quella tappa qui non c'è (l'eco
-    di un tasto non aspetta nessun evento di Windows) e il suo tempo finisce nella fase dopo."""
+    """The delay of a sentence split into PHASES, in milliseconds. None: that stage is not there (a key's
+    echo waits for no Windows event) and its time ends up in the next phase."""
     def ms(a, b):
         return (b - a) * 1000 if a is not None and b is not None else None
 
@@ -114,44 +114,44 @@ def phases(since: float, stages: dict, now: float, output: float) -> dict[str, f
 
 
 class Speaker:
-    """di() mette in coda una frase, taci() butta tutto. Si può chiamare da qualsiasi thread."""
+    """say() queues a sentence, silence() throws everything away. It can be called from any thread."""
 
     def __init__(self, mute: bool = False):
-        # Per le prove: fa tutto tranne mandare l'audio alle casse (anche con GRILLO_MUTO=1 nell'ambiente,
-        # per provare Grillo intero senza che parli).
-        self.mute = mute or os.environ.get("GRILLO_MUTO") == "1"
+        # For tests: it does everything except send the audio to the speakers (also with GRILLO_MUTE=1, or GRILLO_MUTO=1, in the environment,
+        # to try the whole Grillo without it speaking).
+        self.mute = mute or "1" in (os.environ.get("GRILLO_MUTE"), os.environ.get("GRILLO_MUTO"))
         self.activate = True
-        self.engine = ""  # «piper» o il motore di Windows usato: si sa quando la voce è pronta
-        self._family = "onecore"  # il motore di Windows davvero usato (vedi _scegli)
-        self.speed = read("lettore.velocita")  # dentro VELOCITA: i limiti sono nello schema
-        self.volume = read("lettore.volume")
-        self.pronunciation = None  # il dizionario di pronuncia (dizionario.Pronuncia), se c'è
-        self.on_spoken = None   # (numero, «finito» o «interrotto») di un pezzo dell'assistente
-        # (testo, millisecondi dalla richiesta al primo suono): per i log e per il banco di prova
+        self.engine = ""  # "piper" or the Windows engine used: known when the voice is ready
+        self._family = "onecore"  # the Windows engine really used (see _choose)
+        self.speed = read("reader.rate")  # within SPEED: the limits are in the schema
+        self.volume = read("reader.volume")
+        self.pronunciation = None  # the pronunciation dictionary (dictionary.Pronunciation), if there is one
+        self.on_spoken = None   # (number, "finito" (finished) or "interrotto" (interrupted)) of an assistant piece
+        # (text, milliseconds from the request to the first sound): for the logs and the test bench
         self.measures: collections.deque = collections.deque(maxlen=500)
-        # Le stesse misure divise per fase (testo, {fase: millisecondi}), nello stesso ordine: vedi FASI
+        # The same measures split by phase (text, {phase: milliseconds}), in the same order: see STAGES
         self.phases: collections.deque = collections.deque(maxlen=500)
-        # (quando il lettore ha cominciato il lavoro in corso, l'evento di Windows che l'ha svegliato o None):
-        # lo dice il lettore con segna(), serve solo a dividere il ritardo in fasi
+        # (when the reader began the work in progress, the Windows event that woke it or None):
+        # the reader says it with mark(), it only serves to split the delay into phases
         self._stages: tuple[float, float | None] = (0.0, None)
-        self.spoken: collections.deque = collections.deque(maxlen=500)  # le frasi, nell'ordine
-        self.origin: float | None = None  # il tasto che ha chiesto la prossima frase, se si sa
+        self.spoken: collections.deque = collections.deque(maxlen=500)  # the sentences, in order
+        self.origin: float | None = None  # the key that asked for the next sentence, if known
         self._queue: queue.Queue = queue.Queue()
-        self._gen = 0                     # cambia a ogni taci_lettura(): le frasi vecchie si scartano
-        self._gen_ass = 0                 # lo stesso per le risposte dell'assistente
+        self._gen = 0                     # changes at every silence_reading(): old sentences are discarded
+        self._gen_ass = 0                 # the same for the assistant's answers
         self._lock = threading.Lock()
         self._audio = np.zeros(0, np.int16)
-        # La risposta dell'assistente: [numero, audio] a pezzi, e [numero, None] alla fine di ognuna.
+        # The assistant's answer: [number, audio] in pieces, and [number, None] at the end of each.
         self._ass: collections.deque = collections.deque()
         self._spoken_texts: queue.Queue = queue.Queue()
-        self._wait: tuple[str, float, dict] | None = None  # frase in coda che non ha ancora suonato, e le sue tappe
-        # Chi vuole sapere quando una frase comincia a suonare davvero (al_via di di): [campioni che mancano
-        # prima del suo inizio, funzione]. La lettura continua ci tiene la barra braille al passo con la voce.
+        self._wait: tuple[str, float, dict] | None = None  # queued sentence that has not played yet, and its stages
+        # Whoever wants to know when a sentence really starts to play (on_start of say): [samples missing
+        # before its start, function]. Continuous reading uses it to keep the braille display in step with the voice.
         self._marks: list[list] = []
-        self._output = 0.0                # latenza dichiarata dal flusso audio, in secondi
-        self._hz = 0                      # frequenza del flusso audio, quando la voce è pronta
-        # Pezzi già sintetizzati con Piper, per (testo, velocità, respiro): le frasi preparate in anticipo
-        # restano sempre, gli ultimi pezzi detti finché non ne arrivano _RICORDA più nuovi.
+        self._output = 0.0                # latency declared by the audio stream, in seconds
+        self._hz = 0                      # frequency of the audio stream, when the voice is ready
+        # Pieces already synthesized with Piper, by (text, speed, breath): sentences prepared in advance
+        # stay always, the last pieces said until _REMEMBER newer ones arrive.
         self._cache: dict[tuple[str, int, bool], np.ndarray] = {}
         self._recent: collections.OrderedDict[tuple[str, int, bool], np.ndarray] = collections.OrderedDict()
         self._short_phrases: list[str] = []
@@ -160,22 +160,22 @@ class Speaker:
         threading.Thread(target=self._work_lock, name="voce-lettore", daemon=True).start()
         threading.Thread(target=self._announce_spoken, name="voce-detti", daemon=True).start()
 
-    # --- da fuori ---------------------------------------------------------------------
+    # --- from outside -----------------------------------------------------------------
 
     def say(self, text: str, interrupt: bool = True, since: float | None = None, force: bool = False,
            generation: int | None = None, raw: bool = False, written: bool = False,
            on_start: Callable[[], None] | None = None) -> None:
-        """da: quando è nato il motivo per parlare (il tasto, l'evento), per misurare il ritardo vero.
-        interrompi zittisce la lettura di prima, non la risposta dell'assistente: quella si ferma
-        mentre il lettore parla e poi riprende (la zittisce solo taci, cioè un tasto dell'utente).
-        forza: parla anche a voce spenta (Grillo più S), per le cose da cui dipende l'utente.
-        generazione: quella letta da chi parla prima di cominciare (generazione()); se nel frattempo
-        la lettura è stata zittita la frase non si dice. Serve a chi accoda più pezzi di fila.
-        grezzo: senza dizionario di pronuncia (per far sentire una parola del dizionario stesso).
-        scritto: è il testo di un campo o di un documento. Vale solo il dizionario dell'utente, senza
-        le parole inglesi integrate: lì si deve sentire quello che c'è scritto.
-        al_via: si chiama (dal thread dell'audio: deve solo mettere in coda) quando la frase comincia a
-        suonare. Non si chiama se la frase non suona: voce spenta, zittita, sintesi fallita."""
+        """since: when the reason to speak arose (the key, the event), to measure the real delay.
+        interrupt silences the earlier reading, not the assistant's answer: that one stops
+        while the reader speaks and then resumes (only silence() silences it, that is a user key).
+        force: speaks even with the voice off (Grillo plus S), for things the user depends on.
+        generation: the one read by whoever speaks before starting (generation()); if in the meantime
+        the reading was silenced the sentence is not said. It is for whoever queues several pieces in a row.
+        raw: without the pronunciation dictionary (to let a word of the dictionary itself be heard).
+        written: it is the text of a field or a document. Only the user's dictionary counts, without
+        the built-in English words: there you must hear what is written.
+        on_start: called (from the audio thread: it must only enqueue) when the sentence starts to
+        play. Not called if the sentence does not play: voice off, silenced, synthesis failed."""
         text = " ".join(str(text).split())
         if self.pronunciation and text and not raw:
             text = self.pronunciation(text, integrate=not written)
@@ -189,20 +189,20 @@ class Speaker:
             if on_start is not None:
                 stages["al_via"] = on_start
             work, signal = self._stages
-            if since <= work <= now:  # il lavoro del lettore che ha portato a questa frase, non uno di prima
+            if since <= work <= now:  # the reader's work that led to this sentence, not an earlier one
                 stages["lavoro"] = work
                 if signal is not None and since <= signal <= work:
                     stages["segnale"] = signal
             self._queue.put((self._gen if generation is None else generation, text, since, None, stages))
 
     def mark(self, work: float, signal: float | None = None) -> None:
-        """Il lettore comincia a occuparsi di qualcosa (lavoro) perché è arrivato un evento di Windows
-        (segnale, None se è un tasto o una scadenza). Non cambia cosa si dice: serve a dividere il
-        ritardo in fasi (vedi FASI e tools/bench_reader.py)."""
+        """The reader starts to deal with something (work) because a Windows event arrived
+        (signal, None if it is a key or a timeout). It does not change what is said: it serves to split the
+        delay into phases (see STAGES and tools/bench_reader.py)."""
         self._stages = (work, signal)
 
     def say_assistant(self, text: str, n: int) -> None:
-        """Una risposta dell'assistente detta con questa voce, sul canale dell'assistente."""
+        """An assistant answer said with this voice, on the assistant's channel."""
         text = " ".join(str(text).split())
         if self.pronunciation and text:
             text = self.pronunciation(text)
@@ -212,7 +212,7 @@ class Speaker:
         self._queue.put((self._gen_ass, text, time.perf_counter(), n, {}))
 
     def play_assistant(self, n: int, pcm: np.ndarray, hz: int) -> None:
-        """Audio già pronto dell'assistente (Kokoro): si porta alla frequenza del flusso e va in coda."""
+        """Ready-made assistant audio (Kokoro): brought to the stream's frequency and queued."""
         if not self._ready.wait(15) or not self.activate or not len(pcm):
             self._spoken_texts.put((n, "finito"))
             return
@@ -224,7 +224,7 @@ class Speaker:
             self._ass.append([n, None])
 
     def sound(self, name: str) -> None:
-        """Un suono breve al posto di una parola: ascolto, penso, errore, fatto."""
+        """A short sound in place of a word: listening, thinking, error, done."""
         if not self._ready.wait(5) or not self.activate:
             return
         pcm = _sound(name, self._hz)
@@ -234,7 +234,7 @@ class Speaker:
             self._audio = np.concatenate((self._audio, pcm))
 
     def silence(self) -> None:
-        """Un tasto dell'utente: zitti tutti, lettura e assistente."""
+        """A user key: everyone quiet, reading and assistant."""
         self.silence_reading()
         self.silence_assistant()
 
@@ -258,14 +258,14 @@ class Speaker:
             return bool(self._ass)
 
     def prepare(self, phrases: list[str]) -> None:
-        """Frasi brevi (lettere, cifre, simboli) da sintetizzare in anticipo, quando la voce è libera:
-        l'eco dei caratteri non aspetta più la sintesi."""
+        """Short sentences (letters, digits, symbols) to synthesize in advance, when the voice is free:
+        the echo of characters no longer waits for synthesis."""
         self._short_phrases = list(dict.fromkeys(phrases))
         self._to_prepare = list(reversed(self._short_phrases))
         self._wake()
 
     def _wake(self) -> None:
-        """Un elemento vuoto in coda: la voce, ferma ad aspettare, si accorge che c'è da preparare."""
+        """An empty item in the queue: the voice, waiting idle, notices there is something to prepare."""
         self._queue.put((None, "", 0.0, None, {}))
 
     def _announce_spoken(self) -> None:
@@ -278,45 +278,45 @@ class Speaker:
                     log.exception("Error in the end-of-answer notice")
 
     def speak(self) -> bool:
-        # Conta anche la frase che si sta sintetizzando: con la voce neurale dura decimi di secondo,
-        # e in quel momento la coda è vuota e l'audio non c'è ancora.
+        # It also counts the sentence being synthesized: with the neural voice it lasts tenths of a second,
+        # and at that moment the queue is empty and the audio is not there yet.
         with self._lock:
             return bool(len(self._audio)) or self._queue.unfinished_tasks > 0
 
     def generation(self) -> int:
-        """Cambia ogni volta che la lettura viene zittita: quello che era in attesa non si dirà più."""
+        """Changes every time the reading is silenced: what was waiting will no longer be said."""
         return self._gen
 
     def play(self) -> bool:
-        """C'è dell'audio che sta uscendo (parla dice anche se ne sta arrivando altro)."""
+        """There is audio coming out (speak says so even if more is arriving)."""
         with self._lock:
             return bool(len(self._audio))
 
     def wait_for(self, seconds: float = 10.0) -> None:
-        """Fino alla fine di quello che sta dicendo (per le prove e per l'uscita)."""
+        """Until the end of what it is saying (for tests and for exit)."""
         end = time.monotonic() + seconds
         while self.speak() and time.monotonic() < end:
             time.sleep(0.01)
 
     def change_speed(self, step: int) -> int:
         self.speed = max(SPEED[0], min(SPEED[1], self.speed + step))
-        self._to_prepare = list(reversed(self._short_phrases))  # le frasi brevi, alla nuova velocità
+        self._to_prepare = list(reversed(self._short_phrases))  # the short sentences, at the new speed
         self._wake()
         return self.speed
 
     def change_volume(self, step: int) -> int:
-        self.volume = max(VOLUME[0], min(VOLUME[1], self.volume + step))  # con i tasti non si arriva al silenzio
+        self.volume = max(VOLUME[0], min(VOLUME[1], self.volume + step))  # with the keys you never reach silence
         return self.volume
 
-    # --- thread della voce ------------------------------------------------------------
+    # --- voice thread -----------------------------------------------------------------
 
     def _work_lock(self) -> None:
-        assert events.sys.coinit_flags == 0  # deve valere prima di caricare pythoncom
+        assert events.sys.coinit_flags == 0  # it must hold before pythoncom is loaded
         import pythoncom
         import win32com.client
 
-        # Multithread come tutto il processo del lettore (vedi eventi.py): un thread «apartment» che
-        # aspetta su una coda blocca le iscrizioni agli eventi fatte dagli altri thread.
+        # Multithreaded like the whole reader process (see events.py): an "apartment" thread that
+        # waits on a queue blocks the event subscriptions made by the other threads.
         pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
         attempts = 0
         while True:
@@ -324,9 +324,9 @@ class Speaker:
             try:
                 voice = win32com.client.Dispatch("SAPI.SpVoice")
                 stream, hz, data_format = self._open()
-                # La prima sintesi carica la voce e costa 150 ms in più: meglio pagarli all'avvio. Serve anche a
-                # sapere se la voce parla davvero: una SAPI5 rotta o solo a 32 bit si sceglie ma non parla, e il
-                # lettore non deve restare muto. Si prova la candidata dopo.
+                # The first synthesis loads the voice and costs 150 ms more: better to pay them at startup. It is also needed to
+                # know whether the voice really speaks: a broken or 32-bit-only SAPI5 can be chosen but does not speak, and the
+                # reader must not stay mute. The next candidate is tried.
                 voice.AudioOutputStream = win32com.client.Dispatch("SAPI.SpMemoryStream")
                 for n, (token, family) in enumerate(self._choose(win32com.client) or [(None, "onecore")]):
                     try:
@@ -344,9 +344,9 @@ class Speaker:
                     raise RuntimeError("No Windows voice speaks")
                 break
             except Exception:
-                # Nessuna voce parla: non si rinuncia. Il processo resta vivo (barra braille, comandi) e il
-                # supervisore non lo riavvierebbe. Spesso è il servizio audio o la voce non ancora pronti
-                # all'accesso.
+                # No voice speaks: we do not give up. The process stays alive (braille bar, commands) and the
+                # supervisor would not restart it. Often it is the audio service or the voice not yet ready
+                # at logon.
                 if stream is not None and hasattr(stream, "close"):
                     try:
                         stream.close()
@@ -355,22 +355,22 @@ class Speaker:
                 if attempts == 0:
                     log.exception("The reader voice does not start: trying again")
                     error_signal()
-                    self._ready.set()  # chi aspetta la voce non resta fermo
+                    self._ready.set()  # whoever waits for the voice does not stay stuck
                 else:
                     log.warning("The reader voice still does not start (attempt %d)", attempts + 1)
                 time.sleep(VOICE_WAITS[min(attempts, len(VOICE_WAITS) - 1)])
                 attempts += 1
         if attempts:
             log.info("The reader voice started at attempt %d", attempts + 1)
-            self.silence_reading()  # le frasi accumulate intanto sono vecchie
-        piper = self._load_piper() if read("lettore.motore") == "piper" else None
+            self.silence_reading()  # the sentences accumulated meanwhile are old
+        piper = self._load_piper() if read("reader.engine") == "piper" else None
         self.engine = "piper" if piper else self._family
         self._hz = hz
         log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_name if piper else voice.Voice.GetDescription(),
                  hz, self._output * 1000)
         self._ready.set()
 
-        done_one = False  # c'è una frase presa dalla coda e non ancora chiusa (vedi parla)
+        done_one = False  # there is a sentence taken from the queue and not yet closed (see speak)
 
         def windows(text: str):
             mem = win32com.client.Dispatch("SAPI.SpMemoryStream")
@@ -385,9 +385,9 @@ class Speaker:
                 self._queue.task_done()
                 done_one = False
             try:
-                # Con la voce ferma da un po' prepara le frasi brevi, una alla volta: mai mentre si sta
-                # usando il lettore, dove ruberebbe il processore alla frase vera (misurato con 0,3 s di
-                # attesa: un tasto arrivato durante una preparazione aspettava fino a 130 ms in più).
+                # With the voice idle for a while it prepares the short sentences, one at a time: never while the
+                # reader is in use, where it would steal the processor from the real sentence (measured with 0.3 s of
+                # waiting: a key arriving during a preparation waited up to 130 ms more).
                 gen, text, since, n, stages = self._queue.get(timeout=PREPARE_AFTER if piper and self._to_prepare else None)
             except queue.Empty:
                 self._prepare_one(piper, hz)
@@ -399,7 +399,7 @@ class Speaker:
             if gen != (self._gen_ass if assistant else self._gen):
                 if assistant:
                     self._spoken_texts.put((n, "interrotto"))
-                continue  # nel frattempo è arrivato un tasto: non serve più
+                continue  # in the meantime a key arrived: it is no longer needed
             first, finished = True, True
             try:
                 for pcm in (self._synthesize_piper(piper, text, hz) if piper else windows(text)):
@@ -408,7 +408,7 @@ class Speaker:
                     with self._lock:
                         if gen != (self._gen_ass if assistant else self._gen):
                             finished = False
-                            break  # un tasto mentre si sintetizzava: il resto della frase non serve
+                            break  # a key while synthesizing: the rest of the sentence is not needed
                         if assistant:
                             self._ass.append([n, pcm])
                             continue
@@ -416,7 +416,7 @@ class Speaker:
                             stages["sintetizzata"] = time.perf_counter()
                             self._wait = (text, since, stages)
                         if first and on_start is not None:
-                            self._marks.append([len(self._audio), on_start])  # parte dopo quello che c'è già
+                            self._marks.append([len(self._audio), on_start])  # it starts after what is already there
                         self._audio = np.concatenate((self._audio, pcm))
                         if first:
                             self.spoken.append(text)
@@ -435,8 +435,8 @@ class Speaker:
         if not self._to_prepare:
             return
         text = self._to_prepare.pop()
-        # Le frasi preparate a un'altra velocità non servono più: senza, ogni cambio di velocità ne
-        # terrebbe in memoria un'altra serie.
+        # The sentences prepared at another speed are no longer needed: without this, every speed change would
+        # keep another series in memory.
         self._cache = {k: pcm for k, pcm in self._cache.items() if k[1] == self.speed}
         try:
             self._chunk(piper, text, self.speed, True, hz, fixed=True)
@@ -444,11 +444,11 @@ class Speaker:
             log.debug("Short phrase %r not prepared: %s", text, e)
 
     def _load_piper(self):
-        """La voce neurale, se c'è il modello (lettore.voce_piper, altrimenti quello dell'assistente).
-        Il lettore non scarica niente: deve partire anche senza rete."""
+        """The neural voice, if the model is there (reader.voice_piper, otherwise the assistant's one).
+        The reader downloads nothing: it must start even without a network."""
         from .config import CONFIG
 
-        name = read("lettore.voce_piper") or CONFIG.piper_voice
+        name = read("reader.voice_piper") or CONFIG.piper_voice
         model = CONFIG.models_dir / "piper" / (name + ".onnx")
         try:
             if not model.exists():
@@ -456,9 +456,9 @@ class Speaker:
             from piper import PiperVoice, SynthesisConfig
 
             t0 = time.perf_counter()
-            piper = self._piper_with_threads(PiperVoice, model, read("lettore.fili_piper"))
+            piper = self._piper_with_threads(PiperVoice, model, read("reader.piper_threads"))
             self._piper_cfg, self._piper_name = SynthesisConfig, f"Piper {name}"
-            list(piper.synthesize("pronto"))  # la prima sintesi costa di più: meglio pagarla all'avvio
+            list(piper.synthesize("pronto"))  # the first synthesis costs more: better to pay it at startup
             log.info("Piper %s loaded in %.1f s", name, time.perf_counter() - t0)
             return piper
         except Exception as e:
@@ -467,9 +467,9 @@ class Speaker:
 
     @staticmethod
     def _piper_with_threads(PiperVoice, model, threads: int):
-        """Piper con pochi thread: con tutti i core si contende il processore con l'app che si sta
-        leggendo, e una frase breve arriva più tardi (82 ms con 2, 117 con tutti). Il modello si carica
-        una volta sola: mentre si carica tiene occupato Python, e il lettore aspetta."""
+        """Piper with few threads: with all the cores it competes for the processor with the app being
+        read, and a short sentence arrives later (82 ms with 2, 117 with all). The model is loaded
+        only once: while loading it keeps Python busy, and the reader waits."""
         if not threads:
             return PiperVoice.load(str(model))
         import inspect
@@ -488,15 +488,15 @@ class Speaker:
             espeak_data_dir=Path(espeak), download_dir=Path.cwd())
 
     def _synthesize_piper(self, piper, text: str, hz: int):
-        """Un pezzo alla volta: il primo suona mentre si sintetizzano gli altri (Piper va a circa
-        dieci volte il tempo reale, quindi tra un pezzo e l'altro non resta un buco)."""
+        """One piece at a time: the first plays while the others are synthesized (Piper runs at about
+        ten times real time, so between one piece and the next there is no gap)."""
         v = self.speed
         chunks = [p for p in _PIECES.split(text) if p.strip()]
-        # Un inizio lungo senza virgole (un percorso, una frase intera) farebbe aspettare mezzo
-        # secondo: partono da sole le prime parole. Si sente un piccolo stacco, ma il suono arriva
-        # subito, ed è quello che conta mentre ci si sposta.
+        # A long start without commas (a path, a whole sentence) would make us wait half a
+        # second: the first words start by themselves. A small break is heard, but the sound arrives
+        # at once, and that is what counts while moving around.
         attached = False
-        # Le barre contano come spazi: un percorso è una parola sola lunghissima.
+        # Slashes count as spaces: a path is a single, very long word.
         if chunks and len(words := _WORDS.findall(chunks[0])) > _LONG:
             chunks[:1] = [" ".join(words[:_START]), " ".join(words[_START:])]
             attached = True
@@ -506,18 +506,18 @@ class Speaker:
                 yield pcm
 
     def _chunk(self, piper, chunk: str, v: int, breath: bool, hz: int, fixed: bool = False) -> np.ndarray | None:
-        """Un pezzo di frase già alla frequenza del flusso: dalla memoria se c'è, altrimenti sintetizzato
-        e ricordato. fisso: una frase preparata in anticipo, che non si dimentica. None: niente da dire.
-        Solo dal thread della voce."""
+        """A piece of sentence already at the stream's frequency: from memory if it is there, otherwise synthesized
+        and remembered. fixed: a sentence prepared in advance, which is not forgotten. None: nothing to say.
+        Only from the voice thread."""
         key = (chunk, v, breath)
         pcm = self._cache.get(key)
         if pcm is None:
             pcm = self._recent.pop(key, None)
             if pcm is not None:
-                self._remember(key, pcm, fixed)  # torna tra i più recenti
+                self._remember(key, pcm, fixed)  # it goes back among the most recent
         if pcm is not None:
             return pcm
-        # La velocità del lettore (-10..10) diventa la durata dei suoni: 3 -> 0,77, 10 -> 0,5.
+        # The reader's speed (-10..10) becomes the duration of the sounds: 3 -> 0.77, 10 -> 0.5.
         cfg = self._piper_cfg(length_scale=1 / (1 + 0.1 * v) if v >= 0 else 1 - 0.1 * v)
         parts = list(piper.synthesize(chunk, syn_config=cfg))
         if not parts:
@@ -535,13 +535,13 @@ class Speaker:
             return
         self._recent[key] = pcm
         while len(self._recent) > _REMEMBER:
-            self._recent.popitem(last=False)  # il meno usato di recente
+            self._recent.popitem(last=False)  # the least recently used
 
     def _choose(self, com) -> list:
-        """Le voci da provare, in ordine, come (gettone SAPI, motore): la voce del motore scelto
-        (lettore.voce_onecore, _sapi5 o _sapi5_altre: il nome, o un pezzo del nome), poi le italiane del
-        motore, le italiane degli altri motori (prima OneCore), le altre. Un motore senza voci ripiega su
-        OneCore. Con Piper sono le voci di riserva, se il modello non parte: quelle di OneCore."""
+        """The voices to try, in order, as (SAPI token, engine): the voice of the chosen engine
+        (reader.voice_onecore, _sapi5 or _sapi5_other: the name, or a piece of the name), then the Italian ones of the
+        engine, the Italian ones of the other engines (OneCore first), the others. An engine with no voices falls back to
+        OneCore. With Piper they are the backup voices, if the model does not start: those of OneCore."""
         try:
             from .settings import SETTINGS
 
@@ -562,7 +562,7 @@ class Speaker:
                     tokens[voices.family(n, vendor)].append(t)
             except Exception:
                 continue
-        engine = read("lettore.motore")
+        engine = read("reader.engine")
         family = engine if engine in voices.FAMILIES else "onecore"
         if not tokens[family]:
             log.warning("No voice for the engine %s: using Windows OneCore", family)
@@ -580,7 +580,7 @@ class Speaker:
             else:
                 log.warning("The voice '%s' is not there: using the first voice of the language", wanted)
 
-        def italian(t) -> bool:  # della lingua di Grillo (grillo/languages): italiana se è l'italiano
+        def italian(t) -> bool:  # of Grillo's language (grillo/languages): Italian if it is Italian
             try:
                 return is_voice_language(t.GetAttribute("Language").lower().split(";")[0])
             except Exception:
@@ -600,7 +600,7 @@ class Speaker:
         return candidates
 
     def _open(self):
-        """Il flusso audio: WASAPI a 48 kHz se c'è (pochi millisecondi), altrimenti quello predefinito."""
+        """The audio stream: WASAPI at 48 kHz if there is one (a few milliseconds), otherwise the default one."""
         if self.mute:
             return self._injected(22050), 22050, 22
         import sounddevice as sd
@@ -608,8 +608,9 @@ class Speaker:
         from . import audio_devices
 
         tries = []
-        # L'uscita scelta (vedi audio_devices.py): a 48 kHz, o alla sua frequenza se non ci va (WDM-KS).
-        chosen = audio_devices.resolve(audio_devices.OUTPUT, read("audio.uscita"), read("audio.api_uscita"))
+        # The chosen output (see audio_devices.py): at 48 kHz, or at its own rate if that fails (WDM-KS).
+        chosen = audio_devices.resolve(audio_devices.OUTPUT, read("audio.speech_output"),
+                                        read("audio.speech_output_api"))
         if chosen is not None:
             tries.append((chosen, 48000, _SAPI_FORMATS[48000], 2))
             if (hz := audio_devices.device_rate(chosen)) in _SAPI_FORMATS and hz != 48000:
@@ -620,8 +621,8 @@ class Speaker:
         tries.append((None, 22050, 22, 1))                                   # 22 = 22 kHz, 16 bit, mono
         for device, hz, data_format, channels in tries:
             try:
-                # WASAPI apre solo alla frequenza della periferica (una cuffia Bluetooth a 32 kHz non andava
-                # a 48): con auto_convert la converte Windows.
+                # WASAPI opens only at the device's rate (a Bluetooth headset at 32 kHz did not open at
+                # 48): with auto_convert Windows converts it.
                 stream = sd.OutputStream(device=device, samplerate=hz, channels=channels, dtype="int16",
                                          latency="low", callback=self._play,
                                          extra_settings=audio_devices.extra_settings(device))
@@ -635,8 +636,8 @@ class Speaker:
         return self._injected(22050), 22050, 22
 
     def _injected(self, hz: int):
-        """Senza casse (o in prova): l'audio si consuma lo stesso al ritmo vero, così «sta parlando»
-        e i tempi hanno lo stesso significato."""
+        """Without speakers (or in a test): the audio is consumed all the same at real pace, so "is speaking"
+        and the timings have the same meaning."""
         def consume() -> None:
             out = np.zeros((hz // 100, 1), np.int16)
             while True:
@@ -647,8 +648,8 @@ class Speaker:
         return None
 
     def _play(self, out, frames, *_):
-        """Chiamata dalla scheda audio ogni pochi millisecondi: consegna i prossimi campioni. Prima la
-        lettura; la risposta dell'assistente solo quando la lettura tace."""
+        """Called by the sound card every few milliseconds: delivers the next samples. Reading first;
+        the assistant's answer only when the reading is silent."""
         ended_up, started_ones = [], []
         with self._lock:
             wait = None
@@ -692,18 +693,18 @@ class Speaker:
         out[len(chunk):] = 0
 
 
-# Le frequenze che SAPI sa scrivere, con il loro formato (SPSTREAMFORMAT: 16 bit, mono).
+# The rates SAPI can write, with their format (SPSTREAMFORMAT: 16 bit, mono).
 _SAPI_FORMATS = {16000: 18, 22050: 22, 24000: 26, 32000: 30, 44100: 34, 48000: 38}
 
 
 def _resample(pcm: np.ndarray, since: int, a: int) -> np.ndarray:
-    """Porta l'audio alla frequenza del flusso (Piper esce a 22 kHz, le casse vanno a 48). Nel
-    dominio delle frequenze: non aggiunge il fruscio di un'interpolazione semplice, e su un pezzo
-    di frase costa pochi millisecondi."""
+    """Brings the audio to the stream's frequency (Piper outputs at 22 kHz, the speakers run at 48). In the
+    frequency domain: it does not add the hiss of a simple interpolation, and on a piece
+    of sentence it costs a few milliseconds."""
     if since == a or not len(pcm):
         return pcm
-    # Lunghezze comode per la trasformata (un blocco base per una potenza di due), con del silenzio
-    # in coda: con una lunghezza qualsiasi lo stesso calcolo costa dieci volte tanto.
+    # Convenient lengths for the transform (a base block for a power of two), with silence
+    # at the end: with any length the same computation costs ten times as much.
     common = int(np.gcd(since, a))
     base, k = since // common, 1
     while base * k < len(pcm):
@@ -717,17 +718,17 @@ def _resample(pcm: np.ndarray, since: int, a: int) -> np.ndarray:
     return np.clip(wave, -32768, 32767).astype(np.int16)
 
 
-_SOUNDS = {  # (frequenza, millisecondi) uno dopo l'altro
+_SOUNDS = {  # (frequency, milliseconds) one after the other
     "ascolto": ((660, 60), (880, 70)),
     "penso": ((523, 70),),
     "errore": ((440, 110), (330, 160)),
     "fatto": ((880, 60),),
-    "rotore": ((784, 50), (988, 60)),   # entrata nella modalità touchpad
+    "rotore": ((784, 50), (988, 60)),   # entering touchpad mode
 }
 
 
 def _sound(name: str, hz: int) -> np.ndarray:
-    """Toni brevi e morbidi, generati qui: niente file da distribuire."""
+    """Short, soft tones, generated here: no files to distribute."""
     parts = []
     for f, ms in _SOUNDS.get(name, ((660, 60),)):
         t = np.arange(int(hz * ms / 1000)) / hz
@@ -742,11 +743,11 @@ def _sound(name: str, hz: int) -> np.ndarray:
 
 
 def _trim(pcm: np.ndarray, hz: int, breath: bool = True) -> np.ndarray:
-    """Toglie il silenzio all'inizio (ritardo puro) e accorcia quello alla fine. Senza respiro:
-    per un pezzo tagliato a metà frase, che deve attaccarsi al seguente."""
+    """Removes the silence at the start (pure delay) and shortens the one at the end. Without breath:
+    for a piece cut mid-sentence, which must attach to the next one."""
     strong = np.flatnonzero(np.abs(pcm) > _THRESHOLD)
     if not len(strong):
         return pcm[:0]
-    begin = max(0, strong[0] - hz // 200)          # 5 ms prima del primo suono
-    end = min(len(pcm), strong[-1] + (hz // 12 if breath else hz // 50))  # un respiro tra una frase e l'altra
+    begin = max(0, strong[0] - hz // 200)          # 5 ms before the first sound
+    end = min(len(pcm), strong[-1] + (hz // 12 if breath else hz // 50))  # a breath between one sentence and the next
     return pcm[begin:end]

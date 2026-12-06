@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della logica pura dei ricevitori (girano anche sul Mac: niente Windows)."""
+"""Tests of the pure logic of the receivers (they also run on the Mac: no Windows)."""
 
 from grillo import receivers as r
 
@@ -22,9 +22,9 @@ def test_without_ssml():
 def test_duplicates():
     d = r.Duplicates()
     assert d.new("Salvato", "nvda", 10.0)
-    assert not d.new("Salvato", "jaws", 10.2)      # altro canale, entro mezzo secondo
-    assert d.new("Salvato", "nvda", 10.3)          # stesso canale: si ripete
-    assert d.new("Salvato", "jaws", 11.0)          # altro canale, ma è passato più di mezzo secondo
+    assert not d.new("Salvato", "jaws", 10.2)      # other channel, within half a second
+    assert d.new("Salvato", "nvda", 10.3)          # same channel: it repeats
+    assert d.new("Salvato", "jaws", 11.0)          # other channel, but more than half a second has passed
     assert d.new("Altro", "jaws", 11.1)
 
 
@@ -34,7 +34,7 @@ def test_can_start():
     assert not r.can_start("jaws", {"jfw.exe"}, False)[0]
     assert not r.can_start("jaws", set(), True)[0]
     assert r.can_start("jaws", {"nvda.exe"}, False)[0]
-    assert r.can_start("nvda", {"nvda.exe"}, False)[1]   # c'è un motivo da scrivere nel diario
+    assert r.can_start("nvda", {"nvda.exe"}, False)[1]   # there is a reason to write in the log
 
 
 def test_input():
@@ -44,7 +44,7 @@ def test_input():
     i.text("", "nvda")
     i.text(None, "nvda")
     i.text("   ", "jaws")
-    i.text("Copiato", "nvda")                       # doppione dall'altro canale
+    i.text("Copiato", "nvda")                       # duplicate from the other channel
     assert [(e[0], e[1], e[2]) for e in seen_ones] == [("detto_da_app", "Copiato", "jaws")]
 
 
@@ -59,7 +59,7 @@ def test_limited_queue():
     assert len(seen_ones) == 21
 
 
-# --- il ricevitore di NVDA, con un programma figlio finto che parla lo stesso protocollo ---
+# --- the NVDA receiver, with a fake child program that speaks the same protocol ---
 
 import sys
 import time
@@ -113,7 +113,7 @@ def test_nvda_dead_child_is_not_active(tmp_path):
     n = r.NvdaReceiver(r.Intake(lambda e: None), _child(tmp_path, ["pronto"], stays=False))
     assert n.start()
     assert _wait_for(lambda: not n.active)
-    n.stop()                                        # fermare un figlio già morto non è un errore
+    n.stop()                                        # stopping an already dead child is not an error
 
 
 def test_nvda_restarts(tmp_path):
@@ -125,10 +125,10 @@ def test_nvda_restarts(tmp_path):
     n.stop()
 
 
-# --- il sorvegliante: accende e spegne i ricevitori ---------------------------------------
+# --- the supervisor: it switches the receivers on and off ---------------------------------------
 
 class Fake:
-    """Un ricevitore finto. cadute: quante volte avvia() fallisce prima di riuscire; -1 solleva."""
+    """A fake receiver. failures: how many times start() fails before succeeding; -1 raises."""
 
     def __init__(self, intake, failures=0):
         self.active, self.failures = False, failures
@@ -226,10 +226,10 @@ def test_a_start_that_always_fails_is_retried_ever_less_often():
 
     clock = Clock()
     r_ = _receivers(factories={"nvda": Broken, "jaws": Fake}, clock=clock)
-    for _ in range(1200):                            # dieci minuti, un giro ogni mezzo secondo
+    for _ in range(1200):                            # ten minutes, one round every half second
         r_.step()
         clock.hour += 0.5
-    assert 8 <= len(attempts) <= 25                 # non 1200: si aspetta sempre di più, fino a un minuto
+    assert 8 <= len(attempts) <= 25                 # not 1200: it waits longer and longer, up to a minute
     assert attempts[-1] - attempts[-2] <= 60.0
 
 
@@ -246,7 +246,7 @@ def test_a_fallen_receiver_restarts_but_not_in_a_burst():
     r_ = _receivers(factories={"nvda": Fragile, "jaws": Fake}, clock=clock)
     for _ in range(120):
         r_.step()
-        r_._receivers["nvda"].active = False        # cade subito dopo ogni avvio
+        r_._receivers["nvda"].active = False        # it falls right after every start
         clock.hour += 0.5
     assert 3 <= len(starts) <= 12
 
@@ -269,7 +269,7 @@ def test_a_slow_channel_does_not_delay_the_other():
     slow_thread.start()
     assert started.wait(2)
     open_ones.add("nvda.exe")
-    r_.step_of("nvda")                              # non aspetta JAWS, che sta ancora partendo
+    r_.step_of("nvda")                              # it does not wait for JAWS, which is still starting
     assert "nvda" not in r_.active_ones()
     go.set()
     slow_thread.join(5)
@@ -277,7 +277,7 @@ def test_a_slow_channel_does_not_delay_the_other():
 
 def test_a_broken_receiver_does_not_stop_the_other():
     r_ = _receivers(factories={"nvda": lambda i: Fake(i, failures=-1), "jaws": Fake})
-    r_.step()                                       # non solleva
+    r_.step()                                       # does not raise
     assert r_.active_ones() == {"jaws"}
 
 
@@ -286,11 +286,11 @@ def test_close_turns_everything_off():
     r_.step()
     r_.close()
     assert r_.active_ones() == set()
-    r_.step()                                       # dopo la chiusura non riaccende niente
+    r_.step()                                       # after the shutdown it switches nothing on again
     assert r_.active_ones() == set()
 
 
-# --- testo ostile o fuori misura (revisione finale) ---------------------------------------
+# --- hostile or oversized text (final review) ---------------------------------------
 
 def test_broken_and_long_ssml_does_not_block():
     t = time.perf_counter()
@@ -307,7 +307,7 @@ def test_huge_text_is_cut_before_working_on_it():
 
 def test_unpaired_surrogates_gone():
     assert r.clean("a\ud800b") == "ab"
-    r.clean("a\ud800b").encode("utf-8")              # si può scrivere nel diario
+    r.clean("a\ud800b").encode("utf-8")              # it can be written in the log
 
 
 def test_in_pieces():
@@ -322,30 +322,30 @@ def test_in_pieces():
 def test_backlog_a_continuous_flow_does_not_pile_up():
     a = r.Backlog()
     now, accepted = 0.0, 0
-    for _ in range(900):                             # cinque minuti: tre messaggi da due secondi al secondo
+    for _ in range(900):                             # five minutes: three messages of two seconds each per second
         accepted += a.accept("x" * 30, now, generation=1)
         now += 1 / 3
-    assert a.seconds(now) <= r.WAIT + 5         # mai più di ATTESA secondi di voce in attesa
+    assert a.seconds(now) <= r.WAIT + 5         # never more than WAIT seconds of speech waiting
     assert 100 <= accepted < 450
 
 
 def test_backlog_a_long_message_passes_and_a_key_resets():
     a = r.Backlog()
-    assert a.accept("x" * 5000, 0.0, generation=1)     # da solo passa, anche se dura minuti
-    assert not a.accept("dopo", 0.1, generation=1)     # dietro non si accoda altro
-    assert a.accept("dopo", 0.2, generation=2)         # un tasto ha zittito la voce: si riparte
+    assert a.accept("x" * 5000, 0.0, generation=1)     # on its own it passes, even if it lasts minutes
+    assert not a.accept("dopo", 0.1, generation=1)     # nothing else is queued behind
+    assert a.accept("dopo", 0.2, generation=2)         # a key silenced the voice: it starts again
 
 
 def test_backlog_an_article_in_paragraphs_passes_all():
-    a = r.Backlog()                                    # un'app che legge: sei paragrafi in un secondo
+    a = r.Backlog()                                    # an app that reads: six paragraphs in a second
     assert all(a.accept("x" * 500, i * 0.1, generation=1) for i in range(6))
 
 
 def test_backlog_voice_stop_resets_the_estimate():
     a = r.Backlog()
-    assert a.accept("x" * 5000, 0.0, generation=1)     # stimato cinque minuti e mezzo
+    assert a.accept("x" * 5000, 0.0, generation=1)     # estimated at five and a half minutes
     assert not a.accept("dopo", 100.0, generation=1)
-    # La voce ha finito prima della stima (o era spenta): non c'è niente in attesa, si accetta.
+    # The voice finished before the estimate (or was off): nothing is waiting, it is accepted.
     assert a.accept("dopo", 100.0, generation=1, stop=True)
     assert a.seconds(100.0) < 1
 
@@ -355,7 +355,7 @@ def test_duplicates_many_different_messages_do_not_cost():
     t = time.perf_counter()
     for i in range(20_000):
         d.new(f"messaggio {i}", "nvda", 10.0 + i * 1e-5)
-    assert time.perf_counter() - t < 3.0             # largo: conta che non sia quadratico
+    assert time.perf_counter() - t < 3.0             # generous: what counts is that it is not quadratic
     assert len(d._when) <= 20_000 and d.new("messaggio 1", "nvda", 20.0) and len(d._when) == 1
 
 
@@ -368,7 +368,7 @@ def test_full_input_does_not_work_and_does_not_fill_the_log(caplog):
         for n in range(5000):
             i.text(f"riga {n}", "nvda")
     assert len(seen_ones) == r.QUEUED
-    assert len(caplog.records) <= 2                  # un avviso, non uno per messaggio scartato
+    assert len(caplog.records) <= 2                  # one notice, not one per discarded message
     assert len(i._duplicates._when) <= r.QUEUED
 
 
@@ -377,7 +377,7 @@ def test_jaws_object_is_silent_when_the_receiver_is_off(monkeypatch):
     monkeypatch.setattr(r, "_jaws_intake", r.Intake(seen_ones.append))
     object = r.JawsObject()
     assert object.SayString("uno", False) is True
-    monkeypatch.setattr(r, "_jaws_intake", None)   # Grillo si è fatto da parte: l'app tiene ancora l'oggetto
+    monkeypatch.setattr(r, "_jaws_intake", None)   # Grillo stepped aside: the app still holds the object
     assert object.SayString("due", False) is False
     assert [e[1] for e in seen_ones] == ["uno"]
 
@@ -399,7 +399,7 @@ def test_nvda_if_reading_breaks_the_child_closes(tmp_path):
 
     n = r.NvdaReceiver(Broken(), _child(tmp_path, ["pronto", "testo\tuno"]))
     assert n.start()
-    assert _wait_for(lambda: not n.active)            # non resta «attivo» con nessuno che legge
+    assert _wait_for(lambda: not n.active)            # it does not stay "active" with nobody reading
     n.stop()
 
 
@@ -410,21 +410,21 @@ def test_nvda_does_not_write_to_the_log_at_every_attempt(tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger="grillo.receivers"):
         for _ in range(5):
             assert not n.start()
-    assert not caplog.records and n.reason           # il motivo lo scrive il sorvegliante, una volta
+    assert not caplog.records and n.reason           # the supervisor writes the reason, once
 
 
 def test_ssml_with_comments_and_cdata():
     assert r.without_ssml("<speak><!-- nota > per chi legge -->uno<![CDATA[ due ]]> tre</speak>") == "uno due tre"
     assert r.without_ssml("<speak>prima<!-- mai chiuso") == "prima"
-    assert r.without_ssml("<!--" * 50_000 + "fine") is not None       # non quadratico
+    assert r.without_ssml("<!--" * 50_000 + "fine") is not None       # not quadratic
 
 
 def test_ssml_cut_in_the_middle_of_a_marker_does_not_say_the_marker():
-    ssml = "parola" + " " * 19_986 + '<break time="500ms"/> fine'    # il taglio a GREZZO cade dentro il marcatore
+    ssml = "parola" + " " * 19_986 + '<break time="500ms"/> fine'    # the RAW cut falls inside the marker
     assert len(ssml) > r.RAW and "<" in ssml[:r.RAW][-10:]
     spoken = r.without_ssml(ssml)
     assert "<" not in spoken and "break" not in spoken
-    assert r.without_ssml("due < tre") == "due < tre"                  # non tagliato: un «<» da solo resta
+    assert r.without_ssml("due < tre") == "due < tre"                  # not cut: a lone "<" stays
 
 
 def test_full_input_does_not_even_work_the_ssml(monkeypatch):
@@ -434,7 +434,7 @@ def test_full_input_does_not_even_work_the_ssml(monkeypatch):
         i.text(f"<speak>riga {n}</speak>", "nvda", ssml=True)
     monkeypatch.setattr(r, "without_ssml", lambda ssml: processed.append(ssml) or "")
     i.text("<speak>in più</speak>", "nvda", ssml=True)
-    assert not processed                                # coda piena: scartato prima di ogni lavoro
+    assert not processed                                # queue full: discarded before any work
 
 
 def test_ssml_input(tmp_path):
@@ -444,7 +444,7 @@ def test_ssml_input(tmp_path):
 
 
 def test_nvda_ready_with_a_later_version(tmp_path):
-    # Un programma più nuovo può aggiungere qualcosa dopo «pronto»: il codice di oggi lo accetta.
+    # A newer program may add something after "ready": today's code accepts it.
     seen_ones = []
     n = r.NvdaReceiver(r.Intake(seen_ones.append), _child(tmp_path, ["pronto 2", "novita\tignorata", "testo\tuno"]))
     assert n.start()
@@ -466,8 +466,8 @@ def test_app_braille_goes_in_the_queue_like_the_voice_but_on_its_own():
     seen_ones = []
     i = r.Intake(seen_ones.append)
     i.text("Salvato", "nvda")
-    i.braille("Salvato", "nvda")      # lo stesso testo, ma per la barra: non è un doppione della voce
-    i.braille("Salvato", "jaws")      # questo sì, dall'altro canale
+    i.braille("Salvato", "nvda")      # the same text, but for the bar: it is not a duplicate of the voice
+    i.braille("Salvato", "jaws")      # this one is, from the other channel
     i.braille("  ", "jaws")
     assert [(e[0], e[1], e[2]) for e in seen_ones] == [("detto_da_app", "Salvato", "nvda"),
                                                    ("braille_da_app", "Salvato", "nvda")]

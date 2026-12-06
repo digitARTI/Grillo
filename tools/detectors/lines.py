@@ -1,36 +1,36 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Rilevatore classico di elementi cliccabili: strutture rettangolari e piccoli blob.
+"""Classic detector of clickable elements: rectangular structures and small blobs.
 
-Prima passata: dai bordi (gradiente morfologico) si tengono i segmenti orizzontali e
-verticali lunghi; le zone che racchiudono sono campi, pulsanti, celle e caselle.
-Seconda passata: tolte le linee, i pixel di bordo vicini si uniscono in blob compatti,
-che diventano icone, simboli e scritte corte. Niente addestramento: solo OpenCV.
+First pass: from the edges (morphological gradient) keep the long horizontal and
+vertical segments; the zones they enclose are fields, buttons, cells and checkboxes.
+Second pass: with the lines removed, nearby edge pixels merge into compact blobs,
+which become icons, symbols and short texts. No training: only OpenCV.
 """
 
 import cv2
 import numpy as np
 from PIL import Image
 
-# Con onnxruntime già caricato (OCR) i thread di OpenCV falliscono: si lavora su uno solo.
+# With onnxruntime already loaded (OCR) the OpenCV threads fail: work on a single one.
 cv2.setNumThreads(1)
 
-# Le immagini più larghe si riducono a questa larghezza (schermi ad alta risoluzione).
+# Wider images are reduced to this width (high-resolution screens).
 WIDTH = 1920
-# Differenza minima di luminosità tra pixel vicini per considerarli un bordo.
+# Minimum brightness difference between neighboring pixels to count them as an edge.
 EDGE_THRESHOLD = 24
-# Salto minimo di colore per i bordi rettilinei (più basso: la lunghezza filtra il rumore).
+# Minimum color jump for straight edges (lower: the length filters out the noise).
 LINE_THRESHOLD = 16
-# Lunghezza minima di un segmento orizzontale o verticale.
+# Minimum length of a horizontal or vertical segment.
 LINE_MIN = 18
-# Dimensioni (px) delle zone chiuse tenute come rettangoli.
+# Sizes (px) of the closed zones kept as rectangles.
 RECT_MIN, RECT_MAX_H, RECT_MAX_W = 8, 90, 700
-# Dimensioni (px) dei blob tenuti come icone.
+# Sizes (px) of the blobs kept as icons.
 BLOB_MIN, BLOB_MAX = 5, 64
 
 
 def _boxes(mask: np.ndarray, conn: int = 8) -> np.ndarray:
-    """Riquadri (x, y, w, h, area) delle componenti connesse di una maschera."""
+    """Boxes (x, y, w, h, area) of the connected components of a mask."""
     n, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=conn)
     return stats[1:]
 
@@ -40,7 +40,7 @@ def _cmax(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
 
 
 def _candidates(img: Image.Image) -> list[tuple[tuple[int, int, int, int], str]]:
-    """Riquadri con il tipo di passata che li ha trovati."""
+    """Boxes with the type of pass that found them."""
     if img.width < 8 or img.height < 8:
         return []
     rgb = np.asarray(img.convert("RGB"))
@@ -48,19 +48,19 @@ def _candidates(img: Image.Image) -> list[tuple[tuple[int, int, int, int], str]]
     if k < 1:
         rgb = cv2.resize(rgb, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
     ch = cv2.split(rgb)
-    # Bordo: massimo del gradiente morfologico sui tre canali (colori a pari luminosità).
+    # Edge: maximum of the morphological gradient over the three channels (colors of equal brightness).
     ker = np.ones((3, 3), np.uint8)
     grad = _cmax(*(cv2.morphologyEx(c, cv2.MORPH_GRADIENT, ker) for c in ch))
     _, edge = cv2.threshold(grad, EDGE_THRESHOLD - 1, 255, cv2.THRESH_BINARY)
 
-    # Prima passata: linee lunghe (salti di colore tra righe o colonne vicine, che il
-    # testo non allinea per tanti pixel) e zone che racchiudono.
+    # First pass: long lines (color jumps between neighboring rows or columns, which text
+    # does not align for that many pixels) and the zones they enclose.
     dy = _cmax(*(cv2.absdiff(c[1:], c[:-1]) for c in ch))
     dx = _cmax(*(cv2.absdiff(c[:, 1:], c[:, :-1]) for c in ch))
     _, dy = cv2.threshold(dy, LINE_THRESHOLD - 1, 255, cv2.THRESH_BINARY)
     _, dx = cv2.threshold(dx, LINE_THRESHOLD - 1, 255, cv2.THRESH_BINARY)
-    # Agli incroci delle griglie i segmenti si interrompono: un tratto corto che tocca
-    # le linee dell'altra direzione si allunga con loro e passa l'apertura.
+    # At grid crossings the segments are interrupted: a short stroke that touches the
+    # lines of the other direction is extended with them and passes the opening.
     horizontal = cv2.morphologyEx(dy, cv2.MORPH_OPEN, np.ones((1, LINE_MIN), np.uint8))
     vert = cv2.morphologyEx(dx, cv2.MORPH_OPEN, np.ones((LINE_MIN, 1), np.uint8))
     lines = np.zeros_like(edge)
@@ -75,7 +75,7 @@ def _candidates(img: Image.Image) -> list[tuple[tuple[int, int, int, int], str]]
         big = w > RECT_MAX_W or h > RECT_MAX_H
         out.append(((x, y, x + w, y + h), "rett_g" if big else "rett"))
 
-    # Seconda passata: blob compatti, senza le linee.
+    # Second pass: compact blobs, without the lines.
     rest = cv2.subtract(edge, cv2.dilate(lines, ker))
     dilated = cv2.dilate(rest, np.ones((3, 5), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(dilated, connectivity=8)
@@ -101,5 +101,5 @@ def _candidates(img: Image.Image) -> list[tuple[tuple[int, int, int, int], str]]
 
 
 def propose(img: Image.Image) -> list[tuple[int, int, int, int]]:
-    """Riquadri (x1, y1, x2, y2) degli elementi probabilmente cliccabili."""
+    """Boxes (x1, y1, x2, y2) of the probably clickable elements."""
     return [b for b, _ in _candidates(img)]

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della parte senza voce di tools/check_words.py."""
+"""Tests of the part of tools/check_words.py that needs no voice."""
 
 import os
 import sys
@@ -11,8 +11,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 
 import check_words as p  # noqa: E402
 
-VOICES = [{"scritto": "backup", "detto": "becap"}, {"scritto": "cloud", "detto": "claud"},
-        {"scritto": "download", "detto": "daunlod"}]
+VOICES = [{"written": "backup", "spoken": "becap"}, {"written": "cloud", "spoken": "claud"},
+        {"written": "download", "spoken": "daunlod"}]
 
 
 def test_arguments():

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del driver Baum (braille_produttori/baum.py): il protocollo puro e un collegamento con una porta
-finta che risponde come una barra vera. Girano ovunque."""
+"""Tests of the Baum driver (braille_vendors/baum.py): the pure protocol and a connection with a fake
+port that answers like a real bar. They run everywhere."""
 
 import pytest
 
@@ -32,16 +32,16 @@ def test_the_display_keys_have_the_common_names_where_they_do_the_same_thing():
     assert baum.key_names(baum.BAUM_DISPLAY_KEYS, 0b10010)[0] == ["indietro", "avanti"]
     assert baum.key_names(baum.BAUM_DISPLAY_KEYS, 0b1000)[0] == ["d4"]
     assert baum.key_names(baum.BAUM_JOYSTICK_KEYS, 0b10000)[0] == ["joystick_centro"]
-    # tastiera braille: secondo byte i punti, primo byte le barre spaziatrici
+    # braille keyboard: second byte the dots, first byte the space bars
     assert baum.key_names(baum.BAUM_BRAILLE_KEYS, 0x0501) == (["spazio", "punto1", "punto3"], [])
 
 
 def test_the_gesture_starts_at_the_first_release_with_the_whole_combination():
     t = baum.Keys()
-    assert t.packet(baum.BAUM_DISPLAY_KEYS, b"\x02") is None            # d2 giù
-    assert t.packet(baum.BAUM_ROUTING_KEYS, b"\x00\x01\x00\x00\x00", 40) is None  # cella 9 giù
+    assert t.packet(baum.BAUM_DISPLAY_KEYS, b"\x02") is None            # d2 down
+    assert t.packet(baum.BAUM_ROUTING_KEYS, b"\x00\x01\x00\x00\x00", 40) is None  # cell 9 down
     assert t.packet(baum.BAUM_DISPLAY_KEYS, b"\x00", 40) == (["indietro"], [8])
-    assert t.packet(baum.BAUM_ROUTING_KEYS, b"\x00" * 5, 40) is None     # resto della combinazione
+    assert t.packet(baum.BAUM_ROUTING_KEYS, b"\x00" * 5, 40) is None     # rest of the combination
     assert t.down == {}
 
 
@@ -51,10 +51,10 @@ def test_the_single_routing_key_accumulates():
     assert t.packet(baum.BAUM_ROUTING_KEY, b"\x00", 20) == ([], [2])
 
 
-# --- collegamento con una porta finta -------------------------------------------------------------
+# --- connection with a fake port -------------------------------------------------------------
 
 class _Fake:
-    """Una barra Baum finta: registra le scritture e risponde all'accensione del protocollo."""
+    """A fake Baum bar: records the writes and answers the protocol's power-on."""
     written_ones: list
     respond = True
     identity = b"SuperVario 40\0\0\0"
@@ -91,7 +91,7 @@ class _FakeSerial(_Fake):
 
     def deliver(self) -> bool:
         arrived = bool(self._queue)
-        while self._queue:  # un byte alla volta, come il thread di lettura; il resto lo prende leggi()
+        while self._queue:  # one byte at a time, like the read thread; read() takes the rest
             b = bytes(self._queue[:1])
             del self._queue[:1]
             self._receive(b)
@@ -132,7 +132,7 @@ def test_a_serial_bar_introduces_itself_writes_the_cells_and_sends_the_gestures(
         assert d.name == "SuperVario 40" and d.cells == 40
         d._send([0x01, 0x1B] + [0] * 38)
         assert p.written_ones[-1] == b"\x1b\x01\x01\x1b\x1b" + bytes(38)
-        # d5 giù e su: «avanti»; poi un tasto di instradamento con un ESC raddoppiato nella mappa
+        # d5 down and up: "forward"; then a routing key with an ESC doubled in the map
         p._queue += b"\x1b\x24\x10\x1b\x24\x00"
         p._queue += b"\x1b\x22\x1b\x1b\x00\x00\x00\x00" + b"\x1b\x22\x00\x00\x00\x00\x00"
         p.deliver()

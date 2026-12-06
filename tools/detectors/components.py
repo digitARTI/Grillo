@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Proposte di elementi cliccabili da sfondo e componenti connesse, senza addestramento.
+"""Proposals of clickable elements from background and connected components, no training.
 
-Stima lo sfondo locale con una mediana larga (su un'immagine rimpicciolita), segna i pixel
-che se ne staccano, raggruppa i tratti vicini con dilatazioni orientate (un'icona è fatta
-di più tratti, un pulsante di scritta e bordo) e ne prende le componenti connesse a due
-livelli di raggruppamento; poi filtra per dimensione e forma e toglie i doppioni.
+Estimates the local background with a wide median (on a shrunk image), marks the pixels
+that stand out from it, groups nearby strokes with oriented dilations (an icon is made of
+several strokes, a button of text and border) and takes their connected components at two
+grouping levels; then filters by size and shape and removes duplicates.
 """
 
 import cv2
@@ -13,14 +13,14 @@ import numpy as np
 from PIL import Image
 
 MODE = "grad"
-# Mediana per lo sfondo: lato della finestra (pixel a scala piena) e riduzione per farla in fretta.
+# Median for the background: window side (pixels at full scale) and reduction to make it fast.
 BG_WIN = 41
 BG_DOWN = 4
-# Un pixel è "primo piano" se si stacca dallo sfondo di almeno tanto (0-255, canale peggiore).
+# A pixel is "foreground" if it stands out from the background by at least this much (0-255, worst channel).
 DIFF = 28
 GRAD = 40
 LINE = 40
-# Dilatazioni per raggruppare i tratti: (larghezza, altezza) per ogni livello.
+# Dilations to group the strokes: (width, height) for each level.
 LEVELS = [(3, 3)]
 # Riquadri accettati (pixel a scala 1080p).
 MIN_SIDE = 5
@@ -31,7 +31,7 @@ MAX_AREA = 400 * 60
 FRAMES = False
 FRAME_MIN = 10
 SHRINK = 1
-# Doppioni: sovrapposizione oltre la quale si tiene un riquadro solo.
+# Duplicates: overlap above which only one box is kept.
 IOU_DUP = 0.6
 
 Box = tuple[int, int, int, int]
@@ -42,7 +42,7 @@ def _cmax(d: np.ndarray) -> np.ndarray:
 
 
 def _foreground(a: np.ndarray) -> np.ndarray:
-    """Maschera dei pixel che si staccano dallo sfondo locale (mediana larga)."""
+    """Mask of the pixels that stand out from the local background (wide median)."""
     h, w = a.shape[:2]
     if MODE == "grad":
         g = cv2.morphologyEx(a, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))

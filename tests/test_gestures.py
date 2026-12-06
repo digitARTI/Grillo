@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove dei gesti del touchpad: sequenze di quadri sintetici (y cresce verso il basso)."""
+"""Tests of the touchpad gestures: sequences of synthetic frames (y grows downward)."""
 
 import math
 
@@ -21,7 +21,7 @@ def two_fingers(angle_degrees, center=(0.5, 0.5), radius=0.15):
 
 
 def rotate(g, since, a, t0=0.0, step=1.0, dt=0.01):
-    """Ruota in piccoli passi da `da` a `a` gradi; restituisce il tempo raggiunto."""
+    """Rotates in small steps from `since` to `a` degrees; returns the time reached."""
     t = t0
     n = max(1, int(abs(a - since) / step))
     for i in range(n + 1):
@@ -144,7 +144,7 @@ def test_two_parallel_fingers_do_not_become_one_finger_scroll():
         y = 0.7 - 0.4 * i / 20
         g.frame({1: (0.4, y), 2: (0.6, y)}, t)
         t += 0.01
-    # si solleva prima un dito, l'altro resta da solo
+    # one finger lifts first, the other is left alone
     for i in range(10):
         g.frame({1: (0.4, 0.3 - 0.02 * i)}, t)
         t += 0.01
@@ -250,7 +250,7 @@ def test_after_three_fingers_the_next_touch_works():
 def test_rotation_and_scroll_do_not_come_from_the_same_touch():
     g, e = new()
     t = rotate(g, 0, 70)
-    # un dito si solleva, l'altro scorre in su
+    # one finger lifts, the other slides up
     for i in range(20):
         g.frame({1: (0.5, 0.7 - 0.02 * i)}, t)
         t += 0.01
@@ -276,7 +276,7 @@ def test_no_finger_does_nothing():
 
 
 def test_short_tap_that_has_rotated_is_not_also_a_second_tap():
-    # Due dita vicine che girano svelte: un passo del rotore, poi il sollevamento non zittisce la voce.
+    # Two close fingers turning quickly: one rotor step, then lifting does not silence the voice.
     g, e = new()
     t = 0.0
     for i in range(36):
@@ -287,11 +287,11 @@ def test_short_tap_that_has_rotated_is_not_also_a_second_tap():
 
 
 def test_tap_without_frames_for_too_long_closes_itself():
-    # Il quadro vuoto si è perso: il tocco si chiude e il prossimo riparte da capo.
+    # The empty frame was lost: the touch closes and the next one starts from scratch.
     g, e = new()
     g.frame({1: (0.5, 0.8)}, 0.0)
     g.frame({1: (0.5, 0.3)}, 0.2)
-    assert g.deadline() == 0.2 + gestures.NO_FRAMES_S   # il lettore si sveglia per chiuderlo
+    assert g.deadline() == 0.2 + gestures.NO_FRAMES_S   # the Reader wakes up to close it
     g.timestamp(0.2 + gestures.NO_FRAMES_S / 2)
     assert e == []
     g.timestamp(0.2 + gestures.NO_FRAMES_S + 0.01)

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del registro dei moduli per programma (grillo/app_modules): quale modulo vale per un elemento, e cosa fa
-il modulo predefinito. Girano ovunque: il registro non carica niente di Windows finché non serve."""
+"""Tests of the per-program module registry (grillo/app_modules): which module applies to an element, and what
+the default module does. They run everywhere: the registry loads nothing from Windows until needed."""
 
 from grillo.app_modules import Module, Registry
 
@@ -33,7 +33,7 @@ def test_without_anything_the_default_counts():
 
 def test_the_element_class_chooses_java_in_any_program():
     assert registry("javaw").for_device({"classe": "SunAwtFrame"}, 1).name == "java"
-    assert registry("msedge").for_device({"classe": "SunAwtCanvas"}, 1).name == "java"   # la classe vince
+    assert registry("msedge").for_device({"classe": "SunAwtCanvas"}, 1).name == "java"   # the class wins
 
 
 def test_the_window_program_chooses_the_web():
@@ -44,7 +44,7 @@ def test_the_window_program_chooses_the_web():
 def test_the_program_is_asked_once_and_only_if_needed():
     r = registry("msedge")
     r.for_device({"classe": "SunAwtFrame"}, 5)
-    assert r.asked == []                       # deciso dalla classe: il processo non serve
+    assert r.asked == []                       # decided by the class: the process is not needed
     r.for_device({"classe": "Edit"}, 5)
     assert r.asked == [5]
 
@@ -91,7 +91,7 @@ def test_the_window_class_chooses_the_console():
     r = Registry([Java(None), Console(None), Web(None)], Module(None), lambda h: "cmd",
                  lambda h: "ConsoleWindowClass")
     assert r.for_device({"classe": "", "tipo": 50030}, 1).name == "console"
-    assert r.for_device({"classe": "SunAwtFrame"}, 1).name == "java"          # l'elemento vince
+    assert r.for_device({"classe": "SunAwtFrame"}, 1).name == "java"          # the element wins
     r2 = Registry([Console(None), Web(None)], Module(None), lambda h: "msedge", lambda h: "Chrome_WidgetWin_1")
     assert r2.for_device({"classe": "x"}, 1).name == "web"
 

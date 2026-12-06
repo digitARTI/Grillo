@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove di lines.py: la riga del cursore dentro un testo di più righe (girano ovunque)."""
+"""Tests of lines.py: the cursor's line inside a multi-line text (they run everywhere)."""
 
 from grillo import lines
 
@@ -11,11 +11,11 @@ def test_a_single_line_stays_as_it_is():
 
 
 def test_in_a_multi_line_text_the_cursor_line_counts():
-    # l'area di testo di una pagina in Chrome: come «riga» arriva tutto il campo
+    # the text area of a page in Chrome: the whole field arrives as the "line"
     text = "riga uno\nriga due\nriga tre"
     assert lines.line_at(text, 0) == "riga uno"
-    assert lines.line_at(text, 8) == "riga uno"      # in fondo alla prima riga, prima dell'a capo
-    assert lines.line_at(text, 9) == "riga due"      # all'inizio della seconda
+    assert lines.line_at(text, 8) == "riga uno"      # at the end of the first line, before the line break
+    assert lines.line_at(text, 9) == "riga due"      # at the start of the second
     assert lines.line_at(text, 12) == "riga due"
     assert lines.line_at(text, len(text)) == "riga tre"
 

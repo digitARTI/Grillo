@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""I driver delle barre braille con il protocollo del produttore. SPERIMENTALI: portati da NVDA senza una
-barra vera per provarli. Si accendono con l'impostazione «braille.produttori» e scrivono tutto in
-logs/braille.log.
+"""The drivers for braille displays with the manufacturer's protocol. EXPERIMENTAL: ported from NVDA without
+a real display to try them. They are turned on with the "braille.manufacturer_drivers" setting and write everything
+to logs/braille.log.
 
-Ogni modulo ha:
-- NOME: la famiglia, per il diario;
-- DISPOSITIVI: elenco di (tipo, vid, pid), tipo «hid» o «seriale», come in NVDA (registerAutomaticDetection);
-- Driver(trovato, su_gesto, su_persa, lampeggia): una braille_io.DriverBarra. Solleva un'eccezione se il
-  dispositivo non risponde come una barra di quella famiglia.
+Each module has:
+- NAME: the family, for the log;
+- DEVICES: a list of (kind, vid, pid), kind "hid" or "seriale", as in NVDA (registerAutomaticDetection);
+- Driver(found_item, on_gesture, on_lost, blinks): a braille_io.DisplayDriver. It raises an exception if the
+  device does not answer like a display of that family.
 
-I gesti usano i nomi comuni di braille_hid.NOMI dove il tasto fa la stessa cosa (avanti, indietro,
-bilanciere_su e _giu, joystick_*, punto1-8, spazio) e i tasti di instradamento come celle; gli altri tasti
-hanno il nome del produttore, e finiscono nel diario come «senza comando».
+Gestures use the common names of braille_hid.NAMES where the key does the same thing (avanti, indietro,
+bilanciere_su and _giu, joystick_*, punto1-8, spazio) and the routing keys as cells; the other keys
+have the manufacturer's name, and end up in the log as "without a command".
 """
 
 import importlib
@@ -24,25 +24,25 @@ MODULES = ("handytech", "eurobraille", "baum", "brailliant")
 
 
 def driver() -> list:
-    """I moduli che si caricano: uno rotto non ferma gli altri."""
+    """The modules that load: a broken one does not stop the others."""
     out = []
     for name in MODULES:
         try:
             out.append(importlib.import_module(f"{__name__}.{name}"))
         except Exception:
-            log.exception("Driver %s non caricato", name)
+            log.exception("Driver %s not loaded", name)
     return out
 
 
-# Chip USB-seriale generici: Help Tech li usa, ma stanno anche in tante altre schede (Arduino, ESP32, anche la
-# scheda di Grillo), che aprire la porta e mandarle i comandi di una barra farebbe ripartire. Non si cercano da
-# soli: le barre su questi chip vanno scelte a mano (non ancora possibile).
+# Generic USB-serial chips: Help Tech uses them, but they are also in many other boards (Arduino, ESP32, even
+# Grillo's board), which opening the port and sending them a display's commands would make restart. They are not
+# searched for on their own: displays on these chips must be chosen by hand (not yet possible).
 GENERIC = {("seriale", 0x0403, 0x6001)}
 
 
 def for_device(found_item, app_modules: list) -> list:
-    """I moduli che riconoscono questo dispositivo: dal nome Bluetooth (NOMI_BLUETOOTH, i prefissi di NVDA) per
-    una porta Bluetooth, da VID, PID e tipo per l'USB. I chip generici mai."""
+    """The modules that recognize this device: by Bluetooth name (BLUETOOTH_NAMES, NVDA's prefixes) for
+    a Bluetooth port, by VID, PID and kind for USB. Generic chips never."""
     if getattr(found_item, "bluetooth", False):
         name = found_item.name or ""
         return [m for m in app_modules if name and any(name.startswith(p) for p in getattr(m, "BLUETOOTH_NAMES", ()))]

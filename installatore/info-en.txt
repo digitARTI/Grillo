@@ -1,0 +1,11 @@
+﻿Grillo is a screen reader and a voice assistant for Windows. It is free software, under the GNU GPL license version 3 or later.
+
+This installation is for your user: no administrator permissions are needed. Grillo goes in %LOCALAPPDATA%\Grillo; in the Start menu you find «Grillo», «Grillo Settings» and «Uninstall Grillo». To start Grillo whenever you want, from anywhere, press Ctrl+Alt+G. If you choose so, it also puts an icon on the desktop and starts by itself when you sign in to Windows.
+
+At the end you can start Grillo. At the first start a guided setup asks for the few things it needs: the Grillo key, the speed of the voice, the assistant and the microphone. Without an assistant key Grillo works anyway as a screen reader. The keys stay in the Windows Credential Manager, not in a file.
+
+Once a day Grillo asks GitHub, anonymously, whether there is a new version: a request with no data about you, which can be turned off in the settings. It installs nothing unless you ask.
+
+If you already use NVDA, JAWS or Narrator: they use the same keys as Grillo, Insert and Caps Lock. Keep only one screen reader on, or choose the Applications key or Scroll Lock as the Grillo key in the settings.
+
+The source code and the licenses of all the components are at https://github.com/digitARTI/Grillo and in the LICENSE and THIRD_PARTY.md files in the install folder.

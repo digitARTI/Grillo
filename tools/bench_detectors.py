@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Misura i rilevatori di elementi (OCR e proposte di riquadri) sul campione di GroundCUA
-scaricato con tools\\download_groundcua.py, senza toccare lo schermo.
+"""Measures the element detectors (OCR and box proposals) on the GroundCUA sample
+downloaded with tools\\download_groundcua.py, without touching the screen.
 
-    .venv\\Scripts\\python tools\\bench_detectors.py [nomi...] [--parte sviluppo|prova|tutto] [--max N] [--dati pc]
+    .venv\\Scripts\\python tools\\bench_detectors.py [names...] [--parte sviluppo|prova|tutto] [--max N] [--dati pc]
 
-Nomi: windows, rapidocr, rapidocr_det (OCR), grillo (grillo/detect.py, quello in uso) e i
-rilevatori sperimentali in tools\\detectors\\<nome>.py,
-ognuno con una funzione propose(img: PIL.Image) -> list[(x1, y1, x2, y2)].
-Senza nomi li misura tutti; "nome+windows" misura l'unione con l'OCR di Windows.
+Names: windows, rapidocr, rapidocr_det (OCR), grillo (grillo/detect.py, the one in use) and the
+experimental detectors in tools\\detectors\\<name>.py,
+each with a function propose(img: PIL.Image) -> list[(x1, y1, x2, y2)].
+Without names it measures them all; "name+windows" measures the union with Windows OCR.
 
-Metrica: un elemento annotato è trovato se il centro di una proposta cade dentro di lui
-(cliccare lì lo colpirebbe) e la proposta non è più di 4 volte più grande. Ogni proposta
-vale per un solo elemento, il più piccolo che la contiene. Riporta il richiamo su tutti
-gli elementi, su quelli che l'OCR di Windows non trova (il buco che un rilevatore deve
-coprire) e su quelli a forma di icona, più quante proposte non colpiscono nulla
-(precisione) e il tempo per schermata. In GroundCUA quasi ogni elemento ha un testo
-descrittivo, anche le icone ("close", "search"): per questo non si misura "senza testo".
+Metric: an annotated element is found if the center of a proposal falls inside it
+(clicking there would hit it) and the proposal is no more than 4 times larger. Each proposal
+counts for only one element, the smallest that contains it. It reports the recall on all
+elements, on those Windows OCR does not find (the gap a detector must
+cover) and on the icon-shaped ones, plus how many proposals hit nothing
+(precision) and the time per screen. In GroundCUA almost every element has a
+descriptive text, even icons ("close", "search"): that is why "without text" is not measured.
 
-Le schermate sono divise in due parti fisse: "sviluppo" (la prima di ogni app) per
-mettere a punto i rilevatori e "prova" (le altre) per il giudizio finale.
+The screens are split into two fixed parts: "sviluppo" (development: the first of each app) to
+tune the detectors and "prova" (test: the others) for the final judgment.
 """
 
 import importlib.util
@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from PIL import Image  # noqa: E402
 
-from grillo import ocr  # noqa: E402  (carica onnxruntime prima di WinRT)
+from grillo import ocr  # noqa: E402  (loads onnxruntime before WinRT)
 from grillo.config import ROOT  # noqa: E402
 
 DATA = ROOT / "banco" / "groundcua"
@@ -61,7 +61,7 @@ def _area(b: Box) -> float:
 
 
 def match(gt: list[Box], props: list[Box]) -> tuple[set[int], int]:
-    """(elementi trovati, proposte che non colpiscono nessun elemento)."""
+    """(elements found, proposals that hit no element)."""
     found, wasted = set(), 0
     for p in props:
         cx, cy = (p[0] + p[2]) / 2, (p[1] + p[3]) / 2
@@ -79,7 +79,7 @@ def load_proposer(name: str):
         return lambda img: [b for _, b in ocr.read_image(img, engine=name)]
     if name == "rapidocr_det":
         return _rapid_detector
-    if name == "grillo":  # quello che usa Grillo (grillo/detect.py)
+    if name == "grillo":  # what Grillo uses (grillo/detect.py)
         from grillo import detect
 
         return detect.propose
@@ -93,7 +93,7 @@ _detector = None
 
 
 def _rapid_detector(img: Image.Image) -> list[Box]:
-    """Solo il rilevatore di testo di PP-OCRv5, senza riconoscere le lettere."""
+    """Only PP-OCRv5's text detector, without recognizing the letters."""
     global _detector
     import numpy as np
 
@@ -106,14 +106,14 @@ def _rapid_detector(img: Image.Image) -> list[Box]:
     return [(min(p[0] for p in q), min(p[1] for p in q), max(p[0] for p in q), max(p[1] for p in q)) for q in boxes]
 
 
-_CACHE = DATA / "_ocr_windows.json"  # scritte dell'OCR di Windows per schermata: si calcolano una volta
+_CACHE = DATA / "_ocr_windows.json"  # Windows OCR texts per screen: computed once
 
 
 _cache: dict | None = None
 
 
 def _ocr_version() -> str:
-    """Cambia quando cambia grillo/ocr.py: la cache dell'OCR di prima non vale più."""
+    """Changes when grillo/ocr.py changes: the earlier OCR cache is no longer valid."""
     import hashlib
 
     return hashlib.sha1((ROOT / "grillo" / "ocr.py").read_bytes()).hexdigest()[:12]
@@ -136,21 +136,21 @@ def windows_boxes(png: Path, img: Image.Image) -> list[Box]:
 
 
 def icon_like(b: Box) -> bool:
-    """Piccolo e quasi quadrato: icone, caselle, pulsanti con un simbolo."""
+    """Small and almost square: icons, checkboxes, buttons with a symbol."""
     w, h = b[2] - b[0], b[3] - b[1]
     return 6 <= w <= 64 and 6 <= h <= 64 and 0.6 <= w / max(h, 1) <= 1.6
 
 
 def evaluate(name: str, data: list[tuple[Path, list[dict]]]) -> dict:
-    """richiamo: elementi trovati su tutti; mancati_ocr: trovati tra quelli che l'OCR di Windows
-    non trova (il buco da coprire); icone: trovati tra gli elementi a forma di icona."""
+    """recall: elements found out of all; missed_ocr: found among those Windows OCR
+    does not find (the gap to cover); icons: found among the icon-shaped elements."""
     fns = [load_proposer(p) for p in name.split("+")]
     tot = found = missed = missed_found = icons = icons_found = wasted = props_n = 0
     by_category: dict[str, list[int]] = {}
     seconds = []
     for png, anns in data:
         img = Image.open(png).convert("RGB")
-        if not seconds:  # riscaldamento: il primo giro carica i modelli
+        if not seconds:  # warm-up: the first round loads the models
             for fn in fns:
                 fn(img)
         t0 = time.monotonic()
@@ -192,7 +192,7 @@ def main() -> None:
     if "--max" in args:
         limit = int(args[args.index("--max") + 1])
         del args[args.index("--max"):args.index("--max") + 2]
-    if "--dati" in args:  # un'altra raccolta nella stessa forma, es. banco/pc (tools/raccogli_app.py)
+    if "--dati" in args:  # another collection in the same form, e.g. banco/pc (tools/collect_app.py)
         global DATA, _CACHE
         DATA = ROOT / "banco" / args[args.index("--dati") + 1]
         _CACHE = DATA / "_ocr_windows.json"
@@ -201,17 +201,17 @@ def main() -> None:
     args = [a for a in args if a != "--json"]
     data = samples(part)[: limit or None]
     if not data:
-        print("Nessuna schermata: lancia prima tools\\download_groundcua.py")
+        print("No screens: run tools\\download_groundcua.py first")
         return
     names = args or ["windows", "rapidocr_det"] + sorted(p.stem for p in PROPOSERS.glob("*.py") if p.stem != "__init__")
     results = [evaluate(n, data) for n in names]
     if as_json:
         print(json.dumps(results, ensure_ascii=False, indent=1))
         return
-    print(f"{len(data)} schermate ({part}), {results[0]['elementi']} elementi annotati, "
-          f"{results[0]['n_mancati_ocr']} mancati dall'OCR di Windows, {results[0]['n_icone']} a forma di icona\n")
-    print(f"{'rilevatore':30} {'richiamo':>9} {'mancati OCR':>12} {'icone':>7} {'precisione':>11} "
-          f"{'proposte':>9} {'s/schermata':>12}")
+    print(f"{len(data)} screens ({part}), {results[0]['elementi']} annotated elements, "
+          f"{results[0]['n_mancati_ocr']} missed by Windows OCR, {results[0]['n_icone']} icon-shaped\n")
+    print(f"{'detector':30} {'recall':>9} {'OCR misses':>12} {'icons':>7} {'precision':>11} "
+          f"{'proposals':>9} {'s/screen':>12}")
     for r in results:
         print(f"{r['nome']:30} {r['richiamo']:9.1%} {r['mancati_ocr']:12.1%} {r['icone']:7.1%} "
               f"{r['precisione']:11.1%} {r['proposte_medie']:9.0f} {r['secondi_medi']:12.2f}")

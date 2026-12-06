@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Overlay di Grillo sul PC: una piccola scheda di vetro sempre in primo piano.
+"""Grillo's overlay on the PC: a small glass card always in front.
 
-Mostra la sfera di Grillo con il suo stato, una riga di notifiche (cliccandola si legge per
-intero) e i controlli minimi: microfono (clic per iniziare e clic per finire, oppure tieni
-premuto), Stop, Conferma e Annulla quando servono, e un menu con «Scrivi a Grillo»,
-«Nuova conversazione» ed «Esci».
+It shows Grillo's sphere with its state, a line of notifications (clicking it reads it in
+full) and the minimal controls: microphone (click to start and click to finish, or hold
+down), Stop, Confirm and Cancel when needed, and a menu with "Write to Grillo",
+"New conversation" and "Exit".
 
-- Non prende mai il primo piano: cliccarla non toglie a Grillo la finestra su cui lavora.
-  Solo per scrivere a Grillo diventa attiva, e dopo l'invio il primo piano torna dov'era.
-- Non compare nelle catture dello schermo: Grillo non la legge con l'OCR e non la manda al
-  modello (e non si vede nemmeno condividendo lo schermo in Teams). Se Grillo deve cliccare
-  col mouse un punto coperto dall'overlay, l'overlay si toglie per un momento (step_aside).
-- Il vetro lo disegna lei, senza l'acrilico di Windows (che con gli «effetti di trasparenza»
-  spenti, come capita sui PC aziendali, diventa un riquadro pieno): fotografa la zona dello
-  schermo che ha dietro (lei esclusa), la sfoca e ci mette sopra una velatura chiara o
-  scura secondo il tema di Windows. La foto si rifà 5 volte al secondo, e si ridisegna
-  solo se è cambiata.
+- It never takes the foreground: clicking it does not take from Grillo the window it is working on.
+  Only to write to Grillo does it become active, and after sending the foreground goes back where it was.
+- It does not appear in screen captures: Grillo does not read it with OCR and does not send it to the
+  model (and it is not even seen when sharing the screen in Teams). If Grillo must click
+  with the mouse a point covered by the overlay, the overlay steps away for a moment (step_aside).
+- It draws the glass itself, without Windows acrylic (which with "transparency effects"
+  off, as happens on company PCs, becomes a solid box): it photographs the area of the
+  screen behind it (itself excluded), blurs it and puts over it a light or
+  dark veil according to the Windows theme. The photo is redone 5 times a second, and it is redrawn
+  only if it has changed.
 
-Si trascina con il mouse e ricorda dove è stata lasciata (overlay.ini).
-La stessa scheda di vetro (GlassCard) fa anche la finestra dell'installazione.
-Per vederla senza Grillo:  .venv\\Scripts\\python tools\\demo_overlay.py
+It is dragged with the mouse and remembers where it was left (overlay.ini).
+The same glass card (GlassCard) also makes the installation window.
+To see it without Grillo:  .venv\\Scripts\\python tools\\demo_overlay.py
 """
 
 import ctypes
@@ -46,15 +46,15 @@ from .settings import read
 
 log = logging.getLogger("grillo.overlay")
 
-TITLE = "Grillo"  # come screen.OWN_TITLE: con questo titolo Grillo sa che la finestra è sua e non ci lavora
-WIDTH = 380       # larghezza della scheda dell'overlay
+TITLE = "Grillo"  # like screen.OWN_TITLE: with this title Grillo knows the window is its own and does not work in it
+WIDTH = 380       # width of the overlay card
 RADIUS = 22
-MARGIN = 16       # spazio trasparente intorno alla scheda, per l'ombra
-EDGE = 16         # distanza dal bordo dello schermo nella posizione iniziale
+MARGIN = 16       # transparent space around the card, for the shadow
+EDGE = 16         # distance from the screen edge in the initial position
 ICON = ROOT / "grillo" / "risorse" / "grillo.ico"
 
 # --- Windows ----------------------------------------------------------------------------
-# Istanze proprie delle DLL: gli argtypes impostati qui non toccano le chiamate degli altri moduli.
+# Own instances of the DLLs: the argtypes set here do not affect the calls of other modules.
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 _gdi32 = ctypes.WinDLL("gdi32")
 for _name, _args, _res in (
@@ -83,7 +83,7 @@ for _name, _args, _res in (
 
 _GWL_EXSTYLE = -20
 _WS_EX_NOACTIVATE = 0x08000000
-_WDA_EXCLUDEFROMCAPTURE = 0x11  # Windows 10 2004 e successivi
+_WDA_EXCLUDEFROMCAPTURE = 0x11  # Windows 10 2004 and later
 _SRCCOPY = 0x00CC0020
 
 
@@ -95,7 +95,7 @@ class _BitmapInfo(ctypes.Structure):
 
 
 def _grab(x: int, y: int, w: int, h: int) -> Image.Image | None:
-    """Un pezzo di schermo in pixel veri (senza le finestre escluse dalle catture, come l'overlay)."""
+    """A piece of screen in real pixels (without the windows excluded from captures, like the overlay)."""
     screen = _user32.GetDC(None)
     if not screen:
         return None
@@ -104,7 +104,7 @@ def _grab(x: int, y: int, w: int, h: int) -> Image.Image | None:
     old = _gdi32.SelectObject(mem, bmp)
     try:
         if not _gdi32.BitBlt(mem, 0, 0, w, h, screen, x, y, _SRCCOPY):
-            return None  # per esempio con il PC bloccato
+            return None  # for example with the PC locked
         info = _BitmapInfo(biSize=40, biWidth=w, biHeight=-h, biPlanes=1, biBitCount=32)
         buf = ctypes.create_string_buffer(w * h * 4)
         if not _gdi32.GetDIBits(mem, bmp, 0, h, buf, ctypes.byref(info), 0):
@@ -123,17 +123,17 @@ def _window_rect(hwnd: int) -> tuple[int, int, int, int]:
     return r.left, r.top, r.right, r.bottom
 
 
-# --- aspetto ---------------------------------------------------------------------------
+# --- appearance ------------------------------------------------------------------------
 
 def _dark() -> bool:
-    theme = read("aspetto.tema")  # sistema | chiaro | scuro (GRILLO_OVERLAY_TEMA per le prove)
-    if theme != "sistema":
-        return theme == "scuro"
+    theme = read("appearance.theme")  # system | light | dark (GRILLO_OVERLAY_THEME for tests)
+    if theme != "system":
+        return theme == "dark"
     return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
 
 
 class Theme:
-    """Colori della scheda, chiari o scuri come le app di Windows."""
+    """Colors of the card, light or dark like Windows apps."""
 
     def __init__(self, dark: bool):
         self.dark = dark
@@ -165,8 +165,8 @@ def html(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-# stato -> (colore della sfera, testo accanto a «Grillo», da tradurre con _() quando si mostra): i colori
-# di sistema di Apple
+# state -> (sphere color, text next to "Grillo", to translate with _() when shown): Apple's
+# system colors
 STATES = {
     "avvio": ("#8E8E93", N_("Getting ready…")),
     "idle": ("#30D158", N_("Ready")),
@@ -180,14 +180,14 @@ STATES = {
 
 
 def _state_text(state: str) -> str:
-    """Il testo di uno stato, nella lingua di Grillo."""
+    """The text of a state, in Grillo's language."""
     text = STATES.get(state, STATES["idle"])[1]
     return _(text)
 
 
 BLUE, ORANGE, RED = QColor("#0A84FF"), QColor("#FF9F0A"), QColor("#FF453A")
 
-# Icone del font di sistema (Segoe Fluent Icons su Windows 11, Segoe MDL2 Assets su Windows 10).
+# Icons from the system font (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10).
 MIC, STOP, MORE, SEND, KEYBOARD, CLOSE, CHECK, NEW = "", "", "", "", "", "", \
     "", ""
 
@@ -206,14 +206,14 @@ def _icon_font(px: float) -> QFont:
     return f
 
 
-# --- la scheda di vetro -----------------------------------------------------------------
+# --- the glass card ---------------------------------------------------------------------
 
 class GlassCard(QWidget):
-    """Finestra senza bordi fatta da una scheda di vetro con l'ombra, che si trascina dal vetro.
+    """A borderless window made of a glass card with a shadow, which is dragged by the glass.
 
-    overlay=True: sempre in primo piano, fuori dalla barra delle applicazioni e senza mai
-    prendere il primo piano. overlay=False: una finestra normale (l'installazione).
-    Le sottoclassi ci mettono dentro i controlli e ridefiniscono restyle, dropped e clicked."""
+    overlay=True: always in front, out of the taskbar and never taking
+    the foreground. overlay=False: a normal window (the installation).
+    Subclasses put the controls inside and redefine restyle, dropped and clicked."""
 
     def __init__(self, card_width: int, overlay: bool):
         flags = Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
@@ -237,15 +237,15 @@ class GlassCard(QWidget):
         self._frost_timer = QTimer(self, interval=200, timeout=self._refrost)
         QGuiApplication.styleHints().colorSchemeChanged.connect(self._retheme)
 
-    # da ridefinire
+    # to be redefined
     def restyle(self) -> None:
-        """Colori dei controlli quando cambia il tema di Windows."""
+        """Colors of the controls when the Windows theme changes."""
 
     def dropped(self) -> None:
-        """Fine di un trascinamento."""
+        """End of a drag."""
 
     def clicked(self, pos: QPoint) -> None:
-        """Clic sul vetro (non su un controllo), senza trascinare."""
+        """Click on the glass (not on a control), without dragging."""
 
     def set_noactivate(self, on: bool) -> None:
         hwnd = int(self.winId())
@@ -258,10 +258,10 @@ class GlassCard(QWidget):
             self._native = True
             if self._noactivate:
                 self.set_noactivate(True)
-            # Fuori dalle catture: Grillo non legge la scheda e la scheda può fotografare cosa ha dietro.
+            # Outside captures: Grillo does not read the card and the card can photograph what is behind it.
             self._can_frost = bool(_user32.SetWindowDisplayAffinity(int(self.winId()), _WDA_EXCLUDEFROMCAPTURE))
             if not self._can_frost:
-                log.warning("Windows non esclude la scheda dalle catture: niente vetro sfocato")
+                log.warning("Windows does not exclude the card from captures: no blurred glass")
         self._frost_timer.start()
         QTimer.singleShot(0, self._refrost)
 
@@ -310,7 +310,7 @@ class GlassCard(QWidget):
         self.update()
 
     def _refrost(self) -> None:
-        """Rifà lo sfondo di vetro: foto della zona dietro la scheda, sfocata e più satura."""
+        """Redoes the glass background: photo of the area behind the card, blurred and more saturated."""
         if not self._can_frost or not self.isVisible() or self.dragging:
             return
         left, top, right, bottom = _window_rect(int(self.winId()))
@@ -325,7 +325,7 @@ class GlassCard(QWidget):
         small = img.resize((max(2, w // 4), max(2, h // 4)), Image.BILINEAR)
         key = small.tobytes()
         if key == self._glass_key:
-            return  # dietro non è cambiato niente
+            return  # nothing has changed behind
         self._glass_key = key
         small = ImageEnhance.Color(small.filter(ImageFilter.GaussianBlur(4))).enhance(1.6)
         big = small.resize((w, h), Image.BICUBIC).crop((pad, pad, w - pad, h - pad))
@@ -378,10 +378,10 @@ class GlassCard(QWidget):
         p.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), RADIUS - 0.5, RADIUS - 0.5)
 
 
-# --- pezzi della scheda -----------------------------------------------------------------
+# --- pieces of the card -----------------------------------------------------------------
 
 class Orb(QWidget):
-    """La sfera di Grillo: respira quando è pronto, pulsa con la voce, gira quando lavora."""
+    """Grillo's sphere: it breathes when ready, pulses with the voice, spins when working."""
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
@@ -404,7 +404,7 @@ class Orb(QWidget):
         self.color = QColor.fromRgbF(*(a + (b - a) * k for a, b in zip(self.color.getRgbF()[:3],
                                                                          self._target.getRgbF()[:3])))
         self._shown += (self.level - self._shown) * 0.35
-        self.level *= 0.9  # senza nuovi livelli la sfera torna ferma
+        self.level *= 0.9  # without new levels the sphere comes to rest
         if self.isVisible():
             self.update()
 
@@ -440,7 +440,7 @@ class Orb(QWidget):
         spec.setColorAt(1, QColor(255, 255, 255, 0))
         p.setBrush(spec)
         p.drawEllipse(QPointF(cx - r * 0.25, cy - r * 0.48), r * 0.62, r * 0.4)
-        if self.mode in ("thinking", "avvio"):  # un arco di luce che gira intorno
+        if self.mode in ("thinking", "avvio"):  # an arc of light that goes around
             ring = QConicalGradient(cx, cy, -t * 220 % 360)
             ring.setColorAt(0, QColor(c.red(), c.green(), c.blue(), 230))
             ring.setColorAt(0.35, QColor(c.red(), c.green(), c.blue(), 0))
@@ -451,7 +451,7 @@ class Orb(QWidget):
 
 
 class GlassButton(QAbstractButton):
-    """Pulsante di vetro: rotondo con un'icona, oppure a pillola con un testo."""
+    """Glass button: round with an icon, or pill-shaped with a text."""
 
     def __init__(self, card: GlassCard, glyph: str = "", text: str = "", tip: str = "",
                  accent: QColor | None = None, size: int = 34, focusable: bool = False):
@@ -464,8 +464,8 @@ class GlassButton(QAbstractButton):
             if tip:
                 self.setAccessibleDescription(tip)
         self.setCursor(Qt.PointingHandCursor)
-        # L'overlay non deve mai prendere il primo piano: i suoi pulsanti restano senza focus (si
-        # usano con i tasti di Grillo). Le finestre normali, come l'installatore, li vogliono con Tab.
+        # The overlay must never take the foreground: its buttons stay without focus (they are
+        # used with Grillo's keys). Normal windows, like the installer, want them with Tab.
         self.setFocusPolicy(Qt.StrongFocus if focusable else Qt.NoFocus)
         self.setAttribute(Qt.WA_Hover)
         if text:
@@ -476,12 +476,12 @@ class GlassButton(QAbstractButton):
 
     def setToolTip(self, tip: str) -> None:
         super().setToolTip(tip)
-        if not getattr(self, "label", ""):  # un pulsante con la sola icona prende il nome dal suggerimento
+        if not getattr(self, "label", ""):  # an icon-only button takes its name from the tooltip
             self.setAccessibleName(tip)
 
     def keyPressEvent(self, e):
         if e.key() in (Qt.Key_Return, Qt.Key_Enter) and self.isEnabled():
-            self.click()  # Invio attiva il pulsante col focus, come lo Spazio
+            self.click()  # Enter activates the button with the focus, like Space
             return
         super().keyPressEvent(e)
 
@@ -523,7 +523,7 @@ class GlassButton(QAbstractButton):
         edge.setColorAt(1, QColor(255, 255, 255, 10 if t.dark else 60))
         p.setPen(QPen(edge, 1))
         p.drawPath(path)
-        if self.hasFocus():  # l'anello del focus: chi usa la tastiera deve vedere dov'è
+        if self.hasFocus():  # the focus ring: whoever uses the keyboard must see where it is
             ring = QColor(t.text)
             ring.setAlpha(230)
             p.setPen(QPen(ring, 2.5))
@@ -544,7 +544,7 @@ class GlassButton(QAbstractButton):
 
 
 class Notes(QWidget):
-    """La riga delle notifiche: al massimo due righe, con i puntini se il testo è più lungo."""
+    """The notification line: at most two lines, with dots if the text is longer."""
 
     def __init__(self, card: GlassCard):
         super().__init__(card)
@@ -565,7 +565,7 @@ class Notes(QWidget):
         words, first = self.text.split(" "), ""
         while words and fm.horizontalAdvance((first + " " + words[0]).strip()) <= width:
             first = (first + " " + words.pop(0)).strip()
-        if not first:  # una parola sola più lunga della riga
+        if not first:  # a single word longer than the line
             return [fm.elidedText(self.text, Qt.ElideRight, width)]
         return [first, fm.elidedText(" ".join(words), Qt.ElideRight, width)]
 
@@ -585,10 +585,10 @@ class Notes(QWidget):
             p.drawText(QRectF(0, i * line, self.width(), line), Qt.AlignLeft | Qt.AlignVCenter, text)
 
 
-# --- l'overlay ---------------------------------------------------------------------------
+# --- the overlay -------------------------------------------------------------------------
 
 class Overlay(GlassCard):
-    """L'overlay di Grillo. I metodi pubblici si possono chiamare da qualsiasi thread."""
+    """Grillo's overlay. The public methods can be called from any thread."""
 
     _sig_state = Signal(str, str)
     _sig_text = Signal(str, str)
@@ -602,17 +602,17 @@ class Overlay(GlassCard):
     def __init__(self, on_event: Callable[[dict], None] | None = None, hint: str = ""):
         super().__init__(WIDTH, overlay=True)
         self.setWindowTitle(TITLE)
-        self.on_event = on_event  # riceve gli stessi eventi del display: talk, cancel, confirm, typed...
+        self.on_event = on_event  # receives the same events as the display: talk, cancel, confirm, typed...
         self.hint = hint or _("Click the microphone, or hold down the Grillo panel, and speak")
         self.phase = "avvio"
         self._gui_thread = threading.get_ident()
         self._events: queue.Queue[dict] = queue.Queue()
         threading.Thread(target=self._deliver, name="overlay", daemon=True).start()
-        self._note_full = ""       # testo completo della notifica
+        self._note_full = ""       # full text of the notification
         self._detail_kind = ""     # "" | "note" | "confirm"
-        self._mic_toggled = False  # microfono acceso con un clic: si spegne con il clic dopo
+        self._mic_toggled = False  # microphone turned on with a click: it turns off with the next click
         self._mic_pressed_at = 0.0
-        self._prev_fg = None       # finestra in primo piano prima di scrivere a Grillo
+        self._prev_fg = None       # foreground window before writing to Grillo
         self._settings = QSettings(str(ROOT / "overlay.ini"), QSettings.IniFormat)
         self._anchor = self._load_anchor()
         self._status = _state_text("avvio")
@@ -632,7 +632,7 @@ class Overlay(GlassCard):
         self._on_state("avvio", "")
         self._on_notice(_("Getting ready: loading the voice and the transcription…"))
 
-    # --- API (thread qualsiasi) -----------------------------------------------------------
+    # --- API (any thread) -----------------------------------------------------------------
 
     def state(self, s: str, msg: str = "", icon: str = "") -> None:
         self._sig_state.emit(s, msg)
@@ -653,12 +653,12 @@ class Overlay(GlassCard):
         self._sig_quit.emit(code)
 
     def alone(self, message: str) -> None:
-        """Solo un avviso, senza Grillo dietro (per esempio se Grillo non riesce a partire)."""
+        """Only a notice, without Grillo behind it (for example if Grillo cannot start)."""
         self._sig_alone.emit(message)
 
     def step_aside(self, x: int, y: int) -> None:
-        """Grillo sta per cliccare col mouse in (x, y), in pixel veri: se l'overlay copre quel
-        punto si nasconde per un paio di secondi, e il clic arriva all'app che c'è sotto."""
+        """Grillo is about to click with the mouse at (x, y), in real pixels: if the overlay covers that
+        point it hides for a couple of seconds, and the click reaches the app underneath."""
         if not self._native or not self.isVisible():
             return
         left, top, right, bottom = _window_rect(int(self.winId()))
@@ -666,9 +666,9 @@ class Overlay(GlassCard):
             if threading.get_ident() == self._gui_thread:
                 self._aside()
             else:
-                self._sig_aside.emit()  # aspetta che l'overlay sia nascosto
+                self._sig_aside.emit()  # wait for the overlay to be hidden
 
-    # --- costruzione ----------------------------------------------------------------------
+    # --- construction ---------------------------------------------------------------------
 
     def _build(self) -> None:
         root = QVBoxLayout(self)
@@ -702,7 +702,7 @@ class Overlay(GlassCard):
             head.addWidget(b, 0, Qt.AlignVCenter)
         root.addLayout(head)
 
-        # testo lungo: la notifica per intero o l'azione da confermare
+        # long text: the whole notification or the action to confirm
         self._detail = QLabel(self)
         self._detail.setWordWrap(True)
         self._detail.setFont(text_font(13))
@@ -783,7 +783,7 @@ class Overlay(GlassCard):
         self._title.setText(f"<span style='color:{css(t.text)}; font-weight:600'>Grillo</span>"
                             f"<span style='color:{css(t.text2)}'>&nbsp;·&nbsp;{html(self._status)}</span>")
 
-    # --- stato -----------------------------------------------------------------------------
+    # --- state -----------------------------------------------------------------------------
 
     def _on_state(self, s: str, msg: str) -> None:
         self.phase = s
@@ -857,17 +857,17 @@ class Overlay(GlassCard):
         self._relayout()
 
     def set_alone(self, message: str) -> None:
-        """Solo un avviso, senza Grillo dietro: resta il pulsante per chiudere."""
+        """Only a notice, without Grillo behind it: the close button stays."""
         self.on_event = None
         for b in (self._mic, self._stop, self._more):
             b.hide()
         self._close.show()
         self._on_state("error", message)
-        if self._note.truncated():  # un avviso si legge tutto, senza doverci cliccare
+        if self._note.truncated():  # a notice is read in full, without having to click it
             self._show_detail(message, "note")
             self._note.set_text(_("Read below what to do"))
 
-    # --- controlli ---------------------------------------------------------------------------
+    # --- controls ----------------------------------------------------------------------------
 
     def _emit(self, ev: dict) -> None:
         if ev.get("t") == "esci" and self.on_event is None:
@@ -876,14 +876,14 @@ class Overlay(GlassCard):
         self._events.put(ev)
 
     def _deliver(self) -> None:
-        # Gli eventi vanno a Grillo da un thread solo, nell'ordine: l'interfaccia non aspetta mai.
+        # Events go to Grillo from a single thread, in order: the interface never waits.
         while True:
             ev = self._events.get()
             try:
                 if self.on_event:
                     self.on_event(ev)
             except Exception:
-                log.exception("Evento dell'overlay non gestito: %s", ev)
+                log.exception("Overlay event not handled: %s", ev)
 
     def _mic_down(self) -> None:
         if self.phase == "listening" and self._mic_toggled:
@@ -898,11 +898,11 @@ class Overlay(GlassCard):
             return
         held = time.monotonic() - self._mic_pressed_at
         self._mic_pressed_at = 0.0
-        if held < 0.4:  # clic: resta in ascolto fino al prossimo clic
+        if held < 0.4:  # click: it keeps listening until the next click
             self._mic_toggled = True
             if self.phase == "listening":
                 self._note.set_text(_("Go ahead and speak, then click the microphone again"))
-        else:           # tenuto premuto: lasciarlo finisce
+        else:           # held down: releasing it ends
             self._emit({"t": "talk", "s": "up"})
 
     def _toggle_menu(self) -> None:
@@ -925,7 +925,7 @@ class Overlay(GlassCard):
         self.set_noactivate(False)
         self.activateWindow()
         _user32.SetForegroundWindow(hwnd)
-        if _user32.GetForegroundWindow() != hwnd:  # Windows non sempre lo concede: il trucco degli strumenti
+        if _user32.GetForegroundWindow() != hwnd:  # Windows does not always grant it: the tools' trick
             from .tools import bring_to_front
 
             bring_to_front(hwnd)
@@ -937,7 +937,7 @@ class Overlay(GlassCard):
         self.set_noactivate(True)
         self._relayout()
         if self._prev_fg and _user32.IsWindow(self._prev_fg):
-            _user32.SetForegroundWindow(self._prev_fg)  # il primo piano torna alla finestra di lavoro
+            _user32.SetForegroundWindow(self._prev_fg)  # the foreground goes back to the work window
         self._prev_fg = None
 
     def _send_input(self) -> None:
@@ -953,12 +953,12 @@ class Overlay(GlassCard):
         return super().eventFilter(obj, ev)
 
     def clicked(self, pos: QPoint) -> None:
-        # clic sulla notifica: la apre per intero (o la richiude)
+        # click on the notification: opens it in full (or closes it again)
         if self._note.geometry().contains(pos) and self._detail_kind != "confirm":
             self._show_detail("" if self._detail_kind == "note" else
                               (self._note_full if self._note.truncated() else ""), "note")
 
-    # --- posizione -------------------------------------------------------------------------
+    # --- position --------------------------------------------------------------------------
 
     def _aside(self) -> None:
         self.hide()
@@ -969,7 +969,7 @@ class Overlay(GlassCard):
             self.show()
 
     def _relayout(self) -> None:
-        """Rimette la scheda della misura giusta, ferma sul bordo dove è stata lasciata."""
+        """Puts the card back at the right size, fixed on the edge where it was left."""
         layout = self.layout()
         layout.activate()
         h = layout.sizeHint().height()
@@ -994,13 +994,13 @@ class Overlay(GlassCard):
         except (TypeError, ValueError):
             return default
         if not any(s.availableGeometry().contains(QPoint(x + WIDTH // 2, edge)) for s in QGuiApplication.screens()):
-            return default  # lo schermo dove era non c'è più
+            return default  # the screen it was on is no longer there
         return x, edge, bool(bottom)
 
     def dropped(self) -> None:
         card = self.geometry().adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
         area = self._area()
-        bottom = card.center().y() > area.center().y()  # nella metà bassa cresce verso l'alto
+        bottom = card.center().y() > area.center().y()  # in the lower half it grows upward
         self._anchor = (card.left(), card.bottom() + 1 if bottom else card.top(), bottom)
         for k, v in zip(("x", "edge", "bottom"), self._anchor):
             self._settings.setValue(k, int(v))
@@ -1008,19 +1008,19 @@ class Overlay(GlassCard):
 
 
 def app() -> QApplication:
-    """L'applicazione Qt (una sola per processo), da creare prima dell'overlay."""
+    """The Qt application (only one per process), to be created before the overlay."""
     existing = QApplication.instance()
     if existing:
         return existing
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     a = QApplication(sys.argv[:1])
-    a.setQuitOnLastWindowClosed(False)  # l'overlay si nasconde per un attimo durante i clic di Grillo
+    a.setQuitOnLastWindowClosed(False)  # the overlay hides for a moment during Grillo's clicks
     a.setApplicationName("Grillo")
     return a
 
 
 def main() -> None:
-    """python -m grillo.overlay --avviso "testo": mostra solo un avviso (lo usa l'agente)."""
+    """python -m grillo.overlay --avviso "testo": shows only a notice (used by the agent)."""
     import argparse
 
     parser = argparse.ArgumentParser(prog="grillo.overlay")

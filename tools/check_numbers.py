@@ -1,37 +1,37 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Controllo geometrico dei numeri che look_at_screen disegna sull'immagine per la vista.
+"""Geometric check of the numbers that look_at_screen draws on the image for the view.
 
-Per ogni finestra costruisce l'immagine come la riceverebbe la vista (screen.vision_image, senza
-mandarla al modello) e controlla ogni numero:
-- non copre e non tocca una scritta, né del suo controllo né di un altro: niente pixel della
-  scritta sotto il numero o a 1 px, e il numero non sta sulla riga di mezzo della scritta
-  (infilato tra due parole);
-- non si sovrappone a un altro numero e resta dentro l'immagine;
-- per informazione: quanti sono accanto a un testo sulla stessa riga, staccati dal riquadro,
-  dentro il riquadro o sulla riga di un altro controllo (si possono attribuire a quello), nel
-  formato piccolo, con la linea, e quante linee attraversano una scritta.
+For each window it builds the image as the view would receive it (screen.vision_image, without
+sending it to the model) and checks every number:
+- it does not cover or touch a text, neither its control's nor another's: no pixel of the
+  text under the number or 1 px away, and the number is not on the middle line of the text
+  (squeezed between two words);
+- it does not overlap another number and stays inside the image;
+- for information: how many sit next to a text on the same line, detached from the box,
+  inside the box or on the line of another control (they can be attributed to that one), in the
+  small format, with the line, and how many lines cross a text.
 
-Le scritte le trova l'OCR sull'immagine pulita, quindi in modo indipendente da come screen.py
-sceglie i posti: quello di Windows, parola per parola, più RapidOCR dove Windows non vede niente
-(le cifre isolate). Ogni rettangolo si stringe poi alla riga di testo che contiene.
+The texts are found by OCR on the clean image, hence independently of how screen.py
+picks the places: Windows OCR, word by word, plus RapidOCR where Windows sees nothing
+(isolated digits). Each rectangle is then tightened to the line of text it contains.
 
-    .venv\\Scripts\\python tools\\check_numbers.py            PC finto e finestre vere
-    .venv\\Scripts\\python tools\\check_numbers.py --finto    solo il PC finto: le prove v- e ogni
-                                                          programma finto delle prove di livello 3
-    .venv\\Scripts\\python tools\\check_numbers.py --vere     solo finestre vere di questo PC: Blocco note,
-                                                          Esplora file, Calcolatrice, Edge (su una pagina
-                                                          di prova con modulo e tabella), Impostazioni
+    .venv\\Scripts\\python tools\\check_numbers.py            fake PC and real windows
+    .venv\\Scripts\\python tools\\check_numbers.py --finto    fake PC only: the v- tests and every
+                                                          fake program of the level 3 tests
+    .venv\\Scripts\\python tools\\check_numbers.py --vere     real windows of this PC only: Notepad,
+                                                          File Explorer, Calculator, Edge (on a test page
+                                                          with form and table), Settings
     .venv\\Scripts\\python tools\\check_numbers.py --rifai CARTELLA
-                                                          rimette i numeri sulle catture salvate in
-                                                          CARTELLA, senza riaprire niente
+                                                          puts the numbers back on the captures saved in
+                                                          CARTELLA, without reopening anything
 
-Le finestre vere si aprono apposta e alla fine si richiudono. Se un programma ha già una finestra
-dell'utente (Blocco note aprirebbe una scheda lì, Impostazioni la riuserebbe) si salta: le finestre
-dell'utente non si fotografano, possono contenere qualsiasi cosa. Le immagini (con i numeri, e con
-le scritte trovate in blu e i numeri sbagliati in giallo) e le catture per --rifai vanno in
-banco/schermate/numeri/<data> (fuori da git). Esce con 1 se un numero copre o tocca una scritta,
-se due numeri si sovrappongono o se uno esce dall'immagine.
+The real windows are opened on purpose and closed at the end. If a program already has a window
+of the user's (Notepad would open a tab there, Settings would reuse it) it is skipped: the user's
+windows are not photographed, they may contain anything. The images (with the numbers, and with
+the texts found in blue and the wrong numbers in yellow) and the captures for --rifai go to
+banco/schermate/numeri/<date> (outside git). It exits with 1 if a number covers or touches a text,
+if two numbers overlap or if one goes outside the image.
 """
 
 import argparse
@@ -56,22 +56,22 @@ from grillo import ocr, screen  # noqa: E402
 FOLDER = ROOT / "banco" / "schermate" / "numeri"
 
 
-# --- le scritte e il controllo -------------------------------------------------------------------
+# --- the texts and the check -------------------------------------------------------------------
 
 def written_ones(img: Image.Image, boxes: list) -> tuple[list[tuple[str, tuple[int, int, int, int]]], np.ndarray]:
-    """Le scritte dell'immagine pulita secondo l'OCR, con il rettangolo stretto ai loro pixel, e
-    la mappa dei pixel di scritta (solo quelli dentro le scritte trovate). Una scritta ha almeno
-    una lettera o una cifra: l'OCR legge come «□» anche una casella di spunta vuota."""
+    """The texts of the clean image according to OCR, with the rectangle tight around their pixels, and
+    the map of the text pixels (only those inside the texts found). A text has at least
+    one letter or digit: OCR reads even an empty checkbox as «□»."""
     by_engine = {}
     for engine in ("windows", "rapidocr"):
         try:
             by_engine[engine] = [s for s in ocr.read_image(img, engine=engine) if re.search(r"[^\W_]", s[0])]
-        except Exception as e:  # l'OCR di Windows senza pacchetto lingua, per esempio
-            print(f"  (OCR {engine} non disponibile: {e})")
+        except Exception as e:  # Windows OCR without the language pack, for example
+            print(f"  (OCR {engine} not available: {e})")
             by_engine[engine] = []
-    # I rettangoli di Windows sono parola per parola e stretti; quelli di RapidOCR più larghi, a
-    # volte con l'icona accanto. Di RapidOCR si tiene solo quello che Windows non ha visto (le
-    # cifre isolate, che Windows salta).
+    # Windows rectangles are word by word and tight; RapidOCR's are wider, sometimes
+    # with the icon next to them. From RapidOCR only what Windows did not see is kept (the
+    # isolated digits, which Windows skips).
     found = by_engine["windows"] + [s for s in by_engine["rapidocr"]
                                        if not any(distance(s[1], w[1]) <= 0 for w in by_engine["windows"])]
     ink = screen.ink_map(img)
@@ -81,8 +81,8 @@ def written_ones(img: Image.Image, boxes: list) -> tuple[list[tuple[str, tuple[i
     for text, (x0, y0, x1, y1) in found:
         x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W - 1, x1), min(H - 1, y1)
         part = ink[y0:y1 + 1, x0:x1 + 1]
-        # La riga di testo è la fascia di righe con pixel più piena; le altre sono pezzi di quello
-        # che il rettangolo dell'OCR prende intorno (bordi, angoli dei pulsanti vicini).
+        # The text line is the band of rows with the fullest pixels; the others are pieces of what
+        # the OCR rectangle takes in around it (borders, corners of nearby buttons).
         full = part.sum(1)
         bands, begin, holes = [], None, 0
         for i, v in enumerate(list(full) + [0, 0, 0]):
@@ -90,12 +90,12 @@ def written_ones(img: Image.Image, boxes: list) -> tuple[list[tuple[str, tuple[i
                 begin, holes = i, 0
             elif not v and begin is not None:
                 holes += 1
-                if holes > 2:  # due righe vuote dentro una lettera non ci sono
+                if holes > 2:  # two empty rows inside a letter do not happen
                     bands.append((begin, i - holes))
                     begin = None
             elif v:
                 holes = 0
-        if bands:  # se non ci sono pixel, si tiene il rettangolo intero: meglio largo che perso
+        if bands:  # if there are no pixels, the whole rectangle is kept: better wide than lost
             a, b = max(bands, key=lambda f: full[f[0]:f[1] + 1].sum())
             xs = np.nonzero(part[a:b + 1].any(0))[0]
             x0, y0, x1, y1 = x0 + int(xs.min()), y0 + a, x0 + int(xs.max()), y0 + b
@@ -107,8 +107,8 @@ def written_ones(img: Image.Image, boxes: list) -> tuple[list[tuple[str, tuple[i
 
 
 def distance(a, b) -> int:
-    """Pixel liberi tra due rettangoli (estremi compresi): 0 o meno se si sovrappongono, 1 se si
-    toccano senza un pixel in mezzo."""
+    """Free pixels between two rectangles (ends included): 0 or less if they overlap, 1 if they
+    touch with no pixel in between."""
     return max(b[0] - a[2], a[0] - b[2], b[1] - a[3], a[1] - b[3])
 
 
@@ -128,9 +128,9 @@ def check(name: str, clean: Image.Image, marked: Image.Image, places: list, outp
     for i, (n, box, lab, line) in enumerate(places):
         if lab[0] < 0 or lab[1] < 0 or lab[2] >= W or lab[3] >= H:
             errors.append((lab, f"[{n}] esce dall'immagine"))
-        # Copre: ha sotto un pixel della scritta, o sta sulla sua riga di mezzo (infilato tra due
-        # parole). Tocca: ha un pixel della scritta a 1 px dal bordo. Toccare solo l'angolo vuoto
-        # del rettangolo di una scritta (tra due righe di una tabella) non conta.
+        # Covers: has a pixel of the text under it, or sits on its middle line (squeezed between two
+        # words). Touches: has a pixel of the text 1 px from the edge. Touching only the empty corner
+        # of a text's rectangle (between two rows of a table) does not count.
         for text, t in texts:
             if distance(lab, t) > 1:
                 continue
@@ -148,7 +148,7 @@ def check(name: str, clean: Image.Image, marked: Image.Image, places: list, outp
             steps = max(abs(cx - sx), abs(cy - sy), 1)
             lines_on_labels += bool(pixel[np.linspace(sy, cy, steps + 1).round().astype(int),
                                            np.linspace(sx, cx, steps + 1).round().astype(int)].any())
-        # Sulla stessa riga di un testo e a meno di 4 px: si può leggere come parte del testo.
+        # On the same line as a text and less than 4 px away: it can be read as part of the text.
         beside += any(lab[1] <= t[3] and t[1] <= lab[3] and 1 < max(t[0] - lab[2], lab[0] - t[2]) <= 4
                        for _, t in texts)
         for m, _, other, _ in places[i + 1:]:
@@ -158,7 +158,7 @@ def check(name: str, clean: Image.Image, marked: Image.Image, places: list, outp
             detached += 1
         if any(distance(lab, b) <= 0 and not contains(b, box) and b != box for _, b, _, _ in places):
             ambiguous += 1
-        # Sulla riga di un altro controllo, a meno di 40 px, e non sulla propria: si legge come suo.
+        # On the line of another control, less than 40 px away, and not on its own: it is read as its.
         meta = (lab[3] - lab[1] + 1) / 2
         if _vertical_overlap(lab, box) < meta and any(
                 b != box and not contains(b, box) and _vertical_overlap(lab, b) >= meta
@@ -176,10 +176,10 @@ def check(name: str, clean: Image.Image, marked: Image.Image, places: list, outp
         d.rectangle((lab[0] - 2, lab[1] - 2, lab[2] + 2, lab[3] + 2), outline=(255, 200, 0), width=2)
     trial.save(output / f"{file_name}-controllo.png")
     outcome = "ok " if not errors else "NO "
-    print(f"{outcome} {name}: {len(places)} numeri, {len(texts)} scritte; sbagliati {len(errors)}, "
-          f"accanto a un testo {beside}, staccati {detached}, dentro un altro riquadro {ambiguous}, "
-          f"sulla riga di un altro {foreign}, piccoli {small}, con la linea {with_line} "
-          f"(su una scritta {lines_on_labels})")
+    print(f"{outcome} {name}: {len(places)} numbers, {len(texts)} labels; wrong {len(errors)}, "
+          f"next to a text {beside}, detached {detached}, inside another box {ambiguous}, "
+          f"on the line of another {foreign}, small {small}, with the line {with_line} "
+          f"(on a label {lines_on_labels})")
     for _, msg in errors[:15]:
         print("      " + msg)
     return not errors
@@ -191,10 +191,10 @@ def _label_height() -> int:
     return bottom - top + 4
 
 
-# --- PC finto ------------------------------------------------------------------------------------
+# --- fake PC ------------------------------------------------------------------------------------
 
 def fakes():
-    """(nome, Snapshot) per le prove v- e per ogni programma finto delle prove di livello 3."""
+    """(name, Snapshot) for the v- tests and for every fake program of the level 3 tests."""
     from tools import bench_llm
     from tools.llm_bench.fake_pc import FakePc
 
@@ -218,8 +218,8 @@ def fakes():
                 try:
                     if not d.launch(name):
                         continue
-                except Exception as e:  # un programma finto che vuole un file da aprire
-                    print(f"    (finto {p.id}: {name} non si apre da solo: {e})")
+                except Exception as e:  # a fake program that wants a file to open
+                    print(f"    (fake {p.id}: {name} does not open by itself: {e})")
                     continue
                 app = d.windows[d.foreground()]
                 if app.title not in seen_ones:
@@ -229,7 +229,7 @@ def fakes():
 
 # --- finestre vere -------------------------------------------------------------------------------
 
-# Una pagina web di prova per Edge: modulo con valori, tabella fitta, pulsanti piccoli e link.
+# A test web page for Edge: form with values, dense table, small buttons and links.
 PAGE = """<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Prova numeri</title>
 <style>body{font:14px Segoe UI;margin:12px} td,th{border:1px solid #ccc;padding:2px 6px}
 table{border-collapse:collapse} button{font-size:12px;padding:2px 4px} label{display:inline-block;width:110px}
@@ -246,7 +246,7 @@ table{border-collapse:collapse} button{font-size:12px;padding:2px 4px} label{dis
               f"<td>{i % 8 + 1}</td><td><a href='#'>{'Aperto' if i % 3 else 'Chiuso'}</a></td></tr>"
               for i in range(14)) + "</table></body></html>"
 
-# (nome, comando per aprirla, titolo o classe della finestra, secondi per disegnarsi)
+# (name, command to open it, title or class of the window, seconds to finish drawing)
 REAL = [
     ("Blocco note", ["notepad.exe"], r"Blocco note|Notepad", None),
     ("Esplora file", ["explorer.exe"], None, "CabinetWClass"),
@@ -257,8 +257,8 @@ REAL = [
 
 
 def _is_hidden(h: int) -> bool:
-    """Le app dello Store chiuse restano vive con la finestra «cloaked»: visibile per Windows,
-    ma non sullo schermo."""
+    """Closed Store apps stay alive with a «cloaked» window: visible to Windows,
+    but not on the screen."""
     import ctypes
 
     cloaked = ctypes.c_int(0)
@@ -267,8 +267,8 @@ def _is_hidden(h: int) -> bool:
 
 
 def _windows() -> dict[int, tuple[str, str]]:
-    """Le finestre principali sullo schermo. Non le CoreWindow delle app dello Store: la cornice è
-    l'ApplicationFrameWindow che le contiene."""
+    """The main windows on the screen. Not the Store apps' CoreWindows: the frame is
+    the ApplicationFrameWindow that contains them."""
     import win32gui
 
     out = {}
@@ -283,8 +283,8 @@ def _windows() -> dict[int, tuple[str, str]]:
 
 
 def real(output: Path):
-    """(nome, Snapshot) per le finestre vere. Solo finestre aperte qui, poi richiuse: quelle che
-    l'utente aveva già aperte non si fotografano (possono contenere qualsiasi cosa)."""
+    """(name, Snapshot) for the real windows. Only windows opened here, then closed again: those
+    the user had already opened are not photographed (they may contain anything)."""
     import win32con
     import win32gui
 
@@ -296,8 +296,8 @@ def real(output: Path):
         matches = (lambda t, c, r=title_re, k=class_name: (k and c == k) or (r and re.search(r, t)))
         before = _windows()
         if any(matches(t, c) for t, c in before.values()) and class_name is None and name != "Edge":
-            # Blocco note aprirebbe una scheda nella finestra che c'è, Impostazioni la riuserebbe.
-            print(f"--  {name}: salto, è già aperta una finestra dell'utente")
+            # Notepad would open a tab in the existing window, Settings would reuse it.
+            print(f"--  {name}: skipping, a user window is already open")
             continue
         subprocess.Popen([a.replace("{pagina}", page.as_uri()) for a in command],
                          creationflags=subprocess.CREATE_NO_WINDOW)
@@ -309,14 +309,14 @@ def real(output: Path):
                 h = new[0]
                 break
         if h is None:
-            print(f"NO  {name}: in 20 s non è comparsa una finestra nuova")
+            print(f"NO  {name}: no new window appeared within 20 s")
             continue
         try:
-            time.sleep(3)  # che finisca di disegnarsi
+            time.sleep(3)  # let it finish drawing
             bring_to_front(h)
             time.sleep(1)
             if win32gui.GetForegroundWindow() != h:
-                print(f"    ({name}: non è in primo piano, l'immagine può contenere altre finestre)")
+                print(f"    ({name}: not in the foreground, the image may contain other windows)")
             yield f"vera {name}", screen.capture(h)
         finally:
             win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
@@ -325,7 +325,7 @@ def real(output: Path):
 # --- main ----------------------------------------------------------------------------------------
 
 def redone(folder: Path):
-    """(nome, pulita, riquadri) dalle catture salvate: per riprovare i posti senza riaprire niente."""
+    """(name, clean, boxes) from the saved captures: to retry the places without reopening anything."""
     for f in sorted(folder.glob("*.cattura.json")):
         data = json.loads(f.read_text(encoding="utf-8"))
         yield data["nome"], Image.open(f.with_name(f.name.replace(".cattura.json", "-pulita.png"))).convert("RGB"), \
@@ -334,20 +334,20 @@ def redone(folder: Path):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--finto", action="store_true", help="solo il PC finto", dest='fake')
-    parser.add_argument("--vere", action="store_true", help="solo le finestre vere di questo PC", dest='real')
-    parser.add_argument("--rifai", metavar="CARTELLA", help="rimette i numeri sulle catture salvate in CARTELLA", dest='redo')
-    parser.add_argument("--cartella", help="dove salvare le immagini (predefinito banco/schermate/numeri/<data>)", dest='folder')
+    parser.add_argument("--finto", action="store_true", help="only the fake PC", dest='fake')
+    parser.add_argument("--vere", action="store_true", help="only the real windows of this PC", dest='real')
+    parser.add_argument("--rifai", metavar="CARTELLA", help="put the numbers again on the captures saved in CARTELLA", dest='redo')
+    parser.add_argument("--cartella", help="where to save the images (default banco/schermate/numeri/<date>)", dest='folder')
     args = parser.parse_args()
     all_ones = not args.fake and not args.real and not args.redo
     output = Path(args.folder) if args.folder else FOLDER / time.strftime("%Y-%m-%d_%H%M%S")
     output.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("PYTHONIOENCODING", "utf-8")
-    logging.disable(logging.INFO)  # RapidOCR scrive a ogni immagine quali modelli usa
-    screen._next_id = itertools.count(400)  # numeri a tre cifre, come nella suite dopo qualche prova
+    logging.disable(logging.INFO)  # RapidOCR writes which models it uses for every image
+    screen._next_id = itertools.count(400)  # three-digit numbers, as in the suite after a few tests
 
     def captures():
-        """(nome, pulita, con i numeri, posti), salvando la cattura per --rifai."""
+        """(name, clean, with the numbers, places), saving the capture for --rifai."""
         sources = []
         if args.fake or all_ones:
             sources.append(fakes())
@@ -370,7 +370,7 @@ def main() -> None:
         windows += 1
         if not check(name, clean, marked, places, output):
             wrong += 1
-    print(f"\n{windows - wrong}/{windows} finestre senza numeri sulle scritte. Immagini in {output}")
+    print(f"\n{windows - wrong}/{windows} windows with no numbers on the labels. Images in {output}")
     sys.exit(1 if wrong else 0)
 
 

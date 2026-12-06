@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Microfono del PC e trascrizione, sempre sul PC con Whisper."""
+"""PC microphone and transcription, always on the PC with Whisper."""
 
 import logging
 import threading
@@ -18,7 +18,7 @@ RATE = 16000
 
 
 class Recorder:
-    """Registra dal microfono tra start() e stop()."""
+    """Records from the microphone between start() and stop()."""
 
     def __init__(self, on_level: Callable[[float], None] | None = None):
         self._on_level = on_level
@@ -79,7 +79,7 @@ class Recorder:
 
 
 class Transcriber:
-    """Sempre sul PC, con Whisper: l'audio del microfono non esce dal PC."""
+    """Always on the PC, with Whisper: the microphone audio does not leave the PC."""
 
     def __init__(self):
         self._whisper = None
@@ -90,14 +90,14 @@ class Transcriber:
 
         log.info("Loading Whisper '%s' (the first time it downloads it)...", CONFIG.whisper_model)
         folder = CONFIG.models_dir / "whisper"
-        # Se c'è già (per esempio nel pacchetto per i colleghi) non chiede niente a internet:
-        # in azienda il controllo degli aggiornamenti può restare appeso a lungo.
+        # If it is already there (for example in the package for colleagues) it asks nothing from the internet:
+        # in a company the update check can hang for a long time.
         have = any(folder.glob(f"models--*--faster-whisper-{CONFIG.whisper_model}/snapshots/*/model.bin"))
         self._whisper = WhisperModel(CONFIG.whisper_model, device="cpu", compute_type="int8",
                                      download_root=str(folder), local_files_only=have)
 
     def __call__(self, audio: np.ndarray) -> str:
-        if len(audio) < RATE * 0.4:  # meno di 0,4 s: pressione accidentale
+        if len(audio) < RATE * 0.4:  # under 0.4 s: accidental press
             return ""
         segments, _ = self._whisper.transcribe(audio, language=profile().whisper, beam_size=1, vad_filter=True)
         return " ".join(s.text.strip() for s in segments).strip()

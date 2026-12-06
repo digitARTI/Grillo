@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove delle regole della console che non dipendono da Windows: quali righe sono nuove, il tetto sugli
-output lunghi, il raccoglitore delle raffiche (grillo/app_modules/console.py)."""
+"""Tests of the console rules that do not depend on Windows: which lines are new, the cap on long
+outputs, the burst collector (grillo/app_modules/console.py)."""
 
 from grillo.i18n import ngettext
 from grillo.app_modules.console import Collector, to_say, overflow, new_lines
@@ -24,7 +24,7 @@ def test_the_scrolling_screen_says_only_the_lines_that_arrived():
 
 
 def test_after_cls_nothing_is_said():
-    # Dal testo è uguale a cancellare «cls» con Backspace: meglio un prompt non ripetuto che un eco sbagliato.
+    # From the text it is the same as erasing "cls" with Backspace: better an unrepeated prompt than a wrong echo.
     assert new_lines([P + "cls"], [P], cursor=0) == []
 
 
@@ -45,7 +45,7 @@ def test_trailing_spaces_do_not_count():
 
 
 def test_the_prompt_wrapping_while_typing_is_not_output():
-    # Le righe lette dalla console sono lunghe quanto la console (120): la riga piena prosegue sotto.
+    # The lines read from the console are as long as the console (120): the full line continues below.
     long_length = P + "x" * 120
     below = long_length[120:].ljust(120)
     assert new_lines([long_length[:120]], [long_length[:120], below, " " * 120], cursor=1) == []
@@ -59,7 +59,7 @@ def test_to_say_below_and_above_the_threshold(language):
     assert r[1:] == [str(i) for i in range(60, 80)]
     if language == "it":
         assert r[0] == "altre 60 righe sopra"
-    assert to_say([str(i) for i in range(50)]) == [str(i) for i in range(50)]   # 50 non supera la soglia
+    assert to_say([str(i) for i in range(50)]) == [str(i) for i in range(50)]   # 50 does not exceed the threshold
 
 
 def test_the_collector_joins_a_burst_and_waits_for_calm():
@@ -71,7 +71,7 @@ def test_the_collector_joins_a_burst_and_waits_for_calm():
 
 def test_with_output_that_does_not_stop_it_is_read_after_the_max_wait():
     r, reads = Collector(), []
-    for i in range(20):                      # una riga ogni 0,06 s: la calma non arriva mai
+    for i in range(20):                      # one line every 0.06 s: the calm never arrives
         r.add([str(i)], i * 0.06)
         reads.append(r.ready_lines(i * 0.06))
     assert reads[17] == [str(i) for i in range(18)] and all(x is None for x in reads[:17])
@@ -85,7 +85,7 @@ def test_a_key_clears_the_collector():
 
 
 def test_command_typed_fast_and_enter_in_the_same_read():
-    # Tra una lettura e l'altra si è scritto il comando e premuto Invio: il comando non è output.
+    # Between one read and the next the command was typed and Enter pressed: the command is not output.
     assert new_lines([P], [P + "echo ciao", "ciao", P], cursor=2) == ["ciao", P]
 
 
@@ -99,14 +99,14 @@ def test_output_longer_than_the_screen_says_there_is_more_above():
     before = [f"riga {i}" for i in range(29)] + [P]
     after = [f"file {i}" for i in range(29)] + [P]
     assert new_lines(before, after, cursor=29, mark_overflow=True) == [overflow(), *after]
-    assert new_lines(before, after, cursor=29) == after                       # senza segno, come prima
+    assert new_lines(before, after, cursor=29) == after                       # without the sign, as before
     assert new_lines([P + "x"], [P + "x", "ok", P], cursor=2, mark_overflow=True) == ["ok", P]
 
 
 
-# --- dalla revisione finale: il prompt di prima si ritrova, e finché il cursore ci resta non c'è output --------
+# --- from the final review: the earlier prompt is found again, and while the cursor stays there is no output --------
 
-L = 40  # larghezza della console nelle prove: le righe lette sono riempite di spazi fino a qui
+L = 40  # console width in the tests: the lines read are padded with spaces up to here
 
 
 def screen(*lines):
@@ -137,7 +137,7 @@ def test_deleting_the_wrapped_part_is_not_output():
 def test_wrapping_while_typing_on_a_full_screen_is_not_output():
     long_length = P + "y" * 40
     before = screen(*full(29), long_length[:L - 1])
-    after = screen(*full(29)[1:], long_length[:L], long_length[L:])     # il prompt va a capo: lo schermo scorre di uno
+    after = screen(*full(29)[1:], long_length[:L], long_length[L:])     # the prompt wraps: the screen scrolls by one
     assert new_lines(before, after, cursor=29, mark_overflow=True) == []
 
 
@@ -165,7 +165,7 @@ def test_output_past_the_screen_on_padded_lines():
 
 
 def test_a_line_split_in_two_pieces_is_joined():
-    # Windows Terminal può spezzare una riga tra un avviso e l'altro.
+    # Windows Terminal can split a line between one notice and the next.
     r = Collector()
     r.add_text("vgasys.fon\nvga", 0.0)
     r.add_text("syse.fon\nvgasysg.fon\n", 0.05)

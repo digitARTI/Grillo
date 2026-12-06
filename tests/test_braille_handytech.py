@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del driver Help Tech (braille_produttori/handytech.py): i pacchetti, i tasti e il collegamento
-con una porta finta che risponde come una barra vera. Girano ovunque."""
+"""Tests of the Help Tech driver (braille_vendors/handytech.py): packets, keys and the connection
+with a fake port that answers like a real bar. They run everywhere."""
 
 import io
 
@@ -29,12 +29,12 @@ def test_the_old_bars_send_the_cells_with_0x01_and_the_modular_ones_with_four_st
 def test_the_new_bars_send_the_cells_in_an_extended_packet():
     assert ht.cells_packet_out(ACTIVE_BRAILLE, [0x01, 0x02, 0x03]) == bytes(
         [0x79, 0x54, 0x04, 0x01, 0x01, 0x02, 0x03, 0x16])
-    assert ht.extended_packet(0xC1) == bytes([0x79, 0x01, 0xC1, 0x16])   # prima di sapere il modello
+    assert ht.extended_packet(0xC1) == bytes([0x79, 0x01, 0xC1, 0x16])   # before knowing the model
 
 
 def test_on_hid_a_long_packet_is_divided_into_reports():
     packet = bytes(range(10))
-    r = ht.hid_reports(packet, 8)   # 5 byte di dati per rapporto
+    r = ht.hid_reports(packet, 8)   # 5 data bytes per report
     assert r == [bytes([0x02, 5, 0, 1, 2, 3, 4, 0]), bytes([0x02, 5, 5, 6, 7, 8, 9, 0])]
     assert ht.hid_reports(b"\xff", 64) == [bytes([0x02, 1, 0xFF, 0])]
 
@@ -68,7 +68,7 @@ def test_the_combination_starts_at_the_first_release():
     c = ht.Combination()
     assert c.key(0x10) is None and c.key(0x0F) is None
     assert c.key(0x8F) == frozenset({0x10, 0x0F})
-    assert c.key(0x90) is None   # il resto della stessa combinazione
+    assert c.key(0x90) is None   # the rest of the same combination
 
 
 def test_routing_keys_are_cells_and_scrolling_ones_have_the_common_names():
@@ -89,11 +89,11 @@ def test_in_combinations_the_b_keys_are_the_dots():
         {"spazio_destro", "punto8"}, [])
 
 
-# --- collegamento con una porta finta -------------------------------------------------------------
+# --- connection with a fake port -------------------------------------------------------------
 
 class _Port:
-    """Una porta che risponde come una barra Help Tech: al reset dice il modello, alle proprietà del
-    protocollo dice le celle, a ogni riga manda l'ACK."""
+    """A port that answers like a Help Tech bar: at reset it says the model, at the protocol
+    properties it says the cells, at every line it sends the ACK."""
 
     answers: dict = {}
 
@@ -134,7 +134,7 @@ class _Serial(_Port):
         if data == b"\xff":
             return b"\xfe\x89"              # Modular 40
         if data[:1] == b"\x01":
-            return b"\x7e"                  # ACK della riga
+            return b"\x7e"                  # ACK of the line
         return None
 
     def deliver(self, data):
@@ -156,7 +156,7 @@ class _Hid(_Port):
         if data == bytes([0x02, 1, 0xFF, 0]):
             return bytes([0x01, 2, 0xFE, 0x54])                                   # Active Braille
         if data[:5] == bytes([0x02, 5, 0x79, 0x54, 0x01]) and data[5] == 0xC1:
-            return bytes([0x01, 8, 0x79, 0x54, 4, 0xC1, 0, 0, 32, 0x16])         # 32 celle
+            return bytes([0x01, 8, 0x79, 0x54, 4, 0xC1, 0, 0, 32, 0x16])         # 32 cells
         if data[2:5] == bytes([0x79, 0x54, 41]):
             return bytes([0x01, 6, 0x79, 0x54, 2, 0x07, 0x7E, 0x16])             # ACK
         return None
@@ -180,11 +180,11 @@ def test_a_modular_on_serial_is_recognized_writes_and_sends_the_keys(fake_ports)
         p = _Serial.last
         assert p.options["speed"] == 19200 and p.options["parity"] == "O"
         assert d.name == "Help Tech Modular 40" and d.cells == 40
-        assert p.written == [b"\xff"]   # barra vecchia: niente proprietà del protocollo
+        assert p.written == [b"\xff"]   # old bar: no protocol properties
         d._send([0x01] + [0] * 39)
         assert p.written[-1] == bytes([0x01, 0, 0, 0, 0, 0x01] + [0] * 39)
-        p.deliver(bytes([0x0C, 0x8C]))           # left_tak_top premuto e lasciato
-        p.deliver(bytes([0x23, 0x0F, 0xA3, 0x8F]))  # instradamento sulla cella 4 con b4
+        p.deliver(bytes([0x0C, 0x8C]))           # left_tak_top pressed and released
+        p.deliver(bytes([0x23, 0x0F, 0xA3, 0x8F]))  # routing on cell 4 with b4
         assert gestures == [h.Gesture(frozenset({"indietro"})), h.Gesture(frozenset({"punto1"}), (3,))]
         assert not lost
     finally:
@@ -199,12 +199,12 @@ def test_an_active_braille_hid_says_the_real_cells_and_writes_in_reports(fake_po
         p = _Hid.last
         assert d.name == "Help Tech Active Braille" and d.cells == 32
         p.written.clear()
-        d._send([0xFF] * 32 + [0] * 8)   # come fa DriverBarra: 40 celle se ne servono 40
+        d._send([0xFF] * 32 + [0] * 8)   # as DisplayDriver does: 40 cells if 40 are needed
         packet = ht.cells_packet_out(ht.MODELS[0x54], [0xFF] * 32 + [0] * 8)
         assert b"".join(r[2:2 + r[1]] for r in p.written) == packet
         assert all(len(r) <= 20 for r in p.written)
-        p.deliver(bytes([0x01, 5, 0x79, 0x54, 2, 0x04, 0x17, 0x16]))   # b6 premuto
-        p.deliver(bytes([0x01, 5, 0x79, 0x54, 2, 0x04, 0x97, 0x16]))   # b6 lasciato
+        p.deliver(bytes([0x01, 5, 0x79, 0x54, 2, 0x04, 0x17, 0x16]))   # b6 pressed
+        p.deliver(bytes([0x01, 5, 0x79, 0x54, 2, 0x04, 0x97, 0x16]))   # b6 released
         assert gestures == [h.Gesture(frozenset({"avanti"}))]
     finally:
         d.close()

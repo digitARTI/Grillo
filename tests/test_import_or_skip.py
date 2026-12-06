@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La regola di conftest.importa_o_salta: un modulo di Grillo che non si carica fa fallire la prova; una
-libreria esterna che manca (PySide6, Pillow) la fa saltare. Senza, su GitHub un errore dentro Grillo
-diventava uno «skip» e le prove restavano verdi."""
+"""The rule of conftest.import_or_skip: a Grillo module that does not load makes the test fail; a missing
+external library (PySide6, Pillow) makes it skip. Without this, on GitHub an error inside Grillo
+became a "skip" and the tests stayed green."""
 
 import sys
 import types

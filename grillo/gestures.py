@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Gesti del touchpad: dai contatti (id -> x, y normalizzati, y verso il basso) ai nomi dei gesti.
+"""Touchpad gestures: from the contacts (id -> x, y normalized, y downwards) to the gesture names.
 
-Logica pura: niente Windows, niente tempo letto da sé. Chi la usa passa i quadri con il loro
-istante (`quadro`) e, quando nessun dito tocca, chiama `tempo` perché il tocco singolo in
-attesa scada. Un «tocco» è l'insieme dei quadri dal primo dito che si appoggia all'ultimo che
-si solleva (quadro vuoto).
+Pure logic: no Windows, no reading the time on its own. Whoever uses it passes the frames with their
+instant (`frame`) and, when no finger touches, calls `timestamp` so that the pending single tap
+expires. A "touch" is the set of frames from the first finger that lands to the last that
+lifts (empty frame).
 
-Gesti emessi: "gira+" / "gira-" (un passo ogni PASSO_GRADI di rotazione di due dita, orario =
-+, durante il gesto), "su" / "giu" / "destra" / "sinistra" (scorrimento a un dito, deciso al
-sollevamento), "doppio_tocco" (due tocchi singoli ravvicinati), "tocco_due" (tocco breve con
-due dita). Con tre o più dita contemporanee il tocco intero viene ignorato.
+Gestures emitted: "gira+" / "gira-" (one step every STEP_DEGREES of two-finger rotation,
+clockwise = +, during the gesture), "su" / "giu" / "destra" / "sinistra" (up / down / right / left:
+one-finger swipe, decided on lifting), "doppio_tocco" (double tap: two single taps close together),
+"tocco_due" (two-finger tap: a short touch with two fingers). With three or more simultaneous fingers the whole touch
+is ignored.
 """
 
 import math
@@ -18,14 +19,14 @@ from typing import Callable
 
 Fingers = dict[int, tuple[float, float]]
 
-STEP_DEGREES = 30      # gradi di rotazione per ogni passo del rotore
-SCROLL_MIN = 0.12     # spostamento minimo (0..1) per contare come scorrimento
-TAP_MAX_S = 0.25    # durata massima di un tocco
-TAP_MAX_MOVE = 0.03   # spostamento massimo di un tocco
-DOUBLE_TAP_S = 0.35       # tempo massimo tra la fine del primo tocco e l'inizio del secondo
-NO_FRAMES_S = 0.3  # un tocco senza quadri da più di tanto è finito: il quadro vuoto si è perso
+STEP_DEGREES = 30      # degrees of rotation for each rotor step
+SCROLL_MIN = 0.12     # minimum movement (0..1) to count as a swipe
+TAP_MAX_S = 0.25    # maximum duration of a tap
+TAP_MAX_MOVE = 0.03   # maximum movement of a tap
+DOUBLE_TAP_S = 0.35       # maximum time between the end of the first tap and the start of the second
+NO_FRAMES_S = 0.3  # a touch with no frames for longer than this is over: the empty frame was lost
 
-_EPS = 1e-6   # tolleranza sui gradi accumulati in virgola mobile
+_EPS = 1e-6   # tolerance on the degrees accumulated in floating point
 
 
 def _angle(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -35,7 +36,7 @@ def _angle(a: tuple[float, float], b: tuple[float, float]) -> float:
 class Gestures:
     def __init__(self, on_gesture: Callable[[str], None]):
         self._on_gesture = on_gesture
-        self._deadline: float | None = None   # fine attesa del tocco singolo in sospeso
+        self._deadline: float | None = None   # end of the wait for the pending single tap
         self._reset_tap()
 
     def _reset_tap(self) -> None:
@@ -49,20 +50,20 @@ class Gestures:
         self._max_move = 0.0
         self._pair: tuple[int, int] | None = None
         self._previous_angle: float | None = None
-        self._rotated_degrees = 0.0        # gradi accumulati (con segno)
-        self._steps_emitted = 0     # passi già emessi (con segno)
-        self._has_rotated = False       # in questo tocco il rotore ha già girato
+        self._rotated_degrees = 0.0        # degrees accumulated (signed)
+        self._steps_emitted = 0     # steps already emitted (signed)
+        self._has_rotated = False       # the rotor has already turned in this touch
 
     def deadline(self) -> float | None:
-        """Istante in cui chiamare tempo(): scade il tocco singolo in attesa o, durante un tocco, quello in cui
-        si chiude se non arrivano più quadri. None se non c'è niente da aspettare."""
+        """The instant to call timestamp(): the pending single tap expires or, during a touch, the one at which
+        it closes if no more frames arrive. None if there is nothing to wait for."""
         if self._active:
             return self._last_t + NO_FRAMES_S
         return self._deadline
 
     def timestamp(self, t: float) -> None:
-        """Lascia scadere ciò che è in attesa (un tocco singolo da solo non emette niente). Un tocco che non
-        manda quadri da più di SENZA_QUADRI_S si chiude come se fosse arrivato il quadro vuoto."""
+        """Lets what is pending expire (a single tap on its own emits nothing). A touch that sends
+        no frames for longer than NO_FRAMES_S closes as if the empty frame had arrived."""
         if self._active and t - self._last_t > NO_FRAMES_S:
             self._finish()
         if self._deadline is not None and t > self._deadline:
@@ -130,7 +131,7 @@ class Gestures:
             return
         brief = duration <= TAP_MAX_S and move <= TAP_MAX_MOVE
         if max_fingers == 2:
-            if brief and not turned:  # un giro svelto non zittisce anche la voce
+            if brief and not turned:  # a quick turn does not silence the voice too
                 self._emit("tocco_due")
             else:
                 self._deadline = None

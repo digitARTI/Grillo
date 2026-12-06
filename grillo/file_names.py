@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Nomi di file detti bene: «IMG_20240312_154502.jpg» diventa «i emme gi 12 marzo 2024 ore 15 e 45 e 2
-punto gei peg».
+"""File names said well: "IMG_20240312_154502.jpg" becomes, in Italian, "i emme gi 12 marzo 2024 ore 15 e 45 e 2
+punto gei peg" (letter names, date, time, "dot" and the extension spelled out).
 
-Le voci di Windows hanno una loro normalizzazione del testo; Piper no, e un nome di file gli arriva
-come un'unica parola impronunciabile. Qui si spezza prima di passarlo alla voce.
+Windows voices have their own text normalization; Piper does not, and a file name reaches it
+as a single unpronounceable word. Here it is split before being passed to the voice.
 
-Si tocca solo quello che sembra un nome di file: una parola che finisce con un'estensione nota
-(«.pdf») o che ha un trattino basso. In più le date scritte 2024-03-12, frequenti nei nomi con gli
-spazi («Screenshot 2024-03-12 alle 10.15.22.png»). Il resto della frase resta com'è. Dentro il nome:
-- si divide su trattini, trattini bassi e punti, tra minuscole e maiuscole («relazioneFinale») e
-  tra lettere e cifre («foto3»);
-- le date (20240312, 2024-03-12, 12-03-2024), con l'orario se segue, si dicono come date;
-- «v2» e «v1.0.3» diventano «versione»;
-- i numeri lunghi o con zeri davanti si dicono cifra per cifra;
-- le sigle (IMG, CV, HTML) e le parole senza vocali (bkp) si dicono lettera per lettera;
-- l'estensione, anche doppia («.tar.gz»), si dice dopo «punto».
+Only what looks like a file name is touched: a word that ends with a known extension
+(".pdf") or has an underscore. Also the dates written 2024-03-12, frequent in names with
+spaces ("Screenshot 2024-03-12 alle 10.15.22.png"). The rest of the sentence stays as it is. Inside the name:
+- it is split on hyphens, underscores and dots, between lowercase and uppercase ("relazioneFinale") and
+  between letters and digits ("foto3");
+- dates (20240312, 2024-03-12, 12-03-2024), with the time if it follows, are said as dates;
+- "v2" and "v1.0.3" become "version";
+- long numbers or ones with leading zeros are said digit by digit;
+- acronyms (IMG, CV, HTML) and words without vowels (bkp) are said letter by letter;
+- the extension, even a double one (".tar.gz"), is said after "dot".
 """
 
 import datetime
@@ -23,15 +23,15 @@ import re
 
 from .languages import FileNameWords, profile
 
-# Le parole che dipendono dalla lingua (estensioni, nomi delle lettere, mesi, «punto», «versione», l'ora)
-# stanno nel profilo della lingua (grillo/languages): qui resta solo il modo di spezzare un nome.
+# The words that depend on the language (extensions, letter names, months, "dot", "version", the time)
+# are in the language profile (grillo/languages): only the way of splitting a name stays here.
 
-# Una parola con punti o trattini in mezzo, ma non alla fine: «IMG_0001.png.» si ferma prima dell'ultimo punto.
+# A word with dots or hyphens in the middle, but not at the end: "IMG_0001.png." stops before the last dot.
 _WORD = re.compile(r"[\w\-]+(?:\.[\w\-]+)*")
 
 _DATA_ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
 
-# I pezzi dentro un nome, nell'ordine in cui si provano.
+# The pieces inside a name, in the order they are tried.
 _PIECES = re.compile(r"""
     (?<!\d)(?P<anno>\d{4})[-_.]?(?P<mese>\d{2})[-_.]?(?P<giorno>\d{2})
         (?:[-_.\sT]?(?P<ora>\d{2})[-_.:]?(?P<min>\d{2})(?:[-_.:]?(?P<sec>\d{2}))?)?(?!\d)
@@ -47,13 +47,13 @@ def _syllable(word: str, w: FileNameWords) -> str:
 
 
 def _pronounceable(acronym: str, w: FileNameWords) -> bool:
-    """Una sigla corta che si può dire come parola: finisce in vocale e non ha due consonanti di fila (IVA)."""
+    """A short acronym that can be said as a word: it ends in a vowel and has no two consonants in a row (IVA)."""
     s = acronym.lower()
     return s[-1] in w.vowels and not any(a not in w.vowels and b not in w.vowels for a, b in zip(s, s[1:]))
 
 
 def _split_capitals(word: str) -> list[str]:
-    """«relazioneFinale» -> relazione, Finale; «HTMLParser» -> HTML, Parser."""
+    """"relazioneFinale" -> relazione, Finale; "HTMLParser" -> HTML, Parser."""
     chunks, begin = [], 0
     for i in range(1, len(word)):
         before, c = word[i - 1], word[i]
@@ -92,7 +92,7 @@ def _hour(hour: str, minutes: str, seconds: str | None, w: FileNameWords) -> str
 
 
 def _simple(text: str, w: FileNameWords) -> list[str]:
-    """Solo lettere e cifre, senza date né versioni: per i pezzi che sembravano date e non lo sono."""
+    """Only letters and digits, without dates or versions: for the pieces that looked like dates and are not."""
     spoken = []
     for m in re.finditer(r"[^\W\d_]+|\d+", text):
         spoken += ([_spoken_number(m.group())] if m.group()[0].isdigit()
@@ -124,20 +124,20 @@ def _name(name: str, w: FileNameWords) -> str:
 
 def _file(word: str, w: FileNameWords) -> str:
     rest, extensions = word, []
-    for _ in range(2):  # al massimo due: «.tar.gz», «.xml.p7m», «.jpg.exe»
+    for _ in range(2):  # at most two: ".tar.gz", ".xml.p7m", ".jpg.exe"
         base, point, extension = rest.rpartition(".")
         if not point or not base or extension.lower() not in w.extensions:
             break
         rest, extensions = base, [w.extensions[extension.lower()]] + extensions
     if not extensions and "_" not in word:
-        # non sembra un nome di file; una data scritta 2024-03-12, che c'è spesso nei nomi con spazi, sì
+        # it does not look like a file name; a date written 2024-03-12, often found in names with spaces, does
         return _name(word, w) if _DATA_ISO.fullmatch(word) and _data(*word.split("-"), w) else word
     return " ".join([_name(rest, w)] + [f"{w.dot} {e}" for e in extensions]).strip()
 
 
 def normalize(text: str, language: str | None = None) -> str:
-    """Il testo con i nomi di file riscritti perché una voce li dica bene; il resto non cambia. Nella
-    lingua di Grillo, o in quella data («it», «en»)."""
+    """The text with the file names rewritten so that a voice says them well; the rest does not change. In
+    Grillo's language, or in the one given ("it", "en")."""
     if "." not in text and "_" not in text:
         return text
     w = profile(language).file_names

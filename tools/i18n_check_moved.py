@@ -29,7 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PO = ROOT / "grillo" / "locale" / "it" / "LC_MESSAGES" / "grillo.po"
-EXCLUDED = ("grillo/languages/it.py",)
+EXCLUDED = ("grillo/languages/it.py", "grillo/migrate.py")  # migrate.py: the Italian names of 0.1.x, on purpose
 
 _ACCENTED = "àèéìòóùÀÈÉÌÒÓÙ"
 # Whole words, case-insensitive. Left out on purpose because they are English words too:
@@ -47,7 +47,8 @@ _ITALIAN = re.compile(
 )
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_.]*$")
 _PLACEHOLDER = re.compile(r"\{[^{}]*\}|%\([^)]*\)[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]|%[#0\- +]*\d*(?:\.\d+)?[a-zA-Z]")
-_LOG_NAMES = {"log", "logger", "logging", "_log", "_logger", "LOG", "LOGGER"}
+_LOG_NAMES = {"log", "logger", "logging", "_log", "_logger", "LOG", "LOGGER", "log_bar"}
+_LOG_HELPERS = {"_log_note"}  # methods that pass their message on to the log
 _TRANSLATE = {"_", "N_", "ngettext", "pgettext"}  # N_(): a message marked for translation, translated later
 
 
@@ -69,8 +70,16 @@ def _name(node: ast.AST) -> str | None:
     return None
 
 
+_LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
+
+
 def _is_log_call(node: ast.Call) -> bool:
     f = node.func
+    if isinstance(f, ast.IfExp):  # (log.debug if x else log.warning)("...")
+        return all(isinstance(b, ast.Attribute) and b.attr in _LOG_METHODS and _name(b.value) in _LOG_NAMES
+                   for b in (f.body, f.orelse))
+    if isinstance(f, ast.Attribute) and f.attr in _LOG_HELPERS:
+        return True
     return isinstance(f, ast.Attribute) and _name(f.value) in _LOG_NAMES
 
 

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del focus dentro le pagine ospitate (WhatsApp): servono Windows e il modulo degli eventi.
+"""Tests of the focus inside hosted pages (WhatsApp): they need Windows and the events module.
 
-Si lanciano su Windows (python -m pytest tests/test_focus_windows.py); altrove si saltano.
+Run them on Windows (python -m pytest tests/test_focus_windows.py); elsewhere they are skipped.
 """
 
 import sys
@@ -25,7 +25,7 @@ _PROPERTY_KEYS = {
 
 
 class Element:
-    """Un elemento finto di UI Automation: risponde solo alle proprietà date."""
+    """A fake UI Automation element: it answers only the properties given."""
 
     def __init__(self, **values):
         # keywords with the English names; events.PROPERTIES and the readers keep the Italian keys
@@ -41,8 +41,8 @@ class Element:
 @pytest.fixture
 def events(monkeypatch):
     module = pytest.importorskip("grillo.events")
-    # Le interfacce di UI Automation comtypes le genera la prima volta che servono: nel lettore lo fa
-    # eventi.uia(), che qui è finto. Su un PC appena preparato (la CI) senza questo mancherebbero.
+    # comtypes generates the UI Automation interfaces the first time they are needed: in the Reader
+    # events.uia() does it, which is fake here. On a freshly prepared PC (the CI) they would be missing without this.
     import comtypes.client
 
     comtypes.client.GetModule("UIAutomationCore.dll")
@@ -79,10 +79,10 @@ def test_if_windows_answers_well_the_event_is_not_needed(events, monkeypatch):
     assert events.focus_now()["nome"] == "Cerca"
 
 
-# --- caselle combinate moderne: non hanno un «valore», la voce scelta si chiede alla selezione ---
+# --- modern combo boxes: they have no "value", the chosen item is asked of the selection ---
 
 class Selection:
-    """Il pattern di selezione finto di una casella combinata: le voci scelte."""
+    """The fake selection pattern of a combo box: the chosen items."""
 
     def __init__(self, *names):
         self.names = names
@@ -130,10 +130,10 @@ def test_a_combo_with_nothing_chosen_does_not_invent_a_value(events, monkeypatch
     assert not events.focus_now()["ha_valore"]
 
 
-# --- elenchi aperti (le tendine di Qt 5): la voce sta solo nell'evento di focus ---
+# --- open lists (Qt 5 dropdowns): the item is only in the focus event ---
 
 class Speaker(Element):
-    """Una voce d'elenco finta arrivata con un evento: dice anche se ha ancora il focus."""
+    """A fake list item that arrived with an event: it also says whether it still has the focus."""
 
     def __init__(self, in_focus=True, **values):
         super().__init__(kind=50007, **values)
@@ -159,7 +159,7 @@ def test_the_voice_of_another_window_does_not_count(events, monkeypatch):
     assert events.focus_now()["tipo"] == 50003
 
 
-# --- LibreOffice Writer: Windows risponde con la finestra, il paragrafo sta nell'evento e nel testo classico ---
+# --- LibreOffice Writer: Windows answers with the window, the paragraph is in the event and in the classic text ---
 
 class Paragraph(Element):
     def __init__(self, text, in_focus=True):
@@ -184,10 +184,10 @@ def test_a_paragraph_that_no_longer_has_the_focus_does_not_count(events, monkeyp
     assert events.focus_now()["tipo"] == 50032
 
 
-# --- attivare un elemento che si apre e si chiude (un pulsante «Dettagli» in una pagina web) ---
+# --- activating an element that opens and closes (a "Details" button in a web page) ---
 
 class OpensAndCloses:
-    """Un elemento finto che espone solo «espandi e comprimi»."""
+    """A fake element that exposes only "expand and collapse"."""
 
     def __init__(self, opened):
         self.CurrentExpandCollapseState = int(opened)

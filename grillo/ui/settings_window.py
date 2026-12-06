@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La finestra delle impostazioni: categorie a sinistra, impostazioni a destra, come in NVDA.
+"""The settings window: categories on the left, settings on the right, as in NVDA.
 
-Si costruisce dallo schema (impostazioni.SCHEMA): ogni impostazione ha il suo controllo con il nome
-detto dal lettore, l'aiuto come descrizione e il suggerimento. Quelle fissate dai criteri dell'IT
-o da una variabile d'ambiente si vedono ma non si cambiano. Le chiavi non si leggono mai: il campo
-dice solo se c'è.
+It is built from the schema (settings.SCHEMA): each setting has its control with the name
+said by the reader, the help as description and the hint. Those fixed by IT policies
+or by an environment variable are shown but cannot be changed. Keys are never read: the field
+only says whether one is there.
 """
 
 import json
@@ -36,34 +36,34 @@ def _secret_missing() -> str:
     return _("(not set)")
 
 
-_MODEL = re.compile(r"(motori|servizi)\.[a-z]+\.modello")  # i campi del modello, con la ricerca dei modelli
-# I campi che valgono solo con un certo motore: si vedono solo quando quel motore è scelto.
+_MODEL = re.compile(r"(engines|services)\.[a-z]+\.model")  # the model fields, with the model search
+# The fields that apply only with a certain engine: shown only when that engine is chosen.
 DEPENDS_ON = {
-    "lettore.voce_piper": ("lettore.motore", {"piper"}),
-    "lettore.fili_piper": ("lettore.motore", {"piper"}),
-    **{key: ("lettore.motore", {f}) for f, key in voices.FAMILIES.items()},
-    "assistente.voce_kokoro": ("assistente.motore_voce", {"kokoro"}),
-    "assistente.voce_piper": ("assistente.motore_voce", {"piper"}),
-    "decisore.modello_locale": ("decisore.motore", {"locale"}),
-    "decisore.attesa": ("decisore.motore", {"llm", "jev"}),
-    "decisore.typesafe_indirizzo": ("decisore.motore", {"jev"}),
-    "decisore.typesafe_chiave": ("decisore.motore", {"jev"}),
-    "decisore.jev_modello": ("decisore.motore", {"jev"}),
-    # Il servizio del ruolo decisore lo usa solo il decisore «Il motore del decisore».
-    **{f"motori.decisore.{field}": ("decisore.motore", {"llm"})
-       for field in ("servizio", "modello", "indirizzo", "chiave", "ragionamento")},
+    "reader.voice_piper": ("reader.engine", {"piper"}),
+    "reader.piper_threads": ("reader.engine", {"piper"}),
+    **{key: ("reader.engine", {f}) for f, key in voices.FAMILIES.items()},
+    "assistant.voice_kokoro": ("assistant.voice_engine", {"kokoro"}),
+    "assistant.voice_piper": ("assistant.voice_engine", {"piper"}),
+    "decider.local_model": ("decider.engine", {"local"}),
+    "decider.timeout": ("decider.engine", {"llm", "jev"}),
+    "decider.typesafe_url": ("decider.engine", {"jev"}),
+    "decider.typesafe_key": ("decider.engine", {"jev"}),
+    "decider.jev_model": ("decider.engine", {"jev"}),
+    # The role's service is used only by the decider ("The decider engine").
+    **{I.engine_key("decisore", field): ("decider.engine", {"llm"})
+       for field in ("service", "model", "url", "key", "reasoning")},
 }
 
-# Le periferiche audio: (verso, l'impostazione con l'API da cui si elencano). Vedi audio_devices.py.
-AUDIO_DEVICES = {"ascolto.microfono": ("input", "audio.api_microfono"),
-                 "audio.uscita": ("output", "audio.api_uscita")}
+# The audio devices: (direction, the setting with the API they are listed from). See audio_devices.py.
+AUDIO_DEVICES = {"listening.microphone": ("input", "audio.microphone_api"),
+                 "audio.speech_output": ("output", "audio.speech_output_api")}
 
 
 def fill_devices(w, kind: str, api: str, value: str) -> int:
-    """Riempie l'elenco con «Quella di Windows» e le periferiche dell'API; seleziona value. Un nome
-    salvato prima (tagliato da MME, o di un'altra API) seleziona la riga della stessa periferica e
-    tiene il valore salvato, così non risulta cambiato; una periferica staccata resta, «non collegata».
-    Restituisce quante periferiche ci sono nell'elenco."""
+    """Fills the list with "The Windows default" and the API's devices; selects value. A name saved
+    earlier (cut by MME, or from another API) selects the row of the same device and keeps the saved
+    value, so it does not count as changed; an unplugged device stays, "not connected".
+    Returns how many devices are in the list."""
     from .. import audio_devices as A
 
     try:
@@ -94,16 +94,16 @@ def name_widget(w, name: str, description: str = "") -> None:
 
 
 def _piper_name(name: str) -> str:
-    """Il nome di una voce Piper com'è (l'etichetta del catalogo, o il nome del file), senza «da scaricare» o
-    «non installata»: quelli si aggiungono solo alle righe dell'elenco, e così non c'è un testo tradotto da togliere."""
+    """The name of a Piper voice as it is (the catalog label, or the file name), without "(to download)" or
+    "(not installed)": those are added only to the list rows, so there is no translated text to strip."""
     return dict(voices.piper_choices([name], name)).get(name, name)
 
 
 class _Result(QObject):
     ready_flag = Signal(str)
-    advance = Signal(int)          # lo scaricamento di una voce, da 0 a 100
-    voices_done = Signal(str)     # «» se è andato bene, altrimenti l'errore da dire
-    models = Signal(str, list, str, bool)  # servizio, modelli, errore, annuncia
+    advance = Signal(int)          # the download of a voice, from 0 to 100
+    voices_done = Signal(str)     # "" if it went well, otherwise the error to say
+    models = Signal(str, list, str, bool)  # service, models, error, announce
 
 
 class SettingsWindow(QDialog):
@@ -114,17 +114,17 @@ class SettingsWindow(QDialog):
         name_widget(self, _("Grillo settings"))
         self.resize(820, 560)
         self.controls: dict[str, QWidget] = {}
-        self.delete: set[str] = set()  # chiavi da cancellare all'Applica
+        self.delete: set[str] = set()  # keys to delete on Apply
         self._lines: dict[str, tuple[QFormLayout, QWidget]] = {}
         self._result = _Result()
         self._result.ready_flag.connect(self._try_finished)
         self._result.models.connect(self._models_found)
-        self.models_result: list[str] = []  # le ultime frasi dette dalla ricerca dei modelli (per le prove)
+        self.models_result: list[str] = []  # the last phrases said by the model search (for the tests)
 
         I.SETTINGS.reload()
         self._migrate_voice()
         self._installed: list[dict] | None = None
-        self.restarted: list[str] = []  # i processi riavviati dall'ultimo Applica
+        self.restarted: list[str] = []  # the processes restarted by the last Apply
         root = QVBoxLayout(self)
         body = QHBoxLayout()
         self.categories = QListWidget()
@@ -135,8 +135,8 @@ class SettingsWindow(QDialog):
         body.addWidget(self.pages, 1)
         root.addLayout(body, 1)
 
-        # Le pagine prima della casella e dei pulsanti: Qt mette il Tab nell'ordine in cui i controlli
-        # nascono, e dall'elenco delle categorie Tab deve entrare nella pagina.
+        # The pages before the box and the buttons: Qt puts Tab in the order the controls are
+        # created, and from the category list Tab must enter the page.
         by_category: dict[str, list[I.Setting]] = {}
         for spec in I.SCHEMA.values():
             by_category.setdefault(spec.category, []).append(spec)
@@ -154,7 +154,7 @@ class SettingsWindow(QDialog):
         self.advanced.toggled.connect(self._show_advanced)
         root.addWidget(self.advanced)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel | QDialogButtonBox.Apply)
-        buttons.button(QDialogButtonBox.Ok).setText("OK")  # uguale in tutte e due le lingue
+        buttons.button(QDialogButtonBox.Ok).setText("OK")  # same in both languages
         buttons.button(QDialogButtonBox.Cancel).setText(_("Cancel"))
         buttons.button(QDialogButtonBox.Apply).setText(_("A&pply"))
         buttons.accepted.connect(self._ok)
@@ -164,8 +164,8 @@ class SettingsWindow(QDialog):
         self.categories.currentRowChanged.connect(self.pages.setCurrentIndex)
         self.categories.setCurrentRow(0)
         self._show_advanced(False)
-        # Cambiato un motore o un servizio, i campi che dipendono da lui compaiono o spariscono subito.
-        for engine in {m for m, __ in DEPENDS_ON.values()} | {f"motori.{r}.servizio" for r in I.ROLES}:
+        # When an engine or a service changes, the fields that depend on it appear or disappear at once.
+        for engine in {m for m, __ in DEPENDS_ON.values()} | {I.engine_key(r, "service") for r in I.ROLES}:
             w = self.controls.get(engine)
             if isinstance(w, QComboBox):
                 w.currentIndexChanged.connect(lambda __=0: self._show_advanced(self.advanced.isChecked()))
@@ -176,13 +176,13 @@ class SettingsWindow(QDialog):
                 w.currentIndexChanged.connect(lambda __=0, k=key: self._refill_devices(k))
         self.categories.setFocus()
 
-    # --- costruzione ---------------------------------------------------------------------------
+    # --- construction ------------------------------------------------------------------------
 
     def _add_page(self, name: str, page: QWidget) -> None:
         self.categories.addItem(name)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setFocusPolicy(Qt.NoFocus)  # Tab va dritto al primo controllo, non all'area che scorre
+        scroll.setFocusPolicy(Qt.NoFocus)  # Tab goes straight to the first control, not to the scrolling area
         scroll.setWidget(page)
         name_widget(scroll, name)
         self.pages.addWidget(scroll)
@@ -235,8 +235,8 @@ class SettingsWindow(QDialog):
         value, origin = I.SETTINGS.value(spec.key), I.SETTINGS.origin(spec.key)
         help, label = spec.help_text(), spec.label_text()
         if origin in ("bloccata", "ambiente"):
-            # Non un controllo disattivato: Tab lo salterebbe, e chi non vede non saprebbe né il valore
-            # né perché non si cambia. Un campo di sola lettura si raggiunge e si legge.
+            # Not a disabled control: Tab would skip it, and a blind user would know neither the value
+            # nor why it cannot be changed. A read-only field can be reached and read.
             why = _("set by the IT policies") if origin == "bloccata" else _("set by an environment variable")
             w = QLineEdit(self._how_it_reads(spec, value))
             w.setReadOnly(True)
@@ -254,14 +254,14 @@ class SettingsWindow(QDialog):
                 w.addItem(name, s)
             w.setCurrentIndex(max(0, spec.choices.index(value) if value in spec.choices else 0))
         elif spec.key in voices.FAMILIES.values():
-            # Le voci installate di questo motore, da un elenco (vedi voci.py).
+            # The installed voices of this engine, from a list (see voices.py).
             family = next(f for f, k in voices.FAMILIES.items() if k == spec.key)
             lines = voices.choices(self._installed_voices(), str(value or ""), family)
             w = QComboBox()
             for saved_one, name in lines:
                 w.addItem(name, saved_one)
             w.setCurrentIndex(voices.index(lines, str(value or "")))
-            # Le voci trovate in Windows: non la riga di una voce scelta che non c'è più (vedi voci.scelte).
+            # The voices found in Windows: not the row of a chosen voice that is no longer there (see voices.choices).
             installed = {str(e.get("nome")) for e in self._installed_voices()}
             how_many = sum(1 for saved_one, __ in lines[1:] if saved_one in installed)
             help = (help + " " if help else "") + (
@@ -271,19 +271,19 @@ class SettingsWindow(QDialog):
             kind, api_key = AUDIO_DEVICES[spec.key]
             w = QComboBox()
             fill_devices(w, kind, str(self._chosen(api_key) or "auto"), str(value or ""))
-        elif spec.key == "assistente.voce_kokoro":
+        elif spec.key == "assistant.voice_kokoro":
             w = QComboBox()
             for_language = voices.kokoro_voices()
-            # «»: la predefinita della lingua di Grillo (grillo/languages), che cambia con la lingua.
+            # "": the default of Grillo's language (grillo/languages), which changes with the language.
             w.addItem(_("Default: {voice}").format(voice=for_language[0][1]), "")
             for saved_one, name in for_language:
                 w.addItem(name, saved_one)
             if value and value not in [v for v, __ in for_language]:
-                # Un'altra voce, scelta in un'altra lingua o scritta a mano prima: non si perde.
+                # Another voice, chosen in another language or typed by hand before: it is not lost.
                 w.addItem(dict(voices.KOKORO_VOICE_CHOICES).get(str(value), str(value)), str(value))
             w.setCurrentIndex(max(0, w.findData(str(value or ""))))
-        elif spec.key in ("lettore.voce_piper", "assistente.voce_piper"):
-            # Le voci Piper che ci sono in modelli\\piper, con il loro nome (vedi voci.py).
+        elif spec.key in ("reader.voice_piper", "assistant.voice_piper"):
+            # The Piper voices that are in modelli\\piper, with their name (see voices.py).
             w = QComboBox()
             try:
                 from ..config import CONFIG
@@ -291,13 +291,13 @@ class SettingsWindow(QDialog):
                 present_ones = voices.piper_present(CONFIG.models_dir / "piper")
             except Exception:
                 present_ones = []
-            # «»: per l'assistente la predefinita della lingua di Grillo (grillo/languages).
+            # "": for the assistant the default of Grillo's language (grillo/languages).
             default = profile().piper_voice
             empty_one = _("Default: {voice}").format(voice=_piper_name(default))
-            if spec.key == "lettore.voce_piper":
-                # «Come l'assistente» va detta con il nome: la voce Piper dell'assistente è su un'altra pagina,
-                # e si vede solo se anche l'assistente usa Piper.
-                own = str(I.SETTINGS.value("assistente.voce_piper") or "") or default
+            if spec.key == "reader.voice_piper":
+                # "Same voice as the assistant" must be said with the name: the assistant's Piper voice is on another page,
+                # and is seen only if the assistant also uses Piper.
+                own = str(I.SETTINGS.value("assistant.voice_piper") or "") or default
                 empty_one = (_("Same voice as the assistant ({voice})").format(voice=_piper_name(own)) if own
                          else _("Same voice as the assistant"))
             lines = voices.piper_choices(present_ones, str(value or ""), empty_one=empty_one)
@@ -312,7 +312,7 @@ class SettingsWindow(QDialog):
         elif spec.kind == "decimale":
             w = QDoubleSpinBox()
             end = spec.minimum is not None and spec.maximum is not None and spec.maximum - spec.minimum <= 1
-            w.setDecimals(2 if end else 1)  # una soglia come 0,92 vuole i centesimi
+            w.setDecimals(2 if end else 1)  # a threshold like 0,92 needs hundredths
             w.setSingleStep(0.01 if end else 0.5)
             w.setRange(spec.minimum if spec.minimum is not None else -1e6, spec.maximum if spec.maximum is not None else 1e6)
             w.setValue(float(value))
@@ -322,8 +322,8 @@ class SettingsWindow(QDialog):
             w.setPlaceholderText(_secret_present() if value else _secret_missing())
             help = (help + " " if help else "") + (_("The key is set.") if value else _("The key is not set."))
         elif _MODEL.fullmatch(spec.key):
-            # Un elenco che si riempie con i modelli del servizio (Cerca i modelli, o da solo quando
-            # cambiano servizio, indirizzo o chiave), ma in cui si può anche scrivere.
+            # A list that fills with the service's models (Find the models, or by itself when
+            # service, address or key change), but in which one can also type.
             w = QComboBox()
             w.setEditable(True)
             w.setInsertPolicy(QComboBox.NoInsert)
@@ -333,7 +333,7 @@ class SettingsWindow(QDialog):
             w = QLineEdit(str(value))
         name_widget(w, label, help)
         if isinstance(w, QComboBox) and w.isEditable():
-            name_widget(w.lineEdit(), label, help)  # il campo dentro l'elenco prende il focus: va detto anche lui
+            name_widget(w.lineEdit(), label, help)  # the field inside the list gets the focus: it must be said too
         return w
 
     @staticmethod
@@ -375,7 +375,7 @@ class SettingsWindow(QDialog):
         return self._installed
 
     def _migrate_voice(self) -> None:
-        """Le scelte di prima (motore «Windows», una voce sola) nei motori nuovi, se il lettore non l'ha già fatto."""
+        """The earlier choices (engine "Windows", a single voice) into the new engines, if the reader has not already done it."""
         try:
             if voices.OLD in I.SETTINGS.user_keys():
                 changed_ones = voices.migrate(I.SETTINGS, voices.listing())
@@ -385,14 +385,14 @@ class SettingsWindow(QDialog):
             log.exception("Cannot move the Windows voice chosen before")
 
     def _chosen(self, key: str):
-        """Il valore scelto adesso nella finestra (quello salvato, se il campo è fissato)."""
+        """The value chosen now in the window (the saved one, if the field is fixed)."""
         w = self.controls.get(key)
         if w is None or w.property("fissata"):
             return I.SETTINGS.value(key)
         return self._value(key)
 
     def _show_advanced(self, yes: bool) -> None:
-        roles = [r for r in I.ROLES if r != "decisore" or self._chosen("decisore.motore") == "llm"]
+        roles = [r for r in I.ROLES if r != "decisore" or self._chosen("decider.engine") == "llm"]
         used_services = {self._service_of(r) for r in roles}
 
         def visible(key: str) -> bool:
@@ -400,30 +400,30 @@ class SettingsWindow(QDialog):
             if key in DEPENDS_ON:
                 engine, apply = DEPENDS_ON[key]
                 if self._chosen(engine) not in apply:
-                    return False  # anche con le avanzate: vale solo con l'altro motore
+                    return False  # also with the advanced ones: it applies only with the other engine
             if yes:
                 return True
-            if key.startswith("servizi."):
+            if key.startswith("services."):
                 return not spec.advanced and key.split(".")[1] in used_services
             return not spec.advanced
 
         for keys in self._page_keys:
-            # Una pagina con sole impostazioni avanzate (Pagine web) le mostra comunque: vuota non serve.
+            # A page with only advanced settings (Web pages) shows them anyway: empty is no use.
             all_ones = not any(visible(k) for k in keys) and not any(k in DEPENDS_ON for k in keys)
             for k in keys:
                 form, w = self._lines[k]
                 form.setRowVisible(w, all_ones or visible(k))
 
     def _refill_devices(self, key: str) -> None:
-        """Cambiata l'API (impostazioni avanzate): l'elenco delle sue periferiche, con la scelta di prima se c'è."""
+        """The API changed (advanced settings): the list of its devices, with the earlier choice if present."""
         w = self.controls.get(key)
         if not isinstance(w, QComboBox):
-            return  # fissata dall'IT o da una variabile: un campo di testo
+            return  # locked by IT or by a variable: a text field
         kind, api_key = AUDIO_DEVICES[key]
         n = fill_devices(w, kind, str(self._chosen(api_key) or "auto"), str(w.currentData() or ""))
         self.ui.say(ngettext("{n} device in the list.", "{n} devices in the list.", n).format(n=n))
 
-    # --- valori --------------------------------------------------------------------------------
+    # --- values ------------------------------------------------------------------------------
 
     def _value(self, key: str):
         w = self.controls.get(key)
@@ -438,13 +438,13 @@ class SettingsWindow(QDialog):
         return None
 
     def aggiorna(self, keys: list[str]) -> None:
-        """Rimette nei controlli il valore salvato di queste chiavi (cambiate da un altro processo)."""
+        """Put back into the controls the saved value of these keys (changed by another process)."""
         for key in keys:
             w, spec = self.controls.get(key), I.SCHEMA.get(key)
             if w is None or spec is None or spec.kind == "segreto" or w.property("fissata"):
                 continue
             value = I.SETTINGS.value(key)
-            w.blockSignals(True)  # come aprire la finestra: non fa partire la ricerca dei modelli
+            w.blockSignals(True)  # like opening the window: it does not start the model search
             try:
                 if isinstance(w, QCheckBox):
                     w.setChecked(bool(value))
@@ -469,11 +469,11 @@ class SettingsWindow(QDialog):
         w.setPlaceholderText(_secret_missing() + " " + _("(cleared with Apply)"))
         self.ui.say(_("The key is cleared when you press Apply"))
 
-    _PIPER_VOICE_KEYS = ("lettore.voce_piper", "assistente.voce_piper")
+    _PIPER_VOICE_KEYS = ("reader.voice_piper", "assistant.voice_piper")
 
     def _voices_to_download(self) -> set[str]:
-        """Le voci Piper scelte che non ci sono ancora sul PC: chiede e le scarica (con l'avanzamento, che si
-        può annullare). Restituisce le chiavi da non salvare: rifiutate o non scaricate."""
+        """The chosen Piper voices that are not yet on the PC: ask and download them (with progress, which can be
+        cancelled). Returns the keys not to save: refused or not downloaded."""
         from .. import download_voices
 
         needed: dict[str, dict] = {}
@@ -496,7 +496,7 @@ class SettingsWindow(QDialog):
         error = "no" if r != QMessageBox.Yes else self._download(voices_, which)
         if not error:
             return set()
-        for k in needed:  # torna la voce di prima: quella nuova non c'è
+        for k in needed:  # the previous voice comes back: the new one is not there
             w = self.controls[k]
             w.setCurrentIndex(max(0, w.findData(str(I.SETTINGS.value(k) or ""))))
         if error != "no":
@@ -504,7 +504,7 @@ class SettingsWindow(QDialog):
         return set(needed)
 
     def _download(self, voices_: list[dict], which: str) -> str:
-        """Scarica le voci in un thread, con una finestra di avanzamento. «» se è andata bene, se no l'errore."""
+        """Download the voices in a thread, with a progress window. "" if it went well, otherwise the error."""
         from .. import download_voices
 
         wait = QProgressDialog(_("Downloading {names}…").format(names=which), _("Cancel"), 0, 100, self)
@@ -544,7 +544,7 @@ class SettingsWindow(QDialog):
         wait.close()
         if not outcome[0]:
             downloaded = {v["nome"] for v in voices_}
-            for k in self._PIPER_VOICE_KEYS:  # non sono più «da scaricare»
+            for k in self._PIPER_VOICE_KEYS:  # they are no longer "(to download)"
                 w = self.controls.get(k)
                 for i in range(w.count() if isinstance(w, QComboBox) else 0):
                     if w.itemData(i) in downloaded:
@@ -605,47 +605,47 @@ class SettingsWindow(QDialog):
         if self.applica():
             self.accept()
 
-    # --- modelli dei servizi -------------------------------------------------------------------
+    # --- service models ----------------------------------------------------------------------
 
     def _service_of(self, role: str) -> str:
-        # _scelto, non _valore: un servizio fissato dall'IT è un campo di testo con il nome che si legge
-        # («OpenAI»), non la scelta («openai»).
-        return self._chosen(f"motori.{role}.servizio") or self._chosen("motori.cervello.servizio") or ""
+        # _chosen, not _value: a service fixed by IT is a text field with the name that is read
+        # ("OpenAI"), not the choice ("openai").
+        return self._chosen(I.engine_key(role, "service")) or self._chosen("engines.brain.service") or ""
 
     def _connect_model_search(self) -> None:
-        """La ricerca parte da sola quando cambia un servizio o si finisce di scrivere un indirizzo o una chiave."""
+        """The search starts by itself when a service changes or an address or key is finished being typed."""
         for role in I.ROLES:
-            w = self.controls.get(f"motori.{role}.servizio")
+            w = self.controls.get(I.engine_key(role, "service"))
             if isinstance(w, QComboBox):
                 w.currentIndexChanged.connect(lambda _=0, r=role: self.find_models(True, [self._service_of(r)]))
-            for field in ("indirizzo", "chiave"):
-                w = self.controls.get(f"motori.{role}.{field}")
+            for field in ("url", "key"):
+                w = self.controls.get(I.engine_key(role, field))
                 if isinstance(w, QLineEdit) and not w.isReadOnly():
                     w.editingFinished.connect(lambda r=role: self.find_models(True, [self._service_of(r)]))
         for service in I.SERVICES:
-            for field in ("indirizzo", "chiave"):
-                w = self.controls.get(f"servizi.{service}.{field}")
+            for field in ("url", "key"):
+                w = self.controls.get(f"services.{service}.{field}")
                 if isinstance(w, QLineEdit) and not w.isReadOnly():
                     w.editingFinished.connect(lambda s=service: self.find_models(True, [s]))
 
     def _written(self, service: str, field: str) -> str:
-        """Indirizzo o chiave appena scritti (non ancora applicati) per il servizio: del ruolo, poi del servizio."""
-        keys = [f"motori.{r}.{field}" for r in I.ROLES if self._service_of(r) == service]
-        for k in keys + [f"servizi.{service}.{field}"]:
+        """Address or key just typed (not yet applied) for the service: of the role, then of the service."""
+        keys = [I.engine_key(r, field) for r in I.ROLES if self._service_of(r) == service]
+        for k in keys + [f"services.{service}.{field}"]:
             w = self.controls.get(k)
             if isinstance(w, QLineEdit) and not w.isReadOnly() and w.text().strip():
                 return w.text().strip()
         return ""
 
     def find_models(self, by_itself: bool = False, services: list[str] | None = None) -> None:
-        """Chiede l'elenco dei modelli ai servizi scelti (tutti quelli dei ruoli, se non detti) e riempie gli
-        elenchi dei modelli. da_solo: partita da sola; se manca la chiave o il servizio non risponde, tace."""
+        """Ask the chosen services for the list of models (all those of the roles, if not given) and fill the
+        model lists. by_itself: started on its own; if the key is missing or the service does not answer, it stays quiet."""
         services = [s for s in dict.fromkeys(services or [self._service_of(r) for r in I.ROLES]) if s in I.SERVICES]
         if not by_itself:
             self.ui.say(_("Looking for the models"))
             self.models_result = []
         for service in services:
-            address, key = self._written(service, "indirizzo"), self._written(service, "chiave")
+            address, key = self._written(service, "url"), self._written(service, "key")
 
             def find(s=service, i=address, c=key) -> None:
                 from .. import provider
@@ -663,18 +663,18 @@ class SettingsWindow(QDialog):
             return
         from .. import provider
 
-        fields = [f"motori.{r}.modello" for r in I.ROLES if self._service_of(r) == service]
-        fields.append(f"servizi.{service}.modello")
+        fields = [I.engine_key(r, "model") for r in I.ROLES if self._service_of(r) == service]
+        fields.append(f"services.{service}.model")
         outside = []
         for k in fields:
             w = self.controls.get(k)
             if not isinstance(w, QComboBox) or not w.isEditable():
-                continue  # fissato dall'IT o da una variabile: non si tocca
+                continue  # fixed by IT or by a variable: not touched
             current = w.currentText().strip()
             w.clear()
             w.addItems(models)
-            if k == "motori.cervello.modello" and not current and not I.SERVICES[service].get("modello"):
-                current = provider.proposed_model(service, models)  # senza predefinito il cervello ne vuole uno
+            if k == "engines.brain.model" and not current and not I.SERVICES[service].get("modello"):
+                current = provider.proposed_model(service, models)  # without a default the brain needs one
             w.setEditText(current)
             if current and current not in models:
                 outside.append(_("{model}, written in {setting}").format(model=current,
@@ -686,7 +686,7 @@ class SettingsWindow(QDialog):
                 service=name, n=len(models))
         if outside:
             phrase += " " + _("Warning, {service} does not have {models}.").format(service=name, models="; ".join(outside))
-        elif "motori.cervello.modello" in fields and not self._value("motori.cervello.modello") \
+        elif "engines.brain.model" in fields and not self._value("engines.brain.model") \
                 and not I.SERVICES[service].get("modello"):
             phrase += " " + _("Choose the brain model.")
         if announce:
@@ -696,15 +696,15 @@ class SettingsWindow(QDialog):
         self.models_result.append(phrase)
         self.ui.say(phrase)
 
-    # --- prove ---------------------------------------------------------------------------------
+    # --- tests -------------------------------------------------------------------------------
 
     def _listen(self) -> None:
-        to_restart = {k for k in self.controls if k.startswith("lettore.") and not I.SCHEMA[k].immediately
+        to_restart = {k for k in self.controls if k.startswith("reader.") and not I.SCHEMA[k].immediately
                         and not self.controls[k].property("fissata") and self._value(k) != I.SETTINGS.value(k)}
         if not self.applica():
             return
         if "nucleo" in self.restarted:
-            return  # il lettore riparte e lo dice con la voce nuova: una frase adesso la direbbe la vecchia
+            return  # the reader restarts and says it with the new voice: a phrase now would be said by the old one
         if to_restart:
             self.ui.say(_("This is still the old voice: you will hear the new engine and voice after the screen "
                            "reader restarts."))
@@ -727,17 +727,17 @@ class SettingsWindow(QDialog):
         self.ui.say(outcome)
         QMessageBox.information(self, _("Connection test"), outcome)
 
-    # --- avanzate ------------------------------------------------------------------------------
+    # --- advanced ------------------------------------------------------------------------------
 
     def _export(self) -> None:
-        name, __ = QFileDialog.getSaveFileName(self, _("Export the settings"), "impostazioni-grillo.json",
+        name, __ = QFileDialog.getSaveFileName(self, _("Export the settings"), "grillo-settings.json",
                                                _("Settings (*.json)"))
         if not name:
             return
         values = {k: I.SETTINGS.value(k) for k, spec in I.SCHEMA.items()
                   if spec.kind != "segreto" and I.SETTINGS.origin(k) == "utente"}
         with open(name, "w", encoding="utf-8") as f:
-            json.dump({"versione": I.VERSION, "valori": values}, f, ensure_ascii=False, indent=2)
+            json.dump({"version": I.VERSION, "values": values}, f, ensure_ascii=False, indent=2)
         self.ui.say(_("Settings exported, without the keys"))
 
     def _import(self) -> None:
@@ -746,7 +746,7 @@ class SettingsWindow(QDialog):
             return
         try:
             with open(name, encoding="utf-8-sig") as f:
-                values = json.load(f).get("valori", {})
+                values = I.import_values(json.load(f))
         except (OSError, ValueError, AttributeError) as e:
             QMessageBox.warning(self, _("Import of the settings"), _("The file cannot be read: {error}").format(error=e))
             return

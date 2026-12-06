@@ -59,12 +59,12 @@ def test_texts_in_the_grillo_language(open_, language, expected):
     w = open_(language)
     assert w.windowTitle() == expected["titolo"]
     assert w.categories.item(0).text() == expected["categoria"]
-    assert w.controls["generale.avvia_lettore"].text() == expected["lettore"]
-    assert w.controls["generale.avvia_lettore"].accessibleName() == expected["lettore"]
+    assert w.controls["general.start_reader"].text() == expected["lettore"]
+    assert w.controls["general.start_reader"].accessibleName() == expected["lettore"]
     buttons = w.findChild(QDialogButtonBox)
     assert buttons.button(QDialogButtonBox.Cancel).text() == expected["annulla"]
     assert buttons.button(QDialogButtonBox.Ok).text() == "OK"
-    # «English» e «Italiano» restano nella loro lingua; i valori salvati non cambiano.
+    # "English" and "Italiano" stay in their own language; the saved values do not change.
     assert _choices(w.controls["general.language"]) == [(expected["automatica"], "auto"), ("English", "en"),
                                                          ("Italiano", "it")]
 
@@ -74,12 +74,12 @@ def test_texts_in_the_grillo_language(open_, language, expected):
     ("en", "Same voice as the assistant (xx_XX-nessuna-low)"),
 ])
 def test_piper_assistant_voice_without_it_not_installed(open_, settings_tmp, language, before):
-    """La voce dell'assistente che non c'è sul PC si dice con il suo nome, senza «(non installata)», in tutte
-    e due le lingue: il nome viene dalla voce, non togliendo il testo dalla riga dell'elenco."""
-    settings_tmp.set("assistente.voce_piper", "xx_XX-nessuna-low")
+    """The assistant voice that is not on the PC is said by its name, without "(non installata)", in both
+    languages: the name comes from the voice, not from stripping the text off the list row."""
+    settings_tmp.set("assistant.voice_piper", "xx_XX-nessuna-low")
     w = open_(language)
-    lines = _choices(w.controls["lettore.voce_piper"])
+    lines = _choices(w.controls["reader.voice_piper"])
     assert lines[0] == (before, "")
-    # Nell'elenco dell'assistente la stessa voce ha invece il segno, per chi la sceglie.
-    assistant = dict((d, t) for t, d in _choices(w.controls["assistente.voce_piper"]))
+    # In the assistant's list the same voice does have the mark, for whoever chooses it.
+    assistant = dict((d, t) for t, d in _choices(w.controls["assistant.voice_piper"]))
     assert assistant["xx_XX-nessuna-low"] != "xx_XX-nessuna-low"

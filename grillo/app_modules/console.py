@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il modulo delle console: la console classica di Windows (conhost) e Windows Terminal.
+"""The console module: the classic Windows console (conhost) and Windows Terminal.
 
-L'output dei comandi si legge da solo, a righe, in coda a quello che si sta dicendo; con un tetto sugli
-output lunghi (oltre SOGLIA righe si dice quante ne restano sopra e poi le ultime ULTIME). Le righe arrivano
-a raffica: il raccoglitore le unisce e le dà dopo CALMA secondi di silenzio, o al più dopo ATTESA_MASSIMA
-dalla prima (per l'output che non si ferma). Un tasto butta via quelle in attesa.
+Command output is read on its own, by lines, after what is being said; with a cap on long
+outputs (over THRESHOLD lines it says how many remain above and then the last LAST_ONES). Lines arrive
+in bursts: the collector joins them and gives them after CALM seconds of silence, or at most after MAX_WAIT
+from the first (for output that does not stop). A key throws away those waiting.
 
-Qui sopra la parte che non dipende da Windows; il modulo vero è ModuloConsole, più sotto.
-Progetto: docs/superpowers/specs/2026-12-05-console-design.md.
+Above is the part that does not depend on Windows; the real module is ConsoleModule, further down.
+Design: docs/superpowers/specs/2026-12-05-console-design.md.
 """
 
 import logging
@@ -20,15 +20,15 @@ from ..i18n import _, ngettext
 
 log = logging.getLogger("grillo.console")
 
-THRESHOLD = 50            # righe nuove in un colpo oltre le quali si dicono solo le ultime
-LAST_ONES = 20            # quante, in quel caso
-CALM = 0.15           # secondi senza righe nuove dopo i quali si legge
-MAX_WAIT = 1.0   # secondi dalla prima riga dopo i quali si legge comunque
-RECALLED = 0.5       # secondi dopo freccia su o giù in cui una riga sola di Windows Terminal è il comando richiamato
+THRESHOLD = 50            # new lines at once beyond which only the last ones are said
+LAST_ONES = 20            # how many, in that case
+CALM = 0.15           # seconds without new lines after which it reads
+MAX_WAIT = 1.0   # seconds from the first line after which it reads anyway
+RECALLED = 0.5       # seconds after up or down arrow in which a single Windows Terminal line is the recalled command
 
 
 def overflow() -> str:
-    """L'output ha scavalcato lo schermo della console classica: quante righe, non si sa."""
+    """The output went past the classic console's screen: how many lines, nobody knows."""
     return _("more lines above")
 
 
@@ -40,8 +40,8 @@ def _last_full(lines: list[str]) -> int:
 
 
 def _logical_line_start(lines: list[str], i: int, width: int) -> int:
-    """La prima riga dello schermo della riga logica che finisce in i: quelle sopra piene fino alla larghezza
-    sono la stessa riga andata a capo."""
+    """The first screen line of the logical line that ends at i: the full lines above it up to the width
+    are the same line wrapped."""
     while width and i > 0 and len(lines[i - 1]) >= width:
         i -= 1
     return i
@@ -54,28 +54,28 @@ def _logical_line_end(lines: list[str], i: int, width: int) -> int:
 
 
 def _prompt(line: str) -> str:
-    """Il prompt di una riga di comando (fino all'ultimo «>», come in cmd e PowerShell), o il suo inizio."""
+    """The prompt of a command line (up to the last ">", as in cmd and PowerShell), or its beginning."""
     j = line.rfind(">")
     return line[:j + 1] if j >= 0 else line[:3]
 
 
 def new_lines(before: list[str], after: list[str], cursor: int | None = None, mark_overflow: bool = False,
                 cursor_before: int | None = None) -> list[str]:
-    """Le righe di `dopo` (lo schermo adesso) che sono output dei comandi rispetto a `prima` (lo schermo
-    letto l'ultima volta). cursore e cursore_prima sono gli indici della riga del cursore, cioè del prompt
-    (senza, l'ultima riga non vuota); quello che sta sotto è schermo vuoto.
+    """The lines of `after` (the screen now) that are command output compared to `before` (the screen
+    read last time). cursor and cursor_before are the indexes of the cursor's line, that is the prompt
+    (without them, the last non-empty line); what is below is empty screen.
 
-    C'è output solo se il cursore è passato a una riga logica nuova sotto il prompt di prima: finché resta
-    lì (si scrive, si cancella, si richiama un comando con le frecce, la riga va a capo) non c'è niente da
-    dire, l'eco l'ha già fatto il tasto. Il prompt di prima si ritrova cercando di quanto è scorso lo
-    schermo (la console scorre solo verso l'alto). Se non si ritrova, l'output ha scavalcato lo schermo: è
-    nuovo tutto, e con segna_oltre in testa c'è oltre() (la console classica mostra solo lo schermo)."""
-    # La console riempie le righe di spazi fino alla sua larghezza: si sa solo da una riga riempita.
+    There is output only if the cursor moved to a new logical line below the previous prompt: as long as it stays
+    there (typing, deleting, recalling a command with the arrows, the line wrapping) there is nothing to
+    say, the key already did the echo. The previous prompt is found again by looking at how far the
+    screen scrolled (the console scrolls only upward). If it is not found, the output went past the screen: all of it is
+    new, and with mark_overflow at the head there is overflow() (the classic console shows only the screen)."""
+    # The console pads lines with spaces up to its width: it is known only from a padded line.
     width = max((len(r) for r in [*before, *after] if r != r.rstrip()), default=0)
     a = [r.rstrip() for r in before]
     b = [r.rstrip() for r in after]
     if any(len(r) > width for r in [*a, *b]):
-        width = 0  # una riga di testo più lunga: quella non era la larghezza della console
+        width = 0  # a longer text line: that was not the console's width
     if not b or not any(b):
         return []
     pa = cursor_before if cursor_before is not None and cursor_before < len(a) else _last_full(a) if a else -1
@@ -86,17 +86,17 @@ def new_lines(before: list[str], after: list[str], cursor: int | None = None, ma
     ia = _logical_line_start(a, pa, width)
     ib = _logical_line_start(b, c, width)
     prompt = _prompt(a[ia])
-    for k in range(ia + 1):  # k: di quante righe è scorso lo schermo
-        j = ia - k           # dove si trova adesso la riga del prompt di prima
+    for k in range(ia + 1):  # k: how many lines the screen scrolled
+        j = ia - k           # where the previous prompt's line is now
         if j < len(b) and b[:j] == a[k:ia] and b[j].startswith(prompt):
             if ib == j:
-                return []    # il cursore è ancora sul prompt di prima
+                return []    # the cursor is still on the previous prompt
             return b[_logical_line_end(b, j, width) + 1:]
     return [overflow(), *b] if mark_overflow else b
 
 
 def to_say(lines: list[str]) -> list[str]:
-    """Le righe da dire, senza quelle vuote; oltre SOGLIA solo le ultime ULTIME, dopo quante ne restano."""
+    """The lines to say, without the empty ones; over THRESHOLD only the last LAST_ONES, after how many remain."""
     full = [r for r in lines if r.strip()]
     if len(full) <= THRESHOLD:
         return full
@@ -105,12 +105,12 @@ def to_say(lines: list[str]) -> list[str]:
 
 
 class Collector:
-    """Unisce le righe di una raffica e le dà tutte insieme quando l'output si calma."""
+    """Joins the lines of a burst and gives them all together when the output calms down."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._lines: list[str] = []
-        self._rest = ""  # un pezzo di riga senza a capo: aspetta il pezzo seguente
+        self._rest = ""  # a piece of line without a newline: wait for the next piece
         self._first_at = self._last_at = 0.0
 
     def add(self, lines: list[str], now: float) -> None:
@@ -121,8 +121,8 @@ class Collector:
             self._last_at = now
 
     def add_text(self, text: str, now: float) -> None:
-        """Un pezzo di output così com'è arriva (Windows Terminal può spezzare una riga tra un avviso e
-        l'altro): le righe intere vanno in coda, l'ultimo pezzo senza a capo aspetta il seguente."""
+        """A piece of output as it is arrives (Windows Terminal may split a line between one notice and
+        the next): whole lines go to the queue, the last piece without a newline waits for the next."""
         with self._lock:
             if not self._lines and not self._rest:
                 self._first_at = now
@@ -132,14 +132,14 @@ class Collector:
             self._last_at = now
 
     def ready_lines(self, now: float) -> list[str] | None:
-        """Le righe da dire se è il momento (vedi da_dire), altrimenti None."""
+        """The lines to say if it is time (see to_say), otherwise None."""
         with self._lock:
             if not self._lines and not self._rest:
                 return None
             if now - self._last_at < CALM and now - self._first_at < MAX_WAIT:
                 return None
             lines, self._lines = self._lines, []
-            if now - self._last_at >= CALM and self._rest:  # calmo: il pezzo a metà non avrà seguito
+            if now - self._last_at >= CALM and self._rest:  # calm: the half piece will have no follow-up
                 lines.append(self._rest)
                 self._rest = ""
         return to_say(lines) or None
@@ -149,20 +149,20 @@ class Collector:
             self._lines, self._rest = [], ""
 
 
-# --- il modulo -------------------------------------------------------------------------------------
+# --- the module ------------------------------------------------------------------------
 
-from . import Module  # noqa: E402  (dopo la parte pura, che non ha bisogno del registro)
+from . import Module  # noqa: E402  (after the pure part, which does not need the registry)
 
-TERMINAL = "TermControl"  # la classe dell'area del testo di Windows Terminal
-OUTPUT_ACTIVITY = "TerminalTextOutput"  # l'attività delle notifiche di Windows Terminal con l'output dei comandi
-TURN = 0.05  # secondi tra un giro e l'altro del thread della console
-_TEXT, _TEXT_CHANGED = 10014, 20015  # TextPattern e l'evento TextChanged di UI Automation
+TERMINAL = "TermControl"  # the class of Windows Terminal's text area
+OUTPUT_ACTIVITY = "TerminalTextOutput"  # the activity of Windows Terminal notifications with command output
+TURN = 0.05  # seconds between one turn and the next of the console thread
+_TEXT, _TEXT_CHANGED = 10014, 20015  # TextPattern and UI Automation's TextChanged event
 
 
 class ConsoleModule(Module):
-    """La console classica (finestra ConsoleWindowClass: l'elemento è un documento senza classe, e Windows dà
-    il processo del programma che ci gira, non conhost) e Windows Terminal (elemento TermControl, di tipo
-    «testo»: per il lettore lì non si scriveva)."""
+    """The classic console (ConsoleWindowClass window: the element is a document without a class, and Windows gives
+    the process of the program running in it, not conhost) and Windows Terminal (TermControl element, of type
+    "testo": for the reader one did not write there)."""
 
     name = "console"
     classes = (TERMINAL,)
@@ -173,19 +173,19 @@ class ConsoleModule(Module):
         self.collector = Collector()
         self._thread: threading.Thread | None = None
         self._start_lock = threading.Lock()
-        # La console classica: le richieste per il thread («finestra», hwnd) o («lascia»,), e il suo stato.
-        # Iscriversi a TextChanged e togliersi sono chiamate verso conhost: solo nel thread della console.
+        # The classic console: the requests for the thread ("finestra", hwnd) or ("lascia",), and its state.
+        # Subscribing to TextChanged and removing oneself are calls to conhost: only in the console thread.
         self._requests: queue.Queue = queue.Queue()
-        self._hwnd = 0                 # la finestra a cui si è iscritti (0: nessuna)
-        self._element = None          # il suo elemento col testo
-        self._copy: list[str] | None = None  # lo schermo letto l'ultima volta (None: da leggere, senza dire)
-        self._copy_cursor: int | None = None  # e la riga del suo cursore
-        self.generation = 0           # cambia a ogni tasto: l'output di prima, anche se già in coda, non si dice
-        self._change = (0.0, 0.0)      # (primo, ultimo) TextChanged non ancora letti
+        self._hwnd = 0                 # the window subscribed to (0: none)
+        self._element = None          # its element with the text
+        self._copy: list[str] | None = None  # the screen read last time (None: to be read, without saying)
+        self._copy_cursor: int | None = None  # and its cursor's line
+        self.generation = 0           # changes with every key: the earlier output, even if already queued, is not said
+        self._change = (0.0, 0.0)      # (first, last) TextChanged not yet read
         self._lock = threading.Lock()
-        self._key = (0, 0.0)         # l'ultimo tasto e quando (time.perf_counter)
+        self._key = (0, 0.0)         # the last key and when (time.perf_counter)
 
-    # --- il thread della console: parte la prima volta che serve ------------------------------------------
+    # --- the console thread: starts the first time it is needed ----------------------------------
 
     def _start(self) -> None:
         with self._start_lock:
@@ -202,8 +202,8 @@ class ConsoleModule(Module):
                 log.exception("Error in the console loop")
 
     def turn(self, now: float) -> None:
-        """Un giro: le richieste per la console classica, lo schermo se è cambiato e si è calmato, e le righe
-        al lettore se l'output si è calmato."""
+        """A turn: the requests for the classic console, the screen if it changed and calmed down, and the lines
+        to the reader if the output calmed down."""
         while True:
             try:
                 request = self._requests.get_nowait()
@@ -212,18 +212,18 @@ class ConsoleModule(Module):
             self._handle_request(request)
         if self._element is not None:
             self._look_at_screen(now)
-        gen = self.generation  # prima di prendere le righe: un tasto in mezzo le rende vecchie
+        gen = self.generation  # before taking the lines: a key in between makes them old
         lines = self.collector.ready_lines(now)
         if lines:
             self.l._q.put(("output_console", self, lines, gen, now))
 
     def _handle_request(self, request: tuple) -> None:
         if request[0] == "finestra" and request[1] == self._hwnd:
-            return  # la stessa console: l'iscrizione resta
+            return  # the same console: the subscription stays
         if self._element is not None:
             try:
                 self._remove()
-            except Exception as e:  # la console è stata chiusa: l'elemento non c'è più
+            except Exception as e:  # the console was closed: the element is no longer there
                 log.debug("Console subscription not removed: %s", e)
             self._hwnd, self._element = 0, None
         if request[0] == "finestra":
@@ -238,7 +238,7 @@ class ConsoleModule(Module):
                 self._change = (0.0, 0.0)
 
     def changed(self, now: float) -> None:
-        """Dal gestore di TextChanged: segna solo l'istante (gli eventi arrivano a centinaia)."""
+        """From the TextChanged handler: it only marks the instant (events arrive by the hundreds)."""
         with self._lock:
             first = self._change[0] or now
             self._change = (first, now)
@@ -259,14 +259,14 @@ class ConsoleModule(Module):
         if self._copy is not None:
             new = new_lines(self._copy, lines, cursor, mark_overflow=True, cursor_before=self._copy_cursor)
             if new:
-                # Già calmo: il raccoglitore le dà al prossimo giro, con il tetto.
+                # Already calm: the collector gives them at the next turn, with the cap.
                 self.collector.add(new, now - CALM)
         self._copy, self._copy_cursor = lines, cursor
 
-    # --- UI Automation (sostituite nelle prove) --------------------------------------------------------------
+    # --- UI Automation (replaced in the tests) ----------------------------------------------------
 
     def _subscribe(self, hwnd: int):
-        """Si iscrive a TextChanged dell'elemento col focus (l'area del testo della console)."""
+        """Subscribes to TextChanged of the element with the focus (the console's text area)."""
         import comtypes
 
         from .. import events
@@ -283,8 +283,8 @@ class ConsoleModule(Module):
                 module.changed(time.perf_counter())
                 return 0
 
-        self._handler = Changed()  # deve restare vivo quanto l'iscrizione
-        u.AddAutomationEventHandler(_TEXT_CHANGED, element, 5, None, self._handler)  # 5: lui e i discendenti
+        self._handler = Changed()  # it must stay alive as long as the subscription
+        u.AddAutomationEventHandler(_TEXT_CHANGED, element, 5, None, self._handler)  # 5: it and its descendants
         log.info("Console followed (window %s)", hwnd)
         return element
 
@@ -297,7 +297,7 @@ class ConsoleModule(Module):
             self._handler = None
 
     def _read_screen(self, element) -> tuple[list[str], int | None]:
-        """Le righe visibili della console (con gli spazi fino alla larghezza) e l'indice di quella del cursore."""
+        """The visible lines of the console (with the spaces up to the width) and the index of the cursor's one."""
         from comtypes.gen import UIAutomationClient as U
 
         tp = element.GetCurrentPattern(_TEXT).QueryInterface(U.IUIAutomationTextPattern)
@@ -307,18 +307,18 @@ class ConsoleModule(Module):
         selection = tp.GetSelection()
         if selection.Length:
             up_to_here = visible.Clone()
-            up_to_here.MoveEndpointByRange(1, selection.GetElement(0), 0)  # la fine sull'inizio del cursore
+            up_to_here.MoveEndpointByRange(1, selection.GetElement(0), 0)  # the end on the start of the cursor
             cursor = up_to_here.GetText(-1).count("\r\n")
         return lines, cursor
 
-    # --- i punti di aggancio ----------------------------------------------------------------------------
+    # --- the hooks -------------------------------------------------------------------------
 
     def notice(self, text: str, activity: str, t: float) -> bool:
         if activity != OUTPUT_ACTIVITY:
             return False
         vk, when = self._key
         if vk in (0x26, 0x28) and t - when < RECALLED and "\n" not in text.strip():
-            return True  # il comando richiamato con le frecce: la riga la legge già il cursore
+            return True  # the command recalled with the arrows: the cursor already reads the line
         self.collector.add_text(text, t)
         self._start()
         return True
@@ -336,7 +336,7 @@ class ConsoleModule(Module):
         return (self._terminal(d) and not d.get("password")) or super().follows_bar_cursor(d)
 
     def on_focus(self, d: dict, window: int) -> bool:
-        # La console classica si segue con TextChanged; Windows Terminal ha già le sue notifiche.
+        # The classic console is followed with TextChanged; Windows Terminal already has its notifications.
         self._requests.put(("lascia",) if self._terminal(d) else ("finestra", window))
         self._start()
         return False
@@ -347,4 +347,4 @@ class ConsoleModule(Module):
     def key(self, vk: int, unit: int | None = None) -> None:
         self._key = (vk, time.perf_counter())
         self.generation += 1
-        self.collector.clear()  # un tasto zittisce: l'output in attesa non si dice più
+        self.collector.clear()  # a key silences: the output waiting is no longer said

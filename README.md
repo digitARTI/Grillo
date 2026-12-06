@@ -1,85 +1,89 @@
+**English** · [Italiano](README.it.md)
+
 <div align="center">
-  <img src="docs/immagini/grillo.png" alt="L'icona di Grillo, una sfera verde" width="112" />
+  <img src="docs/immagini/grillo.png" alt="Grillo's icon, a green sphere" width="112" />
 
   <h1>Grillo</h1>
 
-  <p><strong>Lettore di schermo e assistente vocale per Windows, in un'applicazione sola.</strong><br>
-  Software libero, fatto per le persone cieche e ipovedenti.</p>
+  <p><strong>Screen reader and voice assistant for Windows, in a single application.</strong><br>
+  Free software, made for blind and low-vision people.</p>
 
-[![Ultima versione su GitHub](https://img.shields.io/github/v/release/digitARTI/Grillo?label=versione&color=2e7d32)](https://github.com/digitARTI/Grillo/releases/latest) [![Licenza GPL-3.0 o successiva](https://img.shields.io/badge/licenza-GPL--3.0-blue)](LICENSE) [![Funziona su Windows 10 e 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#che-cosa-serve) [![Scritto in Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](requirements.txt) [![Stato delle prove automatiche](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml/badge.svg)](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml)
+[![Latest version on GitHub](https://img.shields.io/github/v/release/digitARTI/Grillo?label=version&color=2e7d32)](https://github.com/digitARTI/Grillo/releases/latest) [![License GPL-3.0 or later](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE) [![Works on Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#what-you-need) [![Written in Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](requirements.txt) [![Status of the automatic tests](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml/badge.svg)](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml)
 
-**[Scarica Grillo](https://github.com/digitARTI/Grillo/releases/latest)** · [Documentazione](#documentazione) · [Contribuire](CONTRIBUTING.md)
+**[Download Grillo](https://github.com/digitARTI/Grillo/releases/latest)** · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
 
-  <p><img src="https://raw.githubusercontent.com/digitARTI/Grillo/glancecard/glancecard/Grillo.svg" width="880" alt="Grillo a colpo d'occhio, aggiornato ogni giorno: commit degli ultimi 30 giorni, release, stelle, segnalazioni e richieste di modifica, un anno di commit, il ritmo della settimana, i linguaggi, gli ultimi commit e le ultime release, chi ha contribuito. Le scritte della scheda sono in inglese." /><br>
-  <sub>Scheda fatta con <a href="https://github.com/gfazioli/glancecard">glancecard</a> · aggiornata ogni giorno</sub></p>
+  <p><img src="https://raw.githubusercontent.com/digitARTI/Grillo/glancecard/glancecard/Grillo.svg" width="880" alt="Grillo at a glance, updated every day: commits of the last 30 days, releases, stars, issues and pull requests, a year of commits, the rhythm of the week, the languages, the latest commits and releases, who contributed." /><br>
+  <sub>Card made with <a href="https://github.com/gfazioli/glancecard">glancecard</a> · updated every day</sub></p>
 
 </div>
 
 > [!NOTE]
-> Grillo è in sviluppo (versione 0.1) ed è provato dall'autore. L'installatore non è ancora firmato.
-> Le prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
+> Grillo is in development (version 0.1) and is tested by its author. The installer is not signed yet.
+> Tests by people who use a screen reader every day are the most useful contribution.
 
-### Scheda tecnica
+### At a glance
 
 | | |
 |---|---|
-| **Sistema** | Windows 10 e 11, installazione per utente senza amministratore |
-| **Linguaggio** | Python 3.12, interfaccia Qt (PySide6) |
-| **Accessibilità** | UI Automation, OCR di Windows e RapidOCR |
-| **Voce** | Kokoro e Piper, sul PC |
-| **Trascrizione** | faster-whisper, sul PC |
-| **Assistente** | servizi compatibili con OpenAI, oppure Ollama e LM Studio sul PC |
-| **Braille** | barre HID, altre in prova |
-| **Licenza** | GPL-3.0 o successiva |
+| **System** | Windows 10 and 11, per-user install without administrator rights |
+| **Languages** | English and Italian |
+| **Code** | Python 3.12, Qt interface (PySide6) |
+| **Accessibility** | UI Automation, Windows OCR and RapidOCR |
+| **Voice** | Kokoro and Piper, on the PC |
+| **Transcription** | faster-whisper, on the PC |
+| **Assistant** | services compatible with OpenAI, or Ollama and LM Studio on the PC |
+| **Braille** | HID displays, others being tested |
+| **License** | GPL-3.0 or later |
 
-## Che cosa fa
+## What it does
 
-Il **lettore di schermo** dice dove ci si trova mentre ci si sposta con la tastiera: finestre,
-pulsanti, campi, pagine web. Dice che cosa cambia dopo un tasto e fa l'eco di lettere e parole
-mentre si scrive. I suoi comandi seguono quelli di NVDA dove esistono.
+The **screen reader** says where you are as you move with the keyboard: windows, buttons, fields, web pages. It
+says what changes after a key and echoes letters and words as you type. Its commands follow NVDA's where NVDA has
+one.
 
-L'**assistente vocale** fa le cose sul PC quando glielo si chiede a voce: aprire programmi e
-cartelle, leggere e cliccare i controlli di una finestra, scrivere testo, cercare file, impostare
-un timer, descrivere la schermata. Un'azione rischiosa, come inviare un messaggio o spegnere il
-PC, viene sempre annunciata e aspetta una conferma a voce.
+The **voice assistant** does things on the PC when you ask it aloud: opening programs and folders, reading and
+clicking the controls of a window, typing text, searching for files, setting a timer, describing the screen. A risky
+action, like sending a message or shutting down the PC, is always announced and waits for a spoken confirmation.
 
-Lettore e assistente stanno nella stessa applicazione e hanno una voce sola: se il lettore deve
-dire qualcosa mentre l'assistente parla, la risposta si ferma e poi riprende.
+The reader and the assistant are in the same application and have a single voice: if the reader has to say
+something while the assistant is speaking, the answer stops and then goes on.
 
-## Stato del progetto
+## Project status
 
-Grillo funziona solo su Windows 10 e 11. È usato e provato dall'autore. La documentazione e i
-messaggi di Grillo sono in italiano. Un progetto aperto ha bisogno di prove fatte da chi usa
-davvero un lettore di schermo ogni giorno: ogni segnalazione è benvenuta (vedi «Contribuire»).
+Grillo works only on Windows 10 and 11. It is used and tested by its author. Grillo speaks and writes English and
+Italian: it follows the Windows display language (Italian if Windows is in Italian, English otherwise), and you can
+choose the language in the settings. The documentation is in English, and the user guide is also
+[in Italian](docs/it/lettore.md). An open project needs tests by people who really use a screen reader every day:
+every report is welcome (see «Contributing»).
 
-## Che cosa serve
+## What you need
 
-- Windows 10 o 11, con un microfono se si vuole parlare all'assistente.
-- Python 3.12, se si installa dal codice sorgente.
-- Per l'assistente, una chiave API di un servizio compatibile con OpenAI (OpenAI, OpenRouter,
-  DeepSeek, Groq, Mistral, Gemini, un altro servizio compatibile) oppure un modello sul proprio
-  PC con Ollama o LM Studio. Il lettore funziona anche senza chiavi e senza rete.
+- Windows 10 or 11, with a microphone if you want to talk to the assistant.
+- Python 3.12, if you install from the source code.
+- For the assistant, an API key of a service compatible with OpenAI (OpenAI, OpenRouter, DeepSeek, Groq, Mistral,
+  Gemini, another compatible service) or a model on your own PC with Ollama or LM Studio. The reader works without
+  keys and without network too.
 
-## Installazione
+## Installation
 
-Quando c'è una release, il modo normale è scaricare `Grillo-Setup-X.Y.Z.exe` dalla
-[pagina delle release](https://github.com/digitARTI/Grillo/releases) e aprirlo: l'installazione è per il tuo utente, senza
-permessi di amministratore, e usa le pagine standard di Windows. L'installatore **non è ancora firmato digitalmente**
-(vedi [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)): il nome del file finisce con `-non-firmato` e Windows, o
-l'antivirus, possono avvisare. Come fare, da tastiera:
+When there is a release, the normal way is to download the installer from the
+[releases page](https://github.com/digitARTI/Grillo/releases) and open it: the installation is for your user,
+without administrator rights, and uses the standard Windows pages, in English or Italian. The installer **is not
+digitally signed yet** (see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)): its name is
+`Grillo-Setup-X.Y.Z-unsigned.exe`, and Windows, or the antivirus, may warn you. What to do, from the keyboard:
 
-- Dopo il download seleziona il file, premi Alt e Invio, vai con Tab alla casella «Annulla blocco» (o «Sblocca»),
-  premi Spazio e poi Invio. Così Windows non lo tratta più come file preso da internet.
-- Se compare lo stesso «Windows ha protetto il PC», premi Tab fino a «Ulteriori informazioni» e Invio, poi
-  Tab fino a «Esegui comunque» e Invio.
-- Per controllare che il file sia quello giusto, confronta l'impronta SHA-256 scritta nelle note della release (e nel
-  file `.sha256` accanto) con quella del file: `certutil -hashfile Grillo-Setup-X.Y.Z-non-firmato.exe SHA256`.
+- After the download select the file, press Alt and Enter, Tab to the «Unblock» check box, press Space and then Enter.
+  This way Windows no longer treats it as a file from the internet.
+- If «Windows protected your PC» still appears, press Tab until «More info» and Enter, then Tab until «Run anyway» and
+  Enter.
+- To check that the file is the right one, compare the SHA-256 fingerprint written in the release notes (and in the
+  `.sha256` file next to it) with that of the file: `certutil -hashfile Grillo-Setup-X.Y.Z-unsigned.exe SHA256`.
 
-Questi passi non sono ancora stati provati con un lettore di schermo.
+These steps have not been tested with a screen reader yet.
 
-### Dal codice sorgente
+### From the source code
 
-Dal prompt dei comandi, nella cartella di Grillo:
+From the command prompt, in Grillo's folder:
 
 ```
 py -3.12 -m venv .venv
@@ -87,103 +91,100 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m avvio
 ```
 
-La prima volta Grillo scarica in `modelli\` il modello di trascrizione Whisper (circa 480 MB), la
-voce Kokoro (circa 350 MB) e una voce Piper di ripiego. Serve la rete una volta sola.
+The first time, Grillo downloads into `modelli\` the Whisper transcription model (about 480 MB), the Kokoro voice
+(about 350 MB) and a fallback Piper voice. It needs the network only once.
 
-Per fare un pacchetto da installare su altri PC, senza internet, vedi
-[docs/sviluppo.md](docs/sviluppo.md).
+To make a package to install on other PCs, without internet, see [docs/development.md](docs/development.md).
 
-## Primo avvio
+## First start
 
-Al primo avvio parte una procedura guidata, che si usa solo con la tastiera. Chiede la voce e la
-velocità e, se si vuole l'assistente, il servizio, l'indirizzo e la chiave. Grillo cerca da solo
-l'elenco dei modelli del servizio. La chiave non va in nessun file: resta nella Gestione
-credenziali di Windows, nel profilo dell'utente.
+At the first start a guided setup begins, which you use with the keyboard alone. It asks for the voice and the speed
+and, if you want the assistant, the service, the address and the key. Grillo finds the list of the service's models
+by itself. The key does not go in any file: it stays in the Windows Credential Manager, in the user's profile.
 
-Per aprire le impostazioni in qualsiasi momento: tasto Grillo + N, poi «Impostazioni».
+To open the settings at any time: Grillo key + N, then «Settings».
 
-Per avviare Grillo quando è spento: **Ctrl+Alt+G**, da qualsiasi punto (come Ctrl+Alt+N per NVDA). Il tasto
-c'è dopo l'installazione, con l'installatore o con «Installa Grillo.cmd»; c'è anche un'icona «Grillo» sul desktop.
-Se Grillo è già aperto, il tasto non ne apre un altro.
+To start Grillo when it is off: **Ctrl+Alt+G**, from anywhere (like Ctrl+Alt+N for NVDA). The key is there after
+installing, with the installer or with «Install Grillo.cmd»; there is also a «Grillo» icon on the desktop. If Grillo
+is already open, the key does not open another one.
 
-## Comandi principali
+## Main commands
 
-Il **tasto Grillo** è Ins oppure Bloc Maiusc (dalle impostazioni anche il tasto Applicazioni o Bloc
-Scorr), e si tiene premuto insieme alla lettera. Premuto due volte di fila, fa il suo mestiere normale.
+The **Grillo key** is Insert or Caps Lock (in the settings, also the Applications key or Scroll Lock), and you hold
+it down together with the letter. Pressed twice in a row, it does its normal job.
 
-- Tasto Grillo + V, tenuto premuto: parli all'assistente finché lo tieni.
-- Tasto Grillo + G: scrivi una domanda all'assistente.
-- Tasto Grillo + D: descrive la schermata. Tasto Grillo + R: la riassume.
-- Tasto Grillo + H: ripete l'ultima risposta.
-- Tasto Grillo + U: controlla se c'è una versione nuova e la installa.
-- Tasto Grillo + Esc: ferma il lavoro dell'assistente.
-- Tasto Grillo + N: il menu di Grillo.
-- Tasto Grillo + Alt + frecce: il rotore, per girare tra titoli, collegamenti, velocità e altro
-  (anche sul touchpad con Grillo + Maiuscolo + T). Vedi [docs/lettore.md](docs/lettore.md#rotore).
-- Tasto Grillo + 1: l'elenco dei comandi del lettore.
-- Tasto Grillo + Q, due volte: chiude Grillo.
-- Ctrl, o qualsiasi altro tasto: fa tacere la voce.
-- Conferme: S conferma, N o Esc annulla.
+- Grillo key + V, held down: you talk to the assistant while you hold it.
+- Grillo key + G: you type a question to the assistant.
+- Grillo key + D: describes the screen. Grillo key + R: summarizes it.
+- Grillo key + H: repeats the last answer.
+- Grillo key + U: checks for a new version and installs it.
+- Grillo key + Esc: stops the assistant's work.
+- Grillo key + N: the Grillo menu.
+- Grillo key + Alt + arrow keys: the rotor, to turn between headings, links, speed and more (also on the touchpad
+  with Grillo + Shift + T). See [docs/reader.md](docs/reader.md#rotor).
+- Grillo key + 1: the list of the reader's commands.
+- Grillo key + Q, twice: closes Grillo.
+- Ctrl, or any other key: silences the voice.
+- Confirmations: Y confirms, N or Esc cancels.
 
-Tutti i comandi, divisi per argomento, sono nella finestra «Comandi da tastiera» (tasto Grillo + 1, o dal menu
-di Grillo), dove i tasti si possono anche cambiare, e in [docs/lettore.md](docs/lettore.md#avvio-e-comandi), con i
-tasti delle pagine web, della revisione dello schermo e i gesti del touchpad.
+All the commands, divided by topic, are in the «Keyboard commands» window (Grillo key + 1, or from the Grillo menu),
+where you can also change the keys, and in [docs/reader.md](docs/reader.md#start-and-commands), with the keys for web
+pages, screen review and the touchpad gestures.
 
 ## Privacy
 
-- Lettura dello schermo, trascrizione della voce, sintesi vocale e scelta dei clic girano solo
-  sul PC. L'audio non esce mai.
-- Se si usa un servizio in rete come cervello, a quel servizio arrivano le domande, il testo
-  della finestra che l'assistente sta usando e, solo quando serve, un'immagine della finestra.
-  Con Ollama o LM Studio non esce niente.
-- Grillo ricorda le app che usa in `memoria\`, solo sul PC e senza i testi scritti.
-- **Aggiornamenti.** Una volta al giorno Grillo chiede a GitHub se c'è una versione nuova: una richiesta anonima
-  a `api.github.com`, con il solo nome del programma e la versione. È la prima richiesta di rete che Grillo
-  fa senza che tu la chieda. Non installa niente senza che tu lo voglia, e si può spegnere
-  dalle impostazioni (categoria Aggiornamenti) o dalla procedura guidata. Vedi
-  [docs/aggiornamenti.md](docs/aggiornamenti.md).
+- Screen reading, voice transcription, speech synthesis and the choice of clicks run only on the PC. Audio never
+  leaves it.
+- If you use an online service as the brain, that service receives the questions, the text of the window the
+  assistant is using and, only when needed, an image of the window. With Ollama or LM Studio nothing leaves.
+- Grillo remembers the apps it uses in `memoria\`, only on the PC and without the texts typed.
+- **Updates.** Once a day Grillo asks GitHub whether there is a new version: an anonymous request to `api.github.com`,
+  with only the program name and the version. It is the first network request Grillo makes without you asking. It
+  installs nothing unless you want it, and it can be turned off in the settings (Updates category) or in the guided
+  setup. See [docs/updates.md](docs/updates.md).
 
-## Se usi già un altro lettore di schermo
+## If you already use another screen reader
 
-NVDA, JAWS e Narrator usano Ins e, a volte, Bloc Maiusc, gli stessi tasti di Grillo. Con due
-lettori accesi le voci si sovrappongono e i tasti possono essere presi da uno solo dei due.
-Tieni acceso un lettore alla volta, oppure scegli per Grillo un solo tasto (Ins o Bloc Maiusc)
-diverso da quello dell'altro lettore, oppure il tasto Applicazioni o Bloc Scorr, che gli altri lettori non usano:
-impostazioni, categoria Tastiera, Tasto Grillo. Grillo
-avvisa a voce all'avvio se trova un altro lettore già aperto.
+NVDA, JAWS and Narrator use Insert and, sometimes, Caps Lock, the same keys as Grillo. With two readers on, the
+voices overlap and the keys may be taken by only one of the two. Keep one reader on at a time, or choose for Grillo
+a single key (Insert or Caps Lock) different from the other reader's, or the Applications key or Scroll Lock, which
+the other readers do not use: settings, Keyboard category, Grillo key. Grillo warns you aloud at start if it finds
+another reader already open.
 
-## Limiti noti
+## Known limits
 
-- Non legge le app avviate come amministratore né la schermata di blocco.
-- Alcune app non descrivono a Windows quello che succede e parlano direttamente a NVDA o a JAWS
-  (Sonarpad, per esempio). Grillo riceve quei messaggi e li legge: è una funzione nuova, non ancora
-  provata con NVDA e JAWS veri aperti insieme a Grillo. Dettagli e limiti in
-  [docs/lettore.md](docs/lettore.md#app-che-parlano-solo-a-nvda-o-a-jaws).
-- La barra braille è provata solo in automatico: con le barre dello standard HID, e in modo sperimentale con
-  quelle Help Tech, Eurobraille, Baum e Brailliant. Vedi [docs/lettore.md](docs/lettore.md#barra-braille).
-- Nelle app in sessione remota e in quelle disegnate a mano usa l'OCR di Windows: legge le scritte
-  ma non conosce il tipo dei controlli.
-- Con un cervello in rete, qualità e costo dipendono dal servizio scelto.
+- It does not read apps started as administrator, nor the lock screen.
+- Some apps do not describe to Windows what happens and talk directly to NVDA or JAWS (Sonarpad, for example).
+  Grillo receives those messages and reads them: it is a new feature, not yet tested with real NVDA and JAWS open
+  together with Grillo. Details and limits in
+  [docs/reader.md](docs/reader.md#apps-that-talk-only-to-nvda-or-jaws).
+- The braille display is tested only automatically: with the displays of the HID standard, and experimentally with
+  the Help Tech, Eurobraille, Baum and Brailliant ones. See [docs/reader.md](docs/reader.md#braille-display).
+- In apps in a remote session and in those drawn by hand it uses Windows OCR: it reads the text but does not know the
+  type of the controls.
+- With an online brain, quality and cost depend on the service chosen.
 
-## Documentazione
+## Documentation
 
-- [Il lettore di schermo](docs/lettore.md): comandi, voce, pagine web, revisione dello schermo, barra braille.
-- [L'assistente e l'applicazione intera](docs/assistente.md): come lavorano insieme i processi,
-  strumenti, conferme, servizi supportati.
-- [Configurazione e diari](docs/configurazione.md): impostazioni, chiavi, criteri
-  dell'amministratore, file di log.
-- [Aggiornamenti dalle release](docs/aggiornamenti.md): come funzionano, come si pubblica una release firmata.
-- [Accessibilità: stato e lavoro da fare](docs/accessibilita.md): che cosa è stato controllato e che cosa manca.
-- [Sviluppo, pacchetto e prove](docs/sviluppo.md): costruire il pacchetto, banchi di prova,
-  firmware del display.
+- [The screen reader](docs/reader.md): commands, voice, web pages, screen review, braille display.
+- [The assistant and the whole application](docs/assistant.md): how the processes work together, tools,
+  confirmations, supported services.
+- [Configuration and logs](docs/configuration.md): settings, language, keys, administrator policies, log files.
+- [Updates from the releases](docs/updates.md): how they work, how a signed release is published.
+- [Accessibility: status and work to do](docs/accessibility.md): what has been checked and what is missing.
+- [Development, package and tests](docs/development.md): building the package, test benches, display firmware.
+- [The signed installer](docs/installer.md): how the installer is built and signed.
+- [Compatibility contracts](docs/compat-contracts.md): the names that stay on disk from Grillo 0.1.x, and what
+  happens to each one.
+- The user guide in Italian: [docs/it](docs/it/lettore.md).
 
-## Contribuire
+## Contributing
 
-Leggi [CONTRIBUTING.md](CONTRIBUTING.md). In breve: ogni funzione deve potersi usare solo con la
-tastiera e deve dire con la voce quello che succede.
+Read [CONTRIBUTING.md](CONTRIBUTING.md). In short: every feature must be usable with the keyboard alone and must say
+aloud what happens.
 
-## Licenza
+## License
 
-Grillo è software libero, distribuito con la licenza GNU General Public License versione 3 o
-successiva. Il testo è nel file [LICENSE](LICENSE). Le licenze di librerie, voci e modelli che
-Grillo usa sono elencate in [THIRD_PARTY.md](THIRD_PARTY.md).
+Grillo is free software, distributed under the GNU General Public License version 3 or later. The text is in the
+[LICENSE](LICENSE) file. The licenses of the libraries, voices and models Grillo uses are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).

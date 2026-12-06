@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Chi decide quando controllare, che cosa dire e quando riavviare (progetto: docs/aggiornamenti.md).
+"""Who decides when to check, what to say and when to restart (design: docs/updates.md).
 
-Il lavoro vero lo fa aggiorna.py. Qui ci sono le regole che toccano l'utente: nessuna richiesta di rete se
-gli aggiornamenti sono spenti; l'annuncio una volta sola; mai un riavvio mentre l'assistente lavora o c'è
-una conferma in attesa; sempre una frase detta prima di riavviare, perché chi non vede resterebbe senza voce.
-Le voci Piper del catalogo che mancano sul PC (download_voices.py) seguono le stesse regole: si annunciano una
-volta, si scaricano solo con Grillo più U, mai con gli aggiornamenti spenti.
-Non importa niente di Windows né del supervisore: tutto arriva dal costruttore, così si prova su qualsiasi PC.
+The real work is done by aggiorna.py. Here are the rules that touch the user: no network request if
+updates are off; the announcement only once; never a restart while the assistant is working or a
+confirmation is waiting; always a sentence said before restarting, because someone who cannot see would be left without a voice.
+The Piper voices of the catalog that are missing on the PC (download_voices.py) follow the same rules: they are announced
+once, downloaded only with Grillo plus U, never with updates off.
+It imports nothing from Windows or the supervisor: everything comes from the constructor, so it can be tested on any PC.
 """
 
 import logging
@@ -21,10 +21,10 @@ from .settings import read
 
 log = logging.getLogger("grillo.updater")
 
-FIRST_CHECK = 60.0        # secondi dall'avvio: prima si lascia partire tutto
+FIRST_CHECK = 60.0        # seconds from startup: first everything is let to start
 EVERY = 24 * 3600.0
-SUCCESS_AFTER = 120.0        # secondi di funzionamento senza rinunce prima di dire «l'aggiornamento è riuscito»
-RESTART_WAIT = 4.0          # il tempo di sentire «mi riavvio» prima che la voce si chiuda
+SUCCESS_AFTER = 120.0        # seconds of running without giving up before saying "the update succeeded"
+RESTART_WAIT = 4.0          # the time to hear "I am restarting" before the voice closes
 
 
 class Updater:
@@ -35,7 +35,7 @@ class Updater:
                  voices_folder: Path | None = None, open_item=None):
         self.say, self.busy, self.relaunch, self.stopped, self.healthy, self.root = say, busy, relaunch, stopped, healthy, root
         self.source, self.keys, self.version, self.base = source, keys, version, base
-        self.mode = mode or (lambda: read("aggiornamenti.modo"))
+        self.mode = mode or (lambda: read("updates.mode"))
         self.voices_folder, self.open_item = voices_folder, open_item
         self._annunciate: set[str] = set()
         self._work_lock = threading.Lock()
@@ -50,21 +50,21 @@ class Updater:
         try:
             return download_voices.missing_ones(self.voices_folder)
         except Exception:
-            log.exception("Controllo delle voci")
+            log.exception("Voice check")
             return []
 
     def fail(self) -> None:
-        """La versione appena installata non funziona: al riavvio torna quella di prima."""
+        """The version just installed does not work: on restart the previous one comes back."""
         try:
             if not aggiorna.mark_failed(self.root):
                 return
             self.say(_("The update does not work: I am going back to the previous version. I am restarting."))
             self._restart_after_phrase()
         except Exception:
-            log.exception("Ritorno alla versione precedente non riuscito")
+            log.exception("Going back to the previous version failed")
 
     def back(self) -> None:
-        """Dal menu di Grillo: la versione precedente, se c'è."""
+        """From Grillo's menu: the previous version, if there is one."""
         if self.busy():
             self.say(_("The assistant is working: try again in a moment."))
             return
@@ -75,21 +75,21 @@ class Updater:
         self._restart_after_phrase()
 
     def _restart_after_phrase(self) -> None:
-        if self.stopped.wait(RESTART_WAIT):  # Grillo si sta già chiudendo: niente riavvio a sorpresa
+        if self.stopped.wait(RESTART_WAIT):  # Grillo is already closing: no surprise restart
             return
         try:
             self.relaunch()
         except Exception:
-            log.exception("Riavvio non riuscito")
+            log.exception("Restart failed")
             self.say(_("I could not restart Grillo. Close it and open it again yourself."))
 
-    # --- ogni giorno --------------------------------------------------------------------------------------
+    # --- every day --------------------------------------------------------------------------------------
 
     def loop(self) -> None:
-        """Il thread del controllo: alla fine della prova dell'aggiornamento e poi ogni giorno."""
+        """The check thread: at the end of the update trial and then every day."""
         if self.stopped.wait(SUCCESS_AFTER):
             return
-        if aggiorna.on_trial(self.root):  # si è appena aggiornato: ha girato bene per due minuti?
+        if aggiorna.on_trial(self.root):  # it has just updated: has it run well for two minutes?
             if self.healthy():
                 aggiorna.mark_succeeded(self.root)
             else:
@@ -101,18 +101,18 @@ class Updater:
             try:
                 self.check_and_announce()
             except Exception:
-                log.exception("Controllo degli aggiornamenti")
+                log.exception("Update check")
             if self.stopped.wait(EVERY):
                 return
 
     def check_and_announce(self) -> None:
         mode = self.mode()
-        if mode == "spento":
+        if mode == "off":
             return
         r = self._check()
         key = r if isinstance(r, str) else r.version if r else None
         if not key:
-            # Niente codice nuovo: le voci del catalogo che mancano (dopo un aggiornamento il codice le conosce).
+            # No new code: the catalog voices that are missing (after an update the code knows them).
             voices = self._missing_voices()
             key = "voci: " + ", ".join(v["nome"] for v in voices)
             if voices and key not in self._annunciate:
@@ -120,7 +120,7 @@ class Updater:
                 which = download_voices.names(voices)
                 phrase = ngettext("The voice {names} is available.", "The voices {names} are available.",
                                  len(voices)).format(names=which)
-                if mode == "chiedi":
+                if mode == "ask":
                     phrase += " " + ngettext("Press Grillo plus U to download it.", "Press Grillo plus U to download them.",
                                             len(voices))
                 self.say(phrase)
@@ -132,11 +132,11 @@ class Updater:
             self.say(r)
         else:
             phrase = _("Grillo {version} is available.").format(version=r.version)
-            if mode == "chiedi":
+            if mode == "ask":
                 phrase += " " + _("Press Grillo plus U to update.")
             self.say(phrase)
 
-    # --- a richiesta (tasto Grillo più U) -------------------------------------------------------------------
+    # --- on request (Grillo plus U key) -------------------------------------------------------------------
 
     def request(self) -> None:
         if not self._work_lock.acquire(blocking=False):
@@ -145,19 +145,19 @@ class Updater:
         try:
             self._open_request()
         except aggiorna.ErroreAggiornamento as e:
-            log.warning("Aggiornamento: %s", e)
+            log.warning("Update: %s", e)
             self.say(str(e))
         except Exception:
-            log.exception("Aggiornamento non riuscito")
+            log.exception("Update failed")
             self.say(_("I could not download the update. Try again later."))
         finally:
             self._work_lock.release()
 
     def _open_request(self) -> None:
-        if self.mode() == "spento":
+        if self.mode() == "off":
             self.say(_("Updates are off in the Grillo settings."))
             return
-        if (aggiorna._cart(self.root) / "pronto.json").exists():  # già scaricato: si tratta solo di riavviare
+        if (aggiorna._cart(self.root) / "pronto.json").exists():  # already downloaded: only the restart remains
             self._restart()
             return
         r = self._check()
@@ -177,7 +177,7 @@ class Updater:
         self._restart()
 
     def _download_voices(self) -> bool:
-        """Le voci del catalogo che mancano. False se non ne manca nessuna."""
+        """The catalog voices that are missing. False if none is missing."""
         voices = self._missing_voices()
         if not voices:
             return False
@@ -189,7 +189,7 @@ class Updater:
             download_voices.download_all(voices, self.voices_folder, stopped=self.stopped.is_set,
                                        **({"open_": self.open_item} if self.open_item else {}))
         except download_voices.VoiceError as e:
-            log.warning("Voci: %s", e)
+            log.warning("Voices: %s", e)
             self.say(str(e))
             return True
         self.say(ngettext("Voice ready: {names}. You choose it in the settings, under Reader voice or Assistant voice.",
@@ -202,13 +202,13 @@ class Updater:
             self.say(_("The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply at the next start."))
             return
         self.say(_("I am restarting to update, I will be back in a few seconds."))
-        if self.stopped.wait(RESTART_WAIT):  # Grillo si sta già chiudendo: niente riavvio a sorpresa
+        if self.stopped.wait(RESTART_WAIT):  # Grillo is already closing: no surprise restart
             return
-        if self.busy():  # nei secondi della frase l'utente ha ricominciato a lavorare
+        if self.busy():  # during the seconds of the sentence the user started working again
             self.say(_("The assistant is working again: I will apply the update at the next start, or press Grillo plus U again."))
             return
         try:
             self.relaunch()
         except Exception:
-            log.exception("Riavvio non riuscito")
+            log.exception("Restart failed")
             self.say(_("I could not restart Grillo. Close it and open it again yourself."))

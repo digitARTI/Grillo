@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Mostra il disco del rotore senza Grillo: gira tra alcuni modi, prima in tema chiaro, poi scuro.
+"""Shows the rotor disc without Grillo: it cycles through a few modes, first in the light theme, then dark.
 
     .venv\\Scripts\\python tools\\demo_disc.py
-    ... --prova     esce da solo dopo 2 secondi (per controllare che parta, anche con Qt offscreen)
+    ... --prova     exits by itself after 2 seconds (to check that it starts, even with Qt offscreen)
 
-In mezzo mostra anche l'etichetta «Rotore» della modalità touchpad.
+In between it also shows the «Rotore» label of touchpad mode.
 """
 
 import os
@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ.setdefault("GRILLO_IMPOSTAZIONI", str(Path(tempfile.mkdtemp(prefix="grillo-disco-")) / "impostazioni.json"))
+os.environ.setdefault("GRILLO_SETTINGS", str(Path(tempfile.mkdtemp(prefix="grillo-disco-")) / "settings.json"))
 
 from PySide6.QtCore import QTimer  # noqa: E402
 
@@ -32,8 +32,8 @@ def main() -> int:
     disc = Disc()
     app.setQuitOnLastWindowClosed(False)
     steps = []
-    for theme in ("chiaro", "scuro"):
-        steps.append(lambda t=theme: settings.SETTINGS.set("aspetto.tema", t))
+    for theme in ("light", "dark"):
+        steps.append(lambda t=theme: settings.SETTINGS.set("appearance.theme", t))
         for i in range(len(MODES)):
             steps.append(lambda i=i: disc.display(MODES, i, VALUES[i]))
         steps.append(lambda: disc.touchpad(True))

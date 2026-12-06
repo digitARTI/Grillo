@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del modulo console dentro il lettore: quando vale, la scrittura nel terminale, l'output di Windows
-Terminal dalle notifiche, l'output della console classica. Servono Windows; altrove si saltano."""
+"""Tests of the console module inside the Reader: when it applies, writing into the terminal, Windows
+Terminal output from notifications, classic console output. They need Windows; elsewhere they are skipped."""
 
 import queue
 import sys
@@ -90,7 +90,7 @@ def test_on_focus_in_the_terminal_the_cursor_line_is_copied(fake_reader, console
     assert l._line == ("C:\\>dir", 7)
 
 
-# --- l'output di Windows Terminal dalle notifiche ----------------------------------------------------
+# --- Windows Terminal output from notifications ----------------------------------------------------
 
 @pytest.fixture
 def with_notifications(fake_reader, reader, console, monkeypatch):
@@ -114,7 +114,7 @@ def test_the_other_notifications_are_said_as_before(with_notifications, app_modu
     assert l.voice.spoken == ["Copiato"]
     l.module = app_modules.Module(l)
     l._notification("ciao\nC:\\>\n", 5, "TerminalTextOutput", 1.0)
-    assert l.voice.spoken[-1] == "ciao C:\\>"           # fuori dalla console, come oggi: testo su una riga
+    assert l.voice.spoken[-1] == "ciao C:\\>"           # outside the console, as today: text on one line
 
 
 def test_a_notification_from_a_background_app_is_not_said(with_notifications):
@@ -140,18 +140,18 @@ def test_when_the_output_calms_down_it_goes_to_the_reader_queue(with_notificatio
     assert event[0] == "output_console" and event[2] == ["ciao"]
 
 
-# --- l'output della console classica --------------------------------------------------------------------
+# --- classic console output --------------------------------------------------------------------
 
 P = "C:\\Windows\\System32>"
 
 
 @pytest.fixture
 def classic(fake_reader, console):
-    """Il modulo con lo schermo e l'iscrizione finti: le prove cambiano `schermo` e chiamano giro()."""
+    """The module with a fake screen and subscription: the tests change `screen` and call turn()."""
     l = fake_reader
     l._q = queue.Queue()
     m = console.ConsoleModule(l)
-    m._start = lambda: None                       # niente thread: il giro lo fanno le prove
+    m._start = lambda: None                       # no thread: the tests do the turn
     m.screen = ([P], 0)
     m.subscribed, m.removed = [], []
     m._subscribe = lambda hwnd: m.subscribed.append(hwnd) or f"elemento {hwnd}"
@@ -166,7 +166,7 @@ def test_the_first_read_only_makes_the_copy(classic):
     m.turn(1.0)
     m.screen = ([P + "echo ciao", "ciao", P], 2)
     m.changed(1.1)
-    m.turn(1.3)                                   # calma passata: le righe nuove vanno al raccoglitore
+    m.turn(1.3)                                   # calm has passed: the new lines go to the collector
     m.turn(1.6)
     event = l._q.get_nowait()
     assert event[0] == "output_console" and event[2] == ["ciao", P] and l._q.empty()
@@ -221,7 +221,7 @@ def test_unsubscribing_from_a_closed_console_does_not_stop_the_turn(classic):
     m.turn(1.0)
     m._remove = broken
     m.released()
-    m.turn(1.1)                                   # non solleva
+    m.turn(1.1)                                   # does not raise
     m.on_focus(dict(CLASSIC, hwnd=43), 43)
     m.turn(1.2)
     assert m.subscribed == [41, 43]
@@ -232,13 +232,13 @@ def test_on_focus_never_skips_the_announcement(classic):
     assert m.on_focus(dict(CLASSIC), 41) is False and m.on_focus(dict(TERMINAL), 40) is False
 
 
-# --- Windows Terminal: il comando richiamato con le frecce non si ripete ----------------------------------
+# --- Windows Terminal: the command recalled with the arrows is not repeated ----------------------------------
 
 def test_the_command_recalled_with_the_arrow_is_not_repeated(with_notifications, console):
     import time
 
     l = with_notifications
-    l.module.key(0x26)                                   # freccia su: la riga la legge il cursore
+    l.module.key(0x26)                                   # up arrow: the cursor reads the line
     assert l.module.notice("dir C:\\Windows\\Fonts /b", console.OUTPUT_ACTIVITY, time.perf_counter())
     assert l.module.collector.ready_lines(time.perf_counter() + 9) is None
 
@@ -262,7 +262,7 @@ def test_after_the_arrow_output_of_several_lines_is_said(with_notifications, con
 
 
 
-# --- dalla revisione finale: un tasto ferma anche l'output già in coda, e non si accumula ---------------------
+# --- from the final review: a key also stops output already queued, and it does not pile up ---------------------
 
 class SpeakingVoice:
     def __init__(self):
@@ -283,7 +283,7 @@ def test_a_key_also_stops_the_output_already_queued(with_notifications):
     l.module.collector.add(["ciao"], 1.0)
     l.module.turn(1.3)
     event = l._q.get_nowait()
-    l.module.key(0x11)                       # Control, dopo che le righe erano già in coda al lettore
+    l.module.key(0x11)                       # Control, after the lines were already queued in the Reader
     getattr(l, "_" + event[0])(*event[1:])
     assert l.voice.spoken == []
 
@@ -296,7 +296,7 @@ def test_output_that_does_not_stop_does_not_pile_up_in_the_voice(with_notificati
     event = l._q.get_nowait()
     getattr(l, "_" + event[0])(*event[1:])
     assert l.voice.silenced == 0 and l.voice.spoken == ["a"]
-    l.voice.still_speaking = True                 # sta ancora dicendo le righe di prima
+    l.voice.still_speaking = True                 # it is still saying the earlier lines
     l.module.collector.add(["b"], 2.0)
     l.module.turn(2.3)
     event = l._q.get_nowait()

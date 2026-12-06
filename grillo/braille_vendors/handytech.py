@@ -1,35 +1,35 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-# Portato da brailleDisplayDrivers/handyTech.py di NVDA (GPL-2.0-or-later), che porta questa nota:
+# Ported from NVDA's brailleDisplayDrivers/handyTech.py (GPL-2.0-or-later), which carries this note:
 # Copyright (C) 2008-2026 NV Access Limited, Bram Duvigneau, Babbage B.V.,
 # Felix Grützmacher (Handy Tech Elektronik GmbH), Leonard de Ruijter, Bill Dengler
-"""Le barre Help Tech (prima Handy Tech): Active Braille, Actilino, Active Star, Basic Braille (Plus),
-Braille Star, Modular (Evolution, Connect), Activator (Pro), myBraille, Connect Braille e le vecchie
-Easy Braille, Braillino e Braille Wave.
+"""The Help Tech displays (formerly Handy Tech): Active Braille, Actilino, Active Star, Basic Braille (Plus),
+Braille Star, Modular (Evolution, Connect), Activator (Pro), myBraille, Connect Braille and the old
+Easy Braille, Braillino and Braille Wave.
 
-Tre modi di collegarsi, come in NVDA:
-- seriale (anche USB con i chip FTDI o GoHubs): 19200 baud, parità dispari;
-- HID nativo (le barre nuove): ogni pacchetto del protocollo va in rapporti 0x02 «lunghezza, dati, 0»;
-- HID con il convertitore seriale dentro (cavo adattatore, Braille Star 40, Easy Braille): si scrive come
-  sull'HID nativo, ma quello che arriva sono pezzetti del flusso seriale da rimettere insieme.
+Three ways of connecting, as in NVDA:
+- serial (also USB with FTDI or GoHubs chips): 19200 baud, odd parity;
+- native HID (the new displays): each protocol packet goes in 0x02 reports "length, data, 0";
+- HID with the serial converter inside (adapter cable, Braille Star 40, Easy Braille): writing is done as
+  on native HID, but what arrives are pieces of the serial stream to be put back together.
 
-Al collegamento si manda un reset (0xFF): la barra risponde «OK» con il numero del modello, e il modello
-dice quante celle ha; le barre col protocollo nuovo dicono anche le celle vere (proprietà del protocollo).
-Le celle si mandano in un pacchetto esteso (0x79) o, sulle barre vecchie, con 0x01 e le celle; le Modular
-hanno quattro celle di stato davanti, che restano vuote. Ogni scrittura aspetta la conferma (ACK) della
-barra, al massimo ATTESA_CONFERMA, come fa NVDA.
+On connection a reset (0xFF) is sent: the display answers "OK" with the model number, and the model
+says how many cells it has; displays with the new protocol also say the real cells (a protocol property).
+The cells are sent in an extended packet (0x79) or, on the old displays, with 0x01 and the cells; the Modular
+have four status cells in front, which stay empty. Each write waits for the display's confirmation (ACK),
+at most CONFIRM_WAIT, as NVDA does.
 
-I tasti arrivano uno per volta, premuto o lasciato (bit 0x80): la combinazione parte quando se ne lascia
-il primo, come in NVDA. Un tasto da solo che nella mappa di NVDA scorre la barra o cambia riga diventa
-«indietro», «avanti», «bilanciere_su» o «bilanciere_giu»; nelle combinazioni i tasti B1-B8 sono i punti
-(B4 B3 B2 B5 B6 B7 = punti 1-6, B1 = 7, B8 = 8) e gli spazi sono «spazio_sinistro» e «spazio_destro»; il
-joystick ha i nomi comuni; il resto tiene il nome di NVDA in minuscolo («escape», «left_tak_top», «n5»).
+Keys arrive one at a time, pressed or released (bit 0x80): the combination starts when the first of them is
+released, as in NVDA. A single key that in NVDA's map scrolls the display or changes line becomes
+"indietro", "avanti", "bilanciere_su" or "bilanciere_giu"; in combinations the keys B1-B8 are the dots
+(B4 B3 B2 B5 B6 B7 = dots 1-6, B1 = 7, B8 = 8) and the spaces are "spazio_sinistro" and "spazio_destro"; the
+joystick has the common names; the rest keeps NVDA's name in lowercase ("escape", "left_tak_top", "n5").
 
-Non portati: il Bluetooth (Grillo non cerca ancora le barre per nome Bluetooth), la modalità di
-inserimento braille, l'ATC (posizione di lettura), l'ora e la fermezza dei punti, la finestra
-«Handy_Tech_Server» con cui il software Help Tech mette a dormire il driver, le impostazioni e la mappa
-dei gesti di NVDA. Dell'ActiveSplit si manda solo «niente ricollegamento», perché la barra non si stacchi
-quando cambia il numero di celle.
+Not ported: Bluetooth (Grillo does not yet search for displays by Bluetooth name), the braille
+input mode, the ATC (reading position), the time and the firmness of the dots, the window
+"Handy_Tech_Server" with which the Help Tech software puts the driver to sleep, the settings and the gesture
+map of NVDA. Of the ActiveSplit only "no reconnect" is sent, so the display does not detach
+when the number of cells changes.
 """
 
 import dataclasses
@@ -47,15 +47,15 @@ NAME = "Help Tech"
 
 SPEED = 19200
 PARITY = "O"           # serial.PARITY_ODD
-WAIT = 0.2           # timeout di NVDA: risposta, lettura e scrittura
-CONFIRM_WAIT = 0.4  # quanto si aspetta l'ACK di una riga prima di andare avanti comunque
+WAIT = 0.2           # NVDA's timeouts: answer, read and write
+CONFIRM_WAIT = 0.4  # how long to wait for the ACK of a row before going on anyway
 
 _FTDI, _GOHUBS, _HT = 0x0403, 0x0921, 0x1FE4
 
-# I convertitori HID-seriale: barre vecchie con un'interfaccia seriale dentro.
-CONVERTERS = {(_HT, 0x0003), (_HT, 0x0074), (_HT, 0x0044)}  # adattatore, Braille Star 40, Easy Braille
+# The HID-serial converters: old displays with a serial interface inside.
+CONVERTERS = {(_HT, 0x0003), (_HT, 0x0074), (_HT, 0x0044)}  # adapter, Braille Star 40, Easy Braille
 
-# I nomi Bluetooth che riconosce NVDA (registerAutomaticDetection): la porta seriale Bluetooth si sceglie da qui.
+# The Bluetooth names NVDA recognizes (registerAutomaticDetection): the Bluetooth serial port is chosen from here.
 BLUETOOTH_NAMES = ("Actilino AL", "Active Braille AB", "Active Star AS", "Basic Braille BB", "Basic Braille Plus BP",
                   "Braille Star 40 BS", "Braillino BL", "Braille Wave BW", "Easy Braille EBR", "Activator", "myBraille")
 DEVICES = [
@@ -75,7 +75,7 @@ DEVICES = [
     *[("hid", v, p) for v, p in sorted(CONVERTERS)],
 ]
 
-# --- protocollo --------------------------------------------------------------------------------
+# --- protocol --------------------------------------------------------------------------
 
 HT_PKT_BRAILLE = 0x01
 HT_PKT_EXTENDED = 0x79
@@ -95,12 +95,12 @@ HT_EXTPKT_GET_PROTOCOL_PROPERTIES = 0xC1
 HT_EXTPKT_NO_RECONNECT = 0xAE
 EXTENDED_END = 0x16
 
-HT_HID_RPT_OutData = 0x01     # dati dalla barra
-HT_HID_RPT_InData = 0x02      # dati verso la barra
-HT_HID_RPT_InCommand = 0xFB   # comando al firmware USB-HID
+HT_HID_RPT_OutData = 0x01     # data from the display
+HT_HID_RPT_InData = 0x02      # data to the display
+HT_HID_RPT_InCommand = 0xFB   # command to the USB-HID firmware
 HT_HID_CMD_FlushBuffers = 0x01
 
-# I tasti
+# The keys
 KEY_B1, KEY_B2, KEY_B3, KEY_B4 = 0x03, 0x07, 0x0B, 0x0F
 KEY_B5, KEY_B6, KEY_B7, KEY_B8 = 0x13, 0x17, 0x1B, 0x1F
 KEY_LEFT, KEY_RIGHT = 0x04, 0x08
@@ -109,12 +109,12 @@ KEY_ROUTING = 0x20
 KEY_RELEASE_MASK = 0x80
 
 _BASE_KEYS = {
-    # i tasti di scrittura, da sinistra a destra
+    # the writing keys, from left to right
     KEY_B1: "b1", KEY_B2: "b2", KEY_B3: "b3", KEY_B4: "b4",
     KEY_B5: "b5", KEY_B6: "b6", KEY_B7: "b7", KEY_B8: "b8",
     KEY_LEFT_SPACE: "left_space", KEY_RIGHT_SPACE: "right_space",
     KEY_LEFT: "left", KEY_RIGHT: "right",  # Easy Braille e Braille Wave
-    # il tastierino delle Modular e della Braille Star 80
+    # the keypad of the Modular and of the Braille Star 80
     0x01: "b12", 0x09: "b13", 0x05: "n0", 0x0D: "b14", 0x11: "b11", 0x15: "n1", 0x19: "n2", 0x1D: "n3",
     0x02: "b10", 0x06: "n4", 0x0A: "n5", 0x0E: "n6", 0x12: "b9", 0x16: "n7", 0x1A: "n8", 0x1E: "n9",
 }
@@ -125,13 +125,13 @@ _STATUS = {0x70: "status_routing1", 0x71: "status_routing2", 0x72: "status_routi
 _ESC_ENTER = {0x7A: "escape", 0x7B: "return"}
 _WAVE = {0x0C: "escape", 0x14: "return", KEY_LEFT_SPACE: "space"}
 
-# Da soli: quello che la mappa dei gesti di NVDA fa con loro, con i nomi comuni di Grillo.
+# Alone: what NVDA's gesture map does with them, with Grillo's common names.
 _ALONE = {
     **dict.fromkeys(("left_space", "left_tak_top", "right_tak_top", "b3", "left"), "indietro"),
     **dict.fromkeys(("right_space", "left_tak_bottom", "right_tak_bottom", "b6", "right"), "avanti"),
     "b4": "bilanciere_su", "b5": "bilanciere_giu",
 }
-# Nelle combinazioni: la tastiera braille.
+# In combinations: the braille keyboard.
 _PERKINS = {"b4": "punto1", "b3": "punto2", "b2": "punto3", "b5": "punto4", "b6": "punto5", "b7": "punto6",
             "b1": "punto7", "b8": "punto8", "left_space": "spazio_sinistro", "right_space": "spazio_destro",
             "space": "spazio"}
@@ -143,10 +143,10 @@ class Model:
     name: str
     cells: int
     keys: dict
-    old_value: bool = False         # OldProtocolMixin: celle con 0x01, tasti come byte singoli
-    status_cells: int = 0          # StatusCellMixin: quattro celle di stato davanti
+    old_value: bool = False         # OldProtocolMixin: cells with 0x01, keys as single bytes
+    status_cells: int = 0          # StatusCellMixin: four status cells in front
     active_split: bool = False    # ActiveSplitMixin
-    side_spaces: bool = False  # Easy Braille: left e right fanno da spazio
+    side_spaces: bool = False  # Easy Braille: left and right act as space
 
 
 def _model(id, name, cells, *extra, **options) -> Model:
@@ -188,16 +188,16 @@ def _list() -> dict[int, Model]:
 MODELS = _list()
 
 
-# --- pacchetti (niente I/O) ---------------------------------------------------------------------
+# --- packets (no I/O) -----------------------------------------------------------------
 
 def extended_packet(kind: int, data: bytes = b"", model: int | None = None) -> bytes:
-    """0x79, il modello (se si sa già), la lunghezza, il tipo, i dati e 0x16."""
+    """0x79, the model (if already known), the length, the type, the data and 0x16."""
     head = bytes([HT_PKT_EXTENDED]) + (bytes([model]) if model is not None else b"")
     return head + bytes([len(data) + 1, kind]) + bytes(data) + bytes([EXTENDED_END])
 
 
 def cells_packet_out(model: Model, cells: list[int]) -> bytes:
-    """Il pacchetto che mostra le celle (senza il trasporto HID)."""
+    """The packet that shows the cells (without the HID transport)."""
     data = bytes([0] * model.status_cells + list(cells))
     if model.old_value:
         return bytes([HT_PKT_BRAILLE]) + data
@@ -205,15 +205,15 @@ def cells_packet_out(model: Model, cells: list[int]) -> bytes:
 
 
 def hid_reports(packet: bytes, write_size: int) -> list[bytes]:
-    """Un pacchetto in rapporti HID: 0x02, la lunghezza del pezzo, il pezzo e uno zero."""
+    """A packet in HID reports: 0x02, the length of the piece, the piece and a zero."""
     lock = max(1, write_size - 3)
     return [bytes([HT_HID_RPT_InData, len(packet[i:i + lock])]) + packet[i:i + lock] + b"\0"
             for i in range(0, len(packet), lock)]
 
 
 def read_packet(kind: int, read: Callable[[int], bytes], old_value: bool) -> list[tuple]:
-    """Un pacchetto della barra, dal byte del tipo; `leggi(n)` dà il resto. Gli eventi:
-    ("modello", id, celle o None), ("tasto", codice con il bit 0x80 se lasciato), ("ack",), ("nak",),
+    """A packet from the display, from the type byte; `read(n)` gives the rest. The events:
+    ("modello", id, cells or None), ("tasto", code with bit 0x80 if released), ("ack",), ("nak",),
     ("celle", n), ("ignora",), ("sconosciuto", byte)."""
     out: list[tuple] = []
     if kind in (HT_PKT_OK, HT_PKT_EXTENDED, HT_PKT_OK_WITH_LENGTH):
@@ -258,15 +258,15 @@ def read_packet(kind: int, read: Callable[[int], bytes], old_value: bool) -> lis
 
 
 def hid_packet(report: bytes) -> tuple[int, Callable[[int], bytes]] | None:
-    """Un rapporto d'ingresso dell'HID nativo: il tipo (terzo byte) e il resto da leggere."""
+    """An input report of native HID: the type (third byte) and the rest to read."""
     if len(report) < 3:
         return None
     return report[2], io.BytesIO(report[3:]).read
 
 
 class ConverterStream:
-    """Il convertitore HID-seriale mette uno o due byte del flusso seriale in ogni rapporto (il secondo
-    byte è quanti): qui si rimettono insieme e ne escono i pacchetti interi."""
+    """The HID-serial converter puts one or two bytes of the serial stream in each report (the second
+    byte is how many): here they are put back together and whole packets come out."""
 
     def __init__(self):
         self._buf = b""
@@ -280,9 +280,9 @@ class ConverterStream:
             if kind == HT_PKT_EXTENDED:
                 if len(self._buf) < 5:
                     break
-                length_byte = self._buf[2] + 4   # 0x79, modello, lunghezza, dati, 0x16
+                length_byte = self._buf[2] + 4   # 0x79, model, length, data, 0x16
             else:
-                # NVDA conta 2 byte solo per OK; OK con la lunghezza ne ha 3.
+                # NVDA counts 2 bytes only for OK; OK with the length has 3.
                 length_byte = {HT_PKT_OK: 2, HT_PKT_OK_WITH_LENGTH: 3}.get(kind, 1)
             if len(self._buf) < length_byte:
                 break
@@ -292,8 +292,8 @@ class ConverterStream:
 
 
 class Combination:
-    """I tasti premuti: la combinazione esce quando se ne lascia il primo, gli altri rilasci si ignorano
-    (come _handleInput e _handleKeyRelease di NVDA)."""
+    """The keys pressed: the combination comes out when the first of them is released, the other releases are ignored
+    (like NVDA's _handleInput and _handleKeyRelease)."""
 
     def __init__(self):
         self._down: set[int] = set()
@@ -314,14 +314,14 @@ class Combination:
 
 
 def names(model: Model, keys: frozenset[int]) -> tuple[set[str], list[int]]:
-    """I nomi di Grillo e le celle (da 0) di una combinazione."""
+    """Grillo's names and the cells (from 0) of a combination."""
     cells = sorted(k - KEY_ROUTING for k in keys if KEY_ROUTING <= k < KEY_ROUTING + model.cells)
     others = [k for k in keys if not KEY_ROUTING <= k < KEY_ROUTING + model.cells]
     vendor = []
     for k in others:
         n = model.keys.get(k)
         if n is None:
-            log.debug("Help Tech %s: tasto sconosciuto 0x%02X", model.name, k)
+            log.debug("Help Tech %s: unknown key 0x%02X", model.name, k)
             n = f"tasto_{k:02x}"
         vendor.append(n)
     if len(vendor) == 1 and not cells and vendor[0] in _ALONE:
@@ -335,7 +335,7 @@ def names(model: Model, keys: frozenset[int]) -> tuple[set[str], list[int]]:
     return out, cells
 
 
-# --- il driver ----------------------------------------------------------------------------------
+# --- the driver -----------------------------------------------------------------------
 
 class Driver(DisplayDriver):
     def __init__(self, found_item, on_gesture, on_lost, blinks: bool = True):
@@ -359,7 +359,7 @@ class Driver(DisplayDriver):
         self._convert = port
         try:
             if self._converter:
-                # Apre il canale seriale del convertitore.
+                # Opens the converter's serial channel.
                 port.write(bytes([HT_HID_RPT_InCommand, HT_HID_CMD_FlushBuffers]))
             self._send_packet(bytes([HT_PKT_RESET]))
             for _ in range(3):
@@ -380,11 +380,11 @@ class Driver(DisplayDriver):
             raise
         self.name = f"Help Tech {self._model.name}"
         self.cells = self._cells
-        log.info("Help Tech: trovata %s (modello 0x%02X, %d celle) su %s %s", self._model.name,
+        log.info("Help Tech: found %s (model 0x%02X, %d cells) on %s %s", self._model.name,
                  self._model.id, self.cells, found_item.kind, found_item.where)
         self._start()
 
-    # scrittura
+    # writing
 
     def _send_packet(self, packet: bytes) -> None:
         if self._hid:
@@ -399,12 +399,12 @@ class Driver(DisplayDriver):
         self._confirm_asked.wait(CONFIRM_WAIT)
 
     def _turn_off(self) -> None:
-        # Come NVDA: una pausa prima e dopo la chiusura, o certe barre non si ricollegano.
+        # As NVDA: a pause before and after closing, or some displays do not reconnect.
         time.sleep(WAIT)
         self._convert.close()
         time.sleep(WAIT)
 
-    # lettura
+    # reading
 
     def _receive_serial(self, b: bytes) -> None:
         port = self._convert
@@ -415,7 +415,7 @@ class Driver(DisplayDriver):
     def _receive_hid(self, report: bytes) -> None:
         p = hid_packet(report)
         if p is None:
-            log.debug("Help Tech: rapporto corto %s", report.hex())
+            log.debug("Help Tech: short report %s", report.hex())
             return
         self._packet(*p)
 
@@ -435,14 +435,14 @@ class Driver(DisplayDriver):
             if self._model is None:
                 m = MODELS.get(id)
                 if m is None:
-                    log.warning("Help Tech: modello 0x%02X sconosciuto", id)
+                    log.warning("Help Tech: unknown model 0x%02X", id)
                     self._unknown = id
                     return
                 self._model = m
                 self._cells = cells or m.cells
             elif id != self._model.id:
-                # Un'altra barra sulla stessa porta: NVDA chiude il driver.
-                log.warning("Help Tech: il modello è cambiato (0x%02X invece di 0x%02X)", id, self._model.id)
+                # Another display on the same port: NVDA closes the driver.
+                log.warning("Help Tech: the model changed (0x%02X instead of 0x%02X)", id, self._model.id)
                 self._lost()
         elif kind == "ack":
             self._confirm_asked.set()
@@ -453,7 +453,7 @@ class Driver(DisplayDriver):
             if ev[1]:
                 self._cells = ev[1]
                 if self.cells and self.cells != ev[1]:
-                    log.info("Help Tech: ora %d celle", ev[1])
+                    log.info("Help Tech: now %d cells", ev[1])
                     self.cells = ev[1]
                     self.redraw()
         elif kind == "tasto":
@@ -464,4 +464,4 @@ class Driver(DisplayDriver):
                 n, cells = names(self._model, keys)
                 self._gesture(n, cells)
         elif kind == "sconosciuto":
-            log.debug("Help Tech: pacchetto sconosciuto %s", ev[1].hex())
+            log.debug("Help Tech: unknown packet %s", ev[1].hex())

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della logica del rotore: quali modi valgono in quale contesto e come si gira."""
+"""Tests of the rotor logic: which modes apply in which context and how it turns."""
 
 from grillo.i18n import _
 from grillo.rotor import MODES, Rotor
@@ -23,7 +23,7 @@ def test_elsewhere_only_settings():
 def test_the_mode_is_remembered_per_context():
     r = Rotor()
     r.context("web")
-    r.run(+1)  # collegamenti
+    r.run(+1)  # links
     r.context("testo")
     assert r.chosen().key == "caratteri"
     r.context("web")
@@ -57,7 +57,7 @@ def test_order_and_names_of_the_modes(language):
     ]
     assert [m.name for m in MODES][4] == _("Landmarks")
     assert [m.name for m in MODES][-1] == _("Word echo")
-    if language == "it":  # ancora: i nomi italiani di sempre
+    if language == "it":  # anchor: the Italian names of always
         assert [m.name for m in MODES][4] == "Punti di riferimento"
         assert [m.name for m in MODES][-1] == "Eco delle parole"
         assert [m.name for m in MODES][0] == "Titoli"

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del driver Eurobraille (braille_produttori/eurobraille.py): pacchetti, tasti e un collegamento
-con una porta finta che risponde come una barra. Girano ovunque: niente Windows, niente porte vere."""
+"""Tests of the Eurobraille driver (braille_vendors/eurobraille.py): packets, keys and a connection
+with a fake port that answers like a bar. They run everywhere: no Windows, no real ports."""
 
 import pytest
 
@@ -19,14 +19,14 @@ def _key(group: bytes, data: bytes) -> bytes:
 
 def test_the_cell_packet_has_stx_length_type_and_etx():
     assert eb.cells_packet([0x01, 0xFF, 0x00]) == b"\x02\x00\x07BS\x01\xff\x00\x03"
-    # con l'ACK del protocollo 3.0 il frame va prima dell'ETX e la lunghezza non cambia
+    # with the ACK of protocol 3.0 the frame goes before the ETX and the length does not change
     assert eb.cells_packet([0x01], frame=0x20) == b"\x02\x00\x05BS\x01\x20\x03"
     assert eb.frame_after(0x20) == 0x21 and eb.frame_after(0x7F) == 0x20
 
 
 def test_on_hid_the_packet_is_split_into_blocks_filled_with_0x55():
-    p = eb.cells_packet([1] * 9)    # 15 byte
-    blocks = eb.hid_blocks(p, 9)     # 8 byte per blocco
+    p = eb.cells_packet([1] * 9)    # 15 bytes
+    blocks = eb.hid_blocks(p, 9)     # 8 bytes per block
     assert blocks == [b"\x00" + p[:8], b"\x00" + p[8:] + b"\x55"]
     assert all(len(b) == 9 for b in blocks)
 
@@ -50,7 +50,7 @@ def test_a_serial_packet_is_read_from_the_first_byte_and_from_the_rest():
         return out
 
     assert eb.serial_body(p[:1], read) == ("pacchetto", b"K", b"I", b"\x01\x05")
-    assert rest == eb.ETX   # l'ETX arriva dopo come byte a sé
+    assert rest == eb.ETX   # the ETX arrives afterwards as a byte of its own
 
 
 def test_a_routing_key_is_its_cell():
@@ -58,7 +58,7 @@ def test_a_routing_key_is_its_cell():
     photo = s.packet(eb.EB_KEY_INTERACTIVE, b"\x01\x05")
     assert eb.nvda_names(photo, eb.KEYS_ESYS) == (["routing"], [4])
     assert eb.common_names(["routing"]) == set()
-    # le ripetizioni dell'instradamento si ignorano, il doppio clic ha un nome
+    # routing repeats are ignored, the double click has a name
     assert s.packet(eb.EB_KEY_INTERACTIVE, b"\x02\x05") is None
     photo = s.packet(eb.EB_KEY_INTERACTIVE, b"\x03\x05")
     assert eb.nvda_names(photo, eb.KEYS_ESYS) == (["doubleRouting"], [4])
@@ -66,11 +66,11 @@ def test_a_routing_key_is_its_cell():
 
 def test_command_keys_make_the_gesture_when_released():
     s = eb.KeyState()
-    assert s.packet(eb.EB_KEY_COMMAND, (0x02).to_bytes(4, "big")) is None         # switch1Left giù
+    assert s.packet(eb.EB_KEY_COMMAND, (0x02).to_bytes(4, "big")) is None         # switch1Left down
     assert s.packet(eb.EB_KEY_COMMAND, (0x03).to_bytes(4, "big")) is None         # + switch1Right
-    photo = s.packet(eb.EB_KEY_COMMAND, (0x02).to_bytes(4, "big"))                 # lascia il destro
+    photo = s.packet(eb.EB_KEY_COMMAND, (0x02).to_bytes(4, "big"))                 # releases the right one
     assert eb.nvda_names(photo, eb.KEYS_ESYS)[0] == ["switch1Right", "switch1Left"]
-    assert s.packet(eb.EB_KEY_COMMAND, bytes(4)) is None                          # lascia l'altro
+    assert s.packet(eb.EB_KEY_COMMAND, bytes(4)) is None                          # releases the other
 
 
 def test_the_names_of_the_scrolling_and_arrow_keys_are_the_common_ones():
@@ -83,10 +83,10 @@ def test_the_names_of_the_scrolling_and_arrow_keys_are_the_common_ones():
     assert eb.common_names(["dot1", "dot7", "space", "backSpace"]) == {"punto1", "punto7", "spazio", "backspace"}
 
 
-# --- collegamento con una porta finta -------------------------------------------------------------
+# --- connection with a fake port -------------------------------------------------------------
 
 class _Fake:
-    """Una porta che registra quello che si scrive e risponde all'identificazione come una barra."""
+    """A port that records what is written and answers the identification like a bar."""
     kind = "hid"
     answers: list[bytes] = []
     last = None
@@ -166,12 +166,12 @@ def test_an_esys_hid_is_recognized_writes_the_cells_and_sends_the_gestures(port)
     d._send([0x01] * 40)
     expected = eb.hid_blocks(eb.cells_packet([0x01] * 40), 9)
     assert f.written == expected
-    # switch1Right premuto e lasciato: avanti
+    # switch1Right pressed and released: forward
     f.send(_key(eb.EB_KEY_COMMAND, (0x01).to_bytes(4, "big")))
     assert gestures == []
     f.send(_key(eb.EB_KEY_COMMAND, bytes(4)))
     assert gestures == [h.Gesture(frozenset({"avanti"}))]
-    # un instradamento sulla terza cella
+    # a routing key on the third cell
     f.send(_key(eb.EB_KEY_INTERACTIVE, b"\x01\x03"))
     assert gestures[-1] == h.Gesture(frozenset(), (2,))
     d.close()
@@ -183,7 +183,7 @@ def test_with_protocol_3_hid_numbers_the_packets_and_waits_for_the_ack(port):
     d, _ = _driver("hid")
     f = cls.last
     f.written.clear()
-    d._send([0] * 32)   # nessun ACK: aspetta poco e va avanti
+    d._send([0] * 32)   # no ACK: it waits briefly and goes on
     stream = b"".join(b[1:] for b in f.written)
     frame = stream[3 + 2 + 32]
     assert 0x20 <= frame <= 0x7F
@@ -203,7 +203,7 @@ def test_a_serial_bnote_is_recognized_byte_by_byte_and_uses_the_joystick(port):
     f.send(_key(eb.EB_KEY_COMMAND, (0x80000).to_bytes(4, "big")))   # joystick1Left
     f.send(_key(eb.EB_KEY_COMMAND, bytes(4)))
     assert gestures == [h.Gesture(frozenset({"indietro"}))]
-    f.send(_key(eb.EB_KEY_BRAILLE, (0x201).to_bytes(2, "big")))     # punto 1 + spazio
+    f.send(_key(eb.EB_KEY_BRAILLE, (0x201).to_bytes(2, "big")))     # dot 1 + space
     assert gestures[-1] == h.Gesture(frozenset({"punto1", "spazio"}))
     d.close()
     assert f.written[-1] == eb.packet(eb.EB_SYSTEM, eb.EB_CONNECTION_NAME, b"") and f.is_closed
@@ -214,4 +214,4 @@ def test_a_bar_that_does_not_answer_does_not_connect(port):
     with pytest.raises(OSError, match="no response"):
         _driver("seriale", "COM3")
     assert cls.last.is_closed
-    assert len(cls.last.written) == 6   # tre volte l'identificazione e la visualizzazione spenta
+    assert len(cls.last.written) == 6   # three times the identification and the display switched off

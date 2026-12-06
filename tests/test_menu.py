@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della logica pura dei menu classici (girano anche sul Mac: niente Windows)."""
+"""Tests of the pure logic of classic menus (they also run on the Mac: no Windows)."""
 
 from grillo import menu as m
 from grillo.i18n import _, pgettext
@@ -27,7 +27,7 @@ def test_checked_voice_with_a_submenu(language):
     assert m.voice("A capo automatico", m.CHECKED)["di_menu"] == [checked]
     assert m.voice("File recenti", m.HAS_SUBMENU)["di_menu"] == [submenu]
     assert m.voice("Zoom\tCtrl+0", m.CHECKED | m.HAS_SUBMENU)["di_menu"] == [checked, submenu, "Ctrl+0"]
-    if language == "it":  # ancora: il catalogo italiano dice ancora «spuntata» e «sottomenu»
+    if language == "it":  # anchor: the Italian catalog still says "spuntata" and "sottomenu"
         assert (checked, submenu) == ("spuntata", "sottomenu")
     else:
         assert (checked, submenu) == ("checked", "submenu")
@@ -53,7 +53,7 @@ def test_dropdown_voice():
 
 
 def test_in_a_dropdown_the_name_stays_as_it_is():
-    # In un elenco «&» e il tabulatore non sono scorciatoie: fanno parte del nome.
+    # In a list "&" and the tab are not shortcuts: they are part of the name.
     assert m.voice("Franklin & Gothic", 0, kind=m.LIST_ITEM, class_name=m.DROPDOWN)["nome"] == "Franklin & Gothic"
 
 

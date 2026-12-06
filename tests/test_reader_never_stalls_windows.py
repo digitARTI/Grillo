@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove del lettore che non resta mai fermo: eventi di Windows letti fuori dal callback, lavori lunghi in
-sottofondo, nucleo che passa dalla coda, guardia del gancio della tastiera, battito verso il supervisore.
-Servono Windows; altrove si saltano."""
+"""Tests of the Reader that never stands still: Windows events read outside the callback, long jobs in the
+background, the core going through the queue, the keyboard hook guard, the heartbeat to the supervisor.
+They need Windows; elsewhere they are skipped."""
 
 import queue
 import sys
@@ -17,7 +17,7 @@ from grillo.i18n import _
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 
-# --- eventi classici di Windows ----------------------------------------------------------------
+# --- classic Windows events ----------------------------------------------------------------
 
 @pytest.fixture
 def events():
@@ -25,7 +25,7 @@ def events():
 
 
 def _signals(events, places=10):
-    s = events.Signals.__new__(events.Signals)  # senza i thread: si prova solo il callback
+    s = events.Signals.__new__(events.Signals)  # without the threads: only the callback is tested
     s._queue, s._lost = queue.Queue(places), 0
     s.on_menu = s.on_choice = s.wants_choice = None
     s.spoken_texts = []
@@ -35,7 +35,7 @@ def _signals(events, places=10):
 
 def test_the_mouse_that_moves_does_not_even_reach_the_queue(events):
     s = _signals(events)
-    s.event(events._POSITION, 1, 0, 0)       # 0: la finestra; -9 sarebbe il puntatore del mouse
+    s.event(events._POSITION, 1, 0, 0)       # 0: the window; -9 would be the mouse pointer
     s.event(events._POSITION, 1, -9, 0)
     assert s._queue.empty()
     s.event(events._POSITION, 1, events._TEXT_CURSOR, 0)
@@ -66,7 +66,7 @@ def test_only_the_needed_events_are_hooked(events):
 
 
 def test_the_iaccessible2_caret_counts_as_the_classic_one(events):
-    # LibreOffice non manda gli eventi classici del cursore: solo quelli di IAccessible2.
+    # LibreOffice does not send the classic cursor events: only the IAccessible2 ones.
     s = _signals(events)
     for kind in (events.IA2_CARET, events.IA2_TEXT_SELECTION):
         s._one(kind, 0, -4, -1124, time.perf_counter())
@@ -77,7 +77,7 @@ def test_the_last_classic_focus_is_remembered(events, monkeypatch):
     monkeypatch.setattr(events, "last_classic_focus", None)
     s = _signals(events)
     s.event(events._FOCUS, 7, -4, -1124)
-    s.event(events._SELECTION, 8, -4, 3)            # non è un focus: non cambia
+    s.event(events._SELECTION, 8, -4, 3)            # not a focus: it does not change
     assert events.last_classic_focus[:3] == (7, -4, -1124)
 
 
@@ -89,7 +89,7 @@ def test_the_text_of_a_live_area_without_a_name_is_what_it_contains(events):
     assert events._text_of(SimpleNamespace(CachedName=" Salvato "), None, None) == "Salvato"
 
 
-# --- lavori lunghi del lettore in sottofondo -----------------------------------------------------
+# --- the Reader's long jobs in the background -----------------------------------------------------
 
 @pytest.fixture
 def fake(fake_reader, monkeypatch):
@@ -114,14 +114,14 @@ def test_reading_the_whole_window_does_not_stop_the_reader(fake, monkeypatch):
     module, l = fake
 
     def slow(hwnd):
-        time.sleep(0.3)  # una cartella con migliaia di file
+        time.sleep(0.3)  # a folder with thousands of files
         return [{"nome": f"file {i}", "tipo": 50007} for i in range(5)]
 
     monkeypatch.setattr(module.events, "descendants", slow)
     monkeypatch.setattr(module, "phrase", lambda d: d["nome"])
     begin = time.perf_counter()
     module.Reader.read_window(l)
-    assert time.perf_counter() - begin < 0.2       # il thread del lettore è già libero
+    assert time.perf_counter() - begin < 0.2       # the Reader's thread is already free
     assert l.voice.spoken == ["Documenti"]
     assert _next(l)[0] == "finestra_letta"
     assert l.voice.spoken == ["Documenti"] + [f"file {i}" for i in range(5)]
@@ -132,7 +132,7 @@ def test_a_window_read_after_another_request_is_not_said(fake, monkeypatch):
     monkeypatch.setattr(module.events, "descendants", lambda hwnd: [{"nome": "vecchio", "tipo": 50000}] * 3)
     monkeypatch.setattr(module, "phrase", lambda d: d["nome"])
     module.Reader.read_window(l)
-    l._open_request += 1                                # intanto l'utente ha chiesto altro
+    l._open_request += 1                                # meanwhile the user asked for something else
     _next(l)
     assert l.voice.spoken == ["Documenti"]
 
@@ -158,12 +158,12 @@ def test_the_search_is_done_in_the_background_and_then_said(language, fake, monk
     module.Reader._capture(l, 0x0D, "", time.perf_counter())
     _next(l)
     assert l.voice.spoken[-1] == _("No element with {text}").format(text="niente")
-    if language == "it":  # ancora
+    if language == "it":  # anchor
         assert l.voice.spoken[-1] == "Nessun elemento con niente"
         assert l.voice.spoken[-2] == "Salva, 1 di 1"
 
 
-# --- il nucleo passa dalla coda del lettore ---------------------------------------------------------
+# --- the core goes through the Reader's queue ---------------------------------------------------------
 
 @pytest.fixture
 def core():
@@ -178,13 +178,13 @@ def core():
 
 def test_the_changed_settings_go_in_the_reader_thread(core):
     module, n, closed = core
-    n._message({"t": "impostazioni_cambiate", "chiavi": ["tastiera.eco_parole"]}, b"")
-    assert n.l._q.get_nowait() == ("impostazioni_cambiate", {"tastiera.eco_parole"})
+    n._message({"t": "impostazioni_cambiate", "chiavi": ["keyboard.echo_words"]}, b"")
+    assert n.l._q.get_nowait() == ("impostazioni_cambiate", {"keyboard.echo_words"})
 
 
 def test_exit_goes_through_the_queue_and_does_not_close_twice(core):
     module, n, closed = core
-    threading.Timer(0.05, n.l.closing.set).start()  # il thread del lettore prende «esci»
+    threading.Timer(0.05, n.l.closing.set).start()  # the Reader's thread takes "quit"
     n._message({"t": "esci"}, b"")
     assert n.l._q.get_nowait() == ("esci",) and closed == []
 
@@ -197,19 +197,19 @@ def test_exit_closes_from_outside_if_the_reader_is_stopped(core, monkeypatch):
 
 
 def test_the_reader_applies_the_changed_settings(fake_reader, settings_tmp):
-    settings_tmp.set("tastiera.eco_parole", not fake_reader.word_echo)
-    fake_reader._settings_changed({"tastiera.eco_parole"})
-    assert fake_reader.word_echo == settings_tmp.value("tastiera.eco_parole")
+    settings_tmp.set("keyboard.echo_words", not fake_reader.word_echo)
+    fake_reader._settings_changed({"keyboard.echo_words"})
+    assert fake_reader.word_echo == settings_tmp.value("keyboard.echo_words")
 
 
 def test_closing_twice_does_nothing_again(fake_reader):
     fake_reader.closing = threading.Event()
     fake_reader.closing.set()
-    fake_reader.close(from_outside=True)  # senza ricevitori né tasti: se ci arrivasse, solleverebbe
+    fake_reader.close(from_outside=True)  # without receivers or keys: if it got there, it would raise
     assert fake_reader.voice.spoken == []
 
 
-# --- la guardia del gancio della tastiera ------------------------------------------------------------
+# --- the keyboard hook guard ------------------------------------------------------------------------
 
 @pytest.fixture
 def keys_mod():
@@ -224,11 +224,11 @@ def _fake_keys(keys_mod):
 
 def test_the_hook_is_detached_if_the_keyboard_sends_keys_it_does_not_see(keys_mod):
     t, now = _fake_keys(keys_mod), 1000.0
-    assert t.detached(4, 0, now)                 # due tasti dalla tastiera, nessuno al gancio
-    assert not t.detached(4, 4, now)             # il gancio li ha visti
-    assert not t.detached(2, 0, now)             # un tasto solo, magari a cavallo di due controlli
-    assert not t.detached(0, 0, now)             # nessuno scrive
-    t._reinstalled_at = now - 2                       # appena rimesso: si aspetta
+    assert t.detached(4, 0, now)                 # two keys from the keyboard, none at the hook
+    assert not t.detached(4, 4, now)             # the hook saw them
+    assert not t.detached(2, 0, now)             # a single key, maybe straddling two checks
+    assert not t.detached(0, 0, now)             # nobody is typing
+    t._reinstalled_at = now - 2                       # just put back: it waits
     assert not t.detached(4, 0, now)
 
 
@@ -243,7 +243,7 @@ def _guard(guard, keys_mod, restored):
 
 
 def _second(g, t, raw_count, seen_ones):
-    """Un secondo di tastiera: tanti eventi dal raw input e tanti visti dal gancio, poi il controllo."""
+    """A second of keyboard: so many events from raw input and so many seen by the hook, then the check."""
     g.raw_count += raw_count
     t.seen_ones += seen_ones
     return g.check()
@@ -255,11 +255,11 @@ def test_the_guard_puts_the_hook_back_while_writing_and_only_once(keys_mod, monk
     restored = []
     g, t = _guard(guard, keys_mod, restored)
     for _ in range(5):
-        assert not _second(g, t, 6, 6)             # si scrive, e il gancio sente tutto
-    _second(g, t, 6, 0)                            # Windows lo stacca: si continua a scrivere
-    assert _second(g, t, 6, 0) and restored == [1]  # dopo due secondi, mentre si scrive ancora
+        assert not _second(g, t, 6, 6)             # typing, and the hook hears everything
+    _second(g, t, 6, 0)                            # Windows detaches it: typing continues
+    assert _second(g, t, 6, 0) and restored == [1]  # after two seconds, while typing continues
     for _ in range(30):
-        _second(g, t, 0, 0)                        # nessuno scrive più: niente da rimettere
+        _second(g, t, 0, 0)                        # nobody types anymore: nothing to put back
     assert restored == [1]
 
 
@@ -294,7 +294,7 @@ def test_the_hook_is_really_put_back(keys_mod, settings_tmp):
         t.close()
 
 
-# --- il battito verso il supervisore -------------------------------------------------------------------
+# --- the heartbeat to the supervisor -------------------------------------------------------------------
 
 @pytest.fixture
 def supervisor(monkeypatch):
@@ -320,7 +320,7 @@ def test_the_stopped_reader_stops_to_restart_it(supervisor):
     f.heartbeat = time.monotonic() - module.STUCK_AFTER - 1
     s._look()
     assert killed == [1] and f.heartbeat == 0.0
-    s._look()                                     # niente battiti dal nuovo: niente da controllare
+    s._look()                                     # no heartbeats from the new one: nothing to check
     assert killed == [1]
 
 
@@ -333,7 +333,7 @@ def test_the_beating_reader_stays(supervisor):
 
 def test_after_the_pc_is_suspended_the_reader_does_not_stop(supervisor):
     module, s, f, killed = supervisor
-    f.heartbeat = time.monotonic() - 3600             # un'ora di sospensione: battiti vecchi per tutti
+    f.heartbeat = time.monotonic() - 3600             # an hour of suspension: old heartbeats for everyone
     s._round_at = time.monotonic() - 3600
     s._look()
     assert killed == [] and time.monotonic() - f.heartbeat < 1
@@ -341,7 +341,7 @@ def test_after_the_pc_is_suspended_the_reader_does_not_stop(supervisor):
 
 
 def test_the_iaccessible2_caret_of_an_app_behind_does_not_count(events, monkeypatch):
-    # Chrome o Firefox in secondo piano mandano 0x11B anche loro: non devono far leggere l'app davanti.
+    # Chrome or Firefox in the background send 0x11B too: they must not make the app in front read.
     s = _signals(events)
     monkeypatch.setattr(events, "_in_foreground_window", lambda hwnd: hwnd == 1)
     s.event(events.IA2_CARET, 2, -4, 5)

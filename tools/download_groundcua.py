@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Scarica un campione piccolo di GroundCUA (ServiceNow, licenza MIT) per misurare la
-percezione di Grillo su schermate vere annotate a mano, senza scaricare i 22 GB interi.
+"""Downloads a small sample of GroundCUA (ServiceNow, MIT license) to measure Grillo's
+perception on real, hand-annotated screens, without downloading the whole 22 GB.
 
-    .venv\\Scripts\\python tools\\download_groundcua.py [schermate per app]
+    .venv\\Scripts\\python tools\\download_groundcua.py [screens per app]
 
-Prende le prime N schermate (in ordine di nome, quindi sempre le stesse) di ognuna
-delle 87 app e le salva in banco/groundcua/: images/<app>/<hash>.png e
-data/<app>/<hash>.json, con i riquadri degli elementi. Il campione resta sul PC.
+Takes the first N screens (in name order, so always the same ones) of each
+of the 87 apps and saves them in banco/groundcua/: images/<app>/<hash>.png and
+data/<app>/<hash>.json, with the elements' boxes. The sample stays on the PC.
 """
 
 import os
@@ -27,7 +27,7 @@ FOLDER = ROOT / "banco" / "groundcua"
 
 
 def local(path: str):
-    """Percorso sul PC: alcune app hanno nomi che Windows non accetta (es. «Code::Blocks»)."""
+    """Path on the PC: some apps have names Windows does not accept (e.g. «Code::Blocks»)."""
     return FOLDER / "/".join(re.sub(r'[<>:"|?*]', "_", part) for part in path.split("/"))
 
 
@@ -36,7 +36,7 @@ def main() -> None:
     api, fs = HfApi(), HfFileSystem()
     apps = sorted(e.path.split("/", 1)[1] for e in api.list_repo_tree(REPO, "data", repo_type="dataset")
                   if not e.path.endswith(".json"))
-    print(f"{len(apps)} app, {by_app} schermate ciascuna")
+    print(f"{len(apps)} apps, {by_app} screens each")
     done = 0
     for app in apps:
         jsons = sorted(e.path for e in api.list_repo_tree(REPO, f"data/{app}", repo_type="dataset")
@@ -51,7 +51,7 @@ def main() -> None:
             done += 1
         print(f"  {app}: {len(jsons)}", flush=True)
     size = sum(f.stat().st_size for f in FOLDER.rglob("*") if f.is_file())
-    print(f"{done} schermate in {FOLDER.relative_to(ROOT)} ({size / 1e6:.0f} MB)")
+    print(f"{done} screens in {FOLDER.relative_to(ROOT)} ({size / 1e6:.0f} MB)")
 
 
 if __name__ == "__main__":

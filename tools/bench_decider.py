@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Confronta i decisori (locale, llm, jev) su casi finti di "cosa cliccare".
+"""Compares the deciders (local, llm, jev) on fake "what to click" cases.
 
     .venv\\Scripts\\python tools\\bench_decider.py locale llm jev
 
-Ogni caso ha i controlli di una finestra e la risposta giusta. Non tocca lo schermo.
-Con la regola sulle parole accesa (choice.py) i casi che decide lei non vanno al motore: per
-provare solo il motore, GRILLO_SCELTA_LOCALE=0.
+Each case has the controls of a window and the right answer. It does not touch the screen.
+With the word rule on (choice.py) the cases it decides do not reach the engine: to
+test the engine alone, GRILLO_LOCAL_CHOICE=0.
 """
 
 import os
@@ -63,7 +63,7 @@ def run(engine: str) -> None:
         try:
             d = decider.choose(decider.STATE.format(title), decider.QUESTION.format(target), options)
         except Exception as e:
-            print(f"  {engine}: errore {e}")
+            print(f"  {engine}: error {e}")
             return
         ok += d.choice == gold
         times.append(d.seconds)
@@ -72,12 +72,12 @@ def run(engine: str) -> None:
         print(f"  {mark} {target[:40]:40s} -> {options.get(d.choice, d.choice)[:42]:42s} {d.confidence:.2f} "
               f"{d.seconds:.2f}s {d.engine}")
     rule = sum(1 for e in engines if e == "regola")
-    print(f"{engine}: {ok}/{len(CASES)} giuste, tempo mediano {statistics.median(times):.2f}s, max {max(times):.2f}s, "
-          f"totale {sum(times):.1f}s; decise dalla regola sulle parole {rule}, dal motore {engine} "
+    print(f"{engine}: {ok}/{len(CASES)} right, median time {statistics.median(times):.2f}s, max {max(times):.2f}s, "
+          f"total {sum(times):.1f}s; decided by the word rule {rule}, by the {engine} engine "
           f"{len(engines) - rule}\n")
 
 
 if __name__ == "__main__":
-    for engine in sys.argv[1:] or ["locale"]:
+    for engine in sys.argv[1:] or ["local"]:
         print(f"== {engine}")
         run(engine)

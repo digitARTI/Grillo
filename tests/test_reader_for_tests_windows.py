@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Lettore.per_prove: il lettore vero con tutto il suo stato, ma senza thread, ganci, voce né dispositivi.
-È quello di conftest.lettore_finto: un campo nuovo del lettore arriva da sé anche nelle prove."""
+"""Reader.for_tests: the real Reader with all its state, but without threads, hooks, voice or devices.
+It is the one in conftest.fake_reader: a new Reader field shows up by itself in the tests too."""
 
 import sys
 import threading

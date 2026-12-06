@@ -1,53 +1,57 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 digitARTI
-// La voce dell'installatore e del disinstallatore di Grillo: si include nella sezione [Code] di grillo.iss.
+// The voice of Grillo's installer and uninstaller: it is included in the [Code] section of grillo.iss.
 //
-// Chi installa Grillo per la prima volta spesso non ha ancora un lettore di schermo: le pagine di Inno Setup
-// per lui sono mute. Qui l'installatore dice da solo, con la voce di Windows (SAPI, niente file in più), a che
-// pagina si è e che cosa premere. Se un lettore di schermo è già aperto tace, per non coprirlo. In modalità
-// silenziosa (/SILENT, /VERYSILENT) non parla.
+// Whoever installs Grillo for the first time often does not have a screen reader yet: for them the Inno Setup
+// pages are mute. Here the installer says by itself, with the Windows voice (SAPI, no extra files), which page
+// it is on and what to press, in the installer's language (the texts are the Voice* [CustomMessages] of
+// grillo.iss). If a screen reader is already open it stays silent, so as not to cover it. In silent mode
+// (/SILENT, /VERYSILENT) it does not speak.
 //
-// Per le prove: con il parametro /VOCELOG=file ogni frase si scrive anche in quel file, la voce ha volume zero
-// e parla anche in modalità silenziosa. Così si controlla senza ascoltare.
+// For tests: with the parameter /VOICELOG=file (or /VOCELOG=file, the old name) every sentence is also written
+// to that file, the voice has volume zero and it speaks in silent mode too. So it can be checked without
+// listening.
 
 var
-  Voce: Variant;
-  VoceProvata, VoceOk, GrilloFermato, InizioDetto: Boolean;
-  UltimoQuarto: Integer;
+  Voice: Variant;
+  VoiceTried, VoiceOk, GrilloStopped, StartSaid: Boolean;
+  LastQuarter: Integer;
 
 function SystemParametersInfoW(uiAction, uiParam: Cardinal; var pvParam: Integer; fWinIni: Cardinal): Boolean;
   external 'SystemParametersInfoW@user32.dll stdcall';
 
-function VoceLog(): String;
+function VoiceLog(): String;
 begin
-  Result := ExpandConstant('{param:VOCELOG|}');
+  Result := ExpandConstant('{param:VOICELOG|}');
+  if Result = '' then
+    Result := ExpandConstant('{param:VOCELOG|}');
 end;
 
-// NVDA, JAWS o l'Assistente vocale di Windows sono aperti?
-function LettoreNotoAperto(): Boolean;
+// Are NVDA, JAWS or Windows Narrator open?
+function KnownReaderOpen(): Boolean;
 var
-  Posto, Servizio, Trovati: Variant;
+  Locator, Service, Found: Variant;
 begin
   Result := False;
   try
-    Posto := CreateOleObject('WbemScripting.SWbemLocator');
-    Servizio := Posto.ConnectServer('.', 'root\CIMV2');
-    Trovati := Servizio.ExecQuery('SELECT Name FROM Win32_Process WHERE Name=''nvda.exe'' OR Name=''jfw.exe'' OR Name=''Narrator.exe''');
-    Result := Trovati.Count > 0;
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Found := Service.ExecQuery('SELECT Name FROM Win32_Process WHERE Name=''nvda.exe'' OR Name=''jfw.exe'' OR Name=''Narrator.exe''');
+    Result := Found.Count > 0;
   except
   end;
 end;
 
-// Windows sa che c'è un lettore di schermo (lo dicono anche Grillo e i lettori che qui non si conoscono).
-function LettoreDichiarato(): Boolean;
+// Windows knows there is a screen reader (Grillo says so too, and so do readers unknown here).
+function ReaderDeclared(): Boolean;
 var
-  Acceso: Integer;
+  IsOn: Integer;
 begin
-  Acceso := 0;
-  Result := SystemParametersInfoW(70, 0, Acceso, 0) and (Acceso <> 0);  // 70 = SPI_GETSCREENREADER
+  IsOn := 0;
+  Result := SystemParametersInfoW(70, 0, IsOn, 0) and (IsOn <> 0);  // 70 = SPI_GETSCREENREADER
 end;
 
-function Silenziosa(): Boolean;
+function Silent(): Boolean;
 begin
   if IsUninstaller then
     Result := UninstallSilent
@@ -55,187 +59,208 @@ begin
     Result := WizardSilent;
 end;
 
-function VoceDeveTacere(): Boolean;
+function VoiceMustBeQuiet(): Boolean;
 begin
-  if VoceLog() <> '' then
+  if VoiceLog() <> '' then
     Result := False
-  else if Silenziosa() then
+  else if Silent() then
     Result := True
-  else if LettoreNotoAperto() then
+  else if KnownReaderOpen() then
     Result := True
   else
-    // Dopo aver fermato Grillo la sua dichiarazione può restare accesa: non conta più.
-    Result := (not GrilloFermato) and LettoreDichiarato();
+    // After Grillo is stopped its declaration may stay on: it no longer counts.
+    Result := (not GrilloStopped) and ReaderDeclared();
 end;
 
-procedure VoceApri();
+// The first Windows voice in one of the installer language's ids (VoiceLanguages); otherwise the default voice.
+procedure ChooseVoice();
 var
-  Italiane: Variant;
+  Ids, Id: String;
+  Space: Integer;
+  Found: Variant;
 begin
-  VoceProvata := True;
-  try
-    Voce := CreateOleObject('SAPI.SpVoice');
-    VoceOk := True;
-  except
-    VoceOk := False;
-  end;
-  if not VoceOk then
+  Ids := Trim(CustomMessage('VoiceLanguages')) + ' ';
+  while Ids <> '' do
   begin
-    if VoceLog() <> '' then
-      SaveStringToFile(VoceLog(), '(la voce di Windows non si apre)' + #13#10, True);
-    Exit;
-  end;
-  try
-    Italiane := Voce.GetVoices('Language=410', '');
-    if Italiane.Count > 0 then
-      Voce.Voice := Italiane.Item(0);
-  except
-    // resta la voce predefinita di Windows
-  end;
-  if VoceLog() <> '' then
-  begin
-    try
-      Voce.Volume := 0;
-      SaveStringToFile(VoceLog(), '(voce: ' + Voce.Voice.GetDescription(0) + ')' + #13#10, True);
-    except
-      SaveStringToFile(VoceLog(), '(voce: non so quale)' + #13#10, True);
+    Space := Pos(' ', Ids);
+    Id := Copy(Ids, 1, Space - 1);
+    Ids := TrimLeft(Copy(Ids, Space + 1, Length(Ids)));
+    if Id <> '' then
+    begin
+      try
+        Found := Voice.GetVoices('Language=' + Id, '');
+        if Found.Count > 0 then
+        begin
+          Voice.Voice := Found.Item(0);
+          Exit;
+        end;
+      except
+        // the default Windows voice stays
+      end;
     end;
   end;
 end;
 
-// Dice una frase, interrompendo quella di prima, senza fermare l'installazione.
-procedure Di(Testo: String);
+procedure VoiceOpen();
 begin
-  if VoceDeveTacere() then
-    Exit;
-  if VoceLog() <> '' then
-    SaveStringToFile(VoceLog(), Testo + #13#10, True);
-  if not VoceProvata then
-    VoceApri();
-  if not VoceOk then
-    Exit;
+  VoiceTried := True;
   try
-    Voce.Speak(Testo, 3);  // 1 = senza aspettare, 2 = toglie quello che stava dicendo
+    Voice := CreateOleObject('SAPI.SpVoice');
+    VoiceOk := True;
   except
-    VoceOk := False;
-    if VoceLog() <> '' then
-      SaveStringToFile(VoceLog(), '(la voce di Windows non parla: ' + GetExceptionMessage + ')' + #13#10, True);
+    VoiceOk := False;
+  end;
+  if not VoiceOk then
+  begin
+    if VoiceLog() <> '' then
+      SaveStringToFile(VoiceLog(), '(the Windows voice does not open)' + #13#10, True);
+    Exit;
+  end;
+  ChooseVoice();
+  if VoiceLog() <> '' then
+  begin
+    try
+      Voice.Volume := 0;
+      SaveStringToFile(VoiceLog(), '(voice: ' + Voice.Voice.GetDescription(0) + ')' + #13#10, True);
+    except
+      SaveStringToFile(VoiceLog(), '(voice: unknown)' + #13#10, True);
+    end;
   end;
 end;
 
-// Prima di chiudere: lascia finire l'ultima frase.
-procedure VoceAspetta(Millisecondi: Integer);
+// Says a sentence, interrupting the previous one, without stopping the installation.
+procedure Say(Text: String);
 begin
-  if VoceOk then
+  if VoiceMustBeQuiet() then
+    Exit;
+  if VoiceLog() <> '' then
+    SaveStringToFile(VoiceLog(), Text + #13#10, True);
+  if not VoiceTried then
+    VoiceOpen();
+  if not VoiceOk then
+    Exit;
+  try
+    Voice.Speak(Text, 3);  // 1 = without waiting, 2 = removes what it was saying
+  except
+    VoiceOk := False;
+    if VoiceLog() <> '' then
+      SaveStringToFile(VoiceLog(), '(the Windows voice does not speak: ' + GetExceptionMessage + ')' + #13#10, True);
+  end;
+end;
+
+// Before closing: lets the last sentence finish.
+procedure VoiceWait(Milliseconds: Integer);
+begin
+  if VoiceOk then
   begin
     try
-      Voce.WaitUntilDone(Millisecondi);
+      Voice.WaitUntilDone(Milliseconds);
     except
     end;
   end;
 end;
 
-function Casella(Compito: String): String;
+// A [CustomMessages] text without the «&» of the keyboard accelerator.
+function Spoken(Name: String): String;
 begin
-  if WizardIsTaskSelected(Compito) then
-    Result := 'selezionata'
+  Result := CustomMessage(Name);
+  StringChangeEx(Result, '&', '', True);
+end;
+
+function CheckBoxState(Task: String): String;
+begin
+  if WizardIsTaskSelected(Task) then
+    Result := CustomMessage('VoiceChecked')
   else
-    Result := 'non selezionata';
+    Result := CustomMessage('VoiceNotChecked');
 end;
 
-function CasellaAvvio(): String;
+procedure VoiceCheckBoxChanged(Sender: TObject);
 begin
-  Result := Casella('avvio');
-end;
-
-procedure VoceCasellaCambiata(Sender: TObject);
-begin
-  // Le caselle sono nell'ordine di [Tasks] in grillo.iss: 0 avvio, 1 desktop.
+  // The check boxes are in the order of [Tasks] in grillo.iss: 0 avvio, 1 desktop.
   if WizardForm.TasksList.ItemIndex = 1 then
-    Di('Metti Grillo sul desktop: ' + Casella('desktop') + '.')
+    Say(Spoken('TaskDesktop') + ': ' + CheckBoxState('desktop') + '.')
   else
-    Di('Avvia Grillo all''accesso a Windows: ' + CasellaAvvio() + '.');
+    Say(Spoken('TaskStartup') + ': ' + CheckBoxState('avvio') + '.');
 end;
 
-procedure VoceInizio();
+procedure VoiceStart();
 begin
-  UltimoQuarto := 0;
-  WizardForm.TasksList.OnClickCheck := @VoceCasellaCambiata;
+  LastQuarter := 0;
+  WizardForm.TasksList.OnClickCheck := @VoiceCheckBoxChanged;
 end;
 
-procedure VocePagina(Pagina: Integer; Versione: String);
+procedure VoicePage(Page: Integer; Version: String);
 var
-  Inizio: String;
+  Start: String;
 begin
-  Inizio := '';
-  if not InizioDetto then  // sulla prima pagina che compare, qualunque sia
+  Start := '';
+  if not StartSaid then  // on the first page that appears, whichever it is
   begin
-    InizioDetto := True;
-    Inizio := 'Installazione di Grillo, versione ' + Versione + '. ';
+    StartSaid := True;
+    Start := FmtMessage(CustomMessage('VoiceStart'), [Version]) + ' ';
   end;
-  case Pagina of
+  case Page of
     wpWelcome:
-      Di(Inizio + 'Premi Invio per andare avanti, Esc per annullare.');
+      Say(Start + CustomMessage('VoiceWelcome'));
     wpInfoBefore:
-      Di(Inizio + 'Grillo è un lettore di schermo e un assistente vocale. Si installa per il tuo utente, ' +
-         'senza permessi di amministratore. Premi Invio per andare avanti, Esc per annullare.');
+      Say(Start + CustomMessage('VoiceInfo'));
     wpSelectDir:
-      Di(Inizio + 'Cartella di installazione: ' + WizardDirValue + '. Premi Invio per tenerla.');
+      Say(Start + FmtMessage(CustomMessage('VoiceFolder'), [WizardDirValue]));
     wpSelectTasks:
-      Di(Inizio + 'Opzioni. Avvia Grillo all''accesso a Windows: casella ' + CasellaAvvio() +
-         '. Freccia giù: Metti Grillo sul desktop. Spazio cambia la casella, Invio va avanti.');
+      // on one line: a line that starts with «[» would be read as a section of grillo.iss
+      Say(Start + FmtMessage(CustomMessage('VoiceOptions'), [Spoken('TaskStartup'), CheckBoxState('avvio'), Spoken('TaskDesktop')]));
     wpReady:
-      Di(Inizio + 'Tutto pronto. Premi Invio per installare, Esc per annullare.');
+      Say(Start + CustomMessage('VoiceReady'));
     wpPreparing:
-      Di('Preparo l''installazione.');
+      Say(CustomMessage('VoicePreparing'));
     wpInstalling:
-      Di('Sto installando Grillo. Ci vuole qualche minuto: ti dico a che punto sono.');
+      Say(CustomMessage('VoiceInstalling'));
     wpFinished:
-      Di('Grillo è installato. Da adesso lo avvii quando vuoi con Control, Alt e G. ' +
-         'Premi Invio per chiudere. Grillo parte subito, se la casella Avvia Grillo resta selezionata.');
+      Say(CustomMessage('VoiceFinished'));
   end;
 end;
 
-procedure VoceAvanzamento(Fatto, Tutto: Integer);
+procedure VoiceProgress(Done, Total: Integer);
 var
-  Quarto: Integer;
+  Quarter: Integer;
 begin
-  if Tutto <= 0 then
+  if Total <= 0 then
     Exit;
-  Quarto := (Fatto * 4) div Tutto;
-  if (Quarto > UltimoQuarto) and (Quarto < 4) then
+  Quarter := (Done * 4) div Total;
+  if (Quarter > LastQuarter) and (Quarter < 4) then
   begin
-    UltimoQuarto := Quarto;
-    case Quarto of
-      1: Di('Un quarto.');
-      2: Di('A metà.');
-      3: Di('Tre quarti.');
+    LastQuarter := Quarter;
+    case Quarter of
+      1: Say(CustomMessage('VoiceQuarter'));
+      2: Say(CustomMessage('VoiceHalf'));
+      3: Say(CustomMessage('VoiceThreeQuarters'));
     end;
   end;
 end;
 
-procedure VoceDopoLaCopia();
+procedure VoiceAfterCopy();
 begin
-  Di('Copia finita. Preparo Grillo per il primo avvio, ancora un momento.');
+  Say(CustomMessage('VoiceCopied'));
 end;
 
-procedure VoceAnnulla();
+procedure VoiceCancel();
 begin
-  Di('Vuoi annullare l''installazione? Sì la annulla, No la continua.');
+  Say(CustomMessage('VoiceCancel'));
 end;
 
-procedure VoceDisinstallazione();
+procedure VoiceUninstall();
 begin
-  Di('Disinstallazione di Grillo. Windows chiede conferma: Sì toglie Grillo, No lo lascia.');
+  Say(CustomMessage('VoiceUninstall'));
 end;
 
-procedure VoceDomandaDati(Domanda: String);
+procedure VoiceDataQuestion(Question: String);
 begin
-  Di(Domanda + ' La risposta già scelta è No.');
+  Say(Question + ' ' + CustomMessage('VoiceDefaultNo'));
 end;
 
-procedure VoceTolto();
+procedure VoiceRemoved();
 begin
-  Di('Grillo è stato tolto da questo PC.');
-  VoceAspetta(5000);
+  Say(CustomMessage('VoiceRemoved'));
+  VoiceWait(5000);
 end;

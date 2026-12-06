@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""Le voci Piper del catalogo che mancano sul PC, scaricate e controllate.
+r"""The Piper voices in the catalog that are missing on the PC, downloaded and checked.
 
-Gli aggiornamenti portano solo il codice (aggiorna.py): chi ha installato Grillo prima che una voce
-entrasse nel pacchetto non l'avrebbe mai. Il codice nuovo sa quali voci ci sono nel catalogo
-(url_modelli.CATALOGO_PIPER, per lingua) e come devono essere i loro file (SHA-256 e dimensione): quelle
-della lingua di Grillo che mancano in modelli\piper si scaricano da Hugging Face, ferme alla revisione del
-catalogo. Un file che non combacia si scarta: la fiducia è la stessa del codice firmato che porta gli SHA-256.
+Updates carry only the code (aggiorna.py): whoever installed Grillo before a voice
+entered the package would never get it. The new code knows which voices are in the catalog
+(model_urls.PIPER_CATALOG, by language) and what their files must be like (SHA-256 and size): those
+of Grillo's language that are missing in modelli\piper are downloaded from Hugging Face, pinned to the catalog's
+revision. A file that does not match is discarded: the trust is the same as the signed code that carries the SHA-256.
 
-Quando: con Grillo più U (updater.py), se gli aggiornamenti non sono spenti, o quando si sceglie una
-voce «da scaricare» nelle impostazioni. Mai da solo senza che l'utente lo chieda.
+When: with Grillo plus U (updater.py), if updates are not turned off, or when a
+voice "to download" is chosen in the settings. Never on its own without the user asking.
 
-Solo la libreria standard: lo usano il supervisore e la finestra delle impostazioni.
+Standard library only: the supervisor and the settings window use it.
 """
 
 import hashlib
@@ -27,13 +27,13 @@ from .model_urls import HF_URL, PIPER_REVISIONS, PIPER_VOICES, ENGLISH_PIPER_VOI
 
 log = logging.getLogger("grillo.download_voices")
 
-# Hugging Face reindirizza i file grandi alla sua rete di distribuzione (per esempio us.aws.cdn.hf.co).
+# Hugging Face redirects large files to its distribution network (for example us.aws.cdn.hf.co).
 ALLOWED = ("huggingface.co", ".huggingface.co", ".hf.co")
 _EXTENSIONS = (("onnx", ".onnx"), ("json", ".onnx.json"))
 
 
 class VoiceError(Exception):
-    """Il testo è già adatto a essere detto all'utente."""
+    """The text is already fit to be said to the user."""
 
 
 def folder() -> Path:
@@ -43,8 +43,8 @@ def folder() -> Path:
 
 
 def present(voice: dict, where: Path) -> bool:
-    """La voce c'è tutta: i due file, della dimensione giusta (lo SHA-256 costa troppo per controllarlo a ogni
-    apertura: si controlla quando si scarica)."""
+    """The voice is all there: the two files, of the right size (the SHA-256 costs too much to check at every
+    start: it is checked when downloading)."""
     for key, ext in _EXTENSIONS:
         f = where / (voice["nome"] + ext)
         try:
@@ -56,7 +56,7 @@ def present(voice: dict, where: Path) -> bool:
 
 
 def catalog(language: str | None = None) -> tuple[dict, ...]:
-    """Le voci del catalogo nella lingua di Grillo (o in quella indicata): quelle da scaricare se mancano."""
+    """The catalog voices in Grillo's language (or the one given): those to download if missing."""
     from .i18n import current_language
 
     return {"it": PIPER_VOICES, "en": ENGLISH_PIPER_VOICES}[language or current_language()]
@@ -68,7 +68,7 @@ def missing_ones(where: Path | None = None) -> list[dict]:
 
 
 def from_catalog(name: str) -> dict | None:
-    """La voce del catalogo con quel nome, di qualunque lingua (si può scegliere anche una voce di un'altra)."""
+    """The catalog voice with that name, in any language (a voice from another language can be chosen too)."""
     return next((v for v in PIPER_VOICES + ENGLISH_PIPER_VOICES if v["nome"] == name), None)
 
 
@@ -77,7 +77,7 @@ def megabyte(voices: list[dict]) -> int:
 
 
 def names(voices: list[dict]) -> str:
-    """«Serena», «Serena e Ugo», «Paola, Serena e Ugo»."""
+    """"Serena", "Serena e Ugo", "Paola, Serena e Ugo" (the Italian "e" is "and")."""
     e = [v["etichetta"] for v in voices]
     if len(e) < 3:
         return _("{first} and {second}").format(first=e[0], second=e[1]) if len(e) == 2 else "".join(e)
@@ -115,9 +115,9 @@ def _open(address: str):
 
 def download(voice: dict, where: Path | None = None, progress: Callable[[float], None] | None = None,
             stopped: Callable[[], bool] | None = None, open_=_open) -> None:
-    """Scarica i file della voce in dove, controllati. Un file a metà o sbagliato non resta; il .json, che
-    fa comparire la voce negli elenchi, si mette per ultimo. avanzamento: da 0 a 1. fermo: True per
-    smettere (ErroreVoce). Se la voce c'è già non fa niente."""
+    """Downloads the voice's files into where, checked. A half-downloaded or wrong file does not stay; the .json, which
+    makes the voice appear in the lists, is put last. progress: from 0 to 1. stop: True to
+    quit (VoiceError). If the voice is already there it does nothing."""
     where = folder() if where is None else where
     if present(voice, where):
         return
@@ -152,7 +152,7 @@ def download(voice: dict, where: Path | None = None, progress: Callable[[float],
                 raise VoiceError(_("The downloaded voice {voice} fails the check: discarding it.")
                                  .format(voice=voice["etichetta"]))
             done += n
-        for part, final in ready_ones:  # prima l'.onnx, poi il .json
+        for part, final in ready_ones:  # the .onnx first, then the .json
             os.replace(part, final)
         log.info("Voice %s downloaded and checked", voice["nome"])
     finally:
@@ -162,7 +162,7 @@ def download(voice: dict, where: Path | None = None, progress: Callable[[float],
 
 def download_all(voices: list[dict], where: Path | None = None, progress: Callable[[float], None] | None = None,
                   stopped: Callable[[], bool] | None = None, open_=_open) -> list[dict]:
-    """Le voci una dopo l'altra. Restituisce quelle scaricate; alla prima che non riesce, ErroreVoce."""
+    """The voices one after the other. Returns those downloaded; at the first that fails, VoiceError."""
     total = sum(sum(v["dimensione"].values()) for v in voices) or 1
     done, ok = 0, []
     for v in voices:

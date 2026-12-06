@@ -1,6 +1,6 @@
 # Il lettore di schermo
 
-Come funziona il lettore di Grillo e come si usa con la tastiera. Torna al [README](../README.md).
+Come funziona il lettore di Grillo e come si usa con la tastiera. Torna al [README](../../README.it.md).
 
 ## Avvio e comandi
 
@@ -144,36 +144,37 @@ touchpad](#il-rotore-sul-touchpad))
 - **S, oppure N o Esc**: in una conferma dell'assistente: conferma, oppure annulla
 - **Frecce nei campi di testo**: il carattere a destra e sinistra, la riga su e giù, la parola con Control
 
-- La voce (`grillo/parlato.py`) è sintetizzata in memoria e suonata a bassa latenza. Il motore si
-  sceglie con `LETTORE_MOTORE` nel `.env`:
+- La voce (`grillo/speech.py`) è sintetizzata in memoria e suonata a bassa latenza. Il motore si
+  sceglie con `reader.engine` nelle impostazioni o con `READER_ENGINE` nel `.env` (i nomi `LETTORE_*` della
+  0.1.x valgono ancora):
   - `piper` (predefinito): voce neurale in locale, quella di `PIPER_VOICE` o un'altra indicata
-    con `LETTORE_PIPER`. Primo suono dopo 40-160 ms sulle frasi del lettore, fino a 450 ms su una
+    con `READER_PIPER_VOICE`. Primo suono dopo 40-160 ms sulle frasi del lettore, fino a 450 ms su una
     frase lunga senza virgole. Si carica in 5-7 s all'avvio. Se il modello non è in
     `modelli/piper` il lettore usa Windows OneCore.
-  - `onecore`: le voci moderne di Windows, le più pronte (circa 50 ms). `LETTORE_VOCE` (un pezzo
+  - `onecore`: le voci moderne di Windows, le più pronte (circa 50 ms). `READER_VOICE` (un pezzo
     del nome, es. `Elsa`) sceglie quale.
-  - `sapi5`: le voci SAPI5 di Microsoft (le «Desktop»); `sapi5_altre`: le SAPI5 personalizzate,
+  - `sapi5`: le voci SAPI5 di Microsoft (le «Desktop»); `sapi5_other` (prima `sapi5_altre`, che vale ancora): le SAPI5 personalizzate,
     installate da altri programmi (Eloquence, Vocalizer...). La voce si sceglie nelle impostazioni.
     Un motore senza voci ripiega su OneCore. Il vecchio `windows` vale `onecore`.
-  `LETTORE_VELOCITA` (da -10 a 10) e `LETTORE_VOLUME` valgono per tutti i motori.
+  `READER_RATE` (da -10 a 10) e `READER_VOLUME` valgono per tutti i motori.
 - Nei campi e nei documenti le frecce leggono quello che c'è al cursore: il carattere con destra
   e sinistra, la parola con Ctrl, la riga con su e giù.
 - Dice da solo quello che le applicazioni annunciano: le notifiche di Windows, gli avvisi che
   le app mandano ai lettori di schermo (il risultato della Calcolatrice) e le aree di una finestra
   o di una pagina che si aggiornano. Dalle app solo se sono in primo piano, e in coda alla frase
   in corso.
-- `tools/bench_lettore_app.py` fa la stessa prova su applicazioni vere: Blocco note, Esplora
+- `tools/bench_reader_app.py` fa la stessa prova su applicazioni vere: Blocco note, Esplora
   file, Calcolatrice, una pagina in Edge e una notifica di Windows.
 - Il lettore si fa svegliare dagli eventi classici di Windows, che arrivano pochi millisecondi
-  dopo il tasto, e descrive l'elemento con UI Automation (`grillo/eventi.py`).
-- `tools/bench_lettore.py` apre una finestra di prova, ci manda tasti veri e misura cosa viene
+  dopo il tasto, e descrive l'elemento con UI Automation (`grillo/events.py`).
+- `tools/bench_reader.py` apre una finestra di prova, ci manda tasti veri e misura cosa viene
   detto e dopo quanto. Per una ventina di secondi tiene tastiera e primo piano: non va lanciato
   mentre si lavora (si interrompe da solo se la finestra perde il primo piano). Alla fine divide
   il ritardo in fasi (evento di Windows, coda del lettore, UI Automation, coda della voce, sintesi,
   consegna alla scheda audio, uscita) con mediana, p95, p99 e massimo per ognuna: così si vede
   dove va il tempo. Con una ventina di passi p99 e massimo quasi coincidono: per le code servono
   più giri.
-- **Pagine web** (Edge e Chrome, [grillo/web.py](grillo/web.py)): in navigazione i tasti a una
+- **Pagine web** (Edge e Chrome, [grillo/web.py](../../grillo/web.py)): in navigazione i tasti a una
   lettera come in NVDA, cioè H titoli, K collegamenti, F campi, B pulsanti, D punti di
   riferimento, con Maiuscolo all'indietro (l'elenco completo è in [Tasti senza il tasto
   Grillo](#tasti-senza-il-tasto-grillo)). Le frecce si muovono un elemento alla volta.
@@ -183,8 +184,8 @@ touchpad](#il-rotore-sul-touchpad))
   - Poi tutto il resto, in sottofondo.
   - Un tasto che cerca oltre la parte già letta dice «Leggo il resto della pagina» e risponde
     appena c'è.
-  - Misure senza tasti: `tools\misura_pagina.py`.
-- **Menu classici di Windows** ([grillo/menu.py](grillo/menu.py)): le voci dei menu a tendina e del
+  - Misure senza tasti: `tools\measure_page.py`.
+- **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
   scorciatoia, «non disponibile» e la posizione: «Nuovo, Ctrl+N, 1 di 12».
@@ -192,11 +193,11 @@ touchpad](#il-rotore-sul-touchpad))
     con la posizione («Arial Black, 2 di 146»), a elenco aperto o chiuso.
   - Un elemento che si sposta sullo schermo mentre un menu compare non si ripete, e non si annunciano
     la barra dei menu da sola né la finestra che ospita un menu moderno: subito dopo arriva la voce.
-- **Pagine ospitate dentro un'app** (WhatsApp, [grillo/fuoco.py](grillo/fuoco.py)): in un'app che
+- **Pagine ospitate dentro un'app** (WhatsApp, [grillo/focus.py](../../grillo/focus.py)): in un'app che
   mostra una pagina web dentro una finestra moderna, alla domanda «chi ha il focus?» Windows
   risponde con il pannello che ospita la pagina, senza nome. Lì Grillo usa l'elemento portato
   dall'evento di focus di UI Automation (il pulsante, la chat, il campo).
-- **Quando la risposta di Windows non basta** ([grillo/fuoco.py](grillo/fuoco.py)): la stessa regola,
+- **Quando la risposta di Windows non basta** ([grillo/focus.py](../../grillo/focus.py)): la stessa regola,
   «vale l'elemento dell'evento di focus, se ha ancora il focus», copre altri casi trovati provando
   una famiglia di programmi alla volta.
   - Menu ed elenchi aperti di **Qt 5** (VLC), menu di **Chrome**, menu delle intestazioni di colonna:
@@ -214,7 +215,7 @@ touchpad](#il-rotore-sul-touchpad))
 - **Come si dicono alcuni elementi**: gli interruttori delle finestre moderne sono «interruttore,
   attivato» o «disattivato»; le voci d'albero con la casella «spuntato» o «non spuntato»; una voce di
   menu che ne apre un altro è «sottomenu»; una casella combinata moderna dice la voce scelta.
-- **Programmi Java (Swing)** ([grillo/java.py](grillo/java.py)): di una finestra Swing Windows vede
+- **Programmi Java (Swing)** ([grillo/java.py](../../grillo/java.py)): di una finestra Swing Windows vede
   solo la cornice. Il resto Grillo lo chiede a Java attraverso il suo «ponte» (Java Access Bridge),
   la libreria `windowsaccessbridge-64.dll` che sta nella cartella `bin` di ogni Java: la carica da lì
   la prima volta che arriva su una finestra Java.
@@ -226,14 +227,15 @@ touchpad](#il-rotore-sul-touchpad))
   - Limiti: le voci di una tendina aperta non si sentono finché non si sceglie; negli alberi si
     sente il nodo scelto ma non sempre i figli; l'eco di Backspace non dice il carattere cancellato.
 - **Aree di testo nelle pagine web**: freccia su e giù leggono la riga del cursore
-  ([grillo/righe.py](grillo/righe.py)), anche se il browser come «riga» restituisce tutto il campo.
-- **Voci Piper**: nel pacchetto ci sono Paola (predefinita), Serena e Ugo. Si scelgono dalle
-  impostazioni, «Voce Piper», che elenca le voci presenti in `modelli\piper`; una voce messa lì a mano
-  (file `.onnx` e `.onnx.json`) compare con il nome del file. Le voci del catalogo che mancano (installato
-  prima della 0.1.6) compaiono «da scaricare» e si scaricano scegliendole o con Grillo più U (vedi
+  ([grillo/lines.py](../../grillo/lines.py)), anche se il browser come «riga» restituisce tutto il campo.
+- **Voci Piper**: nel pacchetto ci sono Paola (predefinita per l'italiano), Serena e Ugo in italiano, e
+  Linda (predefinita per l'inglese). Si scelgono dalle impostazioni, «Voce Piper», che elenca le voci presenti
+  in `modelli\piper`; una voce messa lì a mano (file `.onnx` e `.onnx.json`) compare con il nome del file. Le
+  voci del catalogo che mancano (per esempio su un PC installato prima della 0.1.6) compaiono «(da scaricare)»
+  e si scaricano scegliendole o con Grillo più U (vedi
   [aggiornamenti.md](aggiornamenti.md), «Voci nuove»).
-- **Voci di Windows** ([grillo/voci.py](grillo/voci.py)): tre motori, ognuno con il suo elenco di
-  voci installate nelle impostazioni (prima le italiane): «Windows OneCore» (le voci moderne),
+- **Voci di Windows** ([grillo/voices.py](../../grillo/voices.py)): tre motori, ognuno con il suo elenco di
+  voci installate nelle impostazioni (prima quelle della lingua di Grillo): «Windows OneCore» (le voci moderne),
   «Windows SAPI5» (le SAPI5 di Microsoft) e «SAPI5 personalizzate» (le SAPI5 a 64 bit di altri
   programmi, riconosciute dal produttore). Le SAPI5 a 32 bit non compaiono: Grillo è a 64 bit e non
   le può caricare. La voce scelta con le versioni fino alla 0.1.9 (una sola, «Voce di Windows») si
@@ -243,21 +245,22 @@ touchpad](#il-rotore-sul-touchpad))
     la aggiorna a ogni lettera scritta.
   - Dopo il tasto rilegge la riga.
   - Se è sparito esattamente un carattere prima del cursore, lo dice; altrimenti tace.
-- **Parole inglesi** ([grillo/dizionario.py](grillo/dizionario.py)): una voce italiana legge
+- **Parole inglesi per una voce italiana** ([grillo/dictionary.py](../../grillo/dictionary.py)): una voce italiana legge
   «download» o «browser» con le regole italiane, e non si capiscono.
   - Grillo ha un elenco integrato di parole inglesi comuni nei programmi, già riscritte perché la
     voce le dica bene («download» diventa «daunlod»). Sta in
     `grillo/risorse/pronuncia_inglese.json` e arriva con gli aggiornamenti. Le parole sono state
     scelte anche tra i prestiti dall'inglese elencati da Wikizionario.
+  - Si usa solo quando Grillo parla italiano: una voce inglese queste parole le dice già bene.
   - Il dizionario di pronuncia dell'utente vince sempre: per togliere una riscrittura basta
     aggiungere lì la parola con «detto» uguale a «scritto».
   - Le parole che esistono anche in italiano (come, sale, fine) non sono nell'elenco.
   - Vale per la navigazione: nomi dei controlli, menu, titoli, avvisi, pagine web. Il testo di
     un campo o di un documento si legge com'è scritto: le frecce, l'eco delle parole mentre
     scrivi, la riga, la selezione e «leggi da qui» usano solo il dizionario dell'utente.
-  - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`lettore.parole_inglesi`).
+  - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`reader.english_words`).
     Vale anche per la voce dell'assistente.
-- **Nomi di file** ([grillo/nomi_file.py](grillo/nomi_file.py)): Piper, a differenza delle voci
+- **Nomi di file** ([grillo/file_names.py](../../grillo/file_names.py)): Piper, a differenza delle voci
   di Windows, non normalizza il testo, e «IMG_20240312_154502.jpg» gli arriva come una parola sola.
   - Si riscrive solo quello che sembra un nome di file: una parola con un'estensione nota o con un
     trattino basso, più le date scritte 2024-03-12.
@@ -266,25 +269,27 @@ touchpad](#il-rotore-sul-touchpad))
     per cifra, le sigle (IMG, CV) e le parole senza vocali lettera per lettera.
   - L'estensione si dice dopo «punto» («punto pi di effe»), anche doppia (.tar.gz, .xml.p7m). Le
     estensioni stanno nel modulo e non nel dizionario perché molte sono anche parole (app, log, c).
+  - Le parole per date, «punto» e «versione» seguono la lingua di Grillo
+    ([grillo/languages](../../grillo/languages/__init__.py)).
   - Vale per tutte le voci, prima del dizionario, ma come le parole inglesi non per il testo di un
     campo o di un documento.
-- **Etichette imparate** ([grillo/etichette.py](grillo/etichette.py)): per i controlli che non
+- **Etichette imparate** ([grillo/labels.py](../../grillo/labels.py)): per i controlli che non
   hanno un nome, come le icone.
   - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.
   - Grillo+Maiuscolo+E chiede il nome alla vista sul ritaglio dell'elemento: Invio lo salva.
-  - Da lì il lettore usa quel nome. Le etichette stanno in `etichette.json` accanto alle
-    impostazioni.
+  - Da lì il lettore usa quel nome. Le etichette stanno in `labels.json` accanto alle
+    impostazioni (`etichette.json` nella 0.1.x: si copia al primo avvio).
   - Un elemento si riconosce da programma, tipo e AutomationId; se l'AutomationId manca, da
     classe e posizione nella finestra.
 - **Grillo+Maiuscolo+D** descrive l'immagine o l'elemento dove sei arrivato, mandando alla vista
   il suo ritaglio.
-- **Revisione dello schermo, Grillo+Maiuscolo+R** ([grillo/revisione.py](grillo/revisione.py)):
+- **Revisione dello schermo, Grillo+Maiuscolo+R** ([grillo/review.py](../../grillo/review.py)):
   per le finestre che UI Automation non vede dentro, come un'app in sessione remota (per esempio un gestionale), un
   programma Java senza il suo ponte acceso o uno disegnato a mano. Lì il lettore trova solo pixel: Grillo+B ne legge le
   scritte di fila, ma non ci si può fermare su una e cliccarla.
   - Le scritte (OCR di Windows) e gli elementi senza testo (icone, caselle, campi vuoti) diventano
     un elenco nell'ordine di lettura. Tutto sul PC e senza modello: 0,2-1 s a schermata.
-  - Il ruolo si dice solo quando lo riconosce una regola fissa ([grillo/ruoli.py](grillo/ruoli.py)):
+  - Il ruolo si dice solo quando lo riconosce una regola fissa ([grillo/roles.py](../../grillo/roles.py)):
     pulsante, campo, casella o opzione con lo stato (selezionata), tendina. Un'icona si nomina
     dalla scritta accanto («icona, prima di Stampa»).
   - Tasti, finché si è in revisione: frecce giù e su (o Tab e Maiuscolo+Tab) l'elemento dopo e
@@ -294,7 +299,7 @@ touchpad](#il-rotore-sul-touchpad))
   - Dopo un clic si esce dalla revisione, perché la schermata cambia o si scrive nell'app: per
     rivederla si ripremono Grillo+Maiuscolo+R. Si esce anche se cambia la finestra in primo piano.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:
-    `tools\prova_revisione.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
+    `tools\check_review.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
 - **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
   comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, rotore, schermo dai pixel,
   voce, assistente, Grillo) e, in fondo, i [tasti senza il tasto Grillo](#tasti-senza-il-tasto-grillo):
@@ -303,7 +308,8 @@ touchpad](#il-rotore-sul-touchpad))
 - **Tasti personalizzabili**: nella finestra dei comandi scegli un comando, «Cambia il tasto» e
   premi il nuovo tasto. I tasti senza il tasto Grillo non si cambiano.
   - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
-  - Le scelte stanno in `tasti.json`, e il lettore le usa subito.
+  - Le scelte stanno in `keys.json` (`tasti.json` nella 0.1.x: si copia al primo avvio, e gli id italiani dei
+    comandi valgono ancora), e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
   `uiAccess`).
   - **LibreOffice**: del documento di Writer e delle celle di Calc non si legge il testo mentre ci
@@ -312,7 +318,7 @@ touchpad](#il-rotore-sul-touchpad))
     accessibilità. L'eco di quello che si scrive funziona.
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
-- **App che il lettore non legge**: `tools\diagnosi.bat` (o `tools\diagnosi_app.py`) si lancia con
+- **App che il lettore non legge**: `tools\diagnosi.bat` (o `tools\diagnose_app.py`) si lancia con
   Grillo aperto. Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
   di Windows e di UI Automation. I testi dello schermo sono mascherati (`--testi` li mostra); la
@@ -354,8 +360,8 @@ posto dove non si è mai stati si parte dal primo modo.
 - **A schermo**: per chi vede, al centro dello schermo che contiene la finestra in primo piano compare un disco con i modi,
   quello scelto in evidenza e il suo valore. Sparisce da solo dopo un secondo e mezzo, non prende il
   primo piano, non si clicca e non compare nelle catture dello schermo
-  ([grillo/interfaccia/disco.py](../grillo/interfaccia/disco.py)). Per vederlo senza Grillo:
-  `tools\demo_disco.py`.
+  ([grillo/ui/disc.py](../../grillo/ui/disc.py)). Per vederlo senza Grillo:
+  `tools\demo_disc.py`.
 
 Come provarlo, a mano (Grillo aperto):
 
@@ -405,9 +411,9 @@ Limiti:
   rimasto da una caduta, rimette i gesti com'erano allora: se nel frattempo li hai cambiati nelle
   impostazioni di Windows, tornano come prima.
 - Nei banchi di prova che fanno reagire Grillo anche ai tasti mandati da un programma
-  (`anche_finti`), lo spostamento nel testo dal rotore (caratteri, parole, righe) non funziona.
+  (`also_injected`), lo spostamento nel testo dal rotore (caratteri, parole, righe) non funziona.
 - **Non è ancora stata provata su un touchpad vero**: la logica è provata in automatico, il resto no.
-  Per provarla: `tools\prova_rotore.py` (Windows 11, Grillo chiuso) accende la modalità, chiede di
+  Per provarla: `tools\check_rotor.py` (Windows 11, Grillo chiuso) accende la modalità, chiede di
   toccare, ruotare e scorrere, e a fine prova scrive sullo schermo quanti quadri di dita sono arrivati, i gesti
   riconosciuti e i clic arrivati a un pulsante (devono essere zero). Dura al massimo 60 secondi, Esc per finire.
 
@@ -447,7 +453,7 @@ resterebbero mute. Grillo si mette al posto di chi riceve, su due canali:
 
 - **NVDA**: il servizio locale a cui parla `nvdaControllerClient.dll`. Lo ospita un piccolo programma
   a parte, `nativo\grillo_nvdactl.exe`, che il lettore avvia e chiude
-  ([come è fatto](../nativo/nvdactl/LEGGIMI.md)).
+  ([come è fatto](../../nativo/nvdactl/LEGGIMI.md)).
 - **JAWS**: l'oggetto `FreedomSci.JawsApi`, per le app che lo chiamano per nome. Grillo lo registra
   solo per il tuo utente e solo mentre è aperto.
 
@@ -546,7 +552,7 @@ stato fissa) né la grafica tattile: vanno disegnate con chi usa queste barre.
   che c'era, anche se nel frattempo è cambiato.
 - La barra non dipende dalla voce: con la voce zittita continua a mostrare tutto.
 
-**Tasti della barra.** Quelli di base seguono NVDA; si cambiano in `braille_tasti.json` (qui sotto).
+**Tasti della barra.** Quelli di base seguono NVDA; si cambiano in `braille_keys.json` (qui sotto).
 
 | Tasto | Che cosa fa |
 |---|---|
@@ -584,51 +590,64 @@ pagine web) la barra mostra l'intestazione della colonna quando si cambia colonn
 **Conferme dell'assistente.** Quando l'assistente chiede una conferma la domanda resta sulla barra finché non si
 risponde: s o n scritte sulla tastiera braille valgono come S e N.
 
-**Cambiare i tasti.** Nel file `braille_tasti.json`, accanto a `braille.json`, una combinazione per riga: i nomi
-dei tasti uniti da «+» (`punto1`…`punto8`, `spazio`, `avanti`, `indietro`, `joystick_su`… e, per le barre dei
-produttori, i nomi che si leggono nel diario della barra) e l'azione. Per esempio:
+**Cambiare i tasti.** Nel file `braille_keys.json`, accanto a `braille.json`, una combinazione per riga: i nomi
+dei tasti uniti da «+» (`dot1`…`dot8`, `space`, `space_left`, `space_right`, `forward`, `back`, `joystick_up`,
+`rocker_up`, `key_home`… e, per le barre dei produttori, i nomi che si leggono nel diario della barra) e l'azione.
+Per esempio:
 
 ```json
 {
-  "spazio+punto1+punto4": "comando:leggi_focus",
-  "bilanciere_su": "barra:indietro",
-  "punto8": null
+  "space+dot1+dot4": "command:read_focus",
+  "rocker_up": "display:back",
+  "dot8": null
 }
 ```
 
-Le azioni sono `barra:avanti`, `barra:indietro`, `barra:studio`, `tasti:` con una combinazione (`tasti:ctrl+s`,
-`tasti:alt+f4`) e `comando:` con il nome di un comando di Grillo (quelli della finestra dei comandi; il nome è nel
-diario della barra quando un tasto non ha comando). `null` toglie una combinazione. Il file si rilegge come
-`braille.json`.
+Le azioni sono `display:forward`, `display:back`, `display:study`, `keys:` con una combinazione (`keys:ctrl+s`,
+`keys:alt+f4`, `keys:shift+tab`) e `command:` con il nome di un comando di Grillo (quelli della finestra dei comandi;
+il nome è nel diario della barra quando un tasto non ha comando). `null` toglie una combinazione. Il file si rilegge
+come `braille.json`.
+
+I nomi della 0.1.x valgono ancora, per sempre: il file `braille_tasti.json` (letto se `braille_keys.json` non c'è;
+i due non si fondono), i tasti `punto1`, `spazio`, `avanti`, `bilanciere_su`, `tasto_inizio`…, le azioni
+`barra:avanti`, `tasti:maiusc+tab`, `comando:leggi_focus` con gli id italiani dei comandi. Il file non si
+copia né si riscrive: è scritto a mano.
 
 **Impostazioni**, categoria Braille: usare o no la barra, i driver dei produttori, il tipo di barra e la porta
-(per quelle che non si trovano da sole), la tabella (italiano a 6 punti, italiano a 8 punti di braille
-informatico, o la tabella a 8 punti di riserva), la durata degli avvisi, il cursore che lampeggia. Valgono
-subito. Le tabelle sono quelle di [liblouis](../nativo/liblouis/LEGGIMI.md), le stesse di
+(per quelle che non si trovano da sole), la tabella, la durata degli avvisi, il cursore che lampeggia.
+Valgono subito. Le tabelle sono: la predefinita della lingua di Grillo (italiano a 6 punti in italiano, inglese
+UEB di grado 1 in inglese), italiano a 6 punti, italiano a 8 punti di braille informatico, inglese UEB di grado 1,
+inglese americano a 8 punti di braille informatico e la tabella italiana a 8 punti di riserva. Sono quelle di [liblouis](../../nativo/liblouis/LEGGIMI.md), le stesse di
 NVDA; senza liblouis (un aggiornamento del solo codice non la porta) Grillo usa la tabella a 8 punti di
 riserva.
 
 **Come si presenta un elemento.** Quello che va sulla barra per un elemento, l'ordine e le abbreviazioni si
-scelgono nel file `braille.json`, accanto alle impostazioni (nella stessa cartella di `tasti.json`). Tutto è
+scelgono nel file `braille.json`, accanto alle impostazioni (nella stessa cartella di `keys.json`). Tutto è
 facoltativo; quello che manca resta com'è. Per esempio:
 
 ```json
 {
-  "ordine": ["nome", "ruolo", "stato", "posizione"],
-  "ruoli": {"pulsante": "btn", "collegamento": ""},
-  "stati": {"non selezionato": ""},
-  "per_ruolo": {"collegamento": {"ordine": ["ruolo", "nome"]}},
-  "app": {"excel": {"ordine": ["nome", "stato"]}}
+  "order": ["name", "role", "state", "position"],
+  "roles": {"button": "btn", "link": ""},
+  "states": {"not selected": ""},
+  "per_role": {"link": {"order": ["role", "name"]}},
+  "app": {"excel": {"order": ["name", "state"]}}
 }
 ```
 
-- `ordine`: i pezzi (`intestazione`, `nome`, `ruolo`, `stato`, `posizione`, `contesto`) e la loro sequenza; uno
-  che manca non si mostra. `intestazione` è quella della colonna in una tabella, `contesto` il titolo della
+- `order`: i pezzi (`header`, `name`, `role`, `state`, `position`, `context`) e la loro sequenza; uno
+  che manca non si mostra. `header` è l'intestazione della colonna in una tabella, `context` il titolo della
   finestra quando si cambia finestra.
-- `ruoli`, `stati`: come si scrive un ruolo o uno stato, con il nome che dice la voce; `""` lo toglie.
-- `per_ruolo`: un ordine diverso per un ruolo. Per gli elementi di cui la voce non dice il ruolo (una voce di
+- `roles`, `states`: come si scrive un ruolo o uno stato, con il suo id inglese (`button`, `check box`,
+  `checked`…, in [grillo/braille_presentation.py](../../grillo/braille_presentation.py)) o con il nome che dice la
+  voce; `""` lo toglie.
+- `per_role`: un ordine diverso per un ruolo. Per gli elementi di cui la voce non dice il ruolo (una voce di
   elenco) vale il nome che gli dà Windows.
 - `app`: le stesse regole, solo per un programma (il nome dell'eseguibile senza `.exe`).
+
+I nomi della 0.1.x valgono ancora, per sempre: `ordine`, `ruoli`, `stati`, `per_ruolo`, i pezzi `nome`,
+`ruolo`…, gli id italiani dei ruoli e degli stati (`pulsante`, `non selezionata`…). Se lo stesso file ha il nome
+italiano e quello inglese, vince l'inglese.
 
 Il file si rilegge quando cambi un'impostazione del braille o riavvii il lettore (Diagnostica, «Riavvia il
 lettore»). Se qualcosa non va, `logs\braille.log` dice che cosa è stato scartato e perché.

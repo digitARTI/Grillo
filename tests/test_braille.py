@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della logica del braille (braille.py): regioni, finestra, cursore, messaggi, instradamento.
+"""Tests of the braille logic (braille.py): regions, window, cursor, messages, routing.
 
-Logica pura: girano ovunque. Il traduttore è quello di prova (un carattere, una cella), così le
-celle si leggono come testo; il display è finto (display_finto in conftest.py).
+Pure logic: they run everywhere. The translator is the test one (one character, one cell), so
+the cells read as text; the display is fake (fake_display in conftest.py).
 """
 
 import pytest
@@ -63,7 +63,7 @@ def test_forward_and_back_scroll_one_window_and_say_when_it_ends(b, display):
     assert display.line == "a" * 20
     assert b.forward() is True
     assert display.line == "a" * 10 + " pls"
-    assert b.forward() is False  # non c'è altro: la riga non cambia
+    assert b.forward() is False  # nothing more: the line does not change
     assert display.line == "a" * 10 + " pls"
     assert b.back() is True
     assert display.line == "a" * 20
@@ -98,10 +98,10 @@ def test_a_routing_key_on_a_message_closes_it(b, display):
 
 
 def test_routing_in_the_text_says_which_character_to_bring_the_cursor_to(b, display):
-    b.text("uno due tre quattro cinque sei sette otto", 30)  # finestra dalla cella 20
+    b.text("uno due tre quattro cinque sei sette otto", 30)  # window from cell 20
     assert b.route(3) == 23
     assert b.route(19) == 39
-    assert b.route(25) is None  # fuori dalla finestra
+    assert b.route(25) is None  # outside the window
 
 
 def test_routing_after_the_end_of_the_text_goes_to_the_end(b, display):
@@ -116,7 +116,7 @@ def test_on_an_element_routing_does_not_bring_a_cursor(b, display):
 
 
 def test_the_translator_can_change_the_number_of_cells_and_the_maps_stay_right(display):
-    def double(text):  # ogni carattere diventa due celle, come un segno di maiuscola
+    def double(text):  # every character becomes two cells, like a capital sign
         cells, from_text, to_text = [], [], []
         for i, c in enumerate(text):
             from_text.append(len(cells))
@@ -125,7 +125,7 @@ def test_the_translator_can_change_the_number_of_cells_and_the_maps_stay_right(d
         return cells, from_text, to_text
 
     b = Braille(display, translate=double)
-    b.text("abcdefghijklmn", 12)  # il carattere 12 è alla cella 24: seconda finestra
+    b.text("abcdefghijklmn", 12)  # character 12 is at cell 24: second window
     assert display.line == "kkllmmnn"
     assert display.cursor == 4
     assert b.route(5) == 12
@@ -135,11 +135,11 @@ def test_a_bar_that_connects_shows_what_is_there_at_once(fake_display):
     b = Braille(None)
     line = "uno due tre quattro cinque sei sette otto"
     b.text(line, 30)
-    b.connect(fake_display)  # la finestra si rifà sulle celle della barra
+    b.connect(fake_display)  # the window is rebuilt on the bar's cells
     assert fake_display.line == line[20:40].rstrip() and fake_display.cursor == 10
     b.connect(None)
     b.element([("nome", "Invia"), ("ruolo", "pulsante")])
-    assert len(fake_display.written_ones) == 1  # staccata: non si scrive più
+    assert len(fake_display.written_ones) == 1  # detached: nothing is written anymore
 
 
 def test_changing_table_retranslates_what_is_there(b, display):
@@ -201,8 +201,8 @@ def test_an_answer_that_arrives_in_pieces_does_not_move_who_is_reading(b, displa
     b.forward()
     was_read = display.line
     b.reading("La prima frase della risposta è lunga. E poi la seconda.", resume=True)
-    assert display.line.startswith(was_read) and display.line != was_read   # stessa finestra, con il testo arrivato
-    b.reading("Un'altra cosa", resume=True)          # non prosegue: si riparte dall'inizio
+    assert display.line.startswith(was_read) and display.line != was_read   # same window, with the text that arrived
+    b.reading("Un'altra cosa", resume=True)          # does not continue: it starts over from the beginning
     assert display.line == "Un'altra cosa"
 
 
@@ -211,7 +211,7 @@ def test_every_new_thing_on_the_bar_raises_the_version(b):
     b.element([("nome", "Invia")])
     b.text("ciao", 0)
     b.reading("frase")
-    b.message("avviso", 0.0)                          # gli avvisi no: stanno sopra
+    b.message("avviso", 0.0)                          # notices do not: they sit above
     assert b.version == v + 3
 
 
@@ -222,7 +222,7 @@ def test_bold_and_selection_both_have_dots_7_and_8(fake_display):
 
 
 class _TwoLines:
-    """Una barra di 2 righe da 10 celle."""
+    """A bar of 2 lines of 10 cells."""
     cells, lines = 20, 2
 
     def __init__(self):
@@ -239,7 +239,7 @@ class _TwoLines:
 def test_on_multiple_lines_the_words_are_not_split():
     d = _TwoLines()
     b = Braille(d)
-    b.reading("buongiorno a tutti voi")          # «tutti» non ci sta nella prima riga: va sotto
+    b.reading("buongiorno a tutti voi")          # "tutti" does not fit in the first line: it goes below
     assert d.line(0) == "buongiorno"
     assert d.line(1) == "a tutti"
     b.forward()
@@ -249,12 +249,12 @@ def test_on_multiple_lines_the_words_are_not_split():
 def test_on_multiple_lines_cursor_and_routing_stay_on_the_right_character():
     d = _TwoLines()
     b = Braille(d)
-    line = "ciao a tutti quanti"                 # righe: «ciao a » + 3 vuote, poi «tutti »...
+    line = "ciao a tutti quanti"                 # lines: "ciao a " + 3 blanks, then "tutti "...
     b.text(line, line.index("tutti") + 1)
     assert d.line(0) == "ciao a" and d.line(1) == "tutti"
-    assert d.written_ones[-1][1] == 11                # la «u» di «tutti», seconda cella della seconda riga
+    assert d.written_ones[-1][1] == 11                # the "u" of "tutti", second cell of the second line
     assert b.route(11) == line.index("tutti") + 1
-    assert b.route(8) == line.index("tutti")  # una cella vuota in fondo alla riga porta alla parola dopo
+    assert b.route(8) == line.index("tutti")  # an empty cell at the end of the line leads to the next word
 
 
 def test_a_multi_line_bar_that_connects_redoes_the_newline():
@@ -268,5 +268,5 @@ def test_a_multi_line_bar_that_connects_redoes_the_newline():
 def test_a_selected_space_that_wraps_does_not_mark_the_word_after():
     d = _TwoLines()
     b = Braille(d, highlight=str.upper)
-    b.text("buongiorno a tutti", 0, selection=(10, 11))   # solo lo spazio dopo «buongiorno», saltato a capo
+    b.text("buongiorno a tutti", 0, selection=(10, 11))   # only the space after "buongiorno", wrapped to the next line
     assert d.line(0) == "buongiorno" and d.line(1) == "a tutti"

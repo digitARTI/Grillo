@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""Rigenera l'elenco delle librerie in THIRD_PARTY.md da requirements-windows.lock.
+r"""Regenerates the list of libraries in THIRD_PARTY.md from requirements-windows.lock.
 
-    python tools/generate_third_party.py              riscrive l'elenco (legge le licenze da PyPI)
-    python tools/generate_third_party.py --controlla  senza rete: l'elenco in THIRD_PARTY.md combacia con il file?
+    python tools/generate_third_party.py              rewrites the list (reads the licenses from PyPI)
+    python tools/generate_third_party.py --controlla  without network: does the list in THIRD_PARTY.md match the file?
 
-Le licenze si leggono dai metadati di PyPI; dove PyPI non dice abbastanza (o dice troppo poco, come per i
-pacchetti che portano dentro altri programmi: FFmpeg, espeak-ng, Qt) vale la tabella NOTE qui sotto, scritta a
-mano dopo aver letto i file di licenza dentro i pacchetti per Windows. Una libreria nuova con la licenza
-«da verificare» va guardata a mano e aggiunta a NOTE.
+Licenses are read from PyPI's metadata; where PyPI does not say enough (or says too little, as for
+packages that bundle other programs: FFmpeg, espeak-ng, Qt) the NOTE table below applies, written by
+hand after reading the license files inside the Windows packages. A new library with the license
+«to be verified» must be looked at by hand and added to NOTES.
 """
 
 import argparse
@@ -23,20 +23,21 @@ ROOT = Path(__file__).resolve().parent.parent
 LOCK = ROOT / "requirements-windows.lock"
 DOC = ROOT / "THIRD_PARTY.md"
 HOME, END = "<!-- inizio-librerie -->", "<!-- fine-librerie -->"
+TO_VERIFY = "to be verified"  # a license PyPI does not give: to read by hand and add to NOTES
 
 NOTES = {
-    "espeakng-loader": "MIT (il caricatore); contiene espeak-ng, GPL-3.0-or-later",
+    "espeakng-loader": "MIT (the loader); contains espeak-ng, GPL-3.0-or-later",
     "kokoro-onnx": "MIT",
     "omegaconf": "BSD-3-Clause",
     "tokenizers": "Apache-2.0",
-    "av": "BSD-3-Clause; contiene FFmpeg compilato con parti GPL (x264, x265)",
-    "opencv-python-headless": "Apache-2.0; contiene FFmpeg (LGPL-2.1)",
-    "onnxruntime": "MIT (con ThirdPartyNotices.txt)",
+    "av": "BSD-3-Clause; contains FFmpeg built with GPL parts (x264, x265)",
+    "opencv-python-headless": "Apache-2.0; contains FFmpeg (LGPL-2.1)",
+    "onnxruntime": "MIT (with ThirdPartyNotices.txt)",
     "phonemizer": "GPL-3.0-or-later",
-    "piper-tts": "GPL-3.0-or-later (con g2pW, Apache-2.0)",
-    "pyside6-essentials": "LGPL-3.0 (si sceglie questa tra LGPL-3.0, GPL-2.0 e GPL-3.0)",
-    "shiboken6": "LGPL-3.0 (come PySide6)",
-    "tqdm": "MPL-2.0 e MIT",
+    "piper-tts": "GPL-3.0-or-later (with g2pW, Apache-2.0)",
+    "pyside6-essentials": "LGPL-3.0 (chosen among LGPL-3.0, GPL-2.0 and GPL-3.0)",
+    "shiboken6": "LGPL-3.0 (like PySide6)",
+    "tqdm": "MPL-2.0 and MIT",
     "certifi": "MPL-2.0",
     "colorlog": "MIT",
     "pathvalidate": "MIT",
@@ -61,7 +62,7 @@ def read_lock() -> list[tuple[str, str]]:
 
 
 def short_version(v: str) -> str:
-    return v.split("!")[-1]  # winrt ha un «epoch» nella versione: per chi legge non serve
+    return v.split("!")[-1]  # winrt has an «epoch» in the version: the reader does not need it
 
 
 def pypi_license(n: str, v: str) -> str:
@@ -71,7 +72,7 @@ def pypi_license(n: str, v: str) -> str:
         d = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/{n}/json", timeout=30))["info"]
     lic = d.get("license_expression") or (d.get("license") or "").split("\n")[0][:70]
     cl = "; ".join(c.split(" :: ")[-1] for c in d.get("classifiers", []) if c.startswith("License ::"))
-    return lic.strip() or cl or "da verificare"
+    return lic.strip() or cl or TO_VERIFY
 
 
 def line(n: str, v: str, lic: str) -> str:
@@ -88,7 +89,7 @@ def list_from_pypi() -> list[str]:
 def list_in_document() -> list[str]:
     t = DOC.read_text(encoding="utf-8")
     if HOME not in t or END not in t:
-        sys.exit(f"Mancano i segnaposto {HOME} e {END} in THIRD_PARTY.md")
+        sys.exit(f"The placeholders {HOME} and {END} are missing in THIRD_PARTY.md")
     body = t.split(HOME, 1)[1].split(END, 1)[0]
     return [r for r in body.splitlines() if r.startswith("- ")]
 
@@ -101,27 +102,27 @@ def main() -> int:
         in_lock = {(canonical_name(n), short_version(v)) for n, v in read_lock()}
         in_doc = {(canonical_name(r[2:].split(" ")[0]), r[2:].split(" ")[1].rstrip(":")) for r in list_in_document()}
         if in_lock != in_doc:
-            print("THIRD_PARTY.md non combacia con requirements-windows.lock: rigenerarlo con tools/generate_third_party.py")
+            print("THIRD_PARTY.md does not match requirements-windows.lock: regenerate it with tools/generate_third_party.py")
             for x in sorted(in_lock ^ in_doc):
-                print("  ", "solo nel file" if x in in_lock else "solo nel documento", x)
+                print("  ", "only in the lock file" if x in in_lock else "only in the document", x)
             return 1
-        missing_ones = [r for r in list_in_document() if "da verificare" in r]
+        missing_ones = [r for r in list_in_document() if TO_VERIFY in r]
         if missing_ones:
-            print("Licenze ancora da verificare:\n  " + "\n  ".join(missing_ones))
+            print("Licenses still to be verified:\n  " + "\n  ".join(missing_ones))
             return 1
-        print(f"THIRD_PARTY.md combacia con il file: {len(in_lock)} librerie.")
+        print(f"THIRD_PARTY.md matches the lock file: {len(in_lock)} libraries.")
         return 0
     lines = list_from_pypi()
     t = DOC.read_text(encoding="utf-8")
     before, rest = t.split(HOME, 1)
     _, after = rest.split(END, 1)
     t = f"{before}{HOME}\n" + "\n".join(lines) + f"\n{END}{after}"
-    t = re.sub(r"\(le \d+ del pacchetto", f"(le {len(lines)} del pacchetto", t)
+    t = re.sub(r"\(the \d+ in the package", f"(the {len(lines)} in the package", t)
     DOC.write_text(t, encoding="utf-8")
-    print(f"{len(lines)} librerie scritte in THIRD_PARTY.md")
+    print(f"{len(lines)} libraries written in THIRD_PARTY.md")
     for r in lines:
-        if "da verificare" in r:
-            print("  da verificare:", r)
+        if TO_VERIFY in r:
+            print("  to verify:", r)
     return 0
 
 

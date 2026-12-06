@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della testata del README e del workflow della glance card.
+"""Tests of the README header and of the glance card workflow.
 
-Logica pura sul testo: girano ovunque. Chi legge il README con un lettore di schermo sente solo il testo
-alternativo delle immagini, quindi ogni immagine deve averne uno che dica che cosa mostra.
+Pure logic on the text: they run everywhere. Whoever reads the README with a screen reader hears only the
+alt text of the images, so every image must have one that says what it shows.
 """
 
 import re

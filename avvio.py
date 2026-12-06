@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""Avvia Grillo, dopo aver applicato un aggiornamento pronto.
+r"""Start Grillo, after applying a ready update.
 
     python -m avvio [--dopo PID]
 
-Sta fuori dalla cartella grillo\ proprio perché un aggiornamento non la sostituisce mai: se la versione
-nuova è rotta (anche un errore nel suo codice che le impedisce di caricarsi), qui si può ancora rimettere
-la vecchia. Per lo stesso motivo non importa niente dal pacchetto grillo prima di averlo sistemato: carica
-grillo\aggiorna.py dal suo percorso (e, se quello non si carica, quello della versione precedente).
---dopo PID aspetta che quel processo si chiuda (un Grillo che si riavvia da sé dopo un aggiornamento).
+It sits outside the grillo\ folder precisely because an update never replaces it: if the new version
+is broken (even an error in its code that stops it loading), here the old one can still be put back. For the same
+reason it imports nothing from the grillo package before having fixed it: it loads
+grillo\aggiorna.py from its path (and, if that does not load, the one of the previous version).
+--dopo PID waits for that process to close (a Grillo that restarts itself after an update).
 """
 
 import importlib.util
 import json
+import logging
 import os
 import runpy
 import subprocess
@@ -21,15 +22,26 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-MUTEX = "Local\\Grillo"  # lo stesso di grillo/config.py (INSTANCE_MUTEX): c'è finché Grillo è aperto
+MUTEX = "Local\\Grillo"  # the same as grillo/config.py (INSTANCE_MUTEX): it exists as long as Grillo is open
 
 
-def _json(path: Path) -> dict:
+def _json(path: Path, policies: bool = False) -> dict:
+    """The JSON object in the file, {} if it is missing or broken. «utf-8-sig»: PowerShell 5 writes a BOM.
+    A broken policies file counts as empty (no lock from it), as in grillo/settings.py, with a log line."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
         return {}
+    except Exception as e:
+        if policies:
+            logging.getLogger("grillo.avvio").warning("%s cannot be read (%s): no policies from it", path,
+                                                      type(e).__name__)
+        return {}
+    if not isinstance(data, dict):
+        if policies:
+            logging.getLogger("grillo.avvio").warning("%s: not a JSON object, no policies from it", path)
+        return {}
+    return data
 
 
 def _windows_it() -> bool:
@@ -42,37 +54,65 @@ def _windows_it() -> bool:
 
 
 def language() -> str:
-    """«it» o «en»: GRILLO_LANGUAGE, poi general.language (come grillo/settings.py: criteri bloccati
-    dell'IT, file dell'utente, criteri predefiniti), poi la lingua di Windows. Solo libreria standard: non
-    importa niente da grillo\\, che a metà aggiornamento può essere a pezzi. Non solleva mai."""
+    """One of "it" or "en": GRILLO_LANGUAGE, then general.language (as grillo/settings.py: policies locked by the
+    IT administrators, the user's file, default policies), then Windows's language. Standard library only: it
+    imports nothing from grillo\\, which in the middle of an update may be in pieces. It never raises.
+
+    It reads the new names and those of 0.1.x (docs/compat-contracts.md): settings.json, otherwise
+    impostazioni.json (the first start after the update has not copied it yet); policies.json and
+    criteri.json, both (where they disagree criteri.json wins); the sections locked/defaults and bloccate/predefinite;
+    GRILLO_SETTINGS or GRILLO_IMPOSTAZIONI, GRILLO_POLICIES or GRILLO_CRITERI, with the value "none" or "nessuno"."""
     choice = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
     if choice in ("en", "it"):
         return choice
     try:
-        def file(variable: str, normal: Path) -> Path | None:
-            v = os.environ.get(variable, "").strip()
-            return normal if not v else (None if v.lower() == "nessuno" else Path(v))
+        def file(variables: tuple, normal: Path) -> Path | None:
+            for variable in variables:
+                v = os.environ.get(variable, "").strip()
+                if v:
+                    return None if v.lower() in ("none", "nessuno") else Path(v)
+            return normal
+
+        def first(*paths: Path) -> Path:
+            return next((f for f in paths if f.exists()), paths[0])
+
+        def both(folder: Path) -> list[Path]:
+            # policies.json and criteri.json of one level both count; criteri.json comes last and wins where
+            # they disagree (grillo/settings.py, policies_files): a new policies.json never hides a lock.
+            return [f for f in (folder / "policies.json", folder / "criteri.json") if f.exists()]
+
+        def section(data: dict, *names: str) -> dict:
+            out = {}
+            for name in names:  # the last one wins: the English name
+                if isinstance(data.get(name), dict):
+                    out.update(data[name])
+            return out
 
         appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
         programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
-        user = file("GRILLO_IMPOSTAZIONI", appdata / "Grillo" / "impostazioni.json")
-        machine = file("GRILLO_CRITERI", programdata / "Grillo" / "criteri.json")
-        policies = [_json(f) for f in (ROOT / "criteri.json", machine) if f is not None]  # l'ultimo vince
-        levels = [(c.get("bloccate") or {}) for c in policies]
-        values = (_json(user).get("valori") if user is not None else None) or {}
-        defaults = [c.get("predefinite") or {} for c in policies]
-        for source in (*reversed(levels), values, *reversed(defaults)):
+        folder = appdata / "Grillo"
+        user = file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"),
+                    first(folder / "settings.json", folder / "impostazioni.json"))
+        machine_default = programdata / "Grillo" / "policies.json"
+        machine = file(("GRILLO_POLICIES", "GRILLO_CRITERI"), machine_default)
+        machine_files = both(machine_default.parent) if machine == machine_default else [machine] if machine else []
+        policies = [_json(f, policies=True) for f in both(ROOT) + machine_files]  # the last one wins
+        levels = [section(c, "bloccate", "locked") for c in policies]
+        data = _json(user) if user is not None else {}
+        values = data.get("values") if "values" in data else data.get("valori")
+        defaults = [section(c, "predefinite", "defaults") for c in policies]
+        for source in (*reversed(levels), values or {}, *reversed(defaults)):
             if isinstance(source, dict) and "general.language" in source:
                 choice = str(source["general.language"]).strip().lower()
                 if choice in ("en", "it"):
                     return choice
-                break  # «auto» o un valore che non va: lingua di Windows
+                break  # "auto" or a value that does not work: Windows's language
     except Exception:
         pass
     return "it" if _windows_it() else "en"
 
 
-# I testi di questo file (en, it): non si può usare il catalogo di grillo\\ prima di averlo sistemato.
+# The texts of this file (en, it): the catalog of grillo\\ cannot be used before it has been fixed.
 TEXTS = {
     "recuperata": {"en": "The update did not finish: I put the previous version back.",
                    "it": "L'aggiornamento non è finito: ho rimesso la versione precedente."},
@@ -95,7 +135,7 @@ def _load(folder: str):
 
 
 def _update():
-    for folder in ("grillo", "grillo.vecchia"):  # la nuova, e se è rotta quella di prima
+    for folder in ("grillo", "grillo.vecchia"):  # the new one, and if it is broken the previous one
         try:
             return _load(folder)
         except Exception:
@@ -104,21 +144,21 @@ def _update():
 
 
 def _recover() -> None:
-    """Un'applicazione interrotta tra le due rinomine (PC spento, antivirus): senza grillo\\ Grillo resta muto.
-    Si rimette la vecchia prima di fare qualsiasi altra cosa, senza dipendere da nessun file di grillo\\."""
+    """An application interrupted between the two renames (PC switched off, antivirus): without grillo\\ Grillo stays mute.
+    The old one is put back before doing anything else, without depending on any file of grillo\\."""
     grillo, old = ROOT / "grillo", ROOT / "grillo.vecchia"
     if not grillo.exists() and old.is_dir():
         for attempt in range(5):
             try:
                 os.replace(old, grillo)
-                os.environ["GRILLO_AVVISO"] = message("recuperata")
+                os.environ["GRILLO_NOTICE"] = message("recuperata")
                 return
             except OSError:
                 time.sleep(1)
 
 
 def _already_open() -> bool:
-    """Un altro Grillo gira: niente scambi di cartelle sotto i suoi piedi, e questo avvio non conta."""
+    """Another Grillo is running: no folder swaps under its feet, and this start does not count."""
     if sys.platform != "win32":
         return False
     import ctypes
@@ -143,8 +183,8 @@ def _wait_for(pid: int, seconds: float = 30.0) -> None:
 
 
 def restart_environment(environment=None) -> dict:
-    """L'ambiente del Grillo che riparte, come Supervisore.ambiente_rilancio(): la lingua messa da questo
-    lanciatore (col segno) non passa, il nuovo avvio la rilegge; quella scelta dall'utente resta."""
+    """The environment of the Grillo that restarts, like Supervisor.restart_environment(): the language set by this
+    launcher (with the mark) does not pass, the new start reads it again; the one the user chose stays."""
     env = dict(os.environ if environment is None else environment)
     if env.pop("GRILLO_LANGUAGE_FROM_LAUNCHER", ""):
         env.pop("GRILLO_LANGUAGE", None)
@@ -168,8 +208,8 @@ def main() -> None:
         del sys.argv[i:i + 2]
     update = None
     if not os.environ.get("GRILLO_LANGUAGE", "").strip():
-        # Anche aggiorna.py e i processi figli la seguono. Il segno dice a chi rilancia che l'ha messa questo
-        # lanciatore (non l'utente): il Grillo nuovo deve rileggere l'impostazione, che può essere cambiata.
+        # aggiorna.py and the child processes follow it too. The mark tells whoever relaunches that this
+        # launcher set it (not the user): the new Grillo must read the setting again, which may have changed.
         os.environ["GRILLO_LANGUAGE"] = language()
         os.environ["GRILLO_LANGUAGE_FROM_LAUNCHER"] = "1"
     if not _already_open():
@@ -182,7 +222,7 @@ def main() -> None:
                 if version:
                     notice = message("aggiornato", version=version)
             except Exception as e:
-                # Solo i testi pensati per essere detti arrivano all'utente; il resto è un errore tecnico.
+                # Only the texts meant to be said reach the user; the rest is a technical error.
                 notice = str(e) if type(e).__name__ == "ErroreAggiornamento" else \
                     message("non_applicato")
             try:
@@ -190,18 +230,18 @@ def main() -> None:
             except Exception:
                 pass
         if notice:
-            os.environ["GRILLO_AVVISO"] = notice  # lo dice il supervisore quando il lettore è pronto
+            os.environ["GRILLO_NOTICE"] = notice  # the supervisor says it when the reader is ready
     try:
         runpy.run_module("grillo", run_name="__main__", alter_sys=True)
     except SystemExit:
         raise
     except Exception:
-        # La versione nuova non si carica: se era in prova si rimette la vecchia e si riparte.
+        # The new version does not load: if it was on trial the old one is put back and it restarts.
         if update:
             try:
                 text = update.fallita(ROOT)
                 if text:
-                    os.environ["GRILLO_AVVISO"] = text  # lo dirà il Grillo che riparte, con la versione di prima
+                    os.environ["GRILLO_NOTICE"] = text  # said by the Grillo that restarts, with the previous version
                     _relaunch()
                     return
             except Exception:

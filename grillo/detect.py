@@ -1,30 +1,30 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Rilevatore classico degli elementi senza testo (icone, caselle, campi, pulsanti con un
-simbolo) per le finestre che si vedono solo come pixel, a complemento dell'OCR.
+"""Classic detector of elements without text (icons, checkboxes, fields, buttons with a
+symbol) for windows that are seen only as pixels, complementing the OCR.
 
-Segna i pixel di bordo con un gradiente morfologico, toglie le linee lunghe (cornici,
-separatori), unisce i tratti vicini con una piccola dilatazione (un'icona è fatta di più
-tratti) e prende le componenti connesse di dimensioni plausibili, senza doppioni.
-Nessun addestramento: misurato sul campione di GroundCUA (tools/bench_detectors.py,
-rilevatore "componenti") trova il 91% degli elementi che l'OCR di Windows non vede,
-con il 90% di precisione e 0,07 s a schermata.
+It marks the edge pixels with a morphological gradient, removes the long lines (frames,
+separators), joins nearby strokes with a small dilation (an icon is made of several
+strokes) and takes the connected components of plausible size, without duplicates.
+No training: measured on the GroundCUA sample (tools/bench_detectors.py,
+"components" detector) it finds 91% of the elements the Windows OCR does not see,
+with 90% precision and 0.07 s per screen.
 """
 
 import cv2
 import numpy as np
 from PIL import Image
 
-GRAD = 40         # salto di colore (0-255, canale peggiore) che fa bordo
-LINE = 40         # linee dritte più lunghe di così (pixel a 1080p) sono cornici, non elementi
-GROW = 3          # dilatazione che unisce i tratti di un elemento
-MIN_SIDE = 5      # riquadri accettati, in pixel a 1080p
+GRAD = 40         # color jump (0-255, worst channel) that makes an edge
+LINE = 40         # straight lines longer than this (pixels at 1080p) are frames, not elements
+GROW = 3          # dilation that joins the strokes of an element
+MIN_SIDE = 5      # boxes accepted, in pixels at 1080p
 MIN_LONG = 10
 MAX_W = 400
 MAX_H = 120
 MAX_AREA = 400 * 60
-SHRINK = 1        # toglie la dilatazione dal riquadro finale
-IOU_DUP = 0.6     # sovrapposizione oltre la quale due riquadri sono lo stesso elemento
+SHRINK = 1        # removes the dilation from the final box
+IOU_DUP = 0.6     # overlap beyond which two boxes are the same element
 
 Box = tuple[int, int, int, int]
 
@@ -39,11 +39,11 @@ def _iou(a: Box, b: Box) -> float:
 
 
 def propose(img: Image.Image) -> list[Box]:
-    """Riquadri (x1, y1, x2, y2) in pixel dell'immagine."""
+    """Boxes (x1, y1, x2, y2) in image pixels."""
     a = np.asarray(img.convert("RGB"))
     if min(a.shape[:2]) < 8:
         return []
-    s = max(1.0, a.shape[0] / 1080)  # scala rispetto a 1080p
+    s = max(1.0, a.shape[0] / 1080)  # scale relative to 1080p
     g = cv2.morphologyEx(a, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
     mask = (cv2.max(cv2.max(g[:, :, 0], g[:, :, 1]), g[:, :, 2]) >= GRAD).astype(np.uint8)
     n = round(LINE * s)
@@ -61,7 +61,7 @@ def propose(img: Image.Image) -> list[Box]:
             continue
         boxes.append((int(x + SHRINK), int(y + SHRINK), int(x + w - SHRINK), int(y + h - SHRINK)))
     out: list[Box] = []
-    for b in sorted(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1])):  # i più piccoli vincono
+    for b in sorted(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1])):  # the smallest win
         if all(_iou(b, o) < IOU_DUP for o in out):
             out.append(b)
     return out

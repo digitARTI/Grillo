@@ -1,15 +1,15 @@
 @echo off
 rem SPDX-License-Identifier: GPL-3.0-or-later
 rem Copyright (C) 2026 digitARTI
-rem Diagnosi delle applicazioni che Grillo non legge: vedi tools\diagnose_app.py.
-rem Usa il Python del progetto, se c'e', altrimenti quello di Grillo installato,
-rem altrimenti quello della VM di prova.
+rem Diagnosis of the applications Grillo does not read: see tools\diagnose_app.py.
+rem Uses the project's Python if there is one, otherwise the installed Grillo's,
+rem otherwise the test VM's.
 set "PY=%~dp0..\.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=%LOCALAPPDATA%\Grillo\python\python.exe"
-rem Sulla VM di prova (environment/): il Python delle prove, accanto a C:\Grillo-prove\codice.
+rem On the test VM (environment/): the tests' Python, next to C:\Grillo-prove\codice.
 if not exist "%PY%" set "PY=C:\Grillo-prove\venv\Scripts\python.exe"
 if not exist "%PY%" (
-  echo Non trovo il Python di Grillo: installa Grillo e riprova.
+  echo Cannot find Grillo's Python: install Grillo and try again.
   pause
   exit /b 1
 )

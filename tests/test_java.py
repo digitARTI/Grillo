@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della logica pura dei programmi Java (girano ovunque: niente Windows, niente Java)."""
+"""Tests of the pure logic of Java programs (they run everywhere: no Windows, no Java)."""
 
 from grillo import java as j
 
@@ -81,13 +81,13 @@ def test_the_frame_of_a_java_window():
 
 
 def test_an_open_menu_is_not_checked():
-    # di un menu aperto Java dice anche «checked»: non è una spunta
+    # of an open menu Java also says "checked": it is not a tick
     d = j.description(info("menu", "File", "enabled,selected,checked"), kind=j.MENU_ITEM, amount=2)
     assert d["di_menu"] == ["sottomenu"]
     assert j.description(info("radio button", "Grande", "enabled,checked"), kind=j.MENU_ITEM)["di_menu"] == ["spuntata"]
 
 
 def test_which_state_changes_count_as_a_focus():
-    # le voci di menu semplici non mandano altro: diventano «scelte» o «a fuoco»
+    # plain menu items send nothing else: they become "choices" or "focused"
     assert j.choice_now("enabled,focusable,visible,showing,selected") and j.choice_now("focused")
     assert not j.choice_now("enabled,visible") and not j.choice_now("") and not j.choice_now(None)

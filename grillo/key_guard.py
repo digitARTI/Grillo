@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La guardia del gancio della tastiera (keys.py).
+"""The keyboard hook's guard (keys.py).
 
-Windows toglie senza avvisare un gancio di tastiera a basso livello che ci mette troppo a rispondere
-(LowLevelHooksTimeout). Succede quando il processo è sotto sforzo: da quel momento Grillo non sente
-più nessun tasto, nemmeno quelli per chiuderlo.
+Windows silently removes a low-level keyboard hook that takes too long to answer
+(LowLevelHooksTimeout). It happens when the process is under strain: from then on Grillo hears
+no key at all, not even the ones to close it.
 
-Per accorgersene, la guardia riceve gli stessi tasti per un'altra strada, il «raw input», che non passa
-dai ganci e non ha quel limite. Ogni secondo confronta: se la tastiera ha mandato dei tasti e il
-gancio no, chiede a keys.py di rimetterlo.
+To notice, the guard receives the same keys another way, "raw input", which does not go through
+hooks and has no such limit. Every second it compares: if the keyboard sent keys and the
+hook did not, it asks keys.py to put it back.
 
-Un'eccezione: quando in primo piano c'è un programma avviato come amministratore, Windows non manda i
-tasti al gancio di un programma normale (UIPI). Lì il gancio non è staccato, e la guardia non fa
-niente: per questo il primo piano si controlla prima di rimettere.
+One exception: when a program started as administrator is in front, Windows does not send keys
+to a normal program's hook (UIPI). There the hook is not detached, and the guard does
+nothing: that is why the foreground is checked before putting it back.
 """
 
 import collections
@@ -64,13 +64,13 @@ advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c
 
 _WM_INPUT, _WM_TIMER = 0x00FF, 0x0113
 _HWND_MESSAGE = wintypes.HWND(-3)
-_RIDEV_INPUTSINK = 0x00000100  # anche quando la finestra (invisibile) non ha il focus
+_RIDEV_INPUTSINK = 0x00000100  # even when the (invisible) window does not have the focus
 _EVERY_MS = 1000
 _CLASS = "GrilloGuardiaTastiera"
 
 
 def _elevated(process) -> bool | None:
-    """Se il processo (un handle) gira come amministratore; None se non si può sapere."""
+    """Whether the process (a handle) runs as administrator; None if it cannot be known."""
     token = wintypes.HANDLE()
     if not advapi32.OpenProcessToken(process, 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
         return None
@@ -87,16 +87,16 @@ _IO: list[bool] = []
 
 
 def _io_elevated() -> bool:
-    """Se Grillo stesso gira come amministratore (allora vede tutti): si chiede una volta sola."""
+    """Whether Grillo itself runs as administrator (then it sees everyone): asked only once."""
     if not _IO:
         _IO.append(bool(_elevated(kernel32.GetCurrentProcess())))
     return _IO[0]
 
 
 def normal_foreground() -> bool:
-    """Vero se in primo piano c'è una finestra di un programma che manda i tasti al nostro gancio: non
-    il desktop sicuro (nessuna finestra), non un programma avviato come amministratore (se noi non lo
-    siamo). Nel dubbio falso: meglio non rimettere un gancio che non si era staccato."""
+    """True if in front there is a window of a program that sends keys to our hook: not
+    the secure desktop (no window), not a program started as administrator (if we are
+    not). When in doubt false: better not to put back a hook that was not detached."""
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
         return False
@@ -118,11 +118,11 @@ def normal_foreground() -> bool:
 class Guard:
     def __init__(self, keys):
         self.keys = keys
-        self.raw_count = 0  # gli eventi della tastiera visti dal raw input
-        # (grezzi, visti dal gancio) a ogni controllo: la finestra è tra il più vecchio e l'ultimo
+        self.raw_count = 0  # the keyboard events seen by raw input
+        # (raw, seen by the hook) at every check: the window is between the oldest and the last
         self._counts: collections.deque = collections.deque(maxlen=3)
         self.activate = False
-        self._proc = _WNDPROC(self._window)  # tenuto in vita: Windows lo richiama
+        self._proc = _WNDPROC(self._window)  # kept alive: Windows calls it back
         threading.Thread(target=self._run, name="tasti-guardia", daemon=True).start()
 
     def _window(self, hwnd, msg, wparam, lparam):
@@ -134,7 +134,7 @@ class Guard:
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
     def check(self) -> bool:
-        """Un controllo (uno al secondo): rimette il gancio se si è staccato; vero se l'ha chiesto."""
+        """One check (one per second): puts the hook back if it was detached; true if it did."""
         try:
             self._counts.append((self.raw_count, self.keys.seen_ones))
             if len(self._counts) < self._counts.maxlen:
@@ -143,7 +143,7 @@ class Guard:
             if self.keys.detached(g1 - g0, v1 - v0, time.monotonic()) and normal_foreground():
                 log.warning("The keyboard hook no longer hears the keys: installing it again")
                 self.keys.restore()
-                self._counts.clear()  # si ricomincia a contare col gancio nuovo
+                self._counts.clear()  # counting starts again with the new hook
                 return True
         except Exception:
             log.exception("Keyboard hook check failed")
@@ -151,14 +151,14 @@ class Guard:
 
     def _run(self) -> None:
         instance = kernel32.GetModuleHandleW(None)
-        name = f"{_CLASS}{id(self)}"  # una classe per guardia: nelle prove ce n'è più d'una per processo
+        name = f"{_CLASS}{id(self)}"  # one class per guard: in tests there is more than one per process
         class_name = _WNDCLASS(lpfnWndProc=self._proc, hInstance=instance, lpszClassName=name)
         user32.RegisterClassW(ctypes.byref(class_name))
         hwnd = user32.CreateWindowExW(0, name, "", 0, 0, 0, 0, 0, _HWND_MESSAGE, None, instance, None)
         if not hwnd:
             log.warning("Keyboard guard without a window (error %d)", ctypes.get_last_error())
             return
-        keyboard = _RAWINPUTDEVICE(0x01, 0x06, _RIDEV_INPUTSINK, hwnd)  # desktop generico, tastiera
+        keyboard = _RAWINPUTDEVICE(0x01, 0x06, _RIDEV_INPUTSINK, hwnd)  # generic desktop, keyboard
         if not user32.RegisterRawInputDevices(ctypes.byref(keyboard), 1, ctypes.sizeof(keyboard)):
             log.warning("Keyboard guard without raw input (error %d)", ctypes.get_last_error())
             return
