@@ -89,7 +89,7 @@ class Speaker:
         if CONFIG.tts_backend == "kokoro":
             self._load_kokoro()
         if CONFIG.tts_backend == "piper" or (CONFIG.tts_backend == "kokoro" and not self._kokoro) or \
-                (CONFIG.tts_backend == "lettore" and not output):
+                (CONFIG.tts_backend == "reader" and not output):
             self._load_piper()
 
     def stop(self) -> None:
@@ -120,14 +120,14 @@ class Speaker:
         self._stop.clear()
         if self._output and hasattr(self._output, "display"):
             self._output.display(text)   # anche sulla barra braille, qualunque voce la dica
-        if CONFIG.tts_backend == "lettore" and self._output:
+        if CONFIG.tts_backend == "reader" and self._output:
             return self._output.text(text, self._stop)
         if CONFIG.tts_backend == "kokoro" and self._kokoro:
             try:
                 return self._say_kokoro(text)
             except Exception as e:
                 log.warning("Kokoro failed (%s: %s): using Piper", type(e).__name__, e)
-        if CONFIG.tts_backend in ("piper", "kokoro", "lettore"):
+        if CONFIG.tts_backend in ("piper", "kokoro", "reader"):
             if not self._piper:
                 self._load_piper()
             if self._piper:

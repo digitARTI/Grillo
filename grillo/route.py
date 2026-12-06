@@ -187,14 +187,14 @@ def prepare(wait: bool = False) -> None:
         try:
             from .settings import read
 
-            if not read("intelligenti.classificatore"):
+            if not read("smart.classifier"):
                 log.info("Classificatore dei comandi detti: spento nelle impostazioni")
                 return
             if not (FOLDER / "onnx" / MODEL_FILE).exists():
                 log.info("Classificatore dei comandi detti: modello assente (%s), vale solo la grammatica", FOLDER)
                 return
             t0 = time.perf_counter()
-            _classifier = Classifier(Embedding(), threshold=read("intelligenti.soglia_comandi"))
+            _classifier = Classifier(Embedding(), threshold=read("smart.command_threshold"))
             log.info("Classificatore dei comandi detti pronto in %.1f s (%d esempi)", time.perf_counter() - t0,
                      len(_classifier.classes))
         except Exception:

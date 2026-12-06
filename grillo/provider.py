@@ -5,14 +5,14 @@
 Tutti parlano l'API «chat completions» di OpenAI. Il motore si sceglie nelle impostazioni
 (settings.py, categoria «Motori dell'assistente») o, in sviluppo, con le variabili di sempre:
 
-    motori.cervello.servizio    LLM_PROVIDER    uno dei nomi in PROVIDERS (predefinito: openai)
-    motori.cervello.chiave      LLM_API_KEY     oppure quella del servizio, servizi.<nome>.chiave
-                                                (OPENROUTER_API_KEY...)
-    motori.cervello.modello     LLM_MODEL       obbligatorio dove non c'è un modello predefinito
-    motori.cervello.indirizzo   LLM_BASE_URL    solo per «compatibile» o per cambiare indirizzo
+    engines.brain.service   LLM_PROVIDER    uno dei nomi in PROVIDERS (predefinito: openai)
+    engines.brain.key       LLM_API_KEY     oppure quella del servizio, services.<nome>.key
+                                            (OPENROUTER_API_KEY...)
+    engines.brain.model     LLM_MODEL       obbligatorio dove non c'è un modello predefinito
+    engines.brain.url       LLM_BASE_URL    solo per «compatible» o per cambiare indirizzo
 
 Decisore e vista usano lo stesso motore del cervello, a meno di indicarne un altro con
-motori.decisore.* (DECIDER_*) e motori.vista.* (VISION_*): per esempio un cervello senza immagini
+engines.decider.* (DECIDER_*) e engines.vision.* (VISION_*): per esempio un cervello senza immagini
 e una vista che le legge. Le chiavi stanno nella Gestione credenziali di Windows.
 """
 
@@ -24,7 +24,7 @@ from openai import AuthenticationError, BadRequestError, OpenAI, PermissionDenie
 
 from . import settings
 from .i18n import _
-from .settings import ROLES, SERVICES, read, service_name
+from .settings import ROLES, SERVICES, engine_key, read, service_name
 
 log = logging.getLogger("grillo.provider")
 
@@ -68,23 +68,23 @@ def profile(role: str = "cervello") -> Profile:
 def _read(role: str) -> Profile:
     pre = PREFIXES[role]
     # Un servizio scritto male deve fermare Grillo, non farlo ripiegare zitto sul modello.
-    for k in {"motori.cervello.servizio", f"motori.{role}.servizio"}:
+    for k in {"engines.brain.service", engine_key(role, "service")}:
         read(k)
         if k in settings.SETTINGS.problems:
             raise SystemExit(settings.SETTINGS.problems[k])
-    base = read("motori.cervello.servizio")
-    name = read(f"motori.{role}.servizio") or base
+    base = read("engines.brain.service")
+    name = read(engine_key(role, "service")) or base
     known_value = PROVIDERS[name]
 
     def value(field: str, default: str = "") -> str:
         # Prima l'impostazione del ruolo, poi quella del cervello (se il motore è lo stesso), poi
-        # quella del servizio: servizi.openai.chiave (OPENAI_API_KEY), servizi.openrouter.chiave...
-        sources = [f"motori.{role}.{field}"] + ([f"motori.cervello.{field}"] if name == base else [])
-        return next((v for v in map(read, sources + [f"servizi.{name}.{field}"]) if v), default)
+        # quella del servizio: services.openai.key (OPENAI_API_KEY), services.openrouter.key...
+        sources = [engine_key(role, field)] + ([engine_key("cervello", field)] if name == base else [])
+        return next((v for v in map(read, sources + [f"services.{name}.{field}"]) if v), default)
 
-    url = value("indirizzo", known_value.get("url", ""))
-    key = value("chiave")
-    model = value("modello", known_value.get("modello", ""))
+    url = value("url", known_value.get("url", ""))
+    key = value("key")
+    model = value("model", known_value.get("modello", ""))
     if not key and not known_value.get("locale"):  # prima la chiave: è la cosa che manca a chi non ha ancora configurato niente
         raise MissingKey(_("The {service} key ({variable}) is missing in Grillo's settings, category Assistant "
                             "engines").format(service=service_name(name), variable=f"{name.upper()}_API_KEY"),
@@ -98,7 +98,7 @@ def _read(role: str) -> Profile:
                            'Assistant engines: say which one to use with "{service}"').format(
                                role=_role_name(role), variable=f"{pre}_MODEL", service=name))
     # I server locali non controllano la chiave, ma l'SDK ne vuole una.
-    return Profile(role, name, url, key or "locale", model, reasoning=value("ragionamento", "si") != "no")
+    return Profile(role, name, url, key or "locale", model, reasoning=value("reasoning", "yes") != "no")
 
 
 def _role_name(role: str) -> str:
@@ -159,17 +159,17 @@ def find_models(service: str, address: str = "", key: str = "") -> tuple[list[st
     Nessuna eccezione: chi chiama è un'interfaccia."""
     info = PROVIDERS.get(service, {})
     name = service_name(service) if service in PROVIDERS else service
-    base = read("motori.cervello.servizio")
-    roles = [r for r in ROLES if (read(f"motori.{r}.servizio") or base) == service]
+    base = read("engines.brain.service")
+    roles = [r for r in ROLES if (read(engine_key(r, "service")) or base) == service]
 
     def saved_one(field: str) -> str:
-        return next((v for v in map(read, [f"motori.{r}.{field}" for r in roles] + [f"servizi.{service}.{field}"])
+        return next((v for v in map(read, [engine_key(r, field) for r in roles] + [f"services.{service}.{field}"])
                      if v), "")
 
-    url = (address or saved_one("indirizzo") or info.get("url", "")).strip()
+    url = (address or saved_one("url") or info.get("url", "")).strip()
     if not url:
         return [], _("The address of {service} is missing: write it in the address field.").format(service=name)
-    key = (key or saved_one("chiave") or ("locale" if info.get("locale") else "")).strip()
+    key = (key or saved_one("key") or ("locale" if info.get("locale") else "")).strip()
     if not key:
         return [], _("The {service} key is missing: write it in the key field.").format(service=name)
     try:
@@ -219,7 +219,7 @@ def try_link() -> str:
         return _("Something is missing in the settings. {details}").format(details=e)
     except (AuthenticationError, PermissionDeniedError) as e:
         log.warning("Chiave rifiutata: %s", e)
-        service = read("motori.cervello.servizio")
+        service = read("engines.brain.service")
         name = service_name(service) if service in PROVIDERS else _("The service")
         return _("The key is not valid: {service} refuses it. Check that you copied all of it and try again.").format(
             service=name)

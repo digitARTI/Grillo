@@ -4,41 +4,67 @@ Impostazioni, chiavi dei servizi e file dei diari. Torna al [README](../README.m
 
 ## Configurazione
 
-Le impostazioni di lettore e assistente hanno uno schema solo, in `grillo/impostazioni.py`: per
-ognuna tipo, predefinito, limiti, etichetta e aiuto in italiano. Un valore viene, dal più forte al
-più debole, da:
+Le impostazioni di lettore e assistente hanno uno schema solo, in `grillo/settings.py`: per
+ognuna tipo, predefinito, limiti, etichetta e aiuto. Un valore viene, dal più forte al più debole, da:
 
-1. i criteri bloccati dall'amministratore (`"bloccate"` in `criteri.json`);
+1. i criteri bloccati dall'amministratore (`"locked"` in `policies.json`);
 2. le variabili d'ambiente e, in sviluppo, il `.env` (modello in `.env.example`), come prima;
-3. il file dell'utente, `%APPDATA%\Grillo\impostazioni.json`;
-4. i criteri predefiniti (`"predefinite"` in `criteri.json`);
+3. il file dell'utente, `%APPDATA%\Grillo\settings.json`;
+4. i criteri predefiniti (`"defaults"` in `policies.json`);
 5. il predefinito dello schema.
 
-`criteri.json` sta accanto al programma (quelli del pacchetto) e in `%PROGRAMDATA%\Grillo\`
+`policies.json` sta accanto al programma (quelli del pacchetto) e in `%PROGRAMDATA%\Grillo\`
 (quelli della macchina, che vincono):
 
 ```json
-{"predefinite": {"lettore.velocita": 5}, "bloccate": {"motori.cervello.servizio": "openai"}}
+{"defaults": {"reader.rate": 5}, "locked": {"engines.brain.service": "openai"}}
 ```
 
-Le **chiavi** dei servizi non vanno nei file: stanno nella Gestione credenziali di Windows, alla
-voce `Grillo:<impostazione>` (per esempio `Grillo:servizi.openai.chiave`). Le variabili
-d'ambiente (`OPENAI_API_KEY`...) valgono anche per loro.
+**I nomi della 0.1.x valgono ancora, per sempre**, nei criteri: dove `policies.json` manca si legge
+`criteri.json` (mai tutti e due allo stesso livello), e in tutti e due i file valgono le sezioni
+`predefinite`/`bloccate` e le chiavi e i valori italiani (`"bloccate": {"lettore.velocita": 5}`). Se lo stesso
+file ha la chiave italiana e quella inglese, vince l'inglese. Chi gestisce PC con Grillo 0.1.x e PC con
+questa versione tiene `criteri.json` con i nomi italiani, che leggono tutti: la 0.1.x non conosce i nomi
+inglesi (li segnala come impostazione sconosciuta). La tabella dei nomi vecchi e nuovi è in
+[compat-contracts.md](compat-contracts.md), sezione 7.A.
+
+Le **chiavi** dei servizi non vanno nei file: stanno nella Gestione credenziali di Windows. Quelle che c'erano
+già nella 0.1.x tengono per sempre il loro nome, `Grillo:<impostazione della 0.1.x>` (per esempio
+`Grillo:servizi.openai.chiave` per `services.openai.key`), così le ritrova anche una versione rimessa
+indietro. Le variabili d'ambiente (`OPENAI_API_KEY`...) valgono anche per loro.
 
 In sviluppo (accanto al codice c'è `.git`) il `.env` vale come sempre. Nel pacchetto installato il
 `.env` si importa al primo avvio, e di nuovo se cambia: i valori nel file dell'utente, le chiavi
-nelle credenziali. Poi non si legge più.
+nelle credenziali. Poi non si legge più. Valgono anche i nomi di variabile della 0.1.x
+(`LETTORE_VELOCITA`, `COMPATIBILE_API_KEY`, `GRILLO_SCELTA_LOCALE`...): se ci sono il nome nuovo e
+quello vecchio, vince il nuovo. `GRILLO_SETTINGS` e `GRILLO_POLICIES` (o `GRILLO_IMPOSTAZIONI` e
+`GRILLO_CRITERI`) indicano un altro file, o nessuno con `none` (o `nessuno`).
 
 ```
-.venv\Scripts\python -m grillo.impostazioni                 valori, da dove vengono, problemi
-.venv\Scripts\python -m grillo.impostazioni --schema        tutto lo schema in una tabella
-.venv\Scripts\python -m grillo.impostazioni --importa-env   importa il .env (anche in sviluppo)
-.venv\Scripts\python tools\prova_impostazioni.py            le prove (senza tasti né rete)
+.venv\Scripts\python -m grillo.settings                 valori, da dove vengono, problemi
+.venv\Scripts\python -m grillo.settings --schema        tutto lo schema in una tabella
+.venv\Scripts\python -m grillo.settings --import-env    importa il .env (anche in sviluppo)
+.venv\Scripts\python tools\check_settings.py            le prove (senza tasti né rete)
 ```
+
+### Dalla 0.1.x a questa versione
+
+Al primo avvio dopo l'aggiornamento Grillo **copia** i file dell'utente con i nomi nuovi e **lascia com'erano
+quelli vecchi**: `impostazioni.json` diventa `settings.json` (chiavi, valori e impronta del `.env` importato
+tradotti), `tasti.json` diventa `keys.json`, `dizionario.json` diventa `dictionary.json`, `etichette.json`
+diventa `labels.json`, `cronologia.jsonl` diventa `history.jsonl`. La copia si fa solo se il file nuovo non
+c'è ancora, e il diario dice cosa ha copiato.
+
+Così, se si torna alla versione di prima (Grillo+N > Torna alla versione precedente, o un aggiornamento che
+non parte), la 0.1.x ritrova le impostazioni com'erano al momento dell'aggiornamento. Il prezzo:
+- quello che si cambia nella versione nuova non si vede nella 0.1.x rimessa;
+- quello che si cambia nella 0.1.x dopo un ritorno indietro **non passa** alla versione nuova quando torna:
+  il suo file c'è già, e la copia non si rifà. Per riportarlo, si cancella il file nuovo (per esempio
+  `settings.json`) con Grillo chiuso: al prossimo avvio si copia di nuovo da quello vecchio.
 
 Di solito però si cambiano dalla **finestra delle impostazioni**
 ([grillo/interfaccia/finestra_impostazioni.py](grillo/interfaccia/finestra_impostazioni.py)), che
-si apre con Grillo+N > Impostazioni, dall'icona o dal menu Start. È costruita dallo schema:
+si apre con Grillo+N > Impostazioni, dall'icona o dal menu Start (`python -m grillo --settings`; vale anche `--impostazioni`, dei collegamenti della 0.1.x). È costruita dallo schema:
 - a sinistra le categorie, a destra un controllo con il suo nome per ogni impostazione;
 - le avanzate compaiono con una casella;
 - le chiavi dicono solo se ci sono;
@@ -47,8 +73,10 @@ si apre con Grillo+N > Impostazioni, dall'icona o dal menu Start. È costruita d
 Con Applica i processi rileggono le impostazioni e applicano subito quelle che possono, cioè
 velocità, volume, eco, tasto Grillo, dizionario e overlay. Per le altre la finestra propone di
 riavviare il lettore o l'assistente. Ci sono anche «Ascolta la voce», «Prova il collegamento» ed
-esportazione e importazione senza chiavi. Il dizionario di pronuncia sta in `dizionario.json`
-accanto alle impostazioni, e la cronologia, se è accesa, in `cronologia.jsonl`.
+esportazione e importazione senza chiavi (`grillo-settings.json`; si importa anche un file esportato dalla 0.1.x,
+ma non il contrario: la 0.1.x non trova niente da importare in un file di questa versione, e lo dice). Il
+dizionario di pronuncia sta in `dictionary.json` accanto alle impostazioni, e la cronologia, se è accesa, in
+`history.jsonl`.
 
 Un valore sbagliato non ferma Grillo: si salta e vale il livello sotto, un numero fuori dai
 limiti si porta al limite, e il diario lo dice. Fa eccezione il servizio dei motori: scritto male,
@@ -57,8 +85,8 @@ ferma l'assistente come prima.
 
 ## Aggiornamenti
 
-L'impostazione `aggiornamenti.modo` (categoria Aggiornamenti) vale `chiedi`, `avvisa` o `spento`. Un amministratore può
-fissarla con i criteri: `{"bloccate": {"aggiornamenti.modo": "spento"}}`. Il resto è in
+L'impostazione `updates.mode` (categoria Aggiornamenti) vale `ask`, `notify` o `off` (valgono anche `chiedi`,
+`avvisa` e `spento` della 0.1.x). Un amministratore può fissarla con i criteri: `{"locked": {"updates.mode": "off"}}`. Il resto è in
 [aggiornamenti.md](aggiornamenti.md).
 
 ## Log

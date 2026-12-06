@@ -142,14 +142,14 @@ end;
 
 // Impostazioni, memoria delle app, log e chiavi si tolgono solo con una scelta esplicita: la risposta predefinita
 // è «No» (anche in silenzio), così chi disinstalla per reinstallare non perde le sue chiavi. Per toglierle senza
-// domande: unins000.exe /VERYSILENT /PULISCIDATI=si
+// domande: unins000.exe /VERYSILENT /CLEANDATA=yes (o /PULISCIDATI=si, il nome di prima, che vale ancora)
 const
   DOMANDA_DATI = 'Tolgo anche le impostazioni, la memoria delle app, i log e le chiavi salvate di Grillo? ' +
                  'Rispondi No se vuoi reinstallare Grillo e ritrovarle.';
 
 function VuoleTogliereDati(): Boolean;
 begin
-  if ExpandConstant('{param:PULISCIDATI|no}') = 'si' then
+  if (ExpandConstant('{param:CLEANDATA|no}') = 'yes') or (ExpandConstant('{param:PULISCIDATI|no}') = 'si') then
     Result := True
   else
   begin

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """I driver delle barre braille con il protocollo del produttore. SPERIMENTALI: portati da NVDA senza una
-barra vera per provarli. Si accendono con l'impostazione «braille.produttori» e scrivono tutto in
+barra vera per provarli. Si accendono con l'impostazione «braille.manufacturer_drivers» e scrivono tutto in
 logs/braille.log.
 
 Ogni modulo ha:

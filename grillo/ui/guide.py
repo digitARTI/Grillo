@@ -86,7 +86,7 @@ class Guide(QWizard):
         self.key = QComboBox()
         for key, (__, name) in GRILLO_KEYS.items():
             self.key.addItem(name, key)
-        self.key.setCurrentIndex(list(GRILLO_KEYS).index(read("tastiera.tasto_grillo")))
+        self.key.setCurrentIndex(list(GRILLO_KEYS).index(read("keyboard.grillo_key")))
         name_widget(self.key, _("Grillo key"))
         p.form.addRow(_("&Grillo key:"), self.key)
         self.addPage(p)
@@ -94,7 +94,7 @@ class Guide(QWizard):
         p = _Page(self, _("Voice speed"), _("From minus 10 to 10. Choose, and press Try to hear it."))
         self.speed = QSpinBox()
         self.speed.setRange(-10, 10)
-        self.speed.setValue(read("lettore.velocita"))
+        self.speed.setValue(read("reader.rate"))
         name_widget(self.speed, _("Voice speed"))
         trial = QPushButton(_("&Try"))
         name_widget(trial, _("Try the speed"))
@@ -105,10 +105,10 @@ class Guide(QWizard):
 
         p = _Page(self, _("Start with Windows"), _("Grillo can start by itself when you sign in to Windows."))
         self.avvio = QCheckBox(_("Start Grillo when you &sign in to Windows"))
-        self.avvio.setChecked(read("generale.avvio_con_windows"))
+        self.avvio.setChecked(read("general.start_with_windows"))
         p.form.addRow(self.avvio)
         self.aggiorna = QCheckBox(_("&Check every day for a new version of Grillo"))
-        self.aggiorna.setChecked(read("aggiornamenti.modo") != "spento")
+        self.aggiorna.setChecked(read("updates.mode") != "off")
         name_widget(self.aggiorna, _("Check every day for a new version of Grillo"),
                _("An anonymous request to GitHub, with no data about you. It installs nothing unless you ask."))
         p.form.addRow(self.aggiorna)
@@ -120,12 +120,12 @@ class Guide(QWizard):
             "and press Test the connection. The key stays in the Windows credentials of your user. If you do not "
             "need the assistant, uncheck the check box: Grillo stays a screen reader, without the network."))
         self.assistant = QCheckBox(_("Use the &assistant too"))
-        self.assistant.setChecked(read("generale.avvia_assistente"))
-        spec = I.SCHEMA["motori.cervello.servizio"]
+        self.assistant.setChecked(read("general.start_assistant"))
+        spec = I.SCHEMA["engines.brain.service"]
         self.service = QComboBox()
         for s, name in zip(spec.choices, spec.choice_texts()):
             self.service.addItem(name, s)
-        self.service.setCurrentIndex(spec.choices.index(read("motori.cervello.servizio")))
+        self.service.setCurrentIndex(spec.choices.index(read("engines.brain.service")))
         name_widget(self.service, _("Assistant service"))
         self.address = QLineEdit()
         name_widget(self.address, _("Service address"), _("The API endpoint, compatible with OpenAI. Empty: the "
@@ -139,7 +139,7 @@ class Guide(QWizard):
         self.model = QComboBox()
         self.model.setEditable(True)
         self.model.setInsertPolicy(QComboBox.NoInsert)
-        self.model.setEditText(read("motori.cervello.modello"))
+        self.model.setEditText(read("engines.brain.model"))
         for w in (self.model, self.model.lineEdit()):  # anche il campo dentro l'elenco prende il focus
             name_widget(w, _("Model"), _("It fills itself with the models of the service when there are an address "
                                     "and a key. Empty: the default of the service, if it has one."))
@@ -176,7 +176,7 @@ class Guide(QWizard):
                 self.microphone.addItem(name, name)
         except Exception as e:
             log.warning("Microfoni non elencati: %s", e)
-        current = read("ascolto.microfono")
+        current = read("listening.microphone")
         self.microphone.setCurrentIndex(max(0, self.microphone.findData(current)))
         name_widget(self.microphone, _("Microphone"))
         p.form.addRow(_("&Microphone:"), self.microphone)
@@ -188,11 +188,11 @@ class Guide(QWizard):
 
     def _key_placeholder(self) -> None:
         service = self.service.currentData()
-        c_e = bool(I.SETTINGS.value(f"servizi.{service}.chiave"))
+        c_e = bool(I.SETTINGS.value(f"services.{service}.key"))
         self.service_key.setPlaceholderText(_("(set: write only to change it)") if c_e else _("(not set)"))
         if I.SERVICES.get(service, {}).get("locale"):
             self.service_key.setPlaceholderText(_("(no key needed on this PC)"))
-        known_value = I.SETTINGS.value(f"servizi.{service}.indirizzo") or I.SERVICES.get(service, {}).get("url", "")
+        known_value = I.SETTINGS.value(f"services.{service}.url") or I.SERVICES.get(service, {}).get("url", "")
         self.address.clear()
         self.address.setPlaceholderText(known_value or _("(to write: the address of the API)"))
 
@@ -211,8 +211,8 @@ class Guide(QWizard):
         service = self.service.currentData()
         address, key = self.address.text().strip(), self.service_key.text().strip()
         info = I.SERVICES.get(service, {})
-        ready_flag = (address or I.SETTINGS.value(f"servizi.{service}.indirizzo") or info.get("url")) and \
-            (key or I.SETTINGS.value(f"servizi.{service}.chiave") or info.get("locale"))
+        ready_flag = (address or I.SETTINGS.value(f"services.{service}.url") or info.get("url")) and \
+            (key or I.SETTINGS.value(f"services.{service}.key") or info.get("locale"))
         if by_itself and not ready_flag:
             return
         if not by_itself:
@@ -253,7 +253,7 @@ class Guide(QWizard):
         service = self.service.currentData()
         if not self.assistant.isChecked() or I.SERVICES.get(service, {}).get("locale") or self.service_key.text().strip():
             return False
-        return not any(I.SETTINGS.value(k) for k in (f"servizi.{service}.chiave", "motori.cervello.chiave"))
+        return not any(I.SETTINGS.value(k) for k in (f"services.{service}.key", "engines.brain.key"))
 
     def key_not_needed(self) -> bool:
         """Avanti senza chiave: si può (la si mette dopo), ma va detto che l'assistente non partirà."""
@@ -269,21 +269,21 @@ class Guide(QWizard):
 
     def _choices(self) -> dict:
         service = self.service.currentData()
-        out = {"tastiera.tasto_grillo": self.key.currentData(), "lettore.velocita": self.speed.value(),
-               "generale.avvio_con_windows": self.avvio.isChecked(),
-               "aggiornamenti.modo": "chiedi" if self.aggiorna.isChecked() else "spento",
-               "generale.avvia_assistente": self.assistant.isChecked(),
-               "motori.cervello.servizio": service, "ascolto.microfono": self.microphone.currentData()}
+        out = {"keyboard.grillo_key": self.key.currentData(), "reader.rate": self.speed.value(),
+               "general.start_with_windows": self.avvio.isChecked(),
+               "updates.mode": "ask" if self.aggiorna.isChecked() else "off",
+               "general.start_assistant": self.assistant.isChecked(),
+               "engines.brain.service": service, "listening.microphone": self.microphone.currentData()}
         return {**out, **self._engine()}
 
     def _engine(self) -> dict:
         """Servizio, indirizzo, chiave e modello del cervello come sono scritti nella pagina."""
         service = self.service.currentData()
-        out = {"motori.cervello.servizio": service, "motori.cervello.modello": self.model.currentText().strip()}
+        out = {"engines.brain.service": service, "engines.brain.model": self.model.currentText().strip()}
         if self.address.text().strip():
-            out[f"servizi.{service}.indirizzo"] = self.address.text().strip()
+            out[f"services.{service}.url"] = self.address.text().strip()
         if self.service_key.text().strip():
-            out[f"servizi.{service}.chiave"] = self.service_key.text().strip()
+            out[f"services.{service}.key"] = self.service_key.text().strip()
         return out
 
     def _save(self, choices: dict) -> list[str]:
@@ -300,7 +300,7 @@ class Guide(QWizard):
         return changed_ones
 
     def _try_voice(self) -> None:
-        self.ui.settings_changed(self._save({"lettore.velocita": self.speed.value()}))
+        self.ui.settings_changed(self._save({"reader.rate": self.speed.value()}))
         self.ui.say(_("This is the voice of Grillo at this speed."))
 
     def _try_engine(self) -> None:
@@ -321,10 +321,10 @@ class Guide(QWizard):
         QMessageBox.information(self, _("Connection test"), outcome)
 
     def accept(self) -> None:
-        changed_ones = self._save({**self._choices(), "generale.guida_fatta": True})
+        changed_ones = self._save({**self._choices(), "general.first_start_done": True})
         to_restart = self.ui.settings_changed(changed_ones)  # accende o spegne anche l'assistente
         for who in to_restart:
-            if who == "assistente" and ("generale.avvia_assistente" in changed_ones or not read("generale.avvia_assistente")):
+            if who == "assistente" and ("general.start_assistant" in changed_ones or not read("general.start_assistant")):
                 continue  # appena acceso (parte già con le scelte nuove) o spento
             self.ui.send("supervisore", {"t": "riavvia", "chi": who})
         self.ui.say(_("Settings saved. Enjoy using Grillo."))

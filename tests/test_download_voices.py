@@ -144,7 +144,7 @@ def catalog(monkeypatch):
     return (a, b), {**action, **fb}
 
 
-def new(tmp_path, monkeypatch, file, mode="chiedi", r=None, outcome="ok"):
+def new(tmp_path, monkeypatch, file, mode="ask", r=None, outcome="ok"):
     def check(*_a, **_k):
         aggiorna.last_outcome = outcome
         return r
@@ -163,14 +163,14 @@ def test_the_missing_voices_are_announced_once(tmp_path, monkeypatch, catalog):
     g.check_and_announce()
     g.check_and_announce()
     assert spoken_texts == ["È disponibile la voce Bruno. Tasto Grillo più U per scaricarla."]
-    g, spoken_texts = new(tmp_path, monkeypatch, file, mode="avvisa")
+    g, spoken_texts = new(tmp_path, monkeypatch, file, mode="notify")
     g.check_and_announce()
     assert spoken_texts == ["È disponibile la voce Bruno."]
 
 
 def test_with_updates_off_nothing_is_announced_and_nothing_is_downloaded(tmp_path, monkeypatch, catalog):
     _, file = catalog
-    g, spoken_texts = new(tmp_path, monkeypatch, file, mode="spento")
+    g, spoken_texts = new(tmp_path, monkeypatch, file, mode="off")
     g.check_and_announce()
     g.request()
     assert spoken_texts == ["Gli aggiornamenti sono spenti nelle impostazioni di Grillo."] and not g.open_item.asked

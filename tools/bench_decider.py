@@ -6,7 +6,7 @@
 
 Ogni caso ha i controlli di una finestra e la risposta giusta. Non tocca lo schermo.
 Con la regola sulle parole accesa (choice.py) i casi che decide lei non vanno al motore: per
-provare solo il motore, GRILLO_SCELTA_LOCALE=0.
+provare solo il motore, GRILLO_LOCAL_CHOICE=0.
 """
 
 import os
@@ -78,6 +78,6 @@ def run(engine: str) -> None:
 
 
 if __name__ == "__main__":
-    for engine in sys.argv[1:] or ["locale"]:
+    for engine in sys.argv[1:] or ["local"]:
         print(f"== {engine}")
         run(engine)

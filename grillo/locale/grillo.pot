@@ -173,7 +173,7 @@ msgstr ""
 msgid "(none)"
 msgstr ""
 
-#: grillo/ui/settings_window.py grillo/ui/guide.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "(not set)"
 msgstr ""
 
@@ -491,8 +491,7 @@ msgstr ""
 msgid "Buttons"
 msgstr ""
 
-#: grillo/installa.py grillo/ui/settings_window.py grillo/ui/guide.py
-#: grillo/overlay.py
+#: grillo/installa.py grillo/overlay.py grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Cancel"
 msgstr ""
 
@@ -504,7 +503,7 @@ msgstr ""
 msgid "Cannot download the voice {voice}: check the connection and try again."
 msgstr ""
 
-#: grillo/settings.py grillo/keys.py
+#: grillo/keys.py grillo/settings.py
 msgid "Caps Lock"
 msgstr ""
 
@@ -678,7 +677,7 @@ msgstr ""
 msgid "Confirmed"
 msgstr ""
 
-#: grillo/ui/settings_window.py grillo/ui/guide.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Connection test"
 msgstr ""
 
@@ -846,7 +845,7 @@ msgid ""
 "speed or the volume or turns the echo on and off. What you change stays saved."
 msgstr ""
 
-#: grillo/ui/guide.py grillo/reader.py
+#: grillo/reader.py grillo/ui/guide.py
 msgid "Done"
 msgstr ""
 
@@ -990,11 +989,11 @@ msgstr ""
 msgid "Fields"
 msgstr ""
 
-#: grillo/ui/settings_window.py grillo/ui/guide.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Find the &models"
 msgstr ""
 
-#: grillo/ui/settings_window.py grillo/ui/guide.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Find the models"
 msgstr ""
 
@@ -1522,7 +1521,7 @@ msgstr ""
 msgid "In modelli\\decisore. Chosen with tools/bench_local_decider.py on 2026-11-20."
 msgstr ""
 
-#: grillo/settings.py grillo/keys.py
+#: grillo/keys.py grillo/settings.py
 msgid "Insert"
 msgstr ""
 
@@ -2350,7 +2349,7 @@ msgid_plural "Screen review, {n} elements. Arrow keys to move, Enter to click, E
 msgstr[0] ""
 msgstr[1] ""
 
-#: grillo/settings.py grillo/keys.py
+#: grillo/keys.py grillo/settings.py
 msgid "Scroll Lock"
 msgstr ""
 
@@ -2668,11 +2667,11 @@ msgstr ""
 msgid "Test the &connection"
 msgstr ""
 
-#: grillo/ui/settings_window.py grillo/ui/guide.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Test the connection"
 msgstr ""
 
-#: grillo/ui/settings_window.py grillo/ui/guide.py
+#: grillo/ui/guide.py grillo/ui/settings_window.py
 msgid "Testing the connection"
 msgstr ""
 
@@ -2728,7 +2727,7 @@ msgstr ""
 msgid "The answer is bigger than expected"
 msgstr ""
 
-#: grillo/ui/guide.py grillo/supervisor.py
+#: grillo/supervisor.py grillo/ui/guide.py
 msgid "The assistant"
 msgstr ""
 
@@ -2797,13 +2796,6 @@ msgstr ""
 
 #: grillo/provider.py
 msgid "The connection works: {service} answered."
-msgstr ""
-
-#: grillo/settings.py
-msgid ""
-"The reader_context tool: window, focus and page headings taken from the screen reader. Off by "
-"default: on the test suite the model used it in 4 tasks out of 30 without saving screen readings,"
-" and it costs 115 tokens for each question (tools/bench_unified.py, 2026-11-18)."
 msgstr ""
 
 #: grillo/settings.py
@@ -2926,6 +2918,13 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "The reader voice"
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"The reader_context tool: window, focus and page headings taken from the screen reader. Off by "
+"default: on the test suite the model used it in 4 tasks out of 30 without saving screen readings,"
+" and it costs 115 tokens for each question (tools/bench_unified.py, 2026-11-18)."
 msgstr ""
 
 #: grillo/provider.py
@@ -3342,7 +3341,7 @@ msgstr ""
 msgid "Voice to download"
 msgstr ""
 
-#: grillo/settings.py grillo/rotor.py
+#: grillo/rotor.py grillo/settings.py
 msgid "Volume"
 msgstr ""
 
@@ -3596,7 +3595,7 @@ msgstr ""
 msgid "box"
 msgstr ""
 
-#: grillo/settings.py grillo/provider.py
+#: grillo/provider.py grillo/settings.py
 msgid "brain"
 msgstr ""
 
@@ -3707,7 +3706,7 @@ msgstr ""
 msgid "dash"
 msgstr ""
 
-#: grillo/settings.py grillo/provider.py
+#: grillo/provider.py grillo/settings.py
 msgid "decider"
 msgstr ""
 
@@ -3755,7 +3754,7 @@ msgstr ""
 msgid "element"
 msgstr ""
 
-#: grillo/ui/settings_window.py grillo/reader.py
+#: grillo/reader.py grillo/ui/settings_window.py
 msgid "empty"
 msgstr ""
 
@@ -4325,7 +4324,7 @@ msgstr ""
 msgid "study off"
 msgstr ""
 
-#: grillo/braille_presentation.py grillo/java.py grillo/reader.py grillo/menu.py
+#: grillo/braille_presentation.py grillo/java.py grillo/menu.py grillo/reader.py
 msgid "submenu"
 msgstr ""
 
@@ -4577,7 +4576,7 @@ msgstr ""
 msgid "vertical bar"
 msgstr ""
 
-#: grillo/settings.py grillo/provider.py
+#: grillo/provider.py grillo/settings.py
 msgid "vision"
 msgstr ""
 
@@ -4606,10 +4605,6 @@ msgid "{file} cannot be read ({kind}: {error})"
 msgstr ""
 
 #: grillo/settings.py
-msgid "{file}: \"valori\" is not an object"
-msgstr ""
-
-#: grillo/settings.py
 msgid "{file}: \"{part}\" is not an object"
 msgstr ""
 
@@ -4625,7 +4620,7 @@ msgstr ""
 msgid "{file}: unknown setting \"{key}\""
 msgstr ""
 
-#: grillo/ui/settings_window.py grillo/download_voices.py
+#: grillo/download_voices.py grillo/ui/settings_window.py
 msgid "{first} and {second}"
 msgstr ""
 
@@ -4836,7 +4831,7 @@ msgid "{who} restarted."
 msgstr ""
 
 #: grillo/settings.py
-msgid "| Category | Key | Label | Type | Default | Old variable |"
+msgid "| Category | Key | Label | Type | Default | Environment variables |"
 msgstr ""
 
 #: grillo/__main__.py

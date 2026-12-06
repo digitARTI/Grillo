@@ -28,7 +28,7 @@ def _updater(spoken, busy=False):
     from grillo.updater import Updater
 
     return Updater(spoken.append, lambda: busy, lambda: None, threading.Event(), lambda: True, ROOT,
-                        mode=lambda: "chiedi")
+                        mode=lambda: "ask")
 
 
 @pytest.mark.parametrize("language, wait", [

@@ -354,23 +354,23 @@ class Reader:
         # con_ricevitori falso (banchi e prove del lettore): restano spenti, e il PC di prova non si
         # ritrova il servizio di NVDA aperto e il nome di JAWS registrato.
         self.receivers = receivers.Receivers(
-            self._q.put, lambda channel: with_receivers and read(f"lettore.ricevi_{channel}"),
+            self._q.put, lambda channel: with_receivers and read(f"reader.receive_{channel}"),
             each=receivers.EVERY if with_receivers else 0)
         self.intake = self.receivers.intake
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.web = web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
         # Che cosa va sulla barra braille (braille.py), e chi cerca e tiene collegata la barra (braille_hid.py).
-        translate, how = braille_translate.choose(read("braille.tabella"))
+        translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
-        self.braille = braille.Braille(None, translate=translate, message_duration=read("braille.tempo_messaggi"),
+        self.braille = braille.Braille(None, translate=translate, message_duration=read("braille.message_timeout"),
                                        empty_one=0)
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
-        if read("braille.attivo"):
-            self.bars = braille_hid.Finder(self._q.put, read("braille.cursore_lampeggia"),
-                                                 vendors=read("braille.produttori"),
-                                                 exclude={read("scheda.porta")}, driver=read("braille.driver"),
-                                                 port=read("braille.porta"), brltty=read("braille.brltty"))
+        if read("braille.enabled"):
+            self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
+                                                 vendors=read("braille.manufacturer_drivers"),
+                                                 exclude={read("board.port")}, driver=read("braille.driver"),
+                                                 port=read("braille.port"), brltty=read("braille.brltty"))
         self.keys.on_release = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
         self.keys.on_restored = lambda: self._q.put(("tastiera_rimessa",))
         # Quello che Grillo dice per un comando va anche sulla barra (vedi _con_eco): la voce si avvolge qui.
@@ -399,8 +399,8 @@ class Reader:
     def _state(self, window_name: Callable[[int], str] | None = None) -> None:
         """I campi del lettore che non avviano niente (vedi per_prove). nome_finestra: per il registro dei
         moduli; senza, il programma vero della finestra in primo piano."""
-        self.character_echo = read("tastiera.eco_caratteri")
-        self.word_echo = read("tastiera.eco_parole")
+        self.character_echo = read("keyboard.echo_characters")
+        self.word_echo = read("keyboard.echo_words")
         self.commands = commands.active_ones()    # i tasti di base con quelli scelti dall'utente (tasti.json)
         # Con Grillo intero (nucleo.py): il canale verso gli altri processi, e se l'assistente c'è.
         self.channel = None
@@ -458,7 +458,7 @@ class Reader:
         self._studio = False               # modalità studio: un tasto di instradamento dice il carattere
         self._header = ""            # l'intestazione di colonna mostrata per ultima sulla barra
         self._assistant: tuple[str, float] = ("", 0.0)  # la risposta dell'assistente sulla barra, e quando
-        self._formatting = read("braille.formattazione")
+        self._formatting = read("braille.formatting")
         self._formats: tuple[str, list] | None = None   # la formattazione chiesta per l'ultima riga
         self.touchpad: touchpad.Touchpad | None = None  # la modalità touchpad, se accesa
         self._gestures: Gestures | None = None
@@ -893,32 +893,32 @@ class Reader:
         """Le impostazioni del braille cambiate dall'interfaccia: valgono subito (thread del lettore)."""
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
         self._bar_map = braille_keys.key_map(_file_braille("braille_tasti.json"), _command_methods())
-        if "braille.tabella" in keys:
-            translate, how = braille_translate.choose(read("braille.tabella"))
+        if "braille.table" in keys:
+            translate, how = braille_translate.choose(read("braille.table"))
             log_bar.info("Braille: %s", how)
             self.braille.change_translator(translate)
-        if "braille.formattazione" in keys:
-            self._formatting, self._formats = read("braille.formattazione"), None
-        if "braille.tempo_messaggi" in keys:
-            self.braille.message_duration = read("braille.tempo_messaggi")
-        if "braille.cursore_lampeggia" in keys:
+        if "braille.formatting" in keys:
+            self._formatting, self._formats = read("braille.formatting"), None
+        if "braille.message_timeout" in keys:
+            self.braille.message_duration = read("braille.message_timeout")
+        if "braille.cursor_blink" in keys:
             if self.bars:
-                self.bars.blinks = read("braille.cursore_lampeggia")
+                self.bars.blinks = read("braille.cursor_blink")
             if self.braille.display is not None:
-                self.braille.display.blinks = read("braille.cursore_lampeggia")
-        if keys & {"braille.produttori", "braille.driver", "braille.porta", "braille.brltty"} and self.bars is not None:
+                self.braille.display.blinks = read("braille.cursor_blink")
+        if keys & {"braille.manufacturer_drivers", "braille.driver", "braille.port", "braille.brltty"} and self.bars is not None:
             # Un'altra famiglia o un'altra porta: si ricomincia a cercare da capo.
             self.bars.stop()
             self.bars = None
             self.braille.connect(None)
-            keys = keys | {"braille.attivo"}
-        if "braille.attivo" in keys:
-            if read("braille.attivo") and self.bars is None:
-                self.bars = braille_hid.Finder(self._q.put, read("braille.cursore_lampeggia"),
-                                                 vendors=read("braille.produttori"),
-                                                 exclude={read("scheda.porta")}, driver=read("braille.driver"),
-                                                 port=read("braille.porta"), brltty=read("braille.brltty"))
-            elif not read("braille.attivo") and self.bars is not None:
+            keys = keys | {"braille.enabled"}
+        if "braille.enabled" in keys:
+            if read("braille.enabled") and self.bars is None:
+                self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
+                                                 vendors=read("braille.manufacturer_drivers"),
+                                                 exclude={read("board.port")}, driver=read("braille.driver"),
+                                                 port=read("braille.port"), brltty=read("braille.brltty"))
+            elif not read("braille.enabled") and self.bars is not None:
                 self.bars.stop()
                 self.bars = None
                 self.braille.connect(None)
@@ -983,7 +983,7 @@ class Reader:
         return True
 
     def _formats_of(self, line: str, ask: bool = True) -> list[tuple[int, int]] | None:
-        """Grassetto, corsivo e sottolineato della riga del cursore, con «braille.formattazione» accesa e la
+        """Grassetto, corsivo e sottolineato della riga del cursore, con «braille.formatting» accesa e la
         barra collegata. chiedi=False (mentre si scrive): solo quelli già chiesti per questa stessa riga."""
         if self.braille.display is None or not self._formatting:
             return None
@@ -1334,7 +1334,7 @@ class Reader:
         self.keys.on_esc = lambda: self._esc_touchpad(tp)
         self._touchpad_show(True)
         self.voice.say(_("Rotor on the touchpad, the mouse is frozen too. Esc to leave"))
-        if read("generale.suoni"):
+        if read("general.sounds"):
             self.voice.sound("rotore")
 
     def _esc_touchpad(self, tp: "touchpad.Touchpad") -> None:
@@ -2037,28 +2037,28 @@ class Reader:
     def apply_setting(self, key: str, value) -> None:
         """Mette in pratica il valore di un'impostazione del lettore: la usano questo modulo (tasti e rotore)
         e il nucleo (quando la cambia l'interfaccia)."""
-        if key == "lettore.velocita":
+        if key == "reader.rate":
             self.voice.speed = value
             self.voice.change_speed(0)  # rifà le frasi brevi alla nuova velocità
-        elif key == "lettore.volume":
+        elif key == "reader.volume":
             self.voice.volume = value
-        elif key == "tastiera.eco_caratteri":
+        elif key == "keyboard.echo_characters":
             self.character_echo = value
-        elif key == "tastiera.eco_parole":
+        elif key == "keyboard.echo_words":
             self.word_echo = value
 
     def _settings_changed(self, keys: set[str]) -> None:
         """L'interfaccia ha cambiato delle impostazioni (Grillo intero, dal nucleo): applica subito quelle
         che lo permettono. Nel thread del lettore, come ogni altra cosa che tocca il suo stato."""
         settings.SETTINGS.reload()
-        for key in ("lettore.velocita", "lettore.volume", "tastiera.eco_caratteri", "tastiera.eco_parole"):
+        for key in ("reader.rate", "reader.volume", "keyboard.echo_characters", "keyboard.echo_words"):
             if key in keys:
                 self.apply_setting(key, read(key))
-        if "tastiera.tasto_grillo" in keys:
-            self.keys.change_key(read("tastiera.tasto_grillo"))
-        if "web.rileggi_dopo" in keys:
-            web.OLD_VALUE = read("web.rileggi_dopo")
-        if keys & {"dizionario", "lettore.parole_inglesi"} and self.voice.pronunciation is not None:
+        if "keyboard.grillo_key" in keys:
+            self.keys.change_key(read("keyboard.grillo_key"))
+        if "web.reread_after" in keys:
+            web.OLD_VALUE = read("web.reread_after")
+        if keys & {"dizionario", "reader.english_words"} and self.voice.pronunciation is not None:
             self.voice.pronunciation.load()
         if "tasti" in keys:
             self.commands = commands.active_ones()
@@ -2095,19 +2095,19 @@ class Reader:
     def speed_of(self, step: int) -> int | None:
         """Cambia la velocità (da -10 a 10) e la salva; restituisce quella di adesso, None se bloccata."""
         lo, hi = SPEED
-        return self.change_setting("lettore.velocita", max(lo, min(hi, self.voice.speed + step)))
+        return self.change_setting("reader.rate", max(lo, min(hi, self.voice.speed + step)))
 
     def volume_of(self, step: int) -> int | None:
         """Cambia il volume (da 10 a 100) e lo salva; restituisce quello di adesso, None se bloccato."""
         lo, hi = VOLUME
-        return self.change_setting("lettore.volume", max(lo, min(hi, self.voice.volume + step)))
+        return self.change_setting("reader.volume", max(lo, min(hi, self.voice.volume + step)))
 
     def eco(self, which_one: str, on: bool | None = None) -> bool | None:
         """L'eco dei «caratteri» o delle «parole»: lo accende o spegne (senza argomento, lo inverte) e lo salva.
         Restituisce com'è adesso, None se bloccato."""
         if on is None:
             on = not getattr(self, _ECHO_ATTRIBUTES[f"eco_{which_one}"])
-        return self.change_setting(f"tastiera.eco_{which_one}", on)
+        return self.change_setting({"caratteri": "keyboard.echo_characters", "parole": "keyboard.echo_words"}[which_one], on)
 
     def faster(self) -> None:
         if (v := self.speed_of(+1)) is not None:
@@ -2264,10 +2264,10 @@ def main(with_channel: bool = False) -> None:
     if reader.closed.is_set():
         reader_present(before)
         return
-    others = _other_readers() if read("generale.avvisa_altri_lettori") else []
+    others = _other_readers() if read("general.warn_other_readers") else []
     if not with_channel:
         greeting = _("Grillo reader on. Press Grillo plus 1 for commands.")
-    elif os.environ.get("GRILLO_RIAVVIO"):
+    elif os.environ.get("GRILLO_RESTARTED"):
         greeting = _("The Grillo reader has restarted.")
     else:
         greeting = _("Grillo is on. Press Grillo plus 1 for commands, plus N for the menu.")
@@ -2282,7 +2282,7 @@ def main(with_channel: bool = False) -> None:
     try:
         known, last = set(others), time.monotonic()
         while not reader.closed.wait(0.5):
-            if time.monotonic() - last > 30 and read("generale.avvisa_altri_lettori"):
+            if time.monotonic() - last > 30 and read("general.warn_other_readers"):
                 last = time.monotonic()
                 try:  # un altro lettore aperto dopo Grillo: lo si dice una volta, non a ogni giro
                     new_ones = set(_other_readers()) - known

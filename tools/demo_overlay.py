@@ -6,7 +6,7 @@
     .venv\\Scripts\\python tools\\demo_overlay.py --sfondo     con uno sfondo colorato dietro, per il vetro
     .venv\\Scripts\\python tools\\demo_overlay.py --foto DIR   salva un'immagine per stato in DIR ed esce
 
-Il tema segue Windows; per provarli tutti e due: set GRILLO_OVERLAY_TEMA=chiaro (o scuro).
+Il tema segue Windows; per provarli tutti e due: set GRILLO_OVERLAY_THEME=light (o dark).
 L'overlay non compare negli screenshot di Windows (è escluso dalle catture): le immagini di
 --foto le disegna l'overlay stesso.
 """

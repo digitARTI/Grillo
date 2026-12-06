@@ -592,7 +592,7 @@ def test_esc_goes_to_the_reader_only_if_asked(monkeypatch):
     t.on_key = lambda vk, ch: passed.append(vk)
     t.on_command = lambda *a: None
     t.on_quick, t.quick_ones, t.also_injected, t.capture, t.on_release, t.on_esc = None, None, False, None, None, None
-    t.grillo, t.grillo_name = module.GRILLO_KEYS["ins"]
+    t.grillo, t.grillo_name = module.GRILLO_KEYS["insert"]
     t._down, t._grillo, t._used, t._swallowed, t._last_stroke, t._leave = set(), 0, False, set(), (0, 0.0), 0
     monkeypatch.setattr(t, "_character", lambda vk, scan: "")
 

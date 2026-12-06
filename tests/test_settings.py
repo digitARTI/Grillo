@@ -7,8 +7,8 @@ from grillo import settings
 
 def _due(tmp_path, monkeypatch):
     """Due Impostazioni sullo stesso file, come il nucleo e l'interfaccia: aperte tutte e due prima dei cambi."""
-    monkeypatch.setenv("GRILLO_IMPOSTAZIONI", str(tmp_path / "impostazioni.json"))
-    monkeypatch.setenv("GRILLO_CRITERI", str(tmp_path / "criteri.json"))
+    monkeypatch.setenv("GRILLO_SETTINGS", str(tmp_path / "settings.json"))
+    monkeypatch.setenv("GRILLO_POLICIES", str(tmp_path / "policies.json"))
     for spec in settings.SCHEMA.values():
         for name in spec.env:
             monkeypatch.delenv(name, raising=False)
@@ -17,25 +17,25 @@ def _due(tmp_path, monkeypatch):
 
 def test_set_does_not_rewrite_what_another_saved(tmp_path, monkeypatch):
     core, ui = _due(tmp_path, monkeypatch)
-    core.set("lettore.velocita", 5)              # dal rotore
-    ui.set("lettore.volume", 50)          # dalla finestra, che non ha riletto il file
+    core.set("reader.rate", 5)              # dal rotore
+    ui.set("reader.volume", 50)          # dalla finestra, che non ha riletto il file
     third = settings._open()
-    assert third.value("lettore.velocita") == 5 and third.value("lettore.volume") == 50
-    assert ui.value("lettore.velocita") == 5
+    assert third.value("reader.rate") == 5 and third.value("reader.volume") == 50
+    assert ui.value("reader.rate") == 5
 
 
 def test_restore_does_not_rewrite_what_another_saved(tmp_path, monkeypatch):
     core, ui = _due(tmp_path, monkeypatch)
-    ui.set("lettore.volume", 50)
-    core.set("lettore.velocita", 5)
-    ui.reset("lettore.volume")
+    ui.set("reader.volume", 50)
+    core.set("reader.rate", 5)
+    ui.reset("reader.volume")
     third = settings._open()
-    assert third.value("lettore.velocita") == 5 and third.origin("lettore.volume") != "utente"
+    assert third.value("reader.rate") == 5 and third.origin("reader.volume") != "utente"
 
 
 def test_if_the_file_does_not_open_what_is_known_is_saved(tmp_path, monkeypatch):
     core, _ = _due(tmp_path, monkeypatch)
-    core.set("lettore.volume", 50)
+    core.set("reader.volume", 50)
     real_open = open
 
     def busy(f, *a, **k):  # l'altro processo lo sta sostituendo
@@ -44,16 +44,16 @@ def test_if_the_file_does_not_open_what_is_known_is_saved(tmp_path, monkeypatch)
         return real_open(f, *a, **k)
 
     monkeypatch.setattr("builtins.open", busy)
-    core.set("lettore.velocita", 5)
+    core.set("reader.rate", 5)
     monkeypatch.setattr("builtins.open", real_open)
     third = settings._open()
-    assert third.value("lettore.volume") == 50 and third.value("lettore.velocita") == 5
+    assert third.value("reader.volume") == 50 and third.value("reader.rate") == 5
 
 
 def test_the_reader_volume_does_not_reach_silence():
     # Col volume a zero il lettore è muto e a voce non si torna indietro: lo stesso limite dei tasti.
     from grillo.settings import SCHEMA
 
-    v, notice = SCHEMA["lettore.volume"].convert(0)
+    v, notice = SCHEMA["reader.volume"].convert(0)
     assert v == 10 and notice
-    assert SCHEMA["lettore.volume"].convert(10) == (10, "")
+    assert SCHEMA["reader.volume"].convert(10) == (10, "")

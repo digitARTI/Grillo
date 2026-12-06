@@ -33,7 +33,7 @@ def installation(tmp: Path, new_main: str, name: str):
     shutil.copy(REPO / "avvio.py", r / "avvio.py")
     shutil.copy(REPO / "grillo" / "aggiorna.py", r / "grillo" / "aggiorna.py")
     (r / "grillo" / "__init__.py").write_text("")
-    (r / "grillo" / "__main__.py").write_text(f"import os\nopen(r'{r}/log.txt','a').write('vecchia avviso=' + os.environ.get('GRILLO_AVVISO','') + '\\n')\n")
+    (r / "grillo" / "__main__.py").write_text(f"import os\nopen(r'{r}/log.txt','a').write('vecchia avviso=' + os.environ.get('GRILLO_NOTICE','') + '\\n')\n")
     z = tmp / f"{name}.zip"
     with zipfile.ZipFile(z, "w") as zf:
         zf.write(r / "grillo" / "aggiorna.py", "grillo/aggiorna.py")
@@ -44,7 +44,7 @@ def installation(tmp: Path, new_main: str, name: str):
     return r
 
 def launch(r: Path, language: str = "it"):
-    env = {k: v for k, v in os.environ.items() if k != "GRILLO_AVVISO"}
+    env = {k: v for k, v in os.environ.items() if k != "GRILLO_NOTICE"}
     env["GRILLO_LANGUAGE"] = language
     subprocess.run([sys.executable, "-m", "avvio"], cwd=r, env=env, timeout=60)
     time.sleep(2)  # il lancio dopo il ritorno indietro è staccato
@@ -53,10 +53,10 @@ def launch(r: Path, language: str = "it"):
 
 with tempfile.TemporaryDirectory() as t:
     t = Path(t)
-    r = installation(t, "import os\nopen(r'@LOG@','a').write('nuova avviso=' + os.environ.get('GRILLO_AVVISO','') + '\\n')\n", "buona")
+    r = installation(t, "import os\nopen(r'@LOG@','a').write('nuova avviso=' + os.environ.get('GRILLO_NOTICE','') + '\\n')\n", "buona")
     log = launch(r)
     outcome("nuova avviso=Grillo è aggiornato alla versione 0.2.0" in log and (r / "grillo.vecchia").is_dir(), "versione nuova applicata e annunciata:" + " " + log.strip())
-    r = installation(t, "import os\nopen(r'@LOG@','a').write('nuova avviso=' + os.environ.get('GRILLO_AVVISO','') + '\\n')\n", "buona-en")
+    r = installation(t, "import os\nopen(r'@LOG@','a').write('nuova avviso=' + os.environ.get('GRILLO_NOTICE','') + '\\n')\n", "buona-en")
     log = launch(r, "en")
     outcome("nuova avviso=Grillo is updated to version 0.2.0" in log and (r / "grillo.vecchia").is_dir(), "in inglese, annunciata in inglese:" + " " + log.strip())
     r = installation(t, "def (:\n", "rotta")

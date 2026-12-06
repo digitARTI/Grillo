@@ -66,7 +66,10 @@ class Supervisor:
         self.hub = channel.Hub(self._message)
         self.busy = False  # l'assistente sta ascoltando, pensando, parlando o aspetta una conferma
         self._round_at = time.monotonic()  # l'ultimo giro di controllo (per accorgersi della sospensione)
-        self._notice = os.environ.pop("GRILLO_AVVISO", "")  # lo dice avvio.py (aggiornato, ritorno indietro...)
+        # Lo dice avvio.py (aggiornato, ritorno indietro...): GRILLO_NOTICE, o GRILLO_AVVISO dall'avvio.py della
+        # 0.1.x, che un aggiornamento non sostituisce (docs/compat-contracts.md, 6.1).
+        notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
+        self._notice = notice or old_notice
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root())
 
@@ -96,10 +99,10 @@ class Supervisor:
     @staticmethod
     def _to_start() -> list[str]:
         out = []
-        if read("generale.avvia_lettore"):
+        if read("general.start_reader"):
             out.append("nucleo")
         out.append("interfaccia")  # l'icona serve sempre: da lì si esce e si cambiano le impostazioni
-        if read("generale.avvia_assistente"):
+        if read("general.start_assistant"):
             out.append("assistente")
         return out
 
@@ -117,7 +120,7 @@ class Supervisor:
         f = self.children[who]
         environment = {**os.environ, **self.hub.environment()}
         if restarting:
-            environment["GRILLO_RIAVVIO"] = "1"
+            environment["GRILLO_RESTARTED"] = "1"
         f.process = subprocess.Popen(self._command(who), cwd=ROOT, env=environment)
         f.starts.append(time.monotonic())
         f.connected = False

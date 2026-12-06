@@ -191,7 +191,7 @@ def _start_wanted() -> bool:
     try:
         from .settings import read
 
-        return bool(read("generale.avvio_con_windows"))
+        return bool(read("general.start_with_windows"))
     except Exception:
         return True
 
@@ -246,8 +246,8 @@ def delete_later(dst: Path) -> None:
 
 def _speak(text: str) -> None:
     """Dice il testo con la voce di Windows, senza aspettare. Grillo non è ancora in esecuzione:
-    chi non ha già un lettore di schermo acceso non sentirebbe niente. Con GRILLO_MUTO=1 tace."""
-    if os.environ.get("GRILLO_MUTO") == "1":
+    chi non ha già un lettore di schermo acceso non sentirebbe niente. Con GRILLO_MUTE=1 (o GRILLO_MUTO=1) tace."""
+    if "1" in (os.environ.get("GRILLO_MUTE"), os.environ.get("GRILLO_MUTO")):
         return
     try:
         import pythoncom
@@ -450,7 +450,7 @@ class Window(ui.GlassCard):
         self._ok.setAccessibleDescription(text)
         _speak(f"{self._title.text()}. {text}")
         if self.now:  # chi lancia --subito non vede la finestra: il tempo di sentire l'esito
-            QTimer.singleShot(2000 if os.environ.get("GRILLO_MUTO") == "1" else 8000, self.close)
+            QTimer.singleShot(2000 if "1" in (os.environ.get("GRILLO_MUTE"), os.environ.get("GRILLO_MUTO")) else 8000, self.close)
 
     def closeEvent(self, e):
         if self._delete_on_exit:

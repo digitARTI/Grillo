@@ -256,9 +256,10 @@ def test_the_roles_of_python_m_grillo_are_argparse_destinations():
     for n in ast.walk(main):
         if isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "add_argument" and n.args:
             dest = next((k.value for k in n.keywords if k.arg == "dest"), None)
-            option = _str(n.args[0])
-            if option and option.startswith("--"):
-                stored[option[2:]] = _str(dest) if dest is not None else option[2:].replace("-", "_")
+            for arg in n.args:  # every name of the option (--settings, --impostazioni)
+                option = _str(arg)
+                if option and option.startswith("--"):
+                    stored[option[2:]] = _str(dest) if dest is not None else _str(n.args[0])[2:].replace("-", "_")
         if isinstance(n, ast.For) and isinstance(n.iter, ast.Tuple) and "_DESTS[" in ast.unparse(n):
             looped.update(_str(e) for e in n.iter.elts)
         if isinstance(n, ast.GeneratorExp) and "_DESTS[" in ast.unparse(n):

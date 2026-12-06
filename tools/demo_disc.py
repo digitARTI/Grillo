@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ.setdefault("GRILLO_IMPOSTAZIONI", str(Path(tempfile.mkdtemp(prefix="grillo-disco-")) / "impostazioni.json"))
+os.environ.setdefault("GRILLO_SETTINGS", str(Path(tempfile.mkdtemp(prefix="grillo-disco-")) / "settings.json"))
 
 from PySide6.QtCore import QTimer  # noqa: E402
 
@@ -32,8 +32,8 @@ def main() -> int:
     disc = Disc()
     app.setQuitOnLastWindowClosed(False)
     steps = []
-    for theme in ("chiaro", "scuro"):
-        steps.append(lambda t=theme: settings.SETTINGS.set("aspetto.tema", t))
+    for theme in ("light", "dark"):
+        steps.append(lambda t=theme: settings.SETTINGS.set("appearance.theme", t))
         for i in range(len(MODES)):
             steps.append(lambda i=i: disc.display(MODES, i, VALUES[i]))
         steps.append(lambda: disc.touchpad(True))

@@ -126,9 +126,9 @@ def _window_rect(hwnd: int) -> tuple[int, int, int, int]:
 # --- aspetto ---------------------------------------------------------------------------
 
 def _dark() -> bool:
-    theme = read("aspetto.tema")  # sistema | chiaro | scuro (GRILLO_OVERLAY_TEMA per le prove)
-    if theme != "sistema":
-        return theme == "scuro"
+    theme = read("appearance.theme")  # system | light | dark (GRILLO_OVERLAY_THEME per le prove)
+    if theme != "system":
+        return theme == "dark"
     return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
 
 

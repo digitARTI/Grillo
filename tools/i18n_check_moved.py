@@ -29,7 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PO = ROOT / "grillo" / "locale" / "it" / "LC_MESSAGES" / "grillo.po"
-EXCLUDED = ("grillo/languages/it.py",)
+EXCLUDED = ("grillo/languages/it.py", "grillo/migrate.py")  # migrate.py: the Italian names of 0.1.x, on purpose
 
 _ACCENTED = "àèéìòóùÀÈÉÌÒÓÙ"
 # Whole words, case-insensitive. Left out on purpose because they are English words too:

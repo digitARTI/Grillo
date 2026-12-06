@@ -9,7 +9,7 @@ sono anche parole). Vale per la voce del lettore e per quella dell'assistente.
 
 Sotto quello dell'utente c'è un elenco integrato, risorse/pronuncia_inglese.json, nello stesso formato:
 le parole inglesi più comuni nei programmi, riscritte perché una voce italiana le dica bene. Una parola
-dell'utente vince sempre su quella integrata; l'elenco si spegne con lettore.parole_inglesi, e non vale
+dell'utente vince sempre su quella integrata; l'elenco si spegne con reader.english_words, e non vale
 quando Grillo parla inglese (respell_english_words del profilo della lingua).
 Prima delle parole, i nomi di file si spezzano perché la voce li dica bene (vedi nomi_file).
 Il testo di un campo o di un documento si legge senza l'elenco integrato e senza toccare i nomi di file
@@ -114,7 +114,7 @@ class Pronunciation:
             voices = read_voices()
             # L'elenco integrato riscrive le parole inglesi per una voce italiana: solo nelle lingue che lo
             # vogliono (grillo/languages), mai in inglese.
-            integrate = (read_built_in() if settings.read("lettore.parole_inglesi")
+            integrate = (read_built_in() if settings.read("reader.english_words")
                          and profile().respell_english_words else [])
         # insieme, in un colpo solo: chi parla intanto vede o le regole di prima o quelle nuove
         self._all, self._own = _rules(merge(integrate or [], voices)), _rules(voices)

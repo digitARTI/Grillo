@@ -4,12 +4,12 @@
 
 - onecore: le voci moderne di Windows (Speech_OneCore);
 - sapi5: le voci SAPI5 di Microsoft (quelle «Desktop» di Windows);
-- sapi5_altre: le SAPI5 personalizzate, installate da altri programmi (Eloquence, Vocalizer, Acapela...),
+- sapi5_other: le SAPI5 personalizzate, installate da altri programmi (Eloquence, Vocalizer, Acapela...),
   anche quelle del solo utente;
 - piper: i file in modelli\\piper (più sotto).
 
-Servono a scegliere la voce da un elenco invece di scriverne il nome a mano (lettore.voce_onecore,
-lettore.voce_sapi5, lettore.voce_sapi5_altre). Le voci SAPI5 a 32 bit non ci sono: Grillo è a 64 bit
+Servono a scegliere la voce da un elenco invece di scriverne il nome a mano (reader.voice_onecore,
+reader.voice_sapi5, reader.voice_sapi5_other). Le voci SAPI5 a 32 bit non ci sono: Grillo è a 64 bit
 e non le può caricare.
 
 scelte(), indice(), trova(), famiglia() e migra() sono logica pura; elenco() legge il registro di Windows.
@@ -23,7 +23,7 @@ CATEGORIES = (("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech_OneCore\Voices"
              ("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Speech\Voices"),
              ("HKEY_CURRENT_USER", r"SOFTWARE\Microsoft\Speech\Voices"))
 # I motori del lettore che usano le voci di Windows, con l'impostazione della loro voce.
-FAMILIES = {"onecore": "lettore.voce_onecore", "sapi5": "lettore.voce_sapi5", "sapi5_altre": "lettore.voce_sapi5_altre"}
+FAMILIES = {"onecore": "reader.voice_onecore", "sapi5": "reader.voice_sapi5", "sapi5_other": "reader.voice_sapi5_other"}
 OLD = "lettore.voce_windows"  # fino alla 0.1.9: una voce sola, di qualunque famiglia
 
 
@@ -60,7 +60,7 @@ def family(category: int, vendor: str = "") -> str:
     produttore (l'attributo Vendor). Le SAPI5 di Microsoft sono di Windows, le altre personalizzate."""
     if category == 0:
         return "onecore"
-    return "sapi5" if (vendor or "").strip().casefold() == "microsoft" else "sapi5_altre"
+    return "sapi5" if (vendor or "").strip().casefold() == "microsoft" else "sapi5_other"
 
 
 def locate(names: list[str], wanted: str) -> int | None:
@@ -138,7 +138,7 @@ def migrate(spec, installed: list[dict]) -> list[str]:
     """Porta le scelte di prima (motore «windows» e una voce sola, lettore.voce_windows) nel motore della
     voce scelta e nella sua impostazione. imp: impostazioni.Impostazioni. Restituisce le chiavi cambiate."""
     old = str(spec.raw_user(OLD) or "").strip()
-    engine = str(spec.raw_user("lettore.motore") or "").strip().casefold()
+    engine = str(spec.raw_user("reader.engine") or "").strip().casefold()
     if not old:
         if OLD in spec.user_keys():
             spec.forget(OLD)
@@ -152,8 +152,8 @@ def migrate(spec, installed: list[dict]) -> list[str]:
         spec.set(key, old)
         changed_ones.append(key)
     if engine in ("windows", "sapi", "onecore", "sapi5"):
-        spec.set("lettore.motore", family_name)
-        changed_ones.append("lettore.motore")
+        spec.set("reader.engine", family_name)
+        changed_ones.append("reader.engine")
     spec.forget(OLD)
     return changed_ones
 

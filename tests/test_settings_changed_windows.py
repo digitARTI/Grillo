@@ -41,8 +41,8 @@ def test_the_reader_message_reaches_the_ui(qapp):
 
     calls = []
     fake = SimpleNamespace(overlay=None, settings_from_outside=calls.append)
-    Interface._message(fake, {"t": "impostazioni_cambiate", "chiavi": ["lettore.velocita"]}, b"")
-    assert calls == [["lettore.velocita"]]
+    Interface._message(fake, {"t": "impostazioni_cambiate", "chiavi": ["reader.rate"]}, b"")
+    assert calls == [["reader.rate"]]
 
 
 def test_the_open_window_shows_the_reader_value_and_does_not_rewrite_it(window, settings_tmp):
@@ -50,21 +50,21 @@ def test_the_open_window_shows_the_reader_value_and_does_not_rewrite_it(window, 
     from grillo.ui import Interface
 
     core = settings._open()                  # l'altro processo, sullo stesso file
-    core.set("lettore.velocita", 5)          # dal rotore
-    core.set("tastiera.eco_caratteri", False)
+    core.set("reader.rate", 5)          # dal rotore
+    core.set("keyboard.echo_characters", False)
     Interface.settings_from_outside(SimpleNamespace(_windows={"impostazioni": window}),
-                                      ["lettore.velocita", "tastiera.eco_caratteri"])
-    assert settings_tmp.value("lettore.velocita") == 5
-    assert window.controls["lettore.velocita"].value() == 5
-    assert window.controls["tastiera.eco_caratteri"].isChecked() is False
+                                      ["reader.rate", "keyboard.echo_characters"])
+    assert settings_tmp.value("reader.rate") == 5
+    assert window.controls["reader.rate"].value() == 5
+    assert window.controls["keyboard.echo_characters"].isChecked() is False
     window.applica()
-    assert settings._open().value("lettore.velocita") == 5
+    assert settings._open().value("reader.rate") == 5
 
 
 def test_without_an_open_window_it_just_rereads(qapp, settings_tmp):
     from grillo import settings
     from grillo.ui import Interface
 
-    settings._open().set("lettore.volume", 60)
-    Interface.settings_from_outside(SimpleNamespace(_windows={}), ["lettore.volume"])
-    assert settings_tmp.value("lettore.volume") == 60
+    settings._open().set("reader.volume", 60)
+    Interface.settings_from_outside(SimpleNamespace(_windows={}), ["reader.volume"])
+    assert settings_tmp.value("reader.volume") == 60

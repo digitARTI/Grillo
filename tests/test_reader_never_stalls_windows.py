@@ -161,8 +161,8 @@ def core():
 
 def test_the_changed_settings_go_in_the_reader_thread(core):
     module, n, closed = core
-    n._message({"t": "impostazioni_cambiate", "chiavi": ["tastiera.eco_parole"]}, b"")
-    assert n.l._q.get_nowait() == ("impostazioni_cambiate", {"tastiera.eco_parole"})
+    n._message({"t": "impostazioni_cambiate", "chiavi": ["keyboard.echo_words"]}, b"")
+    assert n.l._q.get_nowait() == ("impostazioni_cambiate", {"keyboard.echo_words"})
 
 
 def test_exit_goes_through_the_queue_and_does_not_close_twice(core):
@@ -180,9 +180,9 @@ def test_exit_closes_from_outside_if_the_reader_is_stopped(core, monkeypatch):
 
 
 def test_the_reader_applies_the_changed_settings(fake_reader, settings_tmp):
-    settings_tmp.set("tastiera.eco_parole", not fake_reader.word_echo)
-    fake_reader._settings_changed({"tastiera.eco_parole"})
-    assert fake_reader.word_echo == settings_tmp.value("tastiera.eco_parole")
+    settings_tmp.set("keyboard.echo_words", not fake_reader.word_echo)
+    fake_reader._settings_changed({"keyboard.echo_words"})
+    assert fake_reader.word_echo == settings_tmp.value("keyboard.echo_words")
 
 
 def test_closing_twice_does_nothing_again(fake_reader):

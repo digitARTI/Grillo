@@ -524,9 +524,9 @@ def main() -> None:
     parser.add_argument("--secondi-max", type=int, default=300, help="tetto di una richiesta in secondi", dest='max_seconds')
     parser.add_argument("--lettore", action="store_true",
                         help="con il lettore di schermo, come in Grillo intero: il modello ha anche reader_context", dest='reader')
-    parser.add_argument("--decisore", default="", choices=["", "locale", "llm", "jev"],
+    parser.add_argument("--decisore", default="", choices=["", "local", "llm", "jev"],
                         help="motore del decisore (quale controllo cliccare); vuoto: quello delle impostazioni, "
-                             "come in Grillo (locale dal 20/11/2026); llm: il modello, come nelle esecuzioni di prima", dest='decider')
+                             "come in Grillo (local dal 20/11/2026); llm: il modello, come nelle esecuzioni di prima", dest='decider')
     parser.add_argument("--etichetta", default="", help="nome da aggiungere alla cartella dei risultati", dest='label')
     parser.add_argument("--confronta", nargs=2, metavar=("A", "B"), help="confronta due esecuzioni già fatte")
     parser.add_argument("--elenco", action="store_true", help="elenca le prove e basta", dest='listing')

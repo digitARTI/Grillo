@@ -145,17 +145,18 @@ touchpad](#il-rotore-sul-touchpad))
 - **Frecce nei campi di testo**: il carattere a destra e sinistra, la riga su e giù, la parola con Control
 
 - La voce (`grillo/parlato.py`) è sintetizzata in memoria e suonata a bassa latenza. Il motore si
-  sceglie con `LETTORE_MOTORE` nel `.env`:
+  sceglie con `reader.engine` nelle impostazioni o con `READER_ENGINE` nel `.env` (i nomi `LETTORE_*` della
+  0.1.x valgono ancora):
   - `piper` (predefinito): voce neurale in locale, quella di `PIPER_VOICE` o un'altra indicata
-    con `LETTORE_PIPER`. Primo suono dopo 40-160 ms sulle frasi del lettore, fino a 450 ms su una
+    con `READER_PIPER_VOICE`. Primo suono dopo 40-160 ms sulle frasi del lettore, fino a 450 ms su una
     frase lunga senza virgole. Si carica in 5-7 s all'avvio. Se il modello non è in
     `modelli/piper` il lettore usa Windows OneCore.
-  - `onecore`: le voci moderne di Windows, le più pronte (circa 50 ms). `LETTORE_VOCE` (un pezzo
+  - `onecore`: le voci moderne di Windows, le più pronte (circa 50 ms). `READER_VOICE` (un pezzo
     del nome, es. `Elsa`) sceglie quale.
-  - `sapi5`: le voci SAPI5 di Microsoft (le «Desktop»); `sapi5_altre`: le SAPI5 personalizzate,
+  - `sapi5`: le voci SAPI5 di Microsoft (le «Desktop»); `sapi5_other` (prima `sapi5_altre`, che vale ancora): le SAPI5 personalizzate,
     installate da altri programmi (Eloquence, Vocalizer...). La voce si sceglie nelle impostazioni.
     Un motore senza voci ripiega su OneCore. Il vecchio `windows` vale `onecore`.
-  `LETTORE_VELOCITA` (da -10 a 10) e `LETTORE_VOLUME` valgono per tutti i motori.
+  `READER_RATE` (da -10 a 10) e `READER_VOLUME` valgono per tutti i motori.
 - Nei campi e nei documenti le frecce leggono quello che c'è al cursore: il carattere con destra
   e sinistra, la parola con Ctrl, la riga con su e giù.
 - Dice da solo quello che le applicazioni annunciano: le notifiche di Windows, gli avvisi che
@@ -255,7 +256,7 @@ touchpad](#il-rotore-sul-touchpad))
   - Vale per la navigazione: nomi dei controlli, menu, titoli, avvisi, pagine web. Il testo di
     un campo o di un documento si legge com'è scritto: le frecce, l'eco delle parole mentre
     scrivi, la riga, la selezione e «leggi da qui» usano solo il dizionario dell'utente.
-  - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`lettore.parole_inglesi`).
+  - Si spegne dalle impostazioni, «Parole inglesi comuni dette bene» (`reader.english_words`).
     Vale anche per la voce dell'assistente.
 - **Nomi di file** ([grillo/nomi_file.py](grillo/nomi_file.py)): Piper, a differenza delle voci
   di Windows, non normalizza il testo, e «IMG_20240312_154502.jpg» gli arriva come una parola sola.

@@ -44,24 +44,47 @@ def _windows_it() -> bool:
 def language() -> str:
     """«it» o «en»: GRILLO_LANGUAGE, poi general.language (come grillo/settings.py: criteri bloccati
     dell'IT, file dell'utente, criteri predefiniti), poi la lingua di Windows. Solo libreria standard: non
-    importa niente da grillo\\, che a metà aggiornamento può essere a pezzi. Non solleva mai."""
+    importa niente da grillo\\, che a metà aggiornamento può essere a pezzi. Non solleva mai.
+
+    Legge i nomi nuovi e quelli della 0.1.x (docs/compat-contracts.md): settings.json, se no
+    impostazioni.json (il primo avvio dopo l'aggiornamento non l'ha ancora copiato); policies.json, se no
+    criteri.json; le sezioni locked/defaults e bloccate/predefinite; GRILLO_SETTINGS o GRILLO_IMPOSTAZIONI,
+    GRILLO_POLICIES o GRILLO_CRITERI, col valore «none» o «nessuno»."""
     choice = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
     if choice in ("en", "it"):
         return choice
     try:
-        def file(variable: str, normal: Path) -> Path | None:
-            v = os.environ.get(variable, "").strip()
-            return normal if not v else (None if v.lower() == "nessuno" else Path(v))
+        def file(variables: tuple, normal: Path) -> Path | None:
+            for variable in variables:
+                v = os.environ.get(variable, "").strip()
+                if v:
+                    return None if v.lower() in ("none", "nessuno") else Path(v)
+            return normal
+
+        def first(*paths: Path) -> Path:
+            return next((f for f in paths if f.exists()), paths[0])
+
+        def section(data: dict, *names: str) -> dict:
+            out = {}
+            for name in names:  # l'ultimo vince: il nome inglese
+                if isinstance(data.get(name), dict):
+                    out.update(data[name])
+            return out
 
         appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
         programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
-        user = file("GRILLO_IMPOSTAZIONI", appdata / "Grillo" / "impostazioni.json")
-        machine = file("GRILLO_CRITERI", programdata / "Grillo" / "criteri.json")
-        policies = [_json(f) for f in (ROOT / "criteri.json", machine) if f is not None]  # l'ultimo vince
-        levels = [(c.get("bloccate") or {}) for c in policies]
-        values = (_json(user).get("valori") if user is not None else None) or {}
-        defaults = [c.get("predefinite") or {} for c in policies]
-        for source in (*reversed(levels), values, *reversed(defaults)):
+        folder = appdata / "Grillo"
+        user = file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"),
+                    first(folder / "settings.json", folder / "impostazioni.json"))
+        machine = file(("GRILLO_POLICIES", "GRILLO_CRITERI"),
+                       first(programdata / "Grillo" / "policies.json", programdata / "Grillo" / "criteri.json"))
+        package = first(ROOT / "policies.json", ROOT / "criteri.json")
+        policies = [_json(f) for f in (package, machine) if f is not None]  # l'ultimo vince
+        levels = [section(c, "bloccate", "locked") for c in policies]
+        data = _json(user) if user is not None else {}
+        values = data.get("values") if "values" in data else data.get("valori")
+        defaults = [section(c, "predefinite", "defaults") for c in policies]
+        for source in (*reversed(levels), values or {}, *reversed(defaults)):
             if isinstance(source, dict) and "general.language" in source:
                 choice = str(source["general.language"]).strip().lower()
                 if choice in ("en", "it"):
@@ -111,7 +134,7 @@ def _recover() -> None:
         for attempt in range(5):
             try:
                 os.replace(old, grillo)
-                os.environ["GRILLO_AVVISO"] = message("recuperata")
+                os.environ["GRILLO_NOTICE"] = message("recuperata")
                 return
             except OSError:
                 time.sleep(1)
@@ -190,7 +213,7 @@ def main() -> None:
             except Exception:
                 pass
         if notice:
-            os.environ["GRILLO_AVVISO"] = notice  # lo dice il supervisore quando il lettore è pronto
+            os.environ["GRILLO_NOTICE"] = notice  # lo dice il supervisore quando il lettore è pronto
     try:
         runpy.run_module("grillo", run_name="__main__", alter_sys=True)
     except SystemExit:
@@ -201,7 +224,7 @@ def main() -> None:
             try:
                 text = update.fallita(ROOT)
                 if text:
-                    os.environ["GRILLO_AVVISO"] = text  # lo dirà il Grillo che riparte, con la versione di prima
+                    os.environ["GRILLO_NOTICE"] = text  # lo dirà il Grillo che riparte, con la versione di prima
                     _relaunch()
                     return
             except Exception:

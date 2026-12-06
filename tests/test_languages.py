@@ -179,9 +179,9 @@ from grillo import braille_translate, settings, route
 from grillo.config import CONFIG
 print(json.dumps({
     "piper": CONFIG.piper_voice, "kokoro": CONFIG.kokoro_voice,
-    "braille": braille_translate.table_name(settings.read("braille.tabella")),
+    "braille": braille_translate.table_name(settings.read("braille.table")),
     "schema": [settings.SCHEMA[k].default for k in
-               ("assistente.voce_piper", "assistente.voce_kokoro", "braille.tabella")],
+               ("assistant.voice_piper", "assistant.voice_kokoro", "braille.table")],
     "time": route.grammar("what time is it") or route.grammar("che ore sono"),
 }))
 """
@@ -192,8 +192,8 @@ print(json.dumps({
     ("en", {"piper": "en_US-ljspeech-medium", "kokoro": "af_heart", "braille": "en-ueb-g1"}),
 ])
 def test_module_constants_follow_language(code, expected, tmp_path):
-    env = {**__import__("os").environ, "GRILLO_LANGUAGE": code, "GRILLO_IMPOSTAZIONI": "nessuno",
-           "GRILLO_CRITERI": "nessuno"}
+    env = {**__import__("os").environ, "GRILLO_LANGUAGE": code, "GRILLO_SETTINGS": "none",
+           "GRILLO_POLICIES": "none"}
     for name in ("PIPER_VOICE", "KOKORO_VOICE"):
         env.pop(name, None)
     r = subprocess.run([sys.executable, "-c", _PROBE], capture_output=True, text=True, encoding="utf-8",
@@ -208,10 +208,10 @@ def test_module_constants_follow_language(code, expected, tmp_path):
 def test_a_user_file_with_the_old_explicit_defaults_keeps_working(settings_tmp):
     from grillo import braille_translate
 
-    settings_tmp.set("assistente.voce_piper", "it_IT-paola-medium")
-    settings_tmp.set("braille.tabella", "it-it-comp6")
-    assert settings_tmp.value("assistente.voce_piper") == "it_IT-paola-medium"
-    assert braille_translate.table_name(settings_tmp.value("braille.tabella")) == "it-it-comp6"
+    settings_tmp.set("assistant.voice_piper", "it_IT-paola-medium")
+    settings_tmp.set("braille.table", "it-it-comp6")
+    assert settings_tmp.value("assistant.voice_piper") == "it_IT-paola-medium"
+    assert braille_translate.table_name(settings_tmp.value("braille.table")) == "it-it-comp6"
     assert braille_translate.table_name("") == "it-it-comp6" and braille_translate.table_name("grillo8") == "grillo8"
 
 
@@ -220,7 +220,7 @@ def test_english_words_are_respelled_only_for_an_italian_voice(code, account, tm
     from grillo import dictionary, settings
 
     monkeypatch.setattr(dictionary, "file", lambda: tmp_path / "dizionario.json")
-    monkeypatch.setattr(settings, "read", lambda key: True)  # lettore.parole_inglesi on (the default)
+    monkeypatch.setattr(settings, "read", lambda key: True)  # reader.english_words on (the default)
     i18n.set_language(code)
     try:
         pronunciation = dictionary.Pronunciation()  # the real built-in list, risorse/pronuncia_inglese.json

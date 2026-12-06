@@ -406,7 +406,7 @@ def test_in_a_one_line_field_the_voice_of_the_suggestions_is_waited_for(arrow, m
 
 def test_speed_is_saved(language, fake_reader, settings_tmp):
     fake_reader.faster()
-    assert settings_tmp.value("lettore.velocita") == 4  # predefinito 3
+    assert settings_tmp.value("reader.rate") == 4  # predefinito 3
     assert fake_reader.voice.speed == 4
     assert fake_reader.voice.spoken[-1] == _("Speed {value}").format(value=4)
 
@@ -414,20 +414,20 @@ def test_speed_is_saved(language, fake_reader, settings_tmp):
 def test_the_saved_speed_stays_in_the_file(fake_reader, settings_tmp):
     fake_reader.slower()
     settings_tmp.reload()
-    assert settings_tmp.value("lettore.velocita") == 2
+    assert settings_tmp.value("reader.rate") == 2
 
 
 def test_speed_does_not_exceed_the_limits(fake_reader, settings_tmp):
     for __ in range(20):
         fake_reader.faster()
-    assert settings_tmp.value("lettore.velocita") == 10
+    assert settings_tmp.value("reader.rate") == 10
     assert fake_reader.speed_of(+1) == 10
 
 
 def test_volume_does_not_go_below_10(language, fake_reader, settings_tmp):
     for __ in range(20):
         fake_reader.quieter()
-    assert settings_tmp.value("lettore.volume") == 10
+    assert settings_tmp.value("reader.volume") == 10
     assert fake_reader.voice.volume == 10
     assert fake_reader.voice.spoken[-1] == _("Volume {value}").format(value=10)
 
@@ -435,16 +435,16 @@ def test_volume_does_not_go_below_10(language, fake_reader, settings_tmp):
 def test_volume_goes_up_in_steps_of_10(fake_reader, settings_tmp):
     fake_reader.volume_of(-30)
     assert fake_reader.volume_of(+10) == 80
-    assert settings_tmp.value("lettore.volume") == 80
+    assert settings_tmp.value("reader.volume") == 80
 
 
 def test_echo_is_saved_and_can_be_forced(language, fake_reader, settings_tmp):
     fake_reader.change_character_echo()
     assert fake_reader.character_echo is False
-    assert settings_tmp.value("tastiera.eco_caratteri") is False
+    assert settings_tmp.value("keyboard.echo_characters") is False
     assert fake_reader.voice.spoken[-1] == _("Character echo off")
     assert fake_reader.eco("parole") is False
-    assert settings_tmp.value("tastiera.eco_parole") is False
+    assert settings_tmp.value("keyboard.echo_words") is False
     assert fake_reader.eco("parole", True) is True
     assert fake_reader.word_echo is True
     assert fake_reader.voice.spoken[-1] != _("Word echo on")  # eco() non parla: parlano i comandi
@@ -460,30 +460,30 @@ def test_key_echo_says_the_same_sentence_as_before(language, fake_reader):
 
 def test_blocked_setting_does_not_change_and_says_so(language, fake_reader, policies_lock_speed):
     fake_reader.faster()
-    assert fake_reader.voice.spoken == [locked("lettore.velocita")]
+    assert fake_reader.voice.spoken == [locked("reader.rate")]
     if language == "it":  # ancora: il catalogo italiano
         assert fake_reader.voice.spoken == ["Velocità: la fissano i criteri dell'IT"]
     assert fake_reader.voice.speed == 3
-    assert fake_reader.change_setting("lettore.velocita", 7) is None
+    assert fake_reader.change_setting("reader.rate", 7) is None
     assert fake_reader.speed_of(+1) is None
     assert fake_reader.voice.speed == 3
 
 
 def test_without_a_user_file_it_applies_without_saving(fake_reader, settings_tmp):
     settings_tmp.user_file = None
-    assert fake_reader.change_setting("lettore.velocita", 5) == 5
+    assert fake_reader.change_setting("reader.rate", 5) == 5
     assert fake_reader.voice.speed == 5
 
 
 def test_the_ui_is_told_of_the_change(fake_reader):
     fake_reader.channel = SimpleNamespace(send=fake_reader.sent.append)
     fake_reader.louder()
-    assert fake_reader.sent == [{"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": ["lettore.volume"]}]
+    assert fake_reader.sent == [{"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": ["reader.volume"]}]
 
 
 def test_blocked_volume_and_echo_return_none(language, fake_reader, settings_tmp, tmp_path):
     import json
-    (tmp_path / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.volume": 50, "tastiera.eco_parole": True}}),
+    (tmp_path / "policies.json").write_text(json.dumps({"locked": {"reader.volume": 50, "keyboard.echo_words": True}}),
                                            encoding="utf-8")
     settings_tmp.reload()
     assert fake_reader.volume_of(-10) is None
@@ -496,9 +496,9 @@ def test_blocked_volume_and_echo_return_none(language, fake_reader, settings_tmp
 
 
 def test_the_core_applies_like_the_keys(fake_reader):
-    fake_reader.apply_setting("lettore.velocita", 7)
-    fake_reader.apply_setting("lettore.volume", 40)
-    fake_reader.apply_setting("tastiera.eco_parole", False)
+    fake_reader.apply_setting("reader.rate", 7)
+    fake_reader.apply_setting("reader.volume", 40)
+    fake_reader.apply_setting("keyboard.echo_words", False)
     assert (fake_reader.voice.speed, fake_reader.voice.volume, fake_reader.word_echo) == (7, 40, False)
 
 
@@ -580,17 +580,17 @@ def test_turning_on_a_mode_that_is_not_a_setting_only_the_name_is_said(language,
 
 def test_up_down_on_the_speed_saves(language, fake_reader, settings_tmp):
     fake_reader.rotor_down()             # sul modo velocità: giù = più lento
-    assert settings_tmp.value("lettore.velocita") == 2
+    assert settings_tmp.value("reader.rate") == 2
     fake_reader.rotor_up()
     fake_reader.rotor_up()
-    assert settings_tmp.value("lettore.velocita") == 4
+    assert settings_tmp.value("reader.rate") == 4
     assert fake_reader.voice.spoken == [_("Speed {value}").format(value=v) for v in (2, 3, 4)]
 
 
 def test_up_down_on_the_volume(language, fake_reader, settings_tmp):
     fake_reader.rotor_right()
     fake_reader.rotor_down()
-    assert settings_tmp.value("lettore.volume") == 90
+    assert settings_tmp.value("reader.volume") == 90
     assert fake_reader.voice.spoken[-1] == _("Volume {value}").format(value=90)
 
 
@@ -598,15 +598,15 @@ def test_up_and_down_on_the_echo_change_it(language, fake_reader, settings_tmp):
     fake_reader.rotor_right()
     fake_reader.rotor_right()          # eco dei caratteri
     fake_reader.rotor_up()
-    assert settings_tmp.value("tastiera.eco_caratteri") is False
+    assert settings_tmp.value("keyboard.echo_characters") is False
     fake_reader.rotor_down()
-    assert settings_tmp.value("tastiera.eco_caratteri") is True
+    assert settings_tmp.value("keyboard.echo_characters") is True
     assert fake_reader.voice.spoken[-2:] == [_("Character echo off"), _("Character echo on")]
 
 
 def test_blocked_setting_the_rotor_adds_nothing(language, fake_reader, policies_lock_speed):
     fake_reader.rotor_up()
-    assert fake_reader.voice.spoken == [locked("lettore.velocita")]
+    assert fake_reader.voice.spoken == [locked("reader.rate")]
 
 
 def test_the_disc_knows_where_the_rotor_is(language, fake_reader):

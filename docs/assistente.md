@@ -43,12 +43,12 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
 - **Contesto.** L'assistente ha lo strumento `contesto_lettore`: finestra, focus e titoli della
   pagina presi dal lettore, senza rileggere la finestra. C'è solo con il lettore acceso, quindi
   la suite di prova non lo vede.
-- **Suoni** al posto di «Ci penso»: ascolto, penso, errore (generale.suoni).
+- **Suoni** al posto di «Ci penso»: ascolto, penso, errore (general.sounds).
 
-Altri avvii: `python -m grillo --impostazioni` apre le impostazioni (nel Grillo aperto, se c'è).
+Altri avvii: `python -m grillo --settings` (o `--impostazioni`) apre le impostazioni (nel Grillo aperto, se c'è).
 `--lettore` avvia solo il lettore, ed è quello dei banchi. `--console` e `--overlay` avviano solo
 l'assistente, come prima. I diari, uno per processo, sono in `logs\`: `supervisore.log`,
-`lettore.log`, `assistente.log` e `interfaccia.log`. Con `GRILLO_MUTO=1` la voce non esce dalle
+`lettore.log`, `assistente.log` e `interfaccia.log`. Con `GRILLO_MUTE=1` (o `GRILLO_MUTO=1`) la voce non esce dalle
 casse, per le prove.
 
 Prove senza tasti veri:
@@ -228,7 +228,7 @@ schermo.
 
 Prima del decisore c'è la regola sulle parole ([grillo/scelta.py](grillo/scelta.py)).
 - È accesa di base: si spegne dalle impostazioni (Funzioni intelligenti) o con
-  `GRILLO_SCELTA_LOCALE=0`.
+  `GRILLO_LOCAL_CHOICE=0` (o `GRILLO_SCELTA_LOCALE=0`).
 - Se un candidato solo ha tutte le parole della richiesta, lo sceglie subito. Per esempio «la
   mail di Giulia sul preventivo», oppure «pulsante «Salva»» per «Salva (Ctrl+S)».
 - Nel dubbio decide il decisore, che è anche l'unico a poter rispondere «nessuno di questi».

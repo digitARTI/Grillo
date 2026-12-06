@@ -165,7 +165,7 @@ def who_updates(tmp: Path, source, pub: str, name: str) -> None:
 
     G.RESTART_WAIT = 0.01
 
-    def new(mode="chiedi", busy=False, version="0.1.0", release_name=name):
+    def new(mode="ask", busy=False, version="0.1.0", release_name=name):
         root = tmp / f"ag-{len(spoken_all)}"
         (root / "grillo").mkdir(parents=True)
         spoken_texts, relaunches = [], []
@@ -179,13 +179,13 @@ def who_updates(tmp: Path, source, pub: str, name: str) -> None:
     g.check_and_announce()
     g.check_and_announce()
     trial("annuncio: una volta sola, con il tasto per aggiornare", len(spoken_texts) == 1 and "0.2.0" in spoken_texts[0] and "più U" in spoken_texts[0], str(spoken_texts))
-    g, spoken_texts, relaunches, _ = new(mode="avvisa")
+    g, spoken_texts, relaunches, _ = new(mode="notify")
     g.check_and_announce()
     trial("annuncio: in modo «avvisa» senza il tasto", len(spoken_texts) == 1 and "più U" not in spoken_texts[0], str(spoken_texts))
     calls = []
     truth, A.check = A.check, lambda *a, **k: calls.append(1)
     try:
-        g, spoken_texts, relaunches, _ = new(mode="spento")
+        g, spoken_texts, relaunches, _ = new(mode="off")
         g.check_and_announce()
         g.request()
     finally:
@@ -201,7 +201,7 @@ def who_updates(tmp: Path, source, pub: str, name: str) -> None:
           and any("ha finito" in x for x in spoken_texts), str(spoken_texts))
     spoken2, relaunches2 = [], []
     g2 = G.Updater(spoken2.append, lambda: False, lambda: relaunches2.append(1), threading.Event(), lambda: True, root,
-                        source(name), (pub,), "0.1.0", 2, lambda: "chiedi")
+                        source(name), (pub,), "0.1.0", 2, lambda: "ask")
     g2.request()
     trial("richiesta ripetuta a assistente libero: non riscarica, riavvia", relaunches2 == [1] and not any("Scarico" in x for x in spoken2), str(spoken2))
     g, spoken_texts, relaunches, _ = new(version="0.2.0")

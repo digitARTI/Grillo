@@ -107,9 +107,9 @@ di fila non arrivano a due minuti di funzionamento, `avvio.py` rimette `grillo.v
 come scartata e al riavvio dice «L'aggiornamento non è partito: ho rimesso la versione precedente.» Il menu di Grillo ha anche «Aggiorna Grillo» e «Torna alla versione precedente» (anche questo al prossimo
 riavvio, con Grillo fermo).
 
-**Impostazione.** `aggiornamenti.modo`: `chiedi` (predefinito: avvisa e aspetta il tasto), `avvisa` (solo
-l'avviso) o `spento`. È una impostazione come le altre: l'amministratore può fissarla con i criteri
-(`"bloccate": {"aggiornamenti.modo": "spento"}`), e la procedura guidata del primo avvio la propone con una
+**Impostazione.** `updates.mode`: `ask` (predefinito: avvisa e aspetta il tasto), `notify` (solo
+l'avviso) o `off` (valgono anche `chiedi`, `avvisa` e `spento` della 0.1.x). È una impostazione come le altre: l'amministratore può fissarla con i criteri
+(`"locked": {"updates.mode": "off"}`), e la procedura guidata del primo avvio la propone con una
 casella «Controlla ogni giorno se c'è una versione nuova». Il controllo è la prima richiesta di rete che
 Grillo fa senza che l'utente la chieda: il README, sezione Privacy, lo dice chiaramente.
 

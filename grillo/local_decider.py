@@ -99,7 +99,7 @@ def model() -> str:
     try:
         from .settings import read
 
-        return read("decisore.modello_locale") or DEFAULT_VALUE
+        return read("decider.local_model") or DEFAULT_VALUE
     except Exception:
         return DEFAULT_VALUE
 

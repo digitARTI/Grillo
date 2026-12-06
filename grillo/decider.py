@@ -2,7 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """Decisore rapido: sceglie un'opzione tra poche, per esempio quale controllo cliccare.
 
-Tre motori, scelti con l'impostazione decisore.motore (DECIDER):
+Tre motori, scelti con l'impostazione decider.engine (DECIDER):
   locale  sul PC, un reranker (local_decider.py): niente rete, il testo dello schermo resta sul
           PC (predefinito dal 20/11/2026). Se non è sicuro risponde «nessuno» e i candidati tornano
           al cervello
@@ -65,7 +65,7 @@ def choose(state: str, question: str, options: dict[str, str], locale: bool = Tr
         if s:
             log.info("Scelta locale: decide il motore (%s)", s.reason)
     used_engine = engine or CONFIG.decider
-    if used_engine == "locale":
+    if used_engine == "local":
         chosen, conf = _locale(m.group(1) if m else question, options)
     elif used_engine == "jev":
         chosen, conf = _jev(state, question, options)

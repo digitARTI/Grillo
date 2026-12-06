@@ -48,20 +48,20 @@ def test_find_prefers_the_exact_name_to_the_piece():
 
 ELSA_ONECORE = {**ELSA, "famiglia": "onecore"}
 ELSA_SAPI = {**ELSA_DESKTOP, "famiglia": "sapi5"}
-LOQUENDO = {"nome": "Loquendo Paola", "lingua": "410", "famiglia": "sapi5_altre"}
+LOQUENDO = {"nome": "Loquendo Paola", "lingua": "410", "famiglia": "sapi5_other"}
 
 
 def test_the_family_comes_from_the_registry_and_the_vendor():
     assert v.family(0, "Microsoft") == "onecore"
     assert v.family(1, "Microsoft") == "sapi5" and v.family(2, " microsoft ") == "sapi5"
-    assert v.family(1, "Nuance") == "sapi5_altre" and v.family(2, "") == "sapi5_altre"
+    assert v.family(1, "Nuance") == "sapi5_other" and v.family(2, "") == "sapi5_other"
 
 
 def test_every_engine_lists_only_its_voices():
     all_ones = [ELSA_ONECORE, ELSA_SAPI, LOQUENDO]
     assert [n for n, _ in v.choices(all_ones, family="onecore")[1:]] == [ELSA["nome"]]
     assert [n for n, _ in v.choices(all_ones, family="sapi5")[1:]] == [ELSA_DESKTOP["nome"]]
-    assert [n for n, _ in v.choices(all_ones, family="sapi5_altre")[1:]] == ["Loquendo Paola"]
+    assert [n for n, _ in v.choices(all_ones, family="sapi5_other")[1:]] == ["Loquendo Paola"]
     assert len(v.choices(all_ones)) == 4  # senza famiglia: tutte, come prima
 
 
@@ -83,34 +83,34 @@ class FakeSettings:
 
 
 def test_the_previous_voice_goes_in_its_engine():
-    spec = FakeSettings(**{"lettore.motore": "windows", "lettore.voce_windows": "Loquendo"})
-    assert v.migrate(spec, [ELSA_ONECORE, LOQUENDO]) == ["lettore.voce_sapi5_altre", "lettore.motore"]
-    assert spec.user == {"lettore.motore": "sapi5_altre", "lettore.voce_sapi5_altre": "Loquendo"}
+    spec = FakeSettings(**{"reader.engine": "windows", "lettore.voce_windows": "Loquendo"})
+    assert v.migrate(spec, [ELSA_ONECORE, LOQUENDO]) == ["reader.voice_sapi5_other", "reader.engine"]
+    assert spec.user == {"reader.engine": "sapi5_other", "reader.voice_sapi5_other": "Loquendo"}
 
 
 def test_with_piper_the_previous_voice_stays_as_fallback_and_the_engine_does_not_change():
-    spec = FakeSettings(**{"lettore.motore": "piper", "lettore.voce_windows": "Elsa Desktop"})
+    spec = FakeSettings(**{"reader.engine": "piper", "lettore.voce_windows": "Elsa Desktop"})
     v.migrate(spec, [ELSA_ONECORE, ELSA_SAPI])
-    assert spec.user == {"lettore.motore": "piper", "lettore.voce_sapi5": "Elsa Desktop"}
+    assert spec.user == {"reader.engine": "piper", "reader.voice_sapi5": "Elsa Desktop"}
 
 
 def test_a_previous_voice_that_no_longer_exists_goes_to_onecore():
     spec = FakeSettings(**{"lettore.voce_windows": "Sparita"})
-    assert v.migrate(spec, [ELSA_ONECORE]) == ["lettore.voce_onecore"] and spec.user == {"lettore.voce_onecore": "Sparita"}
+    assert v.migrate(spec, [ELSA_ONECORE]) == ["reader.voice_onecore"] and spec.user == {"reader.voice_onecore": "Sparita"}
 
 
 def test_without_a_previous_voice_the_migration_does_nothing():
-    spec = FakeSettings(**{"lettore.motore": "windows"})
-    assert v.migrate(spec, [ELSA_ONECORE]) == [] and spec.user == {"lettore.motore": "windows"}  # ci pensa l'alias
+    spec = FakeSettings(**{"reader.engine": "windows"})
+    assert v.migrate(spec, [ELSA_ONECORE]) == [] and spec.user == {"reader.engine": "windows"}  # ci pensa l'alias
 
 
 def test_the_settings_understand_the_previous_engines():
     from grillo import settings as I
 
-    engine, assistant = I.SCHEMA["lettore.motore"], I.SCHEMA["assistente.motore_voce"]
+    engine, assistant = I.SCHEMA["reader.engine"], I.SCHEMA["assistant.voice_engine"]
     assert engine.convert("windows")[0] == "onecore" and engine.convert("SAPI")[0] == "sapi5"
-    assert engine.choices == ("piper", "onecore", "sapi5", "sapi5_altre")
-    assert assistant.convert("windows")[0] == "lettore" and "windows" not in assistant.choices
+    assert engine.choices == ("piper", "onecore", "sapi5", "sapi5_other")
+    assert assistant.convert("windows")[0] == "reader" and "windows" not in assistant.choices
     assert set(v.FAMILIES.values()) <= set(I.SCHEMA) and v.OLD not in I.SCHEMA
 
 

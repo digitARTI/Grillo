@@ -65,7 +65,7 @@ def test_switch_turns_off(tmp_path, monkeypatch):
 
 def test_declared_setting():
     # dallo schema, non dal file dell'utente: la prova non dipende dal PC su cui gira
-    assert settings._schema()["lettore.parole_inglesi"].default is True
+    assert settings._schema()["reader.english_words"].default is True
 
 
 # --- l'elenco integrato vero ---------------------------------------------------------------------

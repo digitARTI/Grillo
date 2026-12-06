@@ -99,9 +99,9 @@ class Interface(QObject):
                                        on_closed=lambda: self.arrived.emit({"t": "esci"}, b""))
         self.arrived.connect(self._message)
         self._tray()
-        if read("aspetto.overlay"):
+        if read("appearance.overlay"):
             self.show_overlay(True)
-        if not read("generale.guida_fatta"):
+        if not read("general.first_start_done"):
             QTimer.singleShot(2500, lambda: self.open_("guida"))
 
     # --- canale --------------------------------------------------------------------------------
@@ -220,7 +220,7 @@ class Interface(QObject):
         if what == "overlay":
             self.show_overlay(self.overlay is None)
             try:
-                settings.SETTINGS.set("aspetto.overlay", self.overlay is not None)
+                settings.SETTINGS.set("appearance.overlay", self.overlay is not None)
             except Exception as e:
                 log.warning("Overlay: impostazione non salvata (%s)", e)
             return
@@ -262,17 +262,17 @@ class Interface(QObject):
         if not keys:
             return []
         self.send("tutti", {"t": "impostazioni_cambiate", "chiavi": keys})
-        if "aspetto.overlay" in keys:
-            self.show_overlay(bool(read("aspetto.overlay")))
-        if "aspetto.tema" in keys and self.overlay:
+        if "appearance.overlay" in keys:
+            self.show_overlay(bool(read("appearance.overlay")))
+        if "appearance.theme" in keys and self.overlay:
             self.overlay.restyle()
-        if "generale.avvio_con_windows" in keys:
+        if "general.start_with_windows" in keys:
             from .. import installa
 
-            installa.autostart(bool(read("generale.avvio_con_windows")))
-        if "sicurezza.cronologia" in keys:
-            self.history.save_to_file(bool(read("sicurezza.cronologia")))
-        for key, who in (("generale.avvia_assistente", "assistente"), ("generale.avvia_lettore", "nucleo")):
+            installa.autostart(bool(read("general.start_with_windows")))
+        if "security.history" in keys:
+            self.history.save_to_file(bool(read("security.history")))
+        for key, who in (("general.start_assistant", "assistente"), ("general.start_reader", "nucleo")):
             if key in keys:  # acceso o spento adesso, non solo al prossimo avvio
                 self.send("supervisore", {"t": "riavvia" if read(key) else "ferma", "chi": who})
         to_restart = set()
@@ -295,10 +295,10 @@ class _SettingsOnly:
         announce_qt(text)  # senza il lettore di Grillo, l'unica via è un altro lettore di schermo
 
     def settings_changed(self, keys: list[str]) -> list[str]:
-        if "generale.avvio_con_windows" in keys:
+        if "general.start_with_windows" in keys:
             from .. import installa
 
-            installa.autostart(bool(read("generale.avvio_con_windows")))
+            installa.autostart(bool(read("general.start_with_windows")))
         return []
 
 

@@ -9,19 +9,20 @@ valori, l'importazione del .env, l'elenco per la documentazione (python -m grill
 
 Da dove viene un valore, dal più forte al più debole:
 
-1. i criteri bloccati dell'IT («bloccate» in criteri.json);
+1. i criteri bloccati dell'IT («locked» in policies.json);
 2. le variabili d'ambiente, per lo sviluppo e i banchi di prova (in sviluppo anche il .env);
-3. il file dell'utente, %APPDATA%\\Grillo\\impostazioni.json;
-4. i criteri predefiniti («predefinite» in criteri.json);
+3. il file dell'utente, %APPDATA%\\Grillo\\settings.json;
+4. i criteri predefiniti («defaults» in policies.json);
 5. il predefinito dello schema.
 
-I criteri stanno in due file: criteri.json accanto al programma (quelli del pacchetto) e
-%PROGRAMDATA%\\Grillo\\criteri.json (quelli della macchina, che vincono). Un valore che non va bene
+I criteri stanno in due file: policies.json accanto al programma (quelli del pacchetto) e
+%PROGRAMDATA%\\Grillo\\policies.json (quelli della macchina, che vincono); al posto di ognuno vale
+criteri.json, il nome della 0.1.x, se policies.json non c'è. Un valore che non va bene
 (tipo sbagliato, scelta che non esiste) si salta e vale il livello sotto; un numero fuori dai limiti
 si porta al limite. In tutti e due i casi resta scritto in `problemi`.
 
 Le chiavi dei servizi (tipo «segreto») non vanno mai nei file: stanno nella Gestione credenziali di
-Windows, alla voce «Grillo:<chiave>» (per esempio «Grillo:servizi.openai.chiave»). Le variabili
+Windows, alla voce «Grillo:<chiave della 0.1.x>» (per esempio «Grillo:servizi.openai.chiave», vedi CREDENTIAL_TARGETS). Le variabili
 d'ambiente valgono anche per loro.
 
 In sviluppo (accanto al codice c'è .git) il .env si carica nelle variabili d'ambiente come prima, e
@@ -31,7 +32,10 @@ se cambia): i valori nel file dell'utente, le chiavi nelle credenziali. Poi non 
 Leggero apposta: lo importa il lettore all'avvio. Niente Qt né openai; win32cred solo quando serve
 una chiave.
 
-Per le prove: GRILLO_IMPOSTAZIONI e GRILLO_CRITERI indicano un altro file (o «nessuno»).
+I nomi italiani della 0.1.x (file, chiavi, valori, variabili) valgono ancora: vedi migrate.py.
+
+Per le prove: GRILLO_SETTINGS e GRILLO_POLICIES (o GRILLO_IMPOSTAZIONI e GRILLO_CRITERI della 0.1.x)
+indicano un altro file (o «none»).
 """
 
 import json
@@ -44,6 +48,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from . import migrate
 from .i18n import N_, _
 from .languages import all_profiles
 
@@ -51,7 +56,7 @@ log = logging.getLogger("grillo.settings")
 
 ROOT = Path(__file__).resolve().parent.parent
 DEVELOPMENT = (ROOT / ".git").exists()
-VERSION = 1
+VERSION = 2  # 1: impostazioni.json of Grillo 0.1.x, with Italian names (see migrate.py)
 
 # I servizi dei motori. Tutti parlano l'API «chat completions» di OpenAI (vedi provider.py).
 # url: indirizzo dell'API; modello: quello predefinito, se ce n'è uno solo sensato;
@@ -65,9 +70,17 @@ SERVICES: dict[str, dict] = {
     "gemini": {"url": "https://generativelanguage.googleapis.com/v1beta/openai/", "nome": "Gemini"},
     "ollama": {"url": "http://127.0.0.1:11434/v1", "locale": True, "nome": N_("Ollama, on the PC")},
     "lmstudio": {"url": "http://127.0.0.1:1234/v1", "locale": True, "nome": N_("LM Studio, on the PC")},
-    "compatibile": {"nome": N_("Other service compatible with OpenAI")},  # serve l'indirizzo
+    "compatible": {"nome": N_("Other service compatible with OpenAI")},  # serve l'indirizzo
 }
 ROLES = {"cervello": "LLM", "decisore": "DECIDER", "vista": "VISION"}  # ruolo -> prefisso delle variabili
+# Internal role id -> its name in the setting keys (engines.brain.service...).
+ROLE_KEYS = {"cervello": "brain", "decisore": "decider", "vista": "vision"}
+
+
+def engine_key(role: str, field: str) -> str:
+    """The setting key of a field (service, model, url, key, reasoning) for an internal role id."""
+    return f"engines.{ROLE_KEYS[role]}.{field}"
+
 
 # Le categorie della finestra, come le legge l'utente: con nome_categoria().
 CATEGORIES = {
@@ -95,7 +108,7 @@ ORIGINS = ("bloccata", "ambiente", "utente", "criteri", "predefinita", "credenzi
 # scritto in una lingua deve valere anche dopo che si è cambiata la lingua di Grillo.
 _YES = {"1"}.union(*(p.yes_words for p in all_profiles()))
 _NO = {"0"}.union(*(p.no_words for p in all_profiles()))
-_YES_NO_EMPTY = {**{s: "si" for s in _YES}, **{s: "no" for s in _NO}}
+_YES_NO_EMPTY = {**{s: "yes" for s in _YES}, **{s: "no" for s in _NO}}
 
 
 def service_name(service: str) -> str:
@@ -216,76 +229,79 @@ def _schema() -> dict[str, Setting]:
     decisa (vedi grillo/i18n.py). Si traducono quando si leggono (Impostazione.testo_etichetta() ...)."""
     s: list[Setting] = []
 
-    def add(*args, **kw) -> None:
-        s.append(Setting(*args, **kw))
+    def add(key, *args, **kw) -> None:
+        # The values written by Grillo 0.1.x (migrate.VALUE_ALIASES) stay valid, in policies and .env too.
+        if key in migrate.VALUE_ALIASES:
+            kw["alias"] = {**migrate.VALUE_ALIASES[key], **kw.get("alias", {})}
+        s.append(Setting(key, *args, **kw))
 
     # --- Generale -------------------------------------------------------------------------------
-    add("aggiornamenti.modo", "testo", "chiedi", N_("Grillo updates"), "aggiornamenti",
+    add("updates.mode", "testo", "ask", N_("Grillo updates"), "aggiornamenti",
         N_("Every day Grillo checks whether GitHub has a new version (an anonymous request, with no data about "
            "you). Ask: it tells you and waits for you to press Grillo key plus U. Notify only: it tells you and "
            "that is all. Off: it does not check."),
-        process="supervisore", choices=("chiedi", "avvisa", "spento"),
+        process="supervisore", choices=("ask", "notify", "off"),
         choice_names=(N_("Ask"), N_("Notify only"), N_("Off")))
     # «English» e «Italiano»: i nomi delle lingue, ognuno nella sua lingua, non si traducono.
     add("general.language", "testo", "auto", N_("Grillo language"), "generale",
         N_("The language Grillo speaks and writes. Automatic: Italian if Windows is in Italian, otherwise "
            "English. The change applies the next time Grillo starts."), process="supervisore",
         choices=("auto", "en", "it"), choice_names=(N_("Automatic (Windows language)"), "English", "Italiano"))
-    add("generale.avvisa_altri_lettori", "si_no", True, N_("Warn if another screen reader is open"),
+    add("general.warn_other_readers", "si_no", True, N_("Warn if another screen reader is open"),
         "generale", N_("When it starts, Grillo tells you if NVDA, JAWS or Narrator are open too: the two voices "
                        "would overlap."), process="lettore")
-    add("lettore.ricevi_nvda", "si_no", True, N_("Receive the messages meant for NVDA"), "generale",
+    add("reader.receive_nvda", "si_no", True, N_("Receive the messages meant for NVDA"), "generale",
         N_("Some applications do not describe to Windows what happens: they tell NVDA directly. When on, "
            "Grillo receives those messages and reads them. If NVDA is open, Grillo steps aside."),
         process="lettore")
-    add("lettore.ricevi_jaws", "si_no", True, N_("Receive the messages meant for JAWS"), "generale",
+    add("reader.receive_jaws", "si_no", True, N_("Receive the messages meant for JAWS"), "generale",
         N_("As above, for the applications that talk to JAWS. If JAWS is installed or open, Grillo steps "
            "aside."), process="lettore")
-    add("generale.avvia_lettore", "si_no", True, N_("Start the screen reader"), "generale",
+    add("general.start_reader", "si_no", True, N_("Start the screen reader"), "generale",
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),
         process="supervisore")
-    add("generale.avvia_assistente", "si_no", True, N_("Start the assistant"), "generale",
+    add("general.start_assistant", "si_no", True, N_("Start the assistant"), "generale",
         N_("When off, Grillo is only the screen reader: no model, no microphone, no network."),
         process="supervisore")
-    add("generale.avvio_con_windows", "si_no", True, N_("Start Grillo when you sign in to Windows"), "generale",
+    add("general.start_with_windows", "si_no", True, N_("Start Grillo when you sign in to Windows"), "generale",
         process="interfaccia", immediately=True)
-    add("generale.suoni", "si_no", True, N_("Grillo sounds"), "generale",
+    add("general.sounds", "si_no", True, N_("Grillo sounds"), "generale",
         N_("A short sound when the assistant listens, thinks or fails, instead of words."),
         process="lettore", immediately=True)
-    add("generale.guida_fatta", "si_no", False, N_("First start wizard already done"), "generale",
+    add("general.first_start_done", "si_no", False, N_("First start wizard already done"), "generale",
         process="interfaccia", advanced=True)
 
     # --- Voce del lettore -----------------------------------------------------------------------
-    add("lettore.motore", "testo", "piper", N_("Voice engine"), "voce_lettore",
+    add("reader.engine", "testo", "piper", N_("Voice engine"), "voce_lettore",
         N_("Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
            'most responsive. Windows SAPI5: the Microsoft "Desktop" voices. Custom SAPI5: those installed by '
            "other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
-           "missing, Windows OneCore is used."), process="lettore", env=("LETTORE_MOTORE",),
-        choices=("piper", "onecore", "sapi5", "sapi5_altre"),
+           "missing, Windows OneCore is used."), process="lettore", env=("READER_ENGINE", "LETTORE_MOTORE"),
+        choices=("piper", "onecore", "sapi5", "sapi5_other"),
         choice_names=("Piper", "Windows OneCore", "Windows SAPI5", N_("Custom SAPI5")),
-        alias={"windows": "onecore", "sapi": "sapi5", "sapi5_custom": "sapi5_altre", "personalizzate": "sapi5_altre"})
-    add("lettore.voce_piper", "testo", "", N_("Piper voice"), "voce_lettore",
+        alias={"windows": "onecore", "sapi": "sapi5", "sapi5_custom": "sapi5_other", "personalizzate": "sapi5_other"})
+    add("reader.voice_piper", "testo", "", N_("Piper voice"), "voce_lettore",
         N_("Choose from the voices in modelli\\piper: the package has the voices of your language."),
-        process="lettore", env=("LETTORE_PIPER",))
-    add("lettore.voce_onecore", "testo", "", N_("Windows OneCore voice"), "voce_lettore",
+        process="lettore", env=("READER_PIPER_VOICE", "LETTORE_PIPER"))
+    add("reader.voice_onecore", "testo", "", N_("Windows OneCore voice"), "voce_lettore",
         N_("Choose from the modern voices installed in Windows. Default: the first voice in your language."),
-        process="lettore", env=("LETTORE_VOCE",))
-    add("lettore.voce_sapi5", "testo", "", N_("Windows SAPI5 voice"), "voce_lettore",
+        process="lettore", env=("READER_VOICE", "LETTORE_VOCE"))
+    add("reader.voice_sapi5", "testo", "", N_("Windows SAPI5 voice"), "voce_lettore",
         N_("Choose from the Microsoft SAPI5 voices installed. Default: the first voice in your language."),
         process="lettore")
-    add("lettore.voce_sapi5_altre", "testo", "", N_("Custom SAPI5 voice"), "voce_lettore",
+    add("reader.voice_sapi5_other", "testo", "", N_("Custom SAPI5 voice"), "voce_lettore",
         N_("Choose from the 64-bit SAPI5 voices installed by other programs. Default: the first voice in "
            "your language."), process="lettore")
-    add("lettore.parole_inglesi", "si_no", True, N_("Common English words said well"), "voce_lettore",
+    add("reader.english_words", "si_no", True, N_("Common English words said well"), "voce_lettore",
         N_("Grillo knows the English words most used in programs, like download and browser, and has your "
            "voice say them well. It also applies to the assistant voice. The words in your "
            "pronunciation dictionary always win."), process="tutti", immediately=True)
-    add("lettore.velocita", "intero", 3, N_("Rate"), "voce_lettore", N_("From -10 to 10."), process="lettore",
-        immediately=True, env=("LETTORE_VELOCITA",), minimum=-10, maximum=10)
-    add("lettore.volume", "intero", 100, N_("Volume"), "voce_lettore", N_("From 10 to 100."), process="lettore",
-        immediately=True, env=("LETTORE_VOLUME",), minimum=10, maximum=100)  # col silenzio non si torna indietro a voce
-    add("lettore.fili_piper", "intero", 0, N_("Piper threads"), "voce_lettore",
+    add("reader.rate", "intero", 3, N_("Rate"), "voce_lettore", N_("From -10 to 10."), process="lettore",
+        immediately=True, env=("READER_RATE", "LETTORE_VELOCITA"), minimum=-10, maximum=10)
+    add("reader.volume", "intero", 100, N_("Volume"), "voce_lettore", N_("From 10 to 100."), process="lettore",
+        immediately=True, env=("READER_VOLUME", "LETTORE_VOLUME"), minimum=10, maximum=100)  # col silenzio non si torna indietro a voce
+    add("reader.piper_threads", "intero", 0, N_("Piper threads"), "voce_lettore",
         N_("Applies with the Piper engine. How many cores it uses to synthesize; 0: all. On an idle PC all "
            'is faster (measured on 2026-11-18: 70 ms against 95 with 2 for "Send, button"); with few, the '
            "rest of the processor is left to the app being read."), process="lettore", minimum=0, maximum=16,
@@ -293,44 +309,44 @@ def _schema() -> dict[str, Setting]:
 
     # --- Voce dell'assistente -------------------------------------------------------------------
     # Voce e trascrizione solo sul PC (decisione del 20/11/2026): niente audio verso servizi in rete.
-    add("assistente.motore_voce", "testo", "kokoro", N_("Voice engine"), "voce_assistente",
+    add("assistant.voice_engine", "testo", "kokoro", N_("Voice engine"), "voce_assistente",
         N_('All on the PC: Kokoro is the most natural, Piper starts sooner, "the reader voice" answers with '
            "the engine and voice chosen for the reader (Windows OneCore or SAPI5 too), and starts at once."),
-        env=("TTS_BACKEND",), choices=("kokoro", "piper", "lettore"),
+        env=("TTS_BACKEND",), choices=("kokoro", "piper", "reader"),
         choice_names=("Kokoro", "Piper", N_("The reader voice")),
-        alias={"windows": "lettore"})  # la voce di Windows dell'assistente la diceva comunque il lettore
+        alias={"windows": "reader"})  # la voce di Windows dell'assistente la diceva comunque il lettore
     # Voci e tabella braille: «» è la predefinita della lingua di Grillo (grillo/languages), decisa quando
     # si usa e non qui: quando si importa questo modulo la lingua può non essere ancora decisa.
-    add("assistente.voce_kokoro", "testo", "", N_("Kokoro voice"), "voce_assistente",
+    add("assistant.voice_kokoro", "testo", "", N_("Kokoro voice"), "voce_assistente",
         N_("The Kokoro voices of your language. Default: the first one."), env=("KOKORO_VOICE",))
-    add("assistente.voce_piper", "testo", "", N_("Piper voice"), "voce_assistente",
+    add("assistant.voice_piper", "testo", "", N_("Piper voice"), "voce_assistente",
         N_("Choose from the voices in modelli\\piper. It is also needed when Kokoro does not start, and by "
            'the reader when its Piper voice is "same as the assistant".'), env=("PIPER_VOICE",))
 
     # --- Tastiera -------------------------------------------------------------------------------
-    add("tastiera.tasto_grillo", "testo", "entrambi", N_("Grillo key"), "tastiera",
+    add("keyboard.grillo_key", "testo", "both", N_("Grillo key"), "tastiera",
         N_("The key to hold down for the screen reader commands, like in NVDA."), process="lettore",
-        immediately=True, choices=("entrambi", "ins", "blocmaiusc", "applicazioni", "bloccscorr"),
+        immediately=True, choices=("both", "insert", "capslock", "applications", "scrolllock"),
         choice_names=(N_("Insert and Caps Lock"), N_("Insert"), N_("Caps Lock"), N_("The Applications key"),
                      N_("Scroll Lock")))
-    add("tastiera.eco_caratteri", "si_no", True, N_("Speak typed characters"), "tastiera",
+    add("keyboard.echo_characters", "si_no", True, N_("Speak typed characters"), "tastiera",
         N_("Says each character you type. You can also change it with Grillo+2."), process="lettore",
         immediately=True)
-    add("tastiera.eco_parole", "si_no", True, N_("Speak typed words"), "tastiera",
+    add("keyboard.echo_words", "si_no", True, N_("Speak typed words"), "tastiera",
         N_("Says each word you finish. You can also change it with Grillo+3."), process="lettore", immediately=True)
 
     # --- Pagine web -----------------------------------------------------------------------------
-    add("web.rileggi_dopo", "decimale", 5.0, N_("Read the page again after (seconds)"), "web",
+    add("web.reread_after", "decimale", 5.0, N_("Read the page again after (seconds)"), "web",
         N_("At a key press, if the reading of the page is older than this, it is done again in the background."),
         process="lettore", immediately=True, minimum=1, maximum=60, advanced=True)
 
     # --- Braille --------------------------------------------------------------------------------
-    add("braille.attivo", "si_no", True, N_("Use a braille display"), "braille",
+    add("braille.enabled", "si_no", True, N_("Use a braille display"), "braille",
         N_("When on, Grillo looks for an HID braille display (Orbit Reader, Mantis Q40, Focus 40, Brailliant in "
            "OpenBraille mode and the others of the standard) and connects it by itself, even if you plug it in "
            "later. It tells you when the display connects and when it disconnects."),
         process="lettore", immediately=True)
-    add("braille.produttori", "si_no", True, N_("Manufacturer drivers (experimental)"), "braille",
+    add("braille.manufacturer_drivers", "si_no", True, N_("Manufacturer drivers (experimental)"), "braille",
         N_("When on, Grillo also recognizes by itself the displays with the manufacturer protocol, over USB and "
            "over Bluetooth (if they are paired in Windows): Help Tech (Handy Tech), Eurobraille, Baum and Orbit, "
            "HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are ported "
@@ -349,26 +365,26 @@ def _schema() -> dict[str, Setting]:
         N_("If BRLTTY runs on the PC (the free program that knows almost every display) and Grillo does not "
            "find the display by itself, it uses it through BRLTTY: this way displays that Grillo cannot use "
            "directly work too. Experimental."), process="lettore", immediately=True)
-    add("braille.porta", "testo", "auto", N_("Display port"), "braille",
+    add("braille.port", "testo", "auto", N_("Display port"), "braille",
         N_("For a Help Tech, Eurobraille, Baum or Brailliant display connected over Bluetooth or with a serial "
            "cable: the COM port that Windows gives it (in Windows Settings, Bluetooth & devices, More Bluetooth "
            "settings, COM Ports). auto: Grillo looks for it by itself among the USB ones."),
         process="lettore", immediately=True, data_format=r"auto|COM\d{1,3}", normalize=_convert)
-    add("braille.tabella", "testo", "", N_("Braille table"), "braille",
+    add("braille.table", "testo", "", N_("Braille table"), "braille",
         N_("How text is written in braille. The liblouis tables are the ones of NVDA; the fallback one is used "
            "if liblouis is missing, and it does one character per cell."), process="lettore", immediately=True,
         choices=("", "it-it-comp6", "it-it-comp8", "en-ueb-g1", "en-us-comp8", "grillo8"),
         choice_names=(N_("Language default"), N_("Italian 6 dot"), N_("Italian 8 dot computer braille"),
                      N_("English UEB grade 1"), N_("English (U.S.) 8 dot computer braille"),
                      N_("Italian 8 dot, fallback")))
-    add("braille.tempo_messaggi", "decimale", 4.0, N_("Message timeout (seconds)"), "braille",
+    add("braille.message_timeout", "decimale", 4.0, N_("Message timeout (seconds)"), "braille",
         N_("How long a message stays on the display before what was there comes back. A routing key closes it "
            "sooner."), process="lettore", immediately=True, minimum=1, maximum=30)
-    add("braille.formattazione", "si_no", False, N_("Formatting on dots 7 and 8"), "braille",
+    add("braille.formatting", "si_no", False, N_("Formatting on dots 7 and 8"), "braille",
         N_("When on, in documents bold, italic or underlined text has dots 7 and 8, like the selection (like the "
            "attributes of JAWS). It costs one more question to the application at each line."),
         process="lettore", immediately=True)
-    add("braille.cursore_lampeggia", "si_no", True, N_("Blink cursor"), "braille",
+    add("braille.cursor_blink", "si_no", True, N_("Blink cursor"), "braille",
         N_("The cursor is dots 7 and 8 of its cell. When on it blinks, when off it stays still."),
         process="lettore", immediately=True)
 
@@ -376,115 +392,118 @@ def _schema() -> dict[str, Setting]:
     service_names = tuple(v["nome"] for v in SERVICES.values())
     # L'etichetta del servizio di ogni ruolo, una frase intera; il ruolo nelle altre («Modello (cervello)»).
     role_service = {"cervello": N_("Brain service"), "decisore": N_("Decider service"),
-                          "vista": N_("Vision service")}
+                    "vista": N_("Vision service")}
     role_name = {"cervello": N_("brain"), "decisore": N_("decider"), "vista": N_("vision")}
     for role, pre in ROLES.items():
         first = role == "cervello"
-        add(f"motori.{role}.servizio", "testo", "openai" if first else "", role_service[role],
+        add(engine_key(role, "service"), "testo", "openai" if first else "", role_service[role],
             "motori", N_("Who answers.") if first else N_("Empty: the same as the brain."),
             env=(f"{pre}_PROVIDER",), choices=(() if first else ("",)) + tuple(SERVICES),
             choice_names=(() if first else (N_("Same as the brain"),)) + service_names)
         fields = {"role": role_name[role]}
-        add(f"motori.{role}.modello", "testo", "", N_("Model ({role})"), "motori",
+        add(engine_key(role, "model"), "testo", "", N_("Model ({role})"), "motori",
             N_("Empty: the model of the service."), env=(f"{pre}_MODEL",), fields=fields)
-        add(f"motori.{role}.indirizzo", "testo", "", N_("Address ({role})"), "motori",
+        add(engine_key(role, "url"), "testo", "", N_("Address ({role})"), "motori",
             N_('Empty: the known address of the service. Needed for "compatible".'), env=(f"{pre}_BASE_URL",),
             advanced=True, fields=fields)
-        add(f"motori.{role}.chiave", "segreto", "", N_("Key ({role})"), "motori",
+        add(engine_key(role, "key"), "segreto", "", N_("Key ({role})"), "motori",
             N_("Empty: the key of the service."), env=(f"{pre}_API_KEY",), advanced=True, fields=fields)
-        add(f"motori.{role}.ragionamento", "testo", "", N_("Reasoning ({role})"), "motori",
+        add(engine_key(role, "reasoning"), "testo", "", N_("Reasoning ({role})"), "motori",
             N_("Empty: like the service; no for the models that do not accept it."), env=(f"{pre}_REASONING",),
-            choices=("", "si", "no"), choice_names=(N_("Same as the service"), N_("Yes"), N_("No")),
+            choices=("", "yes", "no"), choice_names=(N_("Same as the service"), N_("Yes"), N_("No")),
             alias=_YES_NO_EMPTY, advanced=True, fields=fields)
     # ...e una chiave (più indirizzo e modello, se servono) per servizio, condivisa dai ruoli.
     for name, info in SERVICES.items():
-        acronym = name.upper()
+        def env_names(suffix: str, name: str = name) -> tuple[str, ...]:
+            # COMPATIBILE_* is the name of Grillo 0.1.x, still accepted (docs/compat-contracts.md, 6.10).
+            return (f"{name.upper()}_{suffix}",) + ((f"COMPATIBILE_{suffix}",) if name == "compatible" else ())
+
         fields = {"service": info["nome"], "url": info.get("url", ""), "model": info.get("modello", "")}
-        add(f"servizi.{name}.chiave", "segreto", "", N_("{service}: key"), "motori",
-            env=(f"{acronym}_API_KEY",), fields=fields)
-        add(f"servizi.{name}.indirizzo", "testo", "", N_("{service}: address"), "motori",
-            N_("Empty: {url}.") if info.get("url") else "", env=(f"{acronym}_BASE_URL",), advanced=True,
+        add(f"services.{name}.key", "segreto", "", N_("{service}: key"), "motori",
+            env=env_names("API_KEY"), fields=fields)
+        add(f"services.{name}.url", "testo", "", N_("{service}: address"), "motori",
+            N_("Empty: {url}.") if info.get("url") else "", env=env_names("BASE_URL"), advanced=True,
             fields=fields)
-        add(f"servizi.{name}.modello", "testo", "", N_("{service}: model"), "motori",
-            N_("Empty: {model}.") if info.get("modello") else "", env=(f"{acronym}_MODEL",),
+        add(f"services.{name}.model", "testo", "", N_("{service}: model"), "motori",
+            N_("Empty: {model}.") if info.get("modello") else "", env=env_names("MODEL"),
             advanced=True, fields=fields)
-        add(f"servizi.{name}.ragionamento", "testo", "", N_("{service}: reasoning"), "motori",
-            env=(f"{acronym}_REASONING",), choices=("", "si", "no"),
+        add(f"services.{name}.reasoning", "testo", "", N_("{service}: reasoning"), "motori",
+            env=env_names("REASONING"), choices=("", "yes", "no"),
             choice_names=(N_("Default"), N_("Yes"), N_("No")), alias=_YES_NO_EMPTY, advanced=True, fields=fields)
 
     # --- Decisore -------------------------------------------------------------------------------
     # Il decisore sceglie quale controllo cliccare. Di base sul PC (decisione del 20/11/2026): il testo
     # dello schermo non esce, e quando non è sicuro decide il cervello.
-    add("decisore.motore", "testo", "locale", N_("Decider engine"), "decisore",
+    add("decider.engine", "testo", "local", N_("Decider engine"), "decisore",
         N_("On the PC: a local model, no network (when it is not sure, the brain chooses). The decider engine: "
            "the service of the decider role. JEV: TypeSafe over the network."), env=("DECIDER",),
-        choices=("locale", "llm", "jev"),
+        choices=("local", "llm", "jev"),
         choice_names=(N_("On the PC"), N_("The decider engine"), N_("JEV by TypeSafe")))
-    add("decisore.modello_locale", "testo", "mmarco-mMiniLMv2-L12", N_("Decider model on the PC"), "decisore",
+    add("decider.local_model", "testo", "mmarco-mMiniLMv2-L12", N_("Decider model on the PC"), "decisore",
         N_("In modelli\\decisore. Chosen with tools/bench_local_decider.py on 2026-11-20."),
         env=("DECIDER_LOCAL_MODEL",), advanced=True)
-    add("decisore.attesa", "decimale", 30.0, N_("Maximum wait (seconds)"), "decisore",
+    add("decider.timeout", "decimale", 30.0, N_("Maximum wait (seconds)"), "decisore",
         N_("For the network engines."), env=("DECIDER_TIMEOUT",), minimum=1, maximum=300)
-    add("decisore.typesafe_indirizzo", "testo", "https://api.typesafe.ai", N_("TypeSafe address"),
+    add("decider.typesafe_url", "testo", "https://api.typesafe.ai", N_("TypeSafe address"),
         "decisore", env=("TYPESAFE_URL",), advanced=True)
-    add("decisore.typesafe_chiave", "segreto", "", N_("TypeSafe key"), "decisore", env=("TYPESAFE_API_KEY",))
-    add("decisore.jev_modello", "testo", "jev-latest", N_("JEV model"), "decisore", env=("JEV_MODEL",),
+    add("decider.typesafe_key", "segreto", "", N_("TypeSafe key"), "decisore", env=("TYPESAFE_API_KEY",))
+    add("decider.jev_model", "testo", "jev-latest", N_("JEV model"), "decisore", env=("JEV_MODEL",),
         advanced=True)
 
     # --- Ascolto --------------------------------------------------------------------------------
     # La trascrizione è sempre sul PC, con Whisper (decisione del 20/11/2026).
-    add("ascolto.whisper", "testo", "small", N_("Whisper model"), "ascolto",
+    add("listening.whisper", "testo", "small", N_("Whisper model"), "ascolto",
         N_("Transcription is always on the PC. base is fast, small is the compromise, medium is more accurate "
            "and slower."), env=("WHISPER_MODEL",))
-    add("ascolto.microfono", "testo", "", N_("Microphone"), "ascolto",
+    add("listening.microphone", "testo", "", N_("Microphone"), "ascolto",
         N_("The name or the number of the device. Empty: the Windows default one."), env=("MIC_DEVICE",))
 
     # --- Funzioni intelligenti ------------------------------------------------------------------
-    add("intelligenti.ocr", "testo", "windows", N_("OCR engine"), "intelligenti",
+    add("smart.ocr", "testo", "windows", N_("OCR engine"), "intelligenti",
         N_("Windows is fast; RapidOCR reads small text better but is slower."), process="tutti",
         env=("OCR_ENGINE",), choices=("windows", "rapidocr"), choice_names=("Windows", "RapidOCR"))
 
-    add("intelligenti.classificatore", "si_no", True, N_("Understand screen reader commands said in your own words"),
+    add("smart.classifier", "si_no", True, N_("Understand screen reader commands said in your own words"),
         "intelligenti", N_('"Which window am I in?" becomes Grillo+T without going through the model. When '
                            "in doubt the sentence goes to the assistant. When off, only the exact sentences "
                            'work ("read the title").'))
-    add("intelligenti.scelta_locale", "si_no", True, N_("Choose on the PC the control to click"), "intelligenti",
+    add("smart.local_choice", "si_no", True, N_("Choose on the PC the control to click"), "intelligenti",
         N_("When the assistant describes a control in words and only one has those words, Grillo chooses it at "
-           "once, without asking the model. When in doubt the model decides."), env=("GRILLO_SCELTA_LOCALE",))
-    add("intelligenti.contesto_lettore", "si_no", False, N_("Give the assistant what the screen reader knows"),
+           "once, without asking the model. When in doubt the model decides."), env=("GRILLO_LOCAL_CHOICE", "GRILLO_SCELTA_LOCALE"))
+    add("smart.reader_context", "si_no", False, N_("Give the assistant what the screen reader knows"),
         "intelligenti", N_("The reader_context tool: window, focus and page headings taken from the screen "
                            "reader. Off by default: on the test suite the model used it in 4 tasks out of 30 "
                            "without saving screen readings, and it costs 115 tokens for each question "
                            "(tools/bench_unified.py, 2026-11-18)."), advanced=True)
     # 0.85 come instrada.SOGLIA, il valore misurato con tools/bench_instrada.py (45 parafrasi su 55, 0 falsi).
-    add("intelligenti.soglia_comandi", "decimale", 0.85, N_("Spoken command threshold"), "intelligenti",
+    add("smart.command_threshold", "decimale", 0.85, N_("Spoken command threshold"), "intelligenti",
         N_("How much a sentence must resemble a screen reader command to become one: the higher, the more "
            "sentences go to the assistant."), minimum=0.80, maximum=0.99, advanced=True)
 
     # --- Sicurezza e riservatezza ---------------------------------------------------------------
-    add("sicurezza.attesa_conferma", "intero", 30, N_("Confirmation wait (seconds)"), "sicurezza",
+    add("security.confirm_timeout", "intero", 30, N_("Confirmation wait (seconds)"), "sicurezza",
         N_("How long Grillo waits for your yes before cancelling a risky action. Confirmations cannot be "
            "turned off."), minimum=10, maximum=120)
-    add("sicurezza.powershell", "si_no", True, N_("Allow PowerShell commands"), "sicurezza",
+    add("security.powershell", "si_no", True, N_("Allow PowerShell commands"), "sicurezza",
         N_("When off, the assistant cannot run PowerShell commands, not even with a confirmation."))
-    add("sicurezza.memoria_app", "si_no", True, N_("Remember how apps are made"), "sicurezza",
+    add("security.app_memory", "si_no", True, N_("Remember how apps are made"), "sicurezza",
         N_("The assistant notes the screens and the actions that worked in memoria\\ to be faster the next "
            "time."))
-    add("sicurezza.cronologia", "si_no", False, N_("Save the conversation history"), "sicurezza",
+    add("security.history", "si_no", False, N_("Save the conversation history"), "sicurezza",
         N_("When on, questions and answers stay even after Grillo closes, in the settings folder. When off, "
            "the history is there only while Grillo is open."), process="interfaccia", immediately=True)
 
     # --- Aspetto --------------------------------------------------------------------------------
-    add("aspetto.overlay", "si_no", False, N_("Show the glass overlay"), "aspetto",
+    add("appearance.overlay", "si_no", False, N_("Show the glass overlay"), "aspetto",
         N_("The panel at the bottom right with the state of the assistant, the microphone and the "
            "confirmations. It is for those who see the screen; it also opens from the Grillo menu."),
         process="interfaccia", immediately=True)
-    add("aspetto.tema", "testo", "sistema", N_("Overlay theme"), "aspetto", process="interfaccia",
-        env=("GRILLO_OVERLAY_TEMA",), choices=("sistema", "chiaro", "scuro"),
+    add("appearance.theme", "testo", "system", N_("Overlay theme"), "aspetto", process="interfaccia",
+        env=("GRILLO_OVERLAY_THEME", "GRILLO_OVERLAY_TEMA"), choices=("system", "light", "dark"),
         choice_names=(N_("Same as Windows"), N_("Light"), N_("Dark")))
 
     # --- Scheda ---------------------------------------------------------------------------------
-    add("scheda.porta", "testo", "auto", N_("Board port"), "scheda",
+    add("board.port", "testo", "auto", N_("Board port"), "scheda",
         N_("auto finds it by itself, off turns it off, or a port like COM7."), env=("SERIAL_PORT",),
         data_format=r"auto|off|COM\d{1,3}", normalize=_convert)
 
@@ -497,6 +516,13 @@ _BY_VARIABLE = {name: i for i in SCHEMA.values() for name in i.env}
 
 # --- Gestione credenziali di Windows ------------------------------------------------------------
 
+# The keys of Grillo 0.1.x keep their credential target forever, «Grillo:<old setting key>» (for example
+# «Grillo:servizi.openai.chiave»): a rollback finds them, and clearing a key in this version clears the
+# only copy (docs/compat-contracts.md, decision 2). Secrets added later get their English key as target.
+CREDENTIAL_TARGETS = {new: old for old, new in migrate.SETTING_ALIASES.items()
+                      if new.endswith(".key") or new == "decider.typesafe_key"}
+
+
 class Credentials:
     """Le chiavi come «credenziali generiche» di Windows, una per impostazione, solo per questo
     utente su questo PC (non seguono il profilo in rete)."""
@@ -505,7 +531,7 @@ class Credentials:
         self.prefix = prefix
 
     def _name(self, key: str) -> str:
-        return self.prefix + key
+        return self.prefix + CREDENTIAL_TARGETS.get(key, key)
 
     def read(self, key: str) -> str:
         import pywintypes
@@ -678,7 +704,7 @@ class Settings:
     def _save(self) -> None:
         if self.user_file is None:
             raise RuntimeError("No user file: the settings cannot be saved")  # mai detto
-        data = {"versione": VERSION, **self._other, "valori": dict(sorted(self._user.items()))}
+        data = {"version": VERSION, **self._other, "values": dict(sorted(self._user.items()))}
         self.user_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.user_file.with_name(self.user_file.name + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -708,7 +734,7 @@ class Settings:
             log.warning("%s cannot be read (%s: %s)", f, type(e).__name__, e)
             if isinstance(e, ValueError) and what == "file":
                 # Rovinato: si mette da parte (non si perde) e si riparte dai predefiniti.
-                broken = f.with_name(f"{f.name}.rotto-{time.strftime('%Y%m%d-%H%M%S')}")
+                broken = f.with_name(f"{f.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}")
                 try:
                     os.replace(f, broken)
                     self.note.append(f"The settings file was damaged: moved to {broken}")
@@ -723,11 +749,15 @@ class Settings:
     def _read_user(self) -> tuple[dict, dict]:
         if self.user_file is None:
             return {}, {}
-        data = self._read_json(self.user_file, "file") or {}
-        values = data.pop("valori", {})
-        data.pop("versione", None)
+        # Either format: the new one, or impostazioni.json of 0.1.x named by GRILLO_SETTINGS (old keys and
+        # values are read with the new names, and the next save writes the new format).
+        data = migrate.translate_settings_file(self._read_json(self.user_file, "file") or {})
+        values = data.pop("values", None)
+        data.pop("version", None)
+        if values is None:
+            values = {}
         if not isinstance(values, dict):
-            self.problems["_file"] = _('{file}: "valori" is not an object').format(file=self.user_file)
+            self.problems["_file"] = _('{file}: "{part}" is not an object').format(file=self.user_file, part="values")
             values = {}
         for k in list(values):
             if k in SCHEMA and SCHEMA[k].kind == "segreto":
@@ -739,10 +769,11 @@ class Settings:
         return values, data
 
     def _read_policies(self, f: Path) -> tuple[dict, dict]:
+        # Italian and English sections and keys, forever: one policies file may serve PCs with Grillo 0.1.x,
+        # which reads only the Italian names (docs/compat-contracts.md, section 8).
         data = self._read_json(f, "criteri") or {}
         parts = []
-        for part in ("predefinite", "bloccate"):
-            values = data.get(part, {})
+        for part, values in zip(("defaults", "locked"), migrate.policy_sections(data)):
             if not isinstance(values, dict):
                 self.problems["_criteri"] = _('{file}: "{part}" is not an object').format(file=f, part=part)
                 values = {}
@@ -762,8 +793,8 @@ class Settings:
 
     def to_import(self, env: Path) -> bool:
         """Il .env non è mai stato importato, o è cambiato dall'ultima volta."""
-        done = self._other.get("importato") or {}
-        return done.get("impronta") != _fingerprint(env)
+        done = self._other.get("imported") or {}
+        return done.get("fingerprint") != _fingerprint(env)
 
     def import_env(self, env: Path) -> dict[str, list[str]]:
         """I valori del .env nel file dell'utente, le chiavi nelle credenziali (rilette per
@@ -792,11 +823,24 @@ class Settings:
                     self._user[spec.key] = v
                 outcome["importate"].append(name)
         with self._lock:
-            self._other["importato"] = {"da": str(env), "impronta": _fingerprint(env),
-                                        "quando": time.strftime("%Y-%m-%d %H:%M:%S"),
-                                        "ignorate": outcome["ignorate"]}
+            self._other["imported"] = {"from": str(env), "fingerprint": _fingerprint(env),
+                                       "when": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                       "ignored": outcome["ignorate"]}
             self._save()
         return outcome
+
+
+def import_values(data: Any) -> dict:
+    """The values of an exported settings file, written by this version («values») or by 0.1.x («valori»,
+    Italian keys and values): always with the new names. ValueError if it is not a settings file."""
+    if not isinstance(data, dict):
+        raise ValueError("not a JSON object")
+    values = migrate.translate_settings_file(data)["values"]
+    if values is None:
+        return {}
+    if not isinstance(values, dict):
+        raise ValueError('"values" is not an object')
+    return values
 
 
 def _fingerprint(f: Path) -> str:
@@ -808,27 +852,47 @@ def _fingerprint(f: Path) -> str:
         return ""
 
 
-def _file(variable: str, normal: Path) -> Path | None:
-    v = os.environ.get(variable, "").strip()
-    if not v:
-        return normal
-    return None if v.lower() == "nessuno" else Path(v)
+def _file(variables: tuple[str, ...], normal: Path) -> Path | None:
+    """The file named by the first variable that is set (the English name, then the one of 0.1.x);
+    «none» or «nessuno»: no file."""
+    for variable in variables:
+        v = os.environ.get(variable, "").strip()
+        if v:
+            return None if v.lower() in ("none", "nessuno") else Path(v)
+    return normal
+
+
+def policies_file(folder: Path) -> Path:
+    """policies.json if it is there, otherwise criteri.json of 0.1.x: two files at the same level are never
+    merged (docs/compat-contracts.md, 8.1). With neither, policies.json (missing: no policies)."""
+    new, old = folder / migrate.POLICIES_FILE, folder / migrate.OLD_POLICIES_FILE
+    return old if not new.exists() and old.exists() else new
 
 
 def _open(credentials: Credentials | None = None) -> Settings:
     appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
-    user = _file("GRILLO_IMPOSTAZIONI", appdata / "Grillo" / "impostazioni.json")
-    machine = _file("GRILLO_CRITERI", programdata / "Grillo" / "criteri.json")
-    policies = [ROOT / "criteri.json"] + ([machine] if machine else [])
+    user = _file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"), appdata / "Grillo" / migrate.SETTINGS_FILE)
+    machine = _file(("GRILLO_POLICIES", "GRILLO_CRITERI"), policies_file(programdata / "Grillo"))
+    policies = [policies_file(ROOT)] + ([machine] if machine else [])
+    notes: list[str] = []
+    if user is not None:
+        # The files of Grillo 0.1.x, copied once with the new names (the old ones stay, for a rollback).
+        try:
+            notes = migrate.migrate_user_dir(user.parent, settings=user.name == migrate.SETTINGS_FILE)
+        except Exception as e:
+            notes = [f"Migration of the user files failed ({type(e).__name__}: {e})"]
     env = ROOT / ".env"
     if DEVELOPMENT or user is None or not env.exists():
         if env.exists():
             from dotenv import load_dotenv
 
             load_dotenv(env)  # come prima: non sostituisce le variabili già impostate
-        return Settings(user, policies, credentials=credentials)
+        spec = Settings(user, policies, credentials=credentials)
+        spec.note[:0] = notes
+        return spec
     spec = Settings(user, policies, credentials=credentials)
+    spec.note[:0] = notes
     if spec.to_import(env):
         try:
             outcome = spec.import_env(env)
@@ -863,7 +927,7 @@ def tell() -> None:
         log.warning("%s", text)
 
 
-# --- python -m grillo.impostazioni ----------------------------------------------------------------
+# --- python -m grillo.settings ----------------------------------------------------------------
 
 def _show(i: Settings, key: str) -> str:
     spec = SCHEMA[key]
@@ -881,12 +945,12 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="python -m grillo.settings",
                                 description=_("Grillo settings: values, origins and problems."))
     p.add_argument("--schema", action="store_true", help=_("the table of the schema, in Markdown"))
-    p.add_argument("--importa-env", nargs="?", const=str(ROOT / ".env"), metavar="FILE",
+    p.add_argument("--import-env", "--importa-env", nargs="?", const=str(ROOT / ".env"), metavar="FILE",
                    help=_("imports a .env into the user's file and the keys into the credentials"), dest='import_env')
     a = p.parse_args(argv)
     i = SETTINGS
     if a.schema:
-        print(_("| Category | Key | Label | Type | Default | Old variable |"))
+        print(_("| Category | Key | Label | Type | Default | Environment variables |"))
         print("|---|---|---|---|---|---|")
         for spec in SCHEMA.values():
             kind = spec.kind + (f" ({', '.join(s or '«»' for s in spec.choices)})" if spec.choices else "")

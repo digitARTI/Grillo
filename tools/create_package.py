@@ -17,7 +17,7 @@ Nel pacchetto:
              impostazioni, e finisce nella Gestione credenziali del suo utente. Al primo avvio
              Grillo importa il .env nelle impostazioni dell'utente. Scheda e microfono in
              automatico, decisore sul motore del cervello;
-- criteri.json  con --solo-lettore: l'assistente spento di base;
+- policies.json con --solo-lettore: l'assistente spento di base;
 - «Installa Grillo.cmd» e LEGGIMI.txt.
 
 Si mette in una cartella condivisa (o si passa lo .zip): il collega apre «Installa Grillo.cmd»
@@ -51,7 +51,7 @@ QT_KEEP = {"__init__.py", "_config.py", "_git_pyside_version.py", "py.typed", "p
            "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "QtCore.pyd", "QtGui.pyd", "QtWidgets.pyd"}
 QT_KEEP_DIRS = ("support/", "plugins/platforms/qwindows.dll", "plugins/imageformats/qico.dll", "plugins/styles/")
 QT_RUNTIME = ("msvcp140", "vcruntime140", "concrt140", "vccorlib140")
-ENV_PACKAGE = {"SERIAL_PORT": "auto", "MIC_DEVICE": "", "DECIDER": "locale"}  # decisore sul PC
+ENV_PACKAGE = {"SERIAL_PORT": "auto", "MIC_DEVICE": "", "DECIDER": "local"}  # decisore sul PC
 SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD)$", re.I)  # nomi da chiave: non vanno nel pacchetto
 
 INSTALL_CMD = f"""@echo off
@@ -299,7 +299,7 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
 
     from grillo.voices import package_piper  # tutte le voci che le impostazioni fanno scegliere
 
-    for voice in package_piper({read("assistente.voce_piper"), read("lettore.voce_piper")}):
+    for voice in package_piper({read("assistant.voice_piper"), read("reader.voice_piper")}):
         for ext in (".onnx", ".onnx.json"):
             src = ROOT / "modelli" / "piper" / (voice + ext)
             if not src.exists():
@@ -308,13 +308,13 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
             shutil.copy2(src, dst / "piper" / src.name)
     if reader_only:
         return
-    whisper = read("ascolto.whisper")
+    whisper = read("listening.whisper")
     found = list((ROOT / "modelli" / "whisper").glob(f"models--*--faster-whisper-{whisper}"))
     if not found:
         raise SystemExit(f"Manca il modello Whisper '{whisper}' in modelli/whisper: avvia Grillo una volta")
     for folder in found:
         shutil.copytree(folder, dst / "whisper" / folder.name, ignore=shutil.ignore_patterns(".locks"))
-    if read("assistente.motore_voce") == "kokoro":
+    if read("assistant.voice_engine") == "kokoro":
         for name in ("kokoro-v1.0.onnx", "voices-v1.0.bin"):  # gli stessi di grillo/tts.py
             src = ROOT / "modelli" / "kokoro" / name
             if not src.exists():
@@ -337,7 +337,7 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
     # basta, i candidati tornano al cervello.
     from grillo import local_decider
 
-    model_name = read("decisore.modello_locale") or local_decider.DEFAULT_VALUE
+    model_name = read("decider.local_model") or local_decider.DEFAULT_VALUE
     if not local_decider.available(model_name):  # il pacchetto ha DECIDER=locale (ENV_PACKAGE): il modello serve
         raise SystemExit(f"Manca il decisore {model_name} in {local_decider.FOLDER}: vedi tools/bench_local_decider.py")
     origin = local_decider.FOLDER / model_name
@@ -397,7 +397,7 @@ def main() -> None:
     copy_models(out / "modelli", args.reader_only)
     write_env(out)
     if args.reader_only:
-        (out / "criteri.json").write_text('{"predefinite": {"generale.avvia_assistente": false}}\n', encoding="utf-8")
+        (out / "policies.json").write_text('{"defaults": {"general.start_assistant": false}}\n', encoding="utf-8")
     for name in ("LICENSE", "THIRD_PARTY.md"):  # obblighi della GPL e della LGPL: la licenza viaggia con i file
         shutil.copy2(ROOT / name, out / name)
     commit = args.commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()

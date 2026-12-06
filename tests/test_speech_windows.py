@@ -169,18 +169,18 @@ def speech_mod():
 def test_the_reader_tries_first_the_choice_then_the_italian_ones_then_the_others(speech, monkeypatch):
     cosimo, elsa_d, zira = FakeToken("Cosimo"), FakeToken("Elsa Desktop"), FakeToken("Zira", "409")
     broken = FakeToken("Rotta SAPI5", vendor="Altri")
-    values = {"lettore.motore": "sapi5_altre", "lettore.voce_sapi5_altre": "Rotta"}
+    values = {"reader.engine": "sapi5_other", "reader.voice_sapi5_other": "Rotta"}
     monkeypatch.setattr(speech, "read", lambda k: values.get(k, ""))
     monkeypatch.setattr(speech.voices, "migrate", lambda *_: [])
     monkeypatch.setattr(speech.voices, "listing", lambda: [])
     v = speech.Speaker.__new__(speech.Speaker)
     candidates = v._choose(fake_com({0: [cosimo], 1: [zira, elsa_d], 2: [broken]}))
-    assert [(t.name, f) for t, f in candidates] == [("Rotta SAPI5", "sapi5_altre"), ("Cosimo", "onecore"),
+    assert [(t.name, f) for t, f in candidates] == [("Rotta SAPI5", "sapi5_other"), ("Cosimo", "onecore"),
                                                     ("Elsa Desktop", "sapi5"), ("Zira", "sapi5")]
 
 
 def test_an_engine_without_voices_falls_back_to_onecore(speech, monkeypatch):
-    monkeypatch.setattr(speech, "read", lambda k: {"lettore.motore": "sapi5_altre"}.get(k, ""))
+    monkeypatch.setattr(speech, "read", lambda k: {"reader.engine": "sapi5_other"}.get(k, ""))
     monkeypatch.setattr(speech.voices, "migrate", lambda *_: [])
     monkeypatch.setattr(speech.voices, "listing", lambda: [])
     v = speech.Speaker.__new__(speech.Speaker)

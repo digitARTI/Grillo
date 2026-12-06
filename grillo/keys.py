@@ -82,13 +82,13 @@ class TablePerLanguage(Mapping):
 
 
 def _grillo_keys() -> dict:
-    return {"entrambi": ((0x2D, 0x14), _("Insert or Caps Lock")), "ins": ((0x2D,), _("Insert")),
-            "blocmaiusc": ((0x14,), _("Caps Lock")),
+    return {"both": ((0x2D, 0x14), _("Insert or Caps Lock")), "insert": ((0x2D,), _("Insert")),
+            "capslock": ((0x14,), _("Caps Lock")),
             # Due tasti che NVDA, JAWS e Narrator non usano: per chi vuole tenerli accesi insieme a Grillo.
-            "applicazioni": ((0x5D,), _("the Applications key")), "bloccscorr": ((0x91,), _("Scroll Lock"))}
+            "applications": ((0x5D,), _("the Applications key")), "scrolllock": ((0x91,), _("Scroll Lock"))}
 
 
-# Il tasto Grillo (tastiera.tasto_grillo nelle impostazioni) -> (tasti, come si chiamano a voce)
+# Il tasto Grillo (keyboard.grillo_key nelle impostazioni) -> (tasti, come si chiamano a voce)
 GRILLO_KEYS = TablePerLanguage(_grillo_keys)
 CTRL, SHIFT, ALT, WIN = {0x11, 0xA2, 0xA3}, {0x10, 0xA0, 0xA1}, {0x12, 0xA4, 0xA5}, {0x5B, 0x5C}
 _ALTGR = 0xA5
@@ -115,7 +115,7 @@ class Keys:
         # senza tasto Grillo. Chi la imposta la sostituisce intera: il hook la legge da un altro thread.
         self.quick_ones: frozenset[tuple[bool, int]] | None = None
         self.also_injected = also_injected  # per le prove: reagisce anche ai tasti mandati da programma
-        self.grillo, self.grillo_name = GRILLO_KEYS[read("tastiera.tasto_grillo")]
+        self.grillo, self.grillo_name = GRILLO_KEYS[read("keyboard.grillo_key")]
         # Il rilascio di un tasto dato come comando (Grillo+V tenuto: parla all'assistente finché lo tieni).
         self.on_release: Callable[[int], None] | None = None
         self.ready_flag = threading.Event()

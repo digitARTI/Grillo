@@ -27,8 +27,8 @@ if __name__ == "__main__":
     outcome.remove_old(sys.argv[1:])  # prima di ciò che può rompersi: un esito vecchio non deve restare
 
 TMP = Path(tempfile.mkdtemp(prefix="grillo-finestre-"))
-os.environ["GRILLO_IMPOSTAZIONI"] = str(TMP / "impostazioni.json")
-os.environ["GRILLO_CRITERI"] = "nessuno"
+os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
+os.environ["GRILLO_POLICIES"] = "none"
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 for name in ("LETTORE_VELOCITA", "TTS_BACKEND"):  # in sviluppo il .env le fisserebbe: qui si provano dall'interfaccia
     os.environ[name] = ""
@@ -135,7 +135,7 @@ def check_models(app, ui, guide) -> None:
 
     url = fake_service()
     g = guide.Guide(ui)
-    g.service.setCurrentIndex(g.service.findData("compatibile"))
+    g.service.setCurrentIndex(g.service.findData("compatible"))
     g.address.setText(url)
     g.key.setText("giusta")
     g.key.editingFinished.emit()  # come quando si esce dal campo
@@ -144,8 +144,8 @@ def check_models(app, ui, guide) -> None:
           [g.model.itemText(i) for i in range(g.model.count())] == ["modello-a", "modello-b"]
           and "2 modelli" in g.models_result, g.models_result)
     g.model.setEditText("modello-b")
-    step("guida: il modello scelto va nelle impostazioni del cervello", g._engine().get("motori.cervello.modello") ==
-          "modello-b" and g._engine().get("servizi.compatibile.indirizzo") == url)
+    step("guida: il modello scelto va nelle impostazioni del cervello", g._engine().get("engines.brain.model") ==
+          "modello-b" and g._engine().get("services.compatible.url") == url)
     spoken_texts = len(ui.spoken_texts)
     g.key.setText("sbagliata")
     g.find_models(by_itself=False)
@@ -153,17 +153,17 @@ def check_models(app, ui, guide) -> None:
     step("guida: con una chiave sbagliata lo dice", rejected, "; ".join(ui.spoken_texts[spoken_texts:])[:120])
 
     w = SettingsWindow(ui)
-    w.controls["motori.cervello.servizio"].setCurrentIndex(w.controls["motori.cervello.servizio"].findData("compatibile"))
-    w.controls["servizi.compatibile.indirizzo"].setText(url)
-    w.controls["servizi.compatibile.chiave"].setText("giusta")
+    w.controls["engines.brain.service"].setCurrentIndex(w.controls["engines.brain.service"].findData("compatible"))
+    w.controls["services.compatible.url"].setText(url)
+    w.controls["services.compatible.key"].setText("giusta")
     w.find_models(by_itself=False)
-    brain = w.controls["motori.cervello.modello"]
+    brain = w.controls["engines.brain.model"]
     found_ones = wait_until(app, lambda: brain.count() == 2 and w.models_result)
     step("impostazioni: Cerca i modelli riempie l'elenco del cervello e chiede di sceglierlo", found_ones and
           any("Scegli il modello del cervello" in f for f in w.models_result), "; ".join(w.models_result))
     brain.setCurrentIndex(1)
     step("impostazioni: il modello scelto dall'elenco è il valore del campo",
-          w._value("motori.cervello.modello") == "modello-b")
+          w._value("engines.brain.model") == "modello-b")
     w.close()
 
 
@@ -178,37 +178,37 @@ def tries() -> None:
     step("impostazioni: ogni chiave dello schema ha il suo controllo", not missing, ", ".join(missing) or
           f"{len(w.controls)} controlli, {w.categories.count()} categorie")
     step("impostazioni: tutti i controlli hanno un nome", not without_name(w), ", ".join(without_name(w)))
-    voice = w.controls["lettore.voce_onecore"]
+    voice = w.controls["reader.voice_onecore"]
     step("impostazioni: la voce OneCore si sceglie da un elenco, con la predefinita per prima",
           isinstance(voice, QComboBox) and not voice.isEditable() and voice.count() >= 2 and voice.itemData(0) == ""
           and voice.currentIndex() == 0, f"{voice.count() - 1} voci" if isinstance(voice, QComboBox) else type(voice).__name__)
     if isinstance(voice, QComboBox) and voice.count() >= 2:
         voice.setCurrentIndex(1)
         step("impostazioni: scelta una voce, il valore da salvare è il suo nome",
-              w._value("lettore.voce_onecore") == voice.itemText(1) != "", str(w._value("lettore.voce_onecore")))
+              w._value("reader.voice_onecore") == voice.itemText(1) != "", str(w._value("reader.voice_onecore")))
         voice.setCurrentIndex(0)
-    engine = w.controls["lettore.motore"]
+    engine = w.controls["reader.engine"]
     if isinstance(engine, QComboBox):
         before = engine.currentIndex()
         seen_ones = {}
-        for choice in ("piper", "onecore", "sapi5", "sapi5_altre"):
+        for choice in ("piper", "onecore", "sapi5", "sapi5_other"):
             engine.setCurrentIndex(engine.findData(choice))
-            seen_ones[choice] = [k for k in ("lettore.voce_piper", "lettore.voce_onecore", "lettore.voce_sapi5",
-                                         "lettore.voce_sapi5_altre") if w._lines[k][0].isRowVisible(w._lines[k][1])]
+            seen_ones[choice] = [k for k in ("reader.voice_piper", "reader.voice_onecore", "reader.voice_sapi5",
+                                         "reader.voice_sapi5_other") if w._lines[k][0].isRowVisible(w._lines[k][1])]
         engine.setCurrentIndex(before)
         step("impostazioni: si vede solo la voce del motore scelto",
-              all(v == [f"lettore.voce_{m}"] for m, v in seen_ones.items()), str(seen_ones))
-    piper = w.controls["lettore.voce_piper"]
+              all(v == [f"reader.voice_{m}"] for m, v in seen_ones.items()), str(seen_ones))
+    piper = w.controls["reader.voice_piper"]
     names = [piper.itemText(i) for i in range(piper.count())] if isinstance(piper, QComboBox) else []
     step("impostazioni: la voce Piper del lettore si sceglie da un elenco, con «come l'assistente» per prima",
           isinstance(piper, QComboBox) and not piper.isEditable() and names[:1] != []
           and names[0].startswith("Come la voce Piper dell'assistente")
-          and piper.itemData(0) == "" and isinstance(w.controls["assistente.voce_piper"], QComboBox), ", ".join(names))
+          and piper.itemData(0) == "" and isinstance(w.controls["assistant.voice_piper"], QComboBox), ", ".join(names))
     after = w.categories.nextInFocusChain()
     while after is not w.categories and not (after.focusPolicy() & 0x1 and after.isEnabled()):
         after = after.nextInFocusChain()
     step("impostazioni: da Tab dall'elenco si va al primo controllo della pagina",
-          w.pages.isAncestorOf(after) and after is w.controls["generale.avvisa_altri_lettori"],
+          w.pages.isAncestorOf(after) and after is w.controls["general.warn_other_readers"],
           f"{type(after).__name__} «{after.accessibleName()}»")
     w.show()
     wrong = []
@@ -228,13 +228,13 @@ def tries() -> None:
     web = [k for k in I.SCHEMA if I.SCHEMA[k].category == "web"]
     step("impostazioni: una pagina con sole avanzate non resta vuota",
           all(w._lines[k][0].isRowVisible(w._lines[k][1]) for k in web), ", ".join(web))
-    w.controls["lettore.velocita"].setValue(7)
-    w.controls["tastiera.eco_parole"].setChecked(False)
-    w.controls["servizi.openai.chiave"].setText("")  # vuota: non tocca le credenziali
+    w.controls["reader.rate"].setValue(7)
+    w.controls["keyboard.echo_words"].setChecked(False)
+    w.controls["services.openai.key"].setText("")  # vuota: non tocca le credenziali
     w.applica()
-    step("impostazioni: Applica salva e avvisa", I.SETTINGS.value("lettore.velocita") == 7
-          and I.SETTINGS.value("tastiera.eco_parole") is False
-          and set(ui.changed_ones) == {"lettore.velocita", "tastiera.eco_parole"}, ", ".join(ui.changed_ones))
+    step("impostazioni: Applica salva e avvisa", I.SETTINGS.value("reader.rate") == 7
+          and I.SETTINGS.value("keyboard.echo_words") is False
+          and set(ui.changed_ones) == {"reader.rate", "keyboard.echo_words"}, ", ".join(ui.changed_ones))
     w._show_advanced(False)
     hidden_rows = sum(1 for k, (form, c) in w._lines.items() if not form.isRowVisible(c))
     w._show_advanced(True)
@@ -303,11 +303,11 @@ def tries() -> None:
     g.speed.setValue(-2)
     g.key.setCurrentIndex(1)
     g.accept()
-    step("guida: Fine salva le scelte", I.SETTINGS.value("lettore.velocita") == -2
-          and I.SETTINGS.value("tastiera.tasto_grillo") == "ins" and I.SETTINGS.value("generale.guida_fatta"))
+    step("guida: Fine salva le scelte", I.SETTINGS.value("reader.rate") == -2
+          and I.SETTINGS.value("keyboard.grillo_key") == "insert" and I.SETTINGS.value("general.first_start_done"))
 
     # Senza chiave (il pacchetto non ne ha): la procedura lo dice prima di andare avanti.
-    if I.SETTINGS.value("servizi.openai.chiave"):
+    if I.SETTINGS.value("services.openai.key"):
         step("guida: prova senza chiave", False, "c'è una chiave di OpenAI nelle credenziali di questo utente")
     else:
         g = guide.Guide(ui)

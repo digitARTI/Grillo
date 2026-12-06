@@ -587,7 +587,7 @@ class Finder:
                  port: str = "auto", brltty: bool = False):
         self._send, self.blinks, self._every = send, blinks, each
         self.vendors = vendors       # prima i driver dei produttori (braille_produttori/, sperimentali)
-        # Scelti a mano (braille.driver, braille.porta): solo quella famiglia, e su quella porta se c'è.
+        # Scelti a mano (braille.driver, braille.port): solo quella famiglia, e su quella porta se c'è.
         self.driver, self.port = driver or "auto", (port or "auto").upper()
         self.brltty = brltty               # ultimo tentativo: BRLTTY, se gira sul PC (braille_brlapi.py)
         self._brltty_said = False
@@ -603,7 +603,7 @@ class Finder:
         self._tries: dict[str, int] = {}    # barre dei produttori che non hanno risposto, e quante volte
         self._lock = threading.Lock()         # self.barra fra il thread che cerca e chi la perde o ferma
         self._lost_early: set[int] = set()    # barre perse mentre si stavano ancora collegando
-        # Porte da non toccare mai: la scheda di Grillo (scheda.porta). Il chip FTDI di Help Tech è anche in
+        # Porte da non toccare mai: la scheda di Grillo (board.port). Il chip FTDI di Help Tech è anche in
         # tante altre schede, e mandargli i comandi di una barra le disturberebbe.
         self._exclude = {p.upper() for p in (exclude or ()) if p}
         self._stop = threading.Event()

@@ -144,8 +144,8 @@ def main() -> int:
     from grillo.languages import profile
 
     print("Voci Piper")
-    assistant = read("assistente.voce_piper") or profile().piper_voice  # «»: la predefinita della lingua
-    for voice in sorted({assistant, read("lettore.voce_piper") or assistant}):
+    assistant = read("assistant.voice_piper") or profile().piper_voice  # «»: la predefinita della lingua
+    for voice in sorted({assistant, read("reader.voice_piper") or assistant}):
         loc, name, q = voice.split("-")
         for ext in (".onnx", ".onnx.json"):
             download(U.PIPER_URL.format(revision=REVISIONS["rhasspy/piper-voices"], lang=loc.split("_")[0], loc=loc, name=name,
@@ -160,7 +160,7 @@ def main() -> int:
         for name in (U.KOKORO_MODEL, U.KOKORO_VOICES):
             download(U.KOKORO_URL.format(name=name), MODELS / "kokoro" / name)
         print("Whisper")
-        whisper(read("ascolto.whisper"))
+        whisper(read("listening.whisper"))
         print("Classificatore dei comandi detti e decisore")
         for repo, file, where in CLASSIFIER + DECIDER:
             download(HF.format(repo=repo, revision=REVISIONS[repo], file=file), MODELS / where)

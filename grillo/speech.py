@@ -4,14 +4,14 @@
 
 Kokoro (tts.py) è la voce delle risposte lunghe e ci mette più di un secondo a partire. Qui
 serve l'opposto: una frase corta a ogni tasto, entro un decimo di secondo. I motori, scelti
-con lettore.motore nelle impostazioni (LETTORE_MOTORE in sviluppo):
+con reader.engine nelle impostazioni (READER_ENGINE in sviluppo):
 
 - piper (predefinito, scelta del proprietario del 18/11/2026): voce neurale in locale. Più
   naturale ma più lenta a sintetizzare: 30 ms una lettera, 100 ms «Invia, pulsante», 200-300 ms
   un focus con lo stato (tools/bench_voices.py). Per questo la frase si sintetizza a pezzi, virgola
   per virgola, e il primo pezzo suona mentre si preparano gli altri. Se il modello non c'è si
   ripiega sulla voce di Windows;
-- onecore, sapi5, sapi5_altre: le voci di Windows (moderne, SAPI5 di Microsoft, SAPI5 di altri
+- onecore, sapi5, sapi5_other: le voci di Windows (moderne, SAPI5 di Microsoft, SAPI5 di altri
   programmi; vedi voices.py), 6-56 ms a frase. Le più pronte. Ognuno ha la sua voce nelle impostazioni;
   se il motore non ha voci si usa OneCore.
 
@@ -117,14 +117,14 @@ class Speaker:
     """di() mette in coda una frase, taci() butta tutto. Si può chiamare da qualsiasi thread."""
 
     def __init__(self, mute: bool = False):
-        # Per le prove: fa tutto tranne mandare l'audio alle casse (anche con GRILLO_MUTO=1 nell'ambiente,
+        # Per le prove: fa tutto tranne mandare l'audio alle casse (anche con GRILLO_MUTE=1, o GRILLO_MUTO=1, nell'ambiente,
         # per provare Grillo intero senza che parli).
-        self.mute = mute or os.environ.get("GRILLO_MUTO") == "1"
+        self.mute = mute or "1" in (os.environ.get("GRILLO_MUTE"), os.environ.get("GRILLO_MUTO"))
         self.activate = True
         self.engine = ""  # «piper» o il motore di Windows usato: si sa quando la voce è pronta
         self._family = "onecore"  # il motore di Windows davvero usato (vedi _scegli)
-        self.speed = read("lettore.velocita")  # dentro VELOCITA: i limiti sono nello schema
-        self.volume = read("lettore.volume")
+        self.speed = read("reader.rate")  # dentro VELOCITA: i limiti sono nello schema
+        self.volume = read("reader.volume")
         self.pronunciation = None  # il dizionario di pronuncia (dizionario.Pronuncia), se c'è
         self.on_spoken = None   # (numero, «finito» o «interrotto») di un pezzo dell'assistente
         # (testo, millisecondi dalla richiesta al primo suono): per i log e per il banco di prova
@@ -363,7 +363,7 @@ class Speaker:
         if attempts:
             log.info("The reader voice started at attempt %d", attempts + 1)
             self.silence_reading()  # le frasi accumulate intanto sono vecchie
-        piper = self._load_piper() if read("lettore.motore") == "piper" else None
+        piper = self._load_piper() if read("reader.engine") == "piper" else None
         self.engine = "piper" if piper else self._family
         self._hz = hz
         log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_name if piper else voice.Voice.GetDescription(),
@@ -444,11 +444,11 @@ class Speaker:
             log.debug("Short phrase %r not prepared: %s", text, e)
 
     def _load_piper(self):
-        """La voce neurale, se c'è il modello (lettore.voce_piper, altrimenti quello dell'assistente).
+        """La voce neurale, se c'è il modello (reader.voice_piper, altrimenti quello dell'assistente).
         Il lettore non scarica niente: deve partire anche senza rete."""
         from .config import CONFIG
 
-        name = read("lettore.voce_piper") or CONFIG.piper_voice
+        name = read("reader.voice_piper") or CONFIG.piper_voice
         model = CONFIG.models_dir / "piper" / (name + ".onnx")
         try:
             if not model.exists():
@@ -456,7 +456,7 @@ class Speaker:
             from piper import PiperVoice, SynthesisConfig
 
             t0 = time.perf_counter()
-            piper = self._piper_with_threads(PiperVoice, model, read("lettore.fili_piper"))
+            piper = self._piper_with_threads(PiperVoice, model, read("reader.piper_threads"))
             self._piper_cfg, self._piper_name = SynthesisConfig, f"Piper {name}"
             list(piper.synthesize("pronto"))  # la prima sintesi costa di più: meglio pagarla all'avvio
             log.info("Piper %s loaded in %.1f s", name, time.perf_counter() - t0)
@@ -539,7 +539,7 @@ class Speaker:
 
     def _choose(self, com) -> list:
         """Le voci da provare, in ordine, come (gettone SAPI, motore): la voce del motore scelto
-        (lettore.voce_onecore, _sapi5 o _sapi5_altre: il nome, o un pezzo del nome), poi le italiane del
+        (reader.voice_onecore, _sapi5 o _sapi5_other: il nome, o un pezzo del nome), poi le italiane del
         motore, le italiane degli altri motori (prima OneCore), le altre. Un motore senza voci ripiega su
         OneCore. Con Piper sono le voci di riserva, se il modello non parte: quelle di OneCore."""
         try:
@@ -562,7 +562,7 @@ class Speaker:
                     tokens[voices.family(n, vendor)].append(t)
             except Exception:
                 continue
-        engine = read("lettore.motore")
+        engine = read("reader.engine")
         family = engine if engine in voices.FAMILIES else "onecore"
         if not tokens[family]:
             log.warning("No voice for the engine %s: using Windows OneCore", family)

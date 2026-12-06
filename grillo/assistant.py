@@ -214,7 +214,7 @@ def main(Grillo) -> None:
                 os._exit(0)
         elif t == "impostazioni_cambiate":
             settings.SETTINGS.reload()
-            if {"dizionario", "lettore.parole_inglesi"} & set(msg.get("chiavi") or []):
+            if {"dizionario", "reader.english_words"} & set(msg.get("chiavi") or []):
                 pronunciation.load()
         elif t == "capire":
             threading.Thread(target=work_out, args=(msg,), name="capire", daemon=True).start()
@@ -241,7 +241,7 @@ def main(Grillo) -> None:
     ui = Remote(None, end)
     col = Link("assistente", message, on_closed=end.set)
     audio.col = ui.col = col
-    if settings.read("intelligenti.contesto_lettore"):  # spento di base: vedi l'impostazione
+    if settings.read("smart.reader_context"):  # spento di base: vedi l'impostazione
         tools.context = lambda: col.ask({"t": "contesto?", "a": "nucleo"}, wait=3.0)
     try:
         g = Grillo(overlay=ui, output=audio, pronunciation=pronunciation)
@@ -249,7 +249,7 @@ def main(Grillo) -> None:
         state["grillo"] = g
         log.info("Assistente pronto")
         route.prepare()  # il classificatore dei comandi detti, in sottofondo (circa 2 s)
-        if settings.read("decisore.motore") == "locale":
+        if settings.read("decider.engine") == "local":
             from . import local_decider
 
             local_decider.prepare()  # il decisore sul PC (circa 1,3 s): il primo clic non lo aspetta

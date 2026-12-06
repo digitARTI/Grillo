@@ -3,7 +3,7 @@
 """Il canale tra i processi di Grillo (fase 2 del piano per l'applicazione unica).
 
 Il supervisore apre una named pipe della sessione e i figli (nucleo, assistente, interfaccia) si
-collegano con la chiave casuale che il supervisore passa loro nell'ambiente (GRILLO_CANALE).
+collegano con la chiave casuale che il supervisore passa loro nell'ambiente (GRILLO_CHANNEL).
 L'autenticazione è nei due sensi (multiprocessing.connection): un programma che non ha la chiave
 non può né parlare a Grillo né fingersi il supervisore.
 
@@ -34,7 +34,7 @@ from typing import Callable
 log = logging.getLogger("grillo.channel")
 
 VERSION = 1
-ENVIRONMENT = "GRILLO_CANALE"
+ENVIRONMENT = "GRILLO_CHANNEL"
 PROCESSES = ("nucleo", "assistente", "interfaccia")
 _TOO_MANY = 2000  # messaggi in coda verso un processo che non legge: oltre si buttano
 

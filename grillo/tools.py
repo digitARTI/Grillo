@@ -63,7 +63,7 @@ def off(name: str) -> bool:
     lettore non c'è (l'assistente da solo, la suite del modello). Il modello non lo vede e non lo usa."""
     if name == "reader_context":
         return context is None
-    return name == "run_powershell" and not read("sicurezza.powershell")
+    return name == "run_powershell" and not read("security.powershell")
 
 
 # Con Grillo intero: chiede al nucleo quello che il lettore sa già (assistente.py lo imposta).

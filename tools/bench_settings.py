@@ -25,8 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 TMP = Path(tempfile.mkdtemp(prefix="grillo-bench-impostazioni-"))
-os.environ["GRILLO_IMPOSTAZIONI"] = str(TMP / "impostazioni.json")
-os.environ["GRILLO_CRITERI"] = "nessuno"
+os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
+os.environ["GRILLO_POLICIES"] = "none"
 
 from bench_reader import in_foreground, key, user32  # noqa: E402
 
@@ -111,7 +111,7 @@ def main() -> None:
         print(f"  {'ok ' if p['ok'] else 'NO '} {p['passo'][:44]:44s} {ms:>7s}"
               + ("" if p["ok"] else f"  atteso «{p['atteso']}», detto {p['detto']}"))
     correct_total = sum(p["ok"] for p in steps)
-    saved_one = (TMP / "impostazioni.json").exists()
+    saved_one = (TMP / "settings.json").exists()
     print(f"\n{correct_total}/{len(steps)} passi giusti; file delle impostazioni {'SCRITTO' if saved_one else 'non toccato'}. "
           f"Dal tasto al primo suono (muto): mediana {statistics.median(times):.0f} ms, "
           f"p95 {sorted(times)[max(0, round(len(times) * 0.95) - 1)]:.0f} ms, massimo {max(times):.0f} ms")

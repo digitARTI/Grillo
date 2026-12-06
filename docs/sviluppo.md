@@ -18,7 +18,7 @@ Crea `dist\Grillo` (circa 1,4 GB) con tutto quello che serve, senza bisogno di i
   parti di Qt che non servono;
 - il codice;
 - i modelli scelti nelle impostazioni: le voci Piper, Whisper e Kokoro. Con `--solo-lettore`
-  c'è solo Piper, circa 800 MB in meno, e l'assistente è spento di base (`criteri.json`);
+  c'è solo Piper, circa 800 MB in meno, e l'assistente è spento di base (`policies.json`);
 - un `.env` con le impostazioni di questo PC **senza nessuna chiave**. Ognuno
   mette la sua chiave nella procedura del primo avvio o nelle impostazioni (Motori
   dell'assistente), e Grillo la tiene nella Gestione credenziali di Windows del suo utente.

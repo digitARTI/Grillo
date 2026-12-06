@@ -14,24 +14,24 @@ INSTANCE_MUTEX = "Local\\Grillo"  # c'è finché Grillo è aperto (lo guarda anc
 
 @dataclass(frozen=True)
 class Config:
-    # Il motore del cervello, del decisore e della vista si sceglie in provider.py (motori.*).
+    # Il motore del cervello, del decisore e della vista si sceglie in provider.py (engines.*).
     # Trascrizione e voce sono sempre sul PC: l'audio non va a nessun servizio in rete.
-    whisper_model: str = read("ascolto.whisper")
+    whisper_model: str = read("listening.whisper")
 
-    tts_backend: str = read("assistente.motore_voce")      # kokoro | piper | lettore («windows» di prima vale lettore)
+    tts_backend: str = read("assistant.voice_engine")      # kokoro | piper | reader («windows» di prima vale reader)
     # «» vuol dire la voce predefinita della lingua: si decide quando serve (kokoro_voice, piper_voice).
-    kokoro_voice_choice: str = read("assistente.voce_kokoro")
-    piper_voice_choice: str = read("assistente.voce_piper")
+    kokoro_voice_choice: str = read("assistant.voice_kokoro")
+    piper_voice_choice: str = read("assistant.voice_piper")
 
-    decider: str = read("decisore.motore")                 # llm (il motore del ruolo «decisore») | jev
-    decider_timeout: float = read("decisore.attesa")       # secondi
-    ocr_engine: str = read("intelligenti.ocr")             # windows | rapidocr (vedi ocr.py)
-    typesafe_url: str = read("decisore.typesafe_indirizzo")
-    jev_model: str = read("decisore.jev_modello")
+    decider: str = read("decider.engine")                 # local | llm (il motore del ruolo «decisore») | jev
+    decider_timeout: float = read("decider.timeout")       # secondi
+    ocr_engine: str = read("smart.ocr")             # windows | rapidocr (vedi ocr.py)
+    typesafe_url: str = read("decider.typesafe_url")
+    jev_model: str = read("decider.jev_model")
 
-    serial_port: str = read("scheda.porta")                # auto | COM7 | off
-    mic_device: str = read("ascolto.microfono")
-    confirm_wait: int = read("sicurezza.attesa_conferma")  # secondi
+    serial_port: str = read("board.port")                # auto | COM7 | off
+    mic_device: str = read("listening.microphone")
+    confirm_wait: int = read("security.confirm_timeout")  # secondi
 
     models_dir: Path = ROOT / "modelli"
 
@@ -46,7 +46,7 @@ class Config:
     @property
     def typesafe_api_key(self) -> str:
         # Dalle credenziali di Windows solo quando serve: il lettore importa questo modulo e non la usa.
-        return read("decisore.typesafe_chiave")
+        return read("decider.typesafe_key")
 
 
 CONFIG = Config()

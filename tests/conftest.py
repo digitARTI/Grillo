@@ -55,12 +55,12 @@ if sys.platform == "win32":
 
 @pytest.fixture
 def settings_tmp(tmp_path, monkeypatch):
-    """Impostazioni vere, ma su file in tmp_path (GRILLO_IMPOSTAZIONI e GRILLO_CRITERI): niente
+    """Impostazioni vere, ma su file in tmp_path (GRILLO_SETTINGS e GRILLO_POLICIES): niente
     criteri e niente file dell'utente, né variabili d'ambiente che spostino i valori."""
     from grillo import settings
 
-    monkeypatch.setenv("GRILLO_IMPOSTAZIONI", str(tmp_path / "impostazioni.json"))
-    monkeypatch.setenv("GRILLO_CRITERI", str(tmp_path / "criteri.json"))
+    monkeypatch.setenv("GRILLO_SETTINGS", str(tmp_path / "settings.json"))
+    monkeypatch.setenv("GRILLO_POLICIES", str(tmp_path / "policies.json"))
     for spec in settings.SCHEMA.values():
         for name in spec.env:
             monkeypatch.delenv(name, raising=False)
@@ -72,7 +72,7 @@ def settings_tmp(tmp_path, monkeypatch):
 @pytest.fixture
 def policies_lock_speed(tmp_path, settings_tmp):
     """I criteri dell'IT fissano la velocità a 3."""
-    (tmp_path / "criteri.json").write_text(json.dumps({"bloccate": {"lettore.velocita": 3}}), encoding="utf-8")
+    (tmp_path / "policies.json").write_text(json.dumps({"locked": {"reader.rate": 3}}), encoding="utf-8")
     settings_tmp.reload()
     return settings_tmp
 

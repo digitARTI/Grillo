@@ -561,7 +561,7 @@ class Brain:
                     log.exception("Non riesco a vedere l'effetto di %s", name)
         if wait:
             result = self._note(name, args, result, change)
-        if before and after and read("sicurezza.memoria_app"):
+        if before and after and read("security.app_memory"):
             j = self._journal[-1]
             try:  # la mappa delle app impara che cosa succede facendo questa azione da qui
                 memory.MAP.record(before, after, j["azione"], j["esito"], j["effetto"])
@@ -581,7 +581,7 @@ class Brain:
         """La sezione «Dove sei» del prompt, dalla mappa delle app, sulla finestra di lavoro
         (non la console di Grillo). Usa l'ultima lettura se è recente, se no rilegge."""
         try:
-            if not read("sicurezza.memoria_app"):
+            if not read("security.app_memory"):
                 return ""
             snap = screen.work_snapshot()
             if not snap or not snap.title:
@@ -592,7 +592,7 @@ class Brain:
             return ""
 
     def _annotate_app(self, remark: str) -> str:
-        if not read("sicurezza.memoria_app"):
+        if not read("security.app_memory"):
             return "The app memory is turned off in Grillo's settings: I note nothing"
         snap = screen.work_snapshot()
         if not snap or not str(remark).strip():

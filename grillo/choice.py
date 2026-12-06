@@ -36,8 +36,8 @@ from dataclasses import dataclass
 from .i18n import current_language
 from .languages import profile
 
-# Acceso o spento: l'impostazione «intelligenti.scelta_locale» se c'è, se no GRILLO_SCELTA_LOCALE
-# (1/0), se no PREDEFINITA. Accesa: nella suite (^s-decisore × 2) stesso esito con 8 chiamate al
+# Acceso o spento: l'impostazione «smart.local_choice» se c'è, se no GRILLO_LOCAL_CHOICE
+# (o GRILLO_SCELTA_LOCALE, il nome della 0.1.x) (1/0), se no PREDEFINITA. Accesa: nella suite (^s-decisore × 2) stesso esito con 8 chiamate al
 # decisore invece di 24, nessuna scelta locale sbagliata sui 92 casi di bench_scelta, compiti del
 # livello 3 invariati.
 DEFAULT = True
@@ -52,11 +52,11 @@ def activate() -> bool:
     try:
         from .settings import SCHEMA, read
 
-        if "intelligenti.scelta_locale" in SCHEMA:
-            return bool(read("intelligenti.scelta_locale"))
+        if "smart.local_choice" in SCHEMA:
+            return bool(read("smart.local_choice"))
     except Exception:
         pass
-    v = os.environ.get("GRILLO_SCELTA_LOCALE")
+    v = os.environ.get("GRILLO_LOCAL_CHOICE", os.environ.get("GRILLO_SCELTA_LOCALE"))
     return DEFAULT if v is None else v.strip().lower() not in ("", "0", "no", "false")
 
 

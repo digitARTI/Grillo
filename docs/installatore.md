@@ -42,7 +42,8 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 - la disinstallazione (`unins000.exe`) toglie la cartella, e chiede se togliere anche impostazioni, memoria delle
   app e chiavi nella Gestione credenziali. **La risposta predefinita è «No», anche in modalità silenziosa:** chi
   disinstalla per reinstallare, o uno strumento che lo fa in silenzio, non perde le sue chiavi. Per toglierle senza
-  domande: `unins000.exe /VERYSILENT /PULISCIDATI=si`.
+  domande: `unins000.exe /VERYSILENT /CLEANDATA=yes` (vale anche `/PULISCIDATI=si`, l'unico che conosce il
+  disinstallatore di una versione installata prima).
 
 **La voce dell'installatore** (`installatore/voce.iss`, incluso in `grillo.iss`). Chi installa Grillo per la prima
 volta spesso non ha ancora un lettore di schermo. L'installatore e il disinstallatore dicono da soli, con la voce

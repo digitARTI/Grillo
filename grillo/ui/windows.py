@@ -103,7 +103,7 @@ class CommandsWindow(QDialog):
         self.setWindowTitle(_("Grillo keyboard commands"))
         name_widget(self, _("Grillo keyboard commands"))
         v = QVBoxLayout(self)
-        key_name = GRILLO_KEYS[read("tastiera.tasto_grillo")][1]
+        key_name = GRILLO_KEYS[read("keyboard.grillo_key")][1]
         intro = QLabel(_("Hold down the Grillo key ({key}) and press the key of the command. The commands "
                          "are grouped by topic: up and down arrows to move, right and left to open and close "
                          'a topic. To change a key, choose the command and press "Change key". At the end '
@@ -328,7 +328,7 @@ class DictionaryWindow(QDialog):
 
 
 class History:
-    """Le domande e le risposte di questa sessione; anche su file se sicurezza.cronologia è acceso."""
+    """Le domande e le risposte di questa sessione; anche su file se security.history è acceso."""
 
     def __init__(self):
         self.voices: list[tuple[str, str, str]] = []  # (ora, ruolo, testo)
@@ -336,7 +336,7 @@ class History:
         user = settings.SETTINGS.user_file
         if user is not None:
             self._file = user.parent / "cronologia.jsonl"
-            if read("sicurezza.cronologia"):
+            if read("security.history"):
                 self._load()
 
     def _load(self) -> None:
@@ -350,7 +350,7 @@ class History:
     def add(self, role: str, text: str) -> None:
         voice = (time.strftime("%d/%m %H:%M"), role, text)
         self.voices.append(voice)
-        if self._file is not None and read("sicurezza.cronologia"):
+        if self._file is not None and read("security.history"):
             try:
                 self._file.parent.mkdir(parents=True, exist_ok=True)
                 with self._file.open("a", encoding="utf-8") as f:

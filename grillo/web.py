@@ -41,7 +41,7 @@ log = logging.getLogger("grillo.web")
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 BROWSER = {"msedge.exe", "chrome.exe"}
-OLD_VALUE = read("web.rileggi_dopo")  # secondi dopo i quali, a un tasto, l'indice si rifà (in sottofondo)
+OLD_VALUE = read("web.reread_after")  # secondi dopo i quali, a un tasto, l'indice si rifà (in sottofondo)
 MINE = 1.5       # secondi entro cui un focus sull'elemento appena raggiunto è opera del lettore
 FIRST_COUNT = 200     # elementi letti dal primo passo: più della prima schermata, per i primi tasti
 FIRST_STEP = 0.2  # secondi al massimo per il primo passo, anche se non è arrivato a PRIMI

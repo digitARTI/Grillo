@@ -3,7 +3,8 @@
 """Avvio di Grillo:
     python -m grillo                 Grillo intero: il supervisore avvia lettore, interfaccia e
                                      assistente e li tiene collegati (supervisor.py)
-    python -m grillo --impostazioni  la finestra delle impostazioni (in Grillo aperto, se c'è)
+    python -m grillo --settings      la finestra delle impostazioni (in Grillo aperto, se c'è;
+                                     anche --impostazioni, dei collegamenti della 0.1.x)
     python -m grillo --lettore       solo il lettore di schermo (reader.py), per i banchi
     python -m grillo --console       solo l'assistente, nella console (sviluppo)
     python -m grillo --overlay [--con-scheda] [--porta COM7]
@@ -448,7 +449,9 @@ _DESTS = {
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m grillo", description="Grillo: screen reader and assistant.")
-    parser.add_argument("--impostazioni", action="store_true", help="open the Grillo settings", dest='settings')
+    # --impostazioni: the Start-menu shortcut of every 0.1.x installer, kept forever (docs/compat-contracts.md, 5.4).
+    parser.add_argument("--settings", "--impostazioni", action="store_true", help="open the Grillo settings",
+                        dest='settings')
     parser.add_argument("--lettore", action="store_true",
                         help="only the screen reader: no assistant, no keys, no network", dest='reader')
     parser.add_argument("--console", action="store_true", help="only the assistant, in the console")

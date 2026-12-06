@@ -54,7 +54,7 @@ class Core:
         elif t == "taci_assistente":
             voice.silence_assistant()
         elif t == "suono":
-            if read("generale.suoni"):
+            if read("general.sounds"):
                 voice.sound(msg.get("nome", ""))
         elif t in ("conferma", "conferma_chiusa", "contesto?", "comando"):
             self.l._q.put(("canale", msg))  # toccano tasti e schermo: nel thread del lettore

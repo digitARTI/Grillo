@@ -35,7 +35,7 @@ class Updater:
                  voices_folder: Path | None = None, open_item=None):
         self.say, self.busy, self.relaunch, self.stopped, self.healthy, self.root = say, busy, relaunch, stopped, healthy, root
         self.source, self.keys, self.version, self.base = source, keys, version, base
-        self.mode = mode or (lambda: read("aggiornamenti.modo"))
+        self.mode = mode or (lambda: read("updates.mode"))
         self.voices_folder, self.open_item = voices_folder, open_item
         self._annunciate: set[str] = set()
         self._work_lock = threading.Lock()
@@ -107,7 +107,7 @@ class Updater:
 
     def check_and_announce(self) -> None:
         mode = self.mode()
-        if mode == "spento":
+        if mode == "off":
             return
         r = self._check()
         key = r if isinstance(r, str) else r.version if r else None
@@ -120,7 +120,7 @@ class Updater:
                 which = download_voices.names(voices)
                 phrase = ngettext("The voice {names} is available.", "The voices {names} are available.",
                                  len(voices)).format(names=which)
-                if mode == "chiedi":
+                if mode == "ask":
                     phrase += " " + ngettext("Press Grillo plus U to download it.", "Press Grillo plus U to download them.",
                                             len(voices))
                 self.say(phrase)
@@ -132,7 +132,7 @@ class Updater:
             self.say(r)
         else:
             phrase = _("Grillo {version} is available.").format(version=r.version)
-            if mode == "chiedi":
+            if mode == "ask":
                 phrase += " " + _("Press Grillo plus U to update.")
             self.say(phrase)
 
@@ -154,7 +154,7 @@ class Updater:
             self._work_lock.release()
 
     def _open_request(self) -> None:
-        if self.mode() == "spento":
+        if self.mode() == "off":
             self.say(_("Updates are off in the Grillo settings."))
             return
         if (aggiorna._cart(self.root) / "pronto.json").exists():  # già scaricato: si tratta solo di riavviare

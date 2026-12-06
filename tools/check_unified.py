@@ -10,7 +10,7 @@
 Con --esito FILE scrive anche l'esito per passo (JSON).
 
 Con --intero il nucleo mette l'hook di tastiera (tasto Grillo: solo Ins, per disturbare poco) e
-la voce resta muta (GRILLO_MUTO=1). Le impostazioni sono in una cartella temporanea.
+la voce resta muta (GRILLO_MUTE=1). Le impostazioni sono in una cartella temporanea.
 """
 
 import argparse
@@ -32,11 +32,11 @@ if __name__ == "__main__":
     outcome.remove_old(sys.argv[1:])  # prima di ciò che può rompersi: un esito vecchio non deve restare
 
 TMP = Path(tempfile.mkdtemp(prefix="grillo-unica-"))
-os.environ["GRILLO_IMPOSTAZIONI"] = str(TMP / "impostazioni.json")
-os.environ["GRILLO_CRITERI"] = "nessuno"
-os.environ["GRILLO_MUTO"] = "1"
-(TMP / "impostazioni.json").write_text('{"versione": 1, "valori": {"tastiera.tasto_grillo": "ins", '
-                                       '"generale.guida_fatta": true}}', encoding="utf-8")
+os.environ["GRILLO_SETTINGS"] = str(TMP / "settings.json")
+os.environ["GRILLO_POLICIES"] = "none"
+os.environ["GRILLO_MUTE"] = "1"
+(TMP / "settings.json").write_text('{"version": 2, "values": {"keyboard.grillo_key": "insert", '
+                                       '"general.first_start_done": true}}', encoding="utf-8")
 
 import numpy as np  # noqa: E402
 
