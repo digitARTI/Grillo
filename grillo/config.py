@@ -31,6 +31,9 @@ class Config:
 
     serial_port: str = read("scheda.porta")                # auto | COM7 | off
     mic_device: str = read("ascolto.microfono")
+    mic_api: str = read("audio.api_microfono")             # auto | wasapi | mme | directsound | wdmks
+    output_device: str = read("audio.uscita")              # solo senza il nucleo: con il nucleo parla lui
+    output_api: str = read("audio.api_uscita")
     confirm_wait: int = read("sicurezza.attesa_conferma")  # secondi
 
     models_dir: Path = ROOT / "modelli"

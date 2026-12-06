@@ -605,15 +605,26 @@ class Speaker:
             return self._injected(22050), 22050, 22
         import sounddevice as sd
 
+        from . import audio_devices
+
         tries = []
+        # L'uscita scelta (vedi audio_devices.py): a 48 kHz, o alla sua frequenza se non ci va (WDM-KS).
+        chosen = audio_devices.resolve(audio_devices.OUTPUT, read("audio.uscita"), read("audio.api_uscita"))
+        if chosen is not None:
+            tries.append((chosen, 48000, _SAPI_FORMATS[48000], 2))
+            if (hz := audio_devices.device_rate(chosen)) in _SAPI_FORMATS and hz != 48000:
+                tries.append((chosen, hz, _SAPI_FORMATS[hz], 2))
         for api in sd.query_hostapis():
             if "WASAPI" in api["name"] and api["default_output_device"] >= 0:
                 tries.append((api["default_output_device"], 48000, 38, 2))  # 38 = 48 kHz, 16 bit, mono
         tries.append((None, 22050, 22, 1))                                   # 22 = 22 kHz, 16 bit, mono
         for device, hz, data_format, channels in tries:
             try:
+                # WASAPI apre solo alla frequenza della periferica (una cuffia Bluetooth a 32 kHz non andava
+                # a 48): con auto_convert la converte Windows.
                 stream = sd.OutputStream(device=device, samplerate=hz, channels=channels, dtype="int16",
-                                         latency="low", callback=self._play)
+                                         latency="low", callback=self._play,
+                                         extra_settings=audio_devices.extra_settings(device))
                 stream.start()
                 self._output = float(stream.latency)
                 return stream, hz, data_format
@@ -679,6 +690,10 @@ class Speaker:
             self.phases.append((wait[0], phases(wait[1], wait[2], now, self._output)))
         out[:len(chunk)] = chunk[:, None]
         out[len(chunk):] = 0
+
+
+# Le frequenze che SAPI sa scrivere, con il loro formato (SPSTREAMFORMAT: 16 bit, mono).
+_SAPI_FORMATS = {16000: 18, 22050: 22, 24000: 26, 32000: 30, 44100: 34, 48000: 38}
 
 
 def _resample(pcm: np.ndarray, since: int, a: int) -> np.ndarray:

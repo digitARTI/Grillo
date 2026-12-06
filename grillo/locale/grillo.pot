@@ -415,6 +415,14 @@ msgstr ""
 msgid "Audio"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Audio system of the microphone"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Audio system of the speech output"
+msgstr ""
+
 #: grillo/reader.py
 msgid "August"
 msgstr ""
@@ -425,6 +433,20 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Automatic (Windows language)"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Automatic (recommended)"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Automatic is WASAPI, the most responsive. Choosing a system shows everything it has."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"Automatic shows each microphone once, without the inputs that record the speakers. Choosing a "
+"system shows everything it has: useful if a microphone works only with one of them."
 msgstr ""
 
 #: grillo/settings.py
@@ -1821,6 +1843,10 @@ msgid "Microphone"
 msgstr ""
 
 #: grillo/ui/guide.py
+msgid "Microphone and speech"
+msgstr ""
+
+#: grillo/ui/guide.py
 msgid "Model"
 msgstr ""
 
@@ -2628,12 +2654,20 @@ msgstr ""
 msgid "Speak typed words"
 msgstr ""
 
+#: grillo/ui/guide.py
+msgid "Speech &output:"
+msgstr ""
+
 #: grillo/reader.py
 msgid "Speech off"
 msgstr ""
 
 #: grillo/reader.py
 msgid "Speech on"
+msgstr ""
+
+#: grillo/settings.py grillo/ui/guide.py
+msgid "Speech output"
 msgstr ""
 
 #: grillo/rotor.py
@@ -2784,7 +2818,7 @@ msgstr ""
 msgid "The Kokoro voices of your language. Default: the first one."
 msgstr ""
 
-#: grillo/ui/guide.py
+#: grillo/ui/settings_window.py
 msgid "The Windows default"
 msgstr ""
 
@@ -2958,7 +2992,10 @@ msgid "The manifest does not match the release"
 msgstr ""
 
 #: grillo/ui/guide.py
-msgid "The microphone"
+msgid ""
+"The microphone is the one you talk to the assistant with, holding down Grillo plus V. The speech "
+"output is where Grillo speaks, for example headphones. The audio system can be chosen later, in "
+"the advanced settings."
 msgstr ""
 
 #: grillo/understand.py
@@ -2981,11 +3018,9 @@ msgid "The model thought too long and did not answer. Try again."
 msgstr ""
 
 #: grillo/settings.py
-msgid "The name or the number of the device. Empty: the Windows default one."
-msgstr ""
-
-#: grillo/ui/guide.py
-msgid "The one you talk to the assistant with, holding down Grillo plus V."
+msgid ""
+"The one you talk to the assistant with, holding down Grillo plus V. Default: the Windows one. If "
+"it is unplugged, the Windows default one is used."
 msgstr ""
 
 #: grillo/settings.py
@@ -3541,6 +3576,12 @@ msgstr ""
 msgid ""
 "When the assistant describes a control in words and only one has those words, Grillo chooses it "
 "at once, without asking the model. When in doubt the model decides."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"Where the reader and the assistant speak: for example headphones, while the other sounds stay on "
+"the speakers. Default: the Windows one. If it is unplugged, the Windows default one is used."
 msgstr ""
 
 #: grillo/settings.py
@@ -4715,6 +4756,11 @@ msgstr ""
 msgid "yes, the .env counts too"
 msgstr ""
 
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid "{device} (not connected)"
+msgstr ""
+
 #: grillo/settings.py
 #, python-brace-format
 msgid "{file} cannot be read ({kind}: {error})"
@@ -4839,6 +4885,13 @@ msgstr[1] ""
 #, python-brace-format
 msgid "{n} character selected"
 msgid_plural "{n} characters selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid "{n} device in the list."
+msgid_plural "{n} devices in the list."
 msgstr[0] ""
 msgstr[1] ""
 

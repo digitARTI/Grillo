@@ -248,7 +248,10 @@ Categories: `generale`→`general`, `lettore`→`reader`, `assistente`→`assist
 | 430 | `decisore.typesafe_chiave` | `decider.typesafe_key` |
 | 431 | `decisore.jev_modello` | `decider.jev_model` |
 | 436 | `ascolto.whisper` | `listening.whisper` |
-| 439 | `ascolto.microfono` | `listening.microphone` |
+| 442 | `ascolto.microfono` | `listening.microphone` |
+| 445 | `audio.uscita` | `audio.speech_output` |
+| 451 | `audio.api_microfono` | `audio.microphone_api` |
+| 455 | `audio.api_uscita` | `audio.speech_output_api` |
 | 443 | `intelligenti.ocr` | `smart.ocr` |
 | 447 | `intelligenti.classificatore` | `smart.classifier` |
 | 451 | `intelligenti.scelta_locale` | `smart.local_choice` |

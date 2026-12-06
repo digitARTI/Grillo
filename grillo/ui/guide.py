@@ -19,7 +19,7 @@ from .. import settings as I
 from ..i18n import _, ngettext
 from ..settings import read
 from ..keys import GRILLO_KEYS
-from .settings_window import name_widget
+from .settings_window import fill_devices, name_widget
 
 log = logging.getLogger("grillo.ui")
 
@@ -165,21 +165,19 @@ class Guide(QWizard):
         p.form.addRow(trial)
         self.addPage(p)
 
-        p = _Page(self, _("The microphone"), _("The one you talk to the assistant with, holding down Grillo plus V."))
+        p = _Page(self, _("Microphone and speech"), _("The microphone is the one you talk to the assistant with, "
+                                                      "holding down Grillo plus V. The speech output is where Grillo "
+                                                      "speaks, for example headphones. The audio system can be chosen "
+                                                      "later, in the advanced settings."))
         self.microphone = QComboBox()
-        self.microphone.addItem(_("The Windows default"), "")
-        try:
-            import sounddevice as sd
-
-            names = {d["name"] for d in sd.query_devices() if d["max_input_channels"] > 0}
-            for name in sorted(names):
-                self.microphone.addItem(name, name)
-        except Exception as e:
-            log.warning("Microfoni non elencati: %s", e)
-        current = read("ascolto.microfono")
-        self.microphone.setCurrentIndex(max(0, self.microphone.findData(current)))
+        fill_devices(self.microphone, "input", str(read("audio.api_microfono") or "auto"),
+                     str(read("ascolto.microfono") or ""))
         name_widget(self.microphone, _("Microphone"))
         p.form.addRow(_("&Microphone:"), self.microphone)
+        self.output = QComboBox()
+        fill_devices(self.output, "output", str(read("audio.api_uscita") or "auto"), str(read("audio.uscita") or ""))
+        name_widget(self.output, _("Speech output"))
+        p.form.addRow(_("Speech &output:"), self.output)
         self.addPage(p)
 
         self.addPage(_Page(self, _("Done"), _("Press Finish to save. Grillo plus N opens the Grillo menu, with the "
@@ -273,7 +271,8 @@ class Guide(QWizard):
                "generale.avvio_con_windows": self.avvio.isChecked(),
                "aggiornamenti.modo": "chiedi" if self.aggiorna.isChecked() else "spento",
                "generale.avvia_assistente": self.assistant.isChecked(),
-               "motori.cervello.servizio": service, "ascolto.microfono": self.microphone.currentData()}
+               "motori.cervello.servizio": service, "ascolto.microfono": self.microphone.currentData(),
+               "audio.uscita": self.output.currentData()}
         return {**out, **self._engine()}
 
     def _engine(self) -> dict:

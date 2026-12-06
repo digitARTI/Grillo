@@ -1,7 +1,9 @@
 # it translations for Grillo.
 # Copyright (C) 2026 digitARTI
-# This file is distributed under the same license as Grillo (GPL-3.0-or-later).
-# Made by tools/i18n.py: translate the msgstr entries, leave the rest to the tool.
+# This file is distributed under the same license as Grillo
+# (GPL-3.0-or-later).
+# Made by tools/i18n.py: translate the msgstr entries, leave the rest to the
+# tool.
 #
 msgid ""
 msgstr ""
@@ -428,6 +430,14 @@ msgstr "A un tasto, se la lettura della pagina è più vecchia di così, si rif�
 msgid "Audio"
 msgstr "Audio"
 
+#: grillo/settings.py
+msgid "Audio system of the microphone"
+msgstr "Sistema audio del microfono"
+
+#: grillo/settings.py
+msgid "Audio system of the speech output"
+msgstr "Sistema audio dell'uscita della voce"
+
 #: grillo/reader.py
 msgid "August"
 msgstr "agosto"
@@ -439,6 +449,23 @@ msgstr "Automatico"
 #: grillo/settings.py
 msgid "Automatic (Windows language)"
 msgstr "Automatica (lingua di Windows)"
+
+#: grillo/settings.py
+msgid "Automatic (recommended)"
+msgstr "Automatico (consigliato)"
+
+#: grillo/settings.py
+msgid "Automatic is WASAPI, the most responsive. Choosing a system shows everything it has."
+msgstr "Automatico è WASAPI, il più reattivo. Scegliendo un sistema si vede tutto quello che ha."
+
+#: grillo/settings.py
+msgid ""
+"Automatic shows each microphone once, without the inputs that record the speakers. Choosing a "
+"system shows everything it has: useful if a microphone works only with one of them."
+msgstr ""
+"Automatico mostra ogni microfono una volta sola, senza gli ingressi che registrano le casse. "
+"Scegliendo un sistema si vede tutto quello che ha: serve se un microfono funziona solo con uno di"
+" loro."
 
 #: grillo/settings.py
 msgid ""
@@ -1913,6 +1940,10 @@ msgid "Microphone"
 msgstr "Microfono"
 
 #: grillo/ui/guide.py
+msgid "Microphone and speech"
+msgstr "Microfono e voce"
+
+#: grillo/ui/guide.py
 msgid "Model"
 msgstr "Modello"
 
@@ -2738,6 +2769,10 @@ msgstr "Eco dei caratteri"
 msgid "Speak typed words"
 msgstr "Eco delle parole"
 
+#: grillo/ui/guide.py
+msgid "Speech &output:"
+msgstr "&Uscita della voce:"
+
 #: grillo/reader.py
 msgid "Speech off"
 msgstr "Voce spenta"
@@ -2745,6 +2780,10 @@ msgstr "Voce spenta"
 #: grillo/reader.py
 msgid "Speech on"
 msgstr "Voce attiva"
+
+#: grillo/settings.py grillo/ui/guide.py
+msgid "Speech output"
+msgstr "Uscita della voce"
 
 #: grillo/rotor.py
 msgid "Speed"
@@ -2896,7 +2935,7 @@ msgstr "Le impostazioni di Grillo"
 msgid "The Kokoro voices of your language. Default: the first one."
 msgstr "Le voci italiane di Kokoro: Sara o Nicola."
 
-#: grillo/ui/guide.py
+#: grillo/ui/settings_window.py
 msgid "The Windows default"
 msgstr "Quello predefinito di Windows"
 
@@ -3086,8 +3125,14 @@ msgid "The manifest does not match the release"
 msgstr "Il manifesto non corrisponde alla release"
 
 #: grillo/ui/guide.py
-msgid "The microphone"
-msgstr "Il microfono"
+msgid ""
+"The microphone is the one you talk to the assistant with, holding down Grillo plus V. The speech "
+"output is where Grillo speaks, for example headphones. The audio system can be chosen later, in "
+"the advanced settings."
+msgstr ""
+"Il microfono è quello con cui parli all'assistente, tenendo premuto Grillo più V. L'uscita della "
+"voce è dove parla Grillo, per esempio le cuffie. Il sistema audio si può scegliere dopo, nelle "
+"impostazioni avanzate."
 
 #: grillo/understand.py
 msgid "The model did not answer. Check the network and try again."
@@ -3111,12 +3156,12 @@ msgid "The model thought too long and did not answer. Try again."
 msgstr "Il modello ci ha pensato troppo e non ha risposto. Riprova."
 
 #: grillo/settings.py
-msgid "The name or the number of the device. Empty: the Windows default one."
-msgstr "Il nome o il numero del dispositivo. Vuoto: quello predefinito di Windows."
-
-#: grillo/ui/guide.py
-msgid "The one you talk to the assistant with, holding down Grillo plus V."
-msgstr "Quello con cui parli all'assistente, tenendo premuto Grillo più V."
+msgid ""
+"The one you talk to the assistant with, holding down Grillo plus V. Default: the Windows one. If "
+"it is unplugged, the Windows default one is used."
+msgstr ""
+"Quello con cui parli all'assistente, tenendo premuto Grillo più V. Predefinito: quello di "
+"Windows. Se è staccato, si usa quello predefinito di Windows."
 
 #: grillo/settings.py
 msgid ""
@@ -3715,6 +3760,14 @@ msgid ""
 msgstr ""
 "Quando l'assistente descrive un controllo a parole e uno solo ha quelle parole, Grillo lo sceglie"
 " subito, senza chiedere al modello. Nel dubbio decide il modello."
+
+#: grillo/settings.py
+msgid ""
+"Where the reader and the assistant speak: for example headphones, while the other sounds stay on "
+"the speakers. Default: the Windows one. If it is unplugged, the Windows default one is used."
+msgstr ""
+"Dove parlano il lettore e l'assistente: per esempio le cuffie, mentre gli altri suoni restano "
+"sulle casse. Predefinita: quella di Windows. Se è staccata, si usa quella predefinita di Windows."
 
 #: grillo/settings.py
 msgid "Whisper model"
@@ -4892,6 +4945,11 @@ msgstr "sì"
 msgid "yes, the .env counts too"
 msgstr "sì, vale anche il .env"
 
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid "{device} (not connected)"
+msgstr "{device} (non collegato)"
+
 #: grillo/settings.py
 #, python-brace-format
 msgid "{file} cannot be read ({kind}: {error})"
@@ -5018,6 +5076,13 @@ msgid "{n} character selected"
 msgid_plural "{n} characters selected"
 msgstr[0] "selezionato {n} carattere"
 msgstr[1] "selezionati {n} caratteri"
+
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid "{n} device in the list."
+msgid_plural "{n} devices in the list."
+msgstr[0] "{n} dispositivo in elenco."
+msgstr[1] "{n} dispositivi in elenco."
 
 #: grillo/i18n.py
 #, python-brace-format

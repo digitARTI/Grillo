@@ -54,6 +54,37 @@ DEPENDS_ON = {
        for field in ("servizio", "modello", "indirizzo", "chiave", "ragionamento")},
 }
 
+# Le periferiche audio: (verso, l'impostazione con l'API da cui si elencano). Vedi audio_devices.py.
+AUDIO_DEVICES = {"ascolto.microfono": ("input", "audio.api_microfono"),
+                 "audio.uscita": ("output", "audio.api_uscita")}
+
+
+def fill_devices(w, kind: str, api: str, value: str) -> int:
+    """Riempie l'elenco con «Quella di Windows» e le periferiche dell'API; seleziona value. Un nome
+    salvato prima (tagliato da MME, o di un'altra API) seleziona la riga della stessa periferica e
+    tiene il valore salvato, così non risulta cambiato; una periferica staccata resta, «non collegata».
+    Restituisce quante periferiche ci sono nell'elenco."""
+    from .. import audio_devices as A
+
+    try:
+        found = A.listing(kind, api)
+        index = A.resolve(kind, value, api) if value else None
+    except Exception as e:
+        log.warning("Audio devices not listed: %s", e)
+        found, index = [], None
+    w.clear()
+    w.addItem(_("The Windows default"), "")
+    for d in found:
+        w.addItem(d.name, d.name)
+    if value and w.findData(value) < 0:
+        row = next((i + 1 for i, d in enumerate(found) if d.index == index), -1)
+        if row > 0:
+            w.setItemData(row, value)
+        else:
+            w.addItem(_("{device} (not connected)").format(device=value), value)
+    w.setCurrentIndex(max(0, w.findData(value or "")))
+    return len(found)
+
 
 def name_widget(w, name: str, description: str = "") -> None:
     w.setAccessibleName(name)
@@ -139,6 +170,10 @@ class SettingsWindow(QDialog):
             if isinstance(w, QComboBox):
                 w.currentIndexChanged.connect(lambda __=0: self._show_advanced(self.advanced.isChecked()))
         self._connect_model_search()
+        for key, (__, api_key) in AUDIO_DEVICES.items():
+            w = self.controls.get(api_key)
+            if isinstance(w, QComboBox):
+                w.currentIndexChanged.connect(lambda __=0, k=key: self._refill_devices(k))
         self.categories.setFocus()
 
     # --- costruzione ---------------------------------------------------------------------------
@@ -232,6 +267,10 @@ class SettingsWindow(QDialog):
             help = (help + " " if help else "") + (
                 ngettext("{n} voice in the list.", "{n} voices in the list.", how_many).format(n=how_many) if how_many
                 else _("No voice installed: Windows OneCore is used."))
+        elif spec.key in AUDIO_DEVICES:
+            kind, api_key = AUDIO_DEVICES[spec.key]
+            w = QComboBox()
+            fill_devices(w, kind, str(self._chosen(api_key) or "auto"), str(value or ""))
         elif spec.key == "assistente.voce_kokoro":
             w = QComboBox()
             for_language = voices.kokoro_voices()
@@ -374,6 +413,15 @@ class SettingsWindow(QDialog):
             for k in keys:
                 form, w = self._lines[k]
                 form.setRowVisible(w, all_ones or visible(k))
+
+    def _refill_devices(self, key: str) -> None:
+        """Cambiata l'API (impostazioni avanzate): l'elenco delle sue periferiche, con la scelta di prima se c'è."""
+        w = self.controls.get(key)
+        if not isinstance(w, QComboBox):
+            return  # fissata dall'IT o da una variabile: un campo di testo
+        kind, api_key = AUDIO_DEVICES[key]
+        n = fill_devices(w, kind, str(self._chosen(api_key) or "auto"), str(w.currentData() or ""))
+        self.ui.say(ngettext("{n} device in the list.", "{n} devices in the list.", n).format(n=n))
 
     # --- valori --------------------------------------------------------------------------------
 

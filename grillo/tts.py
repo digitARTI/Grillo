@@ -274,7 +274,10 @@ class Speaker:
         if self._output:
             self._output.play(audio, rate, self._stop, self._on_level)
             return
-        sd.play(audio, rate)
+        from . import audio_devices  # senza il nucleo: l'uscita scelta la apre questo processo
+
+        device = audio_devices.resolve(audio_devices.OUTPUT, CONFIG.output_device, CONFIG.output_api)
+        sd.play(audio, rate, device=device, extra_settings=audio_devices.extra_settings(device))
         if self._on_level:
             # Volume ogni 50 ms, normalizzato sul picco: anima la sfera a tempo con la voce.
             win = rate // 20
