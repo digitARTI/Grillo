@@ -74,7 +74,7 @@ def private(text: str) -> str:
     return re.sub(r" containing «.*?»(?=\s|$)", "", text)
 
 
-class Mappa:
+class AppMap:
     def __init__(self, folder: Path | None = DIR):
         self._dir = folder  # None: solo in memoria (banco di prova)
         self._apps: dict[str, dict] = {}
@@ -203,7 +203,7 @@ class Mappa:
                     data["transizioni"].remove(min(data["transizioni"], key=lambda t: (t["volte"], t.get("visto", 0))))
                 t = {"da": src, "azione": action, "esiti": {}, "volte": 0, "creata": now}
                 data["transizioni"].append(t)
-            t.update(a=to, effetto=private(effect)[:200], visto=now)
+            t.update(a=to, effetto=private(effect)[:200], seen=now)
             t["volte"] += 1
             t["esiti"][outcome] = t["esiti"].get(outcome, 0) + 1
             self._save(app)
@@ -257,4 +257,4 @@ class Mappa:
             return "\n".join(out)
 
 
-MAPPA = Mappa()
+MAP = AppMap()

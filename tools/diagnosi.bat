@@ -1,7 +1,7 @@
 @echo off
 rem SPDX-License-Identifier: GPL-3.0-or-later
 rem Copyright (C) 2026 digitARTI
-rem Diagnosi delle applicazioni che Grillo non legge: vedi tools\diagnosi_app.py.
+rem Diagnosi delle applicazioni che Grillo non legge: vedi tools\diagnose_app.py.
 rem Usa il Python del progetto, se c'e', altrimenti quello di Grillo installato,
 rem altrimenti quello della VM di prova.
 set "PY=%~dp0..\.venv\Scripts\python.exe"
@@ -13,5 +13,5 @@ if not exist "%PY%" (
   pause
   exit /b 1
 )
-"%PY%" -E -s "%~dp0diagnosi_app.py" %*
+"%PY%" -E -s "%~dp0diagnose_app.py" %*
 pause

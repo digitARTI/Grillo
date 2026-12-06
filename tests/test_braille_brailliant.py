@@ -7,221 +7,221 @@ import pytest
 
 from grillo import braille_hid as h
 from grillo import braille_io
-from grillo.braille_produttori import brailliant as b
+from grillo.braille_vendors import brailliant as b
 
 
 # --- funzioni pure -----------------------------------------------------------------------------
 
-def test_pacchetto_seriale_delle_celle():
-    assert b.pacchetto_celle([0x01, 0x03, 0xFF]) == b"\x1b\x02\x03\x01\x03\xff"
-    assert b.pacchetto(b.MSG_INIT) == b"\x1b\x00\x00"
+def test_serial_cell_packet():
+    assert b.cells_packet_out([0x01, 0x03, 0xFF]) == b"\x1b\x02\x03\x01\x03\xff"
+    assert b.packet(b.MSG_INIT) == b"\x1b\x00\x00"
 
 
-def test_rapporto_hid_delle_celle():
-    assert b.rapporto_celle([0x07, 0x00, 0x38], 3) == b"\x05\x01\x00\x03\x07\x00\x38"
+def test_hid_report_of_the_cells():
+    assert b.cells_report([0x07, 0x00, 0x38], 3) == b"\x05\x01\x00\x03\x07\x00\x38"
 
 
-def test_celle_dalla_feature_o_dalla_lunghezza_del_rapporto():
+def test_cells_from_the_feature_or_from_the_report_length():
     caps = bytearray(32)
     caps[24] = 40
-    assert b.celle_da_caps(bytes(caps), 24) == 40
-    assert b.celle_da_caps(bytes(32), 24) == 20      # 24 - 4
+    assert b.cells_from_caps(bytes(caps), 24) == 40
+    assert b.cells_from_caps(bytes(32), 24) == 20      # 24 - 4
 
 
-def test_risposta_init_seriale():
-    assert b.celle_da_init(b"\x00\x00\x28") == 40
-    assert b.celle_da_init(b"\x01\x00\x28") is None   # comunicazione non permessa
-    assert b.celle_da_init(b"\x00") is None
+def test_serial_init_answer():
+    assert b.cells_from_init(b"\x00\x00\x28") == 40
+    assert b.cells_from_init(b"\x01\x00\x28") is None   # comunicazione non permessa
+    assert b.cells_from_init(b"\x00") is None
 
 
-def test_pollici_joystick_e_punti_hanno_i_nomi_comuni():
-    assert b.decodifica({18}) == (frozenset({"indietro"}), ())
-    assert b.decodifica({19}) == (frozenset({"avanti"}), ())
-    assert b.decodifica({17, 20}) == (frozenset({"bilanciere_su", "bilanciere_giu"}), ())
-    assert b.decodifica({21})[0] == {"joystick_su"}
-    assert b.decodifica({25})[0] == {"joystick_centro"}
-    assert b.decodifica({2, 9, 10})[0] == {"punto1", "punto8", "spazio"}
-    assert b.decodifica({11, 1})[0] == {"bilanciere_su", "power"}   # c1: riga precedente, come in NVDA
-    assert b.decodifica({15})[0] == {"avanti"} and b.decodifica({14})[0] == {"c4"}
-    for nome in b.decodifica(set(range(1, 26)))[0]:
-        assert nome == nome.lower()
-    comuni = set(h.NOMI.values())
-    assert b.decodifica({17, 18, 19, 20, 21, 22, 23, 24, 25})[0] <= comuni
+def test_inches_joystick_and_dots_have_the_common_names():
+    assert b.decode({18}) == (frozenset({"indietro"}), ())
+    assert b.decode({19}) == (frozenset({"avanti"}), ())
+    assert b.decode({17, 20}) == (frozenset({"bilanciere_su", "bilanciere_giu"}), ())
+    assert b.decode({21})[0] == {"joystick_su"}
+    assert b.decode({25})[0] == {"joystick_centro"}
+    assert b.decode({2, 9, 10})[0] == {"punto1", "punto8", "spazio"}
+    assert b.decode({11, 1})[0] == {"bilanciere_su", "power"}   # c1: riga precedente, come in NVDA
+    assert b.decode({15})[0] == {"avanti"} and b.decode({14})[0] == {"c4"}
+    for name in b.decode(set(range(1, 26)))[0]:
+        assert name == name.lower()
+    common = set(h.NAMES.values())
+    assert b.decode({17, 18, 19, 20, 21, 22, 23, 24, 25})[0] <= common
 
 
-def test_instradamento_da_zero():
-    assert b.decodifica({80}) == (frozenset(), (0,))
-    assert b.decodifica({119, 85}) == (frozenset(), (5, 39))
+def test_routing_from_zero():
+    assert b.decode({80}) == (frozenset(), (0,))
+    assert b.decode({119, 85}) == (frozenset(), (5, 39))
 
 
-def test_tasti_del_rapporto_hid_fino_al_primo_zero():
-    assert b.tasti_hid(b"\x04\x12\x02\x00\x13\x00") == {0x12, 0x02}
+def test_hid_report_keys_up_to_the_first_zero():
+    assert b.hid_keys(b"\x04\x12\x02\x00\x13\x00") == {0x12, 0x02}
 
 
-def test_combinazione_mandata_al_primo_rilascio():
-    c = b.Combinazioni()
-    assert c.rapporto(frozenset({10})) is None
-    assert c.rapporto(frozenset({10, 2})) is None
-    assert c.rapporto(frozenset({2})) == {10, 2}
-    assert c.rapporto(frozenset()) is None
-    c.premuto(18)
-    assert c.lasciato(18) == {18}
+def test_combination_sent_at_first_release():
+    c = b.Combinations()
+    assert c.report(frozenset({10})) is None
+    assert c.report(frozenset({10, 2})) is None
+    assert c.report(frozenset({2})) == {10, 2}
+    assert c.report(frozenset()) is None
+    c.pressed(18)
+    assert c.released(18) == {18}
 
 
-def test_dispositivi_usb():
-    assert ("hid", 0x1C71, 0xC111) in b.DISPOSITIVI
-    assert ("hid", 0x1C71, 0xC006) in b.DISPOSITIVI
-    assert ("seriale", 0x1C71, 0xC005) in b.DISPOSITIVI
-    assert ("seriale", 0x1C71, 0xC021) in b.DISPOSITIVI
-    assert len(b.DISPOSITIVI) == 12
+def test_usb_devices():
+    assert ("hid", 0x1C71, 0xC111) in b.DEVICES
+    assert ("hid", 0x1C71, 0xC006) in b.DEVICES
+    assert ("seriale", 0x1C71, 0xC005) in b.DEVICES
+    assert ("seriale", 0x1C71, 0xC021) in b.DEVICES
+    assert len(b.DEVICES) == 12
 
 
 # --- con porte finte ---------------------------------------------------------------------------
 
-class HidFinto:
-    ultimo = None
+class FakeHid:
+    last = None
 
-    def __init__(self, percorso, ricevi, persa=None, dim_scrittura=45, celle=40):
-        self.ricevi, self.dim_scrittura, self._celle = ricevi, dim_scrittura, celle
-        self.scritti, self.chiusa = [], False
-        HidFinto.ultimo = self
+    def __init__(self, path, receive, lost=None, write_size=45, cells=40):
+        self.receive, self.write_size, self._cells = receive, write_size, cells
+        self.written, self.is_closed = [], False
+        FakeHid.last = self
 
-    def leggi_feature(self, numero):
-        assert numero in (1, b"\x01")
+    def read_feature(self, number):
+        assert number in (1, b"\x01")
         caps = bytearray(32)
-        caps[0], caps[24] = 1, self._celle
+        caps[0], caps[24] = 1, self._cells
         return bytes(caps)
 
-    def imposta_rapporto_uscita(self, dati):
-        self.scritti.append(bytes(dati))
+    def set_output_report(self, data):
+        self.written.append(bytes(data))
 
-    def scrivi(self, dati):
+    def write(self, data):
         raise AssertionError("le HID HumanWare vogliono HidD_SetOutputReport")
 
-    def aspetta(self, secondi):
+    def wait_for(self, seconds):
         return False
 
-    def chiudi(self):
-        self.chiusa = True
+    def close(self):
+        self.is_closed = True
 
 
-class SerialeFinta:
-    ultima = None
-    risponde = True
+class FakeSerial:
+    last = None
+    respond = True
 
-    def __init__(self, porta, ricevi, persa=None, velocita=9600, parita="N", attesa=0.2, attesa_scrittura=None):
-        assert (velocita, parita) == (115200, "E")
-        self.ricevi, self.scritti, self.chiusa, self._buf = ricevi, [], False, b""
-        self._arrivato = False
-        SerialeFinta.ultima = self
+    def __init__(self, port, receive, lost=None, speed=9600, parity="N", wait=0.2, write_wait=None):
+        assert (speed, parity) == (115200, "E")
+        self.receive, self.written, self.is_closed, self._buf = receive, [], False, b""
+        self._arrived = False
+        FakeSerial.last = self
 
-    def manda(self, dati):
+    def send(self, data):
         """La barra manda dei byte: uno a ricevi(), il resto con leggi()."""
-        self._buf += dati
+        self._buf += data
         while self._buf:
-            primo, self._buf = self._buf[:1], self._buf[1:]
-            self.ricevi(primo)
-            self._arrivato = True
+            first, self._buf = self._buf[:1], self._buf[1:]
+            self.receive(first)
+            self._arrived = True
 
-    def leggi(self, n):
+    def read(self, n):
         out, self._buf = self._buf[:n], self._buf[n:]
         return out
 
-    def scrivi(self, dati):
-        self.scritti.append(bytes(dati))
-        if bytes(dati) == b"\x1b\x00\x00" and self.risponde:
-            self.manda(b"\x1b\x01\x03\x00\x00\x20")   # permesso, 32 celle
+    def write(self, data):
+        self.written.append(bytes(data))
+        if bytes(data) == b"\x1b\x00\x00" and self.respond:
+            self.send(b"\x1b\x01\x03\x00\x00\x20")   # permesso, 32 celle
 
-    def aspetta(self, secondi):
-        ok, self._arrivato = self._arrivato, False
+    def wait_for(self, seconds):
+        ok, self._arrived = self._arrived, False
         return ok
 
-    def chiudi(self):
-        self.chiusa = True
+    def close(self):
+        self.is_closed = True
 
 
 @pytest.fixture
-def finte(monkeypatch):
-    monkeypatch.setattr(b.braille_io, "PortaHid", HidFinto)
-    monkeypatch.setattr(b.braille_io, "PortaSeriale", SerialeFinta)
-    monkeypatch.setattr(b, "ATTESA_DOPO_APERTURA", 0)
-    monkeypatch.setattr(b, "ATTESA_TRA_TENTATIVI", 0)
-    monkeypatch.setattr(SerialeFinta, "risponde", True)
+def fakes(monkeypatch):
+    monkeypatch.setattr(b.braille_io, "HidPort", FakeHid)
+    monkeypatch.setattr(b.braille_io, "SerialPort", FakeSerial)
+    monkeypatch.setattr(b, "WAIT_AFTER_OPEN", 0)
+    monkeypatch.setattr(b, "WAIT_BETWEEN_TRIES", 0)
+    monkeypatch.setattr(FakeSerial, "respond", True)
     return []
 
 
-def _apri(trovato, gesti):
-    return b.Driver(trovato, gesti.append, lambda d: None, lampeggia=False)
+def _open(found_item, gestures):
+    return b.Driver(found_item, gestures.append, lambda d: None, blinks=False)
 
 
-def test_hid_celle_scrittura_e_tasti(finte):
-    t = braille_io.Trovato("hid", 0x1C71, 0xC111, r"\\?\hid#mantis", "APH Mantis Q40", pagina=0x93)
-    d = _apri(t, finte)
+def test_hid_cells_writing_and_keys(fakes):
+    t = braille_io.Found("hid", 0x1C71, 0xC111, r"\\?\hid#mantis", "APH Mantis Q40", page=0x93)
+    d = _open(t, fakes)
     try:
-        assert d.celle == 40 and d.nome == "APH Mantis Q40"
-        porta = HidFinto.ultimo
-        d._manda([0x01] * 40)
-        assert porta.scritti[-1] == b"\x05\x01\x00\x28" + b"\x01" * 40
-        porta.ricevi(b"\x04\x13\x00\x00")          # pollice destro giù
-        porta.ricevi(b"\x04\x00\x00\x00")          # e su
-        porta.ricevi(b"\x04\x52\x00")              # instradamento sulla terza cella
-        porta.ricevi(b"\x04\x00")
-        assert finte == [h.Gesto(frozenset({"avanti"})), h.Gesto(frozenset(), (2,))]
+        assert d.cells == 40 and d.name == "APH Mantis Q40"
+        port = FakeHid.last
+        d._send([0x01] * 40)
+        assert port.written[-1] == b"\x05\x01\x00\x28" + b"\x01" * 40
+        port.receive(b"\x04\x13\x00\x00")          # pollice destro giù
+        port.receive(b"\x04\x00\x00\x00")          # e su
+        port.receive(b"\x04\x52\x00")              # instradamento sulla terza cella
+        port.receive(b"\x04\x00")
+        assert fakes == [h.Gesture(frozenset({"avanti"})), h.Gesture(frozenset(), (2,))]
     finally:
-        d.chiudi()
-    assert porta.chiusa
+        d.close()
+    assert port.is_closed
 
 
-def test_hid_senza_celle_in_caps_usa_la_lunghezza_del_rapporto(finte, monkeypatch):
-    monkeypatch.setattr(b.braille_io, "PortaHid",
-                        lambda p, r, s=None: HidFinto(p, r, s, dim_scrittura=24, celle=0))
-    d = _apri(braille_io.Trovato("hid", 0x1C71, 0xC121, "x", "BrailleOne"), finte)
+def test_hid_without_cells_in_caps_uses_the_report_length(fakes, monkeypatch):
+    monkeypatch.setattr(b.braille_io, "HidPort",
+                        lambda p, r, s=None: FakeHid(p, r, s, write_size=24, cells=0))
+    d = _open(braille_io.Found("hid", 0x1C71, 0xC121, "x", "BrailleOne"), fakes)
     try:
-        assert d.celle == 20
+        assert d.cells == 20
     finally:
-        d.chiudi()
+        d.close()
 
 
-def test_hid_standard_rifiutato(finte):
-    HidFinto.ultimo = None
+def test_hid_standard_rejected(fakes):
+    FakeHid.last = None
     with pytest.raises(OSError):
-        _apri(braille_io.Trovato("hid", 0x1C71, 0xC111, "x", "Mantis", pagina=0x41), finte)
+        _open(braille_io.Found("hid", 0x1C71, 0xC111, "x", "Mantis", page=0x41), fakes)
     with pytest.raises(OSError):
-        _apri(braille_io.Trovato("hid", 0x1C71, 0xC131, "x", "BI 40X", pagina=0), finte)
+        _open(braille_io.Found("hid", 0x1C71, 0xC131, "x", "BI 40X", page=0), fakes)
     with pytest.raises(OSError):
-        _apri(braille_io.Trovato("hid", 0x1C71, 0xC006, "x", "BI 40", pagina=0x41), finte)
-    assert HidFinto.ultimo is None                  # rifiutato prima di aprire
+        _open(braille_io.Found("hid", 0x1C71, 0xC006, "x", "BI 40", page=0x41), fakes)
+    assert FakeHid.last is None                  # rifiutato prima di aprire
 
 
-def test_seriale_celle_scrittura_e_tasti(finte):
-    d = _apri(braille_io.Trovato("seriale", 0x1C71, 0xC005, "COM3", ""), finte)
+def test_serial_cells_writing_and_keys(fakes):
+    d = _open(braille_io.Found("seriale", 0x1C71, 0xC005, "COM3", ""), fakes)
     try:
-        porta = SerialeFinta.ultima
-        assert porta.scritti[0] == b"\x1b\x00\x00"
-        assert d.celle == 32 and d.nome == "Brailliant BI 32/40/80"
-        d._manda([0x3F] * 32)
-        assert porta.scritti[-1] == b"\x1b\x02\x20" + b"\x3f" * 32
-        porta.manda(b"\xaa")                                    # rumore prima dell'intestazione
-        porta.manda(b"\x1b\x05\x01\x0a\x1b\x05\x01\x02")        # spazio e punto 1 giù
-        porta.manda(b"\x1b\x06\x01\x02\x1b\x06\x01\x0a")        # su tutti e due
-        porta.manda(b"\x1b\x05\x01\x12\x1b\x06\x01\x12")        # pollice sinistro
-        assert finte == [h.Gesto(frozenset({"spazio", "punto1"})), h.Gesto(frozenset({"indietro"}))]
+        port = FakeSerial.last
+        assert port.written[0] == b"\x1b\x00\x00"
+        assert d.cells == 32 and d.name == "Brailliant BI 32/40/80"
+        d._send([0x3F] * 32)
+        assert port.written[-1] == b"\x1b\x02\x20" + b"\x3f" * 32
+        port.send(b"\xaa")                                    # rumore prima dell'intestazione
+        port.send(b"\x1b\x05\x01\x0a\x1b\x05\x01\x02")        # spazio e punto 1 giù
+        port.send(b"\x1b\x06\x01\x02\x1b\x06\x01\x0a")        # su tutti e due
+        port.send(b"\x1b\x05\x01\x12\x1b\x06\x01\x12")        # pollice sinistro
+        assert fakes == [h.Gesture(frozenset({"spazio", "punto1"})), h.Gesture(frozenset({"indietro"}))]
     finally:
-        d.chiudi()
+        d.close()
 
 
-def test_seriale_muta_nessuna_risposta(finte, monkeypatch):
-    monkeypatch.setattr(SerialeFinta, "risponde", False)
+def test_serial_mute_no_answer(fakes, monkeypatch):
+    monkeypatch.setattr(FakeSerial, "respond", False)
     with pytest.raises(OSError, match="no response"):
-        _apri(braille_io.Trovato("seriale", 0x1C71, 0xC021, "COM4", ""), finte)
-    porta = SerialeFinta.ultima
-    assert porta.chiusa
-    assert porta.scritti == [b"\x1b\x00\x00"] * b.TENTATIVI
+        _open(braille_io.Found("seriale", 0x1C71, 0xC021, "COM4", ""), fakes)
+    port = FakeSerial.last
+    assert port.is_closed
+    assert port.written == [b"\x1b\x00\x00"] * b.TRIES
 
 
-def test_il_modulo_si_trova_tra_i_produttori():
-    from grillo import braille_produttori
+def test_the_module_is_found_among_the_vendors():
+    from grillo import braille_vendors
 
-    assert "brailliant" in braille_produttori.MODULI
-    t = braille_io.Trovato("seriale", 0x1C71, 0xC005, "COM3")
-    assert braille_produttori.per(t, [b]) == [b]
+    assert "brailliant" in braille_vendors.MODULES
+    t = braille_io.Found("seriale", 0x1C71, 0xC005, "COM3")
+    assert braille_vendors.for_device(t, [b]) == [b]

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """English. The same commands as it.py, with the same number of examples each, said the way English
-speakers say them. The measures are in tools/bench_instrada.py (GRILLO_LANGUAGE=en): changing these
+speakers say them. The measures are in tools/bench_route.py (GRILLO_LANGUAGE=en): changing these
 lists means running the bench again."""
 
 from . import FileNameWords, LanguageProfile

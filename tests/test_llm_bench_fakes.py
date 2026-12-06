@@ -13,9 +13,9 @@ import pytest
 pytest.importorskip("PIL")
 pytest.importorskip("openai")
 
-from tools.banco_llm import decisioni, scenari  # noqa: E402
+from tools.llm_bench import decisions, scenarios  # noqa: E402
 
-CASES = [p for p in scenari.PROVE + decisioni.PROVE if callable(getattr(p, "desktop", None))]
+CASES = [p for p in scenarios.CHECKS + decisions.CHECKS if callable(getattr(p, "desktop", None))]
 
 
 @pytest.mark.parametrize("case", CASES, ids=[p.id for p in CASES])

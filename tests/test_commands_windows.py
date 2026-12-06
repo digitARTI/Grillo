@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Prove dei comandi: argomenti e spiegazioni della finestra «Comandi da tastiera», comandi con Alt e tasti del
+rotore. comandi importa tasti, che carica user32, quindi serve Windows.
+
+Si lanciano su Windows (python -m pytest tests/test_commands_windows.py); altrove si saltano.
+"""
+
+import sys
+from functools import reduce
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from grillo.i18n import _ as tr
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
+
+
+@pytest.fixture(scope="module")
+def c():
+    return pytest.importorskip("grillo.commands")
+
+
+def test_key_without_alt_is_at_three(c):
+    assert c.key(False, False, 0x27) == (False, False, 0x27)
+    assert c.key(False, False, 0x27, True) == (False, False, 0x27, True)
+
+
+def _plus(*parts):
+    """I nomi uniti da «plus» nella lingua di Grillo, come comandi._piu."""
+    return reduce(lambda a, b: tr("{first} plus {second}").format(first=a, second=b), parts)
+
+
+def test_name_with_alt(c, language):
+    assert c.key_name((False, False, 0x27, True)) == _plus(tr("Alt"), tr("right arrow"))
+    assert c.key_name((True, True, 0x4B, True)) == _plus(tr("Control"), tr("Shift"), tr("Alt"), "K")
+    if language == "it":  # ancora: il catalogo italiano
+        assert c.key_name((False, False, 0x27, True)) == "Alt più freccia destra"
+        assert c.key_name((True, True, 0x4B, True)) == "Control più Maiuscolo più Alt più K"
+    else:
+        assert c.key_name((False, False, 0x27, True)) == "Alt plus right arrow"
+
+
+def test_rotor_keys(c):
+    assert c.COMMANDS[(False, False, 0x27, True)][0] == "rotore_destra"
+    assert c.COMMANDS[(False, False, 0x25, True)][0] == "rotore_sinistra"
+    assert c.COMMANDS[(False, False, 0x26, True)][0] == "rotore_su"
+    assert c.COMMANDS[(False, False, 0x28, True)][0] == "rotore_giu"
+    assert c.COMMANDS[(False, True, 0x54)][0] == "modalita_touchpad"
+
+
+def test_old_and_new_json_keys(c, tmp_path):
+    f = tmp_path / "tasti.json"
+    f.write_text('{"leggi_titolo": [true, false, 84], "rotore_destra": [false, true, 39, true]}', encoding="utf-8")
+    assert c.custom(f) == {"leggi_titolo": (True, False, 84), "rotore_destra": (False, True, 39, True)}
+    c.save_custom({"rotore_destra": (False, True, 39, True)}, f)
+    assert c.custom(f) == {"rotore_destra": (False, True, 39, True)}
+
+
+def test_the_reader_has_the_rotor_methods():
+    reader = pytest.importorskip("grillo.reader")
+    for m in ("rotore_destra", "rotore_sinistra", "rotore_su", "rotore_giu", "modalita_touchpad"):
+        assert callable(getattr(reader.Reader, reader.commands.method(m)))
+
+
+
+# --- finestra «Comandi da tastiera» ---------------------------------------------------------------
+
+def test_every_command_has_an_argument(c, language):
+    in_branches = [m for _, methods in c.CATEGORIES for m in methods]
+    assert sorted(in_branches) == sorted(c.main())  # tutti, una volta sola
+
+
+def test_arguments_with_name_and_not_empty(c, language):
+    names = [name for name, _ in c.CATEGORIES]
+    assert len(names) == len(set(names)) and all(name and methods for name, methods in c.CATEGORIES)
+
+
+def test_every_command_has_an_explanation(c, language):
+    assert set(c.EXPLANATIONS) == set(c.main())
+    for method, text in c.EXPLANATIONS.items():
+        assert text.strip() and text.endswith("."), method
+        assert "{" not in text, method  # nessun segnaposto rimasto
+
+
+# --- la finestra e la documentazione dicono le stesse cose -------------------------------------------
+
+DOC = Path(__file__).resolve().parent.parent / "docs" / "lettore.md"
+
+
+def test_every_window_command_is_in_the_documentation(c):
+    """docs/lettore.md ha un punto per ogni comando, con il tasto scritto come nella finestra («più» diventa «+»)
+    e sotto il titolo del suo argomento: chi aggiunge un comando lo deve aggiungere anche lì."""
+    text = DOC.read_text(encoding="utf-8")
+    spoken_texts = {m: d for m, d, _ in c.COMMANDS.values() if d}
+    missing = []
+    for argument, methods in c.CATEGORIES:
+        assert f"**{argument}**" in text, argument
+        section = text.split(f"**{argument}**", 1)[1].split("\n\n**", 1)[0]
+        missing += [f"{argument}: {spoken_texts[m]}" for m in methods
+                    if f"- **{spoken_texts[m].replace(' più ', ' + ')}**:" not in section]
+    assert not missing, missing
+
+
+def test_keys_without_grillo_are_in_the_documentation(c):
+    text = DOC.read_text(encoding="utf-8")
+    missing = []
+    for argument, _, listing, _ in c.WITHOUT_GRILLO:
+        assert f"**{argument}**" in text, argument
+        section = text.split(f"**{argument}**", 1)[1].split("\n\n**", 1)[0]
+        missing += [f"{argument}: {keys}" for keys, _ in listing if f"- **{keys}**: " not in section]
+    assert not missing, missing
+
+
+def test_every_branch_without_grillo_has_voices(c, language):
+    assert [r[0] for r in c.WITHOUT_GRILLO][0] == tr("Web pages, without the Grillo key")
+    if language == "it":  # ancora: il catalogo italiano
+        assert [r[0] for r in c.WITHOUT_GRILLO][0].startswith("Pagine web")
+    for argument, where, listing, _ in c.WITHOUT_GRILLO:
+        assert argument and where.endswith(".") and listing, argument
+        assert all(keys and what for keys, what in listing), argument
+
+
+def test_argument_of(c, language):
+    assert c.argument_of("leggi_titolo") == tr("Reading")
+    assert c.argument_of("rotore_giu") == tr("Rotor")
+    assert c.argument_of("non_esiste") is None
+
+# --- Alt tenuto dopo un comando -------------------------------------------------------------------
+
+GRILLO, ALT, RIGHT, FAKE = 0x2D, 0x12, 0x27, 0x10
+
+
+@pytest.fixture
+def keys(monkeypatch):
+    module = pytest.importorskip("grillo.keys")
+    sent = []
+    monkeypatch.setattr(module, "user32", SimpleNamespace(
+        keybd_event=lambda vk, scan, flags, extra: sent.append((vk, flags))))
+    t = module.Keys.__new__(module.Keys)  # senza hook: si chiama _tasto a mano
+    commands = []
+    t.on_key = lambda vk, ch: None
+    t.on_command = lambda *a: commands.append(a)
+    t.on_quick, t.quick_ones, t.also_injected, t.capture, t.on_release, t.on_esc = None, None, False, None, None, None
+    t.grillo, t.grillo_name = module.GRILLO_KEYS["ins"]
+    t._down, t._grillo, t._used, t._swallowed, t._last_stroke, t._leave = set(), 0, False, set(), (0, 0.0), 0
+
+    def press(vk, down, flags=0):
+        return t._key(down, SimpleNamespace(vk=vk, flags=flags, scan=0))
+    return t, press, commands, sent
+
+
+def test_command_with_alt_sends_the_neutral_key_at_once(keys):
+    # Mentre il tasto del comando si mangia (Alt ancora giù): l'applicazione vede Alt giù, il tasto neutro,
+    # poi Alt su, e non apre la barra dei menu. Al rilascio di Alt non si manda più niente: dal hook
+    # arriverebbe dopo Alt su, troppo tardi.
+    t, press, commands, sent = keys
+    assert press(GRILLO, True) and not press(ALT, True)        # Grillo mangiato, Alt passa
+    assert press(RIGHT, True)
+    assert commands == [(False, False, RIGHT, True)]
+    assert sent == [(0xFF, 0), (0xFF, 2)]
+    assert press(RIGHT, True)                                  # ripetuto: niente di nuovo
+    assert press(RIGHT, False)
+    assert not press(ALT, False)                                # Alt su passa e basta
+    assert sent == [(0xFF, 0), (0xFF, 2)]
+    press(GRILLO, False)
+
+
+def test_command_without_alt_does_not_send_the_neutral_key(keys):
+    t, press, commands, sent = keys
+    press(GRILLO, True)
+    assert press(RIGHT, True) and press(RIGHT, False)
+    assert commands == [(False, False, RIGHT, False)] and sent == []
+
+
+def test_alt_without_command_sends_nothing(keys):
+    t, press, commands, sent = keys
+    press(ALT, True)
+    press(ALT, False)
+    assert sent == [] and commands == []
+
+
+def test_alt_on_fake_passes(keys):
+    t, press, commands, sent = keys
+    press(GRILLO, True)
+    press(ALT, True)
+    press(RIGHT, True)
+    assert not press(ALT, False, FAKE)                         # l'Alt su che manda il lettore: passa e basta
+    assert ALT in t._down                                        # l'utente tiene ancora Alt
+    assert not press(ALT, False)
+    assert sent == [(0xFF, 0), (0xFF, 2)]
+
+
+def test_even_with_fakes_the_neutral_key_is_not_a_command(keys):
+    # Nei banchi di prova (anche_finti) il tasto neutro mandato dal hook ripassa dal hook: non è un comando.
+    t, press, commands, sent = keys
+    t.also_injected = True
+    press(GRILLO, True)
+    press(ALT, True)
+    press(RIGHT, True)
+    assert not press(0xFF, True, FAKE) and not press(0xFF, False, FAKE)
+    assert commands == [(False, False, RIGHT, True)]
+    assert 0xFF not in t._down and 0xFF not in t._swallowed
+
+
+# --- in ogni lingua --------------------------------------------------------------------------------------
+
+def test_the_tables_are_made_in_the_grillo_language(c, language):
+    assert c.key_name(None) == tr("no key")
+    assert c.main()["leggi_ocr"] == (False, True, 0x42)
+    assert c.COMMANDS[(False, True, 0x42)] == ("leggi_ocr", tr("Shift plus B"),
+                                              tr("the text in the window, read from the pixels"))
+    assert c.CATEGORIES[0][0] == tr("Reading")
+    assert c.WITHOUT_GRILLO[0][0] == tr("Web pages, without the Grillo key")
+    if language == "en":
+        assert c.COMMANDS[(False, True, 0x42)] == ("leggi_ocr", "Shift plus B",
+                                                  "the text in the window, read from the pixels")
+        assert c.key_name(None) == "no key"
+
+
+def test_the_arguments_quoted_in_the_explanations_exist(c, language):
+    titles = {r[0] for r in c.WITHOUT_GRILLO}
+    quotes = ("«{}»" if language == "it" else '"{}"')
+    for method in ("revisione", "modalita_touchpad"):
+        assert any(quotes.format(t) in c.EXPLANATIONS[method] for t in titles), method

@@ -73,8 +73,8 @@ def test_windows_language_without_windows(monkeypatch):
     assert i18n.windows_language() == "en"
 
 
-def test_env_beats_setting(monkeypatch, impostazioni_tmp):
-    impostazioni_tmp.imposta("general.language", "it")
+def test_env_beats_setting(monkeypatch, settings_tmp):
+    settings_tmp.set("general.language", "it")
     monkeypatch.setenv("GRILLO_LANGUAGE", "en")
     assert i18n.current_language() == "en"
     i18n._reset()
@@ -82,10 +82,10 @@ def test_env_beats_setting(monkeypatch, impostazioni_tmp):
     assert i18n.current_language() == "it"
 
 
-def test_setting_auto_follows_windows(monkeypatch, impostazioni_tmp):
+def test_setting_auto_follows_windows(monkeypatch, settings_tmp):
     monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
     monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0410)
-    assert impostazioni_tmp.valore("general.language") == "auto"
+    assert settings_tmp.value("general.language") == "auto"
     assert i18n.current_language() == "it"
     i18n._reset()
     monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0409)
@@ -103,15 +103,15 @@ def _in_thread(fn, timeout=5.0):
 
 
 class _SettingsBeingImported(types.ModuleType):
-    """A grillo.impostazioni whose import is still running: reading IMPOSTAZIONI calls _() (as schema
+    """A grillo.settings whose import is still running: reading IMPOSTAZIONI calls _() (as schema
     labels will) and then fails, as a partially initialized module does."""
 
     def __init__(self, seen):
-        super().__init__("grillo.impostazioni")
+        super().__init__("grillo.settings")
         self._seen = seen
 
     def __getattr__(self, name):
-        if name == "IMPOSTAZIONI":
+        if name == "SETTINGS":
             self._seen.append(i18n._("Grillo is ready"))
         raise AttributeError(name)
 
@@ -120,39 +120,39 @@ def test_nested_call_during_import_neither_deadlocks_nor_memoizes(monkeypatch):
     monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
     monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0410)
     seen = []
-    monkeypatch.setitem(sys.modules, "grillo.impostazioni", _SettingsBeingImported(seen))
+    monkeypatch.setitem(sys.modules, "grillo.settings", _SettingsBeingImported(seen))
     assert _in_thread(lambda: i18n._("Grillo is ready")) == "Grillo è pronto"  # Windows language, for now
     assert seen == ["Grillo è pronto"]
     assert i18n._language is None and i18n._translations is None  # not final: decided again next time
 
 
-def test_nested_call_from_valore_neither_deadlocks_nor_memoizes(monkeypatch, impostazioni_tmp):
+def test_nested_call_from_value_neither_deadlocks_nor_memoizes(monkeypatch, settings_tmp):
     monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
     monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0409)  # Windows in English
-    impostazioni_tmp.imposta("general.language", "it")
+    settings_tmp.set("general.language", "it")
     seen = []
-    real = impostazioni_tmp.valore
+    real = settings_tmp.value
 
-    def valore(key):
+    def value(key):
         seen.append((i18n._("Grillo is ready"), i18n.current_language()))
         return real(key)
 
-    monkeypatch.setattr(impostazioni_tmp, "valore", valore)
+    monkeypatch.setattr(settings_tmp, "value", value)
     assert _in_thread(i18n.current_language) == "it"
     assert seen == [("Grillo is ready", "en")]  # the nested calls got the Windows language
     assert i18n._language == "it"  # the outer decision is the one memorized
     assert i18n._("Grillo is ready") == "Grillo è pronto"
 
 
-def test_not_final_then_memoized(monkeypatch, impostazioni_tmp):
+def test_not_final_then_memoized(monkeypatch, settings_tmp):
     monkeypatch.delenv("GRILLO_LANGUAGE", raising=False)
     monkeypatch.setattr(i18n, "_ui_language", lambda: 0x0409)
-    impostazioni_tmp.imposta("general.language", "it")
-    real_module = sys.modules["grillo.impostazioni"]
-    monkeypatch.setitem(sys.modules, "grillo.impostazioni", types.ModuleType("grillo.impostazioni"))
+    settings_tmp.set("general.language", "it")
+    real_module = sys.modules["grillo.settings"]
+    monkeypatch.setitem(sys.modules, "grillo.settings", types.ModuleType("grillo.settings"))
     assert i18n.current_language() == "en"  # settings unreadable: the Windows language...
     assert i18n._language is None  # ...not memorized
-    monkeypatch.setitem(sys.modules, "grillo.impostazioni", real_module)
+    monkeypatch.setitem(sys.modules, "grillo.settings", real_module)
     assert i18n.current_language() == "it"  # settings readable now: decided and memorized
     assert i18n._language == "it"
     monkeypatch.setattr(i18n, "_decide", lambda: pytest.fail("decided twice"))
@@ -160,27 +160,27 @@ def test_not_final_then_memoized(monkeypatch, impostazioni_tmp):
 
 
 def test_language_setting_schema():
-    from grillo.impostazioni import SCHEMA
+    from grillo.settings import SCHEMA
 
-    imp = SCHEMA["general.language"]
-    assert (imp.tipo, imp.predefinito, imp.categoria, imp.processo) == ("testo", "auto", "generale", "supervisore")
-    assert imp.scelte == ("auto", "en", "it")
-    assert imp.nomi_scelte == ("Automatic (Windows language)", "English", "Italiano")  # N_(): not yet translated
+    spec = SCHEMA["general.language"]
+    assert (spec.kind, spec.default, spec.category, spec.process) == ("testo", "auto", "generale", "supervisore")
+    assert spec.choices == ("auto", "en", "it")
+    assert spec.choice_names == ("Automatic (Windows language)", "English", "Italiano")  # N_(): not yet translated
     # As shown (the tests speak Italian): the language names stay in their own language.
-    assert imp.testi_scelte() == ("Automatica (lingua di Windows)", "English", "Italiano")
-    assert "Grillo starts" in imp.aiuto and "prossimo avvio" in imp.testo_aiuto()
+    assert spec.choice_texts() == ("Automatica (lingua di Windows)", "English", "Italiano")
+    assert "Grillo starts" in spec.help and "prossimo avvio" in spec.help_text()
 
 
 _SHOW_SETTINGS = """
-from grillo import impostazioni as I
+from grillo import settings as I
 s = I.SCHEMA
-print(s["generale.avvia_lettore"].testo_etichetta())
-print(s["servizi.ollama.chiave"].testo_etichetta())
-print(s["motori.vista.modello"].testo_etichetta())
-print(s["servizi.openai.indirizzo"].testo_aiuto())
-print("|".join(s["general.language"].testi_scelte()))
-print(I.nome_categoria("motori"))
-print(I.nome_servizio("lmstudio"))
+print(s["generale.avvia_lettore"].label_text())
+print(s["servizi.ollama.chiave"].label_text())
+print(s["motori.vista.modello"].label_text())
+print(s["servizi.openai.indirizzo"].help_text())
+print("|".join(s["general.language"].choice_texts()))
+print(I.category_name("motori"))
+print(I.service_name("lmstudio"))
 """
 
 
@@ -193,7 +193,7 @@ print(I.nome_servizio("lmstudio"))
             "Assistant engines", "LM Studio, on the PC"]),
 ])
 def test_settings_shown_in_the_language_of_a_fresh_process(language, expected):
-    """The schema is built while grillo.impostazioni is imported, before the language is final: its texts
+    """The schema is built while grillo.settings is imported, before the language is final: its texts
     are only marked (N_) and translated when shown, so a new process shows them in its language."""
     env = {**os.environ, "GRILLO_LANGUAGE": language, "GRILLO_IMPOSTAZIONI": "nessuno",
            "GRILLO_CRITERI": "nessuno", "PYTHONIOENCODING": "utf-8"}
@@ -248,7 +248,7 @@ def test_settings_shown_in_the_language_of_the_setting(tmp_path, language, expec
     f.write_text('{"versione": 1, "valori": {"general.language": "%s"}}' % language, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k != "GRILLO_LANGUAGE"}
     env.update(GRILLO_IMPOSTAZIONI=str(f), GRILLO_CRITERI="nessuno", PYTHONIOENCODING="utf-8")
-    code = "from grillo import impostazioni as I; print(I.SCHEMA['generale.avvia_lettore'].testo_etichetta())"
+    code = "from grillo import settings as I; print(I.SCHEMA['generale.avvia_lettore'].label_text())"
     r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True,
                        encoding="utf-8", timeout=120)
     assert r.returncode == 0, r.stderr

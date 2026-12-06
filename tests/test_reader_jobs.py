@@ -16,15 +16,15 @@ from pathlib import Path
 
 GRILLO = Path(__file__).resolve().parent.parent / "grillo"
 # The calls that put a job on the reader's queue: the queue itself and the callbacks the reader hands out.
-ENQUEUERS = {"put", "_manda", "accoda", "_consegna"}
+ENQUEUERS = {"put", "_send", "queue_up", "_deliver"}
 # The reader runs these in a thread and puts the result back under this keyword's name.
-JOB_KEYWORD = "evento"
+JOB_KEYWORD = "event"
 # Other queues, not the reader's: what is put there is not a job of the reader (the console thread's requests).
-OTHER_QUEUES = {"_richieste"}
+OTHER_QUEUES = {"_requests"}
 
 
 def _reader():
-    for name in ("lettore.py", "reader.py"):
+    for name in ("reader.py", "reader.py"):
         f = GRILLO / name
         if f.exists():
             return ast.parse(f.read_text(encoding="utf-8"))
@@ -52,7 +52,7 @@ def job_names():
     out = {}
     reader_tree = _reader()
     for f in sorted(GRILLO.rglob("*.py")):
-        tree = reader_tree if f.name in ("lettore.py", "reader.py") and f.parent == GRILLO else \
+        tree = reader_tree if f.name in ("reader.py", "reader.py") and f.parent == GRILLO else \
             ast.parse(f.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):

@@ -5,7 +5,7 @@
     .venv\\Scripts\\python tools\\bench_decider.py locale llm jev
 
 Ogni caso ha i controlli di una finestra e la risposta giusta. Non tocca lo schermo.
-Con la regola sulle parole accesa (scelta.py) i casi che decide lei non vanno al motore: per
+Con la regola sulle parole accesa (choice.py) i casi che decide lei non vanno al motore: per
 provare solo il motore, GRILLO_SCELTA_LOCALE=0.
 """
 
@@ -61,7 +61,7 @@ def run(engine: str) -> None:
     for title, target, gold, labels in CASES:
         options = {str(i + 1): label for i, label in enumerate(labels)}
         try:
-            d = decider.choose(decider.STATE.format(title), decider.DOMANDA.format(target), options)
+            d = decider.choose(decider.STATE.format(title), decider.QUESTION.format(target), options)
         except Exception as e:
             print(f"  {engine}: errore {e}")
             return
@@ -71,10 +71,10 @@ def run(engine: str) -> None:
         mark = "ok " if d.choice == gold else "NO "
         print(f"  {mark} {target[:40]:40s} -> {options.get(d.choice, d.choice)[:42]:42s} {d.confidence:.2f} "
               f"{d.seconds:.2f}s {d.engine}")
-    regola = sum(1 for e in engines if e == "regola")
+    rule = sum(1 for e in engines if e == "regola")
     print(f"{engine}: {ok}/{len(CASES)} giuste, tempo mediano {statistics.median(times):.2f}s, max {max(times):.2f}s, "
-          f"totale {sum(times):.1f}s; decise dalla regola sulle parole {regola}, dal motore {engine} "
-          f"{len(engines) - regola}\n")
+          f"totale {sum(times):.1f}s; decise dalla regola sulle parole {rule}, dal motore {engine} "
+          f"{len(engines) - rule}\n")
 
 
 if __name__ == "__main__":

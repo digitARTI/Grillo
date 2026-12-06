@@ -42,7 +42,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabe
 
 from .config import ROOT
 from .i18n import N_, _, ngettext
-from .impostazioni import leggi
+from .settings import read
 
 log = logging.getLogger("grillo.overlay")
 
@@ -126,9 +126,9 @@ def _window_rect(hwnd: int) -> tuple[int, int, int, int]:
 # --- aspetto ---------------------------------------------------------------------------
 
 def _dark() -> bool:
-    tema = leggi("aspetto.tema")  # sistema | chiaro | scuro (GRILLO_OVERLAY_TEMA per le prove)
-    if tema != "sistema":
-        return tema == "scuro"
+    theme = read("aspetto.tema")  # sistema | chiaro | scuro (GRILLO_OVERLAY_TEMA per le prove)
+    if theme != "sistema":
+        return theme == "scuro"
     return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
 
 
@@ -179,10 +179,10 @@ STATES = {
 }
 
 
-def _stato_testo(stato: str) -> str:
+def _state_text(state: str) -> str:
     """Il testo di uno stato, nella lingua di Grillo."""
-    testo = STATES.get(stato, STATES["idle"])[1]
-    return _(testo)
+    text = STATES.get(state, STATES["idle"])[1]
+    return _(text)
 
 
 BLUE, ORANGE, RED = QColor("#0A84FF"), QColor("#FF9F0A"), QColor("#FF453A")
@@ -543,7 +543,7 @@ class GlassButton(QAbstractButton):
             p.drawText(rect, Qt.AlignCenter, self.glyph)
 
 
-class Note(QWidget):
+class Notes(QWidget):
     """La riga delle notifiche: al massimo due righe, con i puntini se il testo è più lungo."""
 
     def __init__(self, card: GlassCard):
@@ -615,7 +615,7 @@ class Overlay(GlassCard):
         self._prev_fg = None       # finestra in primo piano prima di scrivere a Grillo
         self._settings = QSettings(str(ROOT / "overlay.ini"), QSettings.IniFormat)
         self._anchor = self._load_anchor()
-        self._status = _stato_testo("avvio")
+        self._status = _state_text("avvio")
         self._countdown = QTimer(self, interval=1000, timeout=self._tick_countdown)
         self._confirm_left = 0
 
@@ -684,7 +684,7 @@ class Overlay(GlassCard):
         self._title = QLabel(self)
         self._title.setFont(text_font(13.5))
         self._title.setTextFormat(Qt.RichText)
-        self._note = Note(self)
+        self._note = Notes(self)
         texts.addWidget(self._title)
         texts.addWidget(self._note)
         head.addLayout(texts, 1)
@@ -787,7 +787,7 @@ class Overlay(GlassCard):
 
     def _on_state(self, s: str, msg: str) -> None:
         self.phase = s
-        label = _stato_testo(s)
+        label = _state_text(s)
         if s == "thinking" and msg:
             label = msg.rstrip(".").rstrip("…") + "…" if msg.endswith(("...", "…")) else msg
         self._status = label
@@ -1024,11 +1024,11 @@ def main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(prog="grillo.overlay")
-    parser.add_argument("--avviso", required=True, help="the text to show")
+    parser.add_argument("--avviso", required=True, help="the text to show", dest='notice')
     args = parser.parse_args()
     a = app()
     ov = Overlay()
-    ov.set_alone(args.avviso)
+    ov.set_alone(args.notice)
     ov.show()
     sys.exit(a.exec())
 

@@ -37,7 +37,7 @@ def grab(rect: tuple[int, int, int, int]) -> Image.Image:
     return ImageGrab.grab(bbox=rect, all_screens=True)
 
 
-def lingua() -> str:
+def language() -> str:
     """La lingua dell'OCR di Windows chiesta per prima: quella di Grillo («it-IT», «en-US»)."""
     from .languages import profile
 
@@ -51,7 +51,7 @@ def _get_engine():
         from winrt.windows.media.ocr import OcrEngine
 
         # Prima la lingua di Grillo (grillo/languages); se Windows non ha quel pacchetto, quelle dell'utente.
-        _engine = OcrEngine.try_create_from_language(Language(lingua())) or \
+        _engine = OcrEngine.try_create_from_language(Language(language())) or \
             OcrEngine.try_create_from_user_profile_languages()
         if _engine is None:
             raise RuntimeError("Windows OCR is not available: the language pack is missing")

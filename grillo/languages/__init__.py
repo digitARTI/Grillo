@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, eq=False)
 class FileNameWords:
-    """How a voice of the language says the parts of a file name (grillo/nomi_file.py)."""
+    """How a voice of the language says the parts of a file name (grillo/file_names.py)."""
 
     extensions: dict[str, str]  # "pdf" -> how to say it (only after a dot: many are also words)
     letters: dict[str, str]     # a letter -> its name, for acronyms and words without vowels

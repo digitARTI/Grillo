@@ -19,67 +19,67 @@ from .i18n import _, pgettext
 
 log = logging.getLogger("grillo.menu")
 
-VOCE_DI_MENU, VOCE_DI_ELENCO = 50011, 50007
-CLASSE = "#32768"       # il menu classico
-TENDINA = "ComboLBox"   # l'elenco aperto di una casella combinata classica: UI Automation resta sulla casella
+MENU_ITEM, LIST_ITEM = 50011, 50007
+CLASS = "#32768"       # il menu classico
+DROPDOWN = "ComboLBox"   # l'elenco aperto di una casella combinata classica: UI Automation resta sulla casella
 # Stati e ruoli di MSAA che servono qui
-NON_DISPONIBILE, SPUNTATA, HA_SOTTOMENU = 0x1, 0x10, 0x40000000
-_RUOLO_VOCE, _RUOLO_SEPARATORE, _RUOLO_IN_ELENCO, _RUOLO_SCHEDA = 12, 21, 34, 37
-_RUOLI = {CLASSE: _RUOLO_VOCE, TENDINA: _RUOLO_IN_ELENCO}
-_QUANTE = 80  # oltre, la posizione non si conta: ogni voce è una chiamata verso l'applicazione
+UNAVAILABLE, CHECKED, HAS_SUBMENU = 0x1, 0x10, 0x40000000
+_ROLE_ITEM, _ROLE_SEPARATOR, _ROLE_IN_LIST, _ROLE_TAB = 12, 21, 34, 37
+_ROLES = {CLASS: _ROLE_ITEM, DROPDOWN: _ROLE_IN_LIST}
+_MAX_COUNT = 80  # oltre, la posizione non si conta: ogni voce è una chiamata verso l'applicazione
 _local = threading.local()
 
 
-def voce(nome, stato, posizione: int = 0, quanti: int = 0, hwnd: int = 0, pid: int = 0,
-         tipo: int = VOCE_DI_MENU, classe: str = CLASSE) -> dict | None:
+def voice(name, state, position: int = 0, amount: int = 0, hwnd: int = 0, pid: int = 0,
+         kind: int = MENU_ITEM, class_name: str = CLASS) -> dict | None:
     """La descrizione di una voce di menu o di tendina, o None se non ha un nome (un separatore).
 
     Di un menu, nome è quello di MSAA: «Nuovo<TAB>Ctrl+N». La scorciatoia, «spuntata» e «sottomenu»
     vanno in di_menu, che il lettore dice dopo il nome (vedi lettore.stati). Di una tendina il nome
     resta com'è. classe_menu è la finestra da cui viene: serve a sapere quando si è chiusa."""
-    in_piu = []
-    stato = stato if isinstance(stato, int) else 0
-    if tipo == VOCE_DI_MENU:
-        testo, __, scorciatoia = str(nome or "").partition("\t")
-        testo = testo.replace("&&", "\0").replace("&", "").replace("\0", "&")
-        in_piu = [parola for bit, parola in ((SPUNTATA, pgettext("menu item", "checked")), (HA_SOTTOMENU, _("submenu"))) if stato & bit]
-        if scorciatoia.strip():
-            in_piu.append(" ".join(scorciatoia.split()))
+    extras = []
+    state = state if isinstance(state, int) else 0
+    if kind == MENU_ITEM:
+        text, __, shortcut = str(name or "").partition("\t")
+        text = text.replace("&&", "\0").replace("&", "").replace("\0", "&")
+        extras = [word for bit, word in ((CHECKED, pgettext("menu item", "checked")), (HAS_SUBMENU, _("submenu"))) if state & bit]
+        if shortcut.strip():
+            extras.append(" ".join(shortcut.split()))
     else:
-        testo = str(nome or "")
-    testo = " ".join(testo.split())
-    if not testo:
+        text = str(name or "")
+    text = " ".join(text.split())
+    if not text:
         return None
-    return {"menu": True, "classe_menu": classe, "nome": testo, "tipo": tipo, "di_menu": in_piu,
-            "abilitato": not stato & NON_DISPONIBILE, "posizione": posizione, "quanti": quanti,
+    return {"menu": True, "classe_menu": class_name, "nome": text, "tipo": kind, "di_menu": extras,
+            "abilitato": not state & UNAVAILABLE, "posizione": position, "quanti": amount,
             "rect": (), "hwnd": hwnd, "pid": pid}
 
 
-def classe_nota(hwnd) -> str:
+def known_class(hwnd) -> str:
     """«#32768» o «ComboLBox» se la finestra è un menu classico o una tendina, altrimenti una stringa vuota."""
     if not hwnd:
         return ""
     b = ctypes.create_unicode_buffer(16)
     if ctypes.windll.user32.GetClassNameW(ctypes.c_void_p(hwnd), b, 16) <= 0:
         return ""
-    return b.value if b.value in _RUOLI else ""
+    return b.value if b.value in _ROLES else ""
 
 
-def e_popup(hwnd) -> bool:
+def is_popup(hwnd) -> bool:
     """Vero se la finestra è un menu classico aperto."""
-    return classe_nota(hwnd) == CLASSE
+    return known_class(hwnd) == CLASS
 
 
-def aperto(classe: str | None = None) -> bool:
+def opened(class_name: str | None = None) -> bool:
     """Vero se in questo momento c'è un menu classico (o una tendina) visibile: Windows ne tiene anche
     di nascosti."""
-    classe = classe or CLASSE
+    class_name = class_name or CLASS
     u = ctypes.windll.user32
     u.FindWindowExW.restype = ctypes.c_void_p
     u.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p]
     h = None
     for __ in range(64):
-        h = u.FindWindowExW(None, h, classe, None)
+        h = u.FindWindowExW(None, h, class_name, None)
         if not h:
             return False
         if u.IsWindowVisible(ctypes.c_void_p(h)):
@@ -89,7 +89,7 @@ def aperto(classe: str | None = None) -> bool:
 
 def _msaa():
     """L'interfaccia IAccessible, con COM pronto su questo thread."""
-    if not getattr(_local, "tipo", None):
+    if not getattr(_local, "kind", None):
         import comtypes
         import comtypes.client
 
@@ -100,74 +100,74 @@ def _msaa():
         comtypes.client.GetModule("oleacc.dll")
         from comtypes.gen.Accessibility import IAccessible
 
-        _local.tipo = IAccessible
-    return _local.tipo
+        _local.kind = IAccessible
+    return _local.kind
 
 
-def _da_evento(hwnd, oggetto: int, figlio: int):
+def _from_event(hwnd, object: int, child: int):
     """(oggetto accessibile, figlio) di un evento classico di Windows, o (None, None)."""
     import comtypes.automation
 
     acc = ctypes.POINTER(_msaa())()
     var = comtypes.automation.VARIANT()
-    esito = ctypes.windll.oleacc.AccessibleObjectFromEvent(ctypes.c_void_p(hwnd), ctypes.c_ulong(oggetto & 0xFFFFFFFF),
-                                                           ctypes.c_ulong(figlio & 0xFFFFFFFF), ctypes.byref(acc),
+    outcome = ctypes.windll.oleacc.AccessibleObjectFromEvent(ctypes.c_void_p(hwnd), ctypes.c_ulong(object & 0xFFFFFFFF),
+                                                           ctypes.c_ulong(child & 0xFFFFFFFF), ctypes.byref(acc),
                                                            ctypes.byref(var))
-    return (acc, var) if esito == 0 and acc else (None, None)
+    return (acc, var) if outcome == 0 and acc else (None, None)
 
 
-def scelta_valida(nome, ruolo) -> tuple[str, int] | None:
+def valid_choice(name, role) -> tuple[str, int] | None:
     """(nome, ruolo) di una «scelta» che al lettore può interessare: una voce d'elenco o una scheda con
     un nome. Che cosa farne lo decide fuoco.cosa_e_la_scelta."""
-    testo = " ".join(str(nome or "").split())
-    return (testo, ruolo) if testo and ruolo in (_RUOLO_IN_ELENCO, _RUOLO_SCHEDA) else None
+    text = " ".join(str(name or "").split())
+    return (text, role) if text and role in (_ROLE_IN_LIST, _ROLE_TAB) else None
 
 
-def scelta(hwnd, oggetto: int, figlio: int) -> tuple[str, int] | None:
+def choice(hwnd, object: int, child: int) -> tuple[str, int] | None:
     """Nome e ruolo di chi è stato scelto in un evento classico «scelta», o None se non interessa o non
     si legge. Come leggi(), va chiamata subito dal thread che riceve l'evento."""
     try:
-        acc, var = _da_evento(hwnd, oggetto, figlio)
+        acc, var = _from_event(hwnd, object, child)
         if acc is None:
             return None
-        return scelta_valida(acc.accName(var), acc.accRole(var))
+        return valid_choice(acc.accName(var), acc.accRole(var))
     except Exception as e:
         log.debug("Scelta non letta: %s", e)
         return None
 
 
-def leggi(hwnd, oggetto: int, figlio: int) -> dict | None:
+def read(hwnd, object: int, child: int) -> dict | None:
     """La voce di menu o di tendina di un evento di focus o di selezione (finestra, oggetto, figlio),
     o None se non si legge.
 
     Va chiamata dal thread che riceve l'evento, subito: il menu può chiudersi un attimo dopo."""
     try:
-        classe = classe_nota(hwnd)
-        if not classe:
+        class_name = known_class(hwnd)
+        if not class_name:
             return None
-        acc, var = _da_evento(hwnd, oggetto, figlio)
+        acc, var = _from_event(hwnd, object, child)
         if acc is None:
             return None
-        if acc.accRole(var) != _RUOLI[classe]:
+        if acc.accRole(var) != _ROLES[class_name]:
             return None
-        posizione = quanti = 0
-        if figlio > 0:  # le voci sono figli «semplici» della finestra
+        position = amount = 0
+        if child > 0:  # le voci sono figli «semplici» della finestra
             try:
-                tutte = int(acc.accChildCount)
-                if classe == TENDINA:
-                    posizione, quanti = (figlio, tutte) if figlio <= tutte else (0, 0)
-                elif 0 < tutte <= _QUANTE:  # nei menu si contano saltando i separatori
-                    for i in range(1, tutte + 1):
-                        if acc.accRole(i) != _RUOLO_SEPARATORE:
-                            quanti += 1
-                            if i == figlio:
-                                posizione = quanti
+                all_ones = int(acc.accChildCount)
+                if class_name == DROPDOWN:
+                    position, amount = (child, all_ones) if child <= all_ones else (0, 0)
+                elif 0 < all_ones <= _MAX_COUNT:  # nei menu si contano saltando i separatori
+                    for i in range(1, all_ones + 1):
+                        if acc.accRole(i) != _ROLE_SEPARATOR:
+                            amount += 1
+                            if i == child:
+                                position = amount
             except Exception:
-                posizione = quanti = 0
+                position = amount = 0
         pid = ctypes.c_ulong()
         ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
-        return voce(acc.accName(var), acc.accState(var), posizione, quanti if posizione else 0, int(hwnd or 0),
-                    pid.value, tipo=VOCE_DI_MENU if classe == CLASSE else VOCE_DI_ELENCO, classe=classe)
+        return voice(acc.accName(var), acc.accState(var), position, amount if position else 0, int(hwnd or 0),
+                    pid.value, kind=MENU_ITEM if class_name == CLASS else LIST_ITEM, class_name=class_name)
     except Exception as e:  # il menu si è chiuso, o l'applicazione non risponde: si torna al modo solito
         log.debug("Voce di menu non letta: %s", e)
         return None

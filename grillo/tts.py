@@ -19,9 +19,9 @@ from .languages import is_voice_language, profile
 
 log = logging.getLogger("grillo.tts")
 
-from .url_modelli import KOKORO_MODELLO as _KOKORO_MODEL  # noqa: E402
-from .url_modelli import KOKORO_URL as _KOKORO_URL  # noqa: E402
-from .url_modelli import KOKORO_VOCI as _KOKORO_VOICES  # noqa: E402
+from .model_urls import KOKORO_MODEL as _KOKORO_MODEL  # noqa: E402
+from .model_urls import KOKORO_URL as _KOKORO_URL  # noqa: E402
+from .model_urls import KOKORO_VOICES as _KOKORO_VOICES  # noqa: E402
 
 
 def _sentences(text: str) -> list[str]:
@@ -75,9 +75,9 @@ class Speaker:
     """uscita: con Grillo intero (supervisore) l'audio non esce da qui ma dal nucleo, che ha l'unica
     voce (vedi assistente.AudioNelNucleo); senza, suona da sé come prima."""
 
-    def __init__(self, on_level: Callable[[float], None] | None = None, uscita=None):
+    def __init__(self, on_level: Callable[[float], None] | None = None, output=None):
         self._on_level = on_level
-        self._uscita = uscita
+        self._output = output
         self._stop = threading.Event()
         self._piper = None
         self._kokoro = None
@@ -89,14 +89,14 @@ class Speaker:
         if CONFIG.tts_backend == "kokoro":
             self._load_kokoro()
         if CONFIG.tts_backend == "piper" or (CONFIG.tts_backend == "kokoro" and not self._kokoro) or \
-                (CONFIG.tts_backend == "lettore" and not uscita):
+                (CONFIG.tts_backend == "lettore" and not output):
             self._load_piper()
 
     def stop(self) -> None:
         self._stop.set()
         self._drop_jobs()
-        if self._uscita:
-            self._uscita.taci()
+        if self._output:
+            self._output.silence()
         else:
             sd.stop()
 
@@ -118,10 +118,10 @@ class Speaker:
         if not text:
             return
         self._stop.clear()
-        if self._uscita and hasattr(self._uscita, "mostra"):
-            self._uscita.mostra(text)   # anche sulla barra braille, qualunque voce la dica
-        if CONFIG.tts_backend == "lettore" and self._uscita:
-            return self._uscita.testo(text, self._stop)
+        if self._output and hasattr(self._output, "display"):
+            self._output.display(text)   # anche sulla barra braille, qualunque voce la dica
+        if CONFIG.tts_backend == "lettore" and self._output:
+            return self._output.text(text, self._stop)
         if CONFIG.tts_backend == "kokoro" and self._kokoro:
             try:
                 return self._say_kokoro(text)
@@ -132,8 +132,8 @@ class Speaker:
                 self._load_piper()
             if self._piper:
                 return self._say_piper(text)
-        if self._uscita:  # la voce di Windows la usa il nucleo: due voci di sistema si parlerebbero sopra
-            return self._uscita.testo(text, self._stop)
+        if self._output:  # la voce di Windows la usa il nucleo: due voci di sistema si parlerebbero sopra
+            return self._output.text(text, self._stop)
         self._say_windows(text)
 
     # --- Piper ---------------------------------------------------------------
@@ -223,13 +223,13 @@ class Speaker:
 
         # I fonemi li facciamo noi: kokoro-onnx lascia i marcatori di lingua di espeak attorno alle
         # parole inglesi, e Kokoro li leggerebbe ("su Teams" diventava "su intimzit").
-        lingua = profile().phonemizer
-        phonemes = phonemizer.phonemize(sentence, lingua, preserve_punctuation=True, with_stress=True,
+        language = profile().phonemizer
+        phonemes = phonemizer.phonemize(sentence, language, preserve_punctuation=True, with_stress=True,
                                         language_switch="remove-flags")
         phonemes = self._kokoro.tokenizer.known(phonemes).strip()
         if not phonemes:
             return None
-        audio, rate = self._kokoro.create(phonemes, voice=CONFIG.kokoro_voice, lang=lingua, is_phonemes=True)
+        audio, rate = self._kokoro.create(phonemes, voice=CONFIG.kokoro_voice, lang=language, is_phonemes=True)
         return (np.clip(audio, -1, 1) * 32767).astype(np.int16), rate
 
     def _say_kokoro(self, text: str) -> None:
@@ -271,8 +271,8 @@ class Speaker:
     def _play(self, audio: np.ndarray, rate: int) -> None:
         if self._stop.is_set():
             return
-        if self._uscita:
-            self._uscita.suona(audio, rate, self._stop, self._on_level)
+        if self._output:
+            self._output.play(audio, rate, self._stop, self._on_level)
             return
         sd.play(audio, rate)
         if self._on_level:

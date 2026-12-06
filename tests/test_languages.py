@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from grillo import i18n, instrada
+from grillo import i18n, route
 from grillo.languages import LanguageProfile, profile
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,20 +49,20 @@ def test_italian_profile_matches_legacy():
     assert profile("it").command_phrases == LEGACY_PHRASES
     for phrases, command in LEGACY_PHRASES.items():
         for phrase in phrases.split("|"):
-            assert instrada.grammatica(phrase) == command, phrase
+            assert route.grammar(phrase) == command, phrase
     # As people say them: accents, punctuation, «Grillo» and «per favore» around.
-    assert instrada.grammatica("Grillo, che ore sono?") == "leggi_ora"
-    assert instrada.grammatica("che finestra è per favore") == "leggi_titolo"
-    assert instrada.grammatica("what time is it") is None
+    assert route.grammar("Grillo, che ore sono?") == "leggi_ora"
+    assert route.grammar("che finestra è per favore") == "leggi_titolo"
+    assert route.grammar("what time is it") is None
 
 
 def test_english_commands(english):
-    assert instrada.grammatica("what time is it") == "leggi_ora"
-    assert instrada.grammatica("Where am I?") == "dove_sono"
-    assert instrada.grammatica("read the title") == "leggi_titolo"
-    assert instrada.grammatica("Grillo, what's the time please") == "leggi_ora"
-    assert instrada.grammatica("che ore sono") is None
-    assert (instrada.comando("open notepad") or instrada.CERVELLO) == instrada.CERVELLO
+    assert route.grammar("what time is it") == "leggi_ora"
+    assert route.grammar("Where am I?") == "dove_sono"
+    assert route.grammar("read the title") == "leggi_titolo"
+    assert route.grammar("Grillo, what's the time please") == "leggi_ora"
+    assert route.grammar("che ore sono") is None
+    assert (route.command("open notepad") or route.BRAIN) == route.BRAIN
 
 
 def test_profiles_same_commands():
@@ -72,7 +72,7 @@ def test_profiles_same_commands():
     assert set(it.command_examples) == set(it.command_phrases.values())
     for command, examples in it.command_examples.items():
         assert len(en.command_examples[command]) == len(examples), command
-    assert instrada.CERVELLO not in it.command_examples and it.assistant_examples and en.assistant_examples
+    assert route.BRAIN not in it.command_examples and it.assistant_examples and en.assistant_examples
     # Every phrase of the grammar is unique within a language: one phrase, one command.
     for p in (it, en):
         phrases = [f for group in p.command_phrases for f in group.split("|")]
@@ -93,36 +93,36 @@ def test_profiles_are_complete():
 
 
 def test_the_yes_and_no_of_the_settings_file_are_the_same_as_before():
-    from grillo import impostazioni
+    from grillo import settings
 
-    assert impostazioni._SI == {"si", "sì", "1", "true", "on", "yes", "vero"}
-    assert impostazioni._NO == {"no", "0", "false", "off", "falso"}
+    assert settings._YES == {"si", "sì", "1", "true", "on", "yes", "vero"}
+    assert settings._NO == {"no", "0", "false", "off", "falso"}
 
 
 def test_every_default_voice_and_table_is_shipped():
-    from grillo import braille_traduci, url_modelli
+    from grillo import braille_translate, model_urls
 
     sys.path.insert(0, str(ROOT / "tools"))
-    import scarica_modelli
+    import download_models
 
     hashes = (ROOT / "modelli.sha256").read_text(encoding="utf-8")
-    catalogue = {v["nome"]: v for v in url_modelli.TUTTE_LE_VOCI_PIPER}
+    catalogue = {v["nome"]: v for v in model_urls.ALL_PIPER_VOICES}
     for code in i18n.LANGUAGES:
         p = profile(code)
         assert catalogue[p.piper_voice]["lingua"] == code
-        assert url_modelli.CATALOGO_PIPER[code][0]["nome"] == p.piper_voice  # the first in the settings
-        assert (braille_traduci.CARTELLA / "tables" / braille_traduci.TABELLE[p.braille_table]).is_file()
-    for voice in url_modelli.TUTTE_LE_VOCI_PIPER:
-        assert voice["lingua"] in i18n.LANGUAGES and voice["licenza"] and voice["repo"] in scarica_modelli.REVISIONI
+        assert model_urls.PIPER_CATALOG[code][0]["nome"] == p.piper_voice  # the first in the settings
+        assert (braille_translate.FOLDER / "tables" / braille_translate.TABLES[p.braille_table]).is_file()
+    for voice in model_urls.ALL_PIPER_VOICES:
+        assert voice["lingua"] in i18n.LANGUAGES and voice["licenza"] and voice["repo"] in download_models.REVISIONS
         for key, ext in (("onnx", ".onnx"), ("json", ".onnx.json")):
             assert f"{voice['sha256'][key]}  piper/{voice['nome']}{ext}\n" in hashes
 
 
 def test_every_table_and_what_it_includes_is_there():
-    from grillo import braille_traduci
+    from grillo import braille_translate
 
-    tables = braille_traduci.CARTELLA / "tables"
-    todo, seen = list(braille_traduci.TABELLE.values()), set()
+    tables = braille_translate.FOLDER / "tables"
+    todo, seen = list(braille_translate.TABLES.values()), set()
     while todo:
         name = todo.pop()
         if name in seen:
@@ -144,45 +144,45 @@ def test_windows_voices_of_the_language():
 
 
 def test_settings_lists_follow_language(english):
-    from grillo import scarica_voci, voci
+    from grillo import download_voices, voices
 
-    assert voci.voci_kokoro() == [("af_heart", "Heart"), ("am_michael", "Michael")]
-    assert [v for v, _ in voci.scelte_piper([], "")] == ["en_US-ljspeech-medium"]
-    assert [v["nome"] for v in scarica_voci.catalogo()] == ["en_US-ljspeech-medium"]
-    assert scarica_voci.del_catalogo("it_IT-paola-medium")  # a voice of another language can still be chosen
+    assert voices.kokoro_voices() == [("af_heart", "Heart"), ("am_michael", "Michael")]
+    assert [v for v, _ in voices.piper_choices([], "")] == ["en_US-ljspeech-medium"]
+    assert [v["nome"] for v in download_voices.catalog()] == ["en_US-ljspeech-medium"]
+    assert download_voices.from_catalog("it_IT-paola-medium")  # a voice of another language can still be chosen
     installed = [{"nome": "Elsa", "lingua": "410"}, {"nome": "Zira", "lingua": "409"}, {"nome": "Hazel", "lingua": "809"}]
-    assert [v for v, _ in voci.scelte(installed)] == ["", "Hazel", "Zira", "Elsa"]
-    assert "it_IT-paola-medium" in voci.piper_del_pacchetto(set())  # the package has every language
+    assert [v for v, _ in voices.choices(installed)] == ["", "Hazel", "Zira", "Elsa"]
+    assert "it_IT-paola-medium" in voices.package_piper(set())  # the package has every language
 
 
 def test_italian_settings_lists_as_before():
-    from grillo import scarica_voci, voci
+    from grillo import download_voices, voices
 
-    assert voci.voci_kokoro() == [("if_sara", "Sara"), ("im_nicola", "Nicola")]
-    assert [v["nome"] for v in scarica_voci.catalogo()] == ["it_IT-paola-medium", "it_IT-serena-medium",
+    assert voices.kokoro_voices() == [("if_sara", "Sara"), ("im_nicola", "Nicola")]
+    assert [v["nome"] for v in download_voices.catalog()] == ["it_IT-paola-medium", "it_IT-serena-medium",
                                                             "it_IT-ugo-medium"]
     installed = [{"nome": "Zira", "lingua": "409"}, {"nome": "Elsa", "lingua": "410"}]
-    assert [v for v, _ in voci.scelte(installed)] == ["", "Elsa", "Zira"]
+    assert [v for v, _ in voices.choices(installed)] == ["", "Elsa", "Zira"]
 
 
 def test_local_choice_of_a_control_in_english(english):
-    from grillo import scelta
+    from grillo import choice
 
     options = {"1": "Reply all", "2": "Forward", "3": "Delete"}
-    assert scelta.scegli("the Forward button", options).scelta == "2"
-    assert scelta.scegli("open the email", options).scelta is None  # only generic words: the model decides
+    assert choice.choose("the Forward button", options).choice == "2"
+    assert choice.choose("open the email", options).choice is None  # only generic words: the model decides
 
 
 _PROBE = """
 import json
-from grillo import braille_traduci, impostazioni, instrada
+from grillo import braille_translate, settings, route
 from grillo.config import CONFIG
 print(json.dumps({
     "piper": CONFIG.piper_voice, "kokoro": CONFIG.kokoro_voice,
-    "braille": braille_traduci.nome_tabella(impostazioni.leggi("braille.tabella")),
-    "schema": [impostazioni.SCHEMA[k].predefinito for k in
+    "braille": braille_translate.table_name(settings.read("braille.tabella")),
+    "schema": [settings.SCHEMA[k].default for k in
                ("assistente.voce_piper", "assistente.voce_kokoro", "braille.tabella")],
-    "time": instrada.grammatica("what time is it") or instrada.grammatica("che ore sono"),
+    "time": route.grammar("what time is it") or route.grammar("che ore sono"),
 }))
 """
 
@@ -205,27 +205,27 @@ def test_module_constants_follow_language(code, expected, tmp_path):
     assert out["time"] == "leggi_ora"
 
 
-def test_a_user_file_with_the_old_explicit_defaults_keeps_working(impostazioni_tmp):
-    from grillo import braille_traduci
+def test_a_user_file_with_the_old_explicit_defaults_keeps_working(settings_tmp):
+    from grillo import braille_translate
 
-    impostazioni_tmp.imposta("assistente.voce_piper", "it_IT-paola-medium")
-    impostazioni_tmp.imposta("braille.tabella", "it-it-comp6")
-    assert impostazioni_tmp.valore("assistente.voce_piper") == "it_IT-paola-medium"
-    assert braille_traduci.nome_tabella(impostazioni_tmp.valore("braille.tabella")) == "it-it-comp6"
-    assert braille_traduci.nome_tabella("") == "it-it-comp6" and braille_traduci.nome_tabella("grillo8") == "grillo8"
+    settings_tmp.set("assistente.voce_piper", "it_IT-paola-medium")
+    settings_tmp.set("braille.tabella", "it-it-comp6")
+    assert settings_tmp.value("assistente.voce_piper") == "it_IT-paola-medium"
+    assert braille_translate.table_name(settings_tmp.value("braille.tabella")) == "it-it-comp6"
+    assert braille_translate.table_name("") == "it-it-comp6" and braille_translate.table_name("grillo8") == "grillo8"
 
 
 @pytest.mark.parametrize("code, account", [("it", "accàunt"), ("en", "account")])
 def test_english_words_are_respelled_only_for_an_italian_voice(code, account, tmp_path, monkeypatch):
-    from grillo import dizionario, impostazioni
+    from grillo import dictionary, settings
 
-    monkeypatch.setattr(dizionario, "file", lambda: tmp_path / "dizionario.json")
-    monkeypatch.setattr(impostazioni, "leggi", lambda chiave: True)  # lettore.parole_inglesi on (the default)
+    monkeypatch.setattr(dictionary, "file", lambda: tmp_path / "dizionario.json")
+    monkeypatch.setattr(settings, "read", lambda key: True)  # lettore.parole_inglesi on (the default)
     i18n.set_language(code)
     try:
-        pronuncia = dizionario.Pronuncia()  # the real built-in list, risorse/pronuncia_inglese.json
-        assert pronuncia("Apple account") == ("eppol accàunt" if code == "it" else "Apple account")
-        assert pronuncia("account") == account
+        pronunciation = dictionary.Pronunciation()  # the real built-in list, risorse/pronuncia_inglese.json
+        assert pronunciation("Apple account") == ("eppol accàunt" if code == "it" else "Apple account")
+        assert pronunciation("account") == account
     finally:
         i18n.set_language("it")
     assert [profile(c).respell_english_words for c in ("it", "en")] == [True, False]
@@ -271,7 +271,7 @@ def test_ocr_asks_the_language_of_grillo_first(code, tag, monkeypatch):
     try:
         _FakeOcrEngine.available, _FakeOcrEngine.asked = {"it-IT", "en-US"}, []
         monkeypatch.setattr(ocr, "_engine", None)
-        assert ocr.lingua() == tag and ocr._get_engine() == f"engine {tag}"
+        assert ocr.language() == tag and ocr._get_engine() == f"engine {tag}"
         # Without that language pack: the languages of the Windows user, as before.
         _FakeOcrEngine.available, _FakeOcrEngine.asked = set(), []
         monkeypatch.setattr(ocr, "_engine", None)

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
 """Italiano. I dati sono quelli di prima, spostati qui così come erano: la grammatica e gli esempi dei
-comandi detti e le parole neutre da grillo/instrada.py, le parole della scelta locale da grillo/scelta.py,
-il sì e il no da grillo/impostazioni.py, voci e tabella braille dalle predefinite delle impostazioni.
-Le misure (tools/bench_instrada.py) valgono per questi dati: cambiandoli si rifà il banco."""
+comandi detti e le parole neutre da grillo/route.py, le parole della scelta locale da grillo/choice.py,
+il sì e il no da grillo/settings.py, voci e tabella braille dalle predefinite delle impostazioni.
+Le misure (tools/bench_route.py) valgono per questi dati: cambiandoli si rifà il banco."""
 
 from . import FileNameWords, LanguageProfile
 
 # frase intera (dopo la pulizia) -> metodo del lettore (lettore.COMANDI)
-_FRASI = {
+_PHRASES = {
     "leggi il titolo|che finestra e|in che finestra sono|titolo della finestra": "leggi_titolo",
     "dove sono|dove mi trovo": "dove_sono",
     "che ore sono|che ora e|dimmi l ora|che giorno e oggi|che giorno e": "leggi_ora",
@@ -28,7 +28,7 @@ _FRASI = {
 }
 
 # Parole che non dicono di che cosa si parla: articoli, domande, cortesia, «leggi» e «dimmi».
-NEUTRE = frozenset("""il lo la i gli le l un uno una di a da in con su per tra fra del dello della dei degli delle al
+NEUTRAL = frozenset("""il lo la i gli le l un uno una di a da in con su per tra fra del dello della dei degli delle al
 allo alla ai agli alle dal dalla dai nel nello nella nei sul sullo sulla e o ma che chi cosa come dove quale quali
 qual quanto quanta mi ti ci si me te ne sono sei ho hai ha c po pure adesso ora ancora gia bene poco favore grazie
 puoi potresti sai saresti riesci dirmi dimmi dici vorrei voglio fammi fai questo questa questi queste quello quella
@@ -36,13 +36,13 @@ qui qua ehm allora ok okay grillo scusa senti ehi non piu molto tanto troppo tut
 leggere scritto dice dicono cos com""".split())
 # Verbi che chiedono di fare qualcosa: una frase che li contiene è per l'assistente, a meno che il
 # comando li usi nei suoi esempi («vai avanti a leggere»).
-AZIONI = frozenset("""seleziona copia incolla apri chiudi scrivi manda invia cerca clicca premi salva stampa elimina
+ACTIONS = frozenset("""seleziona copia incolla apri chiudi scrivi manda invia cerca clicca premi salva stampa elimina
 cancella crea metti imposta registra traduci compila cambia vai torna aggiorna installa spegni accendi attiva
 disattiva blocca condividi inoltra rispondi scarica rinomina fissa ricordami rifai annulla""".split())
 
 # Esempi per comando, detti come li direbbe una persona (Whisper scrive senza punteggiatura sicura).
 # Le richieste per l'assistente sono tante e varie apposta: sono loro a tenere stretto il campo.
-ESEMPI: dict[str, list[str]] = {
+EXAMPLES: dict[str, list[str]] = {
     "leggi_titolo": ["leggi il titolo", "che finestra è", "in che finestra sono", "titolo della finestra",
                      "come si chiama questa finestra", "dimmi il titolo", "che programma ho davanti",
                      "leggimi il titolo della finestra", "qual è la finestra aperta adesso"],
@@ -73,7 +73,7 @@ ESEMPI: dict[str, list[str]] = {
     "ripeti_risposta": ["ripeti", "ripeti la risposta", "cosa hai detto", "puoi ripetere", "ridimmi la risposta",
                         "non ho capito, ripeti"],
 }
-CERVELLO: list[str] = [
+BRAIN: list[str] = [
     "apri il blocco note", "apri word", "apri google chrome", "chiudi excel", "chiudi questa finestra",
     "apri la finestra delle impostazioni", "apri la cartella documenti", "crea un nuovo documento",
     "salva il file", "stampa questo documento", "rinomina il file", "cerca il file preventivo",
@@ -103,24 +103,24 @@ CERVELLO: list[str] = [
 
 # La scelta locale del controllo (scelta.py).
 # Parole che non dicono quale controllo: articoli, preposizioni, congiunzioni.
-_VUOTE = frozenset("""il lo la i gli le l un uno una di a da in con su per tra fra del dello della dei degli delle
+_EMPTY = frozenset("""il lo la i gli le l un uno una di a da in con su per tra fra del dello della dei degli delle
 al allo alla ai agli alle dal dallo dalla dai dagli dalle nel nello nella nei negli nelle sul sullo sulla sui sugli
 sulle e ed o od ma che chi cui mi ti ci si me te ne se poi anche solo quale quali questo questa questi queste quello
 quella quelli quelle mio mia miei mie suo sua tuo tua dove come quando cosa qualcosa va bene non piu""".split())
 # Tipi di controllo e verbi generici: non servono e non bastano (li hanno in tanti).
-_TIPI_E_VERBI = frozenset("""pulsante pulsanti bottone tasto tasti voce voci campo casella caselle scheda schede menu
+_TYPES_AND_VERBS = frozenset("""pulsante pulsanti bottone tasto tasti voce voci campo casella caselle scheda schede menu
 tendina link collegamento opzione opzioni icona elemento controllo riquadro scritta sezione finestra elenco lista barra
 riga pannello area zona parte apri aprire clicca cliccare premi premere usa usare seleziona selezionare scegli
 scegliere vai andare passa passare entra entrare torna tornare mostra mostrare vedi vedere trova trovare scrivi scrivere
 inserisci inserire chiedi chiedere fai fare metti mettere avvia avviare serve bisogna""".split())
 # Oggetti generici: non servono e non bastano.
-_OGGETTI = frozenset("""mail email posta messaggio messaggi documento documenti file pagina testo chat conversazione
+_OBJECTS = frozenset("""mail email posta messaggio messaggi documento documenti file pagina testo chat conversazione
 programma app applicazione cartella sito""".split())
 
 # Nomi di file detti bene (nomi_file.py): dati spostati da lì così come erano.
 # Estensioni comuni e come dirle. Solo dopo un punto: molte sono anche parole («app», «log», «go»).
 # «com» manca apposta, perché è la fine degli indirizzi web.
-_ESTENSIONI = {
+_EXTENSIONS = {
     # documenti
     "pdf": "pi di effe", "doc": "doc", "docx": "doc ics", "dot": "dot", "dotx": "dot ics",
     "odt": "o di ti", "ods": "o di esse", "odp": "o di pi", "odg": "o di gi", "rtf": "erre ti effe",
@@ -163,19 +163,19 @@ _ESTENSIONI = {
     "ttf": "ti ti effe", "otf": "o ti effe", "woff": "uof", "woff2": "uof due",
 }
 
-_LETTERE = {
+_LETTERS = {
     "a": "a", "b": "bi", "c": "ci", "d": "di", "e": "e", "f": "effe", "g": "gi", "h": "acca", "i": "i",
     "j": "i lunga", "k": "cappa", "l": "elle", "m": "emme", "n": "enne", "o": "o", "p": "pi", "q": "cu",
     "r": "erre", "s": "esse", "t": "ti", "u": "u", "v": "vu", "w": "doppia vu", "x": "ics", "y": "ipsilon",
     "z": "zeta",
 }
-_MESI = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
+_MONTHS = ("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre",
          "ottobre", "novembre", "dicembre")
 
-_NOMI_FILE = FileNameWords(
-    extensions=_ESTENSIONI,
-    letters=_LETTERE,
-    months=_MESI,
+_FILE_NAMES = FileNameWords(
+    extensions=_EXTENSIONS,
+    letters=_LETTERS,
+    months=_MONTHS,
     vowels=frozenset("aeiouyàèéìíòóùú"),
     dot="punto",
     version="versione {number}",
@@ -196,11 +196,11 @@ PROFILE = LanguageProfile(
     time_locales=("it_IT.UTF-8", "Italian_Italy.1252", "it-IT"),
     llm_language_name="Italian",
     respell_english_words=True,  # «account» detto «accàunt» da una voce italiana
-    command_phrases=_FRASI,
-    command_examples=ESEMPI,
-    assistant_examples=CERVELLO,
-    stopwords=NEUTRE,
-    action_verbs=AZIONI,
+    command_phrases=_PHRASES,
+    command_examples=EXAMPLES,
+    assistant_examples=BRAIN,
+    stopwords=NEUTRAL,
+    action_verbs=ACTIONS,
     fillers=("ehi", "ehm", "allora", "senti", "scusa", "ok", "okay", "grillo", "per favore"),
     trailing_fillers=("per favore", "grazie", "grillo"),
     stem_length=5,  # lettere che contano per dire che una parola c'è negli esempi («lentamente» e «lento» no)
@@ -208,7 +208,7 @@ PROFILE = LanguageProfile(
     yes_words=frozenset({"si", "sì", "vero"}),
     no_words=frozenset({"no", "falso"}),
     multi_step_words=("poi", "dopo", "quindi", "infine", "successivamente", "alla fine"),
-    control_stopwords=_VUOTE,
-    control_generic=_TIPI_E_VERBI | _OGGETTI,
-    file_names=_NOMI_FILE,
+    control_stopwords=_EMPTY,
+    control_generic=_TYPES_AND_VERBS | _OBJECTS,
+    file_names=_FILE_NAMES,
 )

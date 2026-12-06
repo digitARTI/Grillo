@@ -7,12 +7,12 @@ ognuno con un numero [N] che resta lo stesso finché il controllo non cambia, e 
 clicca per numero. Dopo ogni azione rilegge la finestra e racconta cosa è cambiato
 (effect): è così che si accorge se un clic ha aperto, chiuso o non fatto niente.
 Descrivere il controllo a parole resta possibile; quando il nome non basta a
-scegliere, prima si prova in locale (scelta.py), poi decide il decisore rapido
+scegliere, prima si prova in locale (choice.py), poi decide il decisore rapido
 (vedi decider.py).
 
 Le finestre di cui UI Automation non vede l'interno (app in sessione remota) si
 leggono con l'OCR (vedi ocr.py): le scritte diventano elementi «scritta» cliccabili
-con il mouse. guarda_schermo fa vedere l'immagine della finestra al modello, per le
+con il mouse. look_at_screen fa vedere l'immagine della finestra al modello, per le
 icone e per capire com'è fatta una schermata.
 """
 
@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image
 
-from . import decider, ocr, scelta
+from . import decider, ocr, choice
 from .i18n import _
 from .languages import profile
 from .tools import DESCRIBERS, bring_to_front, tool
@@ -49,7 +49,7 @@ before_mouse: list = []
 
 # Finestre di sessioni remote: RemoteApp, Desktop remoto, Citrix. Dentro sono solo pixel.
 _REMOTE = {"RAIL_WINDOW", "TscShellContainerClass", "Transparent Windows Client", "CtxICADisp"}
-_SCRITTA = "scritta"  # elemento letto con l'OCR: si clicca con il mouse
+_LABEL = "scritta"  # elemento letto con l'OCR: si clicca con il mouse
 
 # Tipi di controllo UI Automation che si possono cliccare o compilare. Sono id interni (restano nelle
 # mappe delle app salvate, vedi memory.py, e nel banco di prova): al modello arrivano in inglese (_KINDS).
@@ -59,7 +59,7 @@ _TYPES = {50000: "pulsante", 50002: "casella", 50003: "menu a tendina", 50004: "
 # Il nome di ogni tipo per il modello, nella lingua dei prompt (inglese).
 _KINDS = {"pulsante": "button", "casella": "check box", "menu a tendina": "combo box", "campo di testo": "text field",
           "link": "link", "voce": "item", "voce di menu": "menu item", "opzione": "radio button", "scheda": "tab",
-          "riga": "row", _SCRITTA: "text", "icona": "icon", "riquadro": "box", "elemento": "element"}
+          "riga": "row", _LABEL: "text", "icona": "icon", "riquadro": "box", "elemento": "element"}
 _TEXT = 50020  # testo semplice: non si clicca, ma è quello che c'è scritto (display, risposte, messaggi)
 _NAME, _TYPE, _RECT, _OFFSCREEN, _ENABLED, _VALUE = 30005, 30003, 30001, 30022, 30010, 30045
 _INVOKE, _SELECT, _TOGGLE, _EXPAND = 10000, 10010, 10015, 10005
@@ -156,7 +156,7 @@ def app_of(hwnd: int, title: str) -> str:
 last: Snapshot | None = None       # l'ultima lettura della finestra in primo piano
 last_work: Snapshot | None = None  # l'ultima di una finestra che non è la console di Grillo
 OWN_TITLE = "Grillo"  # titolo della console di Grillo (lo imposta __main__) e dell'overlay
-PROPRI: set[int] = set()  # con Grillo intero: i processi di Grillo (li manda il supervisore)
+OWN: set[int] = set()  # con Grillo intero: i processi di Grillo (li manda il supervisore)
 
 
 def is_own(hwnd: int) -> bool:
@@ -166,10 +166,10 @@ def is_own(hwnd: int) -> bool:
     try:
         if hwnd == ctypes.windll.kernel32.GetConsoleWindow() or win32gui.GetWindowText(hwnd) == OWN_TITLE:
             return True
-        if PROPRI:
+        if OWN:
             pid = ctypes.c_ulong()
             ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-            return pid.value in PROPRI
+            return pid.value in OWN
         return False
     except Exception:
         return False
@@ -300,7 +300,7 @@ def _read_pixels(snap: Snapshot) -> None:
         if _inside(rect, known):
             continue  # è il disegno di un controllo che UI Automation vede già (es. la X di chiusura)
         name = text[:80]  # lo stesso nome nella chiave e nel controllo, se no il numero non si ritrova
-        snap.controls.append(Control(_number((snap.hwnd, _SCRITTA, name, rect)), _SCRITTA, name, rect, None))
+        snap.controls.append(Control(_number((snap.hwnd, _LABEL, name, rect)), _LABEL, name, rect, None))
         snap.texts.append(text)
         written.append(rect)
     for b in detect.propose(img):
@@ -469,7 +469,7 @@ def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
         elif after.texts:
             lines.append(f"texts: {_quote(list(dict.fromkeys(after.texts)), 600)}")
         if len(after.controls) <= 5:
-            lines.append("the window seems to be still loading: read it again shortly with leggi_schermo")
+            lines.append("the window seems to be still loading: read it again shortly with read_screen")
     else:
         if after.title != before.title:
             lines.append(f"the window title changed from «{before.title}» to «{after.title}»")
@@ -498,7 +498,7 @@ def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
     if (not lines and after.hwnd == before.hwnd and after.ocr and before.ocr and after.pixels != before.pixels
             and after.rect == before.rect):
         lines.append("the texts are the same but the image changed (a check box, an icon, a color): "
-                     "to know what, use guarda_schermo")
+                     "to know what, use look_at_screen")
     if not lines and waiting:
         return f"Effect: while waiting nothing changed in «{after.title}»."
     if not lines:
@@ -527,7 +527,7 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
     hwnd, kind, name, rect = key
     import win32gui
 
-    if kind == _SCRITTA and win32gui.GetForegroundWindow() != hwnd:
+    if kind == _LABEL and win32gui.GetForegroundWindow() != hwnd:
         # Una scritta si rilegge solo dai pixel della finestra in primo piano: per la conferma
         # vale l'ultima posizione vista; clicca riporta davanti la finestra e la ricontrolla.
         return win32gui.GetWindowText(hwnd), Control(n, kind, name, rect, None), ""
@@ -549,19 +549,19 @@ RESOLVED_TTL = 45  # più dell'attesa della conferma (30 s): il clic usa il cont
 
 
 def _local_choice(target: str, title: str, items: list[Control]) -> Control | None:
-    """La scelta locale (scelta.py) su tutti i controlli della finestra, non solo sui primi venti:
+    """La scelta locale (choice.py) su tutti i controlli della finestra, non solo sui primi venti:
     «uno solo ha le parole dell'obiettivo» vale solo se lo si è controllato su tutti."""
-    if not scelta.attiva():
+    if not choice.activate():
         return None
     try:
-        s = scelta.scegli(target, {str(c.id): c.label() for c in items}, title)
+        s = choice.choose(target, {str(c.id): c.label() for c in items}, title)
     except Exception:
         log.exception("Scelta locale non riuscita")
         return None
-    if not s.scelta:
-        log.info("Scelta locale per «%s»: decide il decisore (%s)", target, s.motivo)
+    if not s.choice:
+        log.info("Scelta locale per «%s»: decide il decisore (%s)", target, s.reason)
         return None
-    c = next(c for c in items if str(c.id) == s.scelta)
+    c = next(c for c in items if str(c.id) == s.choice)
     log.info("Scelta locale per «%s»: [%d] %s su %d controlli in %.0f ms", target, c.id, c.label(), len(items), s.ms)
     return c
 
@@ -595,7 +595,7 @@ def _resolve(target: str) -> tuple[str, Control | None, str]:
         options = {str(c.id): c.label() for c in candidates}
         options["0"] = decider.NONE_OF_THESE  # senza questa scelta il decisore ne prende uno a caso
         try:
-            d = decider.choose(decider.STATE.format(title), decider.DOMANDA.format(target), options, locale=False)
+            d = decider.choose(decider.STATE.format(title), decider.QUESTION.format(target), options, locale=False)
             chosen = next((c for c in candidates if str(c.id) == d.choice), None)
             sure = d.confidence >= MIN_CONFIDENCE
         except Exception as e:  # decisore lento o spento: decide il modello che pianifica
@@ -604,22 +604,22 @@ def _resolve(target: str) -> tuple[str, Control | None, str]:
         if not chosen or not sure:
             names = "; ".join(f"[{c.id}] {c.label()}" for c in candidates[:10])
             result = (title, None, f"I am not sure which control is «{target}». Candidates: {names}. "
-                                   "If none is right, use leggi_schermo with cerca.")
+                                   "If none is right, use read_screen with find.")
         else:
             result = (title, chosen, "")
     _resolved[key] = (time.monotonic(), *result)
     return result
 
 
-def _numero(args: dict) -> int:
+def _spoken_number(args: dict) -> int:
     """Il numero del controllo, anche se arriva come testo («[240]», «240»)."""
-    digits = re.sub(r"\D", "", str(args.get("numero") or ""))
+    digits = re.sub(r"\D", "", str(args.get("number") or ""))
     return int(digits) if digits else 0
 
 
 def _target(args: dict) -> tuple[str, Control | None, str]:
-    n = _numero(args)
-    return _by_number(n) if n else _resolve(args.get("obiettivo", ""))
+    n = _spoken_number(args)
+    return _by_number(n) if n else _resolve(args.get("goal", ""))
 
 
 def prepare(args: dict) -> None:
@@ -627,7 +627,7 @@ def prepare(args: dict) -> None:
     «prima» dell'Effetto e il clic riguardano la stessa finestra."""
     import win32gui
 
-    key = _where.get(_numero(args))
+    key = _where.get(_spoken_number(args))
     if key and win32gui.GetForegroundWindow() != key[0] and win32gui.IsWindow(key[0]):
         bring_to_front(key[0])
         time.sleep(0.4)
@@ -640,7 +640,7 @@ def _dangerous(args: dict) -> bool:
 
 def _describe(args: dict) -> str:
     title, c, __ = _target(args)
-    what = _spoken_label(c) if c else args.get("obiettivo")
+    what = _spoken_label(c) if c else args.get("goal")
     return _('Click {control} in "{window}"').format(control=what, window=title[:50])
 
 
@@ -648,13 +648,13 @@ def _spoken_label(c: Control) -> str:
     """Il controllo detto all'utente nella conferma, nella lingua di Grillo: «pulsante «Invia»»."""
     kinds = {"pulsante": _("button"), "casella": _("check box"), "menu a tendina": _("combo box"),
              "campo di testo": _("edit"), "link": _("link"), "voce": _("item"), "voce di menu": _("menu item"),
-             "opzione": _("radio button"), "scheda": _("tab"), "riga": _("row"), _SCRITTA: _("text"),
+             "opzione": _("radio button"), "scheda": _("tab"), "riga": _("row"), _LABEL: _("text"),
              "icona": _("icon"), "riquadro": _("box")}
     kind = kinds.get(c.kind, c.kind)
     return f"{kind} «{c.name}»" if c.name else kind
 
 
-DESCRIBERS["clicca"] = _describe
+DESCRIBERS["click"] = _describe
 
 
 def _click(c: Control) -> str:
@@ -691,56 +691,56 @@ def _click(c: Control) -> str:
 # --- strumenti -----------------------------------------------------------------------
 
 @tool("Reads the controls of the active window (buttons, fields, list items, tabs), each with its number [N] "
-      "to use with clicca. With cerca it shows only the controls that contain those words: use it in crowded "
+      "to use with click. With find it shows only the controls that contain those words: use it in crowded "
       "windows or if a control is not in the list.",
-      cerca="words to look for in the names of the controls (optional)")
-def leggi_schermo(cerca: str = "") -> str:
+      find="words to look for in the names of the controls (optional)")
+def read_screen(find: str = "") -> str:
     snap = capture()
     if not snap.controls and not snap.texts:
         return f"«{snap.title}»: no readable controls"
     items, texts = snap.controls, list(dict.fromkeys(snap.texts))
-    if cerca:
-        words = _words(cerca) or [cerca.lower()]
+    if find:
+        words = _words(find) or [find.lower()]
         items = [c for c in items if any(w in c.name.lower() for w in words)]
         texts = [t for t in texts if any(w in t.lower() for w in words)]
         if not items and not texts:
-            return (f"In the window «{snap.title}» nothing contains «{cerca}» "
+            return (f"In the window «{snap.title}» nothing contains «{find}» "
                     f"({len(snap.controls)} controls and {len(snap.texts)} texts read)")
     named = [c for c in items if c.name]
     lines = _lines(snap, named, SHOW)
     if snap.ocr:
         head = (f"Remote window «{snap.title}», read from the pixels (texts and icons are clicked with their "
-                "number; to know what the icons are, use guarda_schermo)")
+                "number; to know what the icons are, use look_at_screen)")
     else:
         head = f"Window «{snap.title}»" + (f", active field: {snap.focus}" if snap.focus else "")
     more = len({c.label() for c in named}) - len(lines)
     out = head + ":\n" + "\n".join(lines)
     if more > 0:
-        out += f"\n… and {more} more controls: use leggi_schermo with cerca"
-    unnamed = [c for c in snap.controls if not c.name] if not cerca else []
+        out += f"\n… and {more} more controls: use read_screen with find"
+    unnamed = [c for c in snap.controls if not c.name] if not find else []
     if unnamed:
         shown = "; ".join(f"[{c.id}] {kind_name(c.kind)} {_zone(c, snap.rect)}" for c in unnamed[:80])
         out += f"\nWithout text ({len(unnamed)}): {shown}" + (" …" if len(unnamed) > 80 else "")
     if texts and not snap.ocr:
         out += f"\nTexts: {_quote(texts, SHOW_TEXT)}"
         if sum(map(len, texts)) > SHOW_TEXT:
-            out += " (all the text with leggi_testo)"
+            out += " (all the text with read_text)"
     return out
 
 
 @tool("Reads all the text written in the active window, in the order it appears: the answers of a chat "
       "(for example Copilot), the content of a mail, error messages, values shown.",
-      cerca="if given, only the texts that contain these words (optional)")
-def leggi_testo(cerca: str = "") -> str:
+      find="if given, only the texts that contain these words (optional)")
+def read_text(find: str = "") -> str:
     snap = capture()
     # Solo i doppioni di fila (UI Automation ripete a volte lo stesso testo tra elemento e figlio):
     # i valori uguali in punti diversi, come le ore di una tabella, restano tutti.
     texts = [t for i, t in enumerate(snap.texts) if i == 0 or t != snap.texts[i - 1]]
-    if cerca:
-        words = _words(cerca) or [cerca.lower()]
+    if find:
+        words = _words(find) or [find.lower()]
         texts = [t for t in texts if any(w in t.lower() for w in words)]
     if not texts:
-        return f"In the window «{snap.title}» there is no readable text" + (f" with «{cerca}»" if cerca else "")
+        return f"In the window «{snap.title}» there is no readable text" + (f" with «{find}»" if find else "")
     body, cut = "\n".join(texts), ""
     if len(body) > 5500:
         body, cut = body[-5500:], " (only the last part, the most recent)"
@@ -1018,12 +1018,12 @@ def vision_image(snap: Snapshot) -> tuple[Image.Image, Image.Image, list]:
 
 
 @tool("Looks at the active window as an image and answers a question about what can be seen. It is for when "
-      "leggi_schermo and leggi_testo are not enough: remote windows, icons without a name, checked boxes, "
+      "read_screen and read_text are not enough: remote windows, icons without a name, checked boxes, "
       "tables, charts, or to understand the state of a screen. On the image, controls and texts have their "
       "number [N].",
-      domanda="what you want to know about the screen (e.g. 'which tickets are there and with how many "
+      question="what you want to know about the screen (e.g. 'which tickets are there and with how many "
               "hours?', 'how do I save?')")
-def guarda_schermo(domanda: str) -> str:
+def look_at_screen(question: str) -> str:
     import base64
     import io
 
@@ -1035,27 +1035,27 @@ def guarda_schermo(domanda: str) -> str:
     img.save(buf, "PNG")
     url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
     t0 = time.monotonic()
-    r = provider.crea(
-        llm.client("vista").with_options(timeout=90), "vista", **provider.argomenti("vista", 3000),
+    r = provider.create(
+        llm.client("vista").with_options(timeout=90), "vista", **provider.arguments("vista", 3000),
         messages=[{"role": "system", "content": _VISION_SYSTEM.format(language=profile().llm_language_name)},
-                  {"role": "user", "content": [{"type": "text", "text": f"Window «{snap.title}». {domanda}"},
+                  {"role": "user", "content": [{"type": "text", "text": f"Window «{snap.title}». {question}"},
                                                {"type": "image_url", "image_url": {"url": url}}]}])
     answer = re.sub(r"<think>.*?</think>", "", r.choices[0].message.content or "", flags=re.S).strip()
     log.info("Visto «%s» in %.1fs: %s", snap.title, time.monotonic() - t0, answer[:300])
     return f"Looking at «{snap.title}»: {answer or 'I could not make out the screen'}"
 
 
-@tool("Clicks a control of the window. Use the number [N] seen with leggi_schermo or in the Effect of the last "
+@tool("Clicks a control of the window. Use the number [N] seen with read_screen or in the Effect of the last "
       "action; only if you do not have it, describe the control in words with obiettivo, putting the exact name "
-      "between «». To write in a field: first click the field, then scrivi_testo.",
-      rischioso=_dangerous, numero="number [N] of the control",
-      obiettivo="instead of the number: the control described in words, e.g. 'button «Send»'")
-def clicca(numero: int = 0, obiettivo: str = "") -> str:
+      "between «». To write in a field: first click the field, then write_text.",
+      risky=_dangerous, number="number [N] of the control",
+      goal="instead of the number: the control described in words, e.g. 'button «Send»'")
+def click(number: int = 0, goal: str = "") -> str:
     import win32gui
 
-    args = {"numero": numero, "obiettivo": obiettivo}
-    if not _numero(args) and not obiettivo:
-        return "Give me the number of the control (from leggi_schermo) or describe it with obiettivo"
+    args = {"number": number, "goal": goal}
+    if not _spoken_number(args) and not goal:
+        return "Give me the number of the control (from read_screen) or describe it with obiettivo"
     title, c, note = _target(args)
     if not c:
         return note
@@ -1072,7 +1072,7 @@ def clicca(numero: int = 0, obiettivo: str = "") -> str:
         if not again or (again.kind, again.name) != (c.kind, c.name):
             return note or f"Where [{c.id}] {c.label()} was there is now something else: read the screen again"
         c = again
-    _resolved.pop((obiettivo, win32gui.GetForegroundWindow()), None)
+    _resolved.pop((goal, win32gui.GetForegroundWindow()), None)
     how = _click(c)
     log.info("Cliccato [%d] %s (%s)", c.id, c.label(), how)
     return f"Clicked [{c.id}] {c.label()} in «{title}»{moved}"

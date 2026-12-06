@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Installazione di Grillo per i colleghi, dal pacchetto fatto con tools\\crea_pacchetto.py.
+"""Installazione di Grillo per i colleghi, dal pacchetto fatto con tools\\create_package.py.
 
     «Installa Grillo.cmd» nel pacchetto        python\\pythonw -m grillo.installa
     menu Start > Grillo > Disinstalla Grillo    python\\pythonw -m grillo.installa --rimuovi
 
 Copia il pacchetto in %LOCALAPPDATA%\\Grillo (niente permessi di amministratore), mette Grillo
-in Esecuzione automatica (lettore e assistente insieme, vedi supervisore.py), nel menu Start,
+in Esecuzione automatica (lettore e assistente insieme, vedi supervisor.py), nel menu Start,
 con le sue impostazioni, e sul desktop; poi avvia Grillo. Il collegamento nel menu Start ha il
 tasto Ctrl+Alt+G (TASTO_AVVIO), che avvia Grillo da qualsiasi punto. Se si attacca la scheda, la
 usa l'assistente.
@@ -37,7 +37,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QProgressBar, Q
 from . import overlay as ui
 from .config import ROOT
 from .i18n import N_, _
-from .installa_passi import is_grillo_dir, stop_running, togli_dati_utente
+from .installa_passi import is_grillo_dir, stop_running, remove_user_data
 
 log = logging.getLogger("grillo.installa")
 
@@ -84,7 +84,7 @@ def _copy(src: Path, dst: Path, step) -> None:
     shutil.copystat(src, dst)
 
 
-def install(src: Path, dst: Path, links: Path | None, progress, avvia: bool = True) -> None:
+def install(src: Path, dst: Path, links: Path | None, progress, start: bool = True) -> None:
     """Copia il pacchetto, sistema i collegamenti e avvia Grillo. progress(frazione, testo)."""
     progress(0, _("Closing Grillo, if it is open…"))
     stop_running(dst)
@@ -146,13 +146,13 @@ def install(src: Path, dst: Path, links: Path | None, progress, avvia: bool = Tr
         log.info("Python compilato in %.0f s", time.monotonic() - t0)
     progress(1, _("Adding Grillo to the Start menu and the desktop…"))
     startup, menu = shortcut_dirs(links)
-    cartelle = {"avvio": startup, "menu": menu, "desktop": desktop_dir(links)}
-    for folder, name, args, what in COLLEGAMENTI:
-        if folder == "avvio" and not _avvio_voluto():
+    folders = {"avvio": startup, "menu": menu, "desktop": desktop_dir(links)}
+    for folder, name, args, what in LINKS:
+        if folder == "avvio" and not _start_wanted():
             continue
-        tasto = TASTO_AVVIO if (folder, name) == ("menu", "Grillo.lnk") else ""
-        _collegamento(cartelle[folder], name, args, what, dst, tasto)
-    if not avvia:
+        key = START_KEY if (folder, name) == ("menu", "Grillo.lnk") else ""
+        _link(folders[folder], name, args, what, dst, key)
+    if not start:
         return
     progress(1, _("Starting Grillo…"))
     subprocess.Popen([str(dst / "python" / "pythonw.exe"), *FLAGS, "-m", "avvio"], cwd=dst, close_fds=True,
@@ -162,10 +162,10 @@ def install(src: Path, dst: Path, links: Path | None, progress, avvia: bool = Tr
 # Avvia Grillo da qualsiasi punto, come Ctrl+Alt+N per NVDA. Windows legge il tasto solo dai collegamenti nel
 # menu Start e sul desktop: sta su quello del menu Start, che c'è sempre (l'icona sul desktop si può togliere).
 # Lo stesso tasto è in installatore/grillo.iss.
-TASTO_AVVIO = "CTRL+ALT+G"
+START_KEY = "CTRL+ALT+G"
 
 # (dove, nome del file, argomenti di pythonw, descrizione da tradurre con _() quando si scrive il collegamento)
-COLLEGAMENTI = (
+LINKS = (
     ("avvio", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant, when you sign in to Windows")),
     ("menu", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant")),
     ("desktop", "Grillo.lnk", "-E -s -m avvio", N_("Grillo: screen reader and assistant (Ctrl+Alt+G)")),
@@ -174,41 +174,41 @@ COLLEGAMENTI = (
 )
 
 
-def _collegamento(folder: Path, name: str, args: str, what: str, dst: Path, tasto: str = "") -> None:
+def _link(folder: Path, name: str, args: str, what: str, dst: Path, key: str = "") -> None:
     folder.mkdir(parents=True, exist_ok=True)
     lnk = _shell().CreateShortcut(str(folder / name))
     lnk.TargetPath, lnk.Arguments, lnk.WorkingDirectory = str(dst / "python" / "pythonw.exe"), args, str(dst)
     lnk.Description = _(what)
-    if tasto:
-        lnk.Hotkey = tasto
+    if key:
+        lnk.Hotkey = key
     icon = dst / "grillo" / "risorse" / "grillo.ico"
     if icon.exists():
         lnk.IconLocation = str(icon)
     lnk.Save()
 
 
-def _avvio_voluto() -> bool:
+def _start_wanted() -> bool:
     try:
-        from .impostazioni import leggi
+        from .settings import read
 
-        return bool(leggi("generale.avvio_con_windows"))
+        return bool(read("generale.avvio_con_windows"))
     except Exception:
         return True
 
 
-def avvio_automatico(si: bool, links: Path | None = None) -> bool:
+def autostart(yes: bool, links: Path | None = None) -> bool:
     """Mette o toglie Grillo dall'Esecuzione automatica (impostazione «Avvia Grillo all'accesso a
     Windows»). Solo da installato: in sviluppo non c'è un pacchetto da avviare. True se fatto."""
     if not is_grillo_dir(ROOT):
         log.info("Avvio con Windows: Grillo non è installato qui (%s), non cambio niente", ROOT)
         return False
     startup, __ = shortcut_dirs(links)
-    if si:
-        __, name, args, what = COLLEGAMENTI[0]
-        _collegamento(startup, name, args, what, ROOT)
+    if yes:
+        __, name, args, what = LINKS[0]
+        _link(startup, name, args, what, ROOT)
     else:
         (startup / "Grillo.lnk").unlink(missing_ok=True)
-    log.info("Avvio con Windows %s", "acceso" if si else "spento")
+    log.info("Avvio con Windows %s", "acceso" if yes else "spento")
     return True
 
 
@@ -223,13 +223,13 @@ def remove(dst: Path, links: Path | None) -> None:
     (desktop_dir(links) / "Grillo.lnk").unlink(missing_ok=True)
     shutil.rmtree(menu, ignore_errors=True)
     try:  # il nome di JAWS che il lettore registra per sé mentre è aperto (ricevitori.py)
-        from . import ricevitori
+        from . import receivers
 
-        ricevitori.togli_registrazione()
+        receivers.remove_registration()
     except Exception as e:
         log.warning("Registrazione di JAWS non tolta: %s", e)
     if links is None:  # nelle prove con --collegamenti i dati veri dell'utente restano
-        togli_dati_utente()
+        remove_user_data()
 
 
 
@@ -244,7 +244,7 @@ def delete_later(dst: Path) -> None:
 
 # --- finestra ------------------------------------------------------------------------------
 
-def _parla(testo: str) -> None:
+def _speak(text: str) -> None:
     """Dice il testo con la voce di Windows, senza aspettare. Grillo non è ancora in esecuzione:
     chi non ha già un lettore di schermo acceso non sentirebbe niente. Con GRILLO_MUTO=1 tace."""
     if os.environ.get("GRILLO_MUTO") == "1":
@@ -254,28 +254,28 @@ def _parla(testo: str) -> None:
         import win32com.client
 
         pythoncom.CoInitialize()
-        global _voce
-        _voce = _voce or win32com.client.Dispatch("SAPI.SpVoice")
-        _voce.Speak(testo, 1 | 2)  # asincrono, e interrompe la frase precedente
+        global _voice
+        _voice = _voice or win32com.client.Dispatch("SAPI.SpVoice")
+        _voice.Speak(text, 1 | 2)  # asincrono, e interrompe la frase precedente
     except Exception:
         log.debug("La voce di Windows non è disponibile", exc_info=True)
 
 
-_voce = None
+_voice = None
 
 
-def _errore_detto(e: BaseException, dst: Path) -> str:
+def _spoken_error(e: BaseException, dst: Path) -> str:
     """Un errore in parole semplici, adatte a essere ascoltate: il dettaglio resta nel diario."""
     if isinstance(e, PermissionError):
-        riga = _("I cannot write in {folder}. Close Grillo and the other programs that use that folder, then "
+        line = _("I cannot write in {folder}. Close Grillo and the other programs that use that folder, then "
                  "try again.").format(folder=dst)
     elif isinstance(e, OSError) and e.errno == 28:
-        riga = _("There is not enough space on the disk. Free some and try again.")
+        line = _("There is not enough space on the disk. Free some and try again.")
     elif isinstance(e, OSError) and getattr(e, "winerror", 0) == 206:
-        riga = _("The path is too long. Choose a folder closer to the root of the disk.")
+        line = _("The path is too long. Choose a folder closer to the root of the disk.")
     else:
-        riga = _("Something did not work.")
-    return _("{problem} The details are in the installazione.log file, in the Grillo logs folder.").format(problem=riga)
+        line = _("Something did not work.")
+    return _("{problem} The details are in the installazione.log file, in the Grillo logs folder.").format(problem=line)
 
 
 class Progress(QProgressBar):
@@ -313,7 +313,7 @@ class Window(ui.GlassCard):
     def __init__(self, removing: bool, src: Path, dst: Path, links: Path | None, now: bool):
         super().__init__(CARD, overlay=False)
         self.removing, self.src, self.dst, self.links, self.now = removing, src, dst, links, now
-        self.non_avviare = False  # per le prove: installa senza avviare Grillo
+        self.do_not_start = False  # per le prove: installa senza avviare Grillo
         self._delete_on_exit = False
         self.code = 0
         self.setWindowTitle(_("Uninstall Grillo") if removing else _("Install Grillo"))
@@ -368,17 +368,17 @@ class Window(ui.GlassCard):
         self.adjustSize()
         area = QGuiApplication.primaryScreen().availableGeometry()
         self.move(area.center().x() - self.width() // 2, area.center().y() - self.height() // 2)
-        self._ultimo_quarto = -1
+        self._last_quarter = -1
         self.setTabOrder(self._yes, self._no)
         if now:
             QTimer.singleShot(300, self._start)
 
     def showEvent(self, e):
         super().showEvent(e)
-        if not self._yes.isHidden() and not self.now and not getattr(self, "_aperta", False):
-            self._aperta = True
+        if not self._yes.isHidden() and not self.now and not getattr(self, "_opened", False):
+            self._opened = True
             self._yes.setFocus()  # Invio avvia, Esc chiude: niente mouse
-            _parla((_("{title}. Press Enter to uninstall, Escape to cancel.") if self.removing else
+            _speak((_("{title}. Press Enter to uninstall, Escape to cancel.") if self.removing else
                     _("{title}. Press Enter to install, Escape to cancel.")).format(title=self.windowTitle()))
 
     def keyPressEvent(self, e):
@@ -404,11 +404,11 @@ class Window(ui.GlassCard):
         self._orb.set_mode("thinking")
         if self.removing:
             self._show(_("Uninstalling Grillo…"), _("Closing Grillo and removing the shortcuts."))
-            _parla(_("Uninstalling Grillo."))
+            _speak(_("Uninstalling Grillo."))
         else:
             self._bar.show()
             self._show(_("Installing Grillo…"), _("Getting the copy ready…"))
-            _parla(_("Installing Grillo. It takes about a minute."))
+            _speak(_("Installing Grillo. It takes about a minute."))
         threading.Thread(target=self._work, daemon=True).start()
 
     def _work(self) -> None:
@@ -419,22 +419,22 @@ class Window(ui.GlassCard):
                 self._sig_done.emit(True, _("Grillo has been removed from this PC. The folder is deleted as soon as "
                                           "you close this window."))
             else:
-                install(self.src, self.dst, self.links, self._sig_progress.emit, avvia=not self.non_avviare)
+                install(self.src, self.dst, self.links, self._sig_progress.emit, start=not self.do_not_start)
                 self._sig_done.emit(True, _("Done! Grillo is starting and will speak shortly. At the first start a "
                                           "guided setup asks the few things that are needed. Grillo plus N opens "
                                           "the menu; Grillo is also in the Start menu, with its settings."))
         except Exception as e:
             log.exception("Installation or removal failed")
-            self._sig_done.emit(False, _errore_detto(e, self.dst))
+            self._sig_done.emit(False, _spoken_error(e, self.dst))
 
     def _on_progress(self, value: float, text: str) -> None:
         self._bar.setValue(int(value * 100))
         self._body.setText(text)
-        quarto = int(value * 4)
-        if quarto > self._ultimo_quarto and quarto < 4:  # un annuncio ogni quarto, non ogni passo
-            self._ultimo_quarto = quarto
-            if quarto:
-                _parla(_("{percent} percent.").format(percent=quarto * 25))
+        fourth = int(value * 4)
+        if fourth > self._last_quarter and fourth < 4:  # un annuncio ogni quarto, non ogni passo
+            self._last_quarter = fourth
+            if fourth:
+                _speak(_("{percent} percent.").format(percent=fourth * 25))
 
     def _on_done(self, ok: bool, text: str) -> None:
         log.info("Finito (%s): %s", "ok" if ok else "errore", text)
@@ -448,7 +448,7 @@ class Window(ui.GlassCard):
         self._ok.show()
         self._ok.setFocus()
         self._ok.setAccessibleDescription(text)
-        _parla(f"{self._title.text()}. {text}")
+        _speak(f"{self._title.text()}. {text}")
         if self.now:  # chi lancia --subito non vede la finestra: il tempo di sentire l'esito
             QTimer.singleShot(2000 if os.environ.get("GRILLO_MUTO") == "1" else 8000, self.close)
 
@@ -462,21 +462,21 @@ class Window(ui.GlassCard):
 def main() -> None:
     parser = argparse.ArgumentParser(prog="grillo.installa", description="Installs or removes Grillo.")
     parser.add_argument("--rimuovi", action="store_true", help="remove Grillo from this PC")
-    parser.add_argument("--cartella", type=Path, default=DEFAULT_DIR, help="where to install it")
+    parser.add_argument("--cartella", type=Path, default=DEFAULT_DIR, help="where to install it", dest='folder')
     parser.add_argument("--collegamenti", type=Path, help="where to put the shortcuts (for tests)")
-    parser.add_argument("--subito", action="store_true", help="do not wait for the click, and close at the end")
-    parser.add_argument("--non-avviare", action="store_true", help="do not start Grillo at the end (for tests)")
+    parser.add_argument("--subito", action="store_true", help="do not wait for the click, and close at the end", dest='immediately')
+    parser.add_argument("--non-avviare", action="store_true", help="do not start Grillo at the end (for tests)", dest='do_not_start')
     args = parser.parse_args()
     try:  # il diario dell'installazione, accanto a quello di Grillo
-        (args.cartella / "logs").mkdir(parents=True, exist_ok=True)
-        logging.basicConfig(level=logging.INFO, filename=args.cartella / "logs" / "installazione.log", encoding="utf-8",
+        (args.folder / "logs").mkdir(parents=True, exist_ok=True)
+        logging.basicConfig(level=logging.INFO, filename=args.folder / "logs" / "installazione.log", encoding="utf-8",
                             format="%(asctime)s %(levelname)s %(message)s")
     except OSError:
         pass
-    log.info("%s da %s verso %s", "Disinstallo" if args.rimuovi else "Installo", ROOT, args.cartella)
+    log.info("%s da %s verso %s", "Disinstallo" if args.rimuovi else "Installo", ROOT, args.folder)
     app = ui.app()
-    w = Window(args.rimuovi, ROOT, args.cartella, args.collegamenti, args.subito)
-    w.non_avviare = args.non_avviare
+    w = Window(args.rimuovi, ROOT, args.folder, args.collegamenti, args.immediately)
+    w.do_not_start = args.do_not_start
     w.show()
     sys.exit(app.exec())
 

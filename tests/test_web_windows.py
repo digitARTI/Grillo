@@ -20,111 +20,111 @@ def web():
     return pytest.importorskip("grillo.web")
 
 
-def _titolo(nome, livello):
-    return _("{name}, heading level {level}").format(name=nome, level=livello)
+def _title(name, level):
+    return _("{name}, heading level {level}").format(name=name, level=level)
 
 
-def _non_ce_ne(dove):
-    return _("There are no {things} {where}").format(things=_("more headings"), where=_(dove))
+def _no_more(where):
+    return _("There are no {things} {where}").format(things=_("more headings"), where=_(where))
 
 
-def _voce(web, nome, tipo=50020, livello=0):
-    v = web.Voce_()
-    v.el, v.rid, v.nome, v.tipo, v.livello, v.rif, v.aria, v.tab = (
-        SimpleNamespace(GetCurrentPattern=lambda n: None), (nome,), nome, tipo, livello, 0, "", False)
+def _voice(web, name, kind=50020, level=0):
+    v = web.Entry()
+    v.el, v.rid, v.name, v.kind, v.level, v.ref, v.aria, v.tab = (
+        SimpleNamespace(GetCurrentPattern=lambda n: None), (name,), name, kind, level, 0, "", False)
     return v
 
 
 @pytest.fixture
-def pagina_finta(web):
+def fake_page(web):
     """Una pagina senza thread di lettura: un paragrafo e un titolo, il cursore sul paragrafo."""
-    p = web.Pagina.__new__(web.Pagina)
-    detto = []
-    p.voce = SimpleNamespace(detto=detto, di=lambda testo, *a, **k: detto.append(testo))
-    p.ruoli = {}
-    p.indice = web.Indice(7, "Pagina")
-    p.indice.voci = [_voce(web, "Benvenuti"), _voce(web, "Notizie", livello=2)]
-    p.cursore = 0
-    p._sospeso = p._continua = None
-    p._in_corso = True  # la lettura del resto è già in corso: _richiedi non fa niente
+    p = web.Page.__new__(web.Page)
+    spoken = []
+    p.voice = SimpleNamespace(spoken=spoken, say=lambda text, *a, **k: spoken.append(text))
+    p.roles = {}
+    p.index = web.Index(7, "Pagina")
+    p.index.voices = [_voice(web, "Benvenuti"), _voice(web, "Notizie", level=2)]
+    p.cursor = 0
+    p._suspended = p._resume = None
+    p._in_progress = True  # la lettura del resto è già in corso: _richiedi non fa niente
     return p
 
 
-def test_titoli_oltre_la_parte_letta_aspetta(language, pagina_finta, web):
-    from grillo.tasti import VK
+def test_titles_beyond_the_read_part_waits(language, fake_page, web):
+    from grillo.keys import VK
 
-    pagina_finta.cursore = 1               # sull'ultimo titolo letto
-    pagina_finta.indice.completo = False   # nessun titolo nella parte letta
-    pagina_finta.vai_tipo(VK["h"], False, 0.0)
-    assert pagina_finta._sospeso is not None and not any(d.startswith(_("There are no {things} {where}").split("{")[0]) for d in pagina_finta.voce.detto)
-    assert pagina_finta.voce.detto == [_("Reading the rest of the page")]
+    fake_page.cursor = 1               # sull'ultimo titolo letto
+    fake_page.index.complete = False   # nessun titolo nella parte letta
+    fake_page.go_kind(VK["h"], False, 0.0)
+    assert fake_page._suspended is not None and not any(d.startswith(_("There are no {things} {where}").split("{")[0]) for d in fake_page.voice.spoken)
+    assert fake_page.voice.spoken == [_("Reading the rest of the page")]
 
 
-def test_titolo_trovato(language, pagina_finta):
-    from grillo.tasti import VK
+def test_title_found(language, fake_page):
+    from grillo.keys import VK
 
-    pagina_finta.vai_tipo(VK["h"], False, 0.0)
-    assert pagina_finta.cursore == 1 and pagina_finta.voce.detto == [_titolo("Notizie", 2)]
+    fake_page.go_kind(VK["h"], False, 0.0)
+    assert fake_page.cursor == 1 and fake_page.voice.spoken == [_title("Notizie", 2)]
     if language == "it":  # ancora
-        assert pagina_finta.voce.detto == ["Notizie, titolo di livello 2"]
+        assert fake_page.voice.spoken == ["Notizie, titolo di livello 2"]
 
 
-def test_all_indietro_non_si_aspetta(language, pagina_finta):
-    from grillo.tasti import VK
+def test_backwards_is_not_waited_for(language, fake_page):
+    from grillo.keys import VK
 
-    pagina_finta.indice.completo = False   # all'indietro c'è già tutto
-    pagina_finta.vai_tipo(VK["h"], True, 0.0)
-    assert pagina_finta._sospeso is None and pagina_finta.voce.detto == [_non_ce_ne("above")]
+    fake_page.index.complete = False   # all'indietro c'è già tutto
+    fake_page.go_kind(VK["h"], True, 0.0)
+    assert fake_page._suspended is None and fake_page.voice.spoken == [_no_more("above")]
     if language == "it":  # ancora
-        assert pagina_finta.voce.detto == ["Non ci sono altri titoli prima"]
+        assert fake_page.voice.spoken == ["Non ci sono altri titoli prima"]
 
 
-def test_il_tasto_h_passa_dalla_stessa_strada(language, pagina_finta, web, monkeypatch):
-    from grillo.tasti import VK
+def test_the_h_key_goes_the_same_way(language, fake_page, web, monkeypatch):
+    from grillo.keys import VK
 
     monkeypatch.setattr(web.user32, "GetForegroundWindow", lambda: 7)
-    monkeypatch.setattr(web, "titolo_finestra", lambda hwnd: "Pagina")
-    pagina_finta.cursore = 1
-    pagina_finta.indice.completo = False
-    pagina_finta.rapido(False, False, VK["h"], 0.0)
-    assert pagina_finta._sospeso is not None
-    pagina_finta.indice.voci.append(_voce(web, "Contatti", livello=2))
-    pagina_finta._sospeso[2]()             # arriva il resto della pagina: il tasto si rifà
-    assert pagina_finta.voce.detto[-1] == _titolo("Contatti", 2)
+    monkeypatch.setattr(web, "window_title", lambda hwnd: "Pagina")
+    fake_page.cursor = 1
+    fake_page.index.complete = False
+    fake_page.quick(False, False, VK["h"], 0.0)
+    assert fake_page._suspended is not None
+    fake_page.index.voices.append(_voice(web, "Contatti", level=2))
+    fake_page._suspended[2]()             # arriva il resto della pagina: il tasto si rifà
+    assert fake_page.voice.spoken[-1] == _title("Contatti", 2)
 
 
-def test_il_rotore_su_una_pagina_cambiata_non_usa_l_indice_vecchio(language, pagina_finta, web, monkeypatch):
-    from grillo.tasti import VK
+def test_the_rotor_on_a_changed_page_does_not_use_the_old_index(language, fake_page, web, monkeypatch):
+    from grillo.keys import VK
 
     monkeypatch.setattr(web.user32, "GetForegroundWindow", lambda: 7)
-    monkeypatch.setattr(web, "titolo_finestra", lambda hwnd: "Un'altra pagina")
-    arrivati, richiesti = [], []
-    pagina_finta._arriva = lambda pos, t, testo=None: arrivati.append(pos)
-    pagina_finta._richiedi = richiesti.append
-    pagina_finta.tasti = SimpleNamespace(rapidi=None)
-    pagina_finta.dal_rotore(VK["h"], False, 0.0)
-    assert pagina_finta.voce.detto == [_("Page loading")] and arrivati == []
+    monkeypatch.setattr(web, "window_title", lambda hwnd: "Un'altra pagina")
+    arrived, requested = [], []
+    fake_page._arrive = lambda pos, t, text=None: arrived.append(pos)
+    fake_page._request = requested.append
+    fake_page.keys = SimpleNamespace(quick_ones=None)
+    fake_page.from_rotor(VK["h"], False, 0.0)
+    assert fake_page.voice.spoken == [_("Page loading")] and arrived == []
     if language == "it":  # ancora
-        assert pagina_finta.voce.detto == ["Pagina in caricamento"]
-    assert pagina_finta.indice is None and richiesti == [7]
+        assert fake_page.voice.spoken == ["Pagina in caricamento"]
+    assert fake_page.index is None and requested == [7]
 
 
-def test_il_rotore_va_al_titolo_e_rilegge_l_indice_vecchio(language, pagina_finta, web, monkeypatch):
-    from grillo.tasti import VK
+def test_the_rotor_goes_to_the_title_and_rereads_the_old_index(language, fake_page, web, monkeypatch):
+    from grillo.keys import VK
 
     monkeypatch.setattr(web.user32, "GetForegroundWindow", lambda: 7)
-    monkeypatch.setattr(web, "titolo_finestra", lambda hwnd: "Pagina")
-    richiesti = []
-    pagina_finta._richiedi = richiesti.append
-    pagina_finta.indice.quando -= web.VECCHIO + 1
-    pagina_finta.dal_rotore(VK["h"], False, 0.0)
-    assert pagina_finta.voce.detto == [_titolo("Notizie", 2)] and richiesti == [7]
+    monkeypatch.setattr(web, "window_title", lambda hwnd: "Pagina")
+    requested = []
+    fake_page._request = requested.append
+    fake_page.index.when -= web.OLD_VALUE + 1
+    fake_page.from_rotor(VK["h"], False, 0.0)
+    assert fake_page.voice.spoken == [_title("Notizie", 2)] and requested == [7]
 
 
-def test_il_rotore_con_un_altra_finestra_davanti_esce_dalla_pagina(pagina_finta, web, monkeypatch):
-    from grillo.tasti import VK
+def test_the_rotor_with_another_window_in_front_leaves_the_page(fake_page, web, monkeypatch):
+    from grillo.keys import VK
 
     monkeypatch.setattr(web.user32, "GetForegroundWindow", lambda: 8)
-    pagina_finta.tasti = SimpleNamespace(rapidi=None)
-    pagina_finta.dal_rotore(VK["h"], False, 0.0)
-    assert pagina_finta.voce.detto == [] and pagina_finta.cursore == 0
+    fake_page.keys = SimpleNamespace(quick_ones=None)
+    fake_page.from_rotor(VK["h"], False, 0.0)
+    assert fake_page.voice.spoken == [] and fake_page.cursor == 0
