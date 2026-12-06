@@ -826,22 +826,35 @@ class Settings:
         done = self._other.get("imported") or {}
         return done.get("fingerprint") not in _fingerprints(env)
 
-    def import_env(self, env: Path) -> dict[str, list[str]]:
+    def import_env(self, env: Path, overwrite: bool = False) -> dict[str, list[str]]:
         """The .env values into the user's file, the keys into the credentials (reread to
-        check). The variables that Grillo no longer uses (for example RIZZO_URL) are ignored."""
+        check). The variables that Grillo no longer uses (for example RIZZO_URL) are ignored.
+        Only what the user has not set: a setting already in the user's file, or a key already in the
+        credentials, stays as it is (the package .env of an update must not undo the user's choices);
+        overwrite=True (--import-env, asked by hand) replaces them. An empty variable is not imported."""
         from dotenv import dotenv_values
 
-        outcome: dict[str, list[str]] = {"importate": [], "chiavi": [], "ignorate": [], "scartate": []}
+        outcome: dict[str, list[str]] = {"importate": [], "chiavi": [], "ignorate": [], "scartate": [],
+                                         "tenute": []}
+        # What the user has, as it was before the import: a setting the import writes can still take the
+        # value of another name of the same setting further on (READER_VOICE and LETTORE_VOCE), as before.
+        with self._lock:
+            users = set(self._user)
+        written: set[str] = set()
         for name, raw in dotenv_values(env).items():
             if raw is None or not raw.strip():
                 continue
             spec = _BY_VARIABLE.get(name)
             if spec is None:
                 outcome["ignorate"].append(name)
+            elif not overwrite and spec.key not in written and (
+                    spec.key in users or (spec.kind == "segreto" and self.credentials.read(spec.key))):
+                outcome["tenute"].append(name)
             elif spec.kind == "segreto":
                 self.credentials.write(spec.key, raw.strip())
                 if self.credentials.read(spec.key) != raw.strip():
                     raise RuntimeError(f"The key {name} cannot be read back from the credentials")
+                written.add(spec.key)
                 outcome["chiavi"].append(name)
             else:
                 try:
@@ -851,6 +864,7 @@ class Settings:
                     continue
                 with self._lock:
                     self._user[spec.key] = v
+                written.add(spec.key)
                 outcome["importate"].append(name)
         with self._lock:
             self._other["imported"] = {"from": str(env), "fingerprint": _fingerprint(env),
@@ -955,6 +969,7 @@ def _open(credentials: Credentials | None = None) -> Settings:
             outcome = spec.import_env(env)
             spec.note.append(f"Imported {env}: {len(outcome['importate'])} settings, "
                             f"{len(outcome['chiavi'])} keys in the Windows credentials"
+                            + (f"; kept the user's {', '.join(outcome['tenute'])}" if outcome["tenute"] else "")
                             + (f"; ignored {', '.join(outcome['ignorate'])}" if outcome["ignorate"] else "")
                             + (f"; discarded {'; '.join(outcome['scartate'])}" if outcome["scartate"] else ""))
         except Exception as e:
@@ -1017,7 +1032,7 @@ def main(argv: list[str] | None = None) -> None:
                   f"{spec.default!r} | {', '.join(spec.env) or '-'} |")
         return
     if a.import_env:
-        outcome = i.import_env(Path(a.import_env))
+        outcome = i.import_env(Path(a.import_env), overwrite=True)  # asked by hand: the .env wins
         print(_("Imported: {names}").format(names=", ".join(outcome["importate"]) or "-"))
         print(_("Keys in the credentials: {names}").format(names=", ".join(outcome["chiavi"]) or "-"))
         print(_("Ignored: {names}").format(names=", ".join(outcome["ignorate"]) or "-"))

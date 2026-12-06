@@ -40,7 +40,8 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
   «Impostazioni di Grillo» and «Disinstalla Grillo». A reinstall in the other language replaces them, it does not
   add a second pair;
 - a check box, on by default, to start Grillo when you sign in to Windows, one, on by default, for the desktop icon,
-  and one to start it at the end. The Ctrl+Alt+G key is on the Start menu shortcut, which is always there: Windows
+  and one to start it at the end. A reinstall or an update keeps the previous choices; the desktop icon is on by
+  default only on a first install, so updating an install that never offered it (0.1.1-0.1.10) does not add one. The Ctrl+Alt+G key is on the Start menu shortcut, which is always there: Windows
   reads these keys only from shortcuts in the Start menu and on the desktop, and it works even without the icon;
 - uninstalling (`unins000.exe`) removes the folder, and asks whether to also remove the settings, the memory of the
   apps and the keys in the Credential Manager. **The default answer is «No», even in silent mode:** whoever uninstalls

@@ -15,8 +15,9 @@ In the package:
 - .env       the settings of this PC's .env **without keys** (since 19/11/2026, a decision of the
              owner): everyone puts their own in the first-start wizard or in the
              settings, and it ends up in their user's Credential Manager. At first start
-             Grillo imports the .env into the user's settings. Board and microphone
-             automatic, decider on the brain's engine;
+             Grillo imports the .env into the settings the user has not set. Board and microphone
+             automatic, decider on the PC; no voice (empty: the default of the user's language), and
+             the package is not built if the .env names one;
 - policies.json with --solo-lettore: the assistant off by default;
 - «Install Grillo.cmd», README.txt (English, then Italian) and SOURCE_CODE.txt.
 
@@ -353,6 +354,22 @@ def secret_names() -> set[str]:
     return names
 
 
+def voice_variables() -> set[str]:
+    """The .env variables that name a voice. A voice is of one language: the package is for every language,
+    and an empty voice is the default of the user's language (grillo/languages)."""
+    from grillo.settings import SCHEMA
+
+    return {e for key, spec in SCHEMA.items() if re.search(r"\.voice_(?!engine$)", key) for e in spec.env}
+
+
+def pinned_voices(text: str) -> list[str]:
+    """The voice variables that have a value in the text of a .env."""
+    import io
+
+    values = dotenv_values(stream=io.StringIO(text))
+    return sorted(n for n in voice_variables() if (values.get(n) or "").strip())
+
+
 def write_env(dst: Path) -> None:
     """The package's .env: this PC's settings without any key. Everyone puts their own
     (first-start wizard or settings), and it ends up in their user's Credential Manager."""
@@ -380,6 +397,11 @@ def write_env(dst: Path) -> None:
         v = (values.get(name) or "").strip()
         if len(v) >= 8 and v in text:
             raise SystemExit(f"The value of {name} is still in the package .env: not creating it")
+    # No voice of this PC: it would be every user's voice, whatever their language.
+    if pinned := pinned_voices(text):
+        raise SystemExit(f"{event_source} names a voice ({', '.join(f'{n}={values.get(n)}' for n in pinned)}): "
+                         "the package would give it to every user, whatever their language. Leave it empty "
+                         "(KOKORO_VOICE=) and choose your voice in Grillo's settings, then build again")
     (dst / ".env").write_text(text, encoding="utf-8")
     log(f"  .env without keys (removed: {', '.join(sorted(removed)) or 'none'}; no longer used: "
         f"{', '.join(sorted(old_cells)) or 'none'})")

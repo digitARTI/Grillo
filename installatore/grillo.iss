@@ -130,8 +130,14 @@ it.VoiceRemoved=Grillo è stato tolto da questo PC.
 
 [Tasks]
 ; The names «avvio» and «desktop» never change: Inno keeps the user's choices by name (compat-contracts 4.3).
+; On a reinstall or an update Inno pre-selects what the previous install recorded (UsePreviousTasks). A task the
+; previous install did not have would get its default: «desktop» came with 0.1.12, so checkedonce, or an update of
+; an older install puts an icon on a desktop that had none. checkedonce: on by default only on a first install;
+; with an install already there it starts off, and a choice already recorded still wins. «avvio» keeps no flag:
+; every install since 0.1.1 recorded it, and on a first install (also over an old zip install, whose Startup
+; shortcut [InstallDelete] removes) Grillo starting at sign-in is the default.
 Name: "avvio"; Description: "{cm:TaskStartup}"
-Name: "desktop"; Description: "{cm:TaskDesktop}"
+Name: "desktop"; Description: "{cm:TaskDesktop}"; Flags: checkedonce
 
 [Files]
 Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "Install Grillo.cmd,Installa Grillo.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
