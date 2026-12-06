@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Banco di prova della percezione: misura sulle schermate registrate (registra.bat) quanto
-Grillo vede e quanto riconosce le schermate, senza toccare lo schermo.
+"""Perception bench: on the recorded screens (registra.bat) measures how much
+Grillo sees and how well it recognizes the screens, without touching the screen.
 
     .venv\\Scripts\\python tools\\bench_perception.py
 
-I casi stanno in banco/casi.json, per esempio:
+The cases are in banco/casi.json, for example:
 
   [{"schermata": "olk__posta-in-arrivo__101500",
     "trova": ["Chatta con Copilot", "Nuova mail"],
     "stessa_di": ["olk__posta-in-arrivo__110200"],
     "diversa_da": ["olk__copilot__101600"]}]
 
-  trova       scritte o controlli che devono comparire tra quelli letti (icone comprese,
-              quando ci sarà il rilevatore di icone)
-  stessa_di   schermate che la mappa delle app deve riconoscere come la stessa
-  diversa_da  schermate che deve tenere distinte
+  trova       texts or controls that must appear among those read (icons included,
+              once there is the icon detector)
+  stessa_di   screens that the app map must recognize as the same
+  diversa_da  screens that it must keep apart
 
-Senza casi mostra soltanto cosa vede in ogni schermata registrata.
+Without cases it only shows what it sees in each recorded screen.
 """
 
 import json
@@ -96,7 +96,7 @@ def main() -> None:
 
 
 def compare_ocr(cases: list[dict], names: list[str]) -> None:
-    """Rilegge le immagini registrate con ogni motore OCR: quante scritte attese trova e in quanto tempo."""
+    """Re-reads the recorded images with every OCR engine: how many expected texts it finds and in how long."""
     import time
 
     from PIL import Image
@@ -113,7 +113,7 @@ def compare_ocr(cases: list[dict], names: list[str]) -> None:
                 continue
             img = Image.open(png)
             if not seconds:
-                ocr.read_image(img, engine=engine)  # il primo giro carica i modelli
+                ocr.read_image(img, engine=engine)  # the first round loads the models
             t0 = time.monotonic()
             seen = [t.lower() for t, _ in ocr.read_image(img, engine=engine)]
             seconds.append(time.monotonic() - t0)

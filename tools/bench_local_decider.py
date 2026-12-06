@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Banco del decisore locale (grillo/local_decider.py): quale reranker, con che soglia e margine.
+"""Bench of the local decider (grillo/local_decider.py): which reranker, with what threshold and margin.
 
-    .venv\\Scripts\\python tools\\bench_local_decider.py              tutti i modelli in modelli\\decisore
-    .venv\\Scripts\\python tools\\bench_local_decider.py --dettagli   caso per caso, con il modello scelto
+    .venv\\Scripts\\python tools\\bench_local_decider.py              all the models in modelli\\decisore
+    .venv\\Scripts\\python tools\\bench_local_decider.py --dettagli   case by case, with the chosen model
 
-Gli stessi casi di tools/bench_choice.py: «taratura» (75 finestre come quelle del PC finto, molti
-senza risposta giusta, «0», o ambigui, «?») per scegliere soglia e margine, e «ufficiali» (banco del
-decisore e decisioni s-decisore della suite) per controllarli. La regola: nessun clic sbagliato; poi
-più casi decisi possibile. Sui «0» e «?» qualunque scelta è un errore. Prima del reranker c'è la
-regola sulle parole (choice.py), come in decider.choose: si misura anche la catena intera.
+The same cases as tools/bench_choice.py: «taratura» (tuning: 75 windows like those of the fake PC, many
+with no right answer, «0», or ambiguous, «?») to choose threshold and margin, and «ufficiali» (official: decider
+bench and the s-decisore decisions of the suite) to check them. The rule: no wrong click; then
+as many cases decided as possible. On «0» and «?» any choice is an error. Before the reranker comes the
+word rule (choice.py), as in decider.choose: the whole chain is measured too.
 """
 
 import argparse
@@ -76,7 +76,7 @@ def main() -> None:
                   f"senza risposta mediana {statistics.median(without):.2f} (max {max(without):.2f}). "
                   f"Tempo: mediana {statistics.median(ms):.0f} ms, max {max(ms):.0f} ms "
                   f"({statistics.median(p['n'] for p in pp):.0f} candidati di mediana)")
-        # Soglia e margine dalla taratura: zero errori, poi più decisi (con la regola davanti).
+        # Threshold and margin from the tuning: zero errors, then as many decided as possible (with the rule in front).
         best = []
         for threshold in THRESHOLDS:
             for margin in MARGINS:

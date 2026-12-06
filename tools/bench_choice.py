@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Banco della scelta locale del controllo (grillo/choice.py), senza rete e senza schermo.
+"""Bench of the local choice of the control (grillo/choice.py), with no network and no screen.
 
-    .venv\\Scripts\\python tools\\bench_choice.py            casi, tempi, errori
-    .venv\\Scripts\\python tools\\bench_choice.py --dettagli casi uno per uno
-    .venv\\Scripts\\python tools\\bench_choice.py --griglia  ordine dei candidati con e senza e5
+    .venv\\Scripts\\python tools\\bench_choice.py            cases, timings, errors
+    .venv\\Scripts\\python tools\\bench_choice.py --dettagli case by case
+    .venv\\Scripts\\python tools\\bench_choice.py --griglia  order of the candidates with and without e5
 
-Due insiemi:
-- «ufficiali»: i casi di tools/bench_decider.py e le decisioni «s-decisore» della suite del modello,
-  scritti prima della scelta locale (servono da prova, non per tarare);
-- «taratura»: finestre come quelle del PC finto, con obiettivi come li scrive il cervello (a parole,
-  o con un nome tra «» che non è proprio quello del controllo), molti senza risposta giusta tra i
-  candidati («0») o ambigui («?»).
-Per ogni insieme: quanti casi la scelta locale decide da sola (il resto va al decisore in rete) e
-quanti di questi sbaglia. Su «0» e «?» qualunque scelta locale è un errore: deve decidere il modello.
+Two sets:
+- "official" («ufficiali»): the cases of tools/bench_decider.py and the «s-decisore» decisions of the model suite,
+  written before the local choice (they serve as a test, not for tuning);
+- "tuning" («taratura»): windows like those of the fake PC, with goals as the brain writes them (in words,
+  or with a name between «» that is not exactly the control's own), many with no right answer among the
+  candidates («0») or ambiguous («?»).
+For each set: how many cases the local choice decides by itself (the rest goes to the network decider) and
+how many of these it gets wrong. On «0» and «?» any local choice is an error: the model must decide.
 """
 
 import argparse
@@ -71,7 +71,7 @@ CALCULATOR = CHROME + [f"pulsante «{n}»" for n in (
     "Zero", "Uno", "Due", "Tre", "Quattro", "Cinque", "Sei", "Sette", "Otto", "Nove", "Più", "Meno",
     "Moltiplica per", "Dividi per", "Uguale a", "Cancella", "Cancella voce", "Virgola decimale", "Percentuale")]
 
-# (finestra, controlli, obiettivo, risposta): la risposta è l'etichetta giusta, «0» se non c'è, «?» se ambiguo.
+# (window, controls, goal, answer): the answer is the right label, «0» if there is none, «?» if ambiguous.
 CALIBRATION = [
     ("Posta in arrivo - Outlook", OUTLOOK, "il pulsante per rispondere solo al mittente", "pulsante «Rispondi»"),
     ("Posta in arrivo - Outlook", OUTLOOK, "pulsante «Rispondi a tutti»", "pulsante «Rispondi a tutti»"),
@@ -161,7 +161,7 @@ def official() -> list[tuple[str, list[str], str, str]]:
 
 
 def options_of(labels: list[str]) -> dict[str, str]:
-    """Come screen._resolve: numeri dei controlli e «nessuno di questi»."""
+    """Like screen._resolve: control numbers and «nessuno di questi» ("none of these")."""
     o = {str(i + 1): e for i, e in enumerate(labels)}
     o["0"] = "nessuno di questi"
     return o
@@ -187,9 +187,9 @@ def trial(cases, details: bool = False) -> dict:
 
 
 def grid(sets) -> None:
-    """Perché il modello di significato non si usa: dove sta la risposta giusta nell'ordine dei
-    candidati, ordinati in modi diversi (conterebbe se al decisore si dessero solo i primi k), e
-    quanto il primo stacca il secondo."""
+    """Why the meaning model is not used: where the right answer sits in the order of the
+    candidates, sorted in different ways (it would matter if the decider were given only the first k), and
+    how far the first is ahead of the second."""
     import math
 
     import numpy as np
@@ -197,17 +197,17 @@ def grid(sets) -> None:
     from grillo import screen
 
     t0 = time.perf_counter()
-    embedder = route.Embedding()  # «query: » da tutte e due le parti, come in instrada.py
+    embedder = route.Embedding()  # «query: » on both sides, as in route.py
     print(f"Modello caricato in {time.perf_counter() - t0:.1f} s")
 
     def by_words(goal, labels):
-        """Parole in comune pesate per rarità tra i candidati: «Costa», che ha uno solo, conta più di «chat»."""
+        """Words in common weighted by rarity among the candidates: «Costa», which has only one, counts more than «chat»."""
         ha = [choice.in_common(goal, e) for e in labels]
         weight = {w: math.log(1 + len(ha) / sum(w in h for h in ha)) for h in ha for w in h}
         total = sum(weight.values()) or 1.0
         return np.array([sum(weight[w] for w in h) / total for h in ha])
 
-    def by_similarity(goal, labels):  # quello di screen._resolve
+    def by_similarity(goal, labels):  # the one from screen._resolve
         names = [re.sub(r"^.*?«(.*)»$", r"\1", e) for e in labels]
         return np.array([screen._similarity(goal, screen.Control(0, "", n, (0, 0, 0, 0), None)) for n in names])
 
@@ -240,13 +240,13 @@ def main() -> None:
     ap.add_argument("--griglia", action="store_true", dest='grid')
     a = ap.parse_args()
     sets = {"ufficiali": official(), "taratura": CALIBRATION}
-    if a.grid:  # solo qui serve il modello: la scelta non lo usa
+    if a.grid:  # only here is the model needed: the choice does not use it
         grid(sets)
         return
     for name, cases in sets.items():
         print(f"== {name}")
         choice._words.cache_clear()
-        choice.same_word.cache_clear()  # primo giro con le etichette nuove, il secondo già viste
+        choice.same_word.cache_clear()  # first round with the new labels, the second already seen
         r = trial(cases, a.details)
         warm = trial(cases)["tempi"]
         without = sum(1 for c in cases if c[3] in ("0", "?"))

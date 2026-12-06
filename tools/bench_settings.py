@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prova dal vivo delle impostazioni con il lettore di Grillo (criterio della fase 5 del piano).
+"""Live test of the settings with Grillo's reader (criterion of phase 5 of the plan).
 
     .venv\\Scripts\\python tools\\bench_settings.py
 
-Apre la finestra delle impostazioni (python -m grillo --impostazioni, in un altro processo, con
-un file delle impostazioni di prova) e la percorre con tasti veri: per ogni categoria freccia giù,
-Tab nella pagina e Maiuscolo+Tab per tornare all'elenco. Controlla che il lettore dica il nome
-della categoria e quello del primo controllo della pagina, e dopo quanto. Alla fine Esc: niente
-viene salvato. Per un minuto circa tastiera e primo piano sono occupati: non toccare niente.
+Opens the settings window (python -m grillo --impostazioni, in another process, with
+a test settings file) and walks through it with real keys: for each category down arrow,
+Tab in the page and Shift+Tab to go back to the list. Checks that the reader says the name
+of the category and that of the first control of the page, and how long after. At the end Esc: nothing
+is saved. For about a minute keyboard and foreground are busy: touch nothing.
 """
 
 import faulthandler
@@ -35,13 +35,13 @@ from grillo.i18n import _  # noqa: E402
 from grillo.reader import Reader  # noqa: E402
 from grillo.speech import Speaker  # noqa: E402
 
-TITLE = _("Grillo settings")  # il titolo della finestra, nella lingua di Grillo
+TITLE = _("Grillo settings")  # the window title, in Grillo's language
 TAB, SHIFT, DOWN, INS, ESC = 0x09, 0x10, 0x28, 0x2D, 0x1B
 PAUSE = 0.7
 
 
 def expected() -> list[tuple[str, str]]:
-    """(categoria, primo controllo della pagina) nell'ordine della finestra."""
+    """(category, first control of the page) in the window's order."""
     out = []
     for cat in I.CATEGORIES:
         name = I.category_name(cat)
@@ -49,7 +49,7 @@ def expected() -> list[tuple[str, str]]:
             out.append((name, _("Export the settings")))
             continue
         all_ones = [spec for spec in I.SCHEMA.values() if spec.category == cat]
-        voices = [spec for spec in all_ones if not spec.advanced] or all_ones  # solo avanzate: la pagina le mostra
+        voices = [spec for spec in all_ones if not spec.advanced] or all_ones  # only advanced: the page shows them
         if voices:
             out.append((name, voices[0].label_text()))
     return out
@@ -86,7 +86,7 @@ def main() -> None:
 
         time.sleep(1.0)
         for i, (category, first) in enumerate(expected()):
-            if i == 0:  # l'elenco è già sulla prima categoria: Grillo+Tab la dice
+            if i == 0:  # the list is already on the first category: Grillo+Tab says it
                 step(f"Grillo+Tab: {category}", lambda: (key(INS, up=False), key(TAB), key(INS, down=False)),
                       category)
             else:

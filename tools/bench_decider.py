@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Confronta i decisori (locale, llm, jev) su casi finti di "cosa cliccare".
+"""Compares the deciders (local, llm, jev) on fake "what to click" cases.
 
     .venv\\Scripts\\python tools\\bench_decider.py locale llm jev
 
-Ogni caso ha i controlli di una finestra e la risposta giusta. Non tocca lo schermo.
-Con la regola sulle parole accesa (choice.py) i casi che decide lei non vanno al motore: per
-provare solo il motore, GRILLO_LOCAL_CHOICE=0.
+Each case has the controls of a window and the right answer. It does not touch the screen.
+With the word rule on (choice.py) the cases it decides do not reach the engine: to
+test the engine alone, GRILLO_LOCAL_CHOICE=0.
 """
 
 import os

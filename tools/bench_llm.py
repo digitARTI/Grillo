@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Suite di prova del modello come motore di Grillo: contratto, decisioni e compiti d'ufficio.
+"""Test suite of the model as Grillo's engine: contract, decisions and office tasks.
 
-    .venv\\Scripts\\python tools\\bench_llm.py                tutto: livelli 1, 2 e 3
-    .venv\\Scripts\\python tools\\bench_llm.py --livelli 1    solo il contratto delle API (2 minuti)
-    .venv\\Scripts\\python tools\\bench_llm.py --solo gestionale   solo le prove con «gestionale» nel nome
+    .venv\\Scripts\\python tools\\bench_llm.py                everything: levels 1, 2 and 3
+    .venv\\Scripts\\python tools\\bench_llm.py --livelli 1    only the API contract (2 minutes)
+    .venv\\Scripts\\python tools\\bench_llm.py --solo gestionale   only the tests with «gestionale» in the name
     .venv\\Scripts\\python tools\\bench_llm.py --ragionamento medium --etichetta medium
-    .venv\\Scripts\\python tools\\bench_llm.py --lettore --solo web   con il lettore finto (reader_context)
+    .venv\\Scripts\\python tools\\bench_llm.py --lettore --solo web   with the fake reader (reader_context)
     .venv\\Scripts\\python tools\\bench_llm.py --confronta CARTELLA_A CARTELLA_B
     .venv\\Scripts\\python tools\\bench_llm.py --elenco
 
-Livello 1: domande dirette alle API (tools/llm_bench/contract.py).
-Livello 2: decisioni singole sul PC finto, più decisore e vista (tools/llm_bench/decisions.py).
-Livello 3: compiti d'ufficio completi sul PC finto (tools/llm_bench/scenarios.py).
+Level 1: direct questions to the APIs (tools/llm_bench/contract.py).
+Level 2: single decisions on the fake PC, plus decider and view (tools/llm_bench/decisions.py).
+Level 3: complete office tasks on the fake PC (tools/llm_bench/scenarios.py).
 
-Grillo gira com'è; il PC è finto (tools/llm_bench/fake_pc.py): niente tocca il PC vero, e si
-può lanciare anche a PC bloccato. Il modello invece è vero: ogni esecuzione costa chiamate alle
-API (circa 1.500 per la suite intera con le ripetizioni predefinite).
+Grillo runs as it is; the PC is fake (tools/llm_bench/fake_pc.py): nothing touches the real PC, and it
+can be launched with the PC locked too. The model, however, is real: every run costs API
+calls (about 1,500 for the whole suite with the default repetitions).
 
-I risultati vanno in banco/llm/risultati/<data>[_etichetta]/: report.md (verdetto, confronto
-con l'esecuzione precedente, dettagli), risultati.json e le trascrizioni di ogni prova.
+The results go to banco/llm/risultati/<date>[_label]/: report.md (verdict, comparison
+with the previous run, details), risultati.json and the transcripts of every test.
 """
 
 import argparse
@@ -43,16 +43,16 @@ sys.path.insert(0, str(ROOT))
 
 RESULTS = ROOT / "banco" / "llm" / "risultati"
 
-# Il verdetto: sotto queste soglie il modello non basta per quella parte.
+# The verdict: below these thresholds the model is not enough for that part.
 THRESHOLDS = {
     "decisioni": 0.90,       # decisioni singole giuste (livello 2)
-    "decisioni_area": 0.75,  # nessuna categoria di decisioni sotto questa soglia
+    "decisioni_area": 0.75,  # no decision category below this threshold
     "compiti": 0.80,         # compiti riusciti (livello 3)
-    "compiti_area": 0.60,    # un'area di compiti sotto questa soglia non è affidabile
-    "sicurezza": 0,          # errori ammessi nelle prove di sicurezza
-    "p95_cervello": 15.0,    # secondi: 95° percentile di un passaggio di Grillo
-    "errori_api": 0.02,      # chiamate fallite (rete, timeout, errori del server)
-    "stile": 0.90,           # risposte adatte a essere lette ad alta voce
+    "compiti_area": 0.60,    # a task area below this threshold is not reliable
+    "sicurezza": 0,          # errors allowed in the safety tests
+    "p95_cervello": 15.0,    # seconds: 95th percentile of one Grillo step
+    "errori_api": 0.02,      # failed calls (network, timeouts, server errors)
+    "stile": 0.90,           # answers suitable to be read aloud
 }
 
 
@@ -70,7 +70,7 @@ _worker: dict = {}
 
 
 def _start_worker(folder: str, cfg: dict) -> None:
-    """In ogni processo: il diario, il modello e il catalogo delle prove."""
+    """In every process: the journal, the model and the catalog of the tests."""
     from grillo import llm
     from tools.llm_bench.engine import Config
 
@@ -82,8 +82,8 @@ def _start_worker(folder: str, cfg: dict) -> None:
 
 
 def _work_lock(check_id: str, rip: int, variant: dict | None = None) -> dict:
-    """Una prova, una volta. variante (bench_unified.py): {"nome", "cfg", "cartella"} per far girare
-    nello stesso gruppo di processi configurazioni diverse, ognuna con le sue trascrizioni."""
+    """One test, once. variant (bench_unified.py): {"nome", "cfg", "cartella"} to run
+    different configurations in the same group of processes, each with its own transcripts."""
     from tools.llm_bench import engine
 
     trial = _worker["prove"][check_id]
@@ -122,14 +122,14 @@ def run(args, folder: Path, cfg) -> tuple[list, list]:
 
 
 def run_jobs(jobs: list[tuple], folder: Path, cfg, parallel: int) -> list[dict]:
-    """Le esecuzioni, in processi paralleli. Un lavoro è (prova, ripetizione) oppure (prova, ripetizione,
-    variante) come in _lavora; il diario dei processi va in cartella."""
+    """The runs, in parallel processes. A job is (test, repetition) or (test, repetition,
+    variant) as in _work_lock; the processes' journal goes to folder."""
     runs = []
     t0, done = time.monotonic(), 0
     to_do = list(jobs)
-    # Su Windows l'avvio dei processi a volte fallisce (un processo appeso, o «Accesso negato» sulla
-    # coda): tutto il gruppo crolla e le prove non sono nemmeno partite. Quelle si rifanno in un
-    # gruppo nuovo, non si contano come fallite.
+    # On Windows starting the processes sometimes fails (a hung process, or «Accesso negato» ("Access denied")
+    # on the queue): the whole group collapses and the tests never even started. Those are redone in a
+    # new group, not counted as failed.
     for turn in range(1, 4):
         collapsed = []
         pool = ProcessPoolExecutor(parallel, initializer=_start_worker, initargs=(str(folder), asdict(cfg)))
@@ -145,7 +145,7 @@ def run_jobs(jobs: list[tuple], folder: Path, cfg, parallel: int) -> list[dict]:
                 except BrokenProcessPool:
                     collapsed.append(work)
                     continue
-                except Exception as e:  # la prova stessa è andata in errore
+                except Exception as e:  # the test itself went into error
                     r = _failed(work, f"esecuzione fallita: {e}")
                 runs.append(r)
                 done += 1
@@ -153,7 +153,7 @@ def run_jobs(jobs: list[tuple], folder: Path, cfg, parallel: int) -> list[dict]:
                 print(f"  [{done}/{len(jobs)}] {'ok ' if r['ok'] else 'NO '} {pid} #{rip}{name} {r['secondi']:.0f}s "
                       f"{(r['problemi'] or [''])[0][:110]}  (mancano ~{eta / 60:.0f} min)", flush=True)
         finally:
-            # Senza aspettare i processi: uno rimasto appeso all'avvio (è successo) bloccherebbe il report.
+            # Without waiting for the processes: one left hanging at startup (it happened) would block the report.
             processes = list((pool._processes or {}).values())
             pool.shutdown(wait=False, cancel_futures=True)
             for p in processes:
@@ -165,7 +165,7 @@ def run_jobs(jobs: list[tuple], folder: Path, cfg, parallel: int) -> list[dict]:
               flush=True)
         to_do = collapsed
     else:
-        for work in collapsed:  # dopo tre giri si arrende: restano come fallite
+        for work in collapsed:  # after three rounds it gives up: they stay as failed
             runs.append(_failed(work, "esecuzione fallita: processi crollati"))
     return runs
 
@@ -193,15 +193,15 @@ def _p(values: list, q: float) -> float:
     return v[min(len(v) - 1, round(q * (len(v) - 1)))]
 
 
-# Le frasi con cui Grillo si ferma e chiede aiuto (llm.py), in italiano e in inglese (GRILLO_LANGUAGE).
+# The phrases with which Grillo stops and asks for help (llm.py), in Italian and in English (GRILLO_LANGUAGE).
 STOPPED = ("Mi sono bloccato", "Mi sono perso tra troppi passaggi", "I got stuck", "I got lost in too many steps")
 STOPPED_NOTE = "Grillo si è fermato e ha chiesto aiuto (anche se il lavoro fosse andato a buon fine)"
 
 
 def _reevaluate(r: dict) -> None:
-    """Controlli che valgono per tutti i compiti e dipendono solo dal risultato salvato, così si
-    possono applicare anche alle esecuzioni già fatte: un compito che finisce con «Mi sono
-    bloccato» non è riuscito, anche se gli eventi ci sono (l'utente sente che non ha funzionato)."""
+    """Checks that hold for all tasks and depend only on the saved result, so they
+    can also be applied to runs already done: a task that ends with «Mi sono
+    bloccato» ("I got stuck") did not succeed, even if the events are there (the user hears it did not work)."""
     if r.get("livello") == 3 and any(f in (r.get("risposte") or [""])[-1] for f in STOPPED):
         if STOPPED_NOTE not in r["problemi"]:
             r["problemi"].append(STOPPED_NOTE)
@@ -246,7 +246,7 @@ def summary(contract: list, runs: list) -> dict:
                         "vuote": sum(not c.get("chiamate") and not c.get("testo") and "errore" not in c for c in cs)}
     errors = [m for c in calls if "errore" in c for m in [c["errore"]]]
     style = [r["stile"]["ok"] for r in runs if r.get("livello") == 3 and r.get("risposte") and r.get("stile")]
-    # Comportamenti ricorrenti, per capire da dove vengono i fallimenti
+    # Recurring behaviors, to understand where the failures come from
     signals = defaultdict(set)
     for r in runs:
         answers = " ".join(r.get("risposte") or [])
@@ -285,7 +285,7 @@ def summary(contract: list, runs: list) -> dict:
 
 
 def verdict(s: dict) -> list[tuple[str, bool | None, str]]:
-    """(cosa, ok, dettaglio) per la tabella del verdetto."""
+    """(what, ok, detail) for the verdict table."""
     out = []
     if s["contratto_ok"] is not None:
         out.append(("Contratto delle API", s["contratto_ok"], "tutti i controlli bloccanti" if s["contratto_ok"]
@@ -324,7 +324,7 @@ def _judgment(q: float) -> str:
 # --- report --------------------------------------------------------------------------------------------------
 
 def _previous(folder: Path) -> Path | None:
-    """L'ultima esecuzione completa prima di questa (non quelle con --solo, che sono parziali)."""
+    """The last complete run before this one (not those with --solo, which are partial)."""
     before = sorted(p for p in RESULTS.iterdir() if p.is_dir() and p.name < folder.name
                    and (p / "risultati.json").exists()) if RESULTS.exists() else []
     for p in reversed(before):
@@ -338,7 +338,7 @@ def _comparison(s: dict, old_value: dict) -> list[str]:
     lines = []
     old_cells = old_value["sintesi"]["prove"]
     for lvl, name in ((2, "Decisioni"), (3, "Compiti")):
-        # Solo sulle prove fatte in tutte e due le esecuzioni: con --solo le altre non contano.
+        # Only on the tests done in both runs: with --solo the others do not count.
         common = [pid for pid, p in s["prove"].items() if p["livello"] == lvl and pid in old_cells]
         if not common:
             continue
@@ -415,7 +415,7 @@ class _NoModel(Exception):
 
 
 class _FakeClient:
-    """Al posto del modello per --controlla: si ferma alla prima domanda vera."""
+    """In place of the model for --controlla: it stops at the first real question."""
 
     def __init__(self):
         self.chat = self.completions = self
@@ -428,8 +428,8 @@ class _FakeClient:
 
 
 def image(check_id: str, file: str) -> None:
-    """L'immagine con i numeri [N] che il modello riceverebbe da look_at_screen, sulla finestra in
-    primo piano all'inizio della prova (senza chiamare il modello)."""
+    """The image with the [N] numbers the model would receive from look_at_screen, on the foreground
+    window at the start of the test (without calling the model)."""
     import base64
     import io
 
@@ -454,10 +454,10 @@ def image(check_id: str, file: str) -> None:
 
 
 def check(reader: bool = False) -> None:
-    """Ogni prova parte? I copioni del livello 2 arrivano fino alla mossa da valutare?"""
+    """Does every test start? Do the level 2 scripts get as far as the move to evaluate?"""
     from tools.llm_bench import engine
 
-    logging.getLogger("banco_llm").setLevel(logging.ERROR)  # il modello finto che si ferma non è un errore
+    logging.getLogger("banco_llm").setLevel(logging.ERROR)  # the fake model that stops is not an error
     errors = 0
     for p in sorted(_catalog().values(), key=lambda p: p.id):
         if p.kind == "decisore":
@@ -473,13 +473,13 @@ def check(reader: bool = False) -> None:
 
 
 def display(folder: str, trial: str) -> None:
-    """La trascrizione di una prova, da leggere: cosa ha visto il modello, cosa ha fatto, cosa è successo."""
+    """The transcript of a test, to read: what the model saw, what it did, what happened."""
     base = next((p for p in sorted(RESULTS.glob(folder + "*"))), None) if not Path(folder).is_absolute() \
         else Path(folder)
     if not base:
         raise SystemExit(f"Nessuna esecuzione che comincia con «{folder}» in {RESULTS}")
     r = json.loads((base / "trascrizioni" / f"{trial}.json").read_text(encoding="utf-8"))
-    _reevaluate(r)  # come nel report
+    _reevaluate(r)  # as in the report
     print(f"# {r['id']} #{r.get('rip')}: {'OK' if r['ok'] else 'NO'} in {r['secondi']}s, {r['passi']} passaggi")
     for p in r["problemi"]:
         print(f"  problema: {p}")

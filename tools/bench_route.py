@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Banco del classificatore dei comandi detti (grillo/route.py) su questo portatile.
+"""Bench of the spoken-command classifier (grillo/route.py) on this laptop.
 
     .venv\\Scripts\\python tools\\bench_route.py [--modello int8|fp32|tutti]
 
-La lingua è quella di Grillo (GRILLO_LANGUAGE=it o en): esempi e regole dal suo profilo (grillo/languages),
-prove da PROVA (italiano) o PROVA_EN (inglese).
+The language is Grillo's (GRILLO_LANGUAGE=it or en): examples and rules from its profile (grillo/languages),
+tests from CHECK (Italian) or CHECK_EN (English).
 
-Misura, per la versione int8 e per quella intera di multilingual-e5-small:
-- caricamento e memoria;
-- tempo di una frase (una alla volta, come arriva da Whisper) con 1, 2 e tutti i thread;
-- precisione sulle frasi di PROVA, che non sono negli esempi della lingua (instrada.esempi_di()):
-  comandi riconosciuti, comandi sbagliati, richieste per l'assistente prese per comandi.
+Measures, for the int8 version and for the full one of multilingual-e5-small:
+- loading and memory;
+- time of one sentence (one at a time, as it arrives from Whisper) with 1, 2 and all the threads;
+- accuracy on the CHECK sentences, which are not in the language's examples (route.examples_of()):
+  commands recognized, wrong commands, requests for the assistant taken for commands.
 
-Le soglie si scelgono sugli esempi (lasciandone fuori uno alla volta), non sulle prove: le prove
-dicono come va su frasi nuove. La regola: nessuna richiesta per l'assistente presa per un comando,
-nessun comando scambiato con un altro; poi più comandi riconosciuti possibile.
+The thresholds are chosen on the examples (leaving one out at a time), not on the tests: the tests
+say how it does on new sentences. The rule: no request for the assistant taken for a command,
+no command mistaken for another; then as many commands recognized as possible.
 """
 
 import argparse
@@ -37,8 +37,8 @@ from grillo.route import BRAIN, Classifier, Embedding, _clean  # noqa: E402
 
 MODELS = {"int8": "model_qint8_avx512_vnni.onnx", "fp32": "model.onnx"}
 
-# Frasi nuove, scritte come le trascrive Whisper. Per i comandi, altri modi di dirli; per
-# l'assistente, soprattutto frasi che somigliano a un comando ma non lo sono.
+# New sentences, written as Whisper transcribes them. For commands, other ways of saying them; for
+# the assistant, mostly sentences that look like a command but are not.
 CHECK: dict[str, list[str]] = {
     "read_title": ["mi leggi il titolo per favore", "Grillo, in che finestra mi trovo?", "che finestra ho aperto",
                      "come si chiama la finestra", "qual è il titolo di questa finestra"],
@@ -84,7 +84,7 @@ CHECK: dict[str, list[str]] = {
 }
 
 
-# Le stesse prove in inglese: frasi nuove per i comandi, e richieste per l'assistente che somigliano a un comando.
+# The same tests in English: new sentences for the commands, and requests for the assistant that look like a command.
 CHECK_EN: dict[str, list[str]] = {
     "read_title": ["can you read me the title please", "Grillo, which window am I in?", "what window do I have open",
                      "what's the name of this window", "what is the title of this window"],
@@ -190,7 +190,7 @@ def leave_out(clf: Classifier) -> dict:
 
 
 def memory(file: str) -> str:
-    """Da dove viene la memoria: il tokenizzatore, la sessione, la sessione senza «arena»."""
+    """Where the memory comes from: the tokenizer, the session, the session without the «arena»."""
     import onnxruntime
     from tokenizers import Tokenizer
 

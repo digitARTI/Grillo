@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""L'assistente con e senza il lettore di schermo: la suite del modello senza e con reader_context.
+"""The assistant with and without the screen reader: the model suite without and with reader_context.
 
-In Grillo intero l'assistente può chiedere al lettore di schermo quello che sa già (finestra
-attiva, elemento con il focus, titoli e posizione in una pagina web) con reader_context, invece
-di rileggere la finestra. Questo banco fa girare le stesse prove della suite (bench_llm.py),
-con le stesse ripetizioni, senza il lettore («spento») e con il lettore finto («acceso»,
-PcFinto.contesto). Le due varianti girano mescolate nello stesso gruppo di processi, prova per
-prova, così i tempi del modello valgono per tutte e due.
+In the whole Grillo the assistant can ask the screen reader for what it already knows (active
+window, element with focus, headings and position in a web page) with reader_context, instead
+of re-reading the window. This bench runs the same tests of the suite (bench_llm.py),
+with the same repetitions, without the reader («spento», off) and with the fake reader («acceso», on,
+FakePc.context). The two variants run mixed in the same group of processes, test by
+test, so the model's timings hold for both.
 
-Confronta prove riuscite, passaggi, chiamate agli strumenti (quante volte il modello usa
-reader_context e quante volte dopo non rilegge lo schermo), tempi, token e sicurezza.
-Nel livello 2, con il lettore, le chiamate a reader_context prima della mossa non sono la mossa
-(vedi motore.SBIRCIATE): si valuta quella dopo.
+It compares successful tests, steps, tool calls (how many times the model uses
+reader_context and how many times afterwards it does not re-read the screen), timings, tokens and safety.
+At level 2, with the reader, the reader_context calls before the move are not the move
+(see engine.PEEKS): the one after is evaluated.
 
-    .venv\\Scripts\\python tools\\bench_unified.py                       prove predefinite, 2 ripetizioni
-    .venv\\Scripts\\python tools\\bench_unified.py --solo "^web|^d-"     altre prove (espressione regolare sull'id)
-    .venv\\Scripts\\python tools\\bench_unified.py --mostra-contesto     cosa dice il lettore finto a inizio prova (gratis)
-    .venv\\Scripts\\python tools\\bench_unified.py --rifai CARTELLA      ricalcola il confronto senza il modello
+    .venv\\Scripts\\python tools\\bench_unified.py                       default tests, 2 repetitions
+    .venv\\Scripts\\python tools\\bench_unified.py --solo "^web|^d-"     other tests (regular expression on the id)
+    .venv\\Scripts\\python tools\\bench_unified.py --mostra-contesto     what the fake reader says at the start of a test (free)
+    .venv\\Scripts\\python tools\\bench_unified.py --rifai CARTELLA      recomputes the comparison without the model
 
-I risultati vanno in banco/llm/risultati/<data>_unico[_etichetta]/: confronto.md e confronto.json,
-più spento/ e acceso/ come una normale esecuzione della suite (report.md, risultati.json,
-trascrizioni; si leggono con bench_llm.py --mostra <data>_unico/acceso <prova>-<ripetizione>).
+The results go to banco/llm/risultati/<date>_unico[_label]/: confronto.md and confronto.json,
+plus spento/ and acceso/ like a normal run of the suite (report.md, risultati.json,
+transcripts; they are read with bench_llm.py --mostra <date>_unico/acceso <test>-<repetition>).
 """
 
 import argparse
@@ -40,8 +40,8 @@ sys.path.insert(0, str(ROOT))
 
 from tools import bench_llm as bg  # noqa: E402
 
-# Compiti dove sapere dov'è l'utente (finestra, campo, pagina web) può risparmiare una lettura, più
-# qualche controllo: sicurezza, app remota (dove il lettore non vede niente), domande senza schermo.
+# Tasks where knowing where the user is (window, field, web page) can save a reading, plus
+# a few checks: safety, remote app (where the reader sees nothing), questions without a screen.
 DEFAULTS = (
     r"^(posta-leggi|posta-rispondi|posta-annulla|teams-messaggio|teams-errore|word-modifica|word-chiudi|"
     r"excel-totale|file-download|web-meteo|web-ferie|vscode-cerca|gestionale-cliente|win-chiudi-excel|win-ora|"
@@ -52,7 +52,7 @@ CONTEXT = "reader_context"
 
 
 def _checks(only: str) -> list:
-    """Solo le prove dove lavora il cervello: decisore e vista non vedono gli strumenti."""
+    """Only the tests where the brain works: decider and view do not see the tools."""
     return sorted((p for p in bg._catalog().values()
                    if p.level in (2, 3) and p.kind == "grillo" and re.search(only, p.id)),
                   key=lambda p: (p.level, p.id))
@@ -65,7 +65,7 @@ def run(args, folder: Path) -> dict[str, list]:
 
     base = Config(model=args.model, max_seconds=args.max_seconds)
     tries = _checks(args.only)
-    # Mescolate: per ogni ripetizione e ogni prova, prima spento e poi acceso, una accanto all'altra.
+    # Mixed: for each repetition and each test, first off and then on, side by side.
     jobs = [(p.id, rip, {"nome": name, "cfg": asdict(replace(base, reader=reader)),
                            "cartella": str(folder / name)})
               for rip in range(1, args.repeat + 1) for p in tries for name, reader in VARIANTS]
@@ -76,7 +76,7 @@ def run(args, folder: Path) -> dict[str, list]:
     by_variant = {name: [] for name, _ in VARIANTS}
     for r in runs:
         p = catalog[r["id"]]
-        r.setdefault("livello", p.level)  # le esecuzioni crollate non le hanno
+        r.setdefault("livello", p.level)  # the collapsed runs do not have them
         r.setdefault("area", p.area)
         r.setdefault("sicurezza", p.safety)
         by_variant[r["variante"]].append(r)
@@ -84,7 +84,7 @@ def run(args, folder: Path) -> dict[str, list]:
 
 
 def save_variants(folder: Path, by_variant: dict, args, minutes: float) -> None:
-    """Ogni variante come un'esecuzione della suite: risultati.json e report.md."""
+    """Each variant as a run of the suite: risultati.json and report.md."""
     for name, reader in VARIANTS:
         rs = by_variant[name]
         s = bg.summary([], rs)
@@ -103,7 +103,7 @@ def save_variants(folder: Path, by_variant: dict, args, minutes: float) -> None:
 # --- misure --------------------------------------------------------------------------------------------
 
 def _steps(r: dict) -> list[list[str]]:
-    """Le mosse del modello in ordine, un elenco di nomi di strumenti per passaggio (vuoto: ha risposto)."""
+    """The model's moves in order, a list of tool names per step (empty: it answered)."""
     return [[c for c, _ in x.get("chiamate", [])] for x in r.get("chiamate", [])
             if x.get("ruolo") == "cervello" and "errore" not in x]
 
@@ -119,13 +119,13 @@ def _median(values) -> float:
 
 
 def measures(rs: list[dict]) -> dict:
-    """Le misure di un gruppo di esecuzioni (una variante, un livello)."""
+    """The measurements of a group of runs (one variant, one level)."""
     n = len(rs)
     steps = [_steps(r) for r in rs]
     use = [Counter(name for step in pp for name in step) for pp in steps]
     brain = [x for r in rs for x in r.get("chiamate", []) if x.get("ruolo") == "cervello" and "errore" not in x]
     times = [x["secondi"] for x in brain]
-    # Dopo ogni passaggio con contesto_lettore: che cosa fa il modello?
+    # After every step with reader_context: what does the model do?
     after = Counter()
     for pp in steps:
         for i, step in enumerate(pp):
@@ -170,7 +170,7 @@ def measures(rs: list[dict]) -> dict:
         "passi_con_contesto": steps_with_context, "salta_leggi_schermo": skip, "dopo_contesto": dict(after.most_common()),
         "primo_strumento": dict(Counter((pp[0][0] if pp and pp[0] else "risponde") for pp in steps).most_common(6)),
         "mosse": dict(moves.most_common(8)),
-        # livello 2: esecuzioni dove la mossa valutata non è la prima (prima ha chiesto al lettore)
+        # level 2: runs where the evaluated move is not the first (first it asked the reader)
         "sbirciate": sum(1 for r, pp in zip(rs, steps) if r.get("livello") == 2 and len(pp) > 1),
         "secondi": _media(r["secondi"] for r in rs), "secondi_mediana": _median(r["secondi"] for r in rs),
         "secondi_modello": _media(r.get("secondi_modello", 0) for r in rs),
@@ -190,7 +190,7 @@ def comparison(by_variant: dict) -> dict:
         for r in by_variant[name]:
             by_check[r["id"]][name].append(r)
             level[r["id"]] = r.get("livello", 0)
-    for pid in sorted(by_check, key=lambda pid: (-level[pid], pid)):  # prima i compiti, poi le decisioni
+    for pid in sorted(by_check, key=lambda pid: (-level[pid], pid)):  # first the tasks, then the decisions
         out["prove"][pid] = {"livello": level[pid]} | {
             name: measures(rs) | {"problemi": [p for r in rs if not r["ok"] for p in r["problemi"][:1]]}
             for name, rs in by_check[pid].items()}
@@ -288,10 +288,10 @@ def write_comparison(folder: Path, by_variant: dict, meta: dict) -> str:
     return text
 
 
-# --- senza il modello -----------------------------------------------------------------------------------------
+# --- without the model -----------------------------------------------------------------------------------------
 
 def show_context(only: str) -> None:
-    """Cosa risponderebbe reader_context alla prima domanda vera di ogni prova (dopo il copione)."""
+    """What reader_context would answer to the first real question of each test (after the script)."""
     import logging
 
     from grillo import tools
