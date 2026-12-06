@@ -1,40 +1,40 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Proposte di elementi cliccabili da bordi e contorni, senza addestramento.
+"""Proposals of clickable elements from edges and contours, no training.
 
-Gradiente morfologico sulla scala di grigi, soglia e una breve chiusura orizzontale
-che unisce le lettere; findContours con la gerarchia dice cosa sta dentro a cosa.
-Le "foglie" vicine sulla stessa riga e nella stessa cornice diventano una scritta,
-una cornice con dentro un solo oggetto (pulsante, campo) prende il suo posto, i buchi
-delle griglie diventano celle. Rettangoli filtrati per dimensione e proporzioni, poi NMS.
+Morphological gradient on the grayscale image, threshold and a short horizontal closing
+that joins the letters; findContours with the hierarchy tells what is inside what.
+Nearby "leaves" on the same line and in the same frame become a text, a frame holding a
+single object (button, field) takes its place, the holes of grids become cells.
+Rectangles are filtered by size and proportions, then NMS.
 """
 
 import cv2
 import numpy as np
 from PIL import Image
 
-GRAD_THRESHOLD = 24     # salto di grigio che fa bordo
+GRAD_THRESHOLD = 24     # gray jump that makes an edge
 EDGE = "grad"
-CLOSE = (1, 3)          # chiusura (righe, colonne): unisce le lettere di una parola
-MAX_WORK_SIDE = 2200    # sopra si dimezza l'immagine (schermi ad alta densità)
-MIN_SIDE = 6            # lati ammessi per una proposta (pixel dell'immagine di lavoro)
+CLOSE = (1, 3)          # closing (rows, columns): joins the letters of a word
+MAX_WORK_SIDE = 2200    # above this the image is halved (high-density screens)
+MIN_SIDE = 6            # allowed sides for a proposal (pixels of the working image)
 MIN_SHORT = 3
 MAX_SIDE = 400
 MAX_ASPECT = 12
-LEAF_MIN = 2            # pezzi più piccoli di così non entrano nemmeno nelle scritte
-LINE_GAP = 0.45         # parole sulla stessa riga più vicine di tante altezze: una scritta
+LEAF_MIN = 2            # pieces smaller than this do not even enter the texts
+LINE_GAP = 0.45         # words on the same line closer than this many heights: one text
 LINE_MAX_H = 40
-WORD_ASPECT = 1.2       # più larga di così è una parola, più stretta di THIN_ASPECT un segno
+WORD_ASPECT = 1.2       # wider than this is a word, narrower than THIN_ASPECT a mark
 THIN_ASPECT = 0.8
-GRID_MAX = 30          # oltre tante celle vuote un pezzo è una griglia
-FRAME_RATIO = 6.0       # cornice con un solo oggetto dentro, al massimo tante volte più grande
-RING = 2                # cornice esterna (pixel) in cui si misura la densità di bordi
+GRID_MAX = 30          # beyond this many empty cells a piece is a grid
+FRAME_RATIO = 6.0       # frame with a single object inside, at most this many times larger
+RING = 2                # outer frame (pixels) in which the edge density is measured
 RING_MAX = 1.0
 NMS_IOU = 0.6
 
 
 def _groups(boxes: np.ndarray, link) -> np.ndarray:
-    """Etichetta di gruppo per ogni riquadro: unisce le coppie sulla stessa riga per cui link è vero."""
+    """Group label for each box: joins the pairs on the same line for which link is true."""
     n = len(boxes)
     labels = np.arange(n)
     if n < 2:
@@ -64,7 +64,7 @@ def _groups(boxes: np.ndarray, link) -> np.ndarray:
 
 
 def _union(boxes: np.ndarray, labels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Riquadro che contiene ogni gruppo, e il gruppo di ogni riquadro."""
+    """Box that contains each group, and the group of each box."""
     _, inv = np.unique(labels, return_inverse=True)
     k = inv.max() + 1 if len(inv) else 0
     out = np.empty((k, 4), np.float32)
@@ -87,7 +87,7 @@ def _area(b: np.ndarray) -> np.ndarray:
 
 
 def _ring_density(mask: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Quota di pixel di bordo nella cornice appena fuori da ogni riquadro: alta nelle foto."""
+    """Share of edge pixels in the frame just outside each box: high in photos."""
     ii = cv2.integral(mask)
     hh, ww = mask.shape
 
@@ -132,7 +132,7 @@ def propose(img: Image.Image) -> list[tuple[int, int, int, int]]:
     box = np.column_stack([r[:, 0], r[:, 1], r[:, 0] + r[:, 2], r[:, 1] + r[:, 3]])
     parent = hier[0][:, 3]
     n = len(box)
-    # profondità: pari i contorni esterni dei pezzi, dispari i loro buchi
+    # depth: even are the outer contours of the pieces, odd their holes
     depth = np.zeros(n, int)
     p = parent.copy()
     while (p >= 0).any():
@@ -140,14 +140,14 @@ def propose(img: Image.Image) -> list[tuple[int, int, int, int]]:
         p = np.where(p >= 0, parent[np.maximum(p, 0)], -1)
     outer = depth % 2 == 0
     ok = _size_ok(box)
-    hole = np.where(outer, parent, -1)                 # il buco in cui sta un pezzo (-1: sfondo)
+    hole = np.where(outer, parent, -1)                 # the hole a piece sits in (-1: background)
     full = np.zeros(n, bool)
-    full[hole[outer & (hole >= 0)]] = True             # buchi con qualcosa dentro
-    owner = np.where(parent >= 0, parent, 0)           # il pezzo a cui appartiene un buco
+    full[hole[outer & (hole >= 0)]] = True             # holes with something inside
+    owner = np.where(parent >= 0, parent, 0)           # the piece a hole belongs to
     frame = np.zeros(n, bool)
-    frame[owner[full]] = True                          # pezzi con qualcosa nei buchi
+    frame[owner[full]] = True                          # pieces with something in their holes
     leaf = outer & ~frame & (np.maximum(r[:, 2], r[:, 3]) >= LEAF_MIN)
-    # foglie dello stesso buco affiancate sulla stessa riga: una scritta
+    # leaves of the same hole side by side on the same line: a text
     li = np.nonzero(leaf)[0]
     lb = box[li]
     lh = lb[:, 3] - lb[:, 1]
@@ -168,17 +168,17 @@ def propose(img: Image.Image) -> list[tuple[int, int, int, int]]:
     line_hole = np.full(len(lines), -1)
     line_hole[inv] = lhole
     line_ok = _size_ok(lines)
-    # cornici: pezzi con qualcosa dentro e buchi di pezzi troppo grandi (celle, caselle);
-    # delle griglie fitte (fogli di calcolo) solo i buchi non vuoti
+    # frames: pieces with something inside and holes of pieces that are too large (cells, checkboxes);
+    # of dense grids (spreadsheets) only the non-empty holes
     cell = ok & ~outer & ~ok[owner]
     cells = np.bincount(owner[cell], minlength=n)
     cell &= full | (cells[owner] <= GRID_MAX)
     frames = np.nonzero((ok & outer & frame) | cell)[0]
-    # una cornice con una sola scritta dentro, non troppo più grande, prende il suo posto
+    # a frame with a single text inside, not much larger, takes its place
     kids: dict[int, list[int]] = {}
     for k in np.nonzero(line_ok & (line_hole >= 0))[0]:
         kids.setdefault(int(line_hole[k]), []).append(k)
-        kids.setdefault(int(owner[line_hole[k]]) + n, []).append(k)  # anche per il pezzo del buco
+        kids.setdefault(int(owner[line_hole[k]]) + n, []).append(k)  # also for the piece of the hole
     lines_area, action = _area(lines), _area(box)
     drop = np.zeros(len(lines), bool)
     for f in frames:

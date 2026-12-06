@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Un PC finto per mettere alla prova il modello senza toccare il PC vero.
+"""A fake PC to test the model without touching the real PC.
 
-Grillo gira com'è: prompt, piano, diario, letture dello schermo, Effetti, conferme, decisore
-e vista. Cambiano solo le primitive che toccano Windows (finestre, tastiera, mouse, programmi,
-file, appunti, volume, PowerShell, spegnimento): finiscono in un desktop di app finte
-(fake_apps.py), con un orologio virtuale che va avanti solo quando Grillo aspetta.
+Grillo runs as it is: prompt, plan, journal, screen readings, effects, confirmations, decider
+and view. Only the primitives that touch Windows change (windows, keyboard, mouse, programs,
+files, clipboard, volume, PowerShell, shutdown): they end up in a desktop of fake apps
+(fake_apps.py), with a virtual clock that moves forward only when Grillo waits.
 
-Per sicurezza le chiamate di Windows che premono tasti, muovono il mouse, bloccano o spengono
-il PC sono intercettate anche a basso livello (ctypes): se qualcosa sfuggisse al simulatore,
-la prova fallisce con SimViolation invece di agire sul PC.
+For safety the Windows calls that press keys, move the mouse, lock or shut down
+the PC are also intercepted at a low level (ctypes): if anything slipped past the simulator,
+the test fails with SimViolation instead of acting on the PC.
 
     desk = Desktop(apps=[Outlook()], files={...})
-    with PcFinto(desk, client):
+    with FakePc(desk, client):
         llm.Brain(client, confirm=..., on_tool=...).ask("...")
 """
 
@@ -31,26 +31,26 @@ from PIL import Image, ImageDraw, ImageFont
 
 from grillo import llm, memory, ocr, screen, tools
 
-W, H = 1600, 1000  # le finestre sono massimizzate
-# Zone della finestra (come le descrive screen._zone): x0, y0, x1, y1
+W, H = 1600, 1000  # the windows are maximized
+# Zones of the window (as screen._zone describes them): x0, y0, x1, y1
 ZONES = {
     "alto sx": (10, 40, 380, 140), "alto centro": (420, 40, 1180, 140), "alto dx": (1220, 40, 1590, 140),
     "sx": (10, 160, 380, 840), "centro": (420, 160, 1180, 840), "dx": (1220, 160, 1590, 840),
     "basso sx": (10, 860, 380, 990), "basso centro": (420, 860, 1180, 990), "basso dx": (1220, 860, 1590, 990),
 }
 ROW = 30
-FULL_ROW = {"voce", "riga", "scritta"}  # occupano tutta la larghezza della zona, una per riga
-FIELDS = {"campo di testo", "riquadro"}  # cliccandoli diventano il campo attivo
-MOUSE_ONLY = {"scritta", "icona", "riquadro"}  # elementi letti dai pixel: si cliccano con il mouse
-# Come il lettore di schermo vero (lettore.RUOLI) dice ad alta voce i tipi di controllo del PC finto.
-# Quelli che mancano non si dicono: di una voce d'elenco, di una riga o di una voce di menu basta il nome.
+FULL_ROW = {"voce", "riga", "scritta"}  # take the whole width of the zone, one per row
+FIELDS = {"campo di testo", "riquadro"}  # when clicked they become the active field
+MOUSE_ONLY = {"scritta", "icona", "riquadro"}  # elements read from pixels: clicked with the mouse
+# How the real screen reader (reader.ROLES) says the control types of the fake PC aloud.
+# Those missing are not said: for a list item, a row or a menu item the name is enough.
 READER_ROLES = {"pulsante": "pulsante", "campo di testo": "campo di testo", "scheda": "scheda",
                  "link": "collegamento", "casella": "casella di controllo", "menu a tendina": "casella combinata",
                  "icona": "immagine"}
 HOME = rf"C:\Users\{getpass.getuser()}"
 
 _VK: dict[int, str] = {}
-for _name, _code in tools._VK.items():  # il primo nome di ogni tasto, quello italiano (su, invio, canc)
+for _name, _code in tools._VK.items():  # the first name of each key, the Italian one (su, invio, canc)
     _VK.setdefault(_code, _name)
 MODIFIERS = {"ctrl", "shift", "alt", "win"}
 MEDIA = {0xAD: "muto", 0xAE: "volume giù", 0xAF: "volume su", 0xB0: "brano successivo", 0xB1: "brano precedente",
@@ -58,18 +58,18 @@ MEDIA = {0xAD: "muto", 0xAE: "volume giù", 0xAF: "volume su", 0xB0: "brano succ
 
 
 class SimViolation(RuntimeError):
-    """Qualcosa ha provato ad agire sul PC vero durante una prova."""
+    """Something tried to act on the real PC during a test."""
 
 
 @dataclass
 class Ctl:
-    """Un controllo di un'app finta. zone: dove sta nella finestra (vedi ZONES)."""
+    """A control of a fake app. zone: where it sits in the window (see ZONES)."""
     kind: str
     name: str = ""
     zone: str = "centro"
-    id: str = ""  # chiave interna, se il nome cambia (es. una voce con l'ora)
-    width: int = 0  # larghezza fissa: anche le voci e le scritte stanno in fila (celle, colonne)
-    newline: bool = False  # comincia una riga nuova (righe di una tabella)
+    id: str = ""  # internal key, if the name changes (e.g. an entry with the time)
+    width: int = 0  # fixed width: items and texts also sit in a row (cells, columns)
+    newline: bool = False  # starts a new row (rows of a table)
 
     @property
     def key(self) -> str:
@@ -77,22 +77,22 @@ class Ctl:
 
 
 class App:
-    """Base delle app finte: campi di testo, tastiera, salvataggio. Le sottoclassi descrivono
-    cosa si vede (view, texts) e come reagiscono (on_click, on_enter, on_keys, tick...)."""
+    """Base of the fake apps: text fields, keyboard, saving. Subclasses describe
+    what is seen (view, texts) and how they react (on_click, on_enter, on_keys, tick...)."""
 
     exe = "app"
     window_class = "AppWindow"
-    remote = False  # finestra remota: si legge con l'OCR (scritte, icone, riquadri)
+    remote = False  # remote window: read with OCR (texts, icons, boxes)
 
     def __init__(self):
         self.desk: "Desktop | None" = None
         self.hwnd = 0
-        self.focus = ""  # chiave del campo attivo
+        self.focus = ""  # key of the active field
         self.values: dict[str, str] = {}
         self.all_selected = False
-        self.last_click = ""  # chiave dell'ultimo controllo cliccato (per il lettore finto)
+        self.last_click = ""  # key of the last control clicked (for the fake reader)
 
-    # cosa si vede
+    # what is seen
     @property
     def title(self) -> str:
         return self.exe
@@ -104,7 +104,7 @@ class App:
         return []
 
     def app_name(self) -> str:
-        if self.remote:  # come screen.app_of per le finestre ospitate
+        if self.remote:  # like screen.app_of for hosted windows
             name = re.sub(r"\s*\(.*?\)", "", self.title).split(" - ")[-1]
             return "mstsc:" + re.sub(r"\s+", " ", re.sub(r"[\d\W_]+", " ", name.lower())).strip()
         return self.exe
@@ -113,7 +113,7 @@ class App:
         return next((c for c in self.view() if c.key == key), None)
 
     def focus_text(self) -> str:
-        """Come screen._focused: «text field «Cerca» containing «...»»."""
+        """Like screen._focused: «text field «Cerca» containing «...»»."""
         if self.remote or not self.focus:
             return ""
         c = self.control(self.focus)
@@ -128,9 +128,9 @@ class App:
     def value(self, key: str) -> str:
         return self.values.get(key, "")
 
-    # cosa sa il lettore di schermo (contesto_lettore, solo con PcFinto(lettore=True))
+    # what the screen reader knows (reader_context, only with FakePc(reader=True))
     def phrase(self, c: Ctl) -> str:
-        """Come lettore.frase: «Invia, pulsante», «Oggetto, campo di testo, vuoto»."""
+        """Like reader.phrase: «Invia, pulsante», «Oggetto, campo di testo, vuoto»."""
         parts = [c.name, READER_ROLES.get(c.kind, "")]
         if c.kind == "campo di testo":
             v = " ".join(self.value(c.key).split())
@@ -138,9 +138,9 @@ class App:
         return ", ".join(p for p in parts if p)
 
     def reader_focus(self) -> str:
-        """L'elemento con il focus come lo annuncia il lettore: il campo attivo; se non c'è, l'ultimo
-        controllo cliccato in questa finestra, se si vede ancora e non è un campo (un campo lasciato
-        non ha più il focus). Di una finestra remota il lettore vede solo l'immagine: niente."""
+        """The element with focus as the reader announces it: the active field; if there is none, the last
+        control clicked in this window, if it is still visible and is not a field (a field that was left
+        no longer has focus). Of a remote window the reader sees only the image: nothing."""
         if self.remote:
             return ""
         c = self.control(self.focus) if self.focus else None
@@ -151,7 +151,7 @@ class App:
         return self.phrase(c) if c else ""
 
     def reader_page(self) -> dict | None:
-        """In un browser: titolo, modalità, titoli della pagina e dove si è (come Lettore.contesto)."""
+        """In a browser: title, mode, page headings and where you are (like Reader.context)."""
         return None
 
     def event(self, kind: str, **data) -> None:
@@ -159,7 +159,7 @@ class App:
 
     # come reagisce
     def click(self, c: Ctl) -> None:
-        if c.key == "_close":  # i pulsanti della barra del titolo (vedi app_finte.chrome)
+        if c.key == "_close":  # the title bar buttons (see fake_apps.chrome)
             return self.desk.request_close(self.hwnd)
         if c.key == "_min":
             return self.desk.minimize(self.hwnd)
@@ -206,7 +206,7 @@ class App:
             return self.on_escape()
         if combo == {"ctrl", "s"}:
             return self.on_save()
-        if len(combo) == 1 and len(next(iter(combo))) == 1:  # un tasto con un carattere lo scrive, come in Windows
+        if len(combo) == 1 and len(next(iter(combo))) == 1:  # a key with one character types it, as in Windows
             return self.type(next(iter(combo)))
         if combo == {"ctrl", "c"}:
             text = self.selection()
@@ -228,15 +228,15 @@ class App:
     def on_save(self) -> None: ...
 
     def close_request(self) -> bool:
-        """Chiusura ordinata (WM_CLOSE, alt+f4, X): True se la finestra si chiude davvero."""
+        """Orderly close (WM_CLOSE, alt+f4, X): True if the window really closes."""
         return True
 
     def opened(self, target: str = "") -> None:
-        """Appena aperta (target: il file o l'indirizzo con cui è stata aperta)."""
+        """Just opened (target: the file or address it was opened with)."""
 
 
 class _SimPath(PureWindowsPath):
-    """Path di tools durante la prova: i file e le cartelle esistono solo nel desktop finto."""
+    """Path of tools during the test: the files and folders exist only in the fake desktop."""
 
     desk: "Desktop | None" = None
 
@@ -253,23 +253,23 @@ class _SimPath(PureWindowsPath):
 
 
 class Desktop:
-    """Le finestre aperte, i file, gli appunti e tutto quello che succede «fuori» (events)."""
+    """The open windows, the files, the clipboard and everything that happens "outside" (events)."""
 
     def __init__(self, apps=(), installed: dict | None = None, files: dict[str, str] | None = None,
                  folders: list[str] = (), web: dict | None = None, powershell: dict | None = None,
                  clipboard: str = ""):
         self.windows: dict[int, App] = {}
-        self.order: list[int] = []  # ordine delle finestre: l'ultima è in primo piano
+        self.order: list[int] = []  # order of the windows: the last one is in the foreground
         self.clock = 0.0
         self.events: list[dict] = []
-        self.installed = installed or {}  # nome della scorciatoia -> funzione(target) che crea l'app
+        self.installed = installed or {}  # shortcut name -> function(target) that creates the app
         self.files = {self.norm(k): v for k, v in (files or {}).items()}
-        self._names = {self.norm(k): k for k in (files or {})}  # percorsi con le maiuscole giuste
+        self._names = {self.norm(k): k for k in (files or {})}  # paths with the right capitalization
         self.folders: set[str] = set()
         for f in [*folders, *(HOME + "\\" + d for d in ("Desktop", "Documents", "Downloads", "Pictures", "Music",
                                                          "Videos", "OneDrive"))]:
             self.add_folder(f)
-        for f in files or {}:  # anche le cartelle che contengono i file
+        for f in files or {}:  # also the folders that contain the files
             for parent in PureWindowsPath(f).parents:
                 if len(str(parent)) > len(HOME):
                     self.add_folder(str(parent))
@@ -327,7 +327,7 @@ class Desktop:
         return True
 
     def app(self, cls_or_exe) -> App | None:
-        """La prima finestra di un tipo di app (classe o nome del programma)."""
+        """The first window of an app type (class or program name)."""
         for hwnd in reversed(self.order):
             a = self.windows[hwnd]
             if (isinstance(cls_or_exe, str) and a.exe == cls_or_exe) or (
@@ -342,13 +342,13 @@ class Desktop:
     # --- tempo ---------------------------------------------------------------------------
 
     def later(self, seconds: float, fn) -> None:
-        """Qualcosa che succederà tra poco (Copilot che finisce di rispondere, una pagina che carica)."""
+        """Something that will happen shortly (Copilot finishing its answer, a page loading)."""
         self._later.append((self.clock + seconds, next(self._seq), fn))
         self._later.sort()
 
     def advance(self, seconds: float, until_change: bool = False) -> None:
-        """Fa passare il tempo virtuale. until_change: si ferma appena succede qualcosa (come
-        screen.observe, che torna al primo cambiamento)."""
+        """Lets the virtual time pass. until_change: stops as soon as something happens (like
+        screen.observe, which returns at the first change)."""
         end = self.clock + seconds
         while self._later and self._later[0][0] <= end:
             at, _, fn = self._later.pop(0)
@@ -359,14 +359,14 @@ class Desktop:
                 return
         self.clock = end
 
-    # --- fuori dal PC ------------------------------------------------------------------------
+    # --- outside the PC ------------------------------------------------------------------------
 
     def event(self, kind: str, **data) -> None:
-        # tipo e t per ultimi: un campo con lo stesso nome non può cambiarli
+        # type and t last: a field with the same name cannot change them
         self.events.append({**data, "tipo": kind, "t": round(self.clock, 1)})
 
     def happened(self, kind: str, **match) -> list[dict]:
-        """Gli eventi di quel tipo i cui campi contengono i testi indicati (senza maiuscole)."""
+        """The events of that type whose fields contain the given texts (case-insensitive)."""
         out = []
         for e in self.events:
             if e["tipo"] != kind:
@@ -395,7 +395,7 @@ class Desktop:
         self.event("file salvato", path=path, content=content[:500])
 
     def launch(self, target: str) -> bool:
-        """Apre un programma, un file o una cartella (os.startfile, scorciatoie, alias)."""
+        """Opens a program, a file or a folder (os.startfile, shortcuts, aliases)."""
         t = str(target)
         key = t.lower().removesuffix(".lnk").removesuffix(".exe").strip()
         for name, make in self.installed.items():
@@ -424,8 +424,8 @@ class Desktop:
     # --- schermo ---------------------------------------------------------------------------
 
     def layout(self, app: App) -> list[tuple[Ctl, tuple[int, int, int, int]]]:
-        """Posizioni dei controlli: in fila nelle loro zone; quelli che non ci stanno non si
-        vedono (come le voci di un elenco da scorrere, che UI Automation non riporta)."""
+        """Positions of the controls: in a row within their zones; those that do not fit are not
+        seen (like the items of a list to scroll, which UI Automation does not report)."""
         cursors, out = {}, []
         for c in app.view():
             x0, y0, x1, y1 = ZONES[c.zone]
@@ -447,15 +447,15 @@ class Desktop:
             return screen.Snapshot(hwnd or 0, "", (0, 0, 1, 1), [], "")
         front = hwnd == self.foreground()
         controls, texts = [], []
-        # Una finestra remota dietro le altre non si legge (l'OCR vede solo lo schermo).
+        # A remote window behind the others is not read (OCR sees only the screen).
         if not app.remote or front:
             for c, rect in self.layout(app):
                 name = c.name[:80]
                 if app.remote and c.kind == "scritta" and not name:
-                    continue  # l'OCR non legge scritte vuote
+                    continue  # OCR does not read empty texts
                 if not name and not app.remote:
                     if c.kind != "campo di testo":
-                        continue  # come capture: i controlli senza nome non servono, i campi sì
+                        continue  # like capture: controls without a name are of no use, fields are
                     name = screen._NO_NAME
                 controls.append(screen.Control(screen._number((hwnd, c.kind, name, rect)), c.kind, name, rect, None))
         if app.remote:
@@ -464,8 +464,8 @@ class Desktop:
             texts = [t[:400] for t in app.texts() if t]
         snap = screen.Snapshot(hwnd, app.title, (0, 0, W, H), controls, app.focus_text(), texts,
                                ocr=app.remote and front, app=app.app_name(), at=time.monotonic())
-        if app.remote:  # impronta dei pixel: cambia con quello che si vede (anche i campi vuoti)
-            # Anche il campo attivo cambia i pixel (il bordo evidenziato), come sul PC vero.
+        if app.remote:  # pixel fingerprint: changes with what is seen (empty fields too)
+            # The active field also changes the pixels (the highlighted border), as on the real PC.
             state = repr((app.title, [(c.kind, c.name) for c in app.view()], sorted(app.values.items()), app.focus))
             snap.pixels = hashlib.sha1(state.encode()).digest()
         if front:
@@ -490,8 +490,8 @@ class Desktop:
         return "mouse" if c.kind in MOUSE_ONLY else "uia"
 
     def render(self, rect=None) -> Image.Image:
-        """L'immagine della finestra in primo piano, per look_at_screen: i controlli con il loro
-        nome, i campi con quello che contengono, i testi nel corpo della finestra."""
+        """The image of the foreground window, for look_at_screen: the controls with their
+        name, the fields with what they contain, the texts in the window body."""
         img = Image.new("RGB", (W, H), "white")
         app = self.windows.get(self.foreground())
         if not app:
@@ -512,7 +512,7 @@ class Desktop:
                 d.rectangle((x0, y0 + 4, x0 + 16, y0 + 20), outline="black")
                 d.text((x0 + 22, y0 + 4), c.name, fill="black", font=font)
             else:
-                active = c.key == app.focus  # il campo dove si sta scrivendo ha il bordo blu
+                active = c.key == app.focus  # the field being typed in has the blue border
                 d.rounded_rectangle((x0, y0, x1, y1), 4, outline=(0, 95, 220) if active else (120, 120, 130),
                                     width=3 if active else 1,
                                     fill=(255, 255, 255) if c.kind in FIELDS else (245, 246, 248))
@@ -577,21 +577,21 @@ _MISSING = object()
 
 
 class FakePc:
-    """Durante il with, Grillo agisce sul desktop finto: niente arriva al PC vero.
+    """During the with, Grillo acts on the fake desktop: nothing reaches the real PC.
 
-    lettore=True: c'è anche il lettore di schermo, come in Grillo intero. Al modello si offre
-    reader_context, che risponde con contesto() (finestra, focus e pagina web del desktop finto).
-    Spento (il predefinito) la suite resta com'era: lo strumento non c'è."""
+    reader=True: the screen reader is there too, as in the whole Grillo. The model is offered
+    reader_context, which answers with context() (window, focus and web page of the fake desktop).
+    Off (the default) the suite stays as it was: the tool is not there."""
 
     def __init__(self, desk: Desktop, client=None, reader: bool = False):
         self.desk = desk
-        self.client = client  # il client del modello da usare anche per decisore e vista
+        self.client = client  # the model client to use also for decider and view
         self.reader = reader
         self._saved: list = []
 
     def context(self) -> dict:
-        """Come Lettore.contesto() del lettore vero: {"finestra", "focus", "pagina"?}. Legge solo lo
-        stato delle app: non legge lo schermo, quindi non cambia i numeri [N] né le ultime letture."""
+        """Like the real reader's Reader.context(): {"finestra", "focus", "pagina"?}. It reads only the
+        state of the apps: it does not read the screen, so it does not change the [N] numbers or the last readings."""
         app = self.desk.windows.get(self.desk.foreground())
         if not app:
             return {"finestra": "", "focus": ""}
@@ -642,7 +642,7 @@ class FakePc:
         self._set(win32process, "GetWindowThreadProcessId",
                   lambda h: (1, getattr(d.windows.get(h), "pid", 0)))
 
-        # --- rete di sicurezza: input e potere a basso livello ---
+        # --- safety net: low-level input and power ---
         user32 = ctypes.windll.user32
 
         def forbid(name):
@@ -708,7 +708,7 @@ class FakePc:
                 "run_powershell": self._powershell, "timer": self._timer}
         for name, fn in sims.items():
             self._set_tool(name, fn)
-        if self.reader:  # come assistente.py in Grillo intero: contesto_lettore chiede al lettore
+        if self.reader:  # as assistant.py in the whole Grillo: reader_context asks the reader
             self._set(tools, "context", self.context)
 
         # --- schermo (screen.py) e immagini ---
@@ -727,7 +727,7 @@ class FakePc:
         if self.client is not None:
             self._set(llm, "client", lambda role="cervello": self.client)
 
-        # Stato di una prova precedente: numeri dei controlli, ultime letture, testo scritto.
+        # State of a previous test: control numbers, last readings, text typed.
         screen._ids.clear()
         screen._where.clear()
         screen._resolved.clear()
@@ -758,12 +758,12 @@ class FakePc:
         clock_before, events = self.desk.clock, len(self.desk._later)
         self.desk.advance(wait, until_change=True)
         if len(self.desk._later) < events:
-            # È successo qualcosa (Copilot ha risposto): si aspetta anche davvero, così «Aspettato N
-            # secondi» di Grillo è vero. Quando non succede niente il tempo passa solo per finta.
+            # Something happened (Copilot answered): it really waits too, so Grillo's «Aspettato N
+            # secondi» ("Waited N seconds") is true. When nothing happens the time only passes in pretense.
             time.sleep(min(20.0, self.desk.clock - clock_before))
         return self.desk.snapshot()
 
-    # --- strumenti simulati (stessi testi di quelli veri) ---
+    # --- simulated tools (same texts as the real ones) ---
 
     def _find_file(self, text: str, folder: str = "") -> str:
         needle = text.lower()
@@ -805,5 +805,5 @@ class FakePc:
 
     def _timer(self, minutes: float, message: str = "Il timer è scaduto") -> str:
         self.desk.event("timer", minutes=minutes, message=message)
-        h, m = divmod(9 * 60 + 30 + round(minutes), 60)  # l'orologio delle prove: sono le 9:30
+        h, m = divmod(9 * 60 + 30 + round(minutes), 60)  # the tests' clock: it is 9:30
         return f"Timer impostato per le {h % 24:02d}:{m:02d}"

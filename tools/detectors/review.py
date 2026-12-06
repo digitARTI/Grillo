@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La revisione dello schermo del lettore (grillo/review.py): OCR, rettangoli, rilevatore e
-ritagli riletti, tutto insieme. Ogni elemento è una proposta, scritte comprese."""
+"""Grillo's screen review (grillo/review.py): OCR, rectangles, detector and re-read
+crops, all together. Every element is a proposal, texts included."""
 
 from grillo import review
 

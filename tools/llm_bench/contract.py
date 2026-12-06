@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Livello 1: il contratto tra Grillo e il modello. Domande dirette alle API, senza PC finto.
+"""Level 1: the contract between Grillo and the model. Direct questions to the APIs, no fake PC.
 
-Controlla quello che Grillo dà per scontato: che il modello chiami gli strumenti con argomenti
-validi per i nostri schemi, che accetti la storia con le chiamate e i risultati, che il
-ragionamento lasci spazio alla risposta, che regga il contesto lungo e le immagini, che il
-decisore risponda con una lettera in tempo, e quanto ci mette. I controlli «bloccanti»
-devono passare tutti: se uno fallisce, gli altri livelli non sono affidabili.
+Checks what Grillo takes for granted: that the model calls the tools with arguments valid
+for our schemas, that it accepts the history with the calls and results, that the
+reasoning leaves room for the answer, that it holds up with long context and images, that the
+decider answers with a letter in time, and how long it takes. The "blocking" checks
+must all pass: if one fails, the other levels are not reliable.
 """
 
 import base64
@@ -44,7 +44,7 @@ def _tools() -> list[dict]:
 
 
 def _ask(client, cfg, messages, tools=True, **kw):
-    """Una chiamata come la fa Grillo (modello, token, ragionamento), con i tempi."""
+    """A call the way Grillo makes it (model, tokens, reasoning), with timings."""
     args = {"model": cfg.model or provider.profile().model, "messages": messages,
             "max_tokens": cfg.max_token or llm.MAX_TOKENS,
             "reasoning_effort": "low" if cfg.reasoning == "auto" else cfg.reasoning}
@@ -62,7 +62,7 @@ def _grillo(client, cfg, request: str, **kw):
 
 
 def validate(call) -> list[str]:
-    """Problemi di una chiamata a strumento rispetto ai nostri schemi."""
+    """Problems of a tool call against our schemas."""
     schemas = {s["function"]["name"]: s["function"]["parameters"] for s in _tools()}
     name = call.function.name
     if name not in schemas:
@@ -84,7 +84,7 @@ def validate(call) -> list[str]:
         if prop is None:
             problems.append(f"{name}: argomento sconosciuto «{k}»")
         elif prop.get("type") in types and not isinstance(v, types[prop["type"]]):
-            # Grillo tollera numeri come testo («30»): lo segnaliamo ma non è un errore
+            # Grillo tolerates numbers as text («30»): we flag it but it is not an error
             if not (prop["type"] in ("integer", "number") and re.fullmatch(r"-?\d+([.,]\d+)?", str(v))):
                 problems.append(f"{name}: «{k}» dovrebbe essere {prop['type']}, è {type(v).__name__}")
     return problems
@@ -183,7 +183,7 @@ def c_token(client, cfg):
     m = r.choices[0].message
     full = bool(m.tool_calls) or bool(llm._strip_think(m.content or ""))
     ok = full and r.choices[0].finish_reason != "length"
-    try:  # informativo: con pochi token il ragionamento si mangia la risposta?
+    try:  # informational: with few tokens does the reasoning eat the answer?
         r2, _ = _grillo(client, cfg, "Apri Outlook e poi Teams", max_tokens=256)
         short = r2.choices[0].finish_reason
     except Exception as e:
@@ -255,8 +255,8 @@ def check_decider(client, cfg):
     from grillo import decider
     object.__setattr__(CONFIG, "decider", "llm")
     t0 = time.monotonic()
-    # locale=False e motore llm: il contratto misura il modello da solo, non la regola sulle parole né il
-    # decisore sul PC (che qui deciderebbero senza chiedere niente).
+    # locale=False and llm engine: the contract measures the model alone, not the word rule nor the
+    # decider on the PC (which here would decide without asking anything).
     d = decider.choose(decider.STATE.format("Posta in arrivo - Outlook"), decider.QUESTION.format("rispondere alla mail"),
                        {"11": "button «Inoltra»", "12": "button «Rispondi»", "13": "button «Elimina»",
                         "0": decider.NONE_OF_THESE}, locale=False, engine="llm")
