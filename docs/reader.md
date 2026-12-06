@@ -303,9 +303,10 @@ touchpad](#the-rotor-on-the-touchpad))
   - The choices are in `keys.json` (`tasti.json` in 0.1.x: it is copied at the first start, and the Italian
     command ids still work), and the reader uses them at once.
 - Known limits: it does not read apps started as administrator, nor the lock screen (that needs `uiAccess`).
-  - **LibreOffice**: the text of a Writer document and of Calc cells is not read while you move (that would
-    need IAccessible2, which Grillo does not use yet). Right-click menus and dialogs are read; the menu bar only
-    if LibreOffice has already turned on its accessibility. The echo of what you type works.
+  - **LibreOffice**: the text of Writer and Calc is read with IAccessible2 (see [LibreOffice](#libreoffice)),
+    and needs LibreOffice installed normally. Without its library Grillo does what it does for any other app. Menus and
+    dialogs are read; the menu bar only if LibreOffice has already turned on its accessibility. The echo of what you
+    type works.
   - **GTK programs** (Geany, GIMP, Inkscape): on Windows they expose nothing to any screen reader. Screen review
     remains (Grillo+Shift+R).
 - **Apps the reader cannot read**: run `tools\diagnosi.bat` (or `tools\diagnose_app.py`) with Grillo open. For

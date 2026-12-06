@@ -312,9 +312,9 @@ touchpad](#il-rotore-sul-touchpad))
     comandi valgono ancora), e il lettore le usa subito.
 - Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
   `uiAccess`).
-  - **LibreOffice**: del documento di Writer e delle celle di Calc non si legge il testo mentre ci
-    si sposta (servirebbe IAccessible2, che Grillo non usa ancora). Si leggono menu del tasto
-    destro e finestre di dialogo; la barra dei menu solo se LibreOffice ha già attivato la sua
+  - **LibreOffice**: il testo di Writer e di Calc si legge con IAccessible2 (vedi [LibreOffice](#libreoffice)),
+    e serve LibreOffice installato normalmente. Senza la sua libreria Grillo fa quello che fa per ogni altra app.
+    Si leggono menu e finestre di dialogo; la barra dei menu solo se LibreOffice ha già attivato la sua
     accessibilità. L'eco di quello che si scrive funziona.
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
