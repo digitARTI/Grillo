@@ -26,7 +26,9 @@ It creates `dist\Grillo` (about 1.4 GB) with everything needed, without internet
 - a `.env` with the settings of this PC **without any key**. Everyone puts their own key in the first start wizard
   or in the settings (Assistant engines), and Grillo keeps it in the Windows Credential Manager of their user.
   Without a key the reader works and the assistant says how to enter one. `create_package.py` stops if the value of
-  a key of the development `.env` ends up in the package;
+  a key of the development `.env` ends up in the package, and if the `.env` names a voice (`KOKORO_VOICE`,
+  `PIPER_VOICE`, `READER_PIPER_VOICE`, `READER_VOICE`): the package is for every language, and an empty voice is the
+  default of the user's language. Choose your own voice in Grillo's settings, not in the `.env`;
 - «Install Grillo.cmd» and `README.txt` (English, then Italian).
 
 Whoever installs opens «Install Grillo.cmd» and clicks Install ([grillo/installa.py](../grillo/installa.py)). Grillo
