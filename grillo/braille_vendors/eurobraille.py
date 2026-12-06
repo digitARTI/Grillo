@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-# Portato da brailleDisplayDrivers/eurobraille/ di NVDA (GPL-2.0-or-later), con queste note di copyright:
+# Ported from NVDA's brailleDisplayDrivers/eurobraille/ (GPL-2.0-or-later), with these copyright notes:
 # Copyright (C) 2017-2023 NV Access Limited, Babbage B.V., Eurobraille
 # Copyright (C) 2017-2026 NV Access Limited, Babbage B.V., Eurobraille, Cyrille Bougot, Leonard de Ruijter
-"""Le barre Eurobraille (Esys, Esytime, Iris, b.note, b.book) con il protocollo del produttore.
+"""The Eurobraille displays (Esys, Esytime, Iris, b.note, b.book) with the manufacturer's protocol.
 
-Il protocollo: pacchetti STX, lunghezza (2 byte, big endian, conta sé stessa, il tipo e il sottotipo),
-tipo, sottotipo, dati, ETX. Sulla seriale (b.note, b.book) a 9600 baud, parità pari; sull'HID (Esys,
-Esytime) il pacchetto si spezza in blocchi lunghi quanto il rapporto d'uscita meno uno, dopo un byte 0 e
-riempiti di 0x55. Sull'HID con protocollo 3.0 o più ogni pacchetto mandato ha un numero di frame prima
-dell'ETX e la barra risponde con ACK e quel numero.
+The protocol: packets STX, length (2 bytes, big endian, counts itself, the type and the subtype),
+type, subtype, data, ETX. On serial (b.note, b.book) at 9600 baud, even parity; on HID (Esys,
+Esytime) the packet is split into blocks as long as the output report minus one, after a 0 byte and
+padded with 0x55. On HID with protocol 3.0 or later each packet sent has a frame number before the
+ETX and the display answers with ACK and that number.
 
-Come in NVDA: al collegamento si chiedono le informazioni di sistema (tipo, celle, protocollo) e si
-spengono i pacchetti di visualizzazione. I tasti di comando delle Esys, Esytime, b.note e b.book fanno un
-gesto quando si lasciano (con tutti quelli tenuti insieme); quelli delle Iris, la tastiera braille e gli
-instradamenti fanno il gesto con il pacchetto stesso.
+As in NVDA: on connection the system information (type, cells, protocol) is requested and the
+display packets are turned off. The command keys of the Esys, Esytime, b.note and b.book make a
+gesture when released (with all those held together); those of the Iris, the braille keyboard and the
+routing keys make the gesture with the packet itself.
 
-Lasciati fuori rispetto a NVDA: il Bluetooth (le Esys Bluetooth si vedono come porte COM senza VID e PID,
-che Grillo per ora non cerca), la simulazione della tastiera HID (attivarla/disattivarla), le impostazioni,
-l'inserimento braille e le mappe dei gesti di inputCore: qui i tasti diventano nomi comuni di braille_hid
-dove fanno la stessa cosa, gli altri hanno il nome del produttore in minuscolo.
+Left out compared to NVDA: Bluetooth (Bluetooth Esys show up as COM ports without VID and PID,
+which Grillo does not search for yet), HID keyboard simulation (turning it on/off), the settings,
+braille input and the gesture maps of inputCore: here the keys become common braille_hid names
+where they do the same thing, the others have the manufacturer's name in lowercase.
 """
 
 import logging
@@ -33,15 +33,15 @@ log = logging.getLogger("grillo.barra")
 
 NAME = "Eurobraille"
 
-# registerAutomaticDetection di NVDA: HID per Esys/Esytime, seriale (USB CDC) per b.note e b.book.
+# NVDA's registerAutomaticDetection: HID for Esys/Esytime, serial (USB CDC) for b.note and b.book.
 _HID_PID = (0x1122, 0x1123, 0x1124, 0x1125, 0x1126, 0x1127, 0x1128, 0x1129, 0x112A, 0x112B, 0x112C,
             0x112D, 0x112E, 0x112F, 0x1130, 0x1131, 0x1132)
-# Il nome Bluetooth che riconosce NVDA: la porta seriale Bluetooth si sceglie da qui.
+# The Bluetooth name NVDA recognizes: the Bluetooth serial port is chosen from here.
 BLUETOOTH_NAMES = ("Esys",)
 DEVICES = ([("hid", 0xC251, pid) for pid in _HID_PID]
                + [("seriale", 0x28AC, pid) for pid in (0x0012, 0x0013, 0x0020, 0x0021)])
 
-# --- costanti del protocollo (nomi di NVDA, constants.py) -------------------------------------------
+# --- protocol constants (NVDA's names, constants.py) -------------------------------------------
 
 BAUD_RATE = 9600
 TIMEOUT = 0.2
@@ -110,7 +110,7 @@ DEVICE_TYPES = {
 
 
 def model_keys(kind: int) -> dict[int, str]:
-    """I tasti di comando di un tipo di barra (il byte di EB_SYSTEM_TYPE)."""
+    """The command keys of a display type (the byte of EB_SYSTEM_TYPE)."""
     if 0x01 <= kind <= 0x06:
         return KEYS_IRIS
     if 0x07 <= kind <= 0x0D:
@@ -124,11 +124,11 @@ def model_keys(kind: int) -> dict[int, str]:
     return {}
 
 
-# --- pacchetti (niente I/O) -------------------------------------------------------------------------
+# --- packets (no I/O) ------------------------------------------------------------------------
 
 def packet(kind: bytes, below: bytes, data: bytes = b"", frame: int | None = None) -> bytes:
-    """Un pacchetto da mandare. Con `frame` (protocollo 3.0 con ACK) il numero va prima dell'ETX; la
-    lunghezza resta quella senza il frame, come fa NVDA."""
+    """A packet to send. With `frame` (protocol 3.0 with ACK) the number goes before the ETX; the
+    length stays the one without the frame, as NVDA does."""
     length = len(data) + 4
     p = bytearray(STX + length.to_bytes(2, "big") + kind + below + bytes(data) + ETX)
     if frame is not None:
@@ -137,12 +137,12 @@ def packet(kind: bytes, below: bytes, data: bytes = b"", frame: int | None = Non
 
 
 def frame_after(frame: int) -> int:
-    """I frame vanno da 0x20 a 0x7F e poi ricominciano."""
+    """Frames go from 0x20 to 0x7F and then start again."""
     return frame + 1 if frame < 0x7F else 0x20
 
 
 def hid_blocks(p: bytes, write_size: int) -> list[bytes]:
-    """Il pacchetto in rapporti HID: 0x00, poi dim_scrittura - 1 byte del pacchetto riempiti di 0x55."""
+    """The packet in HID reports: 0x00, then write_size - 1 bytes of the packet padded with 0x55."""
     lock = write_size - 1
     if lock <= 0:
         raise ValueError(f"output report too short ({write_size} bytes)")
@@ -154,14 +154,14 @@ def hid_blocks(p: bytes, write_size: int) -> list[bytes]:
 
 
 def cells_packet(cells: list[int], frame: int | None = None) -> bytes:
-    """Il pacchetto che scrive le celle sulla barra."""
+    """The packet that writes the cells to the display."""
     return packet(EB_BRAILLE_DISPLAY, EB_BRAILLE_DISPLAY_STATIC, bytes(c & 0xFF for c in cells), frame)
 
 
 def hid_report(report: bytes, rest: bytes = b"") -> tuple[tuple | None, bytes]:
-    """Un rapporto d'ingresso HID (con lo 0 del numero di rapporto davanti). Dà (cosa, resto):
-    cosa è ("ack", frame), ("pacchetto", tipo, sotto, dati) o None; resto è un pacchetto a metà che
-    continua nel rapporto dopo (NVDA lo voleva fare, ma un errore di battitura glielo impediva)."""
+    """An HID input report (with the 0 of the report number in front). Gives (what, rest):
+    what is ("ack", frame), ("pacchetto", type, subtype, data) or None; rest is a half packet that
+    continues in the next report (NVDA meant to do it, but a typo prevented it)."""
     if not report or report[0] != 0:
         return None, b""
     data = (rest + report[1:]) if rest else report[1:]
@@ -173,14 +173,14 @@ def hid_report(report: bytes, rest: bytes = b"") -> tuple[tuple | None, bytes]:
     body = data[3:3 + length]
     if len(body) < length or data[3 + length:4 + length] != ETX:
         if len(body) < length and len(data) < 1024:
-            return None, data   # continua nel prossimo rapporto
+            return None, data   # continues in the next report
         return None, b""
     return ("pacchetto", body[:1], body[1:2], body[2:]), b""
 
 
 def serial_body(first: bytes, read) -> tuple | None:
-    """Un pacchetto dalla seriale: `primo` è il byte arrivato, `leggi(n)` dà i seguenti. Come in NVDA,
-    l'ETX non si legge qui: arriva dopo come byte a sé e si ignora."""
+    """A packet from serial: `first` is the byte that arrived, `read(n)` gives the following ones. As in NVDA,
+    the ETX is not read here: it arrives later as a byte of its own and is ignored."""
     if first == ACK:
         f = read(1)
         return ("ack", f[0]) if f else None
@@ -197,11 +197,11 @@ def serial_body(first: bytes, read) -> tuple | None:
     return ("pacchetto", body[:1], body[1:2], body[2:])
 
 
-# --- tasti (niente I/O) -----------------------------------------------------------------------------
+# --- keys (no I/O) ---------------------------------------------------------------------------
 
 class KeyState:
-    """I tasti premuti, per gruppo, e quando diventano un gesto: la logica di _handleKeyPacket di NVDA.
-    `pacchetto(gruppo, dati)` dà la fotografia dei tasti del gesto (gruppo -> bit) o None."""
+    """The keys pressed, per group, and when they become a gesture: the logic of NVDA's _handleKeyPacket.
+    `packet(group, data)` gives the snapshot of the gesture keys (group -> bit) or None."""
 
     def __init__(self, iris: bool = False):
         self.iris = iris
@@ -215,12 +215,12 @@ class KeyState:
             return None
         arg = int.from_bytes(data, "big")
         if arg == self.down.get(group, 0):
-            return None   # ripetizione
+            return None   # repeat
         self.down[group] = self.down.get(group, 0) | arg
         command = not self.iris and group == EB_KEY_COMMAND
         gesture = None
         if command and arg >= self.down[group]:
-            self._ignore_releases = False   # comincia un gesto con i tasti di comando
+            self._ignore_releases = False   # starts a gesture with command keys
             return None
         if not command or not self._ignore_releases:
             gesture = {g: v for g, v in self.down.items() if v}
@@ -234,7 +234,7 @@ class KeyState:
 
 
 def nvda_names(down: dict[bytes, int], keys: dict[int, str]) -> tuple[list[str], list[int]]:
-    """I nomi di NVDA (gestures.InputGesture) e le celle di instradamento di una fotografia dei tasti."""
+    """NVDA's names (gestures.InputGesture) and the routing cells of a key snapshot."""
     names, cells = [], []
     for group, v in down.items():
         if group == EB_KEY_BRAILLE:
@@ -251,7 +251,7 @@ def nvda_names(down: dict[bytes, int], keys: dict[int, str]) -> tuple[list[str],
     return names, cells
 
 
-# Dove la mappa dei gesti di NVDA dà a un tasto lo scorrimento, la riga o una freccia/Invio, il nome comune.
+# Where NVDA's gesture map gives a key scrolling, the line or an arrow/Enter, the common name.
 _COMMON = {
     "switch1Left": "indietro", "l1": "indietro", "switch1Right": "avanti", "l8": "avanti",
     "joystick1Up": "bilanciere_su", "joystick1Down": "bilanciere_giu",
@@ -265,7 +265,7 @@ _COMMON_BNOTE = {"joystick1Left": "indietro", "joystick1Right": "avanti"}
 
 
 def common_names(names: list[str], model: str = "") -> set[str]:
-    """Dai nomi di NVDA a quelli del gesto di Grillo. «routing» non ha nome: è la cella."""
+    """From NVDA's names to those of Grillo's gesture. "routing" has no name: it is the cell."""
     special = _COMMON_BNOTE if model.lower().startswith("bnote") else {}
     out = set()
     for n in names:
@@ -275,7 +275,7 @@ def common_names(names: list[str], model: str = "") -> set[str]:
     return out
 
 
-# --- il driver ----------------------------------------------------------------------------------------
+# --- the driver ------------------------------------------------------------------------------
 
 class Driver(io.DisplayDriver):
     def __init__(self, found_item, on_gesture, on_lost, blinks: bool = True):
@@ -302,7 +302,7 @@ class Driver(io.DisplayDriver):
             for _ in range(3):
                 self._send_packet(EB_SYSTEM, EB_SYSTEM_IDENTITY)
                 self._send_packet(EB_VISU, EB_VISU_DOT, EB_FALSE)
-                # L'identificazione arriva in più pacchetti: si aspetta che smettano.
+                # The identification arrives in several packets: wait for them to stop.
                 while port.wait_for(2 * TIMEOUT):
                     continue
                 if self.cells and self._type:
@@ -325,7 +325,7 @@ class Driver(io.DisplayDriver):
     def _bnote_bbook(self) -> bool:
         return bool(self._type) and self._type.startswith(("bnote", "bbook"))
 
-    # scrittura
+    # writing
 
     def _send_packet(self, kind: bytes, below: bytes, data: bytes = b"") -> int | None:
         with self._write_lock:
@@ -347,7 +347,7 @@ class Driver(io.DisplayDriver):
     def _send(self, cells: list[int]) -> None:
         frame = self._send_packet(EB_BRAILLE_DISPLAY, EB_BRAILLE_DISPLAY_STATIC, bytes(cells[:self.cells]))
         if frame is not None and not self._ack.wait(TIMEOUT):
-            # Come il timeout dell'ACK in NVDA: si va avanti lo stesso.
+            # Like the ACK timeout in NVDA: go on anyway.
             log.debug("Eurobraille: no ACK for frame %#x", frame)
             self._waiting.pop(frame, None)
 
@@ -358,11 +358,11 @@ class Driver(io.DisplayDriver):
         except Exception:
             log.debug("Eurobraille: connection name not removed", exc_info=True)
         finally:
-            # Come NVDA: chiudere subito può lasciare la barra in uno stato da cui non si ricollega.
+            # As NVDA: closing right away can leave the display in a state from which it does not reconnect.
             time.sleep(TIMEOUT)
             self._convert.close()
 
-    # lettura
+    # reading
 
     def _receive(self, data: bytes) -> None:
         if self._hid:
@@ -395,13 +395,13 @@ class Driver(io.DisplayDriver):
         elif kind == EB_MODE:
             if below == EB_MODE_DRIVER:
                 log.debug("Eurobraille: the display went back to the driver")
-                self.redraw()   # la barra ha perso la riga mentre era nel suo modo interno
+                self.redraw()   # the display lost the row while it was in its internal mode
             elif below == EB_MODE_INTERNAL:
                 log.debug("Eurobraille: the display switched to internal mode")
         elif kind == EB_KEY:
             self._key(below, data)
         elif kind == EB_IRIS_TEST and below == EB_IRIS_TEST_sub:
-            # La Iris manda un ping ogni due secondi: si rimanda indietro.
+            # The Iris sends a ping every two seconds: it is sent back.
             self._send_packet(kind, below, data)
         elif kind in (EB_VISU, EB_ENCRYPTION_KEY):
             pass
@@ -422,7 +422,7 @@ class Driver(io.DisplayDriver):
             except ValueError:
                 pass
         elif below == EB_SYSTEM_IDENTITY:
-            return   # fine delle informazioni di sistema
+            return   # end of the system information
         self._system_data[below] = data.rstrip(b"\x00 ")
 
     def _key(self, group: bytes, data: bytes) -> None:
@@ -439,6 +439,6 @@ class Driver(io.DisplayDriver):
 
 
 def connection_name(port: str) -> bytes:
-    """Il nome che b.note e b.book mostrano per la connessione: come NVDA («NVDA/05» per COM5), con Grillo."""
+    """The name that b.note and b.book show for the connection: like NVDA ("NVDA/05" for COM5), with Grillo."""
     m = re.match(r".*?([0-9]+)$", port or "")
     return f"Grillo/{int(m.group(1)):02d}".encode() if m else b"Grillo"

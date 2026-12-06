@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-# Portato da brailleDisplayDrivers/baum.py di NVDA (GPL-2.0-or-later, qui sotto GPL-3.0-or-later):
+# Ported from NVDA's brailleDisplayDrivers/baum.py (GPL-2.0-or-later, here under GPL-3.0-or-later):
 # Copyright (C) 2010-2026 NV Access Limited, Babbage B.V., Leonard de Ruijter
-"""Le barre Baum, HumanWare (Brailliant prima serie, Pronto!, VarioUltra), APH (Refreshabraille) e Orbit
-Reader con il protocollo Baum. SPERIMENTALE: portato da NVDA senza una barra vera per provarlo.
+"""The Baum displays, HumanWare (first-series Brailliant, Pronto!, VarioUltra), APH (Refreshabraille) and Orbit
+Reader with the Baum protocol. EXPERIMENTAL: ported from NVDA without a real display to try it.
 
-Il protocollo:
-- seriale (USB-seriale FTDI e simili, 19200 baud, 8N1): ogni pacchetto comincia con ESC (0x1B), poi il
-  comando e gli argomenti; un ESC dentro gli argomenti si raddoppia;
-- HID: un rapporto per pacchetto, il cui numero è il comando, senza ESC.
+The protocol:
+- serial (USB-serial FTDI and similar, 19200 baud, 8N1): each packet starts with ESC (0x1B), then the
+  command and the arguments; an ESC inside the arguments is doubled;
+- HID: one report per packet, whose number is the command, without ESC.
 
-Al collegamento si chiede l'identità: in seriale si spegne e si riaccende il protocollo (la barra risponde
-con nome, numero di serie e celle), in HID si accende il protocollo (serve all'Orbit Reader 20; Pronto! e
-VarioUltra non lo conoscono) e si chiedono le informazioni.
+On connection the identity is requested: on serial the protocol is turned off and on again (the display answers
+with name, serial number and cells), on HID the protocol is turned on (needed by the Orbit Reader 20; Pronto! and
+VarioUltra do not know it) and the information is requested.
 
-I tasti arrivano come mappe di bit per gruppo (tasti del display, instradamento, tastiera braille,
-joystick): una combinazione diventa un gesto quando si lascia il primo tasto, come in NVDA.
+Keys arrive as bit maps per group (display keys, routing, braille keyboard,
+joystick): a combination becomes a gesture when the first key is released, as in NVDA.
 
-Non c'è: Bluetooth (in NVDA si riconosce dal nome del dispositivo; qui servirebbe un'altra ricerca), la
-configurazione e le mappe dei gesti di inputCore (i nomi dei tasti sono tradotti qui sotto in quelli comuni
-di braille_hid.NOMI dove NVDA dà loro lo stesso comando).
+Not included: Bluetooth (in NVDA it is recognized by the device name; here it would need another search), the
+configuration and the gesture maps of inputCore (the key names are translated below into the common ones
+of braille_hid.NAMES where NVDA gives them the same command).
 """
 
 import io
@@ -62,24 +62,24 @@ BAUM_RSP_LENGTHS = {
     BAUM_SERIAL_NUMBER: 8,
 }
 
-# I nomi dei tasti per bit, come in NVDA ma con i nomi comuni di Grillo dove la mappa dei gesti di NVDA dà
-# lo stesso comando: d2/d5 scorrono indietro/avanti, d1/d3 riga prima/dopo, il joystick fa frecce e Invio.
-# Sulla tastiera braille b1-b8 sono i punti e b9/b10 le due barre spaziatrici (NVDA: «space = keys & 0x3»).
+# The key names per bit, as in NVDA but with Grillo's common names where NVDA's gesture map gives
+# the same command: d2/d5 scroll back/forward, d1/d3 line before/after, the joystick does arrows and Enter.
+# On the braille keyboard b1-b8 are the dots and b9/b10 the two space bars (NVDA: "space = keys & 0x3").
 KEY_NAMES = {
     BAUM_ROUTING_KEYS: None,
     BAUM_ROUTING_KEY: None,
     BAUM_DISPLAY_KEYS: ("bilanciere_su", "indietro", "bilanciere_giu", "d4", "avanti", "d6"),
     BAUM_BRAILLE_KEYS: (
-        "spazio", "spazio", "b11", None, "c1", "c2", "c3", "c4",                     # primo byte
-        "punto1", "punto2", "punto3", "punto4", "punto5", "punto6", "punto7", "punto8",  # secondo byte
+        "spazio", "spazio", "b11", None, "c1", "c2", "c3", "c4",                     # first byte
+        "punto1", "punto2", "punto3", "punto4", "punto5", "punto6", "punto7", "punto8",  # second byte
     ),
     BAUM_JOYSTICK_KEYS: ("joystick_su", "joystick_sinistra", "joystick_giu", "joystick_destra",
                          "joystick_centro"),
 }
 
-# (tipo, vid, pid) come registerAutomaticDetection di NVDA. Alcune (Orbit Reader, Refreshabraille,
-# VarioUltra) sanno anche fare l'HID braille standard, che Grillo gestisce già: come NVDA si prova prima
-# il driver del produttore.
+# (kind, vid, pid) like NVDA's registerAutomaticDetection. Some (Orbit Reader, Refreshabraille,
+# VarioUltra) can also do standard braille HID, which Grillo already handles: as in NVDA the manufacturer's
+# driver is tried first.
 _HID = (
     (0x0904, 0x3001),  # RefreshaBraille 18
     (0x0904, 0x6101),  # VarioUltra 20
@@ -123,26 +123,26 @@ _SERIAL = (
     (0x0904, 0x2016),  # EcoVario 80
     (0x0904, 0x3000),  # RefreshaBraille 18
 )
-# I nomi Bluetooth che riconosce NVDA (registerAutomaticDetection): la porta seriale Bluetooth si sceglie da qui.
+# The Bluetooth names NVDA recognizes (registerAutomaticDetection): the Bluetooth serial port is chosen from here.
 BLUETOOTH_NAMES = ("Baum SuperVario", "Baum PocketVario", "Baum SVario", "HWG Brailliant", "Refreshabraille",
                   "VarioConnect", "BrailleConnect", "Pronto!", "VarioUltra", "Orbit Reader 20", "Orbit Reader 40",
                   "Vario 4")
 DEVICES = [("hid", v, p) for v, p in _HID] + [("seriale", v, p) for v, p in _SERIAL]
 
-# Le porte: nomi del modulo, così le prove le possono sostituire.
+# The ports: module names, so the tests can replace them.
 HidPort = braille_io.HidPort
 SerialPort = braille_io.SerialPort
 
 
-# --- pezzi puri del protocollo ------------------------------------------------------------------
+# --- pure parts of the protocol --------------------------------------------------------------
 
 def double_esc(data: bytes) -> bytes:
-    """In seriale un ESC negli argomenti si manda due volte."""
+    """On serial an ESC in the arguments is sent twice."""
     return bytes(data).replace(bytes([ESCAPE]), bytes([ESCAPE, ESCAPE]))
 
 
 def packet(command: int, arg: bytes = b"", hid: bool = False) -> bytes:
-    """Un comando per la barra: in HID il rapporto (numero = comando), in seriale ESC, comando, argomenti."""
+    """A command for the display: on HID the report (number = command), on serial ESC, command, arguments."""
     arg = bytes(arg)
     if hid:
         return bytes([command]) + arg
@@ -150,15 +150,15 @@ def packet(command: int, arg: bytes = b"", hid: bool = False) -> bytes:
 
 
 def length(command: int, cells: int) -> int:
-    """Quanti byte di argomento seguono il comando (come _onReceive di NVDA)."""
+    """How many argument bytes follow the command (like NVDA's _onReceive)."""
     if command == BAUM_ROUTING_KEYS:
         return 10 if cells > 40 else 5
     return BAUM_RSP_LENGTHS.get(command, 0)
 
 
 def read_arg(read, n: int) -> bytes:
-    """Da una porta seriale, n byte di argomento togliendo il raddoppio degli ESC (BRLTTY fa lo stesso;
-    NVDA non lo fa, ma una mappa di bit con 0x1B lo sfaserebbe)."""
+    """From a serial port, n argument bytes removing the doubling of ESC (BRLTTY does the same;
+    NVDA does not, but a bit map with 0x1B would throw it off)."""
     out = bytearray()
     while len(out) < n:
         b = read(1)
@@ -173,12 +173,12 @@ def read_arg(read, n: int) -> bytes:
 
 
 def identity(arg: bytes) -> str:
-    """Il nome che la barra dà di sé: i nomi corti finiscono con zeri o spazi."""
+    """The name the display gives of itself: short names end with zeros or spaces."""
     return bytes(arg).rstrip(b"\0 ").decode("latin-1")
 
 
 def key_names(command: int, value: int, cells: int = 0) -> tuple[list[str], list[int]]:
-    """Da un gruppo di tasti premuti (mappa di bit) ai nomi e alle celle di instradamento (da 0)."""
+    """From a group of pressed keys (bit map) to the names and the routing cells (from 0)."""
     if command in (BAUM_ROUTING_KEYS, BAUM_ROUTING_KEY):
         limit = cells if cells > 0 else value.bit_length()
         return [], [i for i in range(limit) if value & (1 << i)]
@@ -190,19 +190,19 @@ def key_names(command: int, value: int, cells: int = 0) -> tuple[list[str], list
 
 
 class Keys:
-    """Lo stato dei tasti giù per gruppo, come _handleResponse di NVDA: il primo rilascio manda tutta la
-    combinazione, gli altri rilasci della stessa combinazione si ignorano."""
+    """The state of the keys down per group, like NVDA's _handleResponse: the first release sends the whole
+    combination, the other releases of the same combination are ignored."""
 
     def __init__(self):
         self.down: dict[int, int] = {}
         self._ignore = False
 
     def packet(self, command: int, arg: bytes, cells: int = 0) -> tuple[list[str], list[int]] | None:
-        """Un pacchetto di tasti; restituisce (nomi, celle) se parte un gesto."""
+        """A key packet; returns (names, cells) if a gesture starts."""
         value = sum(b << (i * 8) for i, b in enumerate(arg))
         before = self.down.get(command, 0)
         if command == BAUM_ROUTING_KEY and value > 0:
-            # BAUM_ROUTING_KEY dà il numero del tasto (da 1), non una mappa: si accumula.
+            # BAUM_ROUTING_KEY gives the key number (from 1), not a map: it accumulates.
             value = before | (1 << (value - 1))
         gesture = None
         if value < before:
@@ -219,11 +219,11 @@ class Keys:
         if value > 0:
             self.down[command] = value
         elif before:
-            del self.down[command]  # NVDA #3541: un gruppo senza tasti giù non conta più
+            del self.down[command]  # NVDA #3541: a group with no keys down no longer counts
         return gesture
 
 
-# --- il driver ----------------------------------------------------------------------------------
+# --- the driver -----------------------------------------------------------------------------
 
 class Driver(braille_io.DisplayDriver):
     def __init__(self, found_item, on_gesture, on_lost, blinks: bool = True):
@@ -242,15 +242,15 @@ class Driver(braille_io.DisplayDriver):
         try:
             if self._hid:
                 try:
-                    self._open_request(BAUM_PROTOCOL_ONOFF, b"\x01")  # essenziale per l'Orbit Reader 20
+                    self._open_request(BAUM_PROTOCOL_ONOFF, b"\x01")  # essential for the Orbit Reader 20
                 except OSError:
-                    pass  # Pronto! e VarioUltra non conoscono BAUM_PROTOCOL_ONOFF
-                # Anche dove c'è, accendere il protocollo non sempre dà le informazioni: si chiedono.
+                    pass  # Pronto! and VarioUltra do not know BAUM_PROTOCOL_ONOFF
+                # Even where it exists, turning the protocol on does not always give the information: it is requested.
                 self._open_request(BAUM_REQUEST_INFO, b"\x00")
             else:
-                # Se il protocollo è già acceso, riaccenderlo non dà niente: prima si spegne.
+                # If the protocol is already on, turning it on again gives nothing: first it is turned off.
                 self._open_request(BAUM_PROTOCOL_ONOFF, b"\x00")
-                # Questo fa arrivare identità, numero di serie e celle; due volte se la prima si perde.
+                # This makes identity, serial number and cells arrive; twice if the first is lost.
                 self._open_request(BAUM_PROTOCOL_ONOFF, b"\x01")
                 self._open_request(BAUM_PROTOCOL_ONOFF, b"\x01")
             for _ in range(3):
@@ -278,14 +278,14 @@ class Driver(braille_io.DisplayDriver):
         try:
             self._open_request(BAUM_PROTOCOL_ONOFF, b"\x00")
         except OSError:
-            pass  # alcune barre non conoscono BAUM_PROTOCOL_ONOFF
+            pass  # some displays do not know BAUM_PROTOCOL_ONOFF
         finally:
             self._convert.close()
 
     def _receive(self, data: bytes) -> None:
         port = self._convert
         if self._hid:
-            stream = io.BytesIO(data)  # il rapporto intero: il primo byte è il comando
+            stream = io.BytesIO(data)  # the whole report: the first byte is the command
             read = stream.read
         else:
             if data != bytes([ESCAPE]):
@@ -302,8 +302,8 @@ class Driver(braille_io.DisplayDriver):
         command = c[0]
         arg = read(length(command, self._cells))
         if self._hid and command == BAUM_DEVICE_ID and arg == b"Refreshabraille ":
-            # La Refreshabraille ha 18 byte di identità invece di 16. (In NVDA il confronto è con una
-            # stringa e non riesce mai; in HID il resto è nello stesso rapporto, quindi qui si prende.)
+            # The Refreshabraille has 18 identity bytes instead of 16. (In NVDA the comparison is with a
+            # string and never succeeds; on HID the rest is in the same report, so here it is taken.)
             arg += read(2)
         self._answer(command, arg)
 
