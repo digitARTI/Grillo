@@ -2732,7 +2732,7 @@ msgid "The assistant"
 msgstr ""
 
 #: grillo/assistant.py
-msgid "The assistant cannot start. The details are in the file assistente.log, in Grillo's logs folder."
+msgid "The assistant cannot start. The details are in the file assistant.log, in Grillo's logs folder."
 msgstr ""
 
 #: grillo/assistant.py
@@ -4744,7 +4744,7 @@ msgid "{position} of {total}"
 msgstr ""
 
 #: grillo/installa.py
-msgid "{problem} The details are in the installazione.log file, in the Grillo logs folder."
+msgid "{problem} The details are in the install.log file, in the Grillo logs folder."
 msgstr ""
 
 #: grillo/reader.py

@@ -46,7 +46,7 @@ the overlay. When the board is unplugged, Grillo closes.
 - A board that is not Grillo's, for example an Arduino, is ignored.
 - If Windows does not have the driver of the USB chip (CH340), a warning appears.
 
-The logs are in `logs\`: `grillo.log`, `agente.log`, `installazione.log` and the `errori-*.log` files. These collect
+The logs are in `logs\`: `grillo.log`, `agent.log`, `install.log` and the `errors-*.log` files. These collect
 the unhandled errors when Grillo runs without a console.
 
 The installation has to be done once: nothing can be started from the board, because for Windows it is only a serial

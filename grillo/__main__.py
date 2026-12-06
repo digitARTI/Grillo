@@ -465,12 +465,13 @@ def main() -> None:
     role = next((r for r in ("nucleo", "assistente", "interfaccia", "lettore", "impostazioni") if getattr(args, _DESTS[r])),
                  "grillo" if args.console or args.overlay else "supervisore")
     (ROOT / "logs").mkdir(exist_ok=True)
-    # One log per process (logs/<role>.log, last 4 MB): two processes on the same file would
+    # One log per process (logs/<name>.log, last 4 MB): two processes on the same file would
     # steal each other's rotation. The assistant's own one alone stays grillo.log, as before.
-    log_name = {"nucleo": "lettore", "lettore": "lettore", "impostazioni": "interfaccia"}.get(role, role)
+    log_name = {"supervisore": "supervisor", "nucleo": "reader", "lettore": "reader", "assistente": "assistant",
+                "interfaccia": "interface", "impostazioni": "interface"}.get(role, role)
     if sys.stderr is None:  # started with pythonw, without a console: unhandled errors go to a file
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
-        sys.stderr = open(ROOT / "logs" / f"errori-{log_name}.log", "a", encoding="utf-8", buffering=1)
+        sys.stderr = open(ROOT / "logs" / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
         logging.getLogger().setLevel(logging.INFO)  # the log only in its own file, not in the errors too
     else:
         logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{role}] %(name)s: %(message)s",
@@ -483,7 +484,7 @@ def main() -> None:
                                        encoding="utf-8")
     file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
-    if log_name == "lettore":
+    if log_name == "reader":
         # The braille bar also has a log of its own (logs/braille.log), to send if the bar does not work: devices
         # found, cells, keys. The same lines also stay in the reader's log.
         try:

@@ -414,7 +414,7 @@ class _State(QObject):
 
 
 class DiagnosticsWindow(QDialog):
-    LOGS = ("supervisore", "lettore", "braille", "assistente", "interfaccia")
+    LOGS = ("supervisor.log", "reader.log", "braille.log", "assistant.log", "interface.log")
 
     def __init__(self, ui):
         super().__init__()
@@ -485,7 +485,7 @@ class DiagnosticsWindow(QDialog):
 
     @staticmethod
     def _queue(name: str, n: int = 60) -> str:
-        f = ROOT / "logs" / f"{name}.log"
+        f = ROOT / "logs" / name
         try:
             return "\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
         except OSError:
@@ -511,6 +511,6 @@ class DiagnosticsWindow(QDialog):
         for text in I.SETTINGS.problems.values():
             lines.append("  " + _("Problem: {text}").format(text=text))
         for name in self.LOGS:
-            lines += ["", f"--- {name}.log ---", self._queue(name, 40)]
+            lines += ["", f"--- {name} ---", self._queue(name, 40)]
         QApplication.clipboard().setText("\n".join(lines))
         self.ui.say(_("Report copied to the clipboard"))

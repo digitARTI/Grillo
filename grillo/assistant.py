@@ -261,7 +261,7 @@ def main(Grillo) -> None:
         log.exception("The assistant does not start")
         state["error"] = (_("The assistant cannot start: {details}. Check Grillo's settings.").format(details=e)
                            if isinstance(e, SystemExit)
-                           else _("The assistant cannot start. The details are in the file assistente.log, in "
+                           else _("The assistant cannot start. The details are in the file assistant.log, in "
                                   "Grillo's logs folder."))
     if state["error"]:
         ui.alone(state["error"])

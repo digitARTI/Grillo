@@ -296,7 +296,7 @@ def _spoken_error(e: BaseException, dst: Path) -> str:
         line = _("The path is too long. Choose a folder closer to the root of the disk.")
     else:
         line = _("Something did not work.")
-    return _("{problem} The details are in the installazione.log file, in the Grillo logs folder.").format(problem=line)
+    return _("{problem} The details are in the install.log file, in the Grillo logs folder.").format(problem=line)
 
 
 class Progress(QProgressBar):
@@ -490,7 +490,7 @@ def main() -> None:
     args = parser.parse_args()
     try:  # the installation log, next to Grillo's
         (args.folder / "logs").mkdir(parents=True, exist_ok=True)
-        logging.basicConfig(level=logging.INFO, filename=args.folder / "logs" / "installazione.log", encoding="utf-8",
+        logging.basicConfig(level=logging.INFO, filename=args.folder / "logs" / "install.log", encoding="utf-8",
                             format="%(asctime)s %(levelname)s %(message)s")
     except OSError:
         pass

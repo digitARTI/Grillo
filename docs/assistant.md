@@ -50,8 +50,8 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
 
 Other ways to start: `python -m grillo --settings` (or `--impostazioni`) opens the settings (in the Grillo that is
 open, if there is one). `--lettore` starts only the reader, and it is the one the benches use. `--console` and
-`--overlay` start only the assistant. The logs, one per process, are in `logs\`: `supervisore.log`, `lettore.log`,
-`assistente.log` and `interfaccia.log`. With `GRILLO_MUTE=1` (or `GRILLO_MUTO=1`) the voice does not come out of
+`--overlay` start only the assistant. The logs, one per process, are in `logs\`: `supervisor.log`, `reader.log`,
+`assistant.log` and `interface.log`. With `GRILLO_MUTE=1` (or `GRILLO_MUTO=1`) the voice does not come out of
 the speakers, for tests.
 
 Tests without real keys:

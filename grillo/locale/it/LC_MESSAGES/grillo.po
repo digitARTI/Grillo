@@ -2846,10 +2846,10 @@ msgid "The assistant"
 msgstr "L'assistente"
 
 #: grillo/assistant.py
-msgid "The assistant cannot start. The details are in the file assistente.log, in Grillo's logs folder."
+msgid "The assistant cannot start. The details are in the file assistant.log, in Grillo's logs folder."
 msgstr ""
-"L'assistente non riesce a partire. Il dettaglio è nel file assistente.log, nella cartella logs di"
-" Grillo."
+"L'assistente non riesce a partire. Il dettaglio è nel file assistant.log, nella cartella logs di "
+"Grillo."
 
 #: grillo/assistant.py
 msgid "The assistant cannot start: {details}. Check Grillo's settings."
@@ -4921,8 +4921,8 @@ msgid "{position} of {total}"
 msgstr "{position} di {total}"
 
 #: grillo/installa.py
-msgid "{problem} The details are in the installazione.log file, in the Grillo logs folder."
-msgstr "{problem} Il dettaglio è nel file installazione.log, nella cartella logs di Grillo."
+msgid "{problem} The details are in the install.log file, in the Grillo logs folder."
+msgstr "{problem} Il dettaglio è nel file install.log, nella cartella logs di Grillo."
 
 #: grillo/reader.py
 msgid "{question} y/n"

@@ -16,7 +16,7 @@ nor the models: it stays in memory with a few MB.
 - If the board is plugged in but Windows does not have the driver for the USB chip (no COM port),
   it shows a warning with the overlay, once each time the board is plugged in.
 
-The log is in logs/agente.log.
+The log is in logs/agent.log.
 """
 
 import ctypes
@@ -92,7 +92,7 @@ def launch(args: list[str]) -> subprocess.Popen:
 
 def main() -> None:
     (ROOT / "logs").mkdir(exist_ok=True)
-    handler = RotatingFileHandler(ROOT / "logs" / "agente.log", maxBytes=200_000, backupCount=1, encoding="utf-8")
+    handler = RotatingFileHandler(ROOT / "logs" / "agent.log", maxBytes=200_000, backupCount=1, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     logging.basicConfig(level=logging.INFO, handlers=[handler])
 

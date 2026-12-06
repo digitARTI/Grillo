@@ -50,8 +50,8 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
 
 Altri avvii: `python -m grillo --settings` (o `--impostazioni`) apre le impostazioni (nel Grillo aperto, se c'è).
 `--lettore` avvia solo il lettore, ed è quello dei banchi. `--console` e `--overlay` avviano solo
-l'assistente. I diari, uno per processo, sono in `logs\`: `supervisore.log`,
-`lettore.log`, `assistente.log` e `interfaccia.log`. Con `GRILLO_MUTE=1` (o `GRILLO_MUTO=1`) la voce non esce dalle
+l'assistente. I diari, uno per processo, sono in `logs\`: `supervisor.log`,
+`reader.log`, `assistant.log` e `interface.log` (fino alla 0.1.x avevano nomi italiani). Con `GRILLO_MUTE=1` (o `GRILLO_MUTO=1`) la voce non esce dalle
 casse, per le prove.
 
 Prove senza tasti veri:
