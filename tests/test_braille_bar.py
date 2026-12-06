@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Prove della traduzione di riserva e della logica pura del driver HID (braille_traduci, braille_hid).
+"""Tests of the fallback translation and of the pure logic of the HID driver (braille_translate, braille_hid).
 
-Girano ovunque: la parte di Windows (hid.dll, liblouis.dll) si prova in test_braille_bar_windows.py.
+They run everywhere: the Windows part (hid.dll, liblouis.dll) is tested in test_braille_bar_windows.py.
 """
 
 from grillo import braille_hid as h
@@ -11,7 +11,7 @@ from grillo.braille_translate import UNKNOWN, choose, table_8_dots
 
 def test_the_fallback_table_is_the_italian_8_dot_computer_braille():
     cells, since, a = table_8_dots("aA1 ?")
-    assert cells == [0x01, 0x41, 0x21, 0x00, 0x22]   # a: 1; A: 1-7; 1: 1-6; spazio; ?: 2-6
+    assert cells == [0x01, 0x41, 0x21, 0x00, 0x22]   # a: 1; A: 1-7; 1: 1-6; space; ?: 2-6
     assert since == a == [0, 1, 2, 3, 4]
 
 
@@ -21,7 +21,7 @@ def test_the_fallback_table_lets_braille_characters_through_and_marks_the_unknow
 
 
 def test_without_liblouis_the_fallback_table_is_used(tmp_path):
-    translate, description = choose("it-it-comp8", tmp_path)  # cartella senza DLL
+    translate, description = choose("it-it-comp8", tmp_path)  # folder without the DLL
     assert translate is table_8_dots and "fallback" in description
     assert choose("grillo8")[0] is table_8_dots
 
@@ -34,18 +34,18 @@ def _cap(page, use, index, amount=1, collection=1, collection_usage=h.LINE):
 
 def test_the_descriptor_buttons_have_a_name_and_the_routing_keys_a_cell():
     caps = [
-        _cap(h.PAGE, 0x201, 10, amount=8),                                   # punti 1-8
-        _cap(h.PAGE, 0x21A, 20, amount=2),                                   # indietro, avanti
+        _cap(h.PAGE, 0x201, 10, amount=8),                                   # dots 1-8
+        _cap(h.PAGE, 0x21A, 20, amount=2),                                   # back, forward
         _cap(h.PAGE, h.ROUTING_KEY, 30, amount=1, collection=5,
              collection_usage=h.ROUTING_1),
         _cap(h.PAGE, h.ROUTING_KEY, 31, amount=1, collection=5,
              collection_usage=h.ROUTING_1),
-        _cap(0x09, 0x01, 40),                                                  # un pulsante fuori standard
+        _cap(0x09, 0x01, 40),                                                  # a non-standard button
     ]
     p = h.buttons(caps)
     assert p[10].name == "punto1" and p[17].name == "punto8"
     assert p[20].name == "indietro" and p[21].name == "avanti"
-    # Windows dà le capacità in ordine inverso: la prima cella è quella che viene per ultima nell'elenco.
+    # Windows gives the capabilities in reverse order: the first cell is the last one in the list.
     assert {p[30].cell, p[31].cell} == {0, 1} and p[31].cell == 0
     assert p[40].name == "9:1"
 
@@ -60,10 +60,10 @@ def test_a_gesture_starts_at_the_first_release_and_contains_the_whole_combinatio
     a = h.Chords()
     assert a.report(frozenset({1}), sig) is None
     assert a.report(frozenset({1, 2}), sig) is None
-    g = a.report(frozenset({1}), sig)   # si lascia punto1
+    g = a.report(frozenset({1}), sig)   # dot 1 is released
     assert g == h.Gesture(frozenset({"spazio", "punto1"}))
     assert str(g) == "punto1+spazio"
-    assert a.report(frozenset(), sig) is None   # il resto della stessa combinazione non conta
+    assert a.report(frozenset(), sig) is None   # the rest of the same combination does not count
     assert a.report(frozenset({3}), sig) is None
     assert a.report(frozenset(), sig) == h.Gesture(frozenset(), (7,))
 
@@ -88,7 +88,7 @@ def test_the_cells_of_a_multi_line_bar_go_line_by_line_in_their_reports():
     lines = [(1, 10, h.CELL_8, 4), (1, 11, h.CELL_8, 4), (2, 12, h.CELL_8, 4)]
     assert h.per_report(lines, list(range(1, 11))) == [
         (1, [(10, h.CELL_8, [1, 2, 3, 4]), (11, h.CELL_8, [5, 6, 7, 8])]),
-        (2, [(12, h.CELL_8, [9, 10, 0, 0])]),                 # quello che manca resta vuoto
+        (2, [(12, h.CELL_8, [9, 10, 0, 0])]),                 # what is missing stays empty
     ]
     assert h.per_report([(0, 1, h.CELL_6, 3)], [7, 7, 7, 7]) == [(0, [(1, h.CELL_6, [7, 7, 7])])]
 
@@ -96,7 +96,7 @@ def test_the_cells_of_a_multi_line_bar_go_line_by_line_in_their_reports():
 def test_on_a_multi_line_bar_the_routing_key_cells_continue_from_one_line_to_the_next():
     caps = [_cap(h.PAGE, h.ROUTING_KEY, 200, amount=32, collection=9, collection_usage=h.ROUTING_1),
             _cap(h.PAGE, h.ROUTING_KEY, 100, amount=32, collection=8, collection_usage=h.ROUTING_1)]
-    p = h.buttons(caps)   # Windows le dà al contrario: la riga 1 (collezione 8) è l'ultima dell'elenco
+    p = h.buttons(caps)   # Windows gives them reversed: line 1 (collection 8) is the last in the list
     assert p[100].cell == 0 and p[131].cell == 31
     assert p[200].cell == 32 and p[231].cell == 63
 

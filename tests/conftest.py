@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Attrezzi comuni ai test del lettore: impostazioni su file temporanei e un Lettore finto.
+"""Shared helpers for the reader tests: settings on temporary files and a fake Reader.
 
-Le fixture che toccano reader.py servono Windows: altrove, chi le usa si salta insieme al suo file.
+The fixtures that touch reader.py need Windows: elsewhere, whoever uses them is skipped along with its file.
 """
 
 import importlib
@@ -13,18 +13,18 @@ from types import SimpleNamespace
 
 import pytest
 
-# Le prove parlano italiano, prima di ogni import di grillo: le asserzioni sui messaggi italiani
-# restano una guardia della traduzione (grillo/i18n.py).
+# The tests speak Italian, before any grillo import: the assertions on the Italian messages
+# stay a guard for the translation (grillo/i18n.py).
 os.environ["GRILLO_LANGUAGE"] = "it"
 
 
 @pytest.fixture(params=("it", "en"))
 def language(request, monkeypatch):
-    """Esegue la prova una volta in italiano e una in inglese («it», «en»): la lingua vale per tutto Grillo
-    (variabile d'ambiente e i18n.set_language) e alla fine torna l'italiano, come per le altre prove.
-    Le asserzioni sui testi detti confrontano con `_("msgid inglese")`, che dà il testo giusto in entrambe;
-    qualche asserzione con l'italiano scritto per esteso, solo con `language == "it"`, fa da ancora: un
-    catalogo rotto non passa in silenzio."""
+    """Runs the test once in Italian and once in English ("it", "en"): the language applies to all of Grillo
+    (environment variable and i18n.set_language) and at the end goes back to Italian, as for the other tests.
+    The assertions on spoken texts compare with `_("English msgid")`, which gives the right text in both;
+    a few assertions with the Italian written out in full, only under `language == "it"`, are anchors: a
+    broken catalog does not pass silently."""
     from grillo import i18n
 
     monkeypatch.setenv("GRILLO_LANGUAGE", request.param)
@@ -36,9 +36,9 @@ def language(request, monkeypatch):
 
 
 def import_or_skip(name: str, minversion: str | None = None, reason: str | None = None):
-    """Come pytest.importorskip, ma solo per le librerie esterne: se a non caricarsi è un modulo di Grillo
-    (un nome sbagliato, un import rotto) la prova fallisce invece di saltare. Su GitHub le prove girano
-    senza PySide6 e il programma di NVDA, e quelle si devono saltare; un errore dentro Grillo no."""
+    """Like pytest.importorskip, but only for external libraries: if a Grillo module fails to load
+    (a wrong name, a broken import) the test fails instead of skipping. On GitHub the tests run
+    without PySide6 and the NVDA program, and those must skip; an error inside Grillo must not."""
     try:
         return importlib.import_module(name)
     except ImportError as e:
@@ -48,15 +48,15 @@ def import_or_skip(name: str, minversion: str | None = None, reason: str | None 
 
 
 if sys.platform == "win32":
-    # Le prove usano pytest.importorskip in tanti posti: su Windows vale la regola qui sopra. Altrove i
-    # moduli di Windows non si caricano per niente, e le prove di Windows si saltano già da sole.
+    # The tests use pytest.importorskip in many places: on Windows the rule above applies. Elsewhere the
+    # Windows modules do not load at all, and the Windows tests already skip by themselves.
     pytest.importorskip = import_or_skip
 
 
 @pytest.fixture
 def settings_tmp(tmp_path, monkeypatch):
-    """Impostazioni vere, ma su file in tmp_path (GRILLO_SETTINGS e GRILLO_POLICIES): niente
-    criteri e niente file dell'utente, né variabili d'ambiente che spostino i valori."""
+    """Real settings, but on files in tmp_path (GRILLO_SETTINGS and GRILLO_POLICIES): no
+    policies and no user files, and no environment variables that shift the values."""
     from grillo import settings
 
     monkeypatch.setenv("GRILLO_SETTINGS", str(tmp_path / "settings.json"))
@@ -71,14 +71,14 @@ def settings_tmp(tmp_path, monkeypatch):
 
 @pytest.fixture
 def policies_lock_speed(tmp_path, settings_tmp):
-    """I criteri dell'IT fissano la velocità a 3."""
+    """IT policies pin the speed to 3."""
     (tmp_path / "policies.json").write_text(json.dumps({"locked": {"reader.rate": 3}}), encoding="utf-8")
     settings_tmp.reload()
     return settings_tmp
 
 
 class _FakeVoice:
-    """Quanto basta della Voce: dice in una lista, e velocità e volume si cambiano come nella vera."""
+    """Just enough of the Voice: it speaks into a list, and speed and volume change as in the real one."""
 
     def __init__(self):
         from grillo.speech import Speaker
@@ -111,14 +111,14 @@ class _FakeVoice:
 
 
 class _FakeDisplay:
-    """Una barra braille di 20 celle che ricorda le righe scritte (vedi braille.Display)."""
+    """A 20-cell braille bar that remembers the lines written (see braille.Display)."""
 
     def __init__(self, cells=20):
         self.cells = cells
         self.written_ones = []
 
     def write(self, cells, cursor):
-        assert len(cells) == self.cells  # la riga si scrive sempre intera, con gli spazi in fondo
+        assert len(cells) == self.cells  # a line is always written in full, with spaces at the end
         self.written_ones.append(("".join(cells), cursor))
 
     @property
@@ -137,10 +137,10 @@ def fake_display():
 
 @pytest.fixture
 def fake_reader(settings_tmp):
-    """Il lettore vero senza avviare niente (Lettore.per_prove): voce finta, nessun canale, nessuna pagina
-    web davanti, impostazioni di prova. I campi del lettore sono quelli veri: uno nuovo arriva da sé."""
+    """The real Reader with nothing started (Reader.for_tests): fake voice, no channel, no web page
+    in front, test settings. The Reader's fields are the real ones: a new one shows up by itself."""
     reader = pytest.importorskip("grillo.reader")
     l = reader.Reader.for_tests(_FakeVoice())
     l.sent = []
-    l.web = SimpleNamespace(index=None, typing=False, inside=False)  # nessuna pagina web davanti
+    l.web = SimpleNamespace(index=None, typing=False, inside=False)  # no web page in front
     return l
