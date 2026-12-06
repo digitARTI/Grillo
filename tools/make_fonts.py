@@ -57,9 +57,9 @@ def main() -> None:
     for name, (file, size) in FONTS.items():
         data = vlw(ROOT / "fonts" / file, size)
         rows = [", ".join(f"0x{b:02x}" for b in data[i:i + 24]) for i in range(0, len(data), 24)]
-        parts.append(f"// {file} {size}px, {len(data)} byte")
+        parts.append(f"// {file} {size}px, {len(data)} bytes")
         parts.append(f"static const uint8_t {name}[] = {{\n  " + ",\n  ".join(rows) + "\n};\n")
-        print(f"{name}: {file} {size}px -> {len(data)} byte")
+        print(f"{name}: {file} {size}px -> {len(data)} bytes")
     OUT.write_text("\n".join(parts), encoding="utf-8")
 
 

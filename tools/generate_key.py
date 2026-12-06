@@ -44,8 +44,8 @@ def main() -> int:
         with os.fdopen(fd, "w") as f:
             f.write(k.encode().hex() + "\n")
         public.append(k.verify_key.encode().hex())
-        print(f"Chiave segreta «{name}»: {path}")
-    print("\nDa mettere in CHIAVI (grillo/aggiorna.py):")
+        print(f"Secret key «{name}»: {path}")
+    print("\nTo put in KEYS (grillo/aggiorna.py):")
     for p in public:
         print(f'    "{p}",')
     return 0

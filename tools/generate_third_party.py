@@ -88,7 +88,7 @@ def list_from_pypi() -> list[str]:
 def list_in_document() -> list[str]:
     t = DOC.read_text(encoding="utf-8")
     if HOME not in t or END not in t:
-        sys.exit(f"Mancano i segnaposto {HOME} e {END} in THIRD_PARTY.md")
+        sys.exit(f"The placeholders {HOME} and {END} are missing in THIRD_PARTY.md")
     body = t.split(HOME, 1)[1].split(END, 1)[0]
     return [r for r in body.splitlines() if r.startswith("- ")]
 
@@ -118,7 +118,7 @@ def main() -> int:
     t = f"{before}{HOME}\n" + "\n".join(lines) + f"\n{END}{after}"
     t = re.sub(r"\(le \d+ del pacchetto", f"(le {len(lines)} del pacchetto", t)
     DOC.write_text(t, encoding="utf-8")
-    print(f"{len(lines)} librerie scritte in THIRD_PARTY.md")
+    print(f"{len(lines)} libraries written in THIRD_PARTY.md")
     for r in lines:
         if "da verificare" in r:
             print("  to verify:", r)

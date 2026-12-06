@@ -187,9 +187,9 @@ def main() -> None:
     with ThreadPoolExecutor(4) as ex:
         for theme, k, n in ex.map(one_job, jobs):
             if not n:
-                print(f"  {theme} {k}: niente etichette")
+                print(f"  {theme} {k}: no labels")
     for theme in args.temi.split(","):
-        print(f"{theme}: {len(list((DATA / 'data' / theme).glob('*.json')))} maschere")
+        print(f"{theme}: {len(list((DATA / 'data' / theme).glob('*.json')))} masks")
 
 
 if __name__ == "__main__":

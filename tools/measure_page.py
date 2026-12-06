@@ -102,9 +102,9 @@ def differences(a: list[tuple], b: list[tuple]) -> str:
     if a == b:
         return ""
     if len(a) != len(b):
-        return f"{len(a)} voci contro {len(b)}"
+        return f"{len(a)} items versus {len(b)}"
     i = next(i for i in range(len(a)) if a[i] != b[i])
-    return f"prima differenza alla voce {i}: {a[i]} contro {b[i]}"
+    return f"first difference at item {i}: {a[i]} versus {b[i]}"
 
 
 def old_value(hwnd: int) -> dict:
@@ -113,7 +113,7 @@ def old_value(hwnd: int) -> dict:
     index = web._with_patience(lambda: web.build(hwnd))
     turn = (time.perf_counter() - t0) * 1000
     if index is None or not index.voices:
-        return {"errore": "pagina non letta"}
+        return {"errore": "page not read"}
     return {"voci": len(index.voices), "ms": index.ms, "attesa": turn}
 
 
@@ -126,7 +126,7 @@ def continuous_reading(hwnd: int, first: web.Index, everything: web.Index, focus
     p = web.Page(voice, FakeKeys(), lambda d: d.get("nome", ""), ROLES, lambda ev: None)
     p.ready_flag(hwnd, first, focus)
     if p.text(hwnd):
-        problems.append("testo della pagina dato con l'indice parziale")
+        problems.append("page text given with the partial index")
     p.cursor = len(first.voices) - 3
     p.read_from_here()
     before = len(voice.spoken)
@@ -138,7 +138,7 @@ def continuous_reading(hwnd: int, first: web.Index, everything: web.Index, focus
                         f"attese {len(expected)}; prima diversa: "
                         f"{next(((a, b) for a, b in zip(voice.spoken, expected) if a != b), None)}")
     if not p.text(hwnd):
-        problems.append("niente testo della pagina con l'indice completo")
+        problems.append("no page text with the full index")
     return problems
 
 
@@ -153,7 +153,7 @@ def new(hwnd: int, in_front: Foreground, check: bool) -> dict:
     when, (_, _, first) = q.get(timeout=30)
     outcome = {"attesa_tasti": (when - t0) * 1000}
     if first is None or not first.voices:
-        return {"errore": "pagina non letta"}
+        return {"errore": "page not read"}
     outcome.update(primo_voci=len(first.voices), primo_ms=first.ms)
     if first.complete:
         outcome.update(voices=len(first.voices), ms_total=first.ms_total, attesa_tutto=outcome["attesa_tasti"], steps=1)
@@ -164,49 +164,49 @@ def new(hwnd: int, in_front: Foreground, check: bool) -> dict:
         if check:
             p.ready_flag(hwnd, first, focus)
             if p.index is not first or not p.inside or p.keys.quick_ones is None:
-                problems.append("indice parziale non usato")
+                problems.append("partial index not used")
             p.quick(False, False, VK["h"], time.perf_counter())
             p.quick(False, False, VK["2"], time.perf_counter())
             expected = ["Pagina grande, titolo di livello 1", "Sezione 0, titolo di livello 2"]
             if voice.spoken[-2:] != expected:
-                problems.append(f"tasti sull'indice parziale: {voice.spoken[-2:]} invece di {expected}")
+                problems.append(f"keys on the partial index: {voice.spoken[-2:]} instead of {expected}")
             # At the end of the partial index H must wait for the rest, not say «non ci sono altri titoli» ("there are no more headings").
             p.cursor = len(first.voices) - 1
             last_rid = first.voices[p.cursor].rid
             p.quick(False, False, VK["h"], time.perf_counter())
             if voice.spoken[-1:] != ["Leggo il resto della pagina"] or p._suspended is None:
-                problems.append(f"in fondo all'indice parziale: {voice.spoken[-1:]}")
+                problems.append(f"at the end of the partial index: {voice.spoken[-1:]}")
         when, (_, _, everything) = q.get(timeout=60)
         if everything is None:
-            return {"errore": "secondo passo non riuscito"}
+            return {"errore": "second step failed"}
         outcome.update(voices=len(everything.voices), ms_total=everything.ms_total, attesa_tutto=(when - t0) * 1000, steps=2,
                      ms_finale=everything.ms)
         if everything.ms != first.ms or not everything.complete:
-            problems.append(f"indice finale: ms {everything.ms:.0f} (primo {first.ms:.0f}), completo {everything.complete}")
+            problems.append(f"final index: ms {everything.ms:.0f} (first {first.ms:.0f}), complete {everything.complete}")
         d = differences(keys(first), keys(everything)[:len(first.voices)])
         if d:
-            problems.append(f"l'inizio non è l'inizio della pagina intera: {d}")
+            problems.append(f"the beginning is not the beginning of the whole page: {d}")
         if check:
             p.ready_flag(hwnd, everything, focus)
             pos = everything.by_rid.get(last_rid)
             after = next((i for i in range(pos + 1, len(everything.voices)) if everything.voices[i].level), None)
             want = f"{everything.voices[after].name}, titolo di livello {everything.voices[after].level}" if after else "?"
             if p.index is not everything:
-                problems.append("indice completo non usato")
+                problems.append("full index not used")
             elif p.cursor != after or voice.spoken[-1] != want:
-                problems.append(f"tasto in attesa: detto {voice.spoken[-1]!r}, cursore {p.cursor}; atteso {want!r} "
-                                f"alla voce {after}")
+                problems.append(f"waiting key: said {voice.spoken[-1]!r}, cursor {p.cursor}; expected {want!r} "
+                                f"at item {after}")
             # The cursor stays on the same element when the index is re-read (same page).
             rid = everything.voices[p.cursor].rid
             again = web.build(hwnd)
             p.ready_flag(hwnd, again, focus)
             if p.index.voices[p.cursor].rid != rid:
-                problems.append("cursore perso rileggendo la pagina")
+                problems.append("cursor lost rereading the page")
             problems += continuous_reading(hwnd, first, everything, focus)
         outcome["problemi"] = problems
     # Equality with a single reading of the same page, made now.
     single = web.build(hwnd)
-    outcome["uguale"] = differences(keys(everything), keys(single)) if single else "lettura unica non riuscita"
+    outcome["uguale"] = differences(keys(everything), keys(single)) if single else "single reading failed"
     return outcome
 
 
@@ -219,7 +219,7 @@ def median(lines: list[dict], key: str) -> str:
 
 def browser(which_one: str, rounds: int, folder: str, in_front: Foreground) -> bool:
     exe = next((e for e in BROWSER[which_one] if os.path.exists(e)), "")
-    print(f"\n===== {which_one}: {exe or 'non trovato'}", flush=True)
+    print(f"\n===== {which_one}: {exe or 'not found'}", flush=True)
     if not exe:
         return True
     folder = os.path.join(folder, which_one)
@@ -233,7 +233,7 @@ def browser(which_one: str, rounds: int, folder: str, in_front: Foreground) -> b
         child, hwnd = open_(exe, folder, k, html, title)
         try:
             if not hwnd:
-                return {"errore": "finestra non trovata"}
+                return {"errore": "window not found"}
             time.sleep(0.3)
             events.focus_now()  # like the reader when focus reaches the window: the browser wakes up
             return old_value(hwnd) if mode == "vecchio" else new(hwnd, in_front, check)
@@ -247,40 +247,40 @@ def browser(which_one: str, rounds: int, folder: str, in_front: Foreground) -> b
             r = turn(mode, big, "Grillo pagina grande", check=mode == "nuovo")
             if mode == "vecchio":
                 lines_v.append(r)
-                print(f"  giro {g} vecchio: {r}", flush=True)
+                print(f"  round {g} old: {r}", flush=True)
             else:
                 lines_n.append(r)
-                print(f"  giro {g} nuovo:   " + ", ".join(
+                print(f"  round {g} new:   " + ", ".join(
                     f"{c} {r[c]:.0f}" if isinstance(r.get(c), float) else f"{c} {r.get(c)!r}" for c in r), flush=True)
             if "errore" in r or r.get("problemi") or r.get("uguale"):
                 all_ok = False
     r = turn("nuovo", WEB_PAGE, "Grillo pagina di prova")
-    print(f"  pagina corta: {r}", flush=True)
+    print(f"  short page: {r}", flush=True)
     if "errore" in r or r.get("passi") != 1 or r.get("uguale"):
         all_ok = False
-    print(f"  --- {which_one}, pagina grande, {rounds} giri a freddo, alternati")
-    print(f"  vecchio (un passo), indice.ms:         {median(lines_v, 'ms')}")
-    print(f"  nuovo, primo passo (i tasti funzionano): {median(lines_n, 'primo_ms')}")
-    print(f"  voci lette dal primo passo:            {median(lines_n, 'primo_voci').replace(' ms', '')}")
-    print(f"  nuovo, tutta la pagina (somma passi):  {median(lines_n, 'ms_tutto')}")
-    print(f"  dalla richiesta, con le attese: vecchio {median(lines_v, 'attesa')}")
-    print(f"                                  nuovo ai tasti {median(lines_n, 'attesa_tasti')}")
-    print(f"                                  nuovo a tutto  {median(lines_n, 'attesa_tutto')}")
-    print(f"  uguaglianza e prove senza tasti: {'tutto bene' if all_ok else 'PROBLEMI (vedi sopra)'}", flush=True)
+    print(f"  --- {which_one}, big page, {rounds} cold rounds, alternating")
+    print(f"  old (one step), index.ms:              {median(lines_v, 'ms')}")
+    print(f"  new, first step (keys work):           {median(lines_n, 'primo_ms')}")
+    print(f"  items read by the first step:          {median(lines_n, 'primo_voci').replace(' ms', '')}")
+    print(f"  new, whole page (sum of steps):        {median(lines_n, 'ms_tutto')}")
+    print(f"  from the request, with the waits: old {median(lines_v, 'attesa')}")
+    print(f"                                  new to the keys {median(lines_n, 'attesa_tasti')}")
+    print(f"                                  new to everything {median(lines_n, 'attesa_tutto')}")
+    print(f"  equality and tests without keys: {'all fine' if all_ok else 'PROBLEMS (see above)'}", flush=True)
     return all_ok
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("which", nargs="*", help="edge, chrome (senza: tutti e due)")
+    ap.add_argument("which", nargs="*", help="edge, chrome (none: both)")
     ap.add_argument("-n", "--giri", type=int, default=5, dest='rounds')
     a = ap.parse_args()
     which = [q for q in a.which if q in BROWSER] or list(BROWSER)
     on = ctypes.c_int()
     ctypes.windll.user32.SystemParametersInfoW(0x0046, 0, ctypes.byref(on), 0)
     if not on.value:
-        print("Attenzione: Windows non sa di un lettore di schermo acceso (lo accende Grillo): i browser "
-              "potrebbero esporre meno e le misure non valere per il banco.")
+        print("Warning: Windows does not know a screen reader is on (Grillo turns it on): the browsers "
+              "may expose less and the measures may not hold for the bench.")
     in_front = Foreground(web.user32)
     web.user32 = in_front
     folder = tempfile.mkdtemp(prefix="grillo_misura_")

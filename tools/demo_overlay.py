@@ -69,13 +69,13 @@ def levels(ov: overlay.Overlay, seconds: float) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--sfondo", action="store_true", help="sfondo colorato dietro l'overlay")
-    parser.add_argument("--foto", type=Path, help="cartella dove salvare un'immagine per stato", dest='photo')
-    parser.add_argument("--secondi", type=float, default=4, help="durata di ogni stato", dest='seconds')
+    parser.add_argument("--sfondo", action="store_true", help="colored background behind the overlay")
+    parser.add_argument("--foto", type=Path, help="folder where to save an image per state", dest='photo')
+    parser.add_argument("--secondi", type=float, default=4, help="duration of each state", dest='seconds')
     args = parser.parse_args()
 
     app = overlay.app()
-    ov = overlay.Overlay(on_event=lambda ev: print("evento:", ev))
+    ov = overlay.Overlay(on_event=lambda ev: print("event:", ev))
     if args.sfondo or args.photo:
         x, edge, _ = ov._anchor
         back = Backdrop(None, Qt.FramelessWindowHint | Qt.Tool)

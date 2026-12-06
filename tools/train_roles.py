@@ -258,24 +258,24 @@ def merge(parts):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--solo-misura", action="store_true")
-    ap.add_argument("--regole", action="store_true", help="misura le regole fisse invece del classificatore", dest='rules')
+    ap.add_argument("--regole", action="store_true", help="measure the fixed rules instead of the classifier", dest='rules')
     args = ap.parse_args()
     t0 = time.perf_counter()
     data = collection("pc") + collection("temi")
     if args.rules:
         return measure_rules(data)
     X, y = merge(data)
-    print(f"{len(data)} schermate, {len(y)} elementi, {X.shape[1]} caratteristiche, "
-          f"{time.perf_counter() - t0:.0f}s di preparazione")
-    print("ruoli:", dict(Counter(roles.ROLES[i] for i in y)))
+    print(f"{len(data)} screens, {len(y)} elements, {X.shape[1]} features, "
+          f"{time.perf_counter() - t0:.0f}s of preparation")
+    print("roles:", dict(Counter(roles.ROLES[i] for i in y)))
     tries = []
     for theme in ("win98", "winxp", "win7", "nudo", "terminale"):  # un tema d'epoca mai visto
-        tries.append((f"tema {theme}", lambda g, t=theme: g == f"temi/{t}"))
+        tries.append((f"theme {theme}", lambda g, t=theme: g == f"temi/{t}"))
     app = sorted({g for g, _, _ in data if g.startswith("pc/")})
     for k in range(5):  # PC apps never seen, in groups
         group = set(app[k::5])
-        tries.append((f"app PC gruppo {k + 1}", lambda g, s=group: g in s))
-    print(f"\n{'prova':22} {'accuratezza':>11} {'copertura':>10} {'giusti se sicuro':>17}  per ruolo")
+        tries.append((f"PC apps group {k + 1}", lambda g, s=group: g in s))
+    print(f"\n{'test':22} {'accuracy':>11} {'coverage':>10} {'right if sure':>17}  per role")
     tot = Counter()
     for name, test in tries:
         tr = [d for d in data if not test(d[0])]
@@ -294,14 +294,14 @@ def main() -> None:
             tot[f"ok{s}"] += coverage * precision * n
         print(f"{name:22} {r['accuratezza']:11.1%} {r['copertura']:10.1%} {r['precisione_sicuri']:17.1%}  "
               + ", ".join(f"{k} {v}" for k, v in r["per_ruolo"].items()))
-    print(f"{'in tutto':22} {tot['giusti'] / tot['n']:11.1%} {tot['sicuri'] / tot['n']:10.1%} "
+    print(f"{'overall':22} {tot['giusti'] / tot['n']:11.1%} {tot['sicuri'] / tot['n']:10.1%} "
           f"{tot['giusti_sicuri'] / max(tot['sicuri'], 1):17.1%}")
-    print("soglia -> copertura, giusti: " + "; ".join(
+    print("threshold -> coverage, right: " + "; ".join(
         f"{s}: {tot[f'cop{s}'] / tot['n']:.0%}, {tot[f'ok{s}'] / max(tot[f'cop{s}'], 1):.1%}" for s in (0.6, 0.8, 0.9, 0.95)))
     if not args.solo_misura:
         m = train(X, y)
         np.savez_compressed(FILE, **m)
-        print(f"\nModello salvato in {FILE} ({FILE.stat().st_size // 1024} KB)")
+        print(f"\nModel saved in {FILE} ({FILE.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":

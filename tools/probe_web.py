@@ -37,7 +37,7 @@ def request(u):
         try:
             r.AddProperty(pid)
         except Exception as e:
-            print(f"  proprietà {pid} rifiutata: {e}")
+            print(f"  property {pid} rejected: {e}")
     return r
 
 
@@ -75,7 +75,7 @@ def read(u, doc, r, vision) -> tuple[list, float]:
 
 def probe(which_one: str, folder: str) -> None:
     exe = next((e for e in BROWSER[which_one] if os.path.exists(e)), "")
-    print(f"\n===== {which_one}: {exe or 'non trovato'}")
+    print(f"\n===== {which_one}: {exe or 'not found'}")
     if not exe:
         return
     u = events.uia()
@@ -87,21 +87,21 @@ def probe(which_one: str, folder: str) -> None:
         child, hwnd = open_(exe, folder, name, html, title)
         try:
             if not hwnd:
-                print(f"  {name}: la finestra non si è aperta")
+                print(f"  {name}: the window did not open")
                 continue
             time.sleep(1.5)
             doc, ms = document(u, hwnd)
             if doc is None:
-                print(f"  {name}: nessun documento con contenuto sotto la finestra")
+                print(f"  {name}: no document with content under the window")
                 continue
-            print(f"  {name}: documento pronto dopo {ms:.0f} ms dalla prima domanda")
+            print(f"  {name}: document ready after {ms:.0f} ms from the first question")
             for label, vision in (("controlli", u.ControlViewCondition), ("contenuto", u.ContentViewCondition),
                                      ("tutto", u.RawViewCondition)):
                 times = []
                 for _ in range(3):
                     lines, ms = read(u, doc, r, vision)
                     times.append(ms)
-                print(f"  {name} vista «{label}»: {len(lines)} elementi, {min(times):.0f}-{max(times):.0f} ms")
+                print(f"  {name} view «{label}»: {len(lines)} elements, {min(times):.0f}-{max(times):.0f} ms")
                 if everything and label == "controlli":
                     for d in lines:
                         extra = {k: d[k] for k in ("aria", "aria_prop", "titolo", "riferimento", "riferimento_nome",

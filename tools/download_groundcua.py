@@ -36,7 +36,7 @@ def main() -> None:
     api, fs = HfApi(), HfFileSystem()
     apps = sorted(e.path.split("/", 1)[1] for e in api.list_repo_tree(REPO, "data", repo_type="dataset")
                   if not e.path.endswith(".json"))
-    print(f"{len(apps)} app, {by_app} schermate ciascuna")
+    print(f"{len(apps)} apps, {by_app} screens each")
     done = 0
     for app in apps:
         jsons = sorted(e.path for e in api.list_repo_tree(REPO, f"data/{app}", repo_type="dataset")
@@ -51,7 +51,7 @@ def main() -> None:
             done += 1
         print(f"  {app}: {len(jsons)}", flush=True)
     size = sum(f.stat().st_size for f in FOLDER.rglob("*") if f.is_file())
-    print(f"{done} schermate in {FOLDER.relative_to(ROOT)} ({size / 1e6:.0f} MB)")
+    print(f"{done} screens in {FOLDER.relative_to(ROOT)} ({size / 1e6:.0f} MB)")
 
 
 if __name__ == "__main__":

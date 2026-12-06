@@ -57,9 +57,9 @@ def events() -> None:
         while b"\n" in buf:
             line, buf = buf.split(b"\n", 1)
             if b'"hello"' in line and time.time() - started > 3:
-                print("  ATTENZIONE: il display si è riavviato")
+                print("  WARNING: the display restarted")
             elif line.startswith(b"{") and b'"hello"' not in line:
-                print("  dal display:", line.decode(errors="replace"))
+                print("  from the display:", line.decode(errors="replace"))
 
 
 threading.Thread(target=ping, daemon=True).start()

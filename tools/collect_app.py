@@ -148,14 +148,14 @@ def save(name: str, k: int, hwnd: int, views: set) -> bool:
     (DATA / "data" / name).mkdir(parents=True, exist_ok=True)
     img.save(DATA / "images" / name / f"{k:02d}.png")
     (DATA / "data" / name / f"{k:02d}.json").write_text(json.dumps(el, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"  {name} {k}: {img.width}x{img.height}, {len(el)} controlli")
+    print(f"  {name} {k}: {img.width}x{img.height}, {len(el)} controls")
     return True
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--solo", default="", help="solo queste app, separate da virgole", dest='only')
-    p.add_argument("--schede", type=int, default=4, help="quante schede provare con Control+Tab", dest='tabs')
+    p.add_argument("--solo", default="", help="only these apps, comma-separated", dest='only')
+    p.add_argument("--schede", type=int, default=4, help="how many tabs to try with Control+Tab", dest='tabs')
     args = p.parse_args()
     choices = [a for a in args.only.split(",") if a] or list(APP)
     for name in choices:
@@ -163,7 +163,7 @@ def main() -> None:
         try:
             proc = subprocess.Popen(APP[name])
         except OSError as e:
-            print(f"  {name}: non parte ({e})")
+            print(f"  {name}: does not start ({e})")
             continue
         hwnd, end = 0, time.monotonic() + 12
         while not hwnd and time.monotonic() < end:
@@ -171,13 +171,13 @@ def main() -> None:
             new = [h for h in windows() - before if not review.area(h)[2] - review.area(h)[0] < 150]
             hwnd = new[0] if new else 0
         if not hwnd:
-            print(f"  {name}: nessuna finestra")
+            print(f"  {name}: no window")
             proc.kill()
             continue
         time.sleep(2.0)  # management consoles fill their lists afterwards
         try:
             if not in_foreground(hwnd):
-                print(f"  {name}: non va in primo piano (PC bloccato?)")
+                print(f"  {name}: does not come to the foreground (PC locked?)")
                 continue
             views: set = set()
             k = 0
@@ -193,14 +193,14 @@ def main() -> None:
                 time.sleep(0.8)
                 k += save(name, k, hwnd, views)
         except Exception as e:
-            print(f"  {name}: errore {e!r}")
+            print(f"  {name}: error {e!r}")
         finally:
             user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
             time.sleep(0.8)
             if proc.poll() is None and name not in ("esplora", "impostazioni"):
                 proc.kill()
     n = sum(1 for _ in (DATA / "images").rglob("*.png")) if (DATA / "images").exists() else 0
-    print(f"{n} schermate in {DATA}")
+    print(f"{n} screens in {DATA}")
 
 
 if __name__ == "__main__":
