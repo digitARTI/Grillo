@@ -105,7 +105,7 @@ _ASSISTANT = [
     "read the wikipedia page about the moon", "go to the bank's website", "open youtube",
 ]
 
-# The local choice of a control (scelta.py).
+# The local choice of a control (choice.py).
 # Words that do not say which control: articles, prepositions, conjunctions.
 _CONTROL_STOPWORDS = frozenset("""the a an of to from in on at with for by about into onto and or but nor that which
 who whom whose if then also only just this these those my your his her its our their me you it where how when what
@@ -117,7 +117,7 @@ label open click press use select choose go pass enter return show see find writ
 need mail email message messages document documents file page text chat conversation program app application folder
 site website""".split())
 
-# File names said well (nomi_file.py). Extensions only after a dot: many are also words ("app", "log").
+# File names said well (file_names.py). Extensions only after a dot: many are also words ("app", "log").
 # "com" is missing on purpose: it ends web addresses.
 _EXTENSIONS = {
     # documents
@@ -204,7 +204,7 @@ PROFILE = LanguageProfile(
     fillers=("hey", "um", "uh", "er", "erm", "so", "ok", "okay", "well", "listen", "sorry", "excuse me", "grillo",
              "please"),
     trailing_fillers=("please", "thanks", "thank you", "grillo"),
-    # 5 like Italian. Measured with tools/bench_instrada.py on 5/12/2026: with 5, 2 errors leaving one example
+    # 5 like Italian. Measured with tools/bench_route.py on 5/12/2026: with 5, 2 errors leaving one example
     # out at a time and 38/55 new phrases recognized; with 4, 3 errors and 39/55. Both 0 wrong, 0 false.
     stem_length=5,
     yes_words=frozenset({"yes", "true", "on"}),

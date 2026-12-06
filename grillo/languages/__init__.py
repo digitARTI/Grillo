@@ -35,20 +35,20 @@ class LanguageProfile:
     whisper: str                    # the language Whisper transcribes
     phonemizer: str                 # the espeak-ng language for Kokoro's phonemes
     sapi_lcid: str                  # the Windows language id of the voices (hex, as in the registry)
-    piper_voice: str                # the default Piper voice (a file in modelli\piper, from url_modelli)
+    piper_voice: str                # the default Piper voice (a file in modelli\piper, from model_urls)
     kokoro_voices: tuple[str, ...]  # the Kokoro voices of the language, the default first
-    braille_table: str              # the default braille table (braille_traduci.TABELLE)
+    braille_table: str              # the default braille table (braille_translate.TABLES)
     ocr_language: str               # the Windows OCR language asked first (BCP-47 tag)
     # The names to try for the locale of dates and times (names of days and months), in order: the C library
     # name, the Windows name, the BCP-47 tag. The first one the system knows is used (__main__.py).
     time_locales: tuple[str, ...]
     # The language's name in English, for the prompts of the model: they are in English and end with
-    # «Reply in {llm_language_name}.» (llm.py, capire.py, screen.py).
+    # «Reply in {llm_language_name}.» (llm.py, understand.py, screen.py).
     llm_language_name: str
-    # The built-in respelling of common English words (risorse/pronuncia_inglese.json, dizionario.py) is
+    # The built-in respelling of common English words (risorse/pronuncia_inglese.json, dictionary.py) is
     # for a voice of this language: True only where the voice would say English words wrong.
     respell_english_words: bool
-    # Spoken commands (instrada.py): the fixed grammar, "phrase|phrase" -> reader method, after cleaning
+    # Spoken commands (route.py): the fixed grammar, "phrase|phrase" -> reader method, after cleaning
     # (lower case, no punctuation, apostrophes as spaces, no accents).
     command_phrases: dict[str, str]
     command_examples: dict[str, list[str]]  # reader method -> how people say it, for the classifier
@@ -63,11 +63,11 @@ class LanguageProfile:
     # Words that hint at a request with several actions in a row («open Outlook, then...»): the assistant is
     # told to make a plan first (llm._looks_complex). Whole words or phrases, case-insensitive.
     multi_step_words: tuple[str, ...]
-    # The local choice of a control (scelta.py): words that do not say which control, and generic
+    # The local choice of a control (choice.py): words that do not say which control, and generic
     # control types, verbs and objects (needed neither to choose nor enough to choose).
     control_stopwords: frozenset[str]
     control_generic: frozenset[str]
-    file_names: FileNameWords       # how file names are said (nomi_file.py)
+    file_names: FileNameWords       # how file names are said (file_names.py)
 
 
 _loaded: dict[str, LanguageProfile] = {}
