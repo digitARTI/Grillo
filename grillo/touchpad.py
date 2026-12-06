@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La modalità touchpad: le dita sul touchpad di precisione diventano gesti del rotore (gestures.py).
+"""Touchpad mode: fingers on the precision touchpad become rotor gestures (gestures.py).
 
-Finché è accesa:
-- i gesti di Windows sul touchpad (tocco, tocco e trascina, tocco a due dita, scorrimento, zoom)
-  sono spenti con SPI_SETTOUCHPADPARAMETERS, perché Chrome ed Edge li leggono senza passare dal
-  mouse. Com'erano prima sta anche in %APPDATA%\\Grillo\\touchpad_ripristino.json: se Grillo cade,
-  al prossimo avvio del lettore ripristina_se_serve() li rimette;
-- un hook del mouse a basso livello scarta movimenti, clic e rotella (del touchpad e del mouse:
-  Windows non dice in modo affidabile da dove arrivano);
-- Raw Input (pagina 0x0D, uso 0x05) dà i contatti, che hid.dll decodifica.
+While it is on:
+- the Windows touchpad gestures (tap, tap and drag, two-finger tap, scroll, zoom)
+  are turned off with SPI_SETTOUCHPADPARAMETERS, because Chrome and Edge read them without going through the
+  mouse. How they were before is also kept in %APPDATA%\\Grillo\\touchpad_ripristino.json: if Grillo falls,
+  at the next start of the reader reset_if_needed() puts them back;
+- a low-level mouse hook discards moves, clicks and wheel (of the touchpad and of the mouse:
+  Windows does not say reliably where they come from);
+- Raw Input (page 0x0D, usage 0x05) gives the contacts, which hid.dll decodes.
 
-Raw Input e la decodifica in un thread suo, con una finestra solo-messaggi; il hook del mouse in un
-altro thread che non fa altro che aspettare i messaggi: se fosse occupato a decodificare, Windows
-potrebbe staccarlo in silenzio (LowLevelHooksTimeout) e i tocchi arriverebbero all'applicazione.
-Se il processo cade, Windows toglie da sé il hook e la registrazione: non si resta mai col mouse bloccato.
+Raw Input and the decoding run in a thread of their own, with a message-only window; the mouse hook in
+another thread that does nothing but wait for messages: if it were busy decoding, Windows
+could silently unhook it (LowLevelHooksTimeout) and the touches would reach the application.
+If the process falls, Windows removes the hook and the registration by itself: the mouse is never left blocked.
 
-La decodifica è in due parti: le chiamate HidP_* (_Dispositivo) estraggono da ogni rapporto i
-valori di ogni collezione-dito; Montaggio, senza Windows, ne fa i quadri di dita normalizzate,
-anche quando un quadro arriva in più rapporti (il «modo ibrido» dei touchpad di precisione).
+The decoding is in two parts: the HidP_* calls (_Device) extract from each report the
+values of each finger collection; Assembly, without Windows, makes frames of normalized fingers from them,
+even when a frame arrives in more reports (the "hybrid mode" of precision touchpads).
 """
 
 import ctypes
@@ -44,8 +44,8 @@ hid = ctypes.WinDLL("hid")
 
 
 _SPI_GET, _SPI_SET = 0x00AE, 0x00AF            # SPI_GETTOUCHPADPARAMETERS, SPI_SETTOUCHPADPARAMETERS
-_SPIF_SENDCHANGE = 0x02                       # senza SPIF_UPDATEINIFILE: il profilo dell'utente non si tocca
-# I gesti di Windows spenti durante la modalità (nomi dei campi di TOUCHPAD_PARAMETERS).
+_SPIF_SENDCHANGE = 0x02                       # without SPIF_UPDATEINIFILE: the user's profile is not touched
+# The Windows gestures turned off during the mode (names of the TOUCHPAD_PARAMETERS fields).
 WINDOWS_GESTURES = ("tapEnabled", "tapAndDragEnabled", "twoFingerTapEnabled", "panEnabled", "zoomEnabled")
 
 _WH_MOUSE_LL = 14
@@ -56,12 +56,12 @@ _HWND_MESSAGE = -3
 _HIDP_INPUT, _HIDP_OK = 0, 0x00110000
 _DIGITIZER_PAGE, _GENERIC_PAGE = 0x0D, 0x01
 _TOUCHPAD, _X, _Y, _TIP, _CONFIDENCE, _CONTACT_ID, _COUNT = 0x05, 0x30, 0x31, 0x42, 0x47, 0x51, 0x54
-_LLMHF_INJECTED = 0x01                        # nell'hook del mouse: evento mandato da un programma (anche da Grillo)
-_WAIT = 5.0                                 # secondi che accendi() aspetta il thread
+_LLMHF_INJECTED = 0x01                        # in the mouse hook: event sent by a program (also by Grillo)
+_WAIT = 5.0                                 # seconds that turn_on() waits for the thread
 
 
 class TOUCHPAD_PARAMETERS(ctypes.Structure):
-    """TOUCHPAD_PARAMETERS versione 1 (winuser.h, Windows 11)."""
+    """TOUCHPAD_PARAMETERS version 1 (winuser.h, Windows 11)."""
     _fields_ = [("versionNumber", wintypes.UINT), ("maxSupportedContacts", wintypes.UINT),
                 ("legacyTouchpadFeatures", ctypes.c_int),
                 ("touchpadPresent", ctypes.c_uint, 1), ("legacyTouchpadPresent", ctypes.c_uint, 1),
@@ -91,7 +91,7 @@ class HIDP_CAPS(ctypes.Structure):
 
 
 class HIDP_VALUE_CAPS(ctypes.Structure):
-    # Dell'unione Range/NotRange servono solo i primi due campi: Usage (o UsageMin) e UsageMax.
+    # Of the Range/NotRange union only the first two fields are needed: Usage (or UsageMin) and UsageMax.
     _fields_ = [("UsagePage", wintypes.USHORT), ("ReportID", ctypes.c_ubyte), ("IsAlias", ctypes.c_ubyte),
                 ("BitField", wintypes.USHORT), ("LinkCollection", wintypes.USHORT),
                 ("LinkUsage", wintypes.USHORT), ("LinkUsagePage", wintypes.USHORT),
@@ -148,10 +148,10 @@ hid.HidP_GetUsages.restype = ctypes.c_long
 hid.HidP_GetSpecificButtonCaps.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, wintypes.USHORT,
                                            ctypes.c_void_p, ctypes.POINTER(wintypes.USHORT), ctypes.c_void_p]
 hid.HidP_GetSpecificButtonCaps.restype = ctypes.c_long
-_DIM_BUTTON_CAPS = 72                         # sizeof(HIDP_BUTTON_CAPS): serve solo sapere se c'è
+_DIM_BUTTON_CAPS = 72                         # sizeof(HIDP_BUTTON_CAPS): we only need to know whether it is there
 
 
-# --- i gesti di Windows e il file di ripristino ---------------------------------------------
+# --- the Windows gestures and the restore file ----------------------------------------------
 
 def _file() -> Path:
     appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
@@ -171,11 +171,11 @@ def _write_parameters(p: TOUCHPAD_PARAMETERS) -> bool:
 
 
 def _turn_off_gestures() -> dict[str, bool]:
-    """Salva com'erano i gesti di Windows (anche nel file), poi li spegne. OSError se non si può:
-    in quel caso non è cambiato niente."""
+    """Saves how the Windows gestures were (also to the file), then turns them off. OSError if it cannot:
+    in that case nothing has changed."""
     if _file().exists():
-        # Un ripristino rimasto indietro: va fatto prima, altrimenti si salverebbero i gesti già spenti al posto
-        # di quelli veri. Se non riesce, il file (con i valori veri) resta e la modalità non parte.
+        # A restore left behind: it must be done first, otherwise the already off gestures would be saved instead
+        # of the real ones. If it fails, the file (with the real values) stays and the mode does not start.
         reset_if_needed()
         if _file().exists():
             raise OSError("Touchpad gestures from an earlier run were not restored")
@@ -184,7 +184,7 @@ def _turn_off_gestures() -> dict[str, bool]:
         raise OSError("Touchpad settings could not be read")
     saved = {n: bool(getattr(p, n)) for n in WINDOWS_GESTURES}
     _file().parent.mkdir(parents=True, exist_ok=True)
-    _file().write_text(json.dumps(saved), encoding="utf-8")  # prima di cambiarli: se si cade dopo, si rimettono
+    _file().write_text(json.dumps(saved), encoding="utf-8")  # before changing them: if it falls afterwards, they are put back
     for n in WINDOWS_GESTURES:
         setattr(p, n, 0)
     if not _write_parameters(p):
@@ -194,8 +194,8 @@ def _turn_off_gestures() -> dict[str, bool]:
 
 
 def _restore(saved: dict) -> bool:
-    """Rimette i gesti com'erano e toglie il file. Solo quei campi: il resto può averlo cambiato l'utente.
-    Se Windows non risponde il file resta, e ci si riprova al prossimo avvio."""
+    """Puts the gestures back as they were and removes the file. Only those fields: the rest may have been changed by the user.
+    If Windows does not respond the file stays, and it is retried at the next start."""
     p = _read_parameters()
     if p is None:
         log.error("Touchpad gestures not restored: settings could not be read")
@@ -212,7 +212,7 @@ def _restore(saved: dict) -> bool:
 
 
 def reset_if_needed() -> bool:
-    """All'avvio del lettore: se Grillo è caduto in modalità touchpad, rimette i gesti di Windows."""
+    """At reader startup: if Grillo fell in touchpad mode, puts the Windows gestures back."""
     f = _file()
     if not f.exists():
         return False
@@ -228,7 +228,7 @@ def reset_if_needed() -> bool:
 
 
 def available() -> str | None:
-    """None se la modalità touchpad si può usare, altrimenti la frase che dice perché no."""
+    """None if touchpad mode can be used, otherwise the sentence that says why not."""
     if sys.getwindowsversion().build < 22000:
         return _("Touchpad mode needs Windows 11")
     p = _read_parameters()
@@ -237,12 +237,12 @@ def available() -> str | None:
     return None
 
 
-# --- dai valori di un rapporto alle dita (senza Windows) ------------------------------------
+# --- from the values of a report to the fingers (without Windows) ------------------------------
 
 @dataclass
 class Contact:
-    """I valori di una collezione-dito di un rapporto, e i limiti logici di X e Y (min x, max x, min y, max y).
-    fiducia falsa: il touchpad dice che non è un dito (il palmo appoggiato); chi non la dà vale sempre vera."""
+    """The values of a finger collection of a report, and the logical limits of X and Y (min x, max x, min y, max y).
+    false confidence: the touchpad says it is not a finger (the resting palm); whoever does not give it always counts as true."""
     id: int
     points_to: bool
     x: int
@@ -258,9 +258,9 @@ def _normalize(v: int, minimum: int, maximum: int) -> float:
 
 
 class Assembly:
-    """Mette insieme i rapporti in quadri. Il primo rapporto di un quadro porta il conteggio dei
-    contatti; se sono più delle collezioni-dito del rapporto, i successivi hanno conteggio 0 e
-    portano il resto (modo ibrido). Le collezioni oltre il conteggio non valgono."""
+    """Puts the reports together into frames. The first report of a frame carries the count of
+    contacts; if they are more than the report's finger collections, the following ones have count 0 and
+    carry the rest (hybrid mode). The collections beyond the count do not count."""
 
     def __init__(self):
         self._expected = 0
@@ -268,9 +268,9 @@ class Assembly:
         self._fingers: Fingers = {}
 
     def report(self, count: int | None, contacts: list[Contact]) -> Fingers | None:
-        """Le dita del quadro, quando è completo; None se aspetta altri rapporti (o se il rapporto
-        è una continuazione senza inizio). conteggio None: il dispositivo non lo dà, ogni rapporto
-        è un quadro intero."""
+        """The fingers of the frame, when it is complete; None if it is waiting for more reports (or if the report
+        is a continuation without a start). count None: the device does not give it, each report
+        is a whole frame."""
         if count is None:
             self._expected = 0
             return self._fingers_of(contacts)
@@ -292,7 +292,7 @@ class Assembly:
                 for c in contacts if c.points_to and c.confidence}
 
 
-# --- dai rapporti HID ai valori (hid.dll) ----------------------------------------------------
+# --- from the HID reports to the values (hid.dll) ----------------------------------------------
 
 def _covers(c: HIDP_VALUE_CAPS, page: int, use: int) -> bool:
     if c.UsagePage != page:
@@ -301,7 +301,7 @@ def _covers(c: HIDP_VALUE_CAPS, page: int, use: int) -> bool:
 
 
 class _Device:
-    """Un touchpad visto da Raw Input: i dati preparati di hid.dll e le sue collezioni-dito."""
+    """A touchpad as seen by Raw Input: the prepared data of hid.dll and its finger collections."""
 
     def __init__(self, h: int):
         n = wintypes.UINT(0)
@@ -320,7 +320,7 @@ class _Device:
         values = values[:amount.value]
         self.count = next((c.LinkCollection for c in values if _covers(c, _DIGITIZER_PAGE, _COUNT)),
                               None)
-        # Le collezioni-dito: quelle che hanno una X. Nell'ordine del rapporto. (lc, limiti, dà la fiducia)
+        # The finger collections: those that have an X. In the report's order. (lc, limits, gives confidence)
         self.fingers: list[tuple[int, tuple[int, int, int, int], bool]] = []
         for lc in sorted({c.LinkCollection for c in values if _covers(c, _GENERIC_PAGE, _X)}):
             x = next(c for c in values if c.LinkCollection == lc and _covers(c, _GENERIC_PAGE, _X))
@@ -329,13 +329,13 @@ class _Device:
                 self.fingers.append((lc, (x.LogicalMin, x.LogicalMax, y.LogicalMin, y.LogicalMax), self._ha(lc, _CONFIDENCE)))
         if not self.fingers:
             raise OSError("No finger collection in the touchpad")
-        for lc, (x0, x1, y0, y1), with_confidence in self.fingers:  # per la prova dal vivo: un touchpad nuovo, una volta
+        for lc, (x0, x1, y0, y1), with_confidence in self.fingers:  # for the live test: a new touchpad, once
             log.info("Touchpad %#x, finger collection %d: x from %d to %d, y from %d to %d%s", h, lc, x0, x1, y0, y1,
                      ", with confidence" if with_confidence else "")
         self.assembly = Assembly()
 
     def _ha(self, lc: int, use: int) -> bool:
-        """La collezione ha questo pulsante del digitalizzatore (per la fiducia: non tutti la danno)."""
+        """The collection has this digitizer button (for confidence: not all give it)."""
         buf = ctypes.create_string_buffer(_DIM_BUTTON_CAPS * 8)
         n = wintypes.USHORT(8)
         return (hid.HidP_GetSpecificButtonCaps(_HIDP_INPUT, _DIGITIZER_PAGE, lc, use, buf, ctypes.byref(n),
@@ -348,7 +348,7 @@ class _Device:
         return v.value
 
     def read(self, report, n: int) -> tuple[int | None, list[Contact]] | None:
-        """(conteggio, contatti) di un rapporto, o None se il rapporto non è di dita (altro ID)."""
+        """(count, contacts) of a report, or None if the report is not of fingers (another ID)."""
         count = None
         if self.count is not None:
             count = self._value(_DIGITIZER_PAGE, self.count, _COUNT, report, n)
@@ -372,30 +372,30 @@ class _Device:
         return count, contacts
 
 
-# --- il thread: finestra solo-messaggi, Raw Input e hook del mouse ---------------------------
+# --- the thread: message-only window, Raw Input and mouse hook ------------------------------
 
 class Touchpad:
-    """su_dita(dita, t): un quadro di dita (t: time.perf_counter), {} quando nessun dito tocca.
-    su_caduta(): il thread è finito da sé (errore); i gesti di Windows sono già stati rimessi.
-    Tutte e due chiamate dal thread del touchpad: devono solo mettere in coda."""
+    """on_fingers(fingers, t): a frame of fingers (t: time.perf_counter), {} when no finger touches.
+    on_crash(): the thread ended by itself (error); the Windows gestures have already been put back.
+    Both called from the touchpad thread: they must only enqueue."""
 
     def __init__(self, on_fingers: Callable[[Fingers, float], None], on_crash: Callable[[], None] | None = None):
         self.on_fingers, self.on_crash = on_fingers, on_crash
-        self.active = False             # letto dal hook del mouse: vero = tutto fermo
+        self.active = False             # read by the mouse hook: true = everything stopped
         self._saved: dict | None = None
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
-        self._mouse_thread: threading.Thread | None = None  # il thread del hook del mouse
-        self._mouse_quit = threading.Event()                 # il thread del hook deve finire
+        self._mouse_thread: threading.Thread | None = None  # the mouse hook thread
+        self._mouse_quit = threading.Event()                 # the hook thread must end
         self._ready_event = threading.Event()
         self._error: str | None = None
-        self._stopped = False             # spegni() chiamato: la fine del thread non è una caduta
+        self._stopped = False             # turn_off() called: the end of the thread is not a crash
         self._devices: dict[int, _Device | None] = {}
-        self._proc = HOOKPROC(self._mouse_hook)  # tenuto in vita: Windows lo richiama
+        self._proc = HOOKPROC(self._mouse_hook)  # kept alive: Windows calls it back
 
     def turn_on(self) -> None:
-        """Spegne i gesti di Windows, poi Raw Input e il hook. OSError se qualcosa non parte: in quel
-        caso è già tutto com'era prima."""
+        """Turns off the Windows gestures, then Raw Input and the hook. OSError if something does not start: in that
+        case everything is already as it was before."""
         if self.active:
             return
         self._saved = _turn_off_gestures()
@@ -410,7 +410,7 @@ class Touchpad:
         log.info("Touchpad mode on")
 
     def turn_off(self) -> None:
-        """Toglie hook e Raw Input e rimette i gesti di Windows. Si può chiamare più volte, da ogni thread."""
+        """Removes the hook and Raw Input and puts the Windows gestures back. It can be called more than once, from any thread."""
         self.active = False
         self._stopped = True
         th, self._thread = self._thread, None
@@ -418,7 +418,7 @@ class Touchpad:
             user32.PostThreadMessageW(th.native_id, _WM_QUIT, 0, 0)
             if th is not threading.current_thread():
                 th.join(2)
-        self._stop_mouse()  # di solito l'ha già fermato il thread del touchpad; se è bloccato, qui
+        self._stop_mouse()  # usually the touchpad thread has already stopped it; if it is blocked, here
         self._restore()
 
     def _restore(self) -> None:
@@ -428,23 +428,23 @@ class Touchpad:
             _restore(saved)
 
     def _mouse_hook(self, code: int, wparam: int, lparam: int) -> int:
-        # Ogni movimento del mouse passa di qui: niente log, niente lavoro, solo il flag. I clic mandati da
-        # un programma passano (Grillo stesso clicca: revisione.clicca, screen.py): flags di MSLLHOOKSTRUCT, a +12.
+        # Every mouse movement passes through here: no log, no work, only the flag. Clicks sent by
+        # a program pass (Grillo itself clicks: review.click, screen.py): flags of MSLLHOOKSTRUCT, at +12.
         if code == 0 and self.active and not ctypes.c_uint32.from_address(lparam + 12).value & _LLMHF_INJECTED:
             return 1
         return user32.CallNextHookEx(None, code, wparam, lparam)
 
     def _run_mouse(self, ready_flag: threading.Event, go: threading.Event, touchpad_tid: int) -> None:
-        """Il thread del hook del mouse: solo GetMessage, così Windows lo trova sempre pronto a rispondere."""
+        """The mouse hook thread: only GetMessage, so Windows always finds it ready to respond."""
         hook = None
         try:
-            user32.PeekMessageW(ctypes.byref(wintypes.MSG()), None, 0, 0, 0)  # la coda, prima del WM_QUIT
+            user32.PeekMessageW(ctypes.byref(wintypes.MSG()), None, 0, 0, 0)  # the queue, before the WM_QUIT
             hook = user32.SetWindowsHookExW(_WH_MOUSE_LL, self._proc, kernel32.GetModuleHandleW(None), 0)
             if not hook:
                 self._error = f"mouse hook not installed (error {ctypes.get_last_error()})"
                 return
             if go.is_set():
-                return  # fermato mentre si installava (un WM_QUIT può essersi perso)
+                return  # stopped while installing (a WM_QUIT may have been lost)
             ready_flag.set()
             msg = wintypes.MSG()
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -457,11 +457,11 @@ class Touchpad:
                 user32.UnhookWindowsHookEx(hook)
             ready_flag.set()
             if not go.is_set():
-                # Finito da sé: anche il thread del touchpad si ferma, e la caduta la dice lui.
+                # Ended by itself: the touchpad thread stops too, and it reports the crash.
                 user32.PostThreadMessageW(touchpad_tid, _WM_QUIT, 0, 0)
 
     def _stop_mouse(self) -> None:
-        """Toglie il hook del mouse e aspetta il suo thread. Si può chiamare più volte, da ogni thread."""
+        """Removes the mouse hook and waits for its thread. It can be called more than once, from any thread."""
         th, self._mouse_thread = self._mouse_thread, None
         if th is None:
             return
@@ -475,7 +475,7 @@ class Touchpad:
         hwnd = None
         registered = started = False
         try:
-            # La coda dei messaggi del thread, subito: il WM_QUIT di spegni() non deve perdersi.
+            # The thread's message queue, right away: the WM_QUIT of turn_off() must not be lost.
             user32.PeekMessageW(ctypes.byref(wintypes.MSG()), None, 0, 0, 0)
             hmod = kernel32.GetModuleHandleW(None)
             hwnd = user32.CreateWindowExW(0, "STATIC", "Grillo touchpad", 0, 0, 0, 0, 0,
@@ -498,14 +498,14 @@ class Touchpad:
             if self._error:
                 return
             if self._stopped:
-                return  # accendi() ha smesso di aspettare e ha già spento: il mouse non va fermato
+                return  # turn_on() stopped waiting and has already turned off: the mouse must not be stopped
             started = self.active = True
             self._ready_event.set()
             msg = wintypes.MSG()
             while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
                 if msg.message == _WM_INPUT:
                     self._input(msg.lParam)
-                user32.DispatchMessageW(ctypes.byref(msg))  # WM_INPUT vuole DefWindowProc per liberare i dati
+                user32.DispatchMessageW(ctypes.byref(msg))  # WM_INPUT wants DefWindowProc to free the data
         except Exception:
             log.exception("Error in the touchpad thread")
             self._error = self._error or "error in the touchpad thread"
@@ -525,7 +525,7 @@ class Touchpad:
                     self.on_crash()
 
     def _input(self, h) -> None:
-        """Un WM_INPUT: i rapporti del touchpad -> quadri di dita."""
+        """A WM_INPUT: the touchpad reports -> frames of fingers."""
         try:
             n = wintypes.UINT(0)
             dim = ctypes.sizeof(_RAWINPUTHEADER)
@@ -539,7 +539,7 @@ class Touchpad:
             d = self._device(head.hDevice or 0)
             if d is None:
                 return
-            # RAWHID: dimensione di un rapporto, quanti rapporti, poi i rapporti uno dopo l'altro.
+            # RAWHID: size of a report, how many reports, then the reports one after the other.
             dim_hid, amount = (wintypes.DWORD * 2).from_buffer(buf, dim)
             t = time.perf_counter()
             for k in range(amount):
@@ -559,5 +559,5 @@ class Touchpad:
                 self._devices[h] = _Device(h)
             except OSError:
                 log.exception("Touchpad %#x is not usable", h)
-                self._devices[h] = None  # una volta sola: non si riprova a ogni rapporto
+                self._devices[h] = None  # only once: it is not retried at every report
         return self._devices[h]

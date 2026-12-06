@@ -1,41 +1,41 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Le impostazioni di Grillo, per il lettore e per l'assistente (fase 1 di PIANO_APPLICAZIONE_UNICA.md).
+"""Grillo's settings, for the reader and for the assistant (phase 1 of PIANO_APPLICAZIONE_UNICA.md).
 
-Uno schema solo (SCHEMA) dice di ogni impostazione tipo, predefinito, limiti, etichetta e aiuto in
-italiano, quale processo la usa e se si potrà applicare senza riavviare. Lo usano il controllo dei
-valori, l'importazione del .env, l'elenco per la documentazione (python -m grillo.settings
---schema) e, con la fase 5, la finestra delle impostazioni.
+A single schema (SCHEMA) says for each setting its type, default, limits, label and help in
+English (translated when read), which process uses it and whether it can be applied without restarting. It is used by the check of
+values, the import of the .env, the list for the documentation (python -m grillo.settings
+--schema) and, with phase 5, the settings window.
 
-Da dove viene un valore, dal più forte al più debole:
+Where a value comes from, strongest to weakest:
 
-1. i criteri bloccati dell'IT («locked» in policies.json);
-2. le variabili d'ambiente, per lo sviluppo e i banchi di prova (in sviluppo anche il .env);
-3. il file dell'utente, %APPDATA%\\Grillo\\settings.json;
-4. i criteri predefiniti («defaults» in policies.json);
-5. il predefinito dello schema.
+1. the IT locked policies ("locked" in policies.json);
+2. the environment variables, for development and test benches (in development also the .env);
+3. the user's file, %APPDATA%\\Grillo\\settings.json;
+4. the default policies ("defaults" in policies.json);
+5. the schema default.
 
-I criteri stanno in due file: policies.json accanto al programma (quelli del pacchetto) e
-%PROGRAMDATA%\\Grillo\\policies.json (quelli della macchina, che vincono); allo stesso livello vale anche
-criteri.json, il nome della 0.1.x, e dove i due non concordano vince criteri.json. Un valore che non va bene
-(tipo sbagliato, scelta che non esiste) si salta e vale il livello sotto; un numero fuori dai limiti
-si porta al limite. In tutti e due i casi resta scritto in `problemi`.
+The policies are in two files: policies.json next to the program (the package's) and
+%PROGRAMDATA%\\Grillo\\policies.json (the machine's, which win); at the same level criteri.json also counts,
+the 0.1.x name, and where the two disagree criteri.json wins. A value that is not acceptable
+(wrong type, a choice that does not exist) is skipped and the level below applies; a number outside the limits
+is brought to the limit. In both cases it stays written in `problems`.
 
-Le chiavi dei servizi (tipo «segreto») non vanno mai nei file: stanno nella Gestione credenziali di
-Windows, alla voce «Grillo:<chiave della 0.1.x>» (per esempio «Grillo:servizi.openai.chiave», vedi CREDENTIAL_TARGETS). Le variabili
-d'ambiente valgono anche per loro.
+The service keys ("segreto" kind, secret) never go in files: they are in Windows Credential
+Manager, under the entry "Grillo:<0.1.x key>" (for example "Grillo:servizi.openai.chiave", see CREDENTIAL_TARGETS). The environment
+variables count for them too.
 
-In sviluppo (accanto al codice c'è .git) il .env si carica nelle variabili d'ambiente come prima, e
-vince sul file dell'utente. Installato, il .env del pacchetto si importa al primo avvio (e di nuovo
-se cambia): i valori nel file dell'utente, le chiavi nelle credenziali. Poi non si legge più.
+In development (there is a .git next to the code) the .env is loaded into the environment variables as before, and
+wins over the user's file. Installed, the package's .env is imported at the first start (and again
+if it changes): the values into the user's file, the keys into the credentials. After that it is not read any more.
 
-Leggero apposta: lo importa il lettore all'avvio. Niente Qt né openai; win32cred solo quando serve
-una chiave.
+Light on purpose: the reader imports it at startup. No Qt or openai; win32cred only when
+a key is needed.
 
-I nomi italiani della 0.1.x (file, chiavi, valori, variabili) valgono ancora: vedi migrate.py.
+The Italian names of 0.1.x (files, keys, values, variables) still count: see migrate.py.
 
-Per le prove: GRILLO_SETTINGS e GRILLO_POLICIES (o GRILLO_IMPOSTAZIONI e GRILLO_CRITERI della 0.1.x)
-indicano un altro file (o «none»).
+For tests: GRILLO_SETTINGS and GRILLO_POLICIES (or GRILLO_IMPOSTAZIONI and GRILLO_CRITERI of 0.1.x)
+point to another file (or "none").
 """
 
 import json
@@ -58,9 +58,9 @@ ROOT = Path(__file__).resolve().parent.parent
 DEVELOPMENT = (ROOT / ".git").exists()
 VERSION = 2  # 1: impostazioni.json of Grillo 0.1.x, with Italian names (see migrate.py)
 
-# I servizi dei motori. Tutti parlano l'API «chat completions» di OpenAI (vedi provider.py).
-# url: indirizzo dell'API; modello: quello predefinito, se ce n'è uno solo sensato;
-# locale: gira sul PC e non vuole una chiave. nome: come lo legge l'utente (con nome_servizio()).
+# The engine services. All of them speak OpenAI's "chat completions" API (see provider.py).
+# url: the API address; modello (model): the default one, if only one makes sense;
+# locale (local): runs on the PC and wants no key. nome (name): how the user reads it (with service_name()).
 SERVICES: dict[str, dict] = {
     "openai": {"url": "https://api.openai.com/v1", "nome": "OpenAI"},
     "openrouter": {"url": "https://openrouter.ai/api/v1", "nome": "OpenRouter"},
@@ -70,9 +70,9 @@ SERVICES: dict[str, dict] = {
     "gemini": {"url": "https://generativelanguage.googleapis.com/v1beta/openai/", "nome": "Gemini"},
     "ollama": {"url": "http://127.0.0.1:11434/v1", "locale": True, "nome": N_("Ollama, on the PC")},
     "lmstudio": {"url": "http://127.0.0.1:1234/v1", "locale": True, "nome": N_("LM Studio, on the PC")},
-    "compatible": {"nome": N_("Other service compatible with OpenAI")},  # serve l'indirizzo
+    "compatible": {"nome": N_("Other service compatible with OpenAI")},  # the address is needed
 }
-ROLES = {"cervello": "LLM", "decisore": "DECIDER", "vista": "VISION"}  # ruolo -> prefisso delle variabili
+ROLES = {"cervello": "LLM", "decisore": "DECIDER", "vista": "VISION"}  # role -> prefix of the variables
 # Internal role id -> its name in the setting keys (engines.brain.service...).
 ROLE_KEYS = {"cervello": "brain", "decisore": "decider", "vista": "vision"}
 
@@ -82,7 +82,7 @@ def engine_key(role: str, field: str) -> str:
     return f"engines.{ROLE_KEYS[role]}.{field}"
 
 
-# Le categorie della finestra, come le legge l'utente: con nome_categoria().
+# The window's categories, as the user reads them: with category_name().
 CATEGORIES = {
     "generale": N_("General"),
     "voce_lettore": N_("Reader voice"),
@@ -104,75 +104,75 @@ CATEGORIES = {
 }
 ORIGINS = ("bloccata", "ambiente", "utente", "criteri", "predefinita", "credenziali", "manca")
 
-# Il sì e il no scritti nel file: 1 e 0, e le parole di tutte le lingue (grillo/languages), perché un file
-# scritto in una lingua deve valere anche dopo che si è cambiata la lingua di Grillo.
+# Yes and no as written in the file: 1 and 0, and the words of all languages (grillo/languages), because a file
+# written in one language must still count after Grillo's language has been changed.
 _YES = {"1"}.union(*(p.yes_words for p in all_profiles()))
 _NO = {"0"}.union(*(p.no_words for p in all_profiles()))
 _YES_NO_EMPTY = {**{s: "yes" for s in _YES}, **{s: "no" for s in _NO}}
 
 
 def service_name(service: str) -> str:
-    """Il nome di un servizio come lo legge l'utente, nella lingua di Grillo."""
-    name = SERVICES[service]["nome"]  # già segnato con N_(): qui solo tradotto
+    """The name of a service as the user reads it, in Grillo's language."""
+    name = SERVICES[service]["nome"]  # already marked with N_(): here only translated
     return _(name)
 
 
 def category_name(category: str) -> str:
-    """Il nome di una categoria come lo legge l'utente, nella lingua di Grillo."""
+    """The name of a category as the user reads it, in Grillo's language."""
     return _(CATEGORIES[category])
 
 
 class Locked(Exception):
-    """L'impostazione è fissata dai criteri dell'IT: l'utente non la può cambiare."""
+    """The setting is fixed by the IT policies: the user cannot change it."""
 
 
 @dataclass(frozen=True, eq=False)
 class Setting:
-    """etichetta, aiuto e nomi_scelte sono i testi inglesi segnati con N_(): si leggono tradotti con
-    testo_etichetta(), testo_aiuto() e testi_scelte(), quando servono (all'import la lingua può non
-    essere ancora decisa). campi: i {segnaposto} di etichetta e aiuto, tradotti anche loro."""
+    """etichetta (label), aiuto (help) and nomi_scelte (choice names) are the English texts marked with N_(): they are read translated with
+    label_text(), help_text() and choice_texts(), when needed (at import the language may not
+    be decided yet). campi (fields): the {placeholders} of label and help, translated too."""
     key: str
-    kind: str                    # testo | intero | decimale | si_no | segreto
+    kind: str                    # testo | intero | decimale | si_no | segreto (text | integer | decimal | yes_no | secret)
     default: Any
     label: str
     category: str
     help: str = ""
-    process: str = "assistente"  # lettore | assistente | interfaccia | supervisore | tutti
-    immediately: bool = False         # vale senza riavviare: il processo la rilegge quando cambia
-    env: tuple[str, ...] = ()    # le variabili d'ambiente di prima, che valgono ancora
+    process: str = "assistente"  # lettore | assistente | interfaccia | supervisore | tutti (reader | assistant | interface | supervisor | all)
+    immediately: bool = False         # applies without restarting: the process rereads it when it changes
+    env: tuple[str, ...] = ()    # the earlier environment variables, which still count
     choices: tuple[str, ...] = ()
-    choice_names: tuple[str, ...] = ()  # come l'interfaccia legge le scelte, nello stesso ordine
-    alias: Mapping[str, str] = field(default_factory=dict)  # altri modi di scrivere una scelta
+    choice_names: tuple[str, ...] = ()  # how the interface reads the choices, in the same order
+    alias: Mapping[str, str] = field(default_factory=dict)  # other ways of writing a choice
     minimum: float | None = None
     maximum: float | None = None
-    data_format: str = ""            # espressione regolare per un testo libero
+    data_format: str = ""            # regular expression for a free text
     normalize: Callable[[str], str] | None = None
-    advanced: bool = False       # nell'interfaccia va sotto «Avanzate» della sua categoria
+    advanced: bool = False       # in the interface it goes under "Advanced" of its category
     fields: Mapping[str, str] = field(default_factory=dict)
 
     def _translate(self, text: str) -> str:
         if not text:
-            return text  # _("") darebbe l'intestazione del catalogo
+            return text  # _("") would give the catalog header
         t = _(text)
         if self.fields:
             t = t.format(**{k: _(v) if v else v for k, v in self.fields.items()})
         return t
 
     def label_text(self) -> str:
-        """L'etichetta come la legge l'utente, nella lingua di Grillo."""
+        """The label as the user reads it, in Grillo's language."""
         return self._translate(self.label)
 
     def help_text(self) -> str:
-        """L'aiuto come lo legge l'utente, nella lingua di Grillo («» se non c'è)."""
+        """The help as the user reads it, in Grillo's language ("" if there is none)."""
         return self._translate(self.help)
 
     def choice_texts(self) -> tuple[str, ...]:
-        """I nomi delle scelte come li legge l'utente, nella lingua di Grillo."""
+        """The choice names as the user reads them, in Grillo's language."""
         return tuple(_(n) if n else n for n in self.choice_names)
 
     def convert(self, raw: Any) -> tuple[Any, str]:
-        """(valore nel tipo giusto, avviso). ValueError se il valore non si può usare; un numero
-        fuori dai limiti si porta al limite, con l'avviso."""
+        """(value in the right type, warning). ValueError if the value cannot be used; a number
+        outside the limits is brought to the limit, with the warning."""
         if self.kind in ("testo", "segreto"):
             v = "" if raw is None else str(raw).strip()
             if self.choices or self.alias:
@@ -217,7 +217,7 @@ class Setting:
                 n, notice = type(n)(self.maximum), _("{value} is above the maximum: using {maximum}").format(
                     value=raw, maximum=f"{self.maximum:g}")
             return n, notice
-        raise ValueError(f"unknown type: {self.kind}")  # un errore di programma, mai detto
+        raise ValueError(f"unknown type: {self.kind}")  # a program error, never said
 
 
 def _convert(v: str) -> str:
@@ -225,8 +225,8 @@ def _convert(v: str) -> str:
 
 
 def _schema() -> dict[str, Setting]:
-    """Etichette, aiuti e nomi delle scelte solo segnati con N_(): qui la lingua può non essere ancora
-    decisa (vedi grillo/i18n.py). Si traducono quando si leggono (Impostazione.testo_etichetta() ...)."""
+    """Labels, helps and choice names only marked with N_(): here the language may not be decided yet
+    (see grillo/i18n.py). They are translated when read (Setting.label_text() ...)."""
     s: list[Setting] = []
 
     def add(key, *args, **kw) -> None:
@@ -235,14 +235,14 @@ def _schema() -> dict[str, Setting]:
             kw["alias"] = {**migrate.VALUE_ALIASES[key], **kw.get("alias", {})}
         s.append(Setting(key, *args, **kw))
 
-    # --- Generale -------------------------------------------------------------------------------
+    # --- General -------------------------------------------------------------------------------
     add("updates.mode", "testo", "ask", N_("Grillo updates"), "aggiornamenti",
         N_("Every day Grillo checks whether GitHub has a new version (an anonymous request, with no data about "
            "you). Ask: it tells you and waits for you to press Grillo key plus U. Notify only: it tells you and "
            "that is all. Off: it does not check."),
         process="supervisore", choices=("ask", "notify", "off"),
         choice_names=(N_("Ask"), N_("Notify only"), N_("Off")))
-    # «English» e «Italiano»: i nomi delle lingue, ognuno nella sua lingua, non si traducono.
+    # "English" and "Italiano": the names of the languages, each in its own language, are not translated.
     add("general.language", "testo", "auto", N_("Grillo language"), "generale",
         N_("The language Grillo speaks and writes. Automatic: Italian if Windows is in Italian, otherwise "
            "English. The change applies the next time Grillo starts."), process="supervisore",
@@ -272,7 +272,7 @@ def _schema() -> dict[str, Setting]:
     add("general.first_start_done", "si_no", False, N_("First start wizard already done"), "generale",
         process="interfaccia", advanced=True)
 
-    # --- Voce del lettore -----------------------------------------------------------------------
+    # --- Reader voice ---------------------------------------------------------------------------
     add("reader.engine", "testo", "piper", N_("Voice engine"), "voce_lettore",
         N_("Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
            'most responsive. Windows SAPI5: the Microsoft "Desktop" voices. Custom SAPI5: those installed by '
@@ -300,30 +300,30 @@ def _schema() -> dict[str, Setting]:
     add("reader.rate", "intero", 3, N_("Rate"), "voce_lettore", N_("From -10 to 10."), process="lettore",
         immediately=True, env=("READER_RATE", "LETTORE_VELOCITA"), minimum=-10, maximum=10)
     add("reader.volume", "intero", 100, N_("Volume"), "voce_lettore", N_("From 10 to 100."), process="lettore",
-        immediately=True, env=("READER_VOLUME", "LETTORE_VOLUME"), minimum=10, maximum=100)  # col silenzio non si torna indietro a voce
+        immediately=True, env=("READER_VOLUME", "LETTORE_VOLUME"), minimum=10, maximum=100)  # with silence there is no going back by voice
     add("reader.piper_threads", "intero", 0, N_("Piper threads"), "voce_lettore",
         N_("Applies with the Piper engine. How many cores it uses to synthesize; 0: all. On an idle PC all "
            'is faster (measured on 2026-11-18: 70 ms against 95 with 2 for "Send, button"); with few, the '
            "rest of the processor is left to the app being read."), process="lettore", minimum=0, maximum=16,
         advanced=True)
 
-    # --- Voce dell'assistente -------------------------------------------------------------------
-    # Voce e trascrizione solo sul PC (decisione del 20/11/2026): niente audio verso servizi in rete.
+    # --- Assistant voice ------------------------------------------------------------------------
+    # Voice and transcription on the PC only (decision of 20/11/2026): no audio to network services.
     add("assistant.voice_engine", "testo", "kokoro", N_("Voice engine"), "voce_assistente",
         N_('All on the PC: Kokoro is the most natural, Piper starts sooner, "the reader voice" answers with '
            "the engine and voice chosen for the reader (Windows OneCore or SAPI5 too), and starts at once."),
         env=("TTS_BACKEND",), choices=("kokoro", "piper", "reader"),
         choice_names=("Kokoro", "Piper", N_("The reader voice")),
-        alias={"windows": "reader"})  # la voce di Windows dell'assistente la diceva comunque il lettore
-    # Voci e tabella braille: «» è la predefinita della lingua di Grillo (grillo/languages), decisa quando
-    # si usa e non qui: quando si importa questo modulo la lingua può non essere ancora decisa.
+        alias={"windows": "reader"})  # the assistant's Windows voice was said by the reader anyway
+    # Voices and braille table: "" is the default of Grillo's language (grillo/languages), decided when
+    # it is used and not here: when this module is imported the language may not be decided yet.
     add("assistant.voice_kokoro", "testo", "", N_("Kokoro voice"), "voce_assistente",
         N_("The Kokoro voices of your language. Default: the first one."), env=("KOKORO_VOICE",))
     add("assistant.voice_piper", "testo", "", N_("Piper voice"), "voce_assistente",
         N_("Choose from the voices in modelli\\piper. It is also needed when Kokoro does not start, and by "
            'the reader when its Piper voice is "same as the assistant".'), env=("PIPER_VOICE",))
 
-    # --- Tastiera -------------------------------------------------------------------------------
+    # --- Keyboard -------------------------------------------------------------------------------
     add("keyboard.grillo_key", "testo", "both", N_("Grillo key"), "tastiera",
         N_("The key to hold down for the screen reader commands, like in NVDA."), process="lettore",
         immediately=True, choices=("both", "insert", "capslock", "applications", "scrolllock"),
@@ -335,7 +335,7 @@ def _schema() -> dict[str, Setting]:
     add("keyboard.echo_words", "si_no", True, N_("Speak typed words"), "tastiera",
         N_("Says each word you finish. You can also change it with Grillo+3."), process="lettore", immediately=True)
 
-    # --- Pagine web -----------------------------------------------------------------------------
+    # --- Web pages ------------------------------------------------------------------------------
     add("web.reread_after", "decimale", 5.0, N_("Read the page again after (seconds)"), "web",
         N_("At a key press, if the reading of the page is older than this, it is done again in the background."),
         process="lettore", immediately=True, minimum=1, maximum=60, advanced=True)
@@ -388,9 +388,9 @@ def _schema() -> dict[str, Setting]:
         N_("The cursor is dots 7 and 8 of its cell. When on it blinks, when off it stays still."),
         process="lettore", immediately=True)
 
-    # --- Motori dell'assistente: un servizio per ruolo... ---------------------------------------
+    # --- Assistant engines: one service per role... ---------------------------------------------
     service_names = tuple(v["nome"] for v in SERVICES.values())
-    # L'etichetta del servizio di ogni ruolo, una frase intera; il ruolo nelle altre («Modello (cervello)»).
+    # The label of each role's service, a whole sentence; the role in the others ("Model (brain)").
     role_service = {"cervello": N_("Brain service"), "decisore": N_("Decider service"),
                     "vista": N_("Vision service")}
     role_name = {"cervello": N_("brain"), "decisore": N_("decider"), "vista": N_("vision")}
@@ -412,7 +412,7 @@ def _schema() -> dict[str, Setting]:
             N_("Empty: like the service; no for the models that do not accept it."), env=(f"{pre}_REASONING",),
             choices=("", "yes", "no"), choice_names=(N_("Same as the service"), N_("Yes"), N_("No")),
             alias=_YES_NO_EMPTY, advanced=True, fields=fields)
-    # ...e una chiave (più indirizzo e modello, se servono) per servizio, condivisa dai ruoli.
+    # ...and a key (plus address and model, if needed) per service, shared by the roles.
     for name, info in SERVICES.items():
         def env_names(suffix: str, name: str = name) -> tuple[str, ...]:
             # COMPATIBILE_* is the name of Grillo 0.1.x, still accepted (docs/compat-contracts.md, 6.10).
@@ -431,9 +431,9 @@ def _schema() -> dict[str, Setting]:
             env=env_names("REASONING"), choices=("", "yes", "no"),
             choice_names=(N_("Default"), N_("Yes"), N_("No")), alias=_YES_NO_EMPTY, advanced=True, fields=fields)
 
-    # --- Decisore -------------------------------------------------------------------------------
-    # Il decisore sceglie quale controllo cliccare. Di base sul PC (decisione del 20/11/2026): il testo
-    # dello schermo non esce, e quando non è sicuro decide il cervello.
+    # --- Decider -------------------------------------------------------------------------------
+    # The decider chooses which control to click. On the PC by default (decision of 20/11/2026): the screen
+    # text does not leave, and when it is not sure the brain decides.
     add("decider.engine", "testo", "local", N_("Decider engine"), "decisore",
         N_("On the PC: a local model, no network (when it is not sure, the brain chooses). The decider engine: "
            "the service of the decider role. JEV: TypeSafe over the network."), env=("DECIDER",),
@@ -450,15 +450,15 @@ def _schema() -> dict[str, Setting]:
     add("decider.jev_model", "testo", "jev-latest", N_("JEV model"), "decisore", env=("JEV_MODEL",),
         advanced=True)
 
-    # --- Ascolto --------------------------------------------------------------------------------
-    # La trascrizione è sempre sul PC, con Whisper (decisione del 20/11/2026).
+    # --- Listening ------------------------------------------------------------------------------
+    # Transcription is always on the PC, with Whisper (decision of 20/11/2026).
     add("listening.whisper", "testo", "small", N_("Whisper model"), "ascolto",
         N_("Transcription is always on the PC. base is fast, small is the compromise, medium is more accurate "
            "and slower."), env=("WHISPER_MODEL",))
     add("listening.microphone", "testo", "", N_("Microphone"), "ascolto",
         N_("The name or the number of the device. Empty: the Windows default one."), env=("MIC_DEVICE",))
 
-    # --- Funzioni intelligenti ------------------------------------------------------------------
+    # --- Smart features ------------------------------------------------------------------------
     add("smart.ocr", "testo", "windows", N_("OCR engine"), "intelligenti",
         N_("Windows is fast; RapidOCR reads small text better but is slower."), process="tutti",
         env=("OCR_ENGINE",), choices=("windows", "rapidocr"), choice_names=("Windows", "RapidOCR"))
@@ -475,12 +475,12 @@ def _schema() -> dict[str, Setting]:
                            "reader. Off by default: on the test suite the model used it in 4 tasks out of 30 "
                            "without saving screen readings, and it costs 115 tokens for each question "
                            "(tools/bench_unified.py, 2026-11-18)."), advanced=True)
-    # 0.85 come instrada.SOGLIA, il valore misurato con tools/bench_instrada.py (45 parafrasi su 55, 0 falsi).
+    # 0.85 like route.THRESHOLD, the value measured with tools/bench_route.py (45 paraphrases out of 55, 0 false).
     add("smart.command_threshold", "decimale", 0.85, N_("Spoken command threshold"), "intelligenti",
         N_("How much a sentence must resemble a screen reader command to become one: the higher, the more "
            "sentences go to the assistant."), minimum=0.80, maximum=0.99, advanced=True)
 
-    # --- Sicurezza e riservatezza ---------------------------------------------------------------
+    # --- Security and privacy -------------------------------------------------------------------
     add("security.confirm_timeout", "intero", 30, N_("Confirmation wait (seconds)"), "sicurezza",
         N_("How long Grillo waits for your yes before cancelling a risky action. Confirmations cannot be "
            "turned off."), minimum=10, maximum=120)
@@ -493,7 +493,7 @@ def _schema() -> dict[str, Setting]:
         N_("When on, questions and answers stay even after Grillo closes, in the settings folder. When off, "
            "the history is there only while Grillo is open."), process="interfaccia", immediately=True)
 
-    # --- Aspetto --------------------------------------------------------------------------------
+    # --- Appearance -----------------------------------------------------------------------------
     add("appearance.overlay", "si_no", False, N_("Show the glass overlay"), "aspetto",
         N_("The panel at the bottom right with the state of the assistant, the microphone and the "
            "confirmations. It is for those who see the screen; it also opens from the Grillo menu."),
@@ -502,7 +502,7 @@ def _schema() -> dict[str, Setting]:
         env=("GRILLO_OVERLAY_THEME", "GRILLO_OVERLAY_TEMA"), choices=("system", "light", "dark"),
         choice_names=(N_("Same as Windows"), N_("Light"), N_("Dark")))
 
-    # --- Scheda ---------------------------------------------------------------------------------
+    # --- Tab -----------------------------------------------------------------------------------
     add("board.port", "testo", "auto", N_("Board port"), "scheda",
         N_("auto finds it by itself, off turns it off, or a port like COM7."), env=("SERIAL_PORT",),
         data_format=r"auto|off|COM\d{1,3}", normalize=_convert)
@@ -514,7 +514,7 @@ SCHEMA = _schema()
 _BY_VARIABLE = {name: i for i in SCHEMA.values() for name in i.env}
 
 
-# --- Gestione credenziali di Windows ------------------------------------------------------------
+# --- Windows Credential Manager ------------------------------------------------------------
 
 # The keys of Grillo 0.1.x keep their credential target forever, «Grillo:<old setting key>» (for example
 # «Grillo:servizi.openai.chiave»): a rollback finds them, and clearing a key in this version clears the
@@ -524,8 +524,8 @@ CREDENTIAL_TARGETS = {new: old for old, new in migrate.SETTING_ALIASES.items()
 
 
 class Credentials:
-    """Le chiavi come «credenziali generiche» di Windows, una per impostazione, solo per questo
-    utente su questo PC (non seguono il profilo in rete)."""
+    """The keys as Windows "generic credentials", one per setting, for this user only
+    on this PC (they do not follow the network profile)."""
 
     def __init__(self, prefix: str = "Grillo:"):
         self.prefix = prefix
@@ -568,40 +568,40 @@ class Credentials:
                 raise
 
 
-# --- Le impostazioni ----------------------------------------------------------------------------
+# --- The settings -------------------------------------------------------------------------
 
 class Settings:
     def __init__(self, user_file: Path | None, policy_files: list[Path],
                  environment: Mapping[str, str] | None = None, credentials: Credentials | None = None):
-        """file_criteri: dal più debole al più forte (il pacchetto, poi la macchina)."""
+        """policies_files: from weakest to strongest (the package, then the machine)."""
         self.user_file = user_file
         self.policy_files = list(policy_files)
         self.environment = os.environ if environment is None else environment
         self.credentials = credentials or Credentials()
-        self.problems: dict[str, str] = {}   # chiave (o «_file», «_criteri») -> cosa non va
-        self.note: list[str] = []            # cose da scrivere nel diario quando c'è (in inglese, come il diario)
+        self.problems: dict[str, str] = {}   # key (or "_file", "_criteri") -> what is wrong
+        self.note: list[str] = []            # things to write in the journal when there is one (in English, like the journal)
         self._lock = threading.RLock()
-        self._user: dict[str, Any] = {}    # come sono nel file: si controllano a ogni lettura
-        self._other: dict[str, Any] = {}     # il resto del file (l'importazione), da non perdere
+        self._user: dict[str, Any] = {}    # as they are in the file: checked at every read
+        self._other: dict[str, Any] = {}     # the rest of the file (the import), not to be lost
         self._defaults: dict[str, Any] = {}
         self._locked: dict[str, Any] = {}
         self._spoken_texts: set = set()
         self.reload()
 
-    # --- lettura ------------------------------------------------------------------------------
+    # --- reading ------------------------------------------------------------------------------
 
     def value(self, key: str) -> Any:
         return self._resolve(key)[0]
 
     def origin(self, key: str) -> str:
-        """Da dove viene il valore: una di ORIGINI."""
+        """Where the value comes from: one of ORIGINS."""
         return self._resolve(key)[1]
 
     def locked(self, key: str) -> bool:
         return key in self._locked and SCHEMA[key].kind != "segreto"
 
     def raw_user(self, key: str) -> Any:
-        """Il valore com'è scritto nel file dell'utente, anche per una chiave che non è più nello schema."""
+        """The value as written in the user's file, also for a key that is no longer in the schema."""
         with self._lock:
             return self._user.get(key)
 
@@ -610,7 +610,7 @@ class Settings:
             return list(self._user)
 
     def forget(self, key: str) -> None:
-        """Toglie dal file dell'utente una chiave, anche una che non è più nello schema (migrazioni)."""
+        """Removes a key from the user's file, also one that is no longer in the schema (migrations)."""
         with self._lock:
             if self._user.pop(key, None) is not None:
                 self._save()
@@ -632,7 +632,7 @@ class Settings:
             levels += [("ambiente", self.environment.get(name)) for name in spec.env]
             levels += [("utente", self._user.get(key)), ("criteri", self._defaults.get(key))]
         for origin, raw in levels:
-            # Una variabile vuota (KEY= nel .env) vale come non messa.
+            # An empty variable (KEY= in the .env) counts as not set.
             if raw is None or (isinstance(raw, str) and not raw.strip() and origin == "ambiente"):
                 continue
             try:
@@ -655,11 +655,11 @@ class Settings:
             self._spoken_texts.add((key, origin, text))
             log.warning("Setting %s (from %s): %s", key, origin, text)
 
-    # --- scrittura (l'interfaccia, l'importazione) ---------------------------------------------
+    # --- writing (the interface, the import) ----------------------------------------------------
 
     def set(self, key: str, value: Any) -> Any:
-        """Scrive nel file dell'utente (le chiavi nelle credenziali) e restituisce il valore come è
-        stato salvato. ValueError se non va bene, Bloccata se lo fissano i criteri."""
+        """Writes to the user's file (the keys to the credentials) and returns the value as it was
+        saved. ValueError if it is not acceptable, Locked if the policies fix it."""
         spec = SCHEMA[key]
         if spec.kind == "segreto":
             self.credentials.write(key, str(value or "").strip())
@@ -675,7 +675,7 @@ class Settings:
         return v
 
     def reset(self, key: str) -> None:
-        """Torna al predefinito (dei criteri o dello schema)."""
+        """Goes back to the default (of the policies or the schema)."""
         if SCHEMA[key].kind == "segreto":
             self.credentials.delete(key)
             return
@@ -686,8 +686,8 @@ class Settings:
         self.problems.pop(key, None)
 
     def _reread_user(self) -> None:
-        """Prima di salvare: il file com'è adesso. L'altro processo (il lettore o l'interfaccia) può averlo
-        cambiato, e quello che ha scritto non va riscritto col valore vecchio."""
+        """Before saving: the file as it is now. The other process (the reader or the interface) may have
+        changed it, and what it wrote must not be rewritten with the old value."""
         if self.user_file is None:
             return
         try:
@@ -696,19 +696,19 @@ class Settings:
         except FileNotFoundError:
             pass
         except OSError as e:
-            # Non si apre adesso (l'altro processo lo sta sostituendo?): meglio quello che si sa che un file vuoto.
+            # It does not open now (is the other process replacing it?): better what is known than an empty file.
             log.warning("Settings file not read again before saving (%s)", e)
             return
         self._user, self._other = self._read_user()
 
     def _save(self) -> None:
         if self.user_file is None:
-            raise RuntimeError("No user file: the settings cannot be saved")  # mai detto
+            raise RuntimeError("No user file: the settings cannot be saved")  # never said
         data = {"version": VERSION, **self._other, "values": dict(sorted(self._user.items()))}
         self.user_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.user_file.with_name(self.user_file.name + ".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, self.user_file)  # chi legge trova il file vecchio o quello nuovo, mai metà
+        os.replace(tmp, self.user_file)  # whoever reads finds the old file or the new one, never half
 
     # --- file ---------------------------------------------------------------------------------
 
@@ -718,9 +718,9 @@ class Settings:
             self._spoken_texts.clear()
             self._user, self._other = self._read_user()
             self._defaults, self._locked = {}, {}
-            # L'ultimo vince. Allo stesso livello (la stessa cartella) ci possono essere policies.json e criteri.json
-            # insieme: valgono tutti e due, e dove dicono cose diverse vince criteri.json, che viene dopo (il file
-            # che l'amministratore aveva già). Così un policies.json nuovo, anche vuoto, non toglie mai un blocco.
+            # The last one wins. At the same level (the same folder) there can be policies.json and criteri.json
+            # together: both count, and where they say different things criteri.json wins, which comes later (the file
+            # the administrator already had). So a new policies.json, even an empty one, never removes a lock.
             level: dict[tuple[Path, str, str], tuple[Path, Any]] = {}
             for f in self.policy_files:
                 defaults, locked_ones = self._read_policies(f)
@@ -745,7 +745,7 @@ class Settings:
                 file=f, kind=type(e).__name__, error=e)
             log.warning("%s cannot be read (%s: %s)", f, type(e).__name__, e)
             if isinstance(e, ValueError) and what == "file":
-                # Rovinato: si mette da parte (non si perde) e si riparte dai predefiniti.
+                # Damaged: it is set aside (not lost) and we start again from the defaults.
                 broken = f.with_name(f"{f.name}.damaged-{time.strftime('%Y%m%d-%H%M%S')}")
                 try:
                     os.replace(f, broken)
@@ -801,16 +801,16 @@ class Settings:
             parts.append(good)
         return parts[0], parts[1]
 
-    # --- importazione del .env ------------------------------------------------------------------
+    # --- importing the .env ---------------------------------------------------------------------
 
     def to_import(self, env: Path) -> bool:
-        """Il .env non è mai stato importato, o è cambiato dall'ultima volta."""
+        """The .env has never been imported, or has changed since the last time."""
         done = self._other.get("imported") or {}
         return done.get("fingerprint") != _fingerprint(env)
 
     def import_env(self, env: Path) -> dict[str, list[str]]:
-        """I valori del .env nel file dell'utente, le chiavi nelle credenziali (rilette per
-        controllo). Le variabili che Grillo non usa più (per esempio RIZZO_URL) si ignorano."""
+        """The .env values into the user's file, the keys into the credentials (reread to
+        check). The variables that Grillo no longer uses (for example RIZZO_URL) are ignored."""
         from dotenv import dotenv_values
 
         outcome: dict[str, list[str]] = {"importate": [], "chiavi": [], "ignorate": [], "scartate": []}
@@ -856,7 +856,7 @@ def import_values(data: Any) -> dict:
 
 
 def _fingerprint(f: Path) -> str:
-    import hashlib  # carica OpenSSL (10 ms): solo quando serve
+    import hashlib  # loads OpenSSL (10 ms): only when needed
 
     try:
         return hashlib.sha256(f.read_bytes()).hexdigest()
@@ -913,7 +913,7 @@ def _open(credentials: Credentials | None = None) -> Settings:
         if env.exists():
             from dotenv import load_dotenv
 
-            load_dotenv(env)  # come prima: non sostituisce le variabili già impostate
+            load_dotenv(env)  # as before: does not replace the variables already set
         spec = Settings(user, policies, credentials=credentials)
         spec.note[:0] = notes + _migrate_history(spec)
         return spec
@@ -927,7 +927,7 @@ def _open(credentials: Credentials | None = None) -> Settings:
                             + (f"; ignored {', '.join(outcome['ignorate'])}" if outcome["ignorate"] else "")
                             + (f"; discarded {'; '.join(outcome['scartate'])}" if outcome["scartate"] else ""))
         except Exception as e:
-            # Meglio partire come prima che non partire: per questa volta vale il .env.
+            # Better to start as before than not to start: for this time the .env counts.
             from dotenv import load_dotenv
 
             load_dotenv(env)
@@ -943,7 +943,7 @@ def read(key: str) -> Any:
 
 
 def tell() -> None:
-    """Nel diario, appena c'è: da dove vengono le impostazioni e cosa non andava."""
+    """In the journal, as soon as there is one: where the settings come from and what was wrong."""
     i = SETTINGS
     log.info("Settings: %s%s", i.user_file or "no user file", " (development: the .env counts too)"
              if DEVELOPMENT else "")
@@ -1003,7 +1003,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"[{category_name(category)}]")
         origin = i.origin(key)
         if origin == "manca":
-            origin = "-"  # nessuna chiave qui: spesso va bene (vale quella del servizio)
+            origin = "-"  # no key here: often fine (the service's counts)
         if origin != "predefinita" or not spec.advanced:
             print(f"  {key:34} {_show(i, key):28} {origin}")
     for text in i.problems.values():
