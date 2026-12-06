@@ -513,9 +513,22 @@ _CHANGES = {0x8006, 0x8007, 0x8008, 0x800A, 0x800C, 0x800E}
 _POSITION, _TEXT_CURSOR, _TEXT_SELECTION = 0x800B, -8, 0x8014
 # Gli intervalli di eventi agganciati: solo quelli che servono. «Posizione» arriva anche a ogni movimento
 # del mouse e di ogni finestra: il callback la scarta subito se non è il cursore del testo.
+# IAccessible2: il cursore spostato e la selezione del testo cambiata. LibreOffice manda solo questi (niente
+# eventi classici del cursore): valgono come il cursore classico.
+IA2_CARET, IA2_TEXT_SELECTION = 0x11B, 0x121
 HOOKS = ((_FOREGROUND, _FOREGROUND), (_FOCUS, 0x8008), (0x800A, 0x800C), (0x800E, 0x800E),
-         (_TEXT_SELECTION, _TEXT_SELECTION))
+         (_TEXT_SELECTION, _TEXT_SELECTION), (IA2_CARET, IA2_CARET), (IA2_TEXT_SELECTION, IA2_TEXT_SELECTION))
+# L'ultimo evento classico di focus (finestra, oggetto, figlio, istante): da qui i moduli prendono l'oggetto
+# IAccessible2 del focus (vedi ia2.py). Una tupla assegnata in un colpo dal callback: niente lock.
+last_classic_focus: tuple[int, int, int, float] | None = None
 _EVENT_QUEUE = 500  # eventi in attesa oltre i quali, con il lettore di eventi fermo, i nuovi si buttano
+
+
+def _in_foreground_window(hwnd) -> bool:
+    """Vero se la finestra sta dentro quella in primo piano (due chiamate locali: va bene nel callback)."""
+    u = ctypes.windll.user32
+    root = u.GetAncestor(hwnd, 2)  # GA_ROOT
+    return bool(root) and root == u.GetAncestor(u.GetForegroundWindow(), 2)
 
 
 class Signals:
@@ -547,8 +560,13 @@ class Signals:
 
     def event(self, kind: int, hwnd, object: int, child: int) -> None:
         """Dal callback di Windows: deve tornare subito. Nessuna chiamata verso le applicazioni."""
+        global last_classic_focus
         if kind == _POSITION and object != _TEXT_CURSOR:
             return  # il mouse o una finestra che si sposta
+        if kind == _FOCUS:
+            last_classic_focus = (int(hwnd or 0), object, child, time.perf_counter())
+        elif kind in (IA2_CARET, IA2_TEXT_SELECTION) and not _in_foreground_window(hwnd):
+            return  # gli eventi IA2 arrivano da tutti i processi: conta solo l'app che si sta usando
         try:
             self._queue.put_nowait((kind, hwnd, object, child, time.perf_counter()))
         except queue.Full:
@@ -582,7 +600,7 @@ class Signals:
                 self.on_choice(choice[0], choice[1], t)
         if kind in (_FOCUS, _FOREGROUND):
             self.on_signal("focus", t)
-        elif kind == _TEXT_SELECTION or (kind == _POSITION and object == _TEXT_CURSOR):
+        elif kind in (_TEXT_SELECTION, IA2_CARET, IA2_TEXT_SELECTION) or (kind == _POSITION and object == _TEXT_CURSOR):
             self.on_signal("cursore", t)
         elif kind in _CHANGES:
             self.on_signal("cambio", t)

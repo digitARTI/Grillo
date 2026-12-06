@@ -82,9 +82,14 @@ su Windows, se un modulo di Grillo non si carica la prova fallisce invece di sal
 
 Quando una famiglia di applicazioni va letta in modo diverso dalle altre, il suo codice sta in un modulo in
 `grillo/moduli/`, non dentro il lettore. Oggi ci sono `java.py` (i programmi Java, attraverso il ponte di
-Java), `console.py` (la console classica e Windows Terminal: l'output dei comandi) e `web.py` (le pagine in
-Edge e Chrome, con la modalità navigazione); tutto il resto usa il modulo predefinito, `Modulo` in
-`grillo/moduli/__init__.py`.
+Java), `console.py` (la console classica e Windows Terminal: l'output dei comandi), `libreoffice.py`
+(Writer e Calc con IAccessible2) e `web.py` (le pagine in Edge e Chrome, con la modalità navigazione); tutto
+il resto usa il modulo predefinito, `Modulo` in `grillo/moduli/__init__.py`.
+
+`grillo/ia2.py` è la base per IAccessible2: le interfacce dalla `UAccCOM.dll` di LibreOffice, l'oggetto
+dall'ultimo evento classico di focus (`eventi.ultimo_focus_classico`; il servizio si chiede con
+`IID_IAccessible`), il testo al cursore. `eventi` ascolta anche gli eventi IA2 del cursore (0x11B) e della
+selezione del testo (0x121), che LibreOffice manda al posto di quelli classici.
 
 - **Chi sceglie.** Il `Registro` guarda prima l'elemento (`vale_per`: di base la classe UI Automation in
   `classi`, per esempio `SunAwt` per Java, che gira dentro processi qualsiasi), poi la classe della finestra
@@ -96,7 +101,8 @@ Edge e Chrome, con la modalità navigazione); tutto il resto usa il modulo prede
   `focus_ora` (chi ha davvero il focus), `su_focus` e `lasciato`, `menu_aperto`, `testo_al_cursore`,
   `segue_cursore_barra`, `si_scrive` (eco e copia della riga), `legge_al_cursore` (lettura dopo una
   freccia), `contesto_rotore`, `leggi_da_qui`, `avviso` (una notifica di UI Automation dell'app, con il
-  testo intatto e l'attività), `tasto` (l'utente ha premuto un tasto). Il predefinito fa per tutti quello che il lettore ha sempre
+  testo intatto e l'attività), `tasto` (l'utente ha premuto un tasto), `riga_e_posizione`,
+  `riga_con_selezione` e `selezione` (la riga del cursore per Backspace e la barra, la selezione). Il predefinito fa per tutti quello che il lettore ha sempre
   fatto; un modulo eredita e sostituisce solo quello che gli serve.
 - **Per aggiungerne uno.** Un file in `grillo/moduli/` con una sottoclasse di `Modulo` che dichiara `nome`,
   `classi` o `programmi`; una riga in `Registro.di_serie`; le sue prove. Il nome del programma di un

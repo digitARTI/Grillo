@@ -60,8 +60,25 @@ def test_the_events_read_say_focus_cursor_and_change(events):
 
 def test_only_the_needed_events_are_hooked(events):
     caught = {t for a, b in events.HOOKS for t in range(a, b + 1)}
-    useful = {events._FOREGROUND, events._FOCUS, events._POSITION, events._TEXT_SELECTION} | events._CHANGES
+    useful = ({events._FOREGROUND, events._FOCUS, events._POSITION, events._TEXT_SELECTION} | events._CHANGES
+             | {events.IA2_CARET, events.IA2_TEXT_SELECTION})
     assert caught == useful
+
+
+def test_the_iaccessible2_caret_counts_as_the_classic_one(events):
+    # LibreOffice non manda gli eventi classici del cursore: solo quelli di IAccessible2.
+    s = _signals(events)
+    for kind in (events.IA2_CARET, events.IA2_TEXT_SELECTION):
+        s._one(kind, 0, -4, -1124, time.perf_counter())
+    assert s.spoken_texts == ["cursore", "cursore"]
+
+
+def test_the_last_classic_focus_is_remembered(events, monkeypatch):
+    monkeypatch.setattr(events, "last_classic_focus", None)
+    s = _signals(events)
+    s.event(events._FOCUS, 7, -4, -1124)
+    s.event(events._SELECTION, 8, -4, 3)            # non è un focus: non cambia
+    assert events.last_classic_focus[:3] == (7, -4, -1124)
 
 
 def test_the_text_of_a_live_area_without_a_name_is_what_it_contains(events):
@@ -320,3 +337,14 @@ def test_after_the_pc_is_suspended_the_reader_does_not_stop(supervisor):
     s._round_at = time.monotonic() - 3600
     s._look()
     assert killed == [] and time.monotonic() - f.heartbeat < 1
+
+
+
+def test_the_iaccessible2_caret_of_an_app_behind_does_not_count(events, monkeypatch):
+    # Chrome o Firefox in secondo piano mandano 0x11B anche loro: non devono far leggere l'app davanti.
+    s = _signals(events)
+    monkeypatch.setattr(events, "_in_foreground_window", lambda hwnd: hwnd == 1)
+    s.event(events.IA2_CARET, 2, -4, 5)
+    assert s._queue.empty()
+    s.event(events.IA2_CARET, 1, -4, 5)
+    assert s._queue.qsize() == 1

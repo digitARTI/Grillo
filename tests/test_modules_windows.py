@@ -278,3 +278,52 @@ def test_in_the_java_field_the_bar_does_not_follow_the_cursor(fake_reader):
     fake_reader._last_element = dict(JAVA_FIELD)
     fake_reader._cursor_to_bar(0.0)
     assert done == []
+
+
+# --- riga, selezione e Grillo+L passano dal modulo -----------------------------------------------------
+
+def _text_module(app_modules):
+    return Fake(app_modules, line_and_position=lambda d: ("riga dal modulo", 3),
+                 selection=lambda d: "scelto dal modulo",
+                 line_with_selection=lambda d: ("riga dal modulo", 3, (0, 4)),
+                 text_at_cursor=lambda d, unit: "testo dal modulo").m
+
+
+def test_the_selection_comes_from_the_module(fake_reader, app_modules):
+    fake_reader.module = _text_module(app_modules)
+    fake_reader.read_selection()
+    assert fake_reader.voice.spoken == ["Selezionato: scelto dal modulo"]
+
+
+def test_grillo_l_asks_the_module_for_the_line(fake_reader, app_modules):
+    fake_reader.module = _text_module(app_modules)
+    fake_reader._last_element = {"tipo": 50004}
+    fake_reader.read_line()
+    assert fake_reader.voice.spoken == ["testo dal modulo"]
+
+
+def test_grillo_l_in_a_java_field_reads_from_the_bridge(fake_reader, app_modules):
+    from grillo.app_modules.java import JavaModule
+
+    fake_reader.java = SimpleNamespace(text_at_cursor=lambda unit: "riga di Java", menu_open=lambda: False)
+    fake_reader.module = JavaModule(fake_reader)
+    fake_reader._last_element = {"tipo": 50004, "java": True}
+    fake_reader.read_line()
+    assert fake_reader.voice.spoken == ["riga di Java"]
+
+
+def test_on_focus_the_line_comes_from_the_module(fake_reader, app_modules):
+    l = fake_reader
+    l._focus_module = lambda d: None
+    l.module = _text_module(app_modules)
+    l._focus({"nome": "Campo", "tipo": 50004, "rect": (0, 0, 9, 9)}, 1.0)
+    assert l._line == ("riga dal modulo", 3)
+
+
+def test_the_line_with_the_selection_for_the_bar_comes_from_the_module(fake_reader, app_modules, fake_display):
+    l = fake_reader
+    l.braille.display = fake_display
+    l._last_element = {"tipo": 50004}
+    l.module = _text_module(app_modules)
+    l._line_and_selection_to_braille()
+    assert l._line == ("riga dal modulo", 3)

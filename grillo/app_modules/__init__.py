@@ -58,8 +58,10 @@ class Module:
         modulo la tiene per sé; altrimenti il lettore la dice come avviso."""
         return False
 
-    def key(self, vk: int) -> None:
-        """L'utente ha premuto un tasto (nel thread del lettore, dopo che la voce è già stata zittita)."""
+    def key(self, vk: int, unit: int | None = None) -> None:
+        """L'utente ha premuto un tasto (nel thread del lettore, dopo che la voce è già stata zittita).
+        unita: che cosa il lettore leggerà al cursore dopo questo tasto (carattere, parola, riga, la
+        selezione), o None se niente."""
 
     def menu_open(self, last: dict | None) -> bool:
         """Vero se l'ultimo elemento detto è la voce di un menu ancora aperto: allora vale lui, non quello
@@ -78,6 +80,24 @@ class Module:
 
         return events.text_at_cursor(unit)
 
+    def line_and_position(self, d: dict) -> tuple[str, int] | None:
+        """La riga del cursore e quanti caratteri ci sono prima di lui (eco di Backspace, barra), o None."""
+        from .. import events
+
+        return events.line_and_position()
+
+    def line_with_selection(self, d: dict) -> tuple[str, int, tuple[int, int] | None] | None:
+        """Come riga_e_posizione, più la parte selezionata della riga (punti 7 e 8 della barra)."""
+        from .. import events
+
+        return events.line_with_selection()
+
+    def selection(self, d: dict) -> str:
+        """Il testo selezionato nell'elemento col focus."""
+        from .. import events
+
+        return events.selection()
+
     def follows_bar_cursor(self, d: dict) -> bool:
         """Vero se la barra braille segue il cursore di d anche quando lo muove il mouse o l'applicazione."""
         return d.get("tipo") in WRITABLE and not d.get("password")
@@ -87,8 +107,8 @@ class Module:
         return d.get("tipo") in WRITABLE or bool(d.get("paragrafo"))
 
     def reads_at_cursor(self, d: dict) -> bool:
-        """Vero se dopo una freccia si legge al cursore. Nel paragrafo di Writer no: lo dice il focus, che
-        passa al paragrafo nuovo."""
+        """Vero se dopo una freccia si legge al cursore. Di base nel paragrafo di Writer no (lo dice il focus,
+        che passa al paragrafo nuovo): sì con il modulo LibreOffice, che lo legge con IAccessible2."""
         return d.get("tipo") in WRITABLE
 
     # --- il rotore e la lettura continua ------------------------------------------------------------------
@@ -141,7 +161,8 @@ class Registry:
             window_class = lambda hwnd: ""  # noqa: E731
         from .console import ConsoleModule
         from .java import JavaModule
+        from .libreoffice import LibreOfficeModule
         from .web import WebModule
 
-        return cls([JavaModule(reader), ConsoleModule(reader), WebModule(reader)], Module(reader),
-                   window_name, window_class)
+        return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), WebModule(reader)],
+                   Module(reader), window_name, window_class)
