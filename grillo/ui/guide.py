@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""La procedura guidata del primo avvio: le poche scelte che servono per cominciare.
+"""The guided first-run procedure: the few choices needed to get started.
 
-Parla da subito con la voce del lettore: ogni pagina si dice quando compare, insieme al focus che arriva
-sulla pagina (il lettore legge da sé i controlli, non il testo della pagina; detto a parte, il focus lo
-zittirebbe). Le scelte valgono alla fine, con
-«Fine»; «Annulla» lascia tutto com'era e la procedura si riapre al prossimo avvio.
+It speaks right away with the reader's voice: each page is said when it appears, together with the focus that arrives
+on the page (the reader reads the controls by itself, not the page text; said separately, the focus
+would silence it). The choices take effect at the end, with
+"Finish"; "Cancel" leaves everything as it was and the procedure opens again at the next start.
 """
 
 import logging
@@ -29,7 +29,7 @@ class _Result(QObject):
 
 
 class _Models(QObject):
-    found_ones = Signal(str, list, str)  # servizio, modelli, errore (dal thread della ricerca alla finestra)
+    found_ones = Signal(str, list, str)  # service, models, error (from the search thread to the window)
 
 
 class _Page(QWizardPage):
@@ -41,8 +41,8 @@ class _Page(QWizardPage):
         self.form = QFormLayout(self)
         explain = QLabel(text)
         explain.setWordWrap(True)
-        # Raggiungibile con Tab e letta insieme al titolo della pagina: nelle pagine senza altri
-        # controlli (Benvenuto, Fatto) sarebbe l'unico modo per sentire cosa dice la pagina.
+        # Reachable with Tab and read together with the page title: on pages with no other
+        # controls (Welcome, Done) it would be the only way to hear what the page says.
         explain.setFocusPolicy(Qt.StrongFocus)
         name_widget(explain, title, text)
         self.form.addRow(explain)
@@ -54,7 +54,7 @@ class _Page(QWizardPage):
 class _AssistantPage(_Page):
     def initializePage(self) -> None:
         super().initializePage()
-        self.guide.find_models(by_itself=True, announce=False)  # zitta: sta parlando la pagina
+        self.guide.find_models(by_itself=True, announce=False)  # silent: the page is speaking
 
     def validatePage(self) -> bool:
         return self.guide.key_not_needed()
@@ -134,13 +134,13 @@ class Guide(QWizard):
         self.service_key = QLineEdit()
         self.service_key.setEchoMode(QLineEdit.Password)
         name_widget(self.service_key, _("Service key"), _("Empty: the current one stays, if there is one"))
-        # Il modello si sceglie dall'elenco che il servizio dà (cercato da solo quando ci sono indirizzo e
-        # chiave), oppure si scrive.
+        # The model is chosen from the list the service gives (searched by itself when address and
+        # key are there), or typed.
         self.model = QComboBox()
         self.model.setEditable(True)
         self.model.setInsertPolicy(QComboBox.NoInsert)
         self.model.setEditText(read("engines.brain.model"))
-        for w in (self.model, self.model.lineEdit()):  # anche il campo dentro l'elenco prende il focus
+        for w in (self.model, self.model.lineEdit()):  # the field inside the list gets the focus too
             name_widget(w, _("Model"), _("It fills itself with the models of the service when there are an address "
                                     "and a key. Empty: the default of the service, if it has one."))
         self._models = _Models()
@@ -198,15 +198,15 @@ class Guide(QWizard):
 
     def _service_changed(self) -> None:
         self._key_placeholder()
-        self.model.clear()  # i modelli di un altro servizio non valgono
+        self.model.clear()  # the models of another service do not apply
         self.model.setEditText("")
         self.find_models(by_itself=True)
 
     def find_models(self, by_itself: bool, announce: bool = True) -> None:
-        """Chiede l'elenco dei modelli al servizio, con indirizzo e chiave scritti qui o già salvati.
-        da_solo: partita da sola (chiave o indirizzo appena scritti, servizio cambiato): se manca qualcosa
-        tace, invece di dire un errore a chi non ha ancora finito di scrivere.
-        annuncia: dice quanti modelli ha trovato (no all'arrivo sulla pagina, che si sta leggendo)."""
+        """Ask the service for the list of models, with the address and key typed here or already saved.
+        by_itself: started on its own (key or address just typed, service changed): if something is missing
+        it stays quiet, instead of saying an error to someone who has not finished typing.
+        announce: says how many models it found (not on arriving at the page, which is being read)."""
         self._announce = announce
         service = self.service.currentData()
         address, key = self.address.text().strip(), self.service_key.text().strip()
@@ -228,7 +228,7 @@ class Guide(QWizard):
 
     def _models_found(self, service: str, models: list, error: str) -> None:
         if service != self.service.currentData():
-            return  # nel frattempo è stato scelto un altro servizio
+            return  # meanwhile another service was chosen
         if error:
             if self._announce:
                 self.ui.say(error)
@@ -249,14 +249,14 @@ class Guide(QWizard):
             self.ui.say(self.models_result)
 
     def missing_key(self) -> bool:
-        """L'assistente è scelto, il servizio vuole una chiave e non ce n'è né scritta né salvata."""
+        """The assistant is chosen, the service wants a key and none is typed or saved."""
         service = self.service.currentData()
         if not self.assistant.isChecked() or I.SERVICES.get(service, {}).get("locale") or self.service_key.text().strip():
             return False
         return not any(I.SETTINGS.value(k) for k in (f"services.{service}.key", "engines.brain.key"))
 
     def key_not_needed(self) -> bool:
-        """Avanti senza chiave: si può (la si mette dopo), ma va detto che l'assistente non partirà."""
+        """Next without a key: allowed (it is added later), but it must be said that the assistant will not start."""
         if not self.missing_key():
             return True
         name = I.service_name(self.service.currentData())
@@ -277,7 +277,7 @@ class Guide(QWizard):
         return {**out, **self._engine()}
 
     def _engine(self) -> dict:
-        """Servizio, indirizzo, chiave e modello del cervello come sono scritti nella pagina."""
+        """Service, address, key and model of the brain as they are written on the page."""
         service = self.service.currentData()
         out = {"engines.brain.service": service, "engines.brain.model": self.model.currentText().strip()}
         if self.address.text().strip():
@@ -322,10 +322,10 @@ class Guide(QWizard):
 
     def accept(self) -> None:
         changed_ones = self._save({**self._choices(), "general.first_start_done": True})
-        to_restart = self.ui.settings_changed(changed_ones)  # accende o spegne anche l'assistente
+        to_restart = self.ui.settings_changed(changed_ones)  # it also turns the assistant on or off
         for who in to_restart:
             if who == "assistente" and ("general.start_assistant" in changed_ones or not read("general.start_assistant")):
-                continue  # appena acceso (parte già con le scelte nuove) o spento
+                continue  # just turned on (starts already with the new choices) or off
             self.ui.send("supervisore", {"t": "riavvia", "chi": who})
         self.ui.say(_("Settings saved. Enjoy using Grillo."))
         super().accept()

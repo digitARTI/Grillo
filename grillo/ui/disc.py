@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Il disco del rotore a schermo, come quello di VoiceOver (solo per chi vede).
+"""The rotor disc on screen, like VoiceOver's (for sighted users only).
 
-Un cerchio di vetro al centro dello schermo con la finestra in primo piano: i nomi dei modi in cerchio,
-un indicatore sul bordo che ruota verso quello scelto, al centro il nome in grande e sotto il valore.
-Compare quando il rotore gira e sparisce dopo un po' senza uso. Con la modalità touchpad accesa resta
-anche una piccola etichetta «Rotore» in un angolo.
+A glass circle in the middle of the screen with the foreground window: the mode names in a circle,
+an indicator on the edge that turns toward the chosen one, the name in large type in the middle and the value below.
+It appears when the rotor turns and disappears after a while without use. With touchpad mode on, a
+small "Rotore" label also stays in a corner.
 
-Non prende mai il primo piano, non si clicca, non compare nelle catture e non annuncia niente:
-a parlare è già il lettore.
+It never takes the foreground, cannot be clicked, does not show in captures and announces nothing:
+the reader already speaks.
 """
 
 import math
@@ -20,24 +20,24 @@ from PySide6.QtWidgets import QWidget
 from .. import overlay
 from ..overlay import Theme, _user32
 
-DIAMETER = 320       # px logici
-MARGIN = 8          # attorno al cerchio, perché il bordo non si tagli
-DURATION_MS = 1500     # senza messaggi, poi sparisce
-ANIMATION_MS = 150  # l'indicatore verso il modo scelto
+DIAMETER = 320       # logical px
+MARGIN = 8          # around the circle, so the edge is not cut off
+DURATION_MS = 1500     # without messages, then it disappears
+ANIMATION_MS = 150  # the indicator toward the chosen mode
 NAMES_RADIUS = 118
 NAME_WIDTH = 74
 ACCENT = QColor(10, 132, 255)
 
 
 def _without_taking_foreground(w: QWidget) -> None:
-    """Il comportamento di una scheda di vetro (GlassCard): mai attiva, fuori dalle catture."""
+    """The behavior of a glass card (GlassCard): never active, outside captures."""
     overlay.GlassCard.set_noactivate(w, True)
     if not _user32.SetWindowDisplayAffinity(int(w.winId()), overlay._WDA_EXCLUDEFROMCAPTURE):
         overlay.log.warning("Windows does not exclude the disc from captures")
 
 
 class _Window(QWidget):
-    """Finestra senza bordi, trasparente, sempre in primo piano e che lascia passare il mouse."""
+    """Borderless, transparent window, always on top, that lets the mouse through."""
 
     def __init__(self):
         super().__init__(None, Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint | Qt.Tool
@@ -55,7 +55,7 @@ class _Window(QWidget):
 
 
 class Label(_Window):
-    """«Rotore» in alto a destra dello schermo, finché la modalità touchpad è accesa."""
+    """"Rotore" at the top right of the screen, while touchpad mode is on."""
 
     def __init__(self):
         super().__init__()
@@ -100,7 +100,7 @@ class Disc(_Window):
         self._anim.valueChanged.connect(self._rotate_indicator)
         self._disappear = QTimer(self, singleShot=True, interval=DURATION_MS, timeout=self.dismiss)
 
-    # --- da fuori ------------------------------------------------------------------------------
+    # --- from outside ------------------------------------------------------------------------
 
     def display(self, modes: list[str], chosen: int, value: str) -> None:
         was_visible = self.isVisible()
@@ -110,7 +110,7 @@ class Disc(_Window):
         self._anim.stop()
         if target is not None:
             if was_visible:
-                # Dal lato corto: da -90 a 180 si passa dall'altra parte invece di fare il giro largo.
+                # By the short way: from -90 to 180 it goes around the other side instead of the long way.
                 delta = (target - self.indicator_angle + 180) % 360 - 180
                 self._anim.setStartValue(self.indicator_angle)
                 self._anim.setEndValue(self.indicator_angle + delta)
@@ -134,10 +134,10 @@ class Disc(_Window):
         else:
             self.label.hide()
 
-    # --- posizione e disegno -------------------------------------------------------------------
+    # --- position and drawing ----------------------------------------------------------------
 
     def _screen(self):
-        """Lo schermo che contiene il centro della finestra in primo piano, o quello principale."""
+        """The screen that holds the center of the foreground window, or the main one."""
         hwnd = _user32.GetForegroundWindow()
         if hwnd:
             left, top, right, low = overlay._window_rect(hwnd)
@@ -151,7 +151,7 @@ class Disc(_Window):
         self.move(g.center() - QPoint(self.width() // 2, self.height() // 2))
 
     def angle_of(self, index: int) -> float | None:
-        """Gradi (in senso orario, 0 a destra) del posto di un modo: il primo in alto."""
+        """Degrees (clockwise, 0 at the right) of a mode's place: the first at the top."""
         if not self.modes or not 0 <= index < len(self.modes):
             return None
         return -90 + 360 * index / len(self.modes)
@@ -182,7 +182,7 @@ class Disc(_Window):
             p.setPen(t.text if chosen else t.text2)
             text = mp.elidedText(name, Qt.ElideRight, NAME_WIDTH)
             p.drawText(QRectF(x - NAME_WIDTH / 2, y - 10, NAME_WIDTH, 20), Qt.AlignCenter, text)
-        if self.modes:  # l'indicatore sul bordo, verso il modo scelto
+        if self.modes:  # the indicator on the edge, toward the chosen mode
             a = math.radians(self.indicator_angle)
             r = DIAMETER / 2 - 9
             p.setPen(Qt.NoPen)

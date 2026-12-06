@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""L'interfaccia di Grillo (fase 5 del piano): python -m grillo --interfaccia, la avvia il supervisore.
+"""Grillo's interface (phase 5 of the plan): python -m grillo --interfaccia, started by the supervisor.
 
-Un processo Qt a sé, perché una finestra nel processo che legge lo schermo blocca UI Automation:
-- l'icona nell'area di notifica con il menu di Grillo (anche con Grillo+N, dal lettore);
-- la finestra delle impostazioni, costruita dallo schema (settings_window.py);
-- la procedura del primo avvio (guide.py);
-- comandi da tastiera, dizionario di pronuncia, cronologia e diagnostica (windows.py);
-- l'overlay di vetro per chi vede (overlay.py), spento all'inizio;
-- il disco del rotore per chi vede (disc.py), che compare solo quando il rotore gira.
+A separate Qt process, because a window in the process that reads the screen blocks UI Automation:
+- the notification-area icon with the Grillo menu (also with Grillo+N, from the reader);
+- the settings window, built from the schema (settings_window.py);
+- the first-run procedure (guide.py);
+- keyboard commands, pronunciation dictionary, history and diagnostics (windows.py);
+- the glass overlay for sighted users (overlay.py), off at first;
+- the rotor disc for sighted users (disc.py), which appears only while the rotor turns.
 
-Regole per chi non vede (il lettore di Grillo legge queste finestre come le altre app): solo
-controlli standard, ognuno con il suo nome; Tab in ordine; Invio conferma, Esc chiude.
+Rules for blind users (Grillo's reader reads these windows like any other app): standard
+controls only, each with its name; Tab in order; Enter confirms, Esc closes.
 
-python -m grillo --impostazioni apre solo le impostazioni, quando Grillo non è aperto.
+python -m grillo --impostazioni opens only the settings, when Grillo is not running.
 """
 
 import ctypes
@@ -31,9 +31,9 @@ from ..settings import read
 
 log = logging.getLogger("grillo.ui")
 
-HINT = N_("Hold down Grillo plus V and speak, or click the microphone")  # _(SUGGERIMENTO) where it is shown
+HINT = N_("Hold down Grillo plus V and speak, or click the microphone")  # _(HINT) where it is shown
 
-# (chiave, testo nel menu, da tradurre con _() quando si mostra): il menu dell'icona e quello di Grillo+N sono lo stesso elenco.
+# (key, text in the menu, to translate with _() when shown): the icon menu and the Grillo+N one are the same list.
 MENU_ITEMS = [
     ("impostazioni", N_("&Settings…")),
     ("comandi", N_("&Keyboard commands…")),
@@ -50,9 +50,9 @@ MENU_ITEMS = [
 
 
 def bring_to_front(w) -> None:
-    """Porta una finestra di Grillo in primo piano anche se l'ha chiesta un tasto premuto altrove
-    (Windows lo permette solo a chi ha ricevuto l'ultimo input: un Alt finto lo sblocca. Il lettore
-    ignora i tasti finti, quindi non lo dice)."""
+    """Bring a Grillo window to the foreground even if a key pressed elsewhere asked for it
+    (Windows allows that only to the process that got the last input: a fake Alt unlocks it. The reader
+    ignores fake keys, so it does not announce it)."""
     w.show()
     w.raise_()
     user32 = ctypes.windll.user32
@@ -64,8 +64,8 @@ def bring_to_front(w) -> None:
 
 
 def announce_qt(text: str) -> None:
-    """Un annuncio per i lettori di schermo che ascoltano gli eventi di Qt (NVDA, Narrator, JAWS).
-    Prima l'evento di annuncio (Qt 6.8 e successivi), altrimenti la descrizione del widget cambiata."""
+    """An announcement for the screen readers that listen to Qt events (NVDA, Narrator, JAWS).
+    First the announcement event (Qt 6.8 and later), otherwise the changed widget description."""
     try:
         from PySide6 import QtGui
         from PySide6.QtWidgets import QApplication
@@ -83,7 +83,7 @@ def announce_qt(text: str) -> None:
         log.debug("Qt announcement failed", exc_info=True)
 
 class Interface(QObject):
-    arrived = Signal(dict, bytes)  # dal thread del canale a quello di Qt
+    arrived = Signal(dict, bytes)  # from the channel thread to the Qt one
 
     def __init__(self):
         super().__init__()
@@ -94,7 +94,7 @@ class Interface(QObject):
         self._state = ("avvio", "")
         self._windows: dict = {}
         self.overlay = None
-        self.disc = Disc()  # nascosto finché il rotore non gira
+        self.disc = Disc()  # hidden until the rotor turns
         self.col = channel.Link("interfaccia", lambda m, d: self.arrived.emit(m, d),
                                        on_closed=lambda: self.arrived.emit({"t": "esci"}, b""))
         self.arrived.connect(self._message)
@@ -104,17 +104,17 @@ class Interface(QObject):
         if not read("general.first_start_done"):
             QTimer.singleShot(2500, lambda: self.open_("guida"))
 
-    # --- canale --------------------------------------------------------------------------------
+    # --- channel ------------------------------------------------------------------------------
 
     def send(self, a: str, msg: dict) -> None:
         self.col.send({**msg, "a": a})
 
     def say(self, text: str, raw: bool = False, col_focus: bool = False) -> None:
-        """Lo dice il lettore di Grillo (le finestre di Grillo parlano con la sua voce) e, per gli
-        altri lettori di schermo, lo annuncia anche come evento di accessibilità.
-        grezzo: senza passare dal dizionario di pronuncia.
-        col_focus: il testo di una pagina che sta comparendo: il lettore lo dice insieme al focus che
-        arriva subito dopo, che altrimenti lo zittirebbe."""
+        """Grillo's reader says it (Grillo's windows speak with its voice) and, for the other
+        screen readers, it also announces it as an accessibility event.
+        raw: without going through the pronunciation dictionary.
+        col_focus: the text of a page that is appearing: the reader says it together with the focus that
+        arrives right after, which would otherwise silence it."""
         self.send("nucleo", {"t": "parla", "canale": "avvisi", "testo": text, "grezzo": raw,
                               "col_focus": col_focus})
         announce_qt(text)
@@ -165,7 +165,7 @@ class Interface(QObject):
     # --- overlay -------------------------------------------------------------------------------
 
     def _from_overlay(self, ev: dict) -> None:
-        """Clic sull'overlay (dal suo thread): esci chiude tutto Grillo, il resto va all'assistente."""
+        """Click on the overlay (from its thread): exit closes all of Grillo, the rest goes to the assistant."""
         if ev.get("t") == "esci":
             self.send("supervisore", {"t": "esci"})
         else:
@@ -183,7 +183,7 @@ class Interface(QObject):
         if hasattr(self, "_actions"):
             self._actions["overlay"].setChecked(yes)
 
-    # --- icona e menu --------------------------------------------------------------------------
+    # --- icon and menu ---------------------------------------------------------------------
 
     def _tray(self) -> None:
         icon = QIcon(str(overlay.ICON)) if overlay.ICON.exists() else QApplication.windowIcon()
@@ -247,18 +247,18 @@ class Interface(QObject):
             w = self._windows[what] = factories[what]()
         bring_to_front(w)
 
-    # --- impostazioni cambiate -----------------------------------------------------------------
+    # --- settings changed ----------------------------------------------------------------
 
     def settings_from_outside(self, keys: list[str]) -> None:
-        """Le ha salvate un altro processo (il lettore, dal rotore o dai suoi tasti): si rilegge il file, e una
-        finestra delle impostazioni aperta mostra i valori nuovi, così il suo Applica non rimette i vecchi."""
+        """Another process saved them (the reader, from the rotor or its keys): the file is read again, and an
+        open settings window shows the new values, so its Apply does not put the old ones back."""
         settings.SETTINGS.reload()
         w = self._windows.get("impostazioni")
         if w is not None and w.isVisible():
             w.aggiorna(keys)
 
     def settings_changed(self, keys: list[str]) -> list[str]:
-        """Le applica qui e le annuncia agli altri. Restituisce i processi da riavviare perché valgano."""
+        """Apply them here and announce them to the others. Returns the processes to restart for them to take effect."""
         if not keys:
             return []
         self.send("tutti", {"t": "impostazioni_cambiate", "chiavi": keys})
@@ -273,7 +273,7 @@ class Interface(QObject):
         if "security.history" in keys:
             self.history.save_to_file(bool(read("security.history")))
         for key, who in (("general.start_assistant", "assistente"), ("general.start_reader", "nucleo")):
-            if key in keys:  # acceso o spento adesso, non solo al prossimo avvio
+            if key in keys:  # on or off now, not only at the next start
                 self.send("supervisore", {"t": "riavvia" if read(key) else "ferma", "chi": who})
         to_restart = set()
         for k in keys:
@@ -284,7 +284,7 @@ class Interface(QObject):
 
 
 class _SettingsOnly:
-    """Grillo non è aperto: la finestra delle impostazioni da sola, senza canale."""
+    """Grillo is not running: the settings window alone, without a channel."""
 
     pid: dict = {}
 
@@ -292,7 +292,7 @@ class _SettingsOnly:
         pass
 
     def say(self, text: str, raw: bool = False, col_focus: bool = False) -> None:
-        announce_qt(text)  # senza il lettore di Grillo, l'unica via è un altro lettore di schermo
+        announce_qt(text)  # without Grillo's reader, the only way is another screen reader
 
     def settings_changed(self, keys: list[str]) -> list[str]:
         if "general.start_with_windows" in keys:

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Le finestre piccole dell'interfaccia: menu di Grillo, comandi da tastiera, dizionario di
-pronuncia, cronologia e diagnostica. Solo controlli standard, ognuno con il suo nome."""
+"""The small windows of the interface: Grillo menu, keyboard commands, pronunciation dictionary,
+history and diagnostics. Standard controls only, each with its name."""
 
 import json
 import logging
@@ -31,7 +31,7 @@ def _button(text: str, action, description: str = "") -> QPushButton:
 
 
 class MenuGrillo(QDialog):
-    """Grillo+N: lo stesso elenco del menu dell'icona, in una finestra che si usa con le frecce."""
+    """Grillo+N: the same list as the icon menu, in a window used with the arrows."""
 
     def __init__(self, ui):
         super().__init__()
@@ -59,8 +59,8 @@ class MenuGrillo(QDialog):
 
 
 class KeyCapture(QDialog):
-    """«Premi il nuovo tasto»: si preme il tasto da usare con il tasto Grillo (che qui non serve: lo
-    terrebbe il lettore), con Control o Maiuscolo se si vuole. Esc annulla."""
+    """"Press the new key": press the key to use with the Grillo key (not needed here: the
+    reader would hold it), with Control or Shift if wanted. Esc cancels."""
 
     def __init__(self, ui, command: str):
         super().__init__()
@@ -72,7 +72,7 @@ class KeyCapture(QDialog):
                        "Shift or Alt if you like. Escape cancels.").format(command=command)
         explain = QLabel(self.text)
         explain.setWordWrap(True)
-        explain.setFocusPolicy(Qt.StrongFocus)  # prende i tasti, e il lettore lo legge arrivandoci
+        explain.setFocusPolicy(Qt.StrongFocus)  # takes the keys, and the reader reads it on arrival
         name_widget(explain, self.text)
         v.addWidget(explain)
         self.resize(420, 120)
@@ -86,7 +86,7 @@ class KeyCapture(QDialog):
             self.reject()
             return
         if vk in UNASSIGNABLE or e.key() in (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta):
-            return  # un modificatore da solo: si aspetta il tasto vero
+            return  # a modifier alone: wait for the real key
         self.key = key(bool(e.modifiers() & Qt.ControlModifier), bool(e.modifiers() & Qt.ShiftModifier), int(vk),
                             bool(e.modifiers() & Qt.AltModifier))
         self.accept()
@@ -119,14 +119,14 @@ class CommandsWindow(QDialog):
         self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tree.header().setStretchLastSection(False)
-        self.voices: dict[str, QTreeWidgetItem] = {}  # metodo -> la sua voce nell'albero
+        self.voices: dict[str, QTreeWidgetItem] = {}  # method -> its entry in the tree
         for argument, methods in commands.CATEGORIES:
             branch = QTreeWidgetItem(self.tree, [argument])
             for method in methods:
                 voice = QTreeWidgetItem(branch)
                 voice.setData(0, Qt.UserRole, method)
                 self.voices[method] = voice
-        # I tasti senza tasto Grillo (pagine web, revisione, gesti, sempre) non si cambiano: solo da leggere.
+        # Keys without the Grillo key (web pages, review, gestures, always) cannot be changed: read only.
         for argument, where, listing, with_capital in WITHOUT_GRILLO:
             branch = QTreeWidgetItem(self.tree, [argument])
             for keys, what in listing:
@@ -141,8 +141,8 @@ class CommandsWindow(QDialog):
         v.addWidget(self.tree, 1)
         self.explanation = QLabel()
         self.explanation.setWordWrap(True)
-        # Solo per chi guarda: chi usa il lettore sente la spiegazione già sulla voce dell'albero, e qui
-        # con Tab sentirebbe solo il nome dell'etichetta (il lettore di Grillo non legge il suo testo).
+        # Only for sighted users: whoever uses the reader hears the explanation already on the tree entry, and here
+        # with Tab would hear only the label name (Grillo's reader does not read its text).
         self.explanation.setFocusPolicy(Qt.NoFocus)
         v.addWidget(self.explanation)
         self.tree.currentItemChanged.connect(self._show_explanation)
@@ -159,8 +159,8 @@ class CommandsWindow(QDialog):
         self.tree.setFocus()
 
     def _fill(self) -> None:
-        """Scrive tasti e spiegazioni nelle voci che ci sono già: l'albero non si rifà, così dopo un cambio
-        si resta sulla stessa voce e il lettore non perde il punto."""
+        """Write keys and explanations into the entries that already exist: the tree is not rebuilt, so after a change
+        you stay on the same entry and the reader does not lose its place."""
         choices = self.c.custom()
         keys = {m: t for t, (m, spoken, __) in self.c.active_ones(choices).items() if spoken}
         what = self.c.descriptions()
@@ -174,8 +174,8 @@ class CommandsWindow(QDialog):
             voice.setText(1, name)
             voice.setToolTip(0, explain)
             voice.setData(0, Qt.UserRole + 1, explain)
-            # Il lettore dice una colonna sola: nella prima mettiamo tutto, spiegazione compresa (un tasto
-            # qualsiasi la interrompe). Non come descrizione: il lettore di Grillo non la legge.
+            # The reader says a single column: in the first we put everything, explanation included (any
+            # key interrupts it). Not as a description: Grillo's reader does not read it.
             voice.setData(0, Qt.AccessibleTextRole, f"{what.get(method, method)}, {name}. {explain}")
         self.tree.resizeColumnToContents(1)
         self._show_explanation(self.tree.currentItem())
@@ -192,7 +192,7 @@ class CommandsWindow(QDialog):
         self.explanation.setAccessibleName(text or _("Explanation of the chosen command"))
 
     def _method(self) -> str | None:
-        """Il comando scelto; None su un argomento o su un tasto delle pagine web, che non si cambiano."""
+        """The chosen command; None on a topic or on a web-page key, which cannot be changed."""
         voice = self.tree.currentItem()
         method = voice.data(0, Qt.UserRole) if voice is not None else None
         if voice is not None and not method:
@@ -201,7 +201,7 @@ class CommandsWindow(QDialog):
         return method
 
     def applica(self, method: str, key) -> bool:
-        """Dà il tasto al comando; se lo aveva un altro, chiede prima di toglierglielo. True se fatto."""
+        """Give the key to the command; if another had it, ask before taking it away. True if done."""
         choices = self.c.custom()
         what = self.c.descriptions()
         other = self.c.active_ones(choices).get(key)
@@ -213,7 +213,7 @@ class CommandsWindow(QDialog):
                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if r != QMessageBox.Yes:
                 return False
-            if other[1]:  # era il tasto principale di un comando: quel comando resta senza
+            if other[1]:  # it was the main key of a command: that command is left without one
                 choices[other[0]] = None
         choices[method] = key
         return self._save(choices, _("Grillo plus {key}: {command}").format(
@@ -314,7 +314,7 @@ class DictionaryWindow(QDialog):
     def _listen(self) -> None:
         i = self.table.currentRow()
         if i >= 0 and self.table.item(i, 1):
-            # grezzo: si deve sentire quello che c'è scritto nella casella, non una sua riscrittura
+            # raw: what is written in the box must be heard, not a rewrite of it
             self.ui.say(self.table.item(i, 1).text() or self.table.item(i, 0).text(), raw=True)
 
     def _save(self) -> None:
@@ -328,10 +328,10 @@ class DictionaryWindow(QDialog):
 
 
 class History:
-    """Le domande e le risposte di questa sessione; anche su file se security.history è acceso."""
+    """The questions and answers of this session; also in a file if security.history is on."""
 
     def __init__(self):
-        self.voices: list[tuple[str, str, str]] = []  # (ora, ruolo, testo)
+        self.voices: list[tuple[str, str, str]] = []  # (time, role, text)
         self._file = self._old_file = None
         user = settings.SETTINGS.user_file
         if user is not None:
@@ -367,7 +367,7 @@ class History:
 
     def save_to_file(self, yes: bool) -> None:
         if not yes:
-            self._remove_files()  # spenta: quello che c'era sul disco non resta
+            self._remove_files()  # off: what was on disk does not stay
 
     def delete(self) -> None:
         self.voices.clear()
