@@ -121,3 +121,36 @@ def test_check_base_without_tags_says_nothing(tmp_path):
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "first")
     assert P.check_base(tmp_path) is None
+
+
+def test_release_pushes_explicitly_to_main():
+    commands = P.release_commands("9.8.7")
+    assert commands[-1] == ["git", "push", "origin", "HEAD:main"]
+    assert ["git", "commit", "-m", "Version 9.8.7"] in commands
+    assert ["git", "push"] not in commands
+
+
+def _git_run(cwd, *args):
+    import subprocess
+    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True)
+
+
+def test_push_problem_wants_origin_main_to_be_an_ancestor(tmp_path):
+    import shutil
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    origin, work, other = tmp_path / "o.git", tmp_path / "w", tmp_path / "x"
+    _git_run(tmp_path, "init", "--bare", "-b", "main", str(origin))
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    _git_run(tmp_path, "clone", str(origin), str(work))
+    (work / "f").write_text("1")
+    _git_run(work, "add", "f")
+    _git_run(work, *ident, "commit", "-m", "one")
+    _git_run(work, "push", "origin", "HEAD:main")
+    assert P.push_problem(work) is None
+    _git_run(tmp_path, "clone", str(origin), str(other))
+    (other / "g").write_text("2")
+    _git_run(other, "add", "g")
+    _git_run(other, *ident, "commit", "-m", "two")
+    _git_run(other, "push", "origin", "HEAD:main")
+    assert "ancestor" in P.push_problem(work)

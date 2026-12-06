@@ -93,6 +93,28 @@ def check_base(repo: Path = ROOT) -> str | None:
     return base_problem(changed, old, new if new is not None else 0, tag)
 
 
+PUSH_COMMAND = ["git", "push", "origin", "HEAD:main"]
+
+
+def push_problem(repo: Path = ROOT) -> str | None:
+    """Why HEAD cannot be pushed to main as it is, or None. Fetches origin/main and wants it to be an ancestor of HEAD:
+    HEAD is then main's tip plus our commits, and nobody pushed to main meanwhile."""
+    r = subprocess.run(["git", "-C", str(repo), "fetch", "--quiet", "origin", "main"], capture_output=True, text=True)
+    if r.returncode:
+        return "Could not fetch origin/main: " + (r.stderr.strip() or "git fetch failed")
+    r = subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", "origin/main", "HEAD"])
+    if r.returncode:
+        return ("origin/main is not an ancestor of HEAD: someone pushed to main, or this branch does not start from it. "
+                "Rebase on origin/main and run the script again.")
+    return None
+
+
+def release_commands(version: str) -> list[list[str]]:
+    """The git commands that save the version and push it to main (the push is explicit: a local branch such as
+    rilascio-X has no upstream of the same name, and a plain `git push` fails)."""
+    return [["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Version {version}"], PUSH_COMMAND]
+
+
 def tracked(repo: Path) -> list[str]:
     """The files of grillo\\ that git knows: no local files, .DS_Store or forgotten secrets."""
     r = subprocess.run(["git", "-C", str(repo), "ls-files", "grillo"], capture_output=True, text=True, check=True)
@@ -180,8 +202,12 @@ def main() -> int:
     if a.trial:
         return 0
     # The tag must sit on the commit that contains the zip's code: first the commit and the push.
+    problem = push_problem()
+    if problem:
+        print(problem)
+        return 1
     (ROOT / "grillo" / "version.py").write_text(new, encoding="utf-8")
-    for command in (["git", "add", "grillo/version.py"], ["git", "commit", "-m", f"Version {a.version}"], ["git", "push"]):
+    for command in release_commands(a.version):
         if subprocess.run(command, cwd=ROOT).returncode:
             print("The commit or the push failed: not publishing the release.")
             return 1

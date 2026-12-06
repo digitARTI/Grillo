@@ -158,7 +158,8 @@ asking: the README, Privacy section, says so clearly.
    `BASE`, Grillo 0.1.x says that the full package is needed, and the user runs the installer. `publish_release.py`
    refuses to publish when `nativo/` or `modelli.sha256` changed since the previous release tag and `BASE` did not.
 3. `python tools/publish_release.py 0.2.0 --chiave ~/.grillo-firma/uso.key --prova` builds and checks everything in
-   `dist/release/`. Without `--prova` it commits the new version in `grillo/version.py`, pushes, creates a **draft**
+   `dist/release/`. Without `--prova` it commits the new version in `grillo/version.py`, pushes it with `git push origin HEAD:main` (it first checks
+   that `origin/main` is an ancestor of `HEAD`, so it also works from a local branch such as `rilascio-0.2.1`), creates a **draft**
    release on GitHub and starts the build of the signed installer ([installer.md](installer.md)); the release is
    published by hand at the end.
 
