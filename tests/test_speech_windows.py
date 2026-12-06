@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Prove della memoria dei pezzi sintetizzati con Piper: serve Windows, perché speech.py carica events.py.
+
+Si lanciano su Windows (python -m pytest tests/test_speech_windows.py); altrove si saltano.
+"""
+
+import collections
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
+
+
+@pytest.fixture(scope="module")
+def speech():
+    return pytest.importorskip("grillo.speech")
+
+
+class FakePiper:
+    """Un «suono» per pezzo, lungo quanto il testo; conta quante volte sintetizza."""
+
+    def __init__(self):
+        self.synthesized = []
+
+    def synthesize(self, text, syn_config=None):
+        import numpy as np
+
+        self.synthesized.append(text)
+        pcm = np.full(220 * len(text), 1000, np.int16)
+        return [SimpleNamespace(audio_int16_bytes=pcm.tobytes(), sample_rate=22050)]
+
+
+@pytest.fixture
+def voice(speech):
+    V = speech.Speaker
+    v = SimpleNamespace(speed=0, _cache={}, _recent=collections.OrderedDict(), _piper_cfg=lambda **k: None,
+                        _to_prepare=[])
+    v._remember = lambda *a: V._remember(v, *a)
+    v._chunk = lambda *a, **k: V._chunk(v, *a, **k)
+    v.summary = lambda piper, text: list(V._synthesize_piper(v, piper, text, 22050))
+    v.prepare_one = lambda piper: V._prepare_one(v, piper, 22050)
+    return v
+
+
+def test_going_back_to_an_element_the_pieces_are_not_synthesized_again(voice):
+    piper = FakePiper()
+    before = voice.summary(piper, "Invia, pulsante")
+    after = voice.summary(piper, "Invia, pulsante")
+    assert piper.synthesized == ["Invia,", "pulsante"]  # il pezzo tiene la virgola: cambia l'intonazione
+    assert [len(p) for p in after] == [len(p) for p in before] == [len(before[0]), len(before[1])]
+
+
+def test_a_long_piece_is_not_remembered(voice, speech):
+    piper = FakePiper()
+    line = "x" * (speech._SHORT_CHUNK + 1)
+    voice.summary(piper, line)
+    voice.summary(piper, line)
+    assert piper.synthesized == [line, line]
+
+
+def test_the_memory_forgets_the_least_recently_used_piece(voice, speech, monkeypatch):
+    monkeypatch.setattr(speech, "_REMEMBER", 2)
+    piper = FakePiper()
+    for text in ("uno", "due", "uno", "tre"):  # «uno» riusato: si dimentica «due»
+        voice.summary(piper, text)
+    voice.summary(piper, "uno")
+    voice.summary(piper, "due")
+    assert piper.synthesized == ["uno", "due", "tre", "due"]
+
+
+def test_the_prepared_sentences_stay_and_count_as_pieces(voice, speech, monkeypatch):
+    monkeypatch.setattr(speech, "_REMEMBER", 1)
+    piper = FakePiper()
+    voice._to_prepare = ["casella di controllo"]
+    voice.prepare_one(piper)
+    for text in ("a", "b", "c"):
+        voice.summary(piper, text)
+    voice.summary(piper, "Ricordami, casella di controllo")
+    assert piper.synthesized == ["casella di controllo", "a", "b", "c", "Ricordami,"]
+
+
+def test_a_role_in_the_middle_of_a_sentence_counts_only_prepared_with_the_comma(voice):
+    piper = FakePiper()
+    voice._to_prepare = ["casella di controllo", "casella di controllo,"]
+    voice.prepare_one(piper)
+    voice.prepare_one(piper)
+    voice.summary(piper, "Ricordami, casella di controllo, non selezionata")
+    assert piper.synthesized[2:] == ["Ricordami,", "non selezionata"]
+
+
+def test_after_speed_change_prepared_sentences_are_left(voice):
+    piper = FakePiper()
+    voice._to_prepare = ["spazio", "virgola"]
+    voice.prepare_one(piper)
+    voice.speed = 3
+    voice.prepare_one(piper)
+    assert [k[:2] for k in voice._cache] == [("spazio", 3)]
+
+
+def _output(speech):
+    import threading
+
+    import numpy as np
+
+    V = speech.Speaker
+    v = SimpleNamespace(_lock=threading.Lock(), _audio=np.zeros(0, np.int16), _wait=None, _marks=[],
+                        _ass=collections.deque(), _spoken_texts=None, measures=[], phases=[], _output=0.0, _gen=0)
+    v.play = lambda n: V._play(v, np.zeros((n, 1), np.int16), n)
+    v.silence = lambda: V.silence_reading(v)
+    return v, np
+
+
+def test_on_start_is_called_when_the_sentence_starts_playing_not_before(speech):
+    v, np = _output(speech)
+    started_ones = []
+    v._audio = np.ones(100, np.int16)                       # la frase prima, ancora da suonare
+    v._marks = [[0, lambda: started_ones.append("prima")], [100, lambda: started_ones.append("seconda")]]
+    v._audio = np.concatenate((v._audio, np.ones(50, np.int16)))
+    v.play(60)
+    assert started_ones == ["prima"]
+    v.play(39)
+    assert started_ones == ["prima"]                              # mancava ancora un campione
+    v.play(10)
+    assert started_ones == ["prima", "seconda"] and v._marks == []
+
+
+def test_after_the_reading_is_silenced_the_queued_sentences_no_longer_start(speech):
+    v, np = _output(speech)
+    started_ones = []
+    v._audio = np.ones(100, np.int16)
+    v._marks = [[50, lambda: started_ones.append("x")]]
+    v.silence()
+    v.play(200)
+    assert started_ones == [] and v._marks == []
+
+
+# --- quali voci prova il lettore, e in che ordine ------------------------------------------------
+
+class FakeToken:
+    def __init__(self, name, language="410", vendor="Microsoft"):
+        self.name, self.attributes = name, {"Language": language, "Vendor": vendor}
+
+    def GetDescription(self):
+        return self.name
+
+    def GetAttribute(self, a):
+        return self.attributes[a]
+
+
+def fake_com(by_category):
+    """com.Dispatch("SAPI.SpObjectTokenCategory") con le voci date per categoria (0 OneCore, 1 e 2 SAPI5)."""
+    class Category:
+        def SetId(self, cat, _):
+            self.n = speech_mod().__dict__["_VOICES"].index(cat)
+
+        def EnumerateTokens(self):
+            return by_category.get(self.n, [])
+    return SimpleNamespace(Dispatch=lambda _name: Category())
+
+
+def speech_mod():
+    import grillo.speech as p
+    return p
+
+
+def test_the_reader_tries_first_the_choice_then_the_italian_ones_then_the_others(speech, monkeypatch):
+    cosimo, elsa_d, zira = FakeToken("Cosimo"), FakeToken("Elsa Desktop"), FakeToken("Zira", "409")
+    broken = FakeToken("Rotta SAPI5", vendor="Altri")
+    values = {"lettore.motore": "sapi5_altre", "lettore.voce_sapi5_altre": "Rotta"}
+    monkeypatch.setattr(speech, "read", lambda k: values.get(k, ""))
+    monkeypatch.setattr(speech.voices, "migrate", lambda *_: [])
+    monkeypatch.setattr(speech.voices, "listing", lambda: [])
+    v = speech.Speaker.__new__(speech.Speaker)
+    candidates = v._choose(fake_com({0: [cosimo], 1: [zira, elsa_d], 2: [broken]}))
+    assert [(t.name, f) for t, f in candidates] == [("Rotta SAPI5", "sapi5_altre"), ("Cosimo", "onecore"),
+                                                    ("Elsa Desktop", "sapi5"), ("Zira", "sapi5")]
+
+
+def test_an_engine_without_voices_falls_back_to_onecore(speech, monkeypatch):
+    monkeypatch.setattr(speech, "read", lambda k: {"lettore.motore": "sapi5_altre"}.get(k, ""))
+    monkeypatch.setattr(speech.voices, "migrate", lambda *_: [])
+    monkeypatch.setattr(speech.voices, "listing", lambda: [])
+    v = speech.Speaker.__new__(speech.Speaker)
+    candidates = v._choose(fake_com({0: [FakeToken("Cosimo")], 1: [FakeToken("Elsa Desktop")]}))
+    assert [f for _, f in candidates] == ["onecore", "sapi5"]

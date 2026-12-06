@@ -31,7 +31,11 @@ viaggiano dentro il pacchetto, nelle cartelle `*.dist-info` di `python\Lib\site-
 - **liblouis 3.40.0** (`nativo/liblouis/`): la traduzione in braille. LGPL-2.1-or-later (testo in
   `nativo/liblouis/COPYING.LESSER`). La DLL e le tabelle italiane (`it-it-comp6.utb`, `it-it-comp8.utb` e i
   file che includono) vengono dalla release ufficiale `liblouis-3.40.0-win64.zip`, senza modifiche; la DLL è un
-  file separato e sostituibile. Sorgente: https://github.com/liblouis/liblouis (tag `v3.40.0`). La tabella di
+  file separato e sostituibile. Le tabelle inglesi (`en-ueb-g1.ctb`, `en-us-comp8.ctb` e i file che includono:
+  `en-ueb-chardefs.uti`, `en-ueb-math.ctb`, `latinUppercaseComp6.uti`, `loweredDigits6Dots.uti`,
+  `text_nabcc.dis`) vengono dalla cartella `tables` del tag `v3.40.0` su GitHub, senza modifiche (le tabelle
+  italiane del tag sono identiche byte per byte a quelle dello zip). Sorgente: https://github.com/liblouis/liblouis
+  (tag `v3.40.0`). La tabella di
   riserva `grillo/braille_tabella.py` è generata da `it-it-comp8.utb` (tools/genera_tabella_braille.py) e, come la
   LGPL permette, è sotto la GPL-3.0-or-later, con i nomi degli autori della tabella.
 - **Driver delle barre HID braille** (`grillo/braille_hid.py`): scritto per Grillo sul modello di
@@ -122,7 +126,7 @@ Generato da `requirements-windows.lock` con `tools/genera_terze_parti.py`: non s
 - Whisper per faster-whisper (`Systran/faster-whisper-small`, trascrizione): MIT (scheda del modello).
 - Kokoro-82M (voce dell'assistente): Apache-2.0 (scheda `hexgrad/Kokoro-82M` e README di kokoro-onnx). I file
   `kokoro-v1.0.onnx` e `voices-v1.0.bin` sono quelli pubblicati dal progetto kokoro-onnx (MIT) nella sua
-  release `model-files-v1.0`.
+  release `model-files-v1.0`; `voices-v1.0.bin` contiene anche le voci inglesi usate (`af_heart`, `am_michael`).
 - Voci Piper nel pacchetto (elenco in `grillo/url_modelli.py`, scaricate a una revisione fissata):
   - `it_IT-paola-medium` (predefinita), dalla raccolta `rhasspy/piper-voices`: dati di addestramento CC0,
     secondo la scheda della voce.
@@ -130,8 +134,13 @@ Generato da `requirements-windows.lock` con `tools/genera_terze_parti.py`: non s
     `committa/serena-synthetic-it-27h`, CC-BY-4.0, secondo la scheda della voce.
   - `it_IT-ugo-medium`, di Einrich99 (`Einrich99/PiperTTS-UGO-Italian` su Hugging Face): CC-BY-4.0, come
     dichiarato dall'autore; derivata dalla voce inglese «lessac» di Piper.
+  - `en_US-ljspeech-medium` (predefinita per l'inglese), dalla raccolta `rhasspy/piper-voices`: addestrata da
+    zero sul dataset LJ Speech (https://keithito.com/LJ-Speech-Dataset/, letture di Linda Johnson per
+    LibriVox), di pubblico dominio secondo la scheda della voce e la pagina del dataset («public domain in the
+    US, and most likely other countries as well»).
   **Le altre voci Piper hanno licenze diverse** (per esempio `it_IT-riccardo-x_low` rimanda al dataset
-  M-AILABS). Chi aggiunge una voce legge la sua scheda prima di distribuirla.
+  M-AILABS; tra le inglesi `en_US-lessac` e `en_US-amy` rimandano a licenze da leggere, `en_US-ryan` e
+  `en_US-hfc_*` sono non commerciali). Chi aggiunge una voce legge la sua scheda prima di distribuirla.
 - multilingual-e5-small (`intfloat/multilingual-e5-small`, classificatore dei comandi detti): MIT.
 - mmarco-mMiniLMv2-L12-H384-v1 (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, decisore sul PC): Apache-2.0.
 - Modelli di OCR di RapidOCR: derivati dai modelli PaddleOCR (Baidu), Apache-2.0, come dichiarato nel file

@@ -1,0 +1,241 @@
+{
+ "paths": {
+  "grillo/interfaccia": "grillo/ui",
+  "grillo/interfaccia/disco.py": "grillo/ui/disc.py",
+  "grillo/interfaccia/finestra_impostazioni.py": "grillo/ui/settings_window.py",
+  "grillo/interfaccia/finestre.py": "grillo/ui/windows.py",
+  "grillo/interfaccia/guida.py": "grillo/ui/guide.py"
+ },
+ "names": {
+  "ACCENTO": "ACCENT",
+  "ANIMAZIONE_MS": "ANIMATION_MS",
+  "CatturaTasto": "KeyCapture",
+  "Cronologia": "History",
+  "DIAMETRO": "DIAMETER",
+  "DIARI": "LOGS",
+  "DIPENDE": "DEPENDS_ON",
+  "DURATA_MS": "DURATION_MS",
+  "Disco": "Disc",
+  "Etichetta": "Label",
+  "FinestraComandi": "CommandsWindow",
+  "FinestraCronologia": "HistoryWindow",
+  "FinestraDiagnostica": "DiagnosticsWindow",
+  "FinestraDizionario": "DictionaryWindow",
+  "FinestraImpostazioni": "SettingsWindow",
+  "Guida": "Guide",
+  "Interfaccia": "Interface",
+  "LARGHEZZA_NOME": "NAME_WIDTH",
+  "RAGGIO_NOMI": "NAMES_RADIUS",
+  "SUGGERIMENTO": "HINT",
+  "VOCI_MENU": "MENU_ITEMS",
+  "_Esito": "_Result",
+  "_Finestra": "_Window",
+  "_MODELLO": "_MODEL",
+  "_Modelli": "_Models",
+  "_Pagina": "_Page",
+  "_PaginaAssistente": "_AssistantPage",
+  "_SoloImpostazioni": "_SettingsOnly",
+  "_Stato": "_State",
+  "_VOCI_PIPER": "_PIPER_VOICE_KEYS",
+  "_aggiungi_pagina": "_add_page",
+  "_al_centro": "_center",
+  "_annuncia": "_announce",
+  "_ascolta": "_listen",
+  "_azioni": "_actions",
+  "_cambia": "_change",
+  "_cancella": "_clear",
+  "_cancella_chiave": "_clear_key",
+  "_carica": "_load",
+  "_chiedi_riavvio": "_ask_restart",
+  "_collega_ricerca_modelli": "_connect_model_search",
+  "_come_si_legge": "_how_it_reads",
+  "_controllo": "_control",
+  "_copia": "_copy",
+  "_da_overlay": "_from_overlay",
+  "_di_modelli": "_say_models",
+  "_esito": "_result",
+  "_esporta": "_export",
+  "_finestre": "_windows",
+  "_gira_indicatore": "_rotate_indicator",
+  "_importa": "_import",
+  "_installate": "_installed",
+  "_metodo": "_method",
+  "_migra_voce": "_migrate_voice",
+  "_modelli": "_models",
+  "_modelli_trovati": "_models_found",
+  "_mostra_avanzate": "_show_advanced",
+  "_mostra_diario": "_show_log",
+  "_mostra_spiegazione": "_show_explanation",
+  "_mostra_stato": "_show_state",
+  "_motore": "_engine",
+  "_nativa": "_native",
+  "_nome_piper": "_piper_name",
+  "_pagina": "_page",
+  "_pagina_avanzate": "_advanced_page",
+  "_pagine_chiavi": "_page_keys",
+  "_prova_finita": "_try_finished",
+  "_prova_motore": "_try_engine",
+  "_prova_voce": "_try_voice",
+  "_pulsante": "_button",
+  "_riempi": "_fill",
+  "_ripristina": "_restore",
+  "_ripristina_tutti": "_restore_all",
+  "_ripristina_tutto": "_restore_everything",
+  "_scarica": "_download",
+  "_scelte": "_choices",
+  "_schermo": "_screen",
+  "_scompare": "_disappear",
+  "_scritto": "_written",
+  "_segnaposto_chiave": "_key_placeholder",
+  "_segreto_c_e": "_secret_present",
+  "_segreto_manca": "_secret_missing",
+  "_senza_prendere_il_primo_piano": "_without_taking_foreground",
+  "_servizio_cambiato": "_service_changed",
+  "_servizio_di": "_service_of",
+  "_togli": "_remove",
+  "_vassoio": "_tray",
+  "_vassoio_testo": "_tray_text",
+  "_voci": "_entries",
+  "_voci_da_scaricare": "_voices_to_download",
+  "_voci_installate": "_installed_voices",
+  "albero": "tree",
+  "angolo_di": "angle_of",
+  "angolo_indicatore": "indicator_angle",
+  "annuncia": "announce",
+  "annuncia_qt": "announce_qt",
+  "arrivato": "arrived",
+  "avanza": "advance",
+  "avanzate": "advanced",
+  "basso": "low",
+  "bersaglio": "target",
+  "categorie": "categories",
+  "cerchio": "circle",
+  "con_maiuscolo": "with_capital",
+  "controlli": "controls",
+  "cronologia": "history",
+  "da_riavviare": "to_restart",
+  "da_solo": "by_itself",
+  "della_lingua": "for_language",
+  "destra": "right",
+  "diametro": "diameter",
+  "disco": "disc",
+  "era_visibile": "was_visible",
+  "errori": "errors",
+  "esito_modelli": "models_result",
+  "fa": "action",
+  "finito": "finished",
+  "grande": "big",
+  "guida": "guide",
+  "icona": "icon",
+  "impostazioni_cambiate": "settings_changed",
+  "impostazioni_da_fuori": "settings_from_outside",
+  "lavora": "work",
+  "manca_chiave": "missing_key",
+  "microfono": "microphone",
+  "mostra_overlay": "show_overlay",
+  "nascondi": "dismiss",
+  "nomina": "name_widget",
+  "pagine": "pages",
+  "per_categoria": "by_category",
+  "piccolo": "small",
+  "porta_davanti": "bring_to_front",
+  "predefinita": "default",
+  "pulsanti": "buttons",
+  "ramo": "branch",
+  "riavviati": "restarted",
+  "salta": "skip",
+  "salva_su_file": "save_to_file",
+  "scaricate": "downloaded",
+  "scorre": "scroll",
+  "senza_chiave_va_bene": "key_not_needed",
+  "servizi": "services",
+  "servizi_usati": "used_services",
+  "sinistra": "left",
+  "solo_impostazioni": "settings_only",
+  "spiega": "explain",
+  "spiegazione": "explanation",
+  "spunta": "check",
+  "sua": "own",
+  "tabella": "table",
+  "valgono": "apply",
+  "visibile": "visible",
+  "voci_": "voices_",
+  "voci_finite": "voices_done"
+ },
+ "_also": {
+  "_carica": [
+   "tests"
+  ],
+  "_finestre": [
+   "tools"
+  ],
+  "_scarica": [
+   "tools"
+  ],
+  "_scelte": [
+   "tests"
+  ],
+  "arrivato": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "basso": [
+   "braille"
+  ],
+  "cronologia": [
+   "tools"
+  ],
+  "destra": [
+   "tools"
+  ],
+  "disco": [
+   "tools",
+   "tests"
+  ],
+  "errori": [
+   "tools"
+  ],
+  "fa": [
+   "tools",
+   "tests"
+  ],
+  "grande": [
+   "tools"
+  ],
+  "impostazioni_cambiate": [
+   "tools"
+  ],
+  "nascondi": [
+   "tests"
+  ],
+  "per_categoria": [
+   "tests"
+  ],
+  "pulsanti": [
+   "braille",
+   "tests"
+  ],
+  "salta": [
+   "braille",
+   "tools",
+   "tests"
+  ],
+  "sinistra": [
+   "tools"
+  ],
+  "spunta": [
+   "tools"
+  ],
+  "tabella": [
+   "braille",
+   "tests"
+  ],
+  "valgono": [
+   "tests"
+  ],
+  "visibile": [
+   "tools"
+  ]
+ }
+}

@@ -70,21 +70,21 @@ def levels(ov: overlay.Overlay, seconds: float) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sfondo", action="store_true", help="sfondo colorato dietro l'overlay")
-    parser.add_argument("--foto", type=Path, help="cartella dove salvare un'immagine per stato")
-    parser.add_argument("--secondi", type=float, default=4, help="durata di ogni stato")
+    parser.add_argument("--foto", type=Path, help="cartella dove salvare un'immagine per stato", dest='photo')
+    parser.add_argument("--secondi", type=float, default=4, help="durata di ogni stato", dest='seconds')
     args = parser.parse_args()
 
     app = overlay.app()
     ov = overlay.Overlay(on_event=lambda ev: print("evento:", ev))
-    if args.sfondo or args.foto:
+    if args.sfondo or args.photo:
         x, edge, _ = ov._anchor
         back = Backdrop(None, Qt.FramelessWindowHint | Qt.Tool)
         back.setGeometry(x - 120, edge - 330, overlay.WIDTH + 240, 360)
         back.show()
     ov.show()
 
-    if args.foto:
-        args.foto.mkdir(parents=True, exist_ok=True)
+    if args.photo:
+        args.photo.mkdir(parents=True, exist_ok=True)
         queue = list(STEPS)
 
         def shoot_next():
@@ -95,7 +95,7 @@ def main() -> None:
             step(ov)
             ov.level(70)
             # il tempo di ridisegnare e di rifare il vetro, poi la foto
-            QTimer.singleShot(900, lambda: (ov.grab().save(str(args.foto / f"{name}.png")), shoot_next()))
+            QTimer.singleShot(900, lambda: (ov.grab().save(str(args.photo / f"{name}.png")), shoot_next()))
 
         QTimer.singleShot(800, shoot_next)
     else:
@@ -105,9 +105,9 @@ def main() -> None:
                     print(name)
                     step(ov)
                     if name in ("ascolto", "risposta"):
-                        levels(ov, args.secondi)
+                        levels(ov, args.seconds)
                     else:
-                        time.sleep(args.secondi)
+                        time.sleep(args.seconds)
 
         threading.Thread(target=cycle, daemon=True).start()
     sys.exit(app.exec())

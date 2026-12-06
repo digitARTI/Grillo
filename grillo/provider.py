@@ -3,7 +3,7 @@
 """Motori di Grillo: quale servizio risponde per il cervello, il decisore e la vista.
 
 Tutti parlano l'API «chat completions» di OpenAI. Il motore si sceglie nelle impostazioni
-(impostazioni.py, categoria «Motori dell'assistente») o, in sviluppo, con le variabili di sempre:
+(settings.py, categoria «Motori dell'assistente») o, in sviluppo, con le variabili di sempre:
 
     motori.cervello.servizio    LLM_PROVIDER    uno dei nomi in PROVIDERS (predefinito: openai)
     motori.cervello.chiave      LLM_API_KEY     oppure quella del servizio, servizi.<nome>.chiave
@@ -22,204 +22,219 @@ from dataclasses import dataclass
 
 from openai import AuthenticationError, BadRequestError, OpenAI, PermissionDeniedError
 
-from . import impostazioni
-from .impostazioni import RUOLI, SERVIZI, leggi
+from . import settings
+from .i18n import _
+from .settings import ROLES, SERVICES, read, service_name
 
 log = logging.getLogger("grillo.provider")
 
-PROVIDERS = SERVIZI  # url, modello predefinito, locale (non vuole una chiave)
-PREFISSI = RUOLI
+PROVIDERS = SERVICES  # url, modello predefinito, locale (non vuole una chiave)
+PREFIXES = ROLES
 
 
 @dataclass
-class Profilo:
-    ruolo: str
+class Profile:
+    role: str
     provider: str
     base_url: str
     api_key: str
-    modello: str
-    ragionamento: bool = True       # manda reasoning_effort
+    model: str
+    reasoning: bool = True       # manda reasoning_effort
     token: str = "max_tokens"       # nome del limite di token (alcuni vogliono max_completion_tokens)
 
     def __str__(self) -> str:
-        return f"{self.provider} ({self.modello})"
+        return f"{self.provider} ({self.model})"
 
 
-class MancaChiave(SystemExit):
+class MissingKey(SystemExit):
     """Manca la chiave del servizio: ognuno mette la sua (il pacchetto non ne ha). È un SystemExit come
     gli altri errori di configurazione, ma chi parla all'utente può spiegarlo meglio."""
 
-    def __init__(self, messaggio: str, servizio: str):
-        super().__init__(messaggio)
-        self.servizio = servizio
+    def __init__(self, message: str, service: str):
+        super().__init__(message)
+        self.service = service
 
 
-_profili: dict[str, Profilo] = {}
-_clienti: dict[tuple[str, str], OpenAI] = {}
+_profiles: dict[str, Profile] = {}
+_clients: dict[tuple[str, str], OpenAI] = {}
 
 
-def profilo(ruolo: str = "cervello") -> Profilo:
-    if ruolo not in _profili:
-        _profili[ruolo] = _leggi(ruolo)
-    return _profili[ruolo]
+def profile(role: str = "cervello") -> Profile:
+    if role not in _profiles:
+        _profiles[role] = _read(role)
+    return _profiles[role]
 
 
-def _leggi(ruolo: str) -> Profilo:
-    pre = PREFISSI[ruolo]
+def _read(role: str) -> Profile:
+    pre = PREFIXES[role]
     # Un servizio scritto male deve fermare Grillo, non farlo ripiegare zitto sul modello.
-    for k in {"motori.cervello.servizio", f"motori.{ruolo}.servizio"}:
-        leggi(k)
-        if k in impostazioni.IMPOSTAZIONI.problemi:
-            raise SystemExit(impostazioni.IMPOSTAZIONI.problemi[k])
-    base = leggi("motori.cervello.servizio")
-    nome = leggi(f"motori.{ruolo}.servizio") or base
-    noto = PROVIDERS[nome]
+    for k in {"motori.cervello.servizio", f"motori.{role}.servizio"}:
+        read(k)
+        if k in settings.SETTINGS.problems:
+            raise SystemExit(settings.SETTINGS.problems[k])
+    base = read("motori.cervello.servizio")
+    name = read(f"motori.{role}.servizio") or base
+    known_value = PROVIDERS[name]
 
-    def valore(campo: str, default: str = "") -> str:
+    def value(field: str, default: str = "") -> str:
         # Prima l'impostazione del ruolo, poi quella del cervello (se il motore è lo stesso), poi
         # quella del servizio: servizi.openai.chiave (OPENAI_API_KEY), servizi.openrouter.chiave...
-        fonti = [f"motori.{ruolo}.{campo}"] + ([f"motori.cervello.{campo}"] if nome == base else [])
-        return next((v for v in map(leggi, fonti + [f"servizi.{nome}.{campo}"]) if v), default)
+        sources = [f"motori.{role}.{field}"] + ([f"motori.cervello.{field}"] if name == base else [])
+        return next((v for v in map(read, sources + [f"servizi.{name}.{field}"]) if v), default)
 
-    url = valore("indirizzo", noto.get("url", ""))
-    chiave = valore("chiave")
-    modello = valore("modello", noto.get("modello", ""))
-    dove = "nelle impostazioni di Grillo, categoria Motori dell'assistente"
-    if not chiave and not noto.get("locale"):  # prima la chiave: è la cosa che manca a chi non ha ancora configurato niente
-        raise MancaChiave(f"Manca la chiave di {noto['nome']} ({nome.upper()}_API_KEY) {dove}", noto["nome"])
+    url = value("indirizzo", known_value.get("url", ""))
+    key = value("chiave")
+    model = value("modello", known_value.get("modello", ""))
+    if not key and not known_value.get("locale"):  # prima la chiave: è la cosa che manca a chi non ha ancora configurato niente
+        raise MissingKey(_("The {service} key ({variable}) is missing in Grillo's settings, category Assistant "
+                            "engines").format(service=service_name(name), variable=f"{name.upper()}_API_KEY"),
+                         service_name(name))
     if not url:
-        raise SystemExit(f"Manca l'indirizzo del {ruolo} ({pre}_BASE_URL) {dove}: «{nome}» non ne ha uno noto")
-    if not modello:
-        raise SystemExit(f"Manca il modello del {ruolo} ({pre}_MODEL) {dove}: indica quello da usare con «{nome}»")
+        raise SystemExit(_("The address for the {role} ({variable}) is missing in Grillo's settings, "
+                           'category Assistant engines: "{service}" has no known one').format(
+                               role=_role_name(role), variable=f"{pre}_BASE_URL", service=name))
+    if not model:
+        raise SystemExit(_("The model for the {role} ({variable}) is missing in Grillo's settings, category "
+                           'Assistant engines: say which one to use with "{service}"').format(
+                               role=_role_name(role), variable=f"{pre}_MODEL", service=name))
     # I server locali non controllano la chiave, ma l'SDK ne vuole una.
-    return Profilo(ruolo, nome, url, chiave or "locale", modello, ragionamento=valore("ragionamento", "si") != "no")
+    return Profile(role, name, url, key or "locale", model, reasoning=value("ragionamento", "si") != "no")
 
 
-def verifica() -> None:
+def _role_name(role: str) -> str:
+    """Il ruolo detto all'utente (cervello, decisore, vista sono id interni)."""
+    return {"cervello": _("brain"), "decisore": _("decider"), "vista": _("vision")}.get(role, role)
+
+
+def verify() -> None:
     """All'avvio: un errore nelle impostazioni deve fermare Grillo subito, non al primo clic."""
-    for ruolo in PREFISSI:
-        log.info("%s: %s", ruolo.capitalize(), profilo(ruolo))
+    for role in PREFIXES:
+        log.info("%s: %s", role.capitalize(), profile(role))
 
 
-def client(ruolo: str = "cervello") -> OpenAI:
-    p = profilo(ruolo)
-    chiave = (p.base_url, p.api_key)
-    if chiave not in _clienti:
-        _clienti[chiave] = OpenAI(base_url=p.base_url, api_key=p.api_key, timeout=60)
-    return _clienti[chiave]
+def client(role: str = "cervello") -> OpenAI:
+    p = profile(role)
+    key = (p.base_url, p.api_key)
+    if key not in _clients:
+        _clients[key] = OpenAI(base_url=p.base_url, api_key=p.api_key, timeout=60)
+    return _clients[key]
 
 
-def argomenti(ruolo: str, max_token: int, sforzo: str = "low") -> dict:
+def arguments(role: str, max_token: int, strain: str = "low") -> dict:
     """Modello, limite di token e ragionamento nel modo in cui li vuole il motore del ruolo."""
-    p = profilo(ruolo)
-    kw = {"model": p.modello, p.token: max_token}
-    if p.ragionamento:
-        kw["reasoning_effort"] = sforzo
+    p = profile(role)
+    kw = {"model": p.model, p.token: max_token}
+    if p.reasoning:
+        kw["reasoning_effort"] = strain
     return kw
 
 
-def crea(api, ruolo: str, **kw):
+def create(api, role: str, **kw):
     """chat.completions.create, adattandosi al servizio.
 
     Non tutti accettano gli stessi parametri: alcuni modelli rifiutano reasoning_effort, altri
     vogliono max_completion_tokens al posto di max_tokens. Il rifiuto arriva subito (400), quindi
     si toglie o si rinomina il parametro, si riprova e ci si ricorda la scelta per le prossime.
     """
-    p = profilo(ruolo)
+    p = profile(role)
     while True:
         try:
             return api.chat.completions.create(**kw)
         except BadRequestError as e:
-            if not _adatta(p, kw, str(e).lower()):
+            if not _fits(p, kw, str(e).lower()):
                 raise
 
 
 # Nomi di modelli che non fanno conversazione: nell'elenco da scegliere non servono.
-_NON_CHAT = re.compile(r"embed|whisper|tts|transcri|speech|dall-e|image|imagen|moderation|rerank|audio|realtime|"
+_NOT_CHAT = re.compile(r"embed|whisper|tts|transcri|speech|dall-e|image|imagen|moderation|rerank|audio|realtime|"
                        r"\bstt\b|/stt|clip|vae|davinci|babbage", re.I)
 
 
-def cerca_modelli(servizio: str, indirizzo: str = "", chiave: str = "") -> tuple[list[str], str]:
+def find_models(service: str, address: str = "", key: str = "") -> tuple[list[str], str]:
     """I modelli che il servizio dice di avere (GET /models, come per tutte le API compatibili con OpenAI).
 
     Indirizzo e chiave: quelli appena scritti nella finestra, se no quelli salvati (dei ruoli che usano
     questo servizio, poi del servizio: come in _leggi). Restituisce l'elenco (prima quelli da
     conversazione; se non ce n'è nessuno, tutti) e, se non si è potuto, il perché in una frase da dire.
     Nessuna eccezione: chi chiama è un'interfaccia."""
-    info = PROVIDERS.get(servizio, {})
-    nome = info.get("nome", servizio)
-    base = leggi("motori.cervello.servizio")
-    ruoli = [r for r in RUOLI if (leggi(f"motori.{r}.servizio") or base) == servizio]
+    info = PROVIDERS.get(service, {})
+    name = service_name(service) if service in PROVIDERS else service
+    base = read("motori.cervello.servizio")
+    roles = [r for r in ROLES if (read(f"motori.{r}.servizio") or base) == service]
 
-    def salvato(campo: str) -> str:
-        return next((v for v in map(leggi, [f"motori.{r}.{campo}" for r in ruoli] + [f"servizi.{servizio}.{campo}"])
+    def saved_one(field: str) -> str:
+        return next((v for v in map(read, [f"motori.{r}.{field}" for r in roles] + [f"servizi.{service}.{field}"])
                      if v), "")
 
-    url = (indirizzo or salvato("indirizzo") or info.get("url", "")).strip()
+    url = (address or saved_one("indirizzo") or info.get("url", "")).strip()
     if not url:
-        return [], f"Manca l'indirizzo di {nome}: scrivilo nel campo dell'indirizzo."
-    chiave = (chiave or salvato("chiave") or ("locale" if info.get("locale") else "")).strip()
-    if not chiave:
-        return [], f"Manca la chiave di {nome}: scrivila nel campo della chiave."
+        return [], _("The address of {service} is missing: write it in the address field.").format(service=name)
+    key = (key or saved_one("chiave") or ("locale" if info.get("locale") else "")).strip()
+    if not key:
+        return [], _("The {service} key is missing: write it in the key field.").format(service=name)
     try:
-        api = OpenAI(base_url=url, api_key=chiave, timeout=15, max_retries=0)
-        tutti = sorted({m.id for m in api.models.list()}, key=str.lower)
+        api = OpenAI(base_url=url, api_key=key, timeout=15, max_retries=0)
+        all_items = sorted({m.id for m in api.models.list()}, key=str.lower)
     except (AuthenticationError, PermissionDeniedError) as e:
-        log.warning("Elenco dei modelli di %s: chiave rifiutata (%s)", nome, e)
-        return [], f"La chiave non è valida: {nome} la rifiuta."
+        log.warning("Elenco dei modelli di %s: chiave rifiutata (%s)", name, e)
+        return [], _("The key is not valid: {service} refuses it.").format(service=name)
     except Exception as e:
-        log.warning("Elenco dei modelli di %s non disponibile: %s: %s", nome, type(e).__name__, e)
-        return [], f"{nome} non dà l'elenco dei modelli ({type(e).__name__}). Il modello si può scrivere a mano."
-    chat = [m for m in tutti if not _NON_CHAT.search(m)]
-    log.info("Modelli di %s (%s): %d, %d da conversazione", nome, url, len(tutti), len(chat))
-    if not tutti:
-        return [], f"{nome} risponde, ma l'elenco dei modelli è vuoto. Il modello si può scrivere a mano."
-    return chat or tutti, ""
+        log.warning("Elenco dei modelli di %s non disponibile: %s: %s", name, type(e).__name__, e)
+        return [], _("{service} does not give the list of models ({error}). You can write the model by hand.").format(
+            service=name, error=type(e).__name__)
+    chat = [m for m in all_items if not _NOT_CHAT.search(m)]
+    log.info("Modelli di %s (%s): %d, %d da conversazione", name, url, len(all_items), len(chat))
+    if not all_items:
+        return [], _("{service} answers, but the list of models is empty. You can write the model by hand.").format(
+            service=name)
+    return chat or all_items, ""
 
 
-def modello_proposto(servizio: str, modelli: list[str], attuale: str = "") -> str:
+def proposed_model(service: str, models: list[str], current: str = "") -> str:
     """Quello da mettere nel campo dopo la ricerca: quello già scelto se c'è ancora, se no il predefinito
     del servizio, se no niente (sceglie l'utente: indovinare tra decine di modelli non aiuta)."""
-    if attuale and attuale in modelli:
-        return attuale
-    predefinito = PROVIDERS.get(servizio, {}).get("modello", "")
-    if predefinito in modelli:
-        return predefinito
-    return modelli[0] if len(modelli) == 1 else ""
+    if current and current in models:
+        return current
+    default = PROVIDERS.get(service, {}).get("modello", "")
+    if default in models:
+        return default
+    return models[0] if len(models) == 1 else ""
 
 
-def prova_collegamento() -> str:
+def try_link() -> str:
     """Una domanda breve al cervello, per «Prova il collegamento» nella procedura e nelle impostazioni.
     Rilegge le impostazioni (la chiave può essere appena cambiata) e dà l'esito in una frase da dire."""
-    _profili.clear()
-    _clienti.clear()
+    _profiles.clear()
+    _clients.clear()
     try:
-        p = profilo("cervello")
-        r = crea(client("cervello"), "cervello", messages=[{"role": "user", "content": "Rispondi solo con la parola: pronto"}],
-                 **argomenti("cervello", 400))
+        p = profile("cervello")
+        r = create(client("cervello"), "cervello", messages=[{"role": "user", "content": "Reply only with the word: ready"}],
+                 **arguments("cervello", 400))
         if (r.choices[0].message.content or "").strip():
-            return f"Il collegamento funziona: {PROVIDERS[p.provider]['nome']} ha risposto."
-        return f"{PROVIDERS[p.provider]['nome']} risponde, ma con un testo vuoto."
-    except MancaChiave as e:
-        return f"Manca la chiave di {e.servizio}: scrivila nel campo della chiave e riprova."
+            return _("The connection works: {service} answered.").format(service=service_name(p.provider))
+        return _("{service} answers, but with an empty text.").format(service=service_name(p.provider))
+    except MissingKey as e:
+        return _("The {service} key is missing: write it in the key field and try again.").format(service=e.service)
     except SystemExit as e:
-        return f"Manca qualcosa nelle impostazioni. {e}"
+        return _("Something is missing in the settings. {details}").format(details=e)
     except (AuthenticationError, PermissionDeniedError) as e:
         log.warning("Chiave rifiutata: %s", e)
-        nome = PROVIDERS.get(leggi("motori.cervello.servizio"), {}).get("nome", "Il servizio")
-        return f"La chiave non è valida: {nome} la rifiuta. Controlla di averla copiata intera e riprova."
+        service = read("motori.cervello.servizio")
+        name = service_name(service) if service in PROVIDERS else _("The service")
+        return _("The key is not valid: {service} refuses it. Check that you copied all of it and try again.").format(
+            service=name)
     except Exception as e:
         log.warning("Prova del collegamento: %s", e)
-        return f"Il collegamento non funziona: {type(e).__name__}: {str(e)[:200]}"
+        return _("The connection does not work: {error}").format(error=f"{type(e).__name__}: {str(e)[:200]}")
 
 
-def _adatta(p: Profilo, kw: dict, errore: str) -> bool:
-    if "reasoning_effort" in kw and "reasoning" in errore:
+def _fits(p: Profile, kw: dict, error: str) -> bool:
+    if "reasoning_effort" in kw and "reasoning" in error:
         log.warning("%s non accetta reasoning_effort: da ora non lo mando", p)
-        p.ragionamento = False
+        p.reasoning = False
         del kw["reasoning_effort"]
         return True
-    if "max_tokens" in kw and "max_completion_tokens" in errore:
+    if "max_tokens" in kw and "max_completion_tokens" in error:
         log.warning("%s vuole max_completion_tokens al posto di max_tokens", p)
         p.token = "max_completion_tokens"
         kw["max_completion_tokens"] = kw.pop("max_tokens")
@@ -227,7 +242,7 @@ def _adatta(p: Profilo, kw: dict, errore: str) -> bool:
     return False
 
 
-def ragionamento(extra: dict | None) -> str:
+def reasoning(extra: dict | None) -> str:
     """Il testo del ragionamento: «reasoning» per OpenRouter e altri, «reasoning_content» per DeepSeek."""
     extra = extra or {}
     return extra.get("reasoning") or extra.get("reasoning_content") or ""

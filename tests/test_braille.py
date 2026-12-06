@@ -12,8 +12,8 @@ from grillo.braille import Braille
 
 
 @pytest.fixture
-def display(display_finto):
-    return display_finto
+def display(fake_display):
+    return fake_display
 
 
 @pytest.fixture
@@ -21,252 +21,252 @@ def b(display):
     return Braille(display)
 
 
-def test_un_elemento_si_mostra_con_ruolo_e_stati_abbreviati(b, display):
-    b.elemento([("nome", "Ricordami"), ("ruolo", "casella di controllo"), ("stato", "selezionata")])
-    assert display.riga == "Ricordami csl ⣏⣿⣹"
-    assert display.cursore is None
+def test_an_element_is_shown_with_role_and_abbreviated_states(b, display):
+    b.element([("nome", "Ricordami"), ("ruolo", "casella di controllo"), ("stato", "selezionata")])
+    assert display.line == "Ricordami csl ⣏⣿⣹"
+    assert display.cursor is None
 
 
-def test_quello_che_non_ha_un_abbreviazione_resta_intero(b, display):
-    b.elemento([("nome", "Volume"), ("ruolo", "dispositivo di scorrimento"), ("stato", "40")])
-    assert display.riga == "Volume dispositivo di scorrimento 40"[:20].rstrip()
+def test_what_has_no_abbreviation_stays_whole(b, display):
+    b.element([("nome", "Volume"), ("ruolo", "dispositivo di scorrimento"), ("stato", "40")])
+    assert display.line == "Volume dispositivo di scorrimento 40"[:20].rstrip()
 
 
-def test_senza_display_non_succede_niente():
+def test_without_a_display_nothing_happens():
     b = Braille(None)
-    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
-    b.testo("ciao", 2)
-    b.messaggio("ok", 0.0)
-    assert b.avanti() is False and b.instrada(0) is None
+    b.element([("nome", "Invia"), ("ruolo", "pulsante")])
+    b.text("ciao", 2)
+    b.message("ok", 0.0)
+    assert b.forward() is False and b.route(0) is None
 
 
-def test_una_riga_di_testo_mostra_il_cursore_nella_sua_cella(b, display):
-    b.testo("ciao mondo", 5)
-    assert display.riga == "ciao mondo"
-    assert display.cursore == 5
+def test_a_line_of_text_shows_the_cursor_in_its_cell(b, display):
+    b.text("ciao mondo", 5)
+    assert display.line == "ciao mondo"
+    assert display.cursor == 5
 
 
-def test_il_cursore_oltre_la_finestra_sposta_la_finestra_che_lo_contiene(b, display):
-    riga = "uno due tre quattro cinque sei sette otto"
-    b.testo(riga, 30)
-    assert display.riga == riga[20:40].rstrip()
-    assert display.cursore == 10
+def test_the_cursor_beyond_the_window_moves_the_window_that_contains_it(b, display):
+    line = "uno due tre quattro cinque sei sette otto"
+    b.text(line, 30)
+    assert display.line == line[20:40].rstrip()
+    assert display.cursor == 10
 
 
-def test_il_cursore_in_fondo_alla_riga_ha_una_cella_vuota(b, display):
-    b.testo("ciao", 4)
-    assert display.cursore == 4
+def test_the_cursor_at_the_end_of_the_line_has_an_empty_cell(b, display):
+    b.text("ciao", 4)
+    assert display.cursor == 4
 
 
-def test_avanti_e_indietro_scorrono_di_una_finestra_e_dicono_quando_finisce(b, display):
-    b.elemento([("nome", "a" * 30), ("ruolo", "pulsante")])
-    assert display.riga == "a" * 20
-    assert b.avanti() is True
-    assert display.riga == "a" * 10 + " pls"
-    assert b.avanti() is False  # non c'è altro: la riga non cambia
-    assert display.riga == "a" * 10 + " pls"
-    assert b.indietro() is True
-    assert display.riga == "a" * 20
-    assert b.indietro() is False
+def test_forward_and_back_scroll_one_window_and_say_when_it_ends(b, display):
+    b.element([("nome", "a" * 30), ("ruolo", "pulsante")])
+    assert display.line == "a" * 20
+    assert b.forward() is True
+    assert display.line == "a" * 10 + " pls"
+    assert b.forward() is False  # non c'è altro: la riga non cambia
+    assert display.line == "a" * 10 + " pls"
+    assert b.back() is True
+    assert display.line == "a" * 20
+    assert b.back() is False
 
 
-def test_un_messaggio_copre_la_riga_e_poi_scade(b, display):
-    b.testo("ciao", 1)
-    b.messaggio("Salvato", 10.0)
-    assert display.riga == "Salvato" and display.cursore is None
-    assert b.scadenza() == pytest.approx(10.0 + b.durata_messaggi)
-    b.tempo(10.0 + b.durata_messaggi - 0.1)
-    assert display.riga == "Salvato"
-    b.tempo(10.0 + b.durata_messaggi)
-    assert display.riga == "ciao" and display.cursore == 1
-    assert b.scadenza() is None
+def test_a_message_covers_the_line_and_then_expires(b, display):
+    b.text("ciao", 1)
+    b.message("Salvato", 10.0)
+    assert display.line == "Salvato" and display.cursor is None
+    assert b.deadline() == pytest.approx(10.0 + b.message_duration)
+    b.timestamp(10.0 + b.message_duration - 0.1)
+    assert display.line == "Salvato"
+    b.timestamp(10.0 + b.message_duration)
+    assert display.line == "ciao" and display.cursor == 1
+    assert b.deadline() is None
 
 
-def test_quello_che_arriva_durante_un_messaggio_si_mostra_quando_il_messaggio_finisce(b, display):
-    b.messaggio("Salvato", 0.0)
-    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
-    assert display.riga == "Salvato"
-    b.tempo(b.durata_messaggi)
-    assert display.riga == "Invia pls"
+def test_what_arrives_during_a_message_is_shown_when_the_message_ends(b, display):
+    b.message("Salvato", 0.0)
+    b.element([("nome", "Invia"), ("ruolo", "pulsante")])
+    assert display.line == "Salvato"
+    b.timestamp(b.message_duration)
+    assert display.line == "Invia pls"
 
 
-def test_un_tasto_di_instradamento_su_un_messaggio_lo_chiude(b, display):
-    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
-    b.messaggio("Salvato", 0.0)
-    assert b.instrada(0) is None
-    assert display.riga == "Invia pls"
+def test_a_routing_key_on_a_message_closes_it(b, display):
+    b.element([("nome", "Invia"), ("ruolo", "pulsante")])
+    b.message("Salvato", 0.0)
+    assert b.route(0) is None
+    assert display.line == "Invia pls"
 
 
-def test_l_instradamento_nel_testo_dice_a_quale_carattere_portare_il_cursore(b, display):
-    b.testo("uno due tre quattro cinque sei sette otto", 30)  # finestra dalla cella 20
-    assert b.instrada(3) == 23
-    assert b.instrada(19) == 39
-    assert b.instrada(25) is None  # fuori dalla finestra
+def test_routing_in_the_text_says_which_character_to_bring_the_cursor_to(b, display):
+    b.text("uno due tre quattro cinque sei sette otto", 30)  # finestra dalla cella 20
+    assert b.route(3) == 23
+    assert b.route(19) == 39
+    assert b.route(25) is None  # fuori dalla finestra
 
 
-def test_l_instradamento_dopo_la_fine_del_testo_porta_in_fondo(b, display):
-    b.testo("ciao", 0)
-    assert b.instrada(4) == 4
-    assert b.instrada(10) is None
+def test_routing_after_the_end_of_the_text_goes_to_the_end(b, display):
+    b.text("ciao", 0)
+    assert b.route(4) == 4
+    assert b.route(10) is None
 
 
-def test_su_un_elemento_l_instradamento_non_porta_un_cursore(b, display):
-    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
-    assert b.instrada(1) is None
+def test_on_an_element_routing_does_not_bring_a_cursor(b, display):
+    b.element([("nome", "Invia"), ("ruolo", "pulsante")])
+    assert b.route(1) is None
 
 
-def test_il_traduttore_puo_cambiare_il_numero_di_celle_e_le_mappe_restano_giuste(display):
-    def doppio(testo):  # ogni carattere diventa due celle, come un segno di maiuscola
-        celle, da_testo, a_testo = [], [], []
-        for i, c in enumerate(testo):
-            da_testo.append(len(celle))
-            celle += [c, c]
-            a_testo += [i, i]
-        return celle, da_testo, a_testo
+def test_the_translator_can_change_the_number_of_cells_and_the_maps_stay_right(display):
+    def double(text):  # ogni carattere diventa due celle, come un segno di maiuscola
+        cells, from_text, to_text = [], [], []
+        for i, c in enumerate(text):
+            from_text.append(len(cells))
+            cells += [c, c]
+            to_text += [i, i]
+        return cells, from_text, to_text
 
-    b = Braille(display, traduci=doppio)
-    b.testo("abcdefghijklmn", 12)  # il carattere 12 è alla cella 24: seconda finestra
-    assert display.riga == "kkllmmnn"
-    assert display.cursore == 4
-    assert b.instrada(5) == 12
+    b = Braille(display, translate=double)
+    b.text("abcdefghijklmn", 12)  # il carattere 12 è alla cella 24: seconda finestra
+    assert display.line == "kkllmmnn"
+    assert display.cursor == 4
+    assert b.route(5) == 12
 
 
-def test_una_barra_che_si_collega_mostra_subito_quello_che_c_e(display_finto):
+def test_a_bar_that_connects_shows_what_is_there_at_once(fake_display):
     b = Braille(None)
-    riga = "uno due tre quattro cinque sei sette otto"
-    b.testo(riga, 30)
-    b.collega(display_finto)  # la finestra si rifà sulle celle della barra
-    assert display_finto.riga == riga[20:40].rstrip() and display_finto.cursore == 10
-    b.collega(None)
-    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
-    assert len(display_finto.scritte) == 1  # staccata: non si scrive più
+    line = "uno due tre quattro cinque sei sette otto"
+    b.text(line, 30)
+    b.connect(fake_display)  # la finestra si rifà sulle celle della barra
+    assert fake_display.line == line[20:40].rstrip() and fake_display.cursor == 10
+    b.connect(None)
+    b.element([("nome", "Invia"), ("ruolo", "pulsante")])
+    assert len(fake_display.written_ones) == 1  # staccata: non si scrive più
 
 
-def test_cambiando_tabella_si_ritraduce_quello_che_c_e(b, display):
-    b.testo("ciao", 2)
-    b.cambia_traduttore(lambda t: ([c.upper() for c in t], list(range(len(t))), list(range(len(t)))))
-    assert display.riga == "CIAO" and display.cursore == 2
-    assert b.con_cursore() and not b.ha_messaggio()
+def test_changing_table_retranslates_what_is_there(b, display):
+    b.text("ciao", 2)
+    b.change_translator(lambda t: ([c.upper() for c in t], list(range(len(t))), list(range(len(t)))))
+    assert display.line == "CIAO" and display.cursor == 2
+    assert b.with_cursor() and not b.has_message()
 
 
-def test_la_selezione_si_segna_e_resta_cambiando_tabella(display_finto):
-    b = Braille(display_finto, evidenzia=str.upper)
-    b.testo("ciao mondo", 7, selezione=(5, 8))
-    assert display_finto.riga == "ciao MONdo"
-    b.cambia_traduttore(lambda t: (list(t), list(range(len(t))), list(range(len(t)))))
-    assert display_finto.riga == "ciao MONdo"
+def test_the_selection_is_marked_and_stays_when_changing_table(fake_display):
+    b = Braille(fake_display, highlight=str.upper)
+    b.text("ciao mondo", 7, selection=(5, 8))
+    assert fake_display.line == "ciao MONdo"
+    b.change_translator(lambda t: (list(t), list(range(len(t))), list(range(len(t)))))
+    assert fake_display.line == "ciao MONdo"
 
 
-def test_le_celle_vere_selezionate_prendono_i_punti_7_e_8(display_finto):
-    from grillo.braille import punti_7_8
+def test_the_real_selected_cells_take_dots_7_and_8(fake_display):
+    from grillo.braille import dots_7_8
 
-    assert punti_7_8(0x01) == 0xC1 and punti_7_8("a") == "a"
-
-
-def test_la_lettura_continua_mostra_la_frase_dall_inizio_senza_cursore(b, display):
-    b.lettura("Prima frase del documento.")
-    assert display.riga == "Prima frase del docu" and display.cursore is None
-    assert not b.con_cursore()
+    assert dots_7_8(0x01) == 0xC1 and dots_7_8("a") == "a"
 
 
-def test_un_messaggio_senza_durata_resta_finche_lo_si_chiude(b, display):
-    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
-    b.messaggio("Conferma? s/n", 0.0, durata=0)
-    assert b.scadenza() is None
-    b.tempo(1000.0)
-    assert display.riga == "Conferma? s/n"
-    b.chiudi_messaggio()
-    assert display.riga == "Invia pls"
+def test_continuous_reading_shows_the_sentence_from_the_start_without_a_cursor(b, display):
+    b.reading("Prima frase del documento.")
+    assert display.line == "Prima frase del docu" and display.cursor is None
+    assert not b.with_cursor()
 
 
-def test_il_carattere_sotto_una_cella(b, display):
-    b.testo("uno due tre quattro cinque sei sette otto", 30)
-    assert b.carattere_alla_cella(0) == "c" == "uno due tre quattro cinque sei sette otto"[20]
-    assert b.carattere_alla_cella(25) is None
+def test_a_message_without_duration_stays_until_closed(b, display):
+    b.element([("nome", "Invia"), ("ruolo", "pulsante")])
+    b.message("Conferma? s/n", 0.0, duration=0)
+    assert b.deadline() is None
+    b.timestamp(1000.0)
+    assert display.line == "Conferma? s/n"
+    b.close_message()
+    assert display.line == "Invia pls"
 
 
-def test_una_domanda_resta_anche_se_arriva_un_avviso_e_un_instradamento_non_la_chiude(b, display):
-    b.elemento([("nome", "Invia"), ("ruolo", "pulsante")])
-    b.messaggio("Confermi? s/n", 0.0, durata=0)
-    b.messaggio("Nuova email", 1.0)
-    assert display.riga == "Confermi? s/n"
-    assert b.instrada(0) is None and display.riga == "Confermi? s/n"
-    b.chiudi_messaggio()
-    b.messaggio("Nuova email", 2.0)
-    assert display.riga == "Nuova email"
+def test_the_character_under_a_cell(b, display):
+    b.text("uno due tre quattro cinque sei sette otto", 30)
+    assert b.char_at_cell(0) == "c" == "uno due tre quattro cinque sei sette otto"[20]
+    assert b.char_at_cell(25) is None
 
 
-def test_una_risposta_che_arriva_a_pezzi_non_sposta_chi_sta_leggendo(b, display):
-    b.lettura("La prima frase della risposta è lunga")
-    b.avanti()
-    letta = display.riga
-    b.lettura("La prima frase della risposta è lunga. E poi la seconda.", continua=True)
-    assert display.riga.startswith(letta) and display.riga != letta   # stessa finestra, con il testo arrivato
-    b.lettura("Un'altra cosa", continua=True)          # non prosegue: si riparte dall'inizio
-    assert display.riga == "Un'altra cosa"
+def test_a_question_stays_even_if_a_notice_arrives_and_a_routing_key_does_not_close_it(b, display):
+    b.element([("nome", "Invia"), ("ruolo", "pulsante")])
+    b.message("Confermi? s/n", 0.0, duration=0)
+    b.message("Nuova email", 1.0)
+    assert display.line == "Confermi? s/n"
+    assert b.route(0) is None and display.line == "Confermi? s/n"
+    b.close_message()
+    b.message("Nuova email", 2.0)
+    assert display.line == "Nuova email"
 
 
-def test_ogni_cosa_nuova_sulla_barra_fa_salire_la_versione(b):
-    v = b.versione
-    b.elemento([("nome", "Invia")])
-    b.testo("ciao", 0)
-    b.lettura("frase")
-    b.messaggio("avviso", 0.0)                          # gli avvisi no: stanno sopra
-    assert b.versione == v + 3
+def test_an_answer_that_arrives_in_pieces_does_not_move_who_is_reading(b, display):
+    b.reading("La prima frase della risposta è lunga")
+    b.forward()
+    was_read = display.line
+    b.reading("La prima frase della risposta è lunga. E poi la seconda.", resume=True)
+    assert display.line.startswith(was_read) and display.line != was_read   # stessa finestra, con il testo arrivato
+    b.reading("Un'altra cosa", resume=True)          # non prosegue: si riparte dall'inizio
+    assert display.line == "Un'altra cosa"
 
 
-def test_grassetto_e_selezione_hanno_tutti_e_due_i_punti_7_e_8(display_finto):
-    b = Braille(display_finto, evidenzia=str.upper)
-    b.testo("uno due tre", 0, selezione=(8, 11), formati=[(0, 3)])
-    assert display_finto.riga == "UNO due TRE"
+def test_every_new_thing_on_the_bar_raises_the_version(b):
+    v = b.version
+    b.element([("nome", "Invia")])
+    b.text("ciao", 0)
+    b.reading("frase")
+    b.message("avviso", 0.0)                          # gli avvisi no: stanno sopra
+    assert b.version == v + 3
 
 
-class _DueRighe:
+def test_bold_and_selection_both_have_dots_7_and_8(fake_display):
+    b = Braille(fake_display, highlight=str.upper)
+    b.text("uno due tre", 0, selection=(8, 11), formats=[(0, 3)])
+    assert fake_display.line == "UNO due TRE"
+
+
+class _TwoLines:
     """Una barra di 2 righe da 10 celle."""
-    celle, righe = 20, 2
+    cells, lines = 20, 2
 
     def __init__(self):
-        self.scritte = []
+        self.written_ones = []
 
-    def scrivi(self, celle, cursore):
-        assert len(celle) == 20
-        self.scritte.append(("".join(celle), cursore))
+    def write(self, cells, cursor):
+        assert len(cells) == 20
+        self.written_ones.append(("".join(cells), cursor))
 
-    def riga(self, n):
-        return self.scritte[-1][0][n * 10:(n + 1) * 10].rstrip()
+    def line(self, n):
+        return self.written_ones[-1][0][n * 10:(n + 1) * 10].rstrip()
 
 
-def test_su_piu_righe_le_parole_non_si_spezzano():
-    d = _DueRighe()
+def test_on_multiple_lines_the_words_are_not_split():
+    d = _TwoLines()
     b = Braille(d)
-    b.lettura("buongiorno a tutti voi")          # «tutti» non ci sta nella prima riga: va sotto
-    assert d.riga(0) == "buongiorno"
-    assert d.riga(1) == "a tutti"
-    b.avanti()
-    assert d.riga(0) == "voi"
+    b.reading("buongiorno a tutti voi")          # «tutti» non ci sta nella prima riga: va sotto
+    assert d.line(0) == "buongiorno"
+    assert d.line(1) == "a tutti"
+    b.forward()
+    assert d.line(0) == "voi"
 
 
-def test_su_piu_righe_cursore_e_instradamento_restano_sul_carattere_giusto():
-    d = _DueRighe()
+def test_on_multiple_lines_cursor_and_routing_stay_on_the_right_character():
+    d = _TwoLines()
     b = Braille(d)
-    riga = "ciao a tutti quanti"                 # righe: «ciao a » + 3 vuote, poi «tutti »...
-    b.testo(riga, riga.index("tutti") + 1)
-    assert d.riga(0) == "ciao a" and d.riga(1) == "tutti"
-    assert d.scritte[-1][1] == 11                # la «u» di «tutti», seconda cella della seconda riga
-    assert b.instrada(11) == riga.index("tutti") + 1
-    assert b.instrada(8) == riga.index("tutti")  # una cella vuota in fondo alla riga porta alla parola dopo
+    line = "ciao a tutti quanti"                 # righe: «ciao a » + 3 vuote, poi «tutti »...
+    b.text(line, line.index("tutti") + 1)
+    assert d.line(0) == "ciao a" and d.line(1) == "tutti"
+    assert d.written_ones[-1][1] == 11                # la «u» di «tutti», seconda cella della seconda riga
+    assert b.route(11) == line.index("tutti") + 1
+    assert b.route(8) == line.index("tutti")  # una cella vuota in fondo alla riga porta alla parola dopo
 
 
-def test_una_barra_a_piu_righe_che_si_collega_rifa_l_a_capo():
+def test_a_multi_line_bar_that_connects_redoes_the_newline():
     b = Braille(None)
-    b.lettura("buongiorno a tutti voi")
-    d = _DueRighe()
-    b.collega(d)
-    assert d.riga(1) == "a tutti"
+    b.reading("buongiorno a tutti voi")
+    d = _TwoLines()
+    b.connect(d)
+    assert d.line(1) == "a tutti"
 
 
-def test_uno_spazio_selezionato_che_va_a_capo_non_segna_la_parola_dopo():
-    d = _DueRighe()
-    b = Braille(d, evidenzia=str.upper)
-    b.testo("buongiorno a tutti", 0, selezione=(10, 11))   # solo lo spazio dopo «buongiorno», saltato a capo
-    assert d.riga(0) == "buongiorno" and d.riga(1) == "a tutti"
+def test_a_selected_space_that_wraps_does_not_mark_the_word_after():
+    d = _TwoLines()
+    b = Braille(d, highlight=str.upper)
+    b.text("buongiorno a tutti", 0, selection=(10, 11))   # solo lo spazio dopo «buongiorno», saltato a capo
+    assert d.line(0) == "buongiorno" and d.line(1) == "a tutti"

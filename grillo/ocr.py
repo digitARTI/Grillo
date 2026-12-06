@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Lettura del testo dai pixel con l'OCR (in locale, in italiano): quello di Windows o RapidOCR.
+"""Lettura del testo dai pixel con l'OCR (in locale, nella lingua di Grillo): quello di Windows o RapidOCR.
 
 Serve per le finestre che UI Automation non vede dentro: app in sessione remota
 (RemoteApp, Desktop remoto, Citrix), che sul PC sono solo un'immagine. Le scritte
@@ -37,16 +37,24 @@ def grab(rect: tuple[int, int, int, int]) -> Image.Image:
     return ImageGrab.grab(bbox=rect, all_screens=True)
 
 
+def language() -> str:
+    """La lingua dell'OCR di Windows chiesta per prima: quella di Grillo («it-IT», «en-US»)."""
+    from .languages import profile
+
+    return profile().ocr_language
+
+
 def _get_engine():
     global _engine
     if _engine is None:
         from winrt.windows.globalization import Language
         from winrt.windows.media.ocr import OcrEngine
 
-        _engine = OcrEngine.try_create_from_language(Language("it-IT")) or \
+        # Prima la lingua di Grillo (grillo/languages); se Windows non ha quel pacchetto, quelle dell'utente.
+        _engine = OcrEngine.try_create_from_language(Language(language())) or \
             OcrEngine.try_create_from_user_profile_languages()
         if _engine is None:
-            raise RuntimeError("OCR di Windows non disponibile: manca il pacchetto lingua")
+            raise RuntimeError("Windows OCR is not available: the language pack is missing")
     return _engine
 
 
