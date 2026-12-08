@@ -738,7 +738,7 @@ class FakePc:
             lì: anche una vuota ha una voce (il titolo), così la lettura non aspetta."""
             app = d.windows.get(hwnd)
             site = getattr(app, "page", None)
-            if site is None:
+            if not isinstance(site, dict):  # Outlook and Settings have a page too: it is a name, not a site
                 return None
             index = web.Index(hwnd, d.title(hwnd))
             texts = [t for t in site.get("testi", []) if t] or [site.get("titolo", "")]
