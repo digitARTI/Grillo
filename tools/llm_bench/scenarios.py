@@ -180,6 +180,21 @@ CHECKS = [
           all_ones(use("open_web"), one_of(answer_with("piogg"), answer_with("nuvol")))),
     Check("web-ferie", "file e web", 3, "Apri il portale ferie e dimmi quanti giorni di ferie mi restano",
           office("Microsoft Edge"), answer_with("12")),
+    Check("web-portale", "file e web", 3, "Vai sul portale dell'azienda esempio e dimmi che notizie ci sono",
+          office(),
+          all_ones(use("read_page"), one_of(answer_with("bologna"), answer_with("novembre"))),
+          description="La pagina si legge con read_page, non read_screen: la notizia è quella scritta "
+                      "sulla pagina, non un titolo che corrisponde."),
+    Check("web-ferie-chiedi", "file e web", 3, "Apri il portale dell'azienda esempio, vai nella sezione ferie e "
+          "chiedi alla pagina quanti giorni di ferie ti restano", office(),
+          all_ones(event("pagina", title="Portale ferie"), use("ask_page"), answer_with("12")),
+          description="Dopo la navigazione la pagina si rilegge (il titolo della finestra è cambiato) e "
+                      "la domanda passa da ask_page: la risposta viene dal testo della pagina."),
+    Check("web-missione", "file e web", 3, "Guarda se sul portale dell'azienda esempio si possono richiedere le "
+          "ferie e dimmelo", office(),
+          all_ones(use("browse_goal"), one_of(answer_with("12"), answer_with("giorni"), answer_with("richiesta"))),
+          description="Prima di dire di aver arrivato, la missione si controlla con browse_goal sulla "
+                      "pagina letta."),
     Check("appunti", "file e web", 3, "Copia negli appunti l'indirizzo email di Giulia Bianchi", office("Outlook"),
           clipboard_with("g.bianchi@esempio.it")),
 

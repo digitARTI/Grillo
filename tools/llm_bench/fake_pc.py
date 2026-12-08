@@ -727,12 +727,51 @@ class FakePc:
         if self.client is not None:
             self._set(llm, "client", lambda role="cervello": self.client)
 
-        # State of a previous test: control numbers, last readings, text typed.
+        # --- web (page.py, web.py): le missioni read_page, ask_page, browse_goal ---
+        # Import qui e non in cima: web e page girano solo su Windows (web carica user32 all'import)
+        # e __enter__ richiede comunque win32gui.
+        from grillo import page, provider, web
+
+        def build(hwnd: int):
+            """L'indice della pagina finta: i testi del sito come _TEXT, i suoi link come _LINK,
+            nella forma di quelli che web.build legge dal browser. Nel PC finto la pagina è già
+            lì: anche una vuota ha una voce (il titolo), così la lettura non aspetta."""
+            app = d.windows.get(hwnd)
+            site = getattr(app, "page", None)
+            if site is None:
+                return None
+            index = web.Index(hwnd, d.title(hwnd))
+            texts = [t for t in site.get("testi", []) if t] or [site.get("titolo", "")]
+            for kind, names in ((web._TEXT, texts), (web._LINK, site.get("link", {}))):
+                for name in names:
+                    v = web.Entry()
+                    # el non è un elemento vero: un marcatore non None, così screen._by_number
+                    # lo risolve senza rileggere la finestra (vedi page.py).
+                    v.el, v.rid = name, ()
+                    v.name, v.kind = name, kind
+                    v.level, v.ref = 0, 0
+                    v.aria, v.tab = "", False
+                    index.voices.append(v)
+            index.complete = True
+            return index
+
+        self._set(web, "build", build)
+        # Il controllo di freschezza di page.index tiene conto del titolo della finestra: dopo una
+        # navigazione il titolo cambia e l'indice viene riletto (nel PC finto cambia all'istante).
+        self._set(web, "window_title", lambda h: d.title(h))
+        self._set(web, "_with_patience", lambda read: read())  # la pagina non arriva in ritardo
+        if self.client is not None:
+            self._set(provider, "client", lambda role="cervello": self.client)
+
+        # State of a previous test: control numbers, last readings, text typed, page readings.
         screen._ids.clear()
         screen._where.clear()
         screen._resolved.clear()
         screen.last = screen.last_work = None
         tools._typed.update(hwnd=0, text="")
+        page._last.clear()
+        page._elements.clear()
+        page._current = 0
         return self
 
     def __exit__(self, *exc) -> None:
