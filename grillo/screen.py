@@ -527,6 +527,14 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
     hwnd, kind, name, rect = key
     import win32gui
 
+    from . import page
+
+    element = page.resolve(n)
+    if element is not None:
+        # An element of a page, read with read_page: it is in hand, and reading the window
+        # again would be slow and ambiguous (a page has many links with the same name).
+        return win32gui.GetWindowText(hwnd), Control(n, kind, name, rect, element), ""
+
     if kind == _LABEL and win32gui.GetForegroundWindow() != hwnd:
         # A text is reread only from the pixels of the foreground window: for the confirmation
         # the last position seen counts; click brings the window back to the front and rechecks it.

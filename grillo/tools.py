@@ -585,6 +585,18 @@ def open_web(address: str) -> str:
     return f"Opened {url}"
 
 
+@tool("Reads the page of the browser in front of you: its links, its fields and what is written on it, "
+      "each with a number [N] that click uses. Use it instead of read_screen when you are on a web "
+      "page: read_screen reads the whole window, the toolbar and the tabs with the page. Before "
+      "saying you have arrived somewhere, read the page and check it is really about what was "
+      "asked: a result whose title matches is not enough.",
+      find="if given, only the elements and the texts that contain these words (optional)")
+def read_page(find: str = "") -> str:
+    from . import page
+
+    return page.read(find)
+
+
 @tool("Waits a few seconds for an app to finish loading or answering (for example Copilot or a remote session "
       "that is opening); then you get the Effect with what changed.",
       seconds="how many seconds to wait, at most 30")
