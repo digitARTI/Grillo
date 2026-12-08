@@ -172,5 +172,11 @@ Wikipedia page, a real link click.
    page before claiming to have arrived, and say so when the site does not have it.
    Lessons 2, 3, 4 and 6; lesson 1 is `create_plan`, lesson 5 the existing "do not
    repeat an action that did not work", lesson 7 `read_page`.
-4. **`browse_goal`** — not yet.
+4. **`browse_goal`** — done. `page.goal()` reads the page in front (the kept reading, or a
+   fresh one if stale) and asks the model whether the goal looks reached, what the page
+   shows, and what is still missing if it is not, through `understand.goal_from()` with the
+   `_GOAL` prompt. The tool takes an optional `tried` parameter the model fills with what it
+   already attempted, so the answer does not repeat a dead end. Lessons 1, 5, 6. The plan
+   suggested a brain-side tool reading `Brain._journal` and `Brain._plan`, but the tools.py
+   approach with an explicit `tried` parameter is simpler and covers the same lessons.
 5. **Bench** — not yet.
