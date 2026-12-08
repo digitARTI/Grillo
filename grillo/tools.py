@@ -608,6 +608,18 @@ def ask_page(question: str) -> str:
     return page.ask(question)
 
 
+@tool("Reports where a web mission stands: reads the page in front and says whether the goal looks "
+      "reached, what the page shows, and what is still missing if it is not. Use it before claiming "
+      "you have arrived, and when you are not sure whether to keep going: the page is read, so the "
+      "answer is about what is really there and not about a title that matches. If the site does not "
+      "have what was asked, it says so.",
+      goal="what you are looking for on the site", tried="what you already tried in this request (optional)")
+def browse_goal(goal: str, tried: str = "") -> str:
+    from . import page
+
+    return page.goal(goal, tried)
+
+
 @tool("Waits a few seconds for an app to finish loading or answering (for example Copilot or a remote session "
       "that is opening); then you get the Effect with what changed.",
       seconds="how many seconds to wait, at most 30")

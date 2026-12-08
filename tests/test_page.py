@@ -97,3 +97,30 @@ def test_a_partial_page_says_it_is_still_being_read(reading):
 def test_forget_drops_the_reading(reading):
     page.forget(1)
     assert 1 not in page._last
+
+
+def test_goal_asks_the_model_from_the_page_text(reading, monkeypatch):
+    """goal() reads the page (the kept reading) and asks the model whether the goal is reached:
+    the text is the readable elements, each said once, and what was tried goes along."""
+    from grillo import understand
+
+    asked = {}
+    monkeypatch.setattr(understand, "goal_from",
+                        lambda title, goal, text, tried="": asked.update(
+                            title=title, goal=goal, text=text, tried=tried) or "reached")
+    assert page.goal("trovare il numero di telefono", "ho cliccato Contatti") == "reached"
+    assert asked["title"] == "Sienipost.it"
+    assert asked["goal"] == "trovare il numero di telefono"
+    assert asked["tried"] == "ho cliccato Contatti"
+    # the text is the readable elements of the reading, each said once
+    assert "Contatti" in asked["text"]
+    assert asked["text"].count("Contatti") == 1
+    assert "Massimo Vita" in asked["text"]
+
+
+def test_goal_without_a_page_says_so(reading, monkeypatch):
+    from grillo import understand
+
+    monkeypatch.setattr(page, "index", lambda hwnd=0, force=False: (0, None))
+    monkeypatch.setattr(understand, "goal_from", lambda *a, **k: pytest.fail("must not ask the model"))
+    assert page.goal("qualunque cosa") == "Non c'è nessuna pagina web da guardare: prima leggi una pagina."

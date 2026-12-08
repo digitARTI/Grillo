@@ -3294,6 +3294,10 @@ msgid "There is no web page to ask about: read a page first."
 msgstr "Non c'è nessuna pagina web di cui chiedere: prima leggi una pagina."
 
 #: grillo/page.py
+msgid "There is no web page to look at: read a page first."
+msgstr "Non c'è nessuna pagina web da guardare: prima leggi una pagina."
+
+#: grillo/page.py
 msgid "There is no window in front to read."
 msgstr "Non c'è nessuna finestra davanti da leggere."
 

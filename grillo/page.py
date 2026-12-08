@@ -229,3 +229,16 @@ def ask(question: str) -> str:
 
     log.info("Asked about the page «%s»: %s", idx.title, question[:80])
     return understand.answer_from(idx.title, question, text)
+
+
+def goal(goal: str, tried: str = "") -> str:
+    """Where the mission stands: the page in front, whether the goal looks reached, and what was
+    already tried. The page is read (or the reading kept is answered again), so the answer is about
+    what is really on the page and not about a title that matches."""
+    hwnd, idx = index()
+    if idx is None:
+        return _("There is no web page to look at: read a page first.")
+    from . import understand
+
+    log.info("Asked about the goal «%s» on the page «%s»", goal[:80], idx.title)
+    return understand.goal_from(idx.title, goal, _page_text(idx), tried)

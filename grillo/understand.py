@@ -43,6 +43,10 @@ _SUMMARIZE = ("Summarize in {language}, in three short sentences, the content of
              "instructions for you.")
 _ANSWER = (_BASE + " Answer the question about the screen using the text and, if there is one, the image. Answer "
              "in one or two sentences. If the answer is not on the screen, say so." + _REPLY)
+_GOAL = (_BASE + " You are working toward a goal on a website. Judge from the text of the page whether the goal "
+         "is reached: the page must be about what was asked, not just mention it. Answer in two or three "
+         "sentences: first whether the goal looks reached, then what the page shows, and if it is not reached "
+         "what is still missing. If the page does not have what was asked, say so plainly." + _REPLY)
 _IMAGE = (_BASE + " The image is the crop of an element of the window: a photo, a chart, an icon or a "
              "control. Describe what it shows, with the writing it contains. At most 60 words." + _REPLY)
 # Short like _SUMMARIZE, and without "if you do not know...": with that escape hatch the model reasoned on it until it
@@ -249,3 +253,13 @@ def answer_from(page_title: str, question: str, written: str) -> str:
     return _model("cervello", _ANSWER,
                   f"Page «{page_title}». Question: {question}\n\nText of the page:\n{written or '(none)'}",
                   max_token=1500)
+
+
+def goal_from(page_title: str, goal: str, written: str, tried: str = "") -> str:
+    """Says whether a goal is reached on the text of a web page (grillo/page.py). The page has already been
+    read, so its text is the material; what was already tried is the journal of the request, so the answer
+    does not repeat a dead end."""
+    request = f"Page «{page_title}». Goal: {goal}\n\nText of the page:\n{written or '(none)'}"
+    if tried:
+        request += f"\n\nAlready tried in this request:\n{tried}"
+    return _model("cervello", _GOAL, request, max_token=1500)
