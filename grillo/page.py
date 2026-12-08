@@ -36,6 +36,7 @@ SHOW_TEXT = 1500  # characters of the page's text shown at most (everything with
 
 _last: dict[int, tuple] = {}  # hwnd -> (at, index)
 _elements: dict[int, object] = {}  # number -> the UI Automation element of the page
+_current: int = 0  # the last window whose page was read (see _window_to_read)
 _lock = threading.Lock()
 
 # web.Entry.kind is the UI Automation control type as a number (web.py caches property 30003);
@@ -71,15 +72,37 @@ def _words(phrase: str) -> list[str]:
     return [w for w in (phrase or "").lower().split() if len(w) > 2]
 
 
+def _window_to_read() -> int:
+    """The window whose page to read. Normally the one in the foreground; but after a click that
+    navigated, the foreground is briefly not a window (GetForegroundWindow returns 0) while the
+    browser window keeps its handle: the last window read is used, so the new page is read from it."""
+    import win32gui
+
+    fg = win32gui.GetForegroundWindow()
+    if fg and win32gui.IsWindow(fg) and win32gui.GetWindowText(fg):
+        return fg
+    if _current and win32gui.IsWindow(_current):
+        return _current
+    return fg
+
+
 def index(hwnd: int = 0, force: bool = False):
     """The page of a window: the index of web.py, read again only when it is old or asked for."""
     import win32gui
 
-    hwnd = hwnd or win32gui.GetForegroundWindow()
+    global _current
+    hwnd = hwnd or _window_to_read()
+    if not hwnd:
+        return 0, None
+    if win32gui.IsWindow(hwnd):
+        _current = hwnd
     with _lock:
         kept = _last.get(hwnd)
-        if kept and not force and time.monotonic() - kept[0] < FRESH and kept[1].voices:
-            return hwnd, kept[1]
+    # A link click navigates in the same window: the handle does not change but the page does, so
+    # the reading is answered again only while the window still shows the page that was read.
+    if kept and not force and time.monotonic() - kept[0] < FRESH and kept[1].voices \
+            and web.window_title(hwnd) == kept[1].title:
+        return hwnd, kept[1]
     # build() is slow and must not run on the reader's thread (see web.py): it is read here,
     # on the thread that asked for it, and the result is kept for the next calls.
     idx = web._with_patience(lambda: web.build(hwnd))
