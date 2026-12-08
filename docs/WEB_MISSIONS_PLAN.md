@@ -149,4 +149,17 @@ Plus the rules in `SYSTEM` (`grillo/llm.py`), in the existing voice:
 
 ## Status
 
-Plan only. Nothing implemented yet.
+Branch `web-missions`, off `main` at `775de57`. Verified on REBORN: real Chrome, a real
+Wikipedia page, a real link click.
+
+1. **`read_page`** — done. `grillo/page.py` reads a browser window as the page through
+   `web.build()`, numbered like `read_screen` so `click` works on it; `find` narrows it.
+   A link click navigates in the same window, but the foreground is briefly no window
+   (`GetForegroundWindow` returns 0) while the browser window keeps its handle: `read_page`
+   reads from the window it read before (`page._current`) and drops the cached reading when
+   the window's title is no longer the one that was read, so the new page is read after the
+   click. Both the reading and the click after navigation are verified on REBORN.
+2. **`ask_page`** — not yet.
+3. **The prompt rules** — not yet.
+4. **`browse_goal`** — not yet.
+5. **Bench** — not yet.
