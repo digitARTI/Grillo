@@ -19,6 +19,14 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.16.0\n"
 
+#: grillo/page.py
+msgid ""
+"\n"
+"The page is still being read: the rest comes with the next reading."
+msgstr ""
+"\n"
+"La pagina è ancora in lettura: il resto arriva alla prossima lettura."
+
 #: grillo/reader.py
 msgid " and "
 msgstr " e "
@@ -2824,6 +2832,10 @@ msgstr "Prova il collegamento"
 msgid "Testing the connection"
 msgstr "Provo il collegamento"
 
+#: grillo/page.py
+msgid "That window is not a web page: use read_screen to read it."
+msgstr "Quella finestra non è una pagina web: usa read_screen per leggerla."
+
 #: grillo/ui/guide.py
 msgid ""
 "The API endpoint, compatible with OpenAI. Empty: the known one of the service. Needed for \"Other"
@@ -3077,6 +3089,14 @@ msgstr ""
 "Quello con cui parli all'assistente, tenendo premuto Grillo più V. Predefinito: quello di "
 "Windows. Se è staccato, si usa quello predefinito di Windows."
 
+#: grillo/page.py
+msgid "The page has no text to answer from."
+msgstr "La pagina non ha testo da cui rispondere."
+
+#: grillo/page.py
+msgid "The page is not read yet: try again in a moment."
+msgstr "La pagina non è ancora stata letta: riprova tra un momento."
+
 #: grillo/settings.py
 msgid ""
 "The panel at the bottom right with the state of the assistant, the microphone and the "
@@ -3268,6 +3288,14 @@ msgstr "Qui non c'è testo da leggere"
 #: grillo/web.py
 msgid "There is no web page here"
 msgstr "Qui non c'è una pagina web"
+
+#: grillo/page.py
+msgid "There is no web page to ask about: read a page first."
+msgstr "Non c'è nessuna pagina web di cui chiedere: prima leggi una pagina."
+
+#: grillo/page.py
+msgid "There is no window in front to read."
+msgstr "Non c'è nessuna finestra davanti da leggere."
 
 #: grillo/installa.py
 msgid "There is not enough space on the disk. Free some and try again."

@@ -597,6 +597,17 @@ def read_page(find: str = "") -> str:
     return page.read(find)
 
 
+@tool("Answers a question about the page of the browser in front of you, from the text of the page, "
+      "without reading the screen again. Use it when you need a specific answer from the page (a date, "
+      "a number, a name) instead of reading the page again: the model answers from what is written "
+      "there, and says so when the answer is not on the page.",
+      question="the question to answer about the page")
+def ask_page(question: str) -> str:
+    from . import page
+
+    return page.ask(question)
+
+
 @tool("Waits a few seconds for an app to finish loading or answering (for example Copilot or a remote session "
       "that is opening); then you get the Effect with what changed.",
       seconds="how many seconds to wait, at most 30")

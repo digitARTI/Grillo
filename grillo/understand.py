@@ -241,3 +241,11 @@ def reply(hwnd: int, question: str, page=None) -> str:
     if source == "uia":
         return _model("cervello", _ANSWER, request, max_token=1500)
     return _model("vista", _ANSWER, request, _image(hwnd))
+
+
+def answer_from(page_title: str, question: str, written: str) -> str:
+    """Answers a question about the text of a web page (grillo/page.py). The page has already been read,
+    so its text is the material and there is no screen to re-read: the brain answers from the text alone."""
+    return _model("cervello", _ANSWER,
+                  f"Page «{page_title}». Question: {question}\n\nText of the page:\n{written or '(none)'}",
+                  max_token=1500)

@@ -33,6 +33,7 @@ log = logging.getLogger("grillo.page")
 FRESH = 5.0      # seconds within which the same page is answered again without reading it
 SHOW = 150       # elements shown at most: the others are found with find
 SHOW_TEXT = 1500  # characters of the page's text shown at most (everything with read_text)
+ASK_TEXT = 12000  # characters of the page's text sent to the model with ask_page (understand.TEXT_MAX)
 
 _last: dict[int, tuple] = {}  # hwnd -> (at, index)
 _elements: dict[int, object] = {}  # number -> the UI Automation element of the page
@@ -198,3 +199,33 @@ def resolve(number: int):
     """The element of the page behind a number, or None: click uses it before reading the window."""
     with _lock:
         return _elements.get(number)
+
+
+def _page_text(idx) -> str:
+    """The text of the page to answer a question from: what is written on it and the name of its links
+    and fields, one per line, each said once. The reading is the one kept, so nothing is read again."""
+    voices = idx.voices
+    lines, seen = [], set()
+    for i, v in enumerate(voices):
+        if not web._readable(voices, i):
+            continue
+        name = " ".join(v.name.split())
+        if name and name not in seen:
+            seen.add(name)
+            lines.append(name)
+    return "\n".join(lines)[:ASK_TEXT]
+
+
+def ask(question: str) -> str:
+    """Answers a question about the page in front from the page's text, through the model: the page has
+    already been read, so this does not read the screen again, it only asks what the text says."""
+    hwnd, idx = index()
+    if idx is None:
+        return _("There is no web page to ask about: read a page first.")
+    text = _page_text(idx)
+    if not text.strip():
+        return _("The page has no text to answer from.")
+    from . import understand
+
+    log.info("Asked about the page «%s»: %s", idx.title, question[:80])
+    return understand.answer_from(idx.title, question, text)

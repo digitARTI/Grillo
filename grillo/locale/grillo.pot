@@ -15,6 +15,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.16.0\n"
 
+#: grillo/page.py
+msgid ""
+"\n"
+"The page is still being read: the rest comes with the next reading."
+msgstr ""
+
 #: grillo/reader.py
 msgid " and "
 msgstr ""
@@ -2709,6 +2715,10 @@ msgstr ""
 msgid "Testing the connection"
 msgstr ""
 
+#: grillo/page.py
+msgid "That window is not a web page: use read_screen to read it."
+msgstr ""
+
 #: grillo/ui/guide.py
 msgid ""
 "The API endpoint, compatible with OpenAI. Empty: the known one of the service. Needed for \"Other"
@@ -2937,6 +2947,14 @@ msgid ""
 "it is unplugged, the Windows default one is used."
 msgstr ""
 
+#: grillo/page.py
+msgid "The page has no text to answer from."
+msgstr ""
+
+#: grillo/page.py
+msgid "The page is not read yet: try again in a moment."
+msgstr ""
+
 #: grillo/settings.py
 msgid ""
 "The panel at the bottom right with the state of the assistant, the microphone and the "
@@ -3116,6 +3134,14 @@ msgstr ""
 
 #: grillo/web.py
 msgid "There is no web page here"
+msgstr ""
+
+#: grillo/page.py
+msgid "There is no web page to ask about: read a page first."
+msgstr ""
+
+#: grillo/page.py
+msgid "There is no window in front to read."
 msgstr ""
 
 #: grillo/installa.py
