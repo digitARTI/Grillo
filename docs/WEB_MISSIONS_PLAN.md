@@ -179,4 +179,17 @@ Wikipedia page, a real link click.
    already attempted, so the answer does not repeat a dead end. Lessons 1, 5, 6. The plan
    suggested a brain-side tool reading `Brain._journal` and `Brain._plan`, but the tools.py
    approach with an explicit `tried` parameter is simpler and covers the same lessons.
-5. **Bench** — not yet.
+5. **Bench** — done. `FakePc` fakes the browser, so the missions run in the bench offline:
+   `web.build` answers the fake app's page (its texts as `_TEXT`, its links as `_LINK`, in
+   the shape `web.py` reads from the browser; even an empty tab has a voice, its title, so
+   the reading never waits; the other apps have no page), `web.window_title` follows the
+   window so the freshness guard of `page.index` notices the navigation, `web._with_patience`
+   is a single attempt (the page is already there) and `provider.client` is the scripted
+   model, because ask and goal go through the provider, not through `llm`. Five checks:
+   three level 3 (read the portal, navigate to the holidays page and ask it, judge a goal
+   with `browse_goal`) and two level 2 (read the page instead of the window, click the
+   link the page shows). Verified on REBORN with a standalone script, 17/17: reading,
+   navigation by click, the new page read after it, and ask/goal with a stub model that
+   records what it was asked. CI never enters `FakePc`, so the seams are tested there too.
+   One fix along the way: Outlook and Settings have a `page` attribute too — a section
+   name, not a site — so the fake build asks for a dict.
