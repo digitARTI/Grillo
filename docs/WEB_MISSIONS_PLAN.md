@@ -159,7 +159,18 @@ Wikipedia page, a real link click.
    reads from the window it read before (`page._current`) and drops the cached reading when
    the window's title is no longer the one that was read, so the new page is read after the
    click. Both the reading and the click after navigation are verified on REBORN.
-2. **`ask_page`** — not yet.
-3. **The prompt rules** — not yet.
+2. **`ask_page`** — done. `page.ask()` answers a question from the text of the reading
+   `read_page` kept (`_page_text`: the readable elements, each said once, up to 12000
+   characters), through `understand.answer_from()`, the page half of the reader's
+   question-asking: the page has already been read, so the brain answers from its text
+   alone, with the same `_ANSWER` prompt and the `cervello` role as `understand.reply`.
+   The plan suggested `read_text`, which reads the window: on a browser that is the
+   toolbar and the tabs with the page, which is what lesson 7 is about avoiding. The
+   catalog also picked up the `read_page` messages that `77a179c` added untranslated.
+3. **The prompt rules** — done. Four rules in `llm.SYSTEM`, after "How you act on the
+   PC": the site's own search first and the web once, no pagination hunting, read the
+   page before claiming to have arrived, and say so when the site does not have it.
+   Lessons 2, 3, 4 and 6; lesson 1 is `create_plan`, lesson 5 the existing "do not
+   repeat an action that did not work", lesson 7 `read_page`.
 4. **`browse_goal`** — not yet.
 5. **Bench** — not yet.
