@@ -158,7 +158,8 @@ Wikipedia page, a real link click.
    (`GetForegroundWindow` returns 0) while the browser window keeps its handle: `read_page`
    reads from the window it read before (`page._current`) and drops the cached reading when
    the window's title is no longer the one that was read, so the new page is read after the
-   click. Both the reading and the click after navigation are verified on REBORN.
+   click. Both the reading and the click after navigation are verified on REBORN. The guards
+   have their own tests (`tests/test_page_windows.py`, seven, green on REBORN).
 2. **`ask_page`** — done. `page.ask()` answers a question from the text of the reading
    `read_page` kept (`_page_text`: the readable elements, each said once, up to 12000
    characters), through `understand.answer_from()`, the page half of the reader's
