@@ -195,7 +195,14 @@ def _uia():
         import comtypes
         import comtypes.client
 
-        comtypes.CoInitialize()
+        try:
+            comtypes.CoInitialize()
+        except OSError:
+            # The thread is already initialized for COM another way (events.uia does it
+            # multithreaded, and web.py goes through it): that is fine too, UI Automation
+            # works in both modes. Without this, reading a page and then the window on the
+            # same thread failed with "cannot change the apartment mode".
+            pass
         comtypes.client.GetModule("UIAutomationCore.dll")
         from comtypes.gen.UIAutomationClient import CUIAutomation, IUIAutomation
 
