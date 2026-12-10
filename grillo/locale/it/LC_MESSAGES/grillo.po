@@ -5199,3 +5199,39 @@ msgstr "… conferma in console"
 msgid "… confirm on the PC"
 msgstr "… conferma sul PC"
 
+
+#: grillo/commands.py
+msgid "the word with the cursor"
+msgstr "la parola dove sta il cursore"
+
+#: grillo/commands.py
+msgid "the character with the cursor"
+msgstr "il carattere dove sta il cursore"
+
+#: grillo/commands.py
+msgid "spells the last thing said"
+msgstr "compita l'ultima cosa detta"
+
+#: grillo/commands.py
+msgid "In a field or a document, reads the word with the cursor."
+msgstr "In un campo o in un documento, legge la parola dove sta il cursore."
+
+#: grillo/commands.py
+msgid ""
+"In a field or a document, reads the character with the cursor. Pressed "
+"twice, it says it with a word; three times, with its number."
+msgstr ""
+"In un campo o in un documento, legge il carattere dove sta il cursore. "
+"Premuto due volte lo dice con una parola, tre volte con il suo numero."
+
+#: grillo/commands.py
+msgid "Spells the last thing the reader said. Pressed twice, it spells phonetically."
+msgstr "Compita l'ultima cosa detta dal lettore. Premuto due volte compita in fonetico."
+
+#: grillo/reader.py
+msgid "Nothing to spell"
+msgstr "Niente da compitare"
+
+#: grillo/commands.py
+msgid "Shift plus K"
+msgstr "Maiuscolo più K"

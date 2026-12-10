@@ -1743,6 +1743,46 @@ class Reader:
         else:
             self._read_or_spell(text.strip(), _("empty"), element=self._last_element)
 
+    def _refuse_password(self) -> bool:
+        """True (and says so) when the element with the cursor is a password field: nothing of it is read or spelled."""
+        if (self._last_element or {}).get("password"):
+            self.voice.say(_("password field, it is not spelled"))
+            return True
+        return False
+
+    def read_word(self) -> None:
+        text = self.module.text_at_cursor(self._last_element or {}, events.WORD)
+        if text is None:
+            self.voice.say(_("There is no text to read here"), written=True)
+        elif not self._refuse_password():
+            self._read_or_spell(text.strip(), _("empty"), element=self._last_element)
+
+    def read_character(self) -> None:
+        c = self.module.text_at_cursor(self._last_element or {}, events.CHARACTER)
+        if c is None:
+            self.voice.say(_("There is no text to read here"), written=True)
+            return
+        if self._refuse_password():
+            return
+        c = c[:1]
+        if not c:
+            self.voice.say(_("empty"), written=True)
+            return
+        how = spelling.character_mode(self._presses)
+        if how == "read":
+            self.voice.say(_("new line") if c in "\r\n" else character(c), written=True)
+        elif how == "code":
+            self.voice.say(spelling.character_code(c), written=True)
+        else:
+            self._spell(c, True, self._last_element)
+
+    def spell_last(self) -> None:
+        text = self.voice.last_text
+        if not text:
+            self.voice.say(_("Nothing to spell"))
+        else:
+            self._spell(text, self._presses >= 2)
+
     def read_from_here(self) -> None:
         if self.module.read_from_here():
             return  # for example in a web page: it is read from the element where we arrived

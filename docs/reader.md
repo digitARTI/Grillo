@@ -25,6 +25,9 @@ also has a short explanation, and you can change its key.
 - **L, or up arrow**: the line with the cursor; pressed twice it spells, three times it spells phonetically
 - **A, or down arrow**: all the text from here on; any key stops it
 - **Shift + S**: the selected text; pressed twice it spells, three times it spells phonetically
+- **K**: the word with the cursor; pressed twice it spells, three times it spells phonetically
+- **Shift + K**: the character with the cursor; pressed twice it says it with a word, three times with its number
+- **X**: spells the last thing said; pressed twice it spells phonetically
 - **End**: the status bar
 - **Delete**: where I am, that is the window title and the element, together
 - **F12**: the time and date

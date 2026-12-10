@@ -25,6 +25,9 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **L, oppure freccia su**: la riga dove sta il cursore; premuto due volte compita, tre volte in fonetico
 - **A, oppure freccia giù**: tutto il testo da qui in poi; un tasto qualsiasi lo ferma
 - **Maiuscolo + S**: il testo selezionato; premuto due volte compita, tre volte in fonetico
+- **K**: la parola dove sta il cursore; premuto due volte compita, tre volte in fonetico
+- **Maiuscolo + K**: il carattere dove sta il cursore; premuto due volte lo dice con una parola, tre volte con il suo numero
+- **X**: compita l'ultima cosa detta; premuto due volte compita in fonetico
 - **Fine**: la barra di stato
 - **Canc**: dove sono, cioè il titolo della finestra e l'elemento, insieme
 - **F12**: l'ora e la data

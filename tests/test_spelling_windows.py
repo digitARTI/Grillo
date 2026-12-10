@@ -173,3 +173,97 @@ def test_t_spells_the_title_while_focus_is_in_a_password_field(l, monkeypatch):
     monkeypatch.setattr(reader, "_title", lambda hwnd: "Ciao")
     _press(l, "read_title", 2)
     assert l.voice.spoken[-5:] == ["ci", "maiuscola", "i", "a", "o"]
+
+
+# --- K, Shift+K, X -------------------------------------------------------------------------------------------
+
+def _word_module(app_modules, word="mondo", character="é"):
+    m = type("ModuloFinto", (app_modules.Module,), {"name": "finto", "classes": ("Finta",)})(None)
+    m.text_at_cursor = lambda d, unit: {2: word, 0: character}[unit]
+    return m
+
+
+@pytest.fixture
+def k(fake_reader, app_modules):
+    fake_reader.module = _word_module(app_modules)
+    fake_reader._last_element = {"tipo": 50004}
+    return fake_reader
+
+
+def test_k_reads_the_word(k):
+    _press(k, "read_word", 1)
+    assert k.voice.spoken[-1] == "mondo"
+
+
+def test_k_twice_spells_the_word(k):
+    _press(k, "read_word", 2)
+    assert k.voice.spoken[-5:] == ["emme", "o", "enne", "di", "o"]
+
+
+def test_k_without_a_text_field(k, app_modules):
+    from grillo.i18n import _
+
+    k.module.text_at_cursor = lambda d, unit: None
+    _press(k, "read_word", 1)
+    assert k.voice.spoken[-1] == _("There is no text to read here")
+
+
+def test_shift_k_reads_then_phonetic_then_code(k):
+    from grillo import reader, spelling
+
+    _press(k, "read_character", 1)
+    assert k.voice.spoken[-1] == reader.character("é")
+    _press(k, "read_character", 2, t=200.0)
+    assert k.voice.spoken[-1] == "e accento acuto"
+    _press(k, "read_character", 3, t=300.0)
+    assert k.voice.spoken[-1] == spelling.character_code("é")
+
+
+def test_shift_k_new_line(k):
+    from grillo.i18n import _
+
+    k.module.text_at_cursor = lambda d, unit: "\n"
+    _press(k, "read_character", 1)
+    assert k.voice.spoken[-1] == _("new line")
+
+
+def test_k_and_shift_k_refuse_a_password_field_at_every_press(k):
+    from grillo.i18n import _
+
+    k._last_element = {"tipo": 50004, "password": True}
+    for method in ("read_word", "read_character"):
+        for n in (1, 2, 3):
+            k.voice.spoken.clear()
+            _press(k, method, n, t=100.0 * n + (50.0 if method == "read_character" else 0))
+            assert set(k.voice.spoken) == {_("password field, it is not spelled")}, (method, n)
+
+
+def test_x_spells_the_last_thing_said(k):
+    k.voice.say("codice 4B")
+    _press(k, "spell_last", 1)
+    from grillo import spelling
+    expected = spelling.pieces("codice 4B", "it", False, "traditional", __import__("grillo.reader", fromlist=["x"])._spelling_symbols())
+    assert k.voice.spoken[-len(expected):] == expected
+    assert k.voice.last_text == "codice 4B"
+
+
+def test_x_twice_is_phonetic(k):
+    k.voice.say("ciao")
+    _press(k, "spell_last", 2)
+    assert k.voice.spoken[-4:] == ["Como", "Imola", "Ancona", "Otranto"]
+
+
+def test_x_spells_the_sentence_before_the_typing_echo(k):
+    k.voice.say("prima")
+    k._last_element = {"tipo": 50004, "password": True}
+    k._key(0x41, "a", 1.0)
+    k.voice.spoken.clear()
+    _press(k, "spell_last", 1, t=500.0)
+    assert k.voice.spoken[-5:] == ["pi", "erre", "i", "emme", "a"]
+
+
+def test_x_at_startup(k):
+    from grillo.i18n import _
+
+    _press(k, "spell_last", 1)
+    assert k.voice.spoken[-1] == _("Nothing to spell")
