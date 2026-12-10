@@ -3,6 +3,24 @@
 Rapporto di ricerca e design, 2026-12-10. Nessun codice di prodotto: serve a scegliere la strada.
 Fonti verificate il 2026-12-10 (elenco in fondo). Quello che non ho potuto verificare è segnato **da provare**.
 
+## Decisioni dell'utente (2026-12-10)
+
+- **Per chi:** chi installa Grillo in generale, anche persone poco esperte con un account qualsiasi. Su un PC di
+  casa il primo account di Windows di solito è amministratore, quindi la funzione serve ai più.
+- **Nessuna scelta tecnica per la persona.** L'installatore chiede la conferma di Windows una volta sola,
+  annunciata prima dalla sua voce, e installa in `Program Files` con `uiAccess`. Se la conferma non è possibile,
+  installa per l'utente come oggi e dice in una frase che le app da amministratore non si leggeranno. È una
+  proposta mia, non contestata.
+- **Firma: per ora la strada gratuita**, cioè l'approccio B. Il certificato è generato sul PC, valido solo per firmare
+  codice, e la chiave privata è distrutta subito dopo la firma del lanciatore. Il disegno resta intercambiabile:
+  un lanciatore già firmato con un certificato comprato salterebbe solo quel passo.
+- **Aggiornamenti senza conferme che Grillo non legge:** un piccolo servizio, installato una volta, applica gli
+  aggiornamenti del solo codice dopo aver verificato da sé la firma Ed25519, come i servizi di Firefox e Chrome.
+  Gli aggiornamenti restano senza programmi (`.exe`, `.dll`). Anche questa è una proposta mia, non contestata.
+- **Prossimo passo:** una prova usa e getta su Reborn prima del documento di design. Riaccendere il Controllo
+  account utente e aggiungere un certificato di prova sono modifiche di sicurezza che l'utente deve autorizzare.
+  Serve anche una sessione aperta su Reborn: l'utente avvisa quando è possibile.
+
 ## In breve
 
 Grillo oggi è un programma normale dell'utente, con livello di integrità «medio». Windows non lascia che un
