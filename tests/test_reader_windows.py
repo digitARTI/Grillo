@@ -799,3 +799,27 @@ def test_a_windows_notice_still_waits_two_seconds(notices, reader, monkeypatch):
     now[0] = 11.0
     notices._announcement("Battery low", 0, 11.0)
     assert [c[0] for c in notices.voice.calls] == ["Battery low"]
+
+
+def test_the_same_notice_by_notification_then_announcement_is_said_once(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._notification("Copied", 5, "", 10.0)
+    now[0] = 11.0
+    notices._announcement("Copied", 5, 11.0)
+    assert [c[0] for c in notices.voice.calls] == ["Copied"]
+
+
+def test_what_grillo_said_with_the_focus_is_not_repeated_by_the_app(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._speak_with_focus("Welcome")
+    now[0] = 11.0
+    notices._announcement("Welcome", 5, 11.0)
+    assert [c[0] for c in notices.voice.calls if c[0] == "Welcome"] == []
+
+
+def test_an_app_notification_repeated_after_035_seconds_is_said_twice(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._notification("1 Drums", 5, "", 10.0)
+    now[0] = 10.35
+    notices._notification("1 Drums", 5, "", 10.35)
+    assert [c[0] for c in notices.voice.calls] == ["1 Drums", "1 Drums"]

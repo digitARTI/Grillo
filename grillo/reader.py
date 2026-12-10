@@ -452,7 +452,7 @@ class Reader:
         self._bar_cursor = False        # a cursor event for the bar is already queued
         self.braille = braille.Braille(None)  # the real one is set by __init__, with the table from the settings
         self.bars: braille_hid.Finder | None = None
-        self._announced: dict[str, float] = {}  # text -> when it was said, so as not to repeat it
+        self._announced: dict[str, tuple[float, str]] = {}  # text -> (when, route) it was said, so as not to repeat it
         self._spoken_by_apps: dict[str, float] = {}  # the same for what apps say to NVDA or JAWS
         self._backlog = receivers.Backlog()  # how much app voice is still waiting (only from the reader's thread)
         # The per-program modules (app_modules/): they read the engines above (self.java, self.web) from the reader.
@@ -563,9 +563,10 @@ class Reader:
             # Sometimes the event arrives a moment before the focus is really on the new element.
             self._verify = time.perf_counter() + 0.06
 
-    def _announcement(self, text: str, pid: int, t: float, interrupt: bool = False) -> None:
+    def _announcement(self, text: str, pid: int, t: float, interrupt: bool = False, route: str = "announcement") -> None:
         """Something an application says by itself: a notification, an area that updates. With interrupt (the app
-        asked for MostRecent) it cuts what is being said, as the app means it to."""
+        asked for MostRecent) it cuts what is being said, as the app means it to. The route says how it arrived
+        ("announcement", "notification"; "grillo" is Grillo's own text, see _speak_with_focus)."""
         if not text:
             log.debug("Announcement without text (process %d)", pid)
             return
@@ -576,14 +577,16 @@ class Reader:
                           text[:80])
                 return
         now = time.perf_counter()
-        self._announced = {k: v for k, v in self._announced.items() if now - v < REPEATED}
-        # An app's notice is a double only within SAME_NOTICE (a repeated "1 Drums" must be heard again);
-        # Windows notices (pid 0) keep the longer REPEATED.
-        if now - self._announced.get(text, -REPEATED) < (SAME_NOTICE if pid else REPEATED):
+        # Pruning uses the longer window on purpose: a different route or a Windows notice still needs the entry.
+        self._announced = {k: v for k, v in self._announced.items() if now - v[0] < REPEATED}
+        # The same text by the same route from an app is a double only within SAME_NOTICE (a repeated "1 Drums"
+        # must be heard again); by another route, or from Windows (pid 0), it keeps the longer REPEATED.
+        when, how = self._announced.get(text, (-REPEATED, route))
+        if now - when < (SAME_NOTICE if pid and how == route else REPEATED):
             return  # the same notice often arrives by two routes
         if now - self._spoken_by_apps.get(receivers.clean(text), -REPEATED) < REPEATED:
             return  # the app has just said it to NVDA or JAWS too: once is enough
-        self._announced[text] = now
+        self._announced[text] = (now, route)
         log.info("Announcement: %s", text[:120])
         # Normally after what is being said: a notice must not cut the sentence being listened to.
         self.voice.say(text[:600], interrupt=interrupt, since=t)
@@ -602,7 +605,7 @@ class Reader:
             return
         if self.module.notice(text, activity, t):
             return
-        self._announcement(" ".join(text.split()), pid, t, interrupt)
+        self._announcement(" ".join(text.split()), pid, t, interrupt, route="notification")
 
     def _output_console(self, module, lines: list[str], gen: int, t: float) -> None:
         """The new lines of a console (app_modules/console.py), already capped: queued, one sentence per line, so
@@ -625,7 +628,7 @@ class Reader:
         self.intake.spoken()
         now = time.perf_counter()
         if any(now - when < REPEATED and receivers.clean(notice) == text
-               for notice, when in self._announced.items()):
+               for notice, (when, _route) in self._announced.items()):
             return  # just said as an app notice: once is enough
         self._spoken_by_apps = {k: v for k, v in self._spoken_by_apps.items() if now - v < REPEATED}
         self._spoken_by_apps[text] = now
@@ -1582,7 +1585,7 @@ class Reader:
         if self._col_focus:
             self._without_focus()  # the earlier page did not get its focus: it is said now
         self._col_focus = (text, time.perf_counter())
-        self._announced[text] = time.perf_counter()  # the same text also arrives as a Qt announcement
+        self._announced[text] = (time.perf_counter(), "grillo")  # the same text also arrives as a Qt announcement
 
     def _without_focus(self) -> None:
         text, self._col_focus = self._col_focus[0], None
