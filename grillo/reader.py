@@ -1428,8 +1428,10 @@ class Reader:
         return spelling.mode(self._presses, read("keyboard.spell_first_press"),
                              read("keyboard.phonetic_second_press"))
 
-    def _read_or_spell(self, text: str | None, empty: str, prefix: str = "", written: bool = True) -> None:
-        """Says text (with prefix in front) or, pressed again, spells it. Without text, says empty."""
+    def _read_or_spell(self, text: str | None, empty: str, prefix: str = "", written: bool = True,
+                       element: dict | None = None) -> None:
+        """Says text (with prefix in front) or, pressed again, spells it. Without text, says empty.
+        element: the one the text belongs to (a password field is not spelled), None for a window title."""
         if not text:
             self.voice.say(empty, written=written)
             return
@@ -1437,12 +1439,13 @@ class Reader:
         if how == "read":
             self.voice.say(prefix + text, written=written)
         else:
-            self._spell(text, how == "phonetic")
+            self._spell(text, how == "phonetic", element)
 
-    def _spell(self, text: str, phonetic: bool) -> None:
+    def _spell(self, text: str, phonetic: bool, element: dict | None = None) -> None:
         """Says text letter by letter, a piece at a time, slower and with a pause after each one.
-        On the bar goes the text, once (not the pieces)."""
-        if self._last_element and self._last_element.get("password"):
+        On the bar goes the text, once (not the pieces). element: the one being spelled; a password field
+        is never spelled."""
+        if element and element.get("password"):
             self.voice.say(_("password field, it is not spelled"))
             return
         if len(text) > spelling.MAX_LENGTH:
@@ -1480,8 +1483,8 @@ class Reader:
     def _spell_element(self, d: dict) -> None:
         """Spells an element's name (its label if it has one), or its value if it has no name."""
         name = LABELS.name(d) or d.get("nome") or ""
-        text = name or str(d.get("valore") or "")
-        self._spell(text, self._spell_mode() == "phonetic")
+        text = name or ("" if d.get("password") else str(d.get("valore") or ""))  # never a password's value
+        self._spell(text, self._spell_mode() == "phonetic", d)
 
     def read_title(self) -> None:
         self._read_or_spell(_title(user32.GetForegroundWindow()), _("Untitled window"), written=False)
@@ -1731,14 +1734,14 @@ class Reader:
         if text and self._spell_mode() == "read":
             self.voice.say(_("Selected: {text}").format(text=text), written=True)
         else:
-            self._read_or_spell(text, _("No selection"))   # spelled: only the selected text
+            self._read_or_spell(text, _("No selection"), element=self._last_element)   # spelled: only the selected text
 
     def read_line(self) -> None:
         text = self.module.text_at_cursor(self._last_element or {}, events.LINE)
         if text is None:
             self.voice.say(_("There is no text to read here"), written=True)
         else:
-            self._read_or_spell(text.strip(), _("empty"))
+            self._read_or_spell(text.strip(), _("empty"), element=self._last_element)
 
     def read_from_here(self) -> None:
         if self.module.read_from_here():

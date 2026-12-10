@@ -141,3 +141,35 @@ def test_the_typing_echo_is_not_remembered(l):
     l._key(0x41, "a", 1.0)
     assert l.voice.spoken[-1] == "asterisco"
     assert l.voice.last_text == "prima"
+
+
+def _explore(l, monkeypatch, d):
+    from grillo import reader
+
+    l._nav = object()   # an explored object, not the focus
+    monkeypatch.setattr(reader.events, "describe", lambda here: d)
+    l._element_to_braille = lambda d: None
+
+
+def test_shift_o_never_spells_a_password_value(l, monkeypatch):
+    from grillo.i18n import _
+
+    _explore(l, monkeypatch, {"tipo": 50004, "password": True, "nome": "", "valore": "secret"})
+    _press(l, "object_current", 2)
+    assert l.voice.spoken[-1] == _("password field, it is not spelled")
+    assert not any(piece in l.voice.spoken for piece in ("esse", "ti"))
+
+
+def test_shift_o_spells_a_normal_object_name(l, monkeypatch):
+    _explore(l, monkeypatch, {"tipo": 50000, "nome": "OK"})
+    _press(l, "object_current", 2)
+    assert l.voice.spoken[-4:] == ["o", "maiuscola", "cappa", "maiuscola"]
+
+
+def test_t_spells_the_title_while_focus_is_in_a_password_field(l, monkeypatch):
+    from grillo import reader
+
+    l._last_element = {"tipo": 50004, "password": True}
+    monkeypatch.setattr(reader, "_title", lambda hwnd: "Ciao")
+    _press(l, "read_title", 2)
+    assert l.voice.spoken[-5:] == ["ci", "maiuscola", "i", "a", "o"]
