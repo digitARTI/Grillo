@@ -1,0 +1,216 @@
+# Grafici navigabili: design
+
+Data: 10 dicembre 2026. Ricerca alla base: `reports/Grafici plot e modelli 3D.md` (con le note in
+`research_notes/Grafici plot e modelli 3D/`).
+
+## Perché
+
+Nei feedback sull'ultima versione i grafici sono risultati difficili da leggere, e il problema principale sono
+quelli dei programmi di Windows come Gestione attività; poi tutto il resto. L'obiettivo, nelle parole
+dell'utente: **chi usa il lettore di schermo deve avere la stessa capacità di analisi di chi vede**. Per
+esempio scorrere il grafico della GPU per vedere il consumo, o capire quanta rete si sta usando e da quando.
+Non basta il numero di adesso (che Gestione attività scrive già come testo accanto al grafico): serve la
+storia, con i punti uno per uno, gli estremi, l'andamento.
+
+Oggi Grillo di un grafico dice al massimo nome e ruolo; l'unica via per i valori è il modello multimodale, che
+sui numeri letti dal disegno sbaglia circa una volta su due (ChartMuseum, 50-53%).
+
+## Stato: bozza in attesa di `uiAccess`
+
+Su un account amministratore Gestione attività parte elevato, e Grillo (installato per utente, senza
+`uiAccess`) lì non riceve i tasti e non legge UIA (`docs/it/lettore.md:314`, `grillo/key_guard.py:96-113`).
+Le alternative erano una finestra di Grillo con i grafici di sistema, che funziona subito, oppure aspettare.
+**L'utente ha scelto di aspettare il progetto `uiAccess`** (sessione «Grillo con uiAccess: leggere le app da
+amministratore»). Questo design si riprende quando Grillo potrà leggere le finestre elevate; nel frattempo
+non è approvato e non si costruisce. L'esplorazione su Reborn («Prima di tutto») va fatta con un Grillo che ha
+già `uiAccess`: una prova da SSH o da un processo elevato darebbe un falso positivo.
+
+## Obiettivi
+
+1. Un comando, **Grillo+Maiusc+G** («esplora grafico»), che apre una modalità in cui si scorre un grafico a
+   linee o ad area punto per punto, si sentono un riassunto e le statistiche, si passa da una linea all'altra
+   e da un grafico all'altro.
+2. Per **Gestione attività**, scheda Prestazioni: dati misurati da Grillo stesso (approccio A), quindi esatti e
+   con la storia già pronta.
+3. Per gli altri grafici a linee e ad area dei programmi di Windows: dati ricavati dai pixel della linea
+   (approccio B), sempre detti come approssimati.
+4. Un modello di grafico comune e un solo motore di navigazione, che dopo potranno usare anche Highcharts,
+   i file .xlsx ed Excel (punti 3 e 4 della raccomandazione del rapporto).
+
+## Non obiettivi (per questo giro)
+
+- Highcharts, Excel (COM e file OOXML), LibreOffice, Plotly: il modello e il motore sono pronti per loro, ma le
+  sorgenti vengono dopo.
+- La sonificazione, l'analizzatore di file STL, le liste con migliaia di voci.
+- Le quattro correzioni economiche del rapporto (descrizione UIA, `_nav` sul web, zone della revisione in
+  inglese, valore delle celle di Excel): sono un lavoro a parte, piccolo, che può andare prima o in parallelo.
+- Grafici a barre, a torta, a dispersione: solo linee e aree nel tempo, che è la forma dei grafici di sistema.
+- Il modello multimodale come fonte di numeri.
+
+## Anti-obiettivi (sarebbe un fallimento anche se funziona)
+
+- **Numeri inventati o detti come esatti quando non lo sono.** Ogni dato letto dai pixel si dice
+  approssimato; se la scala non si trova, si dice in percentuale dell'altezza e non si inventa un'unità.
+- **Grillo che appesantisce il PC** con le misure in sottofondo: il campionamento deve costare poco e
+  fermarsi quando non serve.
+- **Tasti rubati a Gestione attività** fuori dalla modalità: si entra solo col comando, si esce con Esc.
+- **Una modalità che si sente diversa dalla revisione dello schermo** senza motivo: stessi tasti dove possibile.
+
+## Approcci considerati
+
+- **A. Grillo misura da sé** le grandezze che Gestione attività disegna (CPU, memoria, disco, rete, GPU),
+  con `psutil` e i contatori di Windows (PDH, `win32pdh` di pywin32), entrambi già tra le dipendenze.
+  Esatto, storia pronta, funziona a finestra coperta; vale solo per grandezze note e può scostarsi di poco dal
+  disegno perché Gestione attività può usare contatori diversi.
+- **B. Grillo legge i pixel della linea** nel rettangolo del grafico. Generale, vede quello che vede chi guarda;
+  fragile (tema, più linee, scala), e la finestra deve essere visibile.
+- **Il modello multimodale** per descrivere l'immagine: scartato come fonte di numeri per l'analisi, perché
+  inventa con sicurezza e l'utente non può verificare.
+
+**Scelta dell'utente: A più B.** A per Gestione attività, B come ripiego per gli altri grafici; tutti e due
+riempiono lo stesso modello e usano lo stesso motore.
+
+## Il design
+
+### 1. Il modello di grafico (`grillo/chart.py`, puro Python, provabile su macOS)
+
+```
+Chart:  title, source ("misurato" | "pixel"), approximate: bool, seconds_per_point | None,
+        series: list[Series]
+Series: name, unit ("%", "KB/s", "MB/s", "GB"... o None se la scala manca), values: list[float],
+        maximum (fondo scala, se noto)
+```
+
+Il punto 0 è il più vecchio, l'ultimo è «adesso». Lo stesso file ha le funzioni pure:
+- statistiche di una serie: minimo e massimo con la loro posizione, media, ultimo valore;
+- andamento: in salita, in discesa, stabile, a picchi. Regola proposta (scelta mia, il costruttore può
+  tararla sui dati veri): pendenza della retta sull'ultimo terzo dei punti, confrontata col 10% dell'intervallo
+  della serie; «a picchi» se più di 3 punti superano la media di due deviazioni standard;
+- le frasi (vedi 4), tutte con `_()` e `ngettext`.
+
+### 2. Sorgente A: il campionatore (`grillo/system_meter.py`)
+
+- Un thread misura una volta al secondo e tiene **10 minuti** per grandezza (600 valori: memoria trascurabile).
+  Scelta mia: Gestione attività ne mostra 60 secondi, ma qualche minuto in più permette di capire «da quando».
+- Grandezze: CPU totale (`psutil.cpu_percent`); memoria in uso (percentuale e GB); per ogni disco fisico
+  il tempo attivo (PDH `PhysicalDisk(*)\% Disk Time`, limitato a 100) e lettura/scrittura; per ogni scheda di
+  rete invio e ricezione in byte al secondo (`psutil.net_io_counters(pernic=True)`); per la GPU l'utilizzo per
+  tipo di motore (PDH `GPU Engine(*)\Utilization Percentage`, sommato per `engtype_3D`, `Copy`,
+  `VideoDecode`, `VideoEncode`...) e la memoria dedicata (`GPU Adapter Memory(*)\Dedicated Usage`).
+- **Quando gira** (scelta mia): parte quando `taskmgr.exe` è il programma in primo piano per la prima volta e
+  si ferma un minuto dopo che il processo è chiuso. Così chi non vede ha la stessa storia di chi vede, che
+  parte anch'essa dall'apertura di Gestione attività, e Grillo non misura nulla per il resto del tempo.
+  Un'impostazione «misura sempre in sottofondo» (spenta di base) dà la storia anche prima dell'apertura.
+- Il modulo per programma `grillo/app_modules/taskmgr.py` (`programs = {"taskmgr"}`) sa quale pagina è
+  aperta (CPU, Memoria, Disco 0, Ethernet, Wi-Fi, GPU 0...) leggendo la voce selezionata nella barra di
+  navigazione, e consegna al motore i grafici di quella pagina, nello stesso ordine in cui sono disegnati
+  (per la GPU: 3D, Copia, Codifica video, Decodifica video, poi la memoria). **Come si chiamano davvero le
+  voci e i grafici in UIA va verificato** (vedi «Prima di tutto»); se la pagina non si riconosce si passa a B.
+- All'ingresso si dice una volta «valori misurati da Grillo» perché possono scostarsi di poco dal disegno.
+
+### 3. Sorgente B: i pixel (`grillo/chart_pixels.py`, provabile su macOS con immagini sintetiche)
+
+- **Il rettangolo**: quello dell'elemento raggiunto (focus o navigazione per oggetti), se è un'immagine, un
+  riquadro o un elemento personalizzato abbastanza grande (scelta mia: almeno 120×60 px); altrimenti il
+  riquadro più grande nella finestra che ha la forma di un grafico (bordo rettangolare con griglia, trovato con
+  le funzioni di `detect.py`/`review.py`). Se non c'è nulla: «Non trovo un grafico qui».
+- **L'area del grafico**: il bordo interno e le righe della griglia, che si riconoscono come linee lunghe e
+  sottili di colore uniforme.
+- **Le linee**: i colori che non sono sfondo, griglia o testo e che attraversano gran parte della larghezza;
+  ogni colore è una serie. Per ogni colonna di pixel si prende il pixel più alto di quel colore (per le aree,
+  il bordo superiore del riempimento). Le colonne si raggruppano in 60 punti (scelta mia, come i 60 secondi di
+  Gestione attività; il costruttore può usare il numero di colonne se più piccolo). Le colonne senza
+  pixel della linea restano vuote e si dicono «nessun dato».
+- **La scala**: dai testi vicini al rettangolo, presi da UIA e, se mancano, dall'OCR `rapidocr` del bordo
+  (che legge le cifre isolate): «100%», «0», «500 Kbps», «60 secondi». Il valore più alto trovato sul bordo
+  sinistro o destro è il fondo scala; l'unità è quella scritta lì. Se manca, i valori si dicono «per cento
+  dell'altezza» e il riassunto lo dice.
+- Il tempo: se un testo dice «60 secondi», ogni punto vale un secondo; altrimenti i punti si numerano.
+- Il nome della serie: dal nome UIA dell'elemento, o dal testo della legenda vicino a un campione del colore;
+  altrimenti «linea 1», «linea 2».
+- Sempre `approximate = True`: all'ingresso «valori letti dal disegno, approssimati».
+- Il colore: si legge com'è, quindi funziona con tema chiaro e scuro; un colore troppo vicino allo sfondo
+  fa dire «Non riesco a leggere la linea» invece di dare numeri.
+
+### 4. Il motore: la modalità «esplora grafico» (nel lettore, come la revisione)
+
+Si entra con **Grillo+Maiusc+G** (oggi libero). Il grafico è una **fotografia** presa all'ingresso: mentre si
+scorre non si muove sotto le dita. La cattura dei tasti è quella della revisione (`keys.capture`), come
+in `_review_key`.
+
+| Tasto | Cosa fa |
+|---|---|
+| Sinistra / Destra | punto precedente / successivo |
+| PagSu / PagGiù | 10 punti indietro / avanti |
+| Home / Fine | il punto più vecchio / «adesso» |
+| Su / Giù | linea precedente / successiva dello stesso grafico (Invio e Ricezione della rete) |
+| Tab / Maiusc+Tab | grafico successivo / precedente della pagina (GPU: 3D, Copia, Codifica video...) |
+| S | statistiche della linea: minimo, massimo, media, adesso, andamento |
+| R | rifà la fotografia restando sullo stesso istante relativo («meno 12 secondi») |
+| M / Maiusc+M | salta al massimo / minimo |
+| C | copia i dati come testo (una riga per punto, tabulazioni) negli appunti |
+| Esc | esce |
+
+Frasi (in italiano; le chiavi in inglese come nel resto del codice):
+- all'ingresso: «Grafico GPU, 3D, ultimi 60 secondi, valori misurati da Grillo. Adesso 34%, minimo 2,
+  massimo 87 dodici secondi fa, in calo.» e poi il punto «adesso»;
+- un punto: «meno 13 secondi, 85%»; se è un estremo si aggiunge «massimo» o «minimo»; senza secondi per
+  punto: «punto 47 di 60, 85%»; con dati approssimati la parola «circa» solo nel riassunto, non a ogni punto
+  (troppo rumore: scelta mia);
+- cambio di linea o di grafico: il nome si dice solo quando cambia (regola di Zong et al.);
+- ai bordi: «Inizio» / «Adesso», come «Inizio» / «Fine» della revisione.
+
+**Unità come Gestione attività** (scelta mia, per la parità con chi vede): la rete in bit al secondo (Kbps,
+Mbps, Gbps), il disco in KB/s e MB/s, la memoria in GB con una cifra decimale. Così i numeri detti sono gli
+stessi scritti accanto al grafico.
+
+**Lunghezza** (scelta mia): di base 60 punti da un secondo, come il grafico di Gestione attività. Il tasto
+**meno** allarga a 10 minuti con 60 punti da 10 secondi (la media di ciascun intervallo, con il massimo
+dell'intervallo detto se diverso di molto); il tasto **più** torna ai 60 secondi. Le statistiche e
+l'andamento valgono per la finestra che si sta guardando, e il riassunto lo dice («ultimi 10 minuti»).
+La frase va anche sulla barra braille come le frasi della revisione.
+
+### 5. Comandi, guida, traduzioni
+
+- `COMMANDS`: `(False, True, VK["g"]): ("explore_chart", ...)`, nella categoria della lettura dello schermo;
+  una tabella «Esplora grafico, senza il tasto Grillo» come quella della revisione (`_review_keys`).
+- `docs/reader.md` e `docs/it/lettore.md`: una sezione sui grafici, con cosa è esatto e cosa approssimato.
+- Tutte le stringhe con `_()`, tradotte in `grillo/locale` (italiano), come chiede `test_no_untranslated`.
+
+### 6. Prove
+
+- macOS: `chart.py` (statistiche, andamento, frasi, unità), `chart_pixels.py` su immagini sintetiche (una
+  linea, due linee, area piena, tema scuro, scala in testo, linea con buchi), il motore con un lettore finto
+  (`Reader.for_tests`).
+- Windows, su Reborn: `system_meter` contro `psutil` e PDH veri; dal vivo con Gestione attività aperto
+  (CPU, Memoria, Rete, GPU), confrontando i numeri detti con il testo accanto al grafico.
+
+## Prima di tutto (da fare su Reborn quando qualcuno ha fatto l'accesso)
+
+Prima di scrivere il codice dei punti 2 e 3, un'esplorazione usa e getta:
+1. l'albero UIA della scheda Prestazioni di Gestione attività: come si chiamano le voci di navigazione e i
+   grafici, che tipo hanno, se hanno un rettangolo proprio, se il testo «Utilizzo 12%» è vicino;
+2. uno screenshot dei grafici di CPU, rete e GPU in tema chiaro e scuro, per tarare B;
+3. il confronto per un minuto fra i valori di `psutil`/PDH e quelli scritti da Gestione attività.
+
+Se l'albero UIA non distingue le pagine o i grafici, il modulo `taskmgr` usa i rettangoli trovati da B e il
+titolo della pagina letto dal testo: il design non cambia, cambia solo come si sceglie il grafico.
+
+## Cosa resta al costruttore
+
+- I nomi esatti delle classi e delle funzioni, e dove agganciare la modalità nel lettore.
+- La taratura delle soglie (andamento, colori, dimensione minima del rettangolo).
+- Come trattare i grafici a linea tratteggiata (Invio della rete in Gestione attività, se disegnata così):
+  con A non serve; con B si può unire i trattini della stessa colonna.
+
+## Le scelte fatte da me (da controllare)
+
+- Comando Grillo+Maiusc+G; i tasti della tabella al punto 4.
+- 10 minuti di storia, misura una volta al secondo, solo mentre Gestione attività è aperto (impostazione per
+  misurare sempre, spenta di base).
+- Grafico fermo all'ingresso e R per aggiornare, invece di un grafico che scorre da solo.
+- «Circa» solo nel riassunto, non a ogni punto.
+- 60 punti per i grafici letti dai pixel.
+- Rete in bit come Gestione attività; tasti meno e più per passare da 60 secondi a 10 minuti.
+- B (pixel) in un secondo rilascio, dopo A; i programmi veri su cui provarlo si scelgono durante
+  l'esplorazione su Reborn, tra quelli che non girano come amministratore.
