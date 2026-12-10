@@ -106,6 +106,11 @@ class Module:
         """True if d is written in: key echo and the text rotor. Writer's paragraph counts too."""
         return d.get("tipo") in WRITABLE or bool(d.get("paragrafo"))
 
+    def echoes_shortcuts(self) -> bool:
+        """True if a character key outside a field is echoed. False for programs where letters are commands
+        (REAPER): there the key is silent and the program's own result is what is said."""
+        return True
+
     def reads_at_cursor(self, d: dict) -> bool:
         """True if after an arrow the text is read at the cursor. By default not in Writer's paragraph (the focus
         says it, which moves to the new paragraph): yes with the LibreOffice module, which reads it with IAccessible2."""
@@ -162,7 +167,9 @@ class Registry:
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
+        from .reaper import ReaperModule
         from .web import WebModule
 
-        return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), WebModule(reader)],
+        return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
+                    WebModule(reader)],
                    Module(reader), window_name, window_class)

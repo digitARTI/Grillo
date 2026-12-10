@@ -1102,17 +1102,18 @@ class Reader:
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)
         writes = bool(self._last_element) and self.module.can_write(self._last_element)
         if ch:
+            echo = writes or self.module.echoes_shortcuts()
             if self._last_element and self._last_element.get("password"):
                 self.voice.say("asterisco", since=t)
             elif ch.isalnum():
                 self._word += ch
-                if self.character_echo:
+                if self.character_echo and echo:
                     self.voice.say(character(ch), since=t)
             else:
                 word, self._word = self._word, ""
-                if word and self.word_echo:
+                if word and self.word_echo and echo:
                     self.voice.say(word, since=t, written=True)
-                elif self.character_echo:
+                elif self.character_echo and echo:
                     self.voice.say(character(ch), since=t)
             if writes:
                 if self._line is not None:  # the line copy follows what is typed

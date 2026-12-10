@@ -823,3 +823,38 @@ def test_an_app_notification_repeated_after_035_seconds_is_said_twice(notices, r
     now[0] = 10.35
     notices._notification("1 Drums", 5, "", 10.35)
     assert [c[0] for c in notices.voice.calls] == ["1 Drums", "1 Drums"]
+
+
+# --- no echo of one-letter shortcuts in REAPER ---------------------------------------------------------
+
+@pytest.fixture
+def echo(fake_reader):
+    from grillo.app_modules.reaper import ReaperModule
+
+    l = fake_reader
+    l.character_echo = True
+    l.voice.calls = []
+    l.voice.say = lambda text, interrupt=True, **kw: l.voice.calls.append((text, interrupt))
+    l.module = ReaperModule(l)
+    return l
+
+
+def test_in_reaper_a_letter_outside_a_field_is_not_echoed(echo):
+    echo._last_element = {"tipo": 50033, "nome": "Track 1"}
+    echo._key(0x53, "s", 1.0)
+    assert echo.voice.calls == []
+
+
+def test_in_a_field_of_reaper_the_echo_stays(echo):
+    echo._last_element = {"tipo": 50004, "nome": "Name"}
+    echo._key(0x53, "s", 1.0)
+    assert [c[0] for c in echo.voice.calls] == ["s"]
+
+
+def test_with_the_default_module_a_letter_outside_a_field_is_echoed(echo):
+    from grillo.app_modules import Module
+
+    echo.module = Module(echo)
+    echo._last_element = {"tipo": 50033, "nome": "Track 1"}
+    echo._key(0x53, "s", 1.0)
+    assert [c[0] for c in echo.voice.calls] == ["s"]
