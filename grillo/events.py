@@ -641,10 +641,11 @@ class Announcements:
 
     def __init__(self, on_announcement: Callable[[str, int, float], None],
                  on_focus: Callable[[float], None] | None = None,
-                 on_notification: Callable[[str, int, str, float], None] | None = None):
+                 on_notification: Callable[[str, int, str, float, bool], None] | None = None):
         self.on_announcement = on_announcement
-        # on_notification(text, pid, activity, instant): the UI Automation notifications with the text intact (line
-        # breaks included) and the activity (TerminalTextOutput: Windows Terminal's output). Without it, they go to on_announcement.
+        # on_notification(text, pid, activity, instant, interrupt): the UI Automation notifications with the text intact (line
+        # breaks included), the activity (TerminalTextOutput: Windows Terminal's output) and whether the app asked to
+        # cut what is being said (MostRecent). Without it, they go to on_announcement.
         self.on_notification = on_notification
         # on_focus(instant): UI Automation says the focus changed. Needed where the question "who
         # has the focus?" gets a bad answer from Windows and the right element is only in the event (see focus.py).
@@ -691,8 +692,12 @@ class Announcements:
                     try:
                         log.debug('Notification "%s" (%s)', (text or "")[:60], activity)
                         pid = int(sender.CachedProcessId or 0)
+                        # NotificationProcessing (UIAutomationCore, checked in comtypes): ImportantAll 0,
+                        # ImportantMostRecent 1, All 2, MostRecent 3, CurrentThenMostRecent 4. The "most recent"
+                        # ones mean "drop what you were saying": REAPER's OSARA uses them for every cursor move.
+                        interrupt = processing in (1, 3)
                         if announcements.on_notification:
-                            announcements.on_notification(str(text or ""), pid, str(activity or ""), t)
+                            announcements.on_notification(str(text or ""), pid, str(activity or ""), t, interrupt)
                         else:
                             announcements.on_announcement(" ".join((text or "").split()), pid, t)
                     except Exception as e:

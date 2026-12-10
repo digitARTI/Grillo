@@ -132,6 +132,7 @@ _JOBS = {
     "menu": "_menu",
     "menu_java": "_menu_java",
     "notifica": "_notification",
+    "notifica_subito": "_notification_now",
     "output_console": "_output_console",
     "proposta_nome": "_proposed_name",
     "rapido": "_quick",
@@ -147,7 +148,8 @@ _JOBS = {
     "tasto_conferma": "_confirm_key",
 }
 # Reader jobs that come from a Windows or UI Automation event: the last field is when it arrived
-_FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica"}
+_FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica",
+                "notifica_subito"}
 _ARROWS = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # arrows, page up and down, home and end
 _SELECTION = -1  # in place of the text unit: after Shift + arrow the selection is read
 _DELETED = -2  # after Backspace: the character that disappeared from the line is said
@@ -351,7 +353,8 @@ class Reader:
         self.java = java.Bridge(lambda t: self._q.put(("guarda", t)), lambda d, t: self._q.put(("menu_java", d, t)))
         self.announcements = events.Announcements(lambda text, pid, t: self._q.put(("annuncio", text, pid, t)),
                                       lambda t: self._q.put(("guarda", t)),
-                                      lambda text, pid, att, t: self._q.put(("notifica", text, pid, att, t)))
+                                      lambda text, pid, att, t, interrupt:
+                                      self._q.put(("notifica_subito" if interrupt else "notifica", text, pid, att, t)))
         # What applications say directly to NVDA and JAWS (Sonarpad, for example).
         # with_receivers false (reader test benches and tests): they stay off, and the test PC does not
         # end up with NVDA's service open and JAWS's name registered.
@@ -559,8 +562,9 @@ class Reader:
             # Sometimes the event arrives a moment before the focus is really on the new element.
             self._verify = time.perf_counter() + 0.06
 
-    def _announcement(self, text: str, pid: int, t: float) -> None:
-        """Something an application says by itself: a notification, an area that updates."""
+    def _announcement(self, text: str, pid: int, t: float, interrupt: bool = False) -> None:
+        """Something an application says by itself: a notification, an area that updates. With interrupt (the app
+        asked for MostRecent) it cuts what is being said, as the app means it to."""
         if not text:
             log.debug("Announcement without text (process %d)", pid)
             return
@@ -578,11 +582,15 @@ class Reader:
             return  # the app has just said it to NVDA or JAWS too: once is enough
         self._announced[text] = now
         log.info("Announcement: %s", text[:120])
-        # After what is being said: a notice must not cut the sentence being listened to.
-        self.voice.say(text[:600], interrupt=False, since=t)
+        # Normally after what is being said: a notice must not cut the sentence being listened to.
+        self.voice.say(text[:600], interrupt=interrupt, since=t)
         self.braille.message(text[:600], time.perf_counter())
 
-    def _notification(self, text: str, pid: int, activity: str, t: float) -> None:
+    def _notification_now(self, text: str, pid: int, activity: str, t: float) -> None:
+        """A notification that asked for MostRecent: like _notification, but it cuts the voice."""
+        self._notification(text, pid, activity, t, interrupt=True)
+
+    def _notification(self, text: str, pid: int, activity: str, t: float, interrupt: bool = False) -> None:
         """A UI Automation notification, with the text intact and its activity. If it is from the app being
         used, the focus module is asked first (Windows Terminal output belongs to the console module);
         otherwise it is a notice like the others."""
@@ -591,7 +599,7 @@ class Reader:
             return
         if self.module.notice(text, activity, t):
             return
-        self._announcement(" ".join(text.split()), pid, t)
+        self._announcement(" ".join(text.split()), pid, t, interrupt)
 
     def _output_console(self, module, lines: list[str], gen: int, t: float) -> None:
         """The new lines of a console (app_modules/console.py), already capped: queued, one sentence per line, so

@@ -740,3 +740,32 @@ def test_without_a_channel_the_touchpad_sends_nothing(reader_with_channel):
     l.touchpad_mode()
     l.touchpad_mode()
     assert l.sent == []
+
+
+# --- UI Automation notifications that ask for MostRecent ---------------------------------------------
+
+@pytest.fixture
+def notices(fake_reader, reader, monkeypatch):
+    l = fake_reader
+    l._announced, l._spoken_by_apps = {}, {}
+    l.voice.calls = []
+    l.voice.say = lambda text, interrupt=True, **kw: l.voice.calls.append((text, interrupt))
+    monkeypatch.setattr(reader, "front_processes", lambda: {5})
+    return l
+
+
+def test_a_most_recent_notification_interrupts(notices):
+    notices._notification("bar 1 beat 2", 5, "", 1.0, interrupt=True)
+    assert notices.voice.calls[-1] == ("bar 1 beat 2", True)
+
+
+def test_an_ordinary_notification_waits_its_turn(notices):
+    notices._notification("Copied", 5, "", 1.0)
+    assert notices.voice.calls[-1] == ("Copied", False)
+
+
+def test_the_job_for_an_interrupting_notification_interrupts(notices, reader):
+    assert reader._JOBS["notifica_subito"] == "_notification_now"
+    assert "notifica_subito" in reader._FROM_EVENT
+    notices._notification_now("bar 1 beat 3", 5, "", 1.0)
+    assert notices.voice.calls[-1] == ("bar 1 beat 3", True)
