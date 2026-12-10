@@ -1125,7 +1125,7 @@ class Reader:
             # With Shift the arrows select: the selection is said, not what is at the cursor.
             self._read = (_SELECTION if shift and vk != 0x2E else _MOVES[vk][0 if ctrl else 1], t)
         self.module.key(vk, self._read[0] if self._read else None)
-        if self._fields:
+        if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
             self._after_key(vk, ctrl, shift, alt, t)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
@@ -1182,7 +1182,7 @@ class Reader:
         any other key only takes the new values as the "before" of the next command. A new key cancels the wait."""
         self._consequence_gen += 1
         if self._settler is not None and self._settle_read is not None:
-            self._stable = self._settle_read   # the wait cut short: what it last read is the newest "before"
+            self._stable = {**self._stable, **self._settle_read}   # the wait cut short: what it last read is the newest "before"
         self._settler, self._settle_read, self._settle_next = Settler(self._stable, t), None, None
         self._spoken.clear()
         kind = self.module.command_kind(vk, ctrl, shift, alt) or ""
@@ -1195,13 +1195,17 @@ class Reader:
             return  # another key came after, or the fields changed
         self._settle_next = None
         now = time.perf_counter()
-        after = snapshot(self._fields)
+        # A field that cannot be read this time keeps its last value: a missed reading is not a change.
+        after = {**self._stable, **snapshot(self._fields)}
         self._settle_read = after
+        if not kind and after == self._stable:
+            self._settler = self._settle_read = None   # another key, and nothing moved: no need to keep reading
+            return
         result = self._settler.step(after, now)
         if result is None:
             self._settle_next = (now + SETTLE_STEP, generation, kind, t)
             return
-        before, self._stable = self._stable, after
+        before, self._stable = self._stable, {**self._stable, **after}
         self._settler = self._settle_read = None
         if result is False or not kind:
             return  # nothing settled in time (better silent than a value halfway), or not a command

@@ -36,6 +36,7 @@ log = logging.getLogger("grillo.events")
 # leave the reader mute for 20 seconds with a blocked app.
 CONNECTION_WAIT = 1500
 QUESTION_WAIT = 5000
+FIELD_RETRY = 1.0  # seconds: a watched field that is not in the window is not looked for again before this
 
 # Coordinates in real pixels even with a scaled screen, as screen.py does for the assistant: without it,
 # the UI Automation rectangles do not match the screen capture and the OCR reads the wrong
@@ -517,6 +518,7 @@ class UiaField:
                  control_type: int | None):
         self.hwnd, self.automation_ids, self.names, self.control_type = hwnd, automation_ids, names, control_type
         self._element = None
+        self._missed_at: float | None = None  # when it was last looked for and not found
 
     def read(self) -> str | None:
         if self._element is not None:
@@ -524,9 +526,19 @@ class UiaField:
                 return _value_or_name(self._element)
             except Exception:
                 self._element = None   # the element went away (the window was rebuilt): look for it again
+        elif self._missed_at is not None and time.perf_counter() - self._missed_at < FIELD_RETRY:
+            return None   # just looked for in vain: searching the whole window at every reading slows the reader
         try:
             self._element = self._find()
-            return None if self._element is None else _value_or_name(self._element)
+        except Exception as e:
+            log.debug("Field %s not found in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
+            self._element = None
+        if self._element is None:
+            self._missed_at = time.perf_counter()
+            return None
+        self._missed_at = None
+        try:
+            return _value_or_name(self._element)
         except Exception as e:
             log.debug("Field %s not readable in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
             self._element = None

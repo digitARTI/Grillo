@@ -947,15 +947,42 @@ def test_an_undeclared_key_only_refreshes_the_stable_snapshot(cons):
     from grillo.consequences import hms_value
 
     cons.now[0] = 5.0
-    cons.source.texts = ["0:01", "0:05", "0:05"]
+    cons.source.texts = ["0:05", "0:05"]
     cons._key(0x74, "", 5.0)
     cons.settle()
     assert cons.voice.calls == [] and cons._stable == {"position": hms_value("0:05")}
-    cons.now[0] = 7.0
-    cons._key(0x74, "", 7.0)   # nothing changes: past the longest wait the snapshot is the one read
+
+
+def test_an_undeclared_key_that_changes_nothing_reads_the_fields_at_most_twice(cons):
+    cons.now[0] = 5.0
+    reads = cons.source.reads
+    cons._key(0x41, "a", 5.0)   # typing in a field of the program: nothing watched moves
     cons.settle()
-    assert cons.voice.calls == [] and cons._stable == {"position": hms_value("0:05")}
-    assert cons.now[0] > 7.6
+    assert cons.source.reads - reads <= 2 and cons._settle_next is None and cons._settler is None
+
+
+def test_a_field_unreadable_for_one_reading_is_not_reported_as_changed(cons):
+    from grillo.consequences import Field, hms_value, say_time
+
+    end = _Texts(None, None, "0:10")
+    cons._fields.append(Field("end", "end", end, hms_value))
+    cons._stable["end"] = hms_value("0:10")
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:05", "0:05"]
+    cons._key(0x74, "", 5.0)        # the end field misses two readings while the cursor moves
+    cons.settle()
+    assert cons._stable == {"position": hms_value("0:05"), "end": hms_value("0:10")}
+    cons.now[0] = 6.0
+    cons.source.texts = ["0:05", "0:06", "0:06"]
+    cons._key(0x58, "", 6.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [(f"Cut cursor {say_time(6)}", False, 6.0)]
+
+
+def test_a_bare_modifier_starts_no_wait(cons):
+    for vk in (0x11, 0xA2, 0x10, 0x12, 0x5B):
+        cons._key(vk, "", 5.0)
+    assert cons._q.empty() and cons._settle_next is None and cons.source.reads == 0
 
 
 def test_without_fields_no_consequence(cons):
@@ -1123,6 +1150,21 @@ def test_a_field_that_stops_answering_is_looked_for_again(reader, monkeypatch):
     assert f.read() == "2" and uia.searches == 2
 
 
+def test_a_missing_field_is_not_looked_for_again_before_a_second(reader, monkeypatch):
+    now = [10.0]
+    monkeypatch.setattr(reader.events.time, "perf_counter", lambda: now[0])
+    uia = _Uia()
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), (), None)
+    assert f.read() is None and uia.searches == 1
+    now[0] = 10.5
+    assert f.read() is None and uia.searches == 1
+    now[0] = 11.1
+    uia.by_id["pos"] = _Element(value="3")
+    assert f.read() == "3" and uia.searches == 2
+
+
 def test_a_field_never_raises(reader, monkeypatch):
     def broken():
         raise OSError("no UI Automation")
@@ -1132,4 +1174,5 @@ def test_a_field_never_raises(reader, monkeypatch):
     assert f.read() is None
     monkeypatch.setattr(reader.events, "uia", lambda: _Uia())
     monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), ("Audio Position",), None)
     assert f.read() is None   # nothing found
