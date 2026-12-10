@@ -101,6 +101,36 @@ def test_after_speed_change_prepared_sentences_are_left(voice):
     assert [k[:2] for k in voice._cache] == [("spazio", 3)]
 
 
+def test_a_prepare_arriving_during_the_preparation_does_not_stop_the_voice(voice):
+    class Swapped:
+        """A list of one sentence that the reader thread replaces between the check and the pop."""
+        def __init__(self, items):
+            self.items = items
+
+        def __bool__(self):
+            voice._to_prepare = []
+            return bool(self.items)
+
+        def pop(self):
+            return self.items.pop()
+
+    piper = FakePiper()
+    voice._to_prepare = Swapped([("a", 0)])
+    voice.prepare_one(piper)                 # it must not raise: it would end the voice thread
+    assert ("a", 0, True) in voice._cache
+    voice.prepare_one(piper)                 # nothing left: nothing to do
+
+
+def test_a_failing_preparation_does_not_escape(voice):
+    class Broken:
+        def synthesize(self, text, syn_config=None):
+            raise RuntimeError("modello rotto")
+
+    voice._to_prepare = [("a", 0)]
+    voice.prepare_one(Broken())
+    assert voice._to_prepare == [] and voice._cache == {}
+
+
 def _output(speech):
     import threading
 

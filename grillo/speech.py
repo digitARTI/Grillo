@@ -331,7 +331,7 @@ class Speaker:
 
     def change_speed(self, step: int) -> int:
         self.speed = max(SPEED[0], min(SPEED[1], self.speed + step))
-        self._to_prepare = Speaker._series(self)  # the short sentences, both series, at the new speed
+        self._to_prepare = self._series()  # the short sentences, both series, at the new speed
         self._wake()
         return self.speed
 
@@ -429,7 +429,10 @@ class Speaker:
                 # waiting: a key arriving during a preparation waited up to 130 ms more).
                 gen, text, since, n, stages = self._queue.get(timeout=PREPARE_AFTER if self._to_prepare else None)
             except queue.Empty:
-                self._prepare_one(piper, hz, windows)
+                try:
+                    self._prepare_one(piper, hz, windows)
+                except Exception:
+                    log.exception("Preparation of the short sentences failed")  # the voice thread must not end
                 continue
             done_one = True
             stages["presa"] = time.perf_counter()
@@ -481,14 +484,17 @@ class Speaker:
 
     def _prepare_one(self, piper, hz: int, windows=None) -> None:
         """One short sentence synthesized in advance, with Piper or (windows) with the Windows voice."""
-        if not self._to_prepare:
+        # The reader thread can replace the list at any moment (prepare, change_speed): one reference only,
+        # otherwise between the check and the pop the list could have become empty.
+        items = self._to_prepare
+        if not items:
             return
-        text, v = self._to_prepare.pop()
-        # The sentences prepared at another speed are no longer needed: without this, every speed change would
-        # keep another series in memory. The two series stay: the voice's speed and the spelling one.
-        speeds = {self.speed, _speed(self.speed + self._spelling_offset)}
-        self._cache = {k: pcm for k, pcm in self._cache.items() if k[1] in speeds}
+        text, v = items.pop()
         try:
+            # The sentences prepared at another speed are no longer needed: without this, every speed change would
+            # keep another series in memory. The two series stay: the voice's speed and the spelling one.
+            speeds = {self.speed, _speed(self.speed + self._spelling_offset)}
+            self._cache = {k: pcm for k, pcm in self._cache.items() if k[1] in speeds}
             if piper:
                 self._chunk(piper, text, v, True, hz, fixed=True)
             elif windows is not None:

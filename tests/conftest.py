@@ -106,6 +106,9 @@ class _FakeVoice:
     def change_speed(self, step):
         return self._Voice.change_speed(self, step)
 
+    def _series(self):
+        return self._Voice._series(self)
+
     def change_volume(self, step):
         return self._Voice.change_volume(self, step)
 
