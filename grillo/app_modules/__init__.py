@@ -16,7 +16,10 @@ Nothing of Windows is loaded here until a point asks for it: the registry can al
 Design: docs/superpowers/specs/2026-12-05-moduli-app-design.md.
 """
 
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
+
+if TYPE_CHECKING:
+    from ..consequences import Field, Snapshot
 
 FIELD, DOCUMENT = 50004, 50030  # UI Automation types where one writes
 WRITABLE = {FIELD, DOCUMENT}
@@ -115,6 +118,26 @@ class Module:
         """True if after an arrow the text is read at the cursor. By default not in Writer's paragraph (the focus
         says it, which moves to the new paragraph): yes with the LibreOffice module, which reads it with IAccessible2."""
         return d.get("tipo") in WRITABLE
+
+    # --- the consequences of a key (consequences.py) ------------------------------------------------
+
+    def fields(self, window: int) -> "list[Field]":
+        """The fields of the foreground window (window) that the reader watches after a command: compared
+        before and after, what changed is said. Empty: the reader does no work after the keys."""
+        return []
+
+    def command_kind(self, vk: int, ctrl: bool, shift: bool, alt: bool) -> str | None:
+        """The kind of command of a key ("cut", "split", "move"...), or None if it is not one the module follows."""
+        return None
+
+    def consequence(self, kind: str, before: "Snapshot", after: "Snapshot") -> str | None:
+        """What to say after a command of that kind, once the fields have settled. None: the generic sentence
+        (label and value of each changed field); "": nothing."""
+        return None
+
+    def report(self, level: int) -> str | None:
+        """The position in the program, said on request (level 1: one press, 2: two presses). None: none here."""
+        return None
 
     # --- the rotor and continuous reading ---------------------------------------------------------
 

@@ -504,6 +504,59 @@ def status_bar(hwnd: int) -> str:
         return ""
 
 
+_AUTOMATION_ID, _NAME, _CONTROL_TYPE, _VALUE = 30011, 30005, 30003, 30045
+
+
+class UiaField:
+    """A field of a window read with UI Automation: a Source for consequences.Field. It is looked for in the
+    window hwnd by AutomationId, then by the start of its name (and its control type, if given); the element
+    found is kept and looked for again only when reading it fails. Read in the reader's thread, never in the
+    key hook. read() never raises: None when the field cannot be found or read."""
+
+    def __init__(self, hwnd: int, automation_ids: tuple[str, ...], names: tuple[str, ...],
+                 control_type: int | None):
+        self.hwnd, self.automation_ids, self.names, self.control_type = hwnd, automation_ids, names, control_type
+        self._element = None
+
+    def read(self) -> str | None:
+        if self._element is not None:
+            try:
+                return _value_or_name(self._element)
+            except Exception:
+                self._element = None   # the element went away (the window was rebuilt): look for it again
+        try:
+            self._element = self._find()
+            return None if self._element is None else _value_or_name(self._element)
+        except Exception as e:
+            log.debug("Field %s not readable in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
+            self._element = None
+            return None
+
+    def _find(self):
+        u = uia()
+        root = u.ElementFromHandle(self.hwnd)
+        for automation_id in self.automation_ids:
+            el = root.FindFirst(4, u.CreatePropertyCondition(_AUTOMATION_ID, automation_id))
+            if el:
+                return el
+        if not self.names:
+            return None
+        condition = (u.CreateTrueCondition() if self.control_type is None
+                     else u.CreatePropertyCondition(_CONTROL_TYPE, self.control_type))
+        found_ones = root.FindAllBuildCache(4, condition, cache())
+        elements = [found_ones.GetElement(i) for i in range(found_ones.Length)]
+        for name in self.names:
+            for el in elements:
+                if str(el.CachedName or "").startswith(name):
+                    return el
+        return None
+
+
+def _value_or_name(el) -> str:
+    """The Value pattern's text of the element, read now; if empty, its name."""
+    return str(el.GetCurrentPropertyValue(_VALUE) or "") or str(el.CurrentName or "")
+
+
 _WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
                                    wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
 _FOREGROUND, _FOCUS, _SELECTION = 0x0003, 0x8005, 0x8006

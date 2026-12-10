@@ -108,3 +108,11 @@ def test_reaper_does_not_echo_shortcuts():
     from grillo.app_modules.reaper import ReaperModule
     m = ReaperModule(None)
     assert m.programs == frozenset({"reaper"}) and not m.echoes_shortcuts()
+
+
+def test_the_default_module_watches_no_field_and_follows_no_command():
+    m = Module(None)
+    assert m.fields(1) == []
+    assert m.command_kind(0x58, True, False, False) is None
+    assert m.consequence("cut", {}, {}) is None
+    assert m.report(1) is None

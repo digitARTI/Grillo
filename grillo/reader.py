@@ -18,6 +18,7 @@ import queue
 import re
 import threading
 import time
+from collections import deque
 from ctypes import wintypes
 from typing import Callable
 
@@ -25,6 +26,7 @@ from . import braille, braille_hid, braille_presentation, braille_keys, braille_
 from .dictionary import Pronunciation
 from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
+from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, say_time, snapshot
 from .gestures import Gestures
 from . import commands, settings
 from .i18n import _, current_language, ngettext, pgettext
@@ -118,6 +120,7 @@ _JOBS = {
     "canale": "_channel",
     "cattura": "_capture",
     "comando": "_command",
+    "conseguenza": "_consequence",
     "cursore": "_cursor",
     "cursore_barra": "_cursor_to_bar",
     "detto_da_app": "_spoken_from_app",
@@ -333,6 +336,13 @@ def front_processes() -> set[int]:
     return pids
 
 
+def _already_said(value, heard: str) -> bool:
+    """True if the value (a consequences.Value), as it would be said or as the program writes it, is a whole
+    piece of what the reader has just said."""
+    forms = {value.raw} | ({say_time(value.seconds)} if value.seconds is not None else set())
+    return any(f and re.search(rf"(?<!\w){re.escape(f)}(?!\w)", heard) for f in forms)
+
+
 class Reader:
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True):
         self.voice = voice or Speaker()
@@ -384,8 +394,10 @@ class Reader:
 
         def say_with_echo(text, *a, **k):
             real_say(text, *a, **k)
-            if self._eco is not None and text and threading.current_thread() is self._thread:
-                self._eco.append(str(text))
+            if text and threading.current_thread() is self._thread:
+                self._note_spoken(str(text))
+                if self._eco is not None:
+                    self._eco.append(str(text))
 
         self.voice.say = say_with_echo
         self._thread = threading.Thread(target=self._run, name="lettore", daemon=True)
@@ -469,6 +481,16 @@ class Reader:
         self.touchpad: touchpad.Touchpad | None = None  # touchpad mode, if on
         self._gestures: Gestures | None = None
         self._eco: list[str] | None = None  # what a command says, for the bar (see _with_echo)
+        # The consequences of a key (consequences.py): the fields the focus module watches in the foreground
+        # window, their last settled values, and the wait after a key for them to settle.
+        self._fields: list = []
+        self._fields_window = 0              # the window whose fields are watched
+        self._stable: Snapshot = {}
+        self._settler: Settler | None = None
+        self._settle_read: Snapshot | None = None   # the last reading while settling
+        self._settle_next: tuple[float, int, str, float] | None = None  # (when, generation, kind, key time)
+        self._consequence_gen = 0           # one per key: a consequence of an older key is not said
+        self._spoken: deque[str] = deque(maxlen=8)  # what the reader said since the last key (for the consequences)
         self._thread: threading.Thread | None = None  # the reader's thread (None: not started)
 
     def ready_flag(self, seconds: float = 15.0) -> bool:
@@ -504,7 +526,7 @@ class Reader:
             return  # alone they say nothing and do not interrupt: they are for composing other keys
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
-                     bool(self.keys._down & SHIFT)))
+                     bool(self.keys._down & SHIFT), bool(self.keys._down & ALT)))
 
     # --- the work --------------------------------------------------------------------------
 
@@ -520,6 +542,7 @@ class Reader:
                                     self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
                                     self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
                                     (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
+                                    self._settle_next[0] if self._settle_next else 0.0,
                                     self.braille.deadline() or 0.0) if s]
             try:
                 ev = self._q.get(timeout=max(0.0, min(deadlines) - now) if deadlines else 1.0)
@@ -538,6 +561,8 @@ class Reader:
                         self._look_again()
                     if self._col_focus and now >= self._col_focus[1] + COL_FOCUS:
                         self._without_focus()
+                    if self._settle_next and now >= self._settle_next[0]:
+                        self._consequence(*self._settle_next[1:])
                     if self._gestures:
                         self._gestures.timestamp(now)
                     self.braille.timestamp(now)
@@ -548,8 +573,11 @@ class Reader:
             self.voice.mark(time.perf_counter(), ev[-1] if ev[0] in _FROM_EVENT else None)
             try:
                 getattr(self, _JOBS[ev[0]])(*ev[1:])
-                # Even when events never leave the queue empty: a message does not stay on the bar.
+                # Even when events never leave the queue empty: a message does not stay on the bar, and the
+                # fields read after a key are read again on time.
                 self.braille.timestamp(time.perf_counter())
+                if self._settle_next and time.perf_counter() >= self._settle_next[0]:
+                    self._consequence(*self._settle_next[1:])
             except Exception:
                 log.exception("Reader error on %s", ev[0])
 
@@ -1085,7 +1113,7 @@ class Reader:
         self.voice.say(text, since=since)
         self._element_to_braille(d)
 
-    def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False,
+    def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False, alt: bool = False,
                from_bar: bool = False) -> None:
         if not from_bar:
             self._typing.end()   # the PC keyboard: the braille keyboard's word is finished
@@ -1097,6 +1125,8 @@ class Reader:
             # With Shift the arrows select: the selection is said, not what is at the cursor.
             self._read = (_SELECTION if shift and vk != 0x2E else _MOVES[vk][0 if ctrl else 1], t)
         self.module.key(vk, self._read[0] if self._read else None)
+        if self._fields:
+            self._after_key(vk, ctrl, shift, alt, t)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)
@@ -1141,6 +1171,54 @@ class Reader:
                 self._line = None  # Enter, Tab, paste...: the line copy is no longer valid
         self._verify = t + AFTER_KEY
 
+    # --- the consequences of a key (consequences.py) ------------------------------------------------
+
+    def _note_spoken(self, text: str) -> None:
+        """Something the reader has just said (see say_with_echo): a consequence does not say it again."""
+        self._spoken.append(text)
+
+    def _after_key(self, vk: int, ctrl: bool, shift: bool, alt: bool, t: float) -> None:
+        """A key in a program whose module watches fields: once they settle, a declared command says what changed;
+        any other key only takes the new values as the "before" of the next command. A new key cancels the wait."""
+        self._consequence_gen += 1
+        if self._settler is not None and self._settle_read is not None:
+            self._stable = self._settle_read   # the wait cut short: what it last read is the newest "before"
+        self._settler, self._settle_read, self._settle_next = Settler(self._stable, t), None, None
+        self._spoken.clear()
+        kind = self.module.command_kind(vk, ctrl, shift, alt) or ""
+        self._q.put(("conseguenza", self._consequence_gen, kind, t))
+
+    def _consequence(self, generation: int, kind: str, t: float) -> None:
+        """Reads the watched fields after the key of time t, until they settle (two equal readings, different from
+        before) or SETTLE_MAX passes. kind: the command declared by the module, "" for any other key (silent)."""
+        if generation != self._consequence_gen or self._settler is None:
+            return  # another key came after, or the fields changed
+        self._settle_next = None
+        now = time.perf_counter()
+        after = snapshot(self._fields)
+        self._settle_read = after
+        result = self._settler.step(after, now)
+        if result is None:
+            self._settle_next = (now + SETTLE_STEP, generation, kind, t)
+            return
+        before, self._stable = self._stable, after
+        self._settler = self._settle_read = None
+        if result is False or not kind:
+            return  # nothing settled in time (better silent than a value halfway), or not a command
+        # A value the reader has just said (the focus that moved, a changed name) is not said again.
+        heard = " ".join(self._spoken)
+        shown = {k: v for k, v in after.items() if not (k in changed(before, after) and _already_said(v, heard))}
+        if not changed(before, shown):
+            return
+        phrase = self.module.consequence(kind, before, shown)
+        if phrase is None:
+            phrase = generic_phrase(self._fields, before, shown)
+        if not phrase:
+            return
+        log.info("Consequence (%s): %s", kind, phrase)
+        self.voice.say(phrase, interrupt=False, since=t)
+        self.braille.message(phrase, time.perf_counter())
+
     def _focus_now(self) -> dict | None:
         """The element that has the focus: what UI Automation says, refined by its program's module
         (for a Java window Windows gives only the frame: the Java module asks the bridge)."""
@@ -1154,10 +1232,18 @@ class Reader:
         """The announced focus is d: its module becomes the reader's, and the previous one, if it is another,
         learns that the focus has left it (the web page leaves browse mode). Only here and only for the
         announced focus: a command that asks for the focus to read it does not change module."""
-        m = self.app_modules.for_device(d, user32.GetForegroundWindow())
-        if m is not self.module:
+        window = user32.GetForegroundWindow()
+        m = self.app_modules.for_device(d, window)
+        other_module = m is not self.module
+        if other_module:
             self.module.released()
             self.module = m
+        if other_module or window != self._fields_window:
+            # The fields the module watches in this window, and their values now: the "before" of the next command.
+            self._fields_window = window
+            self._fields = self.module.fields(window)
+            self._stable = snapshot(self._fields)
+            self._settler = self._settle_read = self._settle_next = None   # a pending wait belongs to the old fields
 
     def _menu_java(self, d: dict, t: float) -> None:
         """An item of a Java menu: it arrives already described by the bridge (see java.py)."""
