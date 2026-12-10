@@ -1547,6 +1547,12 @@ msgstr ""
 msgid "In modelli\\decisore. Chosen with tools/bench_local_decider.py on 2026-11-20."
 msgstr ""
 
+#: grillo/commands.py
+msgid ""
+"In programs that have a position, like an audio editor, says where the cursor is and what is "
+"selected. Press it twice in a row for the detail: start, end and length."
+msgstr ""
+
 #: grillo/keys.py grillo/settings.py
 msgid "Insert"
 msgstr ""
@@ -1875,6 +1881,10 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "No next element"
+msgstr ""
+
+#: grillo/reader.py
+msgid "No position in this program"
 msgstr ""
 
 #: grillo/touchpad.py
@@ -4191,6 +4201,10 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "plus"
+msgstr ""
+
+#: grillo/commands.py
+msgid "position and selection in the program"
 msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py

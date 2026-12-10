@@ -26,6 +26,7 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **A, oppure freccia giù**: tutto il testo da qui in poi; un tasto qualsiasi lo ferma
 - **Maiuscolo + S**: il testo selezionato
 - **Fine**: la barra di stato
+- **P**: la posizione e la selezione nel programma, dove ce l'ha (un editor audio); due volte di fila, il dettaglio
 - **Canc**: dove sono, cioè il titolo della finestra e l'elemento, insieme
 - **F12**: l'ora e la data
 

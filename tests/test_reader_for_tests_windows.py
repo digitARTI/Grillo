@@ -57,3 +57,36 @@ def test_with_the_reader_for_tests_the_commands_work(settings_tmp, language):
                                                        .split("{")[0])
     if language == "it":
         assert l.voice.spoken[0].startswith("Sono le")
+
+
+def test_p_is_read_position(settings_tmp):
+    from grillo import commands
+    from grillo.keys import VK
+
+    assert commands._commands()[(False, False, VK["p"])][0] == "read_position"
+    assert "read_position" in [c for _title, ids in commands._categories() for c in ids]
+    assert "read_position" in commands._explanations()
+
+
+def test_without_a_position_it_says_so(settings_tmp, language):
+    from grillo import reader
+    from grillo.i18n import _
+
+    l = reader.Reader.for_tests(Speaker())
+    l.read_position()
+    assert l.voice.spoken == [_("No position in this program")]
+
+
+def test_a_second_press_asks_for_the_detail(settings_tmp, monkeypatch):
+    from grillo import reader
+
+    l = reader.Reader.for_tests(Speaker())
+    l.module = SimpleNamespace(report=lambda level: f"level {level}")
+    now = [100.0]
+    monkeypatch.setattr(reader.time, "monotonic", lambda: now[0])
+    l.read_position()
+    now[0] += reader.DOUBLE_PRESS / 2
+    l.read_position()
+    now[0] += reader.DOUBLE_PRESS * 2   # too late: starts over from level 1
+    l.read_position()
+    assert l.voice.spoken == ["level 1", "level 2", "level 1"]

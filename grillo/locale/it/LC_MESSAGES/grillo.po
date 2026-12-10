@@ -1640,6 +1640,14 @@ msgstr "In un campo o in un documento, legge la riga dove sta il cursore."
 msgid "In modelli\\decisore. Chosen with tools/bench_local_decider.py on 2026-11-20."
 msgstr "In modelli\\decisore. Scelto con tools/bench_local_decider.py il 20/11/2026."
 
+#: grillo/commands.py
+msgid ""
+"In programs that have a position, like an audio editor, says where the cursor is and what is "
+"selected. Press it twice in a row for the detail: start, end and length."
+msgstr ""
+"Nei programmi che hanno una posizione, come un editor audio, dice dove sta il cursore e che cosa è "
+"selezionato. Premuto due volte di fila dà il dettaglio: inizio, fine e durata."
+
 #: grillo/keys.py grillo/settings.py
 msgid "Insert"
 msgstr "Ins"
@@ -1975,6 +1983,10 @@ msgstr "Nessun elemento con {text}"
 #: grillo/reader.py
 msgid "No next element"
 msgstr "Nessun elemento successivo"
+
+#: grillo/reader.py
+msgid "No position in this program"
+msgstr "Nessuna posizione in questo programma"
 
 #: grillo/touchpad.py
 msgid "No precision touchpad: use the rotor from the keyboard"
@@ -4381,6 +4393,10 @@ msgstr "punto"
 #: grillo/reader.py
 msgid "plus"
 msgstr "più"
+
+#: grillo/commands.py
+msgid "position and selection in the program"
+msgstr "posizione e selezione nel programma"
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "pressed"

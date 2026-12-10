@@ -22,7 +22,7 @@ from collections import deque
 from ctypes import wintypes
 from typing import Callable
 
-from . import braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, events, focus, java, menu, review, receivers, touchpad, web
+from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, events, focus, java, menu, review, receivers, touchpad, web
 from .dictionary import Pronunciation
 from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
@@ -93,6 +93,7 @@ def _months() -> list[str]:
 
 AFTER_KEY = 0.12  # seconds: safety net if no event arrives after a key
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
+DOUBLE_PRESS = keys.DOUBLE  # seconds: a second Grillo+P within this asks for the detail
 REPEATED = 2.0        # seconds within which the same notice is not repeated
 SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use counts as one that arrived by two routes
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
@@ -440,6 +441,7 @@ class Reader:
         self._last_at = 0.0
         self._window = 0
         self._word = ""
+        self._position_asked = -DOUBLE_PRESS  # when Grillo+P was last pressed
         self._key_at = 0.0                # when the last key was pressed
         self._vk = 0                       # and which one
         self._mute_since = 0.0                # since when the question "who has the focus?" gets no answer
@@ -1746,6 +1748,12 @@ class Reader:
                              "titoli": [p._spoken(v) for v in voices if v.level][:40],
                              "qui": p._spoken(voices[p.cursor]) if 0 <= p.cursor < len(voices) else ""}
         return out
+
+    def read_position(self) -> None:
+        now = time.monotonic()
+        level = 2 if now - self._position_asked < DOUBLE_PRESS else 1
+        self._position_asked = now
+        self.voice.say(self.module.report(level) or _("No position in this program"))
 
     def read_status_bar(self) -> None:
         self.voice.say(events.status_bar(user32.GetForegroundWindow()) or _("No status bar"))

@@ -26,6 +26,7 @@ also has a short explanation, and you can change its key.
 - **A, or down arrow**: all the text from here on; any key stops it
 - **Shift + S**: the selected text
 - **End**: the status bar
+- **P**: the position and the selection in the program, where it has them (an audio editor); twice in a row, the detail
 - **Delete**: where I am, that is the window title and the element, together
 - **F12**: the time and date
 
