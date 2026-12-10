@@ -769,3 +769,33 @@ def test_the_job_for_an_interrupting_notification_interrupts(notices, reader):
     assert "notifica_subito" in reader._FROM_EVENT
     notices._notification_now("bar 1 beat 3", 5, "", 1.0)
     assert notices.voice.calls[-1] == ("bar 1 beat 3", True)
+
+
+def _clock(monkeypatch, reader):
+    now = [10.0]
+    monkeypatch.setattr(reader.time, "perf_counter", lambda: now[0])
+    return now
+
+
+def test_the_same_app_notice_after_a_second_is_said_again(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._announcement("1 Drums", 5, 10.0)
+    now[0] = 11.0
+    notices._announcement("1 Drums", 5, 11.0)
+    assert [c[0] for c in notices.voice.calls] == ["1 Drums", "1 Drums"]
+
+
+def test_the_same_app_notice_by_two_routes_is_said_once(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._announcement("1 Drums", 5, 10.0)
+    now[0] = 10.1
+    notices._announcement("1 Drums", 5, 10.1)
+    assert [c[0] for c in notices.voice.calls] == ["1 Drums"]
+
+
+def test_a_windows_notice_still_waits_two_seconds(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._announcement("Battery low", 0, 10.0)
+    now[0] = 11.0
+    notices._announcement("Battery low", 0, 11.0)
+    assert [c[0] for c in notices.voice.calls] == ["Battery low"]

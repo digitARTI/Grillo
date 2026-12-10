@@ -92,6 +92,7 @@ def _months() -> list[str]:
 AFTER_KEY = 0.12  # seconds: safety net if no event arrives after a key
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
 REPEATED = 2.0        # seconds within which the same notice is not repeated
+SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use counts as one that arrived by two routes
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
@@ -576,8 +577,10 @@ class Reader:
                 return
         now = time.perf_counter()
         self._announced = {k: v for k, v in self._announced.items() if now - v < REPEATED}
-        if text in self._announced:
-            return  # the same notice often arrives by two routes, or twice in a row
+        # An app's notice is a double only within SAME_NOTICE (a repeated "1 Drums" must be heard again);
+        # Windows notices (pid 0) keep the longer REPEATED.
+        if now - self._announced.get(text, -REPEATED) < (SAME_NOTICE if pid else REPEATED):
+            return  # the same notice often arrives by two routes
         if now - self._spoken_by_apps.get(receivers.clean(text), -REPEATED) < REPEATED:
             return  # the app has just said it to NVDA or JAWS too: once is enough
         self._announced[text] = now
