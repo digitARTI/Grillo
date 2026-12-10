@@ -4780,6 +4780,12 @@ msgid_plural "{n} more lines above"
 msgstr[0] ""
 msgstr[1] ""
 
+#: grillo/consequences.py
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] ""
+msgstr[1] ""
+
 #: grillo/ui/settings_window.py
 msgid "{n} voice in the list."
 msgid_plural "{n} voices in the list."
@@ -4888,6 +4894,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "{where} With Shift it goes backwards. This key cannot be changed."
+msgstr ""
+
+#: grillo/consequences.py
+msgid "{whole}.{tenths}"
 msgstr ""
 
 #: grillo/supervisor.py
