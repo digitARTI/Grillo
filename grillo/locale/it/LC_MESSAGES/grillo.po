@@ -5103,3 +5103,26 @@ msgstr "… conferma in console"
 msgid "… confirm on the PC"
 msgstr "… conferma sul PC"
 
+#: grillo/spelling.py
+msgid "symbol"
+msgstr "simbolo"
+
+#: grillo/spelling.py
+msgid "{decimal}, hexadecimal {hex}"
+msgstr "{decimal}, esadecimale {hex}"
+
+#: grillo/spelling.py
+msgid "Traditional"
+msgstr "Tradizionale"
+
+#: grillo/spelling.py
+msgid "Singers"
+msgstr "Cantanti"
+
+#: grillo/spelling.py
+msgid "Footballers"
+msgstr "Calciatori"
+
+#: grillo/spelling.py
+msgid "Politicians of the First Republic"
+msgstr "Politici della Prima Repubblica"
