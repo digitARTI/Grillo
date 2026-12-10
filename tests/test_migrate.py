@@ -53,7 +53,9 @@ def test_alias_tables_cover_the_schema():
     new = set(migrate.SETTING_ALIASES.values())
     # Keys added after 0.1.x have no old name to migrate from.
     added = {"general.language", "braille.driver", "braille.brltty",
-             "audio.speech_output", "audio.microphone_api", "audio.speech_output_api"}
+             "audio.speech_output", "audio.microphone_api", "audio.speech_output_api",
+             "keyboard.repeat_time", "keyboard.spell_first_press", "keyboard.phonetic_second_press",
+             "reader.spelling_alphabet", "reader.spelling_rate", "reader.spelling_pause", "reader.capital_beep"}
     assert new | added == set(settings.SCHEMA)
     assert len(new) == len(migrate.SETTING_ALIASES)  # never two old keys on one new key
     for key, values in migrate.VALUE_ALIASES.items():

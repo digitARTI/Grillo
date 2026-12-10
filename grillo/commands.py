@@ -152,14 +152,15 @@ CATEGORIES: Sequence[tuple[str, list[str]]] = ListPerLanguage(_categories)
 
 
 def _explanations() -> dict[str, str]:
+    twice = " " + _("Pressed twice, it spells; three times, it spells phonetically.")
     return {
         "read_focus": _("Repeats the name, type and state of the element you are on, for example a button or a "
-                         "field."),
-        "read_title": _("Says the title of the window in front: useful to know which program you are in."),
+                         "field.") + twice,
+        "read_title": _("Says the title of the window in front: useful to know which program you are in.") + twice,
         "read_window": _("Reads, one after another, all the named elements in the window in front."),
-        "read_line": _("In a field or a document, reads the line with the cursor."),
+        "read_line": _("In a field or a document, reads the line with the cursor.") + twice,
         "read_from_here": _("In a field or a document, reads all the text from the cursor on. Any key stops it."),
-        "read_selection": _("Reads the text you selected, for example with Shift and the arrow keys."),
+        "read_selection": _("Reads the text you selected, for example with Shift and the arrow keys.") + twice,
         "read_status_bar": _("Reads the status bar at the bottom of the window, where programs show page, line or "
                          "notices."),
         "where_am_i": _("Says the window title and the element you are on, together."),
@@ -172,7 +173,7 @@ def _explanations() -> dict[str, str]:
                                  "example from the button to its box."),
         "object_first_child": _("Enters the element you have reached and goes to the first one it contains."),
         "object_current": _("Reads again the element you have reached by exploring, which can be different from "
-                              "the one with focus."),
+                              "the one with focus.") + twice,
         "object_activate": _("Activates the element you have reached by exploring, as if you clicked it."),
         "change_mode": _("On web pages, switches from browse mode, where letters jump between headings and "
                              "links, to focus mode, where you type in fields, and back."),

@@ -210,6 +210,10 @@ msgid "A question is waiting: answer it first, then try again"
 msgstr ""
 
 #: grillo/settings.py
+msgid "A short beep before a capital letter, besides the word that says it is a capital."
+msgstr ""
+
+#: grillo/settings.py
 msgid "A short sound when the assistant listens, thinks or fails, instead of words."
 msgstr ""
 
@@ -457,6 +461,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Baum and Orbit"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Beep before capital letters when spelling"
 msgstr ""
 
 #: grillo/settings.py
@@ -1027,6 +1035,10 @@ msgstr ""
 msgid "First start wizard already done"
 msgstr ""
 
+#: grillo/settings.py grillo/spelling.py
+msgid "Footballers"
+msgstr ""
+
 #: grillo/settings.py
 msgid ""
 "For a Help Tech, Eurobraille, Baum or Brailliant display connected over Bluetooth or with a "
@@ -1048,6 +1060,14 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "From -10 to 10."
+msgstr ""
+
+#: grillo/settings.py
+msgid "From -5 to 0: how much slower than the voice the letters are said when spelling."
+msgstr ""
+
+#: grillo/settings.py
+msgid "From 0 to 1000."
 msgstr ""
 
 #: grillo/settings.py
@@ -2028,6 +2048,18 @@ msgid "Pause &voice"
 msgstr ""
 
 #: grillo/settings.py
+msgid "Pause between spelled letters (milliseconds)"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Phonetic alphabet"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Phonetic spelling at the second press"
+msgstr ""
+
+#: grillo/settings.py
 msgid "Piper threads"
 msgstr ""
 
@@ -2045,6 +2077,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Policies: {files}"
+msgstr ""
+
+#: grillo/settings.py grillo/spelling.py
+msgid "Politicians of the First Republic"
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -2065,6 +2101,20 @@ msgstr ""
 
 #: grillo/tools.py
 msgid "Press {keys} in \"{window}\""
+msgstr ""
+
+#: grillo/commands.py
+msgid "Pressed twice, it spells; three times, it spells phonetically."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"Pressing a reading command again within this time spells what it read: twice spells, three times "
+"spells phonetically. From 200 to 5000."
+msgstr ""
+
+#: grillo/settings.py
+msgid "Pressing a reading command twice spells phonetically, without the plain spelling."
 msgstr ""
 
 #: grillo/settings.py
@@ -2539,6 +2589,10 @@ msgstr ""
 msgid "Shut down the PC"
 msgstr ""
 
+#: grillo/settings.py grillo/spelling.py
+msgid "Singers"
+msgstr ""
+
 #: grillo/settings.py
 msgid "Smart features"
 msgstr ""
@@ -2603,6 +2657,14 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "Speed {value}"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Spell at the first press"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Spelling rate"
 msgstr ""
 
 #: grillo/settings.py
@@ -2962,6 +3024,10 @@ msgid ""
 " and it costs 115 tokens for each question (tools/bench_unified.py, 2026-11-18)."
 msgstr ""
 
+#: grillo/settings.py
+msgid "The reading commands spell at once: once spells, twice spells phonetically."
+msgstr ""
+
 #: grillo/provider.py
 msgid "The service"
 msgstr ""
@@ -3082,6 +3148,10 @@ msgid ""
 "written exactly like this, capitals included."
 msgstr ""
 
+#: grillo/settings.py
+msgid "The words used to spell phonetically, when a reading command is pressed three times."
+msgstr ""
+
 #: grillo/provider.py
 msgid "The {service} key ({variable}) is missing in Grillo's settings, category Assistant engines"
 msgstr ""
@@ -3180,8 +3250,16 @@ msgstr ""
 msgid "Time is up, I did nothing"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Time to press a command again (milliseconds)"
+msgstr ""
+
 #: grillo/reader.py
 msgid "To close Grillo, press Grillo plus Q again"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Too long to spell"
 msgstr ""
 
 #: grillo/reader.py
@@ -3190,6 +3268,10 @@ msgstr ""
 
 #: grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
+msgstr ""
+
+#: grillo/settings.py grillo/spelling.py
+msgid "Traditional"
 msgstr ""
 
 #: grillo/__main__.py
@@ -3799,7 +3881,7 @@ msgstr ""
 msgid "element"
 msgstr ""
 
-#: grillo/app_modules/libreoffice.py grillo/reader.py grillo/ui/settings_window.py
+#: grillo/app_modules/libreoffice.py grillo/reader.py grillo/spelling.py grillo/ui/settings_window.py
 msgid "empty"
 msgstr ""
 
@@ -4182,6 +4264,10 @@ msgid "password"
 msgstr ""
 
 #: grillo/reader.py
+msgid "password field, it is not spelled"
+msgstr ""
+
+#: grillo/reader.py
 msgid "percent"
 msgstr ""
 
@@ -4384,6 +4470,10 @@ msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "switch"
+msgstr ""
+
+#: grillo/spelling.py
+msgid "symbol"
 msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py grillo/roles.py grillo/screen.py
@@ -4648,6 +4738,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "yes, the .env counts too"
+msgstr ""
+
+#: grillo/spelling.py
+msgid "{decimal}, hexadecimal {hex}"
 msgstr ""
 
 #: grillo/ui/settings_window.py
