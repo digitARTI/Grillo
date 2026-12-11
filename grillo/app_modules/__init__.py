@@ -187,6 +187,7 @@ class Registry:
             window_class = window_class or programs.window_class_of
         elif window_class is None:
             window_class = lambda hwnd: ""  # noqa: E731
+        from .audacity import AudacityModule
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
@@ -194,5 +195,5 @@ class Registry:
         from .web import WebModule
 
         return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
-                    WebModule(reader)],
+                    AudacityModule(reader), WebModule(reader)],
                    Module(reader), window_name, window_class)

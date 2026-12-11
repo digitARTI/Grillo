@@ -767,12 +767,24 @@ msgstr ""
 msgid "Copying files… {done} of {total} MB"
 msgstr ""
 
+#: grillo/app_modules/audacity.py
+msgid "Cursor at {time}"
+msgstr ""
+
+#: grillo/app_modules/audacity.py
+msgid "Cursor at {time}, selection {duration}"
+msgstr ""
+
 #: grillo/settings.py
 msgid "Custom SAPI5"
 msgstr ""
 
 #: grillo/settings.py
 msgid "Custom SAPI5 voice"
+msgstr ""
+
+#: grillo/app_modules/audacity.py
+msgid "Cut {duration}. Cursor at {time}"
 msgstr ""
 
 #: grillo/settings.py
@@ -942,7 +954,7 @@ msgstr ""
 msgid "Empty: {url}."
 msgstr ""
 
-#: grillo/commands.py grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/commands.py grillo/reader.py
 msgid "End"
 msgstr ""
 
@@ -2033,6 +2045,14 @@ msgstr ""
 msgid "Panel disconnected"
 msgstr ""
 
+#: grillo/app_modules/audacity.py
+msgid "Pasted at {time}"
+msgstr ""
+
+#: grillo/app_modules/audacity.py
+msgid "Pasted {duration} at {time}"
+msgstr ""
+
 #: grillo/ui/__init__.py
 msgid "Pause &voice"
 msgstr ""
@@ -2213,6 +2233,10 @@ msgstr ""
 msgid ""
 "Recognizes the text drawn in the window and reads it one piece after another. Useful when the "
 "program tells the reader nothing."
+msgstr ""
+
+#: grillo/app_modules/audacity.py
+msgid "Redone. Cursor at {time}"
 msgstr ""
 
 #: grillo/settings.py
@@ -2421,6 +2445,10 @@ msgstr ""
 msgid "Selected: {text}"
 msgstr ""
 
+#: grillo/app_modules/audacity.py
+msgid "Selection {duration}"
+msgstr ""
+
 #: grillo/overlay.py
 msgid "Send"
 msgstr ""
@@ -2615,6 +2643,10 @@ msgstr ""
 msgid "Speed {value}"
 msgstr ""
 
+#: grillo/app_modules/audacity.py
+msgid "Split at {time}"
+msgstr ""
+
 #: grillo/settings.py
 msgid "Spoken command threshold"
 msgstr ""
@@ -2623,7 +2655,7 @@ msgstr ""
 msgid "Standard HID"
 msgstr ""
 
-#: grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/reader.py
 msgid "Start"
 msgstr ""
 
@@ -2649,6 +2681,14 @@ msgstr ""
 
 #: grillo/ui/guide.py
 msgid "Start with Windows"
+msgstr ""
+
+#: grillo/app_modules/audacity.py
+msgid "Start {start}, end {end}"
+msgstr ""
+
+#: grillo/app_modules/audacity.py
+msgid "Start {start}, end {end}, length {duration}"
 msgstr ""
 
 #: grillo/installa.py
@@ -3284,6 +3324,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Understand screen reader commands said in your own words"
+msgstr ""
+
+#: grillo/app_modules/audacity.py
+msgid "Undone. Cursor at {time}"
 msgstr ""
 
 #: grillo/installa.py
