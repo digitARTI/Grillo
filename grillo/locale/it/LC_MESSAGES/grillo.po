@@ -1653,8 +1653,20 @@ msgstr ""
 "ferma."
 
 #: grillo/commands.py
+msgid ""
+"In a field or a document, reads the character with the cursor. Pressed twice, it says it with a "
+"word; three times, with its number."
+msgstr ""
+"In un campo o in un documento, legge il carattere dove sta il cursore. Premuto due volte lo dice "
+"con una parola, tre volte con il suo numero."
+
+#: grillo/commands.py
 msgid "In a field or a document, reads the line with the cursor."
 msgstr "In un campo o in un documento, legge la riga dove sta il cursore."
+
+#: grillo/commands.py
+msgid "In a field or a document, reads the word with the cursor."
+msgstr "In un campo o in un documento, legge la parola dove sta il cursore."
 
 #: grillo/settings.py
 msgid "In modelli\\decisore. Chosen with tools/bench_local_decider.py on 2026-11-20."
@@ -2043,6 +2055,10 @@ msgstr "Non contiene altro"
 #: grillo/reader.py
 msgid "Nothing starts with {letter}"
 msgstr "Niente che comincia con {letter}"
+
+#: grillo/reader.py
+msgid "Nothing to spell"
+msgstr "Niente da compitare"
 
 #: grillo/settings.py
 msgid "Notify only"
@@ -2657,6 +2673,10 @@ msgid "Shift plus F3"
 msgstr "Maiuscolo più F3"
 
 #: grillo/commands.py
+msgid "Shift plus K"
+msgstr "Maiuscolo più K"
+
+#: grillo/commands.py
 msgid "Shift plus O"
 msgstr "Maiuscolo più O"
 
@@ -2783,6 +2803,10 @@ msgstr "Compita alla prima pressione"
 #: grillo/settings.py
 msgid "Spelling rate"
 msgstr "Velocità dello spelling"
+
+#: grillo/commands.py
+msgid "Spells the last thing the reader said. Pressed twice, it spells phonetically."
+msgstr "Compita l'ultima cosa detta dal lettore. Premuto due volte compita in fonetico."
 
 #: grillo/settings.py
 msgid "Spoken command threshold"
@@ -3901,6 +3925,10 @@ msgstr "barra rovesciata"
 msgid "backslash key"
 msgstr "barra rovesciata"
 
+#: grillo/reader.py
+msgid "backtick"
+msgstr "accento grave"
+
 #: grillo/web.py
 msgid "below"
 msgstr "più avanti"
@@ -3921,6 +3949,10 @@ msgstr "cervello"
 msgid "browse mode"
 msgstr "modalità navigazione"
 
+#: grillo/reader.py
+msgid "bullet"
+msgstr "pallino"
+
 #: grillo/braille_presentation.py grillo/reader.py grillo/roles.py grillo/screen.py
 msgid "button"
 msgstr "pulsante"
@@ -3936,6 +3968,10 @@ msgstr "{letter} maiuscola"
 #: grillo/reader.py
 msgid "caption"
 msgstr "scritta"
+
+#: grillo/reader.py
+msgid "caret"
+msgstr "accento circonflesso"
 
 #: grillo/commands.py
 msgid "character echo"
@@ -3985,8 +4021,16 @@ msgid "close bracket key"
 msgstr "ì"
 
 #: grillo/reader.py
+msgid "close guillemet"
+msgstr "virgolette caporali chiuse"
+
+#: grillo/reader.py
 msgid "close parenthesis"
 msgstr "chiusa tonda"
+
+#: grillo/reader.py
+msgid "close quote"
+msgstr "virgolette chiuse"
 
 #: grillo/commands.py
 msgid "closes Grillo"
@@ -4021,12 +4065,20 @@ msgid "complementary"
 msgstr "complementare"
 
 #: grillo/reader.py
+msgid "copyright"
+msgstr "copyright"
+
+#: grillo/reader.py
 msgid "dash"
 msgstr "trattino"
 
 #: grillo/provider.py grillo/settings.py
 msgid "decider"
 msgstr "decisore"
+
+#: grillo/reader.py
+msgid "degrees"
+msgstr "gradi"
 
 #: grillo/commands.py
 msgid "describes the image or element I have reached, with the model"
@@ -4072,6 +4124,14 @@ msgstr "campo di testo"
 msgid "element"
 msgstr "elemento"
 
+#: grillo/reader.py
+msgid "ellipsis"
+msgstr "puntini di sospensione"
+
+#: grillo/reader.py
+msgid "em dash"
+msgstr "lineetta"
+
 #: grillo/app_modules/libreoffice.py grillo/reader.py grillo/spelling.py grillo/ui/settings_window.py
 msgid "empty"
 msgstr "vuoto"
@@ -4084,6 +4144,10 @@ msgstr "vuota"
 #: grillo/web.py
 msgid "empty cell"
 msgstr "vuota"
+
+#: grillo/reader.py
+msgid "en dash"
+msgstr "trattino medio"
 
 #: grillo/reader.py
 msgid "end"
@@ -4286,6 +4350,10 @@ msgstr "pulsante con menu"
 msgid "menu item"
 msgstr "voce di menu"
 
+#: grillo/reader.py
+msgid "middle dot"
+msgstr "punto centrale"
+
 #: grillo/commands.py
 msgid "minus key"
 msgstr "meno"
@@ -4439,8 +4507,20 @@ msgid "open bracket key"
 msgstr "apostrofo"
 
 #: grillo/reader.py
+msgid "open guillemet"
+msgstr "virgolette caporali aperte"
+
+#: grillo/reader.py
 msgid "open parenthesis"
 msgstr "aperta tonda"
+
+#: grillo/reader.py
+msgid "open quote"
+msgstr "virgolette aperte"
+
+#: grillo/reader.py
+msgid "open single quote"
+msgstr "virgoletta singola aperta"
 
 #: grillo/roles.py
 msgid "option"
@@ -4470,6 +4550,10 @@ msgstr "punto"
 msgid "plus"
 msgstr "più"
 
+#: grillo/reader.py
+msgid "pound"
+msgstr "sterlina"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "pressed"
 msgstr "premuto"
@@ -4497,6 +4581,10 @@ msgstr "sola lettura"
 #: grillo/web.py
 msgid "region"
 msgstr "regione"
+
+#: grillo/reader.py
+msgid "registered"
+msgstr "marchio registrato"
 
 #: grillo/commands.py
 msgid "repeats the assistant's last answer"
@@ -4549,6 +4637,10 @@ msgstr "ricerca"
 #: grillo/commands.py
 msgid "searches for an element by name"
 msgstr "cerca un elemento per nome"
+
+#: grillo/reader.py
+msgid "section sign"
+msgstr "paragrafo"
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "selected"
@@ -4615,6 +4707,10 @@ msgstr "spazio"
 msgid "speech on or off"
 msgstr "voce accesa o spenta"
 
+#: grillo/commands.py
+msgid "spells the last thing said"
+msgstr "compita l'ultima cosa detta"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "spin box"
 msgstr "casella numerica"
@@ -4671,6 +4767,11 @@ msgstr "simbolo"
 msgid "tab"
 msgstr "scheda"
 
+#: grillo/reader.py
+msgctxt "character"
+msgid "tab"
+msgstr "tabulazione"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "tab control"
 msgstr "schede"
@@ -4710,6 +4811,10 @@ msgstr "l'assistente"
 #: grillo/commands.py
 msgid "the character to the right and left, the line up and down, the word with Control"
 msgstr "il carattere a destra e sinistra, la riga su e giù, la parola con Control"
+
+#: grillo/commands.py
+msgid "the character with the cursor"
+msgstr "il carattere dove sta il cursore"
 
 #: grillo/commands.py
 msgid "the commands window"
@@ -4855,6 +4960,14 @@ msgstr "tutta la finestra"
 msgid "the window title"
 msgstr "il titolo della finestra"
 
+#: grillo/commands.py
+msgid "the word with the cursor"
+msgstr "la parola dove sta il cursore"
+
+#: grillo/reader.py
+msgid "tilde"
+msgstr "tilde"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "title bar"
 msgstr "barra del titolo"
@@ -4866,6 +4979,10 @@ msgstr "barra degli strumenti"
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "tool tip"
 msgstr "suggerimento"
+
+#: grillo/reader.py
+msgid "trademark"
+msgstr "trademark"
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "tree view"
@@ -4922,6 +5039,10 @@ msgstr "finestra"
 #: grillo/commands.py
 msgid "word echo"
 msgstr "eco delle parole"
+
+#: grillo/reader.py
+msgid "yen"
+msgstr "yen"
 
 #: grillo/settings.py grillo/ui/settings_window.py
 msgid "yes"
@@ -5199,39 +5320,3 @@ msgstr "… conferma in console"
 msgid "… confirm on the PC"
 msgstr "… conferma sul PC"
 
-
-#: grillo/commands.py
-msgid "the word with the cursor"
-msgstr "la parola dove sta il cursore"
-
-#: grillo/commands.py
-msgid "the character with the cursor"
-msgstr "il carattere dove sta il cursore"
-
-#: grillo/commands.py
-msgid "spells the last thing said"
-msgstr "compita l'ultima cosa detta"
-
-#: grillo/commands.py
-msgid "In a field or a document, reads the word with the cursor."
-msgstr "In un campo o in un documento, legge la parola dove sta il cursore."
-
-#: grillo/commands.py
-msgid ""
-"In a field or a document, reads the character with the cursor. Pressed "
-"twice, it says it with a word; three times, with its number."
-msgstr ""
-"In un campo o in un documento, legge il carattere dove sta il cursore. "
-"Premuto due volte lo dice con una parola, tre volte con il suo numero."
-
-#: grillo/commands.py
-msgid "Spells the last thing the reader said. Pressed twice, it spells phonetically."
-msgstr "Compita l'ultima cosa detta dal lettore. Premuto due volte compita in fonetico."
-
-#: grillo/reader.py
-msgid "Nothing to spell"
-msgstr "Niente da compitare"
-
-#: grillo/commands.py
-msgid "Shift plus K"
-msgstr "Maiuscolo più K"

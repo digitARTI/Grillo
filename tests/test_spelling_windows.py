@@ -267,3 +267,100 @@ def test_x_at_startup(k):
 
     _press(k, "spell_last", 1)
     assert k.voice.spoken[-1] == _("Nothing to spell")
+
+
+# --- final review fixes ----------------------------------------------------------------------------------------
+
+def test_spelling_symbols_new_line_and_tab():
+    from grillo import reader
+
+    sym = reader._spelling_symbols()
+    assert sym["\r"] == sym["\r\n"] == sym["\n"] == "a capo"
+    assert sym["\t"] == "tabulazione"
+
+
+def test_the_common_symbols_have_italian_names():
+    from grillo import reader
+
+    expected = {"~": "tilde", "^": "accento circonflesso", "`": "accento grave", "°": "gradi", "§": "paragrafo",
+                "£": "sterlina", "¥": "yen", "«": "virgolette caporali aperte", "»": "virgolette caporali chiuse",
+                "…": "puntini di sospensione", "–": "trattino medio", "—": "lineetta",
+                "‘": "virgoletta singola aperta", "’": "apostrofo", "“": "virgolette aperte",
+                "”": "virgolette chiuse", "·": "punto centrale", "•": "pallino", "©": "copyright",
+                "®": "marchio registrato", "™": "trademark", " ": "spazio"}
+    for c, name in expected.items():
+        assert reader.CHARACTERS[c] == name, c
+        assert reader.character(c) == name
+
+
+def test_the_new_symbols_are_synthesized_in_advance(fake_reader):
+    prepared = []
+    fake_reader.voice.prepare = lambda phrases, spelling=(), spelling_offset=0: prepared.append((phrases, spelling))
+    fake_reader._prepare_voice()
+    phrases, pieces = prepared[-1]
+    for name in ("tilde", "lineetta", "tabulazione", "marchio registrato"):
+        assert name in pieces
+    assert "lineetta" in phrases
+
+
+def test_x_does_not_spell_the_backspace_echo(k):
+    k.voice.say("prima")
+    k.character_echo = True
+    k._last_element = {"tipo": 50004}
+    k.module.can_write = lambda d: True
+    k.module.reads_at_cursor = lambda d: True
+    k.module.line_and_position = lambda d: ("ab", 2)
+    k._line, k._word = ("abc", 3), ""
+    k._key(0x08, "", 1.0)
+    k._cursor(1.0)
+    assert k.voice.spoken[-1] == "c"   # the echo of the deleted character
+    k.voice.spoken.clear()
+    _press(k, "spell_last", 1, t=500.0)
+    assert k.voice.spoken[-5:] == ["pi", "erre", "i", "emme", "a"]
+
+
+def test_shift_k_twice_on_a_space_says_space(k):
+    k.module.text_at_cursor = lambda d, unit: " "
+    _press(k, "read_character", 2)
+    assert k.voice.spoken[-1] == "spazio"
+
+
+def test_shift_k_keeps_an_emoji_with_its_skin_tone(k):
+    from grillo import spelling
+
+    k.module.text_at_cursor = lambda d, unit: "👍🏽x"
+    _press(k, "read_character", 1)
+    assert k.voice.spoken[-1] == "👍🏽"
+    _press(k, "read_character", 2, t=200.0)
+    assert k.voice.spoken[-1] == "thumbs up sign"
+    _press(k, "read_character", 3, t=300.0)
+    assert k.voice.spoken[-1] == spelling.character_code("👍")
+
+
+def test_shift_k_base_and_combining_mark(k):
+    k.module.text_at_cursor = lambda d, unit: "éz"
+    _press(k, "read_character", 2)
+    assert k.voice.spoken[-1] == "e accento acuto"
+
+
+def test_english_capital_beep_comes_before_the_word_capital(l, settings_tmp):
+    from grillo import i18n
+
+    settings_tmp.set("reader.capital_beep", True)
+    i18n.set_language("en")
+    try:
+        _press(l, "read_line", 2)
+        beeps = [(text, kw["beep"]) for text, kw in l.voice.calls[-5:]]
+    finally:
+        i18n.set_language("it")
+    assert beeps[0] == ("capital", "maiuscola") and all(b is None for __, b in beeps[1:])
+    assert [t for t, __ in beeps] == ["capital", "see", "eye", "ay", "oh"]
+
+
+def test_tab_twice_on_a_password_field_refuses(l):
+    from grillo.i18n import _
+
+    l._focus_now = lambda: {"tipo": 50004, "password": True, "nome": "Password", "valore": "segreto"}
+    _press(l, "read_focus", 2)
+    assert l.voice.spoken[-1] == _("password field, it is not spelled")
+    assert not any(p in l.voice.spoken for p in ("pi", "esse"))

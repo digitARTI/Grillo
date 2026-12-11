@@ -74,7 +74,13 @@ def _characters() -> dict[str, str]:
             "[": _("open bracket"), "]": _("close bracket"), "{": _("open brace"), "}": _("close brace"),
             "/": _("slash"), "\\": _("backslash"), "@": _("at"), "#": _("hash"), "*": _("star"),
             "+": _("plus"), "=": _("equals"), "<": _("less than"), ">": _("greater than"), "&": _("and sign"),
-            "%": _("percent"), "€": _("euro"), "$": _("dollar"), "|": _("vertical bar")}
+            "%": _("percent"), "€": _("euro"), "$": _("dollar"), "|": _("vertical bar"),
+            "\u00a0": _("space"), "~": _("tilde"), "^": _("caret"), "`": _("backtick"), "°": _("degrees"),
+            "§": _("section sign"), "£": _("pound"), "¥": _("yen"), "«": _("open guillemet"),
+            "»": _("close guillemet"), "…": _("ellipsis"), "–": _("en dash"), "—": _("em dash"),
+            "‘": _("open single quote"), "’": _("apostrophe"), "“": _("open quote"), "”": _("close quote"),
+            "·": _("middle dot"), "•": _("bullet"), "©": _("copyright"), "®": _("registered"),
+            "™": _("trademark")}
 
 
 # How each character that is not a letter or a digit is said; it is translated when needed.
@@ -83,7 +89,8 @@ CHARACTERS = TablePerLanguage(_characters)
 
 def _spelling_symbols() -> dict[str, str]:
     """How spelling says the characters that are not letters or digits (see spelling.pieces)."""
-    return {**CHARACTERS, "\n": _("new line"), "\t": _("tab")}
+    return {**CHARACTERS, "\n": _("new line"), "\r": _("new line"), "\r\n": _("new line"),
+            "\t": pgettext("character", "tab")}
 
 
 def _days() -> list[str]:
@@ -686,7 +693,7 @@ class Reader:
             self._line_to_braille()
             deleted = _deleted(before, self._line)
             if deleted:
-                self.voice.say(_("new line") if deleted in "\r\n" else character(deleted), since=when)
+                self.voice.say(_("new line") if deleted in "\r\n" else character(deleted), since=when, remember=False)
             return
         text = self.module.text_at_cursor(self._last_element or {}, unit)
         if text is None:
@@ -1764,7 +1771,7 @@ class Reader:
             return
         if self._refuse_password():
             return
-        c = c[:1]
+        c = (spelling.graphemes(c) or [""])[0]   # an emoji with its skin tone, a letter with its accent
         if not c:
             self.voice.say(_("empty"), written=True)
             return
@@ -1772,7 +1779,7 @@ class Reader:
         if how == "read":
             self.voice.say(_("new line") if c in "\r\n" else character(c), written=True)
         elif how == "code":
-            self.voice.say(spelling.character_code(c), written=True)
+            self.voice.say(spelling.character_code(c[0]), written=True)
         else:
             self._spell(c, True, self._last_element)
 
@@ -2194,6 +2201,7 @@ class Reader:
                 self.apply_setting(key, read(key))
         if "keyboard.grillo_key" in keys:
             self.keys.change_key(read("keyboard.grillo_key"))
+        # general.language is applied at restart (by the supervisor): here it changes nothing yet.
         if keys & {"reader.spelling_alphabet", "reader.spelling_rate", "general.language"}:
             self._prepare_voice()
         if "web.reread_after" in keys:

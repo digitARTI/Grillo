@@ -43,11 +43,11 @@ def _regional(c: str) -> bool:
 
 def graphemes(text: str) -> list[str]:
     """The user-perceived characters: a base one plus combining marks, variation selectors, skin tones,
-    ZWJ sequences, and pairs of regional indicators (flags)."""
+    ZWJ sequences, pairs of regional indicators (flags), and "\r\n" (one new line)."""
     out: list[str] = []
     join = False  # the previous character was a ZWJ: this one belongs to the same sequence
     for c in text:
-        if out and (join or _extends(c) or c == _ZWJ
+        if out and (join or _extends(c) or c == _ZWJ or (c == "\n" and out[-1] == "\r")
                     or (_regional(c) and len(out[-1]) == 1 and _regional(out[-1]))):
             out[-1] += c
         else:
@@ -70,9 +70,12 @@ def _capital_parts(data: dict) -> tuple[str, bool]:
 
 def pieces_marked(text: str, language: str, phonetic: bool, alphabet: str,
                   symbols: Mapping[str, str]) -> list[tuple[str, bool]]:
-    """Like pieces(), each with True when it is the name of a capital letter (for the beep)."""
+    """Like pieces(), each with True when it is the first piece of a capital letter (for the beep, which so
+    comes before "capital" in English and before the letter's name in Italian). A single character is
+    spelled even when it is a space; a longer text loses its trailing spaces."""
     data = load(language)
-    text = text.rstrip()
+    if len(graphemes(text)) > 1:
+        text = text.rstrip()
     if not text:
         return [(_("empty"), False)]
     words = _alphabet(data, alphabet) if phonetic else {}
@@ -89,7 +92,7 @@ def pieces_marked(text: str, language: str, phonetic: bool, alphabet: str,
         if name is not None:
             if low != g:
                 if capital_first:
-                    out += [(capital, False), (name, True)]
+                    out += [(capital, True), (name, False)]
                 else:
                     out += [(name, True), (capital, False)]
             else:
@@ -100,7 +103,7 @@ def pieces_marked(text: str, language: str, phonetic: bool, alphabet: str,
             out.append((symbols[g], False))
         else:
             try:
-                out.append((unicodedata.name(g).lower(), False))
+                out.append((unicodedata.name(g[0]).lower(), False))  # several code points: the base's name
             except ValueError:
                 out.append((_("symbol"), False))
     return out

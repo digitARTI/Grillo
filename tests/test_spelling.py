@@ -92,3 +92,30 @@ def test_alphabet_name(italian):
     from grillo.spelling import alphabet_name
     assert alphabet_name("singers") == "Cantanti"
     assert alphabet_name("nato") == "NATO"
+
+
+# --- final review fixes ----------------------------------------------------------------------------------------
+
+def test_carriage_return_and_crlf_are_one_new_line(italian):
+    assert graphemes("ab\r\ncd") == ["a", "b", "\r\n", "c", "d"]
+    sym = {"\n": "a capo", "\r": "a capo", "\r\n": "a capo"}
+    assert pieces("a\rb", "it", False, "traditional", sym) == ["a", "a capo", "bi"]
+    assert pieces("ab\r\ncd", "it", False, "traditional", sym) == ["a", "bi", "a capo", "ci", "di"]
+
+
+def test_a_single_space_is_spelled_not_empty(italian):
+    assert pieces(" ", "it", False, "traditional", {" ": "spazio"}) == ["spazio"]
+    assert pieces("a  ", "it", False, "traditional", {" ": "spazio"}) == ["a"]   # trailing spaces still dropped
+
+
+def test_the_beep_goes_on_the_first_piece_of_a_capital(italian):
+    assert pieces_marked("B", "it", False, "traditional", {})[:2] == [("bi", True), ("maiuscola", False)]
+
+
+def test_the_beep_goes_before_the_word_capital_in_english(english):
+    assert pieces_marked("Ab", "en", True, "traditional", {}) == [("capital", True), ("Alfa", False),
+                                                                   ("Bravo", False)]
+
+
+def test_a_grapheme_of_several_code_points_is_named_by_its_base(italian):
+    assert pieces("👍🏽", "it", False, "traditional", {}) == ["thumbs up sign"]
