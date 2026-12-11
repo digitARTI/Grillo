@@ -116,3 +116,7 @@ def test_the_default_module_watches_no_field_and_follows_no_command():
     assert m.command_kind(0x58, True, False, False) is None
     assert m.consequence("cut", {}, {}) is None
     assert m.report(1) is None
+
+
+def test_the_default_confirms_no_command():
+    assert Module(None).confirms("split") is False

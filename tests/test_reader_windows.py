@@ -882,9 +882,14 @@ def _cutter(l, fields):
             return fields
 
         def command_kind(self, vk, ctrl, shift, alt):
-            return "cut" if ctrl and vk == 0x58 else None
+            return {0x58: "cut", 0x49: "split"}.get(vk) if ctrl else None
+
+        def confirms(self, kind):
+            return kind == "split"
 
         def consequence(self, kind, before, after):
+            if kind == "split":
+                return f"Split at {after['position'].raw}"
             return " ".join(p for p in ("Cut", generic_phrase(fields, before, after)) if p)
 
     return Cutter(l)
@@ -926,6 +931,30 @@ def test_after_a_declared_key_the_change_is_said_once(cons, reader):
     cons._key(0x58, "", 5.0, ctrl=True)
     cons.settle()
     assert cons.voice.calls == [(f"Cut cursor {say_time(2)}", False, 5.0)]
+
+
+def test_a_confirmed_command_that_changes_nothing_is_said_after_a_while(cons, reader):
+    cons.now[0] = 5.0
+    cons._key(0x49, "", 5.0, ctrl=True)   # split: the fields stay as they were
+    cons.settle()
+    assert cons.voice.calls == [("Split at 0:01", False, 5.0)]
+    assert cons.now[0] == pytest.approx(5.0 + reader.CONFIRM_AFTER)
+    assert cons.messages == ["Split at 0:01"] and cons._settle_next is None
+
+
+def test_a_command_not_confirmed_that_changes_nothing_is_silent(cons):
+    cons.now[0] = 5.0
+    cons._key(0x58, "", 5.0, ctrl=True)   # cut with nothing selected: nothing moves
+    cons.settle()
+    assert cons.voice.calls == [] and cons._settle_next is None
+
+
+def test_a_confirmed_command_that_changes_the_fields_settles_as_usual(cons):
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "0:02", "0:02"]
+    cons._key(0x49, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [("Split at 0:02", False, 5.0)]
 
 
 def test_a_new_key_cancels_the_pending_consequence(cons, reader):

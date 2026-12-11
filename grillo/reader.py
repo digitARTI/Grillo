@@ -92,6 +92,9 @@ def _months() -> list[str]:
             _("September"), _("October"), _("November"), _("December")]
 
 AFTER_KEY = 0.12  # seconds: safety net if no event arrives after a key
+# seconds: a command the module confirms (split, undo...) that moved no watched field is said after this
+# (in Audacity the fields that do change have changed within 50 ms)
+CONFIRM_AFTER = 0.15
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
 DOUBLE_PRESS = keys.DOUBLE  # seconds: a second Grillo+P within this asks for the detail
 REPEATED = 2.0        # seconds within which the same notice is not repeated
@@ -1203,6 +1206,12 @@ class Reader:
         if not kind and after == self._stable:
             self._settler = self._settle_read = None   # another key, and nothing moved: no need to keep reading
             return
+        if (kind and after == self._stable and now - t >= CONFIRM_AFTER - 1e-9
+                and self.module.confirms(kind)):
+            # A command that changes nothing watched (a split): it is confirmed with the fields as they are.
+            self._settler = self._settle_read = None
+            self._say_consequence(kind, self._stable, after, t)
+            return
         result = self._settler.step(after, now)
         if result is None:
             self._settle_next = (now + SETTLE_STEP, generation, kind, t)
@@ -1216,6 +1225,10 @@ class Reader:
         shown = {k: v for k, v in after.items() if not (k in changed(before, after) and _already_said(v, heard))}
         if not changed(before, shown):
             return
+        self._say_consequence(kind, before, shown, t)
+
+    def _say_consequence(self, kind: str, before: Snapshot, shown: Snapshot, t: float) -> None:
+        """Says (voice and braille) what the module makes of the command, or the generic sentence."""
         phrase = self.module.consequence(kind, before, shown)
         if phrase is None:
             phrase = generic_phrase(self._fields, before, shown)

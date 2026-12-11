@@ -21,6 +21,7 @@ VK_DELETE, VK_LEFT, VK_RIGHT, VK_HOME, VK_END = 0x2E, 0x25, 0x27, 0x24, 0x23
 VK_COMMA, VK_PERIOD = 0xBC, 0xBE
 _CTRL_KINDS = {ord("X"): "cut", ord("K"): "cut", ord("I"): "split", ord("V"): "paste", ord("D"): "duplicate",
                ord("Z"): "undo", ord("Y"): "redo"}
+_CONFIRMED = {"split", "undo", "redo"}   # said even when the selection does not move (a split never moves it)
 _MOVES = {VK_LEFT, VK_RIGHT, VK_HOME, VK_END, VK_COMMA, VK_PERIOD, ord("J"), ord("K")}
 
 
@@ -86,6 +87,9 @@ class AudacityModule(Module):
         if vk in _MOVES:
             return "select" if shift else "move"
         return None
+
+    def confirms(self, kind: str) -> bool:
+        return kind in _CONFIRMED
 
     def consequence(self, kind: str, before: Snapshot, after: Snapshot) -> str | None:
         # A field the reader has just said is missing from after: what is left is used, else the generic phrase.

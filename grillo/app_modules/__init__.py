@@ -130,6 +130,11 @@ class Module:
         """The kind of command of a key ("cut", "split", "move"...), or None if it is not one the module follows."""
         return None
 
+    def confirms(self, kind: str) -> bool:
+        """True if a command of that kind is said even when no watched field changes (a split moves nothing):
+        consequence is then called with before and after equal. False: no change, nothing said."""
+        return False
+
     def consequence(self, kind: str, before: "Snapshot", after: "Snapshot") -> str | None:
         """What to say after a command of that kind, once the fields have settled. None: the generic sentence
         (label and value of each changed field); "": nothing."""

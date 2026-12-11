@@ -224,3 +224,8 @@ def test_report_in_an_unknown_format(language_en):
 def test_report_without_fields_is_none():
     assert module(None, None).report(1) is None and module(None, None).report(2) is None
     assert AudacityModule(None).report(1) is None   # no window watched yet
+
+
+def test_split_undo_and_redo_are_confirmed_even_without_a_change():
+    kinds = ("cut", "split", "paste", "duplicate", "undo", "redo", "move", "select")
+    assert {k for k in kinds if m.confirms(k)} == {"split", "undo", "redo"}
