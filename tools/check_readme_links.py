@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Check the relative links (files and anchors) of README.md and README.it.md.
+"""Check the relative links (files and anchors) of README.md, README.it.md and docs/faq.md.
 
 Usage: python tools/check_readme_links.py [file ...]
 Exit code 0 when every relative link resolves, 1 otherwise.
@@ -87,7 +87,7 @@ def check(path: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    files = [Path(a) for a in argv] or [ROOT / "README.md", ROOT / "README.it.md"]
+    files = [Path(a) for a in argv] or [ROOT / "README.md", ROOT / "README.it.md", ROOT / "docs" / "faq.md"]
     errors = [e for f in files for e in check(f.resolve())]
     for e in errors:
         print(e)
