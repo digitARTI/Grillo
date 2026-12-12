@@ -435,6 +435,7 @@ class Reader:
         self._active: tuple[float, list[str]] | None = None  # object just activated: (when, earlier state)
         self._found: list = []           # results of the last search
         self._console_a = -CONSOLE_FOLLOW_UP  # when the last console output arrived
+        self.last_alive = time.monotonic()    # the last turn of the reader's thread (the core's guard reads it)
         self._heartbeat_at = 0.0              # the last "alive" sent to the supervisor (whole Grillo)
         self._window_generation = 0             # the voice generation when the whole window was requested
         self._found_index = 0
@@ -506,6 +507,7 @@ class Reader:
 
     def _run(self) -> None:
         while not self.closed.is_set():
+            self.last_alive = time.monotonic()
             now = time.perf_counter()
             if self.channel and now - self._heartbeat_at >= HEARTBEAT:
                 # From this thread, not another: it says the reader is working, not just that the process is there.

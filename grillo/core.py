@@ -13,16 +13,33 @@ It is the reader of reader.py, plus the channel to the other processes:
 No Qt here: a window in the process that reads the screen blocks UI Automation.
 """
 
+import ctypes
 import logging
+import os
+import sys
+import threading
+import time
+from typing import Callable
 
 import numpy as np
 
 from .channel import Link
+from . import elevation
 from .settings import read
+from .supervisor import STUCK_AFTER
 
 log = logging.getLogger("grillo.core")
 
 EXIT_WITHIN = 1.0  # seconds the reader's thread has to take "exit" (the supervisor gives 3 in all)
+
+
+def _terminate_self() -> None:
+    """Ends this process like Reader.close(from_outside=True) does at the end (TerminateProcess, which skips the
+    DLLs' own closing). The diary is closed first."""
+    logging.shutdown()
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), 1)  # -1: this process
+    os._exit(1)
 
 
 class Core:
@@ -32,6 +49,23 @@ class Core:
         reader.channel = self.col
         reader.voice.on_spoken = lambda n, outcome: self.col.send({"t": "detto", "a": "assistente", "id": n,
                                                                  "esito": outcome})
+        if elevation.has_ui_access():  # with uiAccess the supervisor cannot stop a stuck core: it does it itself
+            self.watchdog()
+
+    def watchdog(self, stuck_after: float = STUCK_AFTER, clock: Callable[[], float] = time.monotonic,
+                 terminate: Callable[[], None] = _terminate_self, every: float = 1.0) -> threading.Thread:
+        """Stops the process if the reader's thread has not turned for stuck_after seconds (last_alive)."""
+        def run() -> None:
+            while not self.l.closed.wait(every):
+                if clock() - self.l.last_alive > stuck_after:
+                    log.error("The reader thread has been stuck for more than %s s: the core stops itself",
+                              stuck_after)
+                    terminate()
+                    return
+
+        t = threading.Thread(target=run, name="guardia-nucleo", daemon=True)
+        t.start()
+        return t
 
     def ready_flag(self) -> None:
         """Voice and keyboard ready: the supervisor can start the assistant (which loads its models and
