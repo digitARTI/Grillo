@@ -11,7 +11,8 @@ label is dropped. Audio Position (2801) is not watched: it moves by itself durin
 
 from typing import Callable
 
-from ..consequences import Field, Snapshot, Source, Value, hms_value, say_duration, say_time, snapshot, text_value
+from ..consequences import (Field, Snapshot, Source, Value, digits_for, hms_value, say_duration, say_time, snapshot,
+                            text_value)
 from ..i18n import _
 from . import Module
 
@@ -40,12 +41,21 @@ def _seconds(snap: Snapshot, key: str) -> float | None:
     return value.seconds if value else None
 
 
-def _said(snap: Snapshot, key: str) -> str | None:
-    """The field as it is said: a time, or its text if it is not one; None if it is not there."""
+def _said(snap: Snapshot, key: str, previous: Snapshot | None = None) -> str | None:
+    """The field as it is said: a time, or its text if it is not one; None if it is not there. With previous,
+    the time gets the decimals that make it differ from the previous value of the field (an arrow moves ~10 ms)."""
     value = snap.get(key)
     if value is None:
         return None
-    return say_time(value.seconds) if value.seconds is not None else value.raw
+    if value.seconds is None:
+        return value.raw
+    old = _seconds(previous, key) if previous is not None else None
+    return say_time(value.seconds, digits_for(value.seconds, old))
+
+
+def _length(new: float, old: float | None = None) -> str:
+    """A selection length as it is said: never "0,0" when it is not empty, nor equal to old when it changed."""
+    return say_duration(new, digits_for(new, old))
 
 
 def _selection(snap: Snapshot) -> float | None:
@@ -95,23 +105,25 @@ class AudacityModule(Module):
         # A field the reader has just said is missing from after: what is left is used, else the generic phrase.
         time = _said(after, "start")   # the cursor is the start of the selection
         if kind == "move":
-            return time or ""
+            return _said(after, "start", before) or ""
         if kind == "select":
             length = _selection(after)
-            return None if length is None else _("Selection {duration}").format(duration=say_duration(length))
+            if length is None:
+                return None
+            return _("Selection {duration}").format(duration=_length(length, _selection(before)))
         if time is None:
             return None
         if kind == "cut":
             cut = _selection(before)
             if not cut:
                 return None
-            return _("Cut {duration}. Cursor at {time}").format(duration=say_duration(cut), time=time)
+            return _("Cut {duration}. Cursor at {time}").format(duration=_length(cut), time=time)
         if kind == "split":
             return _("Split at {time}").format(time=time)
         if kind == "paste":
             old, new = _selection(before), _selection(after)
             if old is not None and new is not None and new > old:
-                return _("Pasted {duration} at {time}").format(duration=say_duration(new - old), time=time)
+                return _("Pasted {duration} at {time}").format(duration=_length(new - old), time=time)
             return _("Pasted at {time}").format(time=time)
         if kind == "undo":
             return _("Undone. Cursor at {time}").format(time=time)
@@ -130,7 +142,7 @@ class AudacityModule(Module):
             if length is None:
                 return _("Start {start}, end {end}").format(start=start, end=end)
             return _("Start {start}, end {end}, length {duration}").format(
-                start=start, end=end, duration=say_duration(length))
+                start=start, end=end, duration=_length(length))
         if length:
-            return _("Cursor at {time}, selection {duration}").format(time=start, duration=say_duration(length))
+            return _("Cursor at {time}, selection {duration}").format(time=start, duration=_length(length))
         return _("Cursor at {time}").format(time=start)

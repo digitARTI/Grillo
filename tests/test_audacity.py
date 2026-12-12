@@ -229,3 +229,26 @@ def test_report_without_fields_is_none():
 def test_split_undo_and_redo_are_confirmed_even_without_a_change():
     kinds = ("cut", "split", "paste", "duplicate", "undo", "redo", "move", "select")
     assert {k for k in kinds if m.confirms(k)} == {"split", "undo", "redo"}
+
+
+def test_a_move_of_a_hundredth_says_hundredths(language_en):
+    assert m.consequence("move", before(start=0.0, end=0.0), after(start=0.01, end=0.01)) == "0:00.01"
+
+
+def test_a_move_of_a_millisecond_says_milliseconds(language_en):
+    assert m.consequence("move", before(start=0.011, end=0.011), after(start=0.012, end=0.012)) == "0:00.012"
+
+
+def test_a_move_of_a_second_still_says_tenths(language_en):
+    assert m.consequence("move", before(start=1.0, end=1.0), after(start=2.0, end=2.0)) == "0:02.0"
+
+
+def test_a_short_selection_is_not_zero(language_it):
+    assert m.consequence("select", before(start=0.011, end=0.011), after(start=0.011, end=0.031)) == \
+        "Selezione 0,02 secondi"
+    assert module("Inizia 00 h 00 m 00.011 s", "Fine 00 h 00 m 00.031 s").report(2) == \
+        "Inizio 0:00,01, fine 0:00,03, durata 0,02 secondi"
+
+
+def test_a_selection_that_grows_by_a_hundredth_says_it(language_en):
+    assert m.consequence("select", before(start=0.0, end=0.5), after(start=0.0, end=0.51)) == "Selection 0.51 seconds"

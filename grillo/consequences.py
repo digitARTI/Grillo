@@ -14,7 +14,7 @@ from .i18n import _, ngettext
 
 SETTLE_STEP = 0.05  # seconds between two readings while waiting for the values to settle
 SETTLE_MAX = 0.6  # seconds after the key: past this, nothing is said
-_EPSILON = 1e-9  # float noise in sums of SETTLE_STEP and in seconds * 10
+_EPSILON = 1e-9  # float noise in sums of SETTLE_STEP
 
 
 class Source(Protocol):
@@ -61,34 +61,50 @@ class Field:
     parse: Callable[[str], Value] = text_value
 
 
-def _tenths(seconds: float) -> int:
-    """Whole tenths of a second, cut (not rounded): 83.456 is 834."""
-    return int(seconds * 10 + _EPSILON)
+def _units(seconds: float, digits: int) -> int:
+    """Whole units of 10**-digits seconds, cut (not rounded): 83.456 is 834 tenths. Rounded first to a
+    millionth, so that float noise (0.021 - 0.011 = 0.00999...) does not lose a unit."""
+    return int(round(max(seconds, 0.0) * 10 ** digits, 6))
 
 
-def _decimal(whole: int | str, tenths: int) -> str:
+def _decimal(whole: int | str, fraction: str) -> str:
     # The decimal separator belongs to the language: "," in Italian, "." in English.
-    return _("{whole}.{tenths}").format(whole=whole, tenths=tenths)
+    return _("{whole}.{tenths}").format(whole=whole, tenths=fraction)
 
 
-def say_time(seconds: float) -> str:
-    """"1:23,4" (minutes:seconds,tenths); with hours "1:02:03,0"; under a minute "0:02,4"."""
-    total, tenths = divmod(_tenths(seconds), 10)
+def say_time(seconds: float, digits: int = 1) -> str:
+    """"1:23,4" (minutes:seconds,tenths); with hours "1:02:03,0"; under a minute "0:02,4". digits: the
+    decimals (2 hundredths "0:00,01", 3 milliseconds "0:00,011")."""
+    total, fraction = divmod(_units(seconds, digits), 10 ** digits)
     minutes, secs = divmod(total, 60)
     hours, minutes = divmod(minutes, 60)
+    decimals = f"{fraction:0{digits}d}"
     if hours:
-        return _decimal(f"{hours}:{minutes:02d}:{secs:02d}", tenths)
-    return _decimal(f"{minutes}:{secs:02d}", tenths)
+        return _decimal(f"{hours}:{minutes:02d}:{secs:02d}", decimals)
+    return _decimal(f"{minutes}:{secs:02d}", decimals)
 
 
-def say_duration(seconds: float) -> str:
-    """"2,4 seconds" with one decimal; from a minute up it is said as a time."""
+def say_duration(seconds: float, digits: int = 1) -> str:
+    """"2,4 seconds" with one decimal (or digits); from a minute up it is said as a time."""
     if seconds >= 60:
-        return say_time(seconds)
-    whole, tenths = divmod(_tenths(seconds), 10)
+        return say_time(seconds, digits)
+    whole, fraction = divmod(_units(seconds, digits), 10 ** digits)
     # one second exactly is the only singular: the plural form is also right for 0,5 or 2,4
-    n = 1 if (whole, tenths) == (1, 0) else 2
-    return ngettext("{n} second", "{n} seconds", n).format(n=_decimal(whole, tenths))
+    n = 1 if (whole, fraction) == (1, 0) else 2
+    return ngettext("{n} second", "{n} seconds", n).format(n=_decimal(whole, f"{fraction:0{digits}d}"))
+
+
+def digits_for(new: float, old: float | None = None) -> int:
+    """The decimals that make new heard: 1 (tenths), unless in tenths it reads the same as old or a non-zero
+    value reads as zero; then 2 (hundredths), and 3 (milliseconds) if hundredths are not enough either.
+    An old equal to new is no reason for more decimals."""
+    if old == new:
+        old = None
+    for digits in (1, 2):
+        differs = old is None or _units(old, digits) != _units(new, digits)
+        if differs and (_units(new, digits) or new <= 0):
+            return digits
+    return 3
 
 
 Snapshot = dict[str, Value]

@@ -10,6 +10,7 @@ from grillo.consequences import (
     Settler,
     Value,
     changed,
+    digits_for,
     generic_phrase,
     hms_value,
     say_duration,
@@ -113,3 +114,22 @@ def test_an_unchanged_reading_keeps_waiting_until_the_limit():
     s = Settler({"pos": Value("a", 1.0)}, 0.0)
     assert s.step({"pos": Value("a", 1.0)}, 0.05) is None
     assert s.step({"pos": Value("a", 1.0)}, 0.10) is None
+
+
+def test_times_and_durations_with_more_decimals(english):
+    assert say_time(0.011, 2) == "0:00.01" and say_time(0.011, 3) == "0:00.011"
+    assert say_time(3723.5, 3) == "1:02:03.500"
+    assert say_duration(0.021 - 0.011, 2) == "0.01 seconds"   # float noise does not lose the hundredth
+    assert say_duration(1.0, 3) == "1.000 second" and say_duration(75.25, 2) == "1:15.25"
+
+
+def test_more_decimals_in_italian():
+    assert say_time(0.011, 3) == "0:00,011" and say_duration(0.02, 2) == "0,02 secondi"
+
+
+def test_digits_are_chosen_so_that_the_new_value_is_heard():
+    assert digits_for(1.0, 0.0) == 1          # a move of a second: tenths
+    assert digits_for(0.01, 0.0) == 2         # same in tenths: hundredths
+    assert digits_for(0.011, 0.01) == 3       # same in hundredths too: milliseconds
+    assert digits_for(0.02) == 2 and digits_for(0.002) == 3   # not empty, never "0,0"
+    assert digits_for(0.0) == 1 and digits_for(2.4) == 1 and digits_for(5.0, 5.0) == 1
