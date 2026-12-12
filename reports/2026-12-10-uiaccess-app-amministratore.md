@@ -17,9 +17,8 @@ Fonti verificate il 2026-12-10 (elenco in fondo). Quello che non ho potuto verif
 - **Aggiornamenti senza conferme che Grillo non legge:** un piccolo servizio, installato una volta, applica gli
   aggiornamenti del solo codice dopo aver verificato da sé la firma Ed25519, come i servizi di Firefox e Chrome.
   Gli aggiornamenti restano senza programmi (`.exe`, `.dll`). Anche questa è una proposta mia, non contestata.
-- **Prossimo passo:** una prova usa e getta su Reborn prima del documento di design. Riaccendere il Controllo
-  account utente e aggiungere un certificato di prova sono modifiche di sicurezza che l'utente deve autorizzare.
-  Serve anche una sessione aperta su Reborn: l'utente avvisa quando è possibile.
+- **Prova fatta (2026-12-12, elitedesk):** l'approccio B funziona. I risultati sono in «Risultati della prova» qui
+  sotto. Il prossimo passo è il documento di design.
 
 ## In breve
 
@@ -275,25 +274,53 @@ quando sono in primo piano, e passa tutto al nucleo normale. Nessun certificato.
   funziona, ma apre il varco descritto sopra per qualsiasi programma sul PC.
 - **Spegnere il Controllo account utente**, come su Reborn: toglie una protezione a tutto il PC.
 
-## Prove da fare su Reborn
+## Risultati della prova (2026-12-12, elitedesk)
 
-Su Reborn il Controllo account utente è **spento** (`EnableLUA=0`). Lì tutto gira già a livello alto: il problema
-non si riproduce, e nemmeno la soluzione si può provare. Per provare servono:
+La prova si è fatta su elitedesk, non su Reborn: dal 2026-12-12 Reborn non si usa più, e lì il Controllo account
+utente era spento.
 
-1. riaccendere il Controllo account utente, con un riavvio;
-2. una persona che faccia l'accesso, perché dopo un riavvio Reborn resta alla schermata di accesso;
-3. un certificato di prova tra le radici della macchina, da togliere alla fine.
+**Ambiente:** Windows 10 Pro 22H2 (19045), Controllo account utente acceso, sessione grafica di adminmatto, un
+amministratore con token diviso.
 
-Sono modifiche alla sicurezza di Reborn: le chiedo prima all'utente.
+**Come:**
 
-Cosa provare, con un lanciatore C minimo:
+- due sonde in C, identiche tranne che per il manifest: una con `uiAccess="true"`, l'altra con `"false"`;
+- un certificato auto-firmato creato sul PC, con la chiave non esportabile e cancellata subito dopo la firma;
+- le sonde in `C:\Program Files\GrilloProvaUiAccess`, avviate a livello medio da un'attività nella sessione
+  dell'utente, come farebbe il supervisore di Grillo;
+- Gestione attività avviata da amministratore e tre frecce giù mandate da un processo a livello alto.
 
-- se riceve il permesso (`TokenUIAccess`);
-- se legge Gestione attività con UI Automation;
-- se l'hook di tastiera riceve i tasti in Gestione attività;
-- se un figlio avviato con `Popen` eredita il permesso;
-- se il supervisore medio può chiuderlo;
-- che cosa succede con il percorso corto e senza marca temporale.
+Programmi e script: `uiaccess-prova` nelle note condivise della sessione.
+
+| Domanda | Risultato |
+|---|---|
+| Il certificato generato sul PC basta? | **Sì.** Firma valida, chiave privata assente dopo la firma, `TokenUIAccess=1`, livello **alto** (0x3000), token non elevato |
+| Legge Gestione attività (UI Automation)? | **Sì.** Con il permesso il focus è «Elenco elementi»; senza, «(nessuno)» o solo il titolo della finestra |
+| L'hook di tastiera riceve i tasti in Gestione attività? | **Sì.** Con il permesso tutte e tre le frecce, con `primo_piano_elevato=1`; senza, nessuna |
+| `CreateProcess`/`Popen` del lanciatore | **Errore 740**, come previsto. Con `ShellExecute` (`Start-Process`) parte |
+| Un figlio avviato con `CreateProcess` eredita il permesso? | **No.** Livello medio, `uiaccess=0` |
+| Il livello medio può chiudere il lettore? | **No.** `Stop-Process` dà «Accesso negato» |
+| Percorso corto (`C:\PROGRA~1\…`) | Su Windows 10 il permesso resta. Il difetto è segnalato solo per 24H2, da riprovare su Windows 11 |
+| Marca temporale | Non serve: la firma senza marca temporale ha funzionato |
+| Windows Defender | Nessuna segnalazione per la radice aggiunta né per l'eseguibile firmato |
+
+**Cosa ne segue per il design:**
+
+- L'approccio B, gratuito, funziona tecnicamente.
+- Il supervisore deve avviare il nucleo con `ShellExecuteEx`.
+- Il controllo «nucleo bloccato» deve stare dentro il nucleo, perché il supervisore non lo può chiudere.
+- `grillo_nvdactl.exe`, figlio del nucleo, gira a livello medio senza permesso. Va bene così, ma va controllato
+  che il servizio RPC di NVDA funzioni ancora tra livelli diversi.
+
+**Da provare più avanti:**
+
+- Windows 11 24H2 (percorso corto);
+- antivirus diversi da Defender;
+- un account standard, dove ci si aspetta che non legga le app da amministratore;
+- la lettura completa dei grafici di Gestione attività con il lettore vero.
+
+**Pulizia:** certificato radice, cartella in `Program Files`, attività e processi tolti, verificato dopo. Su
+elitedesk il Controllo account utente era già acceso e non è stato toccato.
 
 ## Fonti
 
