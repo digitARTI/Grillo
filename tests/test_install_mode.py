@@ -24,3 +24,45 @@ def test_all_users_with_marker(tmp_path, monkeypatch):
     assert (tmp_path / "local" / "Grillo").is_dir()
     assert install_mode.state_dir(root) == tmp_path / "program" / "Grillo" / "stato"
     assert install_mode.inbox_dir() == tmp_path / "program" / "Grillo" / "arrivo"
+
+
+def _reload_user_paths(root, monkeypatch, local, with_marker):
+    import importlib
+
+    from grillo import config, memory, settings
+    from grillo import __main__ as entry
+
+    if with_marker:
+        (root / install_mode.MARKER).write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    monkeypatch.setattr(install_mode, "ROOT", root)
+    monkeypatch.setattr(settings, "ROOT", root)  # config reads it again when reloaded
+    importlib.reload(memory)
+    importlib.reload(config)
+    return memory.DIR, entry.logs_dir(), config.CONFIG.whisper_dir
+
+
+def test_user_paths_follow_data_dir(tmp_path, monkeypatch):
+    import importlib
+
+    from grillo import config, memory
+
+    root = tmp_path / "root"
+    root.mkdir()
+    local = tmp_path / "local"
+    try:
+        memory_dir, logs, whisper = _reload_user_paths(root, monkeypatch, local, with_marker=True)
+        base = local / "Grillo"
+        assert memory_dir == base / "memoria"
+        assert logs == base / "logs"
+        assert whisper == base / "modelli" / "whisper"
+        # without the marker: where they have always been
+        (root / install_mode.MARKER).unlink()
+        memory_dir, logs, whisper = _reload_user_paths(root, monkeypatch, local, with_marker=False)
+        assert memory_dir == root / "memoria"
+        assert logs == root / "logs"
+        assert whisper == root / "modelli" / "whisper"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(memory)
+        importlib.reload(config)

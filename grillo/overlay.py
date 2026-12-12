@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabe
 
 from .config import ROOT
 from .i18n import N_, _, ngettext
+from .install_mode import data_dir
 from .settings import read
 
 log = logging.getLogger("grillo.overlay")
@@ -613,7 +614,7 @@ class Overlay(GlassCard):
         self._mic_toggled = False  # microphone turned on with a click: it turns off with the next click
         self._mic_pressed_at = 0.0
         self._prev_fg = None       # foreground window before writing to Grillo
-        self._settings = QSettings(str(ROOT / "overlay.ini"), QSettings.IniFormat)
+        self._settings = QSettings(str(data_dir() / "overlay.ini"), QSettings.IniFormat)
         self._anchor = self._load_anchor()
         self._status = _state_text("avvio")
         self._countdown = QTimer(self, interval=1000, timeout=self._tick_countdown)

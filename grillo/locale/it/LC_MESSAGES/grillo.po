@@ -3765,6 +3765,10 @@ msgstr "Hai collegato una barra ALVA di Optelec: Grillo non la sa ancora usare"
 msgid "You:     {text}"
 msgstr "Tu:     {text}"
 
+#: grillo/settings.py
+msgid "a name is needed, not a path: ignored in this mode"
+msgstr "serve un nome, non un percorso: ignorato in questa modalità"
+
 #: grillo/commands.py
 msgid "a question about the screen, with the model"
 msgstr "una domanda sulla schermata, con il modello"

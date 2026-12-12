@@ -57,3 +57,26 @@ def test_the_reader_volume_does_not_reach_silence():
     v, notice = SCHEMA["reader.volume"].convert(0)
     assert v == 10 and notice
     assert SCHEMA["reader.volume"].convert(10) == (10, "")
+
+
+def test_model_names_that_are_paths_are_ignored_with_ui_access(tmp_path, monkeypatch):
+    # With uiAccess a setting must not make the core load a model from a folder of the user.
+    from grillo import elevation
+
+    monkeypatch.setenv("GRILLO_SETTINGS", str(tmp_path / "settings.json"))
+    monkeypatch.setenv("GRILLO_POLICIES", str(tmp_path / "policies.json"))
+    for spec in settings.SCHEMA.values():
+        for name in spec.env:
+            monkeypatch.delenv(name, raising=False)
+    s = settings._open()
+    s.set("listening.whisper", "C:\\Users\\x\\mio-modello")
+    s.set("assistant.voice_piper", "..\\..\\x\\voce")
+    s.set("reader.voice_piper", "it_IT-paola-medium")
+    monkeypatch.setattr(elevation, "has_ui_access", lambda: False)
+    assert s.value("listening.whisper") == "C:\\Users\\x\\mio-modello"
+    monkeypatch.setattr(elevation, "has_ui_access", lambda: True)
+    assert s.value("listening.whisper") == "small"
+    assert s.value("assistant.voice_piper") == ""
+    assert s.value("reader.voice_piper") == "it_IT-paola-medium"  # a plain name stays
+    s.set("listening.whisper", "medium")
+    assert s.value("listening.whisper") == "medium"

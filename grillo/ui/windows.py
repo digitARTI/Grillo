@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QVBoxLayout)
 
 from .. import dictionary, migrate, settings
-from ..config import ROOT
 from ..i18n import _, ngettext
+from ..install_mode import data_dir
 from ..settings import read
 from .settings_window import name_widget
 
@@ -485,7 +485,7 @@ class DiagnosticsWindow(QDialog):
 
     @staticmethod
     def _queue(name: str, n: int = 60) -> str:
-        f = ROOT / "logs" / name
+        f = data_dir() / "logs" / name
         try:
             return "\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
         except OSError:

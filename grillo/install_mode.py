@@ -14,12 +14,13 @@ from .settings import ROOT
 MARKER = "all-users.json"
 
 
-def all_users(root: Path = ROOT) -> bool:
-    return (root / MARKER).exists()
+def all_users(root: Path | None = None) -> bool:
+    return ((root or ROOT) / MARKER).exists()
 
 
-def data_dir(root: Path = ROOT) -> Path:
+def data_dir(root: Path | None = None) -> Path:
     """Where the user's data lives: the install folder, or %LOCALAPPDATA%\\Grillo (created if missing)."""
+    root = root or ROOT
     if not all_users(root):
         return root
     path = Path(os.environ["LOCALAPPDATA"]) / "Grillo"
@@ -27,8 +28,9 @@ def data_dir(root: Path = ROOT) -> Path:
     return path
 
 
-def state_dir(root: Path = ROOT) -> Path:
+def state_dir(root: Path | None = None) -> Path:
     """Where the update state lives: <root>/aggiornamenti, or %PROGRAMDATA%\\Grillo\\stato."""
+    root = root or ROOT
     if not all_users(root):
         return root / "aggiornamenti"
     return Path(os.environ["PROGRAMDATA"]) / "Grillo" / "stato"

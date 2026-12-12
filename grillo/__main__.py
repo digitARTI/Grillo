@@ -31,6 +31,7 @@ import queue
 import sys
 import threading
 import time
+from pathlib import Path
 from logging.handlers import RotatingFileHandler
 
 import psutil
@@ -38,6 +39,7 @@ import psutil
 from . import settings
 from .config import CONFIG, INSTANCE_MUTEX, ROOT
 from .i18n import _, ngettext
+from .install_mode import data_dir
 from .languages import profile
 
 log = logging.getLogger("grillo")
@@ -505,29 +507,35 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def logs_dir() -> Path:
+    """Where the logs go: the install folder, or the user's data for an all-users install."""
+    return data_dir() / "logs"
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
     started = psutil.Process().create_time()  # since the process started, imports included
     role = next((r for r in ("nucleo", "assistente", "interfaccia", "lettore", "impostazioni") if getattr(args, _DESTS[r])),
                  "grillo" if args.console or args.overlay else "supervisore")
-    (ROOT / "logs").mkdir(exist_ok=True)
+    logs = logs_dir()
+    logs.mkdir(parents=True, exist_ok=True)
     # One log per process (logs/<name>.log, last 4 MB): two processes on the same file would
     # steal each other's rotation. The assistant's own one alone stays grillo.log, as before.
     log_name = {"supervisore": "supervisor", "nucleo": "reader", "lettore": "reader", "assistente": "assistant",
                 "interfaccia": "interface", "impostazioni": "interface"}.get(role, role)
     if sys.stderr is None:  # started with pythonw, without a console: unhandled errors go to a file
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
-        sys.stderr = open(ROOT / "logs" / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
+        sys.stderr = open(logs / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
         logging.getLogger().setLevel(logging.INFO)  # the log only in its own file, not in the errors too
     else:
         logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{role}] %(name)s: %(message)s",
                             datefmt="%H:%M:%S")
     try:
-        file_log = RotatingFileHandler(ROOT / "logs" / f"{log_name}.log", maxBytes=1_000_000, backupCount=3,
+        file_log = RotatingFileHandler(logs / f"{log_name}.log", maxBytes=1_000_000, backupCount=3,
                                        encoding="utf-8")
     except PermissionError:  # another process with the same role keeps it open
-        file_log = RotatingFileHandler(ROOT / "logs" / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
+        file_log = RotatingFileHandler(logs / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
                                        encoding="utf-8")
     file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
@@ -535,7 +543,7 @@ def main() -> None:
         # The braille bar also has a log of its own (logs/braille.log), to send if the bar does not work: devices
         # found, cells, keys. The same lines also stay in the reader's log.
         try:
-            file_braille = RotatingFileHandler(ROOT / "logs" / "braille.log", maxBytes=300_000, backupCount=1,
+            file_braille = RotatingFileHandler(logs / "braille.log", maxBytes=300_000, backupCount=1,
                                                encoding="utf-8")
             file_braille.setFormatter(file_log.formatter)
             logging.getLogger("grillo.barra").addHandler(file_braille)

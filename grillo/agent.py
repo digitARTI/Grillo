@@ -32,6 +32,7 @@ import serial
 from . import device
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
+from .install_mode import data_dir
 
 log = logging.getLogger("grillo.agent")
 
@@ -91,8 +92,9 @@ def launch(args: list[str]) -> subprocess.Popen:
 
 
 def main() -> None:
-    (ROOT / "logs").mkdir(exist_ok=True)
-    handler = RotatingFileHandler(ROOT / "logs" / "agent.log", maxBytes=200_000, backupCount=1, encoding="utf-8")
+    logs = data_dir() / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    handler = RotatingFileHandler(logs / "agent.log", maxBytes=200_000, backupCount=1, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     logging.basicConfig(level=logging.INFO, handlers=[handler])
 

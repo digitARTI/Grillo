@@ -89,7 +89,7 @@ class Transcriber:
         from faster_whisper import WhisperModel
 
         log.info("Loading Whisper '%s' (the first time it downloads it)...", CONFIG.whisper_model)
-        folder = CONFIG.models_dir / "whisper"
+        folder = CONFIG.whisper_dir
         # If it is already there (for example in the package for colleagues) it asks nothing from the internet:
         # in a company the update check can hang for a long time.
         have = any(folder.glob(f"models--*--faster-whisper-{CONFIG.whisper_model}/snapshots/*/model.bin"))
