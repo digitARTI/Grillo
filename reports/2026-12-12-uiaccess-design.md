@@ -1,6 +1,6 @@
 # Grillo legge le app avviate come amministratore (`uiAccess`): design
 
-Stato: design, da approvare. Ricerca e prova: [reports/2026-12-10-uiaccess-app-amministratore.md](2026-12-10-uiaccess-app-amministratore.md).
+Stato: design completo, da approvare (tutte le domande per l’utente hanno risposta). Ricerca e prova: [reports/2026-12-10-uiaccess-app-amministratore.md](2026-12-10-uiaccess-app-amministratore.md).
 
 ## Perché
 
@@ -166,6 +166,13 @@ Un piccolo programma C, compilato con MinGW come `nativo/nvdactl/` e committato 
   - lo spostamento del focus di sistema;
   - l'incolla;
   - qualsiasi azione su un'altra app.
+
+  **Quando vale** (decisione dell'utente del 2026-12-12): il limite vale solo se in primo piano c'è una finestra da
+  amministratore (elevata). Si controlla subito prima di eseguire il comando, e di nuovo subito prima di ogni
+  tasto o clic generato. Altrove i comandi dal canale, compresi quelli detti all'assistente, funzionano come oggi.
+  Resta un piccolo margine se il primo piano cambia tra il controllo e l'input, ed è accettato. Quando un comando
+  viene rifiutato, il lettore dice una frase breve, una volta per comando: «Nelle app da amministratore questo
+  comando si dà dalla tastiera».
 
   L'elenco va scritto nel codice, con una prova che fallisce se si aggiunge un comando nuovo senza classificarlo.
   Gli altri messaggi (`parla`, `suono`, `conferma`, `impostazioni_cambiate`, `esci`...) restano come sono:
