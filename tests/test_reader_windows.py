@@ -942,12 +942,24 @@ def test_after_a_declared_key_the_change_is_said_once(cons, reader):
 
 
 def test_a_confirmed_command_that_changes_nothing_is_said_after_a_while(cons, reader):
+    said_at = []
+    cons.voice.say = lambda text, interrupt=True, since=None, **kw: said_at.append((text, cons.now[0]))
     cons.now[0] = 5.0
     cons._key(0x49, "", 5.0, ctrl=True)   # split: the fields stay as they were
     cons.settle()
-    assert cons.voice.calls == [("Split at 0:01", False, 5.0)]
-    assert cons.now[0] == pytest.approx(5.0 + reader.CONFIRM_AFTER)
+    assert said_at == [("Split at 0:01", pytest.approx(5.0 + reader.CONFIRM_AFTER))]
     assert cons.messages == ["Split at 0:01"] and cons._settle_next is None
+
+
+def test_a_change_after_the_confirmation_is_taken_in_silently(cons, reader):
+    from grillo.consequences import hms_value
+
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "0:01", "0:01", "0:01", "0:01", "0:01", "0:03", "0:03"]   # a slow undo: 0.3 s
+    cons._key(0x49, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [("Split at 0:01", False, 5.0)] and cons.messages == ["Split at 0:01"]
+    assert cons._stable == {"position": hms_value("0:03")} and cons._settle_next is None
 
 
 def test_a_command_not_confirmed_that_changes_nothing_is_silent(cons):

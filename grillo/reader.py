@@ -494,6 +494,7 @@ class Reader:
         self._settler: Settler | None = None
         self._settle_read: Snapshot | None = None   # the last reading while settling
         self._settle_next: tuple[float, int, str, float] | None = None  # (when, generation, kind, key time)
+        self._confirmed = False             # the command of the pending wait has already been confirmed (see confirms)
         self._consequence_gen = 0           # one per key: a consequence of an older key is not said
         self._spoken: deque[str] = deque(maxlen=8)  # what the reader said since the last key (for the consequences)
         self._thread: threading.Thread | None = None  # the reader's thread (None: not started)
@@ -1190,6 +1191,7 @@ class Reader:
         if self._settler is not None and self._settle_read is not None:
             self._stable = {**self._stable, **self._settle_read}   # the wait cut short: what it last read is the newest "before"
         self._settler, self._settle_read, self._settle_next = Settler(self._stable, t), None, None
+        self._confirmed = False
         self._spoken.clear()
         kind = self.module.command_kind(vk, ctrl, shift, alt) or ""
         self._q.put(("conseguenza", self._consequence_gen, kind, t))
@@ -1210,19 +1212,19 @@ class Reader:
         if quiet and not kind:
             self._settler = self._settle_read = None   # another key, and nothing moved: no need to keep reading
             return
-        if quiet and self.module.confirms(kind):
-            # A command that changes nothing watched (a split): it is confirmed with the fields as they are.
-            self._settler = self._settle_read = None
+        if quiet and not self._confirmed and self.module.confirms(kind):
+            # A command that changes nothing watched (a split): it is confirmed with the fields as they are. The
+            # reading goes on in silence: a slow undo that lands later must still become the new "before".
+            self._confirmed = True
             self._say_consequence(kind, self._stable, after, t)
-            return
         result = self._settler.step(after, now)
         if result is None:
             self._settle_next = (now + SETTLE_STEP, generation, kind, t)
             return
         before, self._stable = self._stable, {**self._stable, **after}
         self._settler = self._settle_read = None
-        if result is False or not kind:
-            return  # nothing settled in time (better silent than a value halfway), or not a command
+        if result is False or not kind or self._confirmed:
+            return  # nothing settled in time (better silent than a value halfway), not a command, or already said
         # A value the reader has just said (the focus that moved, a changed name) is not said again.
         heard = " ".join(self._spoken)
         shown = {k: v for k, v in after.items() if not (k in changed(before, after) and _already_said(v, heard))}
