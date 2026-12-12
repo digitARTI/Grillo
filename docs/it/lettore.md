@@ -501,7 +501,7 @@ più piccoli. Grillo prende questi numeri dai campi Inizio e Fine della barra di
 restare visibile. Se un tasto non cambia niente che si senta, Grillo tace. La durata dell'intera traccia non è
 disponibile.
 
-**Grillo + P** dice dove sei nel programma: «Cursore a 0:00,0, selezione 0,0 secondi». Premuto due volte in
+**Grillo + P** dice dove sei nel programma: «Cursore a 0:03,0, selezione 2,0 secondi». Premuto due volte in
 fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per
 ora Audacity; negli altri dice «Nessuna posizione in questo programma».
 
@@ -510,7 +510,6 @@ comandi, e Grillo legge i suoi messaggi. Se tieni premuta una freccia e OSARA ma
 ogni messaggio nuovo interrompe il vecchio, e senti l'ultima posizione, non una coda. In REAPER Grillo non
 ripete le lettere dei comandi a un tasto (S per dividere, M per un marcatore, T e così via): senti solo quello
 che OSARA dice. Nei campi di testo, come il nome di una traccia, le lettere che scrivi si ripetono come sempre.
-Non provato: REAPER con la configurazione ottimale di OSARA e le domande del primo avvio di OSARA.
 
 ## Barra braille
 

@@ -478,7 +478,7 @@ to sound different from the one before: hundredths, or milliseconds for the smal
 numbers from the Start and End fields of the selection toolbar, so keep that toolbar visible. If a key changes
 nothing you can hear, Grillo stays silent. The length of the whole track is not available.
 
-**Grillo + P** says where you are in the program: «Cursor at 0:00.0, selection 0.0 seconds». Press it twice
+**Grillo + P** says where you are in the program: «Cursor at 0:03.0, selection 2.0 seconds». Press it twice
 quickly for the start, the end and the length of the selection. It works in the programs that have a module for
 it, for now Audacity; in any other it says «No position in this program».
 
@@ -487,7 +487,6 @@ the commands do, and Grillo speaks its messages. When you hold an arrow key and 
 in a row, each new one interrupts the old one, so you hear the last position and not a queue. In REAPER Grillo
 does not echo the one-letter shortcuts (S to split, M for a marker, T and so on): you hear only what OSARA says
 about them. In the text fields, such as the name of a track, the letters you type are echoed as always.
-Untested: REAPER with OSARA's optimal configuration, and the first-start questions of OSARA.
 
 ## Braille display
 
