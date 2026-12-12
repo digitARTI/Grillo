@@ -489,6 +489,29 @@ riavvia NVDA.
   `grillo_nvdactl.exe` (un aggiornamento porta solo il codice): il canale di NVDA gli resta spento
   finché non reinstalla. Quello di JAWS funziona.
 
+## Programmi audio
+
+**Audacity.** Quando modifichi, Audacity non parla da sé, quindi Grillo dice che cosa ha fatto il tasto, in una
+frase breve, un attimo dopo: «Tagliato 2,0 secondi. Cursore a 0:03,0» dopo Control + X, «Diviso a 0:03,0»,
+«Incollato 2,0 secondi a 0:03,0», «Annullato. Cursore a 0:03,0» e «Ripristinato. Cursore a 0:03,0». Canc dice
+come il taglia. Inizio e Fine dicono il tempo del cursore; anche le frecce destra e sinistra lo dicono, e
+Maiuscolo più le frecce dice la lunghezza della selezione («Selezione 0,02 secondi»). Uno spostamento piccolo
+si dice con tanti decimali quanti ne servono per suonare diverso dal precedente: centesimi, o millesimi per i
+più piccoli. Grillo prende questi numeri dai campi Inizio e Fine della barra di selezione, che quindi deve
+restare visibile. Se un tasto non cambia niente che si senta, Grillo tace. La durata dell'intera traccia non è
+disponibile.
+
+**Grillo + P** dice dove sei nel programma: «Cursore a 0:00,0, selezione 0,0 secondi». Premuto due volte in
+fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per
+ora Audacity; negli altri dice «Nessuna posizione in questo programma».
+
+**REAPER.** Usa REAPER con l'estensione OSARA: è OSARA che dice le tracce, le posizioni e quello che fanno i
+comandi, e Grillo legge i suoi messaggi. Se tieni premuta una freccia e OSARA manda tanti messaggi di fila,
+ogni messaggio nuovo interrompe il vecchio, e senti l'ultima posizione, non una coda. In REAPER Grillo non
+ripete le lettere dei comandi a un tasto (S per dividere, M per un marcatore, T e così via): senti solo quello
+che OSARA dice. Nei campi di testo, come il nome di una traccia, le lettere che scrivi si ripetono come sempre.
+Non provato: REAPER con la configurazione ottimale di OSARA e le domande del primo avvio di OSARA.
+
 ## Barra braille
 
 Grillo mostra sulla barra braille quello che dice: l'elemento che ha il focus, la riga del cursore nei

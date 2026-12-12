@@ -467,6 +467,28 @@ the apps no longer talk to it, turn off «Receive the messages meant for NVDA» 
 - Whoever installed Grillo before this feature and only updated it does not have `grillo_nvdactl.exe` (an update
   brings only the code): the NVDA channel stays off until they reinstall. The JAWS one works.
 
+## Audio programs
+
+**Audacity.** Audacity does not speak by itself when you edit, so Grillo says what the key did, in one short
+sentence, a moment after it: «Cut 2.0 seconds. Cursor at 0:03.0» after Control + X, «Split at 0:03.0», «Pasted
+2.0 seconds at 0:03.0», «Undone. Cursor at 0:03.0» and «Redone. Cursor at 0:03.0». Delete says the same as cut.
+Home and End say the time of the cursor; the left and right arrows say it too, and Shift plus the arrows says
+the length of the selection («Selection 0.02 seconds»). A small move is said with as many decimals as it needs
+to sound different from the one before: hundredths, or milliseconds for the smallest. Grillo takes these
+numbers from the Start and End fields of the selection toolbar, so keep that toolbar visible. If a key changes
+nothing you can hear, Grillo stays silent. The length of the whole track is not available.
+
+**Grillo + P** says where you are in the program: «Cursor at 0:00.0, selection 0.0 seconds». Press it twice
+quickly for the start, the end and the length of the selection. It works in the programs that have a module for
+it, for now Audacity; in any other it says «No position in this program».
+
+**REAPER.** Use REAPER with the OSARA extension: it is OSARA that says the tracks, the positions and what
+the commands do, and Grillo speaks its messages. When you hold an arrow key and OSARA sends many messages
+in a row, each new one interrupts the old one, so you hear the last position and not a queue. In REAPER Grillo
+does not echo the one-letter shortcuts (S to split, M for a marker, T and so on): you hear only what OSARA says
+about them. In the text fields, such as the name of a track, the letters you type are echoed as always.
+Untested: REAPER with OSARA's optimal configuration, and the first-start questions of OSARA.
+
 ## Braille display
 
 Grillo shows on the braille display what it says: the element with focus, the line with the cursor in fields and
