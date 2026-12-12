@@ -70,7 +70,7 @@ Chi esegue legge entrambi.
 
 ---
 
-### Compito 1: modo d'installazione, permesso e primo piano
+### Task 1 (Compito 1): modo d'installazione, permesso e primo piano
 
 **File:**
 
@@ -113,7 +113,7 @@ Chi esegue legge entrambi.
   quelle già esistenti di `key_guard`.
 - [ ] **Passo 6.** Committa: `feat: install mode and uiAccess detection`.
 
-### Compito 2: i dati per utente fuori dalla cartella dell'installazione
+### Task 2 (Compito 2): i dati per utente fuori dalla cartella dell'installazione
 
 **File:**
 
@@ -149,7 +149,7 @@ Chi esegue legge entrambi.
   e una prova in `tests/test_settings.py`. Se non ce n'è nessuna, scrivilo nel messaggio del commit.
 - [ ] **Passo 6.** Committa: `feat: per-user data outside an all-users install folder`.
 
-### Compito 3: il nucleo filtra i comandi dal canale
+### Task 3 (Compito 3): il nucleo filtra i comandi dal canale
 
 **File:**
 
@@ -206,7 +206,7 @@ Punto di partenza da verificare: `object_activate`, `find`, `find_next`, `find_p
   PASSANO, compresi `test_no_untranslated` e `test_string_lookups`.
 - [ ] **Passo 6.** Committa: `feat: channel commands cannot drive admin windows`.
 
-### Compito 4: la guardia del nucleo bloccato dentro il nucleo
+### Task 4 (Compito 4): la guardia del nucleo bloccato dentro il nucleo
 
 **File:**
 
@@ -232,7 +232,7 @@ Punto di partenza da verificare: `object_activate`, `find`, `find_next`, `find_p
 - [ ] **Passo 4.** Esegui le prove. Atteso: PASSANO.
 - [ ] **Passo 5.** Committa: `feat: the core stops itself when stuck, for uiAccess`.
 
-### Compito 5: il lanciatore `grillo_lettore.exe`
+### Task 5 (Compito 5): il lanciatore `grillo_lettore.exe`
 
 **File:**
 
@@ -278,7 +278,7 @@ o si installa (si chiede all'utente), o si compila altrove e si committa il risu
 - [ ] **Passo 4.** Esegui le prove su elitedesk. Atteso: PASSANO.
 - [ ] **Passo 5.** Committa: `feat: grillo_lettore.exe, the uiAccess launcher of the core`.
 
-### Compito 6: il supervisore avvia il nucleo con il permesso, o ripiega
+### Task 6 (Compito 6): il supervisore avvia il nucleo con il permesso, o ripiega
 
 **File:**
 
@@ -324,7 +324,7 @@ o si installa (si chiede all'utente), o si compila altrove e si committa il risu
 - [ ] **Passo 5.** Esegui tutte le prove. Atteso: PASSANO.
 - [ ] **Passo 6.** Committa: `feat: the supervisor starts the core with uiAccess, or falls back`.
 
-### Compito 7: l'attività di sistema per aggiornamenti e modelli
+### Task 7 (Compito 7): l'attività di sistema per aggiornamenti e modelli
 
 **File:**
 
@@ -395,7 +395,7 @@ o si installa (si chiede all'utente), o si compila altrove e si committa il risu
 - [ ] **Passo 5.** Esegui tutte le prove su macOS e su elitedesk. Atteso: PASSANO.
 - [ ] **Passo 6.** Committa: `feat: system task applies verified updates for all-users installs`.
 
-### Compito 8: l'installatore per tutti gli utenti
+### Task 8 (Compito 8): l'installatore per tutti gli utenti
 
 **File:**
 
@@ -451,7 +451,7 @@ o si installa (si chiede all'utente), o si compila altrove e si committa il risu
   resti la radice.
 - [ ] **Passo 5.** Committa: `feat: all-users installer with local uiAccess signature`.
 
-### Compito 9: documenti
+### Task 9 (Compito 9): documenti
 
 **File:**
 
@@ -472,7 +472,7 @@ o si installa (si chiede all'utente), o si compila altrove e si committa il risu
   PASSANO.
 - [ ] **Passo 3.** Committa: `docs: reading apps started as administrator`.
 
-### Compito 10: le prove di tutto su Windows
+### Task 10 (Compito 10): le prove di tutto su Windows
 
 - [ ] **Passo 1.** Su elitedesk, tutte le prove: `C:\Tests\grillo\.venv\Scripts\python -m pytest -q tests`. Atteso:
   nessun fallimento nuovo rispetto a `main`.
@@ -481,7 +481,7 @@ o si installa (si chiede all'utente), o si compila altrove e si committa il risu
   `tests/test_tools_release_and_bench.py`.
 - [ ] **Passo 3.** Committa: `build: package carries the launcher, not its test twin`.
 
-### Compito 11: prova dal vivo (con il permesso dell'utente)
+### Task 11 (Compito 11): prova dal vivo (con il permesso dell'utente)
 
 - [ ] **Passo 1.** Chiedi all'utente il sì per installare per tutti gli utenti su elitedesk. Serve una sessione
   grafica aperta.
