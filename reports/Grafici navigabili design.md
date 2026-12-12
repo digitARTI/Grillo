@@ -22,7 +22,7 @@ Su un account amministratore Gestione attività parte elevato, e Grillo (install
 Le alternative erano una finestra di Grillo con i grafici di sistema, che funziona subito, oppure aspettare.
 **L'utente ha scelto di aspettare il progetto `uiAccess`** (sessione «Grillo con uiAccess: leggere le app da
 amministratore»). Questo design si riprende quando Grillo potrà leggere le finestre elevate; nel frattempo
-non è approvato e non si costruisce. L'esplorazione su Reborn («Prima di tutto») va fatta con un Grillo che ha
+non è approvato e non si costruisce. L'esplorazione su elitedesk («Prima di tutto») va fatta con un Grillo che ha
 già `uiAccess`: una prova da SSH o da un processo elevato darebbe un falso positivo.
 
 ## Obiettivi
@@ -182,10 +182,10 @@ La frase va anche sulla barra braille come le frasi della revisione.
 - macOS: `chart.py` (statistiche, andamento, frasi, unità), `chart_pixels.py` su immagini sintetiche (una
   linea, due linee, area piena, tema scuro, scala in testo, linea con buchi), il motore con un lettore finto
   (`Reader.for_tests`).
-- Windows, su Reborn: `system_meter` contro `psutil` e PDH veri; dal vivo con Gestione attività aperto
+- Windows, su elitedesk (`C:\Tests\grillo\grafici`, ambiente comune `C:\Tests\grillo\.venv`): `system_meter` contro `psutil` e PDH veri; dal vivo con Gestione attività aperto
   (CPU, Memoria, Rete, GPU), confrontando i numeri detti con il testo accanto al grafico.
 
-## Prima di tutto (da fare su Reborn quando qualcuno ha fatto l'accesso)
+## Prima di tutto (da fare su elitedesk, che ha il Controllo account utente acceso)
 
 Prima di scrivere il codice dei punti 2 e 3, un'esplorazione usa e getta:
 1. l'albero UIA della scheda Prestazioni di Gestione attività: come si chiamano le voci di navigazione e i
@@ -213,4 +213,4 @@ titolo della pagina letto dal testo: il design non cambia, cambia solo come si s
 - 60 punti per i grafici letti dai pixel.
 - Rete in bit come Gestione attività; tasti meno e più per passare da 60 secondi a 10 minuti.
 - B (pixel) in un secondo rilascio, dopo A; i programmi veri su cui provarlo si scelgono durante
-  l'esplorazione su Reborn, tra quelli che non girano come amministratore.
+  l'esplorazione su elitedesk, tra quelli che non girano come amministratore.
