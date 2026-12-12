@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""The relative links of the two READMEs (files and anchors) resolve, and the checker notices a broken one."""
+"""The relative links of the two READMEs and the FAQ (files and anchors) resolve, and the checker notices a broken one."""
 
 import importlib.util
 from pathlib import Path
@@ -13,6 +13,18 @@ _spec.loader.exec_module(links)
 
 def test_readmes_have_no_broken_links():
     assert links.main([]) == 0
+
+
+def test_faq_answers_have_a_source():
+    """Every FAQ answer links at least one file of the repository, and there are at least 8 questions."""
+    faq = ROOT / "docs" / "faq.md"
+    sections = faq.read_text(encoding="utf-8").split("\n## ")[1:]
+    assert len(sections) >= 8
+    for section in sections:
+        targets = [m.group(1) for m in links.LINK.finditer(section) if m.group(1)]
+        local = [t for t in targets if "://" not in t and not t.startswith("mailto:")]
+        assert local, section.splitlines()[0]
+    assert links.main([str(faq)]) == 0
 
 
 def test_broken_file_and_anchor_are_reported(tmp_path, capsys):

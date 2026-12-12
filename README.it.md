@@ -190,6 +190,8 @@ La guida in italiano:
 - [Aggiornamenti dalle release](docs/it/aggiornamenti.md): come funzionano, come si pubblica una release firmata.
 - [Accessibilità: stato e lavoro da fare](docs/it/accessibilita.md): che cosa è stato controllato e che cosa manca.
 - [L'installatore firmato](docs/it/installatore.md): come si costruisce e si firma l'installatore.
+- [Domande frequenti](docs/faq.md), per ora in inglese: altri lettori di schermo, installatore non firmato,
+  privacy, servizi, spazio su disco, disinstallazione, lingue, braille, come segnalare un problema.
 
 Per chi sviluppa, in inglese:
 

@@ -173,6 +173,8 @@ another reader already open.
 
 ## Documentation
 
+- [Frequently asked questions](docs/faq.md): other screen readers, the unsigned installer, privacy, services, disk
+  space, uninstalling, languages, braille, reporting a problem.
 - [The screen reader](docs/reader.md): commands, voice, web pages, screen review, braille display.
 - [The assistant and the whole application](docs/assistant.md): how the processes work together, tools,
   confirmations, supported services.
