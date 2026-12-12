@@ -258,3 +258,17 @@ def test_a_short_selection_is_not_zero(language_it):
 
 def test_a_selection_that_grows_by_a_hundredth_says_it(language_en):
     assert m.consequence("select", before(start=0.0, end=0.5), after(start=0.0, end=0.51)) == "Selection 0.51 seconds"
+
+
+def test_audacity_fields_are_read_by_name_first(monkeypatch):
+    import types
+
+    import grillo
+
+    built = []
+    events = types.SimpleNamespace(UiaField=lambda *a, **kw: built.append((a, kw)) or FakeSource(None))
+    monkeypatch.setitem(sys.modules, "grillo.events", events)   # the real one loads only on Windows
+    monkeypatch.setattr(grillo, "events", events, raising=False)
+    AudacityModule(None).fields(7)
+    assert [(a, kw) for a, kw in built] == [((7, ("2705",), (), None), {"name_first": True}),
+                                           ((7, ("2708",), (), None), {"name_first": True})]

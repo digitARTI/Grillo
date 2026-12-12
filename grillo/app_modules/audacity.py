@@ -80,7 +80,8 @@ class AudacityModule(Module):
     def fields(self, window: int) -> list[Field]:
         from .. import events
 
-        return self._fields_from(lambda automation_id: events.UiaField(window, (automation_id,), (), None))
+        return self._fields_from(lambda automation_id: events.UiaField(window, (automation_id,), (), None,
+                                                                             name_first=True))
 
     def _fields_from(self, source: Callable[[str], Source]) -> list[Field]:
         self._watched = [Field("start", _("Start"), source(START_ID), audacity_value),

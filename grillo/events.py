@@ -36,6 +36,7 @@ log = logging.getLogger("grillo.events")
 # leave the reader mute for 20 seconds with a blocked app.
 CONNECTION_WAIT = 1500
 QUESTION_WAIT = 5000
+UIA_E_TIMEOUT = -2146233083  # 0x80131505 as comtypes gives it: a question to UI Automation that ran out of time
 FIELD_RETRY = 1.0  # seconds: a watched field that is not in the window is not looked for again before this
 
 # Coordinates in real pixels even with a scaled screen, as screen.py does for the assistant: without it,
@@ -512,19 +513,27 @@ class UiaField:
     """A field of a window read with UI Automation: a Source for consequences.Field. It is looked for in the
     window hwnd by AutomationId, then by the start of its name (and its control type, if given); the element
     found is kept and looked for again only when reading it fails. Read in the reader's thread, never in the
-    key hook. read() never raises: None when the field cannot be found or read."""
+    key hook. read() never raises: None when the field cannot be found or read. name_first: the value is in
+    the name (Audacity), so the name is asked first, one question instead of two. stalled: the last reading
+    failed because the program did not answer (a time-out): the other fields of the window are not asked."""
 
     def __init__(self, hwnd: int, automation_ids: tuple[str, ...], names: tuple[str, ...],
-                 control_type: int | None):
+                 control_type: int | None, name_first: bool = False):
         self.hwnd, self.automation_ids, self.names, self.control_type = hwnd, automation_ids, names, control_type
+        self.name_first = name_first
+        self.stalled = False
         self._element = None
         self._missed_at: float | None = None  # when it was last looked for and not found
 
     def read(self) -> str | None:
+        started = time.perf_counter()
+        self.stalled = False
         if self._element is not None:
             try:
-                return _value_or_name(self._element)
-            except Exception:
+                return self._text(self._element)
+            except Exception as e:
+                if self._hung(e, started):
+                    return None   # the program does not answer: looking for the field again would wait as long
                 self._element = None   # the element went away (the window was rebuilt): look for it again
         elif self._missed_at is not None and time.perf_counter() - self._missed_at < FIELD_RETRY:
             return None   # just looked for in vain: searching the whole window at every reading slows the reader
@@ -533,16 +542,35 @@ class UiaField:
         except Exception as e:
             log.debug("Field %s not found in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
             self._element = None
+            if self._hung(e, started):
+                return None
         if self._element is None:
             self._missed_at = time.perf_counter()
             return None
         self._missed_at = None
         try:
-            return _value_or_name(self._element)
+            return self._text(self._element)
         except Exception as e:
             log.debug("Field %s not readable in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
             self._element = None
+            self._hung(e, started)
             return None
+
+    def _text(self, el) -> str:
+        if self.name_first:
+            return str(el.CurrentName or "") or str(el.GetCurrentPropertyValue(_VALUE) or "")
+        return _value_or_name(el)
+
+    def _hung(self, error: Exception, started: float) -> bool:
+        """True (and stalled) if the error is UI Automation's time-out, or came after the whole QUESTION_WAIT."""
+        code = getattr(error, "hresult", None)
+        if code is None and error.args and isinstance(error.args[0], int):
+            code = error.args[0]
+        timed_out = code is not None and code & 0xFFFFFFFF == UIA_E_TIMEOUT & 0xFFFFFFFF
+        self.stalled = timed_out or time.perf_counter() - started >= QUESTION_WAIT / 1000
+        if self.stalled:
+            log.debug("Field %s: the program does not answer (%s)", self.automation_ids or self.names, error)
+        return self.stalled
 
     def _find(self):
         u = uia()

@@ -111,17 +111,21 @@ Snapshot = dict[str, Value]
 
 
 def snapshot(fields: list[Field]) -> Snapshot:
-    """The current value of each field; those that cannot be read are left out."""
+    """The current value of each field; those that cannot be read are left out. A source that has stalled (its
+    program does not answer: `stalled` true after the reading) ends the snapshot: the fields after it are not read."""
     result: Snapshot = {}
     for field in fields:
         raw = field.source.read()
         if raw is not None:
             result[field.key] = field.parse(raw)
+        if getattr(field.source, "stalled", False):
+            break
     return result
 
 
 def changed(before: Snapshot, after: Snapshot) -> list[str]:
-    """Keys whose value differs, in the order of `after`. A field present on one side only counts."""
+    """Keys of `after` whose value differs from `before`, in the order of `after`; a key missing from `before`
+    counts as changed. Keys only in `before` are not compared."""
     keys = [key for key in after if before.get(key) != after[key]]
     return keys
 

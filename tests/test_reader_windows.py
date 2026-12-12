@@ -1242,3 +1242,54 @@ def test_a_field_never_raises(reader, monkeypatch):
     monkeypatch.setattr(reader.events, "cache", lambda: None)
     f = reader.events.UiaField(1, ("pos",), ("Audio Position",), None)
     assert f.read() is None   # nothing found
+
+
+def test_a_field_read_by_name_first_asks_one_question(reader, monkeypatch):
+    asked = []
+
+    class Named(_Element):
+        def GetCurrentPropertyValue(self, pid):
+            asked.append(pid)
+            return super().GetCurrentPropertyValue(pid)
+
+    uia = _Uia(by_id={"pos": Named(name="Start 00 h 00 m 01.000 s")})
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), (), None, name_first=True)
+    assert f.read() == "Start 00 h 00 m 01.000 s" and asked == []
+    g = reader.events.UiaField(1, ("pos",), (), None)   # the default: the Value first, then the name
+    assert g.read() == "Start 00 h 00 m 01.000 s" and asked == [30045]
+
+
+def test_a_field_that_times_out_is_marked_stalled(reader, monkeypatch):
+    import _ctypes
+
+    class Hung(_Element):
+        @property
+        def CurrentName(self):
+            raise _ctypes.COMError(reader.events.UIA_E_TIMEOUT, "timeout", (None,) * 5)
+
+    uia = _Uia(by_id={"pos": Hung(), "ok": _Element(value="1")})
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    hung = reader.events.UiaField(1, ("pos",), (), None, name_first=True)
+    assert hung.read() is None and hung.stalled
+    ok = reader.events.UiaField(1, ("ok",), (), None)
+    assert ok.read() == "1" and not ok.stalled
+
+
+def test_a_field_that_fails_after_the_question_wait_is_marked_stalled(reader, monkeypatch):
+    now = [10.0]
+    monkeypatch.setattr(reader.events.time, "perf_counter", lambda: now[0])
+
+    class Slow(_Element):
+        @property
+        def CurrentName(self):
+            now[0] += reader.events.QUESTION_WAIT / 1000
+            raise OSError("no answer")
+
+    uia = _Uia(by_id={"pos": Slow()})
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), (), None, name_first=True)
+    assert f.read() is None and f.stalled

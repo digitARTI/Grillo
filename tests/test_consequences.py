@@ -133,3 +133,15 @@ def test_digits_are_chosen_so_that_the_new_value_is_heard():
     assert digits_for(0.011, 0.01) == 3       # same in hundredths too: milliseconds
     assert digits_for(0.02) == 2 and digits_for(0.002) == 3   # not empty, never "0,0"
     assert digits_for(0.0) == 1 and digits_for(2.4) == 1 and digits_for(5.0, 5.0) == 1
+
+
+class StalledSource(FakeSource):
+    stalled = True
+
+
+def test_a_stalled_field_ends_the_snapshot():
+    # a hung app: one read that timed out is enough, the others keep their last value (the reader merges)
+    later = FakeSource(["0:02"])
+    f = [Field("a", "a", FakeSource(["0:01"]), hms_value), Field("b", "b", StalledSource([None]), hms_value),
+         Field("c", "c", later, hms_value)]
+    assert snapshot(f) == {"a": hms_value("0:01")} and later.readings == ["0:02"]
