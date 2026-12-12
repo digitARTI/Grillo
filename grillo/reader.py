@@ -26,7 +26,7 @@ from .dictionary import Pronunciation
 from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
 from .gestures import Gestures
-from . import commands, settings
+from . import commands, settings, spelling
 from .i18n import _, current_language, ngettext, pgettext
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
@@ -74,11 +74,23 @@ def _characters() -> dict[str, str]:
             "[": _("open bracket"), "]": _("close bracket"), "{": _("open brace"), "}": _("close brace"),
             "/": _("slash"), "\\": _("backslash"), "@": _("at"), "#": _("hash"), "*": _("star"),
             "+": _("plus"), "=": _("equals"), "<": _("less than"), ">": _("greater than"), "&": _("and sign"),
-            "%": _("percent"), "€": _("euro"), "$": _("dollar"), "|": _("vertical bar")}
+            "%": _("percent"), "€": _("euro"), "$": _("dollar"), "|": _("vertical bar"),
+            "\u00a0": _("space"), "~": _("tilde"), "^": _("caret"), "`": _("backtick"), "°": _("degrees"),
+            "§": _("section sign"), "£": _("pound"), "¥": _("yen"), "«": _("open guillemet"),
+            "»": _("close guillemet"), "…": _("ellipsis"), "–": _("en dash"), "—": _("em dash"),
+            "‘": _("open single quote"), "’": _("apostrophe"), "“": _("open quote"), "”": _("close quote"),
+            "·": _("middle dot"), "•": _("bullet"), "©": _("copyright"), "®": _("registered"),
+            "™": _("trademark")}
 
 
 # How each character that is not a letter or a digit is said; it is translated when needed.
 CHARACTERS = TablePerLanguage(_characters)
+
+
+def _spelling_symbols() -> dict[str, str]:
+    """How spelling says the characters that are not letters or digits (see spelling.pieces)."""
+    return {**CHARACTERS, "\n": _("new line"), "\r": _("new line"), "\r\n": _("new line"),
+            "\t": pgettext("character", "tab")}
 
 
 def _days() -> list[str]:
@@ -339,11 +351,8 @@ class Reader:
         # does not wait for synthesis), then the states and roles, which are whole pieces of the focus sentences
         # ("Ricordami, casella di controllo, non selezionata" / "Remember me, checkbox, not selected"): a changed tick is said at once. A
         # role in mid-sentence keeps the comma, which for the voice is another piece (the intonation changes).
-        roles = list(dict.fromkeys(ROLES.values()))
-        self.voice.prepare([character(c) for c in "abcdefghijklmnopqrstuvwxyz0123456789"]
-                          + list(CHARACTERS.values()) + [_("empty"), _("end"), _("new line"), _("star")]
-                          + list(_spoken_states()) + [r + "," for r in roles] + roles)
         self._state()
+        self._prepare_voice()
         self.signals = events.Signals(self._on_signal, lambda d, t: self._q.put(("menu", d, t)),
                                       lambda name, role, t: self._q.put(("scelta", name, role, t)),
                                       lambda: time.perf_counter() - self._key_at < AFTER_CHANGE)
@@ -465,7 +474,20 @@ class Reader:
         self.touchpad: touchpad.Touchpad | None = None  # touchpad mode, if on
         self._gestures: Gestures | None = None
         self._eco: list[str] | None = None  # what a command says, for the bar (see _with_echo)
+        self._presses = 1                  # presses in a row of the command being run (see _run_command)
+        self._press_counter = spelling.PressCounter()
         self._thread: threading.Thread | None = None  # the reader's thread (None: not started)
+
+    def _prepare_voice(self) -> None:
+        """The sentences to synthesize in advance (see __init__), with the spelling pieces of the chosen alphabet
+        at the spelling speed: done again when the alphabet, the spelling speed or the language change."""
+        roles = list(dict.fromkeys(ROLES.values()))
+        self.voice.prepare([character(c) for c in "abcdefghijklmnopqrstuvwxyz0123456789"]
+                          + list(CHARACTERS.values()) + [_("empty"), _("end"), _("new line"), _("star")]
+                          + list(_spoken_states()) + [r + "," for r in roles] + roles,
+                          spelling=spelling.all_pieces(current_language(), read("reader.spelling_alphabet"),
+                                                       _spelling_symbols()),
+                          spelling_offset=read("reader.spelling_rate"))
 
     def ready_flag(self, seconds: float = 15.0) -> bool:
         return all(e.wait(seconds) for e in (self.voice._ready, self.signals.ready_flag, self.announcements.ready_flag,
@@ -671,7 +693,7 @@ class Reader:
             self._line_to_braille()
             deleted = _deleted(before, self._line)
             if deleted:
-                self.voice.say(_("new line") if deleted in "\r\n" else character(deleted), since=when)
+                self.voice.say(_("new line") if deleted in "\r\n" else character(deleted), since=when, remember=False)
             return
         text = self.module.text_at_cursor(self._last_element or {}, unit)
         if text is None:
@@ -810,7 +832,7 @@ class Reader:
                     self._key(codes[0][0], "", t, from_bar=True)   # Backspace, Tab, Esc: as from the hook
                 self._key_at, self._verify = t, t + AFTER_KEY
         elif kind == "command":
-            self._with_echo(getattr(self, commands.method(what)))
+            self._run_command(commands.method(what), time.perf_counter(), True)
 
     def _bar_write(self, delete: int, text: str) -> None:
         """Types into the application what comes from the braille keyboard. The hook does not see keys sent by
@@ -827,7 +849,7 @@ class Reader:
             if self._line is not None and self._line[1] > 0:
                 r, p = self._line
                 if self.character_echo:
-                    self.voice.say(character(r[p - 1]), since=t)
+                    self.voice.say(character(r[p - 1]), since=t, remember=False)
                 self._line = (r[:p - 1] + r[p:], p - 1)
             self._word = self._word[:-1]
         for ch in text:
@@ -974,6 +996,7 @@ class Reader:
         text = " ".join(str(text).split())[:5000]
         if not text:
             return
+        self.voice.last_text = text   # Kokoro answers do not go through the voice's say: remembered here
         if self._assistant[0] and now - self._assistant[1] < 15:
             text = f"{self._assistant[0]} {text}"[:20000]
         self._assistant = (text, now)
@@ -1089,17 +1112,17 @@ class Reader:
         writes = bool(self._last_element) and self.module.can_write(self._last_element)
         if ch:
             if self._last_element and self._last_element.get("password"):
-                self.voice.say("asterisco", since=t)
+                self.voice.say(_("star"), since=t, remember=False)
             elif ch.isalnum():
                 self._word += ch
                 if self.character_echo:
-                    self.voice.say(character(ch), since=t)
+                    self.voice.say(character(ch), since=t, remember=False)
             else:
                 word, self._word = self._word, ""
                 if word and self.word_echo:
-                    self.voice.say(word, since=t, written=True)
+                    self.voice.say(word, since=t, written=True, remember=False)
                 elif self.character_echo:
-                    self.voice.say(character(ch), since=t)
+                    self.voice.say(character(ch), since=t, remember=False)
             if writes:
                 if self._line is not None:  # the line copy follows what is typed
                     r, p = self._line
@@ -1112,7 +1135,7 @@ class Reader:
             # line is compared with the earlier copy (see _cursor and _deleted).
             password = bool(self._last_element) and self._last_element.get("password")
             if self._word and writes and self.character_echo and not password:
-                self.voice.say(character(self._word[-1]), since=t)
+                self.voice.say(character(self._word[-1]), since=t, remember=False)
                 if self._line is not None and self._line[1] > 0:
                     r, p = self._line
                     self._line = (r[:p - 1] + r[p:], p - 1)
@@ -1393,17 +1416,85 @@ class Reader:
     def _command(self, ctrl: bool, shift: bool, vk: int, t: float, alt: bool = False) -> None:
         name = self.commands.get(commands.key(ctrl, shift, vk, alt))
         if name:
-            self.voice.origin = t  # the delay is counted from the key, not from when the sentence is ready
             log.info("Command: %s", name[0])
-            self._with_echo(getattr(self, commands.method(name[0])))
+            self._run_command(commands.method(name[0]), t, True)
+
+    def _run_command(self, method: str, t: float, counted: bool) -> None:
+        """Runs a command of the reader (keyboard, braille keys, channel). counted: the presses in a row of the
+        same method count (a reading command pressed again spells); the assistant's channel always counts 1."""
+        self.voice.origin = t  # the delay is counted from the key, not from when the sentence is ready
+        self._presses = (self._press_counter.press(method, t, read("keyboard.repeat_time") / 1000)
+                         if counted else 1)
+        try:
+            self._with_echo(getattr(self, method))
+        finally:
+            self._presses = 1
+
+    def _spell_mode(self) -> str:
+        """What the command being run does at this press: "read", "spell" or "phonetic"."""
+        return spelling.mode(self._presses, read("keyboard.spell_first_press"),
+                             read("keyboard.phonetic_second_press"))
+
+    def _read_or_spell(self, text: str | None, empty: str, prefix: str = "", written: bool = True,
+                       element: dict | None = None) -> None:
+        """Says text (with prefix in front) or, pressed again, spells it. Without text, says empty.
+        element: the one the text belongs to (a password field is not spelled), None for a window title."""
+        if not text:
+            self.voice.say(empty, written=written)
+            return
+        how = self._spell_mode()
+        if how == "read":
+            self.voice.say(prefix + text, written=written)
+        else:
+            self._spell(text, how == "phonetic", element)
+
+    def _spell(self, text: str, phonetic: bool, element: dict | None = None) -> None:
+        """Says text letter by letter, a piece at a time, slower and with a pause after each one.
+        On the bar goes the text, once (not the pieces). element: the one being spelled; a password field
+        is never spelled."""
+        if element and element.get("password"):
+            self.voice.say(_("password field, it is not spelled"))
+            return
+        if len(text) > spelling.MAX_LENGTH:
+            self.voice.say(_("Too long to spell"))
+            self.voice.say(text, interrupt=False, written=True)
+            return
+        marked = spelling.pieces_marked(text, current_language(), phonetic, read("reader.spelling_alphabet"),
+                                        _spelling_symbols())
+        beep = read("reader.capital_beep")
+        how = {"raw": True, "written": True, "remember": False, "speed_offset": read("reader.spelling_rate"),
+               "pause_ms": read("reader.spelling_pause")}
+        eco, self._eco = self._eco, None  # the pieces do not go to the bar one by one: the text goes there
+        try:
+            gen = None
+            for i, (piece, capital) in enumerate(marked):
+                self.voice.say(piece, interrupt=i == 0, generation=gen, beep="maiuscola" if beep and capital else None,
+                               **how)
+                if i == 0:
+                    gen = self.voice.generation()   # the first one silenced the reading: the others follow it
+        finally:
+            self._eco = eco
+        if eco is not None:
+            eco.append(text)
 
     def read_focus(self) -> None:
         d = self._focus_now()
         self._last_element = d or self._last_element
-        self.voice.say(phrase(d) if d else _("No element has focus"))
+        if not d:
+            self.voice.say(_("No element has focus"))
+        elif self._spell_mode() == "read":
+            self.voice.say(phrase(d))
+        else:
+            self._spell_element(d)
+
+    def _spell_element(self, d: dict) -> None:
+        """Spells an element's name (its label if it has one), or its value if it has no name."""
+        name = LABELS.name(d) or d.get("nome") or ""
+        text = name or ("" if d.get("password") else str(d.get("valore") or ""))  # never a password's value
+        self._spell(text, self._spell_mode() == "phonetic", d)
 
     def read_title(self) -> None:
-        self.voice.say(_title(user32.GetForegroundWindow()) or _("Untitled window"))
+        self._read_or_spell(_title(user32.GetForegroundWindow()), _("Untitled window"), written=False)
 
     def where_am_i(self) -> None:
         d = self._focus_now()
@@ -1597,8 +1688,8 @@ class Reader:
         elif t == "comando":
             name = msg.get("nome", "")
             if name in {c[0] for c in COMMANDS.values()} and name not in ("close", "talk_to_assistant"):
-                self.voice.origin = time.perf_counter()
-                getattr(self, commands.method(name))()
+                log.info("Command from the channel: %s", name)
+                self._run_command(commands.method(name), time.perf_counter(), False)
 
     def _ask_confirm(self, text: str) -> None:
         """A risky assistant action: the question is said at once and S or N is awaited."""
@@ -1647,11 +1738,57 @@ class Reader:
 
     def read_selection(self) -> None:
         text = self.module.selection(self._last_element or {})
-        self.voice.say(_("Selected: {text}").format(text=text) if text else _("No selection"), written=True)
+        if text and self._spell_mode() == "read":
+            self.voice.say(_("Selected: {text}").format(text=text), written=True)
+        else:
+            self._read_or_spell(text, _("No selection"), element=self._last_element)   # spelled: only the selected text
 
     def read_line(self) -> None:
         text = self.module.text_at_cursor(self._last_element or {}, events.LINE)
-        self.voice.say(_("There is no text to read here") if text is None else text.strip() or _("empty"), written=True)
+        if text is None:
+            self.voice.say(_("There is no text to read here"), written=True)
+        else:
+            self._read_or_spell(text.strip(), _("empty"), element=self._last_element)
+
+    def _refuse_password(self) -> bool:
+        """True (and says so) when the element with the cursor is a password field: nothing of it is read or spelled."""
+        if (self._last_element or {}).get("password"):
+            self.voice.say(_("password field, it is not spelled"))
+            return True
+        return False
+
+    def read_word(self) -> None:
+        text = self.module.text_at_cursor(self._last_element or {}, events.WORD)
+        if text is None:
+            self.voice.say(_("There is no text to read here"), written=True)
+        elif not self._refuse_password():
+            self._read_or_spell(text.strip(), _("empty"), element=self._last_element)
+
+    def read_character(self) -> None:
+        c = self.module.text_at_cursor(self._last_element or {}, events.CHARACTER)
+        if c is None:
+            self.voice.say(_("There is no text to read here"), written=True)
+            return
+        if self._refuse_password():
+            return
+        c = (spelling.graphemes(c) or [""])[0]   # an emoji with its skin tone, a letter with its accent
+        if not c:
+            self.voice.say(_("empty"), written=True)
+            return
+        how = spelling.character_mode(self._presses)
+        if how == "read":
+            self.voice.say(_("new line") if c in "\r\n" else character(c), written=True)
+        elif how == "code":
+            self.voice.say(spelling.character_code(c[0]), written=True)
+        else:
+            self._spell(c, True, self._last_element)
+
+    def spell_last(self) -> None:
+        text = self.voice.last_text
+        if not text:
+            self.voice.say(_("Nothing to spell"))
+        else:
+            self._spell(text, self._presses >= 2)
 
     def read_from_here(self) -> None:
         if self.module.read_from_here():
@@ -1714,7 +1851,10 @@ class Reader:
             self.voice.say(_("No element"))
             return
         d = events.describe(here)
-        self.voice.say(phrase(d))
+        if self._spell_mode() == "read":
+            self.voice.say(phrase(d))
+        else:
+            self._spell_element(d)
         self._element_to_braille(d)
 
     def object_activate(self) -> None:
@@ -2061,6 +2201,9 @@ class Reader:
                 self.apply_setting(key, read(key))
         if "keyboard.grillo_key" in keys:
             self.keys.change_key(read("keyboard.grillo_key"))
+        # general.language is applied at restart (by the supervisor): here it changes nothing yet.
+        if keys & {"reader.spelling_alphabet", "reader.spelling_rate", "general.language"}:
+            self._prepare_voice()
         if "web.reread_after" in keys:
             web.OLD_VALUE = read("web.reread_after")
         if keys & {"dizionario", "reader.english_words"} and self.voice.pronunciation is not None:

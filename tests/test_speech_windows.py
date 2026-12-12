@@ -37,8 +37,9 @@ class FakePiper:
 def voice(speech):
     V = speech.Speaker
     v = SimpleNamespace(speed=0, _cache={}, _recent=collections.OrderedDict(), _piper_cfg=lambda **k: None,
-                        _to_prepare=[])
+                        _to_prepare=[], _spelling_offset=0)
     v._remember = lambda *a: V._remember(v, *a)
+    v._remembered = lambda *a: V._remembered(v, *a)
     v._chunk = lambda *a, **k: V._chunk(v, *a, **k)
     v.summary = lambda piper, text: list(V._synthesize_piper(v, piper, text, 22050))
     v.prepare_one = lambda piper: V._prepare_one(v, piper, 22050)
@@ -74,7 +75,7 @@ def test_the_memory_forgets_the_least_recently_used_piece(voice, speech, monkeyp
 def test_the_prepared_sentences_stay_and_count_as_pieces(voice, speech, monkeypatch):
     monkeypatch.setattr(speech, "_REMEMBER", 1)
     piper = FakePiper()
-    voice._to_prepare = ["casella di controllo"]
+    voice._to_prepare = [("casella di controllo", 0)]
     voice.prepare_one(piper)
     for text in ("a", "b", "c"):
         voice.summary(piper, text)
@@ -84,7 +85,7 @@ def test_the_prepared_sentences_stay_and_count_as_pieces(voice, speech, monkeypa
 
 def test_a_role_in_the_middle_of_a_sentence_counts_only_prepared_with_the_comma(voice):
     piper = FakePiper()
-    voice._to_prepare = ["casella di controllo", "casella di controllo,"]
+    voice._to_prepare = [("casella di controllo", 0), ("casella di controllo,", 0)]
     voice.prepare_one(piper)
     voice.prepare_one(piper)
     voice.summary(piper, "Ricordami, casella di controllo, non selezionata")
@@ -93,11 +94,41 @@ def test_a_role_in_the_middle_of_a_sentence_counts_only_prepared_with_the_comma(
 
 def test_after_speed_change_prepared_sentences_are_left(voice):
     piper = FakePiper()
-    voice._to_prepare = ["spazio", "virgola"]
+    voice._to_prepare = [("spazio", 3), ("virgola", 0)]
     voice.prepare_one(piper)
     voice.speed = 3
     voice.prepare_one(piper)
     assert [k[:2] for k in voice._cache] == [("spazio", 3)]
+
+
+def test_a_prepare_arriving_during_the_preparation_does_not_stop_the_voice(voice):
+    class Swapped:
+        """A list of one sentence that the reader thread replaces between the check and the pop."""
+        def __init__(self, items):
+            self.items = items
+
+        def __bool__(self):
+            voice._to_prepare = []
+            return bool(self.items)
+
+        def pop(self):
+            return self.items.pop()
+
+    piper = FakePiper()
+    voice._to_prepare = Swapped([("a", 0)])
+    voice.prepare_one(piper)                 # it must not raise: it would end the voice thread
+    assert ("a", 0, True) in voice._cache
+    voice.prepare_one(piper)                 # nothing left: nothing to do
+
+
+def test_a_failing_preparation_does_not_escape(voice):
+    class Broken:
+        def synthesize(self, text, syn_config=None):
+            raise RuntimeError("modello rotto")
+
+    voice._to_prepare = [("a", 0)]
+    voice.prepare_one(Broken())
+    assert voice._to_prepare == [] and voice._cache == {}
 
 
 def _output(speech):
@@ -186,3 +217,109 @@ def test_an_engine_without_voices_falls_back_to_onecore(speech, monkeypatch):
     v = speech.Speaker.__new__(speech.Speaker)
     candidates = v._choose(fake_com({0: [FakeToken("Cosimo")], 1: [FakeToken("Elsa Desktop")]}))
     assert [f for _, f in candidates] == ["onecore", "sapi5"]
+
+
+# --- spelling pieces, last sentence, memory for every engine (a real voice, muted) -----------------
+
+def _until(condition, seconds=10.0):
+    import time
+
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.02)
+    return condition()
+
+
+def _settled(v):
+    """The voice has dealt with everything queued (the audio stays there: nobody plays it)."""
+    assert _until(lambda: v._queue.unfinished_tasks == 0)
+
+
+def _real_voice(speech, monkeypatch, wrap=None):
+    """A real Speaker on the Windows OneCore voice, muted. The audio is not consumed, so what is queued can be
+    read in _audio. wrap: replaces the SAPI voice (to count the syntheses)."""
+    real_read = speech.read
+    monkeypatch.setattr(speech, "read", lambda k: "onecore" if k == "reader.engine" else real_read(k))
+    monkeypatch.setattr(speech.Speaker, "_injected", lambda self, hz: None)
+    monkeypatch.setattr(speech, "PREPARE_AFTER", 0.05)
+    if wrap is not None:
+        import win32com.client
+
+        dispatch = win32com.client.Dispatch
+        monkeypatch.setattr(win32com.client, "Dispatch",
+                            lambda name, *a: wrap(dispatch(name, *a)) if name == "SAPI.SpVoice" else dispatch(name, *a))
+    v = speech.Speaker(mute=True)
+    assert v._ready.wait(15) and _until(lambda: v.engine)
+    v.speed, v.volume = 0, 100
+    return v
+
+
+def test_spelling_piece_is_slower_and_followed_by_silence(speech, monkeypatch):
+    v = _real_voice(speech, monkeypatch)
+    v.say("bi")
+    _settled(v)
+    normal = len(v._audio)
+    v.say("bi", speed_offset=-2, pause_ms=250)
+    _settled(v)
+    audio, pause = v._audio, v._hz * 250 // 1000
+    assert normal > 0 and len(audio) - pause > normal
+    assert not audio[-pause:].any()
+
+
+def test_last_text_skips_unremembered(speech, monkeypatch):
+    v = _real_voice(speech, monkeypatch)
+    assert v.last_text == ""
+    v.say("ciao")
+    v.say("x", remember=False)
+    assert v.last_text == "ciao"
+    v.say_assistant("risposta", 1)
+    assert v.last_text == "risposta"
+
+
+def test_prepare_keeps_both_speeds(speech, monkeypatch):
+    v = _real_voice(speech, monkeypatch)
+    v.prepare(["a"], ["bi"], -2)
+    assert _until(lambda: ("a", 0, True) in v._cache and ("bi", -2, True) in v._cache)
+
+
+def test_beep_goes_before_its_sentence_in_order(speech, monkeypatch):
+    import numpy as np
+
+    v = _real_voice(speech, monkeypatch)
+    v.say("a")
+    _settled(v)
+    before = len(v._audio)
+    v.say("bi", interrupt=False, beep="maiuscola")
+    _settled(v)
+    audio, beep = v._audio, speech._sound("maiuscola", v._hz)
+    assert before and audio[:before].any()                      # "a" first
+    assert np.array_equal(audio[before:before + len(beep)], beep)  # then the beep
+    assert audio[before + len(beep):].any()                     # then "bi"
+    tone = audio[before:before + v._hz * 40 // 1000].astype(np.float32)
+    assert abs(np.argmax(np.abs(np.fft.rfft(tone))) * v._hz / len(tone) - 1500) < 50
+
+
+def test_windows_engine_uses_cache(speech, monkeypatch):
+    spoken = []
+
+    class Counting:
+        def __init__(self, real):
+            object.__setattr__(self, "_real", real)
+
+        def Speak(self, text, flags):
+            spoken.append(text)
+            return self._real.Speak(text, flags)
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+        def __setattr__(self, name, value):
+            setattr(self._real, name, value)
+
+    v = _real_voice(speech, monkeypatch, wrap=Counting)
+    assert v.engine == "onecore"
+    v.say("bi")
+    _settled(v)
+    v.say("bi")
+    _settled(v)
+    assert spoken.count("bi") == 1 and len(v._audio)

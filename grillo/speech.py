@@ -64,6 +64,11 @@ _WORDS = re.compile(r"[^\s\\/]+[\\/]?|[\\/]")
 _PIECES = re.compile(r"(?<=[,;:.!?])\s+")  # where a sentence can be split without it being heard
 
 
+def _speed(v: int) -> int:
+    """A speed brought within SPEED (a spelling piece is slower than the voice, but not below the minimum)."""
+    return max(SPEED[0], min(SPEED[1], v))
+
+
 
 def _description(token) -> str:
     try:
@@ -150,12 +155,16 @@ class Speaker:
         self._marks: list[list] = []
         self._output = 0.0                # latency declared by the audio stream, in seconds
         self._hz = 0                      # frequency of the audio stream, when the voice is ready
-        # Pieces already synthesized with Piper, by (text, speed, breath): sentences prepared in advance
+        # Pieces already synthesized (Piper or Windows voice), by (text, speed, breath): sentences prepared in advance
         # stay always, the last pieces said until _REMEMBER newer ones arrive.
         self._cache: dict[tuple[str, int, bool], np.ndarray] = {}
         self._recent: collections.OrderedDict[tuple[str, int, bool], np.ndarray] = collections.OrderedDict()
-        self._short_phrases: list[str] = []
-        self._to_prepare: list[str] = []
+        # The short sentences to keep ready, as (text, speed offset): the voice's ones (0) and the spelling ones
+        # (_spelling_offset); _to_prepare are those still to synthesize, as (text, speed), the next one last.
+        self._short_phrases: list[tuple[str, int]] = []
+        self._spelling_offset = 0
+        self._to_prepare: list[tuple[str, int]] = []
+        self.last_text = ""  # the last sentence said to be remembered (say with remember, say_assistant)
         self._ready = threading.Event()
         threading.Thread(target=self._work_lock, name="voce-lettore", daemon=True).start()
         threading.Thread(target=self._announce_spoken, name="voce-detti", daemon=True).start()
@@ -164,7 +173,8 @@ class Speaker:
 
     def say(self, text: str, interrupt: bool = True, since: float | None = None, force: bool = False,
            generation: int | None = None, raw: bool = False, written: bool = False,
-           on_start: Callable[[], None] | None = None) -> None:
+           on_start: Callable[[], None] | None = None, speed_offset: int = 0, pause_ms: int = 0,
+           remember: bool = True, beep: str | None = None) -> None:
         """since: when the reason to speak arose (the key, the event), to measure the real delay.
         interrupt silences the earlier reading, not the assistant's answer: that one stops
         while the reader speaks and then resumes (only silence() silences it, that is a user key).
@@ -175,8 +185,14 @@ class Speaker:
         written: it is the text of a field or a document. Only the user's dictionary counts, without
         the built-in English words: there you must hear what is written.
         on_start: called (from the audio thread: it must only enqueue) when the sentence starts to
-        play. Not called if the sentence does not play: voice off, silenced, synthesis failed."""
+        play. Not called if the sentence does not play: voice off, silenced, synthesis failed.
+        speed_offset: added to the voice's speed for this sentence (a slower spelling piece).
+        pause_ms: silence after the sentence, if it was not interrupted.
+        remember: it becomes last_text (not for the spelling pieces, which repeat the sentence).
+        beep: a sound of _SOUNDS just before the sentence, in its turn in the queue (sound() would play at once)."""
         text = " ".join(str(text).split())
+        if remember and text:
+            self.last_text = text
         if self.pronunciation and text and not raw:
             text = self.pronunciation(text, integrate=not written)
         if interrupt:
@@ -188,6 +204,12 @@ class Speaker:
             stages = {"richiesta": now}
             if on_start is not None:
                 stages["al_via"] = on_start
+            if speed_offset:
+                stages["_velocita"] = speed_offset
+            if pause_ms:
+                stages["_pausa"] = pause_ms
+            if beep:
+                stages["_bip"] = beep
             work, signal = self._stages
             if since <= work <= now:  # the reader's work that led to this sentence, not an earlier one
                 stages["lavoro"] = work
@@ -204,6 +226,8 @@ class Speaker:
     def say_assistant(self, text: str, n: int) -> None:
         """An assistant answer said with this voice, on the assistant's channel."""
         text = " ".join(str(text).split())
+        if text:
+            self.last_text = text
         if self.pronunciation and text:
             text = self.pronunciation(text)
         if not text or not self.activate:
@@ -257,12 +281,19 @@ class Speaker:
         with self._lock:
             return bool(self._ass)
 
-    def prepare(self, phrases: list[str]) -> None:
+    def prepare(self, phrases: list[str], spelling: list[str] = (), spelling_offset: int = 0) -> None:
         """Short sentences (letters, digits, symbols) to synthesize in advance, when the voice is free:
-        the echo of characters no longer waits for synthesis."""
-        self._short_phrases = list(dict.fromkeys(phrases))
-        self._to_prepare = list(reversed(self._short_phrases))
+        the echo of characters no longer waits for synthesis. spelling: the pieces of spelling, kept
+        ready at the speed of the voice plus spelling_offset. It replaces the earlier lists."""
+        self._spelling_offset = spelling_offset
+        self._short_phrases = [(t, 0) for t in dict.fromkeys(phrases)] \
+            + [(t, spelling_offset) for t in dict.fromkeys(spelling)]
+        self._to_prepare = self._series()
         self._wake()
+
+    def _series(self) -> list[tuple[str, int]]:
+        """The short sentences to prepare, as (text, speed) at the current speed, the first one last."""
+        return [(t, _speed(self.speed + o)) for t, o in reversed(self._short_phrases)]
 
     def _wake(self) -> None:
         """An empty item in the queue: the voice, waiting idle, notices there is something to prepare."""
@@ -300,7 +331,7 @@ class Speaker:
 
     def change_speed(self, step: int) -> int:
         self.speed = max(SPEED[0], min(SPEED[1], self.speed + step))
-        self._to_prepare = list(reversed(self._short_phrases))  # the short sentences, at the new speed
+        self._to_prepare = self._series()  # the short sentences, both series, at the new speed
         self._wake()
         return self.speed
 
@@ -372,13 +403,21 @@ class Speaker:
 
         done_one = False  # there is a sentence taken from the queue and not yet closed (see speak)
 
-        def windows(text: str):
-            mem = win32com.client.Dispatch("SAPI.SpMemoryStream")
-            mem.Format.Type = data_format
-            voice.AudioOutputStream = mem
-            voice.Rate = self.speed
-            voice.Speak(text, _NON_XML)
-            yield _trim(np.frombuffer(bytes(mem.GetData()), dtype=np.int16), hz)
+        def windows(text: str, v: int, fixed: bool = False):
+            # Short sentences from memory, as with Piper: the Windows voices are fast, but a letter
+            # from memory is there at once.
+            key = (text, v, True)
+            pcm = self._remembered(key, fixed)
+            if pcm is None:
+                mem = win32com.client.Dispatch("SAPI.SpMemoryStream")
+                mem.Format.Type = data_format
+                voice.AudioOutputStream = mem
+                voice.Rate = v
+                voice.Speak(text, _NON_XML)
+                pcm = _trim(np.frombuffer(bytes(mem.GetData()), dtype=np.int16), hz)
+                if fixed or len(text) <= _SHORT_CHUNK:
+                    self._remember(key, pcm, fixed)
+            yield pcm
 
         while True:
             if done_one:
@@ -388,13 +427,19 @@ class Speaker:
                 # With the voice idle for a while it prepares the short sentences, one at a time: never while the
                 # reader is in use, where it would steal the processor from the real sentence (measured with 0.3 s of
                 # waiting: a key arriving during a preparation waited up to 130 ms more).
-                gen, text, since, n, stages = self._queue.get(timeout=PREPARE_AFTER if piper and self._to_prepare else None)
+                gen, text, since, n, stages = self._queue.get(timeout=PREPARE_AFTER if self._to_prepare else None)
             except queue.Empty:
-                self._prepare_one(piper, hz)
+                try:
+                    self._prepare_one(piper, hz, windows)
+                except Exception:
+                    log.exception("Preparation of the short sentences failed")  # the voice thread must not end
                 continue
             done_one = True
             stages["presa"] = time.perf_counter()
             on_start = stages.pop("al_via", None)
+            v = _speed(self.speed + stages.pop("_velocita", 0))
+            pause = int(hz * stages.pop("_pausa", 0) / 1000)
+            beep = stages.pop("_bip", None)
             assistant = n is not None
             if gen != (self._gen_ass if assistant else self._gen):
                 if assistant:
@@ -402,7 +447,9 @@ class Speaker:
                 continue  # in the meantime a key arrived: it is no longer needed
             first, finished = True, True
             try:
-                for pcm in (self._synthesize_piper(piper, text, hz) if piper else windows(text)):
+                for pcm in (self._synthesize_piper(piper, text, hz, v) if piper else windows(text, v)):
+                    if first and beep and not assistant:
+                        pcm = np.concatenate((_sound(beep, hz), pcm))  # the beep in its turn, before the sentence
                     if self.volume < 100:
                         pcm = (pcm.astype(np.int32) * self.volume // 100).astype(np.int16)
                     with self._lock:
@@ -423,6 +470,10 @@ class Speaker:
                     first = False
             except Exception:
                 log.exception("Speech synthesis failed for %r", text[:80])
+            if pause and not first and not assistant:
+                with self._lock:
+                    if gen == self._gen:  # not after an interrupted sentence
+                        self._audio = np.concatenate((self._audio, np.zeros(pause, np.int16)))
             if assistant:
                 with self._lock:
                     if finished and gen == self._gen_ass:
@@ -431,15 +482,23 @@ class Speaker:
                 if finished is not None:
                     self._spoken_texts.put((n, "interrotto"))
 
-    def _prepare_one(self, piper, hz: int) -> None:
-        if not self._to_prepare:
+    def _prepare_one(self, piper, hz: int, windows=None) -> None:
+        """One short sentence synthesized in advance, with Piper or (windows) with the Windows voice."""
+        # The reader thread can replace the list at any moment (prepare, change_speed): one reference only,
+        # otherwise between the check and the pop the list could have become empty.
+        items = self._to_prepare
+        if not items:
             return
-        text = self._to_prepare.pop()
-        # The sentences prepared at another speed are no longer needed: without this, every speed change would
-        # keep another series in memory.
-        self._cache = {k: pcm for k, pcm in self._cache.items() if k[1] == self.speed}
+        text, v = items.pop()
         try:
-            self._chunk(piper, text, self.speed, True, hz, fixed=True)
+            # The sentences prepared at another speed are no longer needed: without this, every speed change would
+            # keep another series in memory. The two series stay: the voice's speed and the spelling one.
+            speeds = {self.speed, _speed(self.speed + self._spelling_offset)}
+            self._cache = {k: pcm for k, pcm in self._cache.items() if k[1] in speeds}
+            if piper:
+                self._chunk(piper, text, v, True, hz, fixed=True)
+            elif windows is not None:
+                list(windows(text, v, fixed=True))
         except Exception as e:
             log.debug("Short phrase %r not prepared: %s", text, e)
 
@@ -487,10 +546,10 @@ class Speaker:
             str(model), sess_options=options, providers=["CPUExecutionProvider"]),
             espeak_data_dir=Path(espeak), download_dir=Path.cwd())
 
-    def _synthesize_piper(self, piper, text: str, hz: int):
+    def _synthesize_piper(self, piper, text: str, hz: int, v: int | None = None):
         """One piece at a time: the first plays while the others are synthesized (Piper runs at about
-        ten times real time, so between one piece and the next there is no gap)."""
-        v = self.speed
+        ten times real time, so between one piece and the next there is no gap). v: the speed, the voice's one if None."""
+        v = self.speed if v is None else v
         chunks = [p for p in _PIECES.split(text) if p.strip()]
         # A long start without commas (a path, a whole sentence) would make us wait half a
         # second: the first words start by themselves. A small break is heard, but the sound arrives
@@ -510,12 +569,7 @@ class Speaker:
         and remembered. fixed: a sentence prepared in advance, which is not forgotten. None: nothing to say.
         Only from the voice thread."""
         key = (chunk, v, breath)
-        pcm = self._cache.get(key)
-        if pcm is None:
-            pcm = self._recent.pop(key, None)
-            if pcm is not None:
-                self._remember(key, pcm, fixed)  # it goes back among the most recent
-        if pcm is not None:
+        if (pcm := self._remembered(key, fixed)) is not None:
             return pcm
         # The reader's speed (-10..10) becomes the duration of the sounds: 3 -> 0.77, 10 -> 0.5.
         cfg = self._piper_cfg(length_scale=1 / (1 + 0.1 * v) if v >= 0 else 1 - 0.1 * v)
@@ -527,6 +581,15 @@ class Speaker:
                                   since, breath=breath), since, hz)
         if fixed or len(chunk) <= _SHORT_CHUNK:
             self._remember(key, pcm, fixed)
+        return pcm
+
+    def _remembered(self, key: tuple[str, int, bool], fixed: bool = False) -> np.ndarray | None:
+        """A piece already synthesized (any engine), or None. Only from the voice thread."""
+        pcm = self._cache.get(key)
+        if pcm is None:
+            pcm = self._recent.pop(key, None)
+            if pcm is not None:
+                self._remember(key, pcm, fixed)  # it goes back among the most recent
         return pcm
 
     def _remember(self, key: tuple[str, int, bool], pcm: np.ndarray, fixed: bool) -> None:
@@ -724,6 +787,7 @@ _SOUNDS = {  # (frequency, milliseconds) one after the other
     "errore": ((440, 110), (330, 160)),
     "fatto": ((880, 60),),
     "rotore": ((784, 50), (988, 60)),   # entering touchpad mode
+    "maiuscola": ((1500, 40),),          # before a capital letter, when spelling
 }
 
 

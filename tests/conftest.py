@@ -90,9 +90,23 @@ class _FakeVoice:
         self.activate = True
         self._short_phrases = []
         self._to_prepare = []
+        self.last_text = ""
+        self.calls = []  # (text, keyword arguments) of each say, for the tests that look at how it was said
 
-    def say(self, text, *args, **kw):
+    def say(self, text, interrupt=True, since=None, force=False, generation=None, raw=False, written=False,
+            on_start=None, speed_offset=0, pause_ms=0, remember=True, beep=None):
         self.spoken.append(text)
+        self.calls.append((text, {"interrupt": interrupt, "generation": generation, "raw": raw,
+                                  "written": written, "speed_offset": speed_offset, "pause_ms": pause_ms,
+                                  "remember": remember, "beep": beep}))
+        if remember and text:  # like the Speaker: the spelling pieces are not remembered
+            self.last_text = " ".join(str(text).split())
+
+    def prepare(self, phrases, spelling=(), spelling_offset=0):
+        pass
+
+    def sound(self, name):
+        pass
 
     def _wake(self):
         pass
@@ -105,6 +119,9 @@ class _FakeVoice:
 
     def change_speed(self, step):
         return self._Voice.change_speed(self, step)
+
+    def _series(self):
+        return self._Voice._series(self)
 
     def change_volume(self, step):
         return self._Voice.change_volume(self, step)

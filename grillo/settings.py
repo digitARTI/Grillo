@@ -306,6 +306,19 @@ def _schema() -> dict[str, Setting]:
            'is faster (measured on 2026-11-18: 70 ms against 95 with 2 for "Send, button"); with few, the '
            "rest of the processor is left to the app being read."), process="lettore", minimum=0, maximum=16,
         advanced=True)
+    add("reader.spelling_alphabet", "testo", "traditional", N_("Phonetic alphabet"), "voce_lettore",
+        N_("The words used to spell phonetically, when a reading command is pressed three times."),
+        process="lettore", immediately=True,
+        choices=("traditional", "singers", "footballers", "politicians"),
+        choice_names=(N_("Traditional"), N_("Singers"), N_("Footballers"), N_("Politicians of the First Republic")))
+    add("reader.spelling_rate", "intero", -2, N_("Spelling rate"), "voce_lettore",
+        N_("From -5 to 0: how much slower than the voice the letters are said when spelling."),
+        process="lettore", immediately=True, minimum=-5, maximum=0)
+    add("reader.spelling_pause", "intero", 250, N_("Pause between spelled letters (milliseconds)"),
+        "voce_lettore", N_("From 0 to 1000."), process="lettore", immediately=True, minimum=0, maximum=1000)
+    add("reader.capital_beep", "si_no", False, N_("Beep before capital letters when spelling"), "voce_lettore",
+        N_("A short beep before a capital letter, besides the word that says it is a capital."),
+        process="lettore", immediately=True)
 
     # --- Assistant voice ------------------------------------------------------------------------
     # Voice and transcription on the PC only (decision of 20/11/2026): no audio to network services.
@@ -334,6 +347,16 @@ def _schema() -> dict[str, Setting]:
         immediately=True)
     add("keyboard.echo_words", "si_no", True, N_("Speak typed words"), "tastiera",
         N_("Says each word you finish. You can also change it with Grillo+3."), process="lettore", immediately=True)
+    add("keyboard.repeat_time", "intero", 500, N_("Time to press a command again (milliseconds)"), "tastiera",
+        N_("Pressing a reading command again within this time spells what it read: twice spells, three times "
+           "spells phonetically. From 200 to 5000."), process="lettore", immediately=True, minimum=200,
+        maximum=5000)
+    add("keyboard.spell_first_press", "si_no", False, N_("Spell at the first press"), "tastiera",
+        N_("The reading commands spell at once: once spells, twice spells phonetically."),
+        process="lettore", immediately=True)
+    add("keyboard.phonetic_second_press", "si_no", False, N_("Phonetic spelling at the second press"),
+        "tastiera", N_("Pressing a reading command twice spells phonetically, without the plain spelling."),
+        process="lettore", immediately=True)
 
     # --- Web pages ------------------------------------------------------------------------------
     add("web.reread_after", "decimale", 5.0, N_("Read the page again after (seconds)"), "web",
