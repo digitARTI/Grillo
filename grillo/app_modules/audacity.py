@@ -121,9 +121,9 @@ class AudacityModule(Module):
         if kind == "split":
             return _("Split at {time}").format(time=time)
         if kind == "paste":
-            old, new = _selection(before), _selection(after)
-            if old is not None and new is not None and new > old:
-                return _("Pasted {duration} at {time}").format(duration=_length(new - old), time=time)
+            new = _selection(after)   # Audacity selects what it pasted
+            if new:
+                return _("Pasted {duration} at {time}").format(duration=_length(new), time=time)
             return _("Pasted at {time}").format(time=time)
         if kind == "undo":
             return _("Undone. Cursor at {time}").format(time=time)

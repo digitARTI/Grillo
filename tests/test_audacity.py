@@ -152,6 +152,12 @@ def test_paste_says_how_much_and_where(language_en):
         "Pasted 10.0 seconds at 0:02.0"
 
 
+def test_paste_over_a_selection_says_what_was_pasted(language_en):
+    # Audacity selects what it pasted: 1 s replaced with 2 s leaves 2 s selected
+    assert m.consequence("paste", before(start=1.0, end=2.0), after(start=1.0, end=3.0)) == \
+        "Pasted 2.0 seconds at 0:01.0"
+
+
 def test_paste_without_a_new_selection_says_only_where(language_en):
     assert m.consequence("paste", before(start=2.0, end=2.0), after(start=4.0, end=4.0)) == "Pasted at 0:04.0"
 
