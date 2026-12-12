@@ -21,7 +21,7 @@
 - Fonetica: le lettere senza parola nell'alfabeto usano il nome della lettera, **mai** una parola inglese. L'alfabeto segue `general.language`.
 - Ogni pezzo di spelling si dice con `raw=True, written=True`.
 - Stringhe nuove con `_()` / `N_()` e traduzione in `grillo/locale/it/LC_MESSAGES/grillo.po` (poi `python tools/i18n.py compile`).
-- Le prove `*_windows.py` si lanciano su Reborn (vedi memoria del progetto), le altre anche su macOS.
+- Le prove `*_windows.py` si lanciano su elitedesk (`ssh elitedesk`, cartella `C:\Tests\grillo\spelling`, ambiente `C:\Tests\grillo\.venv`), le altre anche su macOS.
 
 ## Da rivedere con attenzione
 
@@ -119,9 +119,9 @@ def test_character_code():
   - `test_prepare_keeps_both_speeds`: dopo `prepare(["a"], ["bi"], -2)` e preparazione completata, in `_cache` ci sono `("a", speed, True)` e `("bi", speed - 2, True)`.
   - `test_beep_goes_before_its_sentence_in_order`: `say("a")`, poi `say("bi", interrupt=False, beep="maiuscola")` → nell'audio accodato il bip (1500 Hz) sta dopo i campioni di "a" e prima di quelli di "bi".
   - `test_windows_engine_uses_cache`: con il motore OneCore, la seconda `say("bi")` non chiama la sintesi (contatore su `voice.Speak` finto).
-- [ ] **Passo 2:** lanciare su Reborn `python -m pytest tests/test_speech_windows.py -q` → le quattro FALLISCONO.
+- [ ] **Passo 2:** lanciare su elitedesk `python -m pytest tests/test_speech_windows.py -q` → le quattro FALLISCONO.
 - [ ] **Passo 3:** implementare come sopra.
-- [ ] **Passo 4:** su Reborn tutta la suite `python -m pytest -q tests` → PASSA.
+- [ ] **Passo 4:** su elitedesk tutta la suite `python -m pytest -q tests` → PASSA.
 - [ ] **Passo 5:** commit `feat(speech): spelling pieces, last text, cache for every engine`.
 
 ### Task 3: Pressioni contate, impostazioni e spelling sui comandi esistenti
@@ -157,9 +157,9 @@ def test_character_code():
   - Tab ×2 su un pulsante "OK" → `["o", "maiuscola", "cappa", "maiuscola"]`.
   - Tab ×2 senza focus → `_("No element has focus")`.
   - In `tests/test_settings.py`: le sette chiavi esistono con tipo, predefinito e limiti dei Vincoli globali.
-- [ ] **Passo 2:** su Reborn `python -m pytest tests/test_spelling_windows.py tests/test_settings.py -q` → FALLISCONO.
+- [ ] **Passo 2:** su elitedesk `python -m pytest tests/test_spelling_windows.py tests/test_settings.py -q` → FALLISCONO.
 - [ ] **Passo 3:** implementare le interfacce sopra; aggiornare spiegazioni e guide dei cinque comandi ("premuto due volte compita, tre volte in fonetico").
-- [ ] **Passo 4:** su Reborn tutta la suite → PASSA (anche test_commands_windows, test_no_untranslated, test_string_lookups).
+- [ ] **Passo 4:** su elitedesk tutta la suite → PASSA (anche test_commands_windows, test_no_untranslated, test_string_lookups).
 - [ ] **Passo 5:** commit `feat(reader): repeated presses spell line, selection, focus, object and title`.
 
 ### Task 4: Comandi nuovi K, Shift+K e X
@@ -178,9 +178,9 @@ def test_character_code():
   - `(False, False, VK["x"]): ("spell_last", "X", _("spells the last thing said"))` — 1 pressione compita `voice.last_text`, 2 in fonetico (con `spell_first_press` irrilevante); vuoto → `_("Nothing to spell")`.
 
 - [ ] **Passo 1: prove che falliscono:** K ×1 su "Ciao mondo" con cursore in "mondo" → `"mondo"`; K ×2 → `["emme", "o", "enne", "di", "o"]`; Shift+K ×1/×2/×3 su "é" → `character("é")`, `["e accento acuto"]`, `character_code("é")`; X dopo `say("codice 4B")` → pezzi di "codice 4B"; X dopo un'eco di digitazione → compita la frase precedente all'eco; X all'avvio → `_("Nothing to spell")`; K senza campo di testo → `_("There is no text to read here")`.
-- [ ] **Passo 2:** su Reborn → FALLISCONO.
+- [ ] **Passo 2:** su elitedesk → FALLISCONO.
 - [ ] **Passo 3:** implementare; guide e spiegazioni per K, Shift+K, X.
-- [ ] **Passo 4:** su Reborn tutta la suite → PASSA.
+- [ ] **Passo 4:** su elitedesk tutta la suite → PASSA.
 - [ ] **Passo 5:** commit `feat(reader): word, character and last-sentence spelling commands`.
 
 ### Task 5: Prova dal vivo e registrazioni per l'ascolto
@@ -188,8 +188,8 @@ def test_character_code():
 **File:**
 - Crea: `tools/record_alphabets.py` — per una lingua e un motore, sintetizza ogni pezzo di ogni alfabeto con la voce del lettore e scrive un WAV per alfabeto (`<lingua>-<motore>-<alfabeto>.wav`, pezzi separati dalla pausa di spelling) in una cartella data. Si prova lanciandolo (Passo 3), senza prove pytest.
 
-- [ ] **Passo 1:** su Reborn, prova dal vivo come da memoria [[prove-lettore-su-reborn]] (tasti iniettati, Blocco note in primo piano): L ×1/×2/×3, K, Shift+K, Shift+S, Tab, X, con Insert e con BlocMaiusc, a 500 ms e a 1500 ms. Atteso: le sequenze delle prove del Task 3 e 4 si sentono nei log della voce (`Speaker.spoken`).
+- [ ] **Passo 1:** su elitedesk, prova dal vivo (procedura della memoria [[prove-lettore-su-reborn]], adattata a elitedesk) (tasti iniettati, Blocco note in primo piano): L ×1/×2/×3, K, Shift+K, Shift+S, Tab, X, con Insert e con BlocMaiusc, a 500 ms e a 1500 ms. Atteso: le sequenze delle prove del Task 3 e 4 si sentono nei log della voce (`Speaker.spoken`).
 - [ ] **Passo 2:** controllare con Piper, SAPI5 e OneCore che `_trim` non tagli l'inizio di "a", "e", "o", "i", "acca" (durata del pezzo > 120 ms) e che la pausa si senta.
-- [ ] **Passo 3:** `python tools/record_alphabets.py --language it --out C:\Grillo-prove\alfabeti` per i tre motori, e `--language en` per NATO; copiare i WAV sul Mac e mandarli all'utente con SendUserFile.
+- [ ] **Passo 3:** `python tools/record_alphabets.py --language it --out C:\Tests\grillo\spelling\alfabeti` per i tre motori, e `--language en` per NATO; copiare i WAV sul Mac e mandarli all'utente con SendUserFile.
 - [ ] **Passo 4:** **fermarsi**: la release aspetta l'ascolto dell'utente. Le correzioni toccano solo i JSON del Task 1.
 - [ ] **Passo 5:** commit `tools: record spelling alphabets for listening`.

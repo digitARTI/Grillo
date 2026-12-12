@@ -172,10 +172,10 @@ Tutte si applicano subito, senza riavviare.
 ## Ascolto prima della release
 
 - Le parole degli alfabeti, i nomi delle lettere e i testi delle lettere difficili stanno in un **file di dati a parte** per lingua, non sparsi nel codice. Correggerli dopo l'ascolto non tocca la logica.
-- Prima della release si registrano su Reborn, con le voci italiane di Grillo, i quattro alfabeti italiani (lettere, maiuscole, accentate, parole fonetiche) e il NATO con le voci inglesi. I file audio vanno al proprietario del progetto, che li ascolta e approva o corregge le parole.
+- Prima della release si registrano sul PC Windows di prova (elitedesk), con le voci italiane di Grillo, i quattro alfabeti italiani (lettere, maiuscole, accentate, parole fonetiche) e il NATO con le voci inglesi. I file audio vanno al proprietario del progetto, che li ascolta e approva o corregge le parole.
 - La release aspetta questo ascolto.
 
-## Da provare sul PC Windows (Reborn)
+## Da provare sul PC Windows (elitedesk)
 
 - Le lettere singole, le parole fonetiche dei quattro alfabeti e la parola "maiuscola" con Piper, SAPI5 e OneCore italiani, e NATO con le voci inglesi.
 - Che le pause tra le lettere si sentano davvero e che `_trim` non tagli l'inizio delle lettere con SAPI5 e OneCore.
