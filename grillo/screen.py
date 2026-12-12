@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image
 
-from . import decider, ocr, choice
+from . import command_gate, decider, ocr, choice
 from .i18n import _
 from .languages import profile
 from .tools import DESCRIBERS, bring_to_front, tool
@@ -1073,6 +1073,8 @@ def click(number: int = 0, goal: str = "") -> str:
             return note or f"Where [{c.id}] {c.label()} was there is now something else: read the screen again"
         c = again
     _resolved.pop((goal, win32gui.GetForegroundWindow()), None)
+    if not command_gate.input_allowed():
+        return "In apps started as administrator the click must be given from the keyboard: I did not click"
     how = _click(c)
     log.info("Clicked [%d] %s (%s)", c.id, c.label(), how)
     return f"Clicked [{c.id}] {c.label()} in «{title}»{moved}"

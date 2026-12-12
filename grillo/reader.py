@@ -26,7 +26,7 @@ from .dictionary import Pronunciation
 from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
 from .gestures import Gestures
-from . import commands, settings
+from . import command_gate, commands, elevation, settings
 from .i18n import _, current_language, ngettext, pgettext
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
@@ -866,6 +866,8 @@ class Reader:
         if vk in (0x25, 0x26, 0x27, 0x28, 0x0D) and self.rotor_context() == "web":
             self._quick(False, False, vk, t)   # in a page in navigation the arrows and Enter are Grillo's
             return
+        if not command_gate.input_allowed():
+            return
         self._key_at, self._vk, self._word = t, vk, ""
         if vk == 0x0D:
             self._line = None   # Enter: the line is no longer the same (as from the keyboard)
@@ -1283,6 +1285,9 @@ class Reader:
         preceded by a neutral key so the application does not open the menu bar; from the touchpad gestures
         there is no Alt and the arrow goes alone. All "fake" keys: the hook lets them through without counting them
         (see keys.Keys._key)."""
+        if not command_gate.input_allowed():
+            return
+
         def press(vk: int, flag: int = 0) -> None:  # with the scan code, like a real key
             user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flag, 0)
 
@@ -1598,7 +1603,18 @@ class Reader:
             name = msg.get("nome", "")
             if name in {c[0] for c in COMMANDS.values()} and name not in ("close", "talk_to_assistant"):
                 self.voice.origin = time.perf_counter()
-                getattr(self, commands.method(name))()
+                method = commands.method(name)
+                if not command_gate.allowed(method, elevation.has_ui_access(), elevation.foreground_elevated):
+                    # With uiAccess, over an administrator's app, what arrives from the channel does not act.
+                    self.voice.say(_("In apps started as administrator, give this command from the keyboard."))
+                    return
+                # The command runs here, in this thread and to the end: the ContextVar reaches whatever it
+                # calls (the places that generate input ask command_gate.input_allowed()).
+                token = command_gate.from_channel.set(True)
+                try:
+                    getattr(self, method)()
+                finally:
+                    command_gate.from_channel.reset(token)
 
     def _ask_confirm(self, text: str) -> None:
         """A risky assistant action: the question is said at once and S or N is awaited."""
@@ -1931,6 +1947,8 @@ class Reader:
             mouse_click = _("Double click on") if shift else _("Right click on") if vk == 0x5D else _("Click on")
             self._exit_review(f"{mouse_click} {self._review_phrase(i)}")
         elif vk == VK["spazio"] and not ctrl:  # only the mouse over: for the suggestions that appear
+            if not command_gate.input_allowed():
+                return
             user32.SetCursorPos(*elements[i].center)
             self.voice.say(_("Mouse moved here"))
         elif ch and ch.strip():  # a letter: the next text that starts like that

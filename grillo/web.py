@@ -32,7 +32,7 @@ import threading
 import time
 from typing import Callable
 
-from . import events
+from . import command_gate, events
 from .i18n import _, ngettext
 from .settings import read
 from .keys import VK
@@ -450,8 +450,9 @@ class Page:
         # scrolls), but it is a question to the browser and must not delay the sound.
         try:
             if v.tab:
-                self._mine = (v.rid, time.perf_counter())
-                v.el.SetFocus()
+                if command_gate.input_allowed():
+                    self._mine = (v.rid, time.perf_counter())
+                    v.el.SetFocus()
             else:
                 from comtypes.gen.UIAutomationClient import IUIAutomationScrollItemPattern
 
@@ -491,7 +492,8 @@ class Page:
                 self._keys()
                 self._mine = (v.rid, time.perf_counter())
                 try:
-                    v.el.SetFocus()
+                    if command_gate.input_allowed():
+                        v.el.SetFocus()
                 except Exception:
                     pass
                 self.voice.say(_("focus mode"), since=t)

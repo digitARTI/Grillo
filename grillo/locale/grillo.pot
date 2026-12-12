@@ -1543,6 +1543,10 @@ msgstr ""
 msgid "In a field or a document, reads the line with the cursor."
 msgstr ""
 
+#: grillo/reader.py grillo/review.py
+msgid "In apps started as administrator, give this command from the keyboard."
+msgstr ""
+
 #: grillo/settings.py
 msgid "In modelli\\decisore. Chosen with tools/bench_local_decider.py on 2026-11-20."
 msgstr ""

@@ -18,6 +18,7 @@ import time
 from ctypes import wintypes
 from dataclasses import dataclass
 
+from . import command_gate
 from .i18n import _
 
 log = logging.getLogger("grillo.review")
@@ -301,6 +302,8 @@ def click(e: Element, window: int, how_many: int = 1, right: bool = False) -> st
     """A real mouse click at the center of the element. First it checks that at that point there is
     the reviewed window itself: if something covers it in the meantime, it does not click. It returns an empty
     string if it clicked, otherwise the reason."""
+    if not command_gate.input_allowed():
+        return _("In apps started as administrator, give this command from the keyboard.")
     x, y = e.center
     below = user32.WindowFromPoint(wintypes.POINT(x, y))
     root = user32.GetAncestor(below, 2) if below else None  # GA_ROOT
