@@ -34,6 +34,8 @@ READING = frozenset({
 })
 
 # True while a command that arrived from the channel runs (in the reader's thread, see Reader._channel).
+# The ContextVar does not follow deferred callbacks (for example web.go_kind -> _wait_for(..., lambda: ...),
+# which run later from the reader's loop): the limit is applied by Reader._channel to the whole command.
 from_channel: contextvars.ContextVar[bool] = contextvars.ContextVar("grillo_from_channel", default=False)
 
 

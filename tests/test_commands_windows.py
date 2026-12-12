@@ -302,3 +302,31 @@ def test_input_points_do_nothing_inside_a_refused_channel_command(settings_tmp, 
     finally:
         command_gate.from_channel.reset(token)
     assert not sent
+
+
+def test_web_arrive_does_not_move_focus_or_scroll_in_a_refused_channel_command(settings_tmp, monkeypatch):
+    from grillo import command_gate, web
+
+    class El:
+        calls = []
+
+        def SetFocus(self):
+            self.calls.append("focus")
+
+        def GetCurrentPattern(self, pid):
+            self.calls.append("scroll")
+
+    _reader_with_uiaccess(monkeypatch, True)
+    for tab in (True, False):
+        el = El()
+        el.calls = []
+        w = web.Page.__new__(web.Page)
+        w.voice = _Speaker()
+        w._announcement = lambda v: "x"
+        w.index = SimpleNamespace(voices=[SimpleNamespace(el=el, tab=tab, rid=1)])
+        token = command_gate.from_channel.set(True)
+        try:
+            w._arrive(0, 0.0)
+        finally:
+            command_gate.from_channel.reset(token)
+        assert el.calls == []

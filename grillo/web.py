@@ -448,11 +448,12 @@ class Page:
         self.voice.say(text or self._announcement(v), since=t)
         # After the voice, not before: the focus follows the cursor (so Tab restarts from here and the page
         # scrolls), but it is a question to the browser and must not delay the sound.
+        if not command_gate.input_allowed():
+            return  # a refused channel command: neither the focus nor the scroll move
         try:
             if v.tab:
-                if command_gate.input_allowed():
-                    self._mine = (v.rid, time.perf_counter())
-                    v.el.SetFocus()
+                self._mine = (v.rid, time.perf_counter())
+                v.el.SetFocus()
             else:
                 from comtypes.gen.UIAutomationClient import IUIAutomationScrollItemPattern
 
