@@ -982,12 +982,29 @@ def test_an_undeclared_key_only_refreshes_the_stable_snapshot(cons):
     assert cons.voice.calls == [] and cons._stable == {"position": hms_value("0:05")}
 
 
-def test_an_undeclared_key_that_changes_nothing_reads_the_fields_at_most_twice(cons):
+def test_an_undeclared_key_that_changes_nothing_reads_the_fields_for_a_short_while(cons, reader):
     cons.now[0] = 5.0
     reads = cons.source.reads
     cons._key(0x41, "a", 5.0)   # typing in a field of the program: nothing watched moves
     cons.settle()
-    assert cons.source.reads - reads <= 2 and cons._settle_next is None and cons._settler is None
+    assert cons.source.reads - reads <= 4 and cons._settle_next is None and cons._settler is None
+    assert cons.now[0] == pytest.approx(5.0 + reader.CONFIRM_AFTER)
+
+
+def test_an_undeclared_key_that_moves_a_field_late_is_not_said_by_the_next_command(cons):
+    from grillo.consequences import Field, hms_value
+
+    end = _Texts("0:00", "0:00", "0:10", "0:10")   # Ctrl+A: the program moves the end after the first reading
+    cons._fields.append(Field("end", "end", end, hms_value))
+    cons._stable["end"] = hms_value("0:00")
+    cons.now[0] = 5.0
+    cons._key(0x41, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [] and cons._stable["end"] == hms_value("0:10")
+    cons.now[0] = 7.0
+    cons._key(0x58, "", 7.0, ctrl=True)   # a declared command that moves nothing
+    cons.settle()
+    assert cons.voice.calls == []
 
 
 def test_a_field_unreadable_for_one_reading_is_not_reported_as_changed(cons):

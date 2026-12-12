@@ -92,8 +92,8 @@ def _months() -> list[str]:
             _("September"), _("October"), _("November"), _("December")]
 
 AFTER_KEY = 0.12  # seconds: safety net if no event arrives after a key
-# seconds: a command the module confirms (split, undo...) that moved no watched field is said after this
-# (in Audacity the fields that do change have changed within 50 ms)
+# seconds: a command the module confirms (split, undo...) that moved no watched field is said after this, and
+# after any other key the fields stop being read (in Audacity the fields that do change have changed within 50 ms)
 CONFIRM_AFTER = 0.15
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
 DOUBLE_PRESS = keys.DOUBLE  # seconds: a second Grillo+P within this asks for the detail
@@ -1203,11 +1203,13 @@ class Reader:
         # A field that cannot be read this time keeps its last value: a missed reading is not a change.
         after = {**self._stable, **snapshot(self._fields)}
         self._settle_read = after
-        if not kind and after == self._stable:
+        # Still as before CONFIRM_AFTER after the key: the program has had time to move them (the first reading comes
+        # before it has even seen the key, so stopping there would leave a stale "before" for the next command).
+        quiet = after == self._stable and now - t >= CONFIRM_AFTER - 1e-9
+        if quiet and not kind:
             self._settler = self._settle_read = None   # another key, and nothing moved: no need to keep reading
             return
-        if (kind and after == self._stable and now - t >= CONFIRM_AFTER - 1e-9
-                and self.module.confirms(kind)):
+        if quiet and self.module.confirms(kind):
             # A command that changes nothing watched (a split): it is confirmed with the fields as they are.
             self._settler = self._settle_read = None
             self._say_consequence(kind, self._stable, after, t)
