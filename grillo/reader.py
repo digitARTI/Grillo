@@ -612,10 +612,11 @@ class Reader:
         now = time.perf_counter()
         # Pruning uses the longer window on purpose: a different route or a Windows notice still needs the entry.
         self._announced = {k: v for k, v in self._announced.items() if now - v[0] < REPEATED}
-        # The same text by the same route from an app is a double only within SAME_NOTICE (a repeated "1 Drums"
-        # must be heard again); by another route, or from Windows (pid 0), it keeps the longer REPEATED.
+        # The same UI Automation notification from an app is a double only within SAME_NOTICE (a repeated "1 Drums"
+        # must be heard again); live regions and alerts (the announcement route), another route, or Windows (pid 0)
+        # keep the longer REPEATED: a page or Office that repeats an area is not said again.
         when, how = self._announced.get(text, (-REPEATED, route))
-        if now - when < (SAME_NOTICE if pid and how == route else REPEATED):
+        if now - when < (SAME_NOTICE if pid and how == route == "notification" else REPEATED):
             return  # the same notice often arrives by two routes
         if now - self._spoken_by_apps.get(receivers.clean(text), -REPEATED) < REPEATED:
             return  # the app has just said it to NVDA or JAWS too: once is enough

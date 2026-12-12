@@ -779,10 +779,18 @@ def _clock(monkeypatch, reader):
 
 def test_the_same_app_notice_after_a_second_is_said_again(notices, reader, monkeypatch):
     now = _clock(monkeypatch, reader)
-    notices._announcement("1 Drums", 5, 10.0)
+    notices._notification("1 Drums", 5, "", 10.0)
     now[0] = 11.0
-    notices._announcement("1 Drums", 5, 11.0)
+    notices._notification("1 Drums", 5, "", 11.0)
     assert [c[0] for c in notices.voice.calls] == ["1 Drums", "1 Drums"]
+
+
+def test_the_same_live_region_within_two_seconds_is_said_once(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._announcement("3 results", 5, 10.0)   # a live region of a page, or an alert: the announcement route
+    now[0] = 11.0
+    notices._announcement("3 results", 5, 11.0)
+    assert [c[0] for c in notices.voice.calls] == ["3 results"]
 
 
 def test_the_same_app_notice_by_two_routes_is_said_once(notices, reader, monkeypatch):
