@@ -23,13 +23,23 @@ from typing import Callable
 
 import numpy as np
 
-from .channel import JUMP, STUCK_AFTER, Link
+from .channel import ENVIRONMENT, JUMP, STUCK_AFTER, Link
 from . import elevation
 from .settings import read
 
 log = logging.getLogger("grillo.core")
 
 EXIT_WITHIN = 1.0  # seconds the reader's thread has to take "exit" (the supervisor gives 3 in all)
+
+
+def channel_key_present(environ=os.environ) -> bool:
+    """Whether the supervisor's channel key arrived (GRILLO_CHANNEL, "address|key"). Without it the core would wait
+    for nothing: it says so in the log and stops, and the supervisor falls back (the uiAccess launcher passes it on
+    only if ShellExecuteEx gave it the supervisor's environment)."""
+    if "|" in environ.get(ENVIRONMENT, ""):
+        return True
+    log.error("No channel key (%s) from the supervisor: the core stops", ENVIRONMENT)
+    return False
 
 
 def _terminate_self() -> None:
@@ -74,7 +84,7 @@ class Core:
     def ready_flag(self) -> None:
         """Voice and keyboard ready: the supervisor can start the assistant (which loads its models and
         would first take the processor away from the reader that is getting ready)."""
-        self.col.send({"t": "pronto", "a": "supervisore"})
+        self.col.send({"t": "pronto", "a": "supervisore", "ui_access": elevation.has_ui_access()})
 
     def _message(self, msg: dict, data: bytes) -> None:
         t, voice = msg.get("t"), self.l.voice

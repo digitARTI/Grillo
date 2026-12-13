@@ -1406,6 +1406,10 @@ msgstr ""
 msgid "I can't find anything on the screen"
 msgstr ""
 
+#: grillo/supervisor.py
+msgid "I can't read apps started as administrator."
+msgstr ""
+
 #: grillo/reader.py
 msgid "I can't read the screen"
 msgstr ""

@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The supervisor starts the core with ShellExecuteEx (core_launch.py), for real.
+
+The first tests use grillo_lettore_prova.exe (uiAccess="false") in an install laid out as in test_launcher_windows.py:
+ShellExecuteEx, the environment for the time of the call, the process handle (poll, wait, kill), the core that stops
+without the channel key. test_core_with_ui_access needs the signed launcher in Program Files (a test certificate on
+the machine): it runs only with GRILLO_PROVA_UIACCESS=1, the install in GRILLO_PROVA_UIACCESS_ROOT (by default
+C:\\Program Files\\Grillo).
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
+
+if sys.platform == "win32":
+    from test_launcher_windows import PROBE, WAIT, _environment, _install, _reader_log, _run, shared_lib  # noqa: F401
+
+    from grillo import core_launch
+
+
+def test_shell_start_passes_the_environment(tmp_path, shared_lib, monkeypatch):
+    for name, value in _environment(tmp_path).items():  # APPDATA, LOCALAPPDATA of their own; GRILLO_MUTE=1
+        if name.upper().startswith(("GRILLO_", "APPDATA", "LOCALAPPDATA")):
+            monkeypatch.setenv(name, value)
+    monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
+    monkeypatch.setenv("GRILLO_RESTARTED", "prima")
+    exe = _install(tmp_path / "inst", shared_lib, PROBE)
+    process = core_launch.shell_start(exe, tmp_path / "inst", {"GRILLO_CHANNEL": "pipe|chiave", "GRILLO_RESTARTED": "1"})
+    assert process.pid
+    assert process.wait(WAIT) == 0
+    assert process.poll() == 0
+    seen = json.loads((tmp_path / "inst" / "probe.json").read_text(encoding="utf-8"))
+    env = {k.upper(): v for k, v in seen["env"].items()}
+    assert env["GRILLO_CHANNEL"] == "pipe|chiave" and env["GRILLO_RESTARTED"] == "1"
+    assert seen["argv"] == ["--core"] and Path(seen["cwd"]) == tmp_path / "inst"
+    assert "GRILLO_CHANNEL" not in os.environ and os.environ["GRILLO_RESTARTED"] == "prima"
+
+
+def test_shell_process_poll_wait_kill(tmp_path, shared_lib):
+    exe = _install(tmp_path / "inst", shared_lib, "import time\ntime.sleep(120)\n")
+    process = core_launch.shell_start(exe, tmp_path / "inst", {})
+    try:
+        time.sleep(0.5)
+        assert process.poll() is None
+        with pytest.raises(subprocess.TimeoutExpired):
+            process.wait(0.2)
+    finally:
+        process.kill()
+    assert process.wait(10) == 1 and process.poll() == 1
+    process.kill()                                     # already ended: nothing happens
+
+
+def test_shell_start_fails_with_oserror(tmp_path):
+    with pytest.raises(OSError):
+        core_launch.shell_start(tmp_path / "non_ce.exe", tmp_path, {"GRILLO_CHANNEL": "x|y"})
+    assert "GRILLO_CHANNEL" not in os.environ or os.environ["GRILLO_CHANNEL"] != "x|y"
+
+
+def test_core_without_channel_key_stops_at_once(tmp_path, shared_lib):
+    """Through the launcher, without GRILLO_CHANNEL: the core says so in its log and stops before the reader starts."""
+    exe = _install(tmp_path / "inst", shared_lib)
+    env = _environment(tmp_path)
+    env.pop("GRILLO_CHANNEL")
+    t0 = time.monotonic()
+    done = _run(exe, env=env)
+    log = _reader_log(tmp_path / "inst")
+    assert "No channel key (GRILLO_CHANNEL) from the supervisor: the core stops" in log, (done, log)
+    assert done.returncode == 1
+    assert "The reader did not start fully" not in log
+    assert time.monotonic() - t0 < WAIT
+
+
+@pytest.mark.skipif(os.environ.get("GRILLO_PROVA_UIACCESS") != "1",
+                    reason="needs the signed launcher in Program Files: GRILLO_PROVA_UIACCESS=1")
+def test_core_with_ui_access(tmp_path, monkeypatch):
+    """The real supervisor starts the installed core with the launcher: the core answers ui_access True, and a
+    Stop-Process from medium level fails (the core's own guard stops it if it gets stuck)."""
+    from grillo import supervisor
+
+    root = Path(os.environ.get("GRILLO_PROVA_UIACCESS_ROOT", r"C:\Program Files\Grillo"))
+    assert core_launch.launcher_path(root), f"no all-users install with the launcher in {root}"
+    for name in ("APPDATA", "LOCALAPPDATA"):
+        (tmp_path / name).mkdir()
+        monkeypatch.setenv(name, str(tmp_path / name))
+    monkeypatch.setenv("GRILLO_MUTE", "1")
+    monkeypatch.setattr(supervisor, "ROOT", root)
+    s = supervisor.Supervisor(["nucleo"])
+    try:
+        with s._lock:
+            s.start("nucleo")
+        f = s.children["nucleo"]
+        assert f.with_launcher and isinstance(f.process, core_launch.ShellProcess)
+        assert s.core_ready.wait(WAIT), "the core did not say pronto (no GRILLO_CHANNEL through ShellExecuteEx?)"
+        assert not s.ui_access_failed and f.with_launcher
+        pid = f.process.pid
+        stop = subprocess.run(["powershell", "-NoProfile", "-Command", f"Stop-Process -Id {pid} -Force"],
+                              capture_output=True, text=True, timeout=WAIT)
+        assert stop.returncode != 0, stop
+        time.sleep(1)
+        assert f.process.poll() is None
+    finally:
+        s.close()
+    assert f.process.poll() is not None                # "esci" on the channel closes it

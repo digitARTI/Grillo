@@ -1,0 +1,418 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""How the supervisor starts the core: with the uiAccess launcher (python\\grillo_lettore.exe, through ShellExecuteEx)
+in an all-users install, otherwise with Popen; and the fallback to Popen when the launcher does not work.
+
+shell_start and Popen are fakes: these tests run everywhere (the real ShellExecuteEx is in test_supervisor_windows.py).
+"""
+
+import os
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from grillo import core_launch, install_mode, supervisor
+from grillo.i18n import _
+
+
+class FakeProcess:
+    """A child process: alive until it is told to stop (kill) or it gets "esci" (the hub's fake gives it)."""
+
+    def __init__(self, pid: int):
+        self.pid = pid
+        self.returncode = None
+        self.killed = False
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        if self.returncode is None:
+            raise subprocess.TimeoutExpired("finto", timeout)
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
+        if self.returncode is None:
+            self.returncode = 1
+
+
+class FakeHub:
+    """The supervisor's channel: everyone is linked; "esci" closes the process of whoever gets it."""
+
+    def __init__(self, on_message):
+        self.on_message = on_message
+        self.sent: list[tuple[str, dict]] = []
+        self.processes: dict[str, FakeProcess] = {}
+
+    def environment(self):
+        return {"GRILLO_CHANNEL": "pipe|chiave"}
+
+    def send(self, who, msg, data=b""):
+        self.sent.append((who, msg))
+        if msg.get("t") == "esci" and who in self.processes and self.processes[who].returncode is None:
+            self.processes[who].returncode = 0
+        return True
+
+    def to_all(self, msg, data=b"", except_for=""):
+        for who in ("nucleo", "interfaccia", "assistente"):
+            if who != except_for:
+                self.send(who, msg, data)
+
+    def said(self, text: str) -> list[str]:
+        return [who for who, m in self.sent if text in (m.get("testo"), m.get("msg"))]
+
+
+class Launches:
+    """Records the starts: ("shell", exe, cwd, env) and ("popen", command, cwd, env)."""
+
+    def __init__(self):
+        self.calls: list[tuple] = []
+        self.shell_error: Exception | None = None
+        self._pid = 100
+
+    def _new(self) -> FakeProcess:
+        self._pid += 1
+        return FakeProcess(self._pid)
+
+    def shell_start(self, exe, cwd, env):
+        if self.shell_error:
+            raise self.shell_error
+        self.calls.append(("shell", Path(exe), Path(cwd), dict(env)))
+        return self._new()
+
+    def popen(self, command, cwd=None, env=None, **kw):
+        self.calls.append(("popen", list(command), Path(cwd), dict(env or {})))
+        return self._new()
+
+    def kinds(self) -> list[str]:
+        return [c[0] for c in self.calls]
+
+
+def _install(root: Path, all_users: bool, launcher: bool = True) -> Path:
+    (root / "python").mkdir(parents=True)
+    if launcher:
+        (root / "python" / "grillo_lettore.exe").write_bytes(b"MZ")
+    if all_users:
+        (root / install_mode.MARKER).write_text("{}", encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def make(tmp_path, monkeypatch):
+    """make(all_users=..., launcher=...) -> (supervisor, hub, launches), with the install in tmp_path."""
+    def build(all_users: bool = True, launcher: bool = True, processes=("nucleo", "interfaccia")):
+        root = _install(tmp_path / "inst", all_users, launcher)
+        launches = Launches()
+        monkeypatch.setattr(supervisor, "ROOT", root)
+        monkeypatch.setattr(supervisor.channel, "Hub", FakeHub)
+        monkeypatch.setattr(supervisor.updater, "Updater", lambda *a, **kw: None)
+        monkeypatch.setattr(supervisor.subprocess, "Popen", launches.popen)
+        monkeypatch.setattr(core_launch, "shell_start", launches.shell_start)
+        monkeypatch.setattr(supervisor, "EXIT_TIME", 0.05)
+        s = supervisor.Supervisor(list(processes))
+        original_start = s.start
+
+        def start(who, restarting=False):  # the hub's fake closes the process that gets "esci"
+            original_start(who, restarting)
+            s.hub.processes[who] = s.children[who].process
+
+        monkeypatch.setattr(s, "start", start)
+        return s, s.hub, launches
+
+    return build
+
+
+def _wait(condition, seconds: float = 5.0) -> None:
+    end = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < end, "timeout"
+        time.sleep(0.01)
+
+
+FALLBACK = "I can't read apps started as administrator."
+
+
+# --- launcher_path ------------------------------------------------------------------------------------------
+
+def test_launcher_path_all_users(tmp_path):
+    root = _install(tmp_path, all_users=True)
+    assert core_launch.launcher_path(root) == root / "python" / "grillo_lettore.exe"
+
+
+def test_launcher_path_per_user(tmp_path):
+    assert core_launch.launcher_path(_install(tmp_path, all_users=False)) is None
+
+
+def test_launcher_path_without_the_program(tmp_path):
+    assert core_launch.launcher_path(_install(tmp_path, all_users=True, launcher=False)) is None
+
+
+# --- shell_start: the environment only for the call -----------------------------------------------------------
+
+def test_shell_start_sets_the_environment_only_during_the_call(monkeypatch):
+    monkeypatch.setenv("GRILLO_RESTARTED", "prima")
+    monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
+    seen = {}
+
+    def execute(exe, cwd):
+        seen.update(channel=os.environ.get("GRILLO_CHANNEL"), restarted=os.environ.get("GRILLO_RESTARTED"))
+        return "processo"
+
+    monkeypatch.setattr(core_launch, "_shell_execute", execute)
+    out = core_launch.shell_start(Path("x.exe"), Path("."), {"GRILLO_CHANNEL": "a|b", "GRILLO_RESTARTED": "1"})
+    assert out == "processo"
+    assert seen == {"channel": "a|b", "restarted": "1"}
+    assert "GRILLO_CHANNEL" not in os.environ and os.environ["GRILLO_RESTARTED"] == "prima"
+
+
+def test_shell_start_restores_the_environment_on_error(monkeypatch):
+    monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
+    monkeypatch.setenv("GRILLO_MUTE", "0")
+
+    def execute(exe, cwd):
+        raise OSError("finto")
+
+    monkeypatch.setattr(core_launch, "_shell_execute", execute)
+    with pytest.raises(OSError):
+        core_launch.shell_start(Path("x.exe"), Path("."), {"GRILLO_CHANNEL": "a|b", "GRILLO_MUTE": "1"})
+    assert "GRILLO_CHANNEL" not in os.environ and os.environ["GRILLO_MUTE"] == "0"
+
+
+def test_shell_start_one_call_at_a_time(monkeypatch):
+    """Two threads do not mix their environments: the second waits for the first to restore its own."""
+    monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
+    inside, seen = threading.Event(), []
+    go_on = threading.Event()
+
+    def execute(exe, cwd):
+        seen.append(os.environ.get("GRILLO_CHANNEL"))
+        if not inside.is_set():
+            inside.set()
+            go_on.wait(5)
+        return None
+
+    monkeypatch.setattr(core_launch, "_shell_execute", execute)
+    first = threading.Thread(target=core_launch.shell_start, args=(Path("x"), Path("."), {"GRILLO_CHANNEL": "1"}))
+    first.start()
+    inside.wait(5)
+    second = threading.Thread(target=core_launch.shell_start, args=(Path("x"), Path("."), {"GRILLO_CHANNEL": "2"}))
+    second.start()
+    time.sleep(0.1)
+    assert seen == ["1"]                              # the second is still waiting
+    go_on.set()
+    first.join(5)
+    second.join(5)
+    assert seen == ["1", "2"] and "GRILLO_CHANNEL" not in os.environ
+
+
+# --- the supervisor -------------------------------------------------------------------------------------------
+
+def test_uses_launcher_when_all_users(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    kind, exe, cwd, env = launches.calls[0]
+    assert kind == "shell"
+    assert exe == supervisor.ROOT / "python" / "grillo_lettore.exe" and cwd == supervisor.ROOT
+    assert env["GRILLO_CHANNEL"] == "pipe|chiave"
+    assert s.children["nucleo"].process.pid == 101 and s.pid()["nucleo"] == 101
+    s.start("interfaccia")                       # only the core goes through the launcher
+    assert launches.kinds() == ["shell", "popen"]
+    assert not s.ui_access_failed
+
+
+def test_restarted_core_with_launcher_says_so(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo", restarting=True)
+    assert launches.calls[0][3]["GRILLO_RESTARTED"] == "1"
+
+
+def test_per_user_uses_popen(make):
+    s, hub, launches = make(all_users=False)
+    s.start("nucleo")
+    kind, command, cwd, env = launches.calls[0]
+    assert kind == "popen" and command[-1] == "--core" and cwd == supervisor.ROOT
+    assert env["GRILLO_CHANNEL"] == "pipe|chiave"
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    assert s.core_ready.is_set()
+    assert not s.ui_access_failed and hub.said(FALLBACK) == []   # nothing was expected: nothing to say
+
+
+def test_falls_back_when_launcher_fails(make):
+    s, hub, launches = make(all_users=True)
+    launches.shell_error = OSError(1223, "finto")
+    s.start("nucleo")
+    assert launches.kinds() == ["popen"]
+    assert s.ui_access_failed
+    s._message("nucleo", {"t": "collegato"}, b"")
+    s._message("interfaccia", {"t": "collegato"}, b"")
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    assert s.core_ready.is_set()
+    assert sorted(hub.said(_(FALLBACK))) == ["interfaccia", "nucleo"]
+    s.restart("nucleo")                              # the same session: Popen again, nothing said again
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    assert launches.kinds() == ["popen", "popen"]
+    assert sorted(hub.said(_(FALLBACK))) == ["interfaccia", "nucleo"]
+
+
+def test_falls_back_when_core_lacks_ui_access(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    first = s.children["nucleo"].process
+    s._message("nucleo", {"t": "collegato"}, b"")
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    _wait(lambda: launches.kinds() == ["shell", "popen"])
+    assert ("nucleo", {"t": "esci"}) in hub.sent and first.returncode == 0 and not first.killed
+    assert s.ui_access_failed
+    assert not s.core_ready.is_set()                   # the one that counts is the new core
+    second = s.children["nucleo"].process
+    assert second is not first and len(s.children["nucleo"].starts) == 1   # the fallback is not a crash
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    assert s.core_ready.is_set()
+    assert hub.said(_(FALLBACK)) == ["nucleo", "interfaccia"]
+    second.returncode = 1                              # it falls: the check round restarts it, with Popen
+    s._look()
+    assert launches.kinds() == ["shell", "popen", "popen"]
+    s.restart("nucleo")
+    assert launches.kinds() == ["shell", "popen", "popen", "popen"]
+    assert hub.said(_(FALLBACK)) == ["nucleo", "interfaccia"]
+
+
+def test_fallback_phrase_in_the_language(make, language):
+    s, hub, launches = make(all_users=False)
+    s._ui_access_failed()
+    s.start("nucleo")
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    text = _(FALLBACK)
+    assert hub.said(text) == ["nucleo", "interfaccia"]
+    if language == "it":
+        assert text == "Non posso leggere le app avviate come amministratore."
+
+
+def test_falls_back_when_launcher_core_exits_before_ready(make):
+    """E.g. ShellExecuteEx did not pass GRILLO_CHANNEL: the core stops at once (core.channel_key_present)."""
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    s.children["nucleo"].process.returncode = 1
+    s._look()
+    assert launches.kinds() == ["shell", "popen"] and s.ui_access_failed
+    assert len(s.children["nucleo"].starts) == 1 and not s.children["nucleo"].give_up
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    assert hub.said(_(FALLBACK)) == ["nucleo", "interfaccia"]
+
+
+def test_launcher_core_that_falls_after_ready_restarts_with_launcher(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    s._message("nucleo", {"t": "pronto", "ui_access": True}, b"")
+    s.children["nucleo"].process.returncode = 1
+    s._look()
+    assert launches.kinds() == ["shell", "shell"] and not s.ui_access_failed
+    assert len(s.children["nucleo"].starts) == 2
+
+
+def test_core_with_ui_access_stays(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    s._message("nucleo", {"t": "pronto", "ui_access": True}, b"")
+    time.sleep(0.1)
+    assert launches.kinds() == ["shell"] and s.core_ready.is_set() and not s.ui_access_failed
+    assert hub.said(_(FALLBACK)) == []
+
+
+def test_fallback_phrase_waits_for_the_interface(make):
+    """The interface starts after the reader is ready: it gets the phrase when it links up."""
+    s, hub, launches = make(all_users=True)
+    launches.shell_error = OSError("finto")
+    real_send = hub.send
+    linked = {"nucleo"}
+
+    def send(who, msg, data=b""):
+        real_send(who, msg, data)
+        return who in linked
+
+    hub.send = send
+    s.start("nucleo")
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    assert hub.said(_(FALLBACK)) == ["nucleo", "interfaccia"]          # tried both, only the core got it
+    linked.add("interfaccia")
+    s._message("interfaccia", {"t": "collegato"}, b"")
+    s._message("interfaccia", {"t": "collegato"}, b"")
+    assert hub.said(_(FALLBACK)) == ["nucleo", "interfaccia", "interfaccia"]
+
+
+def test_stuck_core_with_launcher_is_left_to_its_guard(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    f = s.children["nucleo"]
+    f.heartbeat = time.monotonic() - supervisor.STUCK_AFTER - 1
+    s._look()
+    assert not f.process.killed and ("nucleo", {"t": "esci"}) not in hub.sent
+
+
+def test_stuck_core_with_popen_is_stopped(make):
+    s, hub, launches = make(all_users=False)
+    s.start("nucleo")
+    f = s.children["nucleo"]
+    process = f.process
+    f.heartbeat = time.monotonic() - supervisor.STUCK_AFTER - 1
+    s._look()
+    assert ("nucleo", {"t": "esci"}) in hub.sent and f.heartbeat == 0.0
+    assert process.returncode is not None
+
+
+def test_stop_asks_first_then_tries_kill(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    f = s.children["nucleo"]
+    hub.processes.pop("nucleo")                        # it does not close by itself
+    s.stop("nucleo")
+    assert ("nucleo", {"t": "esci"}) in hub.sent
+    assert f.process is None
+
+
+def test_stop_survives_kill_refused(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    process = s.children["nucleo"].process
+    hub.processes.pop("nucleo")
+
+    def refused():
+        raise PermissionError(5, "Accesso negato")
+
+    process.kill = refused
+    s.stop("nucleo")                                   # no exception: kill() is only an attempt
+
+
+# --- the core -------------------------------------------------------------------------------------------------
+
+def test_ready_flag_says_ui_access(monkeypatch):
+    from grillo import core, elevation
+
+    sent = []
+    c = core.Core.__new__(core.Core)
+    c.col = type("Col", (), {"send": staticmethod(sent.append)})()
+    for value in (True, False):
+        monkeypatch.setattr(elevation, "has_ui_access", lambda v=value: v)
+        c.ready_flag()
+    assert sent == [{"t": "pronto", "a": "supervisore", "ui_access": True},
+                    {"t": "pronto", "a": "supervisore", "ui_access": False}]
+
+
+@pytest.mark.parametrize("value", [None, "", "senza-separatore"])
+def test_core_without_channel_key_stops(value, caplog):
+    from grillo import core
+
+    environ = {} if value is None else {"GRILLO_CHANNEL": value}
+    with caplog.at_level("ERROR", logger="grillo.core"):
+        assert not core.channel_key_present(environ)
+    assert "GRILLO_CHANNEL" in caplog.text
+
+
+def test_core_with_channel_key_goes_on():
+    from grillo import core
+
+    assert core.channel_key_present({"GRILLO_CHANNEL": "pipe|chiave"})

@@ -302,6 +302,7 @@ def supervisor(monkeypatch):
     s = module.Supervisor.__new__(module.Supervisor)
     s.exit = threading.Event()
     s._round_at = time.monotonic()
+    s.hub = SimpleNamespace(send=lambda who, msg: True)   # "esci" first: this core does not hear it
     killed = []
     f = module.Child("nucleo")
     f.process = SimpleNamespace(poll=lambda: None, kill=lambda: killed.append(1))

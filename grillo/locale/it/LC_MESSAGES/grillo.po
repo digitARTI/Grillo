@@ -1486,6 +1486,10 @@ msgstr "Non riesco ad attivarlo"
 msgid "I can't find anything on the screen"
 msgstr "Sullo schermo non trovo niente"
 
+#: grillo/supervisor.py
+msgid "I can't read apps started as administrator."
+msgstr "Non posso leggere le app avviate come amministratore."
+
 #: grillo/reader.py
 msgid "I can't read the screen"
 msgstr "Non riesco a leggere lo schermo"
