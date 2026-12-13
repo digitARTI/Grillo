@@ -302,8 +302,8 @@ sarebbe arbitraria e un dato in più da tenere.
   del Controllo dell'account utente sta sul desktop sicuro e nessun lettore senza servizio la legge. Se viene
   annullata, Grillo dice che serve un amministratore.
 - **Se `grillo` non parte.** `avvio.py` non torna indietro e non chiede niente all'attività. Lo scrive nel diario e
-  in un messaggio, che dice che un amministratore può tornare indietro dal collegamento «Grillo: versione
-  precedente» nel menu Start, creato dall'installatore.
+  in un messaggio, che dice che un amministratore può tornare indietro dal collegamento «Grillo - versione
+  precedente» (non «Grillo: …»: i due punti non sono ammessi in un nome di file) nel menu Start, creato dall'installatore.
 
 ### 8. Disinstallazione
 

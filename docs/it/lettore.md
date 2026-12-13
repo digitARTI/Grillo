@@ -311,8 +311,9 @@ touchpad](#il-rotore-sul-touchpad))
   - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
   - Le scelte stanno in `keys.json` (`tasti.json` nella 0.1.x: si copia al primo avvio, e gli id italiani dei
     comandi valgono ancora), e il lettore le usa subito.
-- Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
-  `uiAccess`).
+- Limiti noti: legge le app avviate come amministratore solo con l'installazione per tutti gli utenti, su un account
+  amministratore ([sotto](#app-avviate-come-amministratore)); mai la schermata di blocco, quella di accesso né la
+  richiesta di permesso di Windows (Controllo account utente).
   - **LibreOffice**: il testo di Writer e di Calc si legge con IAccessible2 (vedi [LibreOffice](#libreoffice)),
     e serve LibreOffice installato normalmente. Senza la sua libreria Grillo fa quello che fa per ogni altra app.
     Si leggono menu e finestre di dialogo; la barra dei menu solo se LibreOffice ha già attivato la sua
@@ -324,6 +325,97 @@ touchpad](#il-rotore-sul-touchpad))
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
   di Windows e di UI Automation. I testi dello schermo sono mascherati (`--texts` li mostra); la
   tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
+
+## App avviate come amministratore
+
+**Cosa cambia.** Alcune app si avviano «come amministratore» (per esempio Gestione attività, con i suoi grafici, o un
+programma d'installazione). Windows le tiene separate dai programmi normali, e un lettore di schermo senza un
+permesso speciale non vede niente al loro interno. Grillo ha quel permesso quando è installato **per tutti gli utenti
+del PC**:
+
+- **Installazione per tutti gli utenti** (l'installatore chiede una volta la conferma di un amministratore): Grillo
+  legge le finestre delle app avviate come amministratore e ne riceve i tasti, come in ogni altra app.
+- **Installazione per utente** (l'installatore non chiede niente, oppure hai rifiutato la conferma, oppure il tuo
+  account non è amministratore): come prima. Grillo dice «Non posso leggere le app avviate come amministratore.», una
+  sola volta per sessione, e non le legge.
+
+**Cosa Grillo non legge mai, in nessuna delle due.** La finestra della richiesta di permesso di Windows (Controllo
+account utente), la schermata di blocco e quella di accesso. Stanno su un desktop separato, che raggiunge solo un
+lettore registrato in Windows. È un altro progetto. Per questo Grillo, prima che la richiesta si apra, dice che sta per
+comparire una finestra di Windows.
+
+**La firma locale.** Windows dà quel permesso solo a un programma **firmato** da qualcuno di cui il PC si fida. Grillo
+non compra un certificato (nessun costo per te): lo crea l'installatore, sul tuo PC.
+- Durante l'installazione per tutti gli utenti crea un certificato che si chiama «Grillo (firma locale di questo PC)» e
+  lo mette tra le **radici attendibili del computer**. Vale solo per firmare programmi.
+- Lo usa solo per firmare `grillo_lettore.exe`, il piccolo lanciatore del lettore, e **distrugge la chiave privata
+  subito dopo la firma**: nessuno, nemmeno Grillo, potrà firmare altro con quel certificato. Ogni installazione
+  completa ne crea uno nuovo e toglie il precedente.
+- Perché una radice e non qualcosa di più semplice: Windows controlla che chi firma sia attendibile, e con un
+  certificato fatto in casa vuol dire metterlo tra le radici. Nient'altro, in Windows o nelle tue app, lo usa.
+- **Si toglie da solo** quando disinstalli Grillo.
+- Per controllarlo o toglierlo a mano: premi Windows+R, scrivi `certlm.msc` e Invio; apri «Autorità di certificazione
+  radice attendibili», poi «Certificati», e cerca «Grillo (firma locale di questo PC)». Per toglierlo selezionalo e premi
+  Canc. Grillo continua a funzionare, ma non legge le app avviate come amministratore, e lo dice. L'impronta è scritta
+  anche nel registro, in `HKLM\Software\Grillo` (valore `CertificatoLocale`).
+
+**Gli aggiornamenti nell'installazione per tutti gli utenti.** Grillo sta in `Program Files`, dove un programma normale
+non può scrivere. Quindi l'aggiornamento (Grillo+U, come sempre) passa da un'**attività di sistema**, `\Grillo\Aggiorna`,
+creata dall'installatore. Windows non chiede nessuna conferma, che Grillo non potrebbe leggere. Grillo scarica e
+verifica come sempre, mette i file nella sua cartella nel tuo profilo (`%LOCALAPPDATA%\Grillo\arrivo`) e avvia l'attività;
+l'attività controlla tutto di nuovo (firma, somma di controllo, versione, nessun programma dentro) prima di scambiare le
+cartelle. La stessa attività installa le voci Piper del catalogo. Vedi
+[aggiornamenti.md](aggiornamenti.md#linstallazione-per-tutti-gli-utenti).
+
+**Tornare alla versione precedente.** Nell'installazione per tutti gli utenti torna indietro **solo un amministratore**,
+dal menu di Grillo («Torna alla versione precedente») o dal collegamento del menu Start «Grillo - versione
+precedente». Compare la finestra di conferma di Windows: Grillo lo dice prima, ma non può leggerla. Se la annulli,
+Grillo dice che serve un amministratore. **Grillo non torna indietro da solo**: se un aggiornamento non parte, lo
+dice, con il collegamento da usare.
+
+**Comandi dal canale e comandi vocali.** Altri programmi e l'assistente (anche i comandi che gli dici a voce) mandano
+comandi al lettore attraverso il suo canale. Con in primo piano un'app avviata come amministratore, i comandi che
+**agiscono** (attivare l'elemento, rotore su e giù) dal canale non si eseguono: Grillo dice «Nelle app da
+amministratore questo comando si dà dalla tastiera.». Quelli che solo leggono o parlano funzionano come sempre.
+Altrimenti un programma normale potrebbe cliccare in una finestra che Windows gli nasconde. Il testo di quelle finestre
+può arrivare all'assistente, se glielo chiedi (vedi [assistente.md](assistente.md)).
+
+**Java e LibreOffice.** Nelle app avviate come amministratore il lettore carica le loro librerie di accessibilità (la
+Java Access Bridge, quella di LibreOffice) solo da cartelle protette (`Program Files`, `Windows`). Una copia in una
+cartella dove un programma normale può scrivere si ignora, e Grillo lo scrive nel diario.
+
+**Installazione silenziosa da parte di un'IT.** `Grillo-Setup-X.Y.Z.exe /VERYSILENT /ALLUSERS` da un processo
+elevato installa per tutti gli utenti e non tocca il profilo di nessuno: niente collegamenti sul desktop o
+all'accesso, nessuna installazione per utente tolta, Grillo non si avvia. Ogni utente trova Grillo nel menu Start
+comune. Senza `/ALLUSERS` un'installazione silenziosa è per utente. Il resto in [installatore.md](installatore.md).
+
+**Disinstallare l'installazione per tutti gli utenti.** Toglie i file, l'attività di sistema, il certificato,
+`%PROGRAMDATA%\Grillo` e `HKLM\Software\Grillo`. **I dati personali di ogni utente restano** (impostazioni, memoria,
+chiavi, voci scaricate nel profilo): ognuno li toglie dal suo account (`python -m grillo.installa_passi --clean-data`).
+
+### Rischi che restano (parte tecnica)
+
+Il lanciatore gira con il permesso `uiAccess` al livello delle finestre degli amministratori, quindi ogni via per
+mettere codice o comandi nel nucleo da un programma normale è stata chiusa (Python isolato, ambiente chiuso, solo codice
+di `Program Files`, nessun input dal canale sulle finestre elevate, nessuna libreria da cartelle scrivibili). Restano,
+noti:
+
+- `TEMP` e le cartelle dell'utente vengono da chi avvia il lanciatore: un programma normale può sceglierle. Il nucleo
+  da lì legge solo dati, e niente di quello che l'utente scrive può indicare un programma, una libreria, un modulo o un
+  modello da caricare.
+- Le variabili in `HKCU\Environment` raggiungono anche gli script che girano elevati (i «bypass» generici del Controllo
+  account utente, che non c'entrano con Grillo): qui non peggiora niente.
+- Un utente può tenere occupata l'attività di sistema e ritardare gli aggiornamenti degli altri, per al massimo **15
+  minuti** (il tempo massimo dell'attività).
+- L'intervallo tra il controllo che il primo piano sia elevato e il momento in cui si genera un input è un piccolo
+  margine che si accetta.
+- L'installazione e la disinstallazione per tutti gli utenti **rifanno** `%PROGRAMDATA%\Grillo`, la cartella che
+  contiene anche i criteri dell'IT (`criteri.json`): la vecchia cartella si rinomina e, se ci hanno scritto solo
+  amministratori, si cancella con i suoi file. Rimetti il file dei criteri dopo aver installato o disinstallato, e tieni
+  una copia.
+- **Non ancora verificati:** Windows 11 24H2 (dove il permesso si perde se il lanciatore parte con il percorso corto
+  `C:\PROGRA~1\…`; Grillo usa quello lungo), antivirus diversi da Windows Defender (che non segnala niente), account
+  standard (lì l'installazione resta per utente).
 
 ## Rotore
 
@@ -405,7 +497,7 @@ Limiti:
   li rimette al prossimo avvio.
 - I gesti di Windows a **tre e quattro dita** (cambio di desktop, finestre aperte) restano accesi e
   scattano comunque. Grillo li ignora.
-- Con in primo piano una finestra avviata **come amministratore**, lì il blocco del mouse ed Esc non
+- Con l'installazione per utente e in primo piano una finestra avviata **come amministratore**, lì il blocco del mouse ed Esc non
   funzionano, se Grillo non è anche lui amministratore; i tocchi restano spenti, perché i gesti di
   Windows sono spenti per tutte le finestre.
 - Il file di ripristino dei gesti di Windows (`%APPDATA%\Grillo\touchpad_ripristino.json`), se è

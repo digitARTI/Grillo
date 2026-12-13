@@ -46,6 +46,13 @@ Tasti, sempre con il tasto Grillo (Ins o Bloc Maiusc) tenuto premuto:
   l'ha usato in 4 compiti su 30 senza risparmiare letture dello schermo, e costa token a ogni domanda. Si
   accende dalle impostazioni, Funzioni intelligenti, «Dai all'assistente quello che sa il lettore»
   (`smart.reader_context`). C'è solo con il lettore acceso, quindi la suite di prova non lo vede.
+  **App avviate come amministratore.** Con l'installazione per tutti gli utenti
+  ([lettore.md](lettore.md#app-avviate-come-amministratore)) il lettore legge quelle finestre, e `reader_context`
+  restituisce il loro testo come quello delle altre, perché è la persona stessa a chiedere. Quindi **il testo di una
+  finestra avviata come amministratore può arrivare al modello** del servizio che hai scelto (e uscire dal PC), come
+  ogni altro testo che l'assistente chiede. Tieni lo strumento spento, o non chiedere all'assistente di quella finestra,
+  se contiene qualcosa che non vuoi mandare. I comandi che agiscono (attivare, rotore su e giù), anche detti
+  all'assistente, in quelle finestre non si eseguono: si danno dalla tastiera.
 - **Suoni** al posto di «Ci penso»: ascolto, penso, errore (`general.sounds`).
 
 Altri avvii: `python -m grillo --settings` apre le impostazioni (nel Grillo aperto, se c'è). `--reader` avvia

@@ -23,14 +23,18 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 
 - Nessun certificato commerciale e nessun pagamento. Nessuna garanzia che SmartScreen smetta di avvisare:
   la reputazione si costruisce col tempo, anche con la firma.
-- Nessun installatore per tutti gli utenti del PC (servirebbero i permessi di amministratore): si resta
-  nella cartella dell'utente.
+- Account standard: il permesso `uiAccess` non porterebbe il lettore al livello delle app avviate come amministratore,
+  quindi nessun guadagno: per loro l'installazione resta per utente.
+- Il desktop sicuro (la richiesta di permesso di Windows, la schermata di blocco e quella di accesso): serve Grillo
+  registrato nelle impostazioni di accessibilità di Windows, come fa NVDA. È un progetto a parte.
 - Non si firma l'aggiornamento del solo codice: lo protegge la firma Ed25519, e non contiene eseguibili.
 
 ## Come funziona
 
 **L'installatore** (`installatore/grillo.iss`, compilato con Inno Setup, pagine in inglese o in italiano):
-- non chiede permessi di amministratore (`PrivilegesRequired=lowest`) e installa in `%LOCALAPPDATA%\Grillo`;
+- parte senza permessi di amministratore (`PrivilegesRequired=lowest`) e di base installa per l'utente in
+  `%LOCALAPPDATA%\Grillo`; su un account amministratore chiede da sé, una volta, di installare per tutti gli utenti
+  (vedi [L'installazione per tutti gli utenti](#linstallazione-per-tutti-gli-utenti));
 - contiene lo stesso albero che produce `tools/create_package.py` (`python\`, `grillo\`, `modelli\`,
   `avvio.py`, licenze), compresso con LZMA2;
 - se Grillo è aperto, usa il «chiudi le applicazioni» di Inno, con la finestra standard;
@@ -118,6 +122,83 @@ una politica di firma pubblicata (`CODE_SIGNING_POLICY.md`), la riga di ringrazi
 richiesta a SignPath. Chi firma risulta «SignPath Foundation». La richiesta e l'attivazione della verifica a due
 fattori sono del proprietario del repo, non si fanno da un programma.
 
+## L'installazione per tutti gli utenti
+
+Perché: un'app avviata come amministratore è invisibile a un lettore di schermo senza il permesso `uiAccess`, e Windows
+dà quel permesso solo a un programma firmato che sta in una cartella protetta come `Program Files`. Cosa significa per
+chi usa Grillo è in [lettore.md](lettore.md#app-avviate-come-amministratore). Qui c'è come lo fa l'installatore.
+
+**Due modi, scelti dall'installatore da solo**, senza domande tecniche:
+- **L'account è amministratore** (membro del gruppo Administrators, anche con il token diviso): la voce
+  dell'installatore dice che Windows sta per chiedere il permesso in una finestra che non può leggere, e quali tasti
+  premere. L'installatore si rilancia con `/ALLUSERS` (`ShellExecute` «runas»). Se la persona conferma, la copia
+  elevata installa **per tutti gli utenti** in `Program Files\Grillo`; la prima copia, che non è elevata, fa poi il
+  lavoro nel profilo dell'utente e avvia Grillo. Se la persona rifiuta o qualcosa fallisce, si prosegue **per
+  l'utente** come prima, e la voce dice in una frase che le app avviate come amministratore non si leggeranno.
+- **L'account non è amministratore:** si installa per l'utente come prima, senza chiedere niente: con la password di un
+  altro amministratore si installerebbe nel profilo sbagliato, e senza guadagno.
+
+Nell'installazione per tutti gli utenti le impostazioni restano per utente (`%APPDATA%\Grillo`), e così la memoria
+dell'assistente, i diari e i modelli scaricati, in `%LOCALAPPDATA%\Grillo`. La cartella dell'installazione
+(`Program Files\Grillo`) è l'unica accettata: con `/DIR=` altrove il permesso non funzionerebbe, e l'attività di sistema
+eseguirebbe codice che gli utenti possono scrivere. Il segno di questa installazione è il file `all-users.json` nella sua
+cartella.
+
+**Chi passa da per utente a per tutti gli utenti.** Reinstallando da amministratore si passa alla nuova installazione:
+i file per utente, i collegamenti, la voce di disinstallazione e il collegamento di avvio all'accesso si tolgono (li
+toglie la copia non elevata, nel profilo dell'utente); impostazioni, chiavi e memoria in `%APPDATA%` restano; le voci
+Piper già scaricate si copiano (`installa_passi --copy-voices`). Non restano mai due Grillo che si contendono il mutex.
+Le installazioni per utente di altri account si lasciano stare: il mutex è per sessione.
+
+**Il certificato locale.** Dopo la copia dei file l'installatore elevato (`installatore/firma_locale.ps1`):
+1. crea un certificato auto-firmato **unico per quel PC**, con il soggetto fisso `CN=Grillo (firma locale di questo
+   PC)`, solo l'uso firma del codice, RSA 3072, SHA-256, 20 anni, chiave **non esportabile**, nell'archivio della macchina;
+2. mette il certificato (senza la chiave) in `LocalMachine\Root`;
+3. firma `python\grillo_lettore.exe` (Authenticode, SHA-256, senza marca temporale);
+4. **cancella la chiave privata** e il certificato da `LocalMachine\My`, e controlla che non ci siano più;
+5. scrive l'impronta in `HKLM\Software\Grillo`, valore `CertificatoLocale`;
+6. toglie la radice della firma precedente, letta da quel valore.
+
+Ogni installazione completa rifà tutto: la chiave non si conserva mai. **Perché una radice:** Windows controlla che chi
+ha firmato sia attendibile, e non c'è un modo più economico di essere attendibili che stare tra le radici del PC. Grillo
+ne aggiunge una limitata alla firma del codice e senza più la chiave privata, quindi non può firmare altro. **Come
+vederla o toglierla:** `certlm.msc`, «Autorità di certificazione radice attendibili», «Certificati». La
+disinstallazione toglie da sola ogni radice con quel soggetto. Se un passo fallisce l'installazione si completa lo
+stesso: il lanciatore resta senza firma, quindi senza permesso, e Grillo funziona come nell'installazione per utente e
+lo dice. Se il pacchetto contiene già un lanciatore firmato da un'autorità pubblica valida, i sei passi si saltano (la
+strada futura con un certificato comprato: cambia solo questo passo).
+
+**L'attività di sistema e le cartelle.** `installatore/sistema.ps1` rifà `%PROGRAMDATA%\Grillo` (con dentro `stato`,
+`stato\esiti` e `stato\lavoro`, protette: scrivono solo SYSTEM e gli amministratori; gli utenti possono leggere
+`Grillo` stessa e, ciascuno, il proprio file d'esito) e registra l'attività `\Grillo\Aggiorna` con l'API del
+Pianificatore: gira come SYSTEM, non ha orari, chiunque abbia fatto l'accesso può avviarla ma non modificarla, al
+massimo 15 minuti, un'istanza alla volta. Cosa fa è in [aggiornamenti.md](aggiornamenti.md#linstallazione-per-tutti-gli-utenti).
+L'attività non ha una cartella d'arrivo comune: quella di ogni utente sta nel suo profilo
+(`%LOCALAPPDATA%\Grillo\arrivo`).
+
+**Collegamenti.** Il menu Start è quello comune. L'icona sul desktop e l'avvio con Windows sono solo per l'account che
+installa, e mai in un'installazione silenziosa. **Ctrl+Alt+G** vale per tutti gli utenti. Un collegamento «Grillo -
+versione precedente» (`python -I -m grillo.installa_passi --go-back`) è segnato «Esegui come amministratore» e c'è solo
+qui; il nome ha un trattino e non i due punti, perché i due punti non sono ammessi in un nome di file. La casella
+«Avvia Grillo» alla fine non c'è: Grillo partirebbe elevato. Lo avvia la copia non elevata quando la finestra si
+chiude.
+
+**Installazione silenziosa da parte di un'IT.** `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+/ALLUSERS`, da un processo elevato: non chiede mai l'elevazione da sé (senza `/ALLUSERS` un'installazione silenziosa è
+per utente), e un installatore già elevato non tocca il profilo di nessun utente: niente collegamenti per utente,
+nessuna pulizia in un profilo, Grillo non si avvia. Nemmeno la pulizia dell'installazione per utente dell'account che
+installa.
+
+**Disinstallare per tutti gli utenti.** Toglie i file, l'attività `\Grillo\Aggiorna` e la sua cartella, la radice del
+certificato (per soggetto, e per impronta letta dal registro), `%PROGRAMDATA%\Grillo` e `HKLM\Software\Grillo`. **Lascia
+i dati personali di ogni utente** (la domanda sui dati si salta e `--clean-data` non gira): ognuno toglie i suoi dal
+proprio account, con `python -m grillo.installa_passi --clean-data`. Le cartelle d'arrivo stanno nei profili e vanno con
+i dati di ciascuno.
+
+**Rischi che restano** (l'elenco tecnico è in [lettore.md](lettore.md#rischi-che-restano-parte-tecnica)): da verificare su
+Windows 11 24H2, con antivirus diversi da Defender e con un account standard; e un `criteri.json` tenuto in
+`%PROGRAMDATA%\Grillo` si toglie quando quella cartella viene rifatta.
+
 ## Compatibilità con l'aggiornatore
 
 - La cartella e il collegamento sono quelli che l'aggiornatore già conosce (`grillo\`, `avvio.py`).
@@ -151,8 +232,7 @@ fattori sono del proprietario del repo, non si fanno da un programma.
 
 ## Per chi mantiene il progetto
 
-- **Installazione per tutti gli utenti fatta da un'IT** (uiAccess, Task 8; il resto del documento si aggiorna con
-  il Task 9): `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, da un processo elevato. Un
+- **Installazione per tutti gli utenti fatta da un'IT** (vedi [L'installazione per tutti gli utenti](#linstallazione-per-tutti-gli-utenti)): `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, da un processo elevato. Un
   installatore avviato già elevato non tocca il profilo di nessun utente: niente collegamenti sul desktop o all'accesso,
   nessuna installazione per utente tolta, Grillo non si avvia; la pagina di quelle opzioni è nascosta, perché nessuno
   le applicherebbe. Ogni utente trova Grillo nel menu Start comune. La disinstallazione per tutti gli utenti lascia i

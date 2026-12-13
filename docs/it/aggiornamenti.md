@@ -117,6 +117,59 @@ l'avviso) o `off` (valgono anche `chiedi`, `avvisa` e `spento` della 0.1.x). È 
 casella «Controlla ogni giorno se c'è una versione nuova». Il controllo è la prima richiesta di rete che
 Grillo fa senza che l'utente la chieda: il README, sezione Privacy, lo dice chiaramente.
 
+## L'installazione per tutti gli utenti
+
+Nell'installazione per tutti gli utenti ([installatore.md](installatore.md#linstallazione-per-tutti-gli-utenti)) Grillo
+sta in `Program Files`, dove un programma normale non può scrivere, e `avvio.py` non scrive più nella cartella
+dell'installazione: legge lo stato e avvia. (L'installazione per utente non cambia in niente.) Gli aggiornamenti passano
+da un'**attività di sistema**, `\Grillo\Aggiorna`, che crea l'installatore; l'attività è
+`python -I -m grillo.installa_passi --apply-pending --folder "<installazione>"`, con il codice della cartella protetta.
+Windows non chiede nessuna conferma: la finestra di conferma di Windows sta sul desktop sicuro, che Grillo non può
+leggere.
+
+**Cosa fa il Grillo dell'utente.** Controlla, scarica e verifica come sempre (stesse frasi, stesso Grillo+U, stesso
+`updates.mode`), in `%LOCALAPPDATA%\Grillo\aggiornamenti`. Poi mette una richiesta nella sua **cartella d'arrivo**,
+`%LOCALAPPDATA%\Grillo\arrivo` (nel profilo di ogni utente, dove gli altri non scrivono): `richiesta.json`, con un
+`id`, e accanto i file della richiesta con nomi fissi. Avvia l'attività e aspetta l'esito. La cartella d'arrivo la pulisce
+chi chiede: il sistema non vi scrive, non rinomina e non cancella mai niente.
+
+**Cosa fa l'attività.** Considera **non fidato** tutto quello che trova:
+1. cerca le richieste degli utenti collegati (le sessioni del PC), al massimo un numero fisso per esecuzione, una per
+   volta, dalla più vecchia, e mai una già servita;
+2. legge ogni file **come quell'utente** (impersonazione), senza seguire collegamenti, e controlla che sia un file normale,
+   che stia dove deve, che il proprietario sia quell'utente e che la dimensione sia sotto il limite; ogni sessione ha al
+   massimo 30 secondi, poi quella richiesta si lascia e si serve la successiva;
+3. copia i file in una cartella che possono scrivere solo SYSTEM e gli amministratori (`stato\lavoro`);
+4. controlla la firma Ed25519 del manifesto con le chiavi pubbliche del codice **installato**, lo SHA-256 e la
+   dimensione dello zip, la `BASE` e i pacchetti minimi, che nello zip non ci siano binari, e che la versione non sia più
+   vecchia di quella installata (né già scartata);
+5. estrae in `grillo.nuova`, accanto a `grillo` (stesso disco, la protezione di `Program Files`) e scambia: `grillo.nuova`
+   → `grillo`, la vecchia in `grillo.vecchia`. Se lo scambio si è interrotto (manca `grillo` ed esiste `grillo.vecchia`)
+   lo ripara;
+6. scrive l'esito in un **file nuovo**, `%PROGRAMDATA%\Grillo\stato\esiti\<SID>.<id>.json`, che può leggere solo quell'utente,
+   mai al posto di un file che l'utente può aprire. Il diario dell'attività è `stato\attivita.log`.
+
+Rifiuta di applicare se un Grillo di quell'installazione gira in **un'altra sessione** (risponde «occupato» e Grillo
+riprova alla richiesta successiva). Il Grillo nuovo dice poi «Grillo è aggiornato alla versione X.» come sempre. La
+stessa attività installa le voci Piper del catalogo in `modelli\piper` (e Kokoro in `modelli\kokoro`): gli SHA-256
+vengono dal codice installato, mai dalla cartella d'arrivo. Il modello Whisper, che usa solo l'assistente, va in
+`%LOCALAPPDATA%\Grillo\modelli\whisper`. Se le cartelle di sistema `%PROGRAMDATA%\Grillo` e `stato` non sono quelle che
+l'attività ha fatto, o c'è una voce strana (un altro proprietario, un collegamento), l'attività si ferma e nel diario
+dice quale voce togliere: la toglie a mano un amministratore (l'attività non cancella mai quello che non ha creato).
+
+**Tornare indietro.** L'attività **non torna mai indietro**: rifiuta la richiesta. Torna indietro solo un amministratore,
+con `python -I -m grillo.installa_passi --go-back --folder <installazione>`, elevato, in un passo verso
+`grillo.vecchia`, e la versione si scarta (`stato\scartate.json`, che il Grillo degli utenti legge per non
+riproporla). Si avvia dalla voce «Torna alla versione precedente» del menu di Grillo (Grillo dice «Serve la conferma di un
+amministratore: si apre la finestra di Windows.», perché non può leggere quella finestra; se la persona la annulla dice
+che serve un amministratore), oppure dal collegamento del menu Start «Grillo - versione precedente». Rifiuta se Grillo
+gira per un altro utente. **Se `grillo` non parte, `avvio.py` non torna indietro da solo e non lo chiede all'attività**:
+lo scrive nel diario e in un messaggio che dice a un amministratore di usare quel collegamento.
+
+**Limiti.** Un utente può tenere occupata l'attività e ritardare gli altri per al massimo 15 minuti (il suo tempo
+massimo); i file dei pacchetti (Python, librerie, modelli) richiedono comunque l'installatore completo, come sempre, e
+l'installatore completo per tutti gli utenti chiede di nuovo un amministratore.
+
 ## Sicurezza
 
 - La firma si verifica prima di leggere lo zip. Senza firma valida non si scrive niente fuori da

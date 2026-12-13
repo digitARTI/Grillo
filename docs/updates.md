@@ -115,6 +115,58 @@ fix it with the policies (`"locked": {"updates.mode": "off"}`), and the first st
 «Check every day for a new version of Grillo». The check is the first network request Grillo makes without the user
 asking: the README, Privacy section, says so clearly.
 
+## The all-users install
+
+In the all-users install ([installer.md](installer.md#the-all-users-install)) Grillo lives in `Program Files`, where a
+normal program cannot write, and `avvio.py` no longer writes in the install folder: it reads the state and starts.
+(The per-user install changes in nothing.) The updates go through a **system task**, `\Grillo\Aggiorna`, which the
+installer creates; the task is `python -I -m grillo.installa_passi --apply-pending --folder "<install>"`, with the
+code of the protected folder. Windows asks for no confirmation: the confirmation window of Windows sits on the secure
+desktop, which Grillo cannot read.
+
+**What the user's Grillo does.** It checks, downloads and verifies as always (same sentences, same Grillo plus U, same
+`updates.mode`), in `%LOCALAPPDATA%\Grillo\aggiornamenti`. Then it puts a request in its own **arrival folder**,
+`%LOCALAPPDATA%\Grillo\arrivo` (in the profile of each user, where the others cannot write): `richiesta.json`, with an
+`id`, and next to it the files of the request under fixed names. It starts the task and waits for the outcome. The
+folder of arrival is cleaned by whoever asks: the system never writes, renames or deletes anything there.
+
+**What the task does.** It treats everything it finds as **not trusted**:
+1. it looks for the requests of the users who are signed in (the sessions of the PC), at most a fixed number per run, one
+   at a time, the oldest first, and never one that was already served;
+2. it reads each file **as that user** (impersonation), without following links, and checks that it is a normal file, that
+   it stays where it should, that the owner is that user and that the size is under the limit; each session has 30 seconds
+   at most, then that request is dropped and the next one is served;
+3. it copies the files into a folder that only SYSTEM and the administrators can write (`stato\lavoro`);
+4. it checks the Ed25519 signature of the manifest with the public keys of the **installed** code, the SHA-256 and the
+   size of the zip, the `BASE` and the minimum packages, that there are no binaries in the zip, and that the version is
+   not older than the installed one (nor already discarded);
+5. it extracts into `grillo.nuova`, next to `grillo` (same disk, the protection of `Program Files`) and swaps: `grillo.nuova` →
+   `grillo`, the old one in `grillo.vecchia`. If the swap was interrupted (`grillo` is missing and `grillo.vecchia` is
+   there) it repairs it;
+6. it writes the outcome in a **new file**, `%PROGRAMDATA%\Grillo\stato\esiti\<SID>.<id>.json`, which only that user can
+   read, never in place of a file the user can open. The log of the task is `stato\attivita.log`.
+
+It refuses to apply while a Grillo of that install is running in **another session** (it answers «busy» and Grillo
+tries again at the next request). The new Grillo then says «Grillo is updated to version X.» as always. The same
+task installs the Piper voices of the catalog in `modelli\piper` (and Kokoro in `modelli\kokoro`): the SHA-256 values
+come from the installed code, never from the arrival folder. The Whisper model, which only the assistant uses, goes in
+`%LOCALAPPDATA%\Grillo\modelli\whisper`. If the system folders `%PROGRAMDATA%\Grillo` and `stato` are not what the task
+made, or there is a strange entry in them (another owner, a link), the task stops and says in its log which entry to
+remove: an administrator removes it by hand (the task never deletes what it did not create).
+
+**Going back.** The task **never goes back**: it refuses the request. Only an administrator goes back, with
+`python -I -m grillo.installa_passi --go-back --folder <install>`, elevated, in one step to `grillo.vecchia`, and the
+version is discarded (`stato\scartate.json`, which the users' Grillo reads so as not to propose it again). It starts
+from the item «Go back to the previous version» of the menu of Grillo (Grillo says «An administrator's confirmation is
+needed: the Windows window opens.», because it cannot read that window; if the person cancels it says that an
+administrator is needed), or from the Start menu shortcut «Grillo - previous version». It refuses if Grillo is running
+for another user. **If `grillo` does not start, `avvio.py` does not go back by itself nor asks the task**: it writes it
+in the log and in a message that tells an administrator to use that shortcut.
+
+**Limits.** A user can keep the task busy and delay the others by 15 minutes at most (its time limit); the files of the
+packages (Python, libraries, models) still need the full installer, as always, and the full installer for all the users
+asks an administrator again.
+
 ## Security
 
 - The signature is verified before the zip is read. Without a valid signature nothing is written outside

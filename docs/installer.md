@@ -23,13 +23,18 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
 
 - No commercial certificate and no payment. No guarantee that SmartScreen stops warning: reputation is built over
   time, even with the signature.
-- No installer for all the users of the PC (it would need administrator rights): it stays in the user's folder.
+- Standard accounts: the `uiAccess` permission would not take the reader to the level of the apps started as
+  administrator, so there is no gain: the install stays per-user for them.
+- The secure desktop (the Windows permission prompt, the lock and sign-in screens): it needs Grillo registered in the
+  accessibility settings of Windows, as NVDA does. A project of its own.
 - The code-only update is not signed this way: the Ed25519 signature protects it, and it contains no executables.
 
 ## How it works
 
 **The installer** (`installatore/grillo.iss`, compiled with Inno Setup, pages in English or Italian):
-- it does not ask for administrator rights (`PrivilegesRequired=lowest`) and installs in `%LOCALAPPDATA%\Grillo`;
+- it starts without administrator rights (`PrivilegesRequired=lowest`) and, by default, installs per-user in
+  `%LOCALAPPDATA%\Grillo`; on an administrator account it asks once, by itself, to install for all the users (see
+  [The all-users install](#the-all-users-install));
 - it contains the same tree that `tools/create_package.py` produces (`python\`, `grillo\`, `modelli\`, `avvio.py`,
   licenses), compressed with LZMA2;
 - if Grillo is open, it uses Inno's «close the applications», with the standard window;
@@ -116,6 +121,79 @@ whoever signs, a published signing policy (`CODE_SIGNING_POLICY.md`), the thank-
 to SignPath. The signer appears as «SignPath Foundation». The request and turning on two-factor authentication are up
 to the owner of the repo, they are not done by a program.
 
+## The all-users install
+
+Why: an app started as administrator is invisible to a screen reader that lacks the `uiAccess` permission, and Windows
+gives that permission only to a signed program that sits in a protected folder such as `Program Files`. What it means for
+the user is in [reader.md](reader.md#apps-started-as-administrator). Here is how the installer does it.
+
+**Two modes, chosen by the installer itself**, with no technical question:
+- **The account is an administrator** (member of the Administrators group, also with a split token): the voice of the
+  installer says that Windows is about to ask for permission in a window it cannot read, and which keys to press. The
+  installer starts itself again with `/ALLUSERS` (`ShellExecute` «runas»). If the person confirms, the elevated copy
+  installs **for all the users** in `Program Files\Grillo`; the first copy, which is not elevated, then does the work in
+  the user's profile and starts Grillo. If the person refuses or something fails, the install goes on **per-user** as before,
+  and the voice says in one sentence that apps started as administrator will not be read.
+- **The account is not an administrator:** it installs per-user as before, and asks nothing: with the password of another
+  administrator it would install in the wrong profile, and with no gain.
+
+In the all-users install the settings stay per user (`%APPDATA%\Grillo`), and so do the memory of the assistant, the logs
+and the downloaded models, in `%LOCALAPPDATA%\Grillo`. The folder of the install (`Program Files\Grillo`) is the only
+folder accepted: with `/DIR=` somewhere else the permission would not work, and the system task would run code that the
+users can write. The marker of this install is the file `all-users.json` in its folder.
+
+**Whoever goes from per-user to all-users.** Reinstalling as administrator moves to the new install: the per-user files,
+shortcuts, uninstall entry and sign-in shortcut are removed (by the non-elevated copy, in the user's profile); settings,
+keys and memory in `%APPDATA%` stay; the Piper voices already downloaded are copied (`installa_passi --copy-voices`).
+Two Grillo that fight over the mutex never stay. Per-user installs of other accounts are left alone: the mutex is per
+session.
+
+**The local certificate.** After copying the files, the elevated installer (`installatore/firma_locale.ps1`):
+1. creates a self-signed certificate **unique to that PC**, with the fixed subject `CN=Grillo (firma locale di questo PC)`,
+   only the code signing use, RSA 3072, SHA-256, 20 years, key **not exportable**, in the machine store;
+2. puts the certificate (without the key) in `LocalMachine\Root`;
+3. signs `python\grillo_lettore.exe` (Authenticode, SHA-256, no timestamp);
+4. **deletes the private key** and the certificate from `LocalMachine\My`, and checks that they are gone;
+5. writes the fingerprint in `HKLM\Software\Grillo`, value `CertificatoLocale`;
+6. removes the root of the previous signature, read from that value.
+
+Every complete install redoes everything: the key is never kept. **Why a root certificate:** Windows checks that whoever
+signed is trusted, and there is no cheaper way to be trusted than to be in the roots of the PC. Grillo adds one that is
+limited to signing code and has no private key left, so it cannot sign anything more. **How to see it or remove it:**
+`certlm.msc`, «Trusted Root Certification Authorities», «Certificates». The uninstaller removes every root with that
+subject by itself. If a step fails the install completes anyway: the launcher stays unsigned, so without the permission,
+and Grillo works as in the per-user install and says so. If the package already carries a launcher signed by a valid
+public authority, the six steps are skipped (the future path with a purchased certificate: only this step changes).
+
+**The system task and the folders.** `installatore/sistema.ps1` remakes `%PROGRAMDATA%\Grillo` (with `stato`, `stato\esiti`
+and `stato\lavoro` inside, protected: only SYSTEM and the administrators write; the users can read `Grillo` itself and, each, their own
+  outcome file)
+and registers the task `\Grillo\Aggiorna` through the Task Scheduler API: it runs as SYSTEM, has no schedule, anyone
+signed in can start it but not change it, at most 15 minutes, one instance at a time. What it does is in
+[updates.md](updates.md#the-all-users-install). The task is not given a common inbox: each user's is in the profile
+(`%LOCALAPPDATA%\Grillo\arrivo`).
+
+**Shortcuts.** The Start menu is the common one. The desktop icon and the start with Windows are only for the account
+that installs, and never in a silent install. **Ctrl+Alt+G** works for every user. A shortcut «Grillo - previous version»
+(`python -I -m grillo.installa_passi --go-back`) is marked «Run as administrator» and is created only here; the name has
+a hyphen, not a colon, because a colon is not allowed in a file name. The box «Start Grillo» at the end is absent: Grillo
+would start elevated. The non-elevated copy starts it when the window closes.
+
+**Silent install by an IT department.** `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, from an
+elevated process: it never asks for elevation by itself (without `/ALLUSERS` a silent install is per-user), and an
+installer already elevated touches no user's profile: no per-user shortcuts, no cleanup in a profile, Grillo not
+started. The cleanup of the per-user install of the account that installs is not done either.
+
+**Uninstalling for all the users.** Removes the files, the task `\Grillo\Aggiorna` and its folder, the root certificate
+(by subject, and by the fingerprint in the registry), `%PROGRAMDATA%\Grillo` and `HKLM\Software\Grillo`. **It leaves the
+personal data of every user** (the question about the data is skipped, and `--clean-data` is not run): each user removes
+theirs from their own account, with `python -m grillo.installa_passi --clean-data`. The inbox folders are in the profiles
+and go with each user's data.
+
+**Risks that remain** (the technical list is in [reader.md](reader.md#risks-that-remain-technical)): to verify on Windows
+11 24H2, with antivirus programs other than Defender, and with a standard account; and a `criteri.json` kept in
+`%PROGRAMDATA%\Grillo` is removed when that folder is remade.
+
 ## Compatibility with the updater
 
 - The folder and the shortcut are those the updater already knows (`grillo\`, `avvio.py`).
@@ -148,7 +226,7 @@ to the owner of the repo, they are not done by a program.
 
 ## For maintainers
 
-- **IT installs for all the users** (uiAccess, Task 8; the rest of this document is updated with Task 9):
+- **IT installs for all the users** (see [The all-users install](#the-all-users-install)):
   `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, from an elevated process. An installer
   started already elevated touches no user's profile: no desktop or sign-in shortcut, no per-user install removed,
   Grillo not started; the page of those options is hidden, since nobody would apply them. Every user finds Grillo in
