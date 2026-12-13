@@ -924,8 +924,8 @@ def account_name(sid: str) -> str | None:
 
 def grillo_running_elsewhere(root: Path, asking: str | None) -> bool:
     """A Grillo of this install runs for someone other than who asks, in any session (SYSTEM sees them all).
-    The one who asks is closing his own Grillo to update it. A process whose executable cannot be read counts
-    if its name is one of Grillo's: busy rather than overwrite an install in use."""
+    The one who asks is closing his own Grillo to update it. A process whose executable cannot be read, or is not
+    an absolute path, counts if its name is one of Grillo's: busy rather than overwrite an install in use."""
     import psutil
 
     root = Path(os.path.normcase(os.path.abspath(root)))
@@ -939,6 +939,8 @@ def grillo_running_elsewhere(root: Path, asking: str | None) -> bool:
             if asking and user == asking:
                 continue
             exe = info.get("exe")
+            if exe and not os.path.isabs(exe):
+                exe = None  # "Registry", "MemCompression": not a path, and abspath would put it in the current folder
             if exe:
                 if Path(os.path.normcase(os.path.abspath(exe))).is_relative_to(root):
                     return True

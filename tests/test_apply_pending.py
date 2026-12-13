@@ -933,6 +933,20 @@ def test_running_elsewhere_counts_unreadable_python(env, monkeypatch):
         assert apply_pending.grillo_running_elsewhere(env.root, "pc\\CHIEDE") is expected, processes[0].info
 
 
+def test_running_elsewhere_ignores_exe_without_a_path(env, monkeypatch):
+    """psutil gives "Registry" and "MemCompression" as exe of two SYSTEM processes: joined to the current folder (the
+    install, for the system task and the go-back shortcut) they would look like Grillo, and every update would wait."""
+    import psutil
+
+    processes = [_Process(116, "Registry", "Registry", user="NT AUTHORITY\\SYSTEM"),
+                 _Process(1580, "MemCompression", "MemCompression", user="NT AUTHORITY\\SYSTEM")]
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs=None: iter(processes))
+    monkeypatch.chdir(env.root)
+    assert not apply_pending.grillo_running_elsewhere(env.root, "pc\\chiede")
+    processes.append(_Process(7, "pythonw.exe", "pythonw.exe"))  # no path, but one of Grillo's names: busy
+    assert apply_pending.grillo_running_elsewhere(env.root, "pc\\chiede")
+
+
 def test_protected_folders(env, monkeypatch):
     owner = {"value": apply_pending.SYSTEM_SID}
     monkeypatch.setattr(apply_pending, "_path_owner_sid", lambda path: owner["value"])
