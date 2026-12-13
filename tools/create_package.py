@@ -505,6 +505,9 @@ def main() -> None:
     # because an update cannot contain programs.
     (out / "nativo").mkdir(exist_ok=True)
     shutil.copy2(ROOT / "nativo" / "grillo_nvdactl.exe", out / "nativo" / "grillo_nvdactl.exe")
+    # The launcher of the core with uiAccess (nativo/lettore/): next to python312.dll, which it loads by its full
+    # path. Not grillo_lettore_prova.exe, its twin without the permission, which only the tests use.
+    shutil.copy2(ROOT / "nativo" / "grillo_lettore.exe", out / "python" / "grillo_lettore.exe")
     # liblouis for braille (grillo/braille_translate.py): a separate, replaceable DLL (LGPL), with the Italian
     # tables and the license. Without it, braille uses the fallback table.
     shutil.copytree(ROOT / "nativo" / "liblouis", out / "nativo" / "liblouis", dirs_exist_ok=True)
