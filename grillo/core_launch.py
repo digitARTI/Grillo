@@ -538,7 +538,11 @@ def read_start_file(name: str, local: Path | None = None) -> dict[str, str]:
 
 def apply_start_file(name: str, environ=os.environ, reader=read_start_file) -> str | None:
     """Puts the variables of the start file name in environ; None if done, otherwise why not (for the log: the core
-    then stops for lack of the channel key, and the supervisor falls back)."""
+    then stops for lack of the channel key, and the supervisor falls back). First the START_VARIABLES the process
+    inherited go, whatever happens: AppInfo gives the user's default environment, HKCU\\Environment included, and
+    a GRILLO_CHANNEL from there must never stand in for the supervisor's."""
+    for variable in START_VARIABLES:
+        environ.pop(variable, None)
     try:
         values = reader(name)
     except StartFileError as e:

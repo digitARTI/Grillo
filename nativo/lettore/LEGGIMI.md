@@ -34,7 +34,8 @@ Non avvia nient'altro: assistente, interfaccia e supervisore restano `pythonw.ex
    `sys.argv = ["grillo", "--core"]` ed esegue il pacchetto `grillo` come `__main__`.
 6. Accetta un solo argomento: l'uuid del file d'avvio scritto dal supervisore (vedi sotto). Se è un uuid4 scritto
    come lo scrive Python (`8-4-4-4-12` cifre esadecimali minuscole, versione 4), il nucleo riceve
-   `--start-file <uuid>`; qualsiasi altra cosa sulla riga di comando viene ignorata. Restituisce il codice di uscita
+   `--start-file <uuid>` e le variabili `GRILLO` dell'ambiente vanno via (anche quelle di `HKCU\Environment`, che
+   AppInfo passa): arrivano solo dal file; qualsiasi altra cosa sulla riga di comando viene ignorata. Restituisce il codice di uscita
    di Python. Codici suoi: 120 se `python312.dll`
    non si carica, 121 se manca `Py_Main`, 122 se un percorso è troppo lungo o la cartella dell'installazione
    non può diventare quella corrente, 123 se non riesce a sistemare l'ambiente.
@@ -119,6 +120,6 @@ Tools (v143) su Windows 10, due volte con lo stesso risultato, provati con `test
 
 | File | SHA-256 |
 |---|---|
-| `grillo_lettore.exe` | `e86d00e31aa98f4aae333f04df087b89d6fbb5a04291284016e2df4c8768983f` |
-| `grillo_lettore_prova.exe` | `e4d2252b07450591abc99ee662317899f0b45938bafb2212462bbc8c5aafc730` | La firma e il permesso vero si provano dopo, con l'installazione per tutti gli
+| `grillo_lettore.exe` | `c8df82d23d01a42e3c86b76d05175f30536a7078253698ad21419fc467cba029` |
+| `grillo_lettore_prova.exe` | `a31f8b096528012bd040efbdf790531882ca6f55eacf9ccee13d8fe1d2553f64` | La firma e il permesso vero si provano dopo, con l'installazione per tutti gli
 utenti.

@@ -15,8 +15,9 @@
  *   5. Py_Main runs -I -X utf8 -c STARTUP: the install folder first in sys.path, sys.argv = grillo --core.
  *   6. Its only argument may be the uuid of the start file the supervisor wrote (grillo/core_launch.py): AppInfo,
  *      which starts a uiAccess program, does not pass on the caller's environment, so GRILLO_CHANNEL comes in
- *      that file. If it is a uuid4 in lowercase (valid_uuid), the core gets --start-file <uuid>; anything else
- *      on the command line is ignored. The exit code is Python's.
+ *      that file. If it is a uuid4 in lowercase (valid_uuid), the core gets --start-file <uuid> and the GRILLO
+ *      variables of the environment go (they come from the file); anything else on the command line is ignored.
+ *      The exit code is Python's.
  * Exit codes of its own: 120 (python312.dll does not load), 121 (Py_Main missing), 122 (a path too long, or
  * the install folder cannot be the current one),
  * 123 (the environment cannot be set).
@@ -248,7 +249,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     PyMainFn py_main = (PyMainFn)(void *)GetProcAddress(python, "Py_Main");
     if (!py_main)
         return 121;
-    start_file_argument(command_line, start, COUNT(start));
+    /* With a start file, every GRILLO variable comes from it: those of the user's own environment (HKCU\Environment,
+     * which AppInfo passes on) go. The core does the same (core_launch.apply_start_file). */
+    if (start_file_argument(command_line, start, COUNT(start)))
+        for (const wchar_t **k = GRILLO; *k; k++)
+            SetEnvironmentVariableW(*k, NULL);
     if (_snwprintf_s(code, COUNT(code), _TRUNCATE, STARTUP, start) < 0)
         return 122;
     wchar_t *argv[] = {exe, L"-I", L"-X", L"utf8", L"-c", code, NULL};

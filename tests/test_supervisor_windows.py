@@ -46,7 +46,7 @@ def test_shell_start_passes_the_start_file(tmp_path, shared_lib, monkeypatch):
     assert seen["argv"][:2] == ["--core", "--start-file"] and len(seen["argv"]) == 3
     assert Path(seen["cwd"]) == tmp_path / "inst"
     env = {k.upper(): v for k, v in seen["env"].items()}
-    assert "GRILLO_CHANNEL" not in env and env["GRILLO_RESTARTED"] == "prima"
+    assert "GRILLO_CHANNEL" not in env and "GRILLO_RESTARTED" not in env   # with a start file, only from the file
     values = json.loads((folder / f"{seen['argv'][2]}.json").read_text(encoding="utf-8"))  # the probe does not read it
     assert values["GRILLO_CHANNEL"] == "pipe|chiave" and values["GRILLO_RESTARTED"] == "1"
     assert "GRILLO_CHANNEL" not in os.environ and os.environ["GRILLO_RESTARTED"] == "prima"

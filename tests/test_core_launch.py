@@ -279,9 +279,9 @@ def test_parse_start_file_keeps_only_the_list():
 
 
 def test_apply_start_file():
-    environ = {"GRILLO_MUTE": "0"}
+    environ = {"GRILLO_MUTE": "0", "PATH": "p"}
     assert core_launch.apply_start_file("x", environ, lambda name: {"GRILLO_CHANNEL": "a|b"}) is None
-    assert environ == {"GRILLO_MUTE": "0", "GRILLO_CHANNEL": "a|b"}
+    assert environ == {"PATH": "p", "GRILLO_CHANNEL": "a|b"}
 
     def refused(name):
         raise core_launch.StartFileError("its owner is not this user")
@@ -649,3 +649,17 @@ def test_launcher_hashes_in_the_readme():
     for name in ("grillo_lettore.exe", "grillo_lettore_prova.exe"):
         found = re.search(rf"\| `{re.escape(name)}` \| `([0-9a-f]{{64}})` \|", readme)
         assert found and found.group(1) == hashlib.sha256((native / name).read_bytes()).hexdigest(), name
+
+
+def test_apply_start_file_drops_the_inherited_variables_first():
+    """GRILLO_ variables of the user's own environment (HKCU\\Environment, which AppInfo does pass on) never count
+    when the core came through the launcher: only the start file's, also when it is refused."""
+    environ = {"GRILLO_CHANNEL": "di|altri", "GRILLO_MUTE": "1", "GRILLO_SETTINGS": "x", "PATH": "p"}
+    assert core_launch.apply_start_file("x", environ, lambda name: {"GRILLO_CHANNEL": "a|b"}) is None
+    assert environ == {"GRILLO_CHANNEL": "a|b", "GRILLO_SETTINGS": "x", "PATH": "p"}
+
+    def refused(name):
+        raise core_launch.StartFileError("missing")
+
+    environ = {"GRILLO_CHANNEL": "di|altri", "GRILLO_LANGUAGE": "it"}
+    assert core_launch.apply_start_file("x", environ, refused) == "missing" and environ == {}

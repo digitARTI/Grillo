@@ -198,6 +198,8 @@ def test_launcher_passes_only_a_uuid(tmp_path, shared_lib, argument, passed):
                                                        capture_output=True, timeout=WAIT))
     expected = ["--core", "--start-file", argument.strip()] if passed else ["--core"]
     assert seen["argv"] == expected
+    grillo = {n.upper() for n in seen["env"]} & GRILLO_VARS   # _environment gives GRILLO_CHANNEL and GRILLO_MUTE
+    assert grillo == (set() if passed else {"GRILLO_CHANNEL", "GRILLO_MUTE"})
 
 
 def test_launcher_ignores_user_path_dll(tmp_path, shared_lib):
