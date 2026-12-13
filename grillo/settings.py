@@ -45,6 +45,7 @@ import re
 import sys
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -764,10 +765,13 @@ class Settings:
     def _read_json(self, f: Path, what: str) -> dict | None:
         try:
             if what == "criteri" and f in self.machine_files:
-                content = machine_policies(f)
+                content, now = machine_policies(f)
                 if content is None:
+                    _write_copy(f.name, None)  # not there: no policies, and no copy of them any more
                     return None
                 data = json.loads(content.decode("utf-8-sig"))
+                if now and isinstance(data, dict):
+                    _write_copy(f.name, content)  # only a valid one becomes the last good copy
             else:
                 data = json.loads(f.read_text(encoding="utf-8-sig"))
         except FileNotFoundError:
@@ -1058,7 +1062,10 @@ def _win_read(handle, size: int) -> bytes:
     while len(data) <= size:
         read = wintypes.DWORD()
         if not k32.ReadFile(handle, ctypes.byref(buffer), size + 1 - len(data), ctypes.byref(read), None):
-            raise ctypes.WinError(ctypes.get_last_error())
+            error = ctypes.get_last_error()
+            if error in (32, 33):  # a byte range locked by someone else (LockFileEx): busy, as an exclusive open
+                raise Busy(f"the content of the file is locked by another program (Windows error {error})")
+            raise ctypes.WinError(error)
         if not read.value:
             break
         data += buffer.raw[:read.value]
@@ -1100,17 +1107,51 @@ def _check(handle, path: Path, directory: bool) -> None:
             raise Untrusted(f"{sid} can {'replace what is in' if directory else 'change'} {path}")
 
 
+# After a Busy, the other reads of this process (the other name, the next opening of the settings) try only once,
+# without waiting, for this long: a user holding the file makes Grillo wait 3 seconds once, not at every reload.
+_BUSY_MEMORY = 10.0
+_busy_until = 0.0
+_busy_file: Path | None = None  # the one that was busy: it ends the memory when it reads again
+
+
 def read_machine_policies(file: Path) -> bytes | None:
     """The content of a machine policies file (Windows), None if it is not there; Untrusted if it does not count,
-    Busy if it is still held open by someone else after _BUSY_SECONDS."""
-    end = time.monotonic() + _BUSY_SECONDS
-    while True:
-        try:
-            return _read_machine_policies_once(file)
-        except Busy:
-            if time.monotonic() >= end:
-                raise
-            time.sleep(0.1)
+    Busy if it is still held by someone else after _BUSY_SECONDS (or at once, after a recent Busy). The open and the
+    read run in a thread of their own: an open that does not answer (an opportunistic lock of someone else) is Busy
+    when the time is up, and the thread is left behind; it closes its handles when the call returns."""
+    global _busy_until, _busy_file
+    seconds = 0.0 if time.monotonic() < _busy_until else _BUSY_SECONDS
+    result: dict[str, Any] = {}
+
+    def work() -> None:
+        end = time.monotonic() + seconds
+        while True:
+            try:
+                result["value"] = _read_machine_policies_once(file)
+                return
+            except Busy as e:
+                if time.monotonic() >= end:
+                    result["error"] = e
+                    return
+                time.sleep(0.1)
+            except BaseException as e:
+                result["error"] = e
+                return
+
+    thread = threading.Thread(target=work, name="grillo-machine-policies", daemon=True)
+    thread.start()
+    thread.join(seconds + 0.5)
+    if thread.is_alive():
+        _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
+        raise Busy(f"{file} does not answer (held by another program)")
+    error = result.get("error")
+    if isinstance(error, Busy):
+        _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
+    if error is not None:
+        raise error
+    if file == _busy_file:
+        _busy_until, _busy_file = 0.0, None
+    return result.get("value")
 
 
 def _read_machine_policies_once(file: Path) -> bytes | None:
@@ -1168,15 +1209,19 @@ def _write_copy(name: str, content: bytes | None) -> None:
     target = _machine_copy()
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        temporary = target.with_name(target.name + ".tmp")
-        temporary.write_text(json.dumps(copies, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(temporary, target)
+        temporary = target.with_name(f"{target.name}.tmp-{uuid.uuid4().hex}")
+        try:
+            temporary.write_text(json.dumps(copies, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
     except OSError as e:
         log.info("The copy of the machine policies cannot be written (%s: %s)", type(e).__name__, e)
 
 
-def machine_policies(file: Path) -> bytes | None:
-    """read_machine_policies, with the user's last good copy when the file is held open by someone else."""
+def machine_policies(file: Path) -> tuple[bytes | None, bool]:
+    """read_machine_policies, with the user's last good copy when the file is held by someone else: (content,
+    whether it was read now). The caller saves the copy (_write_copy) once the content is valid JSON."""
     try:
         content = read_machine_policies(file)
     except Busy as e:
@@ -1187,9 +1232,8 @@ def machine_policies(file: Path) -> bytes | None:
         if reason not in _untrusted_logged:
             _untrusted_logged.add(reason)
             log.warning("Machine policies %s", reason)
-        return copy.encode("utf-8")
-    _write_copy(file.name, content)
-    return content
+        return copy.encode("utf-8"), False
+    return content, True
 
 
 def _migrate_history(spec: Settings) -> list[str]:

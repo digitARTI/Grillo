@@ -94,6 +94,8 @@ def _machine(tmp_path, monkeypatch, write=True):
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     monkeypatch.setattr(settings, "_BUSY_SECONDS", 0.3)
+    monkeypatch.setattr(settings, "_busy_until", 0.0)
+    monkeypatch.setattr(settings, "_busy_file", None)
     for name in ("GRILLO_POLICIES", "GRILLO_CRITERI"):
         monkeypatch.delenv(name, raising=False)
     for spec in settings.SCHEMA.values():
@@ -116,15 +118,21 @@ class FakeWindows:
         self.read: list = []
         self.on_missing = None
         self.busy: set[str] = set()
+        self.opened: list[str] = []
+        self.closed: list = []
+        self.block = None
         monkeypatch.setattr(settings, "_WINDOWS", True)
         monkeypatch.setattr(settings, "_win_open", self.open)
         monkeypatch.setattr(settings, "_win_info", self.info)
         monkeypatch.setattr(settings, "_win_security", lambda h: (self.owners.get(h.name, ADMINS),
                                                                  self.aces.get(h.name, [])))
         monkeypatch.setattr(settings, "_win_read", self.read_handle)
-        monkeypatch.setattr(settings, "_win_close", lambda h: None)
+        monkeypatch.setattr(settings, "_win_close", self.closed.append)
 
     def open(self, path, directory):
+        self.opened.append(path.name)
+        if self.block is not None and path.name == "policies.json":
+            self.block.wait(10)  # an open that does not answer (an opportunistic lock of someone else)
         if path.name in self.busy:
             raise settings.Busy(f"{path} is held open by another program")
         if not path.exists():
@@ -240,6 +248,112 @@ def test_a_short_lock_is_waited_out(tmp_path, monkeypatch):
 
     monkeypatch.setattr(settings.time, "sleep", sleep)
     assert _locked()
+
+
+def test_a_locked_byte_range_is_busy(monkeypatch):
+    # ReadFile on a range another program locked (LockFileEx) fails with 33: busy, not untrusted.
+    import ctypes
+
+    import pytest
+
+    class Kernel:
+        class ReadFile:
+            argtypes = None
+
+            def __call__(self, *args):
+                return 0
+
+        ReadFile = ReadFile()
+
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *a, **k: Kernel(), raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 33, raising=False)
+    with pytest.raises(settings.Busy):
+        settings._win_read(1, 100)
+
+
+def test_after_a_busy_file_the_process_does_not_wait_again(tmp_path, monkeypatch):
+    _machine(tmp_path, monkeypatch)
+    fake = FakeWindows(monkeypatch)
+    fake.busy.add("policies.json")
+    settings._open()
+    first = fake.opened.count("policies.json")
+    assert first > 1 and fake.opened.count("criteri.json") == 1  # waited for the first name only
+    fake.opened.clear()
+    settings._open()
+    assert fake.opened.count("policies.json") == 1  # remembered: one try, no wait
+    # Once it reads again, the next busy is waited for again.
+    fake.busy.clear()
+    assert _locked()
+    fake.busy.add("policies.json")
+    fake.opened.clear()
+    settings._open()
+    assert fake.opened.count("policies.json") > 1
+
+
+def test_an_open_that_does_not_answer_is_busy_and_its_handles_are_closed_later(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    _machine(tmp_path, monkeypatch)
+    fake = FakeWindows(monkeypatch)
+    assert _locked()  # the copy
+    fake.closed.clear()
+    fake.block = threading.Event()
+    start = time.monotonic()
+    s = settings._open()
+    assert time.monotonic() - start < 3 and s.origin("reader.rate") == "bloccata"  # from the copy, in time
+    folder = tmp_path / "ProgramData" / "Grillo"
+    before = fake.closed.count(folder)  # criteri.json, read meanwhile, closed its own
+    assert folder / "policies.json" not in fake.closed  # the thread left behind still holds its handles
+    fake.block.set()
+    end = time.monotonic() + 5
+    while time.monotonic() < end and folder / "policies.json" not in fake.closed:
+        time.sleep(0.05)
+    time.sleep(0.05)
+    assert folder / "policies.json" in fake.closed and fake.closed.count(folder) == before + 1
+
+
+def test_only_valid_policies_become_the_copy(tmp_path, monkeypatch):
+    policies = _machine(tmp_path, monkeypatch)
+    FakeWindows(monkeypatch)
+    policies.write_text('{"locked": ', encoding="utf-8")
+    s = settings._open()
+    assert "_criteri" in s.problems and not (tmp_path / "Local" / "Grillo" / "criteri-macchina.json").exists()
+    assert not list((tmp_path / "Local").rglob("*.tmp-*"))
+
+
+def test_a_byte_lock_on_windows_falls_back_to_the_copy(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    import pytest
+
+    if sys.platform != "win32":
+        pytest.skip("serve Windows")
+    policies = _machine(tmp_path, monkeypatch)
+    _protect(policies)
+    assert _locked()  # a good read: the copy is written
+    holder = subprocess.Popen([sys.executable, "-c", LOCK, str(policies)], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "locked"
+        assert _locked()  # from the copy, after the wait
+        (tmp_path / "Local" / "Grillo" / "criteri-macchina.json").unlink()
+        monkeypatch.setattr(settings, "_busy_until", 0.0)
+        s = settings._open()
+        assert s.origin("reader.rate") != "bloccata" and "locked by another program" in s.problems["_criteri"]
+    finally:
+        holder.communicate("\n", timeout=30)
+
+
+# Another process that opens the file sharing reading, as a standard user can, and locks all its bytes.
+LOCK = """
+import msvcrt, sys
+f = open(sys.argv[1], "rb")
+msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1 << 20)
+print("locked", flush=True)
+sys.stdin.readline()
+"""
 
 
 def test_a_locked_machine_policies_file_on_windows(tmp_path, monkeypatch):

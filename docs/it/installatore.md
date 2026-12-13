@@ -202,7 +202,12 @@ Windows 11 24H2, con antivirus diversi da Defender e con un account standard. I 
 (`policies.json`, `criteri.json`) in `%PROGRAMDATA%\Grillo` si conservano quando quella cartella viene rifatta,
 all'installazione e alla disinstallazione, solo se li ha messi un amministratore: un file normale, con un solo nome, di
 proprietà di SYSTEM o degli amministratori, che nessun altro può modificare. Altrimenti non si copiano e il diario
-dell'installazione lo dice: in quel caso rimettili.
+dell'installazione lo dice: in quel caso rimettili. Il Grillo avviato con uiAccess, che lavora sulle finestre elevate,
+legge due file del profilo dell'utente che qualsiasi programma normale di quell'utente può modificare: le impostazioni
+(`%APPDATA%\Grillo\settings.json`) e l'ultima copia dei criteri della macchina
+(`%LOCALAPPDATA%\Grillo\criteri-macchina.json`, usata solo quando il file dell'IT è tenuto da un altro programma).
+Nessuno dei due può nominare un programma o una libreria da caricare; con la copia, un programma dell'utente può
+allentare i criteri del Grillo di quell'utente, non quelli degli altri.
 
 ## Compatibilità con l'aggiornatore
 

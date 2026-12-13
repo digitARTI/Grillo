@@ -197,7 +197,11 @@ and go with each user's data.
 (`policies.json`, `criteri.json`) in `%PROGRAMDATA%\Grillo` are kept when that folder is remade, at the install and at
 the uninstall, only if an administrator put them there: a plain file, one name only, owned by SYSTEM or the
 administrators, that nobody else can change. Otherwise they are not copied and the install log says so: put them back
-then.
+then. The Grillo started with uiAccess, which works on elevated windows, reads two files of the user's profile that any
+normal program of that user can change: the settings (`%APPDATA%\Grillo\settings.json`) and the last copy of the
+machine policies (`%LOCALAPPDATA%\Grillo\criteri-macchina.json`, used only when the IT's file is held by another
+program). Neither can name a program or a library to load; through the copy, a program of the user can loosen the
+policies of that user's own Grillo, not those of the others.
 
 ## Compatibility with the updater
 
