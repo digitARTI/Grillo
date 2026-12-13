@@ -530,3 +530,25 @@ def test_restart_stops_waiting_after_stuck_after(make, caplog, language):
     old.returncode = 1                                 # it exits in the end: restarted as after a crash
     s._look()
     assert launches.kinds() == ["shell", "shell"]
+
+
+def test_fallback_seen_as_soon_as_the_core_exits_at_startup(make, monkeypatch):
+    """Exit 3 of the launcher's core is seen while the supervisor waits for the reader (up to CORE_WAIT), not after:
+    the fallback core starts at once, and the rest when it is ready."""
+    monkeypatch.setattr(supervisor, "CORE_WAIT", 30.0)
+    s, hub, launches = make(all_users=True)
+    s._settings_from_start_menu = lambda: None
+    s.updater = type("Quiet", (), {"loop": staticmethod(lambda: None)})()
+    runner = threading.Thread(target=s.run, daemon=True)
+    runner.start()
+    try:
+        _wait(lambda: launches.kinds() == ["shell"])
+        s.children["nucleo"].process.returncode = core_launch.EXIT_NO_CHANNEL
+        _wait(lambda: launches.kinds() == ["shell", "popen"], seconds=3.0)
+        assert s.ui_access_failed and "--core" in launches.calls[1][1]
+        s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+        _wait(lambda: len(launches.kinds()) == 3, seconds=3.0)
+        assert "--interface" in launches.calls[2][1]
+    finally:
+        s.exit.set()
+        runner.join(5)

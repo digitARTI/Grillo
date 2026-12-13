@@ -423,7 +423,7 @@ class Supervisor:
         for who in self.processes:
             if who != "nucleo" and "nucleo" in self.processes and not self.core_ready.is_set():
                 t0 = time.monotonic()
-                ready_flag = self.core_ready.wait(CORE_WAIT)
+                ready_flag = self._wait_for_core(t0 + CORE_WAIT)
                 log.info("Reader %s after %.1f s: starting the rest", "ready" if ready_flag else "not yet ready",
                          time.monotonic() - t0)
             if self.exit.is_set():
@@ -442,6 +442,19 @@ class Supervisor:
             pass
         self.close()
         return 0
+
+    def _wait_for_core(self, deadline: float) -> bool:
+        """Waits for the reader until deadline, with the check rounds running: a launcher's core that exits at once
+        with EXIT_NO_CHANNEL falls back now, not when the wait is over."""
+        while not self.exit.is_set():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            if self.core_ready.wait(min(0.5, left)):
+                return True
+            with self._lock:
+                self._look()
+        return self.core_ready.is_set()
 
     def close(self) -> None:
         log.info("Closing Grillo")
