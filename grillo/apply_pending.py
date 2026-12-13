@@ -5,18 +5,17 @@ r"""The system task \Grillo\Aggiorna: code updates, rollbacks and voices for the
     python -I -m grillo.installa_passi --apply-pending --folder "<install folder>"
 
 It runs as SYSTEM, started by a user with schtasks (system_task.py), because in Program Files the user cannot
-write. The requests arrive in %PROGRAMDATA%\Grillo\arrivo, where every user can write: everything there is
-untrusted, and SYSTEM never deletes, renames or creates anything there (with a junction swapped in at the right
-moment, a delete by path would delete what the user chooses). The user who asks cleans up his own files.
-
-Each user has one request file, arrivo\<SID>.json, and one folder, arrivo\<SID>\, with the files of the request
-under fixed names. For each request, in the order they were written:
+write. Each user leaves his request in his own profile, %LOCALAPPDATA%\Grillo\arrivo\richiesta.json, with the
+files of the request next to it under fixed names: nobody else can write there, so nobody can take his name or
+block him. SYSTEM does not need to know who started it: it looks at the default path of that folder in every user
+profile listed in HKLM (ProfileList, trusted), and never writes, renames or deletes anything there (the user cleans
+up his own files). For each request, oldest first, at most MAX_REQUESTS_PER_RUN per run:
 
 1. every file is opened by handle (CreateFileW, the reparse point itself and never what it points to, and with
    identification only, so a named pipe cannot impersonate SYSTEM), and on that handle: a plain file with one link
    and no reparse point, its final path (GetFinalPathNameByHandle) exactly the expected one under the real
-   %PROGRAMDATA% (a junction swapped in anywhere along the path shows here), its owner exactly the SID of the name,
-   and a size limit. It is copied by content into stato\lavoro (only SYSTEM and the administrators write there);
+   profile folder from HKLM (a junction swapped in anywhere along the path shows here), its owner that user or
+   the Administrators group (his supervisor may run elevated), and a size limit. It is copied by content into stato\lavoro (only SYSTEM and the administrators write there);
    from then on only the copy is used. Anything that does not fit refuses that request only;
 2. the request is checked strictly: the action, the exact keys and types, a uuid4 "id". A request already
    served (same id in stato\esiti\<SID>.json) is not served again until the user writes a new one;
@@ -36,6 +35,7 @@ import compileall
 import hashlib
 import json
 import logging
+import ntpath
 import os
 import re
 import stat
@@ -49,7 +49,9 @@ from .i18n import _
 
 log = logging.getLogger("grillo.apply_pending")
 
-MAX_REQUEST = 4096                 # arrivo\<SID>.json
+MAX_REQUEST = 4096                 # richiesta.json
+MAX_REQUESTS_PER_RUN = 10          # a PC with dozens of users: the rest waits for the next run
+REQUEST = "richiesta.json"
 MAX_MANIFEST, MAX_SIGNATURE = 1 << 16, 1 << 10   # as aggiorna.check() downloads them
 # The Kokoro files: kokoro-v1.0.onnx is about 310 MB, voices-v1.0.bin about 27 MB. The Piper files have their exact
 # size in the catalog, the zip at most aggiorna.MAX_ZIP: no request can fill the system disk.
@@ -57,9 +59,9 @@ MAX_KOKORO_FILE = 400 << 20
 WORK = "lavoro"
 OUTCOMES = "esiti"
 # The SID of a user account: local or domain (S-1-5-21-a-b-c-rid) or Microsoft Entra ID (S-1-12-1-a-b-c-d).
-# Every part is a 32-bit number. Never a well-known SID (SYSTEM, Administrators...).
+# Every part is a 32-bit number. Never a well-known SID (SYSTEM, the service accounts, Administrators...).
 SID_RE = re.compile(r"S-1-(?:5-21|12-1)-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}-[0-9]{1,10}", re.ASCII)
-REQUEST_NAME_RE = re.compile(rf"({SID_RE.pattern})\.json", re.ASCII)
+PROFILE_LIST = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
 ID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", re.ASCII)
 VERSION_RE = re.compile(r"[0-9]+(\.[0-9]+){0,3}", re.ASCII)
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", re.ASCII)
@@ -169,7 +171,9 @@ def _same_path(a: str, b: str) -> bool:
 
 def read_checked(path: Path, sid: str, maximum: int, into: Path | None = None) -> bytes:
     """The file at path, read by handle: plain, one link, no reparse point, its final path exactly path, its owner
-    exactly sid, at most maximum bytes. Into a file (into) or returned. Refused otherwise."""
+    sid or the Administrators group (an elevated supervisor of that user; an administrator writing in someone else's
+    profile is already an administrator: he gains nothing), at most maximum bytes. Into a file (into) or returned.
+    Refused otherwise."""
     try:
         fd = _open_handle(path)
     except OSError:
@@ -187,7 +191,7 @@ def read_checked(path: Path, sid: str, maximum: int, into: Path | None = None) -
         if not _same_path(final, str(path)):
             log.warning("Request of %s: %s is somewhere else", sid, path.name)
             raise _refused()
-        if owner != sid:
+        if owner not in (sid, ADMINISTRATORS_SID):
             log.warning("Request of %s: %s belongs to someone else", sid, path.name)
             raise _refused()
         if st.st_size > maximum:
@@ -295,23 +299,40 @@ def _expected_files(request: dict) -> dict[str, int]:
     return {}
 
 
-def pending(inbox: Path) -> list[tuple[str, Path]]:
-    """The requests in the inbox, (SID, path), oldest first. Everything else there is ignored."""
+def profiles() -> dict[str, Path]:
+    """{SID: default inbox} of every user profile of the PC, from HKLM ProfileList (written by Windows, not by the
+    users): <ProfileImagePath>\\AppData\\Local\\Grillo\\arrivo. Only user accounts (SID_RE)."""
+    import winreg
+
+    found = {}
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, PROFILE_LIST) as key:
+        for i in range(winreg.QueryInfoKey(key)[0]):
+            sid = winreg.EnumKey(key, i)
+            if not SID_RE.fullmatch(sid):
+                continue
+            try:
+                with winreg.OpenKey(key, sid) as sub:
+                    value, kind = winreg.QueryValueEx(sub, "ProfileImagePath")
+            except OSError:
+                continue
+            if kind == winreg.REG_EXPAND_SZ:
+                value = winreg.ExpandEnvironmentStrings(value)
+            if isinstance(value, str) and ntpath.isabs(value):  # a Windows path, also when tested elsewhere
+                found[sid] = Path(value) / "AppData" / "Local" / "Grillo" / "arrivo"
+    return found
+
+
+def pending(inboxes: dict[str, Path]) -> list[tuple[str, Path]]:
+    """The requests waiting, (SID, inbox), oldest first."""
     found = []
-    try:
-        with os.scandir(inbox) as it:
-            for entry in it:
-                m = REQUEST_NAME_RE.fullmatch(entry.name)
-                if not m:
-                    continue
-                try:
-                    found.append((entry.stat(follow_symlinks=False).st_mtime_ns, m.group(1), Path(inbox) / entry.name))
-                except OSError:
-                    continue
-    except OSError:
-        log.warning("The inbox cannot be read")
-        return []
-    return [(sid, path) for _t, sid, path in sorted(found)]
+    for sid, inbox in inboxes.items():
+        if not SID_RE.fullmatch(sid):
+            continue
+        try:
+            found.append((os.lstat(inbox / REQUEST).st_mtime_ns, sid, inbox))
+        except OSError:
+            continue
+    return [(sid, inbox) for _t, sid, inbox in sorted(found)]
 
 
 # --- the installed version ---------------------------------------------------------------------------------------
@@ -439,7 +460,7 @@ def _serve(root: Path, inbox: Path, work: Path, keys: tuple[str, ...], sid: str,
            running_elsewhere: Callable[[str], bool]) -> dict:
     _fresh_folder(work)
     for name, maximum in _expected_files(request).items():
-        read_checked(inbox / sid / name, sid, maximum, into=work / name)
+        read_checked(inbox / name, sid, maximum, into=work / name)
     if request["azione"] == "applica":
         if running_elsewhere(sid):
             return {"esito": "occupato"}  # never swap the folders under a Grillo that runs
@@ -447,11 +468,12 @@ def _serve(root: Path, inbox: Path, work: Path, keys: tuple[str, ...], sid: str,
     return _voice(root, work, request["nome"])
 
 
-def run(root: Path, inbox: Path, state: Path, keys: tuple[str, ...],
+def run(root: Path, inboxes: dict[str, Path], state: Path, keys: tuple[str, ...],
         running_elsewhere: Callable[[str], bool]) -> dict[str, dict]:
-    """Serves the requests waiting in the inbox, one at a time, oldest first. {SID: outcome} of those served; each
-    outcome is also written to state\\esiti\\<SID>.json with the id of its request. running_elsewhere(sid): a Grillo
-    of this install runs for someone other than that user."""
+    """Serves the requests waiting in the inboxes ({SID: that user's inbox}), one at a time, oldest first, at most
+    MAX_REQUESTS_PER_RUN. {SID: outcome} of those served; each outcome is also written to state\\esiti\\<SID>.json
+    with the id of its request. running_elsewhere(sid): a Grillo of this install runs for someone other than that
+    user."""
     if aggiorna._cart(root).resolve() != state.resolve():
         raise RuntimeError("The state folder is not the one of this install")
     recover_interrupted(root)
@@ -460,9 +482,13 @@ def run(root: Path, inbox: Path, state: Path, keys: tuple[str, ...],
         raise RuntimeError("The outcomes folder is a link")
     outcomes.mkdir(exist_ok=True)
     served: dict[str, dict] = {}
-    for sid, path in pending(inbox):
+    waiting = pending(inboxes)
+    for n, (sid, inbox) in enumerate(waiting):
+        if len(served) >= MAX_REQUESTS_PER_RUN:
+            log.info("%d requests wait for the next run", len(waiting) - n)
+            break
         try:
-            data = read_checked(path, sid, MAX_REQUEST)
+            data = read_checked(inbox / REQUEST, sid, MAX_REQUEST)
         except Refused:
             continue  # who wrote it is not that user: no outcome in his name
         try:
@@ -542,26 +568,7 @@ def program_data() -> Path | None:
     if sys.platform != "win32":
         value = os.environ.get("PROGRAMDATA")
         return Path(value) if value else None
-    import ctypes
-    import uuid
-    from ctypes import wintypes
-
-    class GUID(ctypes.Structure):
-        _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
-                    ("Data4", ctypes.c_ubyte * 8)]
-
-    u = uuid.UUID("62AB5D82-FDC1-4DC3-A9DD-070D1D495D97")  # FOLDERID_ProgramData
-    guid = GUID(u.fields[0], u.fields[1], u.fields[2], (ctypes.c_ubyte * 8)(*u.bytes[8:]))
-    shell32, ole32 = ctypes.WinDLL("shell32"), ctypes.WinDLL("ole32")
-    shell32.SHGetKnownFolderPath.argtypes = [ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE,
-                                             ctypes.POINTER(ctypes.c_wchar_p)]
-    path = ctypes.c_wchar_p()
-    if shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(path)) != 0:
-        return None
-    try:
-        return Path(path.value)
-    finally:
-        ole32.CoTaskMemFree(path)
+    return install_mode.known_folder(install_mode.FOLDERID_PROGRAM_DATA)
 
 
 def this_install(root: Path) -> bool:
@@ -580,7 +587,7 @@ def is_elevated() -> bool:
 
 
 def rollback_as_admin(folder: Path) -> int:
-    """python -I -m grillo.installa_passi --torna-indietro --folder DIR, elevated: grillo.vecchia goes back in place of
+    """python -I -m grillo.installa_passi --go-back --folder DIR, elevated: grillo.vecchia goes back in place of
     grillo, one step, and the version is discarded. 0: done; 1: no previous version; 2: not an all-users install of
     this code; 3: not elevated. An interrupted swap is repaired first, as the task does."""
     os.environ["GRILLO_LANGUAGE"] = os.environ.get("GRILLO_LANGUAGE") or "en"
@@ -621,6 +628,11 @@ def main(folder: Path) -> int:
                             format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     except OSError:
         pass
-    run(root, install_mode.inbox_dir(), state, aggiorna.KEYS,
+    try:
+        inboxes = profiles()
+    except OSError:
+        log.exception("The profiles cannot be listed")
+        return 0
+    run(root, inboxes, state, aggiorna.KEYS,
         lambda sid: grillo_running_elsewhere(root, account_name(sid)))
     return 0

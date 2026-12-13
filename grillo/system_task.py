@@ -2,14 +2,16 @@
 # Copyright (C) 2026 digitARTI
 r"""The user's side of the system task \Grillo\Aggiorna (the all-users install: Program Files is not writable).
 
-request() puts the files in the user's own folder of the inbox, %PROGRAMDATA%\Grillo\arrivo\<SID>\, and the request
-in arrivo\<SID>.json, with a new random id; it starts the task with schtasks (any user who has signed in may run it,
-nobody but the administrators may change it) and waits for stato\esiti\<SID>.json with that id: the task writes it,
-users can only read it. Then it removes its own files: the task never deletes anything in the inbox. What the task
-does is in apply_pending.py. Standard library only (pywin32 for the SID of the user, on Windows).
+request() puts the files and the request (richiesta.json, with a new random id) in the user's own inbox,
+%LOCALAPPDATA%\Grillo\arrivo, in his profile, where nobody else can write; it starts the task with schtasks (any
+user who has signed in may run it, nobody but the administrators may change it) and waits for
+%PROGRAMDATA%\Grillo\stato\esiti\<SID>.json with that id: the task writes it, users can only read it. Then it
+removes its own files: the task never deletes anything in an inbox. The task finds the inbox under the default path
+of the profile (from HKLM): a user who moved his known folders cannot use it, and this is written in the log. What
+the task does is in apply_pending.py. Standard library only (pywin32 for the SID of the user, on Windows).
 
 Going back to the previous version is not a request: only an administrator does it (decided by the user, 2026-12-13),
-with rollback_elevated(), which runs installa_passi --torna-indietro through the UAC prompt.
+with rollback_elevated(), which runs installa_passi --go-back through the UAC prompt.
 
 Outcomes ("esito"): applicato, voce_installata; occupato (a Grillo of this install is open for
 another user), niente (no previous version), rifiutato and non_applicato (with "messaggio"), errore. Two more come
@@ -36,6 +38,7 @@ log = logging.getLogger("grillo.system_task")
 
 TASK = r"\Grillo\Aggiorna"
 OUTCOMES = "esiti"
+REQUEST = "richiesta.json"
 POLL = 0.25
 
 
@@ -48,33 +51,29 @@ def user_sid() -> str:
     return win32security.ConvertSidToStringSid(win32security.GetTokenInformation(token, win32security.TokenUser)[0])
 
 
-def _owner_sid(path: Path) -> str | None:
-    if sys.platform != "win32":
-        return None
-    import win32security
-
-    sd = win32security.GetFileSecurity(str(path), win32security.OWNER_SECURITY_INFORMATION)
-    return win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
-
-
-def _own_folder(folder: Path, sid: str) -> None:
-    """arrivo\\<SID>, real and this user's, emptied of its plain files. OSError if someone else made it, or made it
-    a link: writing or deleting through it would touch a folder chosen by someone else."""
+def _clear(inbox: Path) -> None:
+    """Removes the plain files of this user's own inbox (never through a link: then nothing is removed)."""
     try:
-        st = os.lstat(folder)
+        st = os.lstat(inbox)
     except FileNotFoundError:
-        folder.mkdir()
         return
     if not stat.S_ISDIR(st.st_mode) or stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & 0x400:
-        raise OSError(f"{folder} is not a real folder")
-    owner = _owner_sid(folder)
-    if owner is not None and owner != sid:
-        raise OSError(f"{folder} belongs to someone else")
-    with os.scandir(folder) as it:
+        raise OSError(f"{inbox} is not a real folder")
+    with os.scandir(inbox) as it:
         entries = list(it)
     for entry in entries:
         if entry.is_file(follow_symlinks=False):
             os.unlink(entry.path)
+
+
+def _moved_known_folder() -> bool:
+    """%LOCALAPPDATA% is not under the profile's default path: the task will not find the inbox."""
+    if sys.platform != "win32":
+        return False
+    local = install_mode.known_folder(install_mode.FOLDERID_LOCAL_APP_DATA)
+    profile = os.environ.get("USERPROFILE", "")
+    return bool(local and profile) and \
+        os.path.normcase(str(local)) != os.path.normcase(os.path.join(profile, "AppData", "Local"))
 
 
 def _outcome(path: Path) -> dict | None:
@@ -85,10 +84,9 @@ def _outcome(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _clean(inbox: Path, sid: str) -> None:
+def _clean(inbox: Path) -> None:
     try:
-        (inbox / f"{sid}.json").unlink(missing_ok=True)
-        _own_folder(inbox / sid, sid)
+        _clear(inbox)
     except OSError as e:
         log.warning("Inbox not cleaned: %s", e)
 
@@ -98,14 +96,18 @@ def request(action: dict, files: list[Path], timeout: float = 120.0, root: Path 
     a dict with "esito" (see above). It never raises."""
     inbox, state = install_mode.inbox_dir(), install_mode.state_dir(root)
     request_id = str(uuid.uuid4())
+    if _moved_known_folder():
+        log.warning("%%LOCALAPPDATA%% is not in the default place of the profile: the system task will not find "
+                    "the requests in %s", inbox)
     try:
         sid = user_sid()
-        _own_folder(inbox / sid, sid)
+        _clear(inbox)
+        inbox.mkdir(parents=True, exist_ok=True)
         for f in files:
-            shutil.copyfile(f, inbox / sid / f.name)
-        tmp = inbox / f"{sid}.json.tmp"  # not a request name: the task ignores it
+            shutil.copyfile(f, inbox / f.name)
+        tmp = inbox / (REQUEST + ".tmp")  # not the request name: the task ignores it
         tmp.write_text(json.dumps({**action, "id": request_id}), encoding="utf-8")
-        os.replace(tmp, inbox / f"{sid}.json")  # last: the files are already there
+        os.replace(tmp, inbox / REQUEST)  # last: the files are already there
     except Exception as e:
         log.warning("Inbox not written: %s", e)
         return {"esito": "errore", "messaggio": type(e).__name__}
@@ -114,17 +116,17 @@ def request(action: dict, files: list[Path], timeout: float = 120.0, root: Path 
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.SubprocessError) as e:
         log.warning("Task not started: %s", e)
-        _clean(inbox, sid)
+        _clean(inbox)
         return {"esito": "errore", "messaggio": type(e).__name__}
     if r.returncode != 0:
         log.warning("schtasks /run: %s %s", r.returncode, (r.stderr or r.stdout or "").strip())
-        _clean(inbox, sid)
+        _clean(inbox)
         return {"esito": "errore", "messaggio": (r.stderr or r.stdout or "").strip()}
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         data = _outcome(state / OUTCOMES / f"{sid}.json")
         if data and data.get("id") == request_id:
-            _clean(inbox, sid)
+            _clean(inbox)
             return data
         time.sleep(POLL)
     log.warning("The task did not answer in %.0f seconds", timeout)
@@ -132,7 +134,7 @@ def request(action: dict, files: list[Path], timeout: float = 120.0, root: Path 
 
 
 def rollback_elevated(root: Path, wait: float = 300.0) -> str:
-    """Runs python -I -m grillo.installa_passi --torna-indietro --folder ROOT as an administrator (ShellExecuteEx
+    """Runs python -I -m grillo.installa_passi --go-back --folder ROOT as an administrator (ShellExecuteEx
     "runas": Windows asks, and decides who may). "ok", "niente" (no previous version), "annullato" (the prompt was
     cancelled or refused) or "errore"."""
     import ctypes
@@ -148,7 +150,7 @@ def rollback_elevated(root: Path, wait: float = 300.0) -> str:
     python = root / "python" / "python.exe"
     info = SHELLEXECUTEINFOW(cbSize=ctypes.sizeof(SHELLEXECUTEINFOW), fMask=0x00000040 | 0x00000400,  # NOCLOSEPROCESS, NO_UI
                              lpVerb="runas", lpFile=str(python if python.is_file() else Path(sys.executable)),
-                             lpParameters=f'-I -m grillo.installa_passi --torna-indietro --folder "{root}"',
+                             lpParameters=f'-I -m grillo.installa_passi --go-back --folder "{root}"',
                              lpDirectory=str(root), nShow=0)
     shell32, k32 = ctypes.WinDLL("shell32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
     if not shell32.ShellExecuteExW(ctypes.byref(info)):

@@ -100,11 +100,13 @@ class Updater:
         self._restart_after_phrase()
 
     def _back_as_admin(self) -> None:
-        """All-users install: only an administrator goes back (installa_passi --torna-indietro, through the UAC prompt);
+        """All-users install: only an administrator goes back (installa_passi --go-back, through the UAC prompt);
         the system task never does."""
         if not (self.root / "grillo.vecchia").is_dir():
             self.say(_("There is no previous version to go back to."))
             return
+        # The UAC prompt is on the secure desktop: no reader without a service reads it, so it is announced first.
+        self.say(_("An administrator's confirmation is needed: the Windows window opens."))
         result = system_task.rollback_elevated(self.root)
         if result == "ok":
             self.say(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))

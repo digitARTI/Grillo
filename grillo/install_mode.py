@@ -38,5 +38,37 @@ def state_dir(root: Path | None = None) -> Path:
 
 
 def inbox_dir() -> Path:
-    """Where downloaded updates arrive (all-users install): %PROGRAMDATA%\\Grillo\\arrivo."""
-    return Path(os.environ["PROGRAMDATA"]) / "Grillo" / "arrivo"
+    """Where this user leaves his requests for the system task (all-users install): %LOCALAPPDATA%\\Grillo\\arrivo, in
+    his own profile, where nobody else can write. The task finds it under the default path of each profile
+    (apply_pending.profiles): a user who moved his known folders cannot use it (system_task.py writes it in the log)."""
+    return Path(os.environ["LOCALAPPDATA"]) / "Grillo" / "arrivo"
+
+
+def known_folder(guid: str) -> Path | None:
+    """A known folder as Windows knows it (SHGetKnownFolderPath), not as the environment says. None off Windows."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    import uuid
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", wintypes.DWORD), ("Data2", wintypes.WORD), ("Data3", wintypes.WORD),
+                    ("Data4", ctypes.c_ubyte * 8)]
+
+    u = uuid.UUID(guid)
+    g = GUID(u.fields[0], u.fields[1], u.fields[2], (ctypes.c_ubyte * 8)(*u.bytes[8:]))
+    shell32, ole32 = ctypes.WinDLL("shell32"), ctypes.WinDLL("ole32")
+    shell32.SHGetKnownFolderPath.argtypes = [ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE,
+                                             ctypes.POINTER(ctypes.c_wchar_p)]
+    path = ctypes.c_wchar_p()
+    if shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(path)) != 0:
+        return None
+    try:
+        return Path(path.value)
+    finally:
+        ole32.CoTaskMemFree(path)
+
+
+FOLDERID_PROGRAM_DATA = "62AB5D82-FDC1-4DC3-A9DD-070D1D495D97"
+FOLDERID_LOCAL_APP_DATA = "F1B32785-6FBA-4FCF-9D55-7B8E7F157091"

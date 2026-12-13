@@ -226,21 +226,27 @@ Nell'installazione per tutti gli utenti `avvio.py` non deve più scrivere nella 
 legge lo stato e avvia. I file `.pyc` sono preparati dall'installatore e dall'attività, perché Python non può
 scrivere `__pycache__` in `Program Files`.
 
-**Modificato in costruzione (2026-12-13, dopo la revisione del Task 7).** La cartella d'arrivo non si svuota più
-da SYSTEM: con una giunzione scambiata al momento giusto, una cancellazione per percorso cancellerebbe quello che
-sceglie l'utente.
+**Modificato in costruzione (2026-12-13, dopo la revisione del Task 7).** Non c'è più una cartella d'arrivo
+comune in `%PROGRAMDATA%`. In una cartella dove tutti scrivono, un utente può prendere per primo il nome di un altro
+(un DoS che nessuna ACL chiude). E se SYSTEM ci cancellasse qualcosa per percorso, con una giunzione scambiata al
+momento giusto cancellerebbe quello che sceglie l'utente.
 
-- **Chi pulisce `arrivo`.** SYSTEM non cancella, non rinomina e non crea mai niente in `arrivo` né sotto: pulisce
-  chi chiede.
-- **Dove scrive ogni utente.** Ogni utente usa solo `arrivo\<SID>.json`, la richiesta con un `id` uuid4, e la
-  cartella `arrivo\<SID>\`, con i file della richiesta sotto nomi fissi. L'attività elenca `arrivo` solo per
-  trovare i nomi di SID di account utente (`S-1-5-21-…` e `S-1-12-1-…`) e ignora tutto il resto.
+- **Dove scrive ogni utente.** La cartella d'arrivo è per utente, nel suo profilo, dove gli altri non scrivono:
+  `%LOCALAPPDATA%\Grillo\arrivo\richiesta.json`, la richiesta con un `id` uuid4, e accanto i file della richiesta
+  sotto nomi fissi.
+- **Chi pulisce.** SYSTEM non scrive, non rinomina e non cancella mai niente lì: pulisce chi chiede.
+- **Come l'attività trova le richieste.** Non ha bisogno di sapere chi l'ha avviata:
+  - elenca i profili da `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`, solo SID di account utente
+    (`S-1-5-21-…` e `S-1-12-1-…`);
+  - guarda il percorso predefinito `<ProfileImagePath>\AppData\Local\Grillo\arrivo\richiesta.json`. Chi ha
+    spostato le cartelle note non può usare la funzione, e il client lo scrive nel diario;
+  - serve al massimo un numero fisso di richieste per esecuzione, e scrive nel diario quante ne restano.
 - **Come l'attività legge ogni file.** Lo apre per handle, senza seguire reparse point e con sola
   identificazione. Sull'handle controlla:
   - che sia un file normale con un solo collegamento;
-  - che il percorso finale (`GetFinalPathNameByHandle`) sia esattamente quello atteso sotto la vera
-    `%PROGRAMDATA%`, presa da `SHGetKnownFolderPath`;
-  - che il proprietario sia il SID del nome;
+  - che il percorso finale (`GetFinalPathNameByHandle`) sia esattamente quello atteso sotto il `ProfileImagePath`
+    preso da HKLM;
+  - che il proprietario sia quell'utente o il gruppo Administrators (il suo supervisore elevato);
   - che la dimensione resti sotto un limite.
 
   Poi copia il file per contenuto in `stato\lavoro`. Se qualcosa non torna, si rifiuta solo quella richiesta.
@@ -257,10 +263,12 @@ sceglie l'utente.
 sarebbe arbitraria e un dato in più da tenere.
 
 - **L'attività di sistema non torna mai indietro.** Rifiuta `torna_indietro`.
-- **Il ritorno è un comando da amministratore.** `python -I -m grillo.installa_passi --torna-indietro --folder
+- **Il ritorno è un comando da amministratore.** `python -I -m grillo.installa_passi --go-back --folder
   <root>`, elevato: un passo solo, e la versione viene scartata.
 - **Dal menu di Grillo.** Per tutti gli utenti, la voce «torna alla versione precedente» avvia quel comando con
-  `runas`. Se il Controllo dell'account utente viene annullato, Grillo dice che serve un amministratore.
+  `runas`, dopo aver detto «Serve la conferma di un amministratore: si apre la finestra di Windows.». La finestra
+  del Controllo dell'account utente sta sul desktop sicuro e nessun lettore senza servizio la legge. Se viene
+  annullata, Grillo dice che serve un amministratore.
 - **Se `grillo` non parte.** `avvio.py` non torna indietro e non chiede niente all'attività. Lo scrive nel diario e
   in un messaggio, che dice che un amministratore può tornare indietro dal collegamento «Grillo: versione
   precedente» nel menu Start, creato dall'installatore.

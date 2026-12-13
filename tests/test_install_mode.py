@@ -23,7 +23,7 @@ def test_all_users_with_marker(tmp_path, monkeypatch):
     assert install_mode.data_dir(root) == tmp_path / "local" / "Grillo"
     assert (tmp_path / "local" / "Grillo").is_dir()
     assert install_mode.state_dir(root) == tmp_path / "program" / "Grillo" / "stato"
-    assert install_mode.inbox_dir() == tmp_path / "program" / "Grillo" / "arrivo"
+    assert install_mode.inbox_dir() == tmp_path / "local" / "Grillo" / "arrivo"  # in the user's own profile
 
 
 def _reload_user_paths(root, monkeypatch, local, with_marker):

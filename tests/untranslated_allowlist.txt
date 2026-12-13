@@ -205,7 +205,5 @@ grillo/apply_pending.py: "quando"  # key of the system task outcome (esito.json)
 grillo/download_voices.py: "voce"  # action of the system task request (richiesta.json), a fixed protocol name, not spoken
 grillo/system_task.py: "errore"  # outcome of the system task (esito.json), a fixed protocol name, not spoken
 grillo/aggiorna.py: "grillo.nuova"  # folder name next to grillo\ in the all-users install, not spoken
-grillo/installa_passi.py: "--torna-indietro"  # command line option fixed by the user's decision (2026-12-13), not spoken
-grillo/system_task.py: "-I -m grillo.installa_passi --torna-indietro --folder \"{}\""  # command line, not spoken
 grillo/system_task.py: "annullato"  # result of rollback_elevated, a fixed token, not spoken
 grillo/updater.py: "annullato"  # result of system_task.rollback_elevated, a fixed token, not spoken

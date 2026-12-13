@@ -315,6 +315,10 @@ msgstr "Alt più freccia su"
 msgid "Always, without the Grillo key"
 msgstr "Sempre, senza tasto Grillo"
 
+#: grillo/updater.py
+msgid "An administrator's confirmation is needed: the Windows window opens."
+msgstr "Serve la conferma di un amministratore: si apre la finestra di Windows."
+
 #: grillo/ui/guide.py
 msgid "An anonymous request to GitHub, with no data about you. It installs nothing unless you ask."
 msgstr "Una richiesta anonima a GitHub, senza dati su di te. Non installa niente senza che tu lo chieda."

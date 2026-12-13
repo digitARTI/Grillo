@@ -307,6 +307,10 @@ msgstr ""
 msgid "Always, without the Grillo key"
 msgstr ""
 
+#: grillo/updater.py
+msgid "An administrator's confirmation is needed: the Windows window opens."
+msgstr ""
+
 #: grillo/ui/guide.py
 msgid "An anonymous request to GitHub, with no data about you. It installs nothing unless you ask."
 msgstr ""

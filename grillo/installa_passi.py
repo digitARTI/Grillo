@@ -7,7 +7,7 @@ r"""The installation steps without windows: closing Grillo and removing the user
     python -I -m grillo.installa_passi --apply-pending --folder DIR
                                                                 the system task \Grillo\Aggiorna (all-users install,
                                                                 as SYSTEM): carries out the requests in the inbox
-    python -I -m grillo.installa_passi --torna-indietro --folder DIR
+    python -I -m grillo.installa_passi --go-back --folder DIR
                                                                 as an administrator (all-users install): puts the
                                                                 previous version back, one step
 
@@ -94,7 +94,7 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
                         dest="clean_data")
     parser.add_argument("--apply-pending", action="store_true", dest="apply_pending",
                         help="as SYSTEM: carry out the request waiting in the inbox (all-users install of --folder)")
-    parser.add_argument("--torna-indietro", action="store_true", dest="roll_back",
+    parser.add_argument("--go-back", action="store_true", dest="roll_back",
                         help="elevated: put the previous version back (all-users install of --folder)")
     parser.add_argument("--folder", type=Path, help="the Grillo folder", dest="folder")
     hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
