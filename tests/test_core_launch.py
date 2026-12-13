@@ -9,6 +9,7 @@ shell_start and Popen are fakes: these tests run everywhere (the real ShellExecu
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -167,8 +168,9 @@ def test_start_variables_are_the_launchers_list():
 
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(core_launch, "start_local", lambda: tmp_path / "Local")
     out = tmp_path / "Local" / "Grillo" / "avvio"
-    monkeypatch.setattr(core_launch, "start_folder", lambda: out)
+    out.mkdir(parents=True)
     return out
 
 
@@ -213,28 +215,59 @@ def test_write_start_file_never_overwrites(tmp_path, monkeypatch):
     assert core_launch.write_start_file({"GRILLO_CHANNEL": "a|b"}, tmp_path) == str(same)
     with pytest.raises(FileExistsError):
         core_launch.write_start_file({"GRILLO_CHANNEL": "c|d"}, tmp_path)
-    assert json.loads((tmp_path / f"{same}.json").read_text(encoding="utf-8")) == {"GRILLO_CHANNEL": "a|b"}
+    folder = tmp_path / core_launch.START_FOLDER
+    assert json.loads((folder / f"{same}.json").read_text(encoding="utf-8")) == {"GRILLO_CHANNEL": "a|b"}
+
+
+@pytest.mark.parametrize("linked", ["Grillo", "Grillo/avvio"])
+def test_write_start_file_never_through_a_link(tmp_path, linked):
+    """A normal program of the user can put a junction (here a link) in %LOCALAPPDATA%: an elevated supervisor must
+    write nothing where it points, and the start fails (OSError: the supervisor falls back)."""
+    local, elsewhere = tmp_path / "Local", tmp_path / "altrove"
+    elsewhere.mkdir()
+    (local / linked).parent.mkdir(parents=True, exist_ok=True)
+    os.symlink(elsewhere, local / linked, target_is_directory=True)
+    with pytest.raises(OSError, match="not a plain folder"):
+        core_launch.write_start_file({"GRILLO_CHANNEL": "a|b"}, local)
+    assert list(elsewhere.rglob("*")) == []
 
 
 def test_stale_start_files_are_removed_only_ours(tmp_path):
     now = time.time()
+    folder = tmp_path / core_launch.START_FOLDER
+    folder.mkdir(parents=True)
     old, new = "11111111-2222-4333-8444-555555555555", "66666666-7777-4888-9999-aaaaaaaaaaaa"
     names = [f"{old}.json", f"{new}.json", "note.json", f"{new.upper()}-x.json", f"{old}.txt"]
     for name in names:
-        (tmp_path / name).write_text("{}", encoding="utf-8")
+        (folder / name).write_text("{}", encoding="utf-8")
         if name != f"{new}.json":   # all old, except ours that is new
-            os.utime(tmp_path / name, (now - 61, now - 61))
-    (tmp_path / f"{new}.json").touch()
+            os.utime(folder / name, (now - 61, now - 61))
+    (folder / f"{new}.json").touch()
     core_launch.remove_stale_start_files(tmp_path, now)
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(names[1:])
+    assert sorted(p.name for p in folder.iterdir()) == sorted(names[1:])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the junction case is in test_start_file_windows.py")
+def test_stale_link_removed_not_its_target(tmp_path):
+    folder = tmp_path / core_launch.START_FOLDER
+    folder.mkdir(parents=True)
+    target = tmp_path / "bersaglio.json"
+    target.write_text("{}", encoding="utf-8")
+    link = folder / "11111111-2222-4333-8444-555555555555.json"
+    os.symlink(target, link)
+    os.utime(link, (time.time() - 120, time.time() - 120), follow_symlinks=False)
+    core_launch.remove_stale_start_files(tmp_path)
+    assert target.exists()
 
 
 def test_write_start_file_removes_the_stale_ones(tmp_path):
-    old = tmp_path / "11111111-2222-4333-8444-555555555555.json"
+    folder = tmp_path / core_launch.START_FOLDER
+    folder.mkdir(parents=True)
+    old = folder / "11111111-2222-4333-8444-555555555555.json"
     old.write_text("{}", encoding="utf-8")
     os.utime(old, (time.time() - 120, time.time() - 120))
     name = core_launch.write_start_file({}, tmp_path)
-    assert [p.name for p in tmp_path.iterdir()] == [f"{name}.json"]
+    assert [p.name for p in folder.iterdir()] == [f"{name}.json"]
 
 
 def test_parse_start_file_keeps_only_the_list():

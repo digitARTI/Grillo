@@ -118,9 +118,17 @@ if sys.platform == "win32":
     _advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
     _advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
                                               ctypes.POINTER(wintypes.DWORD)]
-    _advapi32.SetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
-                                                ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
-    _advapi32.SetNamedSecurityInfoW.restype = wintypes.DWORD
+    _advapi32.SetSecurityInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
+                                          ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+    _advapi32.SetSecurityInfo.restype = wintypes.DWORD
+    _advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+    _advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_wchar_p)]
+    _advapi32.GetSecurityDescriptorDacl.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL),
+                                                    ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL)]
+    _kernel32.WriteFile.argtypes = [wintypes.HANDLE, ctypes.c_char_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                                    ctypes.c_void_p]
+    _kernel32.WriteFile.restype = wintypes.BOOL
     _advapi32.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
     _advapi32.EqualSid.restype = wintypes.BOOL
 
@@ -216,7 +224,7 @@ def shell_start(exe: Path, cwd: Path, env: dict[str, str]) -> ShellProcess:
             return _shell_execute(exe, cwd, name)
         except BaseException:
             try:
-                (start_folder() / f"{name}.json").unlink()
+                remove_start_file(name)
             except OSError:
                 pass
             raise
@@ -224,18 +232,49 @@ def shell_start(exe: Path, cwd: Path, env: dict[str, str]) -> ShellProcess:
 
 # --- the start file ---------------------------------------------------------------------------------------------
 
-def start_folder() -> Path:
-    """%LOCALAPPDATA%\\Grillo\\avvio of this user, as Windows knows it (the core looks there by the same rule)."""
+def start_local() -> Path:
+    """%LOCALAPPDATA% of this user as SHGetKnownFolderPath gives it (the core looks there by the same rule)."""
     local = install_mode.known_folder(install_mode.FOLDERID_LOCAL_APP_DATA) or os.environ.get("LOCALAPPDATA")
     if not local:
         raise OSError("no LOCALAPPDATA for the start file")   # the supervisor falls back, as for any OSError
-    return Path(local) / START_FOLDER
+    return Path(local)
 
 
-def remove_stale_start_files(folder: Path, now: float | None = None) -> None:
+def start_folder() -> Path:
+    """%LOCALAPPDATA%\\Grillo\\avvio of this user."""
+    return start_local() / START_FOLDER
+
+
+def _plain_folder(path: Path) -> None:
+    """path is a real folder, made now if missing, never a junction or a link (a normal program of the user can
+    write in %LOCALAPPDATA%, and an elevated supervisor must not follow what it put there). Raises OSError."""
+    import stat
+
+    try:
+        os.mkdir(path)
+    except FileExistsError:
+        pass
+    st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode) or \
+            getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT:
+        raise OSError(f"{path} is not a plain folder (a junction or a link?)")
+
+
+def _start_folder_ready(local: Path) -> Path:
+    """<local>\\Grillo\\avvio, both plain folders (_plain_folder)."""
+    folder = local
+    for part in START_FOLDER.parts:
+        folder = folder / part
+        _plain_folder(folder)
+    return folder
+
+
+def remove_stale_start_files(local: Path, now: float | None = None) -> None:
     """The start files that no core read within START_STALE seconds (the launcher did not start, the core fell):
-    only the files named <uuid4>.json, nothing else in the folder."""
+    only the files named <uuid4>.json, nothing else in the folder. On Windows each is opened and deleted by handle,
+    only if it really is in <local>\\Grillo\\avvio (_delete_by_handle)."""
     now = time.time() if now is None else now
+    folder = local / START_FOLDER
     try:
         entries = list(os.scandir(folder))
     except OSError:
@@ -244,38 +283,50 @@ def remove_stale_start_files(folder: Path, now: float | None = None) -> None:
         if not (entry.name.endswith(".json") and START_NAME.fullmatch(entry.name[:-5])):
             continue
         try:
-            if entry.is_file(follow_symlinks=False) and now - entry.stat(follow_symlinks=False).st_mtime > START_STALE:
-                os.unlink(entry.path)
+            if now - entry.stat(follow_symlinks=False).st_mtime > START_STALE:
+                remove_start_file(entry.name[:-5], local)
         except OSError:
             log.warning("Old start file not deleted: %s", entry.path)
 
 
-def write_start_file(env: dict[str, str], folder: Path | None = None) -> str:
-    """A new start file with the START_VARIABLES of env; returns its uuid. Never overwrites (mode "x")."""
-    folder = folder or start_folder()
-    folder.mkdir(parents=True, exist_ok=True)
-    remove_stale_start_files(folder)
+def remove_start_file(name: str, local: Path | None = None) -> None:
+    """Deletes the start file name, if it is still there (the core did not read it): never through a junction."""
+    if not START_NAME.fullmatch(name or ""):
+        return
+    local = local or start_local()
+    path = local / START_FOLDER / f"{name}.json"
+    if sys.platform != "win32":
+        if not path.is_symlink():
+            path.unlink(missing_ok=True)
+        return
+    try:
+        handle = _open(str(path), _DELETE | _FILE_READ_ATTRIBUTES, 0x7, _FILE_FLAG_OPEN_REPARSE_POINT)
+    except StartFileError:
+        return   # already gone
+    try:
+        if os.path.normcase(_final_path(handle)) != os.path.normcase(_expected(local, name)):
+            log.warning("Start file %s not deleted: not in its folder", name)
+            return
+        _dispose(handle)
+    finally:
+        _kernel32.CloseHandle(handle)
+
+
+def write_start_file(env: dict[str, str], local: Path | None = None) -> str:
+    """A new start file with the START_VARIABLES of env, in <local>\\Grillo\\avvio; returns its uuid. Never
+    overwrites. On Windows written by handle (_create_by_handle): no junction is followed, owner the token's user."""
+    local = local or start_local()
+    folder = _start_folder_ready(local)
+    remove_stale_start_files(local)
     values = {n: env[n] for n in START_VARIABLES if isinstance(env.get(n), str)}
     name = str(uuid.uuid4())
-    with open(folder / f"{name}.json", "x", encoding="utf-8") as f:
-        json.dump(values, f)
+    data = json.dumps(values).encode("utf-8")
     if sys.platform == "win32":
-        _owner_to_this_user(folder / f"{name}.json")
+        _create_by_handle(local, name, data)
+    else:
+        with open(folder / f"{name}.json", "xb") as f:
+            f.write(data)
     return name
-
-
-def _owner_to_this_user(path: Path) -> None:
-    """The file's owner becomes the token's user: an elevated supervisor makes files owned by Administrators, which
-    the core refuses. A token can always name its own user as owner. On failure the core refuses the file (fallback)."""
-    try:
-        user = _token_user()
-    except StartFileError as e:
-        log.warning("Start file: %s", e)
-        return
-    error = _advapi32.SetNamedSecurityInfoW(str(path), _SE_FILE_OBJECT, _OWNER_SECURITY_INFORMATION,
-                                            ctypes.c_void_p.from_buffer(user).value, None, None, None)
-    if error:
-        log.warning("Start file: owner not set (error %d)", error)
 
 
 def parse_start_file(data: bytes) -> dict[str, str]:
@@ -291,9 +342,11 @@ def parse_start_file(data: bytes) -> dict[str, str]:
     return {n: values[n] for n in START_VARIABLES if n in values}
 
 
-_GENERIC_READ, _DELETE = 0x80000000, 0x00010000
+_GENERIC_READ, _GENERIC_WRITE, _DELETE = 0x80000000, 0x40000000, 0x00010000
+_READ_CONTROL, _WRITE_DAC, _WRITE_OWNER = 0x00020000, 0x00040000, 0x00080000
 _FILE_READ_ATTRIBUTES = 0x80
-_OPEN_EXISTING = 3
+_CREATE_NEW, _OPEN_EXISTING = 1, 3
+_DACL_SECURITY_INFORMATION, _PROTECTED_DACL_SECURITY_INFORMATION = 0x4, 0x80000000
 _FILE_FLAG_OPEN_REPARSE_POINT, _FILE_FLAG_BACKUP_SEMANTICS = 0x00200000, 0x02000000
 # If the path ends at a named pipe after all (an object manager link), its server may only identify the core, never
 # act as it: as the system task opens the users' files (apply_pending.py).
@@ -360,6 +413,90 @@ def _owned_by_this_user(handle) -> bool:
         _kernel32.LocalFree(descriptor)
 
 
+def _expected(local: Path, name: str) -> str:
+    """The final path the start file name must have: <final path of local>\\Grillo\\avvio\\<name>.json."""
+    folder = _open(str(local), _FILE_READ_ATTRIBUTES, 0x7, _FILE_FLAG_BACKUP_SEMANTICS)
+    try:
+        return os.path.join(_final_path(folder), str(START_FOLDER), f"{name}.json")
+    finally:
+        _kernel32.CloseHandle(folder)
+
+
+def _dispose(handle) -> bool:
+    delete = ctypes.c_ubyte(1)   # FILE_DISPOSITION_INFO: gone when the handle closes
+    if _kernel32.SetFileInformationByHandle(handle, _FILE_DISPOSITION_INFO, ctypes.byref(delete), 1):
+        return True
+    log.warning("Start file not deleted: error %d", ctypes.get_last_error())
+    return False
+
+
+class _SecurityAttributes(ctypes.Structure):
+    _fields_ = [("nLength", wintypes.DWORD), ("lpSecurityDescriptor", ctypes.c_void_p),
+                ("bInheritHandle", wintypes.BOOL)]
+
+
+def _descriptor(sddl: str) -> ctypes.c_void_p:
+    sd = ctypes.c_void_p()
+    if not _advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, ctypes.byref(sd), None):
+        raise OSError(f"security descriptor {sddl}: error {ctypes.get_last_error()}")
+    return sd
+
+
+def _create_by_handle(local: Path, name: str, data: bytes) -> None:
+    """Creates <local>\\Grillo\\avvio\\<name>.json by handle: CREATE_NEW without following a reparse point, at first
+    with a DACL for SYSTEM only. If its final path is not the expected one (a junction swapped in after the folder
+    check), it is deleted through the same handle and nothing is written. Otherwise the data is written, then owner
+    and DACL become the token's user and SYSTEM, by handle: never by name, never for a file elsewhere. An elevated
+    supervisor would otherwise give the user a file wherever a junction pointed. Raises OSError."""
+    path = str(local / START_FOLDER / f"{name}.json")
+    expected = _expected(local, name)
+    user = _token_user()
+    sid_text = ctypes.c_wchar_p()
+    if not _advapi32.ConvertSidToStringSidW(ctypes.c_void_p.from_buffer(user).value, ctypes.byref(sid_text)):
+        raise OSError(f"no SID: error {ctypes.get_last_error()}")
+    try:
+        final_sddl = f"D:P(A;;FA;;;SY)(A;;FA;;;{sid_text.value})"
+    finally:
+        _kernel32.LocalFree(sid_text)
+    first, final = _descriptor("D:P(A;;FA;;;SY)"), _descriptor(final_sddl)
+    try:
+        attributes = _SecurityAttributes(ctypes.sizeof(_SecurityAttributes), first, False)
+        handle = _kernel32.CreateFileW(path, _GENERIC_WRITE | _DELETE | _READ_CONTROL | _WRITE_DAC | _WRITE_OWNER |
+                                       _FILE_READ_ATTRIBUTES, 0, ctypes.byref(attributes), _CREATE_NEW,
+                                       _FILE_FLAG_OPEN_REPARSE_POINT | _SECURITY_SQOS_PRESENT |
+                                       _SECURITY_IDENTIFICATION, None)
+        if handle in (None, _INVALID_HANDLE):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            try:
+                there = _final_path(handle)
+            except StartFileError as e:
+                there = str(e)
+            if os.path.normcase(there) != os.path.normcase(expected):
+                _dispose(handle)
+                raise OSError(f"the start file would be {there}, not {expected} (a junction on the way?)")
+            written = wintypes.DWORD()
+            if not _kernel32.WriteFile(handle, data, len(data), ctypes.byref(written), None) or \
+                    written.value != len(data):
+                error = ctypes.get_last_error()
+                _dispose(handle)
+                raise OSError(f"start file not written: error {error}")
+            present, dacl, defaulted = wintypes.BOOL(), ctypes.c_void_p(), wintypes.BOOL()
+            _advapi32.GetSecurityDescriptorDacl(final, ctypes.byref(present), ctypes.byref(dacl),
+                                                ctypes.byref(defaulted))
+            error = _advapi32.SetSecurityInfo(handle, _SE_FILE_OBJECT, _OWNER_SECURITY_INFORMATION |
+                                              _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION,
+                                              ctypes.c_void_p.from_buffer(user).value, None, dacl, None)
+            if error:
+                _dispose(handle)
+                raise OSError(f"start file: owner not set (error {error})")
+        finally:
+            _kernel32.CloseHandle(handle)
+    finally:
+        _kernel32.LocalFree(first)
+        _kernel32.LocalFree(final)
+
+
 def read_start_file(name: str, local: Path | None = None) -> dict[str, str]:
     """Reads and deletes the start file name (a uuid4) of this user, by one handle: opened without following a
     reparse point; its final path must be <LOCALAPPDATA>\\Grillo\\avvio\\<name>.json, with LOCALAPPDATA the folder
@@ -372,11 +509,7 @@ def read_start_file(name: str, local: Path | None = None) -> dict[str, str]:
     local = local or install_mode.known_folder(install_mode.FOLDERID_LOCAL_APP_DATA)
     if local is None:
         raise StartFileError("no LOCALAPPDATA for this user")
-    folder = _open(str(local), _FILE_READ_ATTRIBUTES, 0x7, _FILE_FLAG_BACKUP_SEMANTICS)
-    try:
-        expected = os.path.join(_final_path(folder), str(START_FOLDER), f"{name}.json")
-    finally:
-        _kernel32.CloseHandle(folder)
+    expected = _expected(local, name)
     handle = _open(str(local / START_FOLDER / f"{name}.json"), _GENERIC_READ | _DELETE, 0,
                    _FILE_FLAG_OPEN_REPARSE_POINT | _SECURITY_SQOS_PRESENT | _SECURITY_IDENTIFICATION)
     try:
@@ -397,9 +530,7 @@ def read_start_file(name: str, local: Path | None = None) -> dict[str, str]:
         buffer, read = ctypes.create_string_buffer(START_MAX + 1), wintypes.DWORD()
         if not _kernel32.ReadFile(handle, buffer, START_MAX + 1, ctypes.byref(read), None):
             raise StartFileError(f"not read: error {ctypes.get_last_error()}")
-        delete = ctypes.c_ubyte(1)   # FILE_DISPOSITION_INFO: gone when the handle closes
-        if not _kernel32.SetFileInformationByHandle(handle, _FILE_DISPOSITION_INFO, ctypes.byref(delete), 1):
-            log.warning("Start file not deleted: error %d", ctypes.get_last_error())
+        _dispose(handle)
         return parse_start_file(buffer.raw[:read.value])
     finally:
         _kernel32.CloseHandle(handle)

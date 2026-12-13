@@ -34,8 +34,9 @@ def test_shell_start_passes_the_start_file(tmp_path, shared_lib, monkeypatch):
             monkeypatch.setenv(name, value)
     monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
     monkeypatch.setenv("GRILLO_RESTARTED", "prima")
-    folder = tmp_path / "avvio"
-    monkeypatch.setattr(core_launch, "start_folder", lambda: folder)
+    monkeypatch.setattr(core_launch, "start_local", lambda: tmp_path / "Local")
+    (tmp_path / "Local").mkdir()
+    folder = tmp_path / "Local" / core_launch.START_FOLDER
     exe = _install(tmp_path / "inst", shared_lib, PROBE)
     process = core_launch.shell_start(exe, tmp_path / "inst", {"GRILLO_CHANNEL": "pipe|chiave", "GRILLO_RESTARTED": "1"})
     assert process.pid
@@ -107,8 +108,9 @@ def test_shell_process_poll_wait_kill(tmp_path, shared_lib):
 
 
 def test_shell_start_fails_with_oserror(tmp_path, monkeypatch):
-    folder = tmp_path / "avvio"
-    monkeypatch.setattr(core_launch, "start_folder", lambda: folder)
+    monkeypatch.setattr(core_launch, "start_local", lambda: tmp_path / "Local")
+    (tmp_path / "Local").mkdir()
+    folder = tmp_path / "Local" / core_launch.START_FOLDER
     with pytest.raises(OSError):
         core_launch.shell_start(tmp_path / "non_ce.exe", tmp_path, {"GRILLO_CHANNEL": "x|y"})
     assert "GRILLO_CHANNEL" not in os.environ or os.environ["GRILLO_CHANNEL"] != "x|y"

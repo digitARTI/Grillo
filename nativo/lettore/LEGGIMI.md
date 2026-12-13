@@ -49,8 +49,14 @@ variabili di Grillo, `GRILLO_CHANNEL` compresa, non arriverebbero. Per questo:
 
 1. il supervisore scrive `%LOCALAPPDATA%\Grillo\avvio\<uuid4>.json` (la cartella che Windows dà per l'utente, non
    quella dell'ambiente), un file nuovo che non ne sovrascrive mai un altro, con le sole variabili dell'elenco
-   `GRILLO` qui sopra (in Python: `START_VARIABLES` di `grillo/core_launch.py`, una prova li confronta), e ne fa
-   proprietario l'utente del suo token (un supervisore elevato creerebbe file di Administrators);
+   `GRILLO` qui sopra (in Python: `START_VARIABLES` di `grillo/core_launch.py`, una prova li confronta). Lo fa
+   senza mai seguire una giunzione, perché in `%LOCALAPPDATA%` scrive anche un programma normale dell'utente e il
+   supervisore potrebbe essere elevato:
+   - `Grillo` e `avvio` devono essere cartelle vere, non giunzioni né collegamenti (se mancano le crea);
+   - il file si crea per handle (`CREATE_NEW`, senza seguire reparse point), all'inizio con una DACL solo per
+     SYSTEM; se il suo percorso finale non è quello atteso, si cancella dallo stesso handle e l'avvio ripiega;
+   - solo dopo si scrivono i dati e, sempre sull'handle, proprietario = utente del token e DACL utente + SYSTEM;
+   - la pulizia dei file vecchi apre e cancella per handle, e solo se il file è davvero in `avvio`;
 2. passa al lanciatore **solo l'uuid**, mai la chiave: la riga di comando di un processo la legge qualunque
    programma;
 3. il lanciatore controlla l'uuid e lo passa al nucleo (punto 6 di «Che cosa fa»);

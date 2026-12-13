@@ -17,6 +17,25 @@ from grillo import core_launch  # noqa: E402
 NAME = "0f0e0d0c-0b0a-4908-8706-050403020100"
 
 
+def _owner_to_this_user(path: Path) -> None:
+    """Over SSH the tests run elevated: a file they write belongs to Administrators, as a supervisor's never does."""
+    import win32api
+    import win32security
+
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+    user = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
+    win32security.SetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
+                                       win32security.OWNER_SECURITY_INFORMATION, user, None, None, None)
+
+
+def _owner(path: Path) -> str:
+    import win32security
+
+    sd = win32security.GetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
+                                            win32security.OWNER_SECURITY_INFORMATION)
+    return win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
+
+
 @pytest.fixture
 def local(tmp_path):
     folder = tmp_path / "Local"
@@ -28,7 +47,7 @@ def _file(local: Path, content: bytes = b'{"GRILLO_CHANNEL": "pipe|chiave", "GRI
           name: str = NAME) -> Path:
     path = local / core_launch.START_FOLDER / f"{name}.json"
     path.write_bytes(content)
-    core_launch._owner_to_this_user(path)   # over SSH the tests run elevated: owner Administrators otherwise
+    _owner_to_this_user(path)   # over SSH the tests run elevated: owner Administrators otherwise
     return path
 
 
@@ -45,8 +64,7 @@ def test_a_good_file_is_read_and_deleted(local):
 
 
 def test_the_supervisors_file_is_read(local):
-    name = core_launch.write_start_file({"GRILLO_CHANNEL": "a|b", "GRILLO_MUTE": "1", "PATH": "x"},
-                                        local / core_launch.START_FOLDER)
+    name = core_launch.write_start_file({"GRILLO_CHANNEL": "a|b", "GRILLO_MUTE": "1", "PATH": "x"}, local)
     assert core_launch.read_start_file(name, local) == {"GRILLO_CHANNEL": "a|b", "GRILLO_MUTE": "1"}
     assert list((local / core_launch.START_FOLDER).iterdir()) == []
 
@@ -92,7 +110,7 @@ def test_a_junction_on_the_way(local, tmp_path):
 def test_a_hard_link(local, tmp_path):
     other = tmp_path / "altro.json"
     other.write_bytes(b'{"GRILLO_CHANNEL": "pipe|chiave"}')
-    core_launch._owner_to_this_user(other)
+    _owner_to_this_user(other)
     os.link(other, local / core_launch.START_FOLDER / f"{NAME}.json")
     assert "2 links" in _refused(local)
 
@@ -126,3 +144,84 @@ def test_the_real_folder_is_the_known_one():
         assert core_launch.start_folder() == known / core_launch.START_FOLDER
     finally:
         os.environ["LOCALAPPDATA"] = saved
+
+
+def _token_user_sid() -> str:
+    import win32api
+    import win32security
+
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+    return win32security.ConvertSidToStringSid(win32security.GetTokenInformation(token, win32security.TokenUser)[0])
+
+
+def test_the_supervisors_file_belongs_to_the_user_with_a_closed_dacl(local):
+    """Even from an elevated process (the tests over SSH): owner the token's user, DACL user and SYSTEM only."""
+    import win32security
+
+    name = core_launch.write_start_file({"GRILLO_CHANNEL": "a|b"}, local)
+    path = local / core_launch.START_FOLDER / f"{name}.json"
+    assert _owner(path) == _token_user_sid()
+    sd = win32security.GetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
+                                            win32security.DACL_SECURITY_INFORMATION)
+    dacl = sd.GetSecurityDescriptorDacl()
+    sids = {win32security.ConvertSidToStringSid(dacl.GetAce(i)[2]) for i in range(dacl.GetAceCount())}
+    assert sids == {"S-1-5-18", _token_user_sid()}
+
+
+def test_write_refuses_a_junction_in_place_of_the_folder(local, tmp_path):
+    import _winapi
+
+    elsewhere = tmp_path / "Program Files finto"
+    elsewhere.mkdir()
+    (local / core_launch.START_FOLDER).rmdir()
+    _winapi.CreateJunction(str(elsewhere), str(local / core_launch.START_FOLDER))
+    with pytest.raises(OSError, match="not a plain folder"):
+        core_launch.write_start_file({"GRILLO_CHANNEL": "a|b"}, local)
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_write_through_a_junction_swapped_in_late_leaves_nothing(local, tmp_path, monkeypatch):
+    """The folder was checked, then a junction took its place: the file made through it is found by its final path
+    and deleted by the same handle, before any data or any owner change."""
+    import _winapi
+
+    elsewhere = tmp_path / "Program Files finto"
+    elsewhere.mkdir()
+    (local / core_launch.START_FOLDER).rmdir()
+    _winapi.CreateJunction(str(elsewhere), str(local / core_launch.START_FOLDER))
+    monkeypatch.setattr(core_launch, "_start_folder_ready", lambda local: local / core_launch.START_FOLDER)
+    with pytest.raises(OSError, match="junction"):
+        core_launch.write_start_file({"GRILLO_CHANNEL": "a|b"}, local)
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_write_never_follows_a_link_with_the_new_name(local, tmp_path, monkeypatch):
+    """A link already named as the new file (the uuid guessed): CREATE_NEW fails, the target keeps owner and data."""
+    import uuid
+
+    target = tmp_path / "bersaglio.txt"
+    target.write_bytes(b"non toccare")
+    owner = _owner(target)
+    try:
+        os.symlink(target, local / core_launch.START_FOLDER / f"{NAME}.json")
+    except OSError as e:
+        pytest.skip(f"no symbolic links here: {e}")
+    monkeypatch.setattr(uuid, "uuid4", lambda: uuid.UUID(NAME))
+    with pytest.raises(OSError):
+        core_launch.write_start_file({"GRILLO_CHANNEL": "a|b"}, local)
+    assert target.read_bytes() == b"non toccare" and _owner(target) == owner
+
+
+def test_stale_cleanup_never_follows_a_junction(local, tmp_path):
+    import _winapi
+
+    elsewhere = tmp_path / "altrove"
+    elsewhere.mkdir()
+    victim = elsewhere / f"{NAME}.json"
+    victim.write_bytes(b"{}")
+    os.utime(victim, (0, 0))
+    (local / core_launch.START_FOLDER).rmdir()
+    _winapi.CreateJunction(str(elsewhere), str(local / core_launch.START_FOLDER))
+    core_launch.remove_stale_start_files(local)
+    core_launch.remove_start_file(NAME, local)
+    assert victim.exists()
