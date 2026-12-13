@@ -117,7 +117,8 @@ def test_diagnostics_shows_ui_access(language):
     from grillo.ui.windows import DiagnosticsWindow
 
     text = DiagnosticsWindow._ui_access_text
-    assert text("sì") == _("readable") and text("no, ripiegato") == _("not readable (fell back)")
-    assert text("non previsto") == _("not expected (per-user install)") and text(None) == "-"
+    assert text("yes") == _("readable") and text("fell_back") == _("not readable (fell back)")
+    assert text("per_user") == _("not expected (per-user install)") and text("pending") == _("not yet known")
+    assert text(None) == "-"
     if language == "it":
-        assert text("no, ripiegato") == "non le leggo (ripiegato)"
+        assert text("fell_back") == "non le leggo (ripiegato)"

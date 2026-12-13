@@ -489,8 +489,8 @@ class DiagnosticsWindow(QDialog):
     def _ui_access_text(value: str | None) -> str:
         """The supervisor's "ui_access" of the core (Supervisor.state): whether it reads the apps started as
         administrator."""
-        return {"sì": _("readable"), "no, ripiegato": _("not readable (fell back)"),
-                "non previsto": _("not expected (per-user install)")}.get(value or "", "-")
+        return {"yes": _("readable"), "pending": _("not yet known"), "fell_back": _("not readable (fell back)"),
+                "per_user": _("not expected (per-user install)")}.get(value or "", "-")
 
     @staticmethod
     def _queue(name: str, n: int = 60) -> str:

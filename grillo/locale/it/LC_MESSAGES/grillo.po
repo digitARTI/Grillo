@@ -3105,6 +3105,10 @@ msgstr "Il percorso è troppo lungo. Scegli una cartella più vicina alla radice
 msgid "The reader"
 msgstr "Il lettore"
 
+#: grillo/supervisor.py
+msgid "The reader is still closing: it restarts when it has closed."
+msgstr "Il lettore si sta ancora chiudendo: ripartirà appena chiuso."
+
 #: grillo/settings.py
 msgid "The reader voice"
 msgstr "La voce del lettore"
@@ -4339,6 +4343,10 @@ msgstr "non scelta"
 #: grillo/ui/settings_window.py
 msgid "not set"
 msgstr "non impostata"
+
+#: grillo/ui/windows.py
+msgid "not yet known"
+msgstr "non ancora noto"
 
 #: grillo/reader.py
 msgid "off"

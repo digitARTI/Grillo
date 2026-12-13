@@ -104,8 +104,8 @@ def _install(root: Path, all_users: bool, launcher: bool = True) -> Path:
 @pytest.fixture
 def make(tmp_path, monkeypatch):
     """make(all_users=..., launcher=...) -> (supervisor, hub, launches), with the install in tmp_path."""
-    def build(all_users: bool = True, launcher: bool = True, processes=("nucleo", "interfaccia")):
-        root = _install(tmp_path / "inst", all_users, launcher)
+    def build(all_users: bool = True, launcher: bool = True, processes=("nucleo", "interfaccia"), folder="inst"):
+        root = _install(tmp_path / folder, all_users, launcher)
         launches = Launches()
         monkeypatch.setattr(supervisor, "ROOT", root)
         monkeypatch.setattr(supervisor.channel, "Hub", FakeHub)
@@ -459,6 +459,8 @@ def test_restart_waits_for_the_old_core(make):
     assert launches.kinds() == ["shell"] and s.children["nucleo"].process is old
     s._look()
     assert launches.kinds() == ["shell"]               # still alive: still waiting
+    s.restart("nucleo")                                # asked again: said only once
+    assert hub.said(_("The reader is still closing: it restarts when it has closed.")) == ["nucleo", "interfaccia"]
     old.returncode = 0
     s._look()
     assert launches.kinds() == ["shell", "shell"] and launches.calls[1][3]["GRILLO_RESTARTED"] == "1"
@@ -472,38 +474,59 @@ def test_restart_flag_kept_by_the_fallbacks(make):
     _wait(lambda: launches.kinds() == ["shell", "popen"])
     assert "GRILLO_RESTARTED" not in launches.calls[1][3]
 
-    s, hub, launches = make_again(make, all_users=True)
+    s, hub, launches = make(all_users=True, folder="inst2")
     s.start("nucleo", restarting=True)
     s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
     _wait(lambda: launches.kinds() == ["shell", "popen"])
     assert launches.calls[1][3]["GRILLO_RESTARTED"] == "1"
 
-    s, hub, launches = make_again(make, all_users=True)
+    s, hub, launches = make(all_users=True, folder="inst3")
     s.start("nucleo", restarting=True)
     s.children["nucleo"].process.returncode = core_launch.EXIT_NO_CHANNEL
     s._look()
     assert launches.kinds() == ["shell", "popen"] and launches.calls[1][3]["GRILLO_RESTARTED"] == "1"
 
 
-def make_again(make, **kw):
-    import shutil
-
-    shutil.rmtree(supervisor.ROOT)
-    return make(**kw)
-
-
-@pytest.mark.parametrize("all_users, fail, expected", [(True, False, "sì"), (True, True, "no, ripiegato"),
-                                                         (False, False, "non previsto")])
-def test_state_says_ui_access(make, all_users, fail, expected):
+@pytest.mark.parametrize("all_users, fail, ready, expected", [
+    (True, False, False, "pending"), (True, False, True, "yes"), (True, True, False, "fell_back"),
+    (False, False, False, "per_user")])
+def test_state_says_ui_access(make, all_users, fail, ready, expected):
     s, hub, launches = make(all_users=all_users)
     if fail:
         launches.shell_error = OSError("finto")
     s.start("nucleo")
+    if ready:
+        s._message("nucleo", {"t": "pronto", "ui_access": True}, b"")
     s.start("interfaccia")
     rows = {r["chi"]: r for r in s.state()}
     assert rows["nucleo"]["ui_access"] == expected and "ui_access" not in rows["interfaccia"]
 
 
+def test_state_before_the_core_starts(make):
+    s, hub, launches = make(all_users=True)
+    assert {r["chi"]: r for r in s.state()}["nucleo"]["ui_access"] == "pending"
+
+
 def test_restart_environment_leaves_out_the_core_variables():
     env = supervisor.Supervisor.restart_environment({"GRILLO_CHANNEL": "a|b", "GRILLO_RESTARTED": "1", "X": "y"})
     assert env == {"X": "y"}
+
+
+def test_restart_stops_waiting_after_stuck_after(make, caplog, language):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    f = s.children["nucleo"]
+    old = f.process
+    hub.processes.pop("nucleo")
+    old.kill = lambda: None
+    s.restart("nucleo")
+    if language == "it":
+        assert hub.said("Il lettore si sta ancora chiudendo: ripartirà appena chiuso.") == ["nucleo", "interfaccia"]
+    f.pending_since -= supervisor.STUCK_AFTER + 1
+    with caplog.at_level("ERROR", logger="grillo.supervisor"):
+        s._look()
+    assert "no longer waiting to restart it" in caplog.text
+    assert not f.restart_pending and launches.kinds() == ["shell"]    # still no second core
+    old.returncode = 1                                 # it exits in the end: restarted as after a crash
+    s._look()
+    assert launches.kinds() == ["shell", "shell"]

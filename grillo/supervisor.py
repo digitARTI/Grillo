@@ -62,6 +62,7 @@ class Child:
         self.ui_access = False          # ...and said it has uiAccess: only then the supervisor leaves it to its guard
         self.restarting = False         # how it was last started (start(restarting=...)): the fallbacks keep it
         self.restart_pending = False    # asked to restart, but the old process is still alive: next round
+        self.pending_since = 0.0        # when that wait began (time.monotonic)
 
 
 class Supervisor:
@@ -181,10 +182,12 @@ class Supervisor:
     def _ui_access_state(self, f: Child) -> str:
         """For the diagnostics: whether the core reads the apps started as administrator."""
         if self.ui_access_failed:
-            return "no, ripiegato"
-        if f.with_launcher or core_launch.launcher_path(ROOT):
-            return "sì"
-        return "non previsto"  # per-user install: uiAccess is not expected
+            return "fell_back"
+        if f.with_launcher:
+            return "yes" if f.ready else "pending"  # "pronto" with ui_access False would have made it fall back
+        if core_launch.launcher_path(ROOT):
+            return "pending"  # not started yet
+        return "per_user"  # per-user install: uiAccess is not expected
 
     @staticmethod
     def _who_says(who: str) -> str:
@@ -231,6 +234,10 @@ class Supervisor:
         mutex and close. Otherwise the check round starts it when the old one is gone."""
         if f.process is not None and f.process.poll() is None:
             log.warning("%s is still running (process %d): it restarts when it has exited", f.who, f.process.pid)
+            if not f.restart_pending and f.who == "nucleo":
+                self._say(_("The reader is still closing: it restarts when it has closed."))
+            if not f.restart_pending:
+                f.pending_since = time.monotonic()
             f.restart_pending, f.restarting = True, restarting
             return
         self.start(f.who, restarting=restarting)
@@ -277,7 +284,15 @@ class Supervisor:
                 continue
             code = f.process.poll()
             if code is None:
-                # A core with uiAccess cannot be stopped from here: its own guard does it (core.py, Core.watchdog)
+                if f.restart_pending and now - f.pending_since > STUCK_AFTER:
+                    # Still no second core (it would find the mutex): if the old one ever exits, it restarts as
+                    # after a crash.
+                    log.error("%s has not closed in %.0f s: no longer waiting to restart it", who,
+                              now - f.pending_since)
+                    f.restart_pending = False
+                # A core with uiAccess cannot be stopped from here: its own guard does it (core.py, Core.watchdog).
+                # Trusting its "ui_access: True" is on purpose: it also needs with_launcher (we started it through
+                # grillo_lettore.exe), and a core that really has uiAccess has its own guard.
                 if f.heartbeat and now - f.heartbeat > STUCK_AFTER and not (f.with_launcher and f.ui_access):
                     log.error("%s has not responded for %.0f s: stopping it to restart", who, now - f.heartbeat)
                     f.heartbeat = 0.0

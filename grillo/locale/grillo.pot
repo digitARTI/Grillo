@@ -2963,6 +2963,10 @@ msgstr ""
 msgid "The reader"
 msgstr ""
 
+#: grillo/supervisor.py
+msgid "The reader is still closing: it restarts when it has closed."
+msgstr ""
+
 #: grillo/settings.py
 msgid "The reader voice"
 msgstr ""
@@ -4149,6 +4153,10 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "not set"
+msgstr ""
+
+#: grillo/ui/windows.py
+msgid "not yet known"
 msgstr ""
 
 #: grillo/reader.py
