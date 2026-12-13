@@ -424,8 +424,12 @@ noti:
   amministratori, e nessun altro può modificarli o sostituirli; altrimenti il diario dell'installazione dice che non
   sono stati conservati, e vanno rimessi a mano.
 - **Non ancora verificati:** Windows 11 24H2 (dove il permesso si perde se il lanciatore parte con il percorso corto
-  `C:\PROGRA~1\…`; Grillo usa quello lungo), antivirus diversi da Windows Defender (che non segnala niente), account
-  standard (lì l'installazione resta per utente).
+  `C:\PROGRA~1\…`; Grillo usa quello lungo), antivirus diversi da Windows Defender (che non segnala niente), un vero
+  account standard. Con un account standard, e con quello di un amministratore che il Controllo account utente non
+  divide, il nucleo dell'installazione per tutti gli utenti parte **senza** lanciatore, come nell'installazione per
+  utente: il lanciatore lo usa solo l'account di un amministratore diviso dal Controllo account utente, non elevato. Per
+  un account standard uiAccess sarebbe a livello medio, non basta per le app avviate con le credenziali di un
+  amministratore, e cosa legga COM a quel livello non è mai stato controllato.
 
 ## Rotore
 

@@ -413,7 +413,10 @@ code, no input from the channel on elevated windows, no libraries from writable 
   otherwise the install log says they were not kept, and they go back by hand.
 - **Not verified yet:** Windows 11 24H2 (where the permission is lost if the launcher is started with the short path
   `C:\PROGRA~1\…`; Grillo uses the long one), antivirus programs other than Windows Defender (which reports nothing),
-  standard accounts (the install stays per-user there).
+  a real standard account. On a standard account, and on an administrator's that UAC does not split, the core of the
+  all-users install starts **without** the launcher, as in a per-user install: the launcher is used only by an
+  administrator's account split by UAC, not elevated. For a standard account uiAccess would be medium integrity, not
+  enough for the apps started with an administrator's credentials, and what COM reads at that level was never checked.
 
 ## Rotor
 

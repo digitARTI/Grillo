@@ -4188,6 +4188,10 @@ msgstr ""
 msgid "not expected (per-user install)"
 msgstr ""
 
+#: grillo/ui/windows.py
+msgid "not expected (standard account)"
+msgstr ""
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not pressed"
 msgstr ""

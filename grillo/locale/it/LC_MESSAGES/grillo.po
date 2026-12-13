@@ -4383,6 +4383,10 @@ msgstr "non spuntato"
 msgid "not expected (per-user install)"
 msgstr "non previsto (installazione per utente)"
 
+#: grillo/ui/windows.py
+msgid "not expected (standard account)"
+msgstr "non previsto (account standard)"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not pressed"
 msgstr "non premuto"

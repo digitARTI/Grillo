@@ -10,8 +10,8 @@ list), and passes only the uuid on the command line, never the key (any program 
 launcher checks the uuid and gives it to the core (--start-file); the core opens the file by handle, checks it
 (read_start_file), reads it, deletes it and puts its variables in os.environ (apply_start_file).
 
-The supervisor uses this only in an all-users install; otherwise, or if anything goes wrong, it starts the core with
-Popen as always, with its environment.
+The supervisor uses this only in an all-users install and for an administrator's token split by UAC (token_kind);
+otherwise, or if anything goes wrong, it starts the core with Popen as always, with its environment.
 """
 
 import ctypes
@@ -64,29 +64,41 @@ class StartFileError(Exception):
 
 
 _TOKEN_ELEVATION_TYPE = 18
-_ELEVATION_DEFAULT, _ELEVATION_FULL = 1, 2
+_ELEVATION_DEFAULT, _ELEVATION_FULL, _ELEVATION_LIMITED = 1, 2, 3
 
 
-def elevated() -> bool:
-    """This process runs as an administrator: an elevated token (TokenElevationTypeFull), or an administrator's token
-    that UAC does not split (TokenElevationTypeDefault and member of Administrators: UAC off, the built-in
-    Administrator). Such a Grillo starts its core without the uiAccess launcher: an elevated core reads the apps
-    started as administrator anyway, and an elevated supervisor must not write where the user's HKCU points
-    (start_local). False off Windows or if the token cannot be read."""
+def token_kind() -> str:
+    """Which token this process has, for the choice of the launcher:
+
+    - "limited": an administrator's token split by UAC, not elevated (TokenElevationTypeLimited). The only case where
+      the core goes through the uiAccess launcher: the user's apps started as administrator run at high integrity,
+      and uiAccess is what lets the core read them;
+    - "elevated": an elevated token (TokenElevationTypeFull), or an administrator's token that UAC does not split
+      (TokenElevationTypeDefault and member of Administrators: UAC off, the built-in Administrator). The core starts
+      without the launcher: elevated, it reads the apps started as administrator anyway, and an elevated supervisor
+      must not write where the user's HKCU points (start_local);
+    - "standard": a standard account (TokenElevationTypeDefault, not an administrator), or a token that cannot be
+      read. No launcher either: there uiAccess is medium integrity + 16, not enough to read apps started with an
+      administrator's credentials (high integrity), and that COM ignores the user's HKCU\\Software\\Classes at that
+      level was never verified. The core is a normal one, as in a per-user install.
+
+    "standard" off Windows."""
     if sys.platform != "win32":
-        return False
+        return "standard"
     token = wintypes.HANDLE()
     if not _advapi32.OpenProcessToken(_kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)):
-        return False
+        return "standard"
     try:
         kind, size = wintypes.DWORD(), wintypes.DWORD()
         if not _advapi32.GetTokenInformation(token, _TOKEN_ELEVATION_TYPE, ctypes.byref(kind), 4, ctypes.byref(size)):
-            return False
+            return "standard"
     finally:
         _kernel32.CloseHandle(token)
-    if kind.value == _ELEVATION_FULL:
-        return True
-    return kind.value == _ELEVATION_DEFAULT and bool(_shell32.IsUserAnAdmin())
+    if kind.value == _ELEVATION_LIMITED:
+        return "limited"
+    if kind.value == _ELEVATION_FULL or (kind.value == _ELEVATION_DEFAULT and bool(_shell32.IsUserAnAdmin())):
+        return "elevated"
+    return "standard"
 
 
 def launcher_path(root: Path = ROOT) -> Path | None:

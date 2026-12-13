@@ -114,7 +114,7 @@ def make(tmp_path, monkeypatch):
         monkeypatch.setattr(supervisor.updater, "Updater", lambda *a, **kw: None)
         monkeypatch.setattr(supervisor.subprocess, "Popen", launches.popen)
         monkeypatch.setattr(core_launch, "shell_start", launches.shell_start)
-        monkeypatch.setattr(core_launch, "elevated", lambda: False)
+        monkeypatch.setattr(core_launch, "token_kind", lambda: "limited")
         monkeypatch.setattr(supervisor, "EXIT_TIME", 0.05)
         s = supervisor.Supervisor(list(processes))
         original_start = s.start
@@ -685,7 +685,7 @@ def test_elevated_grillo_starts_the_core_without_the_launcher(make, monkeypatch,
     """An elevated Grillo (full token, or an administrator without UAC) reads the apps started as administrator
     anyway: no uiAccess launcher, no start file, the core with Popen; the log says which way it went."""
     s, hub, launches = make(all_users=True)
-    monkeypatch.setattr(core_launch, "elevated", lambda: True)
+    monkeypatch.setattr(core_launch, "token_kind", lambda: "elevated")
     monkeypatch.setattr(core_launch, "write_start_file", lambda *a, **k: pytest.fail("no start file"))
     with caplog.at_level("INFO", logger="grillo.supervisor"):
         s.start("nucleo")
@@ -695,6 +695,62 @@ def test_elevated_grillo_starts_the_core_without_the_launcher(make, monkeypatch,
     s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
     assert not s.ui_access_failed and hub.said(_(FALLBACK)) == []
     assert {r["chi"]: r for r in s.state()}["nucleo"]["ui_access"] == "yes"
+
+
+def test_standard_account_starts_the_core_without_the_launcher(make, monkeypatch, caplog):
+    """A standard account (or a token that cannot be read) on an all-users install: uiAccess would be medium + 16,
+    not enough for the apps started with an administrator's credentials, and COM at that level was never checked.
+    The core starts as in a per-user install, with no fallback phrase."""
+    s, hub, launches = make(all_users=True)
+    monkeypatch.setattr(core_launch, "token_kind", lambda: "standard")
+    monkeypatch.setattr(core_launch, "write_start_file", lambda *a, **k: pytest.fail("no start file"))
+    with caplog.at_level("INFO", logger="grillo.supervisor"):
+        s.start("nucleo")
+    assert launches.kinds() == ["popen"] and not s.children["nucleo"].with_launcher
+    assert "GRILLO_CHANNEL" in launches.calls[0][3]
+    assert "standard account" in caplog.text and "without the uiAccess launcher" in caplog.text
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    assert not s.ui_access_failed and hub.said(_(FALLBACK)) == []
+    assert {r["chi"]: r for r in s.state()}["nucleo"]["ui_access"] == "standard"
+
+
+@pytest.mark.parametrize("kind, launcher", [("limited", True), ("elevated", False), ("standard", False)])
+def test_only_a_split_administrator_token_uses_the_launcher(make, monkeypatch, kind, launcher):
+    s, hub, launches = make(all_users=True)
+    monkeypatch.setattr(core_launch, "token_kind", lambda: kind)
+    s.start("nucleo")
+    assert launches.kinds() == (["shell"] if launcher else ["popen"])
+
+
+@pytest.mark.parametrize("elevation_type, admin, expected", [
+    (3, True, "limited"), (2, True, "elevated"), (1, True, "elevated"), (1, False, "standard"),
+    (None, True, "standard")])
+def test_token_kind_reads_the_elevation_type(monkeypatch, elevation_type, admin, expected):
+    """TokenElevationType: 3 Limited (split by UAC), 2 Full, 1 Default (an administrator only if IsUserAnAdmin: UAC off,
+    the built-in Administrator; otherwise a standard account). A token that cannot be read is standard."""
+    import ctypes
+
+    class Advapi:
+        @staticmethod
+        def OpenProcessToken(process, access, token):
+            return 1
+
+        @staticmethod
+        def GetTokenInformation(token, info_class, out, size, needed):
+            if elevation_type is None:
+                return 0
+            ctypes.cast(out, ctypes.POINTER(ctypes.c_uint32))[0] = elevation_type
+            return 1
+
+    monkeypatch.setattr(core_launch.sys, "platform", "win32")
+    monkeypatch.setattr(core_launch, "_advapi32", Advapi, raising=False)
+    monkeypatch.setattr(core_launch, "_kernel32", type("K", (), {"GetCurrentProcess": staticmethod(lambda: 0),
+                                                                  "CloseHandle": staticmethod(lambda h: 1)}),
+                        raising=False)
+    monkeypatch.setattr(core_launch, "_shell32", type("S", (), {"IsUserAnAdmin": staticmethod(lambda: admin)}),
+                        raising=False)
+    monkeypatch.setattr(core_launch, "_TOKEN_QUERY", 8, raising=False)
+    assert core_launch.token_kind() == expected
 
 
 def test_the_log_says_the_core_uses_the_launcher(make, caplog):

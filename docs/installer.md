@@ -24,7 +24,9 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
 - No commercial certificate and no payment. No guarantee that SmartScreen stops warning: reputation is built over
   time, even with the signature.
 - Standard accounts: the `uiAccess` permission would not take the reader to the level of the apps started as
-  administrator, so there is no gain: the install stays per-user for them.
+  administrator, so there is no gain: the install stays per-user for them. If an administrator already installed for
+  all the users, a standard account uses that install, but its reader starts without the uiAccess launcher, as in a
+  per-user install.
 - The secure desktop (the Windows permission prompt, the lock and sign-in screens): it needs Grillo registered in the
   accessibility settings of Windows, as NVDA does. A project of its own.
 - The code-only update is not signed this way: the Ed25519 signature protects it, and it contains no executables.

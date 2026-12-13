@@ -24,7 +24,9 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 - Nessun certificato commerciale e nessun pagamento. Nessuna garanzia che SmartScreen smetta di avvisare:
   la reputazione si costruisce col tempo, anche con la firma.
 - Account standard: il permesso `uiAccess` non porterebbe il lettore al livello delle app avviate come amministratore,
-  quindi nessun guadagno: per loro l'installazione resta per utente.
+  quindi nessun guadagno: per loro l'installazione resta per utente. Se un amministratore ha già installato per tutti
+  gli utenti, un account standard usa quell'installazione, ma il suo lettore parte senza il lanciatore con uiAccess,
+  come nell'installazione per utente.
 - Il desktop sicuro (la richiesta di permesso di Windows, la schermata di blocco e quella di accesso): serve Grillo
   registrato nelle impostazioni di accessibilità di Windows, come fa NVDA. È un progetto a parte.
 - Non si firma l'aggiornamento del solo codice: lo protegge la firma Ed25519, e non contiene eseguibili.

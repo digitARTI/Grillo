@@ -25,7 +25,9 @@ devono fare scelte tecniche.
 ## Non obiettivi
 
 - Account standard. Lì il permesso non porta il lettore al livello delle app da amministratore, quindi nessun
-  guadagno: l'installazione resta per l'utente, come oggi.
+  guadagno: l'installazione resta per l'utente, come oggi. Con un'installazione per tutti gli utenti già presente, il
+  supervisore usa il lanciatore solo con il token di un amministratore diviso dal Controllo account utente
+  (TokenElevationTypeLimited); un account standard avvia il nucleo con Popen, senza uiAccess.
 - Desktop sicuro: la richiesta del Controllo account utente, la schermata di blocco, la schermata di accesso.
   Serve una copia registrata in Accessibilità di Windows, come fa NVDA: è un progetto a parte.
 - Firmare l'installatore. Resta senza firma, come oggi.
