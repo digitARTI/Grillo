@@ -434,7 +434,9 @@ noti:
   `C:\PROGRA~1\…`; Grillo usa quello lungo), antivirus diversi da Windows Defender (che non segnala niente), un vero
   account standard. Con un account standard, e con quello di un amministratore che il Controllo account utente non
   divide, il nucleo dell'installazione per tutti gli utenti parte **senza** lanciatore, come nell'installazione per
-  utente: il lanciatore lo usa solo l'account di un amministratore diviso dal Controllo account utente, non elevato. Per
+  utente: il lanciatore lo usa solo un account il cui token è diviso dal Controllo account utente, non elevato (un
+  amministratore, o un membro di un altro gruppo che il Controllo account utente filtra, come Backup Operators o Power
+  Users). Per
   un account standard uiAccess sarebbe a livello medio, non basta per le app avviate con le credenziali di un
   amministratore, e cosa legga COM a quel livello non è mai stato controllato.
 

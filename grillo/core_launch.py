@@ -70,9 +70,10 @@ _ELEVATION_DEFAULT, _ELEVATION_FULL, _ELEVATION_LIMITED = 1, 2, 3
 def token_kind() -> str:
     """Which token this process has, for the choice of the launcher:
 
-    - "limited": an administrator's token split by UAC, not elevated (TokenElevationTypeLimited). The only case where
-      the core goes through the uiAccess launcher: the user's apps started as administrator run at high integrity,
-      and uiAccess is what lets the core read them;
+    - "limited": a token split by UAC, not elevated (TokenElevationTypeLimited): an administrator's, or that of a
+      member of another group UAC filters (Backup Operators, Power Users, Network Configuration Operators...). The
+      only case where the core goes through the uiAccess launcher: the user's apps started with the full token run at
+      high integrity, and uiAccess is what lets the core read them;
     - "elevated": an elevated token (TokenElevationTypeFull), or an administrator's token that UAC does not split
       (TokenElevationTypeDefault and member of Administrators: UAC off, the built-in Administrator). The core starts
       without the launcher: elevated, it reads the apps started as administrator anyway, and an elevated supervisor
