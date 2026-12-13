@@ -336,11 +336,15 @@ del PC**:
 - **Installazione per tutti gli utenti** (l'installatore chiede una volta la conferma di un amministratore): Grillo
   legge le finestre delle app avviate come amministratore e ne riceve i tasti, come in ogni altra app.
 - **Installazione per utente** (l'installatore non chiede niente, oppure hai rifiutato la conferma, oppure il tuo
-  account non è amministratore): come prima. Grillo dice «Non posso leggere le app avviate come amministratore.», una
-  sola volta per sessione, e non le legge.
+  account non è amministratore): come prima. Grillo non le legge, e mentre gira non dice niente (se rifiuti la
+  conferma, lo dice l'installatore, in una frase).
+- **Installazione per tutti gli utenti in cui il permesso non ha funzionato** (il lanciatore non è firmato, il
+  certificato è stato tolto, un antivirus ha tolto la firma): Grillo avvia il lettore senza il permesso, come
+  nell'installazione per utente, e dice «Non posso leggere le app avviate come amministratore.» una sola volta, finché
+  resta aperto. Riprova al prossimo avvio, e scrive la causa nel diario.
 
 **Cosa Grillo non legge mai, in nessuna delle due.** La finestra della richiesta di permesso di Windows (Controllo
-account utente), la schermata di blocco e quella di accesso. Stanno su un desktop separato, che raggiunge solo un
+account utente), la schermata di blocco e quella di accesso. Sono una parte protetta di Windows, che raggiunge solo un
 lettore registrato in Windows. È un altro progetto. Per questo Grillo, prima che la richiesta si apra, dice che sta per
 comparire una finestra di Windows.
 
@@ -374,8 +378,9 @@ Grillo dice che serve un amministratore. **Grillo non torna indietro da solo**: 
 dice, con il collegamento da usare.
 
 **Comandi dal canale e comandi vocali.** Altri programmi e l'assistente (anche i comandi che gli dici a voce) mandano
-comandi al lettore attraverso il suo canale. Con in primo piano un'app avviata come amministratore, i comandi che
-**agiscono** (attivare l'elemento, rotore su e giù) dal canale non si eseguono: Grillo dice «Nelle app da
+comandi al lettore attraverso il suo canale. Con in primo piano un'app che è, o potrebbe essere, avviata come amministratore, in quelle finestre gli altri
+programmi e l'assistente non possono premere pulsanti o muovere il rotore al posto tuo (i comandi che **agiscono**:
+attivare l'elemento, rotore su e giù); lo fai tu dalla tastiera. Grillo dice «Nelle app da
 amministratore questo comando si dà dalla tastiera.». Quelli che solo leggono o parlano funzionano come sempre.
 Altrimenti un programma normale potrebbe cliccare in una finestra che Windows gli nasconde. Il testo di quelle finestre
 può arrivare all'assistente, se glielo chiedi (vedi [assistente.md](assistente.md)).

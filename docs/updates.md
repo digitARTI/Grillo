@@ -134,8 +134,8 @@ folder of arrival is cleaned by whoever asks: the system never writes, renames o
 1. it looks for the requests of the users who are signed in (the sessions of the PC), at most a fixed number per run, one
    at a time, the oldest first, and never one that was already served;
 2. it reads each file **as that user** (impersonation), without following links, and checks that it is a normal file, that
-   it stays where it should, that the owner is that user and that the size is under the limit; each session has 30 seconds
-   at most, then that request is dropped and the next one is served;
+   it stays where it should, that the owner is that user or the Administrators group (his elevated Grillo) and that the size is under the limit; each session has at most 30 seconds, plus 1 second for every 10 MB of the large files,
+   then that request is dropped and the next one is served;
 3. it copies the files into a folder that only SYSTEM and the administrators can write (`stato\lavoro`);
 4. it checks the Ed25519 signature of the manifest with the public keys of the **installed** code, the SHA-256 and the
    size of the zip, the `BASE` and the minimum packages, that there are no binaries in the zip, and that the version is

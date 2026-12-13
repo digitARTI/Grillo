@@ -327,11 +327,15 @@ sees nothing inside them. Grillo has that permission when it is installed **for 
 - **All-users install** (the installer asks for the confirmation of an administrator, once): Grillo reads the windows of
   apps started as administrator and receives your keys there, like in every other app.
 - **Per-user install** (the installer does not ask for anything, or you refused the confirmation, or your account is
-  not an administrator): as before. Grillo says «I can't read apps started as administrator.», once in each session,
-  and does not read them.
+  not an administrator): as before. Grillo does not read them, and says nothing about it while it runs (when you refuse
+  the confirmation, the installer says it in one sentence).
+- **All-users install where the permission did not work** (the launcher is not signed, the certificate was removed,
+  an antivirus took the signature away): Grillo starts the reader without the permission, as in the per-user install,
+  and says «I can't read apps started as administrator.» once, until it is closed. It tries again at the next start,
+  and writes the cause in the log.
 
 **What Grillo never reads, in either install.** The window of the Windows permission prompt (User Account Control),
-the lock screen and the sign-in screen. They live on a separate desktop that only a screen reader registered with
+the lock screen and the sign-in screen. They are a protected part of Windows that only a screen reader registered with
 Windows can reach. That is a different project. This is why Grillo says, before the prompt opens, that a Windows
 window is about to appear.
 
@@ -365,8 +369,9 @@ administrator is needed. **Grillo never goes back by itself**: if an update does
 shortcut to use.
 
 **Commands from the channel and by voice.** Other programs and the assistant (also the commands you say to it) send
-commands to the reader through its channel. In front of an app started as administrator, the commands that **act** (activate the element, rotor
-up and down) are not carried out from the channel: Grillo says «In apps started as administrator, give
+commands to the reader through its channel. In front of an app that is, or may be, started as administrator, those programs and the assistant cannot press
+buttons or move the rotor in your place (the commands that **act**: activate the element, rotor up and down); you do it
+from the keyboard. Grillo says «In apps started as administrator, give
 this command from the keyboard.». The ones that only read or speak work as always. Otherwise a normal program could
 click in a window that Windows protects from it. The text of those windows can reach the assistant, if you ask it (see
 [assistant.md](assistant.md)).

@@ -137,8 +137,8 @@ chi chiede: il sistema non vi scrive, non rinomina e non cancella mai niente.
 1. cerca le richieste degli utenti collegati (le sessioni del PC), al massimo un numero fisso per esecuzione, una per
    volta, dalla più vecchia, e mai una già servita;
 2. legge ogni file **come quell'utente** (impersonazione), senza seguire collegamenti, e controlla che sia un file normale,
-   che stia dove deve, che il proprietario sia quell'utente e che la dimensione sia sotto il limite; ogni sessione ha al
-   massimo 30 secondi, poi quella richiesta si lascia e si serve la successiva;
+   che stia dove deve, che il proprietario sia quell'utente o il gruppo Administrators (il suo Grillo elevato) e che la dimensione sia sotto il limite; ogni sessione ha al
+   massimo 30 secondi, più 1 secondo ogni 10 MB per i file grandi, poi quella richiesta si lascia e si serve la successiva;
 3. copia i file in una cartella che possono scrivere solo SYSTEM e gli amministratori (`stato\lavoro`);
 4. controlla la firma Ed25519 del manifesto con le chiavi pubbliche del codice **installato**, lo SHA-256 e la
    dimensione dello zip, la `BASE` e i pacchetti minimi, che nello zip non ci siano binari, e che la versione non sia più
