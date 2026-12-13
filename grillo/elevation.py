@@ -151,9 +151,11 @@ def _medium_token() -> wintypes.HANDLE:
     """An impersonation token like that of a normal program of the same user: the process token with
     Administrators for denying only, at medium integrity. Whoever has uiAccess on an administrator already has
     the token filtered by UAC; the tests over SSH have the full one."""
-    sids = [_sid(text) for text in _ADMINS + (_MEDIUM,)]
+    sids: list = []
     process, restricted, token = wintypes.HANDLE(), wintypes.HANDLE(), wintypes.HANDLE()
     try:
+        for text in _ADMINS + (_MEDIUM,):   # one by one: those already converted are freed even if one fails
+            sids.append(_sid(text))
         if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0002 | 0x0008, ctypes.byref(process)):
             raise ctypes.WinError(ctypes.get_last_error())   # TOKEN_DUPLICATE | TOKEN_QUERY
         disable = (_SidAndAttributes * len(_ADMINS))(*[_SidAndAttributes(sid, 0) for sid in sids[:len(_ADMINS)]])

@@ -77,9 +77,10 @@ def test_trusted_file_missing_file_is_false():
 @pytest.fixture
 def locked(tmp_path, monkeypatch):
     """A folder and a file in it, owned by SYSTEM, without inheritance: everyone reads, SYSTEM can do everything, and
-    to `writer` (a SID, optional) the file can be written. The folder stands in for a root (_root_of).
-    Setting SYSTEM as owner needs SeRestorePrivilege (the administrator of the tests): enabled in this process only.
-    At the end owner and rights go back to the current user, so that pytest can delete."""
+    to `writer` (a SID, optional) the file can be written. `owner` changes the owner of the file; `high` gives it the
+    High no-write-up label. The folder stands in for a root (_root_of).
+    Setting SYSTEM as owner needs SeRestorePrivilege (the administrator of the tests): enabled in this process only,
+    and put back as it was at the end. At the end owner and rights go back to the current user, so pytest can delete."""
     elevation = pytest.importorskip("grillo.elevation")
     win32security = pytest.importorskip("win32security")
     import ntsecuritycon as n
@@ -89,7 +90,7 @@ def locked(tmp_path, monkeypatch):
                                            win32security.TOKEN_ADJUST_PRIVILEGES | win32security.TOKEN_QUERY)
     try:
         restore = win32security.LookupPrivilegeValue(None, n.SE_RESTORE_NAME)
-        win32security.AdjustTokenPrivileges(token, False, [(restore, n.SE_PRIVILEGE_ENABLED)])
+        before = win32security.AdjustTokenPrivileges(token, False, [(restore, n.SE_PRIVILEGE_ENABLED)])
         if win32api.GetLastError():
             pytest.skip("SeRestorePrivilege not available: SYSTEM cannot be set as owner")
     except Exception as e:
@@ -110,19 +111,28 @@ def locked(tmp_path, monkeypatch):
         win32security.SetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
                                            flags | win32security.PROTECTED_DACL_SECURITY_INFORMATION, owner, None, dacl, None)
 
-    def lock(writer=None):
+    def lock(writer=None, owner=None, high=False):
         read = n.FILE_GENERIC_READ | n.FILE_GENERIC_EXECUTE
         protect(folder, system, [(everyone, read, inherit), (system, n.FILE_ALL_ACCESS, inherit)])
-        protect(dll, system, [(everyone, read, 0), (system, n.FILE_ALL_ACCESS, 0)]
+        protect(dll, owner or system, [(everyone, read, 0), (system, n.FILE_ALL_ACCESS, 0)]
                 + ([(writer, n.FILE_GENERIC_WRITE | n.DELETE, 0)] if writer is not None else []))
+        if high:
+            sacl = win32security.ACL()
+            sacl.AddMandatoryAce(win32security.ACL_REVISION_DS, 0, win32security.SYSTEM_MANDATORY_LABEL_NO_WRITE_UP,
+                                 win32security.ConvertStringSidToSid("S-1-16-12288"))
+            win32security.SetNamedSecurityInfo(str(dll), win32security.SE_FILE_OBJECT,
+                                               win32security.LABEL_SECURITY_INFORMATION, None, None, None, sacl)
         return str(dll)
 
     monkeypatch.setattr(elevation, "_root_of", lambda real: str(folder))
     try:
-        yield elevation, lock, token
+        yield elevation, lock, token, me
     finally:
-        for path in (folder, dll):
-            protect(path, me, [(me, n.FILE_ALL_ACCESS, inherit if path == folder else 0)])
+        try:
+            for path in (folder, dll):
+                protect(path, me, [(me, n.FILE_ALL_ACCESS, inherit if path == folder else 0)])
+        finally:
+            win32security.AdjustTokenPrivileges(token, False, before)
 
 
 def _logon_sid(token):
@@ -136,14 +146,14 @@ def _logon_sid(token):
 
 def test_untrusted_when_a_token_group_can_write(locked):
     """The logon SID (S-1-5-5-x-y) of the current user can write the file: a normal program of that user can."""
-    elevation, lock, token = locked
+    elevation, lock, token, me = locked
     assert elevation.trusted_file(lock(_logon_sid(token))) is False
 
 
 def test_untrusted_when_local_can_write(locked):
     import win32security
 
-    elevation, lock, token = locked
+    elevation, lock, token, me = locked
     local = win32security.ConvertStringSidToSid("S-1-2-0")
     if not any(sid == local for sid, _ in win32security.GetTokenInformation(token, win32security.TokenGroups)):
         pytest.skip("LOCAL is not among the groups of this token (an SSH logon is not local)")
@@ -151,5 +161,21 @@ def test_untrusted_when_local_can_write(locked):
 
 
 def test_trusted_when_only_system_can_write(locked):
-    elevation, lock, token = locked
+    elevation, lock, token, me = locked
     assert elevation.trusted_file(lock()) is True
+
+
+def test_untrusted_when_owned_by_user(locked):
+    """No ACE lets the user write, but the owner can always change the rights (implicit WRITE_DAC)."""
+    elevation, lock, token, me = locked
+    assert elevation.trusted_file(lock(owner=me)) is False
+
+
+def test_trusted_user_owned_with_high_nowriteup_label(locked):
+    """Owned by the user but labelled High no-write-up: a medium program cannot touch it, not even the rights."""
+    elevation, lock, token, me = locked
+    try:
+        path = lock(owner=me, high=True)
+    except Exception as e:   # setting a label above one's own integrity is refused
+        pytest.skip(f"the High label cannot be set: {e}")
+    assert elevation.trusted_file(path) is True
