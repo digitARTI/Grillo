@@ -55,7 +55,7 @@ class Core:
                  terminate: Callable[[], None] = _terminate_self, every: float = 1.0) -> threading.Thread:
         """Stops the process if the reader's thread has not turned for stuck_after seconds (last_alive)."""
         def run() -> None:
-            round_at = floor = clock()
+            round_at, floor = clock(), float("-inf")
             while not self.l.closed.wait(every):
                 now = clock()
                 if now - round_at > JUMP:  # the PC has just woken up: the reader's earlier turns say nothing
