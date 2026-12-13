@@ -57,3 +57,26 @@ def test_the_reader_volume_does_not_reach_silence():
     v, notice = SCHEMA["reader.volume"].convert(0)
     assert v == 10 and notice
     assert SCHEMA["reader.volume"].convert(10) == (10, "")
+
+
+def test_the_spelling_settings():
+    from grillo.settings import SCHEMA
+
+    expected = {
+        "keyboard.repeat_time": ("intero", 500, "tastiera", 200, 5000, ()),
+        "keyboard.spell_first_press": ("si_no", False, "tastiera", None, None, ()),
+        "keyboard.phonetic_second_press": ("si_no", False, "tastiera", None, None, ()),
+        "reader.spelling_alphabet": ("testo", "traditional", "voce_lettore", None, None,
+                                     ("traditional", "singers", "footballers", "politicians")),
+        "reader.spelling_rate": ("intero", -2, "voce_lettore", -5, 0, ()),
+        "reader.spelling_pause": ("intero", 250, "voce_lettore", 0, 1000, ()),
+        "reader.capital_beep": ("si_no", False, "voce_lettore", None, None, ()),
+    }
+    for key, (kind, default, category, minimum, maximum, choices) in expected.items():
+        s = SCHEMA[key]
+        assert (s.kind, s.default, s.category, s.minimum, s.maximum, s.choices) == (
+            kind, default, category, minimum, maximum, choices), key
+        assert s.process == "lettore" and s.immediately, key
+        assert len(s.choice_names) == len(s.choices), key
+    assert SCHEMA["keyboard.repeat_time"].convert(100)[0] == 200
+    assert SCHEMA["reader.spelling_rate"].convert(3)[0] == 0
