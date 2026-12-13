@@ -96,6 +96,7 @@ def _machine(tmp_path, monkeypatch, write=True):
     monkeypatch.setattr(settings, "_BUSY_SECONDS", 0.3)
     monkeypatch.setattr(settings, "_busy_until", 0.0)
     monkeypatch.setattr(settings, "_busy_file", None)
+    monkeypatch.setattr(settings, "_stuck", {})
     for name in ("GRILLO_POLICIES", "GRILLO_CRITERI"):
         monkeypatch.delenv(name, raising=False)
     for spec in settings.SCHEMA.values():
@@ -121,6 +122,7 @@ class FakeWindows:
         self.opened: list[str] = []
         self.closed: list = []
         self.block = None
+        self.slow = 0.0
         monkeypatch.setattr(settings, "_WINDOWS", True)
         monkeypatch.setattr(settings, "_win_open", self.open)
         monkeypatch.setattr(settings, "_win_info", self.info)
@@ -133,6 +135,10 @@ class FakeWindows:
         self.opened.append(path.name)
         if self.block is not None and path.name == "policies.json":
             self.block.wait(10)  # an open that does not answer (an opportunistic lock of someone else)
+        if self.slow and path.name == "policies.json":
+            import time
+
+            time.sleep(self.slow)
         if path.name in self.busy:
             raise settings.Busy(f"{path} is held open by another program")
         if not path.exists():
@@ -311,6 +317,43 @@ def test_an_open_that_does_not_answer_is_busy_and_its_handles_are_closed_later(t
         time.sleep(0.05)
     time.sleep(0.05)
     assert folder / "policies.json" in fake.closed and fake.closed.count(folder) == before + 1
+
+
+def test_a_stuck_reader_is_not_started_again(tmp_path, monkeypatch):
+    import threading
+    import time
+
+    _machine(tmp_path, monkeypatch)
+    fake = FakeWindows(monkeypatch)
+    assert _locked()  # the copy
+    fake.block = threading.Event()
+    try:
+        settings._open()  # the first reader stays stuck on the open
+        stuck = fake.opened.count("policies.json")
+        start = time.monotonic()
+        for _ in range(3):
+            assert settings._open().origin("reader.rate") == "bloccata"  # the copy
+        assert time.monotonic() - start < 1 and fake.opened.count("policies.json") == stuck  # no new reader
+    finally:
+        fake.block.set()
+    end = time.monotonic() + 5
+    while time.monotonic() < end and any(t.is_alive() for t in settings._stuck.values()):
+        time.sleep(0.05)
+    fake.block = None
+    fake.opened.clear()
+    monkeypatch.setattr(settings, "_busy_until", 0.0)
+    assert _locked() and fake.opened.count("policies.json") == 1  # once it is free, read again
+
+
+def test_with_the_memory_of_a_busy_file_a_slow_one_still_gets_its_time(tmp_path, monkeypatch):
+    import time
+
+    _machine(tmp_path, monkeypatch)
+    fake = FakeWindows(monkeypatch)
+    monkeypatch.setattr(settings, "_busy_until", time.monotonic() + 10)  # another file was busy a moment ago
+    fake.slow = 1.0  # a slow disk, not a lock
+    s = settings._open()
+    assert s.origin("reader.rate") == "bloccata" and "_criteri" not in s.problems
 
 
 def test_only_valid_policies_become_the_copy(tmp_path, monkeypatch):

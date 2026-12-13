@@ -1112,6 +1112,9 @@ def _check(handle, path: Path, directory: bool) -> None:
 _BUSY_MEMORY = 10.0
 _busy_until = 0.0
 _busy_file: Path | None = None  # the one that was busy: it ends the memory when it reads again
+# The reader left behind on a file that did not answer: while it is still stuck, no other one is started (each would
+# hold the folder open), and the file is Busy at once.
+_stuck: dict[Path, threading.Thread] = {}
 
 
 def read_machine_policies(file: Path) -> bytes | None:
@@ -1120,6 +1123,11 @@ def read_machine_policies(file: Path) -> bytes | None:
     read run in a thread of their own: an open that does not answer (an opportunistic lock of someone else) is Busy
     when the time is up, and the thread is left behind; it closes its handles when the call returns."""
     global _busy_until, _busy_file
+    left = _stuck.get(file)
+    if left is not None and left.is_alive():
+        _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
+        raise Busy(f"{file} does not answer (held by another program)")
+    _stuck.pop(file, None)
     seconds = 0.0 if time.monotonic() < _busy_until else _BUSY_SECONDS
     result: dict[str, Any] = {}
 
@@ -1140,8 +1148,9 @@ def read_machine_policies(file: Path) -> bytes | None:
 
     thread = threading.Thread(target=work, name="grillo-machine-policies", daemon=True)
     thread.start()
-    thread.join(seconds + 0.5)
+    thread.join(max(seconds + 0.5, 1.5))  # without the wait for a lock, a file that is not held still gets 1.5 s
     if thread.is_alive():
+        _stuck[file] = thread
         _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
         raise Busy(f"{file} does not answer (held by another program)")
     error = result.get("error")
