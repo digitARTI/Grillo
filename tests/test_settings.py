@@ -82,7 +82,11 @@ def test_model_names_that_are_paths_are_ignored_with_ui_access(tmp_path, monkeyp
     assert s.value("listening.whisper") == "medium"
 
 
-def _machine(tmp_path, monkeypatch):
+
+ADMINS, USER = "S-1-5-32-544", "S-1-5-21-1-2-3-1001"
+
+
+def _machine(tmp_path, monkeypatch, write=True):
     """The real %PROGRAMDATA%\\Grillo layout in tmp_path, with a policies file that locks reader.rate."""
     monkeypatch.setenv("GRILLO_SETTINGS", str(tmp_path / "settings.json"))
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
@@ -93,36 +97,106 @@ def _machine(tmp_path, monkeypatch):
             monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings, "_untrusted_logged", set())
     policies = tmp_path / "ProgramData" / "Grillo" / "policies.json"
-    policies.parent.mkdir(parents=True)
-    policies.write_text('{"locked": {"reader.rate": 7}}', encoding="utf-8")
+    if write:
+        policies.parent.mkdir(parents=True)
+        policies.write_text('{"locked": {"reader.rate": 7}}', encoding="utf-8")
     return policies
+
+
+class FakeWindows:
+    """The handle functions of settings over the files of tmp_path: owners and ACEs by name, the reads recorded."""
+
+    def __init__(self, monkeypatch):
+        self.owners: dict[str, str] = {}
+        self.aces: dict[str, list] = {}
+        self.read: list = []
+        self.on_missing = None
+        monkeypatch.setattr(settings, "_WINDOWS", True)
+        monkeypatch.setattr(settings, "_win_open", self.open)
+        monkeypatch.setattr(settings, "_win_info", self.info)
+        monkeypatch.setattr(settings, "_win_security", lambda h: (self.owners.get(h.name, ADMINS),
+                                                                 self.aces.get(h.name, [])))
+        monkeypatch.setattr(settings, "_win_read", self.read_handle)
+        monkeypatch.setattr(settings, "_win_close", lambda h: None)
+
+    def open(self, path, directory):
+        if not path.exists():
+            if self.on_missing:
+                self.on_missing()
+            return None
+        return path
+
+    def info(self, handle):
+        return (0x10 if handle.is_dir() else 0x20), 1, (0 if handle.is_dir() else handle.stat().st_size)
+
+    def read_handle(self, handle, size):
+        self.read.append(handle)
+        return handle.read_bytes()
+
+
+def _locked(**kw) -> bool:
+    return settings._open().origin("reader.rate") == "bloccata"
 
 
 def test_machine_policies_only_if_an_administrator_owns_them(tmp_path, monkeypatch, caplog):
     import logging
-    import sys
 
-    if sys.platform == "win32":
-        import pytest
-
-        pytest.skip("the owners are simulated here; the real check is the Windows test below")
-    policies = _machine(tmp_path, monkeypatch)
-    owners = {}
-    monkeypatch.setattr(settings, "_WINDOWS", True)
-    monkeypatch.setattr(settings, "_owner_sid", lambda path: owners.get(path.name, "S-1-5-32-544"))
-    assert settings._open().origin("reader.rate") == "bloccata"
-    # Made by a standard user (ProgramData lets him make Grillo when it is not there): ignored, logged once.
-    owners["policies.json"] = "S-1-5-21-1-2-3-1001"
+    _machine(tmp_path, monkeypatch)
+    fake = FakeWindows(monkeypatch)
+    assert _locked()
+    # Made by a standard user (ProgramData lets him make Grillo when it is not there): ignored, said, logged once.
+    fake.owners["policies.json"] = USER
     with caplog.at_level(logging.WARNING, logger="grillo.settings"):
-        assert settings._open().origin("reader.rate") != "bloccata"
-        assert settings._open().origin("reader.rate") != "bloccata"
+        s = settings._open()
+        assert s.origin("reader.rate") != "bloccata" and "not to SYSTEM or the Administrators" in s.problems["_criteri"]
+        assert not _locked()
     assert len([r for r in caplog.records if "ignored" in r.getMessage()]) == 1
-    owners["policies.json"] = "S-1-5-18"
-    owners["Grillo"] = "S-1-5-21-1-2-3-1001"  # an admin's file in a user's folder: the user can replace it
-    assert settings._open().origin("reader.rate") != "bloccata"
-    owners["Grillo"] = "S-1-5-32-544"
-    assert settings._open().origin("reader.rate") == "bloccata"
-    assert policies.exists()
+    fake.owners["policies.json"] = "S-1-5-18"
+    fake.owners["Grillo"] = USER  # an admin's file in a user's folder: the user can replace it
+    assert not _locked()
+    fake.owners["Grillo"] = ADMINS
+    assert _locked()
+
+
+def test_machine_policies_follow_the_rule_of_the_installer(tmp_path, monkeypatch):
+    _machine(tmp_path, monkeypatch)
+    fake = FakeWindows(monkeypatch)
+    # Users may add files to the folder (a Grillo made by hand in ProgramData): they cannot replace the admin's one.
+    fake.aces["Grillo"] = [(0, 0, 0x6, "S-1-5-32-545"), (0, 0x3, 0x1F01FF, ADMINS)]
+    assert _locked()
+    fake.aces["Grillo"] = [(0, 0, 0x40, "S-1-5-32-545")]  # DeleteChild: they could
+    assert not _locked()
+    fake.aces["Grillo"] = []
+    fake.aces["policies.json"] = [(0, 0, 0x2, "S-1-5-11")]  # Authenticated Users may write it
+    assert not _locked()
+    fake.aces["policies.json"] = [(1, 0, 0x2, "S-1-5-11"), (0, 0x8, 0x2, "S-1-5-11")]  # denied, inherit-only
+    assert _locked()
+    fake.aces["policies.json"] = None  # no DACL: anyone
+    assert not _locked()
+
+
+def test_machine_policies_made_after_the_check_are_not_read(tmp_path, monkeypatch):
+    # The folder is not there when it is opened; a standard user makes it, with his policies, right after.
+    policies = _machine(tmp_path, monkeypatch, write=False)
+    fake = FakeWindows(monkeypatch)
+
+    def race():
+        policies.parent.mkdir(parents=True, exist_ok=True)
+        policies.write_text('{"locked": {"reader.rate": 7}}', encoding="utf-8")
+
+    fake.on_missing = race
+    real = type(policies).read_text
+    by_path = []
+
+    def read_text(self, *a, **k):
+        if self.parent == policies.parent:
+            by_path.append(self)
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(type(policies), "read_text", read_text)
+    s = settings._open()
+    assert policies.exists() and s.origin("reader.rate") != "bloccata"
+    assert fake.read == [] and by_path == []
 
 
 def test_machine_policies_of_a_user_are_ignored_on_windows(tmp_path, monkeypatch):
@@ -134,14 +208,21 @@ def test_machine_policies_of_a_user_are_ignored_on_windows(tmp_path, monkeypatch
     if sys.platform != "win32":
         pytest.skip("serve Windows")
     policies = _machine(tmp_path, monkeypatch)
-    # claude is an administrator: what it makes elevated belongs to the Administrators group. The owner of the file
-    # is set to the user himself, as a standard user's file would be.
-    user = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
+    # As an IT makes it: the folder protected, SYSTEM and the Administrators only, Users read; the file inherits.
+    subprocess.run(["icacls", str(policies.parent), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F",
+                    "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX"], check=True, capture_output=True)
+    subprocess.run(["icacls", str(policies), "/reset"], check=True, capture_output=True)
     for path in (policies.parent, policies):
         subprocess.run(["icacls", str(path), "/setowner", "*S-1-5-32-544"], check=True, capture_output=True)
-    if settings._owner_sid(policies) != "S-1-5-32-544":
-        pytest.skip("this account cannot give its files to the Administrators")
-    assert settings._open().origin("reader.rate") == "bloccata"
+    assert _locked()
+    # claude is an administrator: what it makes elevated belongs to the Administrators group. The owner of the
+    # file is set to the user himself, as a standard user's file would be: no simulation.
+    user = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
     subprocess.run(["icacls", str(policies), "/setowner", user], check=True, capture_output=True)
-    assert settings._owner_sid(policies) not in ("S-1-5-18", "S-1-5-32-544")
-    assert settings._open().origin("reader.rate") != "bloccata"
+    s = settings._open()
+    assert s.origin("reader.rate") != "bloccata" and "not to SYSTEM or the Administrators" in s.problems["_criteri"]
+    # Back to the Administrators, but Users may now change it.
+    subprocess.run(["icacls", str(policies), "/setowner", "*S-1-5-32-544"], check=True, capture_output=True)
+    assert _locked()
+    subprocess.run(["icacls", str(policies), "/grant", "*S-1-5-32-545:(M)"], check=True, capture_output=True)
+    assert not _locked()

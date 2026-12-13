@@ -8,6 +8,8 @@
 #       1. %PROGRAMDATA%\Grillo ready (Cartelle). If the one there is safe (owned by SYSTEM or the administrators,
 #          nobody else could ever write in it, no reparse point anywhere) it stays where it is, so its name is never
 #          free: its DACL set protected again, everything in it removed but the machine policies, stato made again.
+#          The same for a Grillo of theirs where nobody else may replace anything (one made by hand by an IT, where
+#          Users may add files): its DACL is set protected first, then it is checked whole.
 #          Anything else with that name (a junction too) is renamed to Grillo.<random> (a rename follows nothing); a
 #          new folder is made under a random name with its protected DACL already in CreateDirectory, the machine
 #          policies of the old one copied into it by content, stato\esiti and stato\lavoro made, then it is renamed
@@ -250,20 +252,31 @@ function CreaProtetta([string]$Percorso, [string]$Sddl) {
 function Sposta([string]$Da, [string]$A) { [IO.Directory]::Move($Da, $A) }
 
 # A Grillo that is Sicura (owned by SYSTEM or the administrators, nobody else could ever write in it, no reparse point
-# anywhere) is kept where it is: the name never becomes free, so nobody can take it. Its DACL is set protected again,
-# everything in it goes (Elimina: no reparse point is followed) but the machine policies that pass LeggiCriteri, and
-# stato is made again (install). At the uninstall the folder itself goes too if nothing is left in it.
+# anywhere; its DACL already set protected again by Cartelle) is kept where it is: the name never becomes free, so
+# nobody can take it. Everything in it goes (Elimina: no reparse point is followed) but the machine policies that pass
+# LeggiCriteri; those that do not are moved to a Grillo.<random> left there (the log names it). stato is made again
+# (install); at the uninstall the folder itself goes too if nothing is left in it.
 # False if it could not be cleaned (something stayed): then it is made new.
 function TieniAlSuoPosto([string]$g, [bool]$Stato) {
-    $ds = New-Object Security.AccessControl.DirectorySecurity
-    $ds.SetSecurityDescriptorSddlForm($SddlGrillo)
-    [IO.Directory]::SetAccessControl($g, $ds)
     $tenuti = @()
+    $scarti = $null
     foreach ($e in (New-Object IO.DirectoryInfo($g)).GetFileSystemInfos()) {
         $cartella = [bool]($e.Attributes -band [IO.FileAttributes]::Directory)
-        if (-not $cartella -and $Criteri -contains $e.Name.ToLowerInvariant() -and $null -ne (LeggiCriteri $e.FullName)) {
-            Scrivi ('kept: ' + $e.Name)
-            $tenuti += $e.Name
+        if (-not $cartella -and $Criteri -contains $e.Name.ToLowerInvariant()) {
+            if ($null -ne (LeggiCriteri $e.FullName)) {
+                Scrivi ('kept: ' + $e.Name)
+                $tenuti += $e.Name
+                continue
+            }
+            # Policies that do not count are not deleted: an administrator may want to see them, or put them back.
+            try {
+                if (-not $scarti) {
+                    $scarti = [IO.Path]::Combine((ProgramData), 'Grillo.' + (Casuale))
+                    CreaProtetta $scarti $SddlSotto
+                }
+                [IO.File]::Move($e.FullName, [IO.Path]::Combine($scarti, $e.Name))
+                Scrivi ('not kept, moved to: ' + [IO.Path]::Combine($scarti, $e.Name) + ' (left there; an administrator can remove it)')
+            } catch { Scrivi ('cannot move ' + $e.FullName + ': ' + $_.Exception.Message) }
             continue
         }
         if ($cartella) { Elimina $e.FullName }
@@ -295,10 +308,25 @@ function TieniAlSuoPosto([string]$g, [bool]$Stato) {
 function Cartelle([bool]$Stato = $true) {
     $g = [IO.Path]::Combine((ProgramData), 'Grillo')
     $a = Attributi $g
-    if ($null -ne $a -and ($a -band [IO.FileAttributes]::Directory) -and -not ($a -band [IO.FileAttributes]::ReparsePoint) -and
-            (Sicura $g)) {
-        if (TieniAlSuoPosto $g $Stato) { return }
-        Scrivi ('cannot clean ' + $g + ' in place: it is made new')
+    if ($null -ne $a -and ($a -band [IO.FileAttributes]::Directory) -and -not ($a -band [IO.FileAttributes]::ReparsePoint)) {
+        # Owned by SYSTEM or the administrators, and nobody else may replace what is in it (a Grillo made by hand in
+        # ProgramData, where Users may only add files, is one): its DACL is set protected first, then it is checked
+        # whole, and only if that passes is it cleaned where it is.
+        $nostra = $false
+        try {
+            $acl = [IO.Directory]::GetAccessControl($g)
+            $nostra = ($SidAmmessi -contains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value) -and
+                      -not (AltriCon $acl $Sostituzione)
+        } catch { Scrivi ('cannot check ' + $g + ': ' + $_.Exception.Message) }
+        if ($nostra) {
+            $ds = New-Object Security.AccessControl.DirectorySecurity
+            $ds.SetSecurityDescriptorSddlForm($SddlGrillo)
+            [IO.Directory]::SetAccessControl($g, $ds)
+            if (Sicura $g) {
+                if (TieniAlSuoPosto $g $Stato) { return }
+                Scrivi ('cannot clean ' + $g + ' in place: it is made new')
+            }
+        }
     }
     $vecchie = @()
     $fatto = $false

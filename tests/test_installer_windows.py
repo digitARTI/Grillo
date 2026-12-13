@@ -297,9 +297,13 @@ def test_policies_not_owned_by_the_administrators_are_not_copied(tmp_path):
     r = _dot("sistema.ps1", data, "Cartelle")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "not kept: " in r.stdout and "(not owned by SYSTEM or the administrators)" in r.stdout
-    assert "(more than one name)" in r.stdout
+    assert "(more than one name)" in r.stdout and "made in place: " in r.stdout
     assert not (grillo / "policies.json").exists() and not (grillo / "criteri.json").exists()
     assert (grillo / "stato").is_dir() and _dacl(grillo) == GRILLO_DACL
+    # Not deleted: moved aside, to a Grillo.<random> the log names.
+    aside = [p for p in data.iterdir() if p.name.startswith("Grillo.")]
+    assert len(aside) == 1 and sorted(p.name for p in aside[0].iterdir()) == ["criteri.json", "policies.json"]
+    assert "not kept, moved to: " in r.stdout and (aside[0] / "policies.json").read_bytes() == POLICIES
 
 
 def _grillo_with_policies(data: Path, sddl: str) -> Path:
@@ -315,19 +319,40 @@ def _grillo_with_policies(data: Path, sddl: str) -> Path:
 USERS_CREATE = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x6;;;BU)(A;OICI;0x1200a9;;;BU)"
 
 
-def test_policies_in_a_folder_users_can_add_to_are_kept_and_the_folder_left(tmp_path):
+def test_a_grillo_made_by_hand_by_an_it_is_cleaned_in_place(tmp_path):
     if not _elevated():
         pytest.skip("the folders are owned by the Administrators only for an elevated process")
     data = tmp_path / "ProgramData"
     data.mkdir()
-    _grillo_with_policies(data, USERS_CREATE)
+    grillo = _grillo_with_policies(data, USERS_CREATE)
+    (grillo / "appunti.txt").write_text("x", encoding="utf-8")
+    inode = os.stat(grillo).st_ino
     r = _dot("sistema.ps1", data, "Cartelle")
     assert r.returncode == 0, r.stdout + r.stderr
-    # Users can add files there but not replace the administrators' one: kept, in a Grillo made new.
-    assert "renamed: " in r.stdout and "kept: policies.json" in r.stdout
-    assert (data / "Grillo" / "policies.json").read_bytes() == POLICIES and _dacl(data / "Grillo") == GRILLO_DACL
+    # Users could add files there but not replace the administrators' one: protected first, then cleaned in place.
+    assert "made in place: " in r.stdout and "renamed: " not in r.stdout and "kept: policies.json" in r.stdout
+    assert os.stat(grillo).st_ino == inode and _dacl(grillo) == GRILLO_DACL
+    assert sorted(p.name for p in grillo.iterdir()) == ["policies.json", "stato"]
+    assert (grillo / "policies.json").read_bytes() == POLICIES
+    assert [p.name for p in data.iterdir()] == ["Grillo"]
+
+
+def test_what_cannot_be_cleaned_in_place_is_made_new(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    grillo = _grillo_with_policies(data, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)")
+    stuck = grillo / "bloccato.txt"
+    stuck.write_text("x", encoding="utf-8")
+    os.chmod(stuck, 0o444)  # read-only: File.Delete refuses it
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "cannot clean " in r.stdout and "renamed: " in r.stdout and "made: " in r.stdout
+    assert sorted(p.name for p in grillo.iterdir()) == ["policies.json", "stato"]
+    assert (grillo / "policies.json").read_bytes() == POLICIES and _dacl(grillo) == GRILLO_DACL
     left = [p for p in data.iterdir() if p.name.startswith("Grillo.")]
-    assert len(left) == 1 and "left in place: " in r.stdout  # a user could have written there: not deleted
+    assert len(left) == 1 and (left[0] / "bloccato.txt").exists()  # it could not be deleted: left, and said
 
 
 def test_policies_behind_a_junction_are_not_copied(tmp_path):
@@ -355,7 +380,7 @@ def test_policies_others_can_change_are_not_kept(tmp_path):
     r = _dot("sistema.ps1", data, "Cartelle")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "made in place: " in r.stdout and "(someone else can change it)" in r.stdout
-    assert not (grillo / "policies.json").exists()
+    assert not (grillo / "policies.json").exists() and "not kept, moved to: " in r.stdout
 
 
 def test_the_policies_stay_when_grillo_cannot_be_made(tmp_path):
@@ -363,14 +388,18 @@ def test_the_policies_stay_when_grillo_cannot_be_made(tmp_path):
         pytest.skip("the folders are owned by the Administrators only for an elevated process")
     data = tmp_path / "ProgramData"
     data.mkdir()
-    _grillo_with_policies(data, USERS_CREATE)
+    grillo = _grillo_with_policies(data, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)")
+    # Not safe as a whole (a folder in it belongs to a user): it is renamed, and the policies copied.
+    (grillo / "di-un-utente").mkdir()
+    user = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["icacls", str(grillo / "di-un-utente"), "/setowner", user], check=True, capture_output=True)
     # A standard user who takes the name Grillo every time it is free: the last rename always fails.
     r = _dot("sistema.ps1", data, """
 function Sposta([string]$Da, [string]$A) { throw [IO.IOException]'Cannot create a file when that file already exists.' }
 try { Cartelle } catch { [Console]::Out.WriteLine('failed: ' + $_.Exception.Message) }
 """)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "failed: cannot make " in r.stdout and "left in place: " in r.stdout
+    assert "failed: cannot make " in r.stdout and "left in place: " in r.stdout and "kept: policies.json" in r.stdout
     left = [p for p in data.iterdir() if p.name.startswith("Grillo.") and (p / "policies.json").exists()]
     assert len(left) == 1 and (left[0] / "policies.json").read_bytes() == POLICIES
 

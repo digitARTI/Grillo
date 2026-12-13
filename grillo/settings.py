@@ -42,7 +42,6 @@ import json
 import logging
 import os
 import re
-import stat
 import sys
 import threading
 import time
@@ -592,10 +591,13 @@ class Credentials:
 
 class Settings:
     def __init__(self, user_file: Path | None, policy_files: list[Path],
-                 environment: Mapping[str, str] | None = None, credentials: Credentials | None = None):
-        """policies_files: from weakest to strongest (the package, then the machine)."""
+                 environment: Mapping[str, str] | None = None, credentials: Credentials | None = None,
+                 machine: tuple[Path, ...] | list[Path] = ()):
+        """policies_files: from weakest to strongest (the package, then the machine). machine: those of them that
+        are read by handle, only if an administrator put them there (read_machine_policies)."""
         self.user_file = user_file
         self.policy_files = list(policy_files)
+        self.machine_files = set(machine)
         self.environment = os.environ if environment is None else environment
         self.credentials = credentials or Credentials()
         self.problems: dict[str, str] = {}   # key (or "_file", "_criteri") -> what is wrong
@@ -761,8 +763,20 @@ class Settings:
 
     def _read_json(self, f: Path, what: str) -> dict | None:
         try:
-            data = json.loads(f.read_text(encoding="utf-8-sig"))
+            if what == "criteri" and f in self.machine_files:
+                content = read_machine_policies(f)
+                if content is None:
+                    return None
+                data = json.loads(content.decode("utf-8-sig"))
+            else:
+                data = json.loads(f.read_text(encoding="utf-8-sig"))
         except FileNotFoundError:
+            return None
+        except Untrusted as e:
+            self.problems["_criteri"] = _("{file} ignored: {reason}").format(file=f, reason=e)
+            if str(e) not in _untrusted_logged:
+                _untrusted_logged.add(str(e))
+                log.warning("Machine policies %s ignored: %s", f, e)
             return None
         except (OSError, ValueError) as e:
             self.problems["_" + what] = _("{file} cannot be read ({kind}: {error})").format(
@@ -934,56 +948,166 @@ def policies_files(folder: Path) -> list[Path]:
     return files or [folder / migrate.POLICIES_FILE]
 
 
-# The machine policies are trusted only if an administrator put them there: on Windows the file and the folder
-# %PROGRAMDATA%\Grillo owned by SYSTEM or the Administrators group, neither a link. A standard user can make that folder
-# when it is not there (ProgramData lets them), and with it a policies file of his own.
+# The machine policies are trusted only if an administrator put them there (the same rule as the installer,
+# installatore/sistema.ps1 LeggiCriteri). On Windows, by handle, from the check to the read: the folder
+# %PROGRAMDATA%\Grillo is opened (never through a reparse point) and kept open, so nobody can rename or replace it,
+# and checked: owned by SYSTEM or the Administrators, nobody else may replace what is in it. Then the file is opened
+# in it (read sharing only: nobody writes it meanwhile) and checked on the same handle: plain, one name, owned by
+# them, nobody else may change it, at most 1 MB; and its content is read from that handle. A standard user can make
+# that folder when it is not there (ProgramData lets him), with a policies file of his own: it does not count.
+# A file that is not there means no machine policies, and that comes only from the open itself.
 _WINDOWS = sys.platform == "win32"
 _ADMIN_OWNERS = ("S-1-5-18", "S-1-5-32-544")
-_REPARSE = 0x400
+_REPARSE, _DIRECTORY = 0x400, 0x10
+# The rights of sistema.ps1: $Scrittura (change the file) and $Sostituzione (replace an entry of the folder).
+_FILE_RIGHTS = 0x000D0156 | 0x10000000 | 0x40000000
+_FOLDER_RIGHTS = 0x000D0040 | 0x10000000
+_MAX_POLICIES = 1 << 20
 _untrusted_logged: set[str] = set()
 
 
-def _owner_sid(path: Path) -> str:
-    """The owner of path as a SID string (Windows; path already checked not to be a link)."""
+class Untrusted(Exception):
+    """The machine policies file is there but an administrator did not (only) put it there: the reason."""
+
+
+def _win_open(path: Path, directory: bool):
+    """A handle of path itself (a reparse point is opened, never followed), or None if it is not there."""
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    READ_CONTROL, FILE_READ_ATTRIBUTES, GENERIC_READ = 0x00020000, 0x80, 0x80000000
+    FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING = 0x1, 0x2, 3
+    OPEN_REPARSE_POINT, BACKUP_SEMANTICS = 0x00200000, 0x02000000
+    SQOS_IDENTIFICATION = 0x00100000 | 0x00010000
+    if directory:  # no FILE_SHARE_DELETE: while it is open, nobody renames or deletes the folder
+        handle = k32.CreateFileW(str(path), READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                 None, OPEN_EXISTING, OPEN_REPARSE_POINT | BACKUP_SEMANTICS, None)
+    else:
+        handle = k32.CreateFileW(str(path), GENERIC_READ | READ_CONTROL, FILE_SHARE_READ, None, OPEN_EXISTING,
+                                 OPEN_REPARSE_POINT | SQOS_IDENTIFICATION, None)
+    if handle in (None, wintypes.HANDLE(-1).value):
+        error = ctypes.get_last_error()
+        if error in (2, 3):  # ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+            return None
+        raise Untrusted(f"{path} cannot be opened (Windows error {error})")
+    return handle
+
+
+def _win_info(handle) -> tuple[int, int, int]:
+    """(attributes, number of names, size) of the open handle."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [("attributes", wintypes.DWORD), ("created", wintypes.FILETIME), ("accessed", wintypes.FILETIME),
+                    ("written", wintypes.FILETIME), ("volume", wintypes.DWORD), ("size_high", wintypes.DWORD),
+                    ("size_low", wintypes.DWORD), ("links", wintypes.DWORD), ("index_high", wintypes.DWORD),
+                    ("index_low", wintypes.DWORD)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.POINTER(Info)]
+    info = Info()
+    if not k32.GetFileInformationByHandle(handle, ctypes.byref(info)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return info.attributes, info.links, (info.size_high << 32) | info.size_low
+
+
+def _win_security(handle) -> tuple[str, list[tuple[int, int, int, str]] | None]:
+    """(owner SID, [(ACE type, flags, mask, SID)] of the DACL, None for no DACL) of the open handle."""
     import win32security
 
-    sd = win32security.GetFileSecurity(str(path), win32security.OWNER_SECURITY_INFORMATION)
-    return win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
+    sd = win32security.GetSecurityInfo(int(handle), win32security.SE_FILE_OBJECT,
+                                       win32security.OWNER_SECURITY_INFORMATION
+                                       | win32security.DACL_SECURITY_INFORMATION)
+    owner = win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
+    dacl = sd.GetSecurityDescriptorDacl()
+    if dacl is None:
+        return owner, None
+    aces = []
+    for i in range(dacl.GetAceCount()):
+        ace = dacl.GetAce(i)
+        (kind, flags), mask = ace[0], ace[1]
+        sid = ace[-1]
+        aces.append((kind, flags, mask, win32security.ConvertSidToStringSid(sid) if kind in (0, 1) else ""))
+    return owner, aces
 
 
-def _untrusted_machine_policies(file: Path) -> str | None:
-    """Why the machine policies file cannot be trusted, None if it can (or off Windows, or if it is not there)."""
-    if not _WINDOWS:
+def _win_read(handle, size: int) -> bytes:
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.ReadFile.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                             wintypes.LPVOID]
+    buffer = ctypes.create_string_buffer(size + 1)
+    data = b""
+    while len(data) <= size:
+        read = wintypes.DWORD()
+        if not k32.ReadFile(handle, ctypes.byref(buffer), size + 1 - len(data), ctypes.byref(read), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not read.value:
+            break
+        data += buffer.raw[:read.value]
+    return data
+
+
+def _win_close(handle) -> None:
+    import ctypes
+
+    ctypes.WinDLL("kernel32").CloseHandle(handle)
+
+
+def _check(handle, path: Path, directory: bool) -> None:
+    """Untrusted if the open entry is not what an administrator alone put there."""
+    attributes, links, size = _win_info(handle)
+    if attributes & _REPARSE:
+        raise Untrusted(f"{path} is a link")
+    if bool(attributes & _DIRECTORY) != directory:
+        raise Untrusted(f"{path} is not a {'folder' if directory else 'file'}")
+    if not directory and links != 1:
+        raise Untrusted(f"{path} has more than one name")
+    if not directory and size > _MAX_POLICIES:
+        raise Untrusted(f"{path} is too big")
+    owner, aces = _win_security(handle)
+    if owner not in _ADMIN_OWNERS:
+        raise Untrusted(f"{path} belongs to {owner}, not to SYSTEM or the Administrators")
+    if aces is None:
+        raise Untrusted(f"{path} has no access list: anyone can change it")
+    rights = _FOLDER_RIGHTS if directory else _FILE_RIGHTS
+    for kind, flags, mask, sid in aces:
+        if kind == 1 or flags & 0x08:  # a deny ACE, or one only inherited by what is inside
+            continue
+        if kind != 0:
+            raise Untrusted(f"{path} has an access rule that cannot be checked (type {kind})")
+        if mask & rights and sid not in _ADMIN_OWNERS:
+            raise Untrusted(f"{sid} can {'replace what is in' if directory else 'change'} {path}")
+
+
+def read_machine_policies(file: Path) -> bytes | None:
+    """The content of a machine policies file (Windows), None if it is not there; Untrusted if it does not count."""
+    folder = _win_open(file.parent, directory=True)
+    if folder is None:
         return None
-    for path in (file.parent, file):
-        try:
-            st = os.lstat(path)
-        except FileNotFoundError:
+    try:
+        _check(folder, file.parent, directory=True)
+        handle = _win_open(file, directory=False)  # the folder stays open: its content cannot be replaced
+        if handle is None:
             return None
-        except OSError as e:
-            return f"{path} cannot be checked ({type(e).__name__}: {e})"
-        if getattr(st, "st_file_attributes", 0) & _REPARSE or stat.S_ISLNK(st.st_mode):
-            return f"{path} is a link"
         try:
-            owner = _owner_sid(path)
-        except Exception as e:
-            return f"the owner of {path} cannot be read ({type(e).__name__}: {e})"
-        if owner not in _ADMIN_OWNERS:
-            return f"{path} belongs to {owner}, not to SYSTEM or the Administrators"
-    return None
-
-
-def _trusted_machine_policies(files: list[Path]) -> list[Path]:
-    """The machine policies files an administrator put there; the others are ignored, and logged once."""
-    kept = []
-    for f in files:
-        reason = _untrusted_machine_policies(f)
-        if reason is None:
-            kept.append(f)
-        elif reason not in _untrusted_logged:
-            _untrusted_logged.add(reason)
-            log.warning("Machine policies %s ignored: %s", f, reason)
-    return kept
+            _check(handle, file, directory=False)
+            return _win_read(handle, _MAX_POLICIES)
+        finally:
+            _win_close(handle)
+    except Untrusted:
+        raise
+    except Exception as e:
+        raise Untrusted(f"{file} cannot be checked ({type(e).__name__}: {e})") from None
+    finally:
+        _win_close(folder)
 
 
 def _migrate_history(spec: Settings) -> list[str]:
@@ -1002,8 +1126,12 @@ def _open(credentials: Credentials | None = None) -> Settings:
     user = _file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"), appdata / "Grillo" / migrate.SETTINGS_FILE)
     machine_default = programdata / "Grillo" / migrate.POLICIES_FILE
     machine = _file(("GRILLO_POLICIES", "GRILLO_CRITERI"), machine_default)
-    machine_files = _trusted_machine_policies(policies_files(machine_default.parent)) if machine == machine_default \
-        else [machine] if machine else []
+    if machine != machine_default:
+        machine_files = [machine] if machine else []
+    elif _WINDOWS:  # both names, each read by handle (missing: nothing); never chosen by a check of the path
+        machine_files = [machine_default.parent / migrate.POLICIES_FILE, machine_default.parent / migrate.OLD_POLICIES_FILE]
+    else:
+        machine_files = policies_files(machine_default.parent)
     policies = policies_files(ROOT) + machine_files
     notes: list[str] = []
     if user is not None:
@@ -1018,10 +1146,12 @@ def _open(credentials: Credentials | None = None) -> Settings:
             from dotenv import load_dotenv
 
             load_dotenv(env)  # as before: does not replace the variables already set
-        spec = Settings(user, policies, credentials=credentials)
+        spec = Settings(user, policies, credentials=credentials, machine=machine_files if _WINDOWS and
+                        machine == machine_default else ())
         spec.note[:0] = notes + _migrate_history(spec)
         return spec
-    spec = Settings(user, policies, credentials=credentials)
+    spec = Settings(user, policies, credentials=credentials, machine=machine_files if _WINDOWS and
+                    machine == machine_default else ())
     spec.note[:0] = notes + _migrate_history(spec)
     if spec.to_import(env):
         try:

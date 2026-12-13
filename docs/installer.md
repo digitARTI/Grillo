@@ -238,7 +238,11 @@ then.
   the common Start menu. The uninstall for all the users leaves each user's data in their profile (each one removes
   it as himself: `python -m grillo.installa_passi --clean-data`); the voice says so. The machine policies in
   `%PROGRAMDATA%\Grillo` stay, at the install and at the uninstall, if an administrator put them there (see the
-  risks); the install log says `kept:` or `not kept:` for each.
+  risks); the install log says `kept:` or `not kept:` for each, and those not kept are moved to a `Grillo.<random>`
+  folder it names. Grillo itself reads them only if the file and the folder belong to SYSTEM or the Administrators
+  and nobody else can change them; otherwise it ignores them and says why in the settings window. The policies protect
+  the settings from the other users of the PC, not from the user himself: whoever can set `GRILLO_POLICIES`,
+  `GRILLO_CRITERI` or `PROGRAMDATA` in his own environment can choose other policies for his own Grillo.
 - **Test the build without publishing:** on GitHub, Actions tab, the installer workflow (`rilascio.yml`), «Run
   workflow». It produces the unsigned installer in the build artifact (14 days). The `SIGNPATH_API_TOKEN` secret is not
   needed.
