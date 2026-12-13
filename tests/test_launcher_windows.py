@@ -86,6 +86,10 @@ def _install(root: Path, lib: Path, code: str | None = None) -> Path:
 def _environment(tmp_path: Path, **extra: str) -> dict:
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GRILLO_")}
     env.update(GRILLO_CHANNEL="", GRILLO_MUTE="1")
+    # The user's settings stay untouched: APPDATA and LOCALAPPDATA of their own.
+    for name in ("APPDATA", "LOCALAPPDATA"):
+        (tmp_path / name).mkdir(exist_ok=True)
+        env[name] = str(tmp_path / name)
     env.update(extra)
     return env
 
