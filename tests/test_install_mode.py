@@ -26,6 +26,23 @@ def test_all_users_with_marker(tmp_path, monkeypatch):
     assert install_mode.inbox_dir() == tmp_path / "local" / "Grillo" / "arrivo"  # in the user's own profile
 
 
+def test_the_inbox_is_in_the_known_folder_not_the_variable(tmp_path, monkeypatch):
+    """The system task looks for the requests in the folder Windows gives for the user's token: if %LOCALAPPDATA% says
+    something else, the inbox follows Windows, not the variable."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "variable"))
+    asked = []
+
+    def known(guid, token=None):
+        asked.append(guid)
+        return tmp_path / "known"
+
+    monkeypatch.setattr(install_mode, "known_folder", known)
+    assert install_mode.inbox_dir() == tmp_path / "known" / "Grillo" / "arrivo"
+    assert asked == [install_mode.FOLDERID_LOCAL_APP_DATA]
+    monkeypatch.setattr(install_mode, "known_folder", lambda guid, token=None: None)   # off Windows
+    assert install_mode.inbox_dir() == tmp_path / "variable" / "Grillo" / "arrivo"
+
+
 def _reload_user_paths(root, monkeypatch, local, with_marker):
     import importlib
 

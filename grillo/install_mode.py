@@ -40,8 +40,10 @@ def state_dir(root: Path | None = None) -> Path:
 def inbox_dir() -> Path:
     """Where this user leaves his requests for the system task (all-users install): %LOCALAPPDATA%\\Grillo\\arrivo, in
     his own profile, where nobody else can write. The task reads it as him (apply_pending.impersonating), with the
-    folder Windows gives for his token: a moved known folder works too."""
-    return Path(os.environ["LOCALAPPDATA"]) / "Grillo" / "arrivo"
+    folder Windows gives for his token: so here too the known folder (SHGetKnownFolderPath), not the variable,
+    which may say something else (then the task would never find the request). The variable only off Windows."""
+    local = known_folder(FOLDERID_LOCAL_APP_DATA) or os.environ["LOCALAPPDATA"]
+    return Path(local) / "Grillo" / "arrivo"
 
 
 def known_folder(guid: str, token=None) -> Path | None:

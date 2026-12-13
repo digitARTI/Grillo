@@ -44,6 +44,10 @@ def env(tmp_path, monkeypatch):
     local = tmp_path / "Users" / "utente" / "AppData" / "Local"
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
     monkeypatch.setenv("LOCALAPPDATA", str(local))
+    known = install_mode.known_folder   # this process's own known folder is the fake profile (inbox_dir reads it)
+    monkeypatch.setattr(install_mode, "known_folder",
+                        lambda guid, token=None: local if token is None and guid == install_mode.FOLDERID_LOCAL_APP_DATA
+                        else known(guid, token))
     monkeypatch.setattr(install_mode, "ROOT", root)  # system_task.request() finds the state folder from it
     state = install_mode.state_dir(root)
     state.mkdir(parents=True)
