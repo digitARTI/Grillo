@@ -11,14 +11,22 @@ Non avvia nient'altro: assistente, interfaccia e supervisore restano `pythonw.ex
 
 1. Le DLL si cercano solo in Windows, nella sua cartella e in `..\nativo` (`SetDefaultDllDirectories`,
    `AddDllDirectory`): il `PATH` ereditato non conta per le DLL.
-2. Si costruisce un ambiente chiuso. Restano solo le variabili `GRILLO_*` e un elenco fisso di variabili di
-   sistema (`KEEP` nel sorgente: `TEMP`, `USERPROFILE`, `LOCALAPPDATA`, `APPDATA`, `PROGRAMDATA`,
-   `ProgramFiles`...). `SystemRoot`, `windir` e `COMSPEC` si ricalcolano da Windows; `PATH` diventa
-   `System32;Windows;System32\Wbem;<installazione>\nativo`, e quindi anche i programmi avviati per nome si
-   cercano solo lì; `PATHEXT` torna quello predefinito di Windows. Tutto il resto sparisce: tra le altre
-   `__PYVENV_LAUNCHER__` (anche con `-I` Python la prende come proprio eseguibile, e con essa un altro `._pth`
-   o un altro `pyvenv.cfg`), `PYTHON*`, `QT_*`, `OPENSSL_*` e `JAVA_HOME` (il nucleo cercherebbe lì il ponte
-   di Java).
+2. Si costruisce un ambiente chiuso. Restano solo un elenco fisso di variabili di Grillo (`GRILLO` nel sorgente:
+   `GRILLO_CHANNEL`, `GRILLO_MUTE`, `GRILLO_LANGUAGE`...) e di variabili dell'utente (`KEEP`: `TEMP`,
+   `USERPROFILE`, `LOCALAPPDATA`, `APPDATA`, `BRLAPI_AUTH`...). Non passano `GRILLO_SETTINGS` e
+   `GRILLO_POLICIES` (né `GRILLO_IMPOSTAZIONI` e `GRILLO_CRITERI`): servono alle prove e aggirerebbero le regole
+   del PC. Le altre variabili si ricalcolano e non si ereditano mai:
+   - `SystemRoot`, `windir` e `SystemDrive` vengono da Windows, e `COMSPEC` è `cmd.exe` di System32;
+   - le cartelle protette si leggono in HKLM: `ProgramFiles`, `ProgramFiles(x86)`, `ProgramW6432`,
+     `CommonProgramFiles*` da `...\Windows\CurrentVersion`, `ProgramData`, `ALLUSERSPROFILE` e `PUBLIC` da
+     `ProfileList`. Il nucleo ci cerca dei file (le regole in ProgramData, la DLL di accessibilità di
+     LibreOffice), e così fanno i server COM. Un valore che manca toglie la variabile;
+   - `PATH` diventa `System32;Windows;System32\Wbem;<installazione>\nativo`, quindi anche i programmi avviati
+     per nome si cercano solo lì;
+   - `PATHEXT` torna quello predefinito di Windows.
+   Tutto il resto sparisce. Tra le altre: `__PYVENV_LAUNCHER__` (anche con `-I` Python la prende come proprio
+   eseguibile, e con essa un altro `._pth` o un altro `pyvenv.cfg`), `PYTHON*`, `QT_*`, `OPENSSL_*` e
+   `JAVA_HOME` (il nucleo cercherebbe lì il ponte di Java).
 3. La cartella corrente diventa quella dell'installazione.
 4. Carica `python312.dll` con il percorso completo della sua cartella.
 5. Avvia Python isolato: `-I -X utf8 -c <avvio>`. L'avvio mette in testa a `sys.path` la cartella

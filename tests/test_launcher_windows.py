@@ -12,6 +12,7 @@ the libraries the package copies.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,13 +26,20 @@ ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = ROOT / "nativo" / "grillo_lettore_prova.exe"
 REAL_DLL = ROOT / "nativo" / "liblouis" / "liblouis.dll"  # loads without side effects: the stand-in DLL
 WAIT = 60
-# What the launcher lets through (nativo/lettore/grillo_lettore.c, KEEP), plus what it rebuilds itself
-KEPT = {n.upper() for n in (
-    "SystemDrive", "TEMP", "TMP", "USERPROFILE", "USERNAME", "USERDOMAIN", "COMPUTERNAME", "LOCALAPPDATA", "APPDATA",
-    "PROGRAMDATA", "ALLUSERSPROFILE", "PUBLIC", "HOMEDRIVE", "HOMEPATH", "ProgramFiles", "ProgramFiles(x86)",
-    "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "NUMBER_OF_PROCESSORS",
-    "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "PROCESSOR_LEVEL", "PROCESSOR_REVISION", "OS",
-    "SystemRoot", "windir", "COMSPEC", "PATH", "PATHEXT")}
+SOURCE = (ROOT / "nativo" / "lettore" / "grillo_lettore.c").read_text(encoding="utf-8")
+
+
+def _source_list(name: str) -> set[str]:
+    """A NULL-terminated list of names in the launcher's source (KEEP, GRILLO), upper-cased like os.environ."""
+    body = re.search(rf"\*{name}\[\] = \{{(.*?)\}};", SOURCE, re.S).group(1)
+    return {n.upper() for n in re.findall(r'L"([^"]+)"', body)}
+
+
+GRILLO_VARS = _source_list("GRILLO")
+REBUILT = {n.upper() for n in ("SystemRoot", "windir", "SystemDrive", "COMSPEC", "PATH", "PATHEXT", "ProgramFiles",
+                               "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)",
+                               "CommonProgramW6432", "ProgramData", "ALLUSERSPROFILE", "PUBLIC")}
+KEPT = _source_list("KEEP") | GRILLO_VARS | REBUILT
 
 
 @pytest.fixture(scope="session")
@@ -77,7 +85,7 @@ def _install(root: Path, lib: Path, code: str | None = None) -> Path:
 
 def _environment(tmp_path: Path, **extra: str) -> dict:
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GRILLO_")}
-    env.update(GRILLO_CHANNEL="", GRILLO_MUTE="1", GRILLO_SETTINGS=str(tmp_path / "impostazioni.json"))
+    env.update(GRILLO_CHANNEL="", GRILLO_MUTE="1")
     env.update(extra)
     return env
 
@@ -145,7 +153,7 @@ import ctypes, json, os, sys
 k = ctypes.WinDLL("kernel32", use_last_error=True)
 k.LoadLibraryW.restype = ctypes.c_void_p
 handle = k.LoadLibraryW("liblouis.dll")
-with open(os.environ["GRILLO_PROBE_OUT"], "w", encoding="utf-8") as f:
+with open(os.path.join(sys.path[0], "probe.json"), "w", encoding="utf-8") as f:
     json.dump({"loaded": bool(handle), "error": ctypes.get_last_error(), "argv": sys.argv[1:], "path0": sys.path[0],
                "isolated": sys.flags.isolated, "utf8": sys.flags.utf8_mode, "cwd": os.getcwd(),
                "env": dict(os.environ)}, f)
@@ -153,11 +161,11 @@ with open(os.environ["GRILLO_PROBE_OUT"], "w", encoding="utf-8") as f:
 
 
 def _probe(tmp_path: Path, run, **extra: str) -> dict:
-    """Runs the probe with a stand-in liblouis.dll first in PATH; extra names where it writes (probe.json)."""
+    """Runs the probe with a stand-in liblouis.dll first in PATH."""
     dlls = tmp_path / "in_path"
     dlls.mkdir()
     shutil.copy2(REAL_DLL, dlls / "liblouis.dll")
-    out = tmp_path / "probe.json"
+    out = tmp_path / "inst" / "probe.json"  # the probe writes it in the install folder (sys.path[0])
     env = _environment(tmp_path, PATH=f"{dlls};{os.environ.get('PATH', '')}", **extra)
     done = run(env)
     assert out.exists(), done
@@ -165,10 +173,9 @@ def _probe(tmp_path: Path, run, **extra: str) -> dict:
 
 
 def _probe_launcher(tmp_path: Path, lib: Path, *args: str, cwd: Path | None = None, **extra: str) -> dict:
-    """The probe through the launcher (GRILLO_PROBE_OUT: a GRILLO_* variable, the launcher lets it through)."""
+    """The probe through the launcher."""
     exe = _install(tmp_path / "inst", lib, PROBE)
-    return _probe(tmp_path, lambda env: _run(exe, *args, env=env, cwd=cwd),
-                  GRILLO_PROBE_OUT=str(tmp_path / "probe.json"), **extra)
+    return _probe(tmp_path, lambda env: _run(exe, *args, env=env, cwd=cwd), **extra)
 
 
 def test_launcher_ignores_user_path_dll(tmp_path, shared_lib):
@@ -179,7 +186,19 @@ def test_launcher_ignores_user_path_dll(tmp_path, shared_lib):
     assert seen["argv"] == ["--core"] and Path(seen["path0"]) == tmp_path / "inst"
     assert seen["isolated"] and seen["utf8"]
     names = {n.upper() for n in seen["env"]}
-    assert names - KEPT == {"GRILLO_CHANNEL", "GRILLO_MUTE", "GRILLO_SETTINGS", "GRILLO_PROBE_OUT"}
+    assert not names - KEPT
+    assert names & GRILLO_VARS == {"GRILLO_CHANNEL", "GRILLO_MUTE"}
+
+
+def test_launcher_drops_test_only_vars(tmp_path, shared_lib):
+    """The settings and policies files of the tests would get around the machine's policies."""
+    seen = _probe_launcher(tmp_path, shared_lib, GRILLO_SETTINGS=str(tmp_path / "s.json"),
+                           GRILLO_IMPOSTAZIONI=str(tmp_path / "s.json"), GRILLO_POLICIES="none",
+                           GRILLO_CRITERI="none", GRILLO_WHATEVER="1")
+    names = {n.upper() for n in seen["env"]}
+    assert not names & {"GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI", "GRILLO_POLICIES", "GRILLO_CRITERI",
+                        "GRILLO_WHATEVER"}
+    assert "GRILLO_MUTE" in names
 
 
 def test_launcher_sets_cwd_to_install(tmp_path, shared_lib):
@@ -193,7 +212,9 @@ def test_launcher_rebuilds_system_vars(tmp_path, shared_lib):
     fake = tmp_path / "fake_windows"
     (fake / "System32").mkdir(parents=True)
     seen = _probe_launcher(tmp_path, shared_lib, COMSPEC=str(fake / "System32" / "cmd.exe"), SystemRoot=str(fake),
-                           windir=str(fake), PATHEXT=".PY;.EXE")
+                           windir=str(fake), PATHEXT=".PY;.EXE", SystemDrive="Z:", ProgramFiles=str(fake),
+                           PROGRAMDATA=str(fake), ALLUSERSPROFILE=str(fake), PUBLIC=str(fake),
+                           CommonProgramFiles=str(fake), **{"ProgramFiles(x86)": str(fake)})
     env = {k.upper(): v for k, v in seen["env"].items()}
     windows = os.path.realpath(os.environ["SystemRoot"])
     assert os.path.normcase(env["SYSTEMROOT"]) == os.path.normcase(windows) == os.path.normcase(env["WINDIR"])
@@ -203,6 +224,23 @@ def test_launcher_rebuilds_system_vars(tmp_path, shared_lib):
     assert path == [os.path.normcase(p) for p in (os.path.join(windows, "System32"), windows,
                                                    os.path.join(windows, "System32", "Wbem"),
                                                    str(tmp_path / "inst" / "nativo"))]
+    assert env["SYSTEMDRIVE"].upper() == windows[:2].upper()
+    import winreg
+
+    def machine(key: str, value: str) -> str:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as k:
+            return winreg.ExpandEnvironmentStrings(winreg.QueryValueEx(k, value)[0])
+
+    current, profiles = r"SOFTWARE\Microsoft\Windows\CurrentVersion", \
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList"
+    real = {"PROGRAMFILES": machine(current, "ProgramFilesDir"),
+            "PROGRAMFILES(X86)": machine(current, "ProgramFilesDir (x86)"),
+            "COMMONPROGRAMFILES": machine(current, "CommonFilesDir"),
+            "PROGRAMDATA": machine(profiles, "ProgramData"), "ALLUSERSPROFILE": machine(profiles, "ProgramData"),
+            "PUBLIC": machine(profiles, "Public")}
+    for name, value in real.items():
+        assert os.path.normcase(env[name]) == os.path.normcase(value), name
+        assert str(fake).lower() not in env[name].lower()
 
 
 def test_the_probe_sees_path_without_the_launcher(tmp_path, shared_lib):
@@ -211,5 +249,5 @@ def test_the_probe_sees_path_without_the_launcher(tmp_path, shared_lib):
     seen = _probe(tmp_path, lambda env: subprocess.run(
         [sys.executable, "-I", "-c", "import runpy, sys; sys.path.insert(0, '.'); runpy.run_module('grillo', "
                                      "run_name='__main__')"], env=env, cwd=tmp_path / "inst", capture_output=True,
-        timeout=WAIT), GRILLO_PROBE_OUT=str(tmp_path / "probe.json"))
+        timeout=WAIT))
     assert seen["loaded"]
