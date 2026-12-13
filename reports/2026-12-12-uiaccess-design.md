@@ -226,6 +226,45 @@ Nell'installazione per tutti gli utenti `avvio.py` non deve più scrivere nella 
 legge lo stato e avvia. I file `.pyc` sono preparati dall'installatore e dall'attività, perché Python non può
 scrivere `__pycache__` in `Program Files`.
 
+**Modificato in costruzione (2026-12-13, dopo la revisione del Task 7).** La cartella d'arrivo non si svuota più
+da SYSTEM: con una giunzione scambiata al momento giusto, una cancellazione per percorso cancellerebbe quello che
+sceglie l'utente.
+
+- **Chi pulisce `arrivo`.** SYSTEM non cancella, non rinomina e non crea mai niente in `arrivo` né sotto: pulisce
+  chi chiede.
+- **Dove scrive ogni utente.** Ogni utente usa solo `arrivo\<SID>.json`, la richiesta con un `id` uuid4, e la
+  cartella `arrivo\<SID>\`, con i file della richiesta sotto nomi fissi. L'attività elenca `arrivo` solo per
+  trovare i nomi di SID di account utente (`S-1-5-21-…` e `S-1-12-1-…`) e ignora tutto il resto.
+- **Come l'attività legge ogni file.** Lo apre per handle, senza seguire reparse point e con sola
+  identificazione. Sull'handle controlla:
+  - che sia un file normale con un solo collegamento;
+  - che il percorso finale (`GetFinalPathNameByHandle`) sia esattamente quello atteso sotto la vera
+    `%PROGRAMDATA%`, presa da `SHGetKnownFolderPath`;
+  - che il proprietario sia il SID del nome;
+  - che la dimensione resti sotto un limite.
+
+  Poi copia il file per contenuto in `stato\lavoro`. Se qualcosa non torna, si rifiuta solo quella richiesta.
+- **Ordine ed esiti.** Le richieste si servono una per volta, dalla più vecchia; una richiesta già servita, con lo
+  stesso `id`, non si serve di nuovo. L'esito va in `stato\esiti\<SID>.json` con l'`id` della richiesta, e il
+  supervisore aspetta quell'`id`.
+- **Prima di scrivere.** `%PROGRAMDATA%\Grillo` e `stato` devono essere cartelle vere di SYSTEM o degli
+  amministratori; altrimenti l'attività esce senza scrivere nulla.
+- **Dove si estrae l'aggiornamento.** In `grillo.nuova`, accanto a `grillo`, sullo stesso volume e con le ACL di
+  `Program Files`.
+- **Scambio interrotto.** Se manca `grillo` ed esiste `grillo.vecchia`, l'attività lo ripara.
+
+**Decisione dell'utente (2026-12-13): solo un amministratore torna indietro.** Si toglie la regola dei 7 giorni, che
+sarebbe arbitraria e un dato in più da tenere.
+
+- **L'attività di sistema non torna mai indietro.** Rifiuta `torna_indietro`.
+- **Il ritorno è un comando da amministratore.** `python -I -m grillo.installa_passi --torna-indietro --folder
+  <root>`, elevato: un passo solo, e la versione viene scartata.
+- **Dal menu di Grillo.** Per tutti gli utenti, la voce «torna alla versione precedente» avvia quel comando con
+  `runas`. Se il Controllo dell'account utente viene annullato, Grillo dice che serve un amministratore.
+- **Se `grillo` non parte.** `avvio.py` non torna indietro e non chiede niente all'attività. Lo scrive nel diario e
+  in un messaggio, che dice che un amministratore può tornare indietro dal collegamento «Grillo: versione
+  precedente» nel menu Start, creato dall'installatore.
+
 ### 8. Disinstallazione
 
 Toglie:

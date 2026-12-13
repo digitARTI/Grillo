@@ -175,8 +175,12 @@ class Speaker:
         # phonemizer warns at every English word that it removes the language markers: this is intended (see below)
         logging.getLogger("phonemizer").setLevel(logging.ERROR)
         folder = CONFIG.models_dir / "kokoro"
-        folder.mkdir(parents=True, exist_ok=True)
         try:
+            from . import download_voices, install_mode
+
+            if install_mode.all_users() and not all((folder / n).exists() for n in (_KOKORO_MODEL, _KOKORO_VOICES)):
+                download_voices.install_kokoro()  # Program Files: the system task puts them in place
+            folder.mkdir(parents=True, exist_ok=True)
             for name in (_KOKORO_MODEL, _KOKORO_VOICES):
                 path = folder / name
                 if not path.exists():

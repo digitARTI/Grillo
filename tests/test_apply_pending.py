@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-r"""The system task \Grillo\Aggiorna (grillo/apply_pending.py, grillo/system_task.py).
+r"""The system task \Grillo\Aggiorna (grillo/apply_pending.py, grillo/system_task.py) and the administrator's rollback.
 
 Everything in the inbox is untrusted: these tests write there what a user (or an attacker) could write, and check
-that only a signed, newer, binary-free update, a one-step rollback or a catalog voice gets through. schtasks is
-never run: system_task gets a fake one.
+that only a signed, newer, binary-free update or a catalog voice gets through, read by handle from the requester's
+own files, and that SYSTEM never deletes anything in the inbox. schtasks is never run: system_task gets a fake one.
+The owner of the files is a hook (the tests run elevated over SSH on Windows, where files belong to Administrators);
+the final path is the real one.
 """
 
 import hashlib
@@ -12,6 +14,7 @@ import json
 import os
 import sys
 import threading
+import uuid
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,22 +27,37 @@ from grillo import aggiorna, apply_pending, download_voices, install_mode, insta
 from grillo import updater  # noqa: E402
 
 OLD = "1.0"
+SID = "S-1-5-21-1111111111-2222222222-3333333333-1001"
+OTHER = "S-1-5-21-1111111111-2222222222-3333333333-1002"
 
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     """An all-users install of version 1.0 (BASE 3), with its inbox and state under a fake %PROGRAMDATA%."""
+    tmp_path = tmp_path.resolve()
     root = tmp_path / "Programmi" / "Grillo"
     _code(root / "grillo", OLD)
     (root / install_mode.MARKER).write_text("{}", encoding="utf-8")
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
     monkeypatch.setattr(install_mode, "ROOT", root)  # system_task.request() finds the state folder from it
     state, inbox = install_mode.state_dir(root), install_mode.inbox_dir()
     state.mkdir(parents=True)
     inbox.mkdir(parents=True)
+    owners = {}  # file name -> owner SID, when it is not the one of the name
+    monkeypatch.setattr(apply_pending, "_owner_sid", lambda fd: owners.get(Path(apply_pending._final_path(fd)).name,
+                                                                          _sid_of(apply_pending._final_path(fd))))
+    monkeypatch.setattr(system_task, "user_sid", lambda: SID)
+    monkeypatch.setattr(system_task, "_owner_sid", lambda path: SID)
     key = signing.SigningKey.generate()
     return SimpleNamespace(root=root, state=state, inbox=inbox, key=key, keys=(key.verify_key.encode().hex(),),
-                           tmp=tmp_path)
+                           tmp=tmp_path, owners=owners)
+
+
+def _sid_of(path: str) -> str:
+    """Who wrote the file, in these tests: the user whose name is on it (arrivo\\<SID>.json, arrivo\\<SID>\\...)."""
+    p = Path(path)
+    return p.stem if p.suffix == ".json" and p.parent.name == "arrivo" else p.parent.name
 
 
 def _code(folder: Path, version: str, base: int = 3) -> None:
@@ -52,52 +70,89 @@ def _installed(env) -> str:
     return (env.root / "grillo" / "version.py").read_text(encoding="utf-8").split('"')[1]
 
 
-def _release(env, version: str, base: int = 3, extra: dict | None = None, key=None) -> dict[str, Path]:
-    """What the supervisor puts in the inbox for an update: the request, the zip, the manifest and its signature."""
+def _ask(env, request, files: dict[str, bytes] | None = None, sid: str = SID) -> dict:
+    folder = env.inbox / sid
+    folder.mkdir(exist_ok=True)
+    for name, data in (files or {}).items():
+        (folder / name).write_bytes(data)
+    (env.inbox / f"{sid}.json").write_text(json.dumps(request), encoding="utf-8")
+    return request
+
+
+def _new(action: str, **fields) -> dict:
+    return {"azione": action, "id": str(uuid.uuid4()), **fields}
+
+
+def _release_files(env, version: str, base: int = 3, extra: dict | None = None, key=None) -> dict[str, bytes]:
     entries = {"grillo/__init__.py": b"", "grillo/version.py": f'VERSION = "{version}"\nBASE = {base}\n'.encode(),
                **(extra or {})}
-    z = env.inbox / f"grillo-{version}.zip"
+    z = env.tmp / f"rilascio-{version}.zip"
     with zipfile.ZipFile(z, "w") as f:
         for name, data in entries.items():
             f.writestr(name, data)
     data = z.read_bytes()
     manifest = json.dumps({"versione": version, "base": base, "sha256": hashlib.sha256(data).hexdigest(),
                            "dimensione": len(data), "note": "", "pacchetti_minimi": {}}).encode()
-    (env.inbox / f"grillo-{version}.json").write_bytes(manifest)
-    (env.inbox / f"grillo-{version}.json.sig").write_bytes((key or env.key).sign(manifest).signature)
-    _ask(env, {"azione": "applica", "versione": version})
-    return {"zip": z, "json": env.inbox / f"grillo-{version}.json"}
+    return {f"grillo-{version}.zip": data, f"grillo-{version}.json": manifest,
+            f"grillo-{version}.json.sig": (key or env.key).sign(manifest).signature}
 
 
-def _ask(env, request) -> None:
-    (env.inbox / "richiesta.json").write_text(json.dumps(request), encoding="utf-8")
+def _release(env, version: str, sid: str = SID, **kwargs) -> dict:
+    """What the supervisor puts in the inbox for an update: the request, the zip, the manifest and its signature."""
+    return _ask(env, _new("applica", versione=version), _release_files(env, version, **kwargs), sid)
 
 
-def _run(env, busy: bool = False) -> dict:
-    return apply_pending.run(env.root, env.inbox, env.state, env.keys, lambda: busy)
+def _run(env, busy: bool = False) -> dict | None:
+    return apply_pending.run(env.root, env.inbox, env.state, env.keys, lambda sid: busy).get(SID)
+
+
+def _outcome(env, sid: str = SID) -> dict:
+    return json.loads((env.state / "esiti" / f"{sid}.json").read_text(encoding="utf-8"))
+
+
+def _inbox(env) -> dict:
+    return {str(p.relative_to(env.inbox)): p.is_dir() or p.read_bytes() for p in sorted(env.inbox.rglob("*"))}
 
 
 def _assert_untouched(env, outcome: str) -> dict:
-    result = json.loads((env.state / "esito.json").read_text(encoding="utf-8"))
+    result = _outcome(env)
     assert result["esito"] == outcome
     assert _installed(env) == OLD and not (env.root / "grillo.vecchia").exists()
-    assert list(env.inbox.iterdir()) == [] and list((env.state / "lavoro").iterdir()) == []
+    assert not (env.state / "lavoro").exists() or list((env.state / "lavoro").iterdir()) == []
     return result
 
 
 # --- applica ------------------------------------------------------------------------------------------------------
 
 def test_apply_ok(env):
-    _release(env, "1.1")
+    request = _release(env, "1.1")
+    before = _inbox(env)
     result = _run(env)
-    assert result["esito"] == "applicato" and result["versione"] == "1.1"
-    assert json.loads((env.state / "esito.json").read_text(encoding="utf-8")) == result
+    assert result["esito"] == "applicato" and result["versione"] == "1.1" and result["id"] == request["id"]
+    assert _outcome(env) == result
     assert _installed(env) == "1.1"
     assert (env.root / "grillo.vecchia" / "version.py").read_text(encoding="utf-8").startswith(f'VERSION = "{OLD}"')
     assert list((env.root / "grillo" / "__pycache__").glob("version.*.pyc"))  # Python cannot write them later
-    assert list(env.inbox.iterdir()) == [] and list((env.state / "lavoro").iterdir()) == []
+    assert list((env.state / "lavoro").iterdir()) == []
     assert not (env.state / "in_prova.json").exists()  # nobody would count the starts: no trial
-    assert json.loads((env.state / "stato.json").read_text(encoding="utf-8"))["ultima"] == "1.1"
+    assert _inbox(env) == before  # SYSTEM never deletes in the inbox: the user cleans his own files
+
+
+def test_update_is_extracted_next_to_grillo(env, monkeypatch):
+    seen = []
+    real = aggiorna.applica
+
+    def applica(root):
+        seen.append(((root / "grillo.nuova" / "grillo").is_dir(), (env.state / "nuova").exists()))
+        return real(root)
+    monkeypatch.setattr(aggiorna, "applica", applica)
+    _release(env, "1.1")
+    assert _run(env)["esito"] == "applicato" and seen == [(True, False)]
+    assert not (env.root / "grillo.nuova").exists()
+
+
+def test_per_user_extraction_does_not_change(tmp_path):
+    assert aggiorna._new_dir(tmp_path) == tmp_path / "aggiornamenti" / "nuova"
 
 
 def test_apply_rejects_bad_signature(env):
@@ -107,8 +162,8 @@ def test_apply_rejects_bad_signature(env):
 
 
 def test_apply_rejects_changed_zip(env):
-    files = _release(env, "1.1")
-    with zipfile.ZipFile(files["zip"], "a") as f:
+    _release(env, "1.1")
+    with zipfile.ZipFile(env.inbox / SID / "grillo-1.1.zip", "a") as f:
         f.writestr("grillo/altro.py", b"print('x')")
     assert _run(env)["esito"] == "rifiutato"
     _assert_untouched(env, "rifiutato")
@@ -162,104 +217,113 @@ def _link(kind: str, target: Path, link: Path) -> None:
 
 @pytest.mark.parametrize("kind", ["symlink", "hardlink"])
 def test_apply_rejects_symlink_in_inbox(env, kind):
-    """A link in the inbox would make SYSTEM read (or write) a file chosen by the user: the whole request goes."""
-    files = _release(env, "1.1")
-    elsewhere = env.tmp / "altrove.zip"
-    os.replace(files["zip"], elsewhere)
-    _link(kind, elsewhere, files["zip"])
-    result = _run(env)
-    assert result["esito"] == "rifiutato"
-    _assert_untouched(env, "rifiutato")
-    assert elsewhere.read_bytes()  # the target is still there: the clean-up did not follow the link
-
-
-@pytest.mark.parametrize("kind", ["directory", "junction"])
-def test_apply_rejects_folders_in_inbox(env, kind):
+    """A link in the inbox would make SYSTEM read a file chosen by the user: the request is refused."""
     _release(env, "1.1")
-    outside = env.tmp / "fuori"
-    outside.mkdir()
-    (outside / "tienimi.txt").write_text("x", encoding="utf-8")
-    if kind == "directory":
-        (env.inbox / "cartella").mkdir()
-    else:
-        _link(kind, outside, env.inbox / "cartella")
+    zip_ = env.inbox / SID / "grillo-1.1.zip"
+    elsewhere = env.tmp / "altrove.zip"
+    os.replace(zip_, elsewhere)
+    _link(kind, elsewhere, zip_)
     assert _run(env)["esito"] == "rifiutato"
     _assert_untouched(env, "rifiutato")
-    assert (outside / "tienimi.txt").exists()
+    assert elsewhere.read_bytes()
 
 
-def test_full_folder_in_inbox_is_not_walked(env):
-    """SYSTEM never walks into a folder of the inbox (it could become a junction meanwhile): it stays, the rest goes."""
+def test_user_folder_that_is_a_junction_is_refused(env):
+    """arrivo\\<SID> made a junction to a folder with the expected names: the final path gives it away."""
     _release(env, "1.1")
+    outside = env.tmp / "fuori"
+    os.replace(env.inbox / SID, outside)
+    before = {p.name: p.read_bytes() for p in outside.iterdir()}
+    _link("junction", outside, env.inbox / SID)
+    assert _run(env)["esito"] == "rifiutato"
+    _assert_untouched(env, "rifiutato")
+    assert {p.name: p.read_bytes() for p in outside.iterdir()} == before
+
+
+def test_inbox_that_is_a_junction_is_refused(env):
+    """The whole arrivo swapped for a junction: no request is read through it, nothing there changes."""
+    _release(env, "1.1")
+    outside = env.tmp / "vera"
+    os.replace(env.inbox, outside)
+    before = {str(p.relative_to(outside)): p.is_dir() or p.read_bytes() for p in outside.rglob("*")}
+    _link("junction", outside, env.inbox)
+    assert _run(env) is None and not (env.state / "esiti" / f"{SID}.json").exists()
+    assert _installed(env) == OLD
+    assert {str(p.relative_to(outside)): p.is_dir() or p.read_bytes() for p in outside.rglob("*")} == before
+
+
+def test_swap_between_open_and_check_is_refused(env, monkeypatch):
+    """What the handle says wins: a final path that is not the expected one refuses."""
+    real = apply_pending._final_path
+    _release(env, "1.1")
+    monkeypatch.setattr(apply_pending, "_final_path",
+                        lambda fd: (lambda p: str(env.tmp / "altrove" / Path(p).name) if p.endswith(".zip") else p)(real(fd)))
+    assert _run(env)["esito"] == "rifiutato"
+    _assert_untouched(env, "rifiutato")
+    monkeypatch.setattr(apply_pending, "_final_path", lambda fd: str(env.tmp / "altrove.json"))
+    _release(env, "1.1")
+    assert _run(env) is None  # the request itself: nobody's to answer
+
+
+def test_owner_must_be_the_user_of_the_name(env):
+    _release(env, "1.1")
+    env.owners["grillo-1.1.zip"] = OTHER  # someone else's zip in my folder
+    assert _run(env)["esito"] == "rifiutato"
+    _assert_untouched(env, "rifiutato")
+    env.owners.clear()
+    _release(env, "1.1")
+    env.owners[f"{SID}.json"] = OTHER  # a request in my name written by someone else: no outcome in my name
+    assert _run(env) is None and _outcome(env)["esito"] == "rifiutato"
+
+
+def test_system_never_deletes_in_the_inbox_and_ignores_the_rest(env):
+    (env.inbox / "spazzatura.bin").write_bytes(b"x" * 100)
     (env.inbox / "cartella").mkdir()
     (env.inbox / "cartella" / "x.txt").write_text("x", encoding="utf-8")
-    assert _run(env)["esito"] == "rifiutato" and _installed(env) == OLD
-    assert [p.name for p in env.inbox.iterdir()] == ["cartella"] and (env.inbox / "cartella" / "x.txt").exists()
-
-
-def test_inbox_that_is_a_link_is_refused(env):
+    (env.inbox / "S-1-5-32-544.json").write_text("{}", encoding="utf-8")  # not a user account: ignored
+    (env.inbox / f"{SID}.json.tmp").write_text("{", encoding="utf-8")
     _release(env, "1.1")
-    real = env.tmp / "vera"
-    os.replace(env.inbox, real)
-    _link("junction", real, env.inbox)
-    result = apply_pending.run(env.root, env.inbox, env.state, env.keys, lambda: False)
-    assert result["esito"] == "rifiutato" and _installed(env) == OLD
-    assert len(list(real.iterdir())) == 4  # nothing deleted through the link
+    before = _inbox(env)
+    assert _run(env)["esito"] == "applicato"
+    assert _inbox(env) == before
 
 
-def test_work_folder_is_emptied_without_following_links(env):
-    outside = env.tmp / "fuori"
-    outside.mkdir()
-    (outside / "tienimi.txt").write_text("x", encoding="utf-8")
-    work = env.state / "lavoro"
-    work.mkdir()
-    (work / "vecchio.zip").write_bytes(b"x")
-    _link("junction", outside, work / "dentro")
+def test_a_request_is_served_once(env):
     _release(env, "1.1")
     assert _run(env)["esito"] == "applicato"
-    assert (outside / "tienimi.txt").exists() and list(work.iterdir()) == []
+    first = _outcome(env)
+    assert _run(env) is None and _outcome(env) == first  # the same id: not again
+    _release(env, "1.2")
+    assert _run(env)["esito"] == "applicato" and _installed(env) == "1.2"
 
 
-def test_work_folder_that_is_a_link_is_replaced(env):
-    outside = env.tmp / "fuori"
-    outside.mkdir()
-    (outside / "tienimi.txt").write_text("x", encoding="utf-8")
-    _link("junction", outside, env.state / "lavoro")
+def test_requests_of_several_users_in_order(env):
+    _ask(env, _new("voce", nome="it_IT-inventata-medium"), sid=OTHER)
+    os.utime(env.inbox / f"{OTHER}.json", (1, 1))
     _release(env, "1.1")
-    assert _run(env)["esito"] == "applicato"
-    assert (outside / "tienimi.txt").exists() and len(list(outside.iterdir())) == 1
-    assert not apply_pending._is_link(env.state / "lavoro")
+    served = apply_pending.run(env.root, env.inbox, env.state, env.keys, lambda sid: False)
+    assert list(served) == [OTHER, SID]
+    assert served[OTHER]["esito"] == "rifiutato" and served[SID]["esito"] == "applicato"
 
 
-def test_inbox_too_big_or_too_many_files(env, monkeypatch):
+def test_a_file_too_big_is_refused(env, monkeypatch):
+    monkeypatch.setattr(apply_pending, "MAX_MANIFEST", 10)
     _release(env, "1.1")
-    with monkeypatch.context() as m:
-        m.setattr(apply_pending, "MAX_INBOX_BYTES", 100)
-        assert _run(env)["esito"] == "rifiutato"
-    _assert_untouched(env, "rifiutato")
-    _release(env, "1.1")
-    for i in range(apply_pending.MAX_INBOX_FILES):
-        (env.inbox / f"riempi{i}").write_bytes(b"")
-    assert _run(env)["esito"] == "rifiutato"
-    _assert_untouched(env, "rifiutato")
-
-
-def test_extra_file_in_inbox_is_refused(env):
-    _release(env, "1.1")
-    (env.inbox / "grillo-1.1.sha256").write_text("x", encoding="utf-8")
     assert _run(env)["esito"] == "rifiutato"
     _assert_untouched(env, "rifiutato")
 
 
 @pytest.mark.parametrize("request_", [
-    {"azione": "applica"},
-    {"azione": "applica", "versione": 1.1},
-    {"azione": "applica", "versione": "../1.1"},
-    {"azione": "applica", "versione": "1.1", "altro": 1},
-    {"azione": "torna_indietro", "versione": "1.0"},
-    {"azione": "voce", "nome": "..\\it_IT-paola-medium"},
-    {"azione": "voce", "nome": "it_IT-paola-medium", "sha256": "0" * 64},
-    {"azione": "formatta"},
+    {"azione": "applica", "id": str(uuid.uuid4())},
+    {"azione": "applica", "id": str(uuid.uuid4()), "versione": 1.1},
+    {"azione": "applica", "id": str(uuid.uuid4()), "versione": "../1.1"},
+    {"azione": "applica", "id": str(uuid.uuid4()), "versione": "1.1", "altro": 1},
+    {"azione": "applica", "versione": "1.1"},
+    {"azione": "applica", "id": "1234", "versione": "1.1"},
+    {"azione": "torna_indietro", "id": str(uuid.uuid4())},  # only an administrator goes back
+    {"azione": "voce", "id": str(uuid.uuid4()), "nome": "..\\it_IT-paola-medium"},
+    {"azione": "voce", "id": str(uuid.uuid4()), "nome": "it_IT-paola-medium", "sha256": "0" * 64},
+    {"azione": "formatta", "id": str(uuid.uuid4())},
     ["applica"],
     "applica",
 ])
@@ -270,41 +334,58 @@ def test_request_is_validated_strictly(env, request_):
 
 
 def test_request_too_big_or_not_json(env):
-    (env.inbox / "richiesta.json").write_text('{"azione": "torna_indietro"' + " " * 10000 + "}", encoding="utf-8")
+    (env.inbox / f"{SID}.json").write_text('{"azione": "applica"' + " " * 10000 + "}", encoding="utf-8")
+    assert _run(env) is None  # over the limit: not even read
+    (env.inbox / f"{SID}.json").write_bytes(b"\xff{")
     assert _run(env)["esito"] == "rifiutato"
-    (env.inbox / "richiesta.json").write_bytes(b"\xff{")
-    assert _run(env)["esito"] == "rifiutato"
-    assert _run(env)["esito"] == "rifiutato"  # no request at all
 
 
 def test_apply_waits_when_running_elsewhere(env):
     _release(env, "1.1")
-    assert _run(env, busy=True) == {**_assert_untouched(env, "occupato"), "esito": "occupato"}
+    asked = []
+    result = apply_pending.run(env.root, env.inbox, env.state, env.keys, lambda sid: asked.append(sid) or True)[SID]
+    assert result["esito"] == "occupato" and asked == [SID]
+    _assert_untouched(env, "occupato")
 
 
-# --- torna_indietro ---------------------------------------------------------------------------------------------
+def test_interrupted_swap_is_repaired(env):
+    os.replace(env.root / "grillo", env.root / "grillo.vecchia")
+    assert _run(env) is None and _installed(env) == OLD and not (env.root / "grillo.vecchia").exists()
 
-def test_rollback_one_step_only(env):
+
+# --- the administrator's rollback ---------------------------------------------------------------------------------
+
+@pytest.fixture
+def admin(env, monkeypatch):
+    monkeypatch.setattr(apply_pending, "this_install", lambda root: root == env.root)
+    monkeypatch.setattr(apply_pending, "is_elevated", lambda: True)
+    monkeypatch.setenv("GRILLO_LANGUAGE", "it")  # rollback_as_admin may set English: restored after the test
+
+
+def test_rollback_one_step_only(env, admin, monkeypatch):
     _release(env, "1.1")
     assert _run(env)["esito"] == "applicato"
     _release(env, "1.2")
     assert _run(env)["esito"] == "applicato"
-    _ask(env, {"azione": "torna_indietro"})
-    assert _run(env, busy=True)["esito"] == "occupato" and _installed(env) == "1.2"
-    _ask(env, {"azione": "torna_indietro"})
-    result = _run(env)
-    assert result["esito"] == "tornato_indietro" and _installed(env) == "1.1"
+    assert apply_pending.rollback_as_admin(env.root) == 0 and _installed(env) == "1.1"
     assert "1.2" in aggiorna.discarded(env.root)
-    _ask(env, {"azione": "torna_indietro"})
-    assert _run(env)["esito"] == "niente" and _installed(env) == "1.1"  # never to 1.0
+    assert apply_pending.rollback_as_admin(env.root) == 1 and _installed(env) == "1.1"  # never to 1.0
     _release(env, "1.2")
     assert _run(env)["esito"] == "rifiutato" and _installed(env) == "1.1"  # the discarded one does not come back
 
 
-def test_rollback_without_old_version(env):
-    _ask(env, {"azione": "torna_indietro"})
-    assert _run(env)["esito"] == "niente"
-    _assert_untouched(env, "niente")
+def test_rollback_needs_an_administrator(env, admin, monkeypatch):
+    _release(env, "1.1")
+    _run(env)
+    monkeypatch.setattr(apply_pending, "is_elevated", lambda: False)
+    assert apply_pending.rollback_as_admin(env.root) == 3 and _installed(env) == "1.1"
+    monkeypatch.setattr(apply_pending, "this_install", lambda root: False)
+    assert apply_pending.rollback_as_admin(env.root) == 2
+
+
+def test_rollback_repairs_an_interrupted_swap(env, admin):
+    os.replace(env.root / "grillo", env.root / "grillo.vecchia")
+    assert apply_pending.rollback_as_admin(env.root) == 1 and _installed(env) == OLD
 
 
 # --- voce -------------------------------------------------------------------------------------------------------------
@@ -320,32 +401,33 @@ def voice(monkeypatch):
     return entry, onnx, json_
 
 
-def _voice_request(env, name, files: dict[str, bytes]) -> None:
-    for file_name, data in files.items():
-        (env.inbox / file_name).write_bytes(data)
-    _ask(env, {"azione": "voce", "nome": name})
-
-
 def test_voice_hash_from_catalog_not_inbox(env, voice):
     entry, onnx, json_ = voice
     piper = env.root / "modelli" / "piper"
-    # Files the user made up, with their own "hash" next to them: refused, the catalog decides.
-    _voice_request(env, entry["nome"], {entry["nome"] + ".onnx": b"altro" * 140, entry["nome"] + ".onnx.json": json_})
+    name = entry["nome"]
+    # Files the user made up (of the right size): refused, the catalog decides.
+    _ask(env, _new("voce", nome=name), {name + ".onnx": b"altro!!" * 100, name + ".onnx.json": json_})
     assert _run(env)["esito"] == "rifiutato" and not piper.exists()
-    _voice_request(env, entry["nome"], {entry["nome"] + ".onnx": onnx, entry["nome"] + ".onnx.json": json_,
-                                        entry["nome"] + ".sha256": b"x"})
-    assert _run(env)["esito"] == "rifiutato" and not piper.exists()
-    _voice_request(env, entry["nome"], {entry["nome"] + ".onnx": onnx, entry["nome"] + ".onnx.json": json_})
-    assert _run(env) == {**json.loads((env.state / "esito.json").read_text(encoding="utf-8")), "esito": "voce_installata"}
-    assert (piper / (entry["nome"] + ".onnx")).read_bytes() == onnx
-    assert (piper / (entry["nome"] + ".onnx.json")).read_bytes() == json_
-    assert sorted(p.name for p in piper.iterdir()) == [entry["nome"] + ".onnx", entry["nome"] + ".onnx.json"]
-    assert list(env.inbox.iterdir()) == []
+    _ask(env, _new("voce", nome=name), {name + ".onnx": onnx, name + ".onnx.json": json_})
+    assert _run(env) == {**_outcome(env), "esito": "voce_installata"}
+    assert (piper / (name + ".onnx")).read_bytes() == onnx
+    assert (piper / (name + ".onnx.json")).read_bytes() == json_
+    assert sorted(p.name for p in piper.iterdir()) == [name + ".onnx", name + ".onnx.json"]
+
+
+def test_voice_part_file_does_not_stay(env, voice, monkeypatch):
+    entry, onnx, json_ = voice
+    name = entry["nome"]
+    piper = env.root / "modelli" / "piper"
+    (piper / (name + ".onnx") / "dentro").mkdir(parents=True)  # in the way: the rename fails
+    _ask(env, _new("voce", nome=name), {name + ".onnx": onnx, name + ".onnx.json": json_})
+    assert _run(env)["esito"] == "errore"
+    assert [p.name for p in piper.iterdir()] == [name + ".onnx"]  # no .parte left
 
 
 def test_voice_not_in_catalog_is_refused(env):
-    _voice_request(env, "it_IT-inventata-medium", {"it_IT-inventata-medium.onnx": b"x",
-                                                   "it_IT-inventata-medium.onnx.json": b"{}"})
+    _ask(env, _new("voce", nome="it_IT-inventata-medium"), {"it_IT-inventata-medium.onnx": b"x",
+                                                            "it_IT-inventata-medium.onnx.json": b"{}"})
     assert _run(env)["esito"] == "rifiutato"
     assert not (env.root / "modelli").exists()
 
@@ -353,18 +435,18 @@ def test_voice_not_in_catalog_is_refused(env):
 def test_kokoro_hash_from_installed_list(env):
     model, voices = b"kokoro" * 50, b"voci" * 20
     files = {model_urls.KOKORO_MODEL: model, model_urls.KOKORO_VOICES: voices}
-    _voice_request(env, "kokoro", files)
+    _ask(env, _new("voce", nome="kokoro"), files)
     assert _run(env)["esito"] == "rifiutato"  # no modelli.sha256 in the install: nothing to check against
     (env.root / "modelli.sha256").write_text(
         "".join(f"{hashlib.sha256(d).hexdigest()}  kokoro/{n}\n" for n, d in files.items()), encoding="utf-8")
-    _voice_request(env, "kokoro", {**files, model_urls.KOKORO_VOICES: b"cambiata"})
+    _ask(env, _new("voce", nome="kokoro"), {**files, model_urls.KOKORO_VOICES: b"cambiata"})
     assert _run(env)["esito"] == "rifiutato" and not (env.root / "modelli" / "kokoro").exists()
-    _voice_request(env, "kokoro", files)
+    _ask(env, _new("voce", nome="kokoro"), files)
     assert _run(env)["esito"] == "voce_installata"
     assert (env.root / "modelli" / "kokoro" / model_urls.KOKORO_MODEL).read_bytes() == model
 
 
-# --- the real "running elsewhere" ---------------------------------------------------------------------------------
+# --- the real "running elsewhere", the protected folders ----------------------------------------------------------
 
 class _Process:
     def __init__(self, pid, exe, name, user="PC\\altro"):
@@ -389,41 +471,18 @@ def test_running_elsewhere_counts_unreadable_python(env, monkeypatch):
         assert apply_pending.grillo_running_elsewhere(env.root, "pc\\CHIEDE") is expected, processes[0].info
 
 
-# --- system_task.request --------------------------------------------------------------------------------------------
-
-def test_request_runs_the_task_and_returns_the_outcome(env, monkeypatch, tmp_path):
-    downloads = tmp_path / "scarico"
-    downloads.mkdir()
-    files = _release(env, "1.1")
-    names = [p.name for p in env.inbox.iterdir() if p.name != "richiesta.json"]
-    for name in names:
-        os.replace(env.inbox / name, downloads / name)
-    (env.inbox / "richiesta.json").unlink()
-    started = []
-
-    def fake_schtasks(command, **kwargs):
-        started.append(command)
-        threading.Timer(0.2, lambda: apply_pending.run(env.root, env.inbox, env.state, env.keys, lambda: False)).start()
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    monkeypatch.setattr(system_task.subprocess, "run", fake_schtasks)
-    result = system_task.request({"azione": "applica", "versione": "1.1"}, [downloads / n for n in names], timeout=10)
-    assert started == [["schtasks", "/run", "/tn", r"\Grillo\Aggiorna"]]
-    assert result["esito"] == "applicato" and _installed(env) == "1.1" and result["id"]
-    assert files
-
-
-def test_request_timeout_is_an_outcome(env, monkeypatch):
-    monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""))
-    (env.state / "esito.json").write_text(json.dumps({"esito": "applicato", "id": "vecchio"}), encoding="utf-8")
-    assert system_task.request({"azione": "torna_indietro"}, [], timeout=0.5) == {"esito": "tempo_scaduto"}
-
-
-def test_request_when_the_task_does_not_start(env, monkeypatch):
-    monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr="x"))
-    assert system_task.request({"azione": "torna_indietro"}, [], timeout=5)["esito"] == "errore"
-    monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
-    assert system_task.request({"azione": "torna_indietro"}, [], timeout=5)["esito"] == "errore"
+def test_protected_folders(env, monkeypatch):
+    owner = {"value": apply_pending.SYSTEM_SID}
+    monkeypatch.setattr(apply_pending, "_path_owner_sid", lambda path: owner["value"])
+    assert apply_pending.protected_folder(env.state)
+    owner["value"] = apply_pending.ADMINISTRATORS_SID
+    assert apply_pending.protected_folder(env.state)
+    owner["value"] = SID
+    assert not apply_pending.protected_folder(env.state)
+    owner["value"] = apply_pending.SYSTEM_SID
+    _link("junction", env.state, env.tmp / "finta")
+    assert not apply_pending.protected_folder(env.tmp / "finta")
+    assert not apply_pending.protected_folder(env.tmp / "manca")
 
 
 def test_main_refuses_another_folder(env, tmp_path, monkeypatch):
@@ -431,37 +490,104 @@ def test_main_refuses_another_folder(env, tmp_path, monkeypatch):
     assert apply_pending.main(tmp_path) == 2  # not the folder of the code that runs
 
 
-def test_installa_passi_option():
+def test_main_refuses_unprotected_state(env, monkeypatch):
+    monkeypatch.setenv("GRILLO_LANGUAGE", "it")
+    monkeypatch.setattr(apply_pending, "this_install", lambda root: True)
+    monkeypatch.setattr(apply_pending, "program_data", lambda: env.tmp / "ProgramData")
+    monkeypatch.setattr(apply_pending, "_path_owner_sid", lambda path: SID)  # made by a user
+    _release(env, "1.1")
+    assert apply_pending.main(env.root) == 3
+    assert _installed(env) == OLD and not (env.state / "attivita.log").exists() and not (env.state / "esiti").exists()
+
+
+def test_sid_names():
+    ok = ["S-1-5-21-1-2-3-1001", "S-1-12-1-1234567890-1234567890-1234567890-1234567890", SID]
+    bad = ["S-1-5-18", "S-1-5-32-544", "S-1-5-21-1-2-3", "S-1-5-21-1-2-3-4-5", "s-1-5-21-1-2-3-4",
+           "S-1-5-21-1-2-3-12345678901", "S-1-5-21-1-2-3-4\n", "..\\S-1-5-21-1-2-3-4"]
+    assert all(apply_pending.SID_RE.fullmatch(s) for s in ok)
+    assert not any(apply_pending.SID_RE.fullmatch(s) for s in bad)
+
+
+def test_installa_passi_options():
     args = installa_passi.parse_arguments(["--apply-pending", "--folder", "C:\\Programmi\\Grillo"])
     assert args.apply_pending and args.folder == Path("C:\\Programmi\\Grillo") and not args.stop
+    assert installa_passi.parse_arguments(["--torna-indietro", "--folder", "C:\\G"]).roll_back
 
 
-# --- the user's side: updater.py and download_voices.py in the all-users install ---------------------------------
+# --- system_task.request --------------------------------------------------------------------------------------------
+
+def _fake_schtasks(env, monkeypatch, busy=lambda sid: False, delay=0.0):
+    started = []
+
+    def run(command, **kwargs):
+        started.append(command)
+        serve = lambda: apply_pending.run(env.root, env.inbox, env.state, env.keys, busy)  # noqa: E731
+        threading.Timer(delay, serve).start() if delay else serve()
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+    monkeypatch.setattr(system_task.subprocess, "run", run)
+    return started
+
+
+def test_request_runs_the_task_and_returns_the_outcome(env, monkeypatch):
+    downloads = env.tmp / "scarico"
+    downloads.mkdir()
+    for name, data in _release_files(env, "1.1").items():
+        (downloads / name).write_bytes(data)
+    started = _fake_schtasks(env, monkeypatch, delay=0.2)
+    result = system_task.request({"azione": "applica", "versione": "1.1"}, sorted(downloads.iterdir()), timeout=10)
+    assert started == [["schtasks", "/run", "/tn", r"\Grillo\Aggiorna"]]
+    assert result["esito"] == "applicato" and _installed(env) == "1.1" and apply_pending.ID_RE.fullmatch(result["id"])
+    assert list(env.inbox.rglob("*")) == [env.inbox / SID]  # the user cleaned his own files
+
+
+def test_request_does_not_take_someone_elses_outcome(env, monkeypatch):
+    monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""))
+    (env.state / "esiti").mkdir()
+    (env.state / "esiti" / f"{SID}.json").write_text(json.dumps({"esito": "applicato", "id": str(uuid.uuid4())}))
+    assert system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=0.5) == {"esito": "tempo_scaduto"}
+    assert (env.inbox / f"{SID}.json").exists()  # the task may still serve it
+
+
+def test_request_when_the_task_does_not_start(env, monkeypatch):
+    monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr="x"))
+    assert system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=5)["esito"] == "errore"
+    monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
+    assert system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=5)["esito"] == "errore"
+    assert not (env.inbox / f"{SID}.json").exists()
+
+
+def test_request_refuses_an_own_folder_that_is_a_link(env, monkeypatch):
+    outside = env.tmp / "documenti"
+    outside.mkdir()
+    (outside / "tesi.docx").write_bytes(b"importante")
+    _link("junction", outside, env.inbox / SID)
+    monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: pytest.fail("schtasks started"))
+    assert system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=5)["esito"] == "errore"
+    assert (outside / "tesi.docx").read_bytes() == b"importante"
+
+
+def test_request_refuses_an_own_folder_made_by_someone_else(env, monkeypatch):
+    (env.inbox / SID).mkdir()
+    monkeypatch.setattr(system_task, "_owner_sid", lambda path: OTHER)
+    monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: pytest.fail("schtasks started"))
+    assert system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=5)["esito"] == "errore"
+
+
+# --- the user's side: updater.py, download_voices.py and tts in the all-users install -------------------------------
 
 @pytest.fixture
 def task(env, monkeypatch):
     """schtasks replaced by the task itself, run at once (as SYSTEM would)."""
-    monkeypatch.setenv("LOCALAPPDATA", str(env.tmp / "Local"))
-    state = {"busy": False, "started": 0}
-
-    def fake_schtasks(command, **kwargs):
-        assert command == ["schtasks", "/run", "/tn", system_task.TASK]
-        state["started"] += 1
-        apply_pending.run(env.root, env.inbox, env.state, env.keys, lambda: state["busy"])
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    monkeypatch.setattr(system_task.subprocess, "run", fake_schtasks)
+    state = {"busy": False}
+    _fake_schtasks(env, monkeypatch, busy=lambda sid: state["busy"])
     monkeypatch.setattr(updater, "RESTART_WAIT", 0)
     monkeypatch.delenv("GRILLO_OUTCOME", raising=False)
     return state
 
 
-def _updater(env, monkeypatch, version="1.1"):
+def _updater(env, monkeypatch, version="1.1", busy=lambda: False):
     """An Updater on the all-users install, with a release of version that it "downloads"."""
-    files = _release(env, version)
-    data = {p.name: p.read_bytes() for p in env.inbox.iterdir()}
-    for p in list(env.inbox.iterdir()):
-        p.unlink()
+    data = _release_files(env, version)
     manifest = json.loads(data[f"grillo-{version}.json"])
     available = aggiorna.Available(version, "", 3, {}, "https://github.com/x.zip", manifest["sha256"],
                                    manifest["dimensione"], data[f"grillo-{version}.json"],
@@ -479,18 +605,16 @@ def _updater(env, monkeypatch, version="1.1"):
     monkeypatch.setattr(aggiorna, "check", check)
     monkeypatch.setattr(aggiorna, "download", download)
     said, relaunched = [], []
-    u = updater.Updater(said.append, lambda: False, lambda: relaunched.append(os.environ.get("GRILLO_OUTCOME")),
+    u = updater.Updater(said.append, busy, lambda: relaunched.append(os.environ.get("GRILLO_OUTCOME")),
                         threading.Event(), lambda: True, env.root, version=OLD, base=3, mode=lambda: "ask")
-    assert files
     return u, said, relaunched
 
 
 def test_updater_all_users_applies_with_the_task(env, monkeypatch, task):
     u, said, relaunched = _updater(env, monkeypatch)
     u.request()
-    assert task["started"] == 1 and _installed(env) == "1.1"
-    outcome = json.loads((env.state / "esito.json").read_text(encoding="utf-8"))
-    assert relaunched == [outcome["id"]]  # avvio.py says the outcome with this id
+    assert _installed(env) == "1.1"
+    assert relaunched == [_outcome(env)["id"]]  # avvio.py says the outcome with this id
     assert not (env.tmp / "Local" / "Grillo" / "aggiornamenti" / "scarico").exists()
     assert not (env.root / "aggiornamenti").exists()  # nothing written in the install folder by the user
     assert said[-1] == "Mi riavvio per aggiornarmi, torno tra pochi secondi."
@@ -508,53 +632,11 @@ def test_updater_all_users_busy_elsewhere_keeps_the_download(env, monkeypatch, t
     assert _installed(env) == "1.1" and len(relaunched) == 1
 
 
-def test_updater_all_users_back_with_the_task(env, monkeypatch, task):
-    u, said, relaunched = _updater(env, monkeypatch)
+def test_updater_all_users_no_next_start_promise(env, monkeypatch, task):
+    u, said, relaunched = _updater(env, monkeypatch, busy=lambda: True)
     u.request()
-    u.back()
-    assert _installed(env) == OLD and len(relaunched) == 2
-    assert said[-1] == "Torno alla versione precedente. Mi riavvio, torno tra pochi secondi."
-    u.back()
-    assert said[-1] == "Non c'è una versione precedente a cui tornare." and len(relaunched) == 2
-
-
-def test_voice_download_all_users_goes_through_the_task(env, monkeypatch, task, voice):
-    entry, onnx, json_ = voice
-    piper = env.root / "modelli" / "piper"
-    monkeypatch.setattr(download_voices, "folder", lambda: piper)
-    file = {download_voices.url(entry, "onnx"): onnx, download_voices.url(entry, "json"): json_}
-
-    def open_(address):
-        import io
-        return io.BytesIO(file[address])
-
-    download_voices.download(entry, open_=open_)
-    assert (piper / (entry["nome"] + ".onnx")).read_bytes() == onnx and task["started"] == 1
-    assert list((env.tmp / "Local" / "Grillo" / "voci_da_installare").iterdir()) == []
-    (piper / (entry["nome"] + ".onnx")).unlink()
-    monkeypatch.setitem(entry, "sha256", {**entry["sha256"], "json": "0" * 64})  # the installed catalog disagrees
-    monkeypatch.setitem(file, download_voices.url(entry, "json"), json_)
-
-    def open_wrong(address):
-        import io
-        return io.BytesIO(file[address])
-    with pytest.raises(download_voices.VoiceError):
-        download_voices.download(entry, open_=open_wrong)
-    assert not (piper / (entry["nome"] + ".onnx")).exists()
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="owners of files: Windows")
-def test_requester_is_the_owner_of_the_request(env):
-    import psutil
-    import win32security
-
-    _ask(env, {"azione": "torna_indietro"})
-    # An elevated administrator (as over SSH) creates files owned by the Administrators group, a user by himself.
-    name, domain, _kind = win32security.LookupAccountSid(None, win32security.CreateWellKnownSid(
-        win32security.WinBuiltinAdministratorsSid, None))
-    assert apply_pending.requester(env.inbox).casefold() in {psutil.Process().username().casefold(),
-                                                             f"{domain}\\{name}".casefold()}
-    assert apply_pending.grillo_running_elsewhere(env.root, apply_pending.requester(env.inbox)) is False
+    assert said[-1] == "L'aggiornamento è pronto. Quando l'assistente ha finito, premi di nuovo Grillo più U."
+    assert relaunched == [] and _installed(env) == OLD
 
 
 def test_locked_folder_is_not_a_refusal(env, monkeypatch, task):
@@ -565,7 +647,86 @@ def test_locked_folder_is_not_a_refusal(env, monkeypatch, task):
     with monkeypatch.context() as m:
         m.setattr(aggiorna, "applica", locked)
         u.request()
-    assert json.loads((env.state / "esito.json").read_text(encoding="utf-8"))["esito"] == "non_applicato"
-    assert said[-1] == "locked" and relaunched == [] and _installed(env) == OLD
+    assert _outcome(env)["esito"] == "non_applicato" and "Grillo più U" in said[-1]
+    assert relaunched == [] and _installed(env) == OLD
     u.request()
     assert _installed(env) == "1.1" and len(relaunched) == 1
+
+
+@pytest.mark.parametrize("result, phrase, restarts", [
+    ("ok", "Torno alla versione precedente. Mi riavvio, torno tra pochi secondi.", 1),
+    ("annullato", "Per tornare alla versione precedente serve un amministratore.", 0),
+    ("niente", "Non c'è una versione precedente a cui tornare.", 0),
+])
+def test_updater_all_users_back_as_administrator(env, monkeypatch, task, result, phrase, restarts):
+    (env.root / "grillo.vecchia").mkdir()
+    asked = []
+    monkeypatch.setattr(system_task, "rollback_elevated", lambda root: asked.append(root) or result)
+    monkeypatch.setattr(system_task, "request", lambda *a, **k: pytest.fail("the task never goes back"))
+    u, said, relaunched = _updater(env, monkeypatch)
+    u.back()
+    assert asked == [env.root] and said[-1] == phrase and len(relaunched) == restarts
+
+
+def test_updater_all_users_back_without_old_version(env, monkeypatch, task):
+    monkeypatch.setattr(system_task, "rollback_elevated", lambda root: pytest.fail("no UAC prompt for nothing"))
+    u, said, relaunched = _updater(env, monkeypatch)
+    u.back()
+    assert said[-1] == "Non c'è una versione precedente a cui tornare."
+
+
+def test_voice_download_all_users_goes_through_the_task(env, monkeypatch, task, voice):
+    import io
+
+    entry, onnx, json_ = voice
+    piper = env.root / "modelli" / "piper"
+    monkeypatch.setattr(download_voices, "folder", lambda: piper)
+    file = {download_voices.url(entry, "onnx"): onnx, download_voices.url(entry, "json"): json_}
+    download_voices.download(entry, open_=lambda address: io.BytesIO(file[address]))
+    assert (piper / (entry["nome"] + ".onnx")).read_bytes() == onnx
+    assert list((env.tmp / "Local" / "Grillo" / "voci_da_installare").iterdir()) == []
+    (piper / (entry["nome"] + ".onnx")).unlink()
+    monkeypatch.setitem(entry, "sha256", {**entry["sha256"], "json": "0" * 64})  # the installed catalog disagrees
+    with pytest.raises(download_voices.VoiceError):
+        download_voices.download(entry, open_=lambda address: io.BytesIO(file[address]))
+    assert not (piper / (entry["nome"] + ".onnx")).exists()
+
+
+def test_kokoro_all_users_goes_through_the_task(env, monkeypatch, task):
+    files = {model_urls.KOKORO_MODEL: b"kokoro" * 50, model_urls.KOKORO_VOICES: b"voci" * 20}
+    (env.root / "modelli.sha256").write_text(
+        "".join(f"{hashlib.sha256(d).hexdigest()}  kokoro/{n}\n" for n, d in files.items()), encoding="utf-8")
+    fetched = []
+
+    def fetch(url, path):
+        fetched.append(url)
+        Path(path).write_bytes(files[Path(path).name])
+    download_voices.install_kokoro(fetch)
+    assert (env.root / "modelli" / "kokoro" / model_urls.KOKORO_VOICES).read_bytes() == files[model_urls.KOKORO_VOICES]
+    assert len(fetched) == 2 and list((env.tmp / "Local" / "Grillo" / "voci_da_installare").iterdir()) == []
+    files[model_urls.KOKORO_MODEL] = b"altro"
+    with pytest.raises(download_voices.VoiceError):
+        download_voices.install_kokoro(fetch)
+
+
+# --- Windows: the real handle checks ---------------------------------------------------------------------------------
+
+@pytest.mark.skipif(sys.platform != "win32", reason="handles, owners and SIDs: Windows")
+def test_real_owner_final_path_and_program_data(env, monkeypatch):
+    import psutil
+    import win32security
+
+    monkeypatch.undo()
+    f = env.tmp / "prova.bin"
+    f.write_bytes(b"x")
+    fd = apply_pending._open_handle(f)
+    try:
+        assert apply_pending._same_path(apply_pending._final_path(fd), str(f))
+        owner = apply_pending._owner_sid(fd)
+    finally:
+        os.close(fd)
+    me = win32security.ConvertSidToStringSid(win32security.LookupAccountName(None, psutil.Process().username())[0])
+    assert owner in {me, apply_pending.ADMINISTRATORS_SID}  # elevated (as over SSH): the Administrators group
+    assert system_task.user_sid() == me
+    assert apply_pending._same_path(str(apply_pending.program_data()), os.environ["PROGRAMDATA"])
+    assert apply_pending.account_name(me).casefold() == psutil.Process().username().casefold()

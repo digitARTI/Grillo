@@ -1554,15 +1554,25 @@ msgstr ""
 "Non riesco a scrivere in {folder}. Chiudi Grillo e gli altri programmi che usano quella cartella,"
 " poi riprova."
 
-#: grillo/aggiorna.py grillo/apply_pending.py
+#: grillo/aggiorna.py
 msgid "I could not apply the update: a Grillo folder was locked. I will try again at the next start."
 msgstr ""
 "Non sono riuscito ad applicare l'aggiornamento: una cartella di Grillo era bloccata. Riprovo al "
 "prossimo avvio."
 
+#: grillo/apply_pending.py
+msgid "I could not apply the update: a Grillo folder was locked. Press Grillo plus U to try again."
+msgstr ""
+"Non sono riuscito ad applicare l'aggiornamento: una cartella di Grillo era bloccata. Premi Grillo"
+" più U per riprovare."
+
 #: grillo/updater.py
 msgid "I could not download the update. Try again later."
 msgstr "Non sono riuscito a scaricare l'aggiornamento. Riprova più tardi."
+
+#: grillo/updater.py
+msgid "I could not go back to the previous version."
+msgstr "Non sono riuscito a tornare alla versione precedente."
 
 #: grillo/updater.py
 msgid "I could not restart Grillo. Close it and open it again yourself."
@@ -2951,6 +2961,12 @@ msgstr ""
 "più U."
 
 #: grillo/updater.py
+msgid "The assistant is working again: press Grillo plus U again to apply the update."
+msgstr ""
+"L'assistente ha ripreso a lavorare: premi di nuovo tasto Grillo più U per applicare "
+"l'aggiornamento."
+
+#: grillo/updater.py
 msgid "The assistant is working: try again in a moment."
 msgstr "L'assistente sta lavorando: riprova tra poco."
 
@@ -3167,6 +3183,10 @@ msgstr "Il testo è lungo: leggilo e confermalo nella console (s/n)"
 msgid "The update address is not allowed"
 msgstr "L'indirizzo dell'aggiornamento non è tra quelli ammessi"
 
+#: grillo/apply_pending.py
+msgid "The update could not be prepared: I am discarding it"
+msgstr "Non sono riuscito a preparare l'aggiornamento: lo scarto"
+
 #: grillo/aggiorna.py
 msgid "The update did not finish: I put the previous version back."
 msgstr "L'aggiornamento non è finito: ho rimesso la versione precedente."
@@ -3218,6 +3238,10 @@ msgid ""
 msgstr ""
 "L'aggiornamento è pronto. Quando l'assistente ha finito premi di nuovo tasto Grillo più U, oppure"
 " si applica al prossimo avvio."
+
+#: grillo/updater.py
+msgid "The update is ready. When the assistant has finished, press Grillo plus U again."
+msgstr "L'aggiornamento è pronto. Quando l'assistente ha finito, premi di nuovo Grillo più U."
 
 #: grillo/aggiorna.py
 msgid "The update signature is not valid"
@@ -3293,7 +3317,7 @@ msgstr "Non ci sono {things} {where}"
 msgid "There is a problem"
 msgstr "C'è un problema"
 
-#: grillo/apply_pending.py grillo/updater.py
+#: grillo/updater.py
 msgid "There is no previous version to go back to."
 msgstr "Non c'è una versione precedente a cui tornare."
 
@@ -3380,6 +3404,10 @@ msgstr "Tempo scaduto, non ho fatto niente"
 #: grillo/reader.py
 msgid "To close Grillo, press Grillo plus Q again"
 msgstr "Per chiudere Grillo premi di nuovo Grillo più Q"
+
+#: grillo/updater.py
+msgid "To go back to the previous version an administrator is needed."
+msgstr "Per tornare alla versione precedente serve un amministratore."
 
 #: grillo/reader.py
 msgid "Touchpad mode did not start"

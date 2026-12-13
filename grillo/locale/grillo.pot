@@ -1468,12 +1468,20 @@ msgid ""
 "again."
 msgstr ""
 
-#: grillo/aggiorna.py grillo/apply_pending.py
+#: grillo/aggiorna.py
 msgid "I could not apply the update: a Grillo folder was locked. I will try again at the next start."
+msgstr ""
+
+#: grillo/apply_pending.py
+msgid "I could not apply the update: a Grillo folder was locked. Press Grillo plus U to try again."
 msgstr ""
 
 #: grillo/updater.py
 msgid "I could not download the update. Try again later."
+msgstr ""
+
+#: grillo/updater.py
+msgid "I could not go back to the previous version."
 msgstr ""
 
 #: grillo/updater.py
@@ -2824,6 +2832,10 @@ msgid ""
 msgstr ""
 
 #: grillo/updater.py
+msgid "The assistant is working again: press Grillo plus U again to apply the update."
+msgstr ""
+
+#: grillo/updater.py
 msgid "The assistant is working: try again in a moment."
 msgstr ""
 
@@ -3020,6 +3032,10 @@ msgstr ""
 msgid "The update address is not allowed"
 msgstr ""
 
+#: grillo/apply_pending.py
+msgid "The update could not be prepared: I am discarding it"
+msgstr ""
+
 #: grillo/aggiorna.py
 msgid "The update did not finish: I put the previous version back."
 msgstr ""
@@ -3068,6 +3084,10 @@ msgstr ""
 msgid ""
 "The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply"
 " at the next start."
+msgstr ""
+
+#: grillo/updater.py
+msgid "The update is ready. When the assistant has finished, press Grillo plus U again."
 msgstr ""
 
 #: grillo/aggiorna.py
@@ -3140,7 +3160,7 @@ msgstr ""
 msgid "There is a problem"
 msgstr ""
 
-#: grillo/apply_pending.py grillo/updater.py
+#: grillo/updater.py
 msgid "There is no previous version to go back to."
 msgstr ""
 
@@ -3224,6 +3244,10 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "To close Grillo, press Grillo plus Q again"
+msgstr ""
+
+#: grillo/updater.py
+msgid "To go back to the previous version an administrator is needed."
 msgstr ""
 
 #: grillo/reader.py

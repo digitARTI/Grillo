@@ -6,7 +6,10 @@ r"""The installation steps without windows: closing Grillo and removing the user
     python -m grillo.installa_passi --clean-data                removes the user's settings, memory and keys
     python -I -m grillo.installa_passi --apply-pending --folder DIR
                                                                 the system task \Grillo\Aggiorna (all-users install,
-                                                                as SYSTEM): carries out the request in the inbox
+                                                                as SYSTEM): carries out the requests in the inbox
+    python -I -m grillo.installa_passi --torna-indietro --folder DIR
+                                                                as an administrator (all-users install): puts the
+                                                                previous version back, one step
 
 The Italian spellings --ferma, --pulisci-dati and --cartella are compiled into every installer and uninstaller up to
 0.2.1 (and the installer's StopGrillo still writes them, see installatore/grillo.iss): they are accepted forever,
@@ -91,6 +94,8 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
                         dest="clean_data")
     parser.add_argument("--apply-pending", action="store_true", dest="apply_pending",
                         help="as SYSTEM: carry out the request waiting in the inbox (all-users install of --folder)")
+    parser.add_argument("--torna-indietro", action="store_true", dest="roll_back",
+                        help="elevated: put the previous version back (all-users install of --folder)")
     parser.add_argument("--folder", type=Path, help="the Grillo folder", dest="folder")
     hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
     parser.add_argument("--ferma", action="store_true", dest="stop", **hidden)
@@ -107,6 +112,13 @@ def main() -> None:
         from . import apply_pending  # it sets up its own log, in the state folder
 
         sys.exit(apply_pending.main(args.folder))
+    if args.roll_back:
+        if not args.folder:
+            sys.exit(2)
+        from . import apply_pending
+
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        sys.exit(apply_pending.rollback_as_admin(args.folder))
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.stop and args.folder:
         print(f"Stopped {stop_running(args.folder)} processes")

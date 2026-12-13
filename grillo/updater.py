@@ -91,7 +91,7 @@ class Updater:
             self.say(_("The assistant is working: try again in a moment."))
             return
         if self._all_users():
-            self._back_with_task()
+            self._back_as_admin()
             return
         if not aggiorna.ask_rollback(self.root):
             self.say(_("There is no previous version to go back to."))
@@ -99,18 +99,22 @@ class Updater:
         self.say(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))
         self._restart_after_phrase()
 
-    def _back_with_task(self) -> None:
+    def _back_as_admin(self) -> None:
+        """All-users install: only an administrator goes back (installa_passi --torna-indietro, through the UAC prompt);
+        the system task never does."""
         if not (self.root / "grillo.vecchia").is_dir():
             self.say(_("There is no previous version to go back to."))
             return
-        self.say(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))
-        if self.stopped.wait(RESTART_WAIT):
-            return
-        outcome = system_task.request({"azione": "torna_indietro"}, [], root=self.root)
-        if outcome.get("esito") == "tornato_indietro":
-            self._relaunch_after(outcome)
+        result = system_task.rollback_elevated(self.root)
+        if result == "ok":
+            self.say(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))
+            self._restart_after_phrase()
+        elif result == "niente":
+            self.say(_("There is no previous version to go back to."))
+        elif result == "annullato":
+            self.say(_("To go back to the previous version an administrator is needed."))
         else:
-            self.say(system_task.text(outcome))
+            self.say(_("I could not go back to the previous version."))
 
     def _restart_after_phrase(self) -> None:
         if self.stopped.wait(RESTART_WAIT):  # Grillo is already closing: no surprise restart
@@ -247,13 +251,19 @@ class Updater:
 
     def _restart(self) -> None:
         if self.busy():
-            self.say(_("The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply at the next start."))
+            if self._all_users():  # nothing applies at the next start: only the task, when asked
+                self.say(_("The update is ready. When the assistant has finished, press Grillo plus U again."))
+            else:
+                self.say(_("The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply at the next start."))
             return
         self.say(_("I am restarting to update, I will be back in a few seconds."))
         if self.stopped.wait(RESTART_WAIT):  # Grillo is already closing: no surprise restart
             return
         if self.busy():  # during the seconds of the sentence the user started working again
-            self.say(_("The assistant is working again: I will apply the update at the next start, or press Grillo plus U again."))
+            if self._all_users():
+                self.say(_("The assistant is working again: press Grillo plus U again to apply the update."))
+            else:
+                self.say(_("The assistant is working again: I will apply the update at the next start, or press Grillo plus U again."))
             return
         if self._all_users():
             self._apply_with_task()

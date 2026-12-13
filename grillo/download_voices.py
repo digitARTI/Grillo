@@ -28,7 +28,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import install_mode, system_task
 from .i18n import _
-from .model_urls import HF_URL, PIPER_REVISIONS, PIPER_VOICES, ENGLISH_PIPER_VOICES
+from .model_urls import HF_URL, KOKORO_MODEL, KOKORO_URL, KOKORO_VOICES, PIPER_REVISIONS, PIPER_VOICES, ENGLISH_PIPER_VOICES
 
 log = logging.getLogger("grillo.download_voices")
 
@@ -201,3 +201,24 @@ def download_all(voices: list[dict], where: Path | None = None, progress: Callab
         done += weight
         ok.append(v)
     return ok
+
+
+def install_kokoro(fetch=None) -> None:
+    """All-users install: the two Kokoro files, downloaded in the user's folder and put in modelli\\kokoro by the
+    system task, which checks them against modelli.sha256 of the install. VoiceError if it does not install them."""
+    import urllib.request
+
+    staging = install_mode.data_dir() / "voci_da_installare"
+    staging.mkdir(parents=True, exist_ok=True)
+    files = [staging / name for name in (KOKORO_MODEL, KOKORO_VOICES)]
+    try:
+        for f in files:
+            log.info("Downloading %s...", f.name)
+            (fetch or urllib.request.urlretrieve)(KOKORO_URL.format(name=f.name), f)
+        outcome = system_task.request({"azione": "voce", "nome": "kokoro"}, files, timeout=600.0)
+    finally:
+        for f in files:
+            f.unlink(missing_ok=True)
+    if outcome.get("esito") != "voce_installata":
+        log.warning("Kokoro not installed by the task: %s", outcome.get("esito"))
+        raise VoiceError(system_task.text(outcome))

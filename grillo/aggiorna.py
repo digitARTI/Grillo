@@ -313,6 +313,12 @@ def _cart(root: Path) -> Path:
     return _state_dir(root)
 
 
+def _new_dir(root: Path) -> Path:
+    """Where the new version is extracted: aggiornamenti\\nuova; for all users grillo.nuova next to grillo\\ (same
+    volume for the rename, and the permissions of Program Files)."""
+    return root / "grillo.nuova" if (root / "all-users.json").exists() else _cart(root) / "nuova"
+
+
 def _read(path: Path, default):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -340,7 +346,7 @@ def _discard(root: Path, version: str) -> None:
 def prepare(path: Path, d: Available, root: Path) -> None:
     """Extracts the zip (already downloaded and checked) into aggiornamenti\\nuova and marks it ready."""
     check_zip(path)
-    new_one = _cart(root) / "nuova"
+    new_one = _new_dir(root)
     shutil.rmtree(new_one, ignore_errors=True)
     with zipfile.ZipFile(path) as z:
         z.extractall(new_one)
@@ -361,7 +367,7 @@ def _rename(since: Path, a: Path) -> None:
 def applica(root: Path) -> str | None:
     """Swaps grillo\\ with the ready version (Grillo must be stopped). The version applied, or None."""
     ready_flag = _cart(root) / "pronto.json"
-    new_one = _cart(root) / "nuova" / "grillo"
+    new_one = _new_dir(root) / "grillo"
     grillo, old = root / "grillo", root / "grillo.vecchia"
     if not ready_flag.exists() or not grillo.is_dir():  # without grillo\\ nothing is touched: the old one is the only copy
         return None
@@ -386,7 +392,7 @@ def applica(root: Path) -> str | None:
     try:
         _write(_cart(root) / "stato.json", {**_read(_cart(root) / "stato.json", {}), "ultima": info["versione"]})
         ready_flag.unlink(missing_ok=True)
-        shutil.rmtree(_cart(root) / "nuova", ignore_errors=True)
+        shutil.rmtree(_new_dir(root), ignore_errors=True)
     except OSError:
         log.exception("Update applied, but the state file cannot be written")
     return info["versione"]

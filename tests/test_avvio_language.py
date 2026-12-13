@@ -118,7 +118,10 @@ def test_avvio_does_not_write_when_all_users(environment, monkeypatch):
     state.mkdir(parents=True)
     (state / "in_prova.json").write_text(json.dumps({"versione": "1.1", "avvii": 5, "fallita": True}))
     (state / "pronto.json").write_text(json.dumps({"versione": "1.2"}))
-    (state / "esito.json").write_text(json.dumps({"esito": "applicato", "versione": "1.1", "id": "abc"}))
+    (state / "esiti").mkdir()
+    (state / "esiti" / "S-1-5-21-1-2-3-1001.json").write_text(json.dumps({"esito": "applicato", "versione": "1.1",
+                                                                         "id": "abc"}))
+    monkeypatch.setattr(avvio, "_user_sid", lambda: "S-1-5-21-1-2-3-1001")
     monkeypatch.setattr(avvio, "ROOT", root)
     monkeypatch.setenv("PROGRAMDATA", str(programdata))
     monkeypatch.setenv("GRILLO_LANGUAGE", "en")
@@ -139,3 +142,33 @@ def test_avvio_does_not_write_when_all_users(environment, monkeypatch):
     assert "GRILLO_NOTICE" not in os.environ
     avvio.main()  # an ordinary start
     assert "GRILLO_NOTICE" not in os.environ and (_tree(root), _tree(programdata)) == before
+
+
+def test_avvio_all_users_broken_update_only_says_so(environment, monkeypatch):
+    """All-users install, grillo\\ does not start: nothing goes back by itself (only an administrator does); the log
+    and a message say how."""
+    root, programdata, local = environment / "Grillo", environment / "ProgramData", environment / "Local"
+    (root / "grillo").mkdir(parents=True)
+    (root / "grillo.vecchia").mkdir()
+    (root / "all-users.json").write_text("{}", encoding="utf-8")
+    (programdata / "Grillo" / "arrivo").mkdir(parents=True)
+    monkeypatch.setattr(avvio, "ROOT", root)
+    monkeypatch.setenv("PROGRAMDATA", str(programdata))
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    monkeypatch.setenv("GRILLO_LANGUAGE", "it")
+    monkeypatch.setattr(avvio, "_already_open", lambda: False)
+    monkeypatch.setattr(avvio, "_relaunch", lambda: pytest.fail("no restart"))
+    monkeypatch.setattr(avvio.subprocess, "run", lambda *a, **k: pytest.fail("the system task is not asked"))
+    shown = []
+    monkeypatch.setattr(avvio, "_show", shown.append)
+
+    def broken(*a, **k):
+        raise ImportError("grillo rotto")
+    monkeypatch.setattr(avvio.runpy, "run_module", broken)
+    monkeypatch.setattr(sys, "argv", ["avvio"])
+    before = (_tree(root), _tree(programdata))
+    with pytest.raises(ImportError):
+        avvio.main()
+    assert (_tree(root), _tree(programdata)) == before
+    assert shown == [avvio.TEXTS["non_parte"]["it"]] and "Grillo: versione precedente" in shown[0]
+    assert avvio.TEXTS["non_parte"]["it"] in (local / "Grillo" / "logs" / "avvio.log").read_text(encoding="utf-8")
