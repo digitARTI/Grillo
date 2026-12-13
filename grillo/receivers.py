@@ -394,9 +394,28 @@ class JawsObject:
 
 
 def create_jaws_object() -> JawsObject:
-    """Called by pywin32 when an application asks for the object: its name is in the registry
-    (PythonCOM key), because pywin32 does not let the class factory be written in Python."""
+    """A new object for an application that asks for FreedomSci.JawsApi (bound_create_instance)."""
     return JawsObject()
+
+
+def bound_create_instance(clsid, iid):
+    """What pywin32's class factory (MakePyFactory) calls, as win32com.server.policy.CreateInstance, when an
+    application asks for the object: JawsObject, bound here, never read from the registry.
+
+    pywin32's own CreateInstance reads CLSID\\{...}\\PythonCOM (the class), PythonCOMPath (folders put in sys.path),
+    PythonCOMPolicy and PythonCOMDispatcher from HKEY_CLASSES_ROOT, which includes the user's
+    HKCU\\Software\\Classes: any normal program of the user could make the reader import its module, and in the core
+    with uiAccess that is code at the level of administrators' windows. The factory looks this name up in
+    win32com.server.policy at every call (pywin32, PyFactory.cpp), so the receiver puts this function there; the reader
+    serves no other Python class."""
+    import pythoncom
+    import winerror
+    from win32com.server import policy
+    from win32com.server.exception import COMException
+
+    if str(clsid).upper() != CLSID_GRILLO_JAWS:
+        raise COMException(hresult=winerror.CLASS_E_CLASSNOTAVAILABLE)
+    return pythoncom.WrapObject(policy.DefaultPolicy(create_jaws_object()), iid)
 
 
 def _progid_of(root) -> str | None:
@@ -425,7 +444,11 @@ def remove_registration() -> None:
     It is called at close, at startup (the leftovers of a crash) and from the uninstaller."""
     import winreg
 
-    keys = ["CLSID\\" + CLSID_GRILLO_JAWS + "\\PythonCOM", "CLSID\\" + CLSID_GRILLO_JAWS]
+    # PythonCOM: written by older versions; the others: pywin32's names, if a program put them there (they are never
+    # read, but with them the class key could not be deleted).
+    keys = ["CLSID\\" + CLSID_GRILLO_JAWS + "\\" + name
+            for name in ("PythonCOM", "PythonCOMPath", "PythonCOMPolicy", "PythonCOMDispatcher")]
+    keys.append("CLSID\\" + CLSID_GRILLO_JAWS)
     mine = _progid_of(winreg.HKEY_CURRENT_USER)
     if mine is not None and mine.upper() == CLSID_GRILLO_JAWS:   # the name is removed only if it is ours
         keys = [PROGID_JAWS + "\\CLSID", PROGID_JAWS] + keys
@@ -462,10 +485,10 @@ class JawsReceiver:
         # registrations of other programs inside.
         winreg.CloseKey(winreg.CreateKey(winreg.HKEY_CURRENT_USER, _CLASSES + "CLSID"))
         name = "Grillo: messaggi destinati a JAWS"
-        # PythonCOM tells pywin32 what to create; there is no LocalServer32, so nothing to start.
+        # No PythonCOM key: the class is bound in code (bound_create_instance). No LocalServer32 either, so nothing
+        # to start.
         for below, value in ((PROGID_JAWS, name), (PROGID_JAWS + "\\CLSID", CLSID_GRILLO_JAWS),
-                              ("CLSID\\" + CLSID_GRILLO_JAWS, name),
-                              ("CLSID\\" + CLSID_GRILLO_JAWS + "\\PythonCOM", __name__ + ".create_jaws_object")):
+                              ("CLSID\\" + CLSID_GRILLO_JAWS, name)):
             key = ctypes.c_void_p()
             outcome = advapi.RegCreateKeyExW(
                 ctypes.c_void_p(winreg.HKEY_CURRENT_USER), ctypes.c_wchar_p(_CLASSES + below), 0, None,
@@ -510,6 +533,9 @@ class JawsReceiver:
                 remove_registration()
                 try:
                     self._register()
+                    from win32com.server import policy
+
+                    policy.CreateInstance = bound_create_instance   # never the class named in the registry
                     factory = pythoncom.MakePyFactory(CLSID_GRILLO_JAWS)
                     token = pythoncom.CoRegisterClassObject(
                         CLSID_GRILLO_JAWS, factory, pythoncom.CLSCTX_LOCAL_SERVER, pythoncom.REGCLS_MULTIPLEUSE)
