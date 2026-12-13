@@ -392,7 +392,12 @@ $d = $t.Definition
     assert r.returncode == 0, r.stderr
     task = json.loads(r.stdout)
     assert task["user"] in ("S-1-5-18", "SYSTEM") and task["multiple"] == 2 and task["limit"] == "PT15M"
-    assert task["triggers"] == 0 and "(A;;FRFX;;;AU)" in task["sd"]
+    assert task["triggers"] == 0
+    # Windows gives the descriptor back normalized (FRFX as 0x1200a9, without P, with a read ACE of its own for
+    # SYSTEM): what counts is that Authenticated Users read and run, and only SYSTEM and Administrators write.
+    aces = re.findall(r"\(A;[^;]*;([^;]*);;;([^)]*)\)", task["sd"])
+    assert ("FRFX", "AU") in aces or ("0x1200a9", "AU") in aces, task["sd"]
+    assert {who for rights, who in aces if rights not in ("FR", "FRFX", "0x1200a9")} <= {"SY", "BA"}, task["sd"]
     assert task["path"].strip('"') == str(app / "python" / "python.exe")
     assert task["arguments"] == f'-I -m grillo.installa_passi --apply-pending --folder "{app}"'
     # The folders, with the DACLs the task enforces.
