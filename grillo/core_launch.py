@@ -237,7 +237,8 @@ def shell_start(exe: Path, cwd: Path, env: dict[str, str]) -> ShellProcess:
 # --- the start file ---------------------------------------------------------------------------------------------
 
 def start_local() -> Path:
-    """%LOCALAPPDATA% of this user as SHGetKnownFolderPath gives it (the core looks there by the same rule)."""
+    """%LOCALAPPDATA% as SHGetKnownFolderPath gives it (HKCU User Shell Folders, not the environment; the core looks
+    there by the same rule)."""
     local = install_mode.known_folder(install_mode.FOLDERID_LOCAL_APP_DATA) or os.environ.get("LOCALAPPDATA")
     if not local:
         raise OSError("no LOCALAPPDATA for the start file")   # the supervisor falls back, as for any OSError
@@ -516,9 +517,10 @@ def _create_by_handle(local: Path, name: str, data: bytes) -> None:
 
 def read_start_file(name: str, local: Path | None = None) -> dict[str, str]:
     """Reads and deletes the start file name (a uuid4) of this user, by one handle: opened without following a
-    reparse point; its final path must be <LOCALAPPDATA>\\Grillo\\avvio\\<name>.json, with LOCALAPPDATA the folder
-    Windows gives for this process's user (its own final path), not the environment's; its owner the token's user;
-    one link; at most START_MAX bytes. local: that folder, for the tests. Raises StartFileError."""
+    reparse point; its final path must be <LOCALAPPDATA>\\Grillo\\avvio\\<name>.json, with LOCALAPPDATA from
+    SHGetKnownFolderPath (its own final path), not the environment's: no junction below it. That folder comes from
+    HKCU User Shell Folders, which the user may change, not from the token: what really holds is the owner, the
+    token's user. One link; at most START_MAX bytes. local: that folder, for the tests. Raises StartFileError."""
     if not START_NAME.fullmatch(name or ""):
         raise StartFileError(f"not a start file name: {name!r}")
     if sys.platform != "win32":

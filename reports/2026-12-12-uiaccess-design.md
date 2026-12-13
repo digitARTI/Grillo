@@ -143,8 +143,9 @@ Un piccolo programma C, compilato con MinGW come `nativo/nvdactl/` e committato 
   ripiegava sempre. Ora il supervisore scrive le variabili dell'elenco chiuso in un file d'avvio dell'utente,
   `%LOCALAPPDATA%\Grillo\avvio\<uuid4>.json` (file nuovo, mai sovrascritto), e passa sulla riga di comando solo
   l'uuid, mai la chiave. Il lanciatore controlla che sia un uuid4 e lo dà al nucleo (`--start-file`). Il nucleo apre
-  il file per handle senza seguire reparse point e controlla: percorso finale sotto il `LOCALAPPDATA` che Windows dà
-  per l'utente del token (niente giunzioni), proprietario l'utente del token, un solo collegamento, al massimo
+  il file per handle senza seguire reparse point e controlla: percorso finale sotto il `LOCALAPPDATA` di
+  `SHGetKnownFolderPath` (niente giunzioni; la cartella nota viene da HKCU, non dal token: la garanzia vera è il
+  proprietario), proprietario l'utente del token, un solo collegamento, al massimo
   64 KiB. Poi lo legge e lo cancella dallo stesso handle e applica solo i nomi dell'elenco. Se qualcosa non torna,
   diario e codice 3: il ripiego di sempre. Il supervisore cancella i file d'avvio rimasti da più di un minuto.
   Dettagli in `nativo/lettore/LEGGIMI.md` e in `docs/compat-contracts.md` 14.15.

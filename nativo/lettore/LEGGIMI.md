@@ -48,8 +48,8 @@ Un programma uiAccess si avvia solo con `ShellExecuteEx`, che passa dal servizio
 nuovo processo l'ambiente di chi lo chiama, ma quello predefinito dell'utente (provato su Windows 10 22H2): le
 variabili di Grillo, `GRILLO_CHANNEL` compresa, non arriverebbero. Per questo:
 
-1. il supervisore scrive `%LOCALAPPDATA%\Grillo\avvio\<uuid4>.json` (la cartella che Windows dà per l'utente, non
-   quella dell'ambiente), un file nuovo che non ne sovrascrive mai un altro, con le sole variabili dell'elenco
+1. il supervisore scrive `%LOCALAPPDATA%\Grillo\avvio\<uuid4>.json` (la cartella che dà `SHGetKnownFolderPath`, non la
+   variabile d'ambiente), un file nuovo che non ne sovrascrive mai un altro, con le sole variabili dell'elenco
    `GRILLO` qui sopra (in Python: `START_VARIABLES` di `grillo/core_launch.py`, una prova li confronta). Lo fa
    senza mai seguire una giunzione, perché in `%LOCALAPPDATA%` scrive anche un programma normale dell'utente e il
    supervisore potrebbe essere elevato:
@@ -63,8 +63,14 @@ variabili di Grillo, `GRILLO_CHANNEL` compresa, non arriverebbero. Per questo:
 3. il lanciatore controlla l'uuid e lo passa al nucleo (punto 6 di «Che cosa fa»);
 4. il nucleo apre il file per handle, senza seguire i reparse point, e controlla sull'handle che:
    - il percorso finale (`GetFinalPathNameByHandle`) sia esattamente `<LOCALAPPDATA>\Grillo\avvio\<uuid>.json`, con
-     `LOCALAPPDATA` quello che Windows dà per l'utente del processo: niente giunzioni nel percorso;
-   - il proprietario sia l'utente del token;
+     `LOCALAPPDATA` quello di `SHGetKnownFolderPath`: niente giunzioni da lì in giù;
+   - il proprietario sia l'utente del token.
+
+   La cartella nota **non** viene dal token: `SHGetKnownFolderPath` legge `User Shell Folders` in HKCU, che
+   l'utente stesso può cambiare. Il controllo del percorso esclude le giunzioni sotto quella cartella, non che
+   l'utente la sposti. La garanzia vera è il proprietario: un file dell'utente del token, che solo lui (e SYSTEM) può
+   scrivere. Un programma dello stesso utente può comunque leggere o preparare un file d'avvio, come può già
+   leggere l'ambiente del nucleo senza uiAccess (rischio accettato, sotto). Il nucleo controlla anche che il file:
    - abbia un solo collegamento e al massimo 64 KiB;
 5. lo legge dallo stesso handle, lo cancella (`FILE_DISPOSITION_INFO` sullo stesso handle) e mette nell'ambiente solo
    i nomi dell'elenco. Se il file manca o un controllo non torna, lo scrive nel diario e si ferma come quando manca
