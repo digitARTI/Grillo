@@ -334,7 +334,13 @@ def _write(path: Path, data) -> None:
 
 
 def discarded(root: Path) -> list[str]:
-    return list(_read(_cart(root) / "stato.json", {}).get("scartate", []))
+    """The discarded versions. All-users install: the users cannot read stato.json (the system task's alone), they read
+    the copy the administrator's rollback publishes, scartate.json."""
+    state = _read(_cart(root) / "stato.json", None)
+    if not isinstance(state, dict):
+        found = _read(_cart(root) / "scartate.json", [])
+        return [str(v) for v in found] if isinstance(found, list) else []
+    return list(state.get("scartate", []))
 
 
 def _discard(root: Path, version: str) -> None:

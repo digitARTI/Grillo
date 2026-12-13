@@ -26,6 +26,34 @@ from .model_urls import KOKORO_VOICES as _KOKORO_VOICES  # noqa: E402
 # All-users install: the system task refused (or did not install) the Kokoro files once. For the rest of the process
 # Grillo does not download them again (they are 340 MB): Piper speaks.
 _kokoro_refused = False
+KOKORO_REFUSED = "kokoro_rifiutato.json"  # in %LOCALAPPDATA%\\Grillo: the task refused Kokoro for this version
+
+
+def _kokoro_refused_before() -> bool:
+    """The task refused the Kokoro files for this version of Grillo (another start): with the same installed
+    modelli.sha256 it would refuse them again. A new version tries again."""
+    import json
+
+    from . import install_mode
+    from .version import VERSION
+
+    try:
+        path = install_mode.data_dir() / KOKORO_REFUSED
+        return json.loads(path.read_text(encoding="utf-8")).get("versione") == VERSION
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def _remember_kokoro_refused() -> None:
+    import json
+
+    from . import install_mode
+    from .version import VERSION
+
+    try:
+        (install_mode.data_dir() / KOKORO_REFUSED).write_text(json.dumps({"versione": VERSION}), encoding="utf-8")
+    except OSError:
+        log.warning("The refusal of Kokoro cannot be remembered", exc_info=True)
 
 
 def _sentences(text: str) -> list[str]:
@@ -184,12 +212,14 @@ class Speaker:
             from . import download_voices, install_mode
 
             if install_mode.all_users() and not all((folder / n).exists() for n in (_KOKORO_MODEL, _KOKORO_VOICES)):
-                if _kokoro_refused:  # the task said no once: not another 340 MB download in this process
+                if _kokoro_refused or _kokoro_refused_before():  # not another 340 MB download for nothing
                     raise RuntimeError("the update task did not install Kokoro")
                 try:
                     download_voices.install_kokoro()  # Program Files: the system task puts them in place
-                except Exception:
+                except Exception as e:
                     _kokoro_refused = True
+                    if getattr(e, "outcome", "") == "rifiutato":
+                        _remember_kokoro_refused()
                     raise
             folder.mkdir(parents=True, exist_ok=True)
             for name in (_KOKORO_MODEL, _KOKORO_VOICES):

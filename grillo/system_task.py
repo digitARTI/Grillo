@@ -5,7 +5,7 @@ r"""The user's side of the system task \Grillo\Aggiorna (the all-users install: 
 request() puts the files and the request (richiesta.json, with a new random id) in the user's own inbox,
 %LOCALAPPDATA%\Grillo\arrivo, in his profile, where nobody else can write; it starts the task with schtasks (any
 user who has signed in may run it, nobody but the administrators may change it) and waits for
-%PROGRAMDATA%\Grillo\stato\esiti\<SID>.json with that id: the task writes it, users can only read it. Then it
+%PROGRAMDATA%\Grillo\stato\esiti\<SID>.<id>.json: the task writes it as a new file, only this user can read it. Then it
 removes its own files: the task never deletes anything in an inbox. The task reads the inbox as this user, with the
 folder Windows gives for his token, so a moved known folder works too. Two requests of the same session wait for
 each other (the mutex Local\GrilloRichiesta): there is one richiesta.json. What the task does is in
@@ -18,7 +18,7 @@ Outcomes ("esito"): applicato, voce_installata; occupato (a Grillo of this insta
 another user), rifiutato and non_applicato (with "messaggio"), errore, tempo_scaduto (the task could not read the
 files in its time limit). From here too: errore when the task cannot be started, and tempo_scaduto when it does not
 answer in time (or another request of this session does not end). After tempo_scaduto the request stays in the inbox and the task may still serve it later (its outcome then
-waits in stato\esiti); the next request of the same user replaces it.
+waits in stato\esiti); the task deletes it when it answers the next request of the same user.
 """
 
 import json
@@ -157,7 +157,7 @@ def _request(action: dict, files: list[Path], timeout: float, root: Path | None)
         return {"esito": "errore", "messaggio": (r.stderr or r.stdout or "").strip()}
     end = time.monotonic() + timeout
     while time.monotonic() < end:
-        data = _outcome(state / OUTCOMES / f"{sid}.json")
+        data = _outcome(state / OUTCOMES / f"{sid}.{request_id}.json")
         if data and data.get("id") == request_id:
             _clean(inbox)
             return data

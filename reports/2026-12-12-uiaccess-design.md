@@ -260,22 +260,33 @@ momento giusto cancellerebbe quello che sceglie l'utente.
   diario, e si passa alla sessione dopo. Il thread è daemon e l'attività chiude con `os._exit`. Ogni richiesta è
   dentro un `except Exception`: un errore con un utente non ferma gli altri.
 - **Ordine ed esiti.** Le richieste si servono una per volta, dalla più vecchia; una richiesta già servita, con lo
-  stesso `id`, non si serve di nuovo. L'esito va in `stato\esiti\<SID>.json` con l'`id` della richiesta, e il
-  supervisore aspetta quell'`id`. Due richieste della stessa sessione si aspettano (il mutex
+  stesso `id`, non si serve di nuovo. L'esito va in un file nuovo, `stato\esiti\<SID>.<id>.json`, mai al posto di
+  un file che l'utente può aprire, e il supervisore legge il file con il suo `id`. Gli esiti vecchi di quel SID li
+  cancella SYSTEM per handle (`DELETE`, `FILE_FLAG_OPEN_REPARSE_POINT`, errori ignorati): `esiti` è di SYSTEM e gli
+  utenti non possono crearci niente. Due richieste della stessa sessione si aspettano (il mutex
   `Local\GrilloRichiesta`): c'è un solo `richiesta.json` per utente.
 - **Prima di scrivere.** `%PROGRAMDATA%\Grillo` e `stato` devono essere cartelle vere di SYSTEM o degli
   amministratori; altrimenti l'attività esce senza scrivere nulla. Il proprietario non basta: ereditando l'ACL di
   `ProgramData` gli utenti possono creare cartelle lì dentro (con CREATOR OWNER) e farne un loro mount point. Quindi,
   a ogni esecuzione e prima del diario, l'attività mette lei stessa una DACL protetta, senza ereditarietà, dall'alto
   in basso e per handle (`SetSecurityInfo`):
-  - `Grillo`, `stato` e le altre cartelle: SYSTEM e Administrators controllo completo, Users lettura ed esecuzione;
-  - `stato\esiti`: lo stesso, senza Users;
-  - ogni `esiti\<SID>.json`: lettura per quel SID, più SYSTEM e Administrators.
+  - `Grillo`: SYSTEM e Administrators controllo completo, Users lettura ed esecuzione;
+  - `stato`, `esiti`, `lavoro` e ogni altra cartella sotto: SYSTEM e Administrators, senza Users. Gli utenti
+    arrivano al loro esito per nome (il privilegio «Ignora controllo traversata» ce l'hanno tutti);
+  - ogni `esiti\<SID>.<id>.json`: lettura per quel SID, più SYSTEM e Administrators;
+  - `stato\scartate.json`: le versioni scartate, l'unico altro file che gli utenti leggono (così il loro Grillo non
+    le propone di nuovo). Lo pubblica `--go-back` come file nuovo, con la DACL già messa, e lo sostituisce con un
+    tempo massimo (un oplock dell'utente non lo blocca).
 
-  Quello che un utente ha messo lì (proprietario diverso, reparse point, file con più collegamenti) si toglie senza
-  seguirlo, dopo la DACL del padre, così non si può ricreare. Poi ricontrolla proprietario e assenza di reparse su
-  `esiti` e `lavoro`. L'installatore (Task 8) mette la stessa DACL; l'attività la fa valere. Lo stesso fa il comando
-  da amministratore `--go-back`, che controlla anche che Grillo non sia aperto per un altro utente.
+  **Quello che un utente ha messo lì non si cancella mai** (quarto giro): per percorso, con un oplock e una
+  giunzione, l'utente sceglierebbe cosa cancella SYSTEM. Se in `Grillo`, `stato`, `esiti` o `lavoro` c'è una voce
+  estranea (proprietario diverso da SYSTEM o Administrators, un reparse point, un file con più collegamenti),
+  l'attività si ferma senza servire niente (codice 3) e il diario dice quale voce va tolta, se il diario stesso non è
+  quella voce. Lo stesso fa `--go-back` (codice 5). La pulizia la fa l'installatore (Task 8): rinomina tutta
+  `%PROGRAMDATA%\Grillo` in `Grillo.<casuale>` (il rename non segue niente) e la ricrea con la DACL protetta già
+  nella `CreateDirectory`. L'attività cancella solo quello che ha creato lei: `lavoro`, gli esiti vecchi.
+  L'installatore mette la stessa DACL; l'attività la fa valere. `--go-back` controlla anche che Grillo non sia aperto
+  per un altro utente.
 - **Dove si estrae l'aggiornamento.** In `grillo.nuova`, accanto a `grillo`, sullo stesso volume e con le ACL di
   `Program Files`.
 - **Scambio interrotto.** Se manca `grillo` ed esiste `grillo.vecchia`, l'attività lo ripara.

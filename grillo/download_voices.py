@@ -221,4 +221,6 @@ def install_kokoro(fetch=None) -> None:
             f.unlink(missing_ok=True)
     if outcome.get("esito") != "voce_installata":
         log.warning("Kokoro not installed by the task: %s", outcome.get("esito"))
-        raise VoiceError(system_task.text(outcome))
+        error = VoiceError(system_task.text(outcome))
+        error.outcome = str(outcome.get("esito", ""))  # tts.py remembers a refusal, not a task that was busy
+        raise error

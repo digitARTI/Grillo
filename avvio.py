@@ -24,6 +24,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -187,7 +188,9 @@ def task_outcome() -> str:
     sid = _user_sid() if wanted else None
     if not sid:
         return ""
-    data = _json(_program_data() / "stato" / "esiti" / f"{sid}.json")
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", wanted):
+        return ""
+    data = _json(_program_data() / "stato" / "esiti" / f"{sid}.{wanted}.json")
     if data.get("id") != wanted:
         return ""
     if data.get("esito") == "applicato":

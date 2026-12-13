@@ -28,20 +28,24 @@ first, at most MAX_REQUESTS_PER_RUN per run:
    administrators write there); from then on only the copy is used. Anything that does not fit refuses that request
    only;
 2. the request is checked strictly: the action, the exact keys and types, a uuid4 "id". A request already
-   served (same id in stato\esiti\<SID>.json) is not served again until the user writes a new one;
+   served (stato\esiti\<SID>.<id>.json is there) is not served again until the user writes a new one;
 3. applica: the Ed25519 signature again, with the keys of the installed code; SHA-256 and size of the zip, BASE,
    the minimum packages, the entries of the zip (no binaries), a version newer than the installed one and not
    discarded; then the folders are swapped as aggiorna.applica does (the zip is extracted into grillo.nuova, next
    to grillo, on the same volume) and the .pyc are prepared (Python cannot write them in Program Files);
    voce: the SHA-256 comes from the installed catalog (Piper) or from the installed modelli.sha256 (Kokoro),
    never from the inbox;
-4. the outcome goes to stato\esiti\<SID>.json, with the id of the request, readable by that user only.
+4. the outcome goes to a new file, stato\esiti\<SID>.<id>.json, readable by that user only; his older ones
+   are deleted by handle.
 
 At every run, before anything else, the task protects its own folders (secure): %PROGRAMDATA%\Grillo and stato must be
-real folders owned by SYSTEM or the Administrators; then each folder under them gets a protected DACL, without
-inheritance (SYSTEM and Administrators full control, Users read; esiti without Users), and whatever a user made there
-(owned by someone else, a reparse point, a file with more links) is removed without following it, after the DACL of
-its parent, so it cannot come back. The installer sets the same DACL (Task 8); the task makes it hold.
+real folders owned by SYSTEM or the Administrators; then each folder gets a protected DACL, without inheritance, from
+the top down (SYSTEM and Administrators full control; Users read on Grillo itself only). Whatever a user made there
+(owned by someone else, a reparse point, a file with more links) is NEVER removed: by path, with an oplock and a
+junction, he would choose what SYSTEM deletes. The task stops (3) and the log names it; the installer cleans up by
+renaming the whole folder (Task 8). The task deletes only what it made itself, by handle (delete_own). Outcomes are
+new files, esiti\<SID>.<id>.json, readable by that user only; the only other file the users read is scartate.json,
+published by the administrator's rollback with a time limit.
 
 Nothing here reads a user's profile as SYSTEM: no settings, no grillo.config (they would open %APPDATA% files), and
 the texts are English (the user's supervisor translates them). The log names SIDs and fixed file names only.
@@ -58,6 +62,7 @@ import stat
 import sys
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -283,7 +288,8 @@ def _is_dir(st: os.stat_result) -> bool:
 
 
 def _remove(path: Path) -> None:
-    """Removes an entry without following anything: a link is removed itself, never what it points to."""
+    """Removes an entry of the work folder (only SYSTEM and the administrators write there) without following
+    anything: a link is removed itself, never what it points to. Never used on what a user made."""
     st = os.lstat(path)
     if _is_link(path, st):
         if _is_dir(st):
@@ -382,43 +388,82 @@ def set_dacl(path: Path, aces: list[tuple[str, int, int]], directory: bool) -> N
         handle.Close()
 
 
-def _secure_tree(folder: Path, outcomes: Path) -> None:
-    """Under a folder whose DACL is already protected: whatever is not ours is removed (owned by someone else, a
-    reparse point, a file with more links), each of our folders gets its protected DACL before what is in it is
-    looked at, each outcome its own. OSError if something cannot be removed or protected."""
+def _outcome_name(name: str) -> tuple[str, str] | None:
+    """(SID, id) of an outcome file name, <SID>.<id>.json; None if it is not one."""
+    parts = name.split(".")
+    if len(parts) == 3 and parts[2] == "json" and SID_RE.fullmatch(parts[0]) and ID_RE.fullmatch(parts[1]):
+        return parts[0], parts[1]
+    return None
+
+
+def _secure_tree(folder: Path, foreign: list[Path]) -> None:
+    """Under a folder whose DACL is already protected: each of our folders gets its protected DACL (no Users) before
+    what is in it is looked at, each outcome its own. Whatever is not ours (owned by someone else, a reparse point, a
+    file with more links) is only noted in foreign: never removed, nor followed. Removing by path what a user owns
+    would let him choose, with an oplock and a junction, what SYSTEM deletes."""
     with os.scandir(folder) as it:
-        entries = [Path(e.path) for e in it]
+        entries = sorted(Path(e.path) for e in it)
     for path in entries:
         st = os.lstat(path)
         ours = not _is_link(path, st) and (_is_dir(st) or st.st_nlink == 1) \
             and _path_owner_sid(path) in (SYSTEM_SID, ADMINISTRATORS_SID)
         if not ours:
-            log.warning("%s was not made by the task: removed", path.name)
-            _remove(path)
+            foreign.append(path)
         elif stat.S_ISDIR(st.st_mode):
-            set_dacl(path, _folder_aces(users=not _same_path(str(path), str(outcomes))), directory=True)
-            _secure_tree(path, outcomes)
-        elif _same_path(str(path.parent), str(outcomes)) and path.suffix == ".json" and SID_RE.fullmatch(path.stem):
-            set_dacl(path, _outcome_aces(path.stem), directory=False)
+            set_dacl(path, _folder_aces(users=False), directory=True)
+            _secure_tree(path, foreign)
+        elif path.parent.name == OUTCOMES and (found := _outcome_name(path.name)):
+            set_dacl(path, _outcome_aces(found[0]), directory=False)
 
 
-def secure(grillo_data: Path, state: Path) -> bool:
+def secure(grillo_data: Path, state: Path) -> list[Path] | None:
     """The task's folders made safe (see the top of the file): %PROGRAMDATA%\\Grillo and stato real and ours, a
-    protected DACL on every folder from the top down, what a user made there removed, esiti and lavoro there and
-    checked again. False (nothing else written) if they cannot be."""
+    protected DACL on every folder from the top down (Users only on Grillo itself: they read their outcome by its
+    name, Bypass traverse checking lets them through), esiti and lavoro there and checked again. [] if all is safe;
+    the entries that are not the task's (nothing is removed: the installer cleans up, Task 8); None if the folders are
+    not ours or cannot be protected."""
     if not (protected_folder(grillo_data) and protected_folder(state)):
-        return False
-    outcomes, work = state / OUTCOMES, state / WORK
+        return None
+    foreign: list[Path] = []
     try:
         set_dacl(grillo_data, _folder_aces(users=True), directory=True)
-        _secure_tree(grillo_data, outcomes)
-        for folder, users in ((outcomes, False), (work, True)):
+        _secure_tree(grillo_data, foreign)
+        if foreign:
+            return foreign
+        for folder in (state / OUTCOMES, state / WORK):
             folder.mkdir(exist_ok=True)
-            set_dacl(folder, _folder_aces(users), directory=True)
+            set_dacl(folder, _folder_aces(users=False), directory=True)
     except OSError:
         log.exception("The task's folders cannot be protected")
-        return False
-    return protected_folder(outcomes) and protected_folder(work)
+        return None
+    return [] if protected_folder(state / OUTCOMES) and protected_folder(state / WORK) else None
+
+
+def delete_own(path: Path) -> None:
+    """Deletes a file of the task's own folder through a handle of the entry itself (DELETE, the reparse point and
+    never what it leads to, delete on close). Errors are ignored: it is only tidying up."""
+    try:
+        if sys.platform != "win32":
+            os.unlink(path)
+            return
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.CreateFileW.restype = wintypes.HANDLE
+        k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                    wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        DELETE, SHARE_ALL, OPEN_EXISTING = 0x00010000, 0x7, 3
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAG_DELETE_ON_CLOSE = 0x00200000, 0x04000000
+        FILE_FLAG_BACKUP_SEMANTICS = 0x02000000  # a junction too: the link goes, what it leads to stays
+        handle = k32.CreateFileW(str(path), DELETE, SHARE_ALL, None, OPEN_EXISTING,
+                                 FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_BACKUP_SEMANTICS,
+                                 None)
+        if handle not in (None, wintypes.HANDLE(-1).value):
+            k32.CloseHandle(handle)
+    except OSError:
+        pass
 
 
 # --- the request -------------------------------------------------------------------------------------------------
@@ -462,7 +507,7 @@ def _expected_files(request: dict) -> dict[str, int]:
 
 def sessions() -> list[User]:
     """The users of the active sessions (WTSEnumerateSessions), each with an impersonation token from
-    WTSQueryUserToken (SYSTEM only). Only user accounts (SID_RE), each once."""
+    WTSQueryUserToken (SYSTEM only). Only user accounts (SID_RE), each once. Whoever calls closes the tokens."""
     import win32security
     import win32ts
 
@@ -534,8 +579,8 @@ def _cancel_io(thread: threading.Thread) -> None:
 abandoned: list[threading.Thread] = []  # worker threads still held when their time ran out
 
 
-def _timed(work: Callable[[threading.Event], object], sid: str):
-    """work(cancelled) in a worker thread, for at most READ_TIMEOUT seconds: its result, or its exception. When the
+def _timed(work: Callable[[threading.Event], object], sid: str, seconds: float | None = None):
+    """work(cancelled) in a worker thread, for at most seconds (READ_TIMEOUT if not given): its result, or its exception. When the
     time runs out: cancelled is set, the thread's I/O cancelled, the thread abandoned, TimedOut."""
     result: dict = {}
     cancelled = threading.Event()
@@ -548,12 +593,13 @@ def _timed(work: Callable[[threading.Event], object], sid: str):
 
     thread = threading.Thread(target=target, daemon=True, name="grillo-lettura")
     thread.start()
-    thread.join(READ_TIMEOUT)
+    seconds = READ_TIMEOUT if seconds is None else seconds
+    thread.join(seconds)
     if thread.is_alive():
         cancelled.set()
         _cancel_io(thread)
         abandoned.append(thread)
-        log.warning("Request of %s: the files were not read in %.0f seconds, abandoned", sid, READ_TIMEOUT)
+        log.warning("Request of %s: the files were not read in %.0f seconds, abandoned", sid, seconds)
         raise TimedOut()
     if "error" in result:
         raise result["error"]
@@ -573,21 +619,55 @@ def _read_request(user: User, cancelled: threading.Event) -> tuple[int, bytes] |
         os.close(fd)
 
 
-def _gather(user: User, files: dict[str, int], work: Path, cancelled: threading.Event) -> None:
-    """The files of a request, opened as the user, copied as SYSTEM into work."""
-    opened: list[tuple[str, int, int]] = []
+COPY_SECONDS_PER_10MB = 1.0  # the copy's time limit: READ_TIMEOUT, plus this for every 10 MB (Kokoro: 340 MB)
+
+
+def _open_all(user: User, files: dict[str, int], cancelled: threading.Event) -> list[tuple[str, int, int, int]]:
+    """The files of a request opened as the user: (name, maximum, descriptor, size)."""
+    opened: list[tuple[str, int, int, int]] = []
     try:
         with impersonating(user) as local:
             for name, maximum in files.items():
                 try:
-                    opened.append((name, maximum, _open_checked(_inbox(local) / name, user.sid, maximum)[0]))
+                    fd, st = _open_checked(_inbox(local) / name, user.sid, maximum)
                 except FileNotFoundError:
                     raise _refused() from None
-        for name, maximum, fd in opened:  # as SYSTEM again: work is ours
+                opened.append((name, maximum, fd, st.st_size))
+    except BaseException:
+        _close_all(opened)
+        raise
+    if cancelled.is_set():  # too late: the caller has given up
+        _close_all(opened)
+        raise TimedOut()
+    return opened
+
+
+def _gather(user: User, files: dict[str, int], work: Path) -> None:
+    """The files of a request, opened as the user (within READ_TIMEOUT), copied as SYSTEM into work (within a time
+    that grows with their size)."""
+    opened = _timed(lambda cancelled: _open_all(user, files, cancelled), user.sid)
+    total = sum(size for _name, _maximum, _fd, size in opened)
+    seconds = READ_TIMEOUT + COPY_SECONDS_PER_10MB * total / (10 << 20)
+
+    def copy(cancelled):
+        for name, maximum, fd, _size in opened:  # as SYSTEM: work is ours
             _copy(fd, maximum, work / name, cancelled)
-    finally:
-        for _name, _maximum, fd in opened:
+    try:
+        _timed(copy, user.sid, seconds)
+    except TimedOut:
+        raise  # the abandoned thread may still read them: left open (a number reused could be read in their place)
+    except BaseException:
+        _close_all(opened)
+        raise
+    _close_all(opened)
+
+
+def _close_all(opened: list[tuple[str, int, int, int]]) -> None:
+    for _name, _maximum, fd, _size in opened:
+        try:
             os.close(fd)
+        except OSError:
+            pass
 
 
 # --- the installed version ---------------------------------------------------------------------------------------
@@ -714,8 +794,7 @@ def _voice(root: Path, work: Path, name: str) -> dict:
 def _serve(root: Path, user: User, work: Path, keys: tuple[str, ...], request: dict,
            running_elsewhere: Callable[[str], bool]) -> dict:
     _fresh_folder(work)
-    files = _expected_files(request)
-    _timed(lambda cancelled: _gather(user, files, work, cancelled), user.sid)
+    _gather(user, _expected_files(request), work)
     if request["azione"] == "applica":
         if running_elsewhere(user.sid):
             return {"esito": "occupato"}  # never swap the folders under a Grillo that runs
@@ -730,8 +809,8 @@ def _answer(root: Path, user: User, data: bytes, state: Path, keys: tuple[str, .
     try:
         request = parse_request(data)
     except Refused as e:
-        return {"esito": "rifiutato", "messaggio": str(e), "id": ""}
-    if aggiorna._read(outcomes / f"{user.sid}.json", {}).get("id") == request["id"]:
+        return {"esito": "rifiutato", "messaggio": str(e), "id": _request_id(data)}
+    if os.path.lexists(outcomes / f"{user.sid}.{request['id']}.json"):
         return None  # already served: the user writes a new request to ask again
     log.info("Request of %s: %s", user.sid, request["azione"])
     try:
@@ -753,20 +832,38 @@ def _answer(root: Path, user: User, data: bytes, state: Path, keys: tuple[str, .
     return outcome
 
 
+def _request_id(data: bytes) -> str:
+    """The id of a request that is not valid, if it has a good one: its outcome can then be given."""
+    try:
+        request_id = json.loads(data.decode("utf-8")).get("id")
+    except (ValueError, AttributeError):
+        return ""
+    return request_id if type(request_id) is str and ID_RE.fullmatch(request_id) else ""
+
+
 def _write_outcome(outcomes: Path, sid: str, outcome: dict) -> None:
-    """stato\\esiti\\<SID>.json, readable by that user only (and SYSTEM, the Administrators)."""
-    path = outcomes / f"{sid}.json"
-    aggiorna._write(path, outcome)
+    """stato\\esiti\\<SID>.<id>.json, a new file (never one a user may hold open), readable by that user only (and
+    SYSTEM, the Administrators); then the older outcomes of that user are deleted by handle. Without a good id there is
+    nobody waiting: nothing is written."""
+    if not outcome.get("id"):
+        return
+    path = outcomes / f"{sid}.{outcome['id']}.json"
+    with open(path, "x", encoding="utf-8") as f:  # esiti gives Users nothing: nobody else sees it until the DACL
+        json.dump(outcome, f, ensure_ascii=False)
     try:
         set_dacl(path, _outcome_aces(sid), directory=False)
     except OSError:
         log.exception("The outcome for %s cannot be protected", sid)
+    with os.scandir(outcomes) as it:
+        older = [Path(e.path) for e in it if (_outcome_name(e.name) or ("", ""))[0] == sid and e.name != path.name]
+    for old in older:
+        delete_own(old)
 
 
 def run(root: Path, users: list[User], state: Path, keys: tuple[str, ...],
         running_elsewhere: Callable[[str], bool]) -> dict[str, dict]:
     """Serves the requests waiting in the inboxes of these users, read as each of them, one at a time, oldest first, at
-    most MAX_REQUESTS_PER_RUN. {SID: outcome} of those served; each outcome is also written to state\\esiti\\<SID>.json
+    most MAX_REQUESTS_PER_RUN. {SID: outcome} of those served; each outcome is also written to state\\esiti\\<SID>.<id>.json
     with the id of its request. running_elsewhere(sid): a Grillo of this install runs for someone other than that
     user. Whatever goes wrong with one user is logged, and the next is served."""
     if aggiorna._cart(root).resolve() != state.resolve():
@@ -887,15 +984,40 @@ def _parent_user() -> str | None:
         return None
 
 
-def _prepare_state(root: Path) -> Path | None:
+def _prepare_state(root: Path) -> tuple[Path | None, list[Path]]:
     """What main and rollback_as_admin do first: the real %PROGRAMDATA% (SHGetKnownFolderPath, also for install_mode
-    and aggiorna), and the task's folders made safe (secure). The state folder, or None if they are not safe."""
+    and aggiorna), and the task's folders made safe (secure). (the state folder, []) if they are; (None, the entries
+    that are not the task's) if a user made something there; (None, []) if they are not ours at all."""
     data = program_data()
     if data is None:
-        return None
+        return None, []
     os.environ["PROGRAMDATA"] = str(data)  # install_mode and aggiorna read it: the real one
     state = install_mode.state_dir(root)
-    return state if secure(data / "Grillo", state) else None
+    foreign = secure(data / "Grillo", state)
+    if foreign is None:
+        return None, []
+    return (None, foreign) if foreign else (state, [])
+
+
+def _foreign_text(path: Path) -> str:
+    return (f"{path} was not made by the Grillo task: nothing changed. An administrator must remove it (reinstalling "
+            "Grillo does it).")
+
+
+def publish_discarded(root: Path) -> None:
+    """stato\\\\scartate.json: the discarded versions, the only file of stato the users read (stato.json is the task's
+    alone), so their Grillo does not offer them again. A new file, its DACL (Users read) set before it takes the
+    place of the old one; the replace runs with a time limit (a user may hold the old one with an oplock)."""
+    state = aggiorna._cart(root)
+    new = state / f"scartate.{uuid.uuid4().hex}.tmp"
+    try:
+        with open(new, "x", encoding="utf-8") as f:
+            json.dump(aggiorna.discarded(root), f)
+        set_dacl(new, [(SYSTEM_SID, FULL, 0), (ADMINISTRATORS_SID, FULL, 0), (USERS_SID, READ, 0)], directory=False)
+        _timed(lambda cancelled: os.replace(new, state / "scartate.json"), "scartate.json")
+    except (OSError, TimedOut):
+        log.warning("The discarded versions cannot be published", exc_info=True)
+        delete_own(new)
 
 
 def rollback_as_admin(folder: Path) -> int:
@@ -911,7 +1033,10 @@ def rollback_as_admin(folder: Path) -> int:
     if not is_elevated():
         print("Going back to the previous version needs an administrator: run this elevated.", file=sys.stderr)
         return 3
-    if _prepare_state(root) is None:
+    state, foreign = _prepare_state(root)
+    if state is None:
+        for path in foreign:
+            print(_foreign_text(path), file=sys.stderr)
         print("The Grillo folders in ProgramData are not safe: nothing changed.", file=sys.stderr)
         return 5
     recover_interrupted(root)
@@ -923,6 +1048,7 @@ def rollback_as_admin(folder: Path) -> int:
         return 4
     version = aggiorna._read(aggiorna._cart(root) / "stato.json", {}).get("ultima", "")
     aggiorna._go_back(root, str(version), requested=True)
+    publish_discarded(root)
     _compile(root)
     print("Grillo is back to version", installed_version(root)[0])
     return 0
@@ -936,27 +1062,46 @@ def _exit(code: int) -> None:
 
 def main(folder: Path) -> int:
     """The task's entry point. 0: the requests were served; 2: the folder is not this all-users install; 3: the
-    Grillo folders under %PROGRAMDATA% are not safe (nothing is written, not even the log)."""
+    Grillo folders under %PROGRAMDATA% are not safe: nothing is served or removed, and the log (if it is not itself
+    one of them) says which entry a user made there."""
     os.environ["GRILLO_LANGUAGE"] = "en"  # no user here: no settings file is opened to choose the language
     root = Path(folder).resolve()
     if not this_install(root):
         return 2
-    state = _prepare_state(root)
+    state, foreign = _prepare_state(root)
     if state is None:
+        log_folder = install_mode.state_dir(root)
+        # The log only if stato is ours and attivita.log is not one of the foreign entries (a link, a hard link).
+        if foreign and not any(_same_path(str(f), str(log_folder / "attivita.log")) for f in foreign):
+            _log_to(log_folder)
+            for path in foreign:
+                log.error(_foreign_text(path))
         return 3
-    try:  # only now: a file a user had put in its place (a link) is gone
+    _log_to(state)  # only now: stato and what is in it are the task's
+    users: list[User] = []
+    try:
+        users = sessions()
+        run(root, users, state, aggiorna.KEYS, lambda sid: grillo_running_elsewhere(root, account_name(sid)))
+    except Exception:
+        log.exception("The task stopped")
+    finally:
+        for user in users:
+            _close(user.token)
+    _exit(0)
+    return 0
+
+
+def _log_to(state: Path) -> None:
+    try:
         logging.basicConfig(filename=str(state / "attivita.log"), filemode="w", level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     except OSError:
         pass
+
+
+def _close(token) -> None:
     try:
-        users = sessions()
+        if token is not None and hasattr(token, "Close"):
+            token.Close()
     except Exception:
-        log.exception("The sessions cannot be listed")
-        users = []
-    try:
-        run(root, users, state, aggiorna.KEYS, lambda sid: grillo_running_elsewhere(root, account_name(sid)))
-    except Exception:
-        log.exception("The task stopped")
-    _exit(0)
-    return 0
+        pass

@@ -125,16 +125,26 @@ def _run(env, busy: bool = False) -> dict | None:
     return apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: busy).get(SID)
 
 
+def _outcomes(env, sid: str = SID) -> list[Path]:
+    folder = env.state / "esiti"
+    return sorted(folder.glob(f"{sid}.*.json")) if folder.is_dir() else []
+
+
 def _outcome(env, sid: str = SID) -> dict:
-    return json.loads((env.state / "esiti" / f"{sid}.json").read_text(encoding="utf-8"))
+    """The outcome for sid: there is only one file, <SID>.<id>.json (the older ones are deleted)."""
+    found = _outcomes(env, sid)
+    assert len(found) == 1, found
+    data = json.loads(found[0].read_text(encoding="utf-8"))
+    assert found[0].name == f"{sid}.{data['id']}.json"
+    return data
 
 
 def _inbox(env) -> dict:
     return {str(p.relative_to(env.inbox)): p.is_dir() or p.read_bytes() for p in sorted(env.inbox.rglob("*"))}
 
 
-def _assert_untouched(env, outcome: str) -> dict:
-    result = _outcome(env)
+def _assert_untouched(env, outcome: str, result: dict | None = None) -> dict:
+    result = result or _outcome(env)
     assert result["esito"] == outcome
     assert _installed(env) == OLD and not (env.root / "grillo.vecchia").exists()
     assert not (env.state / "lavoro").exists() or list((env.state / "lavoro").iterdir()) == []
@@ -257,7 +267,7 @@ def test_inbox_that_is_a_junction_is_refused(env, level):
     os.replace(moved, outside)
     before = {str(p.relative_to(outside)): p.is_dir() or p.read_bytes() for p in outside.rglob("*")}
     _link("junction", outside, moved)
-    assert _run(env) is None and not (env.state / "esiti" / f"{SID}.json").exists()
+    assert _run(env) is None and not _outcomes(env)
     assert _installed(env) == OLD
     assert {str(p.relative_to(outside)): p.is_dir() or p.read_bytes() for p in outside.rglob("*")} == before
 
@@ -431,7 +441,7 @@ def test_a_locked_request_does_not_stop_the_others(env, monkeypatch):
             monkeypatch.setattr(apply_pending, "_read", read)
         served = apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)
     assert list(served) == [SID] and served[SID]["esito"] == "applicato"
-    assert not (env.state / "esiti" / f"{OTHER}.json").exists()
+    assert not _outcomes(env, OTHER)
 
 
 def test_an_error_with_one_request_does_not_stop_the_others(env, monkeypatch):
@@ -504,7 +514,8 @@ def test_main_serves_the_sessions(env, monkeypatch):
     monkeypatch.setattr(apply_pending, "this_install", lambda root: True)
     monkeypatch.setattr(apply_pending, "program_data", lambda: env.tmp / "ProgramData")
     monkeypatch.setattr(apply_pending, "_path_owner_sid", lambda path: apply_pending.SYSTEM_SID)
-    monkeypatch.setattr(apply_pending, "sessions", lambda: _users(env))
+    users = [apply_pending.User(sid, _FakeToken(sid)) for sid in env.inboxes]
+    monkeypatch.setattr(apply_pending, "sessions", lambda: users)
     monkeypatch.setattr(apply_pending, "grillo_running_elsewhere", lambda root, asking: False)
     monkeypatch.setattr(aggiorna, "KEYS", env.keys)
     ended = []
@@ -512,49 +523,100 @@ def test_main_serves_the_sessions(env, monkeypatch):
     _release(env, "1.1")
     apply_pending.main(env.root)
     assert ended == [0] and _installed(env) == "1.1" and _outcome(env)["esito"] == "applicato"
+    assert all(u.token.closed for u in users)  # the duplicated tokens are closed
 
 
-# --- the task's own folders: protected DACL, what a user made there removed ---------------------------------------
+def test_the_copy_has_more_time_than_the_opening(env, monkeypatch):
+    """Opening: READ_TIMEOUT. Copying: READ_TIMEOUT plus COPY_SECONDS_PER_10MB for every 10 MB (Kokoro is 340 MB)."""
+    given, real = [], apply_pending._timed
+    monkeypatch.setattr(apply_pending, "_timed", lambda work, sid, seconds=None:
+                        given.append(seconds) or real(work, sid, seconds))
+    files = _release_files(env, "1.1")
+    _release(env, "1.1")
+    assert _run(env)["esito"] == "applicato"
+    size = sum(len(d) for d in files.values())
+    assert given[-2] is None  # the opening (and before it every richiesta.json): READ_TIMEOUT
+    assert given[-1] == pytest.approx(apply_pending.READ_TIMEOUT + size / (10 << 20))
+    kokoro = 340 << 20
+    assert apply_pending.READ_TIMEOUT + apply_pending.COPY_SECONDS_PER_10MB * kokoro / (10 << 20) == 64.0
+
+
+# --- the task's own folders: protected DACL; what a user made there stops the task, untouched ---------------------
+
+OUTCOME_ID = "0b6f2c4e-8d1a-4b3c-9e7f-1a2b3c4d5e6f"
+
 
 def _tree(env) -> Path:
     grillo = env.tmp / "ProgramData" / "Grillo"
     (env.state / "esiti").mkdir()
-    (env.state / "esiti" / f"{SID}.json").write_text("{}", encoding="utf-8")
+    (env.state / "esiti" / f"{SID}.{OUTCOME_ID}.json").write_text("{}", encoding="utf-8")
     (env.state / "lavoro").mkdir()
     (env.state / "stato.json").write_text("{}", encoding="utf-8")
-    (env.state / "dell_utente").mkdir()
-    (env.state / "dell_utente" / "x.txt").write_text("x", encoding="utf-8")
-    (grillo / "altro_utente.txt").write_text("x", encoding="utf-8")
     return grillo
 
 
-def test_secure_protects_from_the_top_and_removes_what_users_made(env, monkeypatch):
+def _contents(folder: Path) -> dict:
+    return {str(p.relative_to(folder)): p.is_dir() or p.read_bytes() for p in sorted(folder.rglob("*"))}
+
+
+def test_secure_protects_from_the_top(env, monkeypatch):
     grillo = _tree(env)
-    target = env.tmp / "di_sistema.txt"
-    target.write_text("importante", encoding="utf-8")
-    _link("hardlink", target, env.state / "attivita.log")  # a file of someone else under a name of the task
-    _link("junction", env.tmp, env.state / "nuova")
-    users = {"dell_utente", "altro_utente.txt"}
-    monkeypatch.setattr(apply_pending, "_path_owner_sid",
-                        lambda path: SID if Path(path).name in users else apply_pending.SYSTEM_SID)
+    monkeypatch.setattr(apply_pending, "_path_owner_sid", lambda path: apply_pending.SYSTEM_SID)
     dacls = []
     monkeypatch.setattr(apply_pending, "set_dacl", lambda path, aces, directory:
                         dacls.append((str(Path(path).relative_to(grillo)), aces, directory)))
-    assert apply_pending.secure(grillo, env.state)
-    assert sorted(p.name for p in env.state.iterdir()) == ["esiti", "lavoro", "stato.json"]
-    assert sorted(p.name for p in grillo.iterdir()) == ["stato"]
-    assert target.read_text(encoding="utf-8") == "importante" and env.tmp.is_dir()  # nothing followed
+    assert apply_pending.secure(grillo, env.state) == []
     S, A, U = apply_pending.SYSTEM_SID, apply_pending.ADMINISTRATORS_SID, apply_pending.USERS_SID
-    full, users_read = [(S, apply_pending.FULL, 3), (A, apply_pending.FULL, 3)], [(U, apply_pending.READ_EXECUTE, 3)]
+    full = [(S, apply_pending.FULL, 3), (A, apply_pending.FULL, 3)]
     by_path = {path: (aces, directory) for path, aces, directory in dacls}
-    assert by_path["."] == (full + users_read, True)
-    assert by_path["stato"] == (full + users_read, True)
-    assert by_path[os.path.join("stato", "esiti")] == (full, True)  # no Users: each outcome is for its user only
-    assert by_path[os.path.join("stato", "lavoro")] == (full + users_read, True)
-    assert by_path[os.path.join("stato", "esiti", f"{SID}.json")] == \
+    assert by_path["."] == (full + [(U, apply_pending.READ_EXECUTE, 3)], True)  # Users only on Grillo itself
+    for folder in ("stato", os.path.join("stato", "esiti"), os.path.join("stato", "lavoro")):
+        assert by_path[folder] == (full, True), folder
+    assert by_path[os.path.join("stato", "esiti", f"{SID}.{OUTCOME_ID}.json")] == \
         ([(S, apply_pending.FULL, 0), (A, apply_pending.FULL, 0), (SID, apply_pending.READ, 0)], False)
     order = [path for path, _aces, _d in dacls]
     assert order.index(".") < order.index("stato") < order.index(os.path.join("stato", "esiti"))
+
+
+@pytest.mark.parametrize("kind", ["owner", "hardlink", "junction"])
+def test_an_entry_a_user_made_stops_the_task_and_stays(env, monkeypatch, kind, caplog):
+    """Something a user made in the task's folders is never removed (by path he could choose what SYSTEM deletes):
+    the task stops with 3, the log names it, its content stays as it is."""
+    grillo = _tree(env)
+    target = env.tmp / "di_sistema.txt"
+    target.write_text("importante", encoding="utf-8")
+    if kind == "owner":
+        (env.state / "dell_utente").mkdir()
+        (env.state / "dell_utente" / "x.txt").write_text("x", encoding="utf-8")
+        strange = env.state / "dell_utente"
+    elif kind == "hardlink":
+        strange = env.state / "attivita.log"  # a system file under a name of the task
+        _link("hardlink", target, strange)
+    else:
+        strange = env.state / "lavoro" / "nuova"
+        _link("junction", env.tmp / "Users", strange)
+    monkeypatch.setattr(apply_pending, "_path_owner_sid",
+                        lambda path: SID if Path(path).name == "dell_utente" else apply_pending.SYSTEM_SID)
+    monkeypatch.setattr(apply_pending, "set_dacl", lambda *a, **k: None)
+    monkeypatch.setattr(apply_pending, "this_install", lambda root: True)
+    monkeypatch.setattr(apply_pending, "program_data", lambda: env.tmp / "ProgramData")
+    monkeypatch.setattr(apply_pending, "sessions", lambda: pytest.fail("nothing is served"))
+    monkeypatch.setenv("GRILLO_LANGUAGE", "it")
+    _release(env, "1.1")
+    before = _contents(grillo)
+    assert apply_pending.secure(grillo, env.state) == [strange]
+    with caplog.at_level("ERROR", logger="grillo.apply_pending"):
+        assert apply_pending.main(env.root) == 3
+    if kind == "hardlink":  # the log itself is the strange entry: not even opened
+        assert caplog.text == ""
+    else:
+        assert f"{strange} was not made by the Grillo task" in caplog.text
+    assert _contents(grillo) == before
+    assert target.read_text(encoding="utf-8") == "importante" and _installed(env) == OLD
+    with monkeypatch.context() as m:
+        m.setattr(apply_pending, "is_elevated", lambda: True)
+        assert apply_pending.rollback_as_admin(env.root) == 5  # the administrator's command: the same
+    assert _contents(grillo) == before
 
 
 def test_secure_refuses_folders_that_are_not_ours(env, monkeypatch):
@@ -562,30 +624,53 @@ def test_secure_refuses_folders_that_are_not_ours(env, monkeypatch):
     monkeypatch.setattr(apply_pending, "_path_owner_sid",
                         lambda path: SID if Path(path).name == "stato" else apply_pending.SYSTEM_SID)
     monkeypatch.setattr(apply_pending, "set_dacl", lambda *a: pytest.fail("nothing is changed"))
-    assert not apply_pending.secure(grillo, env.state)
-    assert (env.state / "dell_utente").exists()
+    assert apply_pending.secure(grillo, env.state) is None
 
 
-def test_outcomes_are_for_their_user_only(env, monkeypatch):
+def test_outcomes_are_new_files_for_their_user_only(env, monkeypatch):
     dacls = []
     monkeypatch.setattr(apply_pending, "set_dacl", lambda path, aces, directory: dacls.append((Path(path).name, aces)))
-    _release(env, "1.1")
+    first = _release(env, "1.1")
     _run(env)
-    assert dacls == [(f"{SID}.json", apply_pending._outcome_aces(SID))]
+    assert dacls == [(f"{SID}.{first['id']}.json", apply_pending._outcome_aces(SID))]
+    other = _ask(env, _new("voce", nome="it_IT-inventata-medium"), sid=OTHER)
+    _run(env)
+    second = _release(env, "1.2")
+    deleted = []
+    real = apply_pending.delete_own
+    monkeypatch.setattr(apply_pending, "delete_own", lambda path: deleted.append(path.name) or real(path))
+    _run(env)
+    assert deleted == [f"{SID}.{first['id']}.json"]  # the older outcome of that user only, by handle
+    assert [p.name for p in _outcomes(env)] == [f"{SID}.{second['id']}.json"]
+    assert [p.name for p in _outcomes(env, OTHER)] == [f"{OTHER}.{other['id']}.json"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="handles: Windows")
+def test_delete_own_does_not_follow_a_link(env):
+    import _winapi
+
+    inside = env.tmp / "dentro"
+    inside.mkdir()
+    (inside / "x.txt").write_text("x", encoding="utf-8")
+    link = env.tmp / "giunzione"
+    _winapi.CreateJunction(str(inside), str(link))
+    apply_pending.delete_own(link)
+    assert not os.path.lexists(link) and (inside / "x.txt").read_text(encoding="utf-8") == "x"
+    f = env.tmp / "esito.json"
+    f.write_text("{}", encoding="utf-8")
+    apply_pending.delete_own(f)
+    apply_pending.delete_own(f)  # not there any more: ignored
+    assert not f.exists()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="DACLs and owners: Windows")
-def test_real_dacl_and_a_folder_of_someone_else_removed(env, monkeypatch):
+def test_real_dacl_and_a_folder_of_someone_else_left_alone(env, monkeypatch):
     import psutil
     import win32security
 
     monkeypatch.undo()
     grillo = _tree(env)
-    me = win32security.LookupAccountName(None, psutil.Process().username())[0]
-    win32security.SetNamedSecurityInfo(str(env.state / "dell_utente"), win32security.SE_FILE_OBJECT,
-                                       win32security.OWNER_SECURITY_INFORMATION, me, None, None, None)
-    assert apply_pending.secure(grillo, env.state)
-    assert not (env.state / "dell_utente").exists() and (env.state / "stato.json").exists()
+    S, A, U = apply_pending.SYSTEM_SID, apply_pending.ADMINISTRATORS_SID, apply_pending.USERS_SID
 
     def aces(path):
         sd = win32security.GetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
@@ -596,13 +681,21 @@ def test_real_dacl_and_a_folder_of_someone_else_removed(env, monkeypatch):
             (_kind, flags), mask, sid = dacl.GetAce(i)
             found.append((win32security.ConvertSidToStringSid(sid), mask, flags))
         return sd.GetSecurityDescriptorControl()[0] & win32security.SE_DACL_PROTECTED, sorted(found)
-    S, A, U = apply_pending.SYSTEM_SID, apply_pending.ADMINISTRATORS_SID, apply_pending.USERS_SID
+    assert apply_pending.secure(grillo, env.state) == []
     full = [(S, apply_pending.FULL, 3), (A, apply_pending.FULL, 3)]
-    for folder in (grillo, env.state, env.state / "lavoro"):
-        assert aces(folder) == (win32security.SE_DACL_PROTECTED, sorted(full + [(U, apply_pending.READ_EXECUTE, 3)]))
-    assert aces(env.state / "esiti") == (win32security.SE_DACL_PROTECTED, sorted(full))
-    assert aces(env.state / "esiti" / f"{SID}.json") == (win32security.SE_DACL_PROTECTED, sorted(
+    assert aces(grillo) == (win32security.SE_DACL_PROTECTED, sorted(full + [(U, apply_pending.READ_EXECUTE, 3)]))
+    for folder in (env.state, env.state / "lavoro", env.state / "esiti"):
+        assert aces(folder) == (win32security.SE_DACL_PROTECTED, sorted(full))
+    assert aces(env.state / "esiti" / f"{SID}.{OUTCOME_ID}.json") == (win32security.SE_DACL_PROTECTED, sorted(
         [(S, apply_pending.FULL, 0), (A, apply_pending.FULL, 0), (SID, apply_pending.READ, 0)]))
+    # A folder of a user (its owner: the user of this session, not the Administrators): it stops everything, intact.
+    (env.state / "dell_utente").mkdir()
+    (env.state / "dell_utente" / "x.txt").write_text("x", encoding="utf-8")
+    me = win32security.LookupAccountName(None, psutil.Process().username())[0]
+    win32security.SetNamedSecurityInfo(str(env.state / "dell_utente"), win32security.SE_FILE_OBJECT,
+                                       win32security.OWNER_SECURITY_INFORMATION, me, None, None, None)
+    assert apply_pending.secure(grillo, env.state) == [env.state / "dell_utente"]
+    assert (env.state / "dell_utente" / "x.txt").read_text(encoding="utf-8") == "x"
 
 
 def test_a_file_too_big_is_refused(env, monkeypatch):
@@ -628,8 +721,11 @@ def test_a_file_too_big_is_refused(env, monkeypatch):
 ])
 def test_request_is_validated_strictly(env, request_):
     _ask(env, request_)
-    assert _run(env)["esito"] == "rifiutato"
-    _assert_untouched(env, "rifiutato")
+    result = _run(env)
+    assert result["esito"] == "rifiutato"
+    _assert_untouched(env, "rifiutato", result)
+    good_id = isinstance(request_, dict) and apply_pending.ID_RE.fullmatch(str(request_.get("id")))
+    assert len(_outcomes(env)) == (1 if good_id else 0)  # without a good id nobody waits: no file
 
 
 def test_request_too_big_or_not_json(env):
@@ -702,6 +798,29 @@ def test_rollback_waits_when_grillo_is_open_for_someone_else(env, admin):
     assert admin["asking"] == ["PC\\utente"]  # who asked (the parent of the elevated process) is not "elsewhere"
     admin["value"] = False
     assert apply_pending.rollback_as_admin(env.root) == 0 and _installed(env) == OLD
+
+
+def test_rollback_publishes_the_discarded_versions_for_the_users(env, admin, monkeypatch):
+    """The users cannot read stato.json (the task's alone): the rollback publishes scartate.json, readable by Users,
+    a new file put in place within a time limit; aggiorna.discarded() reads it when stato.json cannot be read."""
+    dacls = []
+    real = apply_pending.set_dacl
+    monkeypatch.setattr(apply_pending, "set_dacl", lambda path, aces, directory:
+                        dacls.append((Path(path).name, aces)) or real(path, aces, directory))
+    _release(env, "1.1")
+    _run(env)
+    assert apply_pending.rollback_as_admin(env.root) == 0
+    assert json.loads((env.state / "scartate.json").read_text(encoding="utf-8")) == ["1.1"]
+    published = [aces for name, aces in dacls if name.startswith("scartate.")]
+    assert published == [[(apply_pending.SYSTEM_SID, apply_pending.FULL, 0),
+                          (apply_pending.ADMINISTRATORS_SID, apply_pending.FULL, 0),
+                          (apply_pending.USERS_SID, apply_pending.READ, 0)]]
+    assert not list(env.state.glob("scartate.*.tmp"))
+    with monkeypatch.context() as m:  # as a user: stato.json cannot be read
+        real_read = aggiorna._read
+        m.setattr(aggiorna, "_read", lambda path, default: default if Path(path).name == "stato.json"
+                  else real_read(path, default))
+        assert aggiorna.discarded(env.root) == ["1.1"]
 
 
 def test_rollback_needs_safe_folders(env, admin, monkeypatch):
@@ -886,7 +1005,8 @@ def test_request_runs_the_task_and_returns_the_outcome(env, monkeypatch):
 def test_request_does_not_take_someone_elses_outcome(env, monkeypatch):
     monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""))
     (env.state / "esiti").mkdir()
-    (env.state / "esiti" / f"{SID}.json").write_text(json.dumps({"esito": "applicato", "id": str(uuid.uuid4())}))
+    other = str(uuid.uuid4())
+    (env.state / "esiti" / f"{SID}.{other}.json").write_text(json.dumps({"esito": "applicato", "id": other}))
     assert system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=0.5) == {"esito": "tempo_scaduto"}
     assert (env.inbox / "richiesta.json").exists()  # the task may still serve it
 
@@ -1107,6 +1227,47 @@ def test_kokoro_is_not_downloaded_again_after_a_refusal(env, monkeypatch, tmp_pa
         voice._load_kokoro()
         assert voice._kokoro is None  # Piper speaks
     assert asked == [1]
+    assert not (env.local / "Grillo" / tts.KOKORO_REFUSED).exists()  # busy, timed out...: another start tries again
+
+
+def test_kokoro_refused_is_remembered_for_this_version(env, monkeypatch, tmp_path):
+    tts = _import_tts()
+    import dataclasses
+
+    from grillo.config import CONFIG
+    from grillo.version import VERSION
+
+    asked = []
+
+    def install_kokoro(fetch=None):
+        asked.append(1)
+        error = download_voices.VoiceError("rifiutato")
+        error.outcome = "rifiutato"
+        raise error
+    monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=lambda *a: pytest.fail("no files")))
+    monkeypatch.setattr(download_voices, "install_kokoro", install_kokoro)
+    monkeypatch.setattr(install_mode, "all_users", lambda root=None: True)
+    monkeypatch.setattr(install_mode, "ROOT", env.root)
+    monkeypatch.setattr(tts, "CONFIG", dataclasses.replace(CONFIG, models_dir=tmp_path / "modelli"))
+    voice = object.__new__(tts.Speaker)
+    for _start in range(2):  # two starts of Grillo: the flag of the process is new each time
+        monkeypatch.setattr(tts, "_kokoro_refused", False)
+        voice._kokoro = None
+        voice._load_kokoro()
+    assert asked == [1]
+    remembered = env.local / "Grillo" / tts.KOKORO_REFUSED
+    assert json.loads(remembered.read_text(encoding="utf-8")) == {"versione": VERSION}
+    remembered.write_text(json.dumps({"versione": "0.0.1"}), encoding="utf-8")  # another version: it tries again
+    monkeypatch.setattr(tts, "_kokoro_refused", False)
+    voice._load_kokoro()
+    assert asked == [1, 1]
+
+
+def test_install_kokoro_says_what_the_task_answered(env, monkeypatch, task):
+    files = {model_urls.KOKORO_MODEL: b"kokoro" * 50, model_urls.KOKORO_VOICES: b"voci" * 20}
+    with pytest.raises(download_voices.VoiceError) as e:  # no modelli.sha256: the task refuses
+        download_voices.install_kokoro(lambda url, path: Path(path).write_bytes(files[Path(path).name]))
+    assert e.value.outcome == "rifiutato"
 
 
 # --- Windows: the real handle checks ---------------------------------------------------------------------------------

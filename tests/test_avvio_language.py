@@ -119,8 +119,9 @@ def test_avvio_does_not_write_when_all_users(environment, monkeypatch):
     (state / "in_prova.json").write_text(json.dumps({"versione": "1.1", "avvii": 5, "fallita": True}))
     (state / "pronto.json").write_text(json.dumps({"versione": "1.2"}))
     (state / "esiti").mkdir()
-    (state / "esiti" / "S-1-5-21-1-2-3-1001.json").write_text(json.dumps({"esito": "applicato", "versione": "1.1",
-                                                                         "id": "abc"}))
+    wanted = "0b6f2c4e-8d1a-4b3c-9e7f-1a2b3c4d5e6f"
+    (state / "esiti" / f"S-1-5-21-1-2-3-1001.{wanted}.json").write_text(
+        json.dumps({"esito": "applicato", "versione": "1.1", "id": wanted}))
     monkeypatch.setattr(avvio, "_user_sid", lambda: "S-1-5-21-1-2-3-1001")
     monkeypatch.setattr(avvio, "ROOT", root)
     monkeypatch.setenv("PROGRAMDATA", str(programdata))
@@ -131,13 +132,16 @@ def test_avvio_does_not_write_when_all_users(environment, monkeypatch):
     monkeypatch.setattr(avvio.runpy, "run_module", lambda *a, **k: None)
     monkeypatch.setattr(sys, "argv", ["avvio"])
     before = (_tree(root), _tree(programdata))
-    monkeypatch.setenv("GRILLO_OUTCOME", "abc")
+    monkeypatch.setenv("GRILLO_OUTCOME", wanted)
     avvio.main()
     assert (_tree(root), _tree(programdata)) == before
     import os
     assert os.environ.pop("GRILLO_NOTICE") == "Grillo is updated to version 1.1."
     assert "GRILLO_OUTCOME" not in os.environ  # not passed on to the children
-    monkeypatch.setenv("GRILLO_OUTCOME", "another")  # an outcome that is not the one of this restart: nothing said
+    monkeypatch.setenv("GRILLO_OUTCOME", "6c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f")  # not this restart's: nothing said
+    avvio.main()
+    assert "GRILLO_NOTICE" not in os.environ
+    monkeypatch.setenv("GRILLO_OUTCOME", "..\\..\\x")  # not an id: no path made from it
     avvio.main()
     assert "GRILLO_NOTICE" not in os.environ
     avvio.main()  # an ordinary start
