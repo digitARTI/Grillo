@@ -28,6 +28,20 @@ if sys.platform == "win32":
     advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
     advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
                                              ctypes.POINTER(wintypes.DWORD)]
+    advapi32.ConvertStringSidToSidW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.CreateRestrictedToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                               wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
+                                               ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.DuplicateTokenEx.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, ctypes.c_int, ctypes.c_int,
+                                          ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.SetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    advapi32.GetFileSecurityW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                          ctypes.POINTER(wintypes.DWORD)]
+    advapi32.AccessCheck.argtypes = [ctypes.c_void_p, wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p,
+                                     ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
+                                     ctypes.POINTER(wintypes.BOOL)]
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
 _TOKEN_QUERY = 0x0008
 _TOKEN_ELEVATION, _TOKEN_UI_ACCESS = 20, 26
@@ -88,14 +102,13 @@ def foreground_elevated() -> bool | None:
 
 # The roots: with uiAccess the launcher (grillo_lettore.exe) recomputes these variables from HKLM.
 _ROOTS = ("SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432")
-# Who a normal program can be: Everyone, Users, Authenticated Users, INTERACTIVE (the current user is added).
-_ANYONE = ("S-1-1-0", "S-1-5-32-545", "S-1-5-11", "S-1-5-4")
-# FILE_WRITE_DATA/FILE_ADD_FILE, FILE_APPEND_DATA/FILE_ADD_SUBDIRECTORY, DELETE, WRITE_DAC, WRITE_OWNER, GENERIC_ALL,
-# GENERIC_WRITE; on a folder also FILE_DELETE_CHILD.
-_WRITE = 0x0002 | 0x0004 | 0x00010000 | 0x00040000 | 0x00080000 | 0x10000000 | 0x40000000
+# The rights that change a file or a folder: FILE_WRITE_DATA (= FILE_ADD_FILE), FILE_APPEND_DATA
+# (= FILE_ADD_SUBDIRECTORY), DELETE, WRITE_DAC, WRITE_OWNER; on a folder also FILE_DELETE_CHILD. FILE_WRITE_EA and
+# FILE_WRITE_ATTRIBUTES do not count: they do not change the code.
+_WRITE = 0x0002 | 0x0004 | 0x00010000 | 0x00040000 | 0x00080000
 _DELETE_CHILD = 0x0040
-_ALLOW_ACES = (0, 5, 9, 11)   # ACCESS_ALLOWED_ACE_TYPE, its object and callback forms
-_INHERIT_ONLY = 0x08
+_MEDIUM = "S-1-16-8192"
+_ADMINS = ("S-1-5-32-544", "S-1-5-114")   # Administrators, local account member of Administrators: deny only
 _resolve = os.path.realpath   # junctions and links; a name of its own so the tests can stand in for it
 
 
@@ -115,52 +128,99 @@ def _root_of(path: str) -> str | None:
     return None
 
 
-def _writable_by_others(path: str, folder: bool, me) -> bool:
-    """Whether a normal program (one of _ANYONE or the current user) can change path: rights in the DACL, or owner."""
-    import win32security
+class _SidAndAttributes(ctypes.Structure):
+    _fields_ = [("Sid", ctypes.c_void_p), ("Attributes", wintypes.DWORD)]
 
-    sd = win32security.GetNamedSecurityInfo(path, win32security.SE_FILE_OBJECT,
-                                            win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION)
-    if sd.GetSecurityDescriptorOwner() == me:
-        return True
-    dacl = sd.GetSecurityDescriptorDacl()
-    if dacl is None:   # no DACL: everyone can do everything
-        return True
-    others = [win32security.ConvertStringSidToSid(s) for s in _ANYONE] + [me]
-    rights = _WRITE | (_DELETE_CHILD if folder else 0)
-    for i in range(dacl.GetAceCount()):
-        ace = dacl.GetAce(i)
-        (kind, flags), mask, sid = ace[0], ace[1], ace[-1]   # the object ACEs have their GUIDs before the SID
-        if kind in _ALLOW_ACES and not flags & _INHERIT_ONLY and mask & rights and any(sid == o for o in others):
-            return True
-    return False
+
+class _GenericMapping(ctypes.Structure):
+    _fields_ = [("read", wintypes.DWORD), ("write", wintypes.DWORD), ("execute", wintypes.DWORD), ("all", wintypes.DWORD)]
+
+
+# FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_GENERIC_EXECUTE, FILE_ALL_ACCESS
+_FILE_MAPPING = (0x120089, 0x120116, 0x1200A0, 0x1F01FF)
+
+
+def _sid(text: str) -> ctypes.c_void_p:
+    sid = ctypes.c_void_p()
+    if not advapi32.ConvertStringSidToSidW(text, ctypes.byref(sid)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return sid
+
+
+def _medium_token() -> wintypes.HANDLE:
+    """An impersonation token like that of a normal program of the same user: the process token with
+    Administrators for denying only, at medium integrity. Whoever has uiAccess on an administrator already has
+    the token filtered by UAC; the tests over SSH have the full one."""
+    sids = [_sid(text) for text in _ADMINS + (_MEDIUM,)]
+    process, restricted, token = wintypes.HANDLE(), wintypes.HANDLE(), wintypes.HANDLE()
+    try:
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0002 | 0x0008, ctypes.byref(process)):
+            raise ctypes.WinError(ctypes.get_last_error())   # TOKEN_DUPLICATE | TOKEN_QUERY
+        disable = (_SidAndAttributes * len(_ADMINS))(*[_SidAndAttributes(sid, 0) for sid in sids[:len(_ADMINS)]])
+        if not advapi32.CreateRestrictedToken(process, 0x1, len(_ADMINS), disable, 0, None, 0, None,
+                                              ctypes.byref(restricted)):   # DISABLE_MAX_PRIVILEGE
+            raise ctypes.WinError(ctypes.get_last_error())
+        # TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT; SecurityImpersonation, TokenImpersonation
+        if not advapi32.DuplicateTokenEx(restricted, 0x0008 | 0x0004 | 0x0002 | 0x0080, None, 2, 2, ctypes.byref(token)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        label = _SidAndAttributes(sids[-1], 0x20)   # SE_GROUP_INTEGRITY
+        if not advapi32.SetTokenInformation(token, 25, ctypes.byref(label), ctypes.sizeof(label)):   # TokenIntegrityLevel
+            kernel32.CloseHandle(token)
+            raise ctypes.WinError(ctypes.get_last_error())
+        return token
+    finally:
+        for handle in (process, restricted):
+            if handle:
+                kernel32.CloseHandle(handle)
+        for sid in sids:
+            kernel32.LocalFree(sid)
+
+
+def _granted(path: str, token) -> int:
+    """The rights Windows gives the token on path (AccessCheck with MAXIMUM_ALLOWED): owner, groups, conditional
+    ACEs and labels included."""
+    what = 0x1 | 0x2 | 0x4 | 0x10   # OWNER, GROUP, DACL, LABEL
+    needed = wintypes.DWORD()
+    advapi32.GetFileSecurityW(path, what, None, 0, ctypes.byref(needed))
+    if not needed.value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    sd = ctypes.create_string_buffer(needed.value)
+    if not advapi32.GetFileSecurityW(path, what, sd, needed, ctypes.byref(needed)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    mapping = _GenericMapping(*_FILE_MAPPING)
+    privileges, size = ctypes.create_string_buffer(256), wintypes.DWORD(256)
+    granted, status = wintypes.DWORD(), wintypes.BOOL()
+    if not advapi32.AccessCheck(sd, token, 0x02000000, ctypes.byref(mapping), privileges, ctypes.byref(size),
+                                ctypes.byref(granted), ctypes.byref(status)):   # MAXIMUM_ALLOWED
+        raise ctypes.WinError(ctypes.get_last_error())
+    return granted.value if status.value else 0
 
 
 def trusted_file(path: str) -> bool:
     """True only if path, resolved, lies under SystemRoot or a Program Files folder and neither the file nor any
-    folder up to that root (included) can be changed by a normal program. Any error: False."""
+    folder up to that root (included) can be changed by a normal program of this user (AccessCheck at medium
+    integrity). Any error: False."""
     try:
         if sys.platform != "win32" or not path:
             return False
-        import win32api
-        import win32security
-
         real = _resolve(path)
         root = _root_of(real)
         if root is None or not os.path.isfile(real):
             return False
-        token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
-        me = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
-        here, folder = real, False
-        while True:
-            if _writable_by_others(here, folder, me):
-                return False
-            if ntpath.normcase(here) == ntpath.normcase(root):
-                return True
-            up = ntpath.dirname(here)
-            if up == here:
-                return False
-            here, folder = up, True
+        token = _medium_token()
+        try:
+            here, folder = real, False
+            while True:
+                if _granted(here, token) & (_WRITE | (_DELETE_CHILD if folder else 0)):
+                    return False
+                if ntpath.normcase(here) == ntpath.normcase(root):
+                    return True
+                up = ntpath.dirname(here)
+                if up == here:
+                    return False
+                here, folder = up, True
+        finally:
+            kernel32.CloseHandle(token)
     except Exception:
         log.debug("trusted_file(%r) failed", path, exc_info=True)
         return False
@@ -196,9 +256,13 @@ def comtypes_in_memory() -> None:
     nothing changes."""
     if not has_ui_access():
         return
-    import comtypes
-    import comtypes.client   # on import it runs _find_gen_dir, which may pick the user's cache: undone below
-    import comtypes.gen
+    try:
+        import comtypes
+        import comtypes.client   # on import it runs _find_gen_dir, which may pick the user's cache: undone below
+        import comtypes.gen
+    except Exception:
+        log.warning("comtypes not loaded, the user's cache cannot be closed", exc_info=True)
+        return
 
     comtypes.client.gen_dir = None   # _create_module: exec in memory; _my_import adds no folder
     own = ntpath.normcase(_resolve(ntpath.join(ntpath.dirname(comtypes.__file__), "gen")))

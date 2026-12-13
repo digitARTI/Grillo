@@ -55,9 +55,11 @@ def test_real_junction_is_resolved(tmp_path):
     done = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), target], capture_output=True)
     if done.returncode:
         pytest.skip(f"mklink /J failed: {done.stderr!r}")
-    assert elevation._resolve(str(link / "kernel32.dll")).lower() == os.path.join(target, "kernel32.dll").lower()
-    assert elevation.trusted_file(str(link / "kernel32.dll")) is True
-    os.rmdir(link)
+    try:
+        assert elevation._resolve(str(link / "kernel32.dll")).lower() == os.path.join(target, "kernel32.dll").lower()
+        assert elevation.trusted_file(str(link / "kernel32.dll")) is True
+    finally:
+        os.rmdir(link)
 
 
 def test_untrusted_outside_roots():
@@ -70,3 +72,84 @@ def test_untrusted_outside_roots():
 def test_trusted_file_missing_file_is_false():
     elevation = pytest.importorskip("grillo.elevation")
     assert elevation.trusted_file(os.path.join(os.environ["SystemRoot"], "System32", "no_such_grillo.dll")) is False
+
+
+@pytest.fixture
+def locked(tmp_path, monkeypatch):
+    """A folder and a file in it, owned by SYSTEM, without inheritance: everyone reads, SYSTEM can do everything, and
+    to `writer` (a SID, optional) the file can be written. The folder stands in for a root (_root_of).
+    Setting SYSTEM as owner needs SeRestorePrivilege (the administrator of the tests): enabled in this process only.
+    At the end owner and rights go back to the current user, so that pytest can delete."""
+    elevation = pytest.importorskip("grillo.elevation")
+    win32security = pytest.importorskip("win32security")
+    import ntsecuritycon as n
+    import win32api
+
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(),
+                                           win32security.TOKEN_ADJUST_PRIVILEGES | win32security.TOKEN_QUERY)
+    try:
+        restore = win32security.LookupPrivilegeValue(None, n.SE_RESTORE_NAME)
+        win32security.AdjustTokenPrivileges(token, False, [(restore, n.SE_PRIVILEGE_ENABLED)])
+        if win32api.GetLastError():
+            pytest.skip("SeRestorePrivilege not available: SYSTEM cannot be set as owner")
+    except Exception as e:
+        pytest.skip(f"SeRestorePrivilege not available: {e}")
+    me = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
+    system, everyone = (win32security.ConvertStringSidToSid(s) for s in ("S-1-5-18", "S-1-1-0"))
+    folder = tmp_path / "root"
+    folder.mkdir()
+    dll = folder / "library.dll"
+    dll.write_bytes(b"MZ")
+    inherit = n.OBJECT_INHERIT_ACE | n.CONTAINER_INHERIT_ACE
+    flags = win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION
+
+    def protect(path, owner, entries):
+        dacl = win32security.ACL()
+        for sid, mask, ace_flags in entries:
+            dacl.AddAccessAllowedAceEx(win32security.ACL_REVISION_DS, ace_flags, mask, sid)
+        win32security.SetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
+                                           flags | win32security.PROTECTED_DACL_SECURITY_INFORMATION, owner, None, dacl, None)
+
+    def lock(writer=None):
+        read = n.FILE_GENERIC_READ | n.FILE_GENERIC_EXECUTE
+        protect(folder, system, [(everyone, read, inherit), (system, n.FILE_ALL_ACCESS, inherit)])
+        protect(dll, system, [(everyone, read, 0), (system, n.FILE_ALL_ACCESS, 0)]
+                + ([(writer, n.FILE_GENERIC_WRITE | n.DELETE, 0)] if writer is not None else []))
+        return str(dll)
+
+    monkeypatch.setattr(elevation, "_root_of", lambda real: str(folder))
+    try:
+        yield elevation, lock, token
+    finally:
+        for path in (folder, dll):
+            protect(path, me, [(me, n.FILE_ALL_ACCESS, inherit if path == folder else 0)])
+
+
+def _logon_sid(token):
+    import win32security
+
+    for sid, attributes in win32security.GetTokenInformation(token, win32security.TokenGroups):
+        if attributes & 0xC0000000 == 0xC0000000:   # SE_GROUP_LOGON_ID
+            return sid
+    pytest.skip("no logon SID in the token")
+
+
+def test_untrusted_when_a_token_group_can_write(locked):
+    """The logon SID (S-1-5-5-x-y) of the current user can write the file: a normal program of that user can."""
+    elevation, lock, token = locked
+    assert elevation.trusted_file(lock(_logon_sid(token))) is False
+
+
+def test_untrusted_when_local_can_write(locked):
+    import win32security
+
+    elevation, lock, token = locked
+    local = win32security.ConvertStringSidToSid("S-1-2-0")
+    if not any(sid == local for sid, _ in win32security.GetTokenInformation(token, win32security.TokenGroups)):
+        pytest.skip("LOCAL is not among the groups of this token (an SSH logon is not local)")
+    assert elevation.trusted_file(lock(local)) is False
+
+
+def test_trusted_when_only_system_can_write(locked):
+    elevation, lock, token = locked
+    assert elevation.trusted_file(lock()) is True
