@@ -5,10 +5,12 @@ r"""The system task \Grillo\Aggiorna (grillo/apply_pending.py, grillo/system_tas
 Everything in an inbox is untrusted: these tests write there what a user (or an attacker) could write, and check
 that only a signed, newer, binary-free update or a catalog voice gets through, read by handle from the inbox in the
 requester's own profile, and that SYSTEM never deletes anything there. schtasks is never run: system_task gets a fake
-one, and the profile list of HKLM is a dict. The owner of the files is a hook (the tests run elevated over SSH on
-Windows, where files belong to Administrators); the final path is the real one.
+one; the sessions and their tokens are fakes too (WTSQueryUserToken works for SYSTEM only), and impersonating gives
+the folder of the user and marks the thread as his. The owner of the files is a hook (the tests run elevated over SSH
+on Windows, where files belong to Administrators); the final path is the real one.
 """
 
+import contextlib
 import hashlib
 import json
 import os
@@ -58,9 +60,24 @@ def env(tmp_path, monkeypatch):
         return next((sid for sid, inbox in inboxes.items() if final.startswith(str(inbox))), None)
     monkeypatch.setattr(apply_pending, "_owner_sid", owner)
     monkeypatch.setattr(system_task, "user_sid", lambda: SID)
+    as_user = threading.local()  # the SID this thread runs as, None when it is SYSTEM again
+
+    @contextlib.contextmanager
+    def impersonating(user):
+        as_user.sid = user.sid
+        try:
+            yield inboxes[user.sid].parent.parent
+        finally:
+            as_user.sid = None
+    monkeypatch.setattr(apply_pending, "impersonating", impersonating)
     key = signing.SigningKey.generate()
     return SimpleNamespace(root=root, state=state, inbox=inboxes[SID], inboxes=inboxes, local=local, key=key,
-                           keys=(key.verify_key.encode().hex(),), tmp=tmp_path, owners=owners)
+                           keys=(key.verify_key.encode().hex(),), tmp=tmp_path, owners=owners, as_user=as_user,
+                           impersonating=impersonating)
+
+
+def _users(env) -> list:
+    return [apply_pending.User(sid) for sid in env.inboxes]
 
 
 def _code(folder: Path, version: str, base: int = 3) -> None:
@@ -105,7 +122,7 @@ def _release(env, version: str, sid: str = SID, **kwargs) -> dict:
 
 
 def _run(env, busy: bool = False) -> dict | None:
-    return apply_pending.run(env.root, env.inboxes, env.state, env.keys, lambda sid: busy).get(SID)
+    return apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: busy).get(SID)
 
 
 def _outcome(env, sid: str = SID) -> dict:
@@ -300,7 +317,7 @@ def test_requests_of_several_users_in_order(env):
     _ask(env, _new("voce", nome="it_IT-inventata-medium"), sid=OTHER)
     os.utime(env.inboxes[OTHER] / "richiesta.json", (1, 1))
     _release(env, "1.1")
-    served = apply_pending.run(env.root, env.inboxes, env.state, env.keys, lambda sid: False)
+    served = apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)
     assert list(served) == [OTHER, SID]
     assert served[OTHER]["esito"] == "rifiutato" and served[SID]["esito"] == "applicato"
 
@@ -311,53 +328,281 @@ def test_at_most_some_requests_per_run(env, monkeypatch, caplog):
     os.utime(env.inboxes[OTHER] / "richiesta.json", (1, 1))
     _release(env, "1.1")
     with caplog.at_level("INFO", logger="grillo.apply_pending"):
-        assert list(apply_pending.run(env.root, env.inboxes, env.state, env.keys, lambda sid: False)) == [OTHER]
+        assert list(apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)) == [OTHER]
     assert "1 requests wait for the next run" in caplog.text
-    assert list(apply_pending.run(env.root, env.inboxes, env.state, env.keys, lambda sid: False)) == [SID]
+    assert list(apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)) == [SID]
 
 
-class _FakeWinreg:
-    """The keys of ProfileList, as a dict: {SID: (ProfileImagePath, kind)}."""
-    HKEY_LOCAL_MACHINE, REG_SZ, REG_EXPAND_SZ = "HKLM", 1, 2
+# --- read as the user, in its time, one user's trouble is not the others' ------------------------------------------
 
-    def __init__(self, entries):
-        self.entries = entries
+def test_files_are_opened_as_the_user_and_copied_as_system(env, monkeypatch):
+    opened, copied = [], []
+    real_open, real_copy = apply_pending._open_handle, apply_pending._copy
 
-    def OpenKey(self, key, name):
-        import contextlib
+    def open_(path):
+        opened.append((Path(path).name, getattr(env.as_user, "sid", None)))
+        return real_open(path)
 
-        return contextlib.nullcontext(name)
-
-    def QueryInfoKey(self, key):
-        return (len(self.entries), 0, 0)
-
-    def EnumKey(self, key, i):
-        return list(self.entries)[i]
-
-    def QueryValueEx(self, key, name):
-        assert name == "ProfileImagePath"
-        if self.entries[key] is None:
-            raise FileNotFoundError(key)
-        return self.entries[key]
-
-    def ExpandEnvironmentStrings(self, value):
-        return value.replace("%SystemDrive%", "C:")
+    def copy(fd, maximum, into, cancelled):
+        copied.append((into.name, getattr(env.as_user, "sid", None)))
+        return real_copy(fd, maximum, into, cancelled)
+    monkeypatch.setattr(apply_pending, "_open_handle", open_)
+    monkeypatch.setattr(apply_pending, "_copy", copy)
+    _release(env, "1.1")
+    assert _run(env)["esito"] == "applicato"
+    assert ("grillo-1.1.zip", SID) in opened and ("richiesta.json", OTHER) in opened  # each as himself
+    assert all(sid is not None for _name, sid in opened)
+    assert sorted(copied) == sorted((n, None) for n in ("grillo-1.1.zip", "grillo-1.1.json", "grillo-1.1.json.sig"))
 
 
-def test_profiles_from_the_profile_list(monkeypatch):
-    fake = _FakeWinreg({
-        SID: ("C:\\Users\\utente", 1),
-        OTHER: ("%SystemDrive%\\Users\\altro", 2),
-        "S-1-5-18": ("C:\\Windows\\system32\\config\\systemprofile", 2),  # SYSTEM: not a user
-        "S-1-5-21-1-2-3-500.bak": ("C:\\Users\\vecchio", 1),
-        "S-1-5-21-1-2-3-1003": ("Users\\relativo", 1),
-        "S-1-5-21-1-2-3-1004": None,
-    })
-    monkeypatch.setitem(sys.modules, "winreg", fake)
-    found = apply_pending.profiles()
-    assert set(found) == {SID, OTHER}
-    assert str(found[SID]).replace("/", "\\").endswith("Users\\utente\\AppData\\Local\\Grillo\\arrivo")
-    assert str(found[OTHER]).replace("/", "\\").startswith("C:\\Users\\altro")
+def test_a_session_that_does_not_answer_is_abandoned(env, monkeypatch, caplog):
+    """An oplock on richiesta.json (or a share that does not answer) holds the opening: that session is given up
+    when its time is over, the others are served."""
+    monkeypatch.setattr(apply_pending, "READ_TIMEOUT", 0.3)
+    held = threading.Event()
+
+    @contextlib.contextmanager
+    def impersonating(user):
+        if user.sid == OTHER:
+            held.wait(10)
+        with env.impersonating(user) as local:
+            yield local
+    monkeypatch.setattr(apply_pending, "impersonating", impersonating)
+    _ask(env, _new("voce", nome="it_IT-inventata-medium"), sid=OTHER)
+    os.utime(env.inboxes[OTHER] / "richiesta.json", (1, 1))
+    _release(env, "1.1")
+    try:
+        with caplog.at_level("WARNING", logger="grillo.apply_pending"):
+            served = apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)
+        assert list(served) == [SID] and served[SID]["esito"] == "applicato"
+        assert f"Request of {OTHER}: the files were not read" in caplog.text
+    finally:
+        held.set()
+
+
+def test_files_that_do_not_come_in_time_give_tempo_scaduto(env, monkeypatch):
+    monkeypatch.setattr(apply_pending, "READ_TIMEOUT", 0.3)
+    held, real = threading.Event(), apply_pending._open_handle
+    abandoned = len(apply_pending.abandoned)
+
+    def open_(path):
+        if Path(path).name.endswith(".zip"):
+            held.wait(10)
+        return real(path)
+    monkeypatch.setattr(apply_pending, "_open_handle", open_)
+    _ask(env, _new("voce", nome="it_IT-inventata-medium"), sid=OTHER)
+    os.utime(env.inboxes[OTHER] / "richiesta.json", (1, 1))
+    request = _release(env, "1.1")
+    try:
+        served = apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)
+        assert served[SID] == {**_outcome(env), "esito": "tempo_scaduto", "id": request["id"]}
+        assert served[OTHER]["esito"] == "rifiutato"
+        assert system_task.text(served[SID]) == system_task.text({"esito": "tempo_scaduto"})
+    finally:
+        held.set()
+    thread = apply_pending.abandoned[abandoned]
+    thread.join(5)
+    assert not thread.is_alive()
+    assert list((env.state / "lavoro").iterdir()) == []  # the abandoned thread wrote nothing once awake
+    assert _installed(env) == OLD
+
+
+def test_a_locked_request_does_not_stop_the_others(env, monkeypatch):
+    """A lock (LockFileEx) on richiesta.json makes the read fail: that request is refused, the next ones served."""
+    _ask(env, _new("voce", nome="it_IT-inventata-medium"), sid=OTHER)
+    locked = env.inboxes[OTHER] / "richiesta.json"
+    os.utime(locked, (1, 1))
+    _release(env, "1.1")
+    with contextlib.ExitStack() as stack:
+        if sys.platform == "win32":
+            import msvcrt
+
+            f = stack.enter_context(open(locked, "rb"))
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, locked.stat().st_size)
+            stack.callback(lambda: (f.seek(0), msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, locked.stat().st_size)))
+        else:
+            real = apply_pending._read
+
+            def read(fd, size):
+                if apply_pending._final_path(fd).endswith("richiesta.json") and "altro" in apply_pending._final_path(fd):
+                    raise PermissionError(13, "The process cannot access the file because another process has "
+                                              "locked a portion of the file")  # ERROR_LOCK_VIOLATION
+                return real(fd, size)
+            monkeypatch.setattr(apply_pending, "_read", read)
+        served = apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)
+    assert list(served) == [SID] and served[SID]["esito"] == "applicato"
+    assert not (env.state / "esiti" / f"{OTHER}.json").exists()
+
+
+def test_an_error_with_one_request_does_not_stop_the_others(env, monkeypatch):
+    real = apply_pending._answer
+
+    def answer(root, user, *args):
+        if user.sid == OTHER:
+            raise RuntimeError("anything")
+        return real(root, user, *args)
+    monkeypatch.setattr(apply_pending, "_answer", answer)
+    _ask(env, _new("voce", nome="it_IT-inventata-medium"), sid=OTHER)
+    os.utime(env.inboxes[OTHER] / "richiesta.json", (1, 1))
+    _release(env, "1.1")
+    served = apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)
+    assert list(served) == [SID] and served[SID]["esito"] == "applicato"
+
+
+def test_read_problems_refuse(tmp_path, monkeypatch):
+    f = tmp_path / "x.bin"
+    f.write_bytes(b"12345")
+    monkeypatch.setattr(apply_pending, "_owner_sid", lambda fd: SID)
+    fd, _st = apply_pending._open_checked(f, SID, 10)
+    try:
+        assert apply_pending._read_all(fd, 10) == b"12345"
+        monkeypatch.setattr(apply_pending, "_read", lambda fd, size: (_ for _ in ()).throw(OSError(33, "locked")))
+        with pytest.raises(apply_pending.Refused):
+            apply_pending._read_all(fd, 10)
+        with pytest.raises(apply_pending.Refused):
+            apply_pending._copy(fd, 10, tmp_path / "copia", threading.Event())
+    finally:
+        os.close(fd)
+    with pytest.raises(FileNotFoundError):
+        apply_pending._open_checked(tmp_path / "manca", SID, 10)
+
+
+class _FakeToken:
+    def __init__(self, sid):
+        self.sid, self.closed = sid, False
+
+    def Close(self):
+        self.closed = True
+
+
+def test_sessions_are_the_active_ones(monkeypatch):
+    """WTSEnumerateSessions and WTSQueryUserToken (SYSTEM only) replaced: the users of the active sessions, each
+    once, with an impersonation token; SYSTEM, services and sessions without a user left out."""
+    tokens = {1: _FakeToken(SID), 2: _FakeToken(OTHER), 3: _FakeToken(SID), 5: _FakeToken("S-1-5-18")}
+    duplicated = []
+    win32ts = SimpleNamespace(
+        WTS_CURRENT_SERVER_HANDLE=0, WTSActive=0,
+        WTSEnumerateSessions=lambda server: [{"SessionId": i, "State": state} for i, state in
+                                             ((0, 4), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 1))],
+        WTSQueryUserToken=lambda i: tokens[i] if i in tokens else (_ for _ in ()).throw(OSError("no user")))
+    win32security = SimpleNamespace(
+        TokenUser=1, SecurityImpersonation=2, TokenImpersonation=2, TOKEN_QUERY=8, TOKEN_IMPERSONATE=4,
+        TOKEN_DUPLICATE=2, GetTokenInformation=lambda token, kind: (token.sid, 0),
+        ConvertSidToStringSid=lambda sid: sid,
+        DuplicateTokenEx=lambda token, level, access, kind: duplicated.append((token.sid, level, access, kind))
+        or f"impersonation of {token.sid}")
+    monkeypatch.setitem(sys.modules, "win32ts", win32ts)
+    monkeypatch.setitem(sys.modules, "win32security", win32security)
+    users = apply_pending.sessions()
+    assert [(u.sid, u.token) for u in users] == [(SID, f"impersonation of {SID}"), (OTHER, f"impersonation of {OTHER}")]
+    assert duplicated == [(SID, 2, 14, 2), (OTHER, 2, 14, 2)]
+    assert all(t.closed for t in tokens.values())  # the primary tokens are not kept
+
+
+def test_main_serves_the_sessions(env, monkeypatch):
+    monkeypatch.setenv("GRILLO_LANGUAGE", "it")
+    monkeypatch.setattr(apply_pending, "this_install", lambda root: True)
+    monkeypatch.setattr(apply_pending, "program_data", lambda: env.tmp / "ProgramData")
+    monkeypatch.setattr(apply_pending, "_path_owner_sid", lambda path: apply_pending.SYSTEM_SID)
+    monkeypatch.setattr(apply_pending, "sessions", lambda: _users(env))
+    monkeypatch.setattr(apply_pending, "grillo_running_elsewhere", lambda root, asking: False)
+    monkeypatch.setattr(aggiorna, "KEYS", env.keys)
+    ended = []
+    monkeypatch.setattr(apply_pending, "_exit", ended.append)  # the real one is os._exit
+    _release(env, "1.1")
+    apply_pending.main(env.root)
+    assert ended == [0] and _installed(env) == "1.1" and _outcome(env)["esito"] == "applicato"
+
+
+# --- the task's own folders: protected DACL, what a user made there removed ---------------------------------------
+
+def _tree(env) -> Path:
+    grillo = env.tmp / "ProgramData" / "Grillo"
+    (env.state / "esiti").mkdir()
+    (env.state / "esiti" / f"{SID}.json").write_text("{}", encoding="utf-8")
+    (env.state / "lavoro").mkdir()
+    (env.state / "stato.json").write_text("{}", encoding="utf-8")
+    (env.state / "dell_utente").mkdir()
+    (env.state / "dell_utente" / "x.txt").write_text("x", encoding="utf-8")
+    (grillo / "altro_utente.txt").write_text("x", encoding="utf-8")
+    return grillo
+
+
+def test_secure_protects_from_the_top_and_removes_what_users_made(env, monkeypatch):
+    grillo = _tree(env)
+    target = env.tmp / "di_sistema.txt"
+    target.write_text("importante", encoding="utf-8")
+    _link("hardlink", target, env.state / "attivita.log")  # a file of someone else under a name of the task
+    _link("junction", env.tmp, env.state / "nuova")
+    users = {"dell_utente", "altro_utente.txt"}
+    monkeypatch.setattr(apply_pending, "_path_owner_sid",
+                        lambda path: SID if Path(path).name in users else apply_pending.SYSTEM_SID)
+    dacls = []
+    monkeypatch.setattr(apply_pending, "set_dacl", lambda path, aces, directory:
+                        dacls.append((str(Path(path).relative_to(grillo)), aces, directory)))
+    assert apply_pending.secure(grillo, env.state)
+    assert sorted(p.name for p in env.state.iterdir()) == ["esiti", "lavoro", "stato.json"]
+    assert sorted(p.name for p in grillo.iterdir()) == ["stato"]
+    assert target.read_text(encoding="utf-8") == "importante" and env.tmp.is_dir()  # nothing followed
+    S, A, U = apply_pending.SYSTEM_SID, apply_pending.ADMINISTRATORS_SID, apply_pending.USERS_SID
+    full, users_read = [(S, apply_pending.FULL, 3), (A, apply_pending.FULL, 3)], [(U, apply_pending.READ_EXECUTE, 3)]
+    by_path = {path: (aces, directory) for path, aces, directory in dacls}
+    assert by_path["."] == (full + users_read, True)
+    assert by_path["stato"] == (full + users_read, True)
+    assert by_path[os.path.join("stato", "esiti")] == (full, True)  # no Users: each outcome is for its user only
+    assert by_path[os.path.join("stato", "lavoro")] == (full + users_read, True)
+    assert by_path[os.path.join("stato", "esiti", f"{SID}.json")] == \
+        ([(S, apply_pending.FULL, 0), (A, apply_pending.FULL, 0), (SID, apply_pending.READ, 0)], False)
+    order = [path for path, _aces, _d in dacls]
+    assert order.index(".") < order.index("stato") < order.index(os.path.join("stato", "esiti"))
+
+
+def test_secure_refuses_folders_that_are_not_ours(env, monkeypatch):
+    grillo = _tree(env)
+    monkeypatch.setattr(apply_pending, "_path_owner_sid",
+                        lambda path: SID if Path(path).name == "stato" else apply_pending.SYSTEM_SID)
+    monkeypatch.setattr(apply_pending, "set_dacl", lambda *a: pytest.fail("nothing is changed"))
+    assert not apply_pending.secure(grillo, env.state)
+    assert (env.state / "dell_utente").exists()
+
+
+def test_outcomes_are_for_their_user_only(env, monkeypatch):
+    dacls = []
+    monkeypatch.setattr(apply_pending, "set_dacl", lambda path, aces, directory: dacls.append((Path(path).name, aces)))
+    _release(env, "1.1")
+    _run(env)
+    assert dacls == [(f"{SID}.json", apply_pending._outcome_aces(SID))]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DACLs and owners: Windows")
+def test_real_dacl_and_a_folder_of_someone_else_removed(env, monkeypatch):
+    import psutil
+    import win32security
+
+    monkeypatch.undo()
+    grillo = _tree(env)
+    me = win32security.LookupAccountName(None, psutil.Process().username())[0]
+    win32security.SetNamedSecurityInfo(str(env.state / "dell_utente"), win32security.SE_FILE_OBJECT,
+                                       win32security.OWNER_SECURITY_INFORMATION, me, None, None, None)
+    assert apply_pending.secure(grillo, env.state)
+    assert not (env.state / "dell_utente").exists() and (env.state / "stato.json").exists()
+
+    def aces(path):
+        sd = win32security.GetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT,
+                                                win32security.DACL_SECURITY_INFORMATION)
+        dacl = sd.GetSecurityDescriptorDacl()
+        found = []
+        for i in range(dacl.GetAceCount()):
+            (_kind, flags), mask, sid = dacl.GetAce(i)
+            found.append((win32security.ConvertSidToStringSid(sid), mask, flags))
+        return sd.GetSecurityDescriptorControl()[0] & win32security.SE_DACL_PROTECTED, sorted(found)
+    S, A, U = apply_pending.SYSTEM_SID, apply_pending.ADMINISTRATORS_SID, apply_pending.USERS_SID
+    full = [(S, apply_pending.FULL, 3), (A, apply_pending.FULL, 3)]
+    for folder in (grillo, env.state, env.state / "lavoro"):
+        assert aces(folder) == (win32security.SE_DACL_PROTECTED, sorted(full + [(U, apply_pending.READ_EXECUTE, 3)]))
+    assert aces(env.state / "esiti") == (win32security.SE_DACL_PROTECTED, sorted(full))
+    assert aces(env.state / "esiti" / f"{SID}.json") == (win32security.SE_DACL_PROTECTED, sorted(
+        [(S, apply_pending.FULL, 0), (A, apply_pending.FULL, 0), (SID, apply_pending.READ, 0)]))
 
 
 def test_a_file_too_big_is_refused(env, monkeypatch):
@@ -397,7 +642,7 @@ def test_request_too_big_or_not_json(env):
 def test_apply_waits_when_running_elsewhere(env):
     _release(env, "1.1")
     asked = []
-    result = apply_pending.run(env.root, env.inboxes, env.state, env.keys, lambda sid: asked.append(sid) or True)[SID]
+    result = apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: asked.append(sid) or True)[SID]
     assert result["esito"] == "occupato" and asked == [SID]
     _assert_untouched(env, "occupato")
 
@@ -414,6 +659,13 @@ def admin(env, monkeypatch):
     monkeypatch.setattr(apply_pending, "this_install", lambda root: root == env.root)
     monkeypatch.setattr(apply_pending, "is_elevated", lambda: True)
     monkeypatch.setenv("GRILLO_LANGUAGE", "it")  # rollback_as_admin may set English: restored after the test
+    monkeypatch.setattr(apply_pending, "program_data", lambda: env.tmp / "ProgramData")
+    monkeypatch.setattr(apply_pending, "_path_owner_sid", lambda path: apply_pending.SYSTEM_SID)
+    busy = {"value": False, "asking": []}
+    monkeypatch.setattr(apply_pending, "grillo_running_elsewhere",
+                        lambda root, asking: busy["asking"].append(asking) or busy["value"])
+    monkeypatch.setattr(apply_pending, "_parent_user", lambda: "PC\\utente")
+    return busy
 
 
 def test_rollback_one_step_only(env, admin, monkeypatch):
@@ -440,6 +692,43 @@ def test_rollback_needs_an_administrator(env, admin, monkeypatch):
 def test_rollback_repairs_an_interrupted_swap(env, admin):
     os.replace(env.root / "grillo", env.root / "grillo.vecchia")
     assert apply_pending.rollback_as_admin(env.root) == 1 and _installed(env) == OLD
+
+
+def test_rollback_waits_when_grillo_is_open_for_someone_else(env, admin):
+    _release(env, "1.1")
+    _run(env)
+    admin["value"] = True
+    assert apply_pending.rollback_as_admin(env.root) == 4 and _installed(env) == "1.1"
+    assert admin["asking"] == ["PC\\utente"]  # who asked (the parent of the elevated process) is not "elsewhere"
+    admin["value"] = False
+    assert apply_pending.rollback_as_admin(env.root) == 0 and _installed(env) == OLD
+
+
+def test_rollback_needs_safe_folders(env, admin, monkeypatch):
+    _release(env, "1.1")
+    _run(env)
+    monkeypatch.setattr(apply_pending, "_path_owner_sid", lambda path: SID)  # stato made by a user
+    assert apply_pending.rollback_as_admin(env.root) == 5 and _installed(env) == "1.1"
+
+
+@pytest.mark.parametrize("error, code, result", [
+    (0, 0, "ok"), (0, 1, "niente"), (0, 4, "occupato"), (0, 5, "errore"), (0, 3, "errore"),
+    (1223, None, "annullato"), (5, None, "errore"),
+])
+def test_rollback_elevated_runs_go_back_as_administrator(env, monkeypatch, error, code, result):
+    started = []
+    monkeypatch.setattr(system_task, "_runas", lambda file, parameters, directory, wait:
+                        started.append((parameters, directory)) or (error, code))
+    assert system_task.rollback_elevated(env.root) == result
+    assert started == [(f'-I -m grillo.installa_passi --go-back --folder "{env.root}"', str(env.root))]
+
+
+def test_updater_says_busy_after_the_rollback(env, monkeypatch, task):
+    (env.root / "grillo.vecchia").mkdir()
+    monkeypatch.setattr(system_task, "rollback_elevated", lambda root: "occupato")
+    u, said, relaunched = _updater(env, monkeypatch)
+    u.back()
+    assert said[-1] == system_task.text({"esito": "occupato"}) and relaunched == []
 
 
 # --- voce -------------------------------------------------------------------------------------------------------------
@@ -575,7 +864,7 @@ def _fake_schtasks(env, monkeypatch, busy=lambda sid: False, delay=0.0):
 
     def run(command, **kwargs):
         started.append(command)
-        serve = lambda: apply_pending.run(env.root, env.inboxes, env.state, env.keys, busy)  # noqa: E731
+        serve = lambda: apply_pending.run(env.root, _users(env), env.state, env.keys, busy)  # noqa: E731
         threading.Timer(delay, serve).start() if delay else serve()
         return SimpleNamespace(returncode=0, stdout="", stderr="")
     monkeypatch.setattr(system_task.subprocess, "run", run)
@@ -608,6 +897,23 @@ def test_request_when_the_task_does_not_start(env, monkeypatch):
     monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
     assert system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=5)["esito"] == "errore"
     assert not (env.inbox / "richiesta.json").exists()
+
+
+def test_two_requests_of_the_same_session_wait_for_each_other(env, monkeypatch):
+    """One richiesta.json per user: the second request waits for the first (the mutex Local\\GrilloRichiesta),
+    otherwise it would replace it and the first would never get its outcome."""
+    _fake_schtasks(env, monkeypatch, delay=0.3)
+    results = []
+
+    def ask():
+        results.append(system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=4))
+    threads = [threading.Thread(target=ask) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    assert [r["esito"] for r in results] == ["rifiutato", "rifiutato"]  # no modelli.sha256: each its own answer
+    assert results[0]["id"] != results[1]["id"]
 
 
 def test_request_refuses_an_inbox_that_is_a_link(env, monkeypatch):
@@ -758,6 +1064,51 @@ def test_kokoro_all_users_goes_through_the_task(env, monkeypatch, task):
         download_voices.install_kokoro(fetch)
 
 
+def _import_tts():
+    """grillo.tts, imported in a thread of its own: sounddevice starts PortAudio, which sets the COM mode of the thread
+    that imports it (on Windows), and the UI Automation tests that follow need the main thread untouched."""
+    found = {}
+
+    def target():
+        try:
+            import grillo.tts
+
+            found["tts"] = grillo.tts
+        except ImportError as e:
+            found["error"] = e
+    thread = threading.Thread(target=target)
+    thread.start()
+    thread.join()
+    if "error" in found:
+        pytest.skip(f"could not import grillo.tts: {found['error']}")
+    return found["tts"]
+
+
+def test_kokoro_is_not_downloaded_again_after_a_refusal(env, monkeypatch, tmp_path):
+    tts = _import_tts()
+    from grillo.config import CONFIG
+
+    asked = []
+
+    def install_kokoro(fetch=None):
+        asked.append(1)
+        raise download_voices.VoiceError("rifiutato")
+    monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=lambda *a: pytest.fail("no files")))
+    monkeypatch.setattr(download_voices, "install_kokoro", install_kokoro)
+    monkeypatch.setattr(install_mode, "all_users", lambda root=None: True)
+    import dataclasses
+
+    monkeypatch.setattr(tts, "CONFIG", dataclasses.replace(CONFIG, models_dir=tmp_path / "modelli"))
+    monkeypatch.setattr(tts, "_kokoro_refused", False)
+    monkeypatch.setattr(tts.urllib.request, "urlretrieve", lambda *a: pytest.fail("never into Program Files"))
+    voice = object.__new__(tts.Speaker)
+    for _ in range(3):
+        voice._kokoro = None
+        voice._load_kokoro()
+        assert voice._kokoro is None  # Piper speaks
+    assert asked == [1]
+
+
 # --- Windows: the real handle checks ---------------------------------------------------------------------------------
 
 @pytest.mark.skipif(sys.platform != "win32", reason="handles, owners and SIDs: Windows")
@@ -779,6 +1130,32 @@ def test_real_owner_final_path_and_program_data(env, monkeypatch):
     assert system_task.user_sid() == me
     assert apply_pending._same_path(str(apply_pending.program_data()), os.environ["PROGRAMDATA"])
     assert apply_pending.account_name(me).casefold() == psutil.Process().username().casefold()
-    inbox = apply_pending.profiles()[me]
-    assert apply_pending._same_path(str(inbox), os.path.join(os.environ["USERPROFILE"], "AppData", "Local", "Grillo",
-                                                             "arrivo"))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="impersonation: Windows")
+def test_real_impersonation_with_the_token_of_this_process(env, monkeypatch):
+    """WTSQueryUserToken works for SYSTEM only: the token of this process, duplicated as the task does, is enough to
+    check that the thread runs as the user inside the block and as itself after, and the folder of his token."""
+    import psutil
+    import win32api
+    import win32security
+
+    monkeypatch.undo()
+    primary = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY
+                                             | win32security.TOKEN_DUPLICATE | win32security.TOKEN_IMPERSONATE)
+    token = win32security.DuplicateTokenEx(
+        primary, win32security.SecurityImpersonation,
+        win32security.TOKEN_QUERY | win32security.TOKEN_IMPERSONATE | win32security.TOKEN_DUPLICATE,
+        win32security.TokenImpersonation)
+    me = system_task.user_sid()
+
+    def thread_token():
+        try:
+            return win32security.OpenThreadToken(win32api.GetCurrentThread(), win32security.TOKEN_QUERY, True)
+        except win32security.error:
+            return None
+    with apply_pending.impersonating(apply_pending.User(me, token)) as local:
+        assert thread_token() is not None
+        assert apply_pending._same_path(str(local), os.environ["LOCALAPPDATA"])
+    assert thread_token() is None  # SYSTEM (here: this process) again before anything is written
+    assert psutil.Process().username()

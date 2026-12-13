@@ -236,25 +236,46 @@ momento giusto cancellerebbe quello che sceglie l'utente.
   sotto nomi fissi.
 - **Chi pulisce.** SYSTEM non scrive, non rinomina e non cancella mai niente lì: pulisce chi chiede.
 - **Come l'attività trova le richieste.** Non ha bisogno di sapere chi l'ha avviata:
-  - elenca i profili da `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`, solo SID di account utente
-    (`S-1-5-21-…` e `S-1-12-1-…`);
-  - guarda il percorso predefinito `<ProfileImagePath>\AppData\Local\Grillo\arrivo\richiesta.json`. Chi ha
-    spostato le cartelle note non può usare la funzione, e il client lo scrive nel diario;
+  - guarda gli utenti delle sessioni attive (`WTSEnumerateSessions`, `WTSQueryUserToken`), solo SID di account
+    utente (`S-1-5-21-…` e `S-1-12-1-…`), ognuno una volta. Chiede aggiornamenti solo chi ha Grillo aperto, quindi
+    è collegato;
   - serve al massimo un numero fisso di richieste per esecuzione, e scrive nel diario quante ne restano.
-- **Come l'attività legge ogni file.** Lo apre per handle, senza seguire reparse point e con sola
-  identificazione. Sull'handle controlla:
+- **Come l'attività legge ogni file: come quell'utente** (terzo giro della revisione). Con il token della sua
+  sessione, duplicato per l'impersonazione, il thread di lettura chiama `ImpersonateLoggedOnUser`. La cartella è
+  `SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, token)`, quindi funzionano anche le cartelle note spostate. Così
+  una giunzione verso `\RPC Control` e un collegamento del gestore oggetti verso una condivisione autenticano come
+  l'utente, mai come il computer (niente relay NTLM sui PC in dominio), e nessun file che l'utente non vede si può
+  leggere. Apre ogni file per handle, senza seguire reparse point e con sola identificazione. Sull'handle controlla:
   - che sia un file normale con un solo collegamento;
-  - che il percorso finale (`GetFinalPathNameByHandle`) sia esattamente quello atteso sotto il `ProfileImagePath`
-    preso da HKLM;
+  - che il percorso finale (`GetFinalPathNameByHandle`) sia esattamente quello atteso sotto quella cartella;
   - che il proprietario sia quell'utente o il gruppo Administrators (il suo supervisore elevato);
   - che la dimensione resti sotto un limite.
 
-  Poi copia il file per contenuto in `stato\lavoro`. Se qualcosa non torna, si rifiuta solo quella richiesta.
+  Poi `RevertToSelf`, prima di qualsiasi scrittura: la copia per contenuto in `stato\lavoro` la fa SYSTEM, leggendo
+  dall'handle aperto come utente. Se qualcosa non torna, si rifiuta solo quella richiesta; una lettura che fallisce
+  (un `LockFileEx` dell'utente) è un rifiuto.
+- **Tempo massimo.** Apertura e copia dei file di ogni sessione girano in un thread di lavoro, al massimo 30 secondi
+  (un oplock senza conferma o una condivisione che non risponde bloccherebbero l'attività per sempre). Allo scadere:
+  `CancelSynchronousIo` su quel thread, la richiesta abbandonata (esito `tempo_scaduto` se se ne conosce l'`id`), il
+  diario, e si passa alla sessione dopo. Il thread è daemon e l'attività chiude con `os._exit`. Ogni richiesta è
+  dentro un `except Exception`: un errore con un utente non ferma gli altri.
 - **Ordine ed esiti.** Le richieste si servono una per volta, dalla più vecchia; una richiesta già servita, con lo
   stesso `id`, non si serve di nuovo. L'esito va in `stato\esiti\<SID>.json` con l'`id` della richiesta, e il
-  supervisore aspetta quell'`id`.
+  supervisore aspetta quell'`id`. Due richieste della stessa sessione si aspettano (il mutex
+  `Local\GrilloRichiesta`): c'è un solo `richiesta.json` per utente.
 - **Prima di scrivere.** `%PROGRAMDATA%\Grillo` e `stato` devono essere cartelle vere di SYSTEM o degli
-  amministratori; altrimenti l'attività esce senza scrivere nulla.
+  amministratori; altrimenti l'attività esce senza scrivere nulla. Il proprietario non basta: ereditando l'ACL di
+  `ProgramData` gli utenti possono creare cartelle lì dentro (con CREATOR OWNER) e farne un loro mount point. Quindi,
+  a ogni esecuzione e prima del diario, l'attività mette lei stessa una DACL protetta, senza ereditarietà, dall'alto
+  in basso e per handle (`SetSecurityInfo`):
+  - `Grillo`, `stato` e le altre cartelle: SYSTEM e Administrators controllo completo, Users lettura ed esecuzione;
+  - `stato\esiti`: lo stesso, senza Users;
+  - ogni `esiti\<SID>.json`: lettura per quel SID, più SYSTEM e Administrators.
+
+  Quello che un utente ha messo lì (proprietario diverso, reparse point, file con più collegamenti) si toglie senza
+  seguirlo, dopo la DACL del padre, così non si può ricreare. Poi ricontrolla proprietario e assenza di reparse su
+  `esiti` e `lavoro`. L'installatore (Task 8) mette la stessa DACL; l'attività la fa valere. Lo stesso fa il comando
+  da amministratore `--go-back`, che controlla anche che Grillo non sia aperto per un altro utente.
 - **Dove si estrae l'aggiornamento.** In `grillo.nuova`, accanto a `grillo`, sullo stesso volume e con le ACL di
   `Program Files`.
 - **Scambio interrotto.** Se manca `grillo` ed esiste `grillo.vecchia`, l'attività lo ripara.
@@ -280,7 +301,8 @@ Toglie:
 - i file;
 - l'attività `Grillo\Aggiorna`;
 - la radice del certificato, con l'impronta letta da `HKLM\Software\Grillo`;
-- la cartella d'arrivo e `HKLM\Software\Grillo`.
+- `%PROGRAMDATA%\Grillo` e `HKLM\Software\Grillo` (le cartelle d'arrivo stanno nei profili: le toglie
+  ogni utente con i suoi dati).
 
 I dati degli utenti si tolgono come oggi, solo su richiesta e solo quelli di chi disinstalla.
 

@@ -115,6 +115,8 @@ class Updater:
             self.say(_("There is no previous version to go back to."))
         elif result == "annullato":
             self.say(_("To go back to the previous version an administrator is needed."))
+        elif result == "occupato":
+            self.say(system_task.text({"esito": "occupato"}))
         else:
             self.say(_("I could not go back to the previous version."))
 

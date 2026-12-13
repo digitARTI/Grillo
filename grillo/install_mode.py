@@ -39,13 +39,14 @@ def state_dir(root: Path | None = None) -> Path:
 
 def inbox_dir() -> Path:
     """Where this user leaves his requests for the system task (all-users install): %LOCALAPPDATA%\\Grillo\\arrivo, in
-    his own profile, where nobody else can write. The task finds it under the default path of each profile
-    (apply_pending.profiles): a user who moved his known folders cannot use it (system_task.py writes it in the log)."""
+    his own profile, where nobody else can write. The task reads it as him (apply_pending.impersonating), with the
+    folder Windows gives for his token: a moved known folder works too."""
     return Path(os.environ["LOCALAPPDATA"]) / "Grillo" / "arrivo"
 
 
-def known_folder(guid: str) -> Path | None:
-    """A known folder as Windows knows it (SHGetKnownFolderPath), not as the environment says. None off Windows."""
+def known_folder(guid: str, token=None) -> Path | None:
+    """A known folder as Windows knows it (SHGetKnownFolderPath), not as the environment says: of this process's
+    user, or of the user of token (a handle: the system task asks for each user it reads). None off Windows."""
     if os.name != "nt":
         return None
     import ctypes
@@ -62,7 +63,7 @@ def known_folder(guid: str) -> Path | None:
     shell32.SHGetKnownFolderPath.argtypes = [ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE,
                                              ctypes.POINTER(ctypes.c_wchar_p)]
     path = ctypes.c_wchar_p()
-    if shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(path)) != 0:
+    if shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, int(token) if token else None, ctypes.byref(path)) != 0:
         return None
     try:
         return Path(path.value)

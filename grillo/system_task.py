@@ -6,17 +6,18 @@ request() puts the files and the request (richiesta.json, with a new random id) 
 %LOCALAPPDATA%\Grillo\arrivo, in his profile, where nobody else can write; it starts the task with schtasks (any
 user who has signed in may run it, nobody but the administrators may change it) and waits for
 %PROGRAMDATA%\Grillo\stato\esiti\<SID>.json with that id: the task writes it, users can only read it. Then it
-removes its own files: the task never deletes anything in an inbox. The task finds the inbox under the default path
-of the profile (from HKLM): a user who moved his known folders cannot use it, and this is written in the log. What
-the task does is in apply_pending.py. Standard library only (pywin32 for the SID of the user, on Windows).
+removes its own files: the task never deletes anything in an inbox. The task reads the inbox as this user, with the
+folder Windows gives for his token, so a moved known folder works too. Two requests of the same session wait for
+each other (the mutex Local\GrilloRichiesta): there is one richiesta.json. What the task does is in
+apply_pending.py. Standard library only (pywin32 for the SID of the user, on Windows).
 
 Going back to the previous version is not a request: only an administrator does it (decided by the user, 2026-12-13),
 with rollback_elevated(), which runs installa_passi --go-back through the UAC prompt.
 
 Outcomes ("esito"): applicato, voce_installata; occupato (a Grillo of this install is open for
-another user), niente (no previous version), rifiutato and non_applicato (with "messaggio"), errore. Two more come
-from here and never from the task: errore when the task cannot be started, and tempo_scaduto when it does not answer
-in time. After tempo_scaduto the request stays in the inbox and the task may still serve it later (its outcome then
+another user), rifiutato and non_applicato (with "messaggio"), errore, tempo_scaduto (the task could not read the
+files in its time limit). From here too: errore when the task cannot be started, and tempo_scaduto when it does not
+answer in time (or another request of this session does not end). After tempo_scaduto the request stays in the inbox and the task may still serve it later (its outcome then
 waits in stato\esiti); the next request of the same user replaces it.
 """
 
@@ -28,8 +29,11 @@ import stat
 import subprocess
 import sys
 import time
+import threading
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 from . import install_mode
 from .i18n import _
@@ -40,6 +44,8 @@ TASK = r"\Grillo\Aggiorna"
 OUTCOMES = "esiti"
 REQUEST = "richiesta.json"
 POLL = 0.25
+MUTEX = "Local\\GrilloRichiesta"
+_LOCK = threading.Lock()  # off Windows (the tests): the same, for this process
 
 
 def user_sid() -> str:
@@ -66,14 +72,36 @@ def _clear(inbox: Path) -> None:
             os.unlink(entry.path)
 
 
-def _moved_known_folder() -> bool:
-    """%LOCALAPPDATA% is not under the profile's default path: the task will not find the inbox."""
+@contextmanager
+def _one_at_a_time(timeout: float) -> Iterator[bool]:
+    """The mutex of this session's requests (Local\\GrilloRichiesta), for at most timeout seconds: True if taken."""
     if sys.platform != "win32":
-        return False
-    local = install_mode.known_folder(install_mode.FOLDERID_LOCAL_APP_DATA)
-    profile = os.environ.get("USERPROFILE", "")
-    return bool(local and profile) and \
-        os.path.normcase(str(local)) != os.path.normcase(os.path.join(profile, "AppData", "Local"))
+        got = _LOCK.acquire(timeout=timeout)
+        try:
+            yield got
+        finally:
+            if got:
+                _LOCK.release()
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = wintypes.HANDLE
+    k32.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+    k32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    k32.ReleaseMutex.argtypes = k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    handle = k32.CreateMutexW(None, False, MUTEX)
+    if not handle:
+        yield True  # no mutex: better one more request than none
+        return
+    got = k32.WaitForSingleObject(handle, int(timeout * 1000)) in (0, 0x80)  # WAIT_OBJECT_0, WAIT_ABANDONED
+    try:
+        yield got
+    finally:
+        if got:
+            k32.ReleaseMutex(handle)
+        k32.CloseHandle(handle)
 
 
 def _outcome(path: Path) -> dict | None:
@@ -94,11 +122,16 @@ def _clean(inbox: Path) -> None:
 def request(action: dict, files: list[Path], timeout: float = 120.0, root: Path | None = None) -> dict:
     """Asks the task for action ({"azione": ...}, see apply_pending.py) with these files, and waits for the outcome:
     a dict with "esito" (see above). It never raises."""
+    with _one_at_a_time(timeout) as got:
+        if not got:
+            log.warning("Another request of this session did not end in %.0f seconds", timeout)
+            return {"esito": "tempo_scaduto"}
+        return _request(action, files, timeout, root)
+
+
+def _request(action: dict, files: list[Path], timeout: float, root: Path | None) -> dict:
     inbox, state = install_mode.inbox_dir(), install_mode.state_dir(root)
     request_id = str(uuid.uuid4())
-    if _moved_known_folder():
-        log.warning("%%LOCALAPPDATA%% is not in the default place of the profile: the system task will not find "
-                    "the requests in %s", inbox)
     try:
         sid = user_sid()
         _clear(inbox)
@@ -133,10 +166,9 @@ def request(action: dict, files: list[Path], timeout: float = 120.0, root: Path 
     return {"esito": "tempo_scaduto"}
 
 
-def rollback_elevated(root: Path, wait: float = 300.0) -> str:
-    """Runs python -I -m grillo.installa_passi --go-back --folder ROOT as an administrator (ShellExecuteEx
-    "runas": Windows asks, and decides who may). "ok", "niente" (no previous version), "annullato" (the prompt was
-    cancelled or refused) or "errore"."""
+def _runas(file: str, parameters: str, directory: str, wait: float) -> tuple[int, int | None]:
+    """ShellExecuteEx "runas" (Windows asks, and decides who may), then waits for the process: (0, exit code), or
+    (the Windows error, None) if it did not start."""
     import ctypes
     from ctypes import wintypes
 
@@ -147,23 +179,31 @@ def rollback_elevated(root: Path, wait: float = 300.0) -> str:
                     ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
                     ("dwHotKey", wintypes.DWORD), ("hIconOrMonitor", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
 
-    python = root / "python" / "python.exe"
     info = SHELLEXECUTEINFOW(cbSize=ctypes.sizeof(SHELLEXECUTEINFOW), fMask=0x00000040 | 0x00000400,  # NOCLOSEPROCESS, NO_UI
-                             lpVerb="runas", lpFile=str(python if python.is_file() else Path(sys.executable)),
-                             lpParameters=f'-I -m grillo.installa_passi --go-back --folder "{root}"',
-                             lpDirectory=str(root), nShow=0)
+                             lpVerb="runas", lpFile=file, lpParameters=parameters, lpDirectory=directory, nShow=0)
     shell32, k32 = ctypes.WinDLL("shell32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
     if not shell32.ShellExecuteExW(ctypes.byref(info)):
-        error = ctypes.get_last_error()
-        log.warning("Elevated rollback not started: %s", error)
-        return "annullato" if error == 1223 else "errore"  # ERROR_CANCELLED: the prompt was cancelled
+        return ctypes.get_last_error() or 1, None
     try:
         k32.WaitForSingleObject(info.hProcess, int(wait * 1000))
         code = wintypes.DWORD()
         k32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
     finally:
         k32.CloseHandle(info.hProcess)
-    return {0: "ok", 1: "niente"}.get(code.value, "errore")
+    return 0, code.value
+
+
+def rollback_elevated(root: Path, wait: float = 300.0) -> str:
+    """Runs python -I -m grillo.installa_passi --go-back --folder ROOT as an administrator, through the UAC prompt.
+    "ok", "niente" (no previous version), "occupato" (Grillo is open for another user), "annullato" (the prompt was
+    cancelled or refused) or "errore"."""
+    python = root / "python" / "python.exe"
+    error, code = _runas(str(python if python.is_file() else Path(sys.executable)),
+                         f'-I -m grillo.installa_passi --go-back --folder "{root}"', str(root), wait)
+    if error:
+        log.warning("Elevated rollback not started: %s", error)
+        return "annullato" if error == 1223 else "errore"  # ERROR_CANCELLED: the prompt was cancelled
+    return {0: "ok", 1: "niente", 4: "occupato"}.get(code, "errore")
 
 
 def text(outcome: dict) -> str:

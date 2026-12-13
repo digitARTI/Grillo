@@ -23,6 +23,10 @@ from .model_urls import KOKORO_MODEL as _KOKORO_MODEL  # noqa: E402
 from .model_urls import KOKORO_URL as _KOKORO_URL  # noqa: E402
 from .model_urls import KOKORO_VOICES as _KOKORO_VOICES  # noqa: E402
 
+# All-users install: the system task refused (or did not install) the Kokoro files once. For the rest of the process
+# Grillo does not download them again (they are 340 MB): Piper speaks.
+_kokoro_refused = False
+
 
 def _sentences(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?;:])\s+", text) if s.strip()]
@@ -167,6 +171,7 @@ class Speaker:
     # --- Kokoro ----------------------------------------------------------------
 
     def _load_kokoro(self) -> None:
+        global _kokoro_refused
         try:
             from kokoro_onnx import Kokoro
         except ImportError:
@@ -179,7 +184,13 @@ class Speaker:
             from . import download_voices, install_mode
 
             if install_mode.all_users() and not all((folder / n).exists() for n in (_KOKORO_MODEL, _KOKORO_VOICES)):
-                download_voices.install_kokoro()  # Program Files: the system task puts them in place
+                if _kokoro_refused:  # the task said no once: not another 340 MB download in this process
+                    raise RuntimeError("the update task did not install Kokoro")
+                try:
+                    download_voices.install_kokoro()  # Program Files: the system task puts them in place
+                except Exception:
+                    _kokoro_refused = True
+                    raise
             folder.mkdir(parents=True, exist_ok=True)
             for name in (_KOKORO_MODEL, _KOKORO_VOICES):
                 path = folder / name
