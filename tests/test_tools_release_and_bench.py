@@ -161,3 +161,36 @@ def test_a_rejected_push_says_how_to_recover():
     assert "git reset --hard HEAD~1" in message
     assert "origin/main" in message
     assert "run the script again" in message
+
+
+def _package(tmp_path, *, launcher=True, twin=False):
+    (tmp_path / "python").mkdir()
+    (tmp_path / "python" / "python.exe").write_bytes(b"x")
+    if launcher:
+        (tmp_path / "python" / "grillo_lettore.exe").write_bytes(b"x")
+    if twin:
+        (tmp_path / "python" / "grillo_lettore_prova.exe").write_bytes(b"x")
+    return tmp_path
+
+
+def test_package_with_the_launcher_and_not_its_test_twin_is_fine(tmp_path):
+    assert P.package_problem(_package(tmp_path)) is None
+
+
+def test_package_without_the_launcher_is_refused(tmp_path):
+    assert "grillo_lettore.exe" in P.package_problem(_package(tmp_path, launcher=False))
+
+
+def test_package_with_the_test_twin_is_refused_wherever_it_is(tmp_path):
+    assert "grillo_lettore_prova.exe" in P.package_problem(_package(tmp_path, twin=True))
+    other = tmp_path / "other"
+    other.mkdir()
+    _package(other)
+    (other / "nativo").mkdir()
+    (other / "nativo" / "grillo_lettore_prova.exe").write_bytes(b"x")
+    assert "grillo_lettore_prova.exe" in P.package_problem(other)
+
+
+def test_main_checks_the_package_folder_when_there_is_one():
+    source = (ROOT / "tools" / "publish_release.py").read_text(encoding="utf-8")
+    assert "package_problem(" in source.split("def main()", 1)[1]
