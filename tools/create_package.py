@@ -28,6 +28,7 @@ and follows the window (see grillo/installa.py).
 import argparse
 
 from cliflags import add_flag
+from package_check import package_problem
 import math
 import re
 import shutil
@@ -462,6 +463,13 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
         shutil.copy2(origin / part, target)
 
 
+def check_package(out: Path) -> None:
+    """Stops the build, with the reason, if the package is not one to ship (the launcher missing, or its test twin in)."""
+    problem = package_problem(out)
+    if problem:
+        raise SystemExit("The package is wrong: " + problem)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create the Grillo package for colleagues.")
     add_flag(parser, "--output", "--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="package folder", dest='output')
@@ -530,6 +538,7 @@ def main() -> None:
     (out / README_NAME).write_text(README.replace("\n", "\r\n"), encoding="utf-8-sig")
     for part in ("python", "grillo", "modelli"):
         log(f"  {part:8} {size_of(out / part) / 2**20:7.0f} MB")
+    check_package(out)
     log(f"Package ready in {out} ({size_of(out) / 2**30:.2f} GB)")
     if args.zip:
         archive = out.with_suffix(".zip")

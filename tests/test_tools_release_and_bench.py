@@ -10,6 +10,7 @@ import ast
 import json
 import re
 import sys
+import types
 import zipfile
 from pathlib import Path
 
@@ -164,7 +165,7 @@ def test_a_rejected_push_says_how_to_recover():
 
 
 def _package(tmp_path, *, launcher=True, twin=False):
-    (tmp_path / "python").mkdir()
+    (tmp_path / "python").mkdir(parents=True)
     (tmp_path / "python" / "python.exe").write_bytes(b"x")
     if launcher:
         (tmp_path / "python" / "grillo_lettore.exe").write_bytes(b"x")
@@ -191,6 +192,57 @@ def test_package_with_the_test_twin_is_refused_wherever_it_is(tmp_path):
     assert "grillo_lettore_prova.exe" in P.package_problem(other)
 
 
-def test_main_checks_the_package_folder_when_there_is_one():
-    source = (ROOT / "tools" / "publish_release.py").read_text(encoding="utf-8")
-    assert "package_problem(" in source.split("def main()", 1)[1]
+class _Stop(Exception):
+    """Raised by the fake build: main got past the package check."""
+
+
+def _main(monkeypatch, tmp_path, *args):
+    key = tmp_path / "outside.key"
+    key.write_text("00" * 32)
+    monkeypatch.setattr(sys, "argv", ["publish_release.py", "99.0.0", "--key", str(key), *map(str, args)])
+    monkeypatch.setattr(P, "check_base", lambda repo=ROOT: None)
+    monkeypatch.setattr(P.subprocess, "run", lambda *a, **k: types.SimpleNamespace(returncode=0, stdout="", stderr=""))
+
+    def build(*a, **k):
+        raise _Stop
+
+    monkeypatch.setattr(P, "build", build)
+    return P.main()
+
+
+def test_main_refuses_a_wrong_package_and_says_why(tmp_path, monkeypatch, capsys):
+    package = _package(tmp_path / "pkg", twin=True)
+    assert _main(monkeypatch, tmp_path, "--package", package, "--dry-run") == 1
+    assert "grillo_lettore_prova.exe" in capsys.readouterr().out
+
+
+def test_main_goes_on_with_a_good_package(tmp_path, monkeypatch, capsys):
+    package = _package(tmp_path / "pkg")
+    with pytest.raises(_Stop):
+        _main(monkeypatch, tmp_path, "--package", package, "--dry-run")
+    assert "skipped" not in capsys.readouterr().out
+
+
+def test_main_says_when_the_package_check_is_skipped(tmp_path, monkeypatch, capsys):
+    with pytest.raises(_Stop):   # it goes on: only the check is skipped, with a line
+        _main(monkeypatch, tmp_path, "--package", tmp_path / "nothing", "--dry-run")
+    assert "Package check skipped" in capsys.readouterr().out
+
+
+def test_create_package_stops_on_a_wrong_package(tmp_path):
+    pytest.importorskip("dotenv")
+    pytest.importorskip("PIL")
+    pytest.importorskip("packaging")
+    import create_package as C
+
+    C.check_package(_package(tmp_path))
+    other = tmp_path / "other"
+    other.mkdir()
+    with pytest.raises(SystemExit) as stop:
+        C.check_package(_package(other, launcher=False))
+    assert "grillo_lettore.exe" in str(stop.value)
+    twin = tmp_path / "twin"
+    twin.mkdir()
+    with pytest.raises(SystemExit) as stop:
+        C.check_package(_package(twin, twin=True))
+    assert "grillo_lettore_prova.exe" in str(stop.value)
