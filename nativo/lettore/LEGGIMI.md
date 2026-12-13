@@ -128,11 +128,10 @@ Si compila con `/Brepro` (compilatore e linker): niente data e ora nel programma
 stesso compilatore dà gli stessi byte. Chi ricompila può confrontare gli SHA-256 qui sotto.
 
 Compilati il 2026-12-13 (rifatti dopo la prova dal vivo: l'uuid del file d'avvio) con i Visual Studio 2022 Build
-Tools (v143) su Windows 10, due volte con lo stesso risultato, provati con `tests/test_launcher_windows.py`,
+Tools (v143: `cl` 19.44.35230, `link` 14.44.35230.0) su Windows 10, due volte con lo stesso risultato, provati con `tests/test_launcher_windows.py`,
 `tests/test_supervisor_windows.py` e `tests/test_start_file_windows.py`:
 
 | File | SHA-256 |
 |---|---|
 | `grillo_lettore.exe` | `c8df82d23d01a42e3c86b76d05175f30536a7078253698ad21419fc467cba029` |
-| `grillo_lettore_prova.exe` | `a31f8b096528012bd040efbdf790531882ca6f55eacf9ccee13d8fe1d2553f64` | La firma e il permesso vero si provano dopo, con l'installazione per tutti gli
-utenti.
+| `grillo_lettore_prova.exe` | `a31f8b096528012bd040efbdf790531882ca6f55eacf9ccee13d8fe1d2553f64` |
