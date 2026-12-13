@@ -197,7 +197,9 @@ Type: files; Name: "{app}\LEGGIMI.txt"
 Type: files; Name: "{app}\CODICE_SORGENTE.txt"
 ; Whoever installed from the old zip («Installa Grillo.cmd») has a Startup shortcut that runs «-m grillo»: away,
 ; so the choice of this installation counts (the check box below puts it back, with «-m avvio»).
-Type: files; Name: "{userstartup}\Grillo.lnk"
+; Never for all the users: that installer is elevated and does not touch the profile (the one that asked Windows
+; does it, as the user).
+Type: files; Name: "{userstartup}\Grillo.lnk"; Check: not IsAdminInstallMode
 ; The Settings and Uninstall shortcuts in both languages (0.1.x and the zip installs had the Italian ones): [Icons]
 ; then writes those of this installation's language. Inno does not remove shortcuts it no longer lists.
 Type: files; Name: "{group}\Impostazioni di Grillo.lnk"
@@ -211,13 +213,13 @@ Type: files; Name: "{group}\Grillo - previous version.lnk"
 ; Ctrl+Alt+G starts Grillo from anywhere, like Ctrl+Alt+N for NVDA. Windows reads the key only from shortcuts in the
 ; Start menu and on the desktop: it is on the Start menu one, which is always there (the desktop icon can be removed).
 Name: "{group}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:GrilloComment}"; HotKey: ctrl+alt+g
-Name: "{userdesktop}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:DesktopComment}"; Tasks: desktop
+Name: "{userdesktop}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:DesktopComment}"; Tasks: desktop; Check: not IsAdminInstallMode
 Name: "{group}\{cm:SettingsShortcut}"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m grillo --settings"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:SettingsComment}"
 Name: "{group}\{cm:UninstallShortcut}"; Filename: "{uninstallexe}"; Comment: "{cm:UninstallComment}"
 ; All users: back to the previous version, elevated (sistema.ps1 marks the .lnk «Run as administrator», see
 ; AllUsersSteps): the code of Program Files, isolated (-I), never what the user can write.
 Name: "{group}\{cm:GoBackShortcut}"; Filename: "{app}\python\python.exe"; Parameters: "-I -m grillo.installa_passi --go-back --folder ""{app}"""; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:GoBackComment}"; Check: IsAdminInstallMode
-Name: "{userstartup}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:StartupComment}"; Tasks: avvio
+Name: "{userstartup}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:StartupComment}"; Tasks: avvio; Check: not IsAdminInstallMode
 
 [Run]
 Filename: "{app}\python\python.exe"; Parameters: "-E -s -m compileall -q -j 0 ""{app}\python\Lib\site-packages"" ""{app}\grillo"""; WorkingDir: "{app}"; StatusMsg: "{cm:PreparingPython}"; Flags: runhidden
@@ -270,10 +272,17 @@ begin
     Result := ExpandConstant('{localappdata}\Grillo');
 end;
 
-// Start at sign-in and the desktop icon: for the account that installs, so never for all the users when silent.
+function Relaunched(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCHED|no}') = 'yes';
+end;
+
+// Start at sign-in and the desktop icon, for the account that installs. For all the users they are asked only when the
+// installer that asked Windows is waiting: it makes them, as the user (GetCustomSetupExitCode tells it the choice).
+// An install for all the users started elevated by itself (an IT department) touches no profile, so it has neither.
 function ForWhoInstalls(): Boolean;
 begin
-  Result := not (IsAdminInstallMode and WizardSilent);
+  Result := (not IsAdminInstallMode) or Relaunched();
 end;
 
 // A command line parameter, whatever its case.
@@ -349,6 +358,22 @@ begin
   end;
 end;
 
+// The desktop and Startup shortcuts the person chose in the all-users installer (Choice: 1 Startup, 2 desktop), made
+// as the user. The uninstall for all the users is elevated and leaves them (docs: they point nowhere afterwards).
+procedure MakeUserShortcuts(Folder: String; Choice: Integer);
+var
+  Python, Icon: String;
+begin
+  Python := Folder + '\python\pythonw.exe';
+  Icon := Folder + '\grillo\risorse\grillo.ico';
+  if Choice and 1 <> 0 then
+    CreateShellLink(ExpandConstant('{userstartup}\Grillo.lnk'), CustomMessage('StartupComment'), Python, '-E -s -m avvio',
+                    Folder, Icon, 0, SW_SHOWNORMAL);
+  if Choice and 2 <> 0 then
+    CreateShellLink(ExpandConstant('{userdesktop}\Grillo.lnk'), CustomMessage('DesktopComment'), Python, '-E -s -m avvio',
+                    Folder, Icon, 0, SW_SHOWNORMAL);
+end;
+
 procedure StartGrillo(Folder: String);
 var
   Code: Integer;
@@ -387,6 +412,17 @@ begin
   end;
   RemoveDir(Dir + '\modelli');
   DeleteFile(Dir + '\avvio.py');
+  // The package's files (and those of 0.1.x). .env stays: it may hold what the user wrote there.
+  DeleteFile(Dir + '\README.txt');
+  DeleteFile(Dir + '\LEGGIMI.txt');
+  DeleteFile(Dir + '\SOURCE_CODE.txt');
+  DeleteFile(Dir + '\CODICE_SORGENTE.txt');
+  DeleteFile(Dir + '\LICENSE');
+  DeleteFile(Dir + '\THIRD_PARTY.md');
+  DeleteFile(Dir + '\modelli.sha256');
+  DeleteFile(Dir + '\policies.json');
+  DeleteFile(Dir + '\Install Grillo.cmd');
+  DeleteFile(Dir + '\Installa Grillo.cmd');
   if FindFirst(Dir + '\unins*', Find) then
   try
     repeat
@@ -399,13 +435,14 @@ begin
   Log('The per-user install in ' + Dir + ' is removed; memoria, logs, overlay.ini, aggiornamenti and modelli\whisper stay.');
 end;
 
-// The shortcuts of the per-user install of this account, removed by the all-users installer before it writes its
-// own (the same names: Ctrl+Alt+G must start one Grillo only). The Startup one goes in [InstallDelete].
+// The shortcuts of this account's per-user install (the same names: Ctrl+Alt+G must start one Grillo only), removed
+// as the user by the installer that asked Windows.
 procedure RemovePerUserShortcuts();
 var
   Group: String;
 begin
   DeleteFile(ExpandConstant('{userdesktop}\Grillo.lnk'));
+  DeleteFile(ExpandConstant('{userstartup}\Grillo.lnk'));
   Group := ExpandConstant('{userprograms}\Grillo');
   DeleteFile(Group + '\Grillo.lnk');
   DeleteFile(Group + '\Grillo Settings.lnk');
@@ -441,12 +478,19 @@ begin
                ewWaitUntilTerminated, Code) then
   begin
     Log(Format('The all-users installer ended with %d', [Code]));
-    if (Code = 0) and (AllUsersDir() <> '') then
+    // 100 + the choice of shortcuts (GetCustomSetupExitCode): the install for all the users is done.
+    if (Code >= 100) and (Code <= 103) and (AllUsersDir() <> '') then
     begin
-      if PerUserInstalled() and not Elevated then
-        RemovePerUserInstall(PerUserDir());
-      if not Elevated then
+      if Elevated then
+        Log('Started elevated: the profile is not touched (no per-user removal, no shortcuts)')
+      else
+      begin
+        RemovePerUserShortcuts();
+        if PerUserInstalled() then
+          RemovePerUserInstall(PerUserDir());
+        MakeUserShortcuts(AllUsersDir(), Code - 100);
         StartGrillo(AllUsersDir());
+      end;
     end
     else if Stopped then
       StartGrillo(PerUserDir());  // nothing was installed: the reader comes back
@@ -470,7 +514,7 @@ var
   App: String;
 begin
   App := ExpandConstant('{app}');
-  if IsAdminInstallMode and (Pos(Uppercase(AddBackslash(ExpandConstant('{commonpf64}'))), Uppercase(AddBackslash(App))) <> 1) then
+  if IsAdminInstallMode and (CompareText(RemoveBackslashUnlessRoot(App), ExpandConstant('{commonpf64}\Grillo')) <> 0) then
   begin
     Result := FmtMessage(CustomMessage('AllUsersFolder'), [App]);
     Exit;
@@ -490,7 +534,8 @@ var
   Lines: TArrayOfString;
   I, Code: Integer;
 begin
-  Diary := ExpandConstant('{tmp}\' + Script + '.log');
+  // In Program Files, not in {tmp}: the TEMP of an elevated installer is in the user's profile.
+  Diary := ExpandConstant('{app}\installatore\' + Script + '.log');
   if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
           '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\installatore\' + Script) + '" '
           + Params + ' -Diario "' + Diary + '"', ExpandConstant('{app}\installatore'), SW_HIDE, ewWaitUntilTerminated, Code) then
@@ -539,7 +584,7 @@ end;
 procedure InitializeWizard();
 begin
   // The installer that asked Windows has already closed Grillo: from the first page the voice speaks.
-  if ExpandConstant('{param:RELAUNCHED|no}') = 'yes' then
+  if Relaunched() then
     GrilloStopped := True;
   VoiceStart();
 end;
@@ -556,13 +601,26 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep = ssInstall) and IsAdminInstallMode and PerUserInstalled() then
-    RemovePerUserShortcuts();
   if CurStep = ssPostInstall then
   begin
     VoiceAfterCopy();
     if IsAdminInstallMode then
       AllUsersSteps();
+  end;
+end;
+
+// The installer that asked Windows waits for this one: 100 + 1 if Grillo starts at sign-in, + 2 for the desktop. It
+// makes those shortcuts as the user (InitializeSetup).
+function GetCustomSetupExitCode(): Integer;
+begin
+  Result := 0;
+  if IsAdminInstallMode and Relaunched() then
+  begin
+    Result := 100;
+    if WizardIsTaskSelected('avvio') then
+      Result := Result + 1;
+    if WizardIsTaskSelected('desktop') then
+      Result := Result + 2;
   end;
 end;
 
@@ -610,7 +668,11 @@ begin
   begin
     StopGrillo(ExpandConstant('{app}'));
     GrilloStopped := True;
-    if WantsDataRemoved() then
+    // For all the users the uninstaller is elevated: it does not open the profile (a junction there could lead it
+    // elsewhere). Each user removes his own data: python -m grillo.installa_passi --clean-data, as himself.
+    if IsAdminInstallMode then
+      Log('All users: the settings, memory and keys of the users stay in their profiles')
+    else if WantsDataRemoved() then
     begin
       Python := ExpandConstant('{app}\python\python.exe');
       if FileExists(Python) then

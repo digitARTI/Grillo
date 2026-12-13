@@ -88,6 +88,25 @@ function TogliValore {
     }
 }
 
+# The name of the machine key container of the certificate (CNG: the Microsoft Software Key Storage Provider, what
+# New-SelfSignedCertificate uses for RSA), '' if it cannot be known.
+function NomeChiave($Certificato) {
+    try {
+        $rsa = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificato)
+        if ($rsa -is [Security.Cryptography.RSACng]) { return $rsa.Key.KeyName }
+        if ($rsa -is [Security.Cryptography.RSACryptoServiceProvider]) { return 'CAPI:' + $rsa.CspKeyContainerInfo.UniqueKeyContainerName }
+    } catch { }
+    return ''
+}
+
+# After the removal the container must be gone too. A CAPI container, or one whose name is unknown, counts as gone
+# only if the certificate store says so (above): it is written in the log.
+function ChiaveEsiste([string]$Nome) {
+    if (-not $Nome -or $Nome.StartsWith('CAPI:')) { Scrivi ('key container not checked: ' + $Nome); return $false }
+    return [Security.Cryptography.CngKey]::Exists($Nome, [Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider,
+                                                  [Security.Cryptography.CngKeyOpenOptions]::MachineKey)
+}
+
 function Firma {
     $exe = Lanciatore $Cartella
     if ($ASecco) {
@@ -126,12 +145,16 @@ function Firma {
         Scrivi ('FAILED: ' + $_.Exception.Message)
     } finally {
         if ($c) {
+            $contenitore = NomeChiave $c
             Remove-Item -LiteralPath ('Cert:\LocalMachine\My\' + $c.Thumbprint) -DeleteKey -ErrorAction SilentlyContinue
             if (Test-Path -LiteralPath ('Cert:\LocalMachine\My\' + $c.Thumbprint)) {
                 Scrivi 'FAILED: the private key is still in LocalMachine\My'
                 $firmato = $false
+            } elseif (ChiaveEsiste $contenitore) {
+                Scrivi ('FAILED: the key container ' + $contenitore + ' is still there')
+                $firmato = $false
             } else {
-                Scrivi 'private key and certificate removed from LocalMachine\My'
+                Scrivi ('private key (' + $contenitore + ') and certificate removed from LocalMachine\My')
             }
         }
     }

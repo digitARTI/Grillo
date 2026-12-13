@@ -92,15 +92,22 @@ function SoloAmministratori([string]$Percorso) {
 
 # Nothing in it is a reparse point and every folder is only the administrators': nobody else can have put anything
 # there nor change it while it is deleted, so deleting it by path cannot be led somewhere else.
+# Anything that cannot be checked (a DACL that denies the administrators, an entry that goes away) is not safe: the
+# folder stays where it is, and the new Grillo is made all the same.
 function Sicura([string]$Percorso) {
-    $a = Attributi $Percorso
-    if ($null -eq $a -or ($a -band [IO.FileAttributes]::ReparsePoint)) { return $false }
-    if (-not ($a -band [IO.FileAttributes]::Directory)) { return $true }
-    if (-not (SoloAmministratori $Percorso)) { return $false }
-    foreach ($e in (New-Object IO.DirectoryInfo($Percorso)).GetFileSystemInfos()) {
-        if (-not (Sicura $e.FullName)) { return $false }
+    try {
+        $a = Attributi $Percorso
+        if ($null -eq $a -or ($a -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+        if (-not ($a -band [IO.FileAttributes]::Directory)) { return $true }
+        if (-not (SoloAmministratori $Percorso)) { return $false }
+        foreach ($e in (New-Object IO.DirectoryInfo($Percorso)).GetFileSystemInfos()) {
+            if (-not (Sicura $e.FullName)) { return $false }
+        }
+        return $true
+    } catch {
+        Scrivi ('cannot check ' + $Percorso + ': ' + $_.Exception.Message)
+        return $false
     }
-    return $true
 }
 
 function Elimina([string]$Percorso) {
@@ -159,30 +166,49 @@ function TestoAttivita([string]$Radice) {
     return '<?xml version="1.0" encoding="UTF-16"?>' + "`r`n" + $modello.Replace('@CARTELLA@', $radice)
 }
 
-function Schtasks { return [IO.Path]::Combine([Environment]::SystemDirectory, 'schtasks.exe') }
+# The Task Scheduler through its COM API, not schtasks.exe: in Windows PowerShell 5.1 a native command that writes on
+# stderr, with $ErrorActionPreference = 'Stop', throws, and a missing task would stop the uninstall halfway.
+function Pianificatore {
+    $s = New-Object -ComObject Schedule.Service
+    $s.Connect()
+    return $s
+}
+
+# (folder, name) of $Attivita: '\Grillo', 'Aggiorna'.
+function PartiAttivita {
+    $i = $Attivita.LastIndexOf('\')
+    $cartella = $Attivita.Substring(0, $i)
+    if (-not $cartella) { $cartella = '\' }
+    return @($cartella, $Attivita.Substring($i + 1))
+}
 
 function Registra([string]$Radice) {
-    $file = [IO.Path]::Combine($PSScriptRoot, 'aggiorna_attivita.' + (Casuale) + '.xml')
-    [IO.File]::WriteAllText($file, (TestoAttivita $Radice), [Text.Encoding]::Unicode)
-    try {
-        $out = & (Schtasks) /Create /TN $Attivita /XML $file /F 2>&1
-        if ($LASTEXITCODE -ne 0) { throw ('schtasks: ' + ($out -join ' ')) }
-        Scrivi ('task registered: ' + $Attivita)
-    } finally {
-        [IO.File]::Delete($file)
-    }
+    $servizio = Pianificatore
+    $parti = PartiAttivita
+    $definizione = $servizio.NewTask(0)
+    $definizione.XmlText = TestoAttivita $Radice  # checked against the Task Scheduler's schema here
+    try { $cartella = $servizio.GetFolder($parti[0]) }
+    catch { $cartella = $servizio.GetFolder('\').CreateFolder($parti[0].TrimStart('\')) }
+    # 6 = TASK_CREATE_OR_UPDATE, 5 = TASK_LOGON_SERVICE_ACCOUNT; the security descriptor of the XML, given explicitly.
+    [void]$cartella.RegisterTaskDefinition($parti[1], $definizione, 6, 'SYSTEM', $null, 5,
+                                           $definizione.RegistrationInfo.SecurityDescriptor)
+    Scrivi ('task registered: ' + $Attivita)
 }
 
 function TogliAttivita {
-    $out = & (Schtasks) /Delete /TN $Attivita /F 2>&1
-    if ($LASTEXITCODE -eq 0) { Scrivi ('task removed: ' + $Attivita) } else { Scrivi ('no task removed: ' + ($out -join ' ')) }
+    $servizio = Pianificatore
+    $parti = PartiAttivita
+    try { $cartella = $servizio.GetFolder($parti[0]) }
+    catch { Scrivi ('no task folder ' + $parti[0]); return }
+    try { $cartella.DeleteTask($parti[1], 0); Scrivi ('task removed: ' + $Attivita) }
+    catch { Scrivi ('no task removed: ' + $_.Exception.Message) }
     try {
-        $servizio = New-Object -ComObject Schedule.Service
-        $servizio.Connect()
-        $servizio.GetFolder('\').DeleteFolder('Grillo', 0)  # only if empty
-        Scrivi 'task folder \Grillo removed'
+        if ($parti[0] -ne '\' -and $cartella.GetTasks(1).Count -eq 0 -and $cartella.GetFolders(0).Count -eq 0) {
+            $servizio.GetFolder('\').DeleteFolder($parti[0].TrimStart('\'), 0)
+            Scrivi ('task folder ' + $parti[0] + ' removed')
+        }
     } catch {
-        Scrivi ('task folder \Grillo not removed: ' + $_.Exception.Message)
+        Scrivi ('task folder ' + $parti[0] + ' not removed: ' + $_.Exception.Message)
     }
 }
 
@@ -222,9 +248,10 @@ function Togli {
         Scrivi ('would rename and delete: ' + $g)
         return 0
     }
-    TogliAttivita
-    try { SpostaVia $g } catch { Scrivi ('FAILED: ' + $_.Exception.Message); return 1 }
-    return 0
+    $esito = 0
+    try { TogliAttivita } catch { Scrivi ('FAILED: ' + $_.Exception.Message); $esito = 1 }
+    try { SpostaVia $g } catch { Scrivi ('FAILED: ' + $_.Exception.Message); $esito = 1 }
+    return $esito
 }
 
 # Dot-sourced (the tests, on folders of their own): the functions only.

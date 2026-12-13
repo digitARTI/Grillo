@@ -16,6 +16,7 @@ import base64
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -192,6 +193,48 @@ cmd /c mklink /J '{data / 'propria' / 'giunzione'}' '{tmp_path}' | Out-Null
     assert r.stdout.split() == ["False", "True"]
 
 
+def test_removing_a_task_that_is_not_there_goes_on(tmp_path):
+    # In PowerShell 5.1 schtasks.exe writing on stderr threw, and the uninstall stopped before ProgramData.
+    name = f"\\GrilloProva{os.getpid()}x\\Aggiorna"
+    r = _dot("sistema.ps1", tmp_path, f"$Attivita = '{name}'\nTogliAttivita\n[Console]::Out.WriteLine('ok')")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.strip().endswith("ok") and "no task folder" in r.stdout
+
+
+def test_uninstall_without_a_task_still_removes_programdata(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    name = f"\\GrilloProva{os.getpid()}y\\Aggiorna"
+    r = _dot("sistema.ps1", data, f"Cartelle\n$Attivita = '{name}'\n[Console]::Out.WriteLine('esito ' + (Togli))")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "esito 0" in r.stdout
+    assert list(data.iterdir()) == []  # renamed, checked, deleted
+
+
+def test_an_entry_that_cannot_be_checked_is_left_and_the_install_goes_on(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    # As if a DACL denied the administrators READ_CONTROL on one entry: its owner cannot be read.
+    r = _dot("sistema.ps1", data, f"""
+CreaProtetta '{data / 'Grillo'}' $SddlGrillo
+CreaProtetta '{data / 'Grillo' / 'negata'}' $SddlSotto
+function Proprietario([string]$Percorso) {{
+    if ($Percorso -like '*negata') {{ throw [UnauthorizedAccessException]'Access to the path is denied.' }}
+    return [IO.Directory]::GetAccessControl($Percorso, 'Owner').GetOwner([Security.Principal.SecurityIdentifier]).Value
+}}
+Cartelle
+""")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "cannot check " in r.stdout and "left in place: " in r.stdout
+    left = [p for p in data.iterdir() if p.name.startswith("Grillo.")]
+    assert len(left) == 1 and (left[0] / "negata").is_dir()
+    assert _dacl(data / "Grillo") == GRILLO_DACL and not (data / "Grillo" / "negata").exists()
+
+
 def test_the_go_back_shortcut_is_marked_run_as_administrator(tmp_path):
     link = tmp_path / "Grillo - versione precedente.lnk"
     r = _dot("sistema.ps1", None, f"""
@@ -312,6 +355,12 @@ $root = Get-Item 'Cert:\\LocalMachine\\Root\\{thumbprint}'
     sig = json.loads(r.stdout)
     assert sig == {"status": "Valid", "signer": thumbprint, "my": 0, "key": False, "eku": "1.3.6.1.5.5.7.3.3"}
     assert _our_roots() == [thumbprint]
+    log = (app / r"installatore\installazione.log").read_text(encoding="ascii", errors="replace")
+    container = re.search(r"private key \(([^)]+)\) and certificate removed", log).group(1)
+    r = _ps(f"[Security.Cryptography.CngKey]::Exists('{container}', "
+            "[Security.Cryptography.CngProvider]::MicrosoftSoftwareKeyStorageProvider, "
+            "[Security.Cryptography.CngKeyOpenOptions]::MachineKey)")
+    assert r.stdout.strip() == "False", (container, r.stdout, r.stderr)
     # The task.
     r = _ps(f"""
 $s = New-Object -ComObject Schedule.Service

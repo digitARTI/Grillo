@@ -1,6 +1,6 @@
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <!-- The system task \Grillo\Aggiorna of the all-users install (grillo/apply_pending.py). sistema.ps1 registers it
-       with schtasks /Create /XML, after putting the install folder in place of @CARTELLA@ and the XML declaration
+       through the Task Scheduler's COM API, after putting the install folder in place of @CARTELLA@ and the XML declaration
        (UTF-16) on top. It runs as SYSTEM, has no trigger: a user's Grillo starts it (schtasks /Run) when it has left
        a request in its own profile. Authenticated Users may read and run it, never change it; one run at a time
        (the others are ignored), at most 15 minutes (Kokoro, about 340 MB, is copied and checked). -->

@@ -115,7 +115,7 @@ def test_the_task_command_is_the_apply_pending_of_its_own_folder():
 def test_sistema_fills_the_folder_escaped():
     # The install folder goes in the XML escaped (an «&» in a folder name), and the file is UTF-16 for schtasks.
     assert "@CARTELLA@" in SISTEMA and "SecurityElement]::Escape" in SISTEMA
-    assert "[Text.Encoding]::Unicode" in SISTEMA
+    assert "RegisterTaskDefinition(" in SISTEMA and "schtasks" not in SISTEMA.lower().replace("not schtasks.exe", "")
     assert f"$Attivita = '{TASK_NAME}'" in SISTEMA
 
 
@@ -261,3 +261,25 @@ def test_copy_voices_without_an_old_folder(tmp_path):
 def test_copy_voices_flag():
     args = _installa_passi().parse_arguments(["--copy-voices", "C:\\old\\modelli\\piper", "--folder", "C:\\Grillo"])
     assert args.copy_voices == Path("C:\\old\\modelli\\piper") and args.folder == Path("C:\\Grillo")
+
+
+def test_the_elevated_installer_does_not_touch_the_profile():
+    # For all the users the installer is elevated: whatever it deleted or wrote in the user's profile, a junction
+    # there (and an object manager link) could lead elsewhere. The installer that asked Windows does it, as the user.
+    profile = [line for line in ISS.splitlines()
+               if line.startswith(("Name:", "Type:")) and re.search(r"\{user(startup|desktop|programs|appdata)\}", line)]
+    assert len(profile) == 3
+    for line in profile:
+        assert "Check: not IsAdminInstallMode" in line, line
+    assert "{tmp}" not in ISS.split("function RunScript", 1)[1].split("end;", 1)[0].replace("not in {tmp}", "")
+    code = ISS.split("procedure CurUninstallStepChanged", 1)[1]
+    assert code.index("if IsAdminInstallMode then") < code.index("WantsDataRemoved()")  # no --clean-data elevated
+    assert "MakeUserShortcuts(AllUsersDir(), Code - 100)" in ISS and "function GetCustomSetupExitCode" in ISS
+
+
+def test_only_program_files_grillo_for_all_users():
+    assert "CompareText(RemoveBackslashUnlessRoot(App), ExpandConstant('{commonpf64}\\Grillo')) <> 0" in ISS
+
+
+def test_the_signature_checks_the_key_container_is_gone():
+    assert "[Security.Cryptography.CngKey]::Exists(" in FIRMA and "MachineKey" in FIRMA
