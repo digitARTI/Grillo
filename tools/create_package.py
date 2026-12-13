@@ -518,6 +518,9 @@ def main() -> None:
         (out / "policies.json").write_text('{"defaults": {"general.start_assistant": false}}\n', encoding="utf-8")
     for name in ("LICENSE", "THIRD_PARTY.md"):  # GPL and LGPL obligations: the license travels with the files
         shutil.copy2(ROOT / name, out / name)
+    # The SHA-256 of the models: in the all-users install the system task checks a Kokoro download against it
+    # (grillo/apply_pending.py). Outside grillo\, so a code update never changes it (it changes with BASE).
+    shutil.copy2(ROOT / "modelli.sha256", out / "modelli.sha256")
     commit = args.commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     from grillo import version
 

@@ -4,6 +4,9 @@ r"""The installation steps without windows: closing Grillo and removing the user
 
     python -m grillo.installa_passi --stop --folder DIR         closes Grillo if it runs from DIR
     python -m grillo.installa_passi --clean-data                removes the user's settings, memory and keys
+    python -I -m grillo.installa_passi --apply-pending --folder DIR
+                                                                the system task \Grillo\Aggiorna (all-users install,
+                                                                as SYSTEM): carries out the request in the inbox
 
 The Italian spellings --ferma, --pulisci-dati and --cartella are compiled into every installer and uninstaller up to
 0.2.1 (and the installer's StopGrillo still writes them, see installatore/grillo.iss): they are accepted forever,
@@ -18,6 +21,7 @@ import argparse
 import logging
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import psutil
@@ -85,6 +89,8 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--stop", action="store_true", help="close Grillo if it runs from --folder", dest="stop")
     parser.add_argument("--clean-data", action="store_true", help="remove the user's settings, memory and keys",
                         dest="clean_data")
+    parser.add_argument("--apply-pending", action="store_true", dest="apply_pending",
+                        help="as SYSTEM: carry out the request waiting in the inbox (all-users install of --folder)")
     parser.add_argument("--folder", type=Path, help="the Grillo folder", dest="folder")
     hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
     parser.add_argument("--ferma", action="store_true", dest="stop", **hidden)
@@ -95,6 +101,12 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main() -> None:
     args = parse_arguments()
+    if args.apply_pending:
+        if not args.folder:
+            sys.exit(2)
+        from . import apply_pending  # it sets up its own log, in the state folder
+
+        sys.exit(apply_pending.main(args.folder))
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if args.stop and args.folder:
         print(f"Stopped {stop_running(args.folder)} processes")

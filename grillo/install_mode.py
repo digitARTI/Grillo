@@ -3,13 +3,14 @@
 """Install mode: per user (the default) or for all users.
 
 The all-users install carries a marker file in its folder; without it, everything stays in the
-install folder, as always. Standard library only (plus settings.ROOT).
+install folder, as always. Standard library only: the system task (apply_pending.py, as SYSTEM) imports it, and
+importing grillo.settings would open a settings file.
 """
 
 import os
 from pathlib import Path
 
-from .settings import ROOT
+ROOT = Path(__file__).resolve().parent.parent  # the same as settings.ROOT
 
 MARKER = "all-users.json"
 

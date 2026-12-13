@@ -101,3 +101,41 @@ def test_avvio_marks_the_language_it_sets(environment, monkeypatch):
 def test_the_avvio_relaunch_like_the_supervisor_one():
     assert avvio.restart_environment({"GRILLO_LANGUAGE": "en", "GRILLO_LANGUAGE_FROM_LAUNCHER": "1", "A": "x"}) == {"A": "x"}
     assert avvio.restart_environment({"GRILLO_LANGUAGE": "it", "A": "x"}) == {"GRILLO_LANGUAGE": "it", "A": "x"}
+
+
+def _tree(folder: Path) -> dict:
+    return {str(p.relative_to(folder)): (p.stat().st_mtime_ns, p.is_dir() or p.read_bytes())
+            for p in sorted(folder.rglob("*"))}
+
+
+def test_avvio_does_not_write_when_all_users(environment, monkeypatch):
+    """All-users install: the folder belongs to the system task. avvio.py does not apply, put back or recover; it
+    only says the outcome the restarting Grillo names."""
+    root, programdata = environment / "Grillo", environment / "ProgramData"
+    (root / "grillo.vecchia").mkdir(parents=True)  # no grillo\: per user it would be put back
+    (root / "all-users.json").write_text("{}", encoding="utf-8")
+    state = programdata / "Grillo" / "stato"
+    state.mkdir(parents=True)
+    (state / "in_prova.json").write_text(json.dumps({"versione": "1.1", "avvii": 5, "fallita": True}))
+    (state / "pronto.json").write_text(json.dumps({"versione": "1.2"}))
+    (state / "esito.json").write_text(json.dumps({"esito": "applicato", "versione": "1.1", "id": "abc"}))
+    monkeypatch.setattr(avvio, "ROOT", root)
+    monkeypatch.setenv("PROGRAMDATA", str(programdata))
+    monkeypatch.setenv("GRILLO_LANGUAGE", "en")
+    monkeypatch.delenv("GRILLO_NOTICE", raising=False)
+    monkeypatch.setattr(avvio, "_already_open", lambda: False)
+    monkeypatch.setattr(avvio, "_update", lambda: pytest.fail("aggiorna.py loaded in an all-users install"))
+    monkeypatch.setattr(avvio.runpy, "run_module", lambda *a, **k: None)
+    monkeypatch.setattr(sys, "argv", ["avvio"])
+    before = (_tree(root), _tree(programdata))
+    monkeypatch.setenv("GRILLO_OUTCOME", "abc")
+    avvio.main()
+    assert (_tree(root), _tree(programdata)) == before
+    import os
+    assert os.environ.pop("GRILLO_NOTICE") == "Grillo is updated to version 1.1."
+    assert "GRILLO_OUTCOME" not in os.environ  # not passed on to the children
+    monkeypatch.setenv("GRILLO_OUTCOME", "another")  # an outcome that is not the one of this restart: nothing said
+    avvio.main()
+    assert "GRILLO_NOTICE" not in os.environ
+    avvio.main()  # an ordinary start
+    assert "GRILLO_NOTICE" not in os.environ and (_tree(root), _tree(programdata)) == before

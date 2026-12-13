@@ -199,3 +199,8 @@ grillo/reader.py: "Lettore"  # string annotation of Lettore.per_prove (a class n
 grillo/app_modules/console.py: "finestra"  # internal request kind of the console thread, not spoken
 grillo/settings.py: "nessuno"  # the value of GRILLO_IMPOSTAZIONI/GRILLO_CRITERI (0.1.x) that turns a file off, still accepted
 grillo/audio_devices.py: "stereo ?mix|missaggio stereo|mezcla estéreo|mixage stéréo|stereomix|what u hear|wave out mix|loopback"  # names of the Windows inputs that record the speakers, matched, never spoken
+grillo/apply_pending.py: "voce"  # action of the system task request (richiesta.json), a fixed protocol name, not spoken
+grillo/apply_pending.py: "errore"  # outcome of the system task (esito.json), a fixed protocol name, not spoken
+grillo/apply_pending.py: "quando"  # key of the system task outcome (esito.json), not spoken
+grillo/download_voices.py: "voce"  # action of the system task request (richiesta.json), a fixed protocol name, not spoken
+grillo/system_task.py: "errore"  # outcome of the system task (esito.json), a fixed protocol name, not spoken

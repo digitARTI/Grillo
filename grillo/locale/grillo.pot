@@ -1160,6 +1160,12 @@ msgstr ""
 msgid "Grillo is on. Press Grillo plus 1 for commands, plus N for the menu."
 msgstr ""
 
+#: grillo/system_task.py
+msgid ""
+"Grillo is open for another user of this PC: I cannot change it now. Try again when it is closed "
+"there."
+msgstr ""
+
 #: grillo/i18n.py
 msgid "Grillo is ready"
 msgstr ""
@@ -1258,7 +1264,7 @@ msgstr ""
 msgid "Grillo updates"
 msgstr ""
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "Grillo {version} is available, but it needs the full package: download it from the releases page."
 msgstr ""
 
@@ -1462,7 +1468,7 @@ msgid ""
 "again."
 msgstr ""
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "I could not apply the update: a Grillo folder was locked. I will try again at the next start."
 msgstr ""
 
@@ -2751,6 +2757,14 @@ msgstr ""
 msgid "The Grillo settings"
 msgstr ""
 
+#: grillo/system_task.py
+msgid "The Grillo update task could not be started. Try again later."
+msgstr ""
+
+#: grillo/system_task.py
+msgid "The Grillo update task did not answer. Try again later."
+msgstr ""
+
 #: grillo/settings.py
 msgid "The Kokoro voices of your language. Default: the first one."
 msgstr ""
@@ -2856,7 +2870,7 @@ msgstr ""
 msgid "The downloaded update does not match: I am discarding it"
 msgstr ""
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "The downloaded update fails the check: I am discarding it"
 msgstr ""
 
@@ -2866,6 +2880,10 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "The file cannot be read: {error}"
+msgstr ""
+
+#: grillo/apply_pending.py
+msgid "The installed version cannot be read"
 msgstr ""
 
 #: grillo/supervisor.py
@@ -2914,7 +2932,7 @@ msgstr ""
 msgid "The library that checks updates is missing"
 msgstr ""
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "The manifest does not match the release"
 msgstr ""
 
@@ -2976,6 +2994,10 @@ msgid ""
 "The reader_context tool: window, focus and page headings taken from the screen reader. Off by "
 "default: on the test suite the model used it in 4 tasks out of 30 without saving screen readings,"
 " and it costs 115 tokens for each question (tools/bench_unified.py, 2026-11-18)."
+msgstr ""
+
+#: grillo/apply_pending.py
+msgid "The request to the update task is not valid: I am discarding it."
 msgstr ""
 
 #: grillo/provider.py
@@ -3118,7 +3140,7 @@ msgstr ""
 msgid "There is a problem"
 msgstr ""
 
-#: grillo/updater.py
+#: grillo/apply_pending.py grillo/updater.py
 msgid "There is no previous version to go back to."
 msgstr ""
 
@@ -3174,6 +3196,10 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "This is the voice of the Grillo screen reader, at the rate you chose."
+msgstr ""
+
+#: grillo/apply_pending.py
+msgid "This version is not newer than the installed one: I am discarding it"
 msgstr ""
 
 #: grillo/reader.py

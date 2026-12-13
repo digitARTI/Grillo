@@ -11,6 +11,10 @@ grillo\aggiorna.py from its path (and, if that does not load, the one of the pre
 --after PID waits for that process to close (a Grillo that restarts itself after an update). --dopo PID, the Italian
 spelling, works forever: the supervisor of every version writes it, since this file may be a 0.1.x one that knows
 only --dopo (docs/compat-contracts.md 5.2). Every other argument goes on to python -m grillo.
+
+In the all-users install (the mark all-users.json next to this file) the install folder is in Program Files and is
+changed only by the system task \Grillo\Aggiorna (grillo/apply_pending.py): here nothing is applied, put back or
+written. Only the outcome the task wrote is read, and said, when the Grillo that restarts names it (GRILLO_OUTCOME).
 """
 
 import importlib.util
@@ -24,6 +28,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+ALL_USERS_MARK = "all-users.json"  # the same as grillo/install_mode.py (MARKER)
 MUTEX = "Local\\Grillo"  # the same as grillo/config.py (INSTANCE_MUTEX): it exists as long as Grillo is open
 
 
@@ -122,11 +127,34 @@ TEXTS = {
                    "it": "Grillo è aggiornato alla versione {version}."},
     "non_applicato": {"en": "I could not apply the update. I will try again at the next start.",
                       "it": "Non sono riuscito ad applicare l'aggiornamento. Riprovo al prossimo avvio."},
+    "indietro": {"en": "I put the previous version back.",
+                 "it": "Ho rimesso la versione precedente."},
 }
 
 
 def message(key_name: str, **fields) -> str:
     return TEXTS[key_name][language()].format(**fields)
+
+
+def all_users() -> bool:
+    return (ROOT / ALL_USERS_MARK).exists()
+
+
+def task_outcome() -> str:
+    """All-users install: the text for what the system task did, if the Grillo that restarted asks for it
+    (GRILLO_OUTCOME, the id of the outcome). Read only: the state folder belongs to the task."""
+    wanted = os.environ.pop("GRILLO_OUTCOME", "").strip()
+    if not wanted:
+        return ""
+    programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
+    data = _json(programdata / "Grillo" / "stato" / "esito.json")
+    if data.get("id") != wanted:
+        return ""
+    if data.get("esito") == "applicato":
+        return message("aggiornato", version=str(data.get("versione", "")))
+    if data.get("esito") == "tornato_indietro":
+        return message("indietro")
+    return ""
 
 
 def _load(folder: str):
@@ -215,7 +243,11 @@ def main() -> None:
         # launcher set it (not the user): the new Grillo must read the setting again, which may have changed.
         os.environ["GRILLO_LANGUAGE"] = language()
         os.environ["GRILLO_LANGUAGE_FROM_LAUNCHER"] = "1"
-    if not _already_open():
+    if all_users():
+        notice = task_outcome()
+        if notice:
+            os.environ["GRILLO_NOTICE"] = notice
+    elif not _already_open():
         _recover()
         update = _update()
         notice = ""
