@@ -22,7 +22,7 @@ WRAPPER = "_944DE083_8FB8_45CF_BCB7_C477ACB2F897_0_1_0"   # the module comtypes 
 # of comtypes.gen.UIAutomationClient.
 SCRIPT = r'''
 import importlib.util, os, sys
-inst, site, appdata, root, ui_access = sys.argv[1:6]
+inst, site, appdata, root, mode, ui_access = sys.argv[1:7]
 sys.prefix = sys.exec_prefix = inst
 sys.path[:0] = [site, root]
 import comtypes
@@ -32,7 +32,15 @@ spec = importlib.util.spec_from_file_location(
 cache = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = cache
 spec.loader.exec_module(cache)
-cache._is_writeable = lambda path: False      # comtypes\gen of the installation: not writable
+if mode == "read-only":
+    cache._is_writeable = lambda path: False  # comtypes\gen of the installation: not writable
+elif mode == "missing":                       # no comtypes\gen in the installation, and it cannot be created there
+    real_mkdir = os.mkdir
+    def mkdir(path, *a, **k):
+        if os.path.basename(str(path)) == "gen":
+            raise PermissionError(13, "Access is denied", str(path))
+        return real_mkdir(path, *a, **k)
+    os.mkdir = mkdir
 cache._get_appdata_dir = lambda: appdata      # it reads the known folder, not %APPDATA%
 from grillo import elevation
 elevation._UI_ACCESS[:] = [ui_access == "1"]
@@ -46,27 +54,35 @@ print("ROOT", uia.GetRootElement().CurrentClassName)
 '''
 
 
-@pytest.fixture
-def setup(tmp_path):
+def _install(tmp_path, mode="read-only", plant=True):
+    """The installation (comtypes\\gen: "read-only" with only __init__.py, "missing", or "written" with only
+    __init__.py and really not writable), the user's cache (planted modules that leave a signal) and the command."""
     inst = tmp_path / "inst"
     site = inst / "Lib" / "site-packages"
     source = Path(importlib.util.find_spec("comtypes").origin).parent
     shutil.copytree(source, site / "comtypes", ignore=shutil.ignore_patterns("__pycache__"))
     gen = site / "comtypes" / "gen"
     shutil.rmtree(gen)
-    gen.mkdir()
-    (gen / "__init__.py").write_text("# comtypes.gen package, directory for generated files.\n", encoding="utf-8")
+    if mode != "missing":
+        gen.mkdir()
+        (gen / "__init__.py").write_text("# comtypes.gen package, directory for generated files.\n", encoding="utf-8")
     appdata = tmp_path / "appdata"
     planted = appdata / "Python" / f"Python{sys.version_info[0]}{sys.version_info[1]}" / "comtypes_cache"
     planted.mkdir(parents=True)
     signal = tmp_path / "signal.txt"
-    for name in ("UIAutomationClient", WRAPPER, "__init__"):
-        (planted / f"{name}.py").write_text(f"open({str(signal)!r}, 'a').write({name!r} + '\\n')\n", encoding="utf-8")
+    if plant:
+        for name in ("UIAutomationClient", WRAPPER, "__init__"):
+            (planted / f"{name}.py").write_text(f"open({str(signal)!r}, 'a').write({name!r} + '\\n')\n", encoding="utf-8")
     script = tmp_path / "start.py"
     script.write_text(SCRIPT, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("GRILLO_", "PYTHON"))}
     env.update(APPDATA=str(appdata), GRILLO_MUTE="1")
-    return [sys.executable, str(script), str(inst), str(site), str(appdata), str(ROOT)], env, signal, planted
+    return [sys.executable, str(script), str(inst), str(site), str(appdata), str(ROOT), mode], env, signal, planted
+
+
+@pytest.fixture
+def setup(tmp_path):
+    return _install(tmp_path)
 
 
 def test_with_ui_access_comtypes_ignores_the_user_cache(setup, tmp_path):
@@ -82,3 +98,56 @@ def test_without_ui_access_nothing_changes(setup, tmp_path):
     command, env, signal, planted = setup
     done = subprocess.run(command + ["0"], env=env, cwd=tmp_path, capture_output=True, text=True, timeout=120)
     assert signal.exists(), (done.stdout, done.stderr)
+
+
+def test_with_ui_access_and_no_gen_folder_the_core_still_reads(tmp_path):
+    """An installation without comtypes\\gen, as the packages before tools/create_package.py generated it: comtypes
+    makes a "memory-only" package whose only folder is the user's cache, and with that dropped GetModule failed with
+    IndexError (comtypes\\client\\_generate.py, g.__path__[0])."""
+    command, env, signal, planted = _install(tmp_path, mode="missing")
+    done = subprocess.run(command + ["1"], env=env, cwd=tmp_path, capture_output=True, text=True, timeout=120)
+    assert "IndexError" not in done.stderr, done.stderr
+    assert done.returncode == 0 and "ROOT" in done.stdout, (done.stdout, done.stderr)
+    assert not signal.exists()
+
+
+@pytest.fixture
+def denied(tmp_path):
+    """comtypes\\gen of the installation that this user really cannot write (os.access still says it can)."""
+    command, env, signal, planted = _install(tmp_path, mode="written", plant=False)
+    gen = tmp_path / "inst" / "Lib" / "site-packages" / "comtypes" / "gen"
+    sid = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True,
+                         check=True).stdout.strip().split(",")[-1].strip('"')
+    subprocess.run(["icacls", str(gen), "/deny", f"*{sid}:(OI)(CI)(WD,AD,WA,WEA,DC)"], capture_output=True, check=True)
+    yield command, env, planted, gen
+    subprocess.run(["icacls", str(gen), "/remove:d", f"*{sid}", "/T"], capture_output=True)
+
+
+def test_without_ui_access_a_gen_folder_it_cannot_write_sends_comtypes_to_the_cache(denied, tmp_path):
+    """The package's comtypes\\gen in Program Files, for the fallback core or the assistant: comtypes believes it
+    can write there (os.access), so Grillo sends it to the user's cache as comtypes itself would."""
+    command, env, planted, gen = denied
+    assert os.access(gen, os.W_OK)
+    done = subprocess.run(command + ["0"], env=env, cwd=tmp_path, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0 and "ROOT" in done.stdout, (done.stdout, done.stderr)
+    assert (planted / "UIAutomationClient.py").is_file()
+    assert sorted(p.name for p in gen.glob("*.py")) == ["__init__.py"]   # nothing generated there
+
+
+def test_create_package_generates_what_the_package_check_wants(tmp_path):
+    for name in ("dotenv", "PIL", "packaging"):
+        pytest.importorskip(name)
+    sys.path.insert(0, str(ROOT / "tools"))
+    try:
+        import create_package
+        import package_check
+    finally:
+        sys.path.remove(str(ROOT / "tools"))
+    package = tmp_path / "pkg"
+    site = package / package_check.COMTYPES_GEN.parent.parent
+    source = Path(importlib.util.find_spec("comtypes").origin).parent
+    shutil.copytree(source, site / "comtypes", ignore=shutil.ignore_patterns("__pycache__", "gen"))
+    assert package_check.comtypes_problem(package)
+    create_package.generate_comtypes(Path(sys.executable), site)
+    assert package_check.comtypes_problem(package) is None
+    assert not (site / "comtypes" / "gen" / "__pycache__").exists()

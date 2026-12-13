@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 pytest.importorskip("grillo.aggiorna")
+import package_check  # noqa: E402
 import publish_release as P  # noqa: E402
 
 
@@ -164,14 +165,66 @@ def test_a_rejected_push_says_how_to_recover():
     assert "run the script again" in message
 
 
-def _package(tmp_path, *, launcher=True, twin=False):
+def _package(tmp_path, *, launcher=True, twin=False, gen=True):
     (tmp_path / "python").mkdir(parents=True)
     (tmp_path / "python" / "python.exe").write_bytes(b"x")
     if launcher:
         (tmp_path / "python" / "grillo_lettore.exe").write_bytes(b"x")
     if twin:
         (tmp_path / "python" / "grillo_lettore_prova.exe").write_bytes(b"x")
+    if gen:
+        folder = tmp_path / package_check.COMTYPES_GEN
+        folder.mkdir(parents=True)
+        (folder / "__init__.py").write_text("# comtypes.gen package\n", encoding="utf-8")
+        for n, name in enumerate(package_check.COMTYPES_MODULES):
+            wrapper = f"_{n:08X}_0000_0000_C000_000000000046_0_1_0"
+            (folder / f"{name}.py").write_text(f"from enum import IntFlag\n\nimport comtypes.gen.{wrapper} as "
+                                               "__wrapper_module__\n", encoding="utf-8")
+            (folder / f"{wrapper}.py").write_text("_check_version('1.5.0', 1.0)\n", encoding="utf-8")
     return tmp_path
+
+
+def test_package_without_comtypes_gen_is_refused(tmp_path):
+    assert "comtypes" in P.package_problem(_package(tmp_path, gen=False))
+
+
+def test_package_with_a_comtypes_module_missing_is_refused(tmp_path):
+    package = _package(tmp_path)
+    gen = package / package_check.COMTYPES_GEN
+    (gen / "Accessibility.py").unlink()
+    assert "Accessibility.py" in P.package_problem(package)
+    wrapper = next(gen.glob("_00000002_*.py"))   # stdole's wrapper
+    wrapper.unlink()
+    (gen / "Accessibility.py").write_text("import comtypes.gen.X as __wrapper_module__\n", encoding="utf-8")
+    assert "without its module" in P.package_problem(package)
+
+
+def test_create_package_generates_comtypes_with_the_package_python(tmp_path, monkeypatch):
+    pytest.importorskip("dotenv")
+    pytest.importorskip("PIL")
+    pytest.importorskip("packaging")
+    import create_package as C
+
+    site = tmp_path / "site"
+    (site / "comtypes" / "gen" / "__pycache__").mkdir(parents=True)
+    (site / "comtypes" / "gen" / "vecchio.py").write_text("", encoding="utf-8")
+    calls = []
+
+    def run(command, **kw):
+        calls.append(command)
+        (site / "comtypes" / "gen" / "__pycache__").mkdir(parents=True)
+        return types.SimpleNamespace(returncode=0, stdout=f"{answer['gen']}\n", stderr="")
+
+    answer = {"gen": site / "comtypes" / "gen"}
+    monkeypatch.setattr(C.subprocess, "run", run)
+    C.generate_comtypes(tmp_path / "python.exe", site)
+    assert calls[0][:3] == [str(tmp_path / "python.exe"), "-E", "-s"]
+    assert calls[0][-3:] == [str(site), "UIAutomationCore.dll", "oleacc.dll"]
+    assert not (site / "comtypes" / "gen" / "vecchio.py").exists()      # generated anew
+    assert not (site / "comtypes" / "gen" / "__pycache__").exists()
+    answer["gen"] = tmp_path / "appdata" / "comtypes_cache"             # comtypes wrote to the user's cache
+    with pytest.raises(SystemExit):
+        C.generate_comtypes(tmp_path / "python.exe", site)
 
 
 def test_package_with_the_launcher_and_not_its_test_twin_is_fine(tmp_path):

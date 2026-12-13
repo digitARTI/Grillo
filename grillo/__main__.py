@@ -51,6 +51,9 @@ llm = provider = screen = tools = Device = Recorder = Transcriber = Speaker = No
 
 def _assistant_modules() -> None:
     global llm, provider, screen, tools, Device, Recorder, Transcriber, Speaker
+    from . import elevation
+
+    elevation.prepare_comtypes()  # before screen's first GetModule
     from . import llm, provider, screen, tools  # noqa: F811
     from .device import Device  # noqa: F811
     from .stt import Recorder, Transcriber  # noqa: F811
@@ -516,7 +519,7 @@ def prepare_core() -> None:
     """What the reader's process does before any import of comtypes (screen, events, menu)."""
     from . import elevation
 
-    elevation.comtypes_in_memory()
+    elevation.prepare_comtypes()
 
 
 def main() -> None:

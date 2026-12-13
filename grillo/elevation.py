@@ -249,13 +249,74 @@ def library_path(path: str) -> str | None:
     return None
 
 
+def prepare_comtypes() -> None:
+    """Before the first GetModule of a process that uses UI Automation (the core, the assistant): with uiAccess,
+    comtypes_in_memory(); otherwise comtypes_cache_if_read_only()."""
+    if has_ui_access():
+        comtypes_in_memory()
+    else:
+        comtypes_cache_if_read_only()
+
+
+def _can_write(folder: str) -> bool:
+    """A file can really be created in folder. os.access, which comtypes uses, says yes for every folder on Windows,
+    also Program Files for a normal program. One attempt (tempfile would retry on access denied for a long time on
+    Windows); the file goes away when it is closed."""
+    import uuid
+
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_TEMPORARY", 0)
+    path = os.path.join(folder, f"~grillo-{uuid.uuid4().hex}.tmp")
+    try:
+        os.close(os.open(path, flags, 0o600))
+    except OSError:
+        return False
+    if not getattr(os, "O_TEMPORARY", 0):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    return True
+
+
+def comtypes_cache_if_read_only() -> None:
+    """Without uiAccess: if comtypes\\gen cannot be written (the package's one in Program Files, for a normal program),
+    comtypes writes what it generates to the user's cache, as it does when it sees that it cannot write there.
+    The package carries comtypes\\gen (tools/create_package.py), but a module generated on another PC is out of date as
+    soon as the typelib differs, and comtypes generates it again."""
+    if sys.platform != "win32":
+        return
+    try:
+        import comtypes.client
+        from comtypes.client import _code_cache
+    except Exception:
+        log.warning("comtypes not loaded", exc_info=True)
+        return
+    gen_dir = comtypes.client.gen_dir
+    if not gen_dir or _can_write(gen_dir):
+        return
+    major, minor = sys.version_info[:2]
+    cache = os.path.join(_code_cache._get_appdata_dir(), "Python", f"Python{major}{minor}", "comtypes_cache")
+    try:
+        os.makedirs(cache, exist_ok=True)
+    except OSError:
+        log.warning("comtypes cannot write to %s nor to %s", gen_dir, cache, exc_info=True)
+        return
+    comtypes.client.gen_dir = cache   # _create_module writes here; _my_import adds it to comtypes.gen.__path__
+    log.info("comtypes cannot write to %s: it uses %s", gen_dir, cache)
+
+
 def comtypes_in_memory() -> None:
     """With uiAccess, comtypes generates its modules in memory and imports them only from its own comtypes\\gen.
 
     comtypes writes the modules it generates (UIAutomationClient...) to comtypes\\gen; if it cannot write there,
     as in Program Files, it adds %APPDATA%\\Python\\PythonXY\\comtypes_cache to comtypes.gen.__path__ and imports
     from there, a folder any normal program can write to. To be called before the first GetModule. Without uiAccess
-    nothing changes."""
+    nothing changes.
+
+    comtypes.gen.__path__ is left with the installation's comtypes\\gen only, even if that folder is missing (a package
+    without it): comtypes needs one entry there to generate in memory (with none, GetModule fails with IndexError),
+    and under Program Files a normal program cannot create it. The package carries it (tools/create_package.py), so
+    comtypes does not even create the user's cache."""
     if not has_ui_access():
         return
     try:
@@ -267,11 +328,14 @@ def comtypes_in_memory() -> None:
         return
 
     comtypes.client.gen_dir = None   # _create_module: exec in memory; _my_import adds no folder
-    own = ntpath.normcase(_resolve(ntpath.join(ntpath.dirname(comtypes.__file__), "gen")))
+    own_path = _resolve(ntpath.join(ntpath.dirname(comtypes.__file__), "gen"))
+    own = ntpath.normcase(own_path)
     prefix = ntpath.normcase(_resolve(sys.prefix))
-    kept = [p for p in comtypes.gen.__path__ if ntpath.normcase(_resolve(p)) == own]
-    if not own.startswith(prefix.rstrip("\\") + "\\"):
-        kept = []   # comtypes not from the installation: nothing to trust (GetModule will fail, the reader goes on)
-    dropped = [p for p in comtypes.gen.__path__ if p not in kept]
-    comtypes.gen.__path__[:] = kept
+    dropped = [p for p in comtypes.gen.__path__ if ntpath.normcase(_resolve(p)) != own]
+    if own.startswith(prefix.rstrip("\\") + "\\"):
+        comtypes.gen.__path__[:] = [own_path]
+        if not ntpath.isdir(own_path):
+            log.warning("With uiAccess: %s is missing, every comtypes module is generated in memory", own_path)
+    else:
+        comtypes.gen.__path__[:] = []   # comtypes not from the installation: nothing to trust (GetModule will fail)
     log.info("With uiAccess, comtypes generates in memory%s", f" (not used: {dropped})" if dropped else "")
