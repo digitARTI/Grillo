@@ -142,6 +142,7 @@ class ShellProcess:
         self.pid = _kernel32.GetProcessId(handle)
         self.returncode: int | None = None
         self._wait_failed = False
+        self.start_file: str | None = None   # the uuid of its start file (shell_start), until forget_start_file
 
     def _exit_code(self) -> int:
         code = wintypes.DWORD()
@@ -221,7 +222,10 @@ def shell_start(exe: Path, cwd: Path, env: dict[str, str]) -> ShellProcess:
     with _lock:
         name = write_start_file({**os.environ, **env})
         try:
-            return _shell_execute(exe, cwd, name)
+            process = _shell_execute(exe, cwd, name)
+            if isinstance(process, ShellProcess):
+                process.start_file = name
+            return process
         except BaseException:
             try:
                 remove_start_file(name)
@@ -287,6 +291,19 @@ def remove_stale_start_files(local: Path, now: float | None = None) -> None:
                 remove_start_file(entry.name[:-5], local)
         except OSError:
             log.warning("Old start file not deleted: %s", entry.path)
+
+
+def forget_start_file(process) -> None:
+    """The process started by shell_start has ended or is replaced: its start file goes, if the core did not read it
+    (the launcher died first, 120-123): the channel key must not stay on disk. Once per process; never raises."""
+    name = getattr(process, "start_file", None)
+    if not name:
+        return
+    process.start_file = None
+    try:
+        remove_start_file(name)
+    except Exception:
+        log.warning("Start file %s not removed", name, exc_info=True)
 
 
 def remove_start_file(name: str, local: Path | None = None) -> None:

@@ -174,3 +174,18 @@ def test_diagnostics_shows_ui_access(language):
     assert text(None) == "-"
     if language == "it":
         assert text("fell_back") == "non le leggo (ripiegato)"
+
+
+def test_a_launcher_that_dies_first_leaves_no_key(tmp_path, shared_lib, monkeypatch):
+    """No python312.dll: the launcher ends with 120 before any core reads the file; forget_start_file (the
+    supervisor calls it when the process ends) deletes it."""
+    monkeypatch.setattr(core_launch, "start_local", lambda: tmp_path / "Local")
+    (tmp_path / "Local").mkdir()
+    folder = tmp_path / "Local" / core_launch.START_FOLDER
+    exe = _install(tmp_path / "inst", shared_lib, PROBE)
+    (exe.parent / "python312.dll").unlink()
+    process = core_launch.shell_start(exe, tmp_path / "inst", {"GRILLO_CHANNEL": "pipe|chiave"})
+    assert process.wait(WAIT) == 120
+    assert [p.name for p in folder.iterdir()] == [f"{process.start_file}.json"]
+    core_launch.forget_start_file(process)
+    assert list(folder.iterdir()) == [] and process.start_file is None

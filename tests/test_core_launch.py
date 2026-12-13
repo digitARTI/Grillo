@@ -663,3 +663,18 @@ def test_apply_start_file_drops_the_inherited_variables_first():
 
     environ = {"GRILLO_CHANNEL": "di|altri", "GRILLO_LANGUAGE": "it"}
     assert core_launch.apply_start_file("x", environ, refused) == "missing" and environ == {}
+
+
+@pytest.mark.parametrize("code", [core_launch.EXIT_NO_CHANNEL, 120, 122, 1])
+def test_the_supervisor_removes_the_start_file_when_the_launcher_ends(make, monkeypatch, code):
+    """The launcher died before the core read its file (120-123), or the core stopped: the key does not stay there."""
+    removed = []
+    monkeypatch.setattr(core_launch, "remove_start_file", lambda name, local=None: removed.append(name))
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    s.children["nucleo"].process.start_file = "0f0e0d0c-0b0a-4908-8706-050403020100"
+    s.children["nucleo"].process.returncode = code
+    s._look()
+    assert removed == ["0f0e0d0c-0b0a-4908-8706-050403020100"]
+    s._look()
+    assert len(removed) == 1                           # once

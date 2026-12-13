@@ -137,6 +137,7 @@ class Supervisor:
 
     def start(self, who: str, restarting: bool = False) -> None:
         f = self.children[who]
+        core_launch.forget_start_file(f.process)   # the old launcher's, if its core never read it
         extra = self.hub.environment()
         if restarting:
             extra["GRILLO_RESTARTED"] = "1"
@@ -299,6 +300,7 @@ class Supervisor:
                     self._stop(f, wait=0)
                 continue
             f.last_code = code
+            core_launch.forget_start_file(f.process)   # the launcher may have died before its core read it
             if f.restart_pending:  # asked to restart while the old one was still closing: now it is gone
                 self.start(who, restarting=f.restarting)
                 continue
