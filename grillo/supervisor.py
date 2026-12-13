@@ -19,6 +19,7 @@ import threading
 import time
 
 from . import aggiorna, updater, channel
+from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
 from .settings import read
@@ -29,8 +30,6 @@ RESTARTS = 3          # restarts allowed per process...
 WINDOW = 300.0     # ...in these seconds
 EXIT_TIME = 3.0         # seconds a process has to close by itself before being stopped
 CORE_WAIT = 20.0  # maximum seconds the assistant waits for the reader to be ready, at startup
-STUCK_AFTER = 30.0      # seconds without an "alive" from the reader thread after which the core is stopped and restarted
-JUMP = 5.0          # a check round farther than this from the previous one: the PC was suspended
 SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortcut sets it
 # The flag that starts each child (python -m grillo): parent and child come from the same grillo\ folder. The child
 # also accepts the Italian ones (--nucleo, --assistente, --interfaccia) that a supervisor up to 0.2.1 writes.

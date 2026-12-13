@@ -36,6 +36,8 @@ log = logging.getLogger("grillo.channel")
 VERSION = 1
 ENVIRONMENT = "GRILLO_CHANNEL"
 PROCESSES = ("nucleo", "assistente", "interfaccia")
+STUCK_AFTER = 30.0  # seconds without an "alive" from the reader thread after which the core is stopped (by the supervisor, or by itself with uiAccess)
+JUMP = 5.0          # a check round farther than this from the previous one: the PC was suspended
 _TOO_MANY = 2000  # messages queued towards a process that is not reading: beyond this they are dropped
 
 

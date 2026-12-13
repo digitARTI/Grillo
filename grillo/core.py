@@ -23,10 +23,9 @@ from typing import Callable
 
 import numpy as np
 
-from .channel import Link
+from .channel import JUMP, STUCK_AFTER, Link
 from . import elevation
 from .settings import read
-from .supervisor import STUCK_AFTER
 
 log = logging.getLogger("grillo.core")
 
@@ -56,8 +55,13 @@ class Core:
                  terminate: Callable[[], None] = _terminate_self, every: float = 1.0) -> threading.Thread:
         """Stops the process if the reader's thread has not turned for stuck_after seconds (last_alive)."""
         def run() -> None:
+            round_at = floor = clock()
             while not self.l.closed.wait(every):
-                if clock() - self.l.last_alive > stuck_after:
+                now = clock()
+                if now - round_at > JUMP:  # the PC has just woken up: the reader's earlier turns say nothing
+                    floor = now
+                round_at = now
+                if now - max(self.l.last_alive, floor) > stuck_after:
                     log.error("The reader thread has been stuck for more than %s s: the core stops itself",
                               stuck_after)
                     terminate()
