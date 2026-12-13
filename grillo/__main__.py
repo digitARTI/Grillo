@@ -512,6 +512,13 @@ def logs_dir() -> Path:
     return data_dir() / "logs"
 
 
+def prepare_core() -> None:
+    """What the reader's process does before any import of comtypes (screen, events, menu)."""
+    from . import elevation
+
+    elevation.comtypes_in_memory()
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
@@ -563,6 +570,7 @@ def main() -> None:
     if args.reader or args.core:
         # A process of its own, on purpose: the reader queries windows with UI Automation and must not
         # share its process with a window of its own (the overlay), otherwise they block.
+        prepare_core()
         from . import reader
         log.info("Starting the screen reader%s", " (Grillo core)" if args.core else "")
         _end(_run_reader(reader.main, args.core), at_once=True)

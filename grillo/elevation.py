@@ -185,3 +185,27 @@ def library_path(path: str) -> str | None:
         _SKIPPED.add(path.lower())
         log.info("With uiAccess, not loaded from a folder that is not protected: %s", path)
     return None
+
+
+def comtypes_in_memory() -> None:
+    """With uiAccess, comtypes generates its modules in memory and imports them only from its own comtypes\\gen.
+
+    comtypes writes the modules it generates (UIAutomationClient...) to comtypes\\gen; if it cannot write there,
+    as in Program Files, it adds %APPDATA%\\Python\\PythonXY\\comtypes_cache to comtypes.gen.__path__ and imports
+    from there, a folder any normal program can write to. To be called before the first GetModule. Without uiAccess
+    nothing changes."""
+    if not has_ui_access():
+        return
+    import comtypes
+    import comtypes.client   # on import it runs _find_gen_dir, which may pick the user's cache: undone below
+    import comtypes.gen
+
+    comtypes.client.gen_dir = None   # _create_module: exec in memory; _my_import adds no folder
+    own = ntpath.normcase(_resolve(ntpath.join(ntpath.dirname(comtypes.__file__), "gen")))
+    prefix = ntpath.normcase(_resolve(sys.prefix))
+    kept = [p for p in comtypes.gen.__path__ if ntpath.normcase(_resolve(p)) == own]
+    if not own.startswith(prefix.rstrip("\\") + "\\"):
+        kept = []   # comtypes not from the installation: nothing to trust (GetModule will fail, the reader goes on)
+    dropped = [p for p in comtypes.gen.__path__ if p not in kept]
+    comtypes.gen.__path__[:] = kept
+    log.info("With uiAccess, comtypes generates in memory%s", f" (not used: {dropped})" if dropped else "")
