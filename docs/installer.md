@@ -134,8 +134,10 @@ the user is in [reader.md](reader.md#apps-started-as-administrator). Here is how
   installer says that Windows is about to ask for permission in a window it cannot read, and which keys to press. The
   installer starts itself again with `/ALLUSERS` (`ShellExecute` «runas»). If the person confirms, the elevated copy
   installs **for all the users** in `Program Files\Grillo`; the first copy, which is not elevated, then does the work in
-  the user's profile and starts Grillo. If the person refuses or something fails, the install goes on **per-user** as before,
-  and the voice says in one sentence that apps started as administrator will not be read.
+  the user's profile and starts Grillo. If the person refuses the Windows prompt (or Windows cannot start the elevated
+  copy), the install goes on **per-user** as before, and the voice says in one sentence that apps started as
+  administrator will not be read. If the elevated copy starts but fails, or its window is cancelled, the installer ends
+  without installing anything else: the per-user Grillo, if it was open, is started again.
 - **The account is not an administrator:** it installs per-user as before, and asks nothing: with the password of another
   administrator it would install in the wrong profile, and with no gain.
 
@@ -204,6 +206,13 @@ normal program of that user can change: the settings (`%APPDATA%\Grillo\settings
 machine policies (`%LOCALAPPDATA%\Grillo\criteri-macchina.json`, used only when the IT's file is held by another
 program). Neither can name a program or a library to load; through the copy, a program of the user can loosen the
 policies of that user's own Grillo, not those of the others.
+
+**Known limit: two installs.** An account can end up with a per-user install next to the all-users one: an
+administrator who refuses the Windows prompt when an all-users install is already there, or a standard account that
+runs the installer. Then there are two Grillo shortcuts with the same **Ctrl+Alt+G** (the common Start menu and the
+user's own), and which one Windows starts is not defined. Only one Grillo runs at a time in a session (the mutex), but
+the per-user one does not read apps started as administrator. To keep only the all-users one, remove «Grillo» of that
+account from Settings, Apps (the per-user entry), or install again as administrator and confirm the prompt.
 
 ## Compatibility with the updater
 

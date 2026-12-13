@@ -406,6 +406,12 @@ code, no input from the channel on elevated windows, no libraries from writable 
   limit of the task).
 - The delay between checking that the foreground window is elevated and generating an input is a small window that is
   accepted.
+- Any normal program of the user can start `grillo_lettore.exe` itself, with a start file and a channel key of its own,
+  and so get a core with uiAccess that answers it. It cannot make that core act (the commands that act are refused in
+  front of elevated windows, and no code or library of its own gets in), but it can **read**: with the reading
+  commands, and with the question for the context of the screen (`contesto?`, what the assistant uses), it gets the text
+  of the windows of apps started as administrator in that session. This is accepted, by design: the same holds for any
+  screen reader with uiAccess, and the assistant needs it. Whoever does not want it keeps the per-user install.
 - The all-users install and uninstall **remake** `%PROGRAMDATA%\Grillo`, the folder that also holds the IT policies
   (`policies.json`, `criteri.json`): the old folder is renamed and, if only administrators ever wrote in it, deleted.
   The policies files are copied by content into the new folder first (at the uninstall it stays with them alone), only

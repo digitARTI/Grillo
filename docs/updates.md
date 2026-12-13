@@ -146,8 +146,9 @@ folder of arrival is cleaned by whoever asks: the system never writes, renames o
 6. it writes the outcome in a **new file**, `%PROGRAMDATA%\Grillo\stato\esiti\<SID>.<id>.json`, which only that user can
    read, never in place of a file the user can open. The log of the task is `stato\attivita.log`.
 
-It refuses to apply while a Grillo of that install is running in **another session** (it answers «busy» and Grillo
-tries again at the next request). The new Grillo then says «Grillo is updated to version X.» as always. The same
+It refuses to apply while a Grillo of that install is running for **another user**, in any session (it answers «busy»
+and Grillo tries again at the next request). The Grillo of whoever asks, in any of their sessions, does not count: it is
+still open during the swap, and restarts after it. The new Grillo then says «Grillo is updated to version X.» as always. The same
 task installs the Piper voices of the catalog in `modelli\piper` (and Kokoro in `modelli\kokoro`): the SHA-256 values
 come from the installed code, never from the arrival folder. The Whisper model, which only the assistant uses, goes in
 `%LOCALAPPDATA%\Grillo\modelli\whisper`. If the system folders `%PROGRAMDATA%\Grillo` and `stato` are not what the task

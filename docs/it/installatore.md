@@ -135,8 +135,10 @@ chi usa Grillo è in [lettore.md](lettore.md#app-avviate-come-amministratore). Q
   dell'installatore dice che Windows sta per chiedere il permesso in una finestra che non può leggere, e quali tasti
   premere. L'installatore si rilancia con `/ALLUSERS` (`ShellExecute` «runas»). Se la persona conferma, la copia
   elevata installa **per tutti gli utenti** in `Program Files\Grillo`; la prima copia, che non è elevata, fa poi il
-  lavoro nel profilo dell'utente e avvia Grillo. Se la persona rifiuta o qualcosa fallisce, si prosegue **per
-  l'utente** come prima, e la voce dice in una frase che le app avviate come amministratore non si leggeranno.
+  lavoro nel profilo dell'utente e avvia Grillo. Se la persona rifiuta la finestra di Windows (o Windows non riesce ad
+  avviare la copia elevata), si prosegue **per l'utente** come prima, e la voce dice in una frase che le app avviate
+  come amministratore non si leggeranno. Se la copia elevata parte ma fallisce, o la sua finestra si annulla,
+  l'installatore finisce senza installare altro: il Grillo per utente, se era aperto, riparte.
 - **L'account non è amministratore:** si installa per l'utente come prima, senza chiedere niente: con la password di un
   altro amministratore si installerebbe nel profilo sbagliato, e senza guadagno.
 
@@ -210,6 +212,14 @@ legge due file del profilo dell'utente che qualsiasi programma normale di quell'
 (`%LOCALAPPDATA%\Grillo\criteri-macchina.json`, usata solo quando il file dell'IT è tenuto da un altro programma).
 Nessuno dei due può nominare un programma o una libreria da caricare; con la copia, un programma dell'utente può
 allentare i criteri del Grillo di quell'utente, non quelli degli altri.
+
+**Limite noto: due installazioni.** Un account può trovarsi con un'installazione per utente accanto a quella per tutti
+gli utenti: un amministratore che rifiuta la finestra di Windows quando l'installazione per tutti c'è già, o un account
+standard che avvia l'installatore. Allora ci sono due collegamenti di Grillo con la stessa **Ctrl+Alt+G** (il menu
+Start comune e quello dell'utente), e quale avvii Windows non è definito. In una sessione gira un solo Grillo alla
+volta (il mutex), ma quello per utente non legge le app avviate come amministratore. Per tenere solo quella per tutti,
+togli il «Grillo» di quell'account da Impostazioni, App (la voce per utente), oppure installa di nuovo da
+amministratore e conferma la finestra.
 
 ## Compatibilità con l'aggiornatore
 

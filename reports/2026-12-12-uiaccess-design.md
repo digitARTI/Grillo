@@ -155,8 +155,10 @@ Un piccolo programma C, compilato con MinGW come `nativo/nvdactl/` e committato 
 
 ### 4. Il supervisore (`grillo/supervisor.py`)
 
-- **Come avvia il nucleo.** Se l'installazione è per tutti gli utenti e `grillo_lettore.exe` ha una firma valida,
-  lo avvia con `ShellExecuteEx`. Usa il **percorso lungo** e la cartella di lavoro dell'installazione, e tiene
+- **Come avvia il nucleo.** Se l'installazione è per tutti gli utenti, `grillo_lettore.exe` c'è e il token è quello di
+  un amministratore diviso dal Controllo account utente, non elevato, lo avvia con `ShellExecuteEx`. La firma non la
+  controlla il supervisore: se manca o non è valida, Windows rifiuta il permesso e `ShellExecuteEx` fallisce (o il
+  nucleo dice di non avere uiAccess), e si ripiega come sotto. Usa il **percorso lungo** e la cartella di lavoro dell'installazione, e tiene
   l'handle del processo (`SEE_MASK_NOCLOSEPROCESS`) per sapere quando esce. Altrimenti lo avvia come oggi, con
   `Popen`.
 - **Se il lanciatore non parte**, oppure parte ma il nucleo dice di non avere il permesso (sotto), il supervisore
@@ -367,11 +369,13 @@ I dati degli utenti si tolgono come oggi, solo su richiesta e solo quelli di chi
     verificata, e solo un passo. Peggio di così non si può andare: chi lo chiede può al massimo far tornare la
     versione precedente.
   - La regola «mai una versione più vecchia» vale per quello che arriva da fuori, non per `grillo.vecchia`.
-  - L'attività applica subito quando le si chiede. Il supervisore la chiama dove oggi `avvio.py` applica, cioè dopo
-    aver chiuso Grillo per il riavvio.
+  - L'attività applica subito quando le si chiede. Il supervisore la chiama con il suo Grillo ancora aperto (i
+    processi di chi chiede non contano, vedi sotto), e riavvia Grillo solo dopo «applicato»: lo scambio tocca le
+    cartelle del codice, che i moduli già caricati non tengono aperte.
 - **Più utenti sullo stesso PC.**
-  - L'attività rifiuta di applicare se un Grillo di quell'installazione gira in un'altra sessione. Riprova alla
-    richiesta successiva; SYSTEM vede i processi di tutte le sessioni.
+  - L'attività rifiuta di applicare se un Grillo di quell'installazione gira per un altro utente, in qualsiasi
+    sessione. Riprova alla richiesta successiva; SYSTEM vede i processi di tutte le sessioni. I processi di chi
+    chiede, in qualsiasi sua sessione, non contano.
   - Valgono `updates.mode` di chi chiede e i criteri della macchina.
   - Il menu Start e Ctrl+Alt+G sono per tutti gli utenti. L'avvio all'accesso e l'icona sul desktop sono solo
     per chi installa.

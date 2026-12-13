@@ -149,8 +149,9 @@ chi chiede: il sistema non vi scrive, non rinomina e non cancella mai niente.
 6. scrive l'esito in un **file nuovo**, `%PROGRAMDATA%\Grillo\stato\esiti\<SID>.<id>.json`, che può leggere solo quell'utente,
    mai al posto di un file che l'utente può aprire. Il diario dell'attività è `stato\attivita.log`.
 
-Rifiuta di applicare se un Grillo di quell'installazione gira in **un'altra sessione** (risponde «occupato» e Grillo
-riprova alla richiesta successiva). Il Grillo nuovo dice poi «Grillo è aggiornato alla versione X.» come sempre. La
+Rifiuta di applicare se un Grillo di quell'installazione gira per **un altro utente**, in qualsiasi sessione (risponde
+«occupato» e Grillo riprova alla richiesta successiva). Il Grillo di chi chiede, in qualsiasi sua sessione, non conta:
+resta aperto durante lo scambio, e si riavvia dopo. Il Grillo nuovo dice poi «Grillo è aggiornato alla versione X.» come sempre. La
 stessa attività installa le voci Piper del catalogo in `modelli\piper` (e Kokoro in `modelli\kokoro`): gli SHA-256
 vengono dal codice installato, mai dalla cartella d'arrivo. Il modello Whisper, che usa solo l'assistente, va in
 `%LOCALAPPDATA%\Grillo\modelli\whisper`. Se le cartelle di sistema `%PROGRAMDATA%\Grillo` e `stato` non sono quelle che

@@ -924,7 +924,8 @@ def account_name(sid: str) -> str | None:
 
 def grillo_running_elsewhere(root: Path, asking: str | None) -> bool:
     """A Grillo of this install runs for someone other than who asks, in any session (SYSTEM sees them all).
-    The one who asks is closing his own Grillo to update it. A process whose executable cannot be read, or is not
+    The processes of who asks never count, in any of his sessions: his Grillo is still open while the task swaps the
+    folders (updater._apply_with_task asks first, and restarts Grillo only after "applicato"). A process whose executable cannot be read, or is not
     an absolute path, counts if its name is one of Grillo's: busy rather than overwrite an install in use."""
     import psutil
 

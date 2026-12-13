@@ -417,6 +417,13 @@ noti:
   minuti** (il tempo massimo dell'attività).
 - L'intervallo tra il controllo che il primo piano sia elevato e il momento in cui si genera un input è un piccolo
   margine che si accetta.
+- Qualsiasi programma normale dell'utente può avviare da sé `grillo_lettore.exe`, con un file d'avvio e una chiave del
+  canale sue, e avere così un nucleo con uiAccess che risponde a lui. Non può farlo agire (i comandi che agiscono si
+  rifiutano davanti alle finestre elevate, e non entra codice né libreria sua), ma può **leggere**: con i comandi che
+  leggono, e con la domanda sul contesto dello schermo (`contesto?`, quella che usa l'assistente), ha il testo delle
+  finestre delle app avviate come amministratore in quella sessione. Si accetta, per scelta del progetto: vale per
+  qualsiasi lettore di schermo con uiAccess, e all'assistente serve. Chi non lo vuole tiene l'installazione per
+  utente.
 - L'installazione e la disinstallazione per tutti gli utenti **rifanno** `%PROGRAMDATA%\Grillo`, la cartella che
   contiene anche i criteri dell'IT (`policies.json`, `criteri.json`): la vecchia cartella si rinomina e, se ci hanno
   scritto solo amministratori, si cancella. Prima i file dei criteri si copiano per contenuto nella nuova cartella (alla
