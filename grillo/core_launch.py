@@ -500,8 +500,11 @@ def _create_by_handle(local: Path, name: str, data: bytes) -> None:
                 _dispose(handle)
                 raise OSError(f"start file not written: error {error}")
             present, dacl, defaulted = wintypes.BOOL(), ctypes.c_void_p(), wintypes.BOOL()
-            _advapi32.GetSecurityDescriptorDacl(final, ctypes.byref(present), ctypes.byref(dacl),
-                                                ctypes.byref(defaulted))
+            if not _advapi32.GetSecurityDescriptorDacl(final, ctypes.byref(present), ctypes.byref(dacl),
+                                                       ctypes.byref(defaulted)) or not present.value or not dacl.value:
+                error = ctypes.get_last_error()
+                _dispose(handle)   # a NULL DACL would open the file to everyone
+                raise OSError(f"start file: no DACL for it (error {error})")
             error = _advapi32.SetSecurityInfo(handle, _SE_FILE_OBJECT, _OWNER_SECURITY_INFORMATION |
                                               _DACL_SECURITY_INFORMATION | _PROTECTED_DACL_SECURITY_INFORMATION,
                                               ctypes.c_void_p.from_buffer(user).value, None, dacl, None)

@@ -225,3 +225,18 @@ def test_stale_cleanup_never_follows_a_junction(local, tmp_path):
     core_launch.remove_stale_start_files(local)
     core_launch.remove_start_file(NAME, local)
     assert victim.exists()
+
+
+@pytest.mark.parametrize("answer", ["fails", "null"])
+def test_no_dacl_no_file(local, monkeypatch, answer):
+    """GetSecurityDescriptorDacl fails, or gives a NULL DACL (open to everyone): the file goes, the start fails."""
+    def get_dacl(sd, present, dacl, defaulted):
+        if answer == "fails":
+            return 0
+        present._obj.value = 1                         # present, but NULL
+        return 1
+
+    monkeypatch.setattr(core_launch._advapi32, "GetSecurityDescriptorDacl", get_dacl)
+    with pytest.raises(OSError, match="no DACL"):
+        core_launch.write_start_file({"GRILLO_CHANNEL": "a|b"}, local)
+    assert list((local / core_launch.START_FOLDER).iterdir()) == []
