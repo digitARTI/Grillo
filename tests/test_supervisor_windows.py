@@ -24,6 +24,7 @@ if sys.platform == "win32":
     from test_launcher_windows import PROBE, WAIT, _environment, _install, _reader_log, _run, shared_lib  # noqa: F401
 
     from grillo import core_launch
+    from grillo.i18n import _
 
 
 def test_shell_start_passes_the_environment(tmp_path, shared_lib, monkeypatch):
@@ -73,7 +74,7 @@ def test_core_without_channel_key_stops_at_once(tmp_path, shared_lib):
     done = _run(exe, env=env)
     log = _reader_log(tmp_path / "inst")
     assert "No channel key (GRILLO_CHANNEL) from the supervisor: the core stops" in log, (done, log)
-    assert done.returncode == 1
+    assert done.returncode == core_launch.EXIT_NO_CHANNEL     # the only code that makes the supervisor fall back
     assert "The reader did not start fully" not in log
     assert time.monotonic() - t0 < WAIT
 
@@ -109,3 +110,14 @@ def test_core_with_ui_access(tmp_path, monkeypatch):
     finally:
         s.close()
     assert f.process.poll() is not None                # "esci" on the channel closes it
+
+
+def test_diagnostics_shows_ui_access(language):
+    pytest.importorskip("PySide6")
+    from grillo.ui.windows import DiagnosticsWindow
+
+    text = DiagnosticsWindow._ui_access_text
+    assert text("sì") == _("readable") and text("no, ripiegato") == _("not readable (fell back)")
+    assert text("non previsto") == _("not expected (per-user install)") and text(None) == "-"
+    if language == "it":
+        assert text("no, ripiegato") == "non le leggo (ripiegato)"

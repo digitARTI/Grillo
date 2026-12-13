@@ -29,6 +29,7 @@ log = logging.getLogger("grillo.supervisor")
 RESTARTS = 3          # restarts allowed per process...
 WINDOW = 300.0     # ...in these seconds
 EXIT_TIME = 3.0         # seconds a process has to close by itself before being stopped
+KILL_WAIT = 1.0         # seconds a stopped process has to be really gone
 CORE_WAIT = 20.0  # maximum seconds the assistant waits for the reader to be ready, at startup
 SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortcut sets it
 # The flag that starts each child (python -m grillo): parent and child come from the same grillo\ folder. The child
@@ -58,6 +59,9 @@ class Child:
         self.heartbeat = 0.0             # the last "alive" (time.monotonic); 0: not yet, or it does not send it
         self.with_launcher = False      # the core started with grillo_lettore.exe (uiAccess): its own guard stops it
         self.ready = False              # it said "pronto" (the core) since it was started
+        self.ui_access = False          # ...and said it has uiAccess: only then the supervisor leaves it to its guard
+        self.restarting = False         # how it was last started (start(restarting=...)): the fallbacks keep it
+        self.restart_pending = False    # asked to restart, but the old process is still alive: next round
 
 
 class Supervisor:
@@ -93,6 +97,9 @@ class Supervisor:
         """The environment of the Grillo that restarts. The language set by avvio.py (not by the user) does not pass: the new
         start rereads it from the settings, which may have changed in the meantime."""
         env = dict(os.environ if environment is None else environment)
+        # The core's variables that core_launch.shell_start puts in os.environ for a moment, if it is in the middle
+        for name in (channel.ENVIRONMENT, "GRILLO_RESTARTED"):
+            env.pop(name, None)
         if env.pop("GRILLO_LANGUAGE_FROM_LAUNCHER", ""):
             env.pop("GRILLO_LANGUAGE", None)
         return env
@@ -132,7 +139,8 @@ class Supervisor:
         extra = self.hub.environment()
         if restarting:
             extra["GRILLO_RESTARTED"] = "1"
-        f.process, f.with_launcher, f.ready = None, False, False
+        f.process, f.with_launcher, f.ready, f.ui_access = None, False, False, False
+        f.restarting, f.restart_pending = restarting, False
         launcher = core_launch.launcher_path(ROOT) if who == "nucleo" and not self.ui_access_failed else None
         if launcher:
             try:
@@ -166,7 +174,17 @@ class Supervisor:
             out.append({"chi": who, "pid": f.process.pid if alive else None, "vivo": alive,
                         "collegato": f.connected, "avvii": len(f.starts), "rinuncia": f.give_up,
                         "ultimo_codice": f.last_code})
+            if who == "nucleo":
+                out[-1]["ui_access"] = self._ui_access_state(f)
         return out
+
+    def _ui_access_state(self, f: Child) -> str:
+        """For the diagnostics: whether the core reads the apps started as administrator."""
+        if self.ui_access_failed:
+            return "no, ripiegato"
+        if f.with_launcher or core_launch.launcher_path(ROOT):
+            return "sì"
+        return "non previsto"  # per-user install: uiAccess is not expected
 
     @staticmethod
     def _who_says(who: str) -> str:
@@ -204,7 +222,18 @@ class Supervisor:
             self._stop(f)
             if f.starts:
                 f.starts.pop()  # the fallback is not a crash: it does not count among the restarts
-            self.start("nucleo")
+            if self.exit.is_set():
+                return
+            self._start_when_gone(f, f.restarting)
+
+    def _start_when_gone(self, f: Child, restarting: bool) -> None:
+        """Starts it again only if the old process has really exited: a second core would find the GrilloLettore
+        mutex and close. Otherwise the check round starts it when the old one is gone."""
+        if f.process is not None and f.process.poll() is None:
+            log.warning("%s is still running (process %d): it restarts when it has exited", f.who, f.process.pid)
+            f.restart_pending, f.restarting = True, restarting
+            return
+        self.start(f.who, restarting=restarting)
 
     def _stop(self, f: Child, wait: float = EXIT_TIME) -> None:
         """Asks the process to close ("esci" on the channel), waits up to wait seconds, then tries kill(): a core
@@ -217,9 +246,15 @@ class Supervisor:
                 f.process.wait(wait)
             except subprocess.TimeoutExpired:
                 log.warning("%s does not close: stopping it", f.who)
+            except OSError as e:  # WAIT_FAILED of a ShellProcess
+                log.warning("%s: cannot wait for it: %s", f.who, e)
         if f.process.poll() is None:
             try:
                 f.process.kill()
+                if wait > 0:  # the check round does not wait: it sees the end on its next turn
+                    f.process.wait(KILL_WAIT)  # TerminateProcess does not wait for the end
+            except subprocess.TimeoutExpired:
+                pass
             except OSError as e:
                 log.warning("%s was not stopped: %s", f.who, e)
 
@@ -243,19 +278,22 @@ class Supervisor:
             code = f.process.poll()
             if code is None:
                 # A core with uiAccess cannot be stopped from here: its own guard does it (core.py, Core.watchdog)
-                if f.heartbeat and now - f.heartbeat > STUCK_AFTER and not f.with_launcher:
+                if f.heartbeat and now - f.heartbeat > STUCK_AFTER and not (f.with_launcher and f.ui_access):
                     log.error("%s has not responded for %.0f s: stopping it to restart", who, now - f.heartbeat)
                     f.heartbeat = 0.0
                     self._stop(f, wait=0)
                 continue
             f.last_code = code
-            if f.with_launcher and not f.ready:  # e.g. no channel key through ShellExecuteEx: core.py stops at once
-                log.error("The core started with the uiAccess launcher closed before it was ready (code %s): "
-                          "starting it without", code)
+            if f.restart_pending:  # asked to restart while the old one was still closing: now it is gone
+                self.start(who, restarting=f.restarting)
+                continue
+            if f.with_launcher and not f.ready and code == core_launch.EXIT_NO_CHANNEL:
+                # No channel key through ShellExecuteEx: core.py stops at once with this code
+                log.error("The core started with the uiAccess launcher got no channel key: starting it without")
                 self._ui_access_failed()
                 if f.starts:
                     f.starts.pop()  # the fallback is not a crash: it does not count among the restarts
-                self.start(who, restarting=True)
+                self.start(who, restarting=f.restarting)
                 continue
             now = time.monotonic()
             recent = [a for a in f.starts if now - a < WINDOW]
@@ -291,7 +329,7 @@ class Supervisor:
             f.starts.clear()
             if f.process and f.process.poll() is None:
                 self._stop(f)
-            self.start(who, restarting=True)
+            self._start_when_gone(f, True)
 
     def stop(self, who: str) -> None:
         """Turned off in the settings: it closes and does not restart."""
@@ -299,7 +337,7 @@ class Supervisor:
             f = self.children.get(who)
             if f is None or f.process is None:
                 return
-            f.give_up = True
+            f.give_up, f.restart_pending = True, False
             self._stop(f)
             f.process = None
             log.info("Stopped %s (turned off in the settings)", who)
@@ -325,6 +363,7 @@ class Supervisor:
             f = self.children.get("nucleo")
             if f is not None:
                 f.ready = True
+                f.ui_access = f.with_launcher and bool(msg.get("ui_access"))
             if f is not None and f.with_launcher and not msg.get("ui_access"):
                 log.error("The core started with the uiAccess launcher has no uiAccess: starting it without")
                 self._ui_access_failed()

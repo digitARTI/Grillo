@@ -237,6 +237,10 @@ msgstr ""
 msgid "Address ({role})"
 msgstr ""
 
+#: grillo/ui/windows.py
+msgid "Administrator apps"
+msgstr ""
+
 #: grillo/settings.py
 msgid "Advanced"
 msgstr ""
@@ -4122,8 +4126,16 @@ msgctxt "item with a check box"
 msgid "not checked"
 msgstr ""
 
+#: grillo/ui/windows.py
+msgid "not expected (per-user install)"
+msgstr ""
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not pressed"
+msgstr ""
+
+#: grillo/ui/windows.py
+msgid "not readable (fell back)"
 msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py
@@ -4227,6 +4239,10 @@ msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "read only"
+msgstr ""
+
+#: grillo/ui/windows.py
+msgid "readable"
 msgstr ""
 
 #: grillo/web.py

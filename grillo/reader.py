@@ -2270,9 +2270,10 @@ def main(with_channel: bool = False) -> None:
     of the whole Grillo (with_channel: started by the supervisor, see core.py)."""
     if with_channel:
         from .core import channel_key_present
+        from .core_launch import EXIT_NO_CHANNEL
 
         if not channel_key_present():
-            raise SystemExit(1)
+            raise SystemExit(EXIT_NO_CHANNEL)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
     main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # lives as long as the process

@@ -296,9 +296,10 @@ def test_falls_back_when_launcher_core_exits_before_ready(make):
     """E.g. ShellExecuteEx did not pass GRILLO_CHANNEL: the core stops at once (core.channel_key_present)."""
     s, hub, launches = make(all_users=True)
     s.start("nucleo")
-    s.children["nucleo"].process.returncode = 1
+    s.children["nucleo"].process.returncode = core_launch.EXIT_NO_CHANNEL
     s._look()
     assert launches.kinds() == ["shell", "popen"] and s.ui_access_failed
+    assert "GRILLO_RESTARTED" not in launches.calls[1][3]   # the first start of the session stays a first start
     assert len(s.children["nucleo"].starts) == 1 and not s.children["nucleo"].give_up
     s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
     assert hub.said(_(FALLBACK)) == ["nucleo", "interfaccia"]
@@ -347,6 +348,7 @@ def test_fallback_phrase_waits_for_the_interface(make):
 def test_stuck_core_with_launcher_is_left_to_its_guard(make):
     s, hub, launches = make(all_users=True)
     s.start("nucleo")
+    s._message("nucleo", {"t": "pronto", "ui_access": True}, b"")
     f = s.children["nucleo"]
     f.heartbeat = time.monotonic() - supervisor.STUCK_AFTER - 1
     s._look()
@@ -369,9 +371,10 @@ def test_stop_asks_first_then_tries_kill(make):
     s.start("nucleo")
     f = s.children["nucleo"]
     hub.processes.pop("nucleo")                        # it does not close by itself
+    process = f.process
     s.stop("nucleo")
     assert ("nucleo", {"t": "esci"}) in hub.sent
-    assert f.process is None
+    assert process.killed and f.process is None
 
 
 def test_stop_survives_kill_refused(make):
@@ -416,3 +419,91 @@ def test_core_with_channel_key_goes_on():
     from grillo import core
 
     assert core.channel_key_present({"GRILLO_CHANNEL": "pipe|chiave"})
+
+
+def test_stuck_launcher_core_not_yet_confirmed_is_stopped(make):
+    """Before "pronto" with ui_access True the supervisor's check holds: a refused kill only goes to the log."""
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    f = s.children["nucleo"]
+    hub.processes.pop("nucleo")
+
+    def refused():
+        raise PermissionError(5, "Accesso negato")
+
+    f.process.kill = refused
+    f.heartbeat = time.monotonic() - supervisor.STUCK_AFTER - 1
+    s._look()
+    assert ("nucleo", {"t": "esci"}) in hub.sent and f.heartbeat == 0.0
+
+
+def test_early_exit_with_another_code_is_an_ordinary_crash(make):
+    """E.g. the GrilloLettore mutex (exit 0): the launcher stays, the start counts."""
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    s.children["nucleo"].process.returncode = 0
+    s._look()
+    assert launches.kinds() == ["shell", "shell"] and not s.ui_access_failed
+    assert len(s.children["nucleo"].starts) == 2 and launches.calls[1][3]["GRILLO_RESTARTED"] == "1"
+    assert hub.said(_(FALLBACK)) == []
+
+
+def test_restart_waits_for_the_old_core(make):
+    """The old core with uiAccess does not close and cannot be killed: no second core until it is gone."""
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    old = s.children["nucleo"].process
+    hub.processes.pop("nucleo")
+    old.kill = lambda: None                            # access denied, silently
+    s.restart("nucleo")
+    assert launches.kinds() == ["shell"] and s.children["nucleo"].process is old
+    s._look()
+    assert launches.kinds() == ["shell"]               # still alive: still waiting
+    old.returncode = 0
+    s._look()
+    assert launches.kinds() == ["shell", "shell"] and launches.calls[1][3]["GRILLO_RESTARTED"] == "1"
+    assert not s.ui_access_failed and len(s.children["nucleo"].starts) == 1
+
+
+def test_restart_flag_kept_by_the_fallbacks(make):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")                                  # the first start of the session
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    _wait(lambda: launches.kinds() == ["shell", "popen"])
+    assert "GRILLO_RESTARTED" not in launches.calls[1][3]
+
+    s, hub, launches = make_again(make, all_users=True)
+    s.start("nucleo", restarting=True)
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    _wait(lambda: launches.kinds() == ["shell", "popen"])
+    assert launches.calls[1][3]["GRILLO_RESTARTED"] == "1"
+
+    s, hub, launches = make_again(make, all_users=True)
+    s.start("nucleo", restarting=True)
+    s.children["nucleo"].process.returncode = core_launch.EXIT_NO_CHANNEL
+    s._look()
+    assert launches.kinds() == ["shell", "popen"] and launches.calls[1][3]["GRILLO_RESTARTED"] == "1"
+
+
+def make_again(make, **kw):
+    import shutil
+
+    shutil.rmtree(supervisor.ROOT)
+    return make(**kw)
+
+
+@pytest.mark.parametrize("all_users, fail, expected", [(True, False, "sì"), (True, True, "no, ripiegato"),
+                                                         (False, False, "non previsto")])
+def test_state_says_ui_access(make, all_users, fail, expected):
+    s, hub, launches = make(all_users=all_users)
+    if fail:
+        launches.shell_error = OSError("finto")
+    s.start("nucleo")
+    s.start("interfaccia")
+    rows = {r["chi"]: r for r in s.state()}
+    assert rows["nucleo"]["ui_access"] == expected and "ui_access" not in rows["interfaccia"]
+
+
+def test_restart_environment_leaves_out_the_core_variables():
+    env = supervisor.Supervisor.restart_environment({"GRILLO_CHANNEL": "a|b", "GRILLO_RESTARTED": "1", "X": "y"})
+    assert env == {"X": "y"}

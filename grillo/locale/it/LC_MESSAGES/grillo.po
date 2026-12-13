@@ -243,6 +243,10 @@ msgstr "Aggiungo Grillo al menu Start e al desktop…"
 msgid "Address ({role})"
 msgstr "Indirizzo ({role})"
 
+#: grillo/ui/windows.py
+msgid "Administrator apps"
+msgstr "App da amministratore"
+
 #: grillo/settings.py
 msgid "Advanced"
 msgstr "Avanzate"
@@ -4311,9 +4315,17 @@ msgctxt "item with a check box"
 msgid "not checked"
 msgstr "non spuntato"
 
+#: grillo/ui/windows.py
+msgid "not expected (per-user install)"
+msgstr "non previsto (installazione per utente)"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not pressed"
 msgstr "non premuto"
+
+#: grillo/ui/windows.py
+msgid "not readable (fell back)"
+msgstr "non le leggo (ripiegato)"
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not selected"
@@ -4417,6 +4429,10 @@ msgstr "pulsante di opzione"
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "read only"
 msgstr "sola lettura"
+
+#: grillo/ui/windows.py
+msgid "readable"
+msgstr "le leggo"
 
 #: grillo/web.py
 msgid "region"
