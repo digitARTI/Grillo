@@ -151,6 +151,13 @@ fattori sono del proprietario del repo, non si fanno da un programma.
 
 ## Per chi mantiene il progetto
 
+- **Installazione per tutti gli utenti fatta da un'IT** (uiAccess, Task 8; il resto del documento si aggiorna con
+  il Task 9): `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, da un processo elevato. Un
+  installatore avviato già elevato non tocca il profilo di nessun utente: niente collegamenti sul desktop o all'accesso,
+  nessuna installazione per utente tolta, Grillo non si avvia; la pagina di quelle opzioni è nascosta, perché nessuno
+  le applicherebbe. Ogni utente trova Grillo nel menu Start comune. La disinstallazione per tutti gli utenti lascia i
+  dati di ogni utente nel suo profilo (ognuno li toglie da sé: `python -m grillo.installa_passi --clean-data`); la voce
+  lo dice.
 - **Provare la build senza pubblicare:** da GitHub, scheda Actions, il workflow dell'installatore
   (`rilascio.yml`), «Run workflow». Produce
   l'installatore non firmato nell'artefatto della build (14 giorni). Il segreto `SIGNPATH_API_TOKEN` non serve.

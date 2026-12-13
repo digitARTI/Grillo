@@ -91,11 +91,15 @@ function TogliValore {
 # The name of the machine key container of the certificate (CNG: the Microsoft Software Key Storage Provider, what
 # New-SelfSignedCertificate uses for RSA), '' if it cannot be known.
 function NomeChiave($Certificato) {
+    $rsa = $null
     try {
         $rsa = [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificato)
         if ($rsa -is [Security.Cryptography.RSACng]) { return $rsa.Key.KeyName }
         if ($rsa -is [Security.Cryptography.RSACryptoServiceProvider]) { return 'CAPI:' + $rsa.CspKeyContainerInfo.UniqueKeyContainerName }
-    } catch { }
+    } catch {
+    } finally {
+        if ($rsa) { $rsa.Dispose() }  # no open handle on the key when Remove-Item -DeleteKey deletes it
+    }
     return ''
 }
 

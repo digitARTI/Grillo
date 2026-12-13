@@ -288,6 +288,10 @@ end;
 
 procedure VoiceRemoved();
 begin
-  Say(CustomMessage('VoiceRemoved'));
+  // For all the users the data is not asked about and not removed: the voice says where it stays.
+  if IsAdminInstallMode then
+    Say(CustomMessage('VoiceRemoved') + ' ' + CustomMessage('VoiceDataStays'))
+  else
+    Say(CustomMessage('VoiceRemoved'));
   VoiceWait(5000);
 end;

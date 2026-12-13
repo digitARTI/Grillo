@@ -159,6 +159,8 @@ en.VoiceDefaultNo=The answer already chosen is No.
 it.VoiceDefaultNo=La risposta già scelta è No.
 en.VoiceRemoved=Grillo has been removed from this PC.
 it.VoiceRemoved=Grillo è stato tolto da questo PC.
+en.VoiceDataStays=Personal data of each user stays in their folders.
+it.VoiceDataStays=I dati personali di ogni utente restano nelle loro cartelle.
 
 [Tasks]
 ; The names «avvio» and «desktop» never change: Inno keeps the user's choices by name (compat-contracts 4.3).
@@ -366,12 +368,22 @@ var
 begin
   Python := Folder + '\python\pythonw.exe';
   Icon := Folder + '\grillo\risorse\grillo.ico';
+  // A folder that cannot be reached (a desktop redirected to a network share that is not there) stops neither the
+  // other shortcut nor the start of Grillo.
   if Choice and 1 <> 0 then
-    CreateShellLink(ExpandConstant('{userstartup}\Grillo.lnk'), CustomMessage('StartupComment'), Python, '-E -s -m avvio',
-                    Folder, Icon, 0, SW_SHOWNORMAL);
+    try
+      CreateShellLink(ExpandConstant('{userstartup}\Grillo.lnk'), CustomMessage('StartupComment'), Python,
+                      '-E -s -m avvio', Folder, Icon, 0, SW_SHOWNORMAL);
+    except
+      Log('Startup shortcut not made: ' + GetExceptionMessage);
+    end;
   if Choice and 2 <> 0 then
-    CreateShellLink(ExpandConstant('{userdesktop}\Grillo.lnk'), CustomMessage('DesktopComment'), Python, '-E -s -m avvio',
-                    Folder, Icon, 0, SW_SHOWNORMAL);
+    try
+      CreateShellLink(ExpandConstant('{userdesktop}\Grillo.lnk'), CustomMessage('DesktopComment'), Python,
+                      '-E -s -m avvio', Folder, Icon, 0, SW_SHOWNORMAL);
+    except
+      Log('Desktop shortcut not made: ' + GetExceptionMessage);
+    end;
 end;
 
 procedure StartGrillo(Folder: String);
@@ -507,6 +519,10 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   // For all the users the folder is Program Files: there only can uiAccess work, and only there is it protected.
   Result := (PageID = wpSelectDir) and IsAdminInstallMode;
+  // Started elevated by someone else (an IT, «Run as administrator»): the per-user options (desktop, start at sign-in)
+  // would be applied by nobody, since this instance does not touch any profile. Their tasks are hidden too.
+  if (PageID = wpSelectTasks) and not ForWhoInstalls() then
+    Result := True;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

@@ -148,6 +148,12 @@ to the owner of the repo, they are not done by a program.
 
 ## For maintainers
 
+- **IT installs for all the users** (uiAccess, Task 8; the rest of this document is updated with Task 9):
+  `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, from an elevated process. An installer
+  started already elevated touches no user's profile: no desktop or sign-in shortcut, no per-user install removed,
+  Grillo not started; the page of those options is hidden, since nobody would apply them. Every user finds Grillo in
+  the common Start menu. The uninstall for all the users leaves each user's data in their profile (each one removes
+  it as himself: `python -m grillo.installa_passi --clean-data`); the voice says so.
 - **Test the build without publishing:** on GitHub, Actions tab, the installer workflow (`rilascio.yml`), «Run
   workflow». It produces the unsigned installer in the build artifact (14 days). The `SIGNPATH_API_TOKEN` secret is not
   needed.

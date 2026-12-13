@@ -283,3 +283,26 @@ def test_only_program_files_grillo_for_all_users():
 
 def test_the_signature_checks_the_key_container_is_gone():
     assert "[Security.Cryptography.CngKey]::Exists(" in FIRMA and "MachineKey" in FIRMA
+    # The name is read before the signature, and the key object closed before the key is deleted.
+    assert FIRMA.index("$contenitore = NomeChiave $c") < FIRMA.index("Set-AuthenticodeSignature -FilePath $exe")
+    assert "$rsa.Dispose()" in FIRMA.split("function NomeChiave", 1)[1].split("\n}\n", 1)[0]
+
+
+def test_a_shortcut_that_cannot_be_made_does_not_stop_the_start():
+    code = ISS.split("procedure MakeUserShortcuts", 1)[1].split("\nend;", 1)[0]
+    assert code.count("CreateShellLink(") == 2 and code.count("try") == 2 and code.count("except") == 2
+
+
+def test_started_elevated_by_others_the_per_user_options_are_hidden():
+    code = ISS.split("function ShouldSkipPage", 1)[1].split("\nend;", 1)[0]
+    assert "(PageID = wpSelectTasks) and not ForWhoInstalls()" in code
+    tasks = [line for line in ISS.split("\n[Tasks]\n", 1)[1].split("\n[", 1)[0].splitlines() if line.startswith("Name:")]
+    assert len(tasks) == 2 and all("Check: ForWhoInstalls" in line for line in tasks)
+
+
+def test_the_all_users_uninstall_says_the_data_stays():
+    assert "en.VoiceDataStays=Personal data of each user stays in their folders." in ISS
+    assert "it.VoiceDataStays=I dati personali di ogni utente restano nelle loro cartelle." in ISS
+    voce = (INSTALLER / "voce.iss").read_text(encoding="utf-8")
+    code = voce.split("procedure VoiceRemoved", 1)[1].split("\nend;", 1)[0]
+    assert "IsAdminInstallMode" in code and "CustomMessage('VoiceDataStays')" in code
