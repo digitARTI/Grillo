@@ -13,7 +13,10 @@
  *   3. The current folder is the install folder (the parent of this one).
  *   4. python312.dll is loaded by its full path, from this folder.
  *   5. Py_Main runs -I -X utf8 -c STARTUP: the install folder first in sys.path, sys.argv = grillo --core.
- *   6. Its own arguments are ignored; the exit code is Python's.
+ *   6. Its only argument may be the uuid of the start file the supervisor wrote (grillo/core_launch.py): AppInfo,
+ *      which starts a uiAccess program, does not pass on the caller's environment, so GRILLO_CHANNEL comes in
+ *      that file. If it is a uuid4 in lowercase (valid_uuid), the core gets --start-file <uuid>; anything else
+ *      on the command line is ignored. The exit code is Python's.
  * Exit codes of its own: 120 (python312.dll does not load), 121 (Py_Main missing), 122 (a path too long, or
  * the install folder cannot be the current one),
  * 123 (the environment cannot be set).
@@ -27,12 +30,49 @@ typedef int (*PyMainFn)(int, wchar_t **);
 
 #define LONG_PATH 4096
 
-/* The install folder is the parent of the folder of python312.dll (sys.dllhandle). */
-static wchar_t STARTUP[] =
+/* The install folder is the parent of the folder of python312.dll (sys.dllhandle). %ls: the start file's
+ * arguments, or nothing. */
+static const wchar_t STARTUP[] =
     L"import os, runpy, sys, _winapi\n"
     L"sys.path.insert(0, os.path.dirname(os.path.dirname(_winapi.GetModuleFileName(sys.dllhandle))))\n"
-    L"sys.argv = ['grillo', '--core']\n"
+    L"sys.argv = ['grillo', '--core'%ls]\n"
     L"runpy.run_module('grillo', run_name='__main__', alter_sys=True)\n";
+
+#define UUID_LENGTH 36
+
+/* A uuid4 as Python's str(uuid.uuid4()) writes it: 8-4-4-4-12 lowercase hex digits, version 4, variant 8-b. The
+ * same check as START_NAME in grillo/core_launch.py. Only such a text goes into STARTUP. */
+static int valid_uuid(const wchar_t *text, size_t n)
+{
+    if (n != UUID_LENGTH)
+        return 0;
+    for (size_t i = 0; i < n; i++) {
+        wchar_t c = text[i];
+        if (i == 8 || i == 13 || i == 18 || i == 23) {
+            if (c != L'-')
+                return 0;
+        } else if (!((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f'))) {
+            return 0;
+        }
+    }
+    return text[14] == L'4' && (text[19] == L'8' || text[19] == L'9' || text[19] == L'a' || text[19] == L'b');
+}
+
+/* The command line without the program's name (wWinMain's), trimmed: a uuid4 or nothing. */
+static int start_file_argument(const wchar_t *line, wchar_t *out, size_t size)
+{
+    out[0] = 0;
+    if (!line)
+        return 0;
+    while (*line == L' ' || *line == L'\t')
+        line++;
+    size_t n = wcslen(line);
+    while (n > 0 && (line[n - 1] == L' ' || line[n - 1] == L'\t'))
+        n--;
+    if (!valid_uuid(line, n))
+        return 0;
+    return _snwprintf_s(out, size, _TRUNCATE, L", '--start-file', '%.*ls'", (int)n, line) > 0;
+}
 
 /* The inherited variables that stay: none of them can name code to load, nor a protected folder. */
 static const wchar_t *KEEP[] = {
@@ -154,7 +194,8 @@ static void set_folders(const wchar_t *drive)
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, int show)
 {
-    (void)instance; (void)previous; (void)command_line; (void)show;
+    (void)instance; (void)previous; (void)show;
+    static wchar_t start[64], code[1024];
     static wchar_t exe[LONG_PATH], folder[LONG_PATH], install[LONG_PATH], nativo[LONG_PATH], path[LONG_PATH];
     static wchar_t windows[MAX_PATH], system[MAX_PATH], drive[3], comspec[MAX_PATH + 16], search[4 * MAX_PATH + LONG_PATH];
 
@@ -207,6 +248,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     PyMainFn py_main = (PyMainFn)(void *)GetProcAddress(python, "Py_Main");
     if (!py_main)
         return 121;
-    wchar_t *argv[] = {exe, L"-I", L"-X", L"utf8", L"-c", STARTUP, NULL};
+    start_file_argument(command_line, start, COUNT(start));
+    if (_snwprintf_s(code, COUNT(code), _TRUNCATE, STARTUP, start) < 0)
+        return 122;
+    wchar_t *argv[] = {exe, L"-I", L"-X", L"utf8", L"-c", code, NULL};
     return py_main(6, argv);
 }

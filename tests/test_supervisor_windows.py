@@ -3,8 +3,7 @@
 """The supervisor starts the core with ShellExecuteEx (core_launch.py), for real.
 
 The first tests use grillo_lettore_prova.exe (uiAccess="false") in an install laid out as in test_launcher_windows.py:
-ShellExecuteEx, the environment for the time of the call, the process handle (poll, wait, kill), the core that stops
-without the channel key. test_core_with_ui_access needs the signed launcher in Program Files (a test certificate on
+ShellExecuteEx, the start file, the process handle (poll, wait, kill), the core that stops without the channel key. test_core_with_ui_access needs the signed launcher in Program Files (a test certificate on
 the machine): it runs only with GRILLO_PROVA_UIACCESS=1, the install in GRILLO_PROVA_UIACCESS_ROOT (by default
 C:\\Program Files\\Grillo).
 """
@@ -27,27 +26,75 @@ if sys.platform == "win32":
     from grillo.i18n import _
 
 
-def test_shell_start_passes_the_environment(tmp_path, shared_lib, monkeypatch):
+def test_shell_start_passes_the_start_file(tmp_path, shared_lib, monkeypatch):
+    """The launcher gets only the uuid of the start file, and gives it to the core as --start-file; the variables are
+    in the file, never in the environment (AppInfo would not pass it on to a uiAccess launcher anyway)."""
     for name, value in _environment(tmp_path).items():  # APPDATA, LOCALAPPDATA of their own; GRILLO_MUTE=1
         if name.upper().startswith(("GRILLO_", "APPDATA", "LOCALAPPDATA")):
             monkeypatch.setenv(name, value)
     monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
     monkeypatch.setenv("GRILLO_RESTARTED", "prima")
+    folder = tmp_path / "avvio"
+    monkeypatch.setattr(core_launch, "start_folder", lambda: folder)
     exe = _install(tmp_path / "inst", shared_lib, PROBE)
     process = core_launch.shell_start(exe, tmp_path / "inst", {"GRILLO_CHANNEL": "pipe|chiave", "GRILLO_RESTARTED": "1"})
     assert process.pid
     assert process.wait(WAIT) == 0
     assert process.poll() == 0
     seen = json.loads((tmp_path / "inst" / "probe.json").read_text(encoding="utf-8"))
+    assert seen["argv"][:2] == ["--core", "--start-file"] and len(seen["argv"]) == 3
+    assert Path(seen["cwd"]) == tmp_path / "inst"
     env = {k.upper(): v for k, v in seen["env"].items()}
-    assert env["GRILLO_CHANNEL"] == "pipe|chiave" and env["GRILLO_RESTARTED"] == "1"
-    assert seen["argv"] == ["--core"] and Path(seen["cwd"]) == tmp_path / "inst"
+    assert "GRILLO_CHANNEL" not in env and env["GRILLO_RESTARTED"] == "prima"
+    values = json.loads((folder / f"{seen['argv'][2]}.json").read_text(encoding="utf-8"))  # the probe does not read it
+    assert values["GRILLO_CHANNEL"] == "pipe|chiave" and values["GRILLO_RESTARTED"] == "1"
     assert "GRILLO_CHANNEL" not in os.environ and os.environ["GRILLO_RESTARTED"] == "prima"
+
+
+def test_the_core_reads_the_start_file(tmp_path, shared_lib, monkeypatch):
+    """The real core through the launcher: the channel key comes from the start file (in this user's real
+    %LOCALAPPDATA%\\Grillo\\avvio, the only place the core looks), which is then gone."""
+    for name, value in _environment(tmp_path).items():
+        if name.upper().startswith(("GRILLO_", "APPDATA", "LOCALAPPDATA")):
+            monkeypatch.setenv(name, value)
+    monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
+    exe = _install(tmp_path / "inst", shared_lib)
+    before = set(core_launch.start_folder().glob("*.json")) if core_launch.start_folder().exists() else set()
+    process = core_launch.shell_start(exe, tmp_path / "inst", {"GRILLO_CHANNEL": "nessuno|chiave"})
+    try:
+        code = process.wait(WAIT)
+    finally:
+        process.kill()
+    log = _reader_log(tmp_path / "inst")
+    assert "Starting the screen reader (Grillo core)" in log, log
+    assert "No channel key" not in log and "Start file" not in log, log
+    assert code != core_launch.EXIT_NO_CHANNEL
+    assert set(core_launch.start_folder().glob("*.json")) <= before   # read and deleted
+
+
+def test_the_core_without_its_start_file_stops(tmp_path, shared_lib, monkeypatch):
+    """The file is gone before the core reads it: the core says why and stops with EXIT_NO_CHANNEL (fallback)."""
+    for name, value in _environment(tmp_path).items():
+        if name.upper().startswith(("GRILLO_", "APPDATA", "LOCALAPPDATA")):
+            monkeypatch.setenv(name, value)
+    monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
+    exe = _install(tmp_path / "inst", shared_lib)
+    real_execute = core_launch._shell_execute
+
+    def execute(exe, cwd, parameters=""):
+        (core_launch.start_folder() / f"{parameters}.json").unlink()
+        return real_execute(exe, cwd, parameters)
+
+    monkeypatch.setattr(core_launch, "_shell_execute", execute)
+    process = core_launch.shell_start(exe, tmp_path / "inst", {"GRILLO_CHANNEL": "nessuno|chiave"})
+    assert process.wait(WAIT) == core_launch.EXIT_NO_CHANNEL
+    log = _reader_log(tmp_path / "inst")
+    assert "Start file" in log and "not used: cannot open" in log and "No channel key" in log, log
 
 
 def test_shell_process_poll_wait_kill(tmp_path, shared_lib):
     exe = _install(tmp_path / "inst", shared_lib, "import time\ntime.sleep(120)\n")
-    process = core_launch.shell_start(exe, tmp_path / "inst", {})
+    process = core_launch._shell_execute(exe, tmp_path / "inst")
     try:
         time.sleep(0.5)
         assert process.poll() is None
@@ -59,10 +106,13 @@ def test_shell_process_poll_wait_kill(tmp_path, shared_lib):
     process.kill()                                     # already ended: nothing happens
 
 
-def test_shell_start_fails_with_oserror(tmp_path):
+def test_shell_start_fails_with_oserror(tmp_path, monkeypatch):
+    folder = tmp_path / "avvio"
+    monkeypatch.setattr(core_launch, "start_folder", lambda: folder)
     with pytest.raises(OSError):
         core_launch.shell_start(tmp_path / "non_ce.exe", tmp_path, {"GRILLO_CHANNEL": "x|y"})
     assert "GRILLO_CHANNEL" not in os.environ or os.environ["GRILLO_CHANNEL"] != "x|y"
+    assert list(folder.iterdir()) == []                # the start file is gone
 
 
 def test_core_without_channel_key_stops_at_once(tmp_path, shared_lib):

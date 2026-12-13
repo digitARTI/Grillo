@@ -98,7 +98,7 @@ class Supervisor:
         """The environment of the Grillo that restarts. The language set by avvio.py (not by the user) does not pass: the new
         start rereads it from the settings, which may have changed in the meantime."""
         env = dict(os.environ if environment is None else environment)
-        # The core's variables that core_launch.shell_start puts in os.environ for a moment, if it is in the middle
+        # The core's own variables, never the new Grillo's
         for name in (channel.ENVIRONMENT, "GRILLO_RESTARTED"):
             env.pop(name, None)
         if env.pop("GRILLO_LANGUAGE_FROM_LAUNCHER", ""):

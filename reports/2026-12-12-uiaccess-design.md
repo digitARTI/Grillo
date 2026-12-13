@@ -137,6 +137,17 @@ Un piccolo programma C, compilato con MinGW come `nativo/nvdactl/` e committato 
   passa oggi. Il lanciatore inoltra solo le variabili `GRILLO_*` di un elenco chiuso, e nessuna può indicare
   file con codice. Se `ShellExecuteEx` non passa l'ambiente del chiamante, la chiave del canale si passa
   in un altro modo. **Da verificare nel primo passo.**
+
+  **Modificato in costruzione (2026-12-13, dopo la prova dal vivo del Task 11).** AppInfo non passa l'ambiente del
+  chiamante: il nucleo uiAccess riceveva l'ambiente predefinito dell'utente, senza `GRILLO_CHANNEL`, e il supervisore
+  ripiegava sempre. Ora il supervisore scrive le variabili dell'elenco chiuso in un file d'avvio dell'utente,
+  `%LOCALAPPDATA%\Grillo\avvio\<uuid4>.json` (file nuovo, mai sovrascritto), e passa sulla riga di comando solo
+  l'uuid, mai la chiave. Il lanciatore controlla che sia un uuid4 e lo dà al nucleo (`--start-file`). Il nucleo apre
+  il file per handle senza seguire reparse point e controlla: percorso finale sotto il `LOCALAPPDATA` che Windows dà
+  per l'utente del token (niente giunzioni), proprietario l'utente del token, un solo collegamento, al massimo
+  64 KiB. Poi lo legge e lo cancella dallo stesso handle e applica solo i nomi dell'elenco. Se qualcosa non torna,
+  diario e codice 3: il ripiego di sempre. Il supervisore cancella i file d'avvio rimasti da più di un minuto.
+  Dettagli in `nativo/lettore/LEGGIMI.md` e in `docs/compat-contracts.md` 14.15.
 - Non avvia né assistente, né interfaccia, né supervisore: quelli restano `pythonw.exe` normali.
 
 ### 4. Il supervisore (`grillo/supervisor.py`)
@@ -394,7 +405,7 @@ I dati degli utenti si tolgono come oggi, solo su richiesta e solo quelli di chi
 ## Lasciato a chi costruisce
 
 - Come si fa la firma: PowerShell da Inno, come nella prova, oppure un passo in Python o in C.
-- Come si passa al nucleo la chiave del canale, se l'ambiente non passa.
+- Come si passa al nucleo la chiave del canale, se l'ambiente non passa (deciso: il file d'avvio, sezione 3).
 - Come il supervisore avvia e attende l'attività: `schtasks` o API COM.
 - Il formato del file di stato dell'attività.
 - L'ordine dei passi nel piano, purché ogni passo lasci Grillo funzionante nell'installazione per utente.

@@ -33,9 +33,9 @@ EXIT_WITHIN = 1.0  # seconds the reader's thread has to take "exit" (the supervi
 
 
 def channel_key_present(environ=os.environ) -> bool:
-    """Whether the supervisor's channel key arrived (GRILLO_CHANNEL, "address|key"). Without it the core would wait
-    for nothing: it says so in the log and stops, and the supervisor falls back (the uiAccess launcher passes it on
-    only if ShellExecuteEx gave it the supervisor's environment)."""
+    """Whether the supervisor's channel key arrived (GRILLO_CHANNEL, "address|key"): from the environment, or through
+    the uiAccess launcher from the start file (core_launch.apply_start_file). Without it the core would wait for
+    nothing: it says so in the log and stops, and the supervisor falls back."""
     if "|" in environ.get(ENVIRONMENT, ""):
         return True
     log.error("No channel key (%s) from the supervisor: the core stops", ENVIRONMENT)

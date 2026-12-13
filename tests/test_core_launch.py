@@ -6,6 +6,7 @@ in an all-users install, otherwise with Popen; and the fallback to Popen when th
 shell_start and Popen are fakes: these tests run everywhere (the real ShellExecuteEx is in test_supervisor_windows.py).
 """
 
+import json
 import os
 import subprocess
 import threading
@@ -151,62 +152,113 @@ def test_launcher_path_without_the_program(tmp_path):
     assert core_launch.launcher_path(_install(tmp_path, all_users=True, launcher=False)) is None
 
 
-# --- shell_start: the environment only for the call -----------------------------------------------------------
+# --- shell_start and the start file ------------------------------------------------------------------------------
 
-def test_shell_start_sets_the_environment_only_during_the_call(monkeypatch):
+SOURCE = (Path(__file__).resolve().parents[1] / "nativo" / "lettore" / "grillo_lettore.c").read_text(encoding="utf-8")
+
+
+def test_start_variables_are_the_launchers_list():
+    import re
+
+    body = re.search(r"\*GRILLO\[\] = \{(.*?)\};", SOURCE, re.S).group(1)
+    assert sorted(re.findall(r'L"([^"]+)"', body)) == sorted(core_launch.START_VARIABLES)
+    assert len(core_launch.START_VARIABLES) == 14
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    out = tmp_path / "Local" / "Grillo" / "avvio"
+    monkeypatch.setattr(core_launch, "start_folder", lambda: out)
+    return out
+
+
+def test_shell_start_passes_only_the_uuid(folder, monkeypatch):
+    monkeypatch.setenv("GRILLO_MUTE", "1")
+    monkeypatch.setenv("GRILLO_SETTINGS", "prove.json")    # for the tests only: never to the core
     monkeypatch.setenv("GRILLO_RESTARTED", "prima")
     monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
     seen = {}
 
-    def execute(exe, cwd):
-        seen.update(channel=os.environ.get("GRILLO_CHANNEL"), restarted=os.environ.get("GRILLO_RESTARTED"))
+    def execute(exe, cwd, parameters=""):
+        seen.update(parameters=parameters, channel=os.environ.get("GRILLO_CHANNEL"))
         return "processo"
 
     monkeypatch.setattr(core_launch, "_shell_execute", execute)
-    out = core_launch.shell_start(Path("x.exe"), Path("."), {"GRILLO_CHANNEL": "a|b", "GRILLO_RESTARTED": "1"})
-    assert out == "processo"
-    assert seen == {"channel": "a|b", "restarted": "1"}
+    out = core_launch.shell_start(Path("x.exe"), Path("."), {"GRILLO_CHANNEL": "a|b", "GRILLO_RESTARTED": "1",
+                                                             "ALTRO": "x"})
+    assert out == "processo" and seen["channel"] is None    # the key is never in the environment nor on the line
+    assert core_launch.START_NAME.fullmatch(seen["parameters"])
+    values = json.loads((folder / f"{seen['parameters']}.json").read_text(encoding="utf-8"))
+    inherited = {n: os.environ[n] for n in core_launch.START_VARIABLES if n in os.environ}   # GRILLO_LANGUAGE...
+    assert values == {**inherited, "GRILLO_CHANNEL": "a|b", "GRILLO_MUTE": "1", "GRILLO_RESTARTED": "1"}
+    assert "GRILLO_SETTINGS" not in values and "ALTRO" not in values
     assert "GRILLO_CHANNEL" not in os.environ and os.environ["GRILLO_RESTARTED"] == "prima"
 
 
-def test_shell_start_restores_the_environment_on_error(monkeypatch):
-    monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
-    monkeypatch.setenv("GRILLO_MUTE", "0")
-
-    def execute(exe, cwd):
+def test_shell_start_removes_the_file_on_error(folder, monkeypatch):
+    def execute(exe, cwd, parameters=""):
         raise OSError("finto")
 
     monkeypatch.setattr(core_launch, "_shell_execute", execute)
     with pytest.raises(OSError):
-        core_launch.shell_start(Path("x.exe"), Path("."), {"GRILLO_CHANNEL": "a|b", "GRILLO_MUTE": "1"})
-    assert "GRILLO_CHANNEL" not in os.environ and os.environ["GRILLO_MUTE"] == "0"
+        core_launch.shell_start(Path("x.exe"), Path("."), {"GRILLO_CHANNEL": "a|b"})
+    assert list(folder.iterdir()) == []
 
 
-def test_shell_start_one_call_at_a_time(monkeypatch):
-    """Two threads do not mix their environments: the second waits for the first to restore its own."""
-    monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
-    inside, seen = threading.Event(), []
-    go_on = threading.Event()
+def test_write_start_file_never_overwrites(tmp_path, monkeypatch):
+    import uuid
 
-    def execute(exe, cwd):
-        seen.append(os.environ.get("GRILLO_CHANNEL"))
-        if not inside.is_set():
-            inside.set()
-            go_on.wait(5)
-        return None
+    same = uuid.UUID("0f0e0d0c-0b0a-4908-8706-050403020100")
+    monkeypatch.setattr(uuid, "uuid4", lambda: same)
+    assert core_launch.write_start_file({"GRILLO_CHANNEL": "a|b"}, tmp_path) == str(same)
+    with pytest.raises(FileExistsError):
+        core_launch.write_start_file({"GRILLO_CHANNEL": "c|d"}, tmp_path)
+    assert json.loads((tmp_path / f"{same}.json").read_text(encoding="utf-8")) == {"GRILLO_CHANNEL": "a|b"}
 
-    monkeypatch.setattr(core_launch, "_shell_execute", execute)
-    first = threading.Thread(target=core_launch.shell_start, args=(Path("x"), Path("."), {"GRILLO_CHANNEL": "1"}))
-    first.start()
-    inside.wait(5)
-    second = threading.Thread(target=core_launch.shell_start, args=(Path("x"), Path("."), {"GRILLO_CHANNEL": "2"}))
-    second.start()
-    time.sleep(0.1)
-    assert seen == ["1"]                              # the second is still waiting
-    go_on.set()
-    first.join(5)
-    second.join(5)
-    assert seen == ["1", "2"] and "GRILLO_CHANNEL" not in os.environ
+
+def test_stale_start_files_are_removed_only_ours(tmp_path):
+    now = time.time()
+    old, new = "11111111-2222-4333-8444-555555555555", "66666666-7777-4888-9999-aaaaaaaaaaaa"
+    names = [f"{old}.json", f"{new}.json", "note.json", f"{new.upper()}-x.json", f"{old}.txt"]
+    for name in names:
+        (tmp_path / name).write_text("{}", encoding="utf-8")
+        if name != f"{new}.json":   # all old, except ours that is new
+            os.utime(tmp_path / name, (now - 61, now - 61))
+    (tmp_path / f"{new}.json").touch()
+    core_launch.remove_stale_start_files(tmp_path, now)
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(names[1:])
+
+
+def test_write_start_file_removes_the_stale_ones(tmp_path):
+    old = tmp_path / "11111111-2222-4333-8444-555555555555.json"
+    old.write_text("{}", encoding="utf-8")
+    os.utime(old, (time.time() - 120, time.time() - 120))
+    name = core_launch.write_start_file({}, tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == [f"{name}.json"]
+
+
+def test_parse_start_file_keeps_only_the_list():
+    data = json.dumps({"GRILLO_CHANNEL": "a|b", "GRILLO_SETTINGS": "x", "PATH": "c:\\x"}).encode()
+    assert core_launch.parse_start_file(data) == {"GRILLO_CHANNEL": "a|b"}
+    for bad in (b"[1]", b"{\"GRILLO_MUTE\": 1}", b"nonjson", b"\xff\xfe", b" " * (core_launch.START_MAX + 1)):
+        with pytest.raises(core_launch.StartFileError):
+            core_launch.parse_start_file(bad)
+
+
+def test_apply_start_file():
+    environ = {"GRILLO_MUTE": "0"}
+    assert core_launch.apply_start_file("x", environ, lambda name: {"GRILLO_CHANNEL": "a|b"}) is None
+    assert environ == {"GRILLO_MUTE": "0", "GRILLO_CHANNEL": "a|b"}
+
+    def refused(name):
+        raise core_launch.StartFileError("its owner is not this user")
+
+    environ = {}
+    assert core_launch.apply_start_file("x", environ, refused) == "its owner is not this user" and environ == {}
+    for name in ("", "x", "../a", "11111111-2222-4333-8444-55555555555G", "11111111-2222-1333-8444-555555555555",
+                 "11111111-2222-4333-8444-555555555555 --settings", "66666666-7777-4888-9999-aaaaaaaaaaaa".upper()):
+        assert "not a start file name" in core_launch.apply_start_file(name, environ)
+    assert environ == {}
 
 
 # --- the supervisor -------------------------------------------------------------------------------------------

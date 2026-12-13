@@ -499,6 +499,8 @@ def build_parser() -> argparse.ArgumentParser:
                         dest="port")
     # The processes the supervisor starts (supervisor.CHILD_FLAGS), hidden
     parser.add_argument("--core", action="store_true", help=argparse.SUPPRESS, dest="core")
+    # The uuid of the start file the supervisor wrote for the core (core_launch.py): only grillo_lettore.exe gives it
+    parser.add_argument("--start-file", help=argparse.SUPPRESS, dest="start_file")
     parser.add_argument("--assistant", action="store_true", help=argparse.SUPPRESS, dest="assistant")
     parser.add_argument("--interface", action="store_true", help=argparse.SUPPRESS, dest="ui")
     # default=SUPPRESS: an alias that is not given leaves the English option's default alone
@@ -525,6 +527,13 @@ def prepare_core() -> None:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    # The core started by the uiAccess launcher: its variables (GRILLO_CHANNEL...) come from the start file, first
+    # of all, as they would come from the environment. Why not, in the log below.
+    start_problem = None
+    if args.core and args.start_file is not None:
+        from . import core_launch
+
+        start_problem = core_launch.apply_start_file(args.start_file)
     started = psutil.Process().create_time()  # since the process started, imports included
     role = next((r for r in ("nucleo", "assistente", "interfaccia", "lettore", "impostazioni") if getattr(args, _DESTS[r])),
                  "grillo" if args.console or args.overlay else "supervisore")
@@ -549,6 +558,8 @@ def main() -> None:
                                        encoding="utf-8")
     file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
+    if start_problem:
+        log.error("Start file %s not used: %s", args.start_file, start_problem)
     if log_name == "reader":
         # The braille bar also has a log of its own (logs/braille.log), to send if the bar does not work: devices
         # found, cells, keys. The same lines also stay in the reader's log.

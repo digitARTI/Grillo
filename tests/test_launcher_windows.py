@@ -182,6 +182,24 @@ def _probe_launcher(tmp_path: Path, lib: Path, *args: str, cwd: Path | None = No
     return _probe(tmp_path, lambda env: _run(exe, *args, env=env, cwd=cwd), **extra)
 
 
+@pytest.mark.parametrize("argument, passed", [
+    ("0f0e0d0c-0b0a-4908-8706-050403020100", True),
+    ("  0f0e0d0c-0b0a-4908-8706-050403020100 ", True),
+    ("0F0E0D0C-0B0A-4908-8706-050403020100", False),            # not as Python writes it
+    ("0f0e0d0c-0b0a-1908-8706-050403020100", False),            # not a uuid4
+    ("0f0e0d0c-0b0a-4908-8706-050403020100 --settings", False),
+    ("0f0e0d0c-0b0a-4908-8706-0504030201'0", False),
+    ("--start-file 0f0e0d0c-0b0a-4908-8706-050403020100", False),
+])
+def test_launcher_passes_only_a_uuid(tmp_path, shared_lib, argument, passed):
+    """The only argument the core can get: the uuid of the start file (core_launch.py), checked by the launcher."""
+    exe = _install(tmp_path / "inst", shared_lib, PROBE)
+    seen = _probe(tmp_path, lambda env: subprocess.run(f'"{exe}" {argument}', env=env, cwd=tmp_path / "inst",
+                                                       capture_output=True, timeout=WAIT))
+    expected = ["--core", "--start-file", argument.strip()] if passed else ["--core"]
+    assert seen["argv"] == expected
+
+
 def test_launcher_ignores_user_path_dll(tmp_path, shared_lib):
     seen = _probe_launcher(tmp_path, shared_lib, "--settings", PYTHONSTARTUP="x", PYTHONHOME=str(tmp_path),
                            QT_PLUGIN_PATH=str(tmp_path), OPENSSL_CONF=str(tmp_path / "x.cnf"),

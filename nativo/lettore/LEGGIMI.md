@@ -32,14 +32,50 @@ Non avvia nient'altro: assistente, interfaccia e supervisore restano `pythonw.ex
 5. Avvia Python isolato: `-I -X utf8 -c <avvio>`. L'avvio mette in testa a `sys.path` la cartella
    dell'installazione (la cartella padre di quella di `python312.dll`), imposta
    `sys.argv = ["grillo", "--core"]` ed esegue il pacchetto `grillo` come `__main__`.
-6. Ignora i propri argomenti e restituisce il codice di uscita di Python. Codici suoi: 120 se `python312.dll`
+6. Accetta un solo argomento: l'uuid del file d'avvio scritto dal supervisore (vedi sotto). Se è un uuid4 scritto
+   come lo scrive Python (`8-4-4-4-12` cifre esadecimali minuscole, versione 4), il nucleo riceve
+   `--start-file <uuid>`; qualsiasi altra cosa sulla riga di comando viene ignorata. Restituisce il codice di uscita
+   di Python. Codici suoi: 120 se `python312.dll`
    non si carica, 121 se manca `Py_Main`, 122 se un percorso è troppo lungo o la cartella dell'installazione
    non può diventare quella corrente, 123 se non riesce a sistemare l'ambiente.
 
-Rischio che resta: `TEMP`, `TMP` e le cartelle dell'utente vengono da chi lo avvia. Puntano comunque a
-cartelle dell'utente, e nessuna fa caricare codice.
-
 È un programma «finestra» (`/SUBSYSTEM:WINDOWS`): non apre una console, come `pythonw.exe`.
+
+## Il file d'avvio
+
+Un programma uiAccess si avvia solo con `ShellExecuteEx`, che passa dal servizio AppInfo. AppInfo **non** passa al
+nuovo processo l'ambiente di chi lo chiama, ma quello predefinito dell'utente (provato su Windows 10 22H2): le
+variabili di Grillo, `GRILLO_CHANNEL` compresa, non arriverebbero. Per questo:
+
+1. il supervisore scrive `%LOCALAPPDATA%\Grillo\avvio\<uuid4>.json` (la cartella che Windows dà per l'utente, non
+   quella dell'ambiente), un file nuovo che non ne sovrascrive mai un altro, con le sole variabili dell'elenco
+   `GRILLO` qui sopra (in Python: `START_VARIABLES` di `grillo/core_launch.py`, una prova li confronta), e ne fa
+   proprietario l'utente del suo token (un supervisore elevato creerebbe file di Administrators);
+2. passa al lanciatore **solo l'uuid**, mai la chiave: la riga di comando di un processo la legge qualunque
+   programma;
+3. il lanciatore controlla l'uuid e lo passa al nucleo (punto 6 di «Che cosa fa»);
+4. il nucleo apre il file per handle, senza seguire i reparse point, e controlla sull'handle che:
+   - il percorso finale (`GetFinalPathNameByHandle`) sia esattamente `<LOCALAPPDATA>\Grillo\avvio\<uuid>.json`, con
+     `LOCALAPPDATA` quello che Windows dà per l'utente del processo: niente giunzioni nel percorso;
+   - il proprietario sia l'utente del token;
+   - abbia un solo collegamento e al massimo 64 KiB;
+5. lo legge dallo stesso handle, lo cancella (`FILE_DISPOSITION_INFO` sullo stesso handle) e mette nell'ambiente solo
+   i nomi dell'elenco. Se il file manca o un controllo non torna, lo scrive nel diario e si ferma come quando manca
+   la chiave del canale (codice 3): il supervisore ripiega sul nucleo senza uiAccess;
+6. il supervisore, a ogni avvio, cancella i file d'avvio rimasti da più di un minuto (solo quelli con nome
+   `<uuid4>.json`).
+
+Senza il lanciatore (installazione per utente, o il ripiego) il nucleo parte con `Popen` e il suo ambiente, come
+sempre: il file d'avvio non c'è.
+
+Rischio accettato: per qualche istante la chiave del canale sta in un file che i programmi dello stesso utente
+possono leggere, come succede già con l'ambiente del nucleo senza uiAccess. Il canale limita comunque i comandi che
+arrivano mentre in primo piano c'è un'app da amministratore (`grillo/command_gate.py`).
+
+## Rischi che restano
+
+`TEMP`, `TMP` e le cartelle dell'utente vengono da chi lo avvia. Puntano comunque a
+cartelle dell'utente, e nessuna fa caricare codice.
 
 ## File
 
@@ -68,6 +104,7 @@ qualunque cartella e senza firma, e lo usano solo le prove (`tests/test_launcher
 Gli aggiornamenti portano solo il codice e non possono contenere programmi: il lanciatore arriva solo con
 l'installatore completo (un cambiamento in `nativo\` chiede una nuova `BASE`, vedi `tools/publish_release.py`).
 
-Compilati il 2026-12-13 (rifatti dopo la revisione, ambiente chiuso) con i Visual Studio 2022 Build Tools (v143) su Windows 10, provati con
-`tests/test_launcher_windows.py`. La firma e il permesso vero si provano dopo, con l'installazione per tutti gli
+Compilati il 2026-12-13 (rifatti dopo la prova dal vivo: l'uuid del file d'avvio) con i Visual Studio 2022 Build
+Tools (v143) su Windows 10, provati con `tests/test_launcher_windows.py`, `tests/test_supervisor_windows.py` e
+`tests/test_start_file_windows.py`. La firma e il permesso vero si provano dopo, con l'installazione per tutti gli
 utenti.
