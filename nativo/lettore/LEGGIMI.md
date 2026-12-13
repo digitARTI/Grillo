@@ -48,11 +48,18 @@ Un programma uiAccess si avvia solo con `ShellExecuteEx`, che passa dal servizio
 nuovo processo l'ambiente di chi lo chiama, ma quello predefinito dell'utente (provato su Windows 10 22H2): le
 variabili di Grillo, `GRILLO_CHANNEL` compresa, non arriverebbero. Per questo:
 
+0. il lanciatore lo usa solo un supervisore **non elevato**. Se Grillo gira da amministratore (token elevato, o un
+   amministratore che UAC non divide: UAC spento, l'Administrator predefinito; `core_launch.elevated`), il nucleo
+   parte con `Popen` e il suo ambiente, senza lanciatore né file d'avvio: un nucleo elevato legge già le app avviate
+   come amministratore. Il diario del supervisore dice ogni volta quale strada ha preso («The core starts with the
+   uiAccess launcher» oppure «This Grillo is elevated: the core starts without the uiAccess launcher…»), e la
+   diagnostica dice «le leggo»;
+
 1. il supervisore scrive `%LOCALAPPDATA%\Grillo\avvio\<uuid4>.json` (la cartella che dà `SHGetKnownFolderPath`, non la
    variabile d'ambiente), un file nuovo che non ne sovrascrive mai un altro, con le sole variabili dell'elenco
    `GRILLO` qui sopra (in Python: `START_VARIABLES` di `grillo/core_launch.py`, una prova li confronta). Lo fa
-   senza mai seguire una giunzione, perché in `%LOCALAPPDATA%` scrive anche un programma normale dell'utente e il
-   supervisore potrebbe essere elevato:
+   senza mai seguire una giunzione, perché in `%LOCALAPPDATA%` scrive anche un programma normale dell'utente (un
+   supervisore elevato non scrive mai qui, punto 0; le cautele restano comunque):
    - `Grillo` e `avvio` devono essere cartelle vere, non giunzioni né collegamenti (se mancano le crea);
    - il file si crea per handle (`CREATE_NEW`, senza seguire reparse point), all'inizio con una DACL solo per
      SYSTEM; se il suo percorso finale non è quello atteso, si cancella dallo stesso handle e l'avvio ripiega;

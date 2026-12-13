@@ -78,6 +78,7 @@ class Supervisor:
         # starts with Popen, and the fallback phrase is said once, to whoever has not heard it yet.
         self.ui_access_failed = False
         self._fallback_to: set[str] = set()
+        self.elevated: bool | None = None  # this Grillo runs as administrator: the core without the launcher
         self._fallback_lock = threading.Lock()  # "pronto" and "collegato" arrive on different threads
         self._round_at = time.monotonic()  # the last check round (to notice suspension)
         # avvio.py says it (updated, rolled back...): GRILLO_NOTICE, or GRILLO_AVVISO from the avvio.py of
@@ -144,6 +145,12 @@ class Supervisor:
         f.process, f.with_launcher, f.ready, f.ui_access = None, False, False, False
         f.restarting, f.restart_pending = restarting, False
         launcher = core_launch.launcher_path(ROOT) if who == "nucleo" and not self.ui_access_failed else None
+        if launcher and self._elevated():
+            log.info("This Grillo is elevated: the core starts without the uiAccess launcher (it reads apps started "
+                     "as administrator anyway)")
+            launcher = None
+        elif launcher:
+            log.info("The core starts with the uiAccess launcher")
         if launcher:
             try:
                 f.process = core_launch.shell_start(launcher, ROOT, extra)
@@ -158,6 +165,12 @@ class Supervisor:
         f.heartbeat = 0.0
         log.info("Started %s (process %d)%s", who, f.process.pid, " again" if restarting else "")
         self._send_pid()
+
+    def _elevated(self) -> bool:
+        """Asked once: whether this supervisor runs as administrator (core_launch.elevated)."""
+        if self.elevated is None:
+            self.elevated = core_launch.elevated()
+        return self.elevated
 
     def pid(self) -> dict[str, int]:
         out = {"supervisore": os.getpid()}
@@ -184,6 +197,8 @@ class Supervisor:
         """For the diagnostics: whether the core reads the apps started as administrator."""
         if self.ui_access_failed:
             return "fell_back"
+        if self.elevated:
+            return "yes"  # an elevated core reads the apps started as administrator without uiAccess
         if f.with_launcher:
             return "yes" if f.ready else "pending"  # "pronto" with ui_access False would have made it fall back
         if core_launch.launcher_path(ROOT):

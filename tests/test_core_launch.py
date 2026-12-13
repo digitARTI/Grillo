@@ -114,6 +114,7 @@ def make(tmp_path, monkeypatch):
         monkeypatch.setattr(supervisor.updater, "Updater", lambda *a, **kw: None)
         monkeypatch.setattr(supervisor.subprocess, "Popen", launches.popen)
         monkeypatch.setattr(core_launch, "shell_start", launches.shell_start)
+        monkeypatch.setattr(core_launch, "elevated", lambda: False)
         monkeypatch.setattr(supervisor, "EXIT_TIME", 0.05)
         s = supervisor.Supervisor(list(processes))
         original_start = s.start
@@ -678,3 +679,26 @@ def test_the_supervisor_removes_the_start_file_when_the_launcher_ends(make, monk
     assert removed == ["0f0e0d0c-0b0a-4908-8706-050403020100"]
     s._look()
     assert len(removed) == 1                           # once
+
+
+def test_elevated_grillo_starts_the_core_without_the_launcher(make, monkeypatch, caplog):
+    """An elevated Grillo (full token, or an administrator without UAC) reads the apps started as administrator
+    anyway: no uiAccess launcher, no start file, the core with Popen; the log says which way it went."""
+    s, hub, launches = make(all_users=True)
+    monkeypatch.setattr(core_launch, "elevated", lambda: True)
+    monkeypatch.setattr(core_launch, "write_start_file", lambda *a, **k: pytest.fail("no start file"))
+    with caplog.at_level("INFO", logger="grillo.supervisor"):
+        s.start("nucleo")
+    assert launches.kinds() == ["popen"] and not s.children["nucleo"].with_launcher
+    assert "GRILLO_CHANNEL" in launches.calls[0][3]          # the channel key in its environment, as per-user
+    assert "elevated" in caplog.text and "without the uiAccess launcher" in caplog.text
+    s._message("nucleo", {"t": "pronto", "ui_access": False}, b"")
+    assert not s.ui_access_failed and hub.said(_(FALLBACK)) == []
+    assert {r["chi"]: r for r in s.state()}["nucleo"]["ui_access"] == "yes"
+
+
+def test_the_log_says_the_core_uses_the_launcher(make, caplog):
+    s, hub, launches = make(all_users=True)
+    with caplog.at_level("INFO", logger="grillo.supervisor"):
+        s.start("nucleo")
+    assert launches.kinds() == ["shell"] and "with the uiAccess launcher" in caplog.text

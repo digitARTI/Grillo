@@ -63,6 +63,32 @@ class StartFileError(Exception):
     """The start file is missing or cannot be trusted: the core goes on without it (and stops: no channel key)."""
 
 
+_TOKEN_ELEVATION_TYPE = 18
+_ELEVATION_DEFAULT, _ELEVATION_FULL = 1, 2
+
+
+def elevated() -> bool:
+    """This process runs as an administrator: an elevated token (TokenElevationTypeFull), or an administrator's token
+    that UAC does not split (TokenElevationTypeDefault and member of Administrators: UAC off, the built-in
+    Administrator). Such a Grillo starts its core without the uiAccess launcher: an elevated core reads the apps
+    started as administrator anyway, and an elevated supervisor must not write where the user's HKCU points
+    (start_local). False off Windows or if the token cannot be read."""
+    if sys.platform != "win32":
+        return False
+    token = wintypes.HANDLE()
+    if not _advapi32.OpenProcessToken(_kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)):
+        return False
+    try:
+        kind, size = wintypes.DWORD(), wintypes.DWORD()
+        if not _advapi32.GetTokenInformation(token, _TOKEN_ELEVATION_TYPE, ctypes.byref(kind), 4, ctypes.byref(size)):
+            return False
+    finally:
+        _kernel32.CloseHandle(token)
+    if kind.value == _ELEVATION_FULL:
+        return True
+    return kind.value == _ELEVATION_DEFAULT and bool(_shell32.IsUserAnAdmin())
+
+
 def launcher_path(root: Path = ROOT) -> Path | None:
     """The uiAccess launcher, only in an all-users install and if it is there."""
     path = root / LAUNCHER

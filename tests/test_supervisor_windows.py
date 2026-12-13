@@ -3,7 +3,9 @@
 """The supervisor starts the core with ShellExecuteEx (core_launch.py), for real.
 
 The first tests use grillo_lettore_prova.exe (uiAccess="false") in an install laid out as in test_launcher_windows.py:
-ShellExecuteEx, the start file, the process handle (poll, wait, kill), the core that stops without the channel key. test_core_with_ui_access needs the signed launcher in Program Files (a test certificate on
+ShellExecuteEx, the start file, the process handle (poll, wait, kill), the core that stops without the channel key.
+They call core_launch.shell_start directly, so they run also from an elevated process (the tests over SSH), which
+the supervisor itself would never send through the launcher (core_launch.elevated). test_core_with_ui_access needs the signed launcher in Program Files (a test certificate on
 the machine): it runs only with GRILLO_PROVA_UIACCESS=1, the install in GRILLO_PROVA_UIACCESS_ROOT (by default
 C:\\Program Files\\Grillo).
 """
@@ -151,8 +153,19 @@ def test_core_without_channel_key_stops_at_once(tmp_path, shared_lib):
     assert time.monotonic() - t0 < WAIT
 
 
+def test_elevated_is_the_token():
+    """Full token, or an administrator that UAC does not split: IsUserAnAdmin says the same in every case (over SSH
+    the tests run elevated, so here it is usually True)."""
+    import ctypes
+
+    assert core_launch.elevated() == bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
 @pytest.mark.skipif(os.environ.get("GRILLO_PROVA_UIACCESS") != "1",
                     reason="needs the signed launcher in Program Files: GRILLO_PROVA_UIACCESS=1")
+@pytest.mark.skipif(sys.platform == "win32" and core_launch.elevated(),
+                    reason="an elevated supervisor never uses the uiAccess launcher (its core reads apps started as "
+                           "administrator anyway): run it at medium level, e.g. from a Limited scheduled task")
 def test_core_with_ui_access(tmp_path, monkeypatch):
     """The real supervisor starts the installed core with the launcher: the core answers ui_access True, and a
     Stop-Process from medium level fails (the core's own guard stops it if it gets stuck)."""
