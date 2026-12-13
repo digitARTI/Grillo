@@ -52,7 +52,27 @@ def test_shell_start_passes_the_start_file(tmp_path, shared_lib, monkeypatch):
     assert "GRILLO_CHANNEL" not in os.environ and os.environ["GRILLO_RESTARTED"] == "prima"
 
 
-def test_the_core_reads_the_start_file(tmp_path, shared_lib, monkeypatch):
+@pytest.fixture
+def real_start_folder():
+    """This user's real %LOCALAPPDATA%\\Grillo\\avvio, the only place the real core looks. Afterwards only what the
+    test made goes: the start files that were not there, and Grillo\\avvio and Grillo if the test made them and they
+    are empty."""
+    local = core_launch.start_local()
+    made = [p for p in (local / "Grillo", local / core_launch.START_FOLDER) if not p.exists()]
+    folder = local / core_launch.START_FOLDER
+    before = set(folder.glob("*.json")) if folder.exists() else set()
+    yield folder
+    for leftover in set(folder.glob("*.json")) - before if folder.exists() else ():
+        if core_launch.START_NAME.fullmatch(leftover.stem):
+            leftover.unlink(missing_ok=True)
+    for path in reversed(made):
+        try:
+            path.rmdir()
+        except OSError:
+            pass
+
+
+def test_the_core_reads_the_start_file(tmp_path, shared_lib, monkeypatch, real_start_folder):
     """The real core through the launcher: the channel key comes from the start file (in this user's real
     %LOCALAPPDATA%\\Grillo\\avvio, the only place the core looks), which is then gone."""
     for name, value in _environment(tmp_path).items():
@@ -60,7 +80,7 @@ def test_the_core_reads_the_start_file(tmp_path, shared_lib, monkeypatch):
             monkeypatch.setenv(name, value)
     monkeypatch.delenv("GRILLO_CHANNEL", raising=False)
     exe = _install(tmp_path / "inst", shared_lib)
-    before = set(core_launch.start_folder().glob("*.json")) if core_launch.start_folder().exists() else set()
+    before = set(real_start_folder.glob("*.json")) if real_start_folder.exists() else set()
     process = core_launch.shell_start(exe, tmp_path / "inst", {"GRILLO_CHANNEL": "nessuno|chiave"})
     try:
         code = process.wait(WAIT)
@@ -70,10 +90,10 @@ def test_the_core_reads_the_start_file(tmp_path, shared_lib, monkeypatch):
     assert "Starting the screen reader (Grillo core)" in log, log
     assert "No channel key" not in log and "Start file" not in log, log
     assert code != core_launch.EXIT_NO_CHANNEL
-    assert set(core_launch.start_folder().glob("*.json")) <= before   # read and deleted
+    assert set(real_start_folder.glob("*.json")) <= before   # read and deleted
 
 
-def test_the_core_without_its_start_file_stops(tmp_path, shared_lib, monkeypatch):
+def test_the_core_without_its_start_file_stops(tmp_path, shared_lib, monkeypatch, real_start_folder):
     """The file is gone before the core reads it: the core says why and stops with EXIT_NO_CHANNEL (fallback)."""
     for name, value in _environment(tmp_path).items():
         if name.upper().startswith(("GRILLO_", "APPDATA", "LOCALAPPDATA")):
@@ -83,7 +103,7 @@ def test_the_core_without_its_start_file_stops(tmp_path, shared_lib, monkeypatch
     real_execute = core_launch._shell_execute
 
     def execute(exe, cwd, parameters=""):
-        (core_launch.start_folder() / f"{parameters}.json").unlink()
+        (real_start_folder / f"{parameters}.json").unlink()
         return real_execute(exe, cwd, parameters)
 
     monkeypatch.setattr(core_launch, "_shell_execute", execute)
