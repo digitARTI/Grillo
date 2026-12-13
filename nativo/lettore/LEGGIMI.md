@@ -10,15 +10,26 @@ Non avvia nient'altro: assistente, interfaccia e supervisore restano `pythonw.ex
 ## Che cosa fa
 
 1. Le DLL si cercano solo in Windows, nella sua cartella e in `..\nativo` (`SetDefaultDllDirectories`,
-   `AddDllDirectory`): il `PATH` non conta più.
-2. Toglie dall'ambiente tutte le variabili `PYTHON*` e `QT_*`. Le altre restano: Windows ha bisogno di
-   `SystemRoot`, `TEMP`..., il nucleo di `GRILLO_CHANNEL`.
-3. Carica `python312.dll` con il percorso completo della sua cartella.
-4. Avvia Python isolato: `-I -X utf8 -c <avvio>`. L'avvio mette in testa a `sys.path` la cartella
+   `AddDllDirectory`): il `PATH` ereditato non conta per le DLL.
+2. Si costruisce un ambiente chiuso. Restano solo le variabili `GRILLO_*` e un elenco fisso di variabili di
+   sistema (`KEEP` nel sorgente: `TEMP`, `USERPROFILE`, `LOCALAPPDATA`, `APPDATA`, `PROGRAMDATA`,
+   `ProgramFiles`...). `SystemRoot`, `windir` e `COMSPEC` si ricalcolano da Windows; `PATH` diventa
+   `System32;Windows;System32\Wbem;<installazione>\nativo`, e quindi anche i programmi avviati per nome si
+   cercano solo lì; `PATHEXT` torna quello predefinito di Windows. Tutto il resto sparisce: tra le altre
+   `__PYVENV_LAUNCHER__` (anche con `-I` Python la prende come proprio eseguibile, e con essa un altro `._pth`
+   o un altro `pyvenv.cfg`), `PYTHON*`, `QT_*`, `OPENSSL_*` e `JAVA_HOME` (il nucleo cercherebbe lì il ponte
+   di Java).
+3. La cartella corrente diventa quella dell'installazione.
+4. Carica `python312.dll` con il percorso completo della sua cartella.
+5. Avvia Python isolato: `-I -X utf8 -c <avvio>`. L'avvio mette in testa a `sys.path` la cartella
    dell'installazione (la cartella padre di quella di `python312.dll`), imposta
    `sys.argv = ["grillo", "--core"]` ed esegue il pacchetto `grillo` come `__main__`.
-5. Ignora i propri argomenti e restituisce il codice di uscita di Python. Codici suoi: 120 se `python312.dll`
-   non si carica, 121 se manca `Py_Main`, 122 se il percorso è troppo lungo.
+6. Ignora i propri argomenti e restituisce il codice di uscita di Python. Codici suoi: 120 se `python312.dll`
+   non si carica, 121 se manca `Py_Main`, 122 se un percorso è troppo lungo o la cartella dell'installazione
+   non può diventare quella corrente, 123 se non riesce a sistemare l'ambiente.
+
+Rischio che resta: `TEMP`, `TMP` e le cartelle dell'utente vengono da chi lo avvia. Puntano comunque a
+cartelle dell'utente, e nessuna fa caricare codice.
 
 È un programma «finestra» (`/SUBSYSTEM:WINDOWS`): non apre una console, come `pythonw.exe`.
 
@@ -49,6 +60,6 @@ qualunque cartella e senza firma, e lo usano solo le prove (`tests/test_launcher
 Gli aggiornamenti portano solo il codice e non possono contenere programmi: il lanciatore arriva solo con
 l'installatore completo (un cambiamento in `nativo\` chiede una nuova `BASE`, vedi `tools/publish_release.py`).
 
-Compilati il 2026-12-13 con i Visual Studio 2022 Build Tools (v143) su Windows 10, provati con
+Compilati il 2026-12-13 (rifatti dopo la revisione, ambiente chiuso) con i Visual Studio 2022 Build Tools (v143) su Windows 10, provati con
 `tests/test_launcher_windows.py`. La firma e il permesso vero si provano dopo, con l'installazione per tutti gli
 utenti.
