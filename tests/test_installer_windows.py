@@ -312,6 +312,25 @@ def _run(args: list[str], timeout: float = 1800) -> int:
     return subprocess.run(args, timeout=timeout).returncode
 
 
+def _uninstall(uninstaller: Path, log: Path, wait: list[Path]) -> str:
+    """Silent uninstall, waited for, and its log. The exit code of unins000.exe says nothing: the copy of itself
+    in TEMP that does the work ends the first one (on elitedesk with 15, also when all went well). What counts is
+    the log and what is left on the disk."""
+    _run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}"])
+    _wait_gone(wait)
+    end = time.monotonic() + 120
+    while time.monotonic() < end and "Uninstallation process succeeded" not in _text(log):
+        time.sleep(1)
+    return _text(log)
+
+
+def _text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
 @pytest.fixture(scope="module")
 def all_users(tmp_path_factory):
     """Grillo installed for all the users, silent, from this elevated process. Never over an existing one."""
@@ -328,8 +347,7 @@ def all_users(tmp_path_factory):
     yield {"code": code, "app": Path(str(app).rstrip("\\")), "log": log, "had_desktop": had_desktop}
     uninstaller = Path(str(app).rstrip("\\")) / "unins000.exe"
     if uninstaller.exists():  # the uninstall test did not run, or failed: clean up all the same
-        _run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
-        _wait_gone([uninstaller])
+        _uninstall(uninstaller, log.with_name("uninstall-cleanup.log"), [uninstaller, uninstaller.parent])
 
 
 @permission
@@ -400,8 +418,9 @@ $d = $t.Definition
 @permission
 def test_silent_uninstall_all_users_cleans_everything(all_users):
     app = all_users["app"]
-    assert _run([str(app / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]) == 0
-    _wait_gone([app / "unins000.exe", app])
+    log = _uninstall(app / "unins000.exe", all_users["log"].with_name("uninstall.log"), [app / "unins000.exe", app])
+    assert "Uninstallation process succeeded" in log, log[-4000:]
+    assert "sistema.ps1 -Azione Togli: 0" in log and "firma_locale.ps1 -Azione Togli: 0" in log, log[-4000:]
     assert not app.exists()
     assert _key(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY) is None
     assert _key(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Grillo") is None
@@ -434,8 +453,5 @@ def test_silent_install_stays_per_user(tmp_path):
     finally:
         uninstaller = folder / "unins000.exe"
         if uninstaller.exists():
-            _run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
-            end = time.monotonic() + 600
-            while time.monotonic() < end and (folder / "unins000.exe").exists():
-                time.sleep(2)
+            _uninstall(uninstaller, tmp_path / "uninstall.log", [uninstaller])
     assert not (folder / "grillo").exists()

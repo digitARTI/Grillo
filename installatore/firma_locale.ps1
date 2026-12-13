@@ -127,11 +127,14 @@ function Firma {
         return 0
     }
     $c = $null
+    $contenitore = ''
     $firmato = $false
     try {
         $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject $Soggetto -CertStoreLocation Cert:\LocalMachine\My `
             -KeyExportPolicy NonExportable -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 `
             -NotAfter (Get-Date).AddYears(20)
+        # The name now: after Set-AuthenticodeSignature the certificate's key reads with an empty name.
+        $contenitore = NomeChiave $c
         Scrivi ('certificate made: ' + $c.Thumbprint)
         $root = Store 'Root'
         try { $root.Add((New-Object Security.Cryptography.X509Certificates.X509Certificate2(, $c.RawData))) }
@@ -145,7 +148,7 @@ function Firma {
         Scrivi ('FAILED: ' + $_.Exception.Message)
     } finally {
         if ($c) {
-            $contenitore = NomeChiave $c
+            if (-not $contenitore) { $contenitore = NomeChiave $c }
             Remove-Item -LiteralPath ('Cert:\LocalMachine\My\' + $c.Thumbprint) -DeleteKey -ErrorAction SilentlyContinue
             if (Test-Path -LiteralPath ('Cert:\LocalMachine\My\' + $c.Thumbprint)) {
                 Scrivi 'FAILED: the private key is still in LocalMachine\My'
