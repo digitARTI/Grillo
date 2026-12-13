@@ -25,8 +25,9 @@ foreach ($p in @(@('grillo_lettore.exe', 'uiaccess.manifest'), @('grillo_lettore
     $uscita = [IO.Path]::GetFullPath((Join-Path $qui "..\$($p[0])"))
     $manifest = Join-Path $qui $p[1]
     # /MANIFESTUAC:NO: the only requestedExecutionLevel is the one in our manifest, not one the linker adds
-    $cl = "cl /nologo /O2 /W4 /WX /MT /DUNICODE /D_UNICODE /Fo`"$lavoro\\`" /Fe`"$uscita`" `"$sorgente`" " +
-          "/link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTUAC:NO /MANIFESTINPUT:`"$manifest`" kernel32.lib"
+    # /Brepro (compiler and linker): no time stamps in the program, so the same source gives the same bytes
+    $cl = "cl /nologo /O2 /W4 /WX /MT /Brepro /DUNICODE /D_UNICODE /Fo`"$lavoro\\`" /Fe`"$uscita`" `"$sorgente`" " +
+          "/link /Brepro /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTUAC:NO /MANIFESTINPUT:`"$manifest`" kernel32.lib"
     cmd /c "call `"$VcVars`" >nul && $cl"
     if ($LASTEXITCODE -ne 0) { throw "cl: error $LASTEXITCODE" }
     "Built: $uscita ($((Get-Item $uscita).Length) bytes)"

@@ -110,7 +110,15 @@ qualunque cartella e senza firma, e lo usano solo le prove (`tests/test_launcher
 Gli aggiornamenti portano solo il codice e non possono contenere programmi: il lanciatore arriva solo con
 l'installatore completo (un cambiamento in `nativo\` chiede una nuova `BASE`, vedi `tools/publish_release.py`).
 
+Si compila con `/Brepro` (compilatore e linker): niente data e ora nel programma, quindi lo stesso sorgente con lo
+stesso compilatore dà gli stessi byte. Chi ricompila può confrontare gli SHA-256 qui sotto.
+
 Compilati il 2026-12-13 (rifatti dopo la prova dal vivo: l'uuid del file d'avvio) con i Visual Studio 2022 Build
-Tools (v143) su Windows 10, provati con `tests/test_launcher_windows.py`, `tests/test_supervisor_windows.py` e
-`tests/test_start_file_windows.py`. La firma e il permesso vero si provano dopo, con l'installazione per tutti gli
+Tools (v143) su Windows 10, due volte con lo stesso risultato, provati con `tests/test_launcher_windows.py`,
+`tests/test_supervisor_windows.py` e `tests/test_start_file_windows.py`:
+
+| File | SHA-256 |
+|---|---|
+| `grillo_lettore.exe` | `e86d00e31aa98f4aae333f04df087b89d6fbb5a04291284016e2df4c8768983f` |
+| `grillo_lettore_prova.exe` | `e4d2252b07450591abc99ee662317899f0b45938bafb2212462bbc8c5aafc730` | La firma e il permesso vero si provano dopo, con l'installazione per tutti gli
 utenti.
