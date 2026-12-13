@@ -1,0 +1,392 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The installer for all the users on Windows (installatore/grillo.iss, firma_locale.ps1, sistema.ps1).
+
+Two kinds of tests:
+- without installing anything (they always run on Windows): the scripts with -ASecco, and their functions
+  dot-sourced on folders of the test's own (tmp_path); the task XML checked by the Task Scheduler itself
+  (ITaskDefinition.XmlText parses it against its schema; nothing is registered);
+- the real install, uninstall and per-user install: they put a root certificate in LocalMachine\\Root, write in
+  Program Files and ProgramData and register a system task. They run only with GRILLO_PROVA_INSTALLATORE=1, elevated,
+  on a PC where the user said yes, with the installer built by tools/create_installer.py (or the one named by
+  GRILLO_INSTALLATORE). They never touch an install already there: they skip instead. At the end nothing is left.
+"""
+
+import base64
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+if sys.platform != "win32":
+    pytest.skip("serve Windows", allow_module_level=True)
+
+import winreg  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+INSTALLER = ROOT / "installatore"
+POWERSHELL = str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0"
+                 / "powershell.exe")
+SUBJECT = "CN=Grillo (firma locale di questo PC)"
+APP_ID_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{21765D78-E765-48B9-B046-B7F8FE818924}_is1"
+TASK = r"\Grillo\Aggiorna"
+SY, BA, BU = "S-1-5-18", "S-1-5-32-544", "S-1-5-32-545"
+FULL, READ_EXECUTE, INHERIT = 0x1F01FF, 0x1200A9, 0x3
+
+permission = pytest.mark.skipif(os.environ.get("GRILLO_PROVA_INSTALLATORE") != "1",
+                                reason="installs Grillo for all the users: only with GRILLO_PROVA_INSTALLATORE=1 "
+                                       "and the user's yes")
+
+
+def _ps(script: str, timeout: float = 120) -> subprocess.CompletedProcess:
+    """A PowerShell script (Windows PowerShell 5.1, as the installer runs it), by -EncodedCommand."""
+    encoded = base64.b64encode(("$ErrorActionPreference = 'Stop'\n" + script).encode("utf-16-le")).decode()
+    return subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                           "-EncodedCommand", encoded], capture_output=True, text=True, timeout=timeout)
+
+
+def _script(name: str, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                           str(INSTALLER / name), *args], capture_output=True, text=True, timeout=120)
+
+
+def _dot(name: str, data: Path | None, body: str) -> subprocess.CompletedProcess:
+    """body after dot-sourcing the script (its functions only), with %PROGRAMDATA% replaced by data."""
+    head = f". '{INSTALLER / name}'\n" + (f"$Dati = '{data}'\n" if data else "")
+    return _ps(head + body)
+
+
+def _dacl(path: Path) -> tuple[bool, list[tuple[str, int, int]]]:
+    import win32security
+
+    sd = win32security.GetFileSecurity(str(path), win32security.DACL_SECURITY_INFORMATION)
+    control, _ = sd.GetSecurityDescriptorControl()
+    dacl = sd.GetSecurityDescriptorDacl()
+    aces = []
+    for i in range(dacl.GetAceCount()):
+        (_kind, flags), mask, sid = dacl.GetAce(i)
+        aces.append((win32security.ConvertSidToStringSid(sid), mask, flags & 0x0F))
+    return bool(control & win32security.SE_DACL_PROTECTED), aces
+
+
+def _owner(path: Path) -> str:
+    import win32security
+
+    sd = win32security.GetFileSecurity(str(path), win32security.OWNER_SECURITY_INFORMATION)
+    return win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
+
+
+GRILLO_DACL = (True, [(SY, FULL, INHERIT), (BA, FULL, INHERIT), (BU, READ_EXECUTE, INHERIT)])
+UNDER_DACL = (True, [(SY, FULL, INHERIT), (BA, FULL, INHERIT)])
+
+
+def _elevated() -> bool:
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())
+
+
+def _junction(link: Path, target: Path) -> None:
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+
+
+# --- without installing anything ------------------------------------------------------------------------------------
+
+def test_firma_locale_dry_run_touches_nothing(tmp_path):
+    diary = tmp_path / "diario.log"
+    r = _script("firma_locale.ps1", "-Azione", "Firma", "-Cartella", r"C:\Prova\Grillo", "-Diario", str(diary), "-ASecco")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r"would sign: C:\Prova\Grillo\python\grillo_lettore.exe" in r.stdout
+    assert SUBJECT in r.stdout and "LocalMachine\\Root" in r.stdout and "CertificatoLocale" in r.stdout
+    assert not diary.exists()
+    r = _script("firma_locale.ps1", "-Azione", "Togli", "-ASecco")
+    assert r.returncode == 0 and "would remove: every root with subject " + SUBJECT in r.stdout
+
+
+def test_the_scripts_refuse_what_they_do_not_know():
+    assert _script("firma_locale.ps1", "-Azione", "Altro").returncode == 2
+    assert _script("sistema.ps1", "-Azione", "Prepara", "-Cartella", "relativa", "-ASecco").returncode == 2
+
+
+def test_the_task_is_valid_for_the_task_scheduler(tmp_path):
+    folder = r"C:\Program Files\Gr&llo"  # escaped in the XML
+    r = _script("sistema.ps1", "-Azione", "Prepara", "-Cartella", folder, "-ASecco")
+    assert r.returncode == 0, r.stdout + r.stderr
+    xml = r.stdout.split("--- task ---", 1)[1].split("--- end ---", 1)[0].strip()
+    assert xml.startswith('<?xml version="1.0" encoding="UTF-16"?>') and "Gr&amp;llo" in xml
+    (tmp_path / "task.xml").write_text(xml, encoding="utf-16")
+    # NewTask(0) is only in memory: XmlText parses and checks the XML, nothing is registered.
+    r = _ps(f"""
+$s = New-Object -ComObject Schedule.Service
+$s.Connect()
+$d = $s.NewTask(0)
+$d.XmlText = [IO.File]::ReadAllText('{tmp_path / 'task.xml'}')
+$a = $d.Actions.Item(1)
+@{{ user = $d.Principal.UserId; level = $d.Principal.RunLevel; sd = $d.RegistrationInfo.SecurityDescriptor;
+   multiple = $d.Settings.MultipleInstances; limit = $d.Settings.ExecutionTimeLimit; triggers = $d.Triggers.Count;
+   demand = $d.Settings.AllowDemandStart; path = $a.Path; arguments = $a.Arguments; dir = $a.WorkingDirectory;
+   enabled = $d.Settings.Enabled }} | ConvertTo-Json
+""")
+    assert r.returncode == 0, r.stdout + r.stderr
+    task = json.loads(r.stdout)
+    assert task["user"] in ("S-1-5-18", "SYSTEM") and task["level"] == 1  # TASK_RUNLEVEL_HIGHEST
+    assert task["sd"] == "D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;AU)"
+    assert task["multiple"] == 2 and task["limit"] == "PT15M" and task["triggers"] == 0  # 2: IgnoreNew
+    assert task["demand"] is True and task["enabled"] is True
+    assert task["path"].strip('"') == folder + r"\python\python.exe"
+    assert task["arguments"] == f'-I -m grillo.installa_passi --apply-pending --folder "{folder}"'
+    assert task["dir"] == folder
+
+
+def test_the_folders_are_made_new_with_the_task_s_dacls(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    target = tmp_path / "bersaglio"
+    target.mkdir()
+    (target / "importante.txt").write_text("x", encoding="utf-8")
+    _junction(data / "Grillo", target)  # someone made Grillo a junction before the install
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    grillo = data / "Grillo"
+    assert not (os.lstat(grillo).st_file_attributes & 0x400) and grillo.is_dir()
+    assert _owner(grillo) in (SY, BA)
+    assert _dacl(grillo) == GRILLO_DACL
+    for sub in ("stato", r"stato\esiti", r"stato\lavoro"):
+        assert _dacl(grillo / sub) == UNDER_DACL, sub
+    assert (target / "importante.txt").read_text(encoding="utf-8") == "x"  # the junction was not followed
+    left = [p for p in data.iterdir() if p.name.startswith("Grillo.")]
+    assert len(left) == 1 and os.lstat(left[0]).st_file_attributes & 0x400  # renamed, left in place
+    # The system task accepts what the installer made, as it is.
+    ap = pytest.importorskip("grillo.apply_pending")
+    assert ap.secure(grillo, grillo / "stato") == []
+    # A second install: the Grillo made by the first one is renamed and deleted (only the administrators wrote in it).
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "deleted: " in r.stdout
+    assert sorted(p.name for p in data.iterdir() if p.name.startswith("Grillo.")) == [left[0].name]
+    assert _dacl(grillo) == GRILLO_DACL
+
+
+def test_a_folder_someone_else_could_write_is_left_in_place(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    (data / "Grillo" / "stato").mkdir(parents=True)  # the ACL of tmp_path: this user may write
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    left = [p for p in data.iterdir() if p.name.startswith("Grillo.")]
+    assert len(left) == 1 and (left[0] / "stato").is_dir() and "left in place: " in r.stdout
+    # One of ours with a junction inside: left as well.
+    r = _dot("sistema.ps1", data, f"""
+CreaProtetta '{data / 'propria'}' $SddlSotto
+cmd /c mklink /J '{data / 'propria' / 'giunzione'}' '{tmp_path}' | Out-Null
+[Console]::Out.WriteLine((Sicura '{data / 'propria'}'))
+[Console]::Out.WriteLine((Sicura '{data / 'Grillo'}'))
+""")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.split() == ["False", "True"]
+
+
+def test_the_go_back_shortcut_is_marked_run_as_administrator(tmp_path):
+    link = tmp_path / "Grillo - versione precedente.lnk"
+    r = _dot("sistema.ps1", None, f"""
+$w = New-Object -ComObject WScript.Shell
+$l = $w.CreateShortcut('{link}')
+$l.TargetPath = '{sys.executable}'
+$l.Arguments = '-I -m grillo.installa_passi --go-back --folder "C:\\Grillo"'
+$l.Save()
+SegnaAmministratore '{link}'
+""")
+    assert r.returncode == 0, r.stdout + r.stderr
+    data = link.read_bytes()
+    assert data[0] == 0x4C and data[0x15] & 0x20  # SLDF_RUNAS_USER
+    flags = int.from_bytes(data[0x14:0x18], "little")
+    assert flags & 0x2000
+
+
+# --- the real install (with the user's yes) --------------------------------------------------------------------------
+
+def _installer() -> Path:
+    named = os.environ.get("GRILLO_INSTALLATORE")
+    if named:
+        return Path(named)
+    found = sorted((ROOT / "dist" / "installatore").glob("Grillo-Setup-*.exe"), key=lambda p: p.stat().st_mtime)
+    if not found:
+        pytest.skip("no installer: build it with tools/create_installer.py or name it in GRILLO_INSTALLATORE")
+    return found[-1]
+
+
+def _key(hive, path: str, view: int = winreg.KEY_WOW64_64KEY):
+    try:
+        return winreg.OpenKey(hive, path, 0, winreg.KEY_READ | view)
+    except OSError:
+        return None
+
+
+def _value(hive, path: str, name: str) -> str | None:
+    key = _key(hive, path)
+    if key is None:
+        return None
+    try:
+        return winreg.QueryValueEx(key, name)[0]
+    except OSError:
+        return None
+    finally:
+        key.Close()
+
+
+def _program_data() -> Path:
+    return Path(os.environ["ProgramData"])
+
+
+def _common_programs() -> Path:
+    return _program_data() / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Grillo"
+
+
+def _task_exists() -> bool:
+    return subprocess.run(["schtasks", "/Query", "/TN", TASK], capture_output=True).returncode == 0
+
+
+def _our_roots() -> list[str]:
+    r = _ps(f"@(Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object {{ $_.Subject -eq '{SUBJECT}' }} | "
+            "ForEach-Object { $_.Thumbprint }) -join ','")
+    return [t for t in r.stdout.strip().split(",") if t]
+
+
+def _wait_gone(paths: list[Path], seconds: float = 600) -> None:
+    """The Inno uninstaller goes on from a copy of itself in TEMP: wait for what it removes."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end and (any(p.exists() for p in paths) or _key(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY)):
+        time.sleep(2)
+
+
+def _run(args: list[str], timeout: float = 1800) -> int:
+    return subprocess.run(args, timeout=timeout).returncode
+
+
+@pytest.fixture(scope="module")
+def all_users(tmp_path_factory):
+    """Grillo installed for all the users, silent, from this elevated process. Never over an existing one."""
+    if not _elevated():
+        pytest.skip("needs an elevated process")
+    if _key(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY) or (_program_data() / "Grillo").exists() or _our_roots():
+        pytest.skip("Grillo is already installed for all the users here: not touched")
+    exe = _installer()
+    log = tmp_path_factory.mktemp("installatore") / "install.log"
+    desktop = Path(os.environ["USERPROFILE"]) / "Desktop" / "Grillo.lnk"
+    had_desktop = desktop.exists()
+    code = _run([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/ALLUSERS", f"/LOG={log}"])
+    app = Path(_value(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY, "InstallLocation") or r"C:\Program Files\Grillo")
+    yield {"code": code, "app": Path(str(app).rstrip("\\")), "log": log, "had_desktop": had_desktop}
+    uninstaller = Path(str(app).rstrip("\\")) / "unins000.exe"
+    if uninstaller.exists():  # the uninstall test did not run, or failed: clean up all the same
+        _run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+        _wait_gone([uninstaller])
+
+
+@permission
+def test_silent_install_all_users(all_users):
+    app = all_users["app"]
+    assert all_users["code"] == 0, all_users["log"].read_text(encoding="utf-8", errors="replace")[-4000:]
+    assert app == Path(os.environ["ProgramW6432"]) / "Grillo"
+    for name in (r"grillo\installa.py", r"python\python.exe", r"python\grillo_lettore.exe", "all-users.json",
+                 r"installatore\firma_locale.ps1", r"installatore\sistema.ps1", r"installatore\aggiorna_attivita.xml",
+                 r"installatore\installazione.log"):
+        assert (app / name).is_file(), name
+    # The local signature: valid, with the root in LocalMachine\Root, no key left anywhere.
+    thumbprint = _value(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Grillo", "CertificatoLocale")
+    assert thumbprint, (app / r"installatore\installazione.log").read_text(encoding="ascii", errors="replace")
+    r = _ps(f"""
+$s = Get-AuthenticodeSignature -FilePath '{app / 'python' / 'grillo_lettore.exe'}'
+$my = @(Get-ChildItem Cert:\\LocalMachine\\My | Where-Object {{ $_.Subject -eq '{SUBJECT}' -or $_.Thumbprint -eq '{thumbprint}' }})
+$root = Get-Item 'Cert:\\LocalMachine\\Root\\{thumbprint}'
+@{{ status = [string]$s.Status; signer = $s.SignerCertificate.Thumbprint; my = $my.Count;
+   key = $root.HasPrivateKey; eku = @($root.EnhancedKeyUsageList | ForEach-Object {{ $_.ObjectId }}) -join ',' }} | ConvertTo-Json
+""")
+    assert r.returncode == 0, r.stderr
+    sig = json.loads(r.stdout)
+    assert sig == {"status": "Valid", "signer": thumbprint, "my": 0, "key": False, "eku": "1.3.6.1.5.5.7.3.3"}
+    assert _our_roots() == [thumbprint]
+    # The task.
+    r = _ps(f"""
+$s = New-Object -ComObject Schedule.Service
+$s.Connect()
+$t = $s.GetFolder('\\Grillo').GetTask('Aggiorna')
+$d = $t.Definition
+@{{ user = $d.Principal.UserId; multiple = $d.Settings.MultipleInstances; limit = $d.Settings.ExecutionTimeLimit;
+   triggers = $d.Triggers.Count; sd = $t.GetSecurityDescriptor(4); path = $d.Actions.Item(1).Path;
+   arguments = $d.Actions.Item(1).Arguments }} | ConvertTo-Json
+""")
+    assert r.returncode == 0, r.stderr
+    task = json.loads(r.stdout)
+    assert task["user"] in ("S-1-5-18", "SYSTEM") and task["multiple"] == 2 and task["limit"] == "PT15M"
+    assert task["triggers"] == 0 and "(A;;FRFX;;;AU)" in task["sd"]
+    assert task["path"].strip('"') == str(app / "python" / "python.exe")
+    assert task["arguments"] == f'-I -m grillo.installa_passi --apply-pending --folder "{app}"'
+    # The folders, with the DACLs the task enforces.
+    grillo = _program_data() / "Grillo"
+    assert _owner(grillo) in (SY, BA) and _dacl(grillo) == GRILLO_DACL
+    for sub in ("stato", r"stato\esiti", r"stato\lavoro"):
+        assert _dacl(grillo / sub) == UNDER_DACL, sub
+    assert not (grillo / "arrivo").exists()
+    # The shortcuts: common, the go-back one run as administrator; nothing for this account when silent.
+    links = _common_programs()
+    assert (links / "Grillo.lnk").is_file()
+    back = next(p for p in links.glob("Grillo - *.lnk"))
+    assert back.read_bytes()[0x15] & 0x20
+    assert (Path(os.environ["USERPROFILE"]) / "Desktop" / "Grillo.lnk").exists() == all_users["had_desktop"]
+    # The task runs, as SYSTEM, with nothing to do.
+    assert subprocess.run(["schtasks", "/Run", "/TN", TASK], capture_output=True).returncode == 0
+    end = time.monotonic() + 120
+    while time.monotonic() < end and not (grillo / "stato" / "attivita.log").exists():
+        time.sleep(1)
+    assert (grillo / "stato" / "attivita.log").exists()
+
+
+@permission
+def test_silent_uninstall_all_users_cleans_everything(all_users):
+    app = all_users["app"]
+    assert _run([str(app / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]) == 0
+    _wait_gone([app / "unins000.exe", app])
+    assert not app.exists()
+    assert _key(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY) is None
+    assert _key(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Grillo") is None
+    assert _our_roots() == []
+    assert not _task_exists()
+    assert not (_program_data() / "Grillo").exists()
+    assert not [p for p in _program_data().iterdir() if p.name.startswith("Grillo.")]
+    assert not _common_programs().exists()
+
+
+@permission
+def test_silent_install_stays_per_user(tmp_path):
+    folder = Path(os.environ["LOCALAPPDATA"]) / "Grillo"
+    if folder.exists() or _key(winreg.HKEY_CURRENT_USER, APP_ID_KEY):
+        pytest.skip("Grillo is already installed for this user here: not touched")
+    if _key(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY):
+        pytest.skip("Grillo is installed for all the users here")
+    roots = _our_roots()
+    code = _run([str(_installer()), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={tmp_path / 'log.txt'}"])
+    try:
+        assert code == 0
+        assert (folder / "grillo" / "installa.py").is_file() and not (folder / "all-users.json").exists()
+        assert not (folder / "installatore").exists()
+        assert _key(winreg.HKEY_CURRENT_USER, APP_ID_KEY) is not None
+        assert _key(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY) is None
+        assert _key(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Grillo") is None
+        assert not _task_exists() and not (_program_data() / "Grillo").exists()
+        assert _our_roots() == roots
+        assert not any(Path(os.environ["APPDATA"], r"Microsoft\Windows\Start Menu\Programs\Grillo").glob("Grillo - *"))
+    finally:
+        uninstaller = folder / "unins000.exe"
+        if uninstaller.exists():
+            _run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
+            end = time.monotonic() + 600
+            while time.monotonic() < end and (folder / "unins000.exe").exists():
+                time.sleep(2)
+    assert not (folder / "grillo").exists()

@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+#
+# What the all-users install sets up outside its folder (design, sections 7 and 8). Only the all-users install
+# runs it, elevated, from {app}\installatore (Program Files: only the administrators write there):
+#
+#   sistema.ps1 -Azione Prepara -Cartella <install folder> [-Collegamento <go-back .lnk>] [-Diario <log>]
+#       1. %PROGRAMDATA%\Grillo made new: an existing one (anything with that name, a junction too) is renamed to
+#          Grillo.<random> (a rename follows nothing), then deleted only if nobody but SYSTEM and the
+#          administrators could ever have written in it; otherwise it stays there and the log says so. The new
+#          folder is made under a random name with its protected DACL already in CreateDirectory, with stato,
+#          stato\esiti and stato\lavoro inside, then renamed to Grillo: the rename fails if someone made a Grillo in
+#          the meantime (and it is tried again), so no folder of someone else is ever taken for ours. The DACLs are
+#          those the system task enforces at every run (grillo/apply_pending.py, secure): Grillo gives SYSTEM and
+#          the administrators full control and Users read; everything under it only SYSTEM and the administrators.
+#          There is no common inbox: each user's is in his profile.
+#       2. the task \Grillo\Aggiorna registered from aggiorna_attivita.xml, the install folder filled in.
+#       3. the go-back shortcut marked «Run as administrator» (the flag of the .lnk header).
+#   sistema.ps1 -Azione Togli [-Diario <log>]
+#       the uninstall: the task (and its folder \Grillo), and %PROGRAMDATA%\Grillo renamed and deleted as above.
+#   -ASecco: says what it would do and prints the task as it would register it; touches nothing.
+#
+# The texts of the log are English and ASCII: the installer copies them into its own log.
+[CmdletBinding()]
+param(
+    [string]$Azione = '',
+    [string]$Cartella = '',
+    [string]$Collegamento = '',
+    [string]$Diario = '',
+    [switch]$ASecco
+)
+$env:PSModulePath = "$PSHOME\Modules"
+# Elevated, but with the user's environment: modules only from Windows (above), loaded by their full path.
+$ErrorActionPreference = 'Stop'
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility"
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Management"
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Security"
+
+# The DACLs of grillo/apply_pending.py (_folder_aces): FA = FILE_ALL_ACCESS, 0x1200a9 = read and execute, OICI =
+# inherited by files and folders, P = protected (nothing inherited from ProgramData).
+$SddlGrillo = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)'
+$SddlSotto = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
+$Sotto = @('stato', 'stato\esiti', 'stato\lavoro')
+$Attivita = '\Grillo\Aggiorna'
+$SidAmmessi = @('S-1-5-18', 'S-1-5-32-544')  # SYSTEM, Administrators
+# Rights that let someone add, change or remove what is in a folder: WriteData, AppendData, WriteExtendedAttributes,
+# DeleteSubdirectoriesAndFiles, WriteAttributes, Delete, ChangePermissions, TakeOwnership, GENERIC_ALL, GENERIC_WRITE.
+$Scrittura = 0x000D0156 -bor 0x10000000 -bor 0x40000000
+
+function Scrivi([string]$Testo) {
+    $riga = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' sistema: ' + $Testo
+    [Console]::Out.WriteLine($riga)
+    if ($Diario -and -not $ASecco) {
+        [IO.File]::AppendAllText($Diario, $riga + "`r`n", [Text.Encoding]::ASCII)
+    }
+}
+
+# %PROGRAMDATA% as Windows knows it, not as the environment says. $Dati exists only for the tests, which dot-source
+# this file and set it to a folder of their own.
+$Dati = ''
+function ProgramData {
+    if ($Dati) { return $Dati }
+    return [Environment]::GetFolderPath('CommonApplicationData')
+}
+
+function Casuale { return [Guid]::NewGuid().ToString('N') }
+
+# The attributes of the entry itself (GetFileAttributesEx does not follow a reparse point); $null if it is not there.
+function Attributi([string]$Percorso) {
+    try { return [IO.File]::GetAttributes($Percorso) }
+    catch [IO.FileNotFoundException] { return $null }
+    catch [IO.DirectoryNotFoundException] { return $null }
+}
+
+function Proprietario([string]$Percorso) {
+    $acl = [IO.Directory]::GetAccessControl($Percorso, 'Owner')
+    return $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+}
+
+# A folder only SYSTEM and the administrators can change: owned by them, and no one else may write in it.
+function SoloAmministratori([string]$Percorso) {
+    if ($SidAmmessi -notcontains (Proprietario $Percorso)) { return $false }
+    $acl = [IO.Directory]::GetAccessControl($Percorso, 'Access')
+    foreach ($r in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($r.AccessControlType -ne 'Allow' -or ($r.PropagationFlags -band 2)) { continue }  # 2 = InheritOnly
+        if (([int]$r.FileSystemRights -band $Scrittura) -and $SidAmmessi -notcontains $r.IdentityReference.Value) {
+            return $false
+        }
+    }
+    return $true
+}
+
+# Nothing in it is a reparse point and every folder is only the administrators': nobody else can have put anything
+# there nor change it while it is deleted, so deleting it by path cannot be led somewhere else.
+function Sicura([string]$Percorso) {
+    $a = Attributi $Percorso
+    if ($null -eq $a -or ($a -band [IO.FileAttributes]::ReparsePoint)) { return $false }
+    if (-not ($a -band [IO.FileAttributes]::Directory)) { return $true }
+    if (-not (SoloAmministratori $Percorso)) { return $false }
+    foreach ($e in (New-Object IO.DirectoryInfo($Percorso)).GetFileSystemInfos()) {
+        if (-not (Sicura $e.FullName)) { return $false }
+    }
+    return $true
+}
+
+function Elimina([string]$Percorso) {
+    if (Sicura $Percorso) {
+        try {
+            [IO.Directory]::Delete($Percorso, $true)
+            Scrivi ('deleted: ' + $Percorso)
+            return
+        } catch {
+            Scrivi ('cannot delete ' + $Percorso + ': ' + $_.Exception.Message)
+        }
+    }
+    Scrivi ('left in place: ' + $Percorso + ' (not made by Grillo alone, or not deletable). An administrator can remove it.')
+}
+
+# Whatever has that name goes away with a rename (never followed), then it is deleted if it is safe to.
+function SpostaVia([string]$Percorso) {
+    $a = Attributi $Percorso
+    if ($null -eq $a) { return }
+    $via = $Percorso + '.' + (Casuale)
+    if ($a -band [IO.FileAttributes]::Directory) { [IO.Directory]::Move($Percorso, $via) }
+    else { [IO.File]::Move($Percorso, $via) }
+    Scrivi ('renamed: ' + $Percorso + ' -> ' + $via)
+    Elimina $via
+}
+
+function CreaProtetta([string]$Percorso, [string]$Sddl) {
+    $ds = New-Object Security.AccessControl.DirectorySecurity
+    $ds.SetSecurityDescriptorSddlForm($Sddl)
+    [void][IO.Directory]::CreateDirectory($Percorso, $ds)  # the DACL is in the CreateDirectory call itself
+    if ($SidAmmessi -notcontains (Proprietario $Percorso)) { throw ('not ours: ' + $Percorso) }
+}
+
+function Cartelle {
+    $g = [IO.Path]::Combine((ProgramData), 'Grillo')
+    for ($i = 0; $i -lt 5; $i++) {
+        SpostaVia $g
+        $nuova = [IO.Path]::Combine((ProgramData), 'Grillo.' + (Casuale))
+        CreaProtetta $nuova $SddlGrillo
+        foreach ($s in $Sotto) { CreaProtetta ([IO.Path]::Combine($nuova, $s)) $SddlSotto }
+        try {
+            [IO.Directory]::Move($nuova, $g)  # fails if a Grillo is there again
+            Scrivi ('made: ' + $g)
+            return
+        } catch [IO.IOException] {
+            Scrivi ('someone made ' + $g + ' again: once more')
+            Elimina $nuova
+        }
+    }
+    throw ('cannot make ' + $g)
+}
+
+function TestoAttivita([string]$Radice) {
+    $modello = [IO.File]::ReadAllText([IO.Path]::Combine($PSScriptRoot, 'aggiorna_attivita.xml'), [Text.Encoding]::UTF8)
+    $radice = [Security.SecurityElement]::Escape([IO.Path]::GetFullPath($Radice).TrimEnd('\'))
+    return '<?xml version="1.0" encoding="UTF-16"?>' + "`r`n" + $modello.Replace('@CARTELLA@', $radice)
+}
+
+function Schtasks { return [IO.Path]::Combine([Environment]::SystemDirectory, 'schtasks.exe') }
+
+function Registra([string]$Radice) {
+    $file = [IO.Path]::Combine($PSScriptRoot, 'aggiorna_attivita.' + (Casuale) + '.xml')
+    [IO.File]::WriteAllText($file, (TestoAttivita $Radice), [Text.Encoding]::Unicode)
+    try {
+        $out = & (Schtasks) /Create /TN $Attivita /XML $file /F 2>&1
+        if ($LASTEXITCODE -ne 0) { throw ('schtasks: ' + ($out -join ' ')) }
+        Scrivi ('task registered: ' + $Attivita)
+    } finally {
+        [IO.File]::Delete($file)
+    }
+}
+
+function TogliAttivita {
+    $out = & (Schtasks) /Delete /TN $Attivita /F 2>&1
+    if ($LASTEXITCODE -eq 0) { Scrivi ('task removed: ' + $Attivita) } else { Scrivi ('no task removed: ' + ($out -join ' ')) }
+    try {
+        $servizio = New-Object -ComObject Schedule.Service
+        $servizio.Connect()
+        $servizio.GetFolder('\').DeleteFolder('Grillo', 0)  # only if empty
+        Scrivi 'task folder \Grillo removed'
+    } catch {
+        Scrivi ('task folder \Grillo not removed: ' + $_.Exception.Message)
+    }
+}
+
+# The «Run as administrator» check box of a shortcut: SLDF_RUNAS_USER (0x2000) in LinkFlags, at offset 0x14.
+function SegnaAmministratore([string]$Lnk) {
+    $b = [IO.File]::ReadAllBytes($Lnk)
+    if ($b.Length -lt 0x4C -or $b[0] -ne 0x4C) { throw ('not a shortcut: ' + $Lnk) }
+    $b[0x15] = $b[0x15] -bor 0x20
+    [IO.File]::WriteAllBytes($Lnk, $b)
+    Scrivi ('runs as administrator: ' + $Lnk)
+}
+
+function Prepara {
+    if ($ASecco) {
+        Scrivi ('would make: ' + [IO.Path]::Combine((ProgramData), 'Grillo') + ' ' + $SddlGrillo)
+        foreach ($s in $Sotto) { Scrivi ('would make: ' + [IO.Path]::Combine((ProgramData), 'Grillo', $s) + ' ' + $SddlSotto) }
+        Scrivi ('would register: ' + $Attivita)
+        if ($Collegamento) { Scrivi ('would mark as administrator: ' + $Collegamento) }
+        [Console]::Out.WriteLine('--- task ---')
+        [Console]::Out.WriteLine((TestoAttivita $Cartella))
+        [Console]::Out.WriteLine('--- end ---')
+        return 0
+    }
+    $esito = 0
+    try { Cartelle } catch { Scrivi ('FAILED: ' + $_.Exception.Message); $esito = 1 }
+    try { Registra $Cartella } catch { Scrivi ('FAILED: ' + $_.Exception.Message); $esito = 1 }
+    if ($Collegamento) {
+        try { SegnaAmministratore $Collegamento } catch { Scrivi ('FAILED: ' + $_.Exception.Message); $esito = 1 }
+    }
+    return $esito
+}
+
+function Togli {
+    $g = [IO.Path]::Combine((ProgramData), 'Grillo')
+    if ($ASecco) {
+        Scrivi ('would remove: the task ' + $Attivita)
+        Scrivi ('would rename and delete: ' + $g)
+        return 0
+    }
+    TogliAttivita
+    try { SpostaVia $g } catch { Scrivi ('FAILED: ' + $_.Exception.Message); return 1 }
+    return 0
+}
+
+# Dot-sourced (the tests, on folders of their own): the functions only.
+if ($MyInvocation.InvocationName -eq '.') { return }
+
+try {
+    if ($Azione -notin @('Prepara', 'Togli')) { Scrivi 'FAILED: -Azione is Prepara or Togli'; exit 2 }
+    if ($Azione -eq 'Prepara') {
+        if (-not $Cartella -or -not [IO.Path]::IsPathRooted($Cartella)) { Scrivi 'FAILED: -Cartella needs a full path'; exit 2 }
+        exit (Prepara)
+    }
+    exit (Togli)
+} catch {
+    Scrivi ('FAILED: ' + $_.Exception.Message)
+    exit 1
+}

@@ -1,0 +1,42 @@
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <!-- The system task \Grillo\Aggiorna of the all-users install (grillo/apply_pending.py). sistema.ps1 registers it
+       with schtasks /Create /XML, after putting the install folder in place of @CARTELLA@ and the XML declaration
+       (UTF-16) on top. It runs as SYSTEM, has no trigger: a user's Grillo starts it (schtasks /Run) when it has left
+       a request in its own profile. Authenticated Users may read and run it, never change it; one run at a time
+       (the others are ignored), at most 15 minutes (Kokoro, about 340 MB, is copied and checked). -->
+  <RegistrationInfo>
+    <Author>Grillo</Author>
+    <Description>Grillo: applies the verified updates and voices the users of this PC asked for.</Description>
+    <URI>\Grillo\Aggiorna</URI>
+    <SecurityDescriptor>D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFX;;;AU)</SecurityDescriptor>
+  </RegistrationInfo>
+  <Triggers />
+  <Principals>
+    <Principal id="Author">
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>false</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT15M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>"@CARTELLA@\python\python.exe"</Command>
+      <Arguments>-I -m grillo.installa_passi --apply-pending --folder "@CARTELLA@"</Arguments>
+      <WorkingDirectory>@CARTELLA@</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>

@@ -17,7 +17,7 @@ changed only by the system task \Grillo\Aggiorna (grillo/apply_pending.py): here
 written there. Only the outcome the task wrote is read, and said, when the Grillo that restarts names it
 (GRILLO_OUTCOME). If grillo\ does not start, nothing goes back by itself (only an administrator goes back, a
 decision of the user): it is written in the log, in %LOCALAPPDATA%\Grillo\logs, and said in a message box, with
-the way back (the Start menu shortcut "Grillo: versione precedente").
+the way back (the Start menu shortcut "Grillo - previous version", in Italian "Grillo - versione precedente").
 """
 
 import importlib.util
@@ -132,9 +132,9 @@ TEXTS = {
     "non_applicato": {"en": "I could not apply the update. I will try again at the next start.",
                       "it": "Non sono riuscito ad applicare l'aggiornamento. Riprovo al prossimo avvio."},
     "non_parte": {"en": "Grillo does not start after the update. An administrator can go back to the previous "
-                        "version with the Start menu shortcut \"Grillo: versione precedente\".",
+                        "version with the Start menu shortcut \"Grillo - previous version\".",
                   "it": "Grillo non parte dopo l'aggiornamento. Un amministratore può tornare alla versione precedente "
-                        "con il collegamento «Grillo: versione precedente» nel menu Start."},
+                        "con il collegamento «Grillo - versione precedente» nel menu Start."},
 }
 
 

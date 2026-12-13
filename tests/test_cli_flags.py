@@ -8,6 +8,7 @@ parse to the same destination as its English twin (docs/compat-contracts.md 5.x)
 purpose, not read from the modules: removing an alias there must fail here.
 """
 
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -218,10 +219,12 @@ def test_the_inno_exec_lines_use_flags_installa_passi_knows():
     parse = _installa_passi()
     text = (ROOT / "installatore" / "grillo.iss").read_text(encoding="utf-8")
     lines = [line for line in text.splitlines() if "grillo.installa_passi" in line and "Exec(" in line]
-    assert len(lines) == 2
+    assert len(lines) == 3
     for line in lines:
-        flags = [w for w in line.split("installa_passi", 1)[1].split("'")[0].split() if w.startswith("--")]
-        a = parse([*flags, "C:\\Grillo"] if flags[-1] in ("--folder", "--cartella") else flags)
+        # every '"' + expression + '"' of the Pascal line is a folder
+        command = re.sub(r"\"' \+ .*? \+ '\"", lambda m: '"C:\\Grillo"', line.split("installa_passi", 1)[1])
+        words = shlex.split(command.split("'")[0])
+        a = parse(words)
         assert a.folder == Path("C:\\Grillo")
     # StopGrillo runs the grillo\ already installed, which may know only the Italian spelling
     assert any("--ferma --cartella" in line for line in lines)

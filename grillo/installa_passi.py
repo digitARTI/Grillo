@@ -10,6 +10,10 @@ r"""The installation steps without windows: closing Grillo and removing the user
     python -I -m grillo.installa_passi --go-back --folder DIR
                                                                 as an administrator (all-users install): puts the
                                                                 previous version back, one step
+    python -I -m grillo.installa_passi --copy-voices OLD --folder DIR
+                                                                the elevated installer, from a per-user install
+                                                                to the all-users one: the Piper voices of the
+                                                                catalog that DIR lacks, checked against it
 
 The Italian spellings --ferma, --pulisci-dati and --cartella are compiled into every installer and uninstaller up to
 0.2.1 (and the installer's StopGrillo still writes them, see installatore/grillo.iss): they are accepted forever,
@@ -21,10 +25,13 @@ write to it (the .env import), and an installer must not touch the data it is ab
 """
 
 import argparse
+import hashlib
 import logging
 import os
 import shutil
+import stat
 import sys
+import uuid
 from pathlib import Path
 
 import psutil
@@ -82,6 +89,66 @@ def remove_user_data() -> None:
         log.warning("Keys not removed from Credential Manager: %s", e)
 
 
+def _copy_checked(source: Path, target: Path, size: int, sha256: str) -> bool:
+    """source into target (a new file) if it is a plain file of exactly that size and SHA-256; False (and nothing left
+    behind) otherwise. source is opened as it is, never through a reparse point, with identification only."""
+    from .apply_pending import _REPARSE, _open_handle
+
+    try:
+        fd = _open_handle(source)
+    except OSError:
+        return False
+    h, done = hashlib.sha256(), 0
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or getattr(st, "st_file_attributes", 0) & _REPARSE or st.st_size != size:
+            return False
+        with open(target, "xb") as out:
+            while block := os.read(fd, min(1 << 20, size + 1 - done)):
+                done += len(block)
+                if done > size:
+                    break
+                h.update(block)
+                out.write(block)
+    except OSError:
+        done = -1
+    finally:
+        os.close(fd)
+    if done == size and h.hexdigest() == sha256:
+        return True
+    target.unlink(missing_ok=True)
+    return False
+
+
+def copy_voices(source: Path, root: Path) -> list[str]:
+    """The Piper voices of the catalog that are in source (modelli\\piper of the per-user install being replaced) and
+    missing in root\\modelli\\piper: each file copied only if its size and SHA-256 are those of the catalog of this
+    code. The elevated installer runs it on a folder the user can change: nothing he could choose reaches Program
+    Files, and a voice outside the catalog cannot be checked, so it is not copied. The names of the voices copied."""
+    from . import model_urls
+
+    target = root / "modelli" / "piper"
+    copied = []
+    for voice in model_urls.ALL_PIPER_VOICES:
+        name = voice["nome"]
+        files = [(name + ".onnx", voice["dimensione"]["onnx"], voice["sha256"]["onnx"]),
+                 (name + ".onnx.json", voice["dimensione"]["json"], voice["sha256"]["json"])]
+        if all((target / f).exists() for f, _, _ in files) or not (source / files[0][0]).exists():
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        new = {f: target / f"{f}.{uuid.uuid4().hex}.tmp" for f, _, _ in files}
+        if all(_copy_checked(source / f, new[f], size, sha) for f, size, sha in files):
+            for f, _, _ in files:
+                os.replace(new[f], target / f)
+            copied.append(name)
+            log.info("Copied the voice %s", name)
+        else:
+            log.warning("The voice %s of the old install is not the catalog's: not copied", name)
+        for path in new.values():
+            path.unlink(missing_ok=True)
+    return copied
+
+
 # The Italian spellings -> the English option with the same dest
 ITALIAN_FLAGS = {"--ferma": "--stop", "--pulisci-dati": "--clean-data", "--cartella": "--folder"}
 
@@ -96,6 +163,8 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
                         help="as SYSTEM: carry out the request waiting in the inbox (all-users install of --folder)")
     parser.add_argument("--go-back", action="store_true", dest="roll_back",
                         help="elevated: put the previous version back (all-users install of --folder)")
+    parser.add_argument("--copy-voices", type=Path, dest="copy_voices", metavar="OLD",
+                        help="elevated installer: copy into --folder the catalog's Piper voices found in OLD")
     parser.add_argument("--folder", type=Path, help="the Grillo folder", dest="folder")
     hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
     parser.add_argument("--ferma", action="store_true", dest="stop", **hidden)
@@ -120,6 +189,11 @@ def main() -> None:
         logging.basicConfig(level=logging.INFO, format="%(message)s")
         sys.exit(apply_pending.rollback_as_admin(args.folder))
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if args.copy_voices:
+        if not args.folder:
+            sys.exit(2)
+        print(f"Copied {len(copy_voices(args.copy_voices, args.folder))} voices")
+        return
     if args.stop and args.folder:
         print(f"Stopped {stop_running(args.folder)} processes")
     if args.clean_data:

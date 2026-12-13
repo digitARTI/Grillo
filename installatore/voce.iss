@@ -16,6 +16,8 @@ var
   Voice: Variant;
   VoiceTried, VoiceOk, GrilloStopped, StartSaid: Boolean;
   LastQuarter: Integer;
+  // A sentence said once, after the first page's start: why the install stays for the user (InitializeSetup).
+  VoiceNote: String;
 
 function SystemParametersInfoW(uiAction, uiParam: Cardinal; var pvParam: Integer; fWinIni: Cardinal): Boolean;
   external 'SystemParametersInfoW@user32.dll stdcall';
@@ -199,12 +201,17 @@ begin
   begin
     StartSaid := True;
     Start := FmtMessage(CustomMessage('VoiceStart'), [Version]) + ' ';
+    if VoiceNote <> '' then
+      Start := Start + VoiceNote + ' ';
   end;
   case Page of
     wpWelcome:
       Say(Start + CustomMessage('VoiceWelcome'));
     wpInfoBefore:
-      Say(Start + CustomMessage('VoiceInfo'));
+      if IsAdminInstallMode then
+        Say(Start + CustomMessage('VoiceInfoAllUsers'))
+      else
+        Say(Start + CustomMessage('VoiceInfo'));
     wpSelectDir:
       Say(Start + FmtMessage(CustomMessage('VoiceFolder'), [WizardDirValue]));
     wpSelectTasks:
@@ -217,7 +224,13 @@ begin
     wpInstalling:
       Say(CustomMessage('VoiceInstalling'));
     wpFinished:
-      Say(CustomMessage('VoiceFinished'));
+      if not IsAdminInstallMode then
+        Say(CustomMessage('VoiceFinished'))
+      else if ExpandConstant('{param:RELAUNCHED|no}') = 'yes' then
+        // the installer that asked Windows starts Grillo, as the user, once this one closes
+        Say(FmtMessage(CustomMessage('VoiceFinishedAllUsers'), [' ' + CustomMessage('VoiceStartsNow')]))
+      else
+        Say(FmtMessage(CustomMessage('VoiceFinishedAllUsers'), ['']));
   end;
 end;
 
@@ -237,6 +250,20 @@ begin
       3: Say(CustomMessage('VoiceThreeQuarters'));
     end;
   end;
+end;
+
+// Before Windows' question for all the users (InitializeSetup): what it is and what to press, said to the end, because
+// that window is on the secure desktop and no voice of ours reads it. Only a reader Windows lets read there (NVDA,
+// JAWS, Narrator) keeps it quiet: Grillo has just been closed, and could not read it anyway.
+procedure VoiceAskAdmin();
+var
+  Before: Boolean;
+begin
+  Before := GrilloStopped;
+  GrilloStopped := True;  // a declaration Grillo left on does not count here
+  Say(CustomMessage('VoiceAskAdmin'));
+  GrilloStopped := Before;
+  VoiceWait(30000);
 end;
 
 procedure VoiceAfterCopy();

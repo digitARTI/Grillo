@@ -174,5 +174,5 @@ def test_avvio_all_users_broken_update_only_says_so(environment, monkeypatch):
     with pytest.raises(ImportError):
         avvio.main()
     assert (_tree(root), _tree(programdata)) == before
-    assert shown == [avvio.TEXTS["non_parte"]["it"]] and "Grillo: versione precedente" in shown[0]
+    assert shown == [avvio.TEXTS["non_parte"]["it"]] and "Grillo - versione precedente" in shown[0]
     assert avvio.TEXTS["non_parte"]["it"] in (local / "Grillo" / "logs" / "avvio.log").read_text(encoding="utf-8")
