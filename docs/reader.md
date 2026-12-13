@@ -399,8 +399,10 @@ code, no input from the channel on elevated windows, no libraries from writable 
 - The delay between checking that the foreground window is elevated and generating an input is a small window that is
   accepted.
 - The all-users install and uninstall **remake** `%PROGRAMDATA%\Grillo`, the folder that also holds the IT policies
-  (`criteri.json`): the old folder is renamed and, if only administrators ever wrote in it, deleted with its files. Put
-  the policies file back after installing or uninstalling, and keep a copy.
+  (`policies.json`, `criteri.json`): the old folder is renamed and, if only administrators ever wrote in it, deleted.
+  The policies files are copied by content into the new folder first (at the uninstall it stays with them alone), only
+  if they are plain files with one name, owned by SYSTEM or the administrators, that nobody else can change or replace;
+  otherwise the install log says they were not kept, and they go back by hand.
 - **Not verified yet:** Windows 11 24H2 (where the permission is lost if the launcher is started with the short path
   `C:\PROGRA~1\…`; Grillo uses the long one), antivirus programs other than Windows Defender (which reports nothing),
   standard accounts (the install stays per-user there).

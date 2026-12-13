@@ -410,9 +410,11 @@ noti:
 - L'intervallo tra il controllo che il primo piano sia elevato e il momento in cui si genera un input è un piccolo
   margine che si accetta.
 - L'installazione e la disinstallazione per tutti gli utenti **rifanno** `%PROGRAMDATA%\Grillo`, la cartella che
-  contiene anche i criteri dell'IT (`criteri.json`): la vecchia cartella si rinomina e, se ci hanno scritto solo
-  amministratori, si cancella con i suoi file. Rimetti il file dei criteri dopo aver installato o disinstallato, e tieni
-  una copia.
+  contiene anche i criteri dell'IT (`policies.json`, `criteri.json`): la vecchia cartella si rinomina e, se ci hanno
+  scritto solo amministratori, si cancella. Prima i file dei criteri si copiano per contenuto nella nuova cartella (alla
+  disinstallazione resta lei, con solo quelli), se sono file normali con un solo nome, di proprietà di SYSTEM o degli
+  amministratori, e nessun altro può modificarli o sostituirli; altrimenti il diario dell'installazione dice che non
+  sono stati conservati, e vanno rimessi a mano.
 - **Non ancora verificati:** Windows 11 24H2 (dove il permesso si perde se il lanciatore parte con il percorso corto
   `C:\PROGRA~1\…`; Grillo usa quello lungo), antivirus diversi da Windows Defender (che non segnala niente), account
   standard (lì l'installazione resta per utente).

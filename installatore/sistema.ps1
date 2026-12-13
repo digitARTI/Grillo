@@ -16,8 +16,13 @@
 #          There is no common inbox: each user's is in his profile.
 #       2. the task \Grillo\Aggiorna registered from aggiorna_attivita.xml, the install folder filled in.
 #       3. the go-back shortcut marked «Run as administrator» (the flag of the .lnk header).
+#          The machine policies an IT put in the old folder (policies.json, criteri.json) are copied by content into
+#          the new one, if they are plain files, one name only, owned by SYSTEM or the administrators, that nobody
+#          else can change or replace; otherwise they are not, and the log says so.
 #   sistema.ps1 -Azione Togli [-Diario <log>]
-#       the uninstall: the task (and its folder \Grillo), and %PROGRAMDATA%\Grillo renamed and deleted as above.
+#       the uninstall: the task (and its folder \Grillo), and %PROGRAMDATA%\Grillo renamed and deleted as above;
+#       the machine policies stay, alone, in a Grillo made new the same way (the simplest: the same code as the
+#       install, and the file is never deleted before its checked copy is in place).
 #   -ASecco: says what it would do and prints the task as it would register it; touches nothing.
 #
 # The texts of the log are English and ASCII: the installer copies them into its own log.
@@ -46,6 +51,11 @@ $SidAmmessi = @('S-1-5-18', 'S-1-5-32-544')  # SYSTEM, Administrators
 # Rights that let someone add, change or remove what is in a folder: WriteData, AppendData, WriteExtendedAttributes,
 # DeleteSubdirectoriesAndFiles, WriteAttributes, Delete, ChangePermissions, TakeOwnership, GENERIC_ALL, GENERIC_WRITE.
 $Scrittura = 0x000D0156 -bor 0x10000000 -bor 0x40000000
+# Rights that let someone replace an entry of a folder: Delete, WriteDAC, WriteOwner of the folder, DeleteChild, GENERIC_ALL.
+$Sostituzione = 0x000D0040 -bor 0x10000000
+# The machine policies an IT puts in %PROGRAMDATA%\Grillo (grillo/settings.py: policies.json, criteri.json of 0.1.x).
+$Criteri = @('policies.json', 'criteri.json')
+$MassimoCriteri = 1MB
 
 function Scrivi([string]$Testo) {
     $riga = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' sistema: ' + $Testo
@@ -110,6 +120,93 @@ function Sicura([string]$Percorso) {
     }
 }
 
+# The rules of an ACL that give someone other than SYSTEM and the administrators one of the rights in $Diritti.
+function AltriCon($Acl, [int]$Diritti) {
+    foreach ($r in $Acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($r.AccessControlType -ne 'Allow' -or ($r.PropagationFlags -band 2)) { continue }  # 2 = InheritOnly
+        if (([int]$r.FileSystemRights -band $Diritti) -and $SidAmmessi -notcontains $r.IdentityReference.Value) {
+            return $true
+        }
+    }
+    return $false
+}
+
+# The number of names of a file (hard links), from fsutil of System32 (GetSystemDirectory, not the environment).
+function Collegamenti([string]$Percorso) {
+    $fsutil = [IO.Path]::Combine([Environment]::SystemDirectory, 'fsutil.exe')
+    $nomi = @(& $fsutil hardlink list $Percorso | Where-Object { $_.Trim() })
+    if ($LASTEXITCODE -ne 0) { throw ('fsutil hardlink list: ' + $LASTEXITCODE) }
+    return $nomi.Count
+}
+
+# The content of a machine policies file of the folder $Da, or $null (and the log says why). Kept only if an IT put
+# it there: a plain file, not a reparse point, one name only, owned by SYSTEM or the administrators, that nobody else
+# can write; in a folder owned by them where nobody else can replace it. The file is open (nobody else writes or
+# deletes it) while it is checked again and read.
+function LeggiCriteri([string]$Percorso) {
+    $a = Attributi $Percorso
+    if ($null -eq $a) { return $null }
+    $fs = $null
+    try {
+        $cartella = [IO.Path]::GetDirectoryName($Percorso)
+        $acl = [IO.Directory]::GetAccessControl($cartella)
+        if ($SidAmmessi -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -or
+                (AltriCon $acl $Sostituzione)) {
+            Scrivi ('not kept: ' + $Percorso + ' (someone else could replace it in its folder)'); return $null
+        }
+        if ($a -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory)) {
+            Scrivi ('not kept: ' + $Percorso + ' (not a plain file)'); return $null
+        }
+        $fs = New-Object IO.FileStream($Percorso, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+        $a = Attributi $Percorso
+        if ($a -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory)) {
+            Scrivi ('not kept: ' + $Percorso + ' (not a plain file)'); return $null
+        }
+        $sicurezza = $fs.GetAccessControl()
+        if ($SidAmmessi -notcontains $sicurezza.GetOwner([Security.Principal.SecurityIdentifier]).Value) {
+            Scrivi ('not kept: ' + $Percorso + ' (not owned by SYSTEM or the administrators)'); return $null
+        }
+        if (AltriCon $sicurezza $Scrittura) {
+            Scrivi ('not kept: ' + $Percorso + ' (someone else can change it)'); return $null
+        }
+        if ((Collegamenti $Percorso) -ne 1) {
+            Scrivi ('not kept: ' + $Percorso + ' (more than one name)'); return $null
+        }
+        if ($fs.Length -gt $MassimoCriteri) {
+            Scrivi ('not kept: ' + $Percorso + ' (too big)'); return $null
+        }
+        $dati = New-Object byte[] ([int]$fs.Length)
+        $letti = 0
+        while ($letti -lt $dati.Length) {
+            $n = $fs.Read($dati, $letti, $dati.Length - $letti)
+            if ($n -le 0) { throw 'shorter than it said' }
+            $letti += $n
+        }
+        return ,$dati
+    } catch {
+        Scrivi ('not kept: ' + $Percorso + ' (cannot check: ' + $_.Exception.Message + ')')
+        return $null
+    } finally {
+        if ($fs) { $fs.Dispose() }
+    }
+}
+
+# The machine policies of the folder $Da copied by content into the new folder $A, where they take its protected DACL.
+# How many were copied.
+function CopiaCriteri([string]$Da, [string]$A) {
+    $copiati = 0
+    foreach ($nome in $Criteri) {
+        $dati = LeggiCriteri ([IO.Path]::Combine($Da, $nome))
+        if ($null -eq $dati) { continue }
+        $out = New-Object IO.FileStream([IO.Path]::Combine($A, $nome), [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
+                                        [IO.FileShare]::None)
+        try { $out.Write($dati, 0, $dati.Length) } finally { $out.Dispose() }
+        Scrivi ('kept: ' + $nome)
+        $copiati++
+    }
+    return $copiati
+}
+
 function Elimina([string]$Percorso) {
     if (Sicura $Percorso) {
         try {
@@ -123,15 +220,15 @@ function Elimina([string]$Percorso) {
     Scrivi ('left in place: ' + $Percorso + ' (not made by Grillo alone, or not deletable). An administrator can remove it.')
 }
 
-# Whatever has that name goes away with a rename (never followed), then it is deleted if it is safe to.
-function SpostaVia([string]$Percorso) {
+# Whatever has that name goes away with a rename (never followed): the new name, $null if there was nothing.
+function Rinomina([string]$Percorso) {
     $a = Attributi $Percorso
-    if ($null -eq $a) { return }
+    if ($null -eq $a) { return $null }
     $via = $Percorso + '.' + (Casuale)
     if ($a -band [IO.FileAttributes]::Directory) { [IO.Directory]::Move($Percorso, $via) }
     else { [IO.File]::Move($Percorso, $via) }
     Scrivi ('renamed: ' + $Percorso + ' -> ' + $via)
-    Elimina $via
+    return $via
 }
 
 function CreaProtetta([string]$Percorso, [string]$Sddl) {
@@ -141,23 +238,36 @@ function CreaProtetta([string]$Percorso, [string]$Sddl) {
     if ($SidAmmessi -notcontains (Proprietario $Percorso)) { throw ('not ours: ' + $Percorso) }
 }
 
-function Cartelle {
+# %PROGRAMDATA%\Grillo made new (install, $Stato) or, at the uninstall (not $Stato), made again only to keep the
+# machine policies: whatever was there is renamed, the policies an IT put there are copied by content into the new
+# protected folder before it takes the name, then the old one is deleted if it is safe to (or left, and the log says
+# so). The policies are never deleted before a checked copy of them is in place.
+function Cartelle([bool]$Stato = $true) {
     $g = [IO.Path]::Combine((ProgramData), 'Grillo')
-    for ($i = 0; $i -lt 5; $i++) {
-        SpostaVia $g
-        $nuova = [IO.Path]::Combine((ProgramData), 'Grillo.' + (Casuale))
-        CreaProtetta $nuova $SddlGrillo
-        foreach ($s in $Sotto) { CreaProtetta ([IO.Path]::Combine($nuova, $s)) $SddlSotto }
-        try {
-            [IO.Directory]::Move($nuova, $g)  # fails if a Grillo is there again
-            Scrivi ('made: ' + $g)
-            return
-        } catch [IO.IOException] {
-            Scrivi ('someone made ' + $g + ' again: once more')
-            Elimina $nuova
+    $vecchie = @()
+    try {
+        for ($i = 0; $i -lt 5; $i++) {
+            $via = Rinomina $g
+            if ($via) { $vecchie += $via }
+            $nuova = [IO.Path]::Combine((ProgramData), 'Grillo.' + (Casuale))
+            CreaProtetta $nuova $SddlGrillo
+            $copiati = 0
+            if ($vecchie.Count) { $copiati = CopiaCriteri $vecchie[0] $nuova }  # the first: the one that was there
+            if (-not $Stato -and $copiati -eq 0) { Elimina $nuova; return }
+            if ($Stato) { foreach ($s in $Sotto) { CreaProtetta ([IO.Path]::Combine($nuova, $s)) $SddlSotto } }
+            try {
+                [IO.Directory]::Move($nuova, $g)  # fails if a Grillo is there again
+                if ($Stato) { Scrivi ('made: ' + $g) } else { Scrivi ('kept with the machine policies only: ' + $g) }
+                return
+            } catch [IO.IOException] {
+                Scrivi ('someone made ' + $g + ' again: once more')
+                Elimina $nuova
+            }
         }
+        throw ('cannot make ' + $g)
+    } finally {
+        foreach ($v in $vecchie) { Elimina $v }
     }
-    throw ('cannot make ' + $g)
 }
 
 function TestoAttivita([string]$Radice) {
@@ -245,12 +355,13 @@ function Togli {
     $g = [IO.Path]::Combine((ProgramData), 'Grillo')
     if ($ASecco) {
         Scrivi ('would remove: the task ' + $Attivita)
-        Scrivi ('would rename and delete: ' + $g)
+        Scrivi ('would rename and delete: ' + $g + ' (but the machine policies, kept in a Grillo made new)')
         return 0
     }
     $esito = 0
     try { TogliAttivita } catch { Scrivi ('FAILED: ' + $_.Exception.Message); $esito = 1 }
-    try { SpostaVia $g } catch { Scrivi ('FAILED: ' + $_.Exception.Message); $esito = 1 }
+    # Everything goes but the machine policies of an IT, which stay alone in a Grillo made new (Cartelle).
+    try { Cartelle $false } catch { Scrivi ('FAILED: ' + $_.Exception.Message); $esito = 1 }
     return $esito
 }
 

@@ -173,7 +173,8 @@ strada futura con un certificato comprato: cambia solo questo passo).
 `Grillo` stessa e, ciascuno, il proprio file d'esito) e registra l'attività `\Grillo\Aggiorna` con l'API del
 Pianificatore: gira come SYSTEM, non ha orari, chiunque abbia fatto l'accesso può avviarla ma non modificarla, al
 massimo 15 minuti, un'istanza alla volta. Cosa fa è in [aggiornamenti.md](aggiornamenti.md#linstallazione-per-tutti-gli-utenti).
-L'attività non ha una cartella d'arrivo comune: quella di ogni utente sta nel suo profilo
+I criteri della macchina della vecchia cartella si copiano nella nuova (vedi i rischi più sotto). L'attività non ha
+una cartella d'arrivo comune: quella di ogni utente sta nel suo profilo
 (`%LOCALAPPDATA%\Grillo\arrivo`).
 
 **Collegamenti.** Il menu Start è quello comune. L'icona sul desktop e l'avvio con Windows sono solo per l'account che
@@ -190,14 +191,18 @@ nessuna pulizia in un profilo, Grillo non si avvia. Nemmeno la pulizia dell'inst
 installa.
 
 **Disinstallare per tutti gli utenti.** Toglie i file, l'attività `\Grillo\Aggiorna` e la sua cartella, la radice del
-certificato (per soggetto, e per impronta letta dal registro), `%PROGRAMDATA%\Grillo` e `HKLM\Software\Grillo`. **Lascia
+certificato (per soggetto, e per impronta letta dal registro), `%PROGRAMDATA%\Grillo` (tranne i criteri della macchina,
+che ci restano da soli) e `HKLM\Software\Grillo`. **Lascia
 i dati personali di ogni utente** (la domanda sui dati si salta e `--clean-data` non gira): ognuno toglie i suoi dal
 proprio account, con `python -m grillo.installa_passi --clean-data`. Le cartelle d'arrivo stanno nei profili e vanno con
 i dati di ciascuno.
 
 **Rischi che restano** (l'elenco tecnico è in [lettore.md](lettore.md#rischi-che-restano-parte-tecnica)): da verificare su
-Windows 11 24H2, con antivirus diversi da Defender e con un account standard; e un `criteri.json` tenuto in
-`%PROGRAMDATA%\Grillo` si toglie quando quella cartella viene rifatta.
+Windows 11 24H2, con antivirus diversi da Defender e con un account standard. I criteri della macchina
+(`policies.json`, `criteri.json`) in `%PROGRAMDATA%\Grillo` si conservano quando quella cartella viene rifatta,
+all'installazione e alla disinstallazione, solo se li ha messi un amministratore: un file normale, con un solo nome, di
+proprietà di SYSTEM o degli amministratori, che nessun altro può modificare. Altrimenti non si copiano e il diario
+dell'installazione lo dice: in quel caso rimettili.
 
 ## Compatibilità con l'aggiornatore
 
@@ -237,7 +242,8 @@ Windows 11 24H2, con antivirus diversi da Defender e con un account standard; e 
   nessuna installazione per utente tolta, Grillo non si avvia; la pagina di quelle opzioni è nascosta, perché nessuno
   le applicherebbe. Ogni utente trova Grillo nel menu Start comune. La disinstallazione per tutti gli utenti lascia i
   dati di ogni utente nel suo profilo (ognuno li toglie da sé: `python -m grillo.installa_passi --clean-data`); la voce
-  lo dice.
+  lo dice. I criteri della macchina in `%PROGRAMDATA%\Grillo` restano, all'installazione e alla disinstallazione, se
+  li ha messi un amministratore (vedi i rischi); il diario dell'installazione dice `kept:` o `not kept:` per ciascuno.
 - **Provare la build senza pubblicare:** da GitHub, scheda Actions, il workflow dell'installatore
   (`rilascio.yml`), «Run workflow». Produce
   l'installatore non firmato nell'artefatto della build (14 giorni). Il segreto `SIGNPATH_API_TOKEN` non serve.

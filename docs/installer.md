@@ -170,7 +170,8 @@ and `stato\lavoro` inside, protected: only SYSTEM and the administrators write; 
   outcome file)
 and registers the task `\Grillo\Aggiorna` through the Task Scheduler API: it runs as SYSTEM, has no schedule, anyone
 signed in can start it but not change it, at most 15 minutes, one instance at a time. What it does is in
-[updates.md](updates.md#the-all-users-install). The task is not given a common inbox: each user's is in the profile
+[updates.md](updates.md#the-all-users-install). The machine policies of the old folder are copied into the new one
+(see the risks below). The task is not given a common inbox: each user's is in the profile
 (`%LOCALAPPDATA%\Grillo\arrivo`).
 
 **Shortcuts.** The Start menu is the common one. The desktop icon and the start with Windows are only for the account
@@ -185,14 +186,18 @@ installer already elevated touches no user's profile: no per-user shortcuts, no 
 started. The cleanup of the per-user install of the account that installs is not done either.
 
 **Uninstalling for all the users.** Removes the files, the task `\Grillo\Aggiorna` and its folder, the root certificate
-(by subject, and by the fingerprint in the registry), `%PROGRAMDATA%\Grillo` and `HKLM\Software\Grillo`. **It leaves the
+(by subject, and by the fingerprint in the registry), `%PROGRAMDATA%\Grillo` (but the machine policies, which stay
+there alone) and `HKLM\Software\Grillo`. **It leaves the
 personal data of every user** (the question about the data is skipped, and `--clean-data` is not run): each user removes
 theirs from their own account, with `python -m grillo.installa_passi --clean-data`. The inbox folders are in the profiles
 and go with each user's data.
 
 **Risks that remain** (the technical list is in [reader.md](reader.md#risks-that-remain-technical)): to verify on Windows
-11 24H2, with antivirus programs other than Defender, and with a standard account; and a `criteri.json` kept in
-`%PROGRAMDATA%\Grillo` is removed when that folder is remade.
+11 24H2, with antivirus programs other than Defender, and with a standard account. The machine policies
+(`policies.json`, `criteri.json`) in `%PROGRAMDATA%\Grillo` are kept when that folder is remade, at the install and at
+the uninstall, only if an administrator put them there: a plain file, one name only, owned by SYSTEM or the
+administrators, that nobody else can change. Otherwise they are not copied and the install log says so: put them back
+then.
 
 ## Compatibility with the updater
 
@@ -231,7 +236,9 @@ and go with each user's data.
   started already elevated touches no user's profile: no desktop or sign-in shortcut, no per-user install removed,
   Grillo not started; the page of those options is hidden, since nobody would apply them. Every user finds Grillo in
   the common Start menu. The uninstall for all the users leaves each user's data in their profile (each one removes
-  it as himself: `python -m grillo.installa_passi --clean-data`); the voice says so.
+  it as himself: `python -m grillo.installa_passi --clean-data`); the voice says so. The machine policies in
+  `%PROGRAMDATA%\Grillo` stay, at the install and at the uninstall, if an administrator put them there (see the
+  risks); the install log says `kept:` or `not kept:` for each.
 - **Test the build without publishing:** on GitHub, Actions tab, the installer workflow (`rilascio.yml`), «Run
   workflow». It produces the unsigned installer in the build artifact (14 days). The `SIGNPATH_API_TOKEN` secret is not
   needed.

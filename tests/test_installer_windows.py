@@ -235,6 +235,68 @@ Cartelle
     assert _dacl(data / "Grillo") == GRILLO_DACL and not (data / "Grillo" / "negata").exists()
 
 
+POLICIES = b'{"locked": {"assistant.enabled": false}}\n'
+CRITERI = b'{"bloccate": {}}\n'
+
+
+def test_the_machine_policies_are_kept_by_the_install_and_the_uninstall(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    grillo = data / "Grillo"
+    (grillo / "policies.json").write_bytes(POLICIES)  # what an IT puts there, elevated
+    (grillo / "criteri.json").write_bytes(CRITERI)
+    (grillo / "stato" / "attivita.log").write_text("x", encoding="utf-8")
+    # A new install: the folder is made new, with the policies copied by content.
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "kept: policies.json" in r.stdout and "kept: criteri.json" in r.stdout
+    assert (grillo / "policies.json").read_bytes() == POLICIES and (grillo / "criteri.json").read_bytes() == CRITERI
+    assert not (grillo / "stato" / "attivita.log").exists() and _dacl(grillo) == GRILLO_DACL
+    assert _dacl(grillo / "policies.json") == (False, [(SY, FULL, 0), (BA, FULL, 0), (BU, READ_EXECUTE, 0)])  # inherited from Grillo
+    assert [p.name for p in data.iterdir()] == ["Grillo"]  # the old one deleted
+    # The uninstall: everything goes but the policies, alone in a Grillo made new.
+    name = f"\\GrilloProva{os.getpid()}z\\Aggiorna"
+    r = _dot("sistema.ps1", data, f"$Attivita = '{name}'\n[Console]::Out.WriteLine('esito ' + (Togli))")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "esito 0" in r.stdout and "kept with the machine policies only: " in r.stdout
+    assert sorted(p.name for p in grillo.iterdir()) == ["criteri.json", "policies.json"]
+    assert (grillo / "policies.json").read_bytes() == POLICIES and _dacl(grillo) == GRILLO_DACL
+    assert [p.name for p in data.iterdir()] == ["Grillo"]
+    # Uninstalled again with no policies: nothing is left.
+    (grillo / "policies.json").unlink()
+    (grillo / "criteri.json").unlink()
+    r = _dot("sistema.ps1", data, f"$Attivita = '{name}'\n[Console]::Out.WriteLine('esito ' + (Togli))")
+    assert r.returncode == 0 and "esito 0" in r.stdout, r.stdout + r.stderr
+    assert list(data.iterdir()) == []
+
+
+def test_policies_not_owned_by_the_administrators_are_not_copied(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    grillo = data / "Grillo"
+    (grillo / "policies.json").write_bytes(POLICIES)
+    user = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run(["icacls", str(grillo / "policies.json"), "/setowner", user], check=True, capture_output=True)
+    assert _owner(grillo / "policies.json") not in (SY, BA)
+    # A second name for a file of the administrators: not copied either.
+    (grillo / "altro.json").write_bytes(CRITERI)
+    os.link(grillo / "altro.json", grillo / "criteri.json")
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "not kept: " in r.stdout and "(not owned by SYSTEM or the administrators)" in r.stdout
+    assert "(more than one name)" in r.stdout
+    assert not (grillo / "policies.json").exists() and not (grillo / "criteri.json").exists()
+    assert (grillo / "stato").is_dir() and _dacl(grillo) == GRILLO_DACL
+
+
 def test_the_go_back_shortcut_is_marked_run_as_administrator(tmp_path):
     link = tmp_path / "Grillo - versione precedente.lnk"
     r = _dot("sistema.ps1", None, f"""
