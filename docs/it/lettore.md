@@ -408,6 +408,9 @@ noti:
 - `TEMP` e le cartelle dell'utente vengono da chi avvia il lanciatore: un programma normale può sceglierle. Il nucleo
   da lì legge solo dati, e niente di quello che l'utente scrive può indicare un programma, una libreria, un modulo o un
   modello da caricare.
+  Le cache di codice generato che comtypes e pywin32 tengono lì (`%APPDATA%\Python\…\comtypes_cache`,
+  `%TEMP%\gen_py`) non si leggono mai: con uiAccess comtypes genera in memoria, e pywin32 usa solo la
+  `win32com\gen_py` dell'installazione, che il pacchetto porta con un indice vuoto.
 - Le variabili in `HKCU\Environment` raggiungono anche gli script che girano elevati (i «bypass» generici del Controllo
   account utente, che non c'entrano con Grillo): qui non peggiora niente.
 - Un utente può tenere occupata l'attività di sistema e ritardare gli aggiornamenti degli altri, per al massimo **15

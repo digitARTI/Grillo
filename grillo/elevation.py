@@ -339,3 +339,52 @@ def comtypes_in_memory() -> None:
     else:
         comtypes.gen.__path__[:] = []   # comtypes not from the installation: nothing to trust (GetModule will fail)
     log.info("With uiAccess, comtypes generates in memory%s", f" (not used: {dropped})" if dropped else "")
+
+
+# --- pywin32's cache of generated modules, with uiAccess --------------------------------------------------------
+
+PYWIN32_INDEX = "dicts.dat"   # pywin32's index of its cache: a pickle, which runs code when it is read
+
+
+def _pywin32_gen_dir() -> str:
+    """win32com\\gen_py of the installation, resolved: tools/create_package.py puts it in the package, with an
+    empty index, and tools/package_check.py checks it. A name of its own so the tests can stand in for it."""
+    import win32com
+
+    return _resolve(os.path.join(os.path.dirname(win32com.__file__), "gen_py"))
+
+
+def pywin32_gen_protected() -> None:
+    """With uiAccess, pywin32 reads its cache of generated modules only from the installation's win32com\\gen_py.
+
+    win32com.client.Dispatch (the SAPI voices of speech.py) loads win32com.client.gencache, which at import reads
+    <win32com.__gen_path__>\\dicts.dat with pickle and later imports win32com.gen_py.<module> from there. When the
+    installation has no win32com\\gen_py, __gen_path__ is %TEMP%\\gen_py\\X.Y: a folder any normal program of the user
+    can write to, and a pickle runs what it says. So, before the first import of win32com.client, __gen_path__ and the
+    __path__ of win32com.gen_py point to the installation's folder, which a normal program cannot change in Program
+    Files. Without uiAccess nothing changes. To be called after sys.coinit_flags is chosen: it loads pythoncom."""
+    if not has_ui_access():
+        return
+    try:
+        import win32com
+    except Exception:
+        log.warning("pywin32 not loaded, its cache cannot be closed", exc_info=True)
+        return
+    if "win32com.client.gencache" in sys.modules:
+        log.error("With uiAccess: pywin32's cache was already read from %s", win32com.__gen_path__)
+    own = _pywin32_gen_dir()
+    before = win32com.__gen_path__
+    win32com.__gen_path__ = own
+    gen_py = sys.modules.get("win32com.gen_py")
+    if gen_py is None:   # win32com's __init__ always makes one; just in case
+        import types
+
+        gen_py = sys.modules["win32com.gen_py"] = types.ModuleType("win32com.gen_py")
+        win32com.gen_py = gen_py
+    gen_py.__path__ = [own]
+    if not os.path.isfile(os.path.join(own, PYWIN32_INDEX)):
+        # gencache would rebuild the index there and fail (Program Files): win32com.client does not load, the
+        # Windows voices with it. Never the user's folder instead.
+        log.error("With uiAccess: %s has no %s, pywin32 cannot load win32com.client", own, PYWIN32_INDEX)
+    log.info("With uiAccess, pywin32's cache only from %s%s", own,
+             f" (not used: {before})" if os.path.normcase(before or "") != os.path.normcase(own) else "")

@@ -165,7 +165,7 @@ def test_a_rejected_push_says_how_to_recover():
     assert "run the script again" in message
 
 
-def _package(tmp_path, *, launcher=True, twin=False, gen=True):
+def _package(tmp_path, *, launcher=True, twin=False, gen=True, pywin32=True):
     (tmp_path / "python").mkdir(parents=True)
     (tmp_path / "python" / "python.exe").write_bytes(b"x")
     if launcher:
@@ -181,7 +181,50 @@ def _package(tmp_path, *, launcher=True, twin=False, gen=True):
             (folder / f"{name}.py").write_text(f"from enum import IntFlag\n\nimport comtypes.gen.{wrapper} as "
                                                "__wrapper_module__\n", encoding="utf-8")
             (folder / f"{wrapper}.py").write_text("_check_version('1.5.0', 1.0)\n", encoding="utf-8")
+    if pywin32:
+        folder = tmp_path / package_check.PYWIN32_GEN
+        folder.mkdir(parents=True)
+        (folder / "__init__.py").write_text(package_check.PYWIN32_INIT, encoding="utf-8")
+        (folder / "dicts.dat").write_bytes(package_check.PYWIN32_INDEX)
     return tmp_path
+
+
+def test_package_without_the_pywin32_cache_is_refused(tmp_path):
+    """Without win32com\\gen_py pywin32 reads its index (a pickle) from %TEMP%: the core with uiAccess must not."""
+    assert "gen_py" in P.package_problem(_package(tmp_path, pywin32=False))
+
+
+def test_package_with_a_pywin32_index_that_is_not_empty_is_refused(tmp_path):
+    package = _package(tmp_path)
+    index = package / package_check.PYWIN32_GEN / "dicts.dat"
+    index.write_bytes(package_check.PYWIN32_INDEX + b"x")
+    assert "dicts.dat" in P.package_problem(package)
+    index.unlink()
+    assert "dicts.dat" in P.package_problem(package)
+
+
+def test_the_package_pywin32_index_is_what_gencache_reads():
+    """Two pickles, as win32com.client.gencache._LoadDicts loads them: the format version and an empty index."""
+    import io
+    import pickle
+
+    reader = pickle.Unpickler(io.BytesIO(package_check.PYWIN32_INDEX))
+    assert reader.load() == 1 and reader.load() == {}
+
+
+def test_create_package_makes_the_pywin32_cache_the_check_wants(tmp_path):
+    pytest.importorskip("dotenv")
+    pytest.importorskip("PIL")
+    pytest.importorskip("packaging")
+    import create_package as C
+
+    package = _package(tmp_path, pywin32=False)
+    site = package / package_check.PYWIN32_GEN.parent.parent
+    (site / "win32com" / "gen_py" / "3.12").mkdir(parents=True)          # what the .venv generated
+    (site / "win32com" / "gen_py" / "dicts.dat").write_bytes(b"of the .venv")
+    C.make_pywin32_gen(site)
+    assert package_check.pywin32_problem(package) is None
+    assert sorted(p.name for p in (site / "win32com" / "gen_py").iterdir()) == ["__init__.py", "dicts.dat"]
 
 
 def test_package_without_comtypes_gen_is_refused(tmp_path):

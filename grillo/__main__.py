@@ -518,10 +518,15 @@ def logs_dir() -> Path:
 
 
 def prepare_core() -> None:
-    """What the reader's process does before any import of comtypes (screen, events, menu)."""
+    """What the reader's process does before any import of comtypes (screen, events, menu) and of win32com.client
+    (the SAPI voices): with uiAccess, neither may read what a normal program can write (grillo/elevation.py)."""
     from . import elevation
 
+    # Multithreaded, the value events.py sets: comtypes and pythoncom initialize COM on the thread that loads them,
+    # and with uiAccess both are loaded here, before the reader imports events.py.
+    sys.coinit_flags = 0
     elevation.prepare_comtypes()
+    elevation.pywin32_gen_protected()
 
 
 def main() -> None:

@@ -397,6 +397,9 @@ code, no input from the channel on elevated windows, no libraries from writable 
 
 - `TEMP` and the user's folders come from whoever starts the launcher: a normal program can choose them. The core
   reads only data from there, and nothing the user wrote can name a program, a library, a module or a model to load.
+  The caches of generated code that comtypes and pywin32 keep there (`%APPDATA%\Python\…\comtypes_cache`,
+  `%TEMP%\gen_py`) are never read: with uiAccess comtypes generates in memory, and pywin32 uses only the
+  installation's `win32com\gen_py`, which the package carries with an empty index.
 - The variables in `HKCU\Environment` also reach scripts that run elevated (generic UAC bypasses, unrelated to
   Grillo): nothing here makes them worse.
 - A user can keep the system task busy and delay the updates of the other users, at most **15 minutes** (the time

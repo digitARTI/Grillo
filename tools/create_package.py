@@ -8,7 +8,8 @@ In the package:
 - python\\    the .venv's Python (3.12) without tests, tkinter and documentation, with the libraries
              of requirements.txt and their dependencies copied from the .venv: the same versions
              tested here, without downloading anything (the company network sometimes blocks downloads),
-             and comtypes\\gen generated for UI Automation and MSAA (the core with uiAccess imports only from there);
+             and comtypes\\gen generated for UI Automation and MSAA (the core with uiAccess imports only from there),
+             and win32com\\gen_py with an empty index (pywin32's cache, never in %TEMP%);
 - grillo\\    the code, with the icon and the compiled translations (locale\\*\\LC_MESSAGES\\grillo.mo);
 - modelli\\   the Piper voices of the catalog (Paola, Serena, Ugo) and the chosen ones, the Whisper and Kokoro chosen in the
              settings, the spoken-command classifier (e5-small int8, 130 MB) and the
@@ -29,7 +30,7 @@ and follows the window (see grillo/installa.py).
 import argparse
 
 from cliflags import add_flag
-from package_check import COMTYPES_GEN, package_problem
+from package_check import COMTYPES_GEN, PYWIN32_GEN, PYWIN32_INDEX, PYWIN32_INIT, package_problem
 import math
 import re
 import shutil
@@ -331,6 +332,18 @@ def generate_comtypes(python: Path, site: Path) -> None:
     shutil.rmtree(gen / "__pycache__", ignore_errors=True)   # as for the other libraries
 
 
+def make_pywin32_gen(site: Path) -> None:
+    """win32com\\gen_py of the package, with an empty index (dicts.dat): without that folder pywin32 keeps its cache of
+    generated modules in %TEMP%\\gen_py, and reads the index there with pickle, so a normal program could put code in
+    the core with uiAccess (grillo/elevation.py, pywin32_gen_protected). The index must be there: in Program Files
+    pywin32 could not write it, and win32com.client would not load."""
+    gen = site / "win32com" / "gen_py"
+    shutil.rmtree(gen, ignore_errors=True)   # what the .venv generated stays out
+    gen.mkdir(parents=True)
+    (gen / "__init__.py").write_text(PYWIN32_INIT, encoding="utf-8")
+    (gen / "dicts.dat").write_bytes(PYWIN32_INDEX)
+
+
 def prune_qt(qt: Path) -> None:
     before = size_of(qt)
     for f in list(qt.rglob("*")):
@@ -527,6 +540,8 @@ def main() -> None:
     log(f"  {n} libraries")
     log(f"comtypes modules in {COMTYPES_GEN}")
     generate_comtypes(out / "python" / "python.exe", out / "python" / "Lib" / "site-packages")
+    log(f"pywin32 cache in {PYWIN32_GEN}")
+    make_pywin32_gen(out / "python" / "Lib" / "site-packages")
     log("Grillo code")
     # With the code also the compiled translations (grillo/locale/*/LC_MESSAGES/grillo.mo, in the repo):
     # without them, Grillo would speak only English.
