@@ -240,9 +240,12 @@ then.
   `%PROGRAMDATA%\Grillo` stay, at the install and at the uninstall, if an administrator put them there (see the
   risks); the install log says `kept:` or `not kept:` for each, and those not kept are moved to a `Grillo.<random>`
   folder it names. Grillo itself reads them only if the file and the folder belong to SYSTEM or the Administrators
-  and nobody else can change them; otherwise it ignores them and says why in the settings window. The policies protect
-  the settings from the other users of the PC, not from the user himself: whoever can set `GRILLO_POLICIES`,
-  `GRILLO_CRITERI` or `PROGRAMDATA` in his own environment can choose other policies for his own Grillo.
+  and nobody else can change them; otherwise it ignores them and says why in the settings window. If another program
+  holds the file open so that nobody can read it, after 3 seconds Grillo uses the last copy it read, kept in the
+  user's profile (`%LOCALAPPDATA%\Grillo\criteri-macchina.json`); a policies file that is removed is gone at once.
+  The policies protect the settings from the other users of the PC, not from the user himself: whoever can set
+  `GRILLO_POLICIES`, `GRILLO_CRITERI` or `PROGRAMDATA` in his own environment (or write that copy) can choose other
+  policies for his own Grillo.
 - **Test the build without publishing:** on GitHub, Actions tab, the installer workflow (`rilascio.yml`), «Run
   workflow». It produces the unsigned installer in the build artifact (14 days). The `SIGNPATH_API_TOKEN` secret is not
   needed.

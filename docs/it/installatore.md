@@ -246,9 +246,12 @@ dell'installazione lo dice: in quel caso rimettili.
   li ha messi un amministratore (vedi i rischi); il diario dell'installazione dice `kept:` o `not kept:` per ciascuno, e
   quelli non conservati vanno in una cartella `Grillo.<casuale>` che il diario nomina. Grillo stesso li legge solo se
   il file e la cartella sono di SYSTEM o degli Administrators e nessun altro può modificarli; altrimenti li ignora e
-  dice perché nella finestra delle impostazioni. I criteri proteggono le impostazioni dagli altri utenti del PC, non
-  dall'utente stesso: chi può impostare `GRILLO_POLICIES`, `GRILLO_CRITERI` o `PROGRAMDATA` nel proprio ambiente può
-  scegliere altri criteri per il proprio Grillo.
+  dice perché nella finestra delle impostazioni. Se un altro programma tiene aperto il file in modo che nessuno possa
+  leggerlo, dopo 3 secondi Grillo usa l'ultima copia letta, tenuta nel profilo dell'utente
+  (`%LOCALAPPDATA%\Grillo\criteri-macchina.json`); un file dei criteri tolto sparisce subito.
+  I criteri proteggono le impostazioni dagli altri utenti del PC, non dall'utente stesso: chi può impostare
+  `GRILLO_POLICIES`, `GRILLO_CRITERI` o `PROGRAMDATA` nel proprio ambiente (o scrivere quella copia) può scegliere
+  altri criteri per il proprio Grillo.
 - **Provare la build senza pubblicare:** da GitHub, scheda Actions, il workflow dell'installatore
   (`rilascio.yml`), «Run workflow». Produce
   l'installatore non firmato nell'artefatto della build (14 giorni). Il segreto `SIGNPATH_API_TOKEN` non serve.

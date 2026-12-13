@@ -230,13 +230,30 @@ function Elimina([string]$Percorso) {
     Scrivi ('left in place: ' + $Percorso + ' (not made by Grillo alone, or not deletable). An administrator can remove it.')
 }
 
+# $Azione tried again for about 2 seconds (an antivirus or an indexer may hold the folder for a moment); every
+# failure is in the log, the last one is thrown.
+function Riprova([string]$Cosa, [scriptblock]$Azione) {
+    for ($i = 1; ; $i++) {
+        try { & $Azione; return } catch {
+            if ($i -ge 5) { throw }
+            Scrivi ($Cosa + ' failed (' + $_.Exception.Message + '): once more')
+            Start-Sleep -Milliseconds 400
+        }
+    }
+}
+
+# The rename of what was there. A function of its own so that the tests can make it fail.
+function SpostaVecchia([string]$Da, [string]$A, [bool]$Cartella) {
+    if ($Cartella) { [IO.Directory]::Move($Da, $A) } else { [IO.File]::Move($Da, $A) }
+}
+
 # Whatever has that name goes away with a rename (never followed): the new name, $null if there was nothing.
 function Rinomina([string]$Percorso) {
     $a = Attributi $Percorso
     if ($null -eq $a) { return $null }
     $via = $Percorso + '.' + (Casuale)
-    if ($a -band [IO.FileAttributes]::Directory) { [IO.Directory]::Move($Percorso, $via) }
-    else { [IO.File]::Move($Percorso, $via) }
+    $cartella = [bool]($a -band [IO.FileAttributes]::Directory)
+    Riprova ('rename of ' + $Percorso) { SpostaVecchia $Percorso $via $cartella }
     Scrivi ('renamed: ' + $Percorso + ' -> ' + $via)
     return $via
 }
@@ -293,7 +310,7 @@ function TieniAlSuoPosto([string]$g, [bool]$Stato) {
     } elseif ($tenuti.Count) {
         Scrivi ('kept with the machine policies only: ' + $g)
     } else {
-        [IO.Directory]::Delete($g, $false)
+        Riprova ('delete of ' + $g) { [IO.Directory]::Delete($g, $false) }
         Scrivi ('deleted: ' + $g)
     }
     return $true
@@ -319,9 +336,16 @@ function Cartelle([bool]$Stato = $true) {
                       -not (AltriCon $acl $Sostituzione)
         } catch { Scrivi ('cannot check ' + $g + ': ' + $_.Exception.Message) }
         if ($nostra) {
-            $ds = New-Object Security.AccessControl.DirectorySecurity
-            $ds.SetSecurityDescriptorSddlForm($SddlGrillo)
-            [IO.Directory]::SetAccessControl($g, $ds)
+            try {
+                $ds = New-Object Security.AccessControl.DirectorySecurity
+                $ds.SetSecurityDescriptorSddlForm($SddlGrillo)
+                [IO.Directory]::SetAccessControl($g, $ds)
+            } catch {
+                Scrivi ('cannot protect ' + $g + ' (' + $_.Exception.Message + '): it is made new')
+                $nostra = $false
+            }
+        }
+        if ($nostra) {
             if (Sicura $g) {
                 if (TieniAlSuoPosto $g $Stato) { return }
                 Scrivi ('cannot clean ' + $g + ' in place: it is made new')

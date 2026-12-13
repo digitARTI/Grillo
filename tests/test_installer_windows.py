@@ -404,6 +404,25 @@ try { Cartelle } catch { [Console]::Out.WriteLine('failed: ' + $_.Exception.Mess
     assert len(left) == 1 and (left[0] / "policies.json").read_bytes() == POLICIES
 
 
+def test_a_rename_that_fails_for_a_moment_is_tried_again(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    (data / "Grillo").mkdir(parents=True)  # the ACL of tmp_path: this user may write, so it is renamed
+    r = _dot("sistema.ps1", data, """
+$script:volte = 0
+function SpostaVecchia([string]$Da, [string]$A, [bool]$Cartella) {
+    $script:volte++
+    if ($script:volte -le 2) { throw [IO.IOException]'held by an antivirus' }
+    [IO.Directory]::Move($Da, $A)
+}
+Cartelle
+""")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.count("failed (held by an antivirus): once more") == 2
+    assert "renamed: " in r.stdout and "made: " in r.stdout and _dacl(data / "Grillo") == GRILLO_DACL
+
+
 def test_the_go_back_shortcut_is_marked_run_as_administrator(tmp_path):
     link = tmp_path / "Grillo - versione precedente.lnk"
     r = _dot("sistema.ps1", None, f"""

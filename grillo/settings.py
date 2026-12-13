@@ -764,7 +764,7 @@ class Settings:
     def _read_json(self, f: Path, what: str) -> dict | None:
         try:
             if what == "criteri" and f in self.machine_files:
-                content = read_machine_policies(f)
+                content = machine_policies(f)
                 if content is None:
                     return None
                 data = json.loads(content.decode("utf-8-sig"))
@@ -970,6 +970,14 @@ class Untrusted(Exception):
     """The machine policies file is there but an administrator did not (only) put it there: the reason."""
 
 
+class Busy(Untrusted):
+    """The folder or the file is held open by someone who lets nobody else read it (a sharing violation)."""
+
+
+# How long a sharing violation is waited out; then the user's last good copy of the machine policies counts.
+_BUSY_SECONDS = 3.0
+
+
 def _win_open(path: Path, directory: bool):
     """A handle of path itself (a reparse point is opened, never followed), or None if it is not there."""
     import ctypes
@@ -993,6 +1001,8 @@ def _win_open(path: Path, directory: bool):
         error = ctypes.get_last_error()
         if error in (2, 3):  # ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
             return None
+        if error in (32, 33):  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+            raise Busy(f"{path} is held open by another program")
         raise Untrusted(f"{path} cannot be opened (Windows error {error})")
     return handle
 
@@ -1057,8 +1067,11 @@ def _win_read(handle, size: int) -> bytes:
 
 def _win_close(handle) -> None:
     import ctypes
+    from ctypes import wintypes
 
-    ctypes.WinDLL("kernel32").CloseHandle(handle)
+    k32 = ctypes.WinDLL("kernel32")
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle(handle)
 
 
 def _check(handle, path: Path, directory: bool) -> None:
@@ -1088,7 +1101,19 @@ def _check(handle, path: Path, directory: bool) -> None:
 
 
 def read_machine_policies(file: Path) -> bytes | None:
-    """The content of a machine policies file (Windows), None if it is not there; Untrusted if it does not count."""
+    """The content of a machine policies file (Windows), None if it is not there; Untrusted if it does not count,
+    Busy if it is still held open by someone else after _BUSY_SECONDS."""
+    end = time.monotonic() + _BUSY_SECONDS
+    while True:
+        try:
+            return _read_machine_policies_once(file)
+        except Busy:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.1)
+
+
+def _read_machine_policies_once(file: Path) -> bytes | None:
     folder = _win_open(file.parent, directory=True)
     if folder is None:
         return None
@@ -1108,6 +1133,63 @@ def read_machine_policies(file: Path) -> bytes | None:
         raise Untrusted(f"{file} cannot be checked ({type(e).__name__}: {e})") from None
     finally:
         _win_close(folder)
+
+
+# The last machine policies read by handle, in the user's own profile: a standard user who holds the IT's file open
+# (sharing 0) does not make the other users' Grillo lose them. Another user cannot write in this profile; the user
+# himself can, but the policies are not a boundary against him (docs/installer.md). Used only when the file is held
+# open: a file that is not there means no machine policies, so policies the IT removes are gone.
+def _machine_copy() -> Path:
+    local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    return Path(local) / "Grillo" / "criteri-macchina.json"
+
+
+def _read_copy() -> dict[str, str]:
+    try:
+        data = json.loads(_machine_copy().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+
+
+def _write_copy(name: str, content: bytes | None) -> None:
+    """The copy of one machine policies file brought up to date (None: the file is not there, its copy goes)."""
+    copies = _read_copy()
+    try:
+        text = None if content is None else content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = None
+    if copies.get(name) == text:
+        return
+    if text is None:
+        copies.pop(name, None)
+    else:
+        copies[name] = text
+    target = _machine_copy()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(target.name + ".tmp")
+        temporary.write_text(json.dumps(copies, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(temporary, target)
+    except OSError as e:
+        log.info("The copy of the machine policies cannot be written (%s: %s)", type(e).__name__, e)
+
+
+def machine_policies(file: Path) -> bytes | None:
+    """read_machine_policies, with the user's last good copy when the file is held open by someone else."""
+    try:
+        content = read_machine_policies(file)
+    except Busy as e:
+        copy = _read_copy().get(file.name)
+        if copy is None:
+            raise Busy(f"{e}, and this profile has no copy of it") from None
+        reason = f"{e}: the last copy read is used"
+        if reason not in _untrusted_logged:
+            _untrusted_logged.add(reason)
+            log.warning("Machine policies %s", reason)
+        return copy.encode("utf-8")
+    _write_copy(file.name, content)
+    return content
 
 
 def _migrate_history(spec: Settings) -> list[str]:

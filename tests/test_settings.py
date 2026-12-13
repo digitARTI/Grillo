@@ -2,6 +2,8 @@
 # Copyright (C) 2026 digitARTI
 """Tests of settings saved by two processes (the Reader and the interface) on the same file."""
 
+import json
+
 from grillo import settings
 
 
@@ -90,6 +92,8 @@ def _machine(tmp_path, monkeypatch, write=True):
     """The real %PROGRAMDATA%\\Grillo layout in tmp_path, with a policies file that locks reader.rate."""
     monkeypatch.setenv("GRILLO_SETTINGS", str(tmp_path / "settings.json"))
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    monkeypatch.setattr(settings, "_BUSY_SECONDS", 0.3)
     for name in ("GRILLO_POLICIES", "GRILLO_CRITERI"):
         monkeypatch.delenv(name, raising=False)
     for spec in settings.SCHEMA.values():
@@ -111,6 +115,7 @@ class FakeWindows:
         self.aces: dict[str, list] = {}
         self.read: list = []
         self.on_missing = None
+        self.busy: set[str] = set()
         monkeypatch.setattr(settings, "_WINDOWS", True)
         monkeypatch.setattr(settings, "_win_open", self.open)
         monkeypatch.setattr(settings, "_win_info", self.info)
@@ -120,6 +125,8 @@ class FakeWindows:
         monkeypatch.setattr(settings, "_win_close", lambda h: None)
 
     def open(self, path, directory):
+        if path.name in self.busy:
+            raise settings.Busy(f"{path} is held open by another program")
         if not path.exists():
             if self.on_missing:
                 self.on_missing()
@@ -199,6 +206,91 @@ def test_machine_policies_made_after_the_check_are_not_read(tmp_path, monkeypatc
     assert fake.read == [] and by_path == []
 
 
+def test_a_locked_machine_policies_file_falls_back_to_the_last_good_copy(tmp_path, monkeypatch):
+    policies = _machine(tmp_path, monkeypatch)
+    fake = FakeWindows(monkeypatch)
+    copy = tmp_path / "Local" / "Grillo" / "criteri-macchina.json"
+    # Held open (sharing 0) by a standard user before any good read: no copy, so not trusted, and said why.
+    fake.busy.add("policies.json")
+    s = settings._open()
+    assert s.origin("reader.rate") != "bloccata" and "no copy of it" in s.problems["_criteri"]
+    assert not copy.exists()
+    # A good read keeps a copy in the user's profile; held open again, the copy counts.
+    fake.busy.clear()
+    assert _locked() and json.loads(copy.read_text(encoding="utf-8")) == {"policies.json": policies.read_text()}
+    fake.busy.add("policies.json")
+    assert _locked() and fake.read == [policies]  # the copy, not the file
+    # The IT removes the policies: they are gone, the copy is not used (and is forgotten).
+    fake.busy.clear()
+    policies.unlink()
+    assert not _locked() and json.loads(copy.read_text(encoding="utf-8")) == {}
+    copy.write_text(json.dumps({"policies.json": '{"locked": {"reader.rate": 7}}'}), encoding="utf-8")
+    assert not _locked()
+
+
+def test_a_short_lock_is_waited_out(tmp_path, monkeypatch):
+    _machine(tmp_path, monkeypatch)
+    fake = FakeWindows(monkeypatch)
+    fake.busy.add("policies.json")
+    real_sleep = settings.time.sleep
+
+    def sleep(seconds):
+        fake.busy.clear()  # the other program closes it
+        real_sleep(0)
+
+    monkeypatch.setattr(settings.time, "sleep", sleep)
+    assert _locked()
+
+
+def test_a_locked_machine_policies_file_on_windows(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    import pytest
+
+    if sys.platform != "win32":
+        pytest.skip("serve Windows")
+    policies = _machine(tmp_path, monkeypatch)
+    _protect(policies)
+    assert _locked()  # a good read: the copy is written
+    holder = subprocess.Popen([sys.executable, "-c", HOLD, str(policies)], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        assert _locked()  # from the copy, after the wait
+        (tmp_path / "Local" / "Grillo" / "criteri-macchina.json").unlink()
+        s = settings._open()
+        assert s.origin("reader.rate") != "bloccata" and "held open by another program" in s.problems["_criteri"]
+    finally:
+        holder.communicate("\n", timeout=30)
+
+
+# Another process that opens the file with sharing 0, as a standard user could, until it reads a line.
+HOLD = """
+import ctypes, sys
+from ctypes import wintypes
+k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+k32.CreateFileW.restype = wintypes.HANDLE
+k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                            wintypes.DWORD, wintypes.HANDLE]
+h = k32.CreateFileW(sys.argv[1], 0x80000000, 0, None, 3, 0, None)
+assert h not in (None, wintypes.HANDLE(-1).value), ctypes.get_last_error()
+print("held", flush=True)
+sys.stdin.readline()
+"""
+
+
+def _protect(policies):
+    """As an IT makes it: the folder protected, SYSTEM and the Administrators only, Users read; the file inherits."""
+    import subprocess
+
+    subprocess.run(["icacls", str(policies.parent), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F",
+                    "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX"], check=True, capture_output=True)
+    subprocess.run(["icacls", str(policies), "/reset"], check=True, capture_output=True)
+    for path in (policies.parent, policies):
+        subprocess.run(["icacls", str(path), "/setowner", "*S-1-5-32-544"], check=True, capture_output=True)
+
+
 def test_machine_policies_of_a_user_are_ignored_on_windows(tmp_path, monkeypatch):
     import subprocess
     import sys
@@ -208,12 +300,7 @@ def test_machine_policies_of_a_user_are_ignored_on_windows(tmp_path, monkeypatch
     if sys.platform != "win32":
         pytest.skip("serve Windows")
     policies = _machine(tmp_path, monkeypatch)
-    # As an IT makes it: the folder protected, SYSTEM and the Administrators only, Users read; the file inherits.
-    subprocess.run(["icacls", str(policies.parent), "/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F",
-                    "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX"], check=True, capture_output=True)
-    subprocess.run(["icacls", str(policies), "/reset"], check=True, capture_output=True)
-    for path in (policies.parent, policies):
-        subprocess.run(["icacls", str(path), "/setowner", "*S-1-5-32-544"], check=True, capture_output=True)
+    _protect(policies)
     assert _locked()
     # claude is an administrator: what it makes elevated belongs to the Administrators group. The owner of the
     # file is set to the user himself, as a standard user's file would be: no simulation.

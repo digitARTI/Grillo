@@ -90,6 +90,9 @@ def language() -> str:
         def both(folder: Path) -> list[Path]:
             # policies.json and criteri.json of one level both count; criteri.json comes last and wins where
             # they disagree (grillo/settings.py, policies_files): a new policies.json never hides a lock.
+            # Here the machine policies are read by path, without the checks of grillo/settings.py
+            # (read_machine_policies: only an administrator's file, by handle): only for the language of the few
+            # messages before Grillo starts, so the worst a forged file can do is the language of those messages.
             return [f for f in (folder / "policies.json", folder / "criteri.json") if f.exists()]
 
         def section(data: dict, *names: str) -> dict:
