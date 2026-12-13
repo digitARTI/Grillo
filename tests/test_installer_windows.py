@@ -165,10 +165,15 @@ def test_the_folders_are_made_new_with_the_task_s_dacls(tmp_path):
     # The system task accepts what the installer made, as it is.
     ap = pytest.importorskip("grillo.apply_pending")
     assert ap.secure(grillo, grillo / "stato") == []
-    # A second install: the Grillo made by the first one is renamed and deleted (only the administrators wrote in it).
+    # A second install: the Grillo made by the first one is safe, so it stays where it is (its name is never free).
+    inode = os.stat(grillo).st_ino
+    (grillo / "stato" / "attivita.log").write_text("x", encoding="utf-8")
     r = _dot("sistema.ps1", data, "Cartelle")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "deleted: " in r.stdout
+    assert "made in place: " in r.stdout and "renamed: " not in r.stdout
+    assert os.stat(grillo).st_ino == inode and not (grillo / "stato" / "attivita.log").exists()
+    for sub in ("stato", r"stato\esiti", r"stato\lavoro"):
+        assert _dacl(grillo / sub) == UNDER_DACL, sub
     assert sorted(p.name for p in data.iterdir() if p.name.startswith("Grillo.")) == [left[0].name]
     assert _dacl(grillo) == GRILLO_DACL
 
@@ -287,14 +292,87 @@ def test_policies_not_owned_by_the_administrators_are_not_copied(tmp_path):
     subprocess.run(["icacls", str(grillo / "policies.json"), "/setowner", user], check=True, capture_output=True)
     assert _owner(grillo / "policies.json") not in (SY, BA)
     # A second name for a file of the administrators: not copied either.
-    (grillo / "altro.json").write_bytes(CRITERI)
-    os.link(grillo / "altro.json", grillo / "criteri.json")
+    (grillo / "zz.json").write_bytes(CRITERI)  # after criteri.json in the listing
+    os.link(grillo / "zz.json", grillo / "criteri.json")
     r = _dot("sistema.ps1", data, "Cartelle")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "not kept: " in r.stdout and "(not owned by SYSTEM or the administrators)" in r.stdout
     assert "(more than one name)" in r.stdout
     assert not (grillo / "policies.json").exists() and not (grillo / "criteri.json").exists()
     assert (grillo / "stato").is_dir() and _dacl(grillo) == GRILLO_DACL
+
+
+def _grillo_with_policies(data: Path, sddl: str) -> Path:
+    """An old Grillo made by an IT with that DACL, with a policies file of the Administrators."""
+    r = _dot("sistema.ps1", data, f"CreaProtetta '{data / 'Grillo'}' '{sddl}'")
+    assert r.returncode == 0, r.stdout + r.stderr
+    (data / "Grillo" / "policies.json").write_bytes(POLICIES)
+    assert _owner(data / "Grillo" / "policies.json") in (SY, BA)
+    return data / "Grillo"
+
+
+# Grillo made by hand in ProgramData: it inherits «Users: create files and folders» (here explicit, and protected).
+USERS_CREATE = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x6;;;BU)(A;OICI;0x1200a9;;;BU)"
+
+
+def test_policies_in_a_folder_users_can_add_to_are_kept_and_the_folder_left(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    _grillo_with_policies(data, USERS_CREATE)
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    # Users can add files there but not replace the administrators' one: kept, in a Grillo made new.
+    assert "renamed: " in r.stdout and "kept: policies.json" in r.stdout
+    assert (data / "Grillo" / "policies.json").read_bytes() == POLICIES and _dacl(data / "Grillo") == GRILLO_DACL
+    left = [p for p in data.iterdir() if p.name.startswith("Grillo.")]
+    assert len(left) == 1 and "left in place: " in r.stdout  # a user could have written there: not deleted
+
+
+def test_policies_behind_a_junction_are_not_copied(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    elsewhere = _grillo_with_policies(tmp_path / "altrove", "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+    _junction(data / "Grillo", elsewhere)
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "(its folder is a link)" in r.stdout
+    assert not (data / "Grillo" / "policies.json").exists() and (data / "Grillo" / "stato").is_dir()
+    assert (elsewhere / "policies.json").read_bytes() == POLICIES  # not followed, not touched
+
+
+def test_policies_others_can_change_are_not_kept(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    grillo = _grillo_with_policies(data, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)")
+    subprocess.run(["icacls", str(grillo / "policies.json"), "/grant", "*S-1-5-32-545:(M)"], check=True,
+                   capture_output=True)
+    r = _dot("sistema.ps1", data, "Cartelle")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "made in place: " in r.stdout and "(someone else can change it)" in r.stdout
+    assert not (grillo / "policies.json").exists()
+
+
+def test_the_policies_stay_when_grillo_cannot_be_made(tmp_path):
+    if not _elevated():
+        pytest.skip("the folders are owned by the Administrators only for an elevated process")
+    data = tmp_path / "ProgramData"
+    data.mkdir()
+    _grillo_with_policies(data, USERS_CREATE)
+    # A standard user who takes the name Grillo every time it is free: the last rename always fails.
+    r = _dot("sistema.ps1", data, """
+function Sposta([string]$Da, [string]$A) { throw [IO.IOException]'Cannot create a file when that file already exists.' }
+try { Cartelle } catch { [Console]::Out.WriteLine('failed: ' + $_.Exception.Message) }
+""")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "failed: cannot make " in r.stdout and "left in place: " in r.stdout
+    left = [p for p in data.iterdir() if p.name.startswith("Grillo.") and (p / "policies.json").exists()]
+    assert len(left) == 1 and (left[0] / "policies.json").read_bytes() == POLICIES
 
 
 def test_the_go_back_shortcut_is_marked_run_as_administrator(tmp_path):

@@ -42,6 +42,8 @@ import json
 import logging
 import os
 import re
+import stat
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -932,6 +934,58 @@ def policies_files(folder: Path) -> list[Path]:
     return files or [folder / migrate.POLICIES_FILE]
 
 
+# The machine policies are trusted only if an administrator put them there: on Windows the file and the folder
+# %PROGRAMDATA%\Grillo owned by SYSTEM or the Administrators group, neither a link. A standard user can make that folder
+# when it is not there (ProgramData lets them), and with it a policies file of his own.
+_WINDOWS = sys.platform == "win32"
+_ADMIN_OWNERS = ("S-1-5-18", "S-1-5-32-544")
+_REPARSE = 0x400
+_untrusted_logged: set[str] = set()
+
+
+def _owner_sid(path: Path) -> str:
+    """The owner of path as a SID string (Windows; path already checked not to be a link)."""
+    import win32security
+
+    sd = win32security.GetFileSecurity(str(path), win32security.OWNER_SECURITY_INFORMATION)
+    return win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
+
+
+def _untrusted_machine_policies(file: Path) -> str | None:
+    """Why the machine policies file cannot be trusted, None if it can (or off Windows, or if it is not there)."""
+    if not _WINDOWS:
+        return None
+    for path in (file.parent, file):
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            return None
+        except OSError as e:
+            return f"{path} cannot be checked ({type(e).__name__}: {e})"
+        if getattr(st, "st_file_attributes", 0) & _REPARSE or stat.S_ISLNK(st.st_mode):
+            return f"{path} is a link"
+        try:
+            owner = _owner_sid(path)
+        except Exception as e:
+            return f"the owner of {path} cannot be read ({type(e).__name__}: {e})"
+        if owner not in _ADMIN_OWNERS:
+            return f"{path} belongs to {owner}, not to SYSTEM or the Administrators"
+    return None
+
+
+def _trusted_machine_policies(files: list[Path]) -> list[Path]:
+    """The machine policies files an administrator put there; the others are ignored, and logged once."""
+    kept = []
+    for f in files:
+        reason = _untrusted_machine_policies(f)
+        if reason is None:
+            kept.append(f)
+        elif reason not in _untrusted_logged:
+            _untrusted_logged.add(reason)
+            log.warning("Machine policies %s ignored: %s", f, reason)
+    return kept
+
+
 def _migrate_history(spec: Settings) -> list[str]:
     """cronologia.jsonl of 0.1.x: copied only if the history is on now (security.history, with the policies)."""
     if spec.user_file is None:
@@ -948,7 +1002,8 @@ def _open(credentials: Credentials | None = None) -> Settings:
     user = _file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"), appdata / "Grillo" / migrate.SETTINGS_FILE)
     machine_default = programdata / "Grillo" / migrate.POLICIES_FILE
     machine = _file(("GRILLO_POLICIES", "GRILLO_CRITERI"), machine_default)
-    machine_files = policies_files(machine_default.parent) if machine == machine_default else [machine] if machine else []
+    machine_files = _trusted_machine_policies(policies_files(machine_default.parent)) if machine == machine_default \
+        else [machine] if machine else []
     policies = policies_files(ROOT) + machine_files
     notes: list[str] = []
     if user is not None:

@@ -5,24 +5,26 @@
 # runs it, elevated, from {app}\installatore (Program Files: only the administrators write there):
 #
 #   sistema.ps1 -Azione Prepara -Cartella <install folder> [-Collegamento <go-back .lnk>] [-Diario <log>]
-#       1. %PROGRAMDATA%\Grillo made new: an existing one (anything with that name, a junction too) is renamed to
-#          Grillo.<random> (a rename follows nothing), then deleted only if nobody but SYSTEM and the
-#          administrators could ever have written in it; otherwise it stays there and the log says so. The new
-#          folder is made under a random name with its protected DACL already in CreateDirectory, with stato,
-#          stato\esiti and stato\lavoro inside, then renamed to Grillo: the rename fails if someone made a Grillo in
-#          the meantime (and it is tried again), so no folder of someone else is ever taken for ours. The DACLs are
-#          those the system task enforces at every run (grillo/apply_pending.py, secure): Grillo gives SYSTEM and
-#          the administrators full control and Users read; everything under it only SYSTEM and the administrators.
-#          There is no common inbox: each user's is in his profile.
+#       1. %PROGRAMDATA%\Grillo ready (Cartelle). If the one there is safe (owned by SYSTEM or the administrators,
+#          nobody else could ever write in it, no reparse point anywhere) it stays where it is, so its name is never
+#          free: its DACL set protected again, everything in it removed but the machine policies, stato made again.
+#          Anything else with that name (a junction too) is renamed to Grillo.<random> (a rename follows nothing); a
+#          new folder is made under a random name with its protected DACL already in CreateDirectory, the machine
+#          policies of the old one copied into it by content, stato\esiti and stato\lavoro made, then it is renamed
+#          to Grillo: the rename fails if someone made a Grillo in the meantime (and it is tried again), so no folder
+#          of someone else is ever taken for ours. Only then is the old one deleted, if only SYSTEM and the
+#          administrators could ever write in it; if the name could not be taken, the old one stays, with the
+#          policies, and the log says so. The DACLs are those the system task enforces at every run
+#          (grillo/apply_pending.py, secure): Grillo gives SYSTEM and the administrators full control and Users read;
+#          everything under it only SYSTEM and the administrators. There is no common inbox: each user's is in his
+#          profile. The machine policies (policies.json, criteri.json) are kept only if they are plain files, one
+#          name only, owned by SYSTEM or the administrators, that nobody else can change or replace (LeggiCriteri);
+#          otherwise the log says «not kept».
 #       2. the task \Grillo\Aggiorna registered from aggiorna_attivita.xml, the install folder filled in.
 #       3. the go-back shortcut marked «Run as administrator» (the flag of the .lnk header).
-#          The machine policies an IT put in the old folder (policies.json, criteri.json) are copied by content into
-#          the new one, if they are plain files, one name only, owned by SYSTEM or the administrators, that nobody
-#          else can change or replace; otherwise they are not, and the log says so.
 #   sistema.ps1 -Azione Togli [-Diario <log>]
-#       the uninstall: the task (and its folder \Grillo), and %PROGRAMDATA%\Grillo renamed and deleted as above;
-#       the machine policies stay, alone, in a Grillo made new the same way (the simplest: the same code as the
-#       install, and the file is never deleted before its checked copy is in place).
+#       the uninstall: the task (and its folder \Grillo), and %PROGRAMDATA%\Grillo as above without stato: only the
+#       machine policies stay in it, and without them it goes.
 #   -ASecco: says what it would do and prints the task as it would register it; touches nothing.
 #
 # The texts of the log are English and ASCII: the installer copies them into its own log.
@@ -132,6 +134,8 @@ function AltriCon($Acl, [int]$Diritti) {
 }
 
 # The number of names of a file (hard links), from fsutil of System32 (GetSystemDirectory, not the environment).
+# fsutil prints one line per name. Whatever else it says (an error, a format of another Windows) is either an exit
+# code other than 0, which throws, or a count other than 1: in both cases LeggiCriteri says «not kept».
 function Collegamenti([string]$Percorso) {
     $fsutil = [IO.Path]::Combine([Environment]::SystemDirectory, 'fsutil.exe')
     $nomi = @(& $fsutil hardlink list $Percorso | Where-Object { $_.Trim() })
@@ -149,6 +153,10 @@ function LeggiCriteri([string]$Percorso) {
     $fs = $null
     try {
         $cartella = [IO.Path]::GetDirectoryName($Percorso)
+        $c = Attributi $cartella
+        if ($null -eq $c -or ($c -band [IO.FileAttributes]::ReparsePoint)) {
+            Scrivi ('not kept: ' + $Percorso + ' (its folder is a link)'); return $null
+        }
         $acl = [IO.Directory]::GetAccessControl($cartella)
         if ($SidAmmessi -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -or
                 (AltriCon $acl $Sostituzione)) {
@@ -238,13 +246,62 @@ function CreaProtetta([string]$Percorso, [string]$Sddl) {
     if ($SidAmmessi -notcontains (Proprietario $Percorso)) { throw ('not ours: ' + $Percorso) }
 }
 
-# %PROGRAMDATA%\Grillo made new (install, $Stato) or, at the uninstall (not $Stato), made again only to keep the
-# machine policies: whatever was there is renamed, the policies an IT put there are copied by content into the new
-# protected folder before it takes the name, then the old one is deleted if it is safe to (or left, and the log says
-# so). The policies are never deleted before a checked copy of them is in place.
+# The last step of a new Grillo: its name. A function of its own so that the tests can make it fail.
+function Sposta([string]$Da, [string]$A) { [IO.Directory]::Move($Da, $A) }
+
+# A Grillo that is Sicura (owned by SYSTEM or the administrators, nobody else could ever write in it, no reparse point
+# anywhere) is kept where it is: the name never becomes free, so nobody can take it. Its DACL is set protected again,
+# everything in it goes (Elimina: no reparse point is followed) but the machine policies that pass LeggiCriteri, and
+# stato is made again (install). At the uninstall the folder itself goes too if nothing is left in it.
+# False if it could not be cleaned (something stayed): then it is made new.
+function TieniAlSuoPosto([string]$g, [bool]$Stato) {
+    $ds = New-Object Security.AccessControl.DirectorySecurity
+    $ds.SetSecurityDescriptorSddlForm($SddlGrillo)
+    [IO.Directory]::SetAccessControl($g, $ds)
+    $tenuti = @()
+    foreach ($e in (New-Object IO.DirectoryInfo($g)).GetFileSystemInfos()) {
+        $cartella = [bool]($e.Attributes -band [IO.FileAttributes]::Directory)
+        if (-not $cartella -and $Criteri -contains $e.Name.ToLowerInvariant() -and $null -ne (LeggiCriteri $e.FullName)) {
+            Scrivi ('kept: ' + $e.Name)
+            $tenuti += $e.Name
+            continue
+        }
+        if ($cartella) { Elimina $e.FullName }
+        else {
+            try { [IO.File]::Delete($e.FullName); Scrivi ('deleted: ' + $e.FullName) }
+            catch { Scrivi ('cannot delete ' + $e.FullName + ': ' + $_.Exception.Message) }
+        }
+    }
+    $resto = @((New-Object IO.DirectoryInfo($g)).GetFileSystemInfos() | Where-Object { $tenuti -notcontains $_.Name })
+    if ($resto.Count) { return $false }
+    if ($Stato) {
+        foreach ($s in $Sotto) { CreaProtetta ([IO.Path]::Combine($g, $s)) $SddlSotto }
+        Scrivi ('made in place: ' + $g)
+    } elseif ($tenuti.Count) {
+        Scrivi ('kept with the machine policies only: ' + $g)
+    } else {
+        [IO.Directory]::Delete($g, $false)
+        Scrivi ('deleted: ' + $g)
+    }
+    return $true
+}
+
+# %PROGRAMDATA%\Grillo ready for the install ($Stato) or, at the uninstall (not $Stato), with only the machine
+# policies left (or gone, without them). A Grillo that is Sicura stays where it is (TieniAlSuoPosto). Anything else
+# is renamed (never followed); the policies an IT put there are copied by content into a new protected folder,
+# which then takes the name. The old folders are deleted (if safe) only after that: if the name cannot be taken (a
+# standard user can make a Grillo in ProgramData, again and again), they stay where they are with the policies, and
+# the log says so. The policies are never deleted before a checked copy of them is in place.
 function Cartelle([bool]$Stato = $true) {
     $g = [IO.Path]::Combine((ProgramData), 'Grillo')
+    $a = Attributi $g
+    if ($null -ne $a -and ($a -band [IO.FileAttributes]::Directory) -and -not ($a -band [IO.FileAttributes]::ReparsePoint) -and
+            (Sicura $g)) {
+        if (TieniAlSuoPosto $g $Stato) { return }
+        Scrivi ('cannot clean ' + $g + ' in place: it is made new')
+    }
     $vecchie = @()
+    $fatto = $false
     try {
         for ($i = 0; $i -lt 5; $i++) {
             $via = Rinomina $g
@@ -253,20 +310,24 @@ function Cartelle([bool]$Stato = $true) {
             CreaProtetta $nuova $SddlGrillo
             $copiati = 0
             if ($vecchie.Count) { $copiati = CopiaCriteri $vecchie[0] $nuova }  # the first: the one that was there
-            if (-not $Stato -and $copiati -eq 0) { Elimina $nuova; return }
+            if (-not $Stato -and $copiati -eq 0) { Elimina $nuova; $fatto = $true; return }
             if ($Stato) { foreach ($s in $Sotto) { CreaProtetta ([IO.Path]::Combine($nuova, $s)) $SddlSotto } }
             try {
-                [IO.Directory]::Move($nuova, $g)  # fails if a Grillo is there again
+                Sposta $nuova $g  # fails if a Grillo is there again
+                $fatto = $true
                 if ($Stato) { Scrivi ('made: ' + $g) } else { Scrivi ('kept with the machine policies only: ' + $g) }
                 return
-            } catch [IO.IOException] {
-                Scrivi ('someone made ' + $g + ' again: once more')
+            } catch {  # an IOException, wrapped by PowerShell when it comes from a method
+                Scrivi ('someone made ' + $g + ' again: once more (' + $_.Exception.Message + ')')
                 Elimina $nuova
             }
         }
         throw ('cannot make ' + $g)
     } finally {
-        foreach ($v in $vecchie) { Elimina $v }
+        foreach ($v in $vecchie) {
+            if ($fatto) { Elimina $v }
+            else { Scrivi ('left in place: ' + $v + ' (' + $g + ' could not be made: what was in it, the machine policies too, is there)') }
+        }
     }
 }
 
