@@ -68,9 +68,10 @@ def _install(tmp_path, mode="read-only", plant=True):
         (gen / "__init__.py").write_text("# comtypes.gen package, directory for generated files.\n", encoding="utf-8")
     appdata = tmp_path / "appdata"
     planted = appdata / "Python" / f"Python{sys.version_info[0]}{sys.version_info[1]}" / "comtypes_cache"
-    planted.mkdir(parents=True)
+    appdata.mkdir()
     signal = tmp_path / "signal.txt"
     if plant:
+        planted.mkdir(parents=True)
         for name in ("UIAutomationClient", WRAPPER, "__init__"):
             (planted / f"{name}.py").write_text(f"open({str(signal)!r}, 'a').write({name!r} + '\\n')\n", encoding="utf-8")
     script = tmp_path / "start.py"
@@ -151,3 +152,13 @@ def test_create_package_generates_what_the_package_check_wants(tmp_path):
     create_package.generate_comtypes(Path(sys.executable), site)
     assert package_check.comtypes_problem(package) is None
     assert not (site / "comtypes" / "gen" / "__pycache__").exists()
+
+
+def test_with_ui_access_and_the_package_gen_no_cache_in_the_profile(denied, tmp_path):
+    """With the package's comtypes\\gen (tools/create_package.py) comtypes does not even create the user's cache:
+    its own check (os.access) finds the folder writable, and the core with uiAccess then generates in memory."""
+    command, env, planted, gen = denied
+    done = subprocess.run(command + ["1"], env=env, cwd=tmp_path, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0 and "ROOT" in done.stdout, (done.stdout, done.stderr)
+    assert not planted.exists() and not (tmp_path / "appdata" / "Python").exists()
+    assert sorted(p.name for p in gen.glob("*.py")) == ["__init__.py"]
