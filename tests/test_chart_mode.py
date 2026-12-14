@@ -2,6 +2,8 @@
 # Copyright (C) 2026 digitARTI
 """The chart explorer (grillo/chart_mode.py)."""
 
+from pathlib import Path
+
 import pytest
 
 from grillo import chart, chart_mode, i18n
@@ -153,4 +155,52 @@ def test_unknown_key_is_silent():
 
 
 def test_pure_module_has_no_windows_imports():
-    assert not hasattr(chart_mode, "ctypes")
+    source = Path(chart_mode.__file__).read_text(encoding="utf-8")
+    imports = [l for l in source.splitlines() if l.startswith(("import ", "from "))]
+    assert not any(w in l for l in imports for w in ("ctypes", "keys", "win32", "comtypes"))
+
+
+def _mixed():
+    return Chart("Rete", "misurato", False, 1, [Series("Invio", "bps", [0.0] * 60), Series("Ricezione", "bps", [])])
+
+
+def test_empty_series_among_full_ones_does_not_crash():
+    e = Explorer([_mixed()])
+    assert e.key(DOWN, False).phrases == ["Grillo non misura questo grafico"]
+    for vk in (LEFT, RIGHT, HOME, END, PAGE_UP, M, S):
+        assert e.key(vk, False).phrases == ["Grillo non misura questo grafico"]
+    assert e.key(UP, False).phrases == ["Invio, adesso, 0 Kbps"]
+
+
+def test_opening_on_an_empty_first_series():
+    c = Chart("Rete", "misurato", False, 1, [Series("Invio", "bps", []), Series("Ricezione", "bps", [0.0] * 60)])
+    e = Explorer([c])
+    assert e.opening() == ["Grillo non misura questo grafico"]
+    assert e.key(DOWN, False).phrases == ["Ricezione, adesso, 0 Kbps"]
+
+
+def test_no_charts_and_seriesless_chart():
+    for e in (Explorer([]), Explorer([Chart("X", "misurato", False, 1, [])])):
+        assert e.opening() == ["Grillo non misura questo grafico"]
+        for vk in (LEFT, DOWN, UP, S, M, HOME, TAB, MINUS, PLUS):
+            assert e.key(vk, False).phrases == ["Grillo non misura questo grafico"]
+        assert e.key(C, False).copy is not None
+        assert e.key(ESC, False).leave
+        assert e.replace([], None) == ["Grillo non misura questo grafico"]
+
+
+def test_extreme_of_an_all_none_series():
+    c = Chart("Rete", "misurato", False, 1, [Series("Invio", "bps", [None, None])])
+    assert Explorer([c]).key(M, False).phrases == ["Grillo non misura questo grafico"]
+
+
+def test_replace_without_long_history_goes_back_to_now():
+    e = Explorer([_cpu()], long_charts=[_cpu(step=10)])
+    e.key(MINUS, False)
+    e.key(PAGE_UP, False)
+    assert e.replace([_cpu([5] * 60)], None) == ["adesso, 5%"]
+
+
+def test_long_charts_must_match():
+    with pytest.raises(AssertionError):
+        Explorer([_cpu()], long_charts=[])

@@ -18,6 +18,7 @@ VK_PAGE_UP, VK_PAGE_DOWN, VK_END, VK_HOME = 0x21, 0x22, 0x23, 0x24
 VK_LEFT, VK_UP, VK_RIGHT, VK_DOWN = 0x25, 0x26, 0x27, 0x28
 VK_ADD, VK_SUBTRACT, VK_OEM_PLUS, VK_OEM_MINUS = 0x6B, 0x6D, 0xBB, 0xBD
 VK_C, VK_M, VK_R, VK_S = ord("C"), ord("M"), ord("R"), ord("S")
+_NOTHING = Chart("", "misurato", False, None, [])  # stands in when there is no chart at all
 PAGE = 10  # points moved by PageUp / PageDown
 
 
@@ -33,8 +34,9 @@ class Explorer:
     """The position (chart, series, point, 60 seconds or 10 minutes) and what each key says."""
 
     def __init__(self, charts: list[Chart], start: int = 0, long_charts: list[Chart] | None = None):
+        assert long_charts is None or len(long_charts) == len(charts), "long_charts must match charts"
         self.charts, self.long_charts = charts, long_charts
-        self.chart = min(max(start, 0), len(charts) - 1)
+        self.chart = min(max(start, 0), max(len(charts) - 1, 0))
         self.series = 0
         self.long = False
         self.index = self._last()
@@ -42,16 +44,19 @@ class Explorer:
     # state
 
     def _current(self) -> Chart:
-        return (self.long_charts if self.long else self.charts)[self.chart]
+        shown = self.long_charts if self.long else self.charts
+        return shown[self.chart] if shown else _NOTHING
 
     def _count(self) -> int:
-        return len(self._current().series[self.series].values)
+        series = self._current().series
+        return len(series[self.series].values) if self.series < len(series) else 0
 
     def _last(self) -> int:
         return max(self._count() - 1, 0)
 
     def _has_data(self) -> bool:
-        return any(s.values for s in self._current().series)
+        """Whether the current series has points to speak about."""
+        return self._count() > 0
 
     def _point(self) -> str:
         return charts_model.point_phrase(self._current(), self.series, self.index)
@@ -76,10 +81,11 @@ class Explorer:
         """A new snapshot: same chart, series and length, same distance from "now", clamped."""
         ago = self._last() - self.index
         self.charts, self.long_charts = charts, long_charts
-        self.chart = min(self.chart, len(charts) - 1)
+        assert long_charts is None or len(long_charts) == len(charts), "long_charts must match charts"
+        self.chart = min(self.chart, max(len(charts) - 1, 0))
         if self.long and long_charts is None:
-            self.long = False
-        self.series = min(self.series, len(self._current().series) - 1)
+            self.long, ago = False, 0  # the distance was in 10-second points: back to "now"
+        self.series = min(self.series, max(len(self._current().series) - 1, 0))
         self.index = max(self._last() - ago, 0)
         if not self._has_data():
             return self._enter()
@@ -90,6 +96,8 @@ class Explorer:
             return Reply([_("Chart exploration closed")], leave=True)
         if vk == VK_R:
             return Reply(refresh=True)
+        if not self._current().series and vk != VK_C:
+            return Reply(self._enter())  # nothing to explore: every key repeats it
         if vk == VK_TAB:
             return Reply(self._tab(-1 if shift else 1))
         if vk in (VK_OEM_MINUS, VK_SUBTRACT):
@@ -98,14 +106,14 @@ class Explorer:
             return Reply(self._length(False))
         if vk == VK_C:
             return Reply([_("Data copied")], copy=charts_model.as_text(self._current()))
+        if vk in (VK_UP, VK_DOWN):
+            return Reply(self._change_series(-1 if vk == VK_UP else 1))
         if not self._has_data():
             return Reply(self._enter())
         if vk == VK_S:
             return Reply([charts_model.stats_phrase(self._current(), self.series)])
         if vk == VK_M:
             return Reply(self._extreme(shift))
-        if vk in (VK_UP, VK_DOWN):
-            return Reply(self._change_series(-1 if vk == VK_UP else 1))
         moves = {VK_LEFT: -1, VK_RIGHT: 1, VK_PAGE_UP: -PAGE, VK_PAGE_DOWN: PAGE,
                  VK_HOME: -self._count(), VK_END: self._count()}
         if vk in moves:
@@ -124,7 +132,7 @@ class Explorer:
     def _extreme(self, lowest: bool) -> list[str]:
         st = charts_model.stats(self._current().series[self.series].values)
         if st is None:
-            return [_("no data")]
+            return [_("Grillo does not measure this chart")]
         self.index = st.minimum_at if lowest else st.maximum_at
         return [self._point()]
 
@@ -133,9 +141,12 @@ class Explorer:
         if target < 0:
             return [_("First series")]
         if target >= len(self._current().series):
-            return [_("Last series")]
+            return [_("Last series")] if self._current().series else self._enter()
+        came_from_nothing = not self._has_data()
         self.series = target
-        self.index = min(self.index, self._last())
+        self.index = self._last() if came_from_nothing else min(self.index, self._last())
+        if not self._has_data():
+            return self._enter()
         return [f"{self._current().series[target].name}, {self._point()}"]
 
     def _tab(self, step: int) -> list[str]:
@@ -152,6 +163,6 @@ class Explorer:
         if long and self.long_charts is None:
             return [_("Only 60 seconds for this chart")]
         if long != self.long:
-            self.long, self.series = long, min(self.series, len(self._current().series) - 1)
+            self.long, self.series = long, min(self.series, max(len(self._current().series) - 1, 0))
             self.index = self._last()
         return self._enter()
