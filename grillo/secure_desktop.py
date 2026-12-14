@@ -30,6 +30,8 @@ EXIT_NOT_ALL_USERS = 142   # not an install for all users
 EXIT_CODE_WRITABLE = 143   # the code or Python can be changed by the user
 EXIT_DISABLED = 144        # the user turned it off (reader.secure_desktop)
 EXIT_FAILED = 1            # the reduced reader stopped on an error (its class is in the log)
+HARD_MARGIN = 60.0         # seconds after MAX_LIFE: the whole process ends, whatever it is doing
+_Timer = threading.Timer   # a name of its own so the tests can stand in for it
 
 FOLDERID_ROAMING_APP_DATA = "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D"
 FOLDERID_PROFILE = "5E6C858F-0E22-4760-9AFE-EA3317B67173"
@@ -355,6 +357,19 @@ def _end(code: int) -> NoReturn:
     os._exit(code)
 
 
+def _too_long() -> None:
+    log.error("Hard time limit reached: ending the process")
+    _end(EXIT_FAILED)
+
+
+def _hard_limit() -> None:
+    """MAX_LIFE counts only inside until_done: a reader that hangs before it (after take_mutex, loading a voice or
+    the braille display) would leave a SYSTEM process holding the mutex. A daemon timer ends the process."""
+    timer = _Timer(secure_mode.MAX_LIFE + HARD_MARGIN, _too_long)
+    timer.daemon = True
+    timer.start()
+
+
 def run() -> NoReturn:
     """The secure copy: the checks, then the reduced reader. Always ends the process (SystemExit for a failed check,
     _end afterwards)."""
@@ -369,6 +384,7 @@ def run() -> NoReturn:
         raise SystemExit(code)
     _open_log()   # all the checks passed: the code is the installation's
     log.info("Started")
+    _hard_limit()
     try:
         values = _settings()
     except Exception as error:

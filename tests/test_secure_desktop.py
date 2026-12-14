@@ -167,6 +167,18 @@ def _exit_by_raising(code):
     raise SystemExit(code)
 
 
+class _FakeTimer:
+    """threading.Timer that only records: the hard limit of run() is tested without waiting 16 minutes."""
+    made: list["_FakeTimer"] = []
+
+    def __init__(self, interval, function):
+        self.interval, self.function, self.daemon, self.started = interval, function, False, False
+        _FakeTimer.made.append(self)
+
+    def start(self):
+        self.started = True
+
+
 def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=True, trusted=True, patch_log=True,
               keep_serve=False):
     """run() with the Windows parts faked; returns (exit code, the order of the calls, the folder of the log)."""
@@ -197,6 +209,8 @@ def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=
     if not keep_serve:
         monkeypatch.setattr(secure_desktop, "_serve", step("reader", 0))
     monkeypatch.setattr(secure_desktop, "_end", _exit_by_raising)
+    monkeypatch.setattr(secure_desktop, "_Timer", _FakeTimer)
+    _FakeTimer.made.clear()
     with pytest.raises(SystemExit) as stop:
         secure_desktop.run()
     for handler in list(root.handlers):
@@ -224,6 +238,26 @@ def test_run_141_and_142_write_nothing_and_load_nothing(monkeypatch, tmp_path, f
     assert calls[-1] == last and "trusted" not in calls
     assert not log_file.exists()
     assert "grillo.apply_pending" not in sys.modules
+
+
+def test_run_has_a_hard_limit_for_the_whole_process(monkeypatch, tmp_path):
+    """MAX_LIFE counts only inside until_done: a reader that hangs before it (after take_mutex, say) must not leave
+    a SYSTEM process holding the mutex. A daemon timer ends the process with EXIT_FAILED after MAX_LIFE + 60 s."""
+    from grillo import secure_mode
+
+    code, _calls, _log = _fake_run(monkeypatch, tmp_path)
+    assert code == 0
+    [timer] = _FakeTimer.made
+    assert timer.interval == secure_mode.MAX_LIFE + 60 and timer.daemon and timer.started
+    with pytest.raises(SystemExit) as stop:
+        timer.function()
+    assert stop.value.code == secure_desktop.EXIT_FAILED == 1
+
+
+@pytest.mark.parametrize("fault", [{"system": False}, {"desk": "Default"}, {"all_users": False}, {"trusted": False}])
+def test_no_timer_when_a_check_fails(monkeypatch, tmp_path, fault):
+    code, _calls, _log = _fake_run(monkeypatch, tmp_path, **fault)
+    assert code in (140, 141, 142, 143) and _FakeTimer.made == []
 
 
 def test_run_order_and_a_clean_pass(monkeypatch, tmp_path):
