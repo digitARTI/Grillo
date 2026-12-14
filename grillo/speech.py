@@ -42,7 +42,7 @@ from typing import Callable
 import numpy as np
 
 from . import events  # noqa: F401  sets multithreaded COM before pythoncom is loaded
-from . import secure_mode, voices
+from . import secure_mode, secure_settings, voices
 from .settings import read
 from .languages import is_voice_language
 
@@ -131,6 +131,8 @@ class Speaker:
         self._family = "onecore"  # the Windows engine really used (see _choose)
         self.speed = read("reader.rate")  # within SPEED: the limits are in the schema
         self.volume = read("reader.volume")
+        if secure_mode.ACTIVE:   # the copy on the UAC prompt is never too low to hear
+            self.volume = max(self.volume, secure_settings.MIN_VOLUME)
         self.pronunciation = None  # the pronunciation dictionary (dictionary.Pronunciation), if there is one
         self.on_spoken = None   # (number, "finito" (finished) or "interrotto" (interrupted)) of an assistant piece
         # (text, milliseconds from the request to the first sound): for the logs and the test bench

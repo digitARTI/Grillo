@@ -157,6 +157,7 @@ _JOBS = {
     "notifica": "_notification",
     "notifica_subito": "_notification_now",
     "output_console": "_output_console",
+    "protetto_finestra": "_secure_window",
     "protetto_inizio": "_secure_start",
     "proposta_nome": "_proposed_name",
     "rapido": "_quick",
@@ -392,7 +393,9 @@ class Reader:
                                       lambda name, role, t: self._q.put(("scelta", name, role, t)),
                                       lambda: time.perf_counter() - self._key_at < AFTER_CHANGE)
         # Java programs (Swing): Windows sees only the frame, the rest is asked of Java (java.py).
-        self.java = java.Bridge(lambda t: self._q.put(("guarda", t)), lambda d, t: self._q.put(("menu_java", d, t)))
+        # Not on the secure desktop: there is no Java program nor browser there (their modules are left out, see _state).
+        self.java = None if secure else java.Bridge(lambda t: self._q.put(("guarda", t)),
+                                                    lambda d, t: self._q.put(("menu_java", d, t)))
         self.announcements = events.Announcements(lambda text, pid, t: self._q.put(("annuncio", text, pid, t)),
                                       lambda t: self._q.put(("guarda", t)),
                                       lambda text, pid, att, t, interrupt:
@@ -406,7 +409,7 @@ class Reader:
         self.intake = self.receivers.intake
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
-        self.web = web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
+        self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
@@ -519,6 +522,8 @@ class Reader:
         self._backlog = receivers.Backlog()  # how much app voice is still waiting (only from the reader's thread)
         # The per-program modules (app_modules/): they read the engines above (self.java, self.web) from the reader.
         self.app_modules = Registry.stock(self, window_name)
+        if self.secure:   # no Java bridge nor web page on the secure desktop (self.java, self.web are None)
+            self.app_modules.app_modules = [m for m in self.app_modules.app_modules if m.name not in ("java", "web")]
         self.module = self.app_modules.default  # the module of the announced focus
         self.rotor = Rotor()
         self._bar_map = braille_keys.key_map(_file_braille_keys(), _command_methods())
@@ -871,7 +876,7 @@ class Reader:
         if g.keys not in ({"forward"}, {"back"}):
             self.voice.silence()   # like a keyboard key; scrolling does not: reading is followed with the finger
         action = self._bar_map.get(braille_keys.key(g.keys))
-        if secure_mode.ACTIVE and self._bar_acts(g, action):
+        if self.secure and self._bar_acts(g, action):
             # SendInput does not reach the secure desktop: system keys, typing and routing are refused.
             self._typing.end()
             self._secure_refusal()
@@ -915,13 +920,13 @@ class Reader:
         kind, what = action.split(":", 1)
         if kind == "display" and what == "forward":
             # Only in a field that wraps: in a one-line one (addresses, search) down would choose a suggestion.
-            if (not self.braille.forward() and not secure_mode.ACTIVE and self.braille.with_cursor()
+            if (not self.braille.forward() and not self.secure and self.braille.with_cursor()
                     and self._more_lines(time.perf_counter())):
                 # At the end of a field's line we go to the next line, from the start (as in NVDA).
                 self._bar_arrow(0x28)
                 self._bar_arrow(0x24)
         elif kind == "display" and what == "back":
-            if (not self.braille.back() and not secure_mode.ACTIVE and self.braille.with_cursor()
+            if (not self.braille.back() and not self.secure and self.braille.with_cursor()
                     and self._more_lines(time.perf_counter())):
                 # At the start of a field's line we go back to the end of the previous line.
                 self._bar_arrow(0x26)
@@ -1453,6 +1458,8 @@ class Reader:
     # --- web pages (web.py) ---------------------------------------------------------------------
 
     def _index(self, hwnd: int, index) -> None:
+        if self.web is None:
+            return
         self.web.ready_flag(hwnd, index, events.focus_now())
 
     def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
@@ -1461,6 +1468,8 @@ class Reader:
         self._with_echo(lambda: self._quick_web(ctrl_alt, shift, vk, t), reading=True)
 
     def _quick_web(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
+        if self.web is None:
+            return
         self._key_at, self._read, self._word = t, None, ""
         self.voice.origin = t
         to_activate = self.web.quick(ctrl_alt, shift, vk, t)
@@ -1649,7 +1658,7 @@ class Reader:
         """Runs a command of the reader (keyboard, braille keys, channel). counted: the presses in a row of the
         same method count (a reading command pressed again spells); the assistant's channel always counts 1."""
         self.voice.origin = t  # the delay is counted from the key, not from when the sentence is ready
-        if secure_mode.ACTIVE and not command_gate.secure_allowed(method):
+        if self.secure and not command_gate.secure_allowed(method):
             log.info("Command refused on the secure desktop: %s", method)
             self._secure_refusal()
             return
@@ -1728,15 +1737,15 @@ class Reader:
         self._spell(text, self._spell_mode() == "phonetic", d)
 
     def read_title(self) -> None:
-        self._read_or_spell(_title(_front_window()), _("Untitled window"), written=False)
+        self._read_or_spell(_title(_front_window(self.secure)), _("Untitled window"), written=False)
 
     def where_am_i(self) -> None:
         d = self._focus_now()
-        title = _title(_front_window()) or _("untitled window")
+        title = _title(_front_window(self.secure)) or _("untitled window")
         self.voice.say(f"{title}. {phrase(d)}" if d else title)
 
     def read_window(self) -> None:
-        window = _front_window()
+        window = _front_window(self.secure)
         self.voice.say(_title(window) or _("Untitled window"))
         self._window_generation = self.voice.generation()  # a key pressed meanwhile also silences the rest
         # In the background: with thousands of elements (a full folder) reading them all takes seconds, and
@@ -1748,12 +1757,19 @@ class Reader:
         timer.start()
 
     def _secure_start(self) -> None:
-        """The copy on the secure desktop is ready: the prompt as Grillo+B reads it (title, text, program, publisher,
-        buttons), then the element with the focus, also on the bar."""
-        window = _front_window()
+        """The copy on the secure desktop is ready: the prompt as Grillo+B reads it (title, then text, program,
+        publisher, buttons read in the background, as read_window: a UI Automation call that hangs does not stop the
+        keys), then the element with the focus (_secure_window)."""
+        window = _front_window(True)
         self.voice.say(_title(window) or _("Untitled window"))
-        for text in _window_phrases(window):
-            self.voice.say(text, interrupt=False)
+        self._window_generation = self.voice.generation()
+        self._in_background(lambda hwnd: (hwnd, _window_phrases(hwnd)), window, event="protetto_finestra")
+
+    def _secure_window(self, n: int, was_read: tuple[int, list[str]] | str, t: float) -> None:
+        """The prompt read (see _secure_start): said as Grillo+B says it, then the focus, also on the bar."""
+        self._window_read(n, was_read, t)
+        if n != self._open_request:
+            return   # meanwhile a command asked for something else: the focus is not said on top of it
         d = self._focus_now()
         if d:
             self._last_element = d
@@ -2014,7 +2030,7 @@ class Reader:
         self.voice.say(events.status_bar(user32.GetForegroundWindow()) or _("No status bar"))
 
     def read_selection(self) -> None:
-        if secure_mode.ACTIVE and self._refuse_password():
+        if self.secure and self._refuse_password():
             return   # on the secure desktop nothing of a password field, not even with the reading commands
         text = self.module.selection(self._last_element or {})
         if text and self._spell_mode() == "read":
@@ -2023,7 +2039,7 @@ class Reader:
             self._read_or_spell(text, _("No selection"), element=self._last_element)   # spelled: only the selected text
 
     def read_line(self) -> None:
-        if secure_mode.ACTIVE and self._refuse_password():
+        if self.secure and self._refuse_password():
             return
         text = self.module.text_at_cursor(self._last_element or {}, events.LINE)
         if text is None:
@@ -2621,7 +2637,7 @@ class Reader:
     def volume_of(self, step: int) -> int | None:
         """Changes the volume (from 10 to 100) and saves it; returns the current one, None if blocked."""
         lo, hi = VOLUME
-        if secure_mode.ACTIVE:
+        if self.secure:
             lo = max(lo, secure_settings.MIN_VOLUME)   # the copy on the UAC prompt never goes too low to hear
         return self.change_setting("reader.volume", max(lo, min(hi, self.voice.volume + step)))
 
@@ -2723,11 +2739,11 @@ def _to_clipboard(text: str) -> bool:
 _PROMPT_CLASS = "Credential Dialog Xaml Host"
 
 
-def _front_window() -> int:
-    """The foreground window. On the secure desktop Windows gives none to the copy (GetForegroundWindow is 0): there
-    the top window of the element with the focus, or else the UAC prompt by its class."""
+def _front_window(secure: bool) -> int:
+    """The foreground window. On the secure desktop (secure) Windows gives none to the copy (GetForegroundWindow is
+    0): there the top window of the element with the focus, or else the UAC prompt by its class."""
     window = user32.GetForegroundWindow()
-    if window or not secure_mode.ACTIVE:
+    if window or not secure:
         return window
     hwnd = (events.focus_now() or {}).get("hwnd")
     if hwnd:
@@ -2891,15 +2907,12 @@ def main(with_channel: bool = False) -> None:
 
 def main_secure() -> int:
     """The reduced reader of the copy on the secure desktop (secure_desktop.run, secure_mode already active). Its
-    own mutex: the user's Grillo, in the same session, holds Local\\GrilloLettore. No reader_present, receivers,
+    own mutex (secure_desktop.take_mutex): the user's Grillo, in the same session, holds Local\\GrilloLettore. No reader_present, receivers,
     touchpad or greeting: as soon as it is ready, the prompt and its focus (_secure_start); then it waits for the
     secure desktop to go away (or MAX_LIFE). Returns the exit code."""
     from . import desktop, secure_desktop
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    main_secure.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloProtetto")  # lives as long as the process
-    if ctypes.get_last_error() == 183:
+    if secure_desktop.take_mutex():   # Local\GrilloProtetto, open to SYSTEM only
         secure_desktop.log.info("Another copy is already running")
         return 0
 

@@ -156,6 +156,85 @@ def _open_log() -> None:
         logging.getLogger().addHandler(logging.NullHandler())
 
 
+SYSTEM_SID = "S-1-5-18"
+MUTEX_NAME = "Local\\GrilloProtetto"
+_ERROR_ALREADY_EXISTS = 183
+# Owned by SYSTEM, protected, full access to SYSTEM only: nobody else can open it or change who may.
+_MUTEX_SDDL = "O:SYD:P(A;;GA;;;SY)"
+_mutex = None   # the handle, kept for the life of the process
+
+
+def another_copy(error: int, owner: str | None) -> bool:
+    """Whether the mutex says that another copy is on the secure desktop: it was already there and SYSTEM owns it.
+    The name is in the session's namespace, so any program of the user can make it first: one of his does not count
+    (otherwise it could keep the UAC prompt silent)."""
+    return error == _ERROR_ALREADY_EXISTS and owner == SYSTEM_SID
+
+
+def _mutex_owner(kernel32, advapi32, handle) -> str | None:
+    """The owner of a kernel object as a SID string (GetSecurityInfo), None if it cannot be read."""
+    from ctypes import byref, c_void_p, c_wchar_p
+
+    sid, descriptor = c_void_p(), c_void_p()
+    # 6: SE_KERNEL_OBJECT; 1: OWNER_SECURITY_INFORMATION
+    if advapi32.GetSecurityInfo(handle, 6, 1, byref(sid), None, None, None, byref(descriptor)) != 0:
+        return None
+    try:
+        text = c_wchar_p()
+        if not advapi32.ConvertSidToStringSidW(sid, byref(text)):
+            return None
+        try:
+            return text.value
+        finally:
+            kernel32.LocalFree(ctypes.cast(text, c_void_p))
+    finally:
+        kernel32.LocalFree(descriptor)
+
+
+def take_mutex() -> bool:
+    """Creates MUTEX_NAME, owned by and open only to SYSTEM; True if another copy (a SYSTEM one) already holds it. A
+    mutex of that name made by someone else, or one that cannot be opened, is logged without names and the copy goes
+    on. False off Windows."""
+    global _mutex
+    if sys.platform != "win32":
+        return False
+    from ctypes import POINTER, Structure, byref, c_void_p, sizeof, wintypes
+
+    class SecurityAttributes(Structure):
+        _fields_ = [("nLength", wintypes.DWORD), ("lpSecurityDescriptor", c_void_p), ("bInheritHandle", wintypes.BOOL)]
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)   # its own: no argtypes shared with other modules
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = [POINTER(SecurityAttributes), wintypes.BOOL, wintypes.LPCWSTR]
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.LocalFree.argtypes = [c_void_p]
+    advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [
+        wintypes.LPCWSTR, wintypes.DWORD, POINTER(c_void_p), POINTER(wintypes.ULONG)]
+    advapi32.GetSecurityInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.DWORD, POINTER(c_void_p),
+                                         POINTER(c_void_p), POINTER(c_void_p), POINTER(c_void_p), POINTER(c_void_p)]
+    advapi32.GetSecurityInfo.restype = wintypes.DWORD
+    advapi32.ConvertSidToStringSidW.argtypes = [c_void_p, POINTER(ctypes.c_wchar_p)]
+    descriptor = c_void_p()
+    if not advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(_MUTEX_SDDL, 1, byref(descriptor), None):
+        raise OSError(ctypes.get_last_error(), "security descriptor")
+    try:
+        attributes = SecurityAttributes(sizeof(SecurityAttributes), descriptor, False)
+        handle = kernel32.CreateMutexW(byref(attributes), False, MUTEX_NAME)
+        error = ctypes.get_last_error()
+    finally:
+        kernel32.LocalFree(descriptor)
+    if not handle:   # one of someone else closed to SYSTEM, or (not SYSTEM) an owner that cannot be set
+        log.warning("Mutex not available (error %d): going on", error)
+        return False
+    _mutex = handle
+    if error != _ERROR_ALREADY_EXISTS:
+        return False
+    if another_copy(error, _mutex_owner(kernel32, advapi32, handle)):
+        return True
+    log.warning("Mutex made by another owner: going on")
+    return False
+
+
 log_failure: str | None = None   # the class of the exception that stopped the log, if any
 started_at = time.monotonic()     # set again by run(): the "ready" of the log counts from there
 

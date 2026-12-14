@@ -347,3 +347,13 @@ def test_serve_that_fails_returns_a_code_and_keeps_only_the_class(monkeypatch, c
     with caplog.at_level(logging.ERROR, logger="grillo.secure_desktop"):
         assert secure_desktop._serve() == 1
     assert "RuntimeError" in caplog.text and "segreto" not in caplog.text
+
+
+def test_only_a_mutex_of_system_means_another_copy():
+    """Local\\GrilloProtetto is in the session's namespace: a program of the user can make it first. Only one owned
+    by SYSTEM stops the copy; any other owner, or one not known, lets it go on."""
+    assert secure_desktop.another_copy(183, "S-1-5-18") is True
+    assert secure_desktop.another_copy(183, "S-1-5-21-1-2-3-1001") is False
+    assert secure_desktop.another_copy(183, "S-1-5-32-544") is False
+    assert secure_desktop.another_copy(183, None) is False
+    assert secure_desktop.another_copy(0, "S-1-5-18") is False

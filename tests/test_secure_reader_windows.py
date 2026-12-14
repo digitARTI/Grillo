@@ -38,10 +38,11 @@ def _never(*_args, **_kwargs):
     raise AssertionError("an action on the secure desktop")
 
 
-def test_refused_commands_say_the_phrase(fake_reader, secure, monkeypatch, language):
+def test_refused_commands_say_the_phrase(secure, fake_reader, monkeypatch, language):
     from grillo import reader
 
     l = fake_reader
+    assert l.secure
     monkeypatch.setattr(reader.events, "activate", _never)
     for method in ("object_activate", "describe_screen", "menu", "close"):
         l.voice.spoken.clear()
@@ -69,10 +70,11 @@ class _PasswordModule:
         return ("segreto", 7, None)
 
 
-def test_password_field_never_read(fake_reader, fake_display, secure, monkeypatch):
+def test_password_field_never_read(secure, fake_reader, fake_display, monkeypatch):
     from grillo import braille
 
     l = fake_reader
+    assert l.secure
     l.braille = braille.Braille(fake_display)
     monkeypatch.setattr(l, "module", _PasswordModule())
     l._last_element = {"password": True, "valore": "segreto", "nome": "Password", "tipo": 50004}
@@ -86,11 +88,12 @@ def test_password_field_never_read(fake_reader, fake_display, secure, monkeypatc
     assert not [line for line, _cursor in fake_display.written_ones if "segreto" in line]
 
 
-def test_bar_typing_refused(fake_reader, fake_display, secure, monkeypatch, language):
+def test_bar_typing_refused(secure, fake_reader, fake_display, monkeypatch, language):
     from grillo import braille, braille_keys, reader
     from grillo.braille_hid import Gesture
 
     l = fake_reader
+    assert l.secure
     l.braille = braille.Braille(fake_display)
     monkeypatch.setattr(reader.braille_keys, "write", _never)
     monkeypatch.setattr(reader.braille_keys, "press", _never)
@@ -107,6 +110,87 @@ def test_bar_typing_refused(fake_reader, fake_display, secure, monkeypatch, lang
     l.braille.element([("nome", "a" * 30), ("ruolo", "pulsante")])
     l._bar_keys(Gesture(frozenset({"forward"})), time.perf_counter())   # scrolling the bar still works
     assert l.voice.spoken == []
+
+
+def test_no_ocr_and_no_java_or_web_on_the_secure_desktop(secure, fake_reader, monkeypatch):
+    l = fake_reader
+    assert l.secure
+    monkeypatch.setattr(type(l), "_in_background", _never)
+    l._ocr(1)
+    l._say_window((1, []))   # a window with nothing for UI Automation: elsewhere this goes to OCR
+    assert {m.name for m in l.app_modules.app_modules}.isdisjoint({"java", "web"})
+
+
+def test_the_prompt_is_read_in_the_background_then_the_focus(secure, fake_reader, monkeypatch):
+    """A UI Automation call that hangs on the prompt does not hold the reader's thread: the window is read in the
+    background, and the focus comes after it."""
+    import threading
+
+    from grillo import reader
+
+    l = fake_reader
+    release = threading.Event()
+
+    def slow_phrases(hwnd):
+        release.wait(5)
+        return ["Vuoi consentire a questa app di apportare modifiche al dispositivo?", "Sì, pulsante"]
+
+    monkeypatch.setattr(reader, "_window_phrases", slow_phrases)
+    monkeypatch.setattr(reader, "_front_window", lambda secure: 0)
+    monkeypatch.setattr(type(l), "_focus_now", lambda self: {"nome": "No", "tipo": 50000})
+    l.voice.origin = None   # as the real Speaker before any key
+    t0 = time.monotonic()
+    l._secure_start()
+    assert time.monotonic() - t0 < 1
+    assert len(l.voice.spoken) == 1   # the title only, for now
+    release.set()
+    job = l._q.get(timeout=5)
+    assert job[0] == "protetto_finestra"
+    getattr(l, reader._JOBS[job[0]])(*job[1:])
+    assert l.voice.spoken[1:3] == ["Vuoi consentire a questa app di apportare modifiche al dispositivo?",
+                                   "Sì, pulsante"]
+    assert l.voice.spoken[-1] == reader.phrase({"nome": "No", "tipo": 50000})
+
+
+def test_the_volume_starts_at_the_minimum_at_least(settings_tmp, secure):
+    from grillo import secure_settings, speech
+
+    settings_tmp.set("reader.volume", 10)
+    assert speech.Speaker(mute=True).volume == secure_settings.MIN_VOLUME
+
+
+MUTEX_HOLDER = """
+import ctypes, sys
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32.CreateMutexW.restype = ctypes.c_void_p
+handle = kernel32.CreateMutexW(None, False, "Local\\\\GrilloProtetto")
+print("held" if handle else "error", flush=True)
+sys.stdin.readline()
+"""
+
+
+def test_a_mutex_of_a_user_program_does_not_stop_the_copy(monkeypatch, caplog):
+    """A normal program of the session makes Local\\GrilloProtetto first: the copy still starts."""
+    import logging
+
+    from grillo import secure_desktop
+
+    monkeypatch.setattr(secure_desktop, "_mutex", None)
+    holder = subprocess.Popen([sys.executable, "-I", "-c", MUTEX_HOLDER], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        with caplog.at_level(logging.WARNING, logger="grillo.secure_desktop"):
+            assert secure_desktop.take_mutex() is False
+        assert "another owner" in caplog.text
+    finally:
+        if secure_desktop._mutex:
+            import ctypes
+
+            ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(secure_desktop._mutex))
+        holder.stdin.write("\n")
+        holder.stdin.flush()
+        holder.wait(10)
 
 
 def test_the_finder_stops_after_its_attempts(monkeypatch):

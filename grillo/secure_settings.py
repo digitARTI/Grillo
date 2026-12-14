@@ -5,4 +5,6 @@
 Task 4 adds the closed list of keys, their checks and the reading of the file written by the system task.
 """
 
-MIN_VOLUME = 40   # percent: a program of the user that writes the settings cannot make the copy on the UAC prompt mute
+# Percent: the copy on the UAC prompt never starts below it (speech.Speaker) nor goes below it with the keys
+# (Reader.volume_of), whatever a program of the user writes in the settings.
+MIN_VOLUME = 40
