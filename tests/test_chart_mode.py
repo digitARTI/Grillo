@@ -229,3 +229,14 @@ def test_r_refreshes_in_every_state_and_data_arriving_later_is_spoken():
     assert e.key(R, False) == Reply(refresh=True)
     cpu = _cpu()
     assert e.replace([cpu], None) == [chart.summary_phrase(cpu, 0), "adesso, 59%, massimo"]
+
+
+def test_has_data_needs_one_value_somewhere():
+    empty = Chart("CPU", "misurato", False, 1.0, [Series("CPU", "%", [], 100.0)])
+    nones = Chart("Rete", "misurato", False, 1.0, [Series("Invio", "bps", [None, None], None),
+                                                   Series("Ricezione", "bps", [None, 5.0], None)])
+    assert not chart_mode.has_data([])
+    assert not chart_mode.has_data([empty, Chart("GPU", "misurato", False, 1.0, [])])
+    assert not chart_mode.has_data([empty, Chart("Rete", "misurato", False, 1.0,
+                                                 [Series("Invio", "bps", [None], None)])])
+    assert chart_mode.has_data([empty, nones])

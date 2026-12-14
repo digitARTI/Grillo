@@ -79,6 +79,8 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
                                  _("asks the model to name the element I have reached")),
         (False, False, VK["r"]): ("summarize", "R", _("summarizes the page or document, with the model")),
         (False, False, VK["g"]): ("ask", "G", _("a question about the screen, with the model")),
+        (False, True, VK["g"]): ("explore_chart", _("Shift plus G"),
+                                 _("explores the Task Manager chart point by point")),
         (False, False, VK["fine"]): ("read_status_bar", _("End"), _("the status bar")),
         (False, True, VK["s"]): ("read_selection", _("Shift plus S"), _("the selected text")),
         (False, False, VK["l"]): ("read_line", _("L, or up arrow"), _("the line with the cursor")),
@@ -143,7 +145,8 @@ def _categories() -> list[tuple[str, list[str]]]:
                                         "change_mode"]),
         (_("Searching"), ["find", "find_next", "find_previous"]),
         (_("Rotor"), ["rotor_right", "rotor_left", "rotor_up", "rotor_down", "touchpad_mode"]),
-        (_("Reading the screen as an image, and labels"), ["read_ocr", "review", "label", "vision_label"]),
+        (_("Reading the screen as an image, and labels"), ["read_ocr", "review", "explore_chart", "label",
+                                                           "vision_label"]),
         (_("Voice and echo"), ["change_voice", "faster", "slower", "louder", "quieter",
                                "change_character_echo", "change_word_echo"]),
         (_("Assistant and model"), ["talk_to_assistant", "ask", "repeat_answer", "cancel", "describe_screen",
@@ -196,6 +199,10 @@ def _explanations() -> dict[str, str]:
         "review": _("Turns the window into a list of text and icons recognized from the pixels, to move through "
                        "with the arrow keys and click with Enter. Esc leaves. All its keys are in the topic "
                        "\"Screen review, without the Grillo key\"."),
+        "explore_chart": _("In the Performance tab of Task Manager, explores the chart you are on point by "
+                           "point: the value of each second, the highest and lowest, the trend. Grillo measures "
+                           "the values itself while Task Manager is open. Esc leaves. All its keys are in the "
+                           "topic \"Chart exploration, without the Grillo key\"."),
         "label": _("Gives a name to an element that has none, like an icon: type the name and press Enter. "
                        "From then on the reader uses it."),
         "vision_label": _("Like Grillo plus E, but the model suggests the name by looking at the element: Enter "
@@ -373,6 +380,22 @@ def _review_keys() -> list[tuple[str, str]]:
     ]
 
 
+def _chart_keys() -> list[tuple[str, str]]:
+    return [
+        (_("Left arrow, right arrow"), _("the point before and the one after")),
+        (_("Page up, Page down"), _("10 points back or forward")),
+        (_("Home, End"), _("the oldest point and now")),
+        (_("Up arrow, down arrow"), _("the series before and the one after, in a chart with more than one")),
+        (_("Tab, Shift plus Tab"), _("the next chart and the previous one")),
+        ("S", _("minimum, maximum, mean and trend")),
+        (_("M, Shift plus M"), _("the highest point and the lowest one")),
+        ("C", _("copies the data of the chart, to paste into a spreadsheet")),
+        (_("Minus, plus"), _("the last 10 minutes and the last 60 seconds")),
+        ("R", _("reads the chart again, with the newest values")),
+        ("Esc", _("leaves the exploration")),
+    ]
+
+
 def _touchpad_gestures() -> list[tuple[str, str]]:
     return [
         (_("Turn two fingers"), _("turn the rotor, one mode every 30 degrees or so: clockwise goes forward")),
@@ -401,6 +424,8 @@ def _without_grillo() -> list[tuple[str, str, list[tuple[str, str]], bool]]:
         (_("Web pages, without the Grillo key"), _("On web pages, in browse mode."), _web_keys(), True),
         (_("Screen review, without the Grillo key"), _("After Grillo plus Shift plus R, until you leave."),
          _review_keys(), False),
+        (_("Chart exploration, without the Grillo key"), _("After Grillo plus Shift plus G, until you leave."),
+         _chart_keys(), False),
         (_("Rotor on the touchpad, gestures"), _("After Grillo plus Shift plus T, on the touchpad."),
          _touchpad_gestures(), False),
         (_("Always, without the Grillo key"), _("They always work, while Grillo is on."), _always_keys(), False),

@@ -62,6 +62,8 @@ also has a short explanation, and you can change its key.
 - **Shift + B**: the text in the window, read from the pixels (Windows OCR)
 - **Shift + R**: [screen review](#keys-without-the-grillo-key): text and icons from the pixels, to move through
   and click
+- **Shift + G**: [chart exploration](#keys-without-the-grillo-key): in the Performance tab of Task Manager, the
+  chart point by point, with the values Grillo measures itself
 - **E**: gives a name to the element you have reached, for example an icon with no name
 - **Shift + E**: like E, but the model suggests the name by looking at the element
 
@@ -130,6 +132,20 @@ backwards)
 - **Shift plus Enter**: double click
 - **Applications key**: right click
 - **Esc**: leaves the review
+
+**Chart exploration, without the Grillo key** (after Grillo + Shift + G, until you leave)
+
+- **Left arrow, right arrow**: the point before and the one after
+- **Page up, Page down**: 10 points back or forward
+- **Home, End**: the oldest point and now
+- **Up arrow, down arrow**: the series before and the one after, in a chart with more than one
+- **Tab, Shift plus Tab**: the next chart and the previous one
+- **S**: minimum, maximum, mean and trend
+- **M, Shift plus M**: the highest point and the lowest one
+- **C**: copies the data of the chart, to paste into a spreadsheet
+- **Minus, plus**: the last 10 minutes and the last 60 seconds
+- **R**: reads the chart again, with the newest values
+- **Esc**: leaves the exploration
 
 **Rotor on the touchpad, gestures** (after Grillo + Shift + T; details in [The rotor on the
 touchpad](#the-rotor-on-the-touchpad))
@@ -297,6 +313,18 @@ touchpad](#the-rotor-on-the-touchpad))
     again, press Grillo+Shift+R again. You also leave if the foreground window changes.
   - Only the inside of the window is read, not the title bar. Live test: `tools\check_review.py` (16 steps,
     holds keyboard and mouse for about twenty seconds).
+- **Chart exploration, Grillo+Shift+G** ([grillo/chart_mode.py](../grillo/chart_mode.py)): for the charts of
+  Task Manager's Performance tab (CPU, memory, disks, network, GPU). Task Manager draws them but does not tell a
+  screen reader their values.
+  - Grillo measures the same quantities itself, once a second, while Task Manager is open
+    ([grillo/system_meter.py](../grillo/system_meter.py)); it stops a minute after Task Manager closes. The
+    setting «Measure the system charts always» (General) keeps it measuring always, so the history is there
+    before you open Task Manager.
+  - On entering, Grillo says the chart (title, period, now, highest and lowest, trend) and the last value; from
+    the chart list on the left it starts from the one you are on. The keys are in the list
+    [above](#keys-without-the-grillo-key).
+  - Right after opening Task Manager there may be no values yet: Grillo says «No data yet, try again in a
+    second». You leave with Esc, or if the foreground window changes.
 - **Commands window, Grillo+1** (or «Keyboard commands» in the Grillo menu): a tree with the commands divided by
   topic (reading, moving between elements, searching, rotor, screen from pixels, voice, assistant, Grillo) and,
   at the bottom, the [keys without the Grillo key](#keys-without-the-grillo-key): web pages, screen review,

@@ -259,6 +259,10 @@ def _schema() -> dict[str, Setting]:
     add("reader.receive_jaws", "si_no", True, N_("Receive the messages meant for JAWS"), "generale",
         N_("As above, for the applications that talk to JAWS. If JAWS is installed or open, Grillo steps "
            "aside."), process="lettore")
+    add("reader.chart_meter_always", "si_no", False, N_("Measure the system charts always"), "generale",
+        N_("Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. "
+           "On: it measures always, so the history is there before you open it."), process="lettore",
+        immediately=True)
     add("general.start_reader", "si_no", True, N_("Start the screen reader"), "generale",
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),

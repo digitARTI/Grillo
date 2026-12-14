@@ -22,6 +22,11 @@ _NOTHING = Chart("", "misurato", False, None, [])  # stands in when there is no 
 PAGE = 10  # points moved by PageUp / PageDown
 
 
+def has_data(charts: list[Chart]) -> bool:
+    """Whether at least one series of one chart has a value: otherwise the explorer has nothing to say yet."""
+    return any(v is not None for c in charts for s in c.series for v in s.values)
+
+
 @dataclass
 class Reply:
     phrases: list[str] = field(default_factory=list)

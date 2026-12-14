@@ -193,6 +193,10 @@ msgstr ""
 msgid "(to write: the address of the API)"
 msgstr ""
 
+#: grillo/commands.py
+msgid "10 points back or forward"
+msgstr ""
+
 #: grillo/ui/settings_window.py
 msgid "; discarded: {keys}"
 msgstr ""
@@ -247,6 +251,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Advanced"
+msgstr ""
+
+#: grillo/commands.py
+msgid "After Grillo plus Shift plus G, until you leave."
 msgstr ""
 
 #: grillo/commands.py
@@ -571,6 +579,10 @@ msgstr ""
 
 #: grillo/chart_mode.py
 msgid "Chart exploration closed"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Chart exploration, without the Grillo key"
 msgstr ""
 
 #: grillo/chart.py
@@ -1259,6 +1271,12 @@ msgstr ""
 msgid "Grillo language"
 msgstr ""
 
+#: grillo/settings.py
+msgid ""
+"Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. On: it "
+"measures always, so the history is there before you open it."
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "Grillo menu"
 msgstr ""
@@ -1473,6 +1491,14 @@ msgid "I can't activate it"
 msgstr ""
 
 #: grillo/reader.py
+msgid "I can't copy the data"
+msgstr ""
+
+#: grillo/reader.py
+msgid "I can't find a chart here"
+msgstr ""
+
+#: grillo/reader.py
 msgid "I can't find anything on the screen"
 msgstr ""
 
@@ -1649,6 +1675,14 @@ msgid ""
 "selected. Press it twice in a row for the detail: start, end and length."
 msgstr ""
 
+#: grillo/commands.py
+msgid ""
+"In the Performance tab of Task Manager, explores the chart you are on point by point: the value "
+"of each second, the highest and lowest, the trend. Grillo measures the values itself while Task "
+"Manager is open. Esc leaves. All its keys are in the topic \"Chart exploration, without the "
+"Grillo key\"."
+msgstr ""
+
 #: grillo/keys.py grillo/settings.py
 msgid "Insert"
 msgstr ""
@@ -1813,6 +1847,10 @@ msgid ""
 "button to its box."
 msgstr ""
 
+#: grillo/commands.py
+msgid "Left arrow, right arrow"
+msgstr ""
+
 #: grillo/settings.py
 msgid "Light"
 msgstr ""
@@ -1877,6 +1915,10 @@ msgstr ""
 msgid "M&odel:"
 msgstr ""
 
+#: grillo/commands.py
+msgid "M, Shift plus M"
+msgstr ""
+
 #: grillo/settings.py
 msgid "Manufacturer drivers (experimental)"
 msgstr ""
@@ -1894,6 +1936,10 @@ msgid "May"
 msgstr ""
 
 #: grillo/settings.py
+msgid "Measure the system charts always"
+msgstr ""
+
+#: grillo/settings.py
 msgid "Message timeout (seconds)"
 msgstr ""
 
@@ -1907,6 +1953,10 @@ msgstr ""
 
 #: grillo/chart.py
 msgid "Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
+msgstr ""
+
+#: grillo/commands.py
+msgid "Minus, plus"
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -1969,6 +2019,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "No conversation yet."
+msgstr ""
+
+#: grillo/reader.py
+msgid "No data yet, try again in a second"
 msgstr ""
 
 #: grillo/reader.py
@@ -2147,6 +2201,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Page up"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Page up, Page down"
 msgstr ""
 
 #: grillo/overlay.py
@@ -2676,6 +2734,10 @@ msgid "Shift plus F3"
 msgstr ""
 
 #: grillo/commands.py
+msgid "Shift plus G"
+msgstr ""
+
+#: grillo/commands.py
 msgid "Shift plus K"
 msgstr ""
 
@@ -2903,6 +2965,10 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "Sunday"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Tab, Shift plus Tab"
 msgstr ""
 
 #: grillo/web.py
@@ -3321,6 +3387,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: grillo/reader.py
+msgid "The window has changed: exploration closed"
+msgstr ""
+
+#: grillo/reader.py
 msgid "The window has changed: screen review cancelled"
 msgstr ""
 
@@ -3582,6 +3652,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Up and down arrow"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Up arrow, down arrow"
 msgstr ""
 
 #: grillo/updater.py
@@ -4055,6 +4129,10 @@ msgstr ""
 msgid "complementary"
 msgstr ""
 
+#: grillo/commands.py
+msgid "copies the data of the chart, to paste into a spreadsheet"
+msgstr ""
+
 #: grillo/reader.py
 msgid "copyright"
 msgstr ""
@@ -4162,6 +4240,10 @@ msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "expanded"
+msgstr ""
+
+#: grillo/commands.py
+msgid "explores the Task Manager chart point by point"
 msgstr ""
 
 #: grillo/chart.py
@@ -4304,6 +4386,10 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: grillo/commands.py
+msgid "leaves the exploration"
+msgstr ""
+
+#: grillo/commands.py
 msgid "leaves the review"
 msgstr ""
 
@@ -4373,6 +4459,10 @@ msgstr ""
 
 #: grillo/chart.py
 msgid "minimum"
+msgstr ""
+
+#: grillo/commands.py
+msgid "minimum, maximum, mean and trend"
 msgstr ""
 
 #: grillo/commands.py
@@ -4645,6 +4735,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "readable"
+msgstr ""
+
+#: grillo/commands.py
+msgid "reads the chart again, with the newest values"
 msgstr ""
 
 #: grillo/web.py
@@ -4934,6 +5028,14 @@ msgid "the heading of that level"
 msgstr ""
 
 #: grillo/commands.py
+msgid "the highest point and the lowest one"
+msgstr ""
+
+#: grillo/commands.py
+msgid "the last 10 minutes and the last 60 seconds"
+msgstr ""
+
+#: grillo/commands.py
 msgid "the line after and the one before"
 msgstr ""
 
@@ -4943,6 +5045,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "the next button"
+msgstr ""
+
+#: grillo/commands.py
+msgid "the next chart and the previous one"
 msgstr ""
 
 #: grillo/commands.py
@@ -5002,6 +5108,14 @@ msgid "the next text that starts with that letter"
 msgstr ""
 
 #: grillo/commands.py
+msgid "the oldest point and now"
+msgstr ""
+
+#: grillo/commands.py
+msgid "the point before and the one after"
+msgstr ""
+
+#: grillo/commands.py
 msgid "the previous element"
 msgstr ""
 
@@ -5015,6 +5129,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "the selected text"
+msgstr ""
+
+#: grillo/commands.py
+msgid "the series before and the one after, in a chart with more than one"
 msgstr ""
 
 #: grillo/commands.py

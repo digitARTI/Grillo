@@ -23,7 +23,7 @@ from . import elevation
 ACTING = frozenset({"object_activate", "rotor_up", "rotor_down"})
 
 # They only read, speak, change Grillo's own state, open a Grillo window or wait for the user's keyboard
-# (find, ask, label, review, touchpad_mode: what follows comes from the real keyboard or touchpad).
+# (find, ask, label, review, explore_chart, touchpad_mode: what follows comes from the real keyboard or touchpad).
 READING = frozenset({
     "read_focus", "read_title", "read_window", "read_ocr", "review", "describe_screen", "describe_image",
     "update", "label", "vision_label", "summarize", "ask", "read_status_bar", "read_selection", "read_line",
@@ -31,7 +31,7 @@ READING = frozenset({
     "read_from_here", "object_next", "object_previous", "object_parent", "object_first_child", "object_current",
     "find", "find_next", "find_previous", "change_mode", "where_am_i", "read_time", "faster", "slower", "louder",
     "quieter", "change_character_echo", "change_word_echo", "change_voice", "talk_to_assistant", "repeat_answer",
-    "cancel", "menu", "help", "close", "rotor_right", "rotor_left", "touchpad_mode",
+    "cancel", "menu", "help", "close", "rotor_right", "rotor_left", "touchpad_mode", "explore_chart",
 })
 
 # True while a command that arrived from the channel runs (in the reader's thread, see Reader._channel).

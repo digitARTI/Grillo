@@ -315,6 +315,17 @@ class UiaNode:
         return self._children
 
 
+def alive() -> bool:
+    """Whether Task Manager is open (a window of its class exists, even minimized or behind others): for
+    MeterControl, every 10 seconds. A window lookup, not a walk over all the processes."""
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.user32.FindWindowW("TaskManagerWindow", None))
+    except Exception:
+        return False
+
+
 class TaskManagerModule(Module):
     name = "taskmgr"
     programs = frozenset({"taskmgr"})
