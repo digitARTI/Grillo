@@ -34,7 +34,8 @@ class Explorer:
     """The position (chart, series, point, 60 seconds or 10 minutes) and what each key says."""
 
     def __init__(self, charts: list[Chart], start: int = 0, long_charts: list[Chart] | None = None):
-        assert long_charts is None or len(long_charts) == len(charts), "long_charts must match charts"
+        if long_charts is not None and len(long_charts) != len(charts):
+            long_charts = None  # not the same charts: no long history
         self.charts, self.long_charts = charts, long_charts
         self.chart = min(max(start, 0), max(len(charts) - 1, 0))
         self.series = 0
@@ -80,9 +81,10 @@ class Explorer:
     def replace(self, charts: list[Chart], long_charts: list[Chart] | None) -> list[str]:
         """A new snapshot: same chart, series and length, same distance from "now", clamped."""
         had_data = self._has_data()
+        if long_charts is not None and len(long_charts) != len(charts):
+            long_charts = None  # not the same charts: no long history
         ago = self._last() - self.index
         self.charts, self.long_charts = charts, long_charts
-        assert long_charts is None or len(long_charts) == len(charts), "long_charts must match charts"
         self.chart = min(self.chart, max(len(charts) - 1, 0))
         if self.long and long_charts is None:
             self.long, ago = False, 0  # the distance was in 10-second points: back to "now"
@@ -100,7 +102,7 @@ class Explorer:
             return Reply([_("Chart exploration closed")], leave=True)
         if vk == VK_R:
             return Reply(refresh=True)
-        if not self._current().series and vk != VK_C:
+        if not self._current().series and vk not in (VK_C, VK_TAB, VK_OEM_MINUS, VK_SUBTRACT, VK_OEM_PLUS, VK_ADD):
             return Reply(self._enter())  # nothing to explore: every key repeats it
         if vk == VK_TAB:
             return Reply(self._tab(-1 if shift else 1))

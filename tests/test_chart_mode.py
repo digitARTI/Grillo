@@ -182,7 +182,7 @@ def test_opening_on_an_empty_first_series():
 def test_no_charts_and_seriesless_chart():
     for e in (Explorer([]), Explorer([Chart("X", "misurato", False, 1, [])])):
         assert e.opening() == ["Grillo non misura questo grafico"]
-        for vk in (LEFT, DOWN, UP, S, M, HOME, TAB, MINUS, PLUS):
+        for vk in (LEFT, DOWN, UP, S, M, HOME):
             assert e.key(vk, False).phrases == ["Grillo non misura questo grafico"]
         assert e.key(C, False).copy is not None
         assert e.key(ESC, False).leave
@@ -201,9 +201,23 @@ def test_replace_without_long_history_goes_back_to_now():
     assert e.replace([_cpu([5] * 60)], None) == ["adesso, 5%"]
 
 
-def test_long_charts_must_match():
-    with pytest.raises(AssertionError):
-        Explorer([_cpu()], long_charts=[])
+def test_long_charts_of_another_length_are_ignored():
+    e = Explorer([_cpu()], long_charts=[])
+    assert e.key(MINUS, False).phrases == ["Solo 60 secondi per questo grafico"]
+    e = Explorer([_cpu()], long_charts=[_cpu(step=10)])
+    e.replace([_cpu(), _cpu()], [_cpu(step=10)])
+    assert e.key(MINUS, False).phrases == ["Solo 60 secondi per questo grafico"]
+
+
+def test_tab_passes_through_a_seriesless_chart():
+    cpu, net = _cpu(), _net()
+    e = Explorer([cpu, Chart("X", "misurato", False, 1, []), net])
+    assert e.key(TAB, False).phrases == ["Grillo non misura questo grafico"]
+    assert e.key(LEFT, False).phrases == ["Grillo non misura questo grafico"]
+    assert e.key(TAB, False).phrases == [chart.summary_phrase(net, 0)]
+    assert e.key(TAB, True).phrases == ["Grillo non misura questo grafico"]
+    assert e.key(MINUS, False).phrases == ["Solo 60 secondi per questo grafico"]
+
 
 
 def test_r_refreshes_in_every_state_and_data_arriving_later_is_spoken():
