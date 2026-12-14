@@ -199,6 +199,7 @@ Per chi sviluppa, in inglese:
   firmware del display.
 - [Compatibility contracts](docs/compat-contracts.md): i nomi che restano su disco dalla 0.1.x e che cosa
   succede a ciascuno.
+- [The assistant on macOS](docs/macos.md): un'anteprima, dal codice sorgente: solo l'assistente, senza il lettore.
 - [Tutta la documentazione in inglese](README.md#documentation).
 
 ## Contribuire

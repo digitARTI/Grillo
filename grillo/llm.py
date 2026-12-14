@@ -12,7 +12,7 @@ from typing import Callable
 
 from openai import OpenAI
 
-from . import memory, provider, screen, tools
+from . import desktop, memory, provider, screen, tools
 from .i18n import _
 from .settings import read
 from .languages import profile
@@ -53,6 +53,19 @@ For requests with several actions (for example doing something in one app and th
 You remember the apps you have already used: the «Where you are» section tells you which screen you are on, what happened the other times when doing certain actions from there, and the notes you took. Use it to choose the way, but always check with the Effect: apps change. When you find out how to do something in an app, or that a path does not work, note it with annotate_app.
 
 It is now {now}.{where}{plan}{journal}"""
+
+# On a Mac the same prompt, with the Mac and its shortcuts: the model would otherwise press ctrl+c and look for
+# PowerShell, which is turned off there (tools._NOT_ON_MAC).
+_MAC_NOTE = ("\n\nThis computer is a Mac: shortcuts use cmd where Windows uses ctrl (cmd+c, cmd+v, cmd+f, cmd+w), "
+             "there is no PowerShell, and web pages are read with read_screen and read_text.")
+
+
+def system_prompt() -> str:
+    if not desktop.MAC:
+        return SYSTEM
+    return SYSTEM.replace("{user}'s Windows PC", "{user}'s Mac").replace(
+        "It is now {now}.", _MAC_NOTE.strip() + "\n\nIt is now {now}.")
+
 
 MAX_STEPS = 14
 # With a plan the step limit grows with the number of steps, up to a ceiling.
@@ -213,7 +226,7 @@ class Brain:
             self._since_update += 1
             self._since_progress += 1
             self._compact()
-            system = SYSTEM.format(user=_user(), language=profile().llm_language_name, now=now, where=self._where(),
+            system = system_prompt().format(user=_user(), language=profile().llm_language_name, now=now, where=self._where(),
                                    plan=self._plan_prompt(hint and not self._plan), journal=self._journal_prompt())
             # After a few idle blows it is better that it reasons a bit more.
             effort = "medium" if self._bad_streak >= 2 else "low"
@@ -494,8 +507,6 @@ class Brain:
             return f"Error: {e}"
 
     def _run_tool(self, name: str, raw_args: str) -> str:
-        import win32gui
-
         plan_tools = {"create_plan": self._create_plan, "step_done": self._step_done,
                       "annotate_app": self._annotate_app}
         t = tools.TOOLS.get(name)
@@ -520,16 +531,16 @@ class Brain:
             screen.prepare(args)  # a click on another window: bring it to the front before evaluating it
         risky = t["rischioso"](args) if callable(t["rischioso"]) else t["rischioso"]
         if risky:
-            target = win32gui.GetForegroundWindow()
+            target = desktop.foreground()
             if not self._confirm(tools.describe_call(name, args)):
                 log.info("Cancelled by the user")
                 return self._note(name, args, "The user cancelled the action")
             # To confirm, the user may have clicked the console or another window: the confirmed
             # action must be done where it was shown, or not done at all.
-            if win32gui.GetForegroundWindow() != target and win32gui.IsWindow(target):
+            if desktop.foreground() != target and desktop.exists(target):
                 tools.bring_to_front(target)
                 time.sleep(0.4)
-            if win32gui.GetForegroundWindow() != target:
+            if desktop.foreground() != target:
                 return self._note(name, args, "Error: the window changed during the confirmation, I did not do "
                                               "the action")
         self._on_tool(name)
@@ -537,7 +548,7 @@ class Brain:
         before = None
         if wait:  # a reading of the same window less than a second ago is still fine
             last = screen.last
-            fresh = last and last.hwnd == win32gui.GetForegroundWindow() and time.monotonic() - last.at < 1.0
+            fresh = last and last.hwnd == desktop.foreground() and time.monotonic() - last.at < 1.0
             before = last if fresh else self._look()
         if name == "wait_for":
             # Waits until the first change (or until the deadline), not blindly.

@@ -13,6 +13,7 @@ import inspect
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -22,8 +23,11 @@ from urllib.parse import quote_plus
 
 import psutil
 
+from . import desktop
 from .i18n import _, ngettext
 from .settings import read
+
+MAC = sys.platform == "darwin"  # the tools that act on the system go through grillo/mac there
 
 TOOLS: dict[str, dict] = {}
 # Confirmation texts of the tools defined in other modules (e.g. screen.click).
@@ -63,7 +67,13 @@ def off(name: str) -> bool:
     reader is not there (the assistant alone, the model suite). The model does not see it and does not use it."""
     if name == "reader_context":
         return context is None
+    if MAC and name in _NOT_ON_MAC:
+        return True
     return name == "run_powershell" and not read("security.powershell")
+
+
+# Not yet on macOS: PowerShell is Windows's, and the web pages are read with UI Automation (page.py, web.py).
+_NOT_ON_MAC = {"run_powershell", "read_page", "ask_page", "browse_goal"}
 
 
 # With the whole Grillo: asks the core for what the reader already knows (assistant.py sets it).
@@ -96,6 +106,13 @@ def describe_call(name: str, args: dict) -> str:
         return DESCRIBERS[name](args)
     if name == "run_powershell":
         return _("Run: {command}").format(command=args.get("command", ""))
+    if name == "close_program" and MAC:
+        from .mac import system
+
+        apps = system.running(args.get("name", ""))
+        if apps:
+            return _("Close {name}").format(name=", ".join(sorted({str(a.localizedName()) for a in apps})))
+        return _("Close {name}").format(name=args.get("name", ""))
     if name == "close_program":
         procs = _matching(args.get("name", ""))
         names = sorted({p.info["name"] for p in procs})
@@ -171,6 +188,8 @@ def _to_front_when_open(before: set[int], timeout: float = 6.0) -> str:
       "'Downloads').",
       name="name of the program or folder, or path of the file")
 def open_program(name: str) -> str:
+    if MAC:
+        return _open_program_mac(name)
     key = name.strip().lower()
     folders = {"download": "Downloads", "documenti": "Documents", "desktop": "Desktop",
                "immagini": "Pictures", "musica": "Music", "video": "Videos",
@@ -205,6 +224,33 @@ def open_program(name: str) -> str:
     return f"No program called '{name}' found"
 
 
+def _open_program_mac(name: str) -> str:
+    from .mac import system
+
+    key = name.strip().lower()
+    before = {h for h, __ in _windows()}
+
+    def opened(what: str) -> str:
+        title = _to_front_when_open(before)
+        return f"{what} opened" + (f", in the foreground «{title}»" if title else " (I do not see its window yet)")
+
+    if key in system.FOLDERS:
+        system.open_path(Path.home() / system.FOLDERS[key])
+        return opened(f"Folder {name}")
+    if Path(name).expanduser().exists():
+        system.open_path(Path(name).expanduser())
+        return opened(name)
+    if len(key) >= 3:
+        for __, title in _windows():
+            if key in title.lower():
+                return "It was already open. " + show_window(title)
+    app = system.find_app(name)
+    if app:
+        system.open_path(app)
+        return opened(app.stem)
+    return f"No program called '{name}' found"
+
+
 # Common name -> names of the executables (without .exe).
 _PROCESSES = {"word": ["winword"], "excel": ["excel"], "powerpoint": ["powerpnt"], "edge": ["msedge"],
               "outlook": ["olk", "outlook"], "teams": ["ms-teams", "teams"], "chrome": ["chrome"],
@@ -228,6 +274,20 @@ def _matching(name: str) -> list:
       "asks.", risky=True,
       name="name of the program or of its executable (e.g. 'Word', 'chrome', 'excel')")
 def close_program(name: str) -> str:
+    if MAC:
+        from .mac import system
+
+        apps = system.running(name)
+        if not apps:
+            return f"No program '{name}' is running"
+        names = sorted({str(a.localizedName()) for a in apps})
+        for a in apps:
+            system.quit_app(a)
+        time.sleep(2)
+        still = [n for a, n in ((a, str(a.localizedName())) for a in apps) if not a.isTerminated()]
+        if still:
+            return f"I asked {', '.join(names)} to quit; still open: {', '.join(still)} (maybe it asks to save)"
+        return f"Closed {', '.join(names)}"
     import win32con
     import win32gui
     import win32process
@@ -252,9 +312,13 @@ def close_program(name: str) -> str:
 
 
 def _windows() -> list[tuple[int, str]]:
-    import win32gui
-
     from .screen import is_own
+
+    if MAC:
+        from .mac import ax
+
+        return [(w, t) for w, t in ax.windows() if not is_own(w)]
+    import win32gui
 
     found = []
 
@@ -275,6 +339,10 @@ def list_windows() -> str:
 
 def bring_to_front(hwnd: int) -> bool:
     """Brings a window to the front; False if Windows does not allow it."""
+    if MAC:
+        from .mac import ax
+
+        return ax.bring_to_front(hwnd)
     import win32con
     import win32gui
     import win32process
@@ -347,19 +415,23 @@ _VK = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "invio": 0x0D, "en
 _SEND_KEYS = {"invio", "enter"}
 _SYNONYMS = {"enter": "invio", "delete": "canc", "space": "spazio", "giù": "giu", "control": "ctrl",
              "up": "su", "down": "giu", "left": "sinistra", "right": "destra", "pageup": "pagsu", "pagedown": "paggiu",
-             "pgup": "pagsu", "pgdn": "paggiu", "escape": "esc", "del": "canc"}
+             "pgup": "pagsu", "pgdn": "paggiu", "escape": "esc", "del": "canc", "return": "invio",
+             # The Mac's keys: Command, and Option that is Alt. Win on a Mac is Command, in the same place.
+             "command": "cmd", "⌘": "cmd", "option": "alt", "opt": "alt", "⌥": "alt",
+             **({"win": "cmd"} if MAC else {})}
 # Shortcuts that send, delete forever or close: they always ask for confirmation.
 _RISKY_COMBOS = [{"alt", "s"}, {"ctrl", "invio"}, {"alt", "f4"}, {"ctrl", "w"}, {"shift", "canc"},
-                 {"ctrl", "shift", "canc"}]
+                 {"ctrl", "shift", "canc"},
+                 # On the Mac: send, close the window, quit the app, move to the Trash, empty it.
+                 {"cmd", "invio"}, {"cmd", "w"}, {"cmd", "q"}, {"cmd", "backspace"}, {"cmd", "canc"},
+                 {"cmd", "shift", "backspace"}]
 # Text typed or pasted in the active window since the last Enter: Enter after a text that looks like
 # a message (at least 3 words) sends it. It is reset at Enter and when the window changes.
 _typed = {"hwnd": 0, "text": ""}
 
 
 def _active_title() -> str:
-    import win32gui
-
-    return win32gui.GetWindowText(win32gui.GetForegroundWindow())
+    return desktop.title(desktop.foreground())
 
 
 def _combos(args: dict) -> list[set[str]]:
@@ -372,9 +444,7 @@ def _has(args: dict, keys: set[str]) -> bool:
 
 
 def _note_typed(text: str) -> None:
-    import win32gui
-
-    hwnd = win32gui.GetForegroundWindow()
+    hwnd = desktop.foreground()
     if hwnd != _typed["hwnd"]:
         _typed.update(hwnd=hwnd, text="")
     _typed["text"] = (_typed["text"] + " " + text).strip()
@@ -384,21 +454,20 @@ def _sends(args: dict) -> bool:
     """Asks for confirmation for: Enter after a text that looks like a message; the shortcuts that send,
     delete or close; Enter or space when the active field is a button like Send or Delete.
     Enter after a single word (a search, a name) passes without confirmation."""
-    import win32gui
-
     combos = _combos(args)
     if any(set(r) <= c for c in combos for r in _RISKY_COMBOS):
         return True
     if not _has(args, _SEND_KEYS | {"spazio"}):
         return False
-    typed = _typed["text"] if _typed["hwnd"] == win32gui.GetForegroundWindow() else ""
-    if _has(args, {"ctrl"}) and any({"ctrl", "v"} <= c for c in combos):
+    typed = _typed["text"] if _typed["hwnd"] == desktop.foreground() else ""
+    paste = "cmd" if MAC else "ctrl"
+    if _has(args, {paste}) and any({paste, "v"} <= c for c in combos):
         typed += " " + _clipboard()  # ctrl+v and then Enter: what is pasted counts too
     if _has(args, _SEND_KEYS) and len(typed.split()) >= 3:
         return True
     from . import screen  # the button that has the focus: Enter or space press it
 
-    focus = screen._focused(screen._uia())
+    focus = screen.focused_label()
     return focus.startswith(screen.kind_name("pulsante") + " «") and bool(
         screen._DANGER.search(focus) or any(f"«{c}»" in focus.lower() for c in screen._CLOSE))
 
@@ -412,11 +481,21 @@ def _clipboard() -> str:
         return ""
 
 
-@tool("Presses keys or shortcuts in the active window. Combinations with +, sequences separated by spaces "
-      "(e.g. 'ctrl+e', 'ctrl+a delete', 'tab tab enter'). Keys: ctrl shift alt win enter tab esc backspace delete "
-      "up down left right home end pageup pagedown space f1-f12, letters and digits.",
-      risky=_sends, keys="keys to press")
+_PRESS_KEYS = ("Presses keys or shortcuts in the active window. Combinations with +, sequences separated by spaces "
+               "(e.g. 'ctrl+e', 'ctrl+a delete', 'tab tab enter'). Keys: ctrl shift alt win enter tab esc backspace "
+               "delete up down left right home end pageup pagedown space f1-f12, letters and digits.")
+if MAC:
+    _PRESS_KEYS = ("Presses keys or shortcuts in the active window of the Mac. Combinations with +, sequences "
+                   "separated by spaces (e.g. 'cmd+f', 'cmd+a delete', 'tab tab enter'). On the Mac the shortcuts "
+                   "use cmd where Windows uses ctrl (cmd+c, cmd+v, cmd+s). Keys: cmd ctrl alt (option) shift enter "
+                   "tab esc backspace delete up down left right home end pageup pagedown space f1-f12, letters "
+                   "and digits.")
+
+
+@tool(_PRESS_KEYS, risky=_sends, keys="keys to press")
 def press_keys(keys: str) -> str:
+    if MAC:
+        return _press_keys_mac(keys)
     for combo in str(keys).split():
         combo_keys = [_SYNONYMS.get(k.strip().lower(), k.strip().lower()) for k in combo.split("+") if k.strip()]
         codes = [_VK.get(k) or (ord(k.upper()) if len(k) == 1 and k.isalnum() else None) for k in combo_keys]
@@ -434,10 +513,34 @@ def press_keys(keys: str) -> str:
     return f"Pressed {keys} in «{_active_title()}»"
 
 
+def _press_keys_mac(keys: str) -> str:
+    from .mac import keyboard
+
+    combos = []
+    for combo in str(keys).split():
+        combo_keys = [_SYNONYMS.get(k.strip().lower(), k.strip().lower()) for k in combo.split("+") if k.strip()]
+        if any(keyboard.code(k) is None for k in combo_keys):
+            return f"Unknown key in '{combo}'"
+        combos.append(combo_keys)
+    for combo_keys in combos:  # all checked first: a wrong key does not leave half of the sequence done
+        if set(combo_keys) == {"cmd", "v"}:
+            _note_typed(_clipboard())
+        keyboard.combo(combo_keys)
+        time.sleep(0.12)
+        if any(k in _SEND_KEYS for k in combo_keys):
+            _typed["text"] = ""
+    return f"Pressed {keys} in «{_active_title()}»"
+
+
 @tool("Writes a text in the active window as if the user typed it (it does not send it: to send, use "
       "press_keys with enter).", text="text to write")
 def write_text(text: str) -> str:
     _note_typed(text)
+    if MAC:
+        from .mac import keyboard
+
+        keyboard.write(text)
+        return f"Written in «{_active_title()}»"
     for ch in text:
         if ch == "\n":  # a line break with Shift+Enter, so it does not send
             _send_key(0x10), _send_key(0x0D), _send_key(0x0D, flags=2), _send_key(0x10, flags=2)
@@ -458,6 +561,14 @@ def find_file(text: str, folder: str = "") -> str:
     roots = [Path(folder).expanduser()] if folder else [
         Path.home() / d for d in ("Desktop", "Documents", "Downloads", "Pictures", "Videos", "Music")]
     roots += [] if folder else [Path.home() / "OneDrive"]
+    if MAC:
+        from .mac import system
+
+        if not folder:  # the Mac's video folder is Movies
+            roots = [Path.home() / d for d in ("Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music")]
+        found = system.find_files(text, roots)
+        if found:
+            return "\n".join(found)
     needle, found, deadline = text.lower(), [], time.monotonic() + 5
     for root in roots:
         for dirpath, dirnames, filenames in os.walk(root):
@@ -497,6 +608,14 @@ def _key(vk: int, times: int = 1) -> None:
 
 @tool("Sets or changes the volume of the PC.", level="volume from 0 to 100, or -1 to mute/unmute")
 def volume(level: int) -> str:
+    if MAC:
+        from .mac import system
+
+        if level < 0:
+            system.toggle_mute()
+            return "Audio muted or unmuted"
+        system.set_volume(level)
+        return f"Volume at {level}%"
     if level < 0:
         _key(0xAD)  # VK_VOLUME_MUTE
         return "Audio muted or unmuted"
@@ -521,12 +640,22 @@ def media(command: str) -> str:
     vk = {"play_pausa": 0xB3, "avanti": 0xB0, "indietro": 0xB1}.get(command)
     if not vk:
         return "Invalid command: use play_pausa, avanti or indietro"
+    if MAC:
+        from .mac import keyboard
+
+        keyboard.media_key(command)
+        return "Done"
     _key(vk)
     return "Done"
 
 
 @tool("Locks the PC (sign-in screen).")
 def lock_pc() -> str:
+    if MAC:
+        from .mac import system
+
+        system.lock()
+        return "Mac locked"
     ctypes.windll.user32.LockWorkStation()
     return "PC locked"
 
@@ -538,6 +667,11 @@ def shutdown_pc(action: str) -> str:
            "sospendi": "rundll32.exe powrprof.dll,SetSuspendState 0,1,0"}.get(action)
     if not cmd:
         return "Invalid action"
+    if MAC:
+        from .mac import system
+
+        system.shutdown(action)
+        return f"Ok, {action}"
     subprocess.Popen(cmd, shell=True, creationflags=subprocess.CREATE_NO_WINDOW)
     return f"Ok, {action} in a few seconds"
 
@@ -567,7 +701,13 @@ def write_clipboard(text: str, paste: bool = False) -> str:
     import pyperclip
 
     pyperclip.copy(text)
-    if paste:
+    if paste and MAC:
+        from .mac import keyboard
+
+        _note_typed(text)
+        time.sleep(0.2)
+        keyboard.combo(["cmd", "v"])
+    elif paste:
         _note_typed(text)
         time.sleep(0.2)
         ctypes.windll.user32.keybd_event(0x11, 0, 0, 0)  # CTRL+V

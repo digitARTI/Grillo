@@ -1270,6 +1270,22 @@ msgid "Grillo can start by itself when you sign in to Windows."
 msgstr "Grillo può partire da solo quando accedi a Windows."
 
 #: grillo/__main__.py
+msgid ""
+"Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+"Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+"Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e "
+"sicurezza, Accessibilità, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia Grillo."
+
+#: grillo/__main__.py
+msgid ""
+"Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+"turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+"Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, Registrazione "
+"schermo, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia Grillo."
+
+#: grillo/__main__.py
 msgid "Grillo cannot start. The details are in the Grillo logs folder."
 msgstr "Grillo non riesce a partire. Il dettaglio è nella cartella logs di Grillo."
 
