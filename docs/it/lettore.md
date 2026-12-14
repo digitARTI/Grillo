@@ -323,7 +323,8 @@ touchpad](#il-rotore-sul-touchpad))
     `tools\check_review.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
 - **Esplorazione dei grafici, Grillo+Maiuscolo+G** ([grillo/chart_mode.py](../../grillo/chart_mode.py)): per i
   grafici della scheda Prestazioni di Gestione attività (CPU, memoria, dischi, rete, GPU). Gestione attività li
-  disegna ma non dice i loro valori a un lettore di schermo.
+  disegna ma non dice i loro valori a un lettore di schermo. Provato sulla Gestione attività di Windows 10; quella
+  di Windows 11 è diversa e non è ancora stata provata.
   - Grillo misura da sé le stesse grandezze, una volta al secondo, mentre Gestione attività è aperta
     ([grillo/system_meter.py](../../grillo/system_meter.py)); smette un minuto dopo che Gestione attività si
     chiude. L'impostazione «Misura sempre i grafici di sistema» (Generale) lo fa misurare sempre, così la
@@ -332,7 +333,9 @@ touchpad](#il-rotore-sul-touchpad))
     l'ultimo valore; dall'elenco dei grafici a sinistra parte da quello dove sei. I tasti sono nell'elenco
     [più sopra](#tasti-senza-il-tasto-grillo).
   - Appena aperto Gestione attività può non esserci ancora nessun valore: Grillo dice «Nessun dato ancora,
-    riprova tra un secondo». Si esce con Esc, o se cambia la finestra in primo piano.
+    riprova tra un secondo». Un grafico della pagina che Grillo non misura
+    si raggiunge comunque con Tab, e dice «Grillo non misura questo grafico». Si esce con Esc, o se cambia la
+    finestra in primo piano.
 - **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
   comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, rotore, schermo dai pixel,
   voce, assistente, Grillo) e, in fondo, i [tasti senza il tasto Grillo](#tasti-senza-il-tasto-grillo):

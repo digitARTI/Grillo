@@ -315,7 +315,8 @@ touchpad](#the-rotor-on-the-touchpad))
     holds keyboard and mouse for about twenty seconds).
 - **Chart exploration, Grillo+Shift+G** ([grillo/chart_mode.py](../grillo/chart_mode.py)): for the charts of
   Task Manager's Performance tab (CPU, memory, disks, network, GPU). Task Manager draws them but does not tell a
-  screen reader their values.
+  screen reader their values. Tested on the Windows 10 Task Manager; the one of Windows 11 is different and has
+  not been tried yet.
   - Grillo measures the same quantities itself, once a second, while Task Manager is open
     ([grillo/system_meter.py](../grillo/system_meter.py)); it stops a minute after Task Manager closes. The
     setting «Measure the system charts always» (General) keeps it measuring always, so the history is there
@@ -324,7 +325,9 @@ touchpad](#the-rotor-on-the-touchpad))
     the chart list on the left it starts from the one you are on. The keys are in the list
     [above](#keys-without-the-grillo-key).
   - Right after opening Task Manager there may be no values yet: Grillo says «No data yet, try again in a
-    second». You leave with Esc, or if the foreground window changes.
+    second». A chart of the page that Grillo does not measure is still
+    reached with Tab, and says «Grillo does not measure this chart». You leave with Esc, or if the
+    foreground window changes.
 - **Commands window, Grillo+1** (or «Keyboard commands» in the Grillo menu): a tree with the commands divided by
   topic (reading, moving between elements, searching, rotor, screen from pixels, voice, assistant, Grillo) and,
   at the bottom, the [keys without the Grillo key](#keys-without-the-grillo-key): web pages, screen review,
