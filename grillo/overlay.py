@@ -55,32 +55,34 @@ EDGE = 16         # distance from the screen edge in the initial position
 ICON = ROOT / "grillo" / "risorse" / "grillo.ico"
 
 # --- Windows ----------------------------------------------------------------------------
-# Own instances of the DLLs: the argtypes set here do not affect the calls of other modules.
-_user32 = ctypes.WinDLL("user32", use_last_error=True)
-_gdi32 = ctypes.WinDLL("gdi32")
-for _name, _args, _res in (
-        ("SetWindowDisplayAffinity", [wt.HWND, wt.DWORD], wt.BOOL),
-        ("GetWindowLongPtrW", [wt.HWND, ctypes.c_int], ctypes.c_ssize_t),
-        ("SetWindowLongPtrW", [wt.HWND, ctypes.c_int, ctypes.c_ssize_t], ctypes.c_ssize_t),
-        ("GetWindowRect", [wt.HWND, ctypes.POINTER(wt.RECT)], wt.BOOL),
-        ("GetForegroundWindow", [], wt.HWND),
-        ("SetForegroundWindow", [wt.HWND], wt.BOOL),
-        ("IsWindow", [wt.HWND], wt.BOOL),
-        ("GetDC", [wt.HWND], wt.HDC),
-        ("ReleaseDC", [wt.HWND, wt.HDC], ctypes.c_int)):
-    _f = getattr(_user32, _name)
-    _f.argtypes, _f.restype = _args, _res
-for _name, _args, _res in (
-        ("CreateCompatibleDC", [wt.HDC], wt.HDC),
-        ("CreateCompatibleBitmap", [wt.HDC, ctypes.c_int, ctypes.c_int], wt.HBITMAP),
-        ("SelectObject", [wt.HDC, wt.HGDIOBJ], wt.HGDIOBJ),
-        ("BitBlt", [wt.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.HDC, ctypes.c_int,
-                    ctypes.c_int, wt.DWORD], wt.BOOL),
-        ("GetDIBits", [wt.HDC, wt.HBITMAP, wt.UINT, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.UINT], ctypes.c_int),
-        ("DeleteObject", [wt.HGDIOBJ], wt.BOOL),
-        ("DeleteDC", [wt.HDC], wt.BOOL)):
-    _f = getattr(_gdi32, _name)
-    _f.argtypes, _f.restype = _args, _res
+MAC = sys.platform == "darwin"
+if sys.platform == "win32":
+    # Own instances of the DLLs: the argtypes set here do not affect the calls of other modules.
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _gdi32 = ctypes.WinDLL("gdi32")
+    for _name, _args, _res in (
+            ("SetWindowDisplayAffinity", [wt.HWND, wt.DWORD], wt.BOOL),
+            ("GetWindowLongPtrW", [wt.HWND, ctypes.c_int], ctypes.c_ssize_t),
+            ("SetWindowLongPtrW", [wt.HWND, ctypes.c_int, ctypes.c_ssize_t], ctypes.c_ssize_t),
+            ("GetWindowRect", [wt.HWND, ctypes.POINTER(wt.RECT)], wt.BOOL),
+            ("GetForegroundWindow", [], wt.HWND),
+            ("SetForegroundWindow", [wt.HWND], wt.BOOL),
+            ("IsWindow", [wt.HWND], wt.BOOL),
+            ("GetDC", [wt.HWND], wt.HDC),
+            ("ReleaseDC", [wt.HWND, wt.HDC], ctypes.c_int)):
+        _f = getattr(_user32, _name)
+        _f.argtypes, _f.restype = _args, _res
+    for _name, _args, _res in (
+            ("CreateCompatibleDC", [wt.HDC], wt.HDC),
+            ("CreateCompatibleBitmap", [wt.HDC, ctypes.c_int, ctypes.c_int], wt.HBITMAP),
+            ("SelectObject", [wt.HDC, wt.HGDIOBJ], wt.HGDIOBJ),
+            ("BitBlt", [wt.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.HDC, ctypes.c_int,
+                        ctypes.c_int, wt.DWORD], wt.BOOL),
+            ("GetDIBits", [wt.HDC, wt.HBITMAP, wt.UINT, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.UINT], ctypes.c_int),
+            ("DeleteObject", [wt.HGDIOBJ], wt.BOOL),
+            ("DeleteDC", [wt.HDC], wt.BOOL)):
+        _f = getattr(_gdi32, _name)
+        _f.argtypes, _f.restype = _args, _res
 
 _GWL_EXSTYLE = -20
 _WS_EX_NOACTIVATE = 0x08000000
@@ -119,6 +121,14 @@ def _grab(x: int, y: int, w: int, h: int) -> Image.Image | None:
 
 
 def _window_rect(hwnd: int) -> tuple[int, int, int, int]:
+    if MAC:  # in points, as the mouse of the tools: the window that has this NSView
+        from PySide6.QtWidgets import QApplication
+
+        for w in QApplication.topLevelWidgets():
+            if int(w.winId()) == hwnd:
+                g = w.frameGeometry()
+                return g.left(), g.top(), g.left() + g.width(), g.top() + g.height()
+        return 0, 0, 0, 0
     r = wt.RECT()
     _user32.GetWindowRect(hwnd, ctypes.byref(r))
     return r.left, r.top, r.right, r.bottom
@@ -249,6 +259,13 @@ class GlassCard(QWidget):
         """Click on the glass (not on a control), without dragging."""
 
     def set_noactivate(self, on: bool) -> None:
+        if MAC:
+            # A Tool window that does not accept focus is a non-activating panel for Qt on macOS: clicking it
+            # leaves the work app in front. Changing the flag hides the window: it is shown again.
+            if bool(self.windowFlags() & Qt.WindowDoesNotAcceptFocus) != on:
+                self.setWindowFlag(Qt.WindowDoesNotAcceptFocus, on)
+                self.show()
+            return
         hwnd = int(self.winId())
         ex = _user32.GetWindowLongPtrW(hwnd, _GWL_EXSTYLE)
         _user32.SetWindowLongPtrW(hwnd, _GWL_EXSTYLE, ex | _WS_EX_NOACTIVATE if on else ex & ~_WS_EX_NOACTIVATE)
@@ -259,12 +276,27 @@ class GlassCard(QWidget):
             self._native = True
             if self._noactivate:
                 self.set_noactivate(True)
+            if MAC:
+                # No frosted glass on macOS (it would need a capture without the card): the card's own color.
+                self._exclude_from_captures_mac()
+                return
             # Outside captures: Grillo does not read the card and the card can photograph what is behind it.
             self._can_frost = bool(_user32.SetWindowDisplayAffinity(int(self.winId()), _WDA_EXCLUDEFROMCAPTURE))
             if not self._can_frost:
                 log.warning("Windows does not exclude the card from captures: no blurred glass")
         self._frost_timer.start()
         QTimer.singleShot(0, self._refrost)
+
+    def _exclude_from_captures_mac(self) -> None:
+        """Asks macOS to leave the card out of screen captures (NSWindowSharingNone), so OCR does not read it.
+        Recent macOS versions may capture it anyway: then the tools see it as Grillo's (screen.is_own)."""
+        try:
+            import objc
+
+            view = objc.objc_object(c_void_p=int(self.winId()))
+            view.window().setSharingType_(0)
+        except Exception:
+            log.warning("macOS does not exclude the card from captures", exc_info=True)
 
     def hideEvent(self, e):
         self._frost_timer.stop()
@@ -919,6 +951,18 @@ class Overlay(GlassCard):
         self._menu_row.hide()
         self._input_row.show()
         self._relayout()
+        if MAC:
+            from . import desktop
+
+            fg = desktop.foreground()
+            self._prev_fg = fg or None
+            self.set_noactivate(False)
+            from AppKit import NSApplication
+
+            NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+            self.activateWindow()
+            self._input.setFocus()
+            return
         hwnd = int(self.winId())
         fg = _user32.GetForegroundWindow()
         if fg and fg != hwnd:
@@ -937,6 +981,13 @@ class Overlay(GlassCard):
         self._input_row.hide()
         self.set_noactivate(True)
         self._relayout()
+        if MAC:
+            if self._prev_fg:
+                from .mac import ax
+
+                ax.bring_to_front(self._prev_fg)  # the work app goes back in front
+            self._prev_fg = None
+            return
         if self._prev_fg and _user32.IsWindow(self._prev_fg):
             _user32.SetForegroundWindow(self._prev_fg)  # the foreground goes back to the work window
         self._prev_fg = None

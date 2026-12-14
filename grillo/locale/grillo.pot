@@ -1224,6 +1224,18 @@ msgid "Grillo can start by itself when you sign in to Windows."
 msgstr ""
 
 #: grillo/__main__.py
+msgid ""
+"Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+"Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+
+#: grillo/__main__.py
+msgid ""
+"Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+"turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+
+#: grillo/__main__.py
 msgid "Grillo cannot start. The details are in the Grillo logs folder."
 msgstr ""
 

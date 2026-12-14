@@ -1,0 +1,21 @@
+# The assistant on macOS (python -m grillo --console or --overlay), from the source code: see docs/macos.md.
+# The libraries shared with Windows, without the Windows ones (pywin32, comtypes, pycaw, winrt), plus PyObjC for
+# the accessibility of Apple, the Quartz events and AppKit (grillo/mac).
+openai
+httpx
+python-dotenv
+pyserial
+sounddevice
+numpy
+faster-whisper
+piper-tts
+kokoro-onnx
+psutil
+pyperclip
+pillow
+rapidocr
+PySide6-Essentials
+pynacl
+pyobjc-framework-ApplicationServices
+pyobjc-framework-Quartz
+pyobjc-framework-Cocoa

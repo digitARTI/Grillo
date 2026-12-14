@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The permissions of Privacy and security that the assistant needs on macOS.
+
+macOS gives them to the program the user started (Terminal, or the Grillo app), not to Python: the user turns
+them on once in System Settings. Without Accessibility the assistant neither reads the windows nor presses keys;
+without Screen recording it does not see the pixels (OCR, look_at_screen). The microphone is asked by macOS itself
+the first time Grillo listens.
+"""
+
+import logging
+import subprocess
+
+log = logging.getLogger("grillo.mac")
+
+PANES = {
+    "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+    "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+}
+
+
+def accessibility(ask: bool = False) -> bool:
+    """Whether the assistant may read the windows and send keys. ask: macOS shows its request (once)."""
+    import ApplicationServices as AS
+
+    if ask:
+        return bool(AS.AXIsProcessTrustedWithOptions({AS.kAXTrustedCheckOptionPrompt: True}))
+    return bool(AS.AXIsProcessTrusted())
+
+
+def screen_recording(ask: bool = False) -> bool:
+    import Quartz
+
+    if Quartz.CGPreflightScreenCaptureAccess():
+        return True
+    return bool(Quartz.CGRequestScreenCaptureAccess()) if ask else False
+
+
+def open_pane(which: str) -> None:
+    subprocess.Popen(["open", PANES[which]])
+
+
+def missing(ask: bool = False) -> list[str]:
+    """The permissions not given: "accessibility", "screen"."""
+    out = []
+    if not accessibility(ask):
+        out.append("accessibility")
+    if not screen_recording(ask):
+        out.append("screen")
+    return out
