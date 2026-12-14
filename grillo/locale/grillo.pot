@@ -1955,10 +1955,6 @@ msgstr ""
 msgid "Microphone and speech"
 msgstr ""
 
-#: grillo/chart.py
-msgid "Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
-msgstr ""
-
 #: grillo/commands.py
 msgid "Minus, plus"
 msgstr ""
@@ -2115,6 +2111,10 @@ msgstr ""
 
 #: grillo/chart_mode.py
 msgid "Now"
+msgstr ""
+
+#: grillo/chart.py
+msgid "Now {now}. Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
 msgstr ""
 
 #: grillo/settings.py

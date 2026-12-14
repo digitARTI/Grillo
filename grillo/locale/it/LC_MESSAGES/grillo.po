@@ -2066,10 +2066,6 @@ msgstr "Microfono"
 msgid "Microphone and speech"
 msgstr "Microfono e voce"
 
-#: grillo/chart.py
-msgid "Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
-msgstr "Minimo {low}, {low_ago}. Massimo {high}, {high_ago}. Media {mean}. {trend}."
-
 #: grillo/commands.py
 msgid "Minus, plus"
 msgstr "Meno, più"
@@ -2229,6 +2225,10 @@ msgstr "novembre"
 #: grillo/chart_mode.py
 msgid "Now"
 msgstr "Adesso"
+
+#: grillo/chart.py
+msgid "Now {now}. Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
+msgstr "Adesso {now}. Minimo {low}, {low_ago}. Massimo {high}, {high_ago}. Media {mean}. {trend}."
 
 #: grillo/settings.py
 msgid "OCR engine"

@@ -188,3 +188,22 @@ def test_flat_as_said_has_no_extremes_and_no_peak():
     s = Series("Disco", "%", [0.0, 0.01], 100.0, peaks=[0.0, 0.04])
     assert chart.point_phrase(Chart("Disco", "misurato", False, 10, [s]), 0, 1) == "adesso, 0%"
 
+
+
+def test_a_flat_line_of_means_with_real_peaks_is_not_flat():
+    # 10 minutes view: means all said "0 Kbps", but bursts up to 9 Kbps inside them: the peaks are said
+    s = Series("Invio", "bps", [200.0, 300.0, 250.0], None, peaks=[900.0, 9000.0, 600.0])
+    c = Chart("Rete", "misurato", False, 10, [s])
+    assert "Sempre" not in chart.summary_phrase(c, 0)
+    assert "Sempre" not in chart.stats_phrase(c, 0)
+    assert chart.point_phrase(c, 0, 1).endswith("punta 9 Kbps")
+    # peaks said the same as the values: still flat
+    s = Series("Invio", "bps", [200.0, 300.0], None, peaks=[400.0, 900.0])
+    assert chart.stats_phrase(Chart("Rete", "misurato", False, 10, [s]), 0) == "Sempre 0 Kbps."
+
+
+def test_stats_phrase_says_now_first():
+    c = Chart("CPU", "misurato", False, 1, [Series("Utilizzo", "%", [10, 85, 20])])
+    assert chart.stats_phrase(c, 0).startswith("Adesso 20%. Minimo 10%, ")
+    i18n.set_language("en")
+    assert chart.stats_phrase(c, 0).startswith("Now 20%. Minimum 10%, ")

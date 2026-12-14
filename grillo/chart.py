@@ -154,10 +154,14 @@ def _ago(index: int, count: int, seconds_per_point: float | None) -> str:
     return _("now") if seconds <= 0 else _("{span} ago").format(span=_span(seconds))
 
 
-def _flat(st: Stats, unit: str | None) -> bool:
+def _flat(s: Series, st: Stats) -> bool:
     """Minimum and maximum are said the same: for whoever listens the line is flat, whatever the decimals
-    hidden by the rounding."""
-    return format_value(st.minimum, unit) == format_value(st.maximum, unit)
+    hidden by the rounding. With peaks (10 minutes view) they must be said the same too: a line of means
+    can hide real bursts."""
+    said = format_value(st.minimum, s.unit)
+    if format_value(st.maximum, s.unit) != said:
+        return False
+    return all(format_value(p, s.unit) == said for p in (s.peaks or ()) if p is not None)
 
 
 def point_phrase(chart: Chart, series: int, index: int) -> str:
@@ -165,7 +169,7 @@ def point_phrase(chart: Chart, series: int, index: int) -> str:
     s = chart.series[series]
     parts = [when(index, len(s.values), chart.seconds_per_point), format_value(s.values[index], s.unit)]
     st = stats(s.values)
-    if st and _flat(st, s.unit):
+    if st and _flat(s, st):
         return ", ".join(parts)
     if st and st.maximum != st.minimum:
         if index == st.maximum_at:
@@ -205,7 +209,7 @@ def summary_phrase(chart: Chart, series: int) -> str:
     st = stats(s.values)
     if st is None:
         return f"{head} {_('no data')}"
-    if _flat(st, s.unit):
+    if _flat(s, st):
         return _("{head} Always {value}").format(head=head, value=format_value(st.last, s.unit))
     ago = _ago(st.maximum_at, len(s.values), chart.seconds_per_point)
     return _("{head} Now {now}, minimum {low}, maximum {high}, {ago}, {trend}").format(
@@ -214,16 +218,16 @@ def summary_phrase(chart: Chart, series: int) -> str:
 
 
 def stats_phrase(chart: Chart, series: int) -> str:
-    """Minimum, maximum, mean and shape of the series, each minimum and maximum with its time."""
+    """Now, minimum, maximum, mean and shape of the series, each minimum and maximum with its time."""
     s = chart.series[series]
     st = stats(s.values)
     if st is None:
         return _("no data")
-    if _flat(st, s.unit):
+    if _flat(s, st):
         return _("Always {value}.").format(value=format_value(st.last, s.unit))
     count = len(s.values)
-    return _("Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}.").format(
-        low=format_value(st.minimum, s.unit), low_ago=_ago(st.minimum_at, count, chart.seconds_per_point),
+    return _("Now {now}. Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}.").format(
+        now=format_value(st.last, s.unit), low=format_value(st.minimum, s.unit), low_ago=_ago(st.minimum_at, count, chart.seconds_per_point),
         high=format_value(st.maximum, s.unit), high_ago=_ago(st.maximum_at, count, chart.seconds_per_point),
         mean=format_value(st.mean, s.unit), trend=_trend_name(st.trend).capitalize())
 
