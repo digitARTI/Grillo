@@ -261,3 +261,21 @@ def test_braille_names_are_translated(language):
     on = _("{name} on {port}").format(name="Baum", port="COM3")
     assert on == ("Baum su COM3" if language == "it" else "Baum on COM3")
     assert _("braille display") == ("barra braille" if language == "it" else "braille display")
+
+
+@pytest.mark.parametrize("prefs, expected", [({"AppleLanguages": ["it-IT", "en-US"]}, "it"),
+                                             ({"AppleLanguages": ["en-GB"]}, "en"),
+                                             ({"AppleLocale": "it_CH"}, "it"), ({}, "en")])
+def test_mac_language_is_the_first_of_the_mac(prefs, expected, tmp_path, monkeypatch):
+    import plistlib
+
+    folder = tmp_path / "Library" / "Preferences"
+    folder.mkdir(parents=True)
+    (folder / ".GlobalPreferences.plist").write_bytes(plistlib.dumps(prefs))
+    monkeypatch.setattr(i18n.Path, "home", lambda: tmp_path)
+    assert i18n.mac_language() == expected
+
+
+def test_mac_language_without_preferences_is_english(tmp_path, monkeypatch):
+    monkeypatch.setattr(i18n.Path, "home", lambda: tmp_path)
+    assert i18n.mac_language() == "en"

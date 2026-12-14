@@ -127,9 +127,23 @@ def front_pid() -> int:
     return int(a.processIdentifier()) if a else 0
 
 
+def focused_pid() -> int:
+    """The app that has the keyboard, asked to the accessibility server each time. Not NSWorkspace's
+    frontmostApplication alone: without the main thread's run loop (the console) it can stay as it was."""
+    focused = attr(AS.AXUIElementCreateSystemWide(), "AXFocusedApplication")
+    if focused is not None:
+        try:
+            err, p = AS.AXUIElementGetPid(focused, None)
+            if err == 0 and p:
+                return int(p)
+        except Exception:
+            pass
+    return front_pid()
+
+
 def foreground() -> int:
     """The window that has the keyboard: the focused window of the app in front (or its main window)."""
-    p = front_pid()
+    p = focused_pid()
     if not p:
         return 0
     a = app(p)
@@ -261,9 +275,32 @@ def name_of(role, title, description, value, placeholder) -> str:
     return name
 
 
+_awakened: set[int] = set()
+
+
+def awaken(p: int) -> bool:
+    """Electron and Chromium apps (Slack, Teams, VS Code, Claude, Chrome) build their accessibility tree only for
+    a screen reader: AXManualAccessibility asks for it, as VoiceOver does. Once per process; True if just asked."""
+    if p in _awakened:
+        return False
+    _awakened.add(p)
+    return AS.AXUIElementSetAttributeValue(app(p), "AXManualAccessibility", True) == 0
+
+
 def read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
     """The visible and enabled controls of a window and its texts, in the order of the tree.
-    controls: (kind, name, rect, element)."""
+    controls: (kind, name, rect, element). A window almost empty of an Electron app is read again once its
+    tree is asked for (awaken)."""
+    controls, texts = _read(w, max_controls, max_texts)
+    if len(controls) + len(texts) <= 2 and awaken(pid(w)):
+        import time
+
+        time.sleep(0.5)  # the app builds the tree after the request
+        controls, texts = _read(w, max_controls, max_texts)
+    return controls, texts
+
+
+def _read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
     window = element(w)
     if window is None:
         return [], []
