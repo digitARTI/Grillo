@@ -590,6 +590,10 @@ msgstr "Eco dei caratteri attivo"
 msgid "Characters"
 msgstr "Caratteri"
 
+#: grillo/chart_mode.py
+msgid "Chart exploration closed"
+msgstr "Esplorazione del grafico chiusa"
+
 #: grillo/chart.py
 msgid "Chart {title}, {period}, {origin}."
 msgstr "Grafico {title}, {period}, {origin}."
@@ -835,6 +839,10 @@ msgstr "Tagliato {duration}. Cursore a {time}"
 #: grillo/settings.py
 msgid "Dark"
 msgstr "Scuro"
+
+#: grillo/chart_mode.py
+msgid "Data copied"
+msgstr "Dati copiati"
 
 #: grillo/reader.py
 msgid "December"
@@ -1090,9 +1098,17 @@ msgstr "Cerca i &modelli"
 msgid "Find the models"
 msgstr "Cerca i modelli"
 
+#: grillo/chart_mode.py
+msgid "First chart"
+msgstr "Primo grafico"
+
 #: grillo/reader.py
 msgid "First line"
 msgstr "Prima riga"
+
+#: grillo/chart_mode.py
+msgid "First series"
+msgstr "Prima linea"
 
 #: grillo/settings.py
 msgid "First start wizard already done"
@@ -1215,6 +1231,10 @@ msgstr "Comandi di Grillo"
 #: grillo/ui/windows.py
 msgid "Grillo diagnostics"
 msgstr "Diagnostica di Grillo"
+
+#: grillo/chart_mode.py
+msgid "Grillo does not measure this chart"
+msgstr "Grillo non misura questo grafico"
 
 #: grillo/installa.py
 msgid "Grillo has been removed from this PC. The folder is deleted as soon as you close this window."
@@ -1870,6 +1890,10 @@ msgstr "Punti di riferimento"
 msgid "Language default"
 msgstr "Predefinita della lingua"
 
+#: grillo/chart_mode.py
+msgid "Last chart"
+msgstr "Ultimo grafico"
+
 #: grillo/ui/windows.py
 msgid "Last code"
 msgstr "Ultimo codice"
@@ -1881,6 +1905,10 @@ msgstr "Ultima riga"
 #: grillo/ui/windows.py
 msgid "Last lines of the log"
 msgstr "Ultime righe del diario"
+
+#: grillo/chart_mode.py
+msgid "Last series"
+msgstr "Ultima linea"
 
 #: grillo/commands.py
 msgid ""
@@ -2134,6 +2162,10 @@ msgstr "Solo avviso"
 msgid "November"
 msgstr "novembre"
 
+#: grillo/chart_mode.py
+msgid "Now"
+msgstr "Adesso"
+
 #: grillo/settings.py
 msgid "OCR engine"
 msgstr "Motore dell'OCR"
@@ -2189,6 +2221,10 @@ msgstr "Un dito a destra o a sinistra"
 #: grillo/commands.py
 msgid "One finger up or down"
 msgstr "Un dito in su o in giù"
+
+#: grillo/chart_mode.py
+msgid "Only 60 seconds for this chart"
+msgstr "Solo 60 secondi per questo grafico"
 
 #: grillo/commands.py
 msgid ""
@@ -2902,7 +2938,7 @@ msgstr "Soglia dei comandi detti"
 msgid "Standard HID"
 msgstr "Standard HID"
 
-#: grillo/app_modules/audacity.py grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/chart_mode.py grillo/reader.py
 msgid "Start"
 msgstr "Inizio"
 
@@ -4608,7 +4644,7 @@ msgstr "a capo"
 msgid "no"
 msgstr "no"
 
-#: grillo/chart.py
+#: grillo/chart.py grillo/chart_mode.py
 msgid "no data"
 msgstr "nessun dato"
 

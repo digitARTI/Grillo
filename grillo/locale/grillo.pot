@@ -569,6 +569,10 @@ msgstr ""
 msgid "Characters"
 msgstr ""
 
+#: grillo/chart_mode.py
+msgid "Chart exploration closed"
+msgstr ""
+
 #: grillo/chart.py
 msgid "Chart {title}, {period}, {origin}."
 msgstr ""
@@ -811,6 +815,10 @@ msgstr ""
 msgid "Dark"
 msgstr ""
 
+#: grillo/chart_mode.py
+msgid "Data copied"
+msgstr ""
+
 #: grillo/reader.py
 msgid "December"
 msgstr ""
@@ -1051,8 +1059,16 @@ msgstr ""
 msgid "Find the models"
 msgstr ""
 
+#: grillo/chart_mode.py
+msgid "First chart"
+msgstr ""
+
 #: grillo/reader.py
 msgid "First line"
+msgstr ""
+
+#: grillo/chart_mode.py
+msgid "First series"
 msgstr ""
 
 #: grillo/settings.py
@@ -1170,6 +1186,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "Grillo diagnostics"
+msgstr ""
+
+#: grillo/chart_mode.py
+msgid "Grillo does not measure this chart"
 msgstr ""
 
 #: grillo/installa.py
@@ -1767,6 +1787,10 @@ msgstr ""
 msgid "Language default"
 msgstr ""
 
+#: grillo/chart_mode.py
+msgid "Last chart"
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "Last code"
 msgstr ""
@@ -1777,6 +1801,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "Last lines of the log"
+msgstr ""
+
+#: grillo/chart_mode.py
+msgid "Last series"
 msgstr ""
 
 #: grillo/commands.py
@@ -2027,6 +2055,10 @@ msgstr ""
 msgid "November"
 msgstr ""
 
+#: grillo/chart_mode.py
+msgid "Now"
+msgstr ""
+
 #: grillo/settings.py
 msgid "OCR engine"
 msgstr ""
@@ -2077,6 +2109,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "One finger up or down"
+msgstr ""
+
+#: grillo/chart_mode.py
+msgid "Only 60 seconds for this chart"
 msgstr ""
 
 #: grillo/commands.py
@@ -2777,7 +2813,7 @@ msgstr ""
 msgid "Standard HID"
 msgstr ""
 
-#: grillo/app_modules/audacity.py grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/chart_mode.py grillo/reader.py
 msgid "Start"
 msgstr ""
 
@@ -4407,7 +4443,7 @@ msgstr ""
 msgid "no"
 msgstr ""
 
-#: grillo/chart.py
+#: grillo/chart.py grillo/chart_mode.py
 msgid "no data"
 msgstr ""
 
