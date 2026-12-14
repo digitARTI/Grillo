@@ -164,7 +164,14 @@ touchpad](#il-rotore-sul-touchpad))
 - **Control più Alt più G**: avvia Grillo quando è spento, da qualsiasi punto (c'è dopo l'installazione)
 - **S, oppure N o Esc**: in una conferma dell'assistente: conferma, oppure annulla
 - **Frecce nei campi di testo**: il carattere a destra e sinistra, la riga su e giù, la parola con Control
+- **Maiuscolo con le frecce, Inizio, Fine, Pagina su o Pagina giù nei campi di testo**: il pezzo appena selezionato o deselezionato, come in NVDA
+- **Control più A nei campi di testo**: quello che ora è selezionato
+- **Bloc Maiusc, Bloc Num, Bloc Scorr**: se ora sono attivati o disattivati
 
+- La selezione nei campi e nei documenti: con Maiuscolo e un tasto si sente solo il pezzo che cambia («selezionato a»,
+  «deselezionato a»), un pezzo di più di 200 caratteri con la sua lunghezza. Il testo selezionato con il mouse si sente
+  quando si lascia il pulsante; un clic che toglie la selezione non dice niente. Sulla barra braille la selezione è
+  sui punti 7 e 8.
 - La voce (`grillo/speech.py`) è sintetizzata in memoria e suonata a bassa latenza. Il motore si
   sceglie con `reader.engine` nelle impostazioni o con `READER_ENGINE` nel `.env` (i nomi `LETTORE_*` della
   0.1.x valgono ancora):

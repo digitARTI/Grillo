@@ -95,6 +95,7 @@ _ALTGR = 0xA5
 _ESC = 0x1B
 _NEUTRAL = 0xFF           # a code that is no key: sends Alt to nothing (see Keys._key)
 DOUBLE = 0.5             # seconds within which the second press of the Grillo key lets it through
+TOGGLES = {0x14, 0x90, 0x91}  # Caps Lock, Num Lock, Scroll Lock: each press turns them on or off
 
 # Names of the keys used in the commands (see reader.COMMANDS).
 VK = {"tab": 0x09, "invio": 0x0D, "esc": 0x1B, "spazio": 0x20, "pagsu": 0x21, "paggiu": 0x22, "fine": 0x23,
@@ -107,6 +108,9 @@ class Keys:
     """on_key(vk, character): a key that reached the application. on_command(ctrl, shift, vk, alt):
     a key pressed together with the Grillo key. Both called from the hook's thread: they must
     only queue."""
+
+    # A lock key pressed (TOGGLES): on_toggle(vk, on), with how it will be after this press. From the hook's thread.
+    on_toggle: Callable[[int, bool], None] | None = None
 
     def __init__(self, on_key: Callable[[int, str], None], on_command: Callable[[bool, bool, int, bool], None],
                  also_injected: bool = False, on_quick: Callable[[bool, bool, int], None] | None = None):
@@ -260,7 +264,14 @@ class Keys:
                 self.on_quick(ctrl, bool(self._down & SHIFT), vk)
                 return True
         self.on_key(vk, "" if vk in CTRL | SHIFT | ALT | WIN else self._character(vk, k.scan))
+        if vk in TOGGLES and not repeated:
+            self._toggled(vk)
         return False
+
+    def _toggled(self, vk: int) -> None:
+        """A lock key goes down: the hook runs before Windows changes its state, so it will be the opposite."""
+        if self.on_toggle:
+            self.on_toggle(vk, not (user32.GetKeyState(vk) & 1))
 
     def _stroke(self, vk: int) -> None:
         """Grillo key pressed alone: at the second close press it does what it would do on its own."""
@@ -269,6 +280,8 @@ class Keys:
         if before == vk and now - when < DOUBLE:
             self._last_stroke = (0, 0.0)
             self._leave += 2
+            if vk in TOGGLES:
+                self._toggled(vk)   # Caps Lock or Scroll Lock as the Grillo key: it changes now
             user32.keybd_event(vk, 0, 0, 0)
             user32.keybd_event(vk, 0, 2, 0)
         else:

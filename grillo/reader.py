@@ -117,6 +117,10 @@ SLOW_READING = 1.5  # seconds after which Grillo+B says it is still reading (an 
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
 AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
 AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is read anyway
+MOUSE_SELECTION = 0.15  # seconds after the mouse button is let go: the text selected with it is read
+# seconds without keys after which a selection that changes is the mouse's (a double click is over before the event)
+MOUSE_QUIET = 0.5
+SAID_SELECTION = 200    # characters: a longer selected or unselected piece is said by its length
 CONSOLE_FOLLOW_UP = 10.0  # seconds within which new console output takes the place of what is not yet said
 HEARTBEAT = 2.0         # seconds between one "alive" and the next to the supervisor: if they stop, the reader is stuck
 COL_FOCUS = 0.5       # seconds: how long a Grillo window's text waits for the focus to announce itself with
@@ -168,6 +172,8 @@ _JOBS = {
     "stato": "_state",
     "tastiera_rimessa": "_keyboard_restored",
     "tasto": "_key",
+    "blocco": "_lock_key",
+    "selezione_mouse": "_mouse_selection",
     "tasto_conferma": "_confirm_key",
 }
 # Reader jobs that come from a Windows or UI Automation event: the last field is when it arrived
@@ -175,6 +181,9 @@ _FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "
                 "notifica_subito"}
 _ARROWS = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # arrows, page up and down, home and end
 _SELECTION = -1  # in place of the text unit: after Shift + arrow the selection is read
+_FORWARD = {0x27, 0x28, 0x22, 0x23}  # right, down, Page Down, End: with Shift they move the end of the selection
+# Ctrl + these keys leave the selection as it is (copy, select all, bold, italic, underline)
+_KEEP_SELECTION = {0x43, 0x2D, 0x41, 0x42, 0x49, 0x55}
 _DELETED = -2  # after Backspace: the character that disappeared from the line is said
 
 # The rotor (Grillo+Alt+arrows): what up and down do in each mode (the keys of rotor.MODES).
@@ -318,6 +327,60 @@ def character(c: str) -> str:
     return _("capital {letter}").format(letter=c) if c.isupper() else c
 
 
+def lock_state(vk: int, on: bool) -> str:
+    """What a lock key says when it is pressed, as in NVDA."""
+    return {0x14: (_("Caps Lock off"), _("Caps Lock on")), 0x90: (_("Num Lock off"), _("Num Lock on")),
+            0x91: (_("Scroll Lock off"), _("Scroll Lock on"))}[vk][on]
+
+
+def selection_words(text: str, selected: bool) -> str:
+    """A piece of text that became selected or stopped being so, as it is said."""
+    if len(text) > SAID_SELECTION:
+        n = len(text)
+        return (ngettext("{n} character selected", "{n} characters selected", n) if selected else
+                ngettext("{n} character unselected", "{n} characters unselected", n)).format(n=n)
+    shown = _("new line") if text in ("\r", "\n", "\r\n") else character(text) if len(text) == 1 else text
+    return (_("selected {text}") if selected else _("unselected {text}")).format(text=shown)
+
+
+def selection_change(before: str, after: str, forward: bool) -> str:
+    """What to say when the selection goes from before to after with Shift and a key (forward: right, down, End,
+    Page Down), as NVDA does: only the piece added or taken away. When the selection jumped elsewhere, all of it."""
+    if after == before:
+        return "" if after else _("no selection")
+    if not after:
+        return selection_words(before, False)
+    if not before:
+        return selection_words(after, True)
+    grew = len(after) > len(before)
+    big, small = (after, before) if grew else (before, after)
+    at_end, at_start = big.startswith(small), big.endswith(small)
+    # Both can hold ("aa" and "aaa"): the key says which end moved. Growing forward moves the end, shrinking
+    # forward moves the start (the selection was made backwards).
+    if at_end and (not at_start or forward == grew):
+        return selection_words(big[len(small):], grew)
+    if at_start:
+        return selection_words(big[:len(big) - len(small)], grew)
+    return selection_words(after, True)
+
+
+class _LastInput(ctypes.Structure):
+    _fields_ = [("size", wintypes.UINT), ("tick", wintypes.DWORD)]
+
+
+def _idle_ms() -> int:
+    """Milliseconds since the last key, click or mouse movement of the user (anyone's: Windows keeps one)."""
+    info = _LastInput(ctypes.sizeof(_LastInput), 0)
+    if not user32.GetLastInputInfo(ctypes.byref(info)):
+        return 1 << 30
+    return (ctypes.windll.kernel32.GetTickCount() - info.tick) & 0xFFFFFFFF
+
+
+def _primary_button_down() -> bool:
+    """The main mouse button is held (the right one for a mouse set for the left hand)."""
+    return bool(user32.GetAsyncKeyState(0x02 if user32.GetSystemMetrics(23) else 0x01) & 0x8000)
+
+
 def hour() -> str:
     n = dt.datetime.now()
     return _("It is {hour}:{minute:02d}, {weekday} {month} {day}").format(
@@ -402,6 +465,7 @@ class Reader:
         self.intake = self.receivers.intake
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
+        self.keys.on_toggle = lambda vk, on: self._q.put(("blocco", vk, on, time.perf_counter()))
         self.web = web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
@@ -454,6 +518,9 @@ class Reader:
         self._speaking = False                # Grillo+V held: the assistant is listening
         self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
         self._line: tuple[str, int] | None = None  # the cursor's line and its position, for Backspace
+        self._selected = ""   # the selected text last said: after Shift + a key only what changed is said
+        self._mouse_sel = 0.0  # when the text selection changed with the mouse (0: not waiting)
+        self._input_at = 0.0   # the last key or command (from the hook's thread): see MOUSE_QUIET
         self._lines: tuple[float, bool] | None = None  # (key, the field wraps): see _more_lines
         self._to_label: dict | None = None   # the element being given a name (Grillo+E)
         self._proposal: tuple[dict, str] | None = None  # the name proposed by the vision (Grillo+Shift+E)
@@ -558,13 +625,16 @@ class Reader:
                 # per burst (the flag is turned off when the reader takes it).
                 self._bar_cursor = True
                 self._q.put(("cursore_barra", t))
+            if not self._read and not self._mouse_sel and self._by_mouse(t):
+                self._mouse_sel = t  # set here too: the burst of a drag queues it once
+                self._q.put(("selezione_mouse", t))
         elif kind == "focus" or t - self._key_at < AFTER_CHANGE:
             self._q.put(("guarda", t))
 
     # --- keyboard (hook thread: only immediate things) ---------------------------------------
 
     def _on_command(self, ctrl: bool, shift: bool, vk: int, alt: bool) -> None:
-        t = time.perf_counter()
+        t = self._input_at = time.perf_counter()
         tp = self.touchpad
         if tp is not None and self.commands.get(commands.key(ctrl, shift, vk, alt), ("",))[0] == "touchpad_mode":
             # Leaves touchpad mode: the mouse is unblocked at once, even if the reader's thread is stuck
@@ -575,6 +645,7 @@ class Reader:
     def _on_key(self, vk: int, ch: str) -> None:
         if vk in SHIFT | ALT | WIN:
             return  # alone they say nothing and do not interrupt: they are for composing other keys
+        self._input_at = time.perf_counter()
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
                      bool(self.keys._down & SHIFT), bool(self.keys._down & ALT)))
@@ -599,6 +670,7 @@ class Reader:
                                     self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
                                     (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
                                     self._settle_next[0] if self._settle_next else 0.0,
+                                    self._mouse_sel + MOUSE_SELECTION if self._mouse_sel else 0.0,
                                     self.braille.deadline() or 0.0) if s]
             try:
                 ev = self._q.get(timeout=max(0.0, min(deadlines) - now) if deadlines else 1.0)
@@ -619,6 +691,8 @@ class Reader:
                         self._without_focus()
                     if self._settle_next and now >= self._settle_next[0]:
                         self._consequence(*self._settle_next[1:])
+                    if self._mouse_sel and now >= self._mouse_sel + MOUSE_SELECTION:
+                        self._selection_by_mouse(now)
                     if self._gestures:
                         self._gestures.timestamp(now)
                     self.braille.timestamp(now)
@@ -760,13 +834,10 @@ class Reader:
         self._read = None
         if unit == _SELECTION:
             chosen = self.module.selection(self._last_element or {})
-            if not chosen:
-                spoken = _("no selection")
-            elif len(chosen) <= 200:
-                spoken = _("selected {text}").format(text=chosen)
-            else:
-                spoken = ngettext("{n} character selected", "{n} characters selected", len(chosen)).format(n=len(chosen))
-            self.voice.say(spoken, since=when, written=True)
+            spoken = selection_change(self._selected, chosen, self._vk in _FORWARD)
+            self._selected = chosen
+            if spoken:
+                self.voice.say(spoken, since=when, written=True)
             self._line_and_selection_to_braille()
             return
         if unit == _DELETED:
@@ -1137,6 +1208,7 @@ class Reader:
             # closes by sliding (quick settings). It is not a new element.
             self._last_element = d
             return
+        self._selected = ""   # another element: its selection has not been said
         since = self._key_at if t - self._key_at < 1.0 else t
         window = user32.GetForegroundWindow()
         if self._protected and window == self._window:
@@ -1196,9 +1268,15 @@ class Reader:
             self._formats = None     # Ctrl+B, I, U: the line's formatting changes, the text does not
         self._key_at, self._vk = t, vk
         self._read = None
-        if not ch and vk in _MOVES and self._last_element and self.module.reads_at_cursor(self._last_element):
+        selecting = shift and vk in _MOVES and vk != 0x2E
+        if not selecting and vk not in CTRL | SHIFT | ALT | WIN and not (ctrl and vk in _KEEP_SELECTION):
+            self._selected = ""   # typing, moving or cutting: the selection is gone
+        at_cursor = bool(self._last_element) and self.module.reads_at_cursor(self._last_element)
+        if not ch and vk in _MOVES and at_cursor:
             # With Shift the arrows select: the selection is said, not what is at the cursor.
-            self._read = (_SELECTION if shift and vk != 0x2E else _MOVES[vk][0 if ctrl else 1], t)
+            self._read = (_SELECTION if selecting else _MOVES[vk][0 if ctrl else 1], t)
+        elif ctrl and not shift and not alt and vk == 0x41 and at_cursor:
+            self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
         if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
             self._after_key(vk, ctrl, shift, alt, t)
@@ -1245,6 +1323,36 @@ class Reader:
             if vk not in _MOVES:
                 self._line = None  # Enter, Tab, paste...: the line copy is no longer valid
         self._verify = t + AFTER_KEY
+
+    def _lock_key(self, vk: int, on: bool, t: float) -> None:
+        """Caps Lock, Num Lock or Scroll Lock pressed: how they are now."""
+        text = lock_state(vk, on)
+        self.voice.say(text, since=t)
+        self.braille.message(text, time.perf_counter())
+
+    def _by_mouse(self, t: float) -> bool:
+        """Whether a text selection that changes at time t, with no reading waiting, comes from the mouse: its button
+        is held (a drag), or the user did something within a second that was not a key (a double click is over
+        before the event). Without this a program that moves its own cursor (a console) would be asked every time."""
+        return _primary_button_down() or (t - self._input_at > MOUSE_QUIET and _idle_ms() < 1000)
+
+    def _mouse_selection(self, t: float) -> None:
+        """The text selection changes with the mouse button held, or with no key for a while (a double click): it is
+        read once the button is let go."""
+        self._mouse_sel = t
+
+    def _selection_by_mouse(self, now: float) -> None:
+        if _primary_button_down():
+            self._mouse_sel = now   # still dragging: wait for the release
+            return
+        self._mouse_sel = 0.0
+        if not self._last_element or not self.module.reads_at_cursor(self._last_element):
+            return
+        chosen = self.module.selection(self._last_element)
+        if chosen and chosen != self._selected:
+            self.voice.say(selection_words(chosen, True), written=True)
+            self._line_and_selection_to_braille()
+        self._selected = chosen   # a click that takes the selection away says nothing, as in NVDA
 
     # --- the consequences of a key (consequences.py) ------------------------------------------------
 

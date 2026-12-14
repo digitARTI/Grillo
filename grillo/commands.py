@@ -413,6 +413,10 @@ def _always_keys() -> list[tuple[str, str]]:
         (_("Y confirms; N or Esc cancels"), _("in an assistant confirmation: confirms, or cancels")),
         (_("Arrow keys in text fields"), _("the character to the right and left, the line up and down, the word "
                                            "with Control")),
+        (_("Shift with the arrows, Home, End, Page Up or Page Down in text fields"),
+         _("the piece just selected or unselected, as in NVDA")),
+        (_("Control plus A in text fields"), _("what is now selected")),
+        (_("Caps Lock, Num Lock, Scroll Lock"), _("whether they are now on or off")),
     ]
 
 
