@@ -760,6 +760,22 @@ def test_secure_copy_written_for_its_user_only(env):
     assert _inbox(env) == before
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="DACLs: Windows")
+def test_secure_copy_file_is_readable_by_system_and_administrators_only(env):
+    import win32security
+
+    work = env.state / "lavoro"
+    work.mkdir()
+    (work / "protetto.json").write_bytes(b"{}")
+    apply_pending._secure_copy(env.root, work, SID)
+    sd = win32security.GetNamedSecurityInfo(str(env.state / "protetto" / f"{SID}.json"), win32security.SE_FILE_OBJECT,
+                                            win32security.DACL_SECURITY_INFORMATION)
+    dacl = sd.GetSecurityDescriptorDacl()
+    found = sorted(win32security.ConvertSidToStringSid(dacl.GetAce(i)[2]) for i in range(dacl.GetAceCount()))
+    assert sd.GetSecurityDescriptorControl()[0] & win32security.SE_DACL_PROTECTED
+    assert found == sorted([apply_pending.SYSTEM_SID, apply_pending.ADMINISTRATORS_SID])   # no Users, no user SID
+
+
 def test_secure_copy_replaces_the_old_one_and_ignores_running_elsewhere(env):
     _ask(env, _new("impostazioni_protette"), {"protetto.json": json.dumps({"reader.volume": 60}).encode()})
     assert _run(env, busy=True)["esito"] == "impostazioni_copiate"
