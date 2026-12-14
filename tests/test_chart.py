@@ -143,3 +143,24 @@ def test_stats_phrase_without_data():
 def test_point_phrase_on_a_gap():
     c = Chart("CPU", "misurato", False, 1, [Series("Utilizzo", "%", [10, None, 20])])
     assert chart.point_phrase(c, 0, 1) == "meno 1 secondo, nessun dato"
+
+
+def test_peak_is_said_when_it_is_well_above_the_value():
+    s = Series("CPU", "%", [10.0, 40.0, 20.0], 100.0, peaks=[12.0, 95.0, 21.0])
+    c = Chart("CPU", "misurato", False, 10, [s])
+    assert chart.point_phrase(c, 0, 1).endswith(", massimo, punta 95%")
+    assert "punta" not in chart.point_phrase(c, 0, 0)  # 2 above a range of 30: under 10%
+    assert "punta" not in chart.point_phrase(c, 0, 2)
+
+
+def test_no_peaks_no_peak_phrase_and_no_column():
+    c = Chart("CPU", "misurato", False, 1, [Series("CPU", "%", [1.0, 2.0])])
+    assert "punta" not in chart.point_phrase(c, 0, 1)
+    assert chart.as_text(c).splitlines()[0] == "\tCPU"
+
+
+def test_as_text_has_a_peak_column():
+    c = Chart("CPU", "misurato", False, 10, [Series("CPU", "%", [10.0, 20.0], 100.0, peaks=[15.0, 90.0])])
+    lines = chart.as_text(c).splitlines()
+    assert lines[0] == "\tCPU\tCPU (punta)"
+    assert lines[2].endswith("20%\t90%")

@@ -4587,6 +4587,14 @@ msgstr ""
 msgid "password field, it is not spelled"
 msgstr ""
 
+#: grillo/chart.py
+msgid "peak"
+msgstr ""
+
+#: grillo/chart.py
+msgid "peak {value}"
+msgstr ""
+
 #: grillo/reader.py
 msgid "percent"
 msgstr ""

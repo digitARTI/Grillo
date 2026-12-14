@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from grillo.i18n import _, current_language, ngettext
 
 SPIKE_POINTS = 4  # at least this many points (more than 3) above mean + 2 standard deviations make a chart "spiky"
+PEAK_THRESHOLD = 0.10  # a peak is said when it exceeds the mean of its point by this share of the series range
 TREND_THRESHOLD = 0.10  # share of the series range the last third must move to be rising or falling
 
 
@@ -20,7 +21,8 @@ class Series:
     name: str
     unit: str | None  # "%", "bps", "B/s", "GB" or None (value as a percentage of the height)
     values: list[float | None]
-    maximum: float | None = None
+    maximum: float | None = None  # the full scale of the chart (100 for a percentage), not a value of the data
+    peaks: list[float | None] | None = None  # per point, the highest value inside it (10 minutes view)
 
 
 @dataclass
@@ -162,6 +164,11 @@ def point_phrase(chart: Chart, series: int, index: int) -> str:
             parts.append(_("maximum"))
         elif index == st.minimum_at:
             parts.append(_("minimum"))
+    peak = s.peaks[index] if s.peaks is not None and index < len(s.peaks) else None
+    value = s.values[index]
+    if st and peak is not None and value is not None and peak > value \
+            and peak - value >= PEAK_THRESHOLD * (st.maximum - st.minimum):
+        parts.append(_("peak {value}").format(value=format_value(peak, s.unit)))
     return ", ".join(parts)
 
 
@@ -231,10 +238,19 @@ def resample(values: list[float | None], factor: int) -> tuple[list[float | None
 
 
 def as_text(chart: Chart) -> str:
-    """One line per point, tab separated, with a header of the series names."""
-    lines = ["\t" + "\t".join(s.name for s in chart.series)]
-    count = max((len(s.values) for s in chart.series), default=0)
+    """One line per point, tab separated, with a header of the series names (and a peak column for the
+    series that have peaks)."""
+    heads, count = [], max((len(s.values) for s in chart.series), default=0)
+    for s in chart.series:
+        heads.append(s.name)
+        if s.peaks is not None:
+            heads.append(f"{s.name} ({_('peak')})")
+    lines = ["\t" + "\t".join(heads)]
     for i in range(count):
-        cells = [format_value(s.values[i] if i < len(s.values) else None, s.unit) for s in chart.series]
+        cells = []
+        for s in chart.series:
+            cells.append(format_value(s.values[i] if i < len(s.values) else None, s.unit))
+            if s.peaks is not None:
+                cells.append(format_value(s.peaks[i] if i < len(s.peaks) else None, s.unit))
         lines.append("\t".join([when(i, count, chart.seconds_per_point)] + cells))
     return "\n".join(lines)

@@ -40,19 +40,35 @@ class ChartRef:
     title: str
     keys: list[tuple[str, str, str]]  # per series: key of the meter, name of the series, unit
     rect: tuple[int, int, int, int] = (0, 0, 0, 0)
+    sole_nic: bool = False  # the sidebar has a single network entry: its chart may use the only active card
 
 
-def _walk(node: Node):
-    """The node and all that is below it, in the order of the tree; the drawn charts have nothing to look at."""
-    yield node
-    if node.cls == "chart":
-        return
-    for child in node.children:
-        yield from _walk(child)
+PAGES = ("performancetab_graphs", "performancetab_tables")
+SHALLOW = 3  # the levels of the window read outside the pages: window, main, TmWindow, its children
 
 
-def _find(root: Node, aid: str) -> Node | None:
-    return next((n for n in _walk(root) if n.aid == aid), None)
+def _scan(root: Node) -> tuple[dict[str, Node], list[Node]]:
+    """One walk: the nodes by AutomationId (the first wins) and the charts of the page in tree order. Outside the
+    two pages of the Performance tab only the first levels are read (so a long list of processes, or the
+    other tabs, is never walked); inside them everything but the drawn charts."""
+    by_aid: dict[str, Node] = {}
+    charts: list[Node] = []
+    stack = [(root, 0, False, False)]  # node, depth, inside a page, inside the tables page
+    while stack:
+        node, depth, inside, tables = stack.pop()
+        aid = node.aid
+        if aid and aid not in by_aid:
+            by_aid[aid] = node
+        if aid in PAGES:
+            inside, tables = True, aid == "performancetab_tables"
+        if node.cls == "chart":
+            if tables:
+                charts.append(node)
+            continue
+        if not inside and depth >= SHALLOW:
+            continue
+        stack.extend((c, depth + 1, inside, tables) for c in reversed(node.children))
+    return by_aid, charts
 
 
 def _text(node: Node | None) -> str:
@@ -81,14 +97,12 @@ def page_charts(root: Node, focus: dict | None = None) -> tuple[list[ChartRef], 
     - `mul_eng_H_L_K` (engines, as on the screen) with the engine named by the button `sel_eng_H_L_K`:
       `gpu:H_L:ENGINE`; then `shr_mem_I_H_L`: `gpu_shared:H_L` (H and L the two halves of the LUID, in decimal).
     """
-    page = _find(root, "performancetab_tables")
-    if page is None or _find(root, "tabctrl") is None:
+    by_aid, charts = _scan(root)
+    if "performancetab_tables" not in by_aid or "tabctrl" not in by_aid:
         return None
+    sole_nic = sum(1 for a in by_aid if a.startswith("net_entry_")) == 1
     refs: list[ChartRef] = []
-    nodes = list(_walk(page))
-    for node in nodes:
-        if node.cls != "chart":
-            continue
+    for node in charts:
         aid = node.aid
         title = _title(node)
         if aid == "primaryCpuChart":
@@ -101,13 +115,14 @@ def page_charts(root: Node, focus: dict | None = None) -> tuple[list[ChartRef], 
             refs.append(_chart_ref(node, [(f"disk_read:{m[1]}", _("Reading"), "B/s"),
                                           (f"disk_write:{m[1]}", _("Writing"), "B/s")], title))
         elif m := re.fullmatch(r"net_activity_(\d+)", aid):
-            adapter = _text(_find(root, f"sidebar_net_adapter_name_{m[1]}")) or _text(_find(page, "adapter")) \
-                or _text(_find(page, "resourceTitle"))
-            refs.append(_chart_ref(node, [(f"net_send:{adapter}", _("Sending"), "bps"),
-                                          (f"net_recv:{adapter}", _("Receiving"), "bps")], title))
+            adapter = _text(by_aid.get(f"sidebar_net_adapter_name_{m[1]}")) or _text(by_aid.get("adapter")) \
+                or _text(by_aid.get("resourceTitle"))
+            ref = _chart_ref(node, [(f"net_send:{adapter}", _("Sending"), "bps"),
+                                    (f"net_recv:{adapter}", _("Receiving"), "bps")], title)
+            ref.sole_nic = sole_nic
+            refs.append(ref)
         elif m := re.fullmatch(r"mul_eng_(\d+_\d+)_(\d+)", aid):
-            button = _find(page, f"sel_eng_{m[1]}_{m[2]}")
-            engine = _text(button)
+            engine = _text(by_aid.get(f"sel_eng_{m[1]}_{m[2]}"))
             refs.append(_chart_ref(node, [(f"gpu:{m[1]}:{engine}", engine or aid, "%")], engine or aid))
         elif m := re.fullmatch(r"shr_mem_\d+_(\d+_\d+)", aid):
             refs.append(_chart_ref(node, [(f"gpu_shared:{m[1]}", title or aid, "GB")], title))
@@ -160,38 +175,40 @@ def _has_traffic(meter, name: str) -> bool:
     return any(v for k in ("net_send:", "net_recv:") for v in meter.history(k + name))
 
 
-def _resolve_nic(name: str, meter, keys: set[str]) -> str | None:
-    """The psutil name of the card that Task Manager calls `name`: the same name (any case), or the only real
-    card with traffic. None when it is uncertain: wrong data are worse than none."""
+def _resolve_nic(name: str, meter, keys: set[str], sole: bool) -> str | None:
+    """The psutil name of the card that Task Manager calls `name`: the same name (any case), or, only when the
+    sidebar has a single network entry (`sole`), the only real card with traffic. None when it is uncertain:
+    wrong data are worse than none."""
     names = {k.split(":", 1)[1] for k in keys if k.startswith("net_send:")}
     for n in sorted(names):
         if n.casefold() == name.casefold():
             return n
+    if not sole:
+        return None
     candidates = [n for n in sorted(names) if not _is_virtual(n) and _has_traffic(meter, n)]
     return candidates[0] if len(candidates) == 1 else None
 
 
 def _resolve_gpu(luid_text: str, meter_keys: set[str]) -> str | None:
-    """The LUID of the meter that is the same adapter as Task Manager's, or the only one there is."""
+    """The LUID of the meter that is the same adapter as Task Manager's; None if there is none (even with a
+    single adapter in the meter: it could be another one)."""
     wanted = _luid(luid_text)
-    found: dict[tuple[int, int], str] = {}
-    for k in meter_keys:
+    for k in sorted(meter_keys):
         if k.startswith(("gpu:", "gpu_shared:")):
             text = k.split(":")[1]
-            if (parsed := _luid(text)) is not None:
-                found[parsed] = text
-    if wanted in found:
-        return found[wanted]
-    return next(iter(found.values())) if len(found) == 1 else None
+            if wanted is not None and _luid(text) == wanted:
+                return text
+    return None
 
 
-def _resolve(key: str, meter, keys: set[str], cache: dict) -> str | None:
+def _resolve(key: str, meter, keys: set[str], cache: dict, sole_nic: bool = False) -> str | None:
     """The key of the meter for a key written the way Task Manager names things; None if there is none."""
     kind, _sep, rest = key.partition(":")
     if kind in ("net_send", "net_recv"):
-        if rest not in cache:
-            cache[rest] = _resolve_nic(rest, meter, keys)
-        return f"{kind}:{cache[rest]}" if cache[rest] is not None else None
+        if (rest, sole_nic) not in cache:
+            cache[rest, sole_nic] = _resolve_nic(rest, meter, keys, sole_nic)
+        found = cache[rest, sole_nic]
+        return f"{kind}:{found}" if found is not None else None
     if kind == "gpu":
         luid_text, _sep, engine = rest.partition(":")
         luid = _resolve_gpu(luid_text, keys)
@@ -208,31 +225,35 @@ def _resolve(key: str, meter, keys: set[str], cache: dict) -> str | None:
     return key if key in keys else None
 
 
+def _tail(values: list[float | None], points: int) -> list[float | None]:
+    tail = list(values[-points:])
+    return [None] * (points - len(tail)) + tail
+
+
 def _series(meter, key: str | None, name: str, unit: str, points: int, factor: int) -> Series:
     history = meter.history(key) if key else []
     if key and key.startswith("gpu_shared:"):
         history = [v / GIB for v in history]
+    scale = 100.0 if unit == "%" else None  # the full scale of the chart; never a value of the data
     if not history:
-        return Series(name, unit, [])
-    maximum = None
+        return Series(name, unit, [], scale)
+    peaks = None
     if factor > 1:
         history, maxima = resample(history, factor)
-        present = [v for v in maxima if v is not None]
-        maximum = max(present) if present else None
-    values: list[float | None] = list(history[-points:])
-    return Series(name, unit, [None] * (points - len(values)) + values, maximum)
+        peaks = _tail(maxima, points)
+    return Series(name, unit, _tail(history, points), scale, peaks)
 
 
 def build_charts(refs: list[ChartRef], meter, points: int = 60, factor: int = 1) -> list[Chart]:
     """A Chart per reference, with the last `points` values of the meter (None at the start when the history is
     shorter, so the x axis always means "seconds ago"). factor > 1: means of groups of `factor` seconds, and
-    the highest of the maxima as `Series.maximum`. A series the meter does not have is empty."""
+    the maxima of the groups as `Series.peaks`. A series the meter does not have is empty."""
     keys = meter.keys()
     cache: dict = {}
     seconds = SHORT_SECONDS * factor
     charts = []
     for ref in refs:
-        series = [_series(meter, _resolve(key, meter, keys, cache), name, unit, points, factor)
+        series = [_series(meter, _resolve(key, meter, keys, cache, ref.sole_nic), name, unit, points, factor)
                   for key, name, unit in ref.keys]
         charts.append(Chart(ref.title, "misurato", False, float(seconds), series))
     return charts

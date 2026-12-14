@@ -209,7 +209,10 @@ def test_build_charts_ten_minutes_uses_means_and_maxima():
     (c,) = build_charts(refs, meter, points=60, factor=10)
     assert c.seconds_per_point == 10
     assert len(c.series[0].values) == 60 and c.series[0].values[-1] == 594.5
-    assert c.series[0].maximum == 599.0
+    assert c.series[0].maximum == 100.0  # the full scale, as in the 60 seconds view
+    assert c.series[0].peaks[-1] == 599.0 and len(c.series[0].peaks) == 60
+    assert build_charts(refs, meter, points=60)[0].series[0].maximum == 100.0
+    assert build_charts(refs, meter, points=60)[0].series[0].peaks is None
 
 
 def test_units_are_converted():
@@ -229,10 +232,10 @@ def test_gpu_engines_match_by_luid_and_name_ignoring_case_and_spaces():
     assert [c.series[0].values for c in charts[:4]] == [[3.0], [], [7.0], []]
 
 
-def test_only_gpu_in_the_meter_is_used_when_the_luid_does_not_match():
+def test_gpu_with_another_luid_gives_no_data_even_if_it_is_the_only_one():
     refs, _ = page_charts(GPU)
-    meter = FakeMeter({"gpu:0x00000000_0x00001234:3D": [3.0]})
-    assert build_charts(refs, meter, points=1)[0].series[0].values == [3.0]
+    meter = FakeMeter({"gpu:0x00000000_0x00001234:3D": [3.0], "gpu_shared:0x00000000_0x00001234": [1.0]})
+    assert all(s.values == [] for c in build_charts(refs, meter, points=1) for s in c.series)
 
 
 def test_network_matches_the_adapter_name_ignoring_case():
@@ -253,6 +256,19 @@ def test_network_single_card_with_traffic_is_used_never_loopback():
     assert [s.values for s in c.series] == [[100.0, 0.0], [200.0, 0.0]]
 
 
+def test_network_fallback_needs_a_single_sidebar_entry():
+    win = net_page(0, "Ethernet 2")
+    bar = win.children[0].children[0].children[1]
+    bar.children.insert(4, button("net_entry_1", "Wi-Fi", False, Node("sidebar_net_adapter_name_1", "Wi-Fi")))
+    refs, _ = page_charts(win)
+    assert refs[0].sole_nic is False
+    meter = FakeMeter({"net_send:Realtek": [100.0], "net_recv:Realtek": [200.0]})
+    assert all(s.values == [] for s in build_charts(refs, meter, points=1)[0].series)
+    refs, _ = page_charts(net_page(0, "Ethernet 2"))
+    assert refs[0].sole_nic is True
+    assert [s.values for s in build_charts(refs, meter, points=1)[0].series] == [[100.0], [200.0]]
+
+
 def test_network_uncertain_match_gives_no_data():
     refs, _ = page_charts(net_page(0, "Ethernet 2"))
     two = FakeMeter({"net_send:A": [1.0], "net_recv:A": [1.0], "net_send:B": [2.0], "net_recv:B": [2.0]})
@@ -263,6 +279,10 @@ def test_network_uncertain_match_gives_no_data():
 
 class FakeReader:
     pass
+
+
+window_other = Node("", "Gestione attività", "TaskManagerWindow", (0, 0, 1, 1), Node("tabctrl"))
+window_empty_perf = window("dashSidebarCpuButton", tables("CPU"))
 
 
 def test_module_charts_here(monkeypatch):
@@ -280,10 +300,6 @@ def test_module_charts_here(monkeypatch):
     assert module.charts_here({}, 5) == ([], [], 0)
 
 
-window_other = Node("", "Gestione attività", "TaskManagerWindow", (0, 0, 1, 1), Node("tabctrl"))
-window_empty_perf = window("dashSidebarCpuButton", tables("CPU"))
-
-
 @pytest.mark.skipif(sys.platform != "win32", reason="the stock modules are built only on Windows")
 def test_module_is_registered_and_the_base_module_has_no_charts():
     registry = Registry.stock(FakeReader(), window_name=lambda hwnd: "taskmgr")
@@ -293,3 +309,30 @@ def test_module_is_registered_and_the_base_module_has_no_charts():
 
 def test_base_module_has_no_charts():
     assert Module(FakeReader()).charts_here({}, 1) is None
+
+
+class CountingNode(Node):
+    touched = 0
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+
+    def __getattribute__(self, item):
+        if item in ("aid", "name", "cls", "rect", "children", "selected"):
+            CountingNode.touched += 1
+        return object.__getattribute__(self, item)
+
+
+def test_walk_does_not_touch_the_list_of_processes():
+    """On the Processes tab the long list is never read: the walk stops at the first levels."""
+    rows = [CountingNode(f"row{i}", f"Processo {i}", "TmViewItemSelector", (0, 0, 1, 1),
+                         CountingNode("TmViewRow", "Dettagli riga", "Element")) for i in range(1000)]
+    grid = CountingNode("ScrollViewer", "Elenco elementi", "TmScrollViewer", (0, 0, 1, 1), *rows)
+    view = CountingNode("TmSmallView", "Visualizza", "TmView", (0, 0, 1, 1), grid)
+    win = CountingNode("", "Gestione attività", "TaskManagerWindow", (0, 0, 1, 1),
+                       CountingNode("", "TaskManagerMain", "NativeHWNDHost", (0, 0, 1, 1),
+                                    CountingNode("", "", "TmWindow", (0, 0, 1, 1), view)))
+    CountingNode.touched = 0
+    assert page_charts(win) is None
+    assert CountingNode.touched < 40  # the first levels, not the 2000 nodes of the list
+
