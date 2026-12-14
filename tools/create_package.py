@@ -40,10 +40,18 @@ import zipfile
 from importlib import metadata
 from pathlib import Path
 
-from dotenv import dotenv_values
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from PIL import Image
+
+
+def dotenv_values(*args, **kwargs):
+    """python-dotenv, imported only where the .env is read: the tests that use the rest of this module (the
+    launcher's, the core's) do not need it installed."""
+    from dotenv import dotenv_values as read
+
+    return read(*args, **kwargs)
+
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))  # to read Grillo's settings (the models to put in the package)

@@ -2,6 +2,8 @@
 # Copyright (C) 2026 digitARTI
 """Install mode: per user (default) or for all users (marker file in the install folder)."""
 
+import pytest
+
 from grillo import install_mode
 
 
@@ -61,6 +63,7 @@ def _reload_user_paths(root, monkeypatch, local, with_marker):
 
 
 def test_user_paths_follow_data_dir(tmp_path, monkeypatch):
+    pytest.importorskip("psutil")  # grillo.__main__ / memory need it; the GitHub tests do not install it
     import importlib
 
     from grillo import config, memory

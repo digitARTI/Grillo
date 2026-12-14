@@ -74,6 +74,7 @@ def test_with_ui_access_a_cache_already_read_is_in_the_log(win32com, monkeypatch
 def test_prepare_core_closes_the_pywin32_cache_multithreaded(monkeypatch):
     """The core: comtypes and pywin32 both prepared, with COM multithreaded as events.py wants (pythoncom reads
     sys.coinit_flags when it is loaded, and with uiAccess pywin32_gen_protected loads it)."""
+    pytest.importorskip("psutil")  # grillo.__main__ / memory need it; the GitHub tests do not install it
     from grillo import __main__ as grillo_main
 
     calls = []

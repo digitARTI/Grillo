@@ -19,6 +19,9 @@ from pathlib import Path
 
 import pytest
 
+# The core (grillo.__main__) needs psutil, which the GitHub tests do not install: without it these tests skip.
+pytest.importorskip("psutil")
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 if sys.platform == "win32":

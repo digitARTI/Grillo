@@ -12,6 +12,9 @@ from pathlib import Path
 
 import pytest
 
+# The core (grillo.__main__) needs psutil, which the GitHub tests do not install: without it these tests skip.
+pytest.importorskip("psutil")
+
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,7 +65,7 @@ def _install(tmp_path, mode="read-only", plant=True):
     source = Path(importlib.util.find_spec("comtypes").origin).parent
     shutil.copytree(source, site / "comtypes", ignore=shutil.ignore_patterns("__pycache__"))
     gen = site / "comtypes" / "gen"
-    shutil.rmtree(gen)
+    shutil.rmtree(gen, ignore_errors=True)  # a fresh install of comtypes has no gen yet
     if mode != "missing":
         gen.mkdir()
         (gen / "__init__.py").write_text("# comtypes.gen package, directory for generated files.\n", encoding="utf-8")
