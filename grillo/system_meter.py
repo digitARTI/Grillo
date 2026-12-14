@@ -1,0 +1,273 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""System meter: measures once a second the quantities that Task Manager draws in its performance charts.
+
+Grillo cannot read the drawn history, so it measures the same quantities itself, while Task Manager is in use.
+
+Keys of the history (stable strings, used by the chart explorer):
+    "cpu"                    percent, PDH "Processor Utility" like Task Manager (psutil reads lower)
+    "memory_percent"         percent of physical memory in use
+    "memory_gb"              GB of physical memory in use
+    "disk_time:N"            percent of time of physical disk N (capped at 100)
+    "disk_read:N"            bytes per second read from disk N
+    "disk_write:N"           bytes per second written to disk N
+    "net_send:NAME"          bits per second sent, NAME as in psutil
+    "net_recv:NAME"          bits per second received
+    "gpu:LUID:ENGTYPE"       percent of a GPU engine type, ENGTYPE exactly as PDH names it ("3D", "VideoDecode"...)
+    "gpu_shared:LUID"        bytes of shared GPU memory in use
+
+A key missing on this machine (no GPU counters, a vanished network card) is not an error: it does not
+appear, and a key that appears late has a history that starts when it appeared.
+
+The core (Meter, MeterControl) is pure and takes its sources by injection. Only pdh_source() and
+psutil_source() need Windows (pywin32) or psutil, imported lazily so that this module loads everywhere.
+"""
+
+import logging
+import re
+import threading
+import time
+from collections import deque
+from collections.abc import Callable
+
+log = logging.getLogger("grillo.system_meter")
+
+HISTORY = 600
+INTERVAL = 1.0
+STOP_AFTER = 60.0  # seconds without Task Manager before the meter stops
+
+Source = Callable[[], dict[str, float]]
+
+
+class Meter:
+    """Keeps a ring of HISTORY values per key, fed once a second by its sources."""
+
+    def __init__(self, sources: list[Source] | None = None, clock=time.monotonic):
+        self._sources = sources if sources is not None else [pdh_source(), psutil_source()]
+        self._clock = clock
+        self._data: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+        self._failed: set[int] = set()  # sources already written to the log
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def sample(self) -> None:
+        for index, source in enumerate(self._sources):
+            try:
+                values = source()
+            except Exception as e:
+                if index not in self._failed:
+                    self._failed.add(index)
+                    log.debug("meter source %d failed: %s: %s", index, type(e).__name__, e)
+                continue
+            with self._lock:
+                for key, value in values.items():
+                    if value is None:
+                        continue
+                    ring = self._data.get(key)
+                    if ring is None:
+                        ring = self._data[key] = deque(maxlen=HISTORY)
+                    ring.append(float(value))
+
+    def history(self, key: str) -> list[float]:
+        """The values of the key, oldest first (at most HISTORY); [] if the key does not exist."""
+        with self._lock:
+            return list(self._data.get(key, ()))
+
+    def keys(self) -> set[str]:
+        with self._lock:
+            return set(self._data)
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self) -> None:
+        if self.running:
+            return
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(self._stop,), name="misura-grafici", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=5)
+        self._thread = None
+
+    def _run(self, stop: threading.Event) -> None:
+        next_at = self._clock()
+        while not stop.is_set():
+            self.sample()
+            next_at += INTERVAL
+            wait = next_at - self._clock()
+            if wait < 0:  # late (sleep, slow source): do not try to catch up
+                next_at = self._clock()
+                wait = 0
+            stop.wait(wait)
+
+
+class MeterControl:
+    """Decides when the meter runs, without threads of its own: the reader calls tick() at every change of the
+    foreground and from a 10 second timer. It starts the meter when Task Manager is in the foreground (or
+    `always`), and stops it when Task Manager has been gone for STOP_AFTER seconds and `always` is off."""
+
+    def __init__(self, meter: Meter):
+        self._meter = meter
+        self._dead_since: float | None = None
+
+    def tick(self, foreground_program: str, taskmgr_alive: bool, always: bool, now: float) -> None:
+        if taskmgr_alive:
+            self._dead_since = None
+        elif self._dead_since is None:
+            self._dead_since = now
+        if always or foreground_program == "taskmgr":
+            if not self._meter.running:
+                self._meter.start()
+            return
+        if self._meter.running and self._dead_since is not None and now - self._dead_since >= STOP_AFTER:
+            self._meter.stop()
+
+
+# ---- parsing of the PDH instance names ----
+
+_GPU_ENGINE = re.compile(r"luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)_.*_engtype_(.+)$")
+_GPU_LUID = re.compile(r"luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)")
+
+
+def _parse_gpu_engine(instance: str) -> tuple[str, str] | None:
+    """"pid_1_luid_0x0_0xAB_phys_0_eng_2_engtype_3D" -> ("0x0_0xAB", "3D")."""
+    m = _GPU_ENGINE.search(instance)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def _disk_number(instance: str) -> str | None:
+    """"0 C:" -> "0"; "_Total" -> None."""
+    first = instance.split(" ", 1)[0]
+    return first if first.isdigit() else None
+
+
+# ---- real sources (Windows / psutil) ----
+
+CPU_PATH = r"\Processor Information(_Total)\% Processor Utility"
+_DISK_PATHS = {
+    "disk_time": r"\PhysicalDisk(*)\% Disk Time",
+    "disk_read": r"\PhysicalDisk(*)\Disk Read Bytes/sec",
+    "disk_write": r"\PhysicalDisk(*)\Disk Write Bytes/sec",
+}
+GPU_ENGINE_PATH = r"\GPU Engine(*)\Utilization Percentage"
+GPU_SHARED_PATH = r"\GPU Adapter Memory(*)\Shared Usage"
+
+
+class PdhQuery:
+    """A PDH query with English counter paths (valid in any Windows language). A counter that cannot be added
+    is skipped, once, in the log."""
+
+    def __init__(self, paths: list[str]):
+        import win32pdh
+
+        self._pdh = win32pdh
+        self._query = win32pdh.OpenQuery()
+        self._counters: dict[str, object] = {}
+        for path in paths:
+            try:
+                self._counters[path] = win32pdh.AddEnglishCounter(self._query, path)
+            except Exception as e:
+                log.debug("PDH counter not available %s: %s", path, e)
+        self._warned: set[str] = set()
+        self.collect()  # rate counters need two readings: this one is the first
+
+    def collect(self) -> None:
+        self._pdh.CollectQueryData(self._query)
+
+    def read(self, path: str) -> dict[str, float]:
+        """{instance: value} of the counter; {} if it is missing or not readable now."""
+        counter = self._counters.get(path)
+        if counter is None:
+            return {}
+        try:
+            return dict(self._pdh.GetFormattedCounterArray(counter, self._pdh.PDH_FMT_DOUBLE))
+        except Exception as e:
+            if path not in self._warned:
+                self._warned.add(path)
+                log.debug("PDH counter not readable %s: %s", path, e)
+            return {}
+
+    def close(self) -> None:
+        try:
+            self._pdh.CloseQuery(self._query)
+        except Exception:
+            pass
+
+
+def read_cpu_utility(query: PdhQuery) -> float | None:
+    values = query.read(CPU_PATH)
+    if not values:
+        return None
+    return min(100.0, max(0.0, float(next(iter(values.values())))))
+
+
+def pdh_source() -> Source:
+    """CPU, disks and GPU from PDH. The query opens on the first call, so building the source is free."""
+    state: dict[str, PdhQuery] = {}
+
+    def source() -> dict[str, float]:
+        query = state.get("q")
+        if query is None:
+            query = state["q"] = PdhQuery([CPU_PATH, *_DISK_PATHS.values(), GPU_ENGINE_PATH, GPU_SHARED_PATH])
+            return {}  # the first reading is only the baseline of the rate counters
+        query.collect()
+        out: dict[str, float] = {}
+        cpu = read_cpu_utility(query)
+        if cpu is not None:
+            out["cpu"] = cpu
+        for name, path in _DISK_PATHS.items():
+            for instance, value in query.read(path).items():
+                number = _disk_number(instance)
+                if number is None:
+                    continue
+                out[f"{name}:{number}"] = min(100.0, max(0.0, value)) if name == "disk_time" else max(0.0, value)
+        engines: dict[tuple[str, str], float] = {}
+        for instance, value in query.read(GPU_ENGINE_PATH).items():
+            parsed = _parse_gpu_engine(instance)
+            if parsed is not None:
+                engines[parsed] = engines.get(parsed, 0.0) + max(0.0, value)
+        for (luid, engtype), total in engines.items():
+            out[f"gpu:{luid}:{engtype}"] = min(100.0, total)
+        for instance, value in query.read(GPU_SHARED_PATH).items():
+            m = _GPU_LUID.search(instance)
+            if m:
+                out[f"gpu_shared:{m.group(1)}"] = max(0.0, value)
+        return out
+
+    return source
+
+
+def psutil_source(clock=time.monotonic) -> Source:
+    """Memory and network. The network rate is the difference of the bytes since the previous call, so the
+    first reading of a card gives no value."""
+    last: dict[str, tuple[float, int, int]] = {}
+
+    def source() -> dict[str, float]:
+        import psutil
+
+        out: dict[str, float] = {}
+        mem = psutil.virtual_memory()
+        out["memory_percent"] = float(mem.percent)
+        out["memory_gb"] = (mem.total - mem.available) / 1024**3
+        now = clock()
+        counters = psutil.net_io_counters(pernic=True)
+        for name in set(last) - set(counters):
+            del last[name]  # a card that disappeared
+        for name, io in counters.items():
+            before = last.get(name)
+            last[name] = (now, io.bytes_sent, io.bytes_recv)
+            if before is None or now <= before[0]:
+                continue
+            dt = now - before[0]
+            out[f"net_send:{name}"] = max(0.0, (io.bytes_sent - before[1]) * 8 / dt)
+            out[f"net_recv:{name}"] = max(0.0, (io.bytes_recv - before[2]) * 8 / dt)
+        return out
+
+    return source
