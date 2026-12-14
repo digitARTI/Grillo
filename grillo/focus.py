@@ -121,13 +121,21 @@ def title_to_say(title: str, class_name: str) -> str:
     return "Desktop" if class_name in _DESKTOPS else title
 
 
+_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e"))  # text direction marks (dates)
+
+
+def plain(text) -> str:
+    """A name as it is said and shown: without the invisible text direction marks that Windows puts around
+    the numbers of dates (Programs and Features, Apps and features), with the spaces joined."""
+    return " ".join(str(text or "").translate(_MARKS).split())
+
+
 # The other columns of a row in a classic list in details view (SysListView32: Disk Management, Services,
 # Programs and Features). The item's name is only its first column; each column is a child with one text.
 LIST_VIEW = "SysListView32"
 CELLS = {50020, 50004}  # text, edit (the first column of some lists is an edit)
 CELL_MAX = 200          # characters of a column: a service's description can be a paragraph
 COLUMNS_MAX = 20        # columns read at most
-_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u202a\u202b\u202c\u202d\u202e"))  # text direction marks (dates)
 
 
 def columns(name: str, cells: list[dict]) -> list[str]:
@@ -135,7 +143,7 @@ def columns(name: str, cells: list[dict]) -> list[str]:
     the empty ones. Nothing if a child is not a plain cell (an icon, a button, File Explorer's properties)."""
     if not cells or any(c.get("tipo") not in CELLS for c in cells):
         return []
-    texts = [" ".join(str(c.get("nome") or "").translate(_MARKS).split())[:CELL_MAX].rstrip() for c in cells]
-    if texts[0] == " ".join(str(name or "").split()):
+    texts = [plain(c.get("nome"))[:CELL_MAX].rstrip() for c in cells]
+    if texts[0] == plain(name):
         texts = texts[1:]
     return [t for t in texts if t]

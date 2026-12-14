@@ -127,7 +127,7 @@ def describe(el) -> dict:
             d[name] = el.GetCachedPropertyValue(pid)
         except Exception:
             d[name] = None
-    d["nome"] = " ".join(str(d["nome"] or "").split())
+    d["nome"] = focus.plain(d["nome"])  # also without the direction marks of dates
     r = d["rect"]
     try:  # arrives as four numbers: left, top, width, height
         d["rect"] = tuple(int(v) for v in r) if r is not None else ()

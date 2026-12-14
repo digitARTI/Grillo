@@ -208,6 +208,13 @@ def test_the_direction_marks_of_dates_are_removed():
     assert f.columns("Audacity", [_cell("Audacity", 50004), _cell(date)]) == ["12/12/2026"]
 
 
+def test_a_name_loses_the_direction_marks_and_extra_spaces():
+    # Apps and features: «Audacity 3.7.9 91,0 MB 12/12/2026» with a mark before each number of the date.
+    name = "Audacity 3.7.9  91,0 MB \u200e12/\u200e12/\u200e2026"
+    assert f.plain(name) == "Audacity 3.7.9 91,0 MB 12/12/2026"
+    assert f.plain(None) == ""
+
+
 def test_a_long_cell_is_cut_and_spaces_are_joined():
     long = "parola " * 100
     (only,) = f.columns("x", [_cell("x"), _cell(long)])
