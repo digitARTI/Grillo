@@ -62,6 +62,7 @@ def _spoken_states() -> tuple[str, ...]:
             pgettext("item with a check box", "checked"), pgettext("item with a check box", "not checked"), pgettext("item with a check box", "half checked"), _("pressed"), _("not pressed"), pgettext("switch", "on"),
             pgettext("switch", "off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
 _CHECKBOX, _COMBO_BOX, _RADIO, _TAB = 50002, 50003, 50013, 50019
+_SLIDERS = {50015, 50016}  # slider and spin box: what changes with the arrows is their value
 _MENU_ITEM = 50011
 _CELL = 50029   # DataItem: cells of Excel, Word and web tables
 ECHO_NOTICE, ECHO_LONG = 600, 5000   # characters: a notice on the bar, and at most what is put on the bar
@@ -254,6 +255,10 @@ def states(d: dict) -> list[str]:
     elif d.get("cella") and d.get("ha_valore"):  # a spreadsheet cell (app_modules/libreoffice.py): the content
         value = " ".join(str(d.get("valore") or "").split())
         out.append(value[:200] if value else pgettext("spreadsheet cell", "empty"))
+    elif kind in _SLIDERS and d.get("ha_valore") and " ".join(str(d.get("valore") or "").split()):
+        # The text of the value, when there is one: it says more than the number ("-0.1 dB", "center").
+        # REAPER's sliders (OSARA's FX parameters, the faders) have only this.
+        out.append(" ".join(str(d["valore"]).split())[:200])
     elif d.get("ha_intervallo") and isinstance(d.get("intervallo"), (int, float)):
         number = f"{d['intervallo']:g}"
         out.append(number.replace(".", ",") if current_language() == "it" else number)  # the decimal comma

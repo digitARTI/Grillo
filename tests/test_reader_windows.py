@@ -117,6 +117,17 @@ def test_a_combo_box_says_the_chosen_voice(language, reader):
         f"Mostra schede, {_('combo box')}, {_('collapsed')}, 3 schede più recenti"
 
 
+def test_a_slider_with_only_the_text_of_its_value_says_it(language, reader):
+    # REAPER, OSARA's FX parameters (P): the trackbar has no number (RangeValue), only the text "-0.1 dB".
+    d = {"nome": "Value:", "tipo": 50015, "ha_valore": True, "valore": "-0.1 dB"}
+    assert reader.states(d) == ["-0.1 dB"]
+    assert reader.phrase(d) == f"Value:, {_('slider')}, -0.1 dB"
+    # The text says more than the number (a unit, "center"): when there are both, the text.
+    assert reader.states({**d, "ha_intervallo": True, "intervallo": 42.0}) == ["-0.1 dB"]
+    assert reader.states({"nome": "Volume", "tipo": 50015, "ha_intervallo": True, "intervallo": 40.0}) == ["40"]
+    assert reader.states({"nome": "Copie", "tipo": 50016, "ha_valore": True, "valore": "3"}) == ["3"]
+
+
 def test_an_option_button_only_says_whether_it_is_selected(language, reader):
     # Firefox exposes both the tick and the selection of radio buttons: once is enough
     d = {"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 0, "ha_selezione": True, "selezionato": False}
@@ -296,6 +307,19 @@ def test_the_same_paragraph_changed_by_writing_is_not_reread(fake):
     f.answer = {**par, "nome": "terza riga", "rid": (42, 3, 8), "rect": (0, 20, 300, 20)}
     L._look_again(f)
     assert f.voice.spoken_texts[-1] == "terza riga"             # another paragraph: it is read
+
+
+def test_a_slider_moved_with_the_arrows_says_its_new_value(fake):
+    # REAPER, ReaComp, P, Threshold: each arrow changes only the text of the trackbar's value.
+    L, f = fake
+    slider = {"nome": "Value:", "tipo": 50015, "classe": "msctls_trackbar32", "rect": (0, 0, 200, 20), "hwnd": 3,
+              "pid": 9, "ha_valore": True, "valore": "+0.0 dB"}
+    f.answer = dict(slider)
+    L._look_again(f)
+    f._vk = 0x28
+    f.answer = {**slider, "valore": "-0.1 dB"}
+    L._look_again(f)
+    assert f.voice.spoken_texts[-1] == "-0.1 dB"
 
 
 # --- Java programs: Windows gives the frame, the bridge gives the element (java.py) ---
