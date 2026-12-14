@@ -174,6 +174,8 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--package", type=Path, default=ROOT / "dist" / "Grillo",
                     help="the package folder to check, if it exists (default dist/Grillo)")
     ap.add_argument("--dry-run", action="store_true", dest="trial", help="build and check, change nothing")
+    ap.add_argument("--no-ci", action="store_true", dest="no_ci",
+                    help="do not start rilascio.yml: the installer is built on a Windows PC and added to the draft by hand")
     hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
     ap.add_argument("--chiave", type=Path, dest="signing_key", **hidden)
     ap.add_argument("--note", dest="note", **hidden)
@@ -247,6 +249,10 @@ def main() -> int:
                         "--target", sha, "--notes", a.note or f"Grillo {a.version}"])
     if r.returncode:
         return r.returncode
+    if a.no_ci:
+        print(f"\nDraft created, CI not started. Build the installer from {sha} on a Windows PC (the steps of\n"
+              ".github/workflows/rilascio.yml), add it and its .sha256 to the draft, then publish it by hand.")
+        return 0
     r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"version={a.version}", "-f", f"tag=v{a.version}",
                         "-f", f"commit={sha}"])
     print("\nDraft created. The CI is building and signing the installer (twenty or thirty minutes): `gh run list --workflow=rilascio.yml`.\n"
