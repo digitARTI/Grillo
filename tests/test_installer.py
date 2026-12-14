@@ -341,7 +341,7 @@ def test_the_at_key_only_for_all_users():
 def test_the_at_starts_the_secure_launcher_of_its_folder():
     assert AT_VALUES["StartExe"][1] == "{app}\\python\\" + AT_VALUES["ATExe"][1]
     package = (ROOT / "tools" / "create_package.py").read_text(encoding="utf-8")
-    assert "grillo_protetto.exe" in package
+    assert 'shutil.copy2(ROOT / "nativo" / "grillo_protetto.exe", out / "python" / "grillo_protetto.exe")' in package
 
 
 def test_the_protected_folder_has_the_task_dacls():
@@ -351,8 +351,9 @@ def test_the_protected_folder_has_the_task_dacls():
 
 
 def test_the_uninstall_removes_the_temp_value():
-    code = ISS.split("procedure CurUninstallStepChanged", 1)[1]
-    assert re.search(r"RegDeleteValue\(HKCU,\s*'Software\\Microsoft\\Windows NT\\CurrentVersion\\AccessibilityTemp',\s*'grillo'\)", code)
+    code = ISS.split("procedure CurUninstallStepChanged", 1)[1].split("\nend;", 1)[0]
+    branch = code.split("    if IsAdminInstallMode then\n    begin\n", 1)[1]   # the all-users branch, the last one
+    assert re.search(r"RegDeleteValue\(HKCU,\s*'Software\\Microsoft\\Windows NT\\CurrentVersion\\AccessibilityTemp',\s*'grillo'\)", branch)
 
 
 class _FakeProcess:

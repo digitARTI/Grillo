@@ -172,7 +172,9 @@ def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str],
     local = environ.get("LOCALAPPDATA")
     if local is not None:
         temp = Path(local) / "Temp"
-    else:   # never the user's variables: tempfile would fall back to C:\temp or C:\tmp, which a user can create
+    else:   # Users can create files in %SystemRoot%\Temp: the secure copy must never use fixed names under TEMP,
+        # only tempfile's random, exclusive ones.
+        # Never the user's variables: tempfile would fall back to C:\temp or C:\tmp, which a user can create
         root = folder(FOLDERID_WINDOWS) or _registry_system_root()
         temp = None if root is None else root / "Temp"
     for name in ("TEMP", "TMP"):
