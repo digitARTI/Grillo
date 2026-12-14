@@ -203,12 +203,49 @@ MIC, STOP, MORE, SEND, KEYBOARD, CLOSE, CHECK, NEW = "", "", "", "",
     "", ""
 
 
+# On macOS there are no Segoe icons: the same icons as Unicode symbols of the system font (the microphone,
+# which Unicode has only as a color emoji, is drawn).
+_MAC_SYMBOLS = {STOP: "\u25a0", MORE: "\u22ef", SEND: "\u2191", KEYBOARD: "\u270e", CLOSE: "\u2715",
+                CHECK: "\u2713", NEW: "+"}
+
+
+# The text of the buttons: the system font of macOS is wider than Segoe UI, and the menu row has to fit.
+LABEL_PX = 12 if MAC else 13
+
+
 def text_font(px: float, weight=QFont.Normal) -> QFont:
+    if MAC:
+        f = QFontDatabase.systemFont(QFontDatabase.GeneralFont)
+        f.setPixelSize(round(px))
+        f.setWeight(weight)
+        return f
     families = set(QFontDatabase.families())
     f = QFont("Segoe UI Variable Text" if "Segoe UI Variable Text" in families else "Segoe UI")
     f.setPixelSize(round(px))
     f.setWeight(weight)
     return f
+
+
+def draw_glyph(p: QPainter, rect: QRectF, glyph: str, px: float) -> None:
+    """Draws one of the icons above, centered in rect."""
+    if not MAC:
+        p.setFont(_icon_font(px))
+        p.drawText(rect, Qt.AlignCenter, glyph)
+        return
+    if glyph == MIC:  # a capsule on a stand
+        s, c = px / 15, rect.center()
+        pen = QPen(p.pen().color(), 1.6 * s)
+        pen.setCapStyle(Qt.RoundCap)
+        p.save()
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(QRectF(c.x() - 3 * s, c.y() - 7 * s, 6 * s, 10 * s), 3 * s, 3 * s)
+        p.drawArc(QRectF(c.x() - 5.5 * s, c.y() - 3 * s, 11 * s, 9 * s), 180 * 16, 180 * 16)
+        p.drawLine(QPointF(c.x(), c.y() + 6 * s), QPointF(c.x(), c.y() + 8 * s))
+        p.restore()
+        return
+    p.setFont(text_font(px, QFont.DemiBold))
+    p.drawText(rect, Qt.AlignCenter, _MAC_SYMBOLS.get(glyph, glyph))
 
 
 def _icon_font(px: float) -> QFont:
@@ -232,6 +269,10 @@ class GlassCard(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         if overlay:
             self.setAttribute(Qt.WA_ShowWithoutActivating)
+            if MAC:
+                # A Tool window on macOS hides when its app stops being the active one: once Grillo has been
+                # active (the Write field) the card disappeared as soon as the work app came back in front.
+                self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         if ICON.exists():
             self.setWindowIcon(QIcon(str(ICON)))
         self._noactivate = overlay
@@ -502,7 +543,7 @@ class GlassButton(QAbstractButton):
         self.setFocusPolicy(Qt.StrongFocus if focusable else Qt.NoFocus)
         self.setAttribute(Qt.WA_Hover)
         if text:
-            width = QFontMetrics(text_font(13, QFont.DemiBold)).horizontalAdvance(text) + (52 if glyph else 34)
+            width = QFontMetrics(text_font(LABEL_PX, QFont.DemiBold)).horizontalAdvance(text) + (52 if glyph else 34)
             self.setFixedSize(width, size)
         else:
             self.setFixedSize(size, size)
@@ -566,14 +607,12 @@ class GlassButton(QAbstractButton):
         if self.label:
             x = 16
             if self.glyph:
-                p.setFont(_icon_font(13))
-                p.drawText(QRectF(x, 0, 16, rect.height()), Qt.AlignCenter, self.glyph)
+                draw_glyph(p, QRectF(x, 0, 16, rect.height()), self.glyph, 13)
                 x += 22
-            p.setFont(text_font(13, QFont.DemiBold))
+            p.setFont(text_font(LABEL_PX, QFont.DemiBold))
             p.drawText(QRectF(x, 0, rect.width() - x - 14, rect.height()), Qt.AlignVCenter | Qt.AlignLeft, self.label)
         else:
-            p.setFont(_icon_font(15))
-            p.drawText(rect, Qt.AlignCenter, self.glyph)
+            draw_glyph(p, rect, self.glyph, 15)
 
 
 class Notes(QWidget):
@@ -588,6 +627,7 @@ class Notes(QWidget):
 
     def set_text(self, text: str) -> None:
         self.text = " ".join(text.split())
+        self.setAccessibleName(self.text)  # painted by hand: VoiceOver and the other readers read the name
         self.setCursor(Qt.PointingHandCursor if self.truncated() else Qt.ArrowCursor)
         self.update()
 
