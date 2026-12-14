@@ -145,7 +145,7 @@ def fake(reader, monkeypatch):
     f = SimpleNamespace(voice=FakeVoice(), web=SimpleNamespace(on_focus=lambda d, fin: False), _last_element=None,
                         _last_at=0.0, _key_at=0.0, _verify=0.0, _nav=None, _line=None, _deferred=None,
                         _tab=None, _spoken_choice=None, _mute_since=0.0, _vk=0, _read=None, _col_focus=None,
-                        _announced={}, _fields_window=0,
+                        _announced={}, _fields_window=0, _protected=0,
                         _window=reader.user32.GetForegroundWindow())
     f._focus = lambda d, t: L._focus(f, d, t)
     f._focus_now = lambda: L._focus_now(f)
@@ -1293,3 +1293,83 @@ def test_a_field_that_fails_after_the_question_wait_is_marked_stalled(reader, mo
     monkeypatch.setattr(reader.events, "cache", lambda: None)
     f = reader.events.UiaField(1, ("pos",), (), None, name_first=True)
     assert f.read() is None and f.stalled
+
+
+def test_a_slow_window_reading_says_it_is_still_reading(fake_reader, language):
+    from grillo.i18n import _
+
+    fake_reader._open_request = 4
+    fake_reader._slow_reading(4, 1.0)
+    assert fake_reader.voice.spoken[-1] == _("Reading the window")
+
+
+def test_a_window_reading_already_arrived_or_superseded_says_nothing_more(fake_reader):
+    fake_reader._open_request = 4
+    fake_reader._window_done = 4
+    fake_reader._slow_reading(4, 1.0)
+    fake_reader._window_done = 0
+    fake_reader._slow_reading(3, 1.0)  # an older request: something else was asked since
+    assert fake_reader.voice.spoken == []
+
+
+def test_an_empty_list_says_it_is_empty(reader, language):
+    from grillo.i18n import _
+
+    d = {"nome": "", "tipo": 50008, "vuoto": True}
+    assert _("empty") in reader.phrase(d)
+    if language == "it":
+        assert reader.phrase(d) == "elenco, vuoto"
+    assert _("empty") not in reader.phrase({"nome": "", "tipo": 50008})
+
+
+def test_the_win_x_menu_has_a_name(reader, language):
+    from grillo.i18n import _
+
+    d = {"nome": "", "tipo": 50033, "classe": "LauncherTipWnd", "tipo_locale": "pannello"}
+    assert reader.phrase(d) == _("Win+X menu")
+    if language == "it":
+        assert reader.phrase(d) == "Menu Win+X"
+
+
+SEARCH_BOX = {"nome": "Casella di ricerca", "tipo": 50004, "classe": "RichEditBox", "ha_valore": True,
+              "valore": "calcolatrice", "hwnd": 5, "pid": 7, "rect": (0, 0, 100, 20)}
+
+
+def test_the_arrows_in_a_search_box_say_the_selected_result(fake_reader, monkeypatch):
+    from grillo import events
+
+    result = {"nome": "Calcolatrice, App", "tipo": 50007, "hwnd": 5, "pid": 7, "rect": (0, 30, 100, 50)}
+    monkeypatch.setattr(events, "suggestion", lambda: result)
+    fake_reader._last_element = dict(SEARCH_BOX)
+    assert fake_reader._say_suggestion(dict(SEARCH_BOX, valore="calcolatrice ip"))
+    assert fake_reader.voice.spoken == [fake_reader_phrase(result)]
+    assert fake_reader._say_suggestion(dict(SEARCH_BOX))  # the same result: not repeated
+    assert len(fake_reader.voice.spoken) == 1
+
+
+def test_a_field_without_results_is_left_to_the_usual_reading(fake_reader, monkeypatch):
+    from grillo import events
+
+    monkeypatch.setattr(events, "suggestion", lambda: None)
+    assert not fake_reader._say_suggestion(dict(SEARCH_BOX))
+    assert fake_reader.voice.spoken == []
+
+
+def fake_reader_phrase(d):
+    from grillo import reader
+
+    return reader.phrase(d)
+
+
+def test_after_the_wait_the_search_result_is_said_in_place_of_the_line(fake_reader, monkeypatch):
+    from grillo import events, reader
+
+    result = {"nome": "Calcolatrice, App", "tipo": 50007, "hwnd": 5, "pid": 7, "rect": (0, 30, 100, 50)}
+    monkeypatch.setattr(events, "suggestion", lambda: result)
+    monkeypatch.setattr(events, "more_lines", lambda: False)
+    fake_reader._last_element = dict(SEARCH_BOX)
+    fake_reader._vk = 0x28
+    fake_reader._read = (events.LINE, 0.0)  # long ago: the wait for a classic choice is over
+    fake_reader._cursor(1.0)
+    assert fake_reader.voice.spoken == [reader.phrase(result)]
+    assert fake_reader._read is None

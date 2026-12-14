@@ -4,7 +4,7 @@
 outputs, the burst collector (grillo/app_modules/console.py)."""
 
 from grillo.i18n import ngettext
-from grillo.app_modules.console import Collector, to_say, overflow, new_lines
+from grillo.app_modules.console import Collector, to_say, overflow, new_lines, visible_screen
 
 P = "C:\\Windows\\System32>"
 
@@ -184,3 +184,68 @@ def test_clearing_also_drops_the_half_piece():
     r.clear()
     r.add_text("zo\n", 1.0)
     assert r.ready_lines(2.0) == ["zo"]
+
+
+# --- the visible screen from the text ranges (visible_screen) ---------------------------------------
+
+class Range:
+    """A fake UI Automation text range over a text: start and end are positions in it."""
+
+    def __init__(self, text, start=0, end=None):
+        self.text, self.start, self.end = text, start, len(text) if end is None else end
+
+    def GetText(self, n):
+        return self.text[self.start:self.end]
+
+    def Clone(self):
+        return Range(self.text, self.start, self.end)
+
+    def MoveEndpointByRange(self, which, other, others):
+        point = other.start if others == 0 else other.end
+        if which == 0:
+            self.start = point
+        else:
+            self.end = point
+
+    def CompareEndpoints(self, which, other, others):
+        mine = self.start if which == 0 else self.end
+        theirs = other.start if others == 0 else other.end
+        return (mine > theirs) - (mine < theirs)
+
+
+def rows(*lines):
+    """One range per row, as the classic console of Windows 10 gives them; and the whole text."""
+    text = "\r\n".join(lines)
+    out, at = [], 0
+    for line in lines:
+        out.append(Range(text, at, at + len(line) + 2 if at + len(line) < len(text) else at + len(line)))
+        at += len(line) + 2
+    return out, text
+
+
+def test_one_range_is_split_into_lines_and_the_cursor_counted():
+    text = P + "echo ciao\r\nciao\r\n\r\n" + P + "\r\n"
+    cursor = Range(text, text.index(P, 5) + len(P), text.index(P, 5) + len(P))
+    assert visible_screen([Range(text)], cursor) == ([P + "echo ciao", "ciao", "", P, ""], 3)
+
+
+def test_one_range_per_row_gives_all_the_lines():
+    # Windows 10: before the fix only the first row was read, and the output was never said.
+    ranges, text = rows("Microsoft Windows", "", P + "echo grillo", "grillo", "", P, "", "")
+    cursor = Range(text, ranges[5].start + len(P), ranges[5].start + len(P))
+    lines, at = visible_screen(ranges, cursor)
+    assert lines == ["Microsoft Windows", "", P + "echo grillo", "grillo", "", P, "", ""] and at == 5
+
+
+def test_with_rows_the_new_output_is_found():
+    before, t0 = rows("Microsoft Windows", "", P + "echo grillo", "", "")
+    after, t1 = rows("Microsoft Windows", "", P + "echo grillo", "grillo", "", P, "")
+    a, ca = visible_screen(before, Range(t0, before[2].end - 2, before[2].end - 2))
+    b, cb = visible_screen(after, Range(t1, after[5].start + len(P), after[5].start + len(P)))
+    assert new_lines(a, b, cb, cursor_before=ca) == ["grillo", "", P]
+
+
+def test_without_ranges_or_cursor():
+    assert visible_screen([]) == ([], None)
+    ranges, _ = rows("a", "b")
+    assert visible_screen(ranges) == (["a", "b"], None)

@@ -28,7 +28,7 @@ from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
 from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, say_time, snapshot
 from .gestures import Gestures
-from . import chart_mode, command_gate, commands, elevation, settings, spelling
+from . import chart_mode, command_gate, commands, elevation, key_guard, settings, spelling
 from .i18n import _, current_language, ngettext, pgettext
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
@@ -113,6 +113,7 @@ REPEATED = 2.0        # seconds within which the same notice is not repeated
 SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use counts as one that arrived by two routes
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
+SLOW_READING = 1.5  # seconds after which Grillo+B says it is still reading (an MMC console takes 3-5 s)
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
 AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
 AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is read anyway
@@ -150,6 +151,7 @@ _JOBS = {
     "indice": "_index",
     "indietro": "_back",
     "lettura_al_braille": "_reading_to_braille",
+    "lettura_lenta": "_slow_reading",
     "menu": "_menu",
     "menu_java": "_menu_java",
     "notifica": "_notification",
@@ -240,6 +242,8 @@ def states(d: dict) -> list[str]:
         # A menu item that opens is a "submenu", open or closed: so it does not change state while
         # the menu opens and closes, and you do not hear "expanded" and right after "collapsed".
         out.append(_("submenu") if kind == _MENU_ITEM else _("expanded") if d["espansione"] == 1 else _("collapsed"))
+    if d.get("vuoto"):
+        out.append(_("empty"))  # a list with no items (events._without_items)
     if d.get("password"):
         out.append(_("password"))
     elif kind in (_FIELD, _COMBO_BOX) and d.get("ha_valore"):
@@ -273,7 +277,7 @@ def parts(d: dict) -> list[tuple[str, str]]:
     """What an element's announcement is made of, piece by piece: (field, text), with field
     "nome" (name), "ruolo" (role), "stato" (state) or "posizione" (position). The voice joins them into a sentence (phrase), braille
     abbreviates them (braille_presentation). A learned label (Grillo+E) counts as the name."""
-    name = LABELS.name(d) or d.get("nome") or ""
+    name = LABELS.name(d) or d.get("nome") or _unnamed_window(d)
     out = [("nome", name)]
     role = _("switch") if _toggle(d) else ROLES.get(d.get("tipo"))
     if role:
@@ -287,6 +291,13 @@ def parts(d: dict) -> list[tuple[str, str]]:
     except (TypeError, ValueError):
         pass
     return [(field, text) for field, text in out if text]
+
+
+def _unnamed_window(d: dict) -> str:
+    """The name of Windows panes that have none, known by their class: otherwise only "pane" is heard."""
+    if d.get("classe") == "LauncherTipWnd":
+        return _("Win+X menu")
+    return ""
 
 
 def phrase(d: dict) -> str:
@@ -458,6 +469,8 @@ class Reader:
         self._last_element: dict | None = None   # the element announced last
         self._last_at = 0.0
         self._window = 0
+        self._protected = 0  # the process of the administrator window already warned about (see _protected_warning)
+        self._said_suggestion: dict | None = None  # the result of a search field said last (see _say_suggestion)
         self._word = ""
         self._position_asked = -DOUBLE_PRESS  # when Grillo+P was last pressed
         self._key_at = 0.0                # when the last key was pressed
@@ -474,6 +487,7 @@ class Reader:
         self.last_alive = time.monotonic()    # the last turn of the reader's thread (the core's guard reads it)
         self._heartbeat_at = 0.0              # the last "alive" sent to the supervisor (whole Grillo)
         self._window_generation = 0             # the voice generation when the whole window was requested
+        self._window_done = 0                   # the last Grillo+B request whose reading has arrived
         self._found_index = 0
         self._find = ""
         self._silent = False                # the last activation does not want "Fatto" (it comes from a web page)
@@ -731,12 +745,16 @@ class Reader:
             return
         unit, when = self._read
         if (unit == events.LINE and self._vk in (0x26, 0x28) and (self._last_element or {}).get("tipo") == _FIELD
-                and time.perf_counter() < when + AFTER_CURSOR and not self._more_lines(when)):
+                and not self._more_lines(when)):
             # Up or down arrow in a one-line field: if there is a list of suggestions below, in a
             # moment the chosen item arrives (see _choice), and the field's line, which has not changed, is not needed.
             # A field that wraps has no suggestions: there the line is read at once, without waiting
             # (measured with tools/bench_reader.py: it was 60 ms more on every line).
-            return
+            if time.perf_counter() < when + AFTER_CURSOR:
+                return
+            if self._say_suggestion(self._last_element):
+                self._read = None  # Windows Search: the result is in the list the field controls, not in an event
+                return
         self._read = None
         if unit == _SELECTION:
             chosen = self.module.selection(self._last_element or {})
@@ -1100,6 +1118,7 @@ class Reader:
         self._typing.end()  # the word typed from the braille keyboard ends where it was
         self._formats = None    # another element: the formatting is asked again
         self._spoken_choice = None  # the focus moved: the chosen item is said by it
+        self._said_suggestion = None  # back in a search field, its first result is said again
         self._nav = None  # object navigation restarts from where the focus goes
         self._focus_module(d)
         if self.module.on_focus(d, user32.GetForegroundWindow()):
@@ -1118,6 +1137,8 @@ class Reader:
             return
         since = self._key_at if t - self._key_at < 1.0 else t
         window = user32.GetForegroundWindow()
+        if self._protected and window == self._window:
+            return  # an administrator window already warned about: its empty panes would only add noise
         text = phrase(d)
         if self._col_focus:  # the Grillo page that has just appeared: before what has the focus
             page, self._col_focus = self._col_focus[0], None
@@ -1130,6 +1151,14 @@ class Reader:
             if title and title != d.get("nome"):
                 text = f"{title}. {text}"
                 context = title
+            protected = _window_pid(window) if key_guard.protected(window) else 0
+            if protected and protected == self._protected:
+                # Another window of the program already warned about (Task Manager opens one, then another).
+                self._last_element, self._last_at = d, t
+                return
+            self._protected = protected
+            if protected:
+                text = _protected_warning(title)  # in place of the rest: what UI Automation gives there is empty
         tab, self._tab = self._tab, None
         if (tab and t - tab[1] < AFTER_CHANGE and d.get("tipo") != _TAB and tab[0] != d.get("nome")):
             text = _("tab {name}. {text}").format(name=tab[0], text=text)  # Ctrl+Tab: which page we ended up in
@@ -1289,6 +1318,19 @@ class Reader:
         window = user32.GetForegroundWindow()
         return self.app_modules.for_device(d, window).focus_now(d, window)
 
+    def _say_suggestion(self, d: dict) -> bool:
+        """Up or Down in a field that controls a list of results (Windows Search): the focus stays in the field
+        and its text becomes the suggestion, but what was chosen is the selected result. True if one was found."""
+        item = events.suggestion()
+        if not item:
+            return False
+        self._last_element = d  # the field's new text is that of the result: it is not said as a change
+        if not same(item, self._said_suggestion):
+            self._said_suggestion = item
+            log.info("Suggestion: %s", phrase(item))
+            self.voice.say(phrase(item), since=self._key_at)
+        return True
+
     def _focus_module(self, d: dict) -> None:
         """The announced focus is d: its module becomes the reader's, and the previous one, if it is another,
         learns that the focus has left it (the web page leaves browse mode). Only here and only for the
@@ -1315,6 +1357,14 @@ class Reader:
         if self.module.menu_open(self._last_element):
             return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
         d = self._focus_now()
+        window = user32.GetForegroundWindow()
+        if not d and window != self._window and key_guard.protected(window):
+            # An administrator window that does not even give its focus: the warning all the same.
+            self._window, pid = window, _window_pid(window)
+            if pid != self._protected:
+                self._protected = pid
+                self.voice.say(_protected_warning(_title(window)), since=self._key_at)
+            return
         if not d:
             # The application does not respond (it is starting, it is busy): it retries for a while, instead of
             # staying silent until another event arrives.
@@ -1353,6 +1403,8 @@ class Reader:
             self._focus(d, now)
             return
         self._deferred = None
+        if self._vk in (0x26, 0x28) and d.get("tipo") == _FIELD and self._say_suggestion(d):
+            return
         # Even if the element is the same: a browser window comes to the front after its focus
         # has already been announced, and the page must be hooked all the same.
         self._focus_module(d)
@@ -1650,8 +1702,18 @@ class Reader:
         # In the background: with thousands of elements (a full folder) reading them all takes seconds, and
         # meanwhile the reader must keep answering to keys.
         self._in_background(lambda hwnd: (hwnd, _window_phrases(hwnd)), window, event="finestra_letta")
+        n = self._open_request
+        timer = threading.Timer(SLOW_READING, lambda: self._q.put(("lettura_lenta", n, time.perf_counter())))
+        timer.daemon = True
+        timer.start()
+
+    def _slow_reading(self, n: int, t: float) -> None:
+        """Grillo+B is taking long (an MMC console, a full folder): after the title, silence would seem the end."""
+        if n == self._open_request and self._window_done != n:
+            self.voice.say(_("Reading the window"), interrupt=False, generation=self._window_generation)
 
     def _window_read(self, n: int, was_read: tuple[int, list[str]] | str, t: float) -> None:
+        self._window_done = n
         if n != self._open_request:
             return  # in the meantime something else was asked
         # As if it were still the command: what is said also goes on the bar, to be read by scrolling.
@@ -2593,6 +2655,19 @@ def _to_clipboard(text: str) -> bool:
     except Exception:
         log.exception("Copy to the clipboard failed")
         return False
+
+
+def _window_pid(hwnd: int) -> int:
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def _protected_warning(title: str) -> str:
+    """For a window Windows protects from Grillo (key_guard.protected): there Grillo hears no key and
+    UI Automation gives almost nothing, so without this the user hears silence and does not know why."""
+    return _("{title}: administrator window. Grillo cannot hear the keys or read it here; "
+             "Alt+Tab to leave it.").format(title=title or _("This window"))
 
 
 def _window_phrases(window: int) -> list[str]:

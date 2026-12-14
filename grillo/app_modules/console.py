@@ -95,6 +95,36 @@ def new_lines(before: list[str], after: list[str], cursor: int | None = None, ma
     return [overflow(), *b] if mark_overflow else b
 
 
+_START, _END = 0, 1  # the ends of a UI Automation text range
+
+
+def visible_screen(ranges: list, cursor_range=None) -> tuple[list[str], int | None]:
+    """The visible lines of a console and the index of the cursor's one, from its visible text ranges.
+
+    Windows 11 and Windows Terminal give the whole screen as one range. The classic console of Windows 10
+    gives one range per row (30 on a normal window): reading only the first, the console looked like a
+    single line and its output was never said. With several, each one is a line, and the cursor is on the
+    last one that starts before it."""
+    if not ranges:
+        return [], None
+    if len(ranges) == 1:
+        lines = ranges[0].GetText(-1).split("\r\n")
+        if cursor_range is None:
+            return lines, None
+        up_to_here = ranges[0].Clone()
+        up_to_here.MoveEndpointByRange(_END, cursor_range, _START)  # the end on the start of the cursor
+        return lines, up_to_here.GetText(-1).count("\r\n")
+    lines = [r.GetText(-1).removesuffix("\r\n").removesuffix("\n") for r in ranges]
+    cursor = None
+    if cursor_range is not None:
+        for i, r in enumerate(ranges):
+            if r.CompareEndpoints(_START, cursor_range, _START) <= 0:
+                cursor = i
+            else:
+                break
+    return lines, cursor
+
+
 def to_say(lines: list[str]) -> list[str]:
     """The lines to say, without the empty ones; over THRESHOLD only the last LAST_ONES, after how many remain."""
     full = [r for r in lines if r.strip()]
@@ -301,15 +331,10 @@ class ConsoleModule(Module):
         from comtypes.gen import UIAutomationClient as U
 
         tp = element.GetCurrentPattern(_TEXT).QueryInterface(U.IUIAutomationTextPattern)
-        visible = tp.GetVisibleRanges().GetElement(0)
-        lines = visible.GetText(-1).split("\r\n")
-        cursor = None
+        ranges = tp.GetVisibleRanges()
         selection = tp.GetSelection()
-        if selection.Length:
-            up_to_here = visible.Clone()
-            up_to_here.MoveEndpointByRange(1, selection.GetElement(0), 0)  # the end on the start of the cursor
-            cursor = up_to_here.GetText(-1).count("\r\n")
-        return lines, cursor
+        return visible_screen([ranges.GetElement(i) for i in range(ranges.Length)],
+                              selection.GetElement(0) if selection.Length else None)
 
     # --- the hooks -------------------------------------------------------------------------
 

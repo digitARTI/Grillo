@@ -65,6 +65,8 @@ PROPERTIES = {
 STATUS_BAR = 50017
 TEXT_PATTERN, SELECTION_PATTERN = 10014, 10001
 COMBO_BOX = 50003
+TOOLBAR, BUTTON = 50021, 50000
+_LISTS = {50008: (50007,), 50028: (50029, 50007), 50023: (50024,)}  # list, data grid, tree: and their items
 CLASSIC_VALUE = 30093  # the "value" of classic accessibility (MSAA), seen from UI Automation
 _local = threading.local()
 
@@ -183,13 +185,89 @@ def _few(el) -> dict | None:
     return {"tipo": el.GetCachedPropertyValue(PROPERTIES["tipo"]), "nome": el.GetCachedPropertyValue(PROPERTIES["nome"])}
 
 
+# Seconds the reader waits for the focus question. Healthy apps answer in 5-30 ms; a console of Computer
+# Management once never answered at all, beyond the UI Automation limits above, and the reader stayed mute
+# until the supervisor restarted it (30 s). See _Asker.
+FOCUS_WAIT = 3.0
+_ABANDONED_MAX = 4  # threads left stuck in an app beyond which the focus is no longer asked, until one returns
+
+
+class _Asker:
+    """Asks UI Automation on a thread of its own and waits at most `wait` seconds: an app that never answers
+    leaves that thread stuck, not the caller's (the reader's, which must go on hearing keys and speaking).
+    The stuck thread is abandoned, with its queue: the next question goes to a new one. When it comes back
+    it finds its queue abandoned and ends."""
+
+    def __init__(self, name: str):
+        self._name = name
+        self._lock = threading.Lock()
+        self._jobs: queue.SimpleQueue | None = None
+        self._thread: threading.Thread | None = None
+        self._abandoned: list[threading.Thread] = []
+
+    def _worker(self, jobs: queue.SimpleQueue) -> None:
+        while True:
+            fn, box, done = jobs.get()
+            try:
+                box.append((True, fn()))
+            except BaseException as e:
+                box.append((False, e))
+            done.set()
+            if self._jobs is not jobs:
+                return  # abandoned while it was waiting for the app: a new thread took its place
+
+    def ask(self, fn, wait: float):
+        """The result of fn(), or None if it does not come within `wait` seconds. An exception of fn is raised here."""
+        with self._lock:
+            self._abandoned = [t for t in self._abandoned if t.is_alive()]
+            if self._jobs is None:
+                if len(self._abandoned) >= _ABANDONED_MAX:
+                    return None  # the app holds them all: asking again would only add one more
+                self._jobs = queue.SimpleQueue()
+                self._thread = threading.Thread(target=self._worker, args=(self._jobs,), name=self._name,
+                                                daemon=True)
+                self._thread.start()
+            jobs = self._jobs
+        box: list = []
+        done = threading.Event()
+        jobs.put((fn, box, done))
+        if not done.wait(wait):
+            with self._lock:
+                if self._jobs is jobs:
+                    self._jobs = None
+                    self._abandoned.append(self._thread)
+            log.warning("UI Automation did not answer within %.1f s: question abandoned", wait)
+            return None
+        ok, value = box[0]
+        if not ok:
+            raise value
+        return value
+
+
+_asker = _Asker("grillo-focus")
+
+
 def focus_now() -> dict | None:
-    """The element that has the focus right now (one call to the application: 5-30 ms)."""
+    """The element that has the focus right now (one call to the application: 5-30 ms). None if the app
+    does not answer within FOCUS_WAIT: the caller is never held longer."""
+    try:
+        return _asker.ask(_focus_now_here, FOCUS_WAIT)
+    except Exception:
+        return None
+
+
+def _focus_now_here() -> dict | None:
     try:
         el = _col_focus()
         d = describe(el)
     except Exception:
         return None
+    if d.get("tipo") == TOOLBAR:
+        button = _only_button(el)
+        if button is not None:
+            # A classic toolbar with a single button (Volume Mixer): Windows gives the focus to the bar, but what
+            # is pressed is the button, and its name carries the state ("Mute" becomes "Unmute").
+            el, d = button, describe(button)
     if d.get("tipo") == COMBO_BOX and not d.get("ha_valore"):
         # The combo boxes of modern windows (Windows Settings) have no "value":
         # the chosen item is in the selection. One more call, only for them.
@@ -198,6 +276,8 @@ def focus_now() -> dict | None:
             d["ha_valore"], d["valore"] = True, choice
     if el is _from_list:
         d["elenco_aperto"] = True  # see focus.is_returning
+    if d.get("tipo") in _LISTS and _without_items(el, _LISTS[d["tipo"]]):
+        d["vuoto"] = True  # the focus on a list with nothing inside (a key of the Registry Editor without values)
     if focus.wants_classic_text(d):
         # The LibreOffice Writer paragraph: the text is only in the "value" of classic accessibility.
         try:
@@ -207,6 +287,35 @@ def focus_now() -> dict | None:
         if text:
             d["nome"], d["paragrafo"] = text[:2000], True
     return d
+
+
+def _only_button(el):
+    """The button of a toolbar that holds only that one, or None."""
+    try:
+        children = el.FindAllBuildCache(2, uia().CreateTrueCondition(), cache())  # 2 = the children
+        if children.Length == 1:
+            child = children.GetElement(0)
+            if child.GetCachedPropertyValue(30003) == BUTTON:
+                return child
+    except Exception:
+        pass
+    return None
+
+
+def _without_items(el, kinds: tuple[int, ...]) -> bool:
+    """True if the list (or tree) has no item inside. Only for the focus on the list itself,
+    which happens when it has no item to give it to: one more call. When in doubt false."""
+    try:
+        u = uia()
+        condition = None
+        for kind in kinds:
+            c = u.CreatePropertyCondition(30003, kind)
+            condition = c if condition is None else u.CreateOrCondition(condition, c)
+        # 4 = all the descendants: in a grouped view (File Explorer by type) the items are inside the groups.
+        # It stops at the first item found, so it costs little even in a full folder.
+        return not el.FindFirst(4, condition)
+    except Exception:
+        return False
 
 
 def _chosen_item(el) -> str:
@@ -409,9 +518,31 @@ def document_text(limit: int = 12000) -> str | None:
 
 # --- object navigation: moving in the tree of elements without moving the focus ---
 
+def suggestion() -> dict | None:
+    """The selected result in the list that the field with the focus controls (ControllerFor): Windows Search
+    keeps the focus in its box while the arrows move among the results. None if there is none."""
+    def ask():
+        u = uia()
+        controlled = u.GetFocusedElement().CurrentControllerFor
+        if not controlled or not controlled.Length:
+            return None
+        selected = u.CreateAndCondition(u.CreatePropertyCondition(30079, True),  # SelectionItem.IsSelected
+                                        u.CreatePropertyCondition(30003, 50007))  # a list item
+        for i in range(min(controlled.Length, 4)):
+            item = controlled.GetElement(i).FindFirstBuildCache(4, selected, cache())
+            if item:
+                return describe(item)
+        return None
+
+    try:
+        return _asker.ask(ask, FOCUS_WAIT)
+    except Exception:
+        return None
+
+
 def focus_element():
     try:
-        return _col_focus()
+        return _asker.ask(_col_focus, FOCUS_WAIT)
     except Exception:
         return None
 
