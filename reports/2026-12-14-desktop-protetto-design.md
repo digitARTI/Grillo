@@ -1,6 +1,6 @@
 # Grillo legge la richiesta del Controllo account utente (desktop protetto): design
 
-Stato: bozza da approvare. Prima fase del desktop protetto: **solo la richiesta UAC** (decisione dell'utente del
+Stato: approvato dall'utente il 2026-12-14; fase 0 (prova) fatta lo stesso giorno, risultati sotto. Prima fase del desktop protetto: **solo la richiesta UAC** (decisione dell'utente del
 2026-12-14). La schermata di blocco e quella di accesso sono la fase successiva e riusano quello che si costruisce
 qui. Strada scelta dall'utente: **come NVDA** (approccio A sotto).
 
@@ -206,6 +206,41 @@ Quello che serve in più, per non sbagliare ora: la chiave `Accessibility\Config
 sullo schermo di accesso; impostazioni della macchina quando non c'è ancora un utente (lingua di Windows, voce del
 catalogo); mai registrare né ripetere i caratteri delle password (il campo è protetto: si dice «asterisco» o
 niente). La modalità sicura e il file delle impostazioni di questo design sono pensati per essere riusati.
+
+## Risultati della prova (fase 0, 2026-12-14, elitedesk, Windows 10 22H2)
+
+Programmino in C registrato in \`ATs\\grillospike\` (stessi valori di NVDA, \`StartParams\` provati), avvisi come
+\`easeOfAccess.notify\` di NVDA (\`AccessibilityTemp\\grillospike\` = 3 e Win+U all'avvio, = 2 alla fine) da
+un'attività nella sessione di adminmatto, poi \`Start-Process cmd -Verb RunAs\`. Dopo la prova tutto è stato tolto.
+
+- **Il meccanismo funziona.** Sulla richiesta UAC Windows avvia il programma registrato **come SYSTEM, nella
+  sessione dell'utente (1), sul desktop \`Winlogon\`**, 0,6 secondi dopo la richiesta. \`StartParams\` arriva sulla
+  riga di comando così com'è.
+- **Windows lo avvia anche nella sessione dell'utente**, come l'utente e sul desktop \`Default\`: all'avviso
+  «acceso» (valore 3 + Win+U) e di nuovo quando la richiesta UAC si chiude. NVDA non se ne accorge perché la sua
+  seconda copia esce subito. Per Grillo: \`--secure-desktop\` fuori da \`Winlogon\` o non come SYSTEM esce subito e
+  in silenzio (già nel punto 3, ora è un requisito verificato).
+- **Tempi.** Voce di Windows (SAPI) pronta in 20 ms, prima frase finita dopo circa 1 s. Python dell'ambiente di
+  prova avviato come SYSTEM: \`elevation.prepare_comtypes\` in 0,13 s, \`import grillo.reader\` in 0,3 s, SAPI pronta
+  in 0,35 s (i \`.pyc\` erano già pronti). L'obiettivo di 3 secondi è largo: la frase di riserva del punto 7 non
+  serve con SAPI. **Piper non è stato misurato.**
+- **UI Automation funziona come SYSTEM sul desktop protetto.** Focus iniziale sul pulsante «No». L'albero della
+  richiesta: finestra «Controllo dell'account utente» (\`Credential Dialog Xaml Host\`), testo «Vuoi consentire a
+  questa app di apportare modifiche al dispositivo?», nome del programma («Processore dei comandi di Windows»),
+  «Autore verificato: Microsoft Windows», collegamento «Mostra altri dettagli», pulsanti «Sì» e «No», «Chiudi».
+  L'\`Invoke\` di UI Automation sul pulsante «No» ha chiuso la richiesta.
+- **\`SendInput\` dalla copia SYSTEM sul desktop protetto ha restituito 0** (nessuna finestra in primo piano per
+  \`GetForegroundWindow\`): i tasti e i clic generati da Grillo lì non vanno. I comandi che agiscono passano dai
+  pattern di UI Automation, o restano fuori dall'elenco del punto 3.
+- **Win+U:** in una delle due prove, dopo l'avviso «spento», in primo piano c'era la finestra Impostazioni (che però
+  era già aperta da ore). Va guardato con lo schermo nella fase 5: Win+U non deve aprire Impostazioni.
+- **Non provato:** hook della tastiera sul desktop protetto, barra braille, Piper, Windows 11.
+
+**Conseguenza sul disegno (scelta mia):** si registra un piccolo lanciatore nativo, \`python\\grillo_protetto.exe\`
+(come \`grillo_lettore.exe\`, senza \`uiAccess\`), e non \`pythonw.exe\`: \`ATExe\` è un nome di file con cui Windows
+riconosce il programma, e \`pythonw.exe\` è il nome di ogni Python. Il lanciatore controlla SYSTEM e \`Winlogon\`
+prima di avviare Python (così le avviate nella sessione dell'utente non costano niente) e avvia
+\`pythonw.exe -I -m grillo --secure-desktop\` dalla sua cartella.
 
 ## Lasciato a chi costruisce
 
