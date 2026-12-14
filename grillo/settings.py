@@ -150,6 +150,7 @@ class Setting:
     data_format: str = ""            # regular expression for a free text
     normalize: Callable[[str], str] | None = None
     advanced: bool = False       # in the interface it goes under "Advanced" of its category
+    all_users_only: bool = False  # the interface offers it only with the all-users install (offered())
     fields: Mapping[str, str] = field(default_factory=dict)
 
     def _translate(self, text: str) -> str:
@@ -273,7 +274,7 @@ def _schema() -> dict[str, Setting]:
     add("reader.secure_desktop", "si_no", True, N_("Read Windows prompts (User Account Control)"), "generale",
         N_("Only with Grillo installed for all the users. When a Windows prompt asks for permission, a reduced "
            "Grillo reads it with your voice and your braille display."),
-        process="supervisore", immediately=True)
+        process="supervisore", immediately=True, all_users_only=True)
     add("general.start_with_windows", "si_no", True, N_("Start Grillo when you sign in to Windows"), "generale",
         process="interfaccia", immediately=True)
     add("general.sounds", "si_no", True, N_("Grillo sounds"), "generale",
@@ -1376,6 +1377,18 @@ SETTINGS = _open()
 
 def read(key: str) -> Any:
     return SETTINGS.value(key)
+
+
+def offered(spec: Setting, all_users: Callable[[], bool] | None = None) -> bool:
+    """Whether the settings window shows spec here: those for the all-users install only (reader.secure_desktop)
+    stay hidden in a per-user install, where they would do nothing."""
+    if not spec.all_users_only:
+        return True
+    if all_users is None:
+        from . import install_mode
+
+        all_users = install_mode.all_users
+    return bool(all_users())
 
 
 def tell() -> None:

@@ -69,6 +69,16 @@ def test_texts_in_the_grillo_language(open_, language, expected):
                                                          ("Italiano", "it")]
 
 
+@pytest.mark.parametrize("all_users", [True, False])
+def test_the_secure_desktop_switch_only_for_all_users(open_, monkeypatch, all_users):
+    from grillo import install_mode
+
+    monkeypatch.setattr(install_mode, "all_users", lambda root=None: all_users)
+    w = open_("en")
+    assert ("reader.secure_desktop" in w.controls) is all_users
+    assert "general.start_reader" in w.controls
+
+
 @pytest.mark.parametrize("language, before", [
     ("it", "Come la voce Piper dell'assistente (xx_XX-nessuna-low)"),
     ("en", "Same voice as the assistant (xx_XX-nessuna-low)"),

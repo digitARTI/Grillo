@@ -17,6 +17,15 @@ def _due(tmp_path, monkeypatch):
     return settings._open(), settings._open()
 
 
+def test_the_secure_desktop_switch_is_offered_only_for_all_users():
+    """The per-user install sees no change: the switch for Windows prompts is only where it works."""
+    spec = settings.SCHEMA["reader.secure_desktop"]
+    assert settings.offered(spec, all_users=lambda: True) is True
+    assert settings.offered(spec, all_users=lambda: False) is False
+    assert settings.offered(settings.SCHEMA["general.start_reader"], all_users=lambda: False) is True
+    assert [k for k, s in settings.SCHEMA.items() if s.all_users_only] == ["reader.secure_desktop"]
+
+
 def test_secure_settings_ignore_the_user_profile(tmp_path, monkeypatch):
     """The copy on the secure desktop (SYSTEM) never reads the user's profile nor the environment: only the
     fixed values, then the policies and the defaults; nothing can be saved."""
