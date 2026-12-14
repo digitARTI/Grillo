@@ -139,3 +139,46 @@ def columns(name: str, cells: list[dict]) -> list[str]:
     if texts[0] == " ".join(str(name or "").split()):
         texts = texts[1:]
     return [t for t in texts if t]
+
+
+# A check box or a radio button without a name (TeraCopy's options, many Delphi programs): the text the user
+# reads is a separate classic label just to its right, on the same line. It is used as the name.
+CHOICES = {50002, 50013}  # check box, radio button
+LABEL_GAP = 3             # control heights: how far to the right the label may start
+
+
+def label_beside(control: tuple[int, int, int, int], labels: list[tuple[str, tuple[int, int, int, int]]]) -> str:
+    """The text of the label just to the right of a control on the same line, or "". Rectangles are left, top,
+    right, bottom on the screen; labels are (text, rectangle) of the visible classic labels of the same window."""
+    left, top, right, bottom = control
+    height = max(1, bottom - top)
+    middle = (top + bottom) / 2
+    best, distance = "", None
+    for text, (l, t, r, b) in labels:
+        text = " ".join(str(text or "").replace("&", "").split())
+        if not text or r <= l:
+            continue
+        gap = l - right
+        if not -2 <= gap <= LABEL_GAP * height:
+            continue
+        if abs((t + b) / 2 - middle) > max(height, b - t) / 2:
+            continue
+        if distance is None or gap < distance:
+            best, distance = text, gap
+    return best
+
+
+# A list item that has no name because the program draws it itself (the «Copy & Paste» window TeraCopy shows
+# on Ctrl+V in File Explorer): its text is read from the pixels of its rectangle.
+OCR_ITEM_MAX = 200  # characters said at most
+
+
+def item_text(segments: list[str]) -> str:
+    """The text of an item read with OCR, from its pieces in reading order. Tiny pieces that are not words
+    (an icon read as «6)») are dropped when there is something else."""
+    pieces = [" ".join(str(s or "").split()) for s in segments]
+    pieces = [p for p in pieces if p]
+    if len(pieces) > 1:
+        words = [p for p in pieces if len(p) > 2 or p.isalpha()]
+        pieces = words or pieces
+    return " ".join(pieces)[:OCR_ITEM_MAX].rstrip()

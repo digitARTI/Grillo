@@ -825,6 +825,19 @@ msgstr ""
 msgid "Copies the state, the settings and the logs to the clipboard, without the keys"
 msgstr ""
 
+#: grillo/app_modules/teracopy.py
+msgid "Copy over"
+msgstr ""
+
+#: grillo/app_modules/teracopy.py
+msgid "Copy resumed"
+msgstr ""
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "Copy standing still at {percent}"
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "Copy the re&port"
 msgstr ""
@@ -3079,6 +3092,15 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Tap with two fingers"
+msgstr ""
+
+#: grillo/app_modules/teracopy.py
+msgid "TeraCopy closed"
+msgstr ""
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "TeraCopy: {status}"
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -5643,6 +5665,11 @@ msgid "{n} voice in the list."
 msgid_plural "{n} voices in the list."
 msgstr[0] ""
 msgstr[1] ""
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "{percent} percent"
+msgstr ""
 
 #: grillo/installa.py
 #, python-brace-format

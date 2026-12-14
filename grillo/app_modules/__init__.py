@@ -155,6 +155,13 @@ class Module:
         """True if the module started the continuous reading by itself (Grillo+A)."""
         return False
 
+    # --- what the program does by itself ----------------------------------------------------------
+
+    def watch(self, now: float) -> list[str]:
+        """Asked about once a second, whatever window is in front: what the program did by itself that must
+        be said (a copy that ended). Empty: nothing. It must cost little: it runs for every module."""
+        return []
+
     # --- the charts ----------------------------------------------------------------------------------
 
     def charts_here(self, d: dict, window: int) -> "tuple[list[Chart], list[Chart], int] | None":
@@ -206,8 +213,9 @@ class Registry:
         from .libreoffice import LibreOfficeModule
         from .reaper import ReaperModule
         from .taskmgr import TaskManagerModule
+        from .teracopy import TeraCopyModule
         from .web import WebModule
 
         return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
-                    AudacityModule(reader), TaskManagerModule(reader), WebModule(reader)],
+                    AudacityModule(reader), TaskManagerModule(reader), TeraCopyModule(reader), WebModule(reader)],
                    Module(reader), window_name, window_class)

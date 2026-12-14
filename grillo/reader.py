@@ -120,6 +120,7 @@ AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is 
 CONSOLE_FOLLOW_UP = 10.0  # seconds within which new console output takes the place of what is not yet said
 HEARTBEAT = 2.0         # seconds between one "alive" and the next to the supervisor: if they stop, the reader is stuck
 COL_FOCUS = 0.5       # seconds: how long a Grillo window's text waits for the focus to announce itself with
+WATCH_EVERY = 1.0     # seconds between one look and the next at what the programs do by themselves (Module.watch)
 METER_EVERY = 10.0    # seconds between one look and the next at whether the system meter must run (charts)
 
 # Keys that move the cursor in the text -> what to read next (with Ctrl, without Ctrl).
@@ -463,6 +464,7 @@ class Reader:
         self._meter = None                 # the system meter for the Task Manager charts, made when first needed
         self._meter_control = None         # and who decides when it runs (system_meter.MeterControl)
         self._meter_window = 0             # the foreground window at the last look at the meter
+        self._watch_at = 0.0               # when the modules were last asked what their programs did (Module.watch)
         self._meter_at = -METER_EVERY       # and when that look was
         self._exit_at = 0.0                 # the first Grillo+Q: at the second it closes
         self.closed = threading.Event()
@@ -593,6 +595,7 @@ class Reader:
                 self._meter_turn(now)
             except Exception:
                 log.exception("System meter")
+            self._watch_turn(now)
             deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
                                     self._active[0] + AFTER_KEY if self._active else 0.0,
                                     self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
@@ -2369,6 +2372,18 @@ class Reader:
         if window != self._meter_window or now - self._meter_at >= METER_EVERY:
             self._meter_window, self._meter_at = window, now
             self._meter_tick()
+
+    def _watch_turn(self, now: float) -> None:
+        """From the reader's loop, every WATCH_EVERY seconds: what the programs did by themselves (Module.watch)."""
+        if now - self._watch_at < WATCH_EVERY:
+            return
+        self._watch_at = now
+        for m in self.app_modules.app_modules:
+            try:
+                for text in m.watch(now):
+                    self.voice.say(text, interrupt=False)
+            except Exception:
+                log.exception("Module %s: watch", m.name)
 
     def _meter_tick(self) -> None:
         from .app_modules import taskmgr

@@ -852,6 +852,19 @@ msgstr "Copiato"
 msgid "Copies the state, the settings and the logs to the clipboard, without the keys"
 msgstr "Copia negli appunti stato, impostazioni e diari, senza le chiavi"
 
+#: grillo/app_modules/teracopy.py
+msgid "Copy over"
+msgstr "Copia terminata"
+
+#: grillo/app_modules/teracopy.py
+msgid "Copy resumed"
+msgstr "Copia ripresa"
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "Copy standing still at {percent}"
+msgstr "Copia ferma al {percent}"
+
 #: grillo/ui/windows.py
 msgid "Copy the re&port"
 msgstr "Copia il &rapporto"
@@ -3213,6 +3226,15 @@ msgstr "Bordo della tabella"
 #: grillo/commands.py
 msgid "Tap with two fingers"
 msgstr "Tocco con due dita"
+
+#: grillo/app_modules/teracopy.py
+msgid "TeraCopy closed"
+msgstr "TeraCopy chiuso"
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "TeraCopy: {status}"
+msgstr "TeraCopy: {status}"
 
 #: grillo/ui/guide.py
 msgid "Test the &connection"
@@ -5852,6 +5874,11 @@ msgid "{n} voice in the list."
 msgid_plural "{n} voices in the list."
 msgstr[0] "{n} voce in elenco."
 msgstr[1] "{n} voci in elenco."
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "{percent} percent"
+msgstr "{percent} per cento"
 
 #: grillo/installa.py
 #, python-brace-format
