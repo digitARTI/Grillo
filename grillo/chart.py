@@ -81,11 +81,31 @@ def stats(values: list[float | None]) -> Stats | None:
                  mean=sum(numbers) / len(numbers), last=numbers[-1], trend=trend(numbers))
 
 
+def _round_half_up(x: float) -> int:
+    return math.floor(x + 0.5)
+
+
+def _rounded(x: float) -> float:
+    """The number as shown: one decimal below 100, whole from 100 up (halves round up, as Task Manager does)."""
+    r = math.floor(x * 10 + 0.5) / 10
+    return float(_round_half_up(x)) if r >= 100 else r
+
+
 def _number(x: float) -> str:
     """One decimal below 100 when not whole, otherwise whole; the decimal mark of the language."""
-    rounded = round(x, 1)
-    text = f"{rounded:.1f}" if rounded < 100 and rounded != int(rounded) else str(int(round(x)))
+    r = _rounded(x)
+    text = str(int(r)) if r == int(r) else f"{r:.1f}"
     return text.replace(".", ",") if current_language() == "it" else text
+
+
+def _scaled(value: float, base: int, units: tuple[str, ...]) -> str:
+    """The value in the first unit where its rounded number stays below `base` (so 999_999 bps is
+    "1 Mbps", not "1000 Kbps"); the last unit takes whatever is left. `units` goes from small to big."""
+    for step, name in enumerate(units):
+        number = value / base ** step
+        if step == len(units) - 1 or _rounded(number) < base:
+            return f"{_number(number)} {name}"
+    raise AssertionError("unreachable")
 
 
 def format_value(value: float | None, unit: str | None) -> str:
@@ -93,18 +113,13 @@ def format_value(value: float | None, unit: str | None) -> str:
     if value is None:
         return _("no data")
     if unit == "%":
-        return f"{round(value)}%"
+        return f"{_round_half_up(value)}%"
     if unit == "bps":
-        for divisor, name in ((1e9, "Gbps"), (1e6, "Mbps")):
-            if value >= divisor:
-                return f"{_number(value / divisor)} {name}"
-        return f"{_number(value / 1e3)} Kbps"
+        if value < 1000:
+            return "0 Kbps"  # like Task Manager: below 1 Kbps it says 0
+        return _scaled(value / 1000, 1000, ("Kbps", "Mbps", "Gbps"))
     if unit == "B/s":
-        if value >= 1024 ** 3:
-            return f"{_number(value / 1024 ** 3)} GB/s"
-        if value >= 1024 ** 2:
-            return f"{_number(value / 1024 ** 2)} MB/s"
-        return f"{_number(value / 1024)} KB/s"
+        return _scaled(value / 1024, 1024, ("KB/s", "MB/s", "GB/s"))
     if unit == "GB":
         return f"{_number(value)} GB"
     return _("{n} percent of the height").format(n=_number(value))
@@ -197,6 +212,8 @@ def stats_phrase(chart: Chart, series: int) -> str:
 def resample(values: list[float | None], factor: int) -> tuple[list[float | None], list[float | None]]:
     """Means and maxima of groups of `factor` values, counted from the end so the last group ends "now".
     An incomplete first group is dropped (unless it is all there is); None does not count in the mean."""
+    if factor < 1:
+        raise ValueError(f"factor must be at least 1, not {factor}")
     groups = []
     end = len(values)
     while end > 0:

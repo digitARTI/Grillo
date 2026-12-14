@@ -37,6 +37,14 @@ def test_trend():
     assert chart.trend([10] * 57 + [90, 10, 95]) != "spiky"  # only two spikes
 
 
+def test_non_flat_stable_trend():
+    assert chart.trend([0, 50] + [20] * 58) == "stable"
+
+
+def test_trend_of_fewer_than_two_points():
+    assert chart.trend([]) == "stable" and chart.trend([5]) == "stable"
+
+
 def test_units_like_task_manager():
     assert chart.format_value(48.4, "%") == "48%"
     assert chart.format_value(850_000, "bps") == "850 Kbps"
@@ -46,6 +54,19 @@ def test_units_like_task_manager():
     assert chart.format_value(1_572_864, "B/s") == "1,5 MB/s"
     assert chart.format_value(4.31, "GB") == "4,3 GB"
     assert chart.format_value(None, "%") == "nessun dato"
+
+
+def test_units_below_one_kbps_and_borders():
+    assert chart.format_value(500, "bps") == "0 Kbps"
+    assert chart.format_value(999_999, "bps") == "1 Mbps"
+    assert chart.format_value(1_048_575, "B/s") == "1 MB/s"
+    assert chart.format_value(1_023_999, "B/s") == "1000 KB/s"  # still reads below 1024 once rounded
+
+
+def test_halves_round_up():
+    assert chart.format_value(48.5, "%") == "49%"
+    assert chart.format_value(0.5, "%") == "1%"
+    assert chart.format_value(2.5, "GB") == "2,5 GB"
 
 
 def test_decimal_separator_follows_the_language():
@@ -107,3 +128,18 @@ def test_as_text():
     c = Chart("Rete", "misurato", False, 1, [Series("Invio", "bps", [0, 8000]), Series("Ricezione", "bps", [0, 0])])
     assert chart.as_text(c).splitlines() == ["\tInvio\tRicezione", "meno 1 secondo\t0 Kbps\t0 Kbps",
                                              "adesso\t8 Kbps\t0 Kbps"]
+
+
+def test_resample_rejects_a_bad_factor():
+    with pytest.raises(ValueError):
+        chart.resample([1, 2, 3], 0)
+
+
+def test_stats_phrase_without_data():
+    c = Chart("Rete", "misurato", False, 1, [Series("Invio", "bps", [None, None])])
+    assert chart.stats_phrase(c, 0) == "nessun dato"
+
+
+def test_point_phrase_on_a_gap():
+    c = Chart("CPU", "misurato", False, 1, [Series("Utilizzo", "%", [10, None, 20])])
+    assert chart.point_phrase(c, 0, 1) == "meno 1 secondo, nessun dato"
