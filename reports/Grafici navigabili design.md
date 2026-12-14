@@ -99,7 +99,8 @@ Il punto 0 è il più vecchio, l'ultimo è «adesso». Lo stesso file ha le funz
   Scelta mia: Gestione attività ne mostra 60 secondi, ma qualche minuto in più permette di capire «da quando».
 - Grandezze: CPU totale (PDH `Processor Information(_Total)\% Processor Utility`, non `psutil`: vedi
   «Prima di tutto», punto 5); memoria in uso (percentuale e GB); per ogni disco fisico
-  il tempo attivo (PDH `PhysicalDisk(*)\% Disk Time`, limitato a 100) e lettura/scrittura; per ogni scheda di
+  il tempo attivo (PDH 100 − `PhysicalDisk(*)\% Idle Time`, tra 0 e 100; corretto dopo la revisione finale:
+  Gestione attività disegna 100 − % Idle Time, non `% Disk Time`) e lettura/scrittura; per ogni scheda di
   rete invio e ricezione in byte al secondo (`psutil.net_io_counters(pernic=True)`); per la GPU l'utilizzo per
   tipo di motore (PDH `GPU Engine(*)\Utilization Percentage`, sommato per `engtype_3D`, `Copy`,
   `VideoDecode`, `VideoEncode`...) e la memoria dedicata (`GPU Adapter Memory(*)\Dedicated Usage`).

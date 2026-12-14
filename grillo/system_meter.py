@@ -8,7 +8,7 @@ Keys of the history (stable strings, used by the chart explorer):
     "cpu"                    percent, PDH "Processor Utility" like Task Manager (psutil reads lower)
     "memory_percent"         percent of physical memory in use
     "memory_gb"              GB of physical memory in use
-    "disk_time:N"            percent of time of physical disk N (capped at 100)
+    "disk_time:N"            active time of physical disk N, 100 - % Idle Time like Task Manager (0 to 100)
     "disk_read:N"            bytes per second read from disk N
     "disk_write:N"           bytes per second written to disk N
     "net_send:NAME"          bits per second sent, NAME as in psutil
@@ -172,8 +172,9 @@ def _disk_number(instance: str) -> str | None:
 # ---- real sources (Windows / psutil) ----
 
 CPU_PATH = r"\Processor Information(_Total)\% Processor Utility"
+DISK_IDLE_PATH = r"\PhysicalDisk(*)\% Idle Time"  # active time = 100 - idle; % Disk Time is queue based
 _DISK_PATHS = {
-    "disk_time": r"\PhysicalDisk(*)\% Disk Time",
+    "disk_time": DISK_IDLE_PATH,
     "disk_read": r"\PhysicalDisk(*)\Disk Read Bytes/sec",
     "disk_write": r"\PhysicalDisk(*)\Disk Write Bytes/sec",
 }
@@ -257,7 +258,7 @@ def pdh_source() -> Source:
                 number = _disk_number(instance)
                 if number is None:
                     continue
-                out[f"{name}:{number}"] = min(100.0, max(0.0, value)) if name == "disk_time" else max(0.0, value)
+                out[f"{name}:{number}"] = min(100.0, max(0.0, 100.0 - value)) if name == "disk_time" else max(0.0, value)
         engines: dict[tuple[str, str], float] = {}
         for instance, value in query.read(GPU_ENGINE_PATH).items():
             parsed = _parse_gpu_engine(instance)

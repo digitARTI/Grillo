@@ -234,3 +234,34 @@ def test_parsers():
     assert system_meter._parse_gpu_engine("pid_1_luid_0x0_0xAB_phys_0_eng_1_engtype_GDI Render") == ("0x0_0xAB", "GDI Render")
     assert system_meter._disk_number("0 C:") == "0"
     assert system_meter._disk_number("_Total") is None
+
+
+def _fake_pdh(monkeypatch, arrays):
+    """A fake win32pdh whose counters are their paths and whose readings come from `arrays` {path: {instance: value}}."""
+    import sys
+    from types import SimpleNamespace
+
+    def read(counter, fmt):
+        if counter not in arrays:
+            raise OSError("no data")
+        return dict(arrays[counter])
+
+    fake = SimpleNamespace(OpenQuery=lambda: 1, AddEnglishCounter=lambda q, p: p, CollectQueryData=lambda q: None,
+                           CloseQuery=lambda q: None, PDH_FMT_DOUBLE=0, GetFormattedCounterArray=read)
+    monkeypatch.setitem(sys.modules, "win32pdh", fake)
+
+
+def test_disk_active_time_is_100_minus_idle_time(monkeypatch):
+    # Task Manager's "active time" is 100 - % Idle Time; % Disk Time (queue based) goes above 100 under load
+    _fake_pdh(monkeypatch, {
+        system_meter.DISK_IDLE_PATH: {"0 C:": 70.0, "1 D:": 110.0, "2 E:": -3.0, "_Total": 50.0},
+        r"\PhysicalDisk(*)\% Disk Time": {"0 C:": 250.0},
+    })
+    source = system_meter.pdh_source()
+    assert source() == {}  # baseline
+    out = source()
+    assert out["disk_time:0"] == 30.0
+    assert out["disk_time:1"] == 0.0  # clamped
+    assert out["disk_time:2"] == 100.0
+    assert not any("_Total" in k for k in out)
+    assert r"\PhysicalDisk(*)\% Disk Time" not in system_meter._DISK_PATHS.values()
