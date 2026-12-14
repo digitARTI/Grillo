@@ -984,6 +984,7 @@ def test_running_elsewhere_counts_unreadable_python(env, monkeypatch):
         ([_Process(1, str(env.tmp / "altro" / "python.exe"), "python.exe")], False),
         ([_Process(1, None, "python.exe")], True),  # access denied: busy rather than overwrite
         ([_Process(1, None, "grillo_lettore.exe")], True),
+        ([_Process(1, None, "grillo_protetto.exe")], True),  # a secure copy reading a prompt, as SYSTEM
         ([_Process(1, None, "notepad.exe")], False),
         ([_Process(os.getpid(), inside, "python.exe")], False),
     ]

@@ -29,3 +29,4 @@ HANDOFF.md
 
 # nativo/lettore: file generati dalla compilazione
 nativo/lettore/obj/
+nativo/protetto/obj/

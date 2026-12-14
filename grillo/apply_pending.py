@@ -97,8 +97,9 @@ READ_TIMEOUT = 30.0                # seconds to open and copy the files of one s
 # Access masks and ACE flags of the DACLs (winnt.h): FILE_ALL_ACCESS, read and execute, read; OBJECT_INHERIT_ACE |
 # CONTAINER_INHERIT_ACE.
 FULL, READ_EXECUTE, READ, INHERIT = 0x1F01FF, 0x1200A9, 0x120089, 0x3
-# Names of processes that may be a Grillo when their executable cannot be read.
-GRILLO_NAMES = {"python.exe", "pythonw.exe", "grillo_lettore.exe", "python", "pythonw"}
+# Names of processes that may be a Grillo when their executable cannot be read (grillo_protetto.exe: a secure copy
+# reading a prompt, as SYSTEM, is one too).
+GRILLO_NAMES = {"python.exe", "pythonw.exe", "grillo_lettore.exe", "grillo_protetto.exe", "python", "pythonw"}
 _REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
 
