@@ -800,6 +800,14 @@ msgstr "Copia il &rapporto"
 msgid "Copying files… {done} of {total} MB"
 msgstr "Copio i file… {done} di {total} MB"
 
+#: grillo/app_modules/audacity.py
+msgid "Cursor at {time}"
+msgstr "Cursore a {time}"
+
+#: grillo/app_modules/audacity.py
+msgid "Cursor at {time}, selection {duration}"
+msgstr "Cursore a {time}, selezione {duration}"
+
 #: grillo/settings.py
 msgid "Custom SAPI5"
 msgstr "SAPI5 personalizzate"
@@ -807,6 +815,10 @@ msgstr "SAPI5 personalizzate"
 #: grillo/settings.py
 msgid "Custom SAPI5 voice"
 msgstr "Voce SAPI5 personalizzata"
+
+#: grillo/app_modules/audacity.py
+msgid "Cut {duration}. Cursor at {time}"
+msgstr "Tagliato {duration}. Cursore a {time}"
 
 #: grillo/settings.py
 msgid "Dark"
@@ -984,7 +996,7 @@ msgstr "Vuoto: {model}."
 msgid "Empty: {url}."
 msgstr "Vuoto: {url}."
 
-#: grillo/commands.py grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/commands.py grillo/reader.py
 msgid "End"
 msgstr "Fine"
 
@@ -1672,6 +1684,14 @@ msgstr "In un campo o in un documento, legge la parola dove sta il cursore."
 msgid "In modelli\\decisore. Chosen with tools/bench_local_decider.py on 2026-11-20."
 msgstr "In modelli\\decisore. Scelto con tools/bench_local_decider.py il 20/11/2026."
 
+#: grillo/commands.py
+msgid ""
+"In programs that have a position, like an audio editor, says where the cursor is and what is "
+"selected. Press it twice in a row for the detail: start, end and length."
+msgstr ""
+"Nei programmi che hanno una posizione, come un editor audio, dice dove sta il cursore e che cosa "
+"è selezionato. Premuto due volte di fila dà il dettaglio: inizio, fine e durata."
+
 #: grillo/keys.py grillo/settings.py
 msgid "Insert"
 msgstr "Ins"
@@ -2008,6 +2028,10 @@ msgstr "Nessun elemento con {text}"
 msgid "No next element"
 msgstr "Nessun elemento successivo"
 
+#: grillo/reader.py
+msgid "No position in this program"
+msgstr "Nessuna posizione in questo programma"
+
 #: grillo/touchpad.py
 msgid "No precision touchpad: use the rotor from the keyboard"
 msgstr "Nessun touchpad di precisione: il rotore si usa da tastiera"
@@ -2163,6 +2187,14 @@ msgstr "Pagina su"
 #: grillo/overlay.py
 msgid "Panel disconnected"
 msgstr "Scheda scollegata"
+
+#: grillo/app_modules/audacity.py
+msgid "Pasted at {time}"
+msgstr "Incollato a {time}"
+
+#: grillo/app_modules/audacity.py
+msgid "Pasted {duration} at {time}"
+msgstr "Incollato {duration} a {time}"
 
 #: grillo/ui/__init__.py
 msgid "Pause &voice"
@@ -2386,6 +2418,10 @@ msgstr ""
 "Riconosce le scritte disegnate nella finestra e le legge di fila. Serve quando il programma non "
 "dice niente al lettore."
 
+#: grillo/app_modules/audacity.py
+msgid "Redone. Cursor at {time}"
+msgstr "Ripristinato. Cursore a {time}"
+
 #: grillo/settings.py
 msgid "Remember how apps are made"
 msgstr "Ricorda come sono fatte le app"
@@ -2591,6 +2627,10 @@ msgstr "Scelto {model}."
 #: grillo/reader.py
 msgid "Selected: {text}"
 msgstr "Selezionato: {text}"
+
+#: grillo/app_modules/audacity.py
+msgid "Selection {duration}"
+msgstr "Selezione {duration}"
 
 #: grillo/overlay.py
 msgid "Send"
@@ -2808,6 +2848,10 @@ msgstr "Velocità dello spelling"
 msgid "Spells the last thing the reader said. Pressed twice, it spells phonetically."
 msgstr "Compita l'ultima cosa detta dal lettore. Premuto due volte compita in fonetico."
 
+#: grillo/app_modules/audacity.py
+msgid "Split at {time}"
+msgstr "Diviso a {time}"
+
 #: grillo/settings.py
 msgid "Spoken command threshold"
 msgstr "Soglia dei comandi detti"
@@ -2816,7 +2860,7 @@ msgstr "Soglia dei comandi detti"
 msgid "Standard HID"
 msgstr "Standard HID"
 
-#: grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/reader.py
 msgid "Start"
 msgstr "Inizio"
 
@@ -2843,6 +2887,14 @@ msgstr "Avvia il lettore di schermo"
 #: grillo/ui/guide.py
 msgid "Start with Windows"
 msgstr "Avvio con Windows"
+
+#: grillo/app_modules/audacity.py
+msgid "Start {start}, end {end}"
+msgstr "Inizio {start}, fine {end}"
+
+#: grillo/app_modules/audacity.py
+msgid "Start {start}, end {end}, length {duration}"
+msgstr "Inizio {start}, fine {end}, durata {duration}"
 
 #: grillo/installa.py
 msgid "Starting Grillo…"
@@ -3550,6 +3602,10 @@ msgstr "Chiave di TypeSafe"
 #: grillo/settings.py
 msgid "Understand screen reader commands said in your own words"
 msgstr "Capisci i comandi del lettore detti con parole tue"
+
+#: grillo/app_modules/audacity.py
+msgid "Undone. Cursor at {time}"
+msgstr "Annullato. Cursore a {time}"
 
 #: grillo/installa.py
 msgid "Uninstall"
@@ -4550,6 +4606,10 @@ msgstr "punto"
 msgid "plus"
 msgstr "più"
 
+#: grillo/commands.py
+msgid "position and selection in the program"
+msgstr "posizione e selezione nel programma"
+
 #: grillo/reader.py
 msgid "pound"
 msgstr "sterlina"
@@ -5192,6 +5252,12 @@ msgid_plural "{n} more lines above"
 msgstr[0] "altra {n} riga sopra"
 msgstr[1] "altre {n} righe sopra"
 
+#: grillo/consequences.py
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] "{n} secondo"
+msgstr[1] "{n} secondi"
+
 #: grillo/ui/settings_window.py
 msgid "{n} voice in the list."
 msgid_plural "{n} voices in the list."
@@ -5301,6 +5367,10 @@ msgstr "{where} Questo tasto non si cambia."
 #: grillo/ui/windows.py
 msgid "{where} With Shift it goes backwards. This key cannot be changed."
 msgstr "{where} Con Maiuscolo va all'indietro. Questo tasto non si cambia."
+
+#: grillo/consequences.py
+msgid "{whole}.{tenths}"
+msgstr "{whole},{tenths}"
 
 #: grillo/supervisor.py
 msgid "{who} keeps closing: I am not restarting it any more. Look at the diagnostics in the Grillo menu."
