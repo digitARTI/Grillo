@@ -509,8 +509,11 @@ password, non fa l'eco di quello che ci scrivi e non lo registra.
   possono scrivere. La richiesta non usa mai la cartella del tuo profilo, e per farlo non chiede nessun permesso. Il
   volume non scende mai sotto il 40%, qualunque cosa dicano le impostazioni. Se la voce Piper che usi non è pronta
   entro due secondi, o nessuna è utilizzabile, parla con la voce di Windows (SAPI).
-- **Per spegnerla**: Impostazioni, Generale, «Leggere le richieste di Windows (Controllo account utente)». Spenta,
-  Grillo non dice a Windows di essere aperto e sulla richiesta non parte niente.
+- **Per spegnerla**: Impostazioni, Generale, «Leggere le richieste di Windows (Controllo account utente)» (solo
+  nell'installazione per tutti gli utenti: in quella per utente la casella non c'è). Spenta, Grillo non dice a Windows
+  di essere aperto e sulla richiesta non parte niente; se Windows avvia lo stesso la copia (dopo un arresto improvviso,
+  per esempio), la copia legge che è spenta ed esce subito. Lo stesso succede quando Grillo fa solo l'assistente
+  («Avvia il lettore di schermo» spento).
 
 **Con NVDA o JAWS aperti.** Grillo non dice a Windows di essere aperto: la richiesta la legge l'altro lettore, ed è
 proprio due voci e una barra braille contesa che si vogliono evitare. Lo ricontrolla a ogni avvio di Grillo.
@@ -528,9 +531,13 @@ errori, mai il testo letto né i tasti premuti.
   profilo dell'utente normale, il valore `grillo` sotto
   `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AccessibilityTemp`. Non fa niente: la chiave che Windows
   cerca se ne va con la disinstallazione.
-- Tornare a una versione precedente che non ha il lanciatore (`grillo_protetto.exe`) lascia la registrazione puntata a
-  un file che non c'è più, fino alla prossima installazione completa. Nel frattempo sulla richiesta non parte niente, e
-  non si rompe niente.
+- Tornare alla versione precedente (il collegamento «Grillo - versione precedente», o il ritorno automatico dopo un
+  aggiornamento non riuscito) rimette solo il codice di Grillo: il lanciatore (`grillo_protetto.exe`) e la
+  registrazione restano. Un Grillo più vecchio non dice mai a Windows di essere aperto, e se Windows avvia lo stesso la
+  copia, il codice vecchio non conosce il desktop protetto ed esce subito. Eseguire sopra questa l'installatore di una
+  versione più vecchia toglie il lanciatore ma non la registrazione, che punta a un file mancante fino a
+  un'installazione completa di una versione che lo ha. In tutti e due i casi sulla richiesta non parte niente, e non si
+  rompe niente.
 - È stata provata su un account amministratore. Un account standard che scrive la password di un amministratore usa lo
   stesso meccanismo, ma non è stato provato dal vivo.
 - La schermata di blocco e quella di accesso sono il progetto successivo.

@@ -492,8 +492,10 @@ you type in it and never records it.
   never uses your profile folder, and asks for no permission to do this. The volume is never under 40%, whatever the
   settings say. If you use a Piper voice that is not ready within two seconds, or none is usable, it speaks with the
   Windows voice (SAPI).
-- **To turn it off**: Settings, General, «Read Windows prompts (User Account Control)». With it off, Grillo does not
-  tell Windows that it is open, and nothing starts on the prompt.
+- **To turn it off**: Settings, General, «Read Windows prompts (User Account Control)» (only in the all-users install:
+  in a per-user install the switch is not there). With it off, Grillo does not tell Windows that it is open, and
+  nothing starts on the prompt; if Windows starts the copy anyway (after a crash, say), the copy reads that it is off
+  and leaves at once. The same happens when Grillo runs as the assistant only («Start the screen reader» off).
 
 **With NVDA or JAWS open.** Grillo does not tell Windows that it is open: the other reader reads the prompt, and two
 voices and a contended braille display are what this avoids. It checks again at each start of Grillo.
@@ -511,9 +513,12 @@ errors, never the text read or the keys pressed.
 - An elevated uninstall by a different administrator than the one who uses Grillo leaves, in the profile of the
   normal user, the value `grillo` under `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AccessibilityTemp`. It
   does nothing: the key that Windows looks for is gone with the uninstall.
-- Going back to a previous version that has no launcher (`grillo_protetto.exe`) leaves the registration pointing to a
-  file that no longer exists, until the next full install. Nothing starts on the prompt in the meantime, and nothing
-  breaks.
+- Going back to the previous version (the «Grillo - previous version» shortcut, or the automatic rollback after a failed
+  update) puts back only Grillo's code: the launcher (`grillo_protetto.exe`) and the registration stay. An older
+  Grillo never tells Windows that it is open, and if Windows starts the copy anyway, the older code does not know the
+  secure desktop and leaves at once. Running the installer of an older version over this one removes the launcher but
+  not the registration, which points to a missing file until a full install of a version that has it. In both cases
+  nothing starts on the prompt, and nothing breaks.
 - It was proved on an administrator account. A standard account that types an administrator's password uses the same
   way, but was not tried live.
 - The lock screen and the sign-in screen are the next project.
