@@ -226,3 +226,24 @@ def test_a_second_grillo_does_not_start(monkeypatch, tmp_path):
     assert first is not None and main._instance_lock() is None
     first.close()
     assert main._instance_lock() is not None
+
+
+def test_the_glass_card_stays_on_screen_when_grillo_is_not_the_active_app(tmp_path, monkeypatch):
+    """A Qt Tool window hides when its app is no longer the active one: after the Write field the card vanished
+    as soon as the work app came back in front (and with it its buttons for VoiceOver)."""
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
+    from grillo import overlay
+
+    monkeypatch.setattr(overlay, "data_dir", lambda: tmp_path)
+    app = QApplication.instance() or QApplication([])
+    card = overlay.Overlay(on_event=lambda ev: None)
+    try:
+        assert card.testAttribute(Qt.WA_MacAlwaysShowToolWindow)
+    finally:
+        card.deleteLater()
+        app.processEvents()
