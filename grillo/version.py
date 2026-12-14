@@ -5,5 +5,5 @@ needed in nativo/ or modelli/: an update of the code only (see aggiorna.py) repl
 only between versions of the same BASE. BASE 3: the English braille tables and voice.
 BASE 4: the uiAccess launcher (nativo/)."""
 
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 BASE = 4
