@@ -5070,6 +5070,10 @@ msgid "{file} cannot be read ({kind}: {error})"
 msgstr "{file} non si legge ({kind}: {error})"
 
 #: grillo/settings.py
+msgid "{file} ignored: {reason}"
+msgstr "{file} ignorato: {reason}"
+
+#: grillo/settings.py
 msgid "{file}: \"{part}\" is not an object"
 msgstr "{file}: «{part}» non è un oggetto"
 

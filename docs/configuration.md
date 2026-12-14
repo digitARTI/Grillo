@@ -20,6 +20,16 @@ which win):
 {"defaults": {"reader.rate": 5}, "locked": {"engines.brain.service": "openai"}}
 ```
 
+On Windows the machine's files count **only if an administrator put them there**: the folder
+`%PROGRAMDATA%\Grillo` and each file must belong to SYSTEM or to the Administrators group, and nobody else may change
+the file or replace what is in the folder. A file made by a standard user (in `%PROGRAMDATA%` anyone can create
+files and folders) is ignored, and the log and the diagnostics say why. A folder made by hand by an administrator,
+with the rights it inherits from `%PROGRAMDATA%`, is fine. If the owner is an administrator's own account instead of
+the group (some domain policies do this), give the file and the folder to the group:
+`icacls "%PROGRAMDATA%\Grillo" /setowner *S-1-5-32-544 /T`. If the folder was already there, made by a user, delete
+it and make it again as an administrator. While another program holds the file open so that nobody can read it,
+Grillo uses the last copy it read, kept in the user's profile (`%LOCALAPPDATA%\Grillo\criteri-macchina.json`).
+
 **The names of 0.1.x still work, forever**, in policies: at the same level (next to the program, or in
 `%PROGRAMDATA%\Grillo\`) **both** files count, `policies.json` and `criteri.json`, if they are there. A lock or a
 default from either one counts; where they say different things about the same setting, `criteri.json` wins (the
