@@ -19,6 +19,7 @@ Design: docs/superpowers/specs/2026-12-05-moduli-app-design.md.
 from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
+    from ..chart import Chart
     from ..consequences import Field, Snapshot
 
 FIELD, DOCUMENT = 50004, 50030  # UI Automation types where one writes
@@ -154,6 +155,13 @@ class Module:
         """True if the module started the continuous reading by itself (Grillo+A)."""
         return False
 
+    # --- the charts ----------------------------------------------------------------------------------
+
+    def charts_here(self, d: dict, window: int) -> "tuple[list[Chart], list[Chart], int] | None":
+        """The charts of the program that the user can explore point by point: (60 seconds, 10 minutes, index
+        to start from), or None if this program has none here."""
+        return None
+
 
 class Registry:
     """Chooses the module for an element. window_name(hwnd) gives the program of a window,
@@ -197,8 +205,9 @@ class Registry:
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
         from .reaper import ReaperModule
+        from .taskmgr import TaskManagerModule
         from .web import WebModule
 
         return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
-                    AudacityModule(reader), WebModule(reader)],
+                    AudacityModule(reader), TaskManagerModule(reader), WebModule(reader)],
                    Module(reader), window_name, window_class)

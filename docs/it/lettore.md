@@ -62,6 +62,8 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **Maiuscolo + B**: le scritte della finestra lette dai pixel (OCR di Windows)
 - **Maiuscolo + R**: la [revisione dello schermo](#tasti-senza-il-tasto-grillo): scritte e icone dai pixel, da
   scorrere e cliccare
+- **Maiuscolo + G**: l'[esplorazione dei grafici](#tasti-senza-il-tasto-grillo): nella scheda Prestazioni di
+  Gestione attività, il grafico punto per punto, con i valori che Grillo misura da sé
 - **E**: dà un nome all'elemento dove si è arrivati, per esempio un'icona senza nome
 - **Maiuscolo + E**: come E, ma il nome lo propone il modello guardando l'elemento
 
@@ -130,6 +132,20 @@ lettere vanno all'indietro)
 - **Maiuscolo più Invio**: doppio clic
 - **Tasto Applicazioni**: clic destro
 - **Esc**: esce dalla revisione
+
+**Esplorazione dei grafici, senza tasto Grillo** (dopo Grillo + Maiuscolo + G, finché non si esce)
+
+- **Freccia sinistra, freccia destra**: il punto prima e quello dopo
+- **Pagina su, Pagina giù**: 10 punti indietro o avanti
+- **Inizio, Fine**: il punto più vecchio e adesso
+- **Freccia su, freccia giù**: la serie prima e quella dopo, in un grafico che ne ha più di una
+- **Tab, Maiuscolo più Tab**: il grafico dopo e quello prima
+- **S**: minimo, massimo, media e andamento
+- **M, Maiuscolo più M**: il punto più alto e quello più basso
+- **C**: copia i dati del grafico, da incollare in un foglio di calcolo
+- **Meno, più**: gli ultimi 10 minuti e gli ultimi 60 secondi
+- **R**: rilegge il grafico, con i valori più nuovi
+- **Esc**: esce dall'esplorazione
 
 **Rotore sul touchpad, gesti** (dopo Grillo + Maiuscolo + T; dettagli in [Il rotore sul
 touchpad](#il-rotore-sul-touchpad))
@@ -305,6 +321,21 @@ touchpad](#il-rotore-sul-touchpad))
     rivederla si ripremono Grillo+Maiuscolo+R. Si esce anche se cambia la finestra in primo piano.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:
     `tools\check_review.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
+- **Esplorazione dei grafici, Grillo+Maiuscolo+G** ([grillo/chart_mode.py](../../grillo/chart_mode.py)): per i
+  grafici della scheda Prestazioni di Gestione attività (CPU, memoria, dischi, rete, GPU). Gestione attività li
+  disegna ma non dice i loro valori a un lettore di schermo. Provato sulla Gestione attività di Windows 10; quella
+  di Windows 11 è diversa e non è ancora stata provata.
+  - Grillo misura da sé le stesse grandezze, una volta al secondo, mentre Gestione attività è aperta
+    ([grillo/system_meter.py](../../grillo/system_meter.py)); smette un minuto dopo che Gestione attività si
+    chiude. L'impostazione «Misura sempre i grafici di sistema» (Generale) lo fa misurare sempre, così la
+    cronologia c'è già prima di aprire Gestione attività.
+  - All'ingresso Grillo dice il grafico (titolo, periodo, adesso, il più alto e il più basso, andamento) e
+    l'ultimo valore; dall'elenco dei grafici a sinistra parte da quello dove sei. I tasti sono nell'elenco
+    [più sopra](#tasti-senza-il-tasto-grillo).
+  - Appena aperto Gestione attività può non esserci ancora nessun valore: Grillo dice «Nessun dato ancora,
+    riprova tra un secondo». Un grafico della pagina che Grillo non misura
+    si raggiunge comunque con Tab, e dice «Grillo non misura questo grafico». Si esce con Esc, o se cambia la
+    finestra in primo piano.
 - **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
   comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, rotore, schermo dai pixel,
   voce, assistente, Grillo) e, in fondo, i [tasti senza il tasto Grillo](#tasti-senza-il-tasto-grillo):

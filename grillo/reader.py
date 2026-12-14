@@ -28,7 +28,7 @@ from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
 from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, say_time, snapshot
 from .gestures import Gestures
-from . import command_gate, commands, elevation, settings, spelling
+from . import chart_mode, command_gate, commands, elevation, settings, spelling
 from .i18n import _, current_language, ngettext, pgettext
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
@@ -119,6 +119,7 @@ AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is 
 CONSOLE_FOLLOW_UP = 10.0  # seconds within which new console output takes the place of what is not yet said
 HEARTBEAT = 2.0         # seconds between one "alive" and the next to the supervisor: if they stop, the reader is stuck
 COL_FOCUS = 0.5       # seconds: how long a Grillo window's text waits for the focus to announce itself with
+METER_EVERY = 10.0    # seconds between one look and the next at whether the system meter must run (charts)
 
 # Keys that move the cursor in the text -> what to read next (with Ctrl, without Ctrl).
 _MOVES = {0x25: (events.WORD, events.CHARACTER), 0x27: (events.WORD, events.CHARACTER),
@@ -445,6 +446,11 @@ class Reader:
         self._proposal: tuple[dict, str] | None = None  # the name proposed by the vision (Grillo+Shift+E)
         self._rev = None                   # screen review: (window, rectangle, elements, rows)
         self._rev_i = 0                    # the review element reached
+        self._chart: tuple | None = None   # chart exploration (Grillo+Shift+G): (Explorer, window, module)
+        self._meter = None                 # the system meter for the Task Manager charts, made when first needed
+        self._meter_control = None         # and who decides when it runs (system_meter.MeterControl)
+        self._meter_window = 0             # the foreground window at the last look at the meter
+        self._meter_at = -METER_EVERY       # and when that look was
         self._exit_at = 0.0                 # the first Grillo+Q: at the second it closes
         self.closed = threading.Event()
         self.closing = threading.Event()  # closing has begun (closed comes later, when the voice has finished)
@@ -567,6 +573,10 @@ class Reader:
                 # From this thread, not another: it says the reader is working, not just that the process is there.
                 self._heartbeat_at = now
                 self.channel.send({"t": "vivo", "a": "supervisore"})
+            try:
+                self._meter_turn(now)
+            except Exception:
+                log.exception("System meter")
             deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
                                     self._active[0] + AFTER_KEY if self._active else 0.0,
                                     self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
@@ -2233,6 +2243,85 @@ class Reader:
             else:
                 self._go_review(j)
 
+    # chart exploration: the Task Manager charts point by point (chart_mode.py), with Grillo's own measures
+
+    def explore_chart(self) -> None:
+        window = user32.GetForegroundWindow()
+        self._meter_tick()  # Task Manager in front: the meter starts now, not at the next look
+        # The window decides the module: the last element may come from another program that claims by class.
+        module = self.app_modules.for_device(None, window)
+        found = module.charts_here(self._last_element or {}, window)
+        if not found or not found[0]:  # not the Performance tab, or a page without charts
+            self.voice.say(_("I can't find a chart here"))
+            return
+        charts, long_charts, start = found
+        if not chart_mode.has_data(charts) and not self._meter_ready():
+            self.voice.say(_("No data yet, try again in a second"))
+            return
+        # With the meter working and still no data the page is not measurable: the explorer says so.
+        explorer = chart_mode.Explorer(charts, start, long_charts)
+        self._chart = (explorer, window, module)
+        self._find, self._typing_for = "", "grafico"
+        self.keys.capture = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        self._say_chart(explorer.opening())
+
+    def _meter_ready(self) -> bool:
+        """Whether the meter has taken its first real sample: a key with two values (the first reading of the
+        rates is only their baseline). Before that "no data" means "not yet", after it "not measurable"."""
+        meter = self._meter
+        return meter is not None and any(len(meter.history(k)) >= 2 for k in meter.keys())
+
+    def _say_chart(self, phrases: list[str]) -> None:
+        for i, text in enumerate(phrases):
+            self.voice.say(text, interrupt=i == 0)
+
+    def _exit_chart(self, spoken: str = "") -> None:
+        self.keys.capture = None
+        self._chart = None
+        if spoken:
+            self.voice.say(spoken)
+
+    def _chart_key(self, vk: int) -> None:
+        explorer, window, module = self._chart
+        if user32.GetForegroundWindow() != window:
+            return self._exit_chart(_("The window has changed: exploration closed"))
+        reply = explorer.key(vk, bool(self.keys._down & SHIFT))
+        phrases = reply.phrases
+        if reply.copy is not None and not _to_clipboard(reply.copy):
+            phrases = [_("I can't copy the data")]
+        if reply.refresh:
+            found = module.charts_here(self._last_element or {}, window)
+            if not found or not found[0]:
+                return self._exit_chart(_("I can't find a chart here"))
+            phrases = explorer.replace(found[0], found[1])
+        if reply.leave:
+            self._exit_chart()
+        self._say_chart(phrases)
+
+    def _meter_turn(self, now: float) -> None:
+        """From the reader's loop: the meter is looked at when the foreground window changes and every
+        METER_EVERY seconds (MeterControl starts and stops it)."""
+        window = user32.GetForegroundWindow()
+        if window != self._meter_window or now - self._meter_at >= METER_EVERY:
+            self._meter_window, self._meter_at = window, now
+            self._meter_tick()
+
+    def _meter_tick(self) -> None:
+        from .app_modules import taskmgr
+        from .system_meter import Meter, MeterControl
+
+        always = bool(read("reader.chart_meter_always"))
+        foreground = programs.for_window(user32.GetForegroundWindow())
+        if self._meter_control is None:
+            if not always and foreground != "taskmgr":
+                return  # never needed yet: nothing is made
+            self._meter = Meter()
+            self._meter_control = MeterControl(self._meter)
+            for m in self.app_modules.app_modules:
+                if isinstance(m, taskmgr.TaskManagerModule):
+                    m.meter = self._meter
+        self._meter_control.tick(foreground, taskmgr.alive(), always, time.monotonic())
+
     # spoken search: it is typed to the reader, not into the document
 
     def find(self) -> None:
@@ -2245,6 +2334,12 @@ class Reader:
         if self._typing_for == "revisione":
             if self._rev:
                 self._review_key(vk, ch)
+            else:
+                self.keys.capture = None
+            return
+        if self._typing_for == "grafico":
+            if self._chart:
+                self._with_echo(lambda: self._chart_key(vk))  # the phrases also on the bar
             else:
                 self.keys.capture = None
             return
@@ -2478,12 +2573,26 @@ class Reader:
         # starting right now the closing would wait, and the supervisor gives 3 seconds in all.
         threading.Thread(target=self.receivers.close, name="ricevitori-chiudi", daemon=True).start()
         self._turn_off_touchpad()  # first of all: the mouse never stays stuck
+        if self._meter is not None:
+            self._meter.stop(wait=False)
         if self.bars:
             self.bars.stop()  # the bar is left free for another reader
         self.voice.say(_("Grillo closed") if self.channel else _("Reader closed"))
         self.voice.wait_for(2 if self.channel else 3)  # the supervisor gives everyone 3 seconds to close
         self.keys.close()
         self.closed.set()
+
+
+def _to_clipboard(text: str) -> bool:
+    """Copies the text to the clipboard (as the assistant's write_clipboard does); False if it cannot."""
+    try:
+        import pyperclip
+
+        pyperclip.copy(text)
+        return True
+    except Exception:
+        log.exception("Copy to the clipboard failed")
+        return False
 
 
 def _window_phrases(window: int) -> list[str]:

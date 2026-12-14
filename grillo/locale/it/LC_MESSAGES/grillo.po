@@ -199,6 +199,10 @@ msgstr "(da scaricare)"
 msgid "(to write: the address of the API)"
 msgstr "(da scrivere: l'indirizzo delle API)"
 
+#: grillo/commands.py
+msgid "10 points back or forward"
+msgstr "10 punti indietro o avanti"
+
 #: grillo/ui/settings_window.py
 msgid "; discarded: {keys}"
 msgstr "; scartate: {keys}"
@@ -254,6 +258,10 @@ msgstr "App da amministratore"
 #: grillo/settings.py
 msgid "Advanced"
 msgstr "Avanzate"
+
+#: grillo/commands.py
+msgid "After Grillo plus Shift plus G, until you leave."
+msgstr "Dopo Grillo più Maiuscolo più G, finché non esci."
 
 #: grillo/commands.py
 msgid "After Grillo plus Shift plus R, until you leave."
@@ -314,6 +322,10 @@ msgstr "Alt più freccia destra"
 #: grillo/commands.py
 msgid "Alt plus up arrow"
 msgstr "Alt più freccia su"
+
+#: grillo/chart.py
+msgid "Always {value}."
+msgstr "Sempre {value}."
 
 #: grillo/commands.py
 msgid "Always, without the Grillo key"
@@ -590,6 +602,18 @@ msgstr "Eco dei caratteri attivo"
 msgid "Characters"
 msgstr "Caratteri"
 
+#: grillo/chart_mode.py
+msgid "Chart exploration closed"
+msgstr "Esplorazione del grafico chiusa"
+
+#: grillo/commands.py
+msgid "Chart exploration, without the Grillo key"
+msgstr "Esplorazione dei grafici, senza tasto Grillo"
+
+#: grillo/chart.py
+msgid "Chart {title}, {period}, {origin}."
+msgstr "Grafico {title}, {period}, {origin}."
+
 #: grillo/ui/guide.py
 msgid "Check every day for a new version of Grillo"
 msgstr "Controlla ogni giorno se c'è una versione nuova di Grillo"
@@ -831,6 +855,10 @@ msgstr "Tagliato {duration}. Cursore a {time}"
 #: grillo/settings.py
 msgid "Dark"
 msgstr "Scuro"
+
+#: grillo/chart_mode.py
+msgid "Data copied"
+msgstr "Dati copiati"
 
 #: grillo/reader.py
 msgid "December"
@@ -1086,9 +1114,17 @@ msgstr "Cerca i &modelli"
 msgid "Find the models"
 msgstr "Cerca i modelli"
 
+#: grillo/chart_mode.py
+msgid "First chart"
+msgstr "Primo grafico"
+
 #: grillo/reader.py
 msgid "First line"
 msgstr "Prima riga"
+
+#: grillo/chart_mode.py
+msgid "First series"
+msgstr "Prima linea"
 
 #: grillo/settings.py
 msgid "First start wizard already done"
@@ -1212,6 +1248,10 @@ msgstr "Comandi di Grillo"
 msgid "Grillo diagnostics"
 msgstr "Diagnostica di Grillo"
 
+#: grillo/chart_mode.py
+msgid "Grillo does not measure this chart"
+msgstr "Grillo non misura questo grafico"
+
 #: grillo/installa.py
 msgid "Grillo has been removed from this PC. The folder is deleted as soon as you close this window."
 msgstr "Grillo è stato tolto da questo PC. La cartella si cancella appena chiudi questa finestra."
@@ -1283,6 +1323,14 @@ msgstr ""
 #: grillo/settings.py
 msgid "Grillo language"
 msgstr "Lingua di Grillo"
+
+#: grillo/settings.py
+msgid ""
+"Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. On: it "
+"measures always, so the history is there before you open it."
+msgstr ""
+"Grillo misura CPU, memoria, disco, rete e GPU solo mentre Gestione attività è aperta. Acceso: "
+"misura sempre, così la cronologia c'è già prima di aprirla."
 
 #: grillo/ui/windows.py
 msgid "Grillo menu"
@@ -1531,6 +1579,14 @@ msgid "I can't activate it"
 msgstr "Non riesco ad attivarlo"
 
 #: grillo/reader.py
+msgid "I can't copy the data"
+msgstr "Non riesco a copiare i dati"
+
+#: grillo/reader.py
+msgid "I can't find a chart here"
+msgstr "Non trovo un grafico qui"
+
+#: grillo/reader.py
 msgid "I can't find anything on the screen"
 msgstr "Sullo schermo non trovo niente"
 
@@ -1726,6 +1782,18 @@ msgstr ""
 "Nei programmi che hanno una posizione, come un editor audio, dice dove sta il cursore e che cosa "
 "è selezionato. Premuto due volte di fila dà il dettaglio: inizio, fine e durata."
 
+#: grillo/commands.py
+msgid ""
+"In the Performance tab of Task Manager, explores the chart you are on point by point: the value "
+"of each second, the highest and lowest, the trend. Grillo measures the values itself while Task "
+"Manager is open. Esc leaves. All its keys are in the topic \"Chart exploration, without the "
+"Grillo key\"."
+msgstr ""
+"Nella scheda Prestazioni di Gestione attività, esplora punto per punto il grafico dove sei: il "
+"valore di ogni secondo, il più alto e il più basso, l'andamento. Grillo misura da sé i valori "
+"mentre Gestione attività è aperta. Esc esce. Tutti i suoi tasti sono nell'argomento "
+"\"Esplorazione dei grafici, senza tasto Grillo\"."
+
 #: grillo/keys.py grillo/settings.py
 msgid "Insert"
 msgstr "Ins"
@@ -1866,6 +1934,10 @@ msgstr "Punti di riferimento"
 msgid "Language default"
 msgstr "Predefinita della lingua"
 
+#: grillo/chart_mode.py
+msgid "Last chart"
+msgstr "Ultimo grafico"
+
 #: grillo/ui/windows.py
 msgid "Last code"
 msgstr "Ultimo codice"
@@ -1878,6 +1950,10 @@ msgstr "Ultima riga"
 msgid "Last lines of the log"
 msgstr "Ultime righe del diario"
 
+#: grillo/chart_mode.py
+msgid "Last series"
+msgstr "Ultima linea"
+
 #: grillo/commands.py
 msgid ""
 "Leaves the element you have reached and goes to the one that contains it, for example from the "
@@ -1885,6 +1961,10 @@ msgid ""
 msgstr ""
 "Esce dall'elemento dove sei arrivato e va a quello che lo contiene, per esempio dal pulsante al "
 "suo riquadro."
+
+#: grillo/commands.py
+msgid "Left arrow, right arrow"
+msgstr "Freccia sinistra, freccia destra"
 
 #: grillo/settings.py
 msgid "Light"
@@ -1950,6 +2030,10 @@ msgstr "Abbassa il volume della voce. Resta così anche alla prossima volta."
 msgid "M&odel:"
 msgstr "M&odello:"
 
+#: grillo/commands.py
+msgid "M, Shift plus M"
+msgstr "M, Maiuscolo più M"
+
 #: grillo/settings.py
 msgid "Manufacturer drivers (experimental)"
 msgstr "Driver dei produttori (sperimentali)"
@@ -1967,6 +2051,10 @@ msgid "May"
 msgstr "maggio"
 
 #: grillo/settings.py
+msgid "Measure the system charts always"
+msgstr "Misura sempre i grafici di sistema"
+
+#: grillo/settings.py
 msgid "Message timeout (seconds)"
 msgstr "Durata dei messaggi (secondi)"
 
@@ -1977,6 +2065,10 @@ msgstr "Microfono"
 #: grillo/ui/guide.py
 msgid "Microphone and speech"
 msgstr "Microfono e voce"
+
+#: grillo/commands.py
+msgid "Minus, plus"
+msgstr "Meno, più"
 
 #: grillo/ui/guide.py
 msgid "Model"
@@ -2041,6 +2133,10 @@ msgstr "Nessun contenitore"
 #: grillo/ui/windows.py
 msgid "No conversation yet."
 msgstr "Ancora nessuna conversazione."
+
+#: grillo/reader.py
+msgid "No data yet, try again in a second"
+msgstr "Nessun dato ancora, riprova tra un secondo"
 
 #: grillo/reader.py
 msgid "No element"
@@ -2126,6 +2222,14 @@ msgstr "Solo avviso"
 msgid "November"
 msgstr "novembre"
 
+#: grillo/chart_mode.py
+msgid "Now"
+msgstr "Adesso"
+
+#: grillo/chart.py
+msgid "Now {now}. Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
+msgstr "Adesso {now}. Minimo {low}, {low_ago}. Massimo {high}, {high_ago}. Media {mean}. {trend}."
+
 #: grillo/settings.py
 msgid "OCR engine"
 msgstr "Motore dell'OCR"
@@ -2182,6 +2286,10 @@ msgstr "Un dito a destra o a sinistra"
 msgid "One finger up or down"
 msgstr "Un dito in su o in giù"
 
+#: grillo/chart_mode.py
+msgid "Only 60 seconds for this chart"
+msgstr "Solo 60 secondi per questo grafico"
+
 #: grillo/commands.py
 msgid ""
 "Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
@@ -2217,6 +2325,10 @@ msgstr "Pagina in caricamento"
 #: grillo/commands.py
 msgid "Page up"
 msgstr "Pagina su"
+
+#: grillo/commands.py
+msgid "Page up, Page down"
+msgstr "Pagina su, Pagina giù"
 
 #: grillo/overlay.py
 msgid "Panel disconnected"
@@ -2390,7 +2502,7 @@ msgstr "Comandi del lettore, con il tasto Grillo premuto."
 msgid "Reader voice"
 msgstr "Voce del lettore"
 
-#: grillo/commands.py
+#: grillo/app_modules/taskmgr.py grillo/commands.py
 msgid "Reading"
 msgstr "Lettura"
 
@@ -2443,6 +2555,10 @@ msgstr "Ricevi i messaggi destinati a JAWS"
 #: grillo/settings.py
 msgid "Receive the messages meant for NVDA"
 msgstr "Ricevi i messaggi destinati a NVDA"
+
+#: grillo/app_modules/taskmgr.py
+msgid "Receiving"
+msgstr "Ricezione"
 
 #: grillo/commands.py
 msgid ""
@@ -2674,6 +2790,10 @@ msgstr "Invia"
 msgid "Send in \"{window}\" the message: \"{text}\""
 msgstr "Invio in «{window}» il messaggio: «{text}»"
 
+#: grillo/app_modules/taskmgr.py
+msgid "Sending"
+msgstr "Invio"
+
 #: grillo/commands.py
 msgid "Sends the model only the image or element you have reached and describes it to you."
 msgstr "Manda al modello solo l'immagine o l'elemento dove sei arrivato e te lo descrive."
@@ -2745,6 +2865,10 @@ msgstr "Maiuscolo più Invio"
 #: grillo/commands.py
 msgid "Shift plus F3"
 msgstr "Maiuscolo più F3"
+
+#: grillo/commands.py
+msgid "Shift plus G"
+msgstr "Maiuscolo più G"
 
 #: grillo/commands.py
 msgid "Shift plus K"
@@ -2894,7 +3018,7 @@ msgstr "Soglia dei comandi detti"
 msgid "Standard HID"
 msgstr "Standard HID"
 
-#: grillo/app_modules/audacity.py grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/chart_mode.py grillo/reader.py
 msgid "Start"
 msgstr "Inizio"
 
@@ -2977,6 +3101,10 @@ msgstr "Riassumo"
 #: grillo/reader.py
 msgid "Sunday"
 msgstr "domenica"
+
+#: grillo/commands.py
+msgid "Tab, Shift plus Tab"
+msgstr "Tab, Maiuscolo più Tab"
 
 #: grillo/web.py
 msgid "Table edge"
@@ -3428,6 +3556,10 @@ msgstr[0] "La voce {names} non è sul PC. La scarico adesso da Hugging Face? Son
 msgstr[1] "Le voci {names} non sono sul PC. Le scarico adesso da Hugging Face? Sono circa {mb} megabyte."
 
 #: grillo/reader.py
+msgid "The window has changed: exploration closed"
+msgstr "La finestra è cambiata: esplorazione chiusa"
+
+#: grillo/reader.py
 msgid "The window has changed: screen review cancelled"
 msgstr "La finestra è cambiata: revisione annullata"
 
@@ -3711,6 +3843,10 @@ msgstr "Finestra senza titolo"
 msgid "Up and down arrow"
 msgstr "Freccia su e giù"
 
+#: grillo/commands.py
+msgid "Up arrow, down arrow"
+msgstr "Freccia su, freccia giù"
+
 #: grillo/updater.py
 msgid "Update ready. {notes}"
 msgstr "Aggiornamento pronto. {notes}"
@@ -3969,6 +4105,10 @@ msgstr "Scrivi a Grillo"
 msgid "Write to Grillo and press Enter"
 msgstr "Scrivi a Grillo e premi Invio"
 
+#: grillo/app_modules/taskmgr.py
+msgid "Writing"
+msgstr "Scrittura"
+
 #: grillo/ui/windows.py
 msgid "Written"
 msgstr "Scritto"
@@ -4200,6 +4340,10 @@ msgstr "virgola"
 msgid "complementary"
 msgstr "complementare"
 
+#: grillo/commands.py
+msgid "copies the data of the chart, to paste into a spreadsheet"
+msgstr "copia i dati del grafico, da incollare in un foglio di calcolo"
+
 #: grillo/reader.py
 msgid "copyright"
 msgstr "copyright"
@@ -4308,6 +4452,14 @@ msgstr "punto esclamativo"
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "expanded"
 msgstr "espanso"
+
+#: grillo/commands.py
+msgid "explores the Task Manager chart point by point"
+msgstr "esplora punto per punto il grafico di Gestione attività"
+
+#: grillo/chart.py
+msgid "falling"
+msgstr "in calo"
 
 #: grillo/commands.py
 msgid "faster voice"
@@ -4426,6 +4578,28 @@ msgstr "tasto {code}"
 msgid "landmark"
 msgstr "punto di riferimento"
 
+#: grillo/chart.py
+msgid "last {n} minute"
+msgid_plural "last {n} minutes"
+msgstr[0] "ultimo {n} minuto"
+msgstr[1] "ultimi {n} minuti"
+
+#: grillo/chart.py
+msgid "last {n} point"
+msgid_plural "last {n} points"
+msgstr[0] "ultimo {n} punto"
+msgstr[1] "ultimi {n} punti"
+
+#: grillo/chart.py
+msgid "last {n} second"
+msgid_plural "last {n} seconds"
+msgstr[0] "ultimo {n} secondo"
+msgstr[1] "ultimi {n} secondi"
+
+#: grillo/commands.py
+msgid "leaves the exploration"
+msgstr "esce dall'esplorazione"
+
 #: grillo/commands.py
 msgid "leaves the review"
 msgstr "esce dalla revisione"
@@ -4470,6 +4644,10 @@ msgstr "volume più basso"
 msgid "main"
 msgstr "principale"
 
+#: grillo/chart.py
+msgid "maximum"
+msgstr "massimo"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "menu"
 msgstr "menu"
@@ -4490,9 +4668,21 @@ msgstr "voce di menu"
 msgid "middle dot"
 msgstr "punto centrale"
 
+#: grillo/chart.py
+msgid "minimum"
+msgstr "minimo"
+
+#: grillo/commands.py
+msgid "minimum, maximum, mean and trend"
+msgstr "minimo, massimo, media e andamento"
+
 #: grillo/commands.py
 msgid "minus key"
 msgstr "meno"
+
+#: grillo/chart.py
+msgid "minus {span}"
+msgstr "meno {span}"
 
 #: grillo/web.py
 msgid "more buttons"
@@ -4566,6 +4756,10 @@ msgstr "a capo"
 msgid "no"
 msgstr "no"
 
+#: grillo/chart.py
+msgid "no data"
+msgstr "nessun dato"
+
 #: grillo/commands.py grillo/ui/windows.py
 msgid "no key"
 msgstr "nessun tasto"
@@ -4619,6 +4813,10 @@ msgstr "non impostata"
 #: grillo/ui/windows.py
 msgid "not yet known"
 msgstr "non ancora noto"
+
+#: grillo/chart.py
+msgid "now"
+msgstr "adesso"
 
 #: grillo/reader.py
 msgid "off"
@@ -4690,6 +4888,14 @@ msgstr "password"
 msgid "password field, it is not spelled"
 msgstr "campo password, non si compita"
 
+#: grillo/chart.py
+msgid "peak"
+msgstr "punta"
+
+#: grillo/chart.py
+msgid "peak {value}"
+msgstr "punta {value}"
+
 #: grillo/reader.py
 msgid "percent"
 msgstr "percento"
@@ -4701,6 +4907,10 @@ msgstr "punto"
 #: grillo/reader.py
 msgid "plus"
 msgstr "più"
+
+#: grillo/chart.py
+msgid "point {i} of {n}"
+msgstr "punto {i} di {n}"
 
 #: grillo/commands.py
 msgid "position and selection in the program"
@@ -4738,6 +4948,10 @@ msgstr "sola lettura"
 msgid "readable"
 msgstr "le leggo"
 
+#: grillo/commands.py
+msgid "reads the chart again, with the newest values"
+msgstr "rilegge il grafico, con i valori più nuovi"
+
 #: grillo/web.py
 msgid "region"
 msgstr "regione"
@@ -4757,6 +4971,10 @@ msgstr "freccia destra"
 #: grillo/commands.py
 msgid "right click"
 msgstr "clic destro"
+
+#: grillo/chart.py
+msgid "rising"
+msgstr "in salita"
 
 #: grillo/commands.py
 msgid "rotor on the touchpad: enter and leave"
@@ -4871,6 +5089,10 @@ msgstr "voce accesa o spenta"
 msgid "spells the last thing said"
 msgstr "compita l'ultima cosa detta"
 
+#: grillo/chart.py
+msgid "spiky"
+msgstr "a picchi"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "spin box"
 msgstr "casella numerica"
@@ -4886,6 +5108,10 @@ msgstr "avvia Grillo quando è spento, da qualsiasi punto"
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "status bar"
 msgstr "barra di stato"
+
+#: grillo/chart.py
+msgid "steady"
+msgstr "stabile"
 
 #: grillo/ui/windows.py
 msgid "stopped"
@@ -5013,6 +5239,14 @@ msgid "the heading of that level"
 msgstr "il titolo di quel livello"
 
 #: grillo/commands.py
+msgid "the highest point and the lowest one"
+msgstr "il punto più alto e quello più basso"
+
+#: grillo/commands.py
+msgid "the last 10 minutes and the last 60 seconds"
+msgstr "gli ultimi 10 minuti e gli ultimi 60 secondi"
+
+#: grillo/commands.py
 msgid "the line after and the one before"
 msgstr "la riga dopo e quella prima"
 
@@ -5023,6 +5257,10 @@ msgstr "la riga dove sta il cursore"
 #: grillo/commands.py
 msgid "the next button"
 msgstr "il pulsante successivo"
+
+#: grillo/commands.py
+msgid "the next chart and the previous one"
+msgstr "il grafico dopo e quello prima"
 
 #: grillo/commands.py
 msgid "the next check box"
@@ -5081,6 +5319,14 @@ msgid "the next text that starts with that letter"
 msgstr "la prossima scritta che comincia così"
 
 #: grillo/commands.py
+msgid "the oldest point and now"
+msgstr "il punto più vecchio e adesso"
+
+#: grillo/commands.py
+msgid "the point before and the one after"
+msgstr "il punto prima e quello dopo"
+
+#: grillo/commands.py
 msgid "the previous element"
 msgstr "l'elemento precedente"
 
@@ -5095,6 +5341,10 @@ msgstr "il lettore"
 #: grillo/commands.py
 msgid "the selected text"
 msgstr "il testo selezionato"
+
+#: grillo/commands.py
+msgid "the series before and the one after, in a chart with more than one"
+msgstr "la serie prima e quella dopo, in un grafico che ne ha più di una"
 
 #: grillo/commands.py
 msgid "the status bar"
@@ -5180,6 +5430,14 @@ msgstr "finestra senza titolo"
 msgid "up arrow"
 msgstr "freccia su"
 
+#: grillo/chart.py
+msgid "values measured by Grillo"
+msgstr "valori misurati da Grillo"
+
+#: grillo/chart.py
+msgid "values read from the drawing, approximate"
+msgstr "valori letti dal disegno, approssimati"
+
 #: grillo/reader.py
 msgid "vertical bar"
 msgstr "barra verticale"
@@ -5257,6 +5515,14 @@ msgstr "{first} e {second}"
 msgid "{first} plus {second}"
 msgstr "{first} più {second}"
 
+#: grillo/chart.py
+msgid "{head} Always {value}"
+msgstr "{head} Sempre {value}"
+
+#: grillo/chart.py
+msgid "{head} Now {now}, minimum {low}, maximum {high}, {ago}, {trend}"
+msgstr "{head} Adesso {now}, minimo {low}, massimo {high}, {ago}, {trend}"
+
 #: grillo/reader.py
 msgid "{item}, {number} of {total}"
 msgstr "{item}, {number} di {total}"
@@ -5280,6 +5546,10 @@ msgstr "{label} ({key}) {where}: {problem}"
 #: grillo/settings.py
 msgid "{label}: set by the IT policies"
 msgstr "{label}: la fissano i criteri dell'IT"
+
+#: grillo/chart.py
+msgid "{minutes} and {seconds}"
+msgstr "{minutes} e {seconds}"
 
 #: grillo/ui/settings_window.py
 msgid "{model}, written in {setting}"
@@ -5346,13 +5616,24 @@ msgid_plural "{n} items"
 msgstr[0] "{n} elemento"
 msgstr[1] "{n} elementi"
 
+#: grillo/chart.py
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minuto"
+msgstr[1] "{n} minuti"
+
 #: grillo/app_modules/console.py
 msgid "{n} more line above"
 msgid_plural "{n} more lines above"
 msgstr[0] "altra {n} riga sopra"
 msgstr[1] "altre {n} righe sopra"
 
-#: grillo/consequences.py
+#: grillo/chart.py
+#, python-brace-format
+msgid "{n} percent of the height"
+msgstr "{n} per cento dell'altezza"
+
+#: grillo/chart.py grillo/consequences.py
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] "{n} secondo"
@@ -5429,6 +5710,10 @@ msgstr "Modello di {service}"
 #: grillo/settings.py
 msgid "{service}: reasoning"
 msgstr "Ragionamento con {service}"
+
+#: grillo/chart.py
+msgid "{span} ago"
+msgstr "{span} fa"
 
 #: grillo/installa.py
 msgid "{title}. Press Enter to install, Escape to cancel."
