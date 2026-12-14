@@ -4934,6 +4934,10 @@ msgid "{file} cannot be read ({kind}: {error})"
 msgstr ""
 
 #: grillo/settings.py
+msgid "{file} ignored: {reason}"
+msgstr ""
+
+#: grillo/settings.py
 msgid "{file}: \"{part}\" is not an object"
 msgstr ""
 

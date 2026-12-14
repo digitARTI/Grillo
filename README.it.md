@@ -202,3 +202,16 @@ tastiera e deve dire con la voce quello che succede.
 Grillo è software libero, distribuito con la licenza GNU General Public License versione 3 o
 successiva. Il testo è nel file [LICENSE](LICENSE). Le licenze di librerie, voci e modelli che
 Grillo usa sono elencate in [THIRD_PARTY.md](THIRD_PARTY.md) (in inglese).
+
+---
+
+<p align="center">
+  <a href="https://digitarti.github.io">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://digitarti.github.io/assets/brand/logo-orizzontale-negativo.svg" />
+      <img src="https://digitarti.github.io/assets/brand/logo-orizzontale.svg" alt="digitARTI" width="150" />
+    </picture>
+  </a>
+  <br>
+  <sub>Un progetto digitARTI. Human in the loop, agents in the build.</sub>
+</p>
