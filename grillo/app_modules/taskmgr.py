@@ -306,9 +306,16 @@ class UiaNode:
             try:
                 from .. import events
 
-                u = events.uia()
-                found = self._el.FindAll(2, u.CreateTrueCondition())  # 2: the direct children
-                self._children = [UiaNode(found.GetElement(i)) for i in range(found.Length)]
+                # The raw view: FindAll, even with a true condition, gives the control view, where the two
+                # page containers (performancetab_tables, performancetab_graphs) are missing and their
+                # children hang from the window: then the Performance tab would never seem open.
+                walker = events.uia().RawViewWalker
+                children = []
+                child = walker.GetFirstChildElement(self._el)
+                while child:
+                    children.append(UiaNode(child))
+                    child = walker.GetNextSiblingElement(child)
+                self._children = children
             except Exception as e:
                 log.debug("children of %s unreadable: %s", self.aid, e)
                 self._children = []

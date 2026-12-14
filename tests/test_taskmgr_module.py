@@ -336,3 +336,44 @@ def test_walk_does_not_touch_the_list_of_processes():
     assert page_charts(win) is None
     assert CountingNode.touched < 40  # the first levels, not the 2000 nodes of the list
 
+
+
+class _RawElement:
+    """An element of the raw view of UI Automation: FindAll would give the control view, without the page
+    containers, so it must not be used."""
+
+    def __init__(self, aid, *children, cls=""):
+        self.CurrentAutomationId, self.CurrentName, self.CurrentClassName = aid, "", cls
+        self.kids = list(children)
+        self.parent = None
+        for k in self.kids:
+            k.parent = self
+
+    def FindAll(self, *a):
+        raise AssertionError("FindAll gives the control view")
+
+
+class _RawWalker:
+    def GetFirstChildElement(self, e):
+        return e.kids[0] if e.kids else None
+
+    def GetNextSiblingElement(self, e):
+        brothers = e.parent.kids if e.parent else [e]
+        i = brothers.index(e)
+        return brothers[i + 1] if i + 1 < len(brothers) else None
+
+
+def test_uia_node_walks_the_raw_view(monkeypatch):
+    import types
+
+    fake = types.SimpleNamespace(uia=lambda: types.SimpleNamespace(RawViewWalker=_RawWalker()))
+    monkeypatch.setitem(sys.modules, "grillo.events", fake)
+    import grillo
+    monkeypatch.setattr(grillo, "events", fake, raising=False)
+    window = _RawElement("", _RawElement("TaskManagerMain", _RawElement("tabctrl"), _RawElement(
+        "performancetab_tables", _RawElement("primaryCpuChart", cls="chart"))))
+    root = taskmgr.UiaNode(window)
+    assert [c.aid for c in root.children] == ["TaskManagerMain"]
+    assert [c.aid for c in root.children[0].children] == ["tabctrl", "performancetab_tables"]
+    refs, start = page_charts(root, {})
+    assert [r.aid for r in refs] == ["primaryCpuChart"] and start == 0
