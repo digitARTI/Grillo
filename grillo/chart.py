@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from grillo.i18n import _, current_language, ngettext
 
-SPIKE_POINTS = 2  # this many points above mean + 2 standard deviations make a chart "spiky"
+SPIKE_POINTS = 4  # at least this many points (more than 3) above mean + 2 standard deviations make a chart "spiky"
 TREND_THRESHOLD = 0.10  # share of the series range the last third must move to be rising or falling
 
 

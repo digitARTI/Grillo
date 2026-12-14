@@ -33,7 +33,8 @@ def test_flat_series_is_stable():
 def test_trend():
     assert chart.trend(list(range(60))) == "rising"
     assert chart.trend(list(range(60, 0, -1))) == "falling"
-    assert chart.trend([10] * 57 + [90, 10, 95]) == "spiky"
+    assert chart.trend([10] * 56 + [90, 95, 92, 97]) == "spiky"
+    assert chart.trend([10] * 57 + [90, 10, 95]) != "spiky"  # only two spikes
 
 
 def test_units_like_task_manager():
