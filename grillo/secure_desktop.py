@@ -33,6 +33,7 @@ EXIT_FAILED = 1            # the reduced reader stopped on an error (its class i
 
 FOLDERID_ROAMING_APP_DATA = "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D"
 FOLDERID_PROFILE = "5E6C858F-0E22-4760-9AFE-EA3317B67173"
+FOLDERID_WINDOWS = "F38BF404-1D43-42F2-9305-67DE0B28FC23"
 LOG_NAME = "reader.log"
 LOG_BYTES = 150_000   # with backupCount=1: 300 kB at most
 # Environment variables that could choose a path, a module or a library: none comes from the user here
@@ -156,7 +157,8 @@ def code_trusted(root: Path) -> bool:
 
 def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str], Path | None]) -> None:
     """No GRILLO_, PYTHON or QT_ variable; APPDATA, LOCALAPPDATA, PROGRAMDATA, USERPROFILE from the known folders of
-    this process (folder: install_mode.known_folder), TEMP and TMP in LOCALAPPDATA. A folder not found: no variable."""
+    this process (folder: install_mode.known_folder), TEMP and TMP in LOCALAPPDATA (else in the Temp of the
+    Windows folder). A folder not found: no variable."""
     for name in [name for name in environ if name.upper().startswith(_DROPPED)]:
         del environ[name]
     known = {"APPDATA": FOLDERID_ROAMING_APP_DATA, "LOCALAPPDATA": install_mode.FOLDERID_LOCAL_APP_DATA,
@@ -168,11 +170,28 @@ def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str],
         else:
             environ[name] = str(path)
     local = environ.get("LOCALAPPDATA")
+    if local is not None:
+        temp = Path(local) / "Temp"
+    else:   # never the user's variables: tempfile would fall back to C:\temp or C:\tmp, which a user can create
+        root = folder(FOLDERID_WINDOWS) or _registry_system_root()
+        temp = None if root is None else root / "Temp"
     for name in ("TEMP", "TMP"):
-        if local is None:
+        if temp is None:
             environ.pop(name, None)
         else:
-            environ[name] = str(Path(local) / "Temp")
+            environ[name] = str(temp)
+
+
+def _registry_system_root() -> Path | None:
+    """SystemRoot from HKLM (64-bit view), where only administrators write; None when it cannot be read."""
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            return Path(winreg.QueryValueEx(key, "SystemRoot")[0])
+    except (ImportError, OSError):
+        return None
 
 
 def _open_log() -> None:

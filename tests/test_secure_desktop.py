@@ -58,6 +58,25 @@ def test_clean_environment(tmp_path):
     assert environ["LOCALAPPDATA"] == str(tmp_path / "local")
 
 
+def test_clean_environment_temp_never_falls_back_to_a_folder_users_make(tmp_path, monkeypatch):
+    windows = "F38BF404-1D43-42F2-9305-67DE0B28FC23"
+    folders = {windows: tmp_path / "Windows"}   # no LOCALAPPDATA known folder
+    environ = {"TEMP": "C:\\temp", "TMP": "C:\\tmp", "SystemRoot": "C:\\evil"}
+    secure_desktop.clean_environment(environ, folders.get)
+    assert environ["TEMP"] == environ["TMP"] == str(tmp_path / "Windows" / "Temp")
+    assert "LOCALAPPDATA" not in environ
+
+    monkeypatch.setattr(secure_desktop, "_registry_system_root", lambda: tmp_path / "Reg")
+    environ = {"TEMP": "C:\\temp", "TMP": "C:\\tmp"}
+    secure_desktop.clean_environment(environ, lambda guid: None)
+    assert environ["TEMP"] == environ["TMP"] == str(tmp_path / "Reg" / "Temp")
+
+    monkeypatch.setattr(secure_desktop, "_registry_system_root", lambda: None)
+    environ = {"TEMP": "C:\\temp", "TMP": "C:\\tmp"}
+    secure_desktop.clean_environment(environ, lambda guid: None)
+    assert "TEMP" not in environ and "TMP" not in environ
+
+
 SCRIPT = """
 import runpy, sys
 sys.path.insert(0, ".")
