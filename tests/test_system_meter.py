@@ -2,6 +2,11 @@
 # Copyright (C) 2026 digitARTI
 """Tests of the system meter with fake sources (they run everywhere)."""
 
+import threading
+import time
+
+import pytest
+
 from grillo import system_meter
 from grillo.system_meter import HISTORY, Meter, MeterControl
 
@@ -69,7 +74,7 @@ class FakeMeter:
         self.running = True
         self.log.append("start")
 
-    def stop(self):
+    def stop(self, wait=True):
         self.running = False
         self.log.append("stop")
 
@@ -115,17 +120,117 @@ def test_control_always_never_stops():
 
 
 def test_meter_thread_starts_and_stops():
-    meter = Meter([lambda: {"cpu": 1.0}])
+    sampled = threading.Event()
+
+    def source():
+        sampled.set()
+        return {"cpu": 1.0}
+
+    meter = Meter([source])
     meter.start()
     assert meter.running
+    assert sampled.wait(5)  # the first sample is taken at once
     meter.stop()
     assert not meter.running
-    assert meter.history("cpu")  # the first sample is taken at once
+    assert meter.history("cpu")
+
+
+class RateSource:
+    """Fake source with a baseline: the first call after reset() gives no rate, as the real ones."""
+
+    def __init__(self):
+        self.fresh = True
+        self.resets = 0
+        self.n = 0
+
+    def reset(self):
+        self.fresh = True
+        self.resets += 1
+
+    def __call__(self):
+        self.n += 1
+        if self.fresh:
+            self.fresh = False
+            return {"memory_gb": 4.0}
+        return {"memory_gb": 4.0, "cpu": float(self.n)}
+
+
+def test_restart_clears_history_and_resets_baselines():
+    source = RateSource()
+    meter = Meter([source])
+    meter.sample()
+    meter.sample()
+    meter.sample()
+    assert meter.history("cpu") == [2.0, 3.0]
+    calls = source.n
+    meter.start()  # the thread takes the first sample at once: baseline only
+    deadline = time.monotonic() + 5
+    while source.n == calls and time.monotonic() < deadline:
+        time.sleep(0.01)
+    meter.stop()
+    assert source.resets == 1
+    assert meter.history("cpu") == []
+    assert meter.history("memory_gb") == [4.0]
+    meter.sample()  # the first real rate
+    assert len(meter.history("cpu")) == 1
+    assert 3.0 not in meter.history("cpu")  # nothing glued from before the gap
+
+
+def test_real_sources_have_reset():
+    assert callable(system_meter.pdh_source().reset)
+    assert callable(system_meter.psutil_source().reset)
+    s = system_meter.psutil_source()
+    s()
+    s.reset()
+    assert not any(k.startswith("net_") for k in s())  # first reading after reset: no rate
+
+
+def test_stop_without_wait_never_blocks_and_never_doubles_threads():
+    release = threading.Event()
+    entered = threading.Event()
+
+    def slow():
+        entered.set()
+        release.wait(10)
+        return {"cpu": 1.0}
+
+    meter = Meter([slow])
+    meter.start()
+    assert entered.wait(5)
+    t0 = time.monotonic()
+    meter.stop(wait=False)
+    assert time.monotonic() - t0 < 1
+    assert not meter.running
+    first = meter._thread
+    assert first is not None and first.is_alive()  # reference kept while alive
+    release.set()
+    meter.start()  # waits for the old thread, then starts one
+    try:
+        assert meter.running
+        assert not first.is_alive()
+    finally:
+        meter.stop()
+
+
+def test_failed_collect_closes_the_query(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    closed = []
+    fake = SimpleNamespace(OpenQuery=lambda: 7, AddEnglishCounter=lambda q, p: 1,
+                           CollectQueryData=lambda q: (_ for _ in ()).throw(OSError("x")),
+                           CloseQuery=closed.append)
+    monkeypatch.setitem(sys.modules, "win32pdh", fake)
+    with pytest.raises(OSError):
+        system_meter.PdhQuery(["\\a"])
+    assert closed == [7]
 
 
 def test_parsers():
     inst = "pid_123_luid_0x00000000_0x0000D3A9_phys_0_eng_2_engtype_VideoDecode"
     assert system_meter._parse_gpu_engine(inst) == ("0x00000000_0x0000D3A9", "VideoDecode")
     assert system_meter._parse_gpu_engine("garbage") is None
+    assert system_meter._parse_gpu_engine("pid_1_luid_0x0_0xAB_phys_0_eng_12_engtype_") is None  # unnamed engine
+    assert system_meter._parse_gpu_engine("pid_1_luid_0x0_0xAB_phys_0_eng_1_engtype_GDI Render") == ("0x0_0xAB", "GDI Render")
     assert system_meter._disk_number("0 C:") == "0"
     assert system_meter._disk_number("_Total") is None

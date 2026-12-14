@@ -39,3 +39,41 @@ def test_cpu_close_to_processor_utility():
             assert abs(value - reference) <= 5
     finally:
         check.close()
+
+
+def test_disk_keys_and_no_total():
+    from grillo.system_meter import Meter
+
+    meter = Meter()
+    meter.sample()
+    time.sleep(1)
+    meter.sample()
+    keys = meter.keys()
+    assert any(k.startswith("disk_time:") for k in keys)
+    assert any(k.startswith("disk_read:") for k in keys)
+    assert not any("_Total" in k for k in keys)
+
+
+def test_gpu_instances_all_parse():
+    from grillo import system_meter as sm
+    from grillo.system_meter import Meter
+
+    query = sm.PdhQuery([sm.GPU_ENGINE_PATH, sm.GPU_SHARED_PATH])
+    try:
+        time.sleep(1)
+        query.collect()
+        instances = query.read(sm.GPU_ENGINE_PATH)
+    finally:
+        query.close()
+    if not instances:
+        pytest.skip("no GPU engine counters on this machine")
+    # Engines without a type name (instance ending in "engtype_") are deliberately ignored; every other
+    # instance, including "GDI Render" and "LegacyOverlay", must parse.
+    assert [i for i in instances if sm._parse_gpu_engine(i) is None and not i.endswith("engtype_")] == []
+    meter = Meter()
+    meter.sample()
+    time.sleep(1)
+    meter.sample()
+    keys = meter.keys()
+    assert any(k.startswith("gpu:") for k in keys)
+    assert any(k.startswith("gpu_shared:") for k in keys)

@@ -80,21 +80,42 @@ class Meter:
 
     @property
     def running(self) -> bool:
-        return self._thread is not None and self._thread.is_alive()
+        return self._thread is not None and self._thread.is_alive() and not self._stop.is_set()
 
     def start(self) -> None:
-        if self.running:
-            return
+        """Starts from scratch, like Task Manager's own history: the rings are cleared and the sources reset
+        (a source may have a `reset()` that drops its baselines), so no rate spans the time it was stopped."""
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            if not self._stop.is_set():
+                return  # already running
+            thread.join(timeout=5)  # it was told to stop: wait for the sample in progress
+            if thread.is_alive():
+                return  # never two threads at once
+        with self._lock:
+            self._data.clear()
+        self._failed.clear()
+        for source in self._sources:
+            reset = getattr(source, "reset", None)
+            if reset is not None:
+                try:
+                    reset()
+                except Exception as e:
+                    log.debug("meter source reset failed: %s: %s", type(e).__name__, e)
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, args=(self._stop,), name="misura-grafici", daemon=True)
         self._thread.start()
 
-    def stop(self) -> None:
+    def stop(self, wait: bool = True) -> None:
+        """Stops the thread. With wait=False it only signals (it never blocks); the thread is kept while alive."""
         self._stop.set()
         thread = self._thread
-        if thread is not None and thread is not threading.current_thread():
+        if thread is None:
+            return
+        if wait and thread is not threading.current_thread():
             thread.join(timeout=5)
-        self._thread = None
+        if not thread.is_alive():
+            self._thread = None
 
     def _run(self, stop: threading.Event) -> None:
         next_at = self._clock()
@@ -127,7 +148,7 @@ class MeterControl:
                 self._meter.start()
             return
         if self._meter.running and self._dead_since is not None and now - self._dead_since >= STOP_AFTER:
-            self._meter.stop()
+            self._meter.stop(wait=False)
 
 
 # ---- parsing of the PDH instance names ----
@@ -176,7 +197,11 @@ class PdhQuery:
             except Exception as e:
                 log.debug("PDH counter not available %s: %s", path, e)
         self._warned: set[str] = set()
-        self.collect()  # rate counters need two readings: this one is the first
+        try:
+            self.collect()  # rate counters need two readings: this one is the first
+        except Exception:
+            self.close()  # no handle leaked when the caller retries
+            raise
 
     def collect(self) -> None:
         self._pdh.CollectQueryData(self._query)
@@ -212,6 +237,11 @@ def pdh_source() -> Source:
     """CPU, disks and GPU from PDH. The query opens on the first call, so building the source is free."""
     state: dict[str, PdhQuery] = {}
 
+    def reset() -> None:
+        query = state.pop("q", None)
+        if query is not None:
+            query.close()
+
     def source() -> dict[str, float]:
         query = state.get("q")
         if query is None:
@@ -241,6 +271,7 @@ def pdh_source() -> Source:
                 out[f"gpu_shared:{m.group(1)}"] = max(0.0, value)
         return out
 
+    source.reset = reset
     return source
 
 
@@ -270,4 +301,5 @@ def psutil_source(clock=time.monotonic) -> Source:
             out[f"net_recv:{name}"] = max(0.0, (io.bytes_recv - before[2]) * 8 / dt)
         return out
 
+    source.reset = last.clear
     return source
