@@ -18,13 +18,15 @@ import queue
 import re
 import threading
 import time
+from collections import deque
 from ctypes import wintypes
 from typing import Callable
 
-from . import braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, events, focus, java, menu, review, receivers, touchpad, web
+from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, events, focus, java, menu, review, receivers, touchpad, web
 from .dictionary import Pronunciation
 from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
+from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, say_time, snapshot
 from .gestures import Gestures
 from . import command_gate, commands, elevation, settings, spelling
 from .i18n import _, current_language, ngettext, pgettext
@@ -102,8 +104,13 @@ def _months() -> list[str]:
             _("September"), _("October"), _("November"), _("December")]
 
 AFTER_KEY = 0.12  # seconds: safety net if no event arrives after a key
+# seconds: a command the module confirms (split, undo...) that moved no watched field is said after this, and
+# after any other key the fields stop being read (in Audacity the fields that do change have changed within 50 ms)
+CONFIRM_AFTER = 0.15
 AFTER_CHANGE = 0.5  # seconds after a key in which a "something changed here" must be looked at
+DOUBLE_PRESS = keys.DOUBLE  # seconds: a second Grillo+P within this asks for the detail
 REPEATED = 2.0        # seconds within which the same notice is not repeated
+SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use counts as one that arrived by two routes
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
@@ -129,6 +136,7 @@ _JOBS = {
     "canale": "_channel",
     "cattura": "_capture",
     "comando": "_command",
+    "conseguenza": "_consequence",
     "cursore": "_cursor",
     "cursore_barra": "_cursor_to_bar",
     "detto_da_app": "_spoken_from_app",
@@ -144,6 +152,7 @@ _JOBS = {
     "menu": "_menu",
     "menu_java": "_menu_java",
     "notifica": "_notification",
+    "notifica_subito": "_notification_now",
     "output_console": "_output_console",
     "proposta_nome": "_proposed_name",
     "rapido": "_quick",
@@ -159,7 +168,8 @@ _JOBS = {
     "tasto_conferma": "_confirm_key",
 }
 # Reader jobs that come from a Windows or UI Automation event: the last field is when it arrived
-_FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica"}
+_FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica",
+                "notifica_subito"}
 _ARROWS = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # arrows, page up and down, home and end
 _SELECTION = -1  # in place of the text unit: after Shift + arrow the selection is read
 _DELETED = -2  # after Backspace: the character that disappeared from the line is said
@@ -342,6 +352,13 @@ def front_processes() -> set[int]:
     return pids
 
 
+def _already_said(value, heard: str) -> bool:
+    """True if the value (a consequences.Value), as it would be said or as the program writes it, is a whole
+    piece of what the reader has just said."""
+    forms = {value.raw} | ({say_time(value.seconds)} if value.seconds is not None else set())
+    return any(f and re.search(rf"(?<!\w){re.escape(f)}(?!\w)", heard) for f in forms)
+
+
 class Reader:
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True):
         self.voice = voice or Speaker()
@@ -360,7 +377,8 @@ class Reader:
         self.java = java.Bridge(lambda t: self._q.put(("guarda", t)), lambda d, t: self._q.put(("menu_java", d, t)))
         self.announcements = events.Announcements(lambda text, pid, t: self._q.put(("annuncio", text, pid, t)),
                                       lambda t: self._q.put(("guarda", t)),
-                                      lambda text, pid, att, t: self._q.put(("notifica", text, pid, att, t)))
+                                      lambda text, pid, att, t, interrupt:
+                                      self._q.put(("notifica_subito" if interrupt else "notifica", text, pid, att, t)))
         # What applications say directly to NVDA and JAWS (Sonarpad, for example).
         # with_receivers false (reader test benches and tests): they stay off, and the test PC does not
         # end up with NVDA's service open and JAWS's name registered.
@@ -389,8 +407,10 @@ class Reader:
 
         def say_with_echo(text, *a, **k):
             real_say(text, *a, **k)
-            if self._eco is not None and text and threading.current_thread() is self._thread:
-                self._eco.append(str(text))
+            if text and threading.current_thread() is self._thread:
+                self._note_spoken(str(text))
+                if self._eco is not None:
+                    self._eco.append(str(text))
 
         self.voice.say = say_with_echo
         self._thread = threading.Thread(target=self._run, name="lettore", daemon=True)
@@ -433,6 +453,7 @@ class Reader:
         self._last_at = 0.0
         self._window = 0
         self._word = ""
+        self._position_asked = -DOUBLE_PRESS  # when Grillo+P was last pressed
         self._key_at = 0.0                # when the last key was pressed
         self._vk = 0                       # and which one
         self._mute_since = 0.0                # since when the question "who has the focus?" gets no answer
@@ -458,7 +479,7 @@ class Reader:
         self._bar_cursor = False        # a cursor event for the bar is already queued
         self.braille = braille.Braille(None)  # the real one is set by __init__, with the table from the settings
         self.bars: braille_hid.Finder | None = None
-        self._announced: dict[str, float] = {}  # text -> when it was said, so as not to repeat it
+        self._announced: dict[str, tuple[float, str]] = {}  # text -> (when, route) it was said, so as not to repeat it
         self._spoken_by_apps: dict[str, float] = {}  # the same for what apps say to NVDA or JAWS
         self._backlog = receivers.Backlog()  # how much app voice is still waiting (only from the reader's thread)
         # The per-program modules (app_modules/): they read the engines above (self.java, self.web) from the reader.
@@ -475,6 +496,17 @@ class Reader:
         self.touchpad: touchpad.Touchpad | None = None  # touchpad mode, if on
         self._gestures: Gestures | None = None
         self._eco: list[str] | None = None  # what a command says, for the bar (see _with_echo)
+        # The consequences of a key (consequences.py): the fields the focus module watches in the foreground
+        # window, their last settled values, and the wait after a key for them to settle.
+        self._fields: list = []
+        self._fields_window = 0              # the window whose fields are watched
+        self._stable: Snapshot = {}
+        self._settler: Settler | None = None
+        self._settle_read: Snapshot | None = None   # the last reading while settling
+        self._settle_next: tuple[float, int, str, float] | None = None  # (when, generation, kind, key time)
+        self._confirmed = False             # the command of the pending wait has already been confirmed (see confirms)
+        self._consequence_gen = 0           # one per key: a consequence of an older key is not said
+        self._spoken: deque[str] = deque(maxlen=8)  # what the reader said since the last key (for the consequences)
         self._presses = 1                  # presses in a row of the command being run (see _run_command)
         self._press_counter = spelling.PressCounter()
         self._thread: threading.Thread | None = None  # the reader's thread (None: not started)
@@ -523,7 +555,7 @@ class Reader:
             return  # alone they say nothing and do not interrupt: they are for composing other keys
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
-                     bool(self.keys._down & SHIFT)))
+                     bool(self.keys._down & SHIFT), bool(self.keys._down & ALT)))
 
     # --- the work --------------------------------------------------------------------------
 
@@ -540,6 +572,7 @@ class Reader:
                                     self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
                                     self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
                                     (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
+                                    self._settle_next[0] if self._settle_next else 0.0,
                                     self.braille.deadline() or 0.0) if s]
             try:
                 ev = self._q.get(timeout=max(0.0, min(deadlines) - now) if deadlines else 1.0)
@@ -558,6 +591,8 @@ class Reader:
                         self._look_again()
                     if self._col_focus and now >= self._col_focus[1] + COL_FOCUS:
                         self._without_focus()
+                    if self._settle_next and now >= self._settle_next[0]:
+                        self._consequence(*self._settle_next[1:])
                     if self._gestures:
                         self._gestures.timestamp(now)
                     self.braille.timestamp(now)
@@ -568,8 +603,11 @@ class Reader:
             self.voice.mark(time.perf_counter(), ev[-1] if ev[0] in _FROM_EVENT else None)
             try:
                 getattr(self, _JOBS[ev[0]])(*ev[1:])
-                # Even when events never leave the queue empty: a message does not stay on the bar.
+                # Even when events never leave the queue empty: a message does not stay on the bar, and the
+                # fields read after a key are read again on time.
                 self.braille.timestamp(time.perf_counter())
+                if self._settle_next and time.perf_counter() >= self._settle_next[0]:
+                    self._consequence(*self._settle_next[1:])
             except Exception:
                 log.exception("Reader error on %s", ev[0])
 
@@ -583,8 +621,10 @@ class Reader:
             # Sometimes the event arrives a moment before the focus is really on the new element.
             self._verify = time.perf_counter() + 0.06
 
-    def _announcement(self, text: str, pid: int, t: float) -> None:
-        """Something an application says by itself: a notification, an area that updates."""
+    def _announcement(self, text: str, pid: int, t: float, interrupt: bool = False, route: str = "announcement") -> None:
+        """Something an application says by itself: a notification, an area that updates. With interrupt (the app
+        asked for MostRecent) it cuts what is being said, as the app means it to. The route says how it arrived
+        ("announcement", "notification"; "grillo" is Grillo's own text, see _speak_with_focus)."""
         if not text:
             log.debug("Announcement without text (process %d)", pid)
             return
@@ -595,18 +635,27 @@ class Reader:
                           text[:80])
                 return
         now = time.perf_counter()
-        self._announced = {k: v for k, v in self._announced.items() if now - v < REPEATED}
-        if text in self._announced:
-            return  # the same notice often arrives by two routes, or twice in a row
+        # Pruning uses the longer window on purpose: a different route or a Windows notice still needs the entry.
+        self._announced = {k: v for k, v in self._announced.items() if now - v[0] < REPEATED}
+        # The same UI Automation notification from an app is a double only within SAME_NOTICE (a repeated "1 Drums"
+        # must be heard again); live regions and alerts (the announcement route), another route, or Windows (pid 0)
+        # keep the longer REPEATED: a page or Office that repeats an area is not said again.
+        when, how = self._announced.get(text, (-REPEATED, route))
+        if now - when < (SAME_NOTICE if pid and how == route == "notification" else REPEATED):
+            return  # the same notice often arrives by two routes
         if now - self._spoken_by_apps.get(receivers.clean(text), -REPEATED) < REPEATED:
             return  # the app has just said it to NVDA or JAWS too: once is enough
-        self._announced[text] = now
+        self._announced[text] = (now, route)
         log.info("Announcement: %s", text[:120])
-        # After what is being said: a notice must not cut the sentence being listened to.
-        self.voice.say(text[:600], interrupt=False, since=t)
+        # Normally after what is being said: a notice must not cut the sentence being listened to.
+        self.voice.say(text[:600], interrupt=interrupt, since=t)
         self.braille.message(text[:600], time.perf_counter())
 
-    def _notification(self, text: str, pid: int, activity: str, t: float) -> None:
+    def _notification_now(self, text: str, pid: int, activity: str, t: float) -> None:
+        """A notification that asked for MostRecent: like _notification, but it cuts the voice."""
+        self._notification(text, pid, activity, t, interrupt=True)
+
+    def _notification(self, text: str, pid: int, activity: str, t: float, interrupt: bool = False) -> None:
         """A UI Automation notification, with the text intact and its activity. If it is from the app being
         used, the focus module is asked first (Windows Terminal output belongs to the console module);
         otherwise it is a notice like the others."""
@@ -615,7 +664,7 @@ class Reader:
             return
         if self.module.notice(text, activity, t):
             return
-        self._announcement(" ".join(text.split()), pid, t)
+        self._announcement(" ".join(text.split()), pid, t, interrupt, route="notification")
 
     def _output_console(self, module, lines: list[str], gen: int, t: float) -> None:
         """The new lines of a console (app_modules/console.py), already capped: queued, one sentence per line, so
@@ -638,7 +687,7 @@ class Reader:
         self.intake.spoken()
         now = time.perf_counter()
         if any(now - when < REPEATED and receivers.clean(notice) == text
-               for notice, when in self._announced.items()):
+               for notice, (when, _route) in self._announced.items()):
             return  # just said as an app notice: once is enough
         self._spoken_by_apps = {k: v for k, v in self._spoken_by_apps.items() if now - v < REPEATED}
         self._spoken_by_apps[text] = now
@@ -1098,7 +1147,7 @@ class Reader:
         self.voice.say(text, since=since)
         self._element_to_braille(d)
 
-    def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False,
+    def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False, alt: bool = False,
                from_bar: bool = False) -> None:
         if not from_bar:
             self._typing.end()   # the PC keyboard: the braille keyboard's word is finished
@@ -1110,22 +1159,25 @@ class Reader:
             # With Shift the arrows select: the selection is said, not what is at the cursor.
             self._read = (_SELECTION if shift and vk != 0x2E else _MOVES[vk][0 if ctrl else 1], t)
         self.module.key(vk, self._read[0] if self._read else None)
+        if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
+            self._after_key(vk, ctrl, shift, alt, t)
         if vk in CTRL:
             return  # Ctrl alone is "silence", already done
         # (also in a LibreOffice paragraph you type, even though for UI Automation it is not a field: see Module.can_write)
         writes = bool(self._last_element) and self.module.can_write(self._last_element)
         if ch:
+            echo = writes or self.module.echoes_shortcuts()
             if self._last_element and self._last_element.get("password"):
                 self.voice.say(_("star"), since=t, remember=False)
             elif ch.isalnum():
                 self._word += ch
-                if self.character_echo:
+                if self.character_echo and echo:
                     self.voice.say(character(ch), since=t, remember=False)
             else:
                 word, self._word = self._word, ""
-                if word and self.word_echo:
+                if word and self.word_echo and echo:
                     self.voice.say(word, since=t, written=True, remember=False)
-                elif self.character_echo:
+                elif self.character_echo and echo:
                     self.voice.say(character(ch), since=t, remember=False)
             if writes:
                 if self._line is not None:  # the line copy follows what is typed
@@ -1153,6 +1205,71 @@ class Reader:
                 self._line = None  # Enter, Tab, paste...: the line copy is no longer valid
         self._verify = t + AFTER_KEY
 
+    # --- the consequences of a key (consequences.py) ------------------------------------------------
+
+    def _note_spoken(self, text: str) -> None:
+        """Something the reader has just said (see say_with_echo): a consequence does not say it again."""
+        self._spoken.append(text)
+
+    def _after_key(self, vk: int, ctrl: bool, shift: bool, alt: bool, t: float) -> None:
+        """A key in a program whose module watches fields: once they settle, a declared command says what changed;
+        any other key only takes the new values as the "before" of the next command. A new key cancels the wait."""
+        self._consequence_gen += 1
+        if self._settler is not None and self._settle_read is not None:
+            self._stable = {**self._stable, **self._settle_read}   # the wait cut short: what it last read is the newest "before"
+        self._settler, self._settle_read, self._settle_next = Settler(self._stable, t), None, None
+        self._confirmed = False
+        self._spoken.clear()
+        kind = self.module.command_kind(vk, ctrl, shift, alt) or ""
+        self._q.put(("conseguenza", self._consequence_gen, kind, t))
+
+    def _consequence(self, generation: int, kind: str, t: float) -> None:
+        """Reads the watched fields after the key of time t, until they settle (two equal readings, different from
+        before) or SETTLE_MAX passes. kind: the command declared by the module, "" for any other key (silent)."""
+        if generation != self._consequence_gen or self._settler is None:
+            return  # another key came after, or the fields changed
+        self._settle_next = None
+        now = time.perf_counter()
+        # A field that cannot be read this time keeps its last value: a missed reading is not a change.
+        after = {**self._stable, **snapshot(self._fields)}
+        self._settle_read = after
+        # Still as before CONFIRM_AFTER after the key: the program has had time to move them (the first reading comes
+        # before it has even seen the key, so stopping there would leave a stale "before" for the next command).
+        quiet = after == self._stable and now - t >= CONFIRM_AFTER - 1e-9
+        if quiet and not kind:
+            self._settler = self._settle_read = None   # another key, and nothing moved: no need to keep reading
+            return
+        if quiet and not self._confirmed and self.module.confirms(kind):
+            # A command that changes nothing watched (a split): it is confirmed with the fields as they are. The
+            # reading goes on in silence: a slow undo that lands later must still become the new "before".
+            self._confirmed = True
+            self._say_consequence(kind, self._stable, after, t)
+        result = self._settler.step(after, now)
+        if result is None:
+            self._settle_next = (now + SETTLE_STEP, generation, kind, t)
+            return
+        before, self._stable = self._stable, {**self._stable, **after}
+        self._settler = self._settle_read = None
+        if result is False or not kind or self._confirmed:
+            return  # nothing settled in time (better silent than a value halfway), not a command, or already said
+        # A value the reader has just said (the focus that moved, a changed name) is not said again.
+        heard = " ".join(self._spoken)
+        shown = {k: v for k, v in after.items() if not (k in changed(before, after) and _already_said(v, heard))}
+        if not changed(before, shown):
+            return
+        self._say_consequence(kind, before, shown, t)
+
+    def _say_consequence(self, kind: str, before: Snapshot, shown: Snapshot, t: float) -> None:
+        """Says (voice and braille) what the module makes of the command, or the generic sentence."""
+        phrase = self.module.consequence(kind, before, shown)
+        if phrase is None:
+            phrase = generic_phrase(self._fields, before, shown)
+        if not phrase:
+            return
+        log.info("Consequence (%s): %s", kind, phrase)
+        self.voice.say(phrase, interrupt=False, since=t)
+        self.braille.message(phrase, time.perf_counter())
+
     def _focus_now(self) -> dict | None:
         """The element that has the focus: what UI Automation says, refined by its program's module
         (for a Java window Windows gives only the frame: the Java module asks the bridge)."""
@@ -1166,10 +1283,18 @@ class Reader:
         """The announced focus is d: its module becomes the reader's, and the previous one, if it is another,
         learns that the focus has left it (the web page leaves browse mode). Only here and only for the
         announced focus: a command that asks for the focus to read it does not change module."""
-        m = self.app_modules.for_device(d, user32.GetForegroundWindow())
-        if m is not self.module:
+        window = user32.GetForegroundWindow()
+        m = self.app_modules.for_device(d, window)
+        other_module = m is not self.module
+        if other_module:
             self.module.released()
             self.module = m
+        if other_module or window != self._fields_window:
+            # The fields the module watches in this window, and their values now: the "before" of the next command.
+            self._fields_window = window
+            self._fields = self.module.fields(window)
+            self._stable = snapshot(self._fields)
+            self._settler = self._settle_read = self._settle_next = None   # a pending wait belongs to the old fields
 
     def _menu_java(self, d: dict, t: float) -> None:
         """An item of a Java menu: it arrives already described by the bridge (see java.py)."""
@@ -1669,7 +1794,7 @@ class Reader:
         if self._col_focus:
             self._without_focus()  # the earlier page did not get its focus: it is said now
         self._col_focus = (text, time.perf_counter())
-        self._announced[text] = time.perf_counter()  # the same text also arrives as a Qt announcement
+        self._announced[text] = (time.perf_counter(), "grillo")  # the same text also arrives as a Qt announcement
 
     def _without_focus(self) -> None:
         text, self._col_focus = self._col_focus[0], None
@@ -1750,6 +1875,12 @@ class Reader:
                              "titoli": [p._spoken(v) for v in voices if v.level][:40],
                              "qui": p._spoken(voices[p.cursor]) if 0 <= p.cursor < len(voices) else ""}
         return out
+
+    def read_position(self) -> None:
+        now = time.monotonic()
+        level = 2 if now - self._position_asked < DOUBLE_PRESS else 1
+        self._position_asked = now
+        self.voice.say(self.module.report(level) or _("No position in this program"))
 
     def read_status_bar(self) -> None:
         self.voice.say(events.status_bar(user32.GetForegroundWindow()) or _("No status bar"))

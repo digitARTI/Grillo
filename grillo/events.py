@@ -36,6 +36,8 @@ log = logging.getLogger("grillo.events")
 # leave the reader mute for 20 seconds with a blocked app.
 CONNECTION_WAIT = 1500
 QUESTION_WAIT = 5000
+UIA_E_TIMEOUT = -2146233083  # 0x80131505 as comtypes gives it: a question to UI Automation that ran out of time
+FIELD_RETRY = 1.0  # seconds: a watched field that is not in the window is not looked for again before this
 
 # Coordinates in real pixels even with a scaled screen, as screen.py does for the assistant: without it,
 # the UI Automation rectangles do not match the screen capture and the OCR reads the wrong
@@ -427,10 +429,10 @@ def walk(el, toward: str):
 
 def activate(el) -> bool:
     """Does what Enter or a click would do: press, check, choose, open; otherwise gives the focus."""
-    from comtypes.gen import UIAutomationClient as U
-
     if not command_gate.input_allowed():
         return False
+    from comtypes.gen import UIAutomationClient as U  # after the gate: a refused command needs no UIA wrapper
+
     for pid, ui, method in ((10000, U.IUIAutomationInvokePattern, "Invoke"),
                                      (10015, U.IUIAutomationTogglePattern, "Toggle"),
                                      (10010, U.IUIAutomationSelectionItemPattern, "Select"),
@@ -504,6 +506,97 @@ def status_bar(hwnd: int) -> str:
         return ", ".join(dict.fromkeys(n for n in names if n)) or (bar.CurrentName or "")
     except Exception:
         return ""
+
+
+_AUTOMATION_ID, _NAME, _CONTROL_TYPE, _VALUE = 30011, 30005, 30003, 30045
+
+
+class UiaField:
+    """A field of a window read with UI Automation: a Source for consequences.Field. It is looked for in the
+    window hwnd by AutomationId, then by the start of its name (and its control type, if given); the element
+    found is kept and looked for again only when reading it fails. Read in the reader's thread, never in the
+    key hook. read() never raises: None when the field cannot be found or read. name_first: the value is in
+    the name (Audacity), so the name is asked first, one question instead of two. stalled: the last reading
+    failed because the program did not answer (a time-out): the other fields of the window are not asked."""
+
+    def __init__(self, hwnd: int, automation_ids: tuple[str, ...], names: tuple[str, ...],
+                 control_type: int | None, name_first: bool = False):
+        self.hwnd, self.automation_ids, self.names, self.control_type = hwnd, automation_ids, names, control_type
+        self.name_first = name_first
+        self.stalled = False
+        self._element = None
+        self._missed_at: float | None = None  # when it was last looked for and not found
+
+    def read(self) -> str | None:
+        started = time.perf_counter()
+        self.stalled = False
+        if self._element is not None:
+            try:
+                return self._text(self._element)
+            except Exception as e:
+                if self._hung(e, started):
+                    return None   # the program does not answer: looking for the field again would wait as long
+                self._element = None   # the element went away (the window was rebuilt): look for it again
+        elif self._missed_at is not None and time.perf_counter() - self._missed_at < FIELD_RETRY:
+            return None   # just looked for in vain: searching the whole window at every reading slows the reader
+        try:
+            self._element = self._find()
+        except Exception as e:
+            log.debug("Field %s not found in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
+            self._element = None
+            if self._hung(e, started):
+                return None
+        if self._element is None:
+            self._missed_at = time.perf_counter()
+            return None
+        self._missed_at = None
+        try:
+            return self._text(self._element)
+        except Exception as e:
+            log.debug("Field %s not readable in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
+            self._element = None
+            self._hung(e, started)
+            return None
+
+    def _text(self, el) -> str:
+        if self.name_first:
+            return str(el.CurrentName or "") or str(el.GetCurrentPropertyValue(_VALUE) or "")
+        return _value_or_name(el)
+
+    def _hung(self, error: Exception, started: float) -> bool:
+        """True (and stalled) if the error is UI Automation's time-out, or came after the whole QUESTION_WAIT."""
+        code = getattr(error, "hresult", None)
+        if code is None and error.args and isinstance(error.args[0], int):
+            code = error.args[0]
+        timed_out = code is not None and code & 0xFFFFFFFF == UIA_E_TIMEOUT & 0xFFFFFFFF
+        self.stalled = timed_out or time.perf_counter() - started >= QUESTION_WAIT / 1000
+        if self.stalled:
+            log.debug("Field %s: the program does not answer (%s)", self.automation_ids or self.names, error)
+        return self.stalled
+
+    def _find(self):
+        u = uia()
+        root = u.ElementFromHandle(self.hwnd)
+        for automation_id in self.automation_ids:
+            el = root.FindFirst(4, u.CreatePropertyCondition(_AUTOMATION_ID, automation_id))
+            if el:
+                return el
+        if not self.names:
+            return None
+        condition = (u.CreateTrueCondition() if self.control_type is None
+                     else u.CreatePropertyCondition(_CONTROL_TYPE, self.control_type))
+        found_ones = root.FindAllBuildCache(4, condition, cache())
+        elements = [found_ones.GetElement(i) for i in range(found_ones.Length)]
+        for name in self.names:
+            for el in elements:
+                if str(el.CachedName or "").startswith(name):
+                    return el
+        return None
+
+
+def _value_or_name(el) -> str:
+    """The Value pattern's text of the element, read now; if empty, its name."""
+    return str(el.GetCurrentPropertyValue(_VALUE) or "") or str(el.CurrentName or "")
 
 
 _WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
@@ -643,10 +736,11 @@ class Announcements:
 
     def __init__(self, on_announcement: Callable[[str, int, float], None],
                  on_focus: Callable[[float], None] | None = None,
-                 on_notification: Callable[[str, int, str, float], None] | None = None):
+                 on_notification: Callable[[str, int, str, float, bool], None] | None = None):
         self.on_announcement = on_announcement
-        # on_notification(text, pid, activity, instant): the UI Automation notifications with the text intact (line
-        # breaks included) and the activity (TerminalTextOutput: Windows Terminal's output). Without it, they go to on_announcement.
+        # on_notification(text, pid, activity, instant, interrupt): the UI Automation notifications with the text intact (line
+        # breaks included), the activity (TerminalTextOutput: Windows Terminal's output) and whether the app asked to
+        # cut what is being said (MostRecent). Without it, they go to on_announcement.
         self.on_notification = on_notification
         # on_focus(instant): UI Automation says the focus changed. Needed where the question "who
         # has the focus?" gets a bad answer from Windows and the right element is only in the event (see focus.py).
@@ -693,8 +787,12 @@ class Announcements:
                     try:
                         log.debug('Notification "%s" (%s)', (text or "")[:60], activity)
                         pid = int(sender.CachedProcessId or 0)
+                        # NotificationProcessing (UIAutomationCore, checked in comtypes): ImportantAll 0,
+                        # ImportantMostRecent 1, All 2, MostRecent 3, CurrentThenMostRecent 4. The "most recent"
+                        # ones mean "drop what you were saying": REAPER's OSARA uses them for every cursor move.
+                        interrupt = processing in (1, 3)
                         if announcements.on_notification:
-                            announcements.on_notification(str(text or ""), pid, str(activity or ""), t)
+                            announcements.on_notification(str(text or ""), pid, str(activity or ""), t, interrupt)
                         else:
                             announcements.on_announcement(" ".join((text or "").split()), pid, t)
                     except Exception as e:

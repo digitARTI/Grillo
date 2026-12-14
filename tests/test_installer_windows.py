@@ -261,7 +261,10 @@ def test_the_machine_policies_are_kept_by_the_install_and_the_uninstall(tmp_path
     assert "kept: policies.json" in r.stdout and "kept: criteri.json" in r.stdout
     assert (grillo / "policies.json").read_bytes() == POLICIES and (grillo / "criteri.json").read_bytes() == CRITERI
     assert not (grillo / "stato" / "attivita.log").exists() and _dacl(grillo) == GRILLO_DACL
-    assert _dacl(grillo / "policies.json") == (False, [(SY, FULL, 0), (BA, FULL, 0), (BU, READ_EXECUTE, 0)])  # inherited from Grillo
+    # Inherited from Grillo. Windows Server 2022 can list the same inherited entries twice: identical entries grant
+    # nothing more, so what counts is that the file is not protected and its entries are exactly these three.
+    protected, aces = _dacl(grillo / "policies.json")
+    assert not protected and set(aces) == {(SY, FULL, 0), (BA, FULL, 0), (BU, READ_EXECUTE, 0)}
     assert [p.name for p in data.iterdir()] == ["Grillo"]  # the old one deleted
     # The uninstall: everything goes but the policies, alone in a Grillo made new.
     name = f"\\GrilloProva{os.getpid()}z\\Aggiorna"

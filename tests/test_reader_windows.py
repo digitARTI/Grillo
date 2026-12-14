@@ -145,7 +145,7 @@ def fake(reader, monkeypatch):
     f = SimpleNamespace(voice=FakeVoice(), web=SimpleNamespace(on_focus=lambda d, fin: False), _last_element=None,
                         _last_at=0.0, _key_at=0.0, _verify=0.0, _nav=None, _line=None, _deferred=None,
                         _tab=None, _spoken_choice=None, _mute_since=0.0, _vk=0, _read=None, _col_focus=None,
-                        _announced={},
+                        _announced={}, _fields_window=0,
                         _window=reader.user32.GetForegroundWindow())
     f._focus = lambda d, t: L._focus(f, d, t)
     f._focus_now = lambda: L._focus_now(f)
@@ -740,3 +740,556 @@ def test_without_a_channel_the_touchpad_sends_nothing(reader_with_channel):
     l.touchpad_mode()
     l.touchpad_mode()
     assert l.sent == []
+
+
+# --- UI Automation notifications that ask for MostRecent ---------------------------------------------
+
+@pytest.fixture
+def notices(fake_reader, reader, monkeypatch):
+    l = fake_reader
+    l._announced, l._spoken_by_apps = {}, {}
+    l.voice.calls = []
+    l.voice.say = lambda text, interrupt=True, **kw: l.voice.calls.append((text, interrupt))
+    monkeypatch.setattr(reader, "front_processes", lambda: {5})
+    return l
+
+
+def test_a_most_recent_notification_interrupts(notices):
+    notices._notification("bar 1 beat 2", 5, "", 1.0, interrupt=True)
+    assert notices.voice.calls[-1] == ("bar 1 beat 2", True)
+
+
+def test_an_ordinary_notification_waits_its_turn(notices):
+    notices._notification("Copied", 5, "", 1.0)
+    assert notices.voice.calls[-1] == ("Copied", False)
+
+
+def test_the_job_for_an_interrupting_notification_interrupts(notices, reader):
+    assert reader._JOBS["notifica_subito"] == "_notification_now"
+    assert "notifica_subito" in reader._FROM_EVENT
+    notices._notification_now("bar 1 beat 3", 5, "", 1.0)
+    assert notices.voice.calls[-1] == ("bar 1 beat 3", True)
+
+
+def _clock(monkeypatch, reader):
+    now = [10.0]
+    monkeypatch.setattr(reader.time, "perf_counter", lambda: now[0])
+    return now
+
+
+def test_the_same_app_notice_after_a_second_is_said_again(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._notification("1 Drums", 5, "", 10.0)
+    now[0] = 11.0
+    notices._notification("1 Drums", 5, "", 11.0)
+    assert [c[0] for c in notices.voice.calls] == ["1 Drums", "1 Drums"]
+
+
+def test_the_same_live_region_within_two_seconds_is_said_once(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._announcement("3 results", 5, 10.0)   # a live region of a page, or an alert: the announcement route
+    now[0] = 11.0
+    notices._announcement("3 results", 5, 11.0)
+    assert [c[0] for c in notices.voice.calls] == ["3 results"]
+
+
+def test_the_same_app_notice_by_two_routes_is_said_once(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._announcement("1 Drums", 5, 10.0)
+    now[0] = 10.1
+    notices._announcement("1 Drums", 5, 10.1)
+    assert [c[0] for c in notices.voice.calls] == ["1 Drums"]
+
+
+def test_a_windows_notice_still_waits_two_seconds(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._announcement("Battery low", 0, 10.0)
+    now[0] = 11.0
+    notices._announcement("Battery low", 0, 11.0)
+    assert [c[0] for c in notices.voice.calls] == ["Battery low"]
+
+
+def test_the_same_notice_by_notification_then_announcement_is_said_once(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._notification("Copied", 5, "", 10.0)
+    now[0] = 11.0
+    notices._announcement("Copied", 5, 11.0)
+    assert [c[0] for c in notices.voice.calls] == ["Copied"]
+
+
+def test_what_grillo_said_with_the_focus_is_not_repeated_by_the_app(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._speak_with_focus("Welcome")
+    now[0] = 11.0
+    notices._announcement("Welcome", 5, 11.0)
+    assert [c[0] for c in notices.voice.calls if c[0] == "Welcome"] == []
+
+
+def test_an_app_notification_repeated_after_035_seconds_is_said_twice(notices, reader, monkeypatch):
+    now = _clock(monkeypatch, reader)
+    notices._notification("1 Drums", 5, "", 10.0)
+    now[0] = 10.35
+    notices._notification("1 Drums", 5, "", 10.35)
+    assert [c[0] for c in notices.voice.calls] == ["1 Drums", "1 Drums"]
+
+
+# --- no echo of one-letter shortcuts in REAPER ---------------------------------------------------------
+
+@pytest.fixture
+def echo(fake_reader):
+    from grillo.app_modules.reaper import ReaperModule
+
+    l = fake_reader
+    l.character_echo = True
+    l.voice.calls = []
+    l.voice.say = lambda text, interrupt=True, **kw: l.voice.calls.append((text, interrupt))
+    l.module = ReaperModule(l)
+    return l
+
+
+def test_in_reaper_a_letter_outside_a_field_is_not_echoed(echo):
+    echo._last_element = {"tipo": 50033, "nome": "Track 1"}
+    echo._key(0x53, "s", 1.0)
+    assert echo.voice.calls == []
+
+
+def test_in_a_field_of_reaper_the_echo_stays(echo):
+    echo._last_element = {"tipo": 50004, "nome": "Name"}
+    echo._key(0x53, "s", 1.0)
+    assert [c[0] for c in echo.voice.calls] == ["s"]
+
+
+def test_with_the_default_module_a_letter_outside_a_field_is_echoed(echo):
+    from grillo.app_modules import Module
+
+    echo.module = Module(echo)
+    echo._last_element = {"tipo": 50033, "nome": "Track 1"}
+    echo._key(0x53, "s", 1.0)
+    assert [c[0] for c in echo.voice.calls] == ["s"]
+
+
+# --- the consequences of a declared command (consequences.py) -------------------------------------------
+
+class _Texts:
+    """A field's source that gives these texts in turn, then keeps giving the last one."""
+
+    def __init__(self, *texts):
+        self.texts, self.reads = list(texts), 0
+
+    def read(self):
+        self.reads += 1
+        return self.texts.pop(0) if len(self.texts) > 1 else self.texts[0]
+
+
+def _cutter(l, fields):
+    from grillo.app_modules import Module
+    from grillo.consequences import generic_phrase
+
+    class Cutter(Module):
+        def fields(self, window):
+            return fields
+
+        def command_kind(self, vk, ctrl, shift, alt):
+            return {0x58: "cut", 0x49: "split"}.get(vk) if ctrl else None
+
+        def confirms(self, kind):
+            return kind == "split"
+
+        def consequence(self, kind, before, after):
+            if kind == "split":
+                return f"Split at {after['position'].raw}"
+            return " ".join(p for p in ("Cut", generic_phrase(fields, before, after)) if p)
+
+    return Cutter(l)
+
+
+@pytest.fixture
+def cons(fake_reader, reader, monkeypatch):
+    from grillo.consequences import Field, hms_value
+
+    l = fake_reader
+    l.voice.calls = []
+    l.voice.say = lambda text, interrupt=True, since=None, **kw: l.voice.calls.append((text, interrupt, since))
+    l.messages = []
+    l.braille.message = lambda text, now, duration=None: l.messages.append(text)
+    l.now = _clock(monkeypatch, reader)
+    l.source = _Texts("0:01")
+    l._fields = [Field("position", "cursor", l.source, hms_value)]
+    l.module = _cutter(l, l._fields)
+    l._stable = {"position": hms_value("0:01")}
+
+    def settle():
+        """Runs the queued consequence jobs, then each later reading when its time comes."""
+        while not l._q.empty():
+            job = l._q.get_nowait()
+            getattr(l, reader._JOBS[job[0]])(*job[1:])
+        while l._settle_next:
+            l.now[0] = l._settle_next[0]
+            l._consequence(*l._settle_next[1:])
+
+    l.settle = settle
+    return l
+
+
+def test_after_a_declared_key_the_change_is_said_once(cons, reader):
+    from grillo.consequences import say_time
+
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "0:02", "0:02"]
+    cons._key(0x58, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [(f"Cut cursor {say_time(2)}", False, 5.0)]
+
+
+def test_a_confirmed_command_that_changes_nothing_is_said_after_a_while(cons, reader):
+    said_at = []
+    cons.voice.say = lambda text, interrupt=True, since=None, **kw: said_at.append((text, cons.now[0]))
+    cons.now[0] = 5.0
+    cons._key(0x49, "", 5.0, ctrl=True)   # split: the fields stay as they were
+    cons.settle()
+    assert said_at == [("Split at 0:01", pytest.approx(5.0 + reader.CONFIRM_AFTER))]
+    assert cons.messages == ["Split at 0:01"] and cons._settle_next is None
+
+
+def test_a_change_after_the_confirmation_is_taken_in_silently(cons, reader):
+    from grillo.consequences import hms_value
+
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "0:01", "0:01", "0:01", "0:01", "0:01", "0:03", "0:03"]   # a slow undo: 0.3 s
+    cons._key(0x49, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [("Split at 0:01", False, 5.0)] and cons.messages == ["Split at 0:01"]
+    assert cons._stable == {"position": hms_value("0:03")} and cons._settle_next is None
+
+
+def test_a_command_not_confirmed_that_changes_nothing_is_silent(cons):
+    cons.now[0] = 5.0
+    cons._key(0x58, "", 5.0, ctrl=True)   # cut with nothing selected: nothing moves
+    cons.settle()
+    assert cons.voice.calls == [] and cons._settle_next is None
+
+
+def test_a_confirmed_command_that_changes_the_fields_settles_as_usual(cons):
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "0:02", "0:02"]
+    cons._key(0x49, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [("Split at 0:02", False, 5.0)]
+
+
+def test_a_new_key_cancels_the_pending_consequence(cons, reader):
+    from grillo.consequences import hms_value
+
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "0:02", "0:02"]
+    cons._key(0x58, "", 5.0, ctrl=True)
+    job = cons._q.get_nowait()
+    getattr(cons, reader._JOBS[job[0]])(*job[1:])   # the first reading, still the value before
+    cons.now[0] = 5.03
+    cons._key(0x74, "", 5.03)                          # F5, before the values settle
+    cons.settle()
+    assert [c for c in cons.voice.calls if "Cut" in c[0]] == []
+    assert cons._stable == {"position": hms_value("0:02")}
+
+
+def test_an_undeclared_key_only_refreshes_the_stable_snapshot(cons):
+    from grillo.consequences import hms_value
+
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:05", "0:05"]
+    cons._key(0x74, "", 5.0)
+    cons.settle()
+    assert cons.voice.calls == [] and cons._stable == {"position": hms_value("0:05")}
+
+
+def test_an_undeclared_key_that_changes_nothing_reads_the_fields_for_a_short_while(cons, reader):
+    cons.now[0] = 5.0
+    reads = cons.source.reads
+    cons._key(0x41, "a", 5.0)   # typing in a field of the program: nothing watched moves
+    cons.settle()
+    assert cons.source.reads - reads <= 4 and cons._settle_next is None and cons._settler is None
+    assert cons.now[0] == pytest.approx(5.0 + reader.CONFIRM_AFTER)
+
+
+def test_an_undeclared_key_that_moves_a_field_late_is_not_said_by_the_next_command(cons):
+    from grillo.consequences import Field, hms_value
+
+    end = _Texts("0:00", "0:00", "0:10", "0:10")   # Ctrl+A: the program moves the end after the first reading
+    cons._fields.append(Field("end", "end", end, hms_value))
+    cons._stable["end"] = hms_value("0:00")
+    cons.now[0] = 5.0
+    cons._key(0x41, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [] and cons._stable["end"] == hms_value("0:10")
+    cons.now[0] = 7.0
+    cons._key(0x58, "", 7.0, ctrl=True)   # a declared command that moves nothing
+    cons.settle()
+    assert cons.voice.calls == []
+
+
+def test_a_field_unreadable_for_one_reading_is_not_reported_as_changed(cons):
+    from grillo.consequences import Field, hms_value, say_time
+
+    end = _Texts(None, None, "0:10")
+    cons._fields.append(Field("end", "end", end, hms_value))
+    cons._stable["end"] = hms_value("0:10")
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:05", "0:05"]
+    cons._key(0x74, "", 5.0)        # the end field misses two readings while the cursor moves
+    cons.settle()
+    assert cons._stable == {"position": hms_value("0:05"), "end": hms_value("0:10")}
+    cons.now[0] = 6.0
+    cons.source.texts = ["0:05", "0:06", "0:06"]
+    cons._key(0x58, "", 6.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [(f"Cut cursor {say_time(6)}", False, 6.0)]
+
+
+def test_a_bare_modifier_starts_no_wait(cons):
+    for vk in (0x11, 0xA2, 0x10, 0x12, 0x5B):
+        cons._key(vk, "", 5.0)
+    assert cons._q.empty() and cons._settle_next is None and cons.source.reads == 0
+
+
+def test_without_fields_no_consequence(cons):
+    cons._fields = []
+    cons._key(0x58, "", 5.0, ctrl=True)
+    cons._key(0x74, "", 5.1)
+    assert cons._q.empty() and cons._settle_next is None and cons.source.reads == 0
+
+
+def test_a_value_already_in_the_last_sentence_is_not_repeated(cons):
+    from grillo.consequences import Field, hms_value, say_time
+
+    end = _Texts("0:10", "0:10", "0:15", "0:15")
+    cons._fields.append(Field("end", "end", end, hms_value))
+    cons._stable["end"] = hms_value("0:10")
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "1:23.4", "1:23.4"]
+    cons._key(0x58, "", 5.0, ctrl=True)
+    cons._note_spoken(f"Audio track, {say_time(83.4)}")   # what the focus said after the key
+    cons.settle()
+    assert cons.voice.calls == [(f"Cut end {say_time(15)}", False, 5.0)]
+    # Only the value already said changed: nothing is left to say.
+    cons.voice.calls.clear()
+    cons.now[0] = 6.0
+    cons.source.texts = ["1:23.4", "2:00", "2:00"]
+    cons._key(0x58, "", 6.0, ctrl=True)
+    cons._note_spoken(f"Audio track, {say_time(120)}")
+    cons.settle()
+    assert cons.voice.calls == []
+
+
+def test_what_was_said_before_the_key_does_not_count(cons):
+    from grillo.consequences import say_time
+
+    cons._note_spoken(f"Audio track, {say_time(2)}")   # said before the key: old
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "0:02", "0:02"]
+    cons._key(0x58, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.voice.calls == [(f"Cut cursor {say_time(2)}", False, 5.0)]
+
+
+def test_the_consequence_goes_to_braille_too(cons):
+    from grillo.consequences import say_time
+
+    cons.now[0] = 5.0
+    cons.source.texts = ["0:01", "0:02", "0:02"]
+    cons._key(0x58, "", 5.0, ctrl=True)
+    cons.settle()
+    assert cons.messages == [f"Cut cursor {say_time(2)}"]
+
+
+def test_entering_a_module_with_fields_takes_the_stable_snapshot(cons, reader, monkeypatch):
+    from grillo.app_modules import Module
+    from grillo.consequences import hms_value
+
+    cutter, other = cons.module, Module(cons)
+    cons.module, cons._fields, cons._stable = other, [], {}
+    cons.source.texts = ["0:07"]
+    monkeypatch.setattr(cons.app_modules, "for_device", lambda d, window: cutter)
+    cons._focus_module({"nome": "Track 1"})
+    assert cons.module is cutter and cons._stable == {"position": hms_value("0:07")}
+    reads = cons.source.reads
+    cons._focus_module({"nome": "Track 2"})    # same module, same window: nothing is read again
+    assert cons.source.reads == reads
+    monkeypatch.setattr(cons.app_modules, "for_device", lambda d, window: other)
+    cons._focus_module({"nome": "Desktop"})
+    assert cons._fields == [] and cons._stable == {}
+
+
+def test_the_key_job_carries_alt(fake_reader, reader):
+    l = fake_reader
+    l.voice.silence = lambda: None
+    l.keys = SimpleNamespace(_down={0x12})
+    l._on_key(0x58, "x")
+    job = l._q.get_nowait()
+    assert job[0] == "tasto" and job[-1] is True
+
+
+# --- a field read with UI Automation (events.UiaField) ----------------------------------------------------
+
+class _Element:
+    def __init__(self, value="", name="", fails=False):
+        self.value, self.name, self.fails = value, name, fails
+        self.CachedName = name
+
+    def GetCurrentPropertyValue(self, pid):
+        if self.fails:
+            raise OSError("element not available")
+        assert pid == 30045
+        return self.value
+
+    @property
+    def CurrentName(self):
+        if self.fails:
+            raise OSError("element not available")
+        return self.name
+
+
+class _Found:
+    def __init__(self, elements):
+        self.elements, self.Length = elements, len(elements)
+
+    def GetElement(self, i):
+        return self.elements[i]
+
+
+class _Uia:
+    def __init__(self, by_id=None, all_ones=()):
+        self.by_id, self.all_ones, self.searches = by_id or {}, list(all_ones), 0
+
+    def CreatePropertyCondition(self, pid, value):
+        return (pid, value)
+
+    def CreateTrueCondition(self):
+        return None
+
+    def ElementFromHandle(self, hwnd):
+        uia = self
+
+        class Root:
+            def FindFirst(self, scope, condition):
+                uia.searches += 1
+                return uia.by_id.get(condition[1])
+
+            def FindAllBuildCache(self, scope, condition, request):
+                uia.searches += 1
+                return _Found([e for e in uia.all_ones
+                               if condition is None or getattr(e, "kind", None) == condition[1]])
+
+        return Root()
+
+
+def test_a_field_is_found_by_automation_id_and_kept(reader, monkeypatch):
+    uia = _Uia(by_id={"pos": _Element(value="00 h 00 m 01.000 s")})
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), (), None)
+    assert f.read() == "00 h 00 m 01.000 s"
+    uia.by_id["pos"].value = "00 h 00 m 02.000 s"
+    assert f.read() == "00 h 00 m 02.000 s" and uia.searches == 1
+
+
+def test_a_field_is_found_by_the_start_of_its_name_and_type(reader, monkeypatch):
+    other, wanted = _Element(name="Selection Start"), _Element(name="Audio Position 0:01")
+    other.kind = wanted.kind = 50004
+    unrelated = _Element(name="Audio Position menu")
+    unrelated.kind = 50011
+    uia = _Uia(all_ones=[unrelated, other, wanted])
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("missing",), ("Audio Position",), 50004)
+    assert f.read() == "Audio Position 0:01"   # no value: the name
+
+
+def test_a_field_that_stops_answering_is_looked_for_again(reader, monkeypatch):
+    first = _Element(value="1")
+    uia = _Uia(by_id={"pos": first})
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), (), None)
+    assert f.read() == "1"
+    first.fails = True
+    uia.by_id["pos"] = _Element(value="2")
+    assert f.read() == "2" and uia.searches == 2
+
+
+def test_a_missing_field_is_not_looked_for_again_before_a_second(reader, monkeypatch):
+    now = [10.0]
+    monkeypatch.setattr(reader.events.time, "perf_counter", lambda: now[0])
+    uia = _Uia()
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), (), None)
+    assert f.read() is None and uia.searches == 1
+    now[0] = 10.5
+    assert f.read() is None and uia.searches == 1
+    now[0] = 11.1
+    uia.by_id["pos"] = _Element(value="3")
+    assert f.read() == "3" and uia.searches == 2
+
+
+def test_a_field_never_raises(reader, monkeypatch):
+    def broken():
+        raise OSError("no UI Automation")
+
+    monkeypatch.setattr(reader.events, "uia", broken)
+    f = reader.events.UiaField(1, ("pos",), ("Audio Position",), None)
+    assert f.read() is None
+    monkeypatch.setattr(reader.events, "uia", lambda: _Uia())
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), ("Audio Position",), None)
+    assert f.read() is None   # nothing found
+
+
+def test_a_field_read_by_name_first_asks_one_question(reader, monkeypatch):
+    asked = []
+
+    class Named(_Element):
+        def GetCurrentPropertyValue(self, pid):
+            asked.append(pid)
+            return super().GetCurrentPropertyValue(pid)
+
+    uia = _Uia(by_id={"pos": Named(name="Start 00 h 00 m 01.000 s")})
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), (), None, name_first=True)
+    assert f.read() == "Start 00 h 00 m 01.000 s" and asked == []
+    g = reader.events.UiaField(1, ("pos",), (), None)   # the default: the Value first, then the name
+    assert g.read() == "Start 00 h 00 m 01.000 s" and asked == [30045]
+
+
+def test_a_field_that_times_out_is_marked_stalled(reader, monkeypatch):
+    import _ctypes
+
+    class Hung(_Element):
+        @property
+        def CurrentName(self):
+            raise _ctypes.COMError(reader.events.UIA_E_TIMEOUT, "timeout", (None,) * 5)
+
+    uia = _Uia(by_id={"pos": Hung(), "ok": _Element(value="1")})
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    hung = reader.events.UiaField(1, ("pos",), (), None, name_first=True)
+    assert hung.read() is None and hung.stalled
+    ok = reader.events.UiaField(1, ("ok",), (), None)
+    assert ok.read() == "1" and not ok.stalled
+
+
+def test_a_field_that_fails_after_the_question_wait_is_marked_stalled(reader, monkeypatch):
+    now = [10.0]
+    monkeypatch.setattr(reader.events.time, "perf_counter", lambda: now[0])
+
+    class Slow(_Element):
+        @property
+        def CurrentName(self):
+            now[0] += reader.events.QUESTION_WAIT / 1000
+            raise OSError("no answer")
+
+    uia = _Uia(by_id={"pos": Slow()})
+    monkeypatch.setattr(reader.events, "uia", lambda: uia)
+    monkeypatch.setattr(reader.events, "cache", lambda: None)
+    f = reader.events.UiaField(1, ("pos",), (), None, name_first=True)
+    assert f.read() is None and f.stalled

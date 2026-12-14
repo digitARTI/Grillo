@@ -29,6 +29,7 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **Maiuscolo + K**: il carattere dove sta il cursore; premuto due volte lo dice con una parola, tre volte con il suo numero
 - **X**: compita l'ultima cosa detta; premuto due volte compita in fonetico
 - **Fine**: la barra di stato
+- **P**: la posizione e la selezione nel programma, dove ce l'ha (un editor audio); due volte di fila, il dettaglio
 - **Canc**: dove sono, cioè il titolo della finestra e l'elemento, insieme
 - **F12**: l'ora e la data
 
@@ -609,6 +610,28 @@ riavvia NVDA.
 - Chi ha installato Grillo prima di questa funzione e l'ha solo aggiornato non ha
   `grillo_nvdactl.exe` (un aggiornamento porta solo il codice): il canale di NVDA gli resta spento
   finché non reinstalla. Quello di JAWS funziona.
+
+## Programmi audio
+
+**Audacity.** Quando modifichi, Audacity non parla da sé, quindi Grillo dice che cosa ha fatto il tasto, in una
+frase breve, un attimo dopo: «Tagliato 2,0 secondi. Cursore a 0:03,0» dopo Control + X, «Diviso a 0:03,0»,
+«Incollato 2,0 secondi a 0:03,0», «Annullato. Cursore a 0:03,0» e «Ripristinato. Cursore a 0:03,0». Canc dice
+come il taglia. Inizio e Fine dicono il tempo del cursore; anche le frecce destra e sinistra lo dicono, e
+Maiuscolo più le frecce dice la lunghezza della selezione («Selezione 0,02 secondi»). Uno spostamento piccolo
+si dice con tanti decimali quanti ne servono per suonare diverso dal precedente: centesimi, o millesimi per i
+più piccoli. Grillo prende questi numeri dai campi Inizio e Fine della barra di selezione, che quindi deve
+restare visibile. Se un tasto non cambia niente che si senta, Grillo tace. La durata dell'intera traccia non è
+disponibile.
+
+**Grillo + P** dice dove sei nel programma: «Cursore a 0:03,0, selezione 2,0 secondi». Premuto due volte in
+fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per
+ora Audacity; negli altri dice «Nessuna posizione in questo programma».
+
+**REAPER.** Usa REAPER con l'estensione OSARA: è OSARA che dice le tracce, le posizioni e quello che fanno i
+comandi, e Grillo legge i suoi messaggi. Se tieni premuta una freccia e OSARA manda tanti messaggi di fila,
+ogni messaggio nuovo interrompe il vecchio, e senti l'ultima posizione, non una coda. In REAPER Grillo non
+ripete le lettere dei comandi a un tasto (S per dividere, M per un marcatore, T e così via): senti solo quello
+che OSARA dice. Nei campi di testo, come il nome di una traccia, le lettere che scrivi si ripetono come sempre.
 
 ## Barra braille
 
