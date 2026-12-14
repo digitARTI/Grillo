@@ -22,7 +22,7 @@ import threading
 import time
 from ctypes import wintypes
 
-from . import elevation
+from . import desktop, elevation
 
 log = logging.getLogger("grillo.keys")
 
@@ -133,6 +133,9 @@ class Guard:
     def check(self) -> bool:
         """One check (one per second): puts the hook back if it was detached; true if it did."""
         try:
+            if desktop.secure_in_front():   # a Windows prompt: no key reaches any hook, nothing to put back
+                self._counts.clear()
+                return False
             self._counts.append((self.raw_count, self.keys.seen_ones))
             if len(self._counts) < self._counts.maxlen:
                 return False

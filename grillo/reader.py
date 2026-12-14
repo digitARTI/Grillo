@@ -144,6 +144,7 @@ _JOBS = {
     "detto_da_app": "_spoken_from_app",
     "dita": "_fingers",
     "esci": "_exit",
+    "desktop_protetto": "_secure_desktop",
     "esci_touchpad": "_exit_touchpad",
     "finestra_letta": "_window_read",
     "guarda": "_look",
@@ -517,6 +518,7 @@ class Reader:
         self._bar_cursor = False        # a cursor event for the bar is already queued
         self.braille = braille.Braille(None)  # the real one is set by __init__, with the table from the settings
         self.bars: braille_hid.Finder | None = None
+        self._bar_released = False   # the bar was handed over for a Windows prompt (_secure_desktop)
         self._announced: dict[str, tuple[float, str]] = {}  # text -> (when, route) it was said, so as not to repeat it
         self._spoken_by_apps: dict[str, float] = {}  # the same for what apps say to NVDA or JAWS
         self._backlog = receivers.Backlog()  # how much app voice is still waiting (only from the reader's thread)
@@ -1388,6 +1390,28 @@ class Reader:
     def _menu_java(self, d: dict, t: float) -> None:
         """An item of a Java menu: it arrives already described by the bridge (see java.py)."""
         self._focus(d, t)
+
+    def _secure_desktop(self, on: bool) -> None:
+        """The input desktop became (on) or stopped being (not on) the secure desktop of a Windows prompt. The copy of
+        Grillo that reads the prompt needs the braille bar: it is handed over, silently, and taken back after (the
+        search retries by itself, as for a bar unplugged and plugged back). On return the focus is said again."""
+        if on:
+            if self.bars is not None:
+                self.bars.stop()
+                self.bars = None
+                self.braille.connect(None)
+                self._bar_released = True
+            return
+        if self._bar_released:
+            self._bar_released = False
+            if read("braille.enabled") and self.bars is None:
+                self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
+                                               vendors=read("braille.manufacturer_drivers"),
+                                               exclude={read("board.port")}, driver=read("braille.driver"),
+                                               port=read("braille.port"), brltty=read("braille.brltty"))
+        self._window = 0
+        self._last_element = None
+        self._look_again()
 
     def _look_again(self) -> None:
         """After a key without a focus change: a tick, a value or an item may have changed."""
@@ -2846,6 +2870,7 @@ def main(with_channel: bool = False) -> None:
     except Exception:
         log.exception("The touchpad gestures left from before were not restored")
     reader = Reader()
+    _watch_secure_desktop(reader)
     core = None
     if with_channel:
         from .core import Core
@@ -2905,6 +2930,19 @@ def main(with_channel: bool = False) -> None:
         last.start()
         last.join(1.0)  # usually it is already done by close(); anyway we do not hang here
         reader_present(before)
+
+
+def _watch_secure_desktop(reader: "Reader") -> None:
+    """The user's reader, installed for all users with the Windows prompts reading on: it hands the braille bar over
+    while the secure desktop is in front (Reader._secure_desktop). A failure here is logged and never stops Grillo."""
+    try:
+        from . import desktop, ease_of_access, install_mode
+
+        if (install_mode.all_users() and read("reader.secure_desktop")
+                and ease_of_access.registered(settings.ROOT)):
+            desktop.DesktopWatch(lambda on: reader._q.put(("desktop_protetto", on))).start()
+    except Exception:
+        log.exception("The watch of the secure desktop did not start")
 
 
 def main_secure() -> int:
