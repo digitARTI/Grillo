@@ -212,6 +212,11 @@ touchpad](#il-rotore-sul-touchpad))
   scorciatoia, «non disponibile» e la posizione: «Nuovo, Ctrl+N, 1 di 12».
   - Lo stesso vale per l'elenco di una casella combinata classica: con le frecce si sente ogni voce
     con la posizione («Arial Black, 2 di 146»), a elenco aperto o chiuso.
+- **Elenchi classici con colonne** ([grillo/focus.py](../../grillo/focus.py)): in Gestione disco, Servizi,
+  Programmi e funzionalità e negli altri elenchi classici di Windows in visualizzazione dettagli, con le
+  frecce si sente tutta la riga, una colonna dopo l'altra: «(C:), Semplice, Di base, NTFS, Integro (…),
+  237,81 GB, 65,93 GB, 28 %». I nomi delle colonne non si ripetono a ogni riga: li dice Grillo+B. Le colonne
+  vuote si saltano. Esplora risorse resta com'era: si sente solo il nome del file.
   - Un elemento che si sposta sullo schermo mentre un menu compare non si ripete, e non si annunciano
     la barra dei menu da sola né la finestra che ospita un menu moderno: subito dopo arriva la voce.
 - **Pagine ospitate dentro un'app** (WhatsApp, [grillo/focus.py](../../grillo/focus.py)): in un'app che

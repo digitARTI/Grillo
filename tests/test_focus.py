@@ -172,3 +172,43 @@ def test_the_other_windows_keep_their_title():
     assert f.title_to_say("Senza nome - Blocco note", "Notepad") == "Senza nome - Blocco note"
     assert f.title_to_say("Program Manager", "Notepad") == "Program Manager"   # a document with that name
     assert f.title_to_say("", "") == ""
+
+
+# --- the other columns of a row of a classic list (Disk Management, Services) -----------------------
+
+def _cell(name, kind=50020):
+    return {"tipo": kind, "nome": name}
+
+
+def test_the_columns_of_a_row_are_its_cells_after_the_name():
+    cells = [_cell("(C:)"), _cell("Semplice"), _cell("Di base"), _cell("NTFS"), _cell("237,81 GB"), _cell("28 %")]
+    assert f.columns("(C:)", cells) == ["Semplice", "Di base", "NTFS", "237,81 GB", "28 %"]
+
+
+def test_empty_columns_are_skipped_and_the_first_can_be_a_field():
+    # Services: the name column is an edit, then texts; an empty status is not said.
+    cells = [_cell("Accesso rete", 50004), _cell("Mantiene un canale"), _cell(""), _cell("Manuale")]
+    assert f.columns("Accesso rete", cells) == ["Mantiene un canale", "Manuale"]
+
+
+def test_a_first_cell_different_from_the_name_is_said_too():
+    assert f.columns("Riga", [_cell("Altro"), _cell("Valore")]) == ["Altro", "Valore"]
+
+
+def test_a_row_with_other_children_has_no_columns():
+    # An icon or a button among the children: not a row of plain cells, nothing is added.
+    assert f.columns("4K", [{"tipo": 50006, "nome": ""}, _cell("4K", 50004)]) == []
+    assert f.columns("x", []) == []
+    assert f.columns("x", [_cell("x")]) == []
+
+
+def test_the_direction_marks_of_dates_are_removed():
+    # Programs and Features writes its dates with invisible left-to-right marks around the numbers.
+    date = "\u200e12/\u200e12/\u200e2026"
+    assert f.columns("Audacity", [_cell("Audacity", 50004), _cell(date)]) == ["12/12/2026"]
+
+
+def test_a_long_cell_is_cut_and_spaces_are_joined():
+    long = "parola " * 100
+    (only,) = f.columns("x", [_cell("x"), _cell(long)])
+    assert len(only) <= f.CELL_MAX and "  " not in only
