@@ -18,10 +18,9 @@ import sys
 import threading
 import time
 
-from . import aggiorna, core_launch, ease_of_access, secure_settings, settings, updater, channel
+from . import aggiorna, core_launch, ease_of_access, i18n, secure_settings, settings, updater, channel
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
-from . import i18n
 from .i18n import _
 from .settings import read
 
@@ -455,6 +454,9 @@ class Supervisor:
             self._ask_copy()
 
     def _ask_copy(self) -> None:
+        # The values are saved by the reader or the interface, other processes: reread the file, the supervisor's
+        # memory is from its start. The language is the one Grillo decided at start (a change applies at restart).
+        settings.SETTINGS.reload()
         outcome = secure_settings.request_copy(read, i18n.current_language())
         if outcome.get("esito") != secure_settings.OUTCOME:
             log.warning("The settings for the secure desktop were not copied: %s", outcome)

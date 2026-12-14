@@ -63,18 +63,30 @@ class _Fakes:
         self.allowed = wanted
         self.calls = []
         self.copied = threading.Event()
+        self.asked = threading.Event()   # wanted() was called: the start thread ran
+        self.disk = {"reader.rate": 3}   # what the other processes saved
+        self.memory = dict(self.disk)    # what this process knows until SETTINGS.reload()
+        self.seen = []                   # (language, rate) the copy request was built from
         fake = type("Fake", (), {})()
-        fake.wanted = lambda root, enabled: self.allowed and bool(enabled)
+
+        def wanted(root, enabled):
+            self.asked.set()
+            return self.allowed and bool(enabled)
+
+        fake.wanted = wanted
         fake.notify = lambda on: self.calls.append(("notify", on))
         monkeypatch.setattr(supervisor, "ease_of_access", fake)
 
         def request_copy(read, language):
+            self.seen.append((language, read("reader.rate")))
             self.calls.append("copy")
             self.copied.set()
             return {"esito": secure_settings.OUTCOME}
 
         monkeypatch.setattr(supervisor.secure_settings, "request_copy", request_copy)
-        monkeypatch.setattr(supervisor, "read", lambda key: True)
+        monkeypatch.setattr(supervisor, "read", lambda key: self.memory.get(key, True))
+        monkeypatch.setattr(supervisor.settings.SETTINGS, "reload", lambda: self.memory.update(self.disk))
+        monkeypatch.setattr(supervisor.i18n, "current_language", lambda: "it")
 
 
 def _quiet_supervisor(monkeypatch):
@@ -90,6 +102,7 @@ def test_supervisor_notifies_on_start_and_off_at_close(monkeypatch, wanted):
     s = _quiet_supervisor(monkeypatch)
     runner = threading.Thread(target=s.run)
     runner.start()
+    assert fakes.asked.wait(5)   # the thread ran, also when it has nothing to do
     if wanted:
         assert fakes.copied.wait(5)
     s.exit.set()
@@ -116,6 +129,7 @@ def test_copy_asked_once_after_a_burst_of_changes(monkeypatch):
     s._message("interfaccia", {"t": "impostazioni_cambiate", "chiavi": ["web.reread_after"]}, b"")
     assert s._copy_due == 2.0 + supervisor.COPY_DELAY
     assert fakes.calls == []
+    fakes.disk["reader.rate"] = 6   # saved by the reader: this process has not seen it yet
     now[0] = 2.0 + supervisor.COPY_DELAY
     gate.set()
     assert fakes.copied.wait(5)
@@ -123,6 +137,7 @@ def test_copy_asked_once_after_a_burst_of_changes(monkeypatch):
         if thread.name == "copia-protetta":
             thread.join(5)
     assert fakes.calls == ["copy"]
+    assert fakes.seen == [("it", 6)]   # the new rate, and the language Grillo decided
 
 
 def test_no_copy_when_windows_was_not_told(monkeypatch):
