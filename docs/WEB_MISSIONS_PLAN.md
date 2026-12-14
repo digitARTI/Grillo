@@ -149,7 +149,7 @@ Plus the rules in `SYSTEM` (`grillo/llm.py`), in the existing voice:
 
 ## Status
 
-Branch `web-missions`, off `main` at `775de57`. Verified on REBORN: real Chrome, a real
+Branch `web-missions`, off `main` at `775de57`, with `main` 0.2.5 merged in on 2026-12-14. Verified on REBORN: real Chrome, a real
 Wikipedia page, a real link click.
 
 1. **`read_page`** — done. `grillo/page.py` reads a browser window as the page through

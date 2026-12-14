@@ -92,7 +92,12 @@ def test_the_number_keeps_the_element_for_the_click(reading):
 def test_a_partial_page_says_it_is_still_being_read(reading, monkeypatch):
     # index() is faked by the fixture, so the partial reading is what it answers, not what _last keeps
     monkeypatch.setattr(page, "index", lambda hwnd=0, force=False: (1, FakeIndex(reading, complete=False)))
-    out = page.read()
+    i18n = import_or_skip("grillo.i18n")
+    i18n.set_language("en")  # the tests run in Italian: the message is checked in English
+    try:
+        out = page.read()
+    finally:
+        i18n.set_language("it")
     assert "still being read" in out
     assert f"{len(reading)} elements read" in out
 
