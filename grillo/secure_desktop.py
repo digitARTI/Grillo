@@ -162,9 +162,7 @@ def run() -> NoReturn:
     clean_environment(os.environ, install_mode.known_folder)
     code = check(install_mode.ROOT, elevation.is_system, desktop.input_desktop_name, install_mode.all_users,
                  code_trusted)
-    if code != EXIT_CODE_WRITABLE:   # 143: the code may be the user's, nothing else of Grillo is loaded, no log
-        _open_log()
-    if code is not None:
-        log.warning("Secure desktop: not started, exit code %s", code)
+    if code is not None:   # a check failed: no log, nothing of Grillo loaded (the folder is not proven protected)
         raise SystemExit(code)
+    _open_log()   # all the checks passed: the code is the installation's
     raise SystemExit(0)   # the reduced reader comes in Tasks 2-4

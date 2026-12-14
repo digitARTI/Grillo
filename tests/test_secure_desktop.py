@@ -183,18 +183,25 @@ def test_run_not_system_writes_nothing(monkeypatch, tmp_path):
     assert not log_file.exists()
 
 
-def test_run_logs_the_codes_141_and_142(monkeypatch, tmp_path):
-    code, calls, log_file = _fake_run(monkeypatch, tmp_path, desk="Default")
-    assert code == 141
-    assert "exit code 141" in log_file.read_text(encoding="utf-8")
-    code, calls, log_file = _fake_run(monkeypatch, tmp_path, all_users=False)
-    assert code == 142
-    assert "exit code 142" in log_file.read_text(encoding="utf-8")
+@pytest.mark.parametrize("fault, expected, last", [({"desk": "Default"}, 141, "desktop"),
+                                                    ({"all_users": False}, 142, "all_users")])
+def test_run_141_and_142_write_nothing_and_load_nothing(monkeypatch, tmp_path, fault, expected, last):
+    """The code was not yet proved to be the installation's: no log, nothing of Grillo imported, no trust check."""
+    import grillo
+
+    monkeypatch.delitem(sys.modules, "grillo.apply_pending", raising=False)
+    monkeypatch.delattr(grillo, "apply_pending", raising=False)
+    code, calls, log_file = _fake_run(monkeypatch, tmp_path, patch_log=False, **fault)
+    assert code == expected
+    assert calls[-1] == last and "trusted" not in calls
+    assert not log_file.exists()
+    assert "grillo.apply_pending" not in sys.modules
 
 
 def test_run_order_and_a_clean_pass(monkeypatch, tmp_path):
-    code, calls, _log = _fake_run(monkeypatch, tmp_path)
+    code, calls, log_file = _fake_run(monkeypatch, tmp_path)
     assert code == 0
+    assert log_file.exists()   # all the checks passed: the log is open
     assert calls == ["system", "environment", "system", "desktop", "all_users", "trusted"]
 
 
