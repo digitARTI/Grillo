@@ -15,15 +15,20 @@ storia, con i punti uno per uno, gli estremi, l'andamento.
 Oggi Grillo di un grafico dice al massimo nome e ruolo; l'unica via per i valori è il modello multimodale, che
 sui numeri letti dal disegno sbaglia circa una volta su due (ChartMuseum, 50-53%).
 
-## Stato: bozza in attesa di `uiAccess`
+## Stato: bozza da approvare, `uiAccess` pronto
 
-Su un account amministratore Gestione attività parte elevato, e Grillo (installato per utente, senza
-`uiAccess`) lì non riceve i tasti e non legge UIA (`docs/it/lettore.md:314`, `grillo/key_guard.py:96-113`).
-Le alternative erano una finestra di Grillo con i grafici di sistema, che funziona subito, oppure aspettare.
-**L'utente ha scelto di aspettare il progetto `uiAccess`** (sessione «Grillo con uiAccess: leggere le app da
-amministratore»). Questo design si riprende quando Grillo potrà leggere le finestre elevate; nel frattempo
-non è approvato e non si costruisce. L'esplorazione su elitedesk («Prima di tutto») va fatta con un Grillo che ha
-già `uiAccess`: una prova da SSH o da un processo elevato darebbe un falso positivo.
+Su un account amministratore Gestione attività parte elevato, e Grillo installato per utente lì non riceve i
+tasti e non legge UIA (`docs/it/lettore.md:314`, `grillo/key_guard.py:96-113`). L'utente ha scelto di aspettare
+il progetto `uiAccess`, che ora è finito: [PR #50](https://github.com/digitARTI/Grillo/pull/50), non ancora
+unita a `main`. Nella prova dal vivo su elitedesk il nucleo con `uiAccess` ha letto Gestione attività elevato.
+Vale solo per l'installazione per tutti gli utenti; con quella per utente Gestione attività resta muto, e questo
+design non lo cambia.
+
+**Base del codice:** si parte da `main` dopo l'unione della #50, perché il comando nuovo va messo nelle liste di
+`grillo/command_gate.py` (che esiste solo lì) e le prove dal vivo servono con `uiAccess`.
+
+L'esplorazione «Prima di tutto» è fatta (14 dicembre 2026, elitedesk, Windows 10 22H2, sotto): un processo
+elevato vede lo stesso albero UIA che vede il nucleo con `uiAccess`, quindi la struttura è valida.
 
 ## Obiettivi
 
@@ -92,7 +97,8 @@ Il punto 0 è il più vecchio, l'ultimo è «adesso». Lo stesso file ha le funz
 
 - Un thread misura una volta al secondo e tiene **10 minuti** per grandezza (600 valori: memoria trascurabile).
   Scelta mia: Gestione attività ne mostra 60 secondi, ma qualche minuto in più permette di capire «da quando».
-- Grandezze: CPU totale (`psutil.cpu_percent`); memoria in uso (percentuale e GB); per ogni disco fisico
+- Grandezze: CPU totale (PDH `Processor Information(_Total)\% Processor Utility`, non `psutil`: vedi
+  «Prima di tutto», punto 5); memoria in uso (percentuale e GB); per ogni disco fisico
   il tempo attivo (PDH `PhysicalDisk(*)\% Disk Time`, limitato a 100) e lettura/scrittura; per ogni scheda di
   rete invio e ricezione in byte al secondo (`psutil.net_io_counters(pernic=True)`); per la GPU l'utilizzo per
   tipo di motore (PDH `GPU Engine(*)\Utilization Percentage`, sommato per `engtype_3D`, `Copy`,
@@ -102,10 +108,11 @@ Il punto 0 è il più vecchio, l'ultimo è «adesso». Lo stesso file ha le funz
   parte anch'essa dall'apertura di Gestione attività, e Grillo non misura nulla per il resto del tempo.
   Un'impostazione «misura sempre in sottofondo» (spenta di base) dà la storia anche prima dell'apertura.
 - Il modulo per programma `grillo/app_modules/taskmgr.py` (`programs = {"taskmgr"}`) sa quale pagina è
-  aperta (CPU, Memoria, Disco 0, Ethernet, Wi-Fi, GPU 0...) leggendo la voce selezionata nella barra di
-  navigazione, e consegna al motore i grafici di quella pagina, nello stesso ordine in cui sono disegnati
-  (per la GPU: 3D, Copia, Codifica video, Decodifica video, poi la memoria). **Come si chiamano davvero le
-  voci e i grafici in UIA va verificato** (vedi «Prima di tutto»); se la pagina non si riconosce si passa a B.
+  aperta (CPU, Memoria, Disco 0, Ethernet, Wi-Fi, GPU 0...) dall'`AutomationId` del pulsante selezionato nella
+  barra a sinistra, e consegna al motore i grafici di quella pagina, nell'ordine dei loro elementi `chart`
+  (per la GPU i motori come li nomina Gestione attività, poi la memoria condivisa). Se il focus è su un
+  grafico o su un pulsante della barra, si parte da quel grafico. Se la pagina non si riconosce si passa a B,
+  con il rettangolo dell'elemento `chart` e la scala letta dai suoi testi vicini.
 - All'ingresso si dice una volta «valori misurati da Grillo» perché possono scostarsi di poco dal disegno.
 
 ### 3. Sorgente B: i pixel (`grillo/chart_pixels.py`, provabile su macOS con immagini sintetiche)
@@ -172,7 +179,9 @@ La frase va anche sulla barra braille come le frasi della revisione.
 
 ### 5. Comandi, guida, traduzioni
 
-- `COMMANDS`: `(False, True, VK["g"]): ("explore_chart", ...)`, nella categoria della lettura dello schermo;
+- `COMMANDS`: `(False, True, VK["g"]): ("explore_chart", ...)`, nella categoria della lettura dello schermo.
+  In `grillo/command_gate.py` va tra i comandi che leggono (`READING`): apre una modalità e poi aspetta i tasti
+  veri, come `review`. Dentro la modalità nessun tasto agisce sull'app; C scrive negli appunti di Grillo;
   una tabella «Esplora grafico, senza il tasto Grillo» come quella della revisione (`_review_keys`).
 - `docs/reader.md` e `docs/it/lettore.md`: una sezione sui grafici, con cosa è esatto e cosa approssimato.
 - Tutte le stringhe con `_()`, tradotte in `grillo/locale` (italiano), come chiede `test_no_untranslated`.
@@ -185,16 +194,37 @@ La frase va anche sulla barra braille come le frasi della revisione.
 - Windows, su elitedesk (`C:\Tests\grillo\grafici`, ambiente comune `C:\Tests\grillo\.venv`): `system_meter` contro `psutil` e PDH veri; dal vivo con Gestione attività aperto
   (CPU, Memoria, Rete, GPU), confrontando i numeri detti con il testo accanto al grafico.
 
-## Prima di tutto (da fare su elitedesk, che ha il Controllo account utente acceso)
+## Prima di tutto: cosa ha mostrato l'esplorazione (14 dicembre 2026)
 
-Prima di scrivere il codice dei punti 2 e 3, un'esplorazione usa e getta:
-1. l'albero UIA della scheda Prestazioni di Gestione attività: come si chiamano le voci di navigazione e i
-   grafici, che tipo hanno, se hanno un rettangolo proprio, se il testo «Utilizzo 12%» è vicino;
-2. uno screenshot dei grafici di CPU, rete e GPU in tema chiaro e scuro, per tarare B;
-3. il confronto per un minuto fra i valori di `psutil`/PDH e quelli scritti da Gestione attività.
+Gestione attività di Windows 10 22H2 in italiano, scheda Prestazioni, letto con UIA da un processo elevato
+nella sessione di adminmatto su elitedesk. Albero, screenshot e dati restano nelle note di questa sessione.
 
-Se l'albero UIA non distingue le pagine o i grafici, il modulo `taskmgr` usa i rettangoli trovati da B e il
-titolo della pagina letto dal testo: il design non cambia, cambia solo come si sceglie il grafico.
+1. **I grafici sono elementi UIA propri**, tipo `Pane`, classe `chart`, con nome, `AutomationId` e rettangolo
+   esatto. Non hanno valori né figli: i punti della storia non sono esposti, quindi servono A o B.
+   - Barra a sinistra: un pulsante per risorsa (`dashSidebarCpuButton`, `dashSidebarMemoryButton`,
+     `disk_entry_N`, `net_entry_N`, `gpu_entry_…`), ciascuno con il suo grafico piccolo e il valore attuale
+     come testo (`sidebar_cpu_util` «48%», `sidebar_net_send_0`, `sidebar_net_recv_0` «0 Kbps»...).
+   - Pagina a destra: `primaryCpuChart`; per il disco `disk_time_N` e `disk_util_N`; per la rete
+     `net_activity_N`; per la GPU un grafico per motore (`mul_eng_…`) con il nome del motore in un pulsante
+     accanto («3D», «Copy», «Video Decode», «Video Processing», in inglese anche con Windows in italiano) e
+     la memoria condivisa (`shr_mem_…`).
+2. **La scala è testo UIA vicino al grafico**: «100%» sopra a destra, «60 secondi» sotto a sinistra, «0» sotto
+   a destra. Per rete e velocità del disco il fondo scala cambia da solo (`netChartMax` «100 Kbps»,
+   `disk_rate_unit` «100 KB/s»). Quindi per B la scala si legge da UIA, senza OCR.
+3. **Il modulo `taskmgr` riconosce la pagina e i grafici dagli `AutomationId`**, non dai nomi tradotti:
+   il pulsante selezionato nella barra dà la pagina, i `chart` della pagina danno l'ordine dei grafici.
+4. **La storia di Gestione attività parte dall'apertura**: subito dopo l'avvio il grafico è vuoto a sinistra.
+   Misurare da quando Gestione attività va in primo piano dà quindi la stessa storia che vede chi guarda.
+5. **`psutil.cpu_percent` non dà gli stessi numeri di Gestione attività.** In 30 secondi di confronto la CPU di
+   `psutil` era quasi sempre più bassa del valore scritto, fino a 20-30 punti (per esempio 16 contro 50,
+   29 contro 57). Gestione attività di Windows 10 usa il contatore che tiene conto della frequenza del
+   processore. Per la CPU il campionatore usa quindi il contatore PDH
+   `Processor Information(_Total)\% Processor Utility` (limitato a 100), non `psutil`. Il costruttore ripete il
+   confronto con quel contatore. Se restano scarti di più di 5 punti, all'ingresso si legge anche il valore
+   scritto da Gestione attività (`cpuUsage`) e si usa quello per «adesso».
+
+Restano da vedere dal vivo, con il nucleo `uiAccess` installato: il tema scuro (per B) e la pagina Memoria,
+che nel primo giro non è stata letta in dettaglio.
 
 ## Cosa resta al costruttore
 
