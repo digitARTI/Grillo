@@ -34,7 +34,10 @@ first, at most MAX_REQUESTS_PER_RUN per run:
    discarded; then the folders are swapped as aggiorna.applica does (the zip is extracted into grillo.nuova, next
    to grillo, on the same volume) and the .pyc are prepared (Python cannot write them in Program Files);
    voce: the SHA-256 comes from the installed catalog (Piper) or from the installed modelli.sha256 (Kokoro),
-   never from the inbox;
+   never from the inbox; impostazioni_protette: protetto.json is read as data only, checked key by key
+   (secure_settings.validate: no path, no program, no unknown key, the minimums of volume and rate) and written to
+   stato\protetto\<SID>.json for the copy of Grillo on the UAC prompt (secure_desktop.py), SYSTEM and the
+   Administrators only; a Grillo running for someone else does not matter here;
 4. the outcome goes to a new file, stato\esiti\<SID>.<id>.json, readable by that user only; his older ones
    are deleted by handle.
 
@@ -68,7 +71,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator
 
-from . import aggiorna, install_mode, model_urls
+from . import aggiorna, install_mode, model_urls, secure_settings
 from .i18n import _
 
 log = logging.getLogger("grillo.apply_pending")
@@ -478,7 +481,8 @@ def parse_request(data: bytes) -> dict:
         raise _refused()
     action = request["azione"]
     # No torna_indietro: going back is for an administrator only (rollback_as_admin), decided by the user.
-    keys = {"applica": {"azione", "id", "versione"}, "voce": {"azione", "id", "nome"}}.get(action)
+    keys = {"applica": {"azione", "id", "versione"}, "voce": {"azione", "id", "nome"},
+            secure_settings.ACTION: {"azione", "id"}}.get(action)
     if keys is None or set(request) != keys or not (type(request["id"]) is str and ID_RE.fullmatch(request["id"])):
         raise _refused()
     if action == "applica" and not (type(request["versione"]) is str and VERSION_RE.fullmatch(request["versione"])):
@@ -500,6 +504,8 @@ def _expected_files(request: dict) -> dict[str, int]:
         voice = _piper_voice(request["nome"])
         return {request["nome"] + ".onnx": voice["dimensione"]["onnx"],
                 request["nome"] + ".onnx.json": voice["dimensione"]["json"]}
+    if action == secure_settings.ACTION:
+        return {secure_settings.REQUEST_FILE: secure_settings.MAX_FILE}
     return {}
 
 
@@ -789,12 +795,38 @@ def _voice(root: Path, work: Path, name: str) -> dict:
     return {"esito": "voce_installata", "nome": name}
 
 
+def _secure_copy(root: Path, work: Path, sid: str) -> dict:
+    """impostazioni_protette: the copy of protetto.json, read as data and checked (secure_settings.validate, Piper
+    voices against the catalog), as stato\\protetto\\<SID>.json: a new file next to it, protected (SYSTEM and the
+    Administrators only), then put in place with os.replace."""
+    try:
+        data = json.loads((work / secure_settings.REQUEST_FILE).read_bytes().decode("utf-8"))
+    except (ValueError, RecursionError):
+        data = {}   # not JSON: the defaults (the user's Grillo wrote it, so it is only damaged)
+    values = secure_settings.validate(data, root, "en", secure_settings.piper_matches_catalog)
+    folder = work.parent / secure_settings.FOLDER
+    folder.mkdir(exist_ok=True)
+    set_dacl(folder, _folder_aces(users=False), directory=True)   # also refuses a folder that is not ours
+    part = folder / f"{sid}.{uuid.uuid4().hex}.parte"
+    try:
+        with open(part, "x", encoding="utf-8") as f:
+            json.dump(values, f, ensure_ascii=False)
+        set_dacl(part, [(SYSTEM_SID, FULL, 0), (ADMINISTRATORS_SID, FULL, 0)], directory=False)
+        os.replace(part, secure_settings.copy_path(work.parent, sid))
+    finally:
+        if os.path.lexists(part):
+            delete_own(part)
+    return {"esito": secure_settings.OUTCOME}
+
+
 # --- the task --------------------------------------------------------------------------------------------------
 
 def _serve(root: Path, user: User, work: Path, keys: tuple[str, ...], request: dict,
            running_elsewhere: Callable[[str], bool]) -> dict:
     _fresh_folder(work)
     _gather(user, _expected_files(request), work)
+    if request["azione"] == secure_settings.ACTION:
+        return _secure_copy(root, work, user.sid)   # nothing of the install changes: a running Grillo does not count
     if request["azione"] == "applica":
         if running_elsewhere(user.sid):
             return {"esito": "occupato"}  # never swap the folders under a Grillo that runs

@@ -739,6 +739,61 @@ def test_request_too_big_or_not_json(env):
     assert _run(env)["esito"] == "rifiutato"
 
 
+# --- impostazioni_protette ------------------------------------------------------------------------------------------
+
+def test_secure_copy_written_for_its_user_only(env):
+    from grillo import secure_settings
+
+    request = _ask(env, _new("impostazioni_protette"),
+                   {"protetto.json": json.dumps({"reader.volume": 10, "reader.voice_sapi5": "C:\\x.dll",
+                                                 "dictionary": "x"}).encode()})
+    before = _inbox(env)
+    result = _run(env)
+    assert result["esito"] == "impostazioni_copiate" and result["id"] == request["id"]
+    copy = json.loads((env.state / "protetto" / f"{SID}.json").read_text(encoding="utf-8"))
+    assert set(copy) == set(secure_settings.KEYS)
+    assert copy["reader.volume"] == 40 and copy["reader.voice_sapi5"] == ""
+    assert copy["general.language"] == "en"
+    assert not (env.state / "protetto" / f"{OTHER}.json").exists()
+    assert [p.name for p in (env.state / "protetto").iterdir()] == [f"{SID}.json"]   # no part file left
+    assert list((env.state / "lavoro").iterdir()) == []
+    assert _inbox(env) == before
+
+
+def test_secure_copy_replaces_the_old_one_and_ignores_running_elsewhere(env):
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": json.dumps({"reader.volume": 60}).encode()})
+    assert _run(env, busy=True)["esito"] == "impostazioni_copiate"
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": json.dumps({"reader.volume": 70}).encode()})
+    assert _run(env, busy=True)["esito"] == "impostazioni_copiate"
+    copy = json.loads((env.state / "protetto" / f"{SID}.json").read_text(encoding="utf-8"))
+    assert copy["reader.volume"] == 70
+
+
+def test_secure_copy_checks_piper_against_the_catalog(env, monkeypatch):
+    from grillo import secure_settings
+
+    seen = []
+    monkeypatch.setattr(secure_settings, "piper_matches_catalog", lambda root, name: seen.append(name) or False)
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": b"{}"})
+    assert _run(env)["esito"] == "impostazioni_copiate"
+    copy = json.loads((env.state / "protetto" / f"{SID}.json").read_text(encoding="utf-8"))
+    assert seen and copy["reader.voice_piper"] == "" and copy["reader.engine"] == "sapi5"
+
+
+def test_secure_copy_request_is_validated_strictly(env):
+    _ask(env, _new("impostazioni_protette", nome="x"), {"protetto.json": b"{}"})
+    assert _run(env)["esito"] == "rifiutato"
+    assert not (env.state / "protetto").exists()
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": b"{" + b" " * 16383 + b"}"})
+    assert (env.inbox / "protetto.json").stat().st_size == 16385
+    assert _run(env)["esito"] == "rifiutato"
+    assert not (env.state / "protetto").exists()
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": b"\xff{ not json"})
+    assert _run(env)["esito"] == "impostazioni_copiate"
+    copy = json.loads((env.state / "protetto" / f"{SID}.json").read_text(encoding="utf-8"))
+    assert copy["reader.volume"] == 100 and copy["reader.secure_desktop"] is True
+
+
 def test_apply_waits_when_running_elsewhere(env):
     _release(env, "1.1")
     asked = []

@@ -110,6 +110,37 @@ def _session_user_token():
     return token
 
 
+def session_user_sid() -> str | None:
+    """The SID of the user signed in to this process's session (TokenUser of WTSQueryUserToken), or None."""
+    token = _session_user_token()
+    if token is None:
+        return None
+    from ctypes import byref, c_void_p, c_wchar_p, create_string_buffer, wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)   # its own: no argtypes shared with other modules
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LocalFree.argtypes = [c_void_p]
+    advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, c_void_p, wintypes.DWORD,
+                                             ctypes.POINTER(wintypes.DWORD)]
+    advapi32.ConvertSidToStringSidW.argtypes = [c_void_p, ctypes.POINTER(c_wchar_p)]
+    try:
+        size = wintypes.DWORD()
+        advapi32.GetTokenInformation(token, 1, None, 0, byref(size))   # 1: TokenUser
+        buffer = create_string_buffer(size.value or 1)
+        if not advapi32.GetTokenInformation(token, 1, buffer, size, byref(size)):
+            return None
+        sid = c_void_p.from_buffer(buffer).value   # TOKEN_USER.User.Sid, the first field
+        text = c_wchar_p()
+        if not advapi32.ConvertSidToStringSidW(sid, byref(text)):
+            return None
+        try:
+            return text.value
+        finally:
+            kernel32.LocalFree(ctypes.cast(text, c_void_p))
+    finally:
+        elevation.kernel32.CloseHandle(token)
+
+
 def code_trusted(root: Path) -> bool:
     """Grillo's code and Python's library cannot be changed by the user of the session (elevation.trusted_file
     with his token). False if his token cannot be had."""
@@ -264,11 +295,19 @@ def until_done(closed: threading.Event, still_secure: Callable[[], bool], close:
         closed.wait(every)
 
 
-def _serve() -> int:
-    """After the checks: the secure mode with its values, the defences of a protected process (as
+def _settings() -> dict[str, object]:
+    """The values of the copy: stato\\protetto\\<SID>.json of the user of this session, checked again
+    (secure_settings.load); the defaults if there is none. The language without a file is Windows' one."""
+    from . import i18n, secure_settings
+
+    return secure_settings.load(install_mode.state_dir(install_mode.ROOT), session_user_sid(), install_mode.ROOT,
+                                i18n.windows_language())
+
+
+def _serve(values: dict[str, object]) -> int:
+    """After the checks: the secure mode with these values, the defences of a protected process (as
     __main__.prepare_core), then the reduced reader (reader.main_secure). Its exit code; EXIT_FAILED on an error."""
     try:
-        values: dict[str, object] = {}   # Task 4 reads them from the file the system task writes
         secure_mode.activate(values)
         if values.get("general.language"):
             os.environ["GRILLO_LANGUAGE"] = str(values["general.language"])
@@ -307,6 +346,14 @@ def run() -> NoReturn:
         raise SystemExit(code)
     _open_log()   # all the checks passed: the code is the installation's
     log.info("Started")
-    code = _serve()
+    try:
+        values = _settings()
+    except Exception as error:
+        log.error("The settings cannot be read: %s", type(error).__name__)
+        _end(EXIT_FAILED)
+    if not values["reader.secure_desktop"]:
+        log.info("Turned off by the user")
+        _end(EXIT_DISABLED)
+    code = _serve(values)
     log.info("Exit code %d", code)
     _end(code)

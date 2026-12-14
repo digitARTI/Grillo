@@ -148,7 +148,8 @@ def _exit_by_raising(code):
     raise SystemExit(code)
 
 
-def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=True, trusted=True, patch_log=True):
+def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=True, trusted=True, patch_log=True,
+              keep_serve=False):
     """run() with the Windows parts faked; returns (exit code, the order of the calls, the folder of the log)."""
     from grillo import install_mode
 
@@ -174,7 +175,8 @@ def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=
 
         monkeypatch.setattr(apply_pending, "protected_folder", lambda _path: True)
     monkeypatch.setattr(secure_desktop, "log_failure", None)
-    monkeypatch.setattr(secure_desktop, "_serve", step("reader", 0))
+    if not keep_serve:
+        monkeypatch.setattr(secure_desktop, "_serve", step("reader", 0))
     monkeypatch.setattr(secure_desktop, "_end", _exit_by_raising)
     with pytest.raises(SystemExit) as stop:
         secure_desktop.run()
@@ -210,6 +212,52 @@ def test_run_order_and_a_clean_pass(monkeypatch, tmp_path):
     assert code == 0
     assert log_file.exists()   # all the checks passed: the log is open
     assert calls == ["system", "environment", "system", "desktop", "all_users", "trusted", "reader"]
+
+
+def test_run_reads_the_copy_of_the_session_user(monkeypatch, tmp_path):
+    """The values come from stato\\protetto\\<SID>.json of the user of the session; turned off: 144, nothing served."""
+    import json
+
+    from grillo import secure_mode
+
+    sid = "S-1-5-21-1111111111-2222222222-3333333333-1001"
+    monkeypatch.setattr(secure_mode, "ACTIVE", False)
+    monkeypatch.setattr(secure_desktop, "session_user_sid", lambda: sid)
+    served = []
+    copy = tmp_path / "stato" / "protetto" / f"{sid}.json"
+    copy.parent.mkdir(parents=True)
+    copy.write_text(json.dumps({"reader.volume": 10}), encoding="utf-8")
+    monkeypatch.setattr(secure_desktop, "_serve", lambda values: served.append(values) or 0)
+    code, _calls, _log = _fake_run(monkeypatch, tmp_path, keep_serve=True)
+    assert code == 0 and served[0]["reader.volume"] == 40
+    copy.write_text(json.dumps({"reader.secure_desktop": False}), encoding="utf-8")
+    served.clear()
+    code, _calls, log_file = _fake_run(monkeypatch, tmp_path, keep_serve=True)
+    assert code == secure_desktop.EXIT_DISABLED == 144 and served == []
+    assert "Turned off" in log_file.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows tokens")
+def test_session_user_sid_reads_the_user_of_the_token(monkeypatch):
+    """WTSQueryUserToken needs SYSTEM: here the token is this process's own, so the SID is this user's."""
+    import ctypes
+    from ctypes import wintypes
+
+    from grillo import system_task
+
+    def own_token():
+        token = wintypes.HANDLE()
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+        assert advapi32.OpenProcessToken(wintypes.HANDLE(-1), 0x0008, ctypes.byref(token))   # TOKEN_QUERY
+        return token
+    monkeypatch.setattr(secure_desktop, "_session_user_token", own_token)
+    assert secure_desktop.session_user_sid() == system_task.user_sid()
+
+
+def test_session_user_sid_without_a_token(monkeypatch):
+    monkeypatch.setattr(secure_desktop, "_session_user_token", lambda: None)
+    assert secure_desktop.session_user_sid() is None
 
 
 def test_run_writes_nothing_and_loads_nothing_for_143(monkeypatch, tmp_path):
@@ -322,7 +370,7 @@ def test_serve_activates_the_secure_mode_and_starts_the_reader(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "grillo.reader", fake)
     monkeypatch.setattr(grillo, "reader", fake, raising=False)
-    assert secure_desktop._serve() == 7
+    assert secure_desktop._serve({}) == 7
     assert calls == [("comtypes", True, 0), ("pywin32",), ("reader",)]
 
 
@@ -345,7 +393,7 @@ def test_serve_that_fails_returns_a_code_and_keeps_only_the_class(monkeypatch, c
     monkeypatch.setitem(sys.modules, "grillo.reader", fake)
     monkeypatch.setattr(grillo, "reader", fake, raising=False)
     with caplog.at_level(logging.ERROR, logger="grillo.secure_desktop"):
-        assert secure_desktop._serve() == 1
+        assert secure_desktop._serve({}) == 1
     assert "RuntimeError" in caplog.text and "segreto" not in caplog.text
 
 
