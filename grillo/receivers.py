@@ -633,16 +633,27 @@ class Receivers:
 
     Each channel has its own thread and its own lock: the slow start of one does not delay the check
     of the other (NVDA, when it starts, must find the name of its service free).
-    wants(channel) reads the setting; processes, foreign, clock and factories (who
-    builds the receiver of each channel) are passed only in the tests. With every=0 no thread
+    wants(channel) reads the setting; processes, foreign, clock, factories (who
+    builds the receiver of each channel) and ui_access are passed only in the tests.
+
+    With uiAccess (the core of an all-users install) the JAWS receiver never starts: COM serves its class object at
+    the core's integrity, high (or medium + 16 for a standard account), and an application at medium level, such as
+    Sonarpad, does not find it (REGDB_E_CLASSNOTREG, seen on elitedesk). Registering the name would only send those
+    applications to an object they cannot reach. With every=0 no thread
     starts: the checks are done by calling step()."""
 
     def __init__(self, put: Callable[[tuple], None], wants: Callable[[str], bool],
                  processes: Callable[[], set[str]] | None = None, each: float = EVERY,
                  factories: dict[str, Callable[[Intake], object]] | None = None,
                  foreign: Callable[[], bool] | None = None,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic,
+                 ui_access: Callable[[], bool] | None = None):
         self.intake = Intake(put)
+        if ui_access is None:
+            from . import elevation
+
+            ui_access = elevation.has_ui_access
+        self._ui_access = ui_access
         self._wants = wants
         self._processes = processes or open_processes
         self._foreign = foreign or foreign_progid
@@ -696,6 +707,9 @@ class Receivers:
             self._failed(channel, "closed by itself")
         if not self._wants(channel):
             can, reason = False, "turned off in the settings"
+        elif channel == "jaws" and self._ui_access():
+            can, reason = False, ("the core has uiAccess: applications at medium level could not reach the JAWS "
+                                  "object")
         else:
             # The registry is looked at only for JAWS, and only when off: when on the name is ours.
             can, reason = can_start(channel, open_ones, channel == "jaws" and not on and self._foreign())

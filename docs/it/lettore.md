@@ -571,7 +571,11 @@ resterebbero mute. Grillo si mette al posto di chi riceve, su due canali:
   a parte, `nativo\grillo_nvdactl.exe`, che il lettore avvia e chiude
   ([come è fatto](../../nativo/nvdactl/LEGGIMI.md)).
 - **JAWS**: l'oggetto `FreedomSci.JawsApi`, per le app che lo chiamano per nome. Grillo lo registra
-  solo per il tuo utente e solo mentre è aperto.
+  solo per il tuo utente e solo mentre è aperto. **Non nell'installazione per tutti gli utenti quando il lettore ha il
+  permesso uiAccess** (vedi [App avviate come amministratore](#app-avviate-come-amministratore)): lì il lettore serve
+  COM al livello delle finestre degli amministratori, e un'app avviata normalmente non trova l'oggetto (Windows risponde
+  «classe non registrata»), quindi Grillo non lo registra e il diario dice perché. Lì le app che parlano solo a JAWS
+  restano mute con Grillo.
 
 Quello che arriva viene detto in coda a ciò che Grillo sta dicendo, senza interromperlo; un tasto lo
 ferma come ogni altra lettura. Lo stesso messaggio mandato a tutti e due i canali si dice una volta sola.

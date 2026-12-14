@@ -547,7 +547,11 @@ place of the receiver, on two channels:
   `nativo\grillo_nvdactl.exe`, hosts it; the reader starts and closes it
   ([how it is made](../nativo/nvdactl/LEGGIMI.md), in Italian).
 - **JAWS**: the `FreedomSci.JawsApi` object, for the apps that call it by name. Grillo registers it only for your
-  user and only while it is open.
+  user and only while it is open. **Not in the all-users install when the reader has the uiAccess permission** (see
+  [Apps started as administrator](#apps-started-as-administrator)): there the reader serves COM at the level of
+  administrators' windows, and an app started normally does not find the object (Windows answers «class not
+  registered»), so Grillo does not register it and the log says why. Apps that talk only to JAWS stay silent
+  with Grillo there.
 
 What arrives is said after what Grillo is saying, without interrupting it; a key stops it like any other reading.
 The same message sent to both channels is said only once.
