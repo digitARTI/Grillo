@@ -2434,7 +2434,7 @@ msgstr "Comandi del lettore, con il tasto Grillo premuto."
 msgid "Reader voice"
 msgstr "Voce del lettore"
 
-#: grillo/commands.py
+#: grillo/app_modules/taskmgr.py grillo/commands.py
 msgid "Reading"
 msgstr "Lettura"
 
@@ -2487,6 +2487,10 @@ msgstr "Ricevi i messaggi destinati a JAWS"
 #: grillo/settings.py
 msgid "Receive the messages meant for NVDA"
 msgstr "Ricevi i messaggi destinati a NVDA"
+
+#: grillo/app_modules/taskmgr.py
+msgid "Receiving"
+msgstr "Ricezione"
 
 #: grillo/commands.py
 msgid ""
@@ -2717,6 +2721,10 @@ msgstr "Invia"
 #: grillo/tools.py
 msgid "Send in \"{window}\" the message: \"{text}\""
 msgstr "Invio in «{window}» il messaggio: «{text}»"
+
+#: grillo/app_modules/taskmgr.py
+msgid "Sending"
+msgstr "Invio"
 
 #: grillo/commands.py
 msgid "Sends the model only the image or element you have reached and describes it to you."
@@ -4013,6 +4021,10 @@ msgstr "Scrivi a Grillo"
 msgid "Write to Grillo and press Enter"
 msgstr "Scrivi a Grillo e premi Invio"
 
+#: grillo/app_modules/taskmgr.py
+msgid "Writing"
+msgstr "Scrittura"
+
 #: grillo/ui/windows.py
 msgid "Written"
 msgstr "Scritto"
@@ -4644,7 +4656,7 @@ msgstr "a capo"
 msgid "no"
 msgstr "no"
 
-#: grillo/chart.py grillo/chart_mode.py
+#: grillo/chart.py
 msgid "no data"
 msgstr "nessun dato"
 

@@ -2313,7 +2313,7 @@ msgstr ""
 msgid "Reader voice"
 msgstr ""
 
-#: grillo/commands.py
+#: grillo/app_modules/taskmgr.py grillo/commands.py
 msgid "Reading"
 msgstr ""
 
@@ -2365,6 +2365,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Receive the messages meant for NVDA"
+msgstr ""
+
+#: grillo/app_modules/taskmgr.py
+msgid "Receiving"
 msgstr ""
 
 #: grillo/commands.py
@@ -2593,6 +2597,10 @@ msgstr ""
 
 #: grillo/tools.py
 msgid "Send in \"{window}\" the message: \"{text}\""
+msgstr ""
+
+#: grillo/app_modules/taskmgr.py
+msgid "Sending"
 msgstr ""
 
 #: grillo/commands.py
@@ -3814,6 +3822,10 @@ msgstr ""
 msgid "Write to Grillo and press Enter"
 msgstr ""
 
+#: grillo/app_modules/taskmgr.py
+msgid "Writing"
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "Written"
 msgstr ""
@@ -4443,7 +4455,7 @@ msgstr ""
 msgid "no"
 msgstr ""
 
-#: grillo/chart.py grillo/chart_mode.py
+#: grillo/chart.py
 msgid "no data"
 msgstr ""
 
