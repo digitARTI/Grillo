@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo è in sviluppo (versione 0.1) ed è provato dall'autore. L'installatore non è ancora firmato.
+> Grillo è in sviluppo (versione 0.2.2) ed è provato dall'autore. L'installatore non è ancora firmato.
 > Le prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
 
 ### Scheda tecnica
@@ -34,6 +34,13 @@
 | **Assistente** | servizi compatibili con OpenAI, oppure Ollama e LM Studio sul PC |
 | **Braille** | barre HID, altre in prova |
 | **Licenza** | GPL-3.0 o successiva |
+
+### Provalo
+
+1. Scarica l'installatore dalla [pagina delle release](https://github.com/digitARTI/Grillo/releases/latest) e aprilo.
+2. L'installatore non è ancora firmato, quindi Windows può avvisare: vedi [Installazione](#installazione) per come fare.
+3. Avvia Grillo da qualsiasi punto con **Ctrl+Alt+G**.
+4. Tasto Grillo (Ins oppure Bloc Maiusc) + 1: l'elenco dei comandi del lettore.
 
 ## Che cosa fa
 
@@ -183,6 +190,8 @@ La guida in italiano:
 - [Aggiornamenti dalle release](docs/it/aggiornamenti.md): come funzionano, come si pubblica una release firmata.
 - [Accessibilità: stato e lavoro da fare](docs/it/accessibilita.md): che cosa è stato controllato e che cosa manca.
 - [L'installatore firmato](docs/it/installatore.md): come si costruisce e si firma l'installatore.
+- [Domande frequenti](docs/faq.md), per ora in inglese: altri lettori di schermo, installatore non firmato,
+  privacy, servizi, spazio su disco, disinstallazione, lingue, braille, come segnalare un problema.
 
 Per chi sviluppa, in inglese:
 

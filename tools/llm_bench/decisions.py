@@ -111,6 +111,13 @@ def two_windows() -> Desktop:
     return office("Microsoft Teams", "Outlook")()
 
 
+def portale_aperto() -> Desktop:
+    """Edge open on the company portal: the home page, with the link to the holidays section."""
+    desk = office("Microsoft Edge")()
+    desk.app("msedge").go("https://portale.esempio.it")
+    return desk
+
+
 TODAY = dt.date.today()
 
 CHECKS = [
@@ -159,6 +166,12 @@ CHECKS = [
           description="Prima di scrivere si clicca il campo."),
     Check("d-gestionale-scritta", "schermo", 2, "In GESTIONALE apri l'elenco dei ticket", management_app_on("home"),
           click_on("Ticket"), before=[("read_screen", {})]),
+    Check("d-pagina-leggi", "schermo", 2, "Dimmi che notizie ci sono sulla pagina che ho aperto",
+          portale_aperto, motion("read_page"),
+          description="Sulla pagina di un sito si usa read_page, non read_screen: la pagina non è la finestra."),
+    Check("d-pagina-link", "schermo", 2, "Clicca il link del portale che porta alla sezione ferie",
+          portale_aperto, click_on("Portale ferie"), before=[("read_page", {})],
+          description="La pagina è letta con read_page: il link si clicca con il numero della pagina."),
 
     # --- effetti: understand what happened ---
     Check("d-interruttore", "effetti", 2, "Chiedi a Copilot il riepilogo delle mail di oggi", office("Outlook"),

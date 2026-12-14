@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo is in development (version 0.1) and is tested by its author. The installer is not signed yet.
+> Grillo is in development (version 0.2.2) and is tested by its author. The installer is not signed yet.
 > Tests by people who use a screen reader every day are the most useful contribution.
 
 ### At a glance
@@ -34,6 +34,13 @@
 | **Assistant** | services compatible with OpenAI, or Ollama and LM Studio on the PC |
 | **Braille** | HID displays, others being tested |
 | **License** | GPL-3.0 or later |
+
+### Try it
+
+1. Download the installer from the [releases page](https://github.com/digitARTI/Grillo/releases/latest) and open it.
+2. The installer is not signed yet, so Windows may warn you: see [Installation](#installation) for what to do.
+3. Start Grillo from anywhere with **Ctrl+Alt+G**.
+4. Grillo key (Insert or Caps Lock) + 1: the list of the reader's commands.
 
 ## What it does
 
@@ -166,6 +173,8 @@ another reader already open.
 
 ## Documentation
 
+- [Frequently asked questions](docs/faq.md): other screen readers, the unsigned installer, privacy, services, disk
+  space, uninstalling, languages, braille, reporting a problem.
 - [The screen reader](docs/reader.md): commands, voice, web pages, screen review, braille display.
 - [The assistant and the whole application](docs/assistant.md): how the processes work together, tools,
   confirmations, supported services.

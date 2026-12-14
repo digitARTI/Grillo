@@ -585,6 +585,41 @@ def open_web(address: str) -> str:
     return f"Opened {url}"
 
 
+@tool("Reads the page of the browser in front of you: its links, its fields and what is written on it, "
+      "each with a number [N] that click uses. Use it instead of read_screen when you are on a web "
+      "page: read_screen reads the whole window, the toolbar and the tabs with the page. Before "
+      "saying you have arrived somewhere, read the page and check it is really about what was "
+      "asked: a result whose title matches is not enough.",
+      find="if given, only the elements and the texts that contain these words (optional)")
+def read_page(find: str = "") -> str:
+    from . import page
+
+    return page.read(find)
+
+
+@tool("Answers a question about the page of the browser in front of you, from the text of the page, "
+      "without reading the screen again. Use it when you need a specific answer from the page (a date, "
+      "a number, a name) instead of reading the page again: the model answers from what is written "
+      "there, and says so when the answer is not on the page.",
+      question="the question to answer about the page")
+def ask_page(question: str) -> str:
+    from . import page
+
+    return page.ask(question)
+
+
+@tool("Reports where a web mission stands: reads the page in front and says whether the goal looks "
+      "reached, what the page shows, and what is still missing if it is not. Use it before claiming "
+      "you have arrived, and when you are not sure whether to keep going: the page is read, so the "
+      "answer is about what is really there and not about a title that matches. If the site does not "
+      "have what was asked, it says so.",
+      goal="what you are looking for on the site", tried="what you already tried in this request (optional)")
+def browse_goal(goal: str, tried: str = "") -> str:
+    from . import page
+
+    return page.goal(goal, tried)
+
+
 @tool("Waits a few seconds for an app to finish loading or answering (for example Copilot or a remote session "
       "that is opening); then you get the Effect with what changed.",
       seconds="how many seconds to wait, at most 30")

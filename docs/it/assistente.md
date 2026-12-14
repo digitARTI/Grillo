@@ -125,6 +125,7 @@ Per ogni voce: se l'assistente chiede prima una conferma a voce.
 - **Elencare e portare in primo piano le finestre (senza cambiarne dimensione e posizione)**: no
 - **Premere tasti e scorciatoie, scrivere testo nella finestra attiva**: no
 - **Leggere i controlli e i testi della finestra attiva, cliccare i controlli**: no
+- **Leggere una pagina web in Edge o Chrome, rispondere a una domanda sulla pagina, dire se un obiettivo su un sito è raggiunto**: no
 - **Leggere e cliccare le app in sessione remota (OCR), guardare lo schermo con il modello**: no
 - **Aspettare che un'app carichi o risponda**: no
 - **Ricordare schermate, effetti delle azioni e note sulle app**: no
@@ -149,6 +150,19 @@ Per aggiungere uno strumento basta una funzione con `@tool` in [grillo/tools.py]
 attiva. Ogni controllo ha un numero `[N]` che resta lo stesso finché il controllo non
 cambia, e `click` lo usa per sapere esattamente cosa cliccare. `read_text` legge tutto
 quello che c'è scritto, per esempio la risposta di un assistente in una finestra o una mail.
+
+Le **pagine web** (Edge e Chrome) si leggono come pagine, non come finestre ([grillo/page.py](../../grillo/page.py)):
+- `read_page` dà i link, i titoli, i campi e il testo della pagina, senza la barra degli strumenti e le schede,
+  numerati come in `read_screen`, così `click` funziona su di loro. Dopo un clic che apre un'altra pagina, si legge
+  quella nuova;
+- `ask_page` risponde a una domanda dal testo della pagina appena letta, senza rileggerla;
+- `browse_goal` dice se l'obiettivo sul sito sembra raggiunto, cosa mostra la pagina e cosa manca ancora.
+
+Su un sito l'assistente cerca prima con la ricerca del sito e sul web una volta sola, non sfoglia le pagine dei
+risultati per cercare quello che non c'è nelle prime, legge la pagina prima di dire che è arrivato, e lo dice
+quando il sito non ha quello che è stato chiesto. Il testo della pagina va al modello del servizio che hai scelto,
+come ogni altro testo che l'assistente legge. È provato con Edge e Chrome; in una finestra che non ha una pagina
+Grillo lo dice, e l'assistente la legge con `read_screen`.
 
 Dopo ogni azione (clic, tasti, testo, apertura di app e finestre) Grillo rilegge la finestra
 e riceve l'**Effetto**, cioè cosa è comparso o sparito, se è cambiata la finestra attiva e

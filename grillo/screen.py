@@ -196,7 +196,14 @@ def _uia():
         import comtypes
         import comtypes.client
 
-        comtypes.CoInitialize()
+        try:
+            comtypes.CoInitialize()
+        except OSError:
+            # The thread is already initialized for COM another way (events.uia does it
+            # multithreaded, and web.py goes through it): that is fine too, UI Automation
+            # works in both modes. Without this, reading a page and then the window on the
+            # same thread failed with "cannot change the apartment mode".
+            pass
         comtypes.client.GetModule("UIAutomationCore.dll")
         from comtypes.gen.UIAutomationClient import CUIAutomation, IUIAutomation
 
@@ -543,6 +550,14 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
         return "", None, f"Unknown control [{n}]: read the screen again"
     hwnd, kind, name, rect = key
     import win32gui
+
+    from . import page
+
+    element = page.resolve(n)
+    if element is not None:
+        # An element of a page, read with read_page: it is in hand, and reading the window
+        # again would be slow and ambiguous (a page has many links with the same name).
+        return win32gui.GetWindowText(hwnd), Control(n, kind, name, rect, element), ""
 
     if kind == _LABEL and win32gui.GetForegroundWindow() != hwnd:
         # A text is reread only from the pixels of the foreground window: for the confirmation
