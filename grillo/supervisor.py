@@ -75,6 +75,9 @@ class Supervisor:
         self._lock = threading.Lock()
         self.hub = channel.Hub(self._message)
         self.secure_notified = False   # Windows was told (ease_of_access.notify) that this Grillo reads the secure desktop
+        # What the last copy of the settings for the secure desktop said for reader.secure_desktop (None: none asked
+        # by this supervisor). Turned off, the copy is asked once with it off, as the second net (exit code 144).
+        self._copy_says: bool | None = None
         self._secure_lock = threading.Lock()
         self._copy_lock = threading.Lock()
         self._copy_due = 0.0                 # when the copy is asked (self._clock()); one thread waits for it
@@ -348,6 +351,7 @@ class Supervisor:
                 f.process = None
                 if who == "nucleo":
                     reset_touchpad()  # the reader does not come back to restore the touchpad gestures
+                    self._tell_windows_soon(who)   # no reader: nothing of this Grillo reads the prompt either
                 if who != "assistente" and aggiorna.on_trial(aggiorna._root()):  # just updated and already broken
                     threading.Thread(target=self.updater.fail, daemon=True).start()
                     continue
@@ -364,17 +368,21 @@ class Supervisor:
         if self.exit.is_set():
             return
         with self._lock:  # the check round must not see it fall and restart it as well
-            f = self.children.get(who)
-            if f is None:
-                if who in channel.PROCESSES:  # turned off in the settings and now on
-                    self.children[who] = Child(who)
-                    self.start(who)
-                return
-            f.give_up = False
-            f.starts.clear()
-            if f.process and f.process.poll() is None:
-                self._stop(f)
-            self._start_when_gone(f, True)
+            self._restart(who)
+        self._tell_windows_soon(who)
+
+    def _restart(self, who: str) -> None:
+        f = self.children.get(who)
+        if f is None:
+            if who in channel.PROCESSES:  # turned off in the settings and now on
+                self.children[who] = Child(who)
+                self.start(who)
+            return
+        f.give_up = False
+        f.starts.clear()
+        if f.process and f.process.poll() is None:
+            self._stop(f)
+        self._start_when_gone(f, True)
 
     def stop(self, who: str) -> None:
         """Turned off in the settings: it closes and does not restart."""
@@ -387,6 +395,7 @@ class Supervisor:
             f.process = None
             log.info("Stopped %s (turned off in the settings)", who)
             self._send_pid()
+        self._tell_windows_soon(who)
 
     # --- channel -------------------------------------------------------------------------------
 
@@ -439,27 +448,54 @@ class Supervisor:
 
     # --- secure desktop --------------------------------------------------------------------------
 
+    def _reader_running(self) -> bool:
+        """The screen reader of this Grillo runs: started (general.start_reader), not stopped from the settings and
+        not given up after falling too many times. Without it, nothing of this Grillo reads the prompt either."""
+        with self._lock:
+            f = self.children.get("nucleo")
+            return f is not None and f.process is not None and not f.give_up
+
     def _tell_windows(self) -> None:
-        """Tells Windows this Grillo reads the secure desktop (or no longer does) as the settings say, and asks the
-        system task for the copy of the settings that the reduced reader will use. A failed copy goes in the log."""
+        """Tells Windows this Grillo reads the secure desktop (or no longer does) as the settings say and as long as
+        its reader runs, and asks the system task for the copy of the settings that the reduced reader will use.
+        Off (by the setting or because the reader does not run) with this install's key registered, the copy is
+        asked too, once, with reader.secure_desktop off: if Windows starts it anyway (a value 3 left by a crash, or
+        a Win+U that did not arrive) it exits with 144. A failed copy goes in the log."""
         with self._secure_lock:
             if self.exit.is_set():
                 return
-            want = ease_of_access.wanted(aggiorna._root(), bool(read("reader.secure_desktop")))
-            if want == self.secure_notified:
-                return
-            ease_of_access.notify(want)
-            self.secure_notified = want
-        if want:
-            self._ask_copy()
+            root = aggiorna._root()
+            enabled = bool(read("reader.secure_desktop")) and self._reader_running()
+            want = ease_of_access.wanted(root, enabled)
+            if want != self.secure_notified:
+                ease_of_access.notify(want)
+                self.secure_notified = want
+                ask = want
+            else:
+                ask = None
+            if ask is None and not enabled and self._copy_says is not False and ease_of_access.registered_here(root):
+                ask = False
+        if ask is not None:
+            self._ask_copy(secure=ask)
 
-    def _ask_copy(self) -> None:
+    def _tell_windows_soon(self, who: str) -> None:
+        """The reader was stopped or started (the interface, general.start_reader): Windows hears it."""
+        if who == "nucleo" and not self.exit.is_set():
+            threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
+
+    def _ask_copy(self, secure: bool = True) -> bool:
+        """secure False: the copy says reader.secure_desktop off, whatever the user's file says (the reader does not
+        run). True if the system task copied it."""
         # The values are saved by the reader or the interface, other processes: reread the file, the supervisor's
         # memory is from its start. The language is the one Grillo decided at start (a change applies at restart).
         settings.SETTINGS.reload()
-        outcome = secure_settings.request_copy(read, i18n.current_language())
+        source = read if secure else (lambda key: False if key == "reader.secure_desktop" else read(key))
+        outcome = secure_settings.request_copy(source, i18n.current_language())
         if outcome.get("esito") != secure_settings.OUTCOME:
             log.warning("The settings for the secure desktop were not copied: %s", outcome)
+            return False
+        self._copy_says = bool(secure and source("reader.secure_desktop"))
+        return True
 
     def _settings_changed(self, keys: set[str]) -> None:
         if "reader.secure_desktop" in keys:

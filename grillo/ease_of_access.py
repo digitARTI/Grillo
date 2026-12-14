@@ -62,10 +62,16 @@ def other_reader(names: Callable[[], set[str]] = _process_names) -> str | None:
     return next((name for exe, name in _READERS.items() if exe in open_ones), None)
 
 
+def registered_here(root: Path, registered=registered, all_users=install_mode.all_users) -> bool:
+    """All-users install and the ATs key is this install's: Windows may start the copy of this Grillo. Outside an
+    all-users install the registry is not even read."""
+    return bool(all_users(root) and registered(root))
+
+
 def wanted(root: Path, enabled: bool, registered=registered, other_reader=other_reader,
            all_users=install_mode.all_users) -> bool:
-    """Whether to tell Windows: all-users install, the user wants it, the key is this install's, no other reader.
-    In this order: outside an all-users install the registry is not even read."""
+    """Whether to tell Windows: all-users install, the user wants it (and the reader runs), the key is this
+    install's, no other reader. In this order: outside an all-users install the registry is not even read."""
     return bool(all_users(root) and enabled and registered(root) and other_reader() is None)
 
 

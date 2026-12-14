@@ -28,6 +28,13 @@ def test_wanted_matrix():
     assert call(other_reader=lambda: "JAWS") is False
 
 
+def test_registered_here_reads_the_registry_only_for_all_users():
+    """The ATs key is this install's: also with the setting off (the supervisor then tells the copy it is off)."""
+    assert ease_of_access.registered_here(ROOT, registered=lambda r: True, all_users=lambda r: True) is True
+    assert ease_of_access.registered_here(ROOT, registered=lambda r: False, all_users=lambda r: True) is False
+    assert ease_of_access.registered_here(ROOT, registered=_boom, all_users=lambda r: False) is False
+
+
 def test_other_reader_names():
     assert ease_of_access.other_reader(lambda: {"explorer.exe", "nvda.exe"}) == "NVDA"
     assert ease_of_access.other_reader(lambda: {"jfw.exe"}) == "JAWS"
