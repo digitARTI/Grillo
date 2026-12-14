@@ -18,7 +18,8 @@ import sys
 import threading
 import time
 
-from . import aggiorna, updater, channel
+from . import aggiorna, core_launch, updater, channel
+from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
 from .settings import read
@@ -28,9 +29,8 @@ log = logging.getLogger("grillo.supervisor")
 RESTARTS = 3          # restarts allowed per process...
 WINDOW = 300.0     # ...in these seconds
 EXIT_TIME = 3.0         # seconds a process has to close by itself before being stopped
+KILL_WAIT = 1.0         # seconds a stopped process has to be really gone
 CORE_WAIT = 20.0  # maximum seconds the assistant waits for the reader to be ready, at startup
-STUCK_AFTER = 30.0      # seconds without an "alive" from the reader thread after which the core is stopped and restarted
-JUMP = 5.0          # a check round farther than this from the previous one: the PC was suspended
 SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortcut sets it
 # The flag that starts each child (python -m grillo): parent and child come from the same grillo\ folder. The child
 # also accepts the Italian ones (--nucleo, --assistente, --interfaccia) that a supervisor up to 0.2.1 writes.
@@ -57,6 +57,12 @@ class Child:
         self.give_up = False          # fell too many times: it no longer restarts by itself
         self.last_code: int | None = None
         self.heartbeat = 0.0             # the last "alive" (time.monotonic); 0: not yet, or it does not send it
+        self.with_launcher = False      # the core started with grillo_lettore.exe (uiAccess): its own guard stops it
+        self.ready = False              # it said "pronto" (the core) since it was started
+        self.ui_access = False          # ...and said it has uiAccess: only then the supervisor leaves it to its guard
+        self.restarting = False         # how it was last started (start(restarting=...)): the fallbacks keep it
+        self.restart_pending = False    # asked to restart, but the old process is still alive: next round
+        self.pending_since = 0.0        # when that wait began (time.monotonic)
 
 
 class Supervisor:
@@ -68,6 +74,12 @@ class Supervisor:
         self._lock = threading.Lock()
         self.hub = channel.Hub(self._message)
         self.busy = False  # the assistant is listening, thinking, speaking or waiting for a confirmation
+        # The uiAccess launcher did not work (it did not start, or its core has no uiAccess): from now on the core
+        # starts with Popen, and the fallback phrase is said once, to whoever has not heard it yet.
+        self.ui_access_failed = False
+        self._fallback_to: set[str] = set()
+        self.token: str | None = None  # core_launch.token_kind(): only "limited" starts the core with the launcher
+        self._fallback_lock = threading.Lock()  # "pronto" and "collegato" arrive on different threads
         self._round_at = time.monotonic()  # the last check round (to notice suspension)
         # avvio.py says it (updated, rolled back...): GRILLO_NOTICE, or GRILLO_AVVISO from the avvio.py of
         # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
@@ -87,6 +99,9 @@ class Supervisor:
         """The environment of the Grillo that restarts. The language set by avvio.py (not by the user) does not pass: the new
         start rereads it from the settings, which may have changed in the meantime."""
         env = dict(os.environ if environment is None else environment)
+        # The core's own variables, never the new Grillo's
+        for name in (channel.ENVIRONMENT, "GRILLO_RESTARTED"):
+            env.pop(name, None)
         if env.pop("GRILLO_LANGUAGE_FROM_LAUNCHER", ""):
             env.pop("GRILLO_LANGUAGE", None)
         return env
@@ -123,15 +138,43 @@ class Supervisor:
 
     def start(self, who: str, restarting: bool = False) -> None:
         f = self.children[who]
-        environment = {**os.environ, **self.hub.environment()}
+        core_launch.forget_start_file(f.process)   # the old launcher's, if its core never read it
+        extra = self.hub.environment()
         if restarting:
-            environment["GRILLO_RESTARTED"] = "1"
-        f.process = subprocess.Popen(self._command(who), cwd=ROOT, env=environment)
+            extra["GRILLO_RESTARTED"] = "1"
+        f.process, f.with_launcher, f.ready, f.ui_access = None, False, False, False
+        f.restarting, f.restart_pending = restarting, False
+        launcher = core_launch.launcher_path(ROOT) if who == "nucleo" and not self.ui_access_failed else None
+        if launcher and self._token() == "elevated":
+            log.info("This Grillo is elevated: the core starts without the uiAccess launcher (it reads apps started "
+                     "as administrator anyway)")
+            launcher = None
+        elif launcher and self._token() != "limited":
+            log.info("This account has no administrator's token split by UAC (a standard account): the core starts "
+                     "without the uiAccess launcher, as in a per-user install")
+            launcher = None
+        elif launcher:
+            log.info("The core starts with the uiAccess launcher")
+        if launcher:
+            try:
+                f.process = core_launch.shell_start(launcher, ROOT, extra)
+                f.with_launcher = True
+            except OSError as e:
+                log.error("The uiAccess launcher did not start (%s): starting the core without it", e)
+                self._ui_access_failed()
+        if f.process is None:
+            f.process = subprocess.Popen(self._command(who), cwd=ROOT, env={**os.environ, **extra})
         f.starts.append(time.monotonic())
         f.connected = False
         f.heartbeat = 0.0
         log.info("Started %s (process %d)%s", who, f.process.pid, " again" if restarting else "")
         self._send_pid()
+
+    def _token(self) -> str:
+        """Asked once: this supervisor's token, core_launch.token_kind()."""
+        if self.token is None:
+            self.token = core_launch.token_kind()
+        return self.token
 
     def pid(self) -> dict[str, int]:
         out = {"supervisore": os.getpid()}
@@ -150,13 +193,99 @@ class Supervisor:
             out.append({"chi": who, "pid": f.process.pid if alive else None, "vivo": alive,
                         "collegato": f.connected, "avvii": len(f.starts), "rinuncia": f.give_up,
                         "ultimo_codice": f.last_code})
+            if who == "nucleo":
+                out[-1]["ui_access"] = self._ui_access_state(f)
         return out
+
+    def _ui_access_state(self, f: Child) -> str:
+        """For the diagnostics: whether the core reads the apps started as administrator."""
+        if self.ui_access_failed:
+            return "fell_back"
+        if self.token == "elevated":
+            return "yes"  # an elevated core reads the apps started as administrator without uiAccess
+        if self.token == "standard" and core_launch.launcher_path(ROOT):
+            return "standard"  # all-users install, standard account: no launcher, like a per-user install
+        if f.with_launcher:
+            return "yes" if f.ready else "pending"  # "pronto" with ui_access False would have made it fall back
+        if core_launch.launcher_path(ROOT):
+            return "pending"  # not started yet
+        return "per_user"  # per-user install: uiAccess is not expected
 
     @staticmethod
     def _who_says(who: str) -> str:
         """Who is named in a spoken message: the reader (core), the assistant or the interface."""
         return {"nucleo": _("The reader"), "assistente": _("The assistant"),
                 "interfaccia": _("The interface")}[who]
+
+    def _ui_access_failed(self) -> None:
+        """Once per supervisor: the core runs without uiAccess from now on."""
+        with self._fallback_lock:
+            if self.ui_access_failed:
+                return
+            self.ui_access_failed = True
+            self._fallback_to = {"nucleo", "interfaccia"}
+        log.error("Without uiAccess for the rest of the session: %s", "I can't read apps started as administrator.")
+
+    def _say_fallback(self) -> None:
+        """The fallback phrase, to the core and the interface that have not had it yet (each when it is there)."""
+        with self._fallback_lock:
+            if not self._fallback_to:
+                return
+            text = _("I can't read apps started as administrator.")
+            if "nucleo" in self._fallback_to and self.core_ready.is_set() and self.hub.send(
+                    "nucleo", {"t": "parla", "testo": text, "canale": "avvisi"}):
+                self._fallback_to.discard("nucleo")
+            if "interfaccia" in self._fallback_to and self.hub.send("interfaccia", {"t": "avviso", "msg": text}):
+                self._fallback_to.discard("interfaccia")
+
+    def _core_without_ui_access(self) -> None:
+        """The core started with the launcher has no uiAccess: it closes, and the normal one starts at once."""
+        with self._lock:
+            f = self.children.get("nucleo")
+            if self.exit.is_set() or f is None or not f.with_launcher or f.process is None:
+                return
+            self._stop(f)
+            if f.starts:
+                f.starts.pop()  # the fallback is not a crash: it does not count among the restarts
+            if self.exit.is_set():
+                return
+            self._start_when_gone(f, f.restarting)
+
+    def _start_when_gone(self, f: Child, restarting: bool) -> None:
+        """Starts it again only if the old process has really exited: a second core would find the GrilloLettore
+        mutex and close. Otherwise the check round starts it when the old one is gone."""
+        if f.process is not None and f.process.poll() is None:
+            log.warning("%s is still running (process %d): it restarts when it has exited", f.who, f.process.pid)
+            if not f.restart_pending and f.who == "nucleo":
+                self._say(_("The reader is still closing: it restarts when it has closed."))
+            if not f.restart_pending:
+                f.pending_since = time.monotonic()
+            f.restart_pending, f.restarting = True, restarting
+            return
+        self.start(f.who, restarting=restarting)
+
+    def _stop(self, f: Child, wait: float = EXIT_TIME) -> None:
+        """Asks the process to close ("esci" on the channel), waits up to wait seconds, then tries kill(): a core
+        with uiAccess cannot be stopped from here, its guard (core.py, Core.watchdog) does it."""
+        if f.process is None:
+            return
+        self.hub.send(f.who, {"t": "esci"})
+        if wait > 0:
+            try:
+                f.process.wait(wait)
+            except subprocess.TimeoutExpired:
+                log.warning("%s does not close: stopping it", f.who)
+            except OSError as e:  # WAIT_FAILED of a ShellProcess
+                log.warning("%s: cannot wait for it: %s", f.who, e)
+        if f.process.poll() is None:
+            try:
+                f.process.kill()
+                if wait > 0:  # the check round does not wait: it sees the end on its next turn
+                    f.process.wait(KILL_WAIT)  # TerminateProcess does not wait for the end
+            except subprocess.TimeoutExpired:
+                pass
+            except OSError as e:
+                log.warning("%s was not stopped: %s", f.who, e)
 
     def _say(self, text: str) -> None:
         """The core says it, if there is one; the interface shows it."""
@@ -177,12 +306,33 @@ class Supervisor:
                 continue
             code = f.process.poll()
             if code is None:
-                if f.heartbeat and now - f.heartbeat > STUCK_AFTER:
+                if f.restart_pending and now - f.pending_since > STUCK_AFTER:
+                    # Still no second core (it would find the mutex): if the old one ever exits, it restarts as
+                    # after a crash.
+                    log.error("%s has not closed in %.0f s: no longer waiting to restart it", who,
+                              now - f.pending_since)
+                    f.restart_pending = False
+                # A core with uiAccess cannot be stopped from here: its own guard does it (core.py, Core.watchdog).
+                # Trusting its "ui_access: True" is on purpose: it also needs with_launcher (we started it through
+                # grillo_lettore.exe), and a core that really has uiAccess has its own guard.
+                if f.heartbeat and now - f.heartbeat > STUCK_AFTER and not (f.with_launcher and f.ui_access):
                     log.error("%s has not responded for %.0f s: stopping it to restart", who, now - f.heartbeat)
                     f.heartbeat = 0.0
-                    f.process.kill()
+                    self._stop(f, wait=0)
                 continue
             f.last_code = code
+            core_launch.forget_start_file(f.process)   # the launcher may have died before its core read it
+            if f.restart_pending:  # asked to restart while the old one was still closing: now it is gone
+                self.start(who, restarting=f.restarting)
+                continue
+            if f.with_launcher and not f.ready and code == core_launch.EXIT_NO_CHANNEL:
+                # No channel key through ShellExecuteEx: core.py stops at once with this code
+                log.error("The core started with the uiAccess launcher got no channel key: starting it without")
+                self._ui_access_failed()
+                if f.starts:
+                    f.starts.pop()  # the fallback is not a crash: it does not count among the restarts
+                self.start(who, restarting=f.restarting)
+                continue
             now = time.monotonic()
             recent = [a for a in f.starts if now - a < WINDOW]
             log.warning("%s exited (code %s): starts in the last %.0f s: %d", who, code, WINDOW, len(recent))
@@ -216,12 +366,8 @@ class Supervisor:
             f.give_up = False
             f.starts.clear()
             if f.process and f.process.poll() is None:
-                self.hub.send(who, {"t": "esci"})
-                try:
-                    f.process.wait(EXIT_TIME)
-                except subprocess.TimeoutExpired:
-                    f.process.kill()
-            self.start(who, restarting=True)
+                self._stop(f)
+            self._start_when_gone(f, True)
 
     def stop(self, who: str) -> None:
         """Turned off in the settings: it closes and does not restart."""
@@ -229,12 +375,8 @@ class Supervisor:
             f = self.children.get(who)
             if f is None or f.process is None:
                 return
-            f.give_up = True
-            self.hub.send(who, {"t": "esci"})
-            try:
-                f.process.wait(EXIT_TIME)
-            except subprocess.TimeoutExpired:
-                f.process.kill()
+            f.give_up, f.restart_pending = True, False
+            self._stop(f)
             f.process = None
             log.info("Stopped %s (turned off in the settings)", who)
             self._send_pid()
@@ -247,6 +389,8 @@ class Supervisor:
             if since in self.children:
                 self.children[since].connected = True
             self.hub.send(since, {"t": "pid", "pid": self.pid()})
+            if since == "interfaccia":
+                self._say_fallback()
         elif t == "scollegato":
             if since in self.children:
                 self.children[since].connected = False
@@ -254,7 +398,18 @@ class Supervisor:
             if since in self.children:
                 self.children[since].heartbeat = time.monotonic()
         elif t == "pronto" and since == "nucleo":
+            f = self.children.get("nucleo")
+            if f is not None:
+                f.ready = True
+                f.ui_access = f.with_launcher and bool(msg.get("ui_access"))
+            if f is not None and f.with_launcher and not msg.get("ui_access"):
+                log.error("The core started with the uiAccess launcher has no uiAccess: starting it without")
+                self._ui_access_failed()
+                threading.Thread(target=self._core_without_ui_access, name="nucleo-senza-uiaccess",
+                                 daemon=True).start()
+                return
             self.core_ready.set()
+            self._say_fallback()
         elif t == "esci":
             log.info("Exit asked by %s", since)
             self.exit.set()
@@ -291,7 +446,7 @@ class Supervisor:
         for who in self.processes:
             if who != "nucleo" and "nucleo" in self.processes and not self.core_ready.is_set():
                 t0 = time.monotonic()
-                ready_flag = self.core_ready.wait(CORE_WAIT)
+                ready_flag = self._wait_for_core(t0 + CORE_WAIT)
                 log.info("Reader %s after %.1f s: starting the rest", "ready" if ready_flag else "not yet ready",
                          time.monotonic() - t0)
             if self.exit.is_set():
@@ -311,6 +466,19 @@ class Supervisor:
         self.close()
         return 0
 
+    def _wait_for_core(self, deadline: float) -> bool:
+        """Waits for the reader until deadline, with the check rounds running: a launcher's core that exits at once
+        with EXIT_NO_CHANNEL falls back now, not when the wait is over."""
+        while not self.exit.is_set():
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            if self.core_ready.wait(min(0.5, left)):
+                return True
+            with self._lock:
+                self._look()
+        return self.core_ready.is_set()
+
     def close(self) -> None:
         log.info("Closing Grillo")
         self.exit.set()
@@ -319,11 +487,7 @@ class Supervisor:
         for f in self.children.values():
             if f.process is None:
                 continue
-            try:
-                f.process.wait(max(0.1, end - time.monotonic()))
-            except subprocess.TimeoutExpired:
-                log.warning("%s does not close: stopping it", f.who)
-                f.process.kill()
+            self._stop(f, max(0.1, end - time.monotonic()))
         reset_touchpad()  # a reader stopped by force has not restored the touchpad gestures
 
 

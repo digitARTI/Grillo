@@ -1,0 +1,308 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The all-users install of the Inno installer, without installing anything: the files it carries
+(installatore/grillo.iss, firma_locale.ps1, sistema.ps1, aggiorna_attivita.xml) checked as text, and the voices copy
+of grillo.installa_passi. The real install is in test_installer_windows.py, only with the user's permission.
+"""
+
+import hashlib
+import re
+import shlex
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+INSTALLER = ROOT / "installatore"
+ISS = (INSTALLER / "grillo.iss").read_text(encoding="utf-8")
+FIRMA = (INSTALLER / "firma_locale.ps1").read_text(encoding="utf-8-sig")
+SISTEMA = (INSTALLER / "sistema.ps1").read_text(encoding="utf-8-sig")
+TASK = (INSTALLER / "aggiorna_attivita.xml").read_text(encoding="utf-8")
+NS = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+
+# The names fixed forever (docs/compat-contracts.md): written here on purpose.
+SUBJECT = "CN=Grillo (firma locale di questo PC)"
+TASK_NAME = "\\Grillo\\Aggiorna"
+SID = {"SY": "S-1-5-18", "BA": "S-1-5-32-544", "BU": "S-1-5-32-545", "AU": "S-1-5-11"}
+RIGHTS = {"FA": 0x1F01FF}
+
+
+def _installa_passi():
+    return pytest.importorskip("grillo.installa_passi")
+
+
+def _sddl_aces(sddl: str) -> tuple[bool, list[tuple[str, int, int]]]:
+    """(protected, [(SID, mask, flags)]) of a DACL in SDDL, with the few names used here."""
+    m = re.fullmatch(r"D:(P?)((?:\([^)]*\))+)", sddl)
+    assert m, sddl
+    aces = []
+    for ace in re.findall(r"\(([^)]*)\)", m.group(2)):
+        kind, flags, rights, _o, _io, sid = ace.split(";")
+        assert kind == "A"
+        flag = (1 if "OI" in flags else 0) | (2 if "CI" in flags else 0)
+        mask = RIGHTS[rights] if rights in RIGHTS else int(rights, 16)
+        aces.append((SID.get(sid, sid), mask, flag))
+    return bool(m.group(1)), aces
+
+
+def _ps_string(text: str, name: str) -> str:
+    m = re.search(rf"^\${name}\s*=\s*'([^']*)'", text, re.M)
+    assert m, name
+    return m.group(1)
+
+
+# --- the folders in %PROGRAMDATA%: the same DACLs the system task enforces --------------------------------------------
+
+def test_the_folder_dacls_are_those_of_the_system_task():
+    ap = pytest.importorskip("grillo.apply_pending")
+    assert _sddl_aces(_ps_string(SISTEMA, "SddlGrillo")) == (True, ap._folder_aces(users=True))
+    assert _sddl_aces(_ps_string(SISTEMA, "SddlSotto")) == (True, ap._folder_aces(users=False))
+
+
+def test_the_folders_made_under_grillo_are_those_of_the_task():
+    assert "$Sotto = @('stato', 'stato\\esiti', 'stato\\lavoro')" in SISTEMA
+    assert "arrivo" not in SISTEMA.replace("# ", "")  # the inbox is in each profile: no common one
+
+
+def test_the_old_folder_is_renamed_never_deleted_by_path_first():
+    # The rename does not follow anything; what is deleted afterwards is checked first (owner, DACL, no reparse).
+    assert "[IO.Directory]::Move(" in SISTEMA
+    assert "ReparsePoint" in SISTEMA
+    assert "Remove-Item" not in SISTEMA  # PowerShell 5.1 may follow junctions with -Recurse
+
+
+# --- the task --------------------------------------------------------------------------------------------------------
+
+def _task() -> ET.Element:
+    return ET.fromstring(TASK)
+
+
+def test_the_task_runs_as_system_without_triggers():
+    task = _task()
+    assert task.find("t:RegistrationInfo/t:URI", NS).text == TASK_NAME
+    principal = task.find("t:Principals/t:Principal", NS)
+    assert principal.find("t:UserId", NS).text == SID["SY"]
+    assert task.find("t:Triggers", NS) is None or len(task.find("t:Triggers", NS)) == 0
+    settings = task.find("t:Settings", NS)
+    assert settings.find("t:MultipleInstancesPolicy", NS).text == "IgnoreNew"
+    assert settings.find("t:ExecutionTimeLimit", NS).text == "PT15M"
+    assert settings.find("t:AllowStartOnDemand", NS).text == "true"
+    assert settings.find("t:DisallowStartIfOnBatteries", NS).text == "false"
+    assert settings.find("t:StopIfGoingOnBatteries", NS).text == "false"
+
+
+def test_the_task_can_be_run_but_not_changed_by_the_users():
+    sddl = _task().find("t:RegistrationInfo/t:SecurityDescriptor", NS).text
+    m = re.fullmatch(r"D:P((?:\([^)]*\))+)", sddl)
+    assert m, sddl
+    aces = {a.split(";")[5]: a.split(";")[2] for a in re.findall(r"\(([^)]*)\)", m.group(1))}
+    assert aces == {"SY": "FA", "BA": "FA", "AU": "FRFX"}
+
+
+def test_the_task_command_is_the_apply_pending_of_its_own_folder():
+    exec_ = _task().find("t:Actions/t:Exec", NS)
+    assert exec_.find("t:Command", NS).text == '"@CARTELLA@\\python\\python.exe"'
+    assert exec_.find("t:WorkingDirectory", NS).text == "@CARTELLA@"
+    words = shlex.split(exec_.find("t:Arguments", NS).text, posix=False)
+    assert words[:3] == ["-I", "-m", "grillo.installa_passi"]
+    args = _installa_passi().parse_arguments([w.strip('"') for w in words[3:]])
+    assert args.apply_pending and str(args.folder) == "@CARTELLA@"
+
+
+def test_sistema_fills_the_folder_escaped():
+    # The install folder goes in the XML escaped (an «&» in a folder name), and the file is UTF-16 for schtasks.
+    assert "@CARTELLA@" in SISTEMA and "SecurityElement]::Escape" in SISTEMA
+    assert "RegisterTaskDefinition(" in SISTEMA and "schtasks" not in SISTEMA.lower().replace("not schtasks.exe", "")
+    assert f"$Attivita = '{TASK_NAME}'" in SISTEMA
+
+
+# --- the local signature -------------------------------------------------------------------------------------------
+
+def test_the_signature_names_never_change():
+    assert _ps_string(FIRMA, "Soggetto") == SUBJECT
+    assert _ps_string(FIRMA, "Valore") == "CertificatoLocale"
+    assert "'SOFTWARE\\Grillo'" in FIRMA
+    assert "'python', 'grillo_lettore.exe'" in FIRMA
+
+
+def test_the_signature_follows_the_design():
+    for needed in ("-Type CodeSigningCert", "-KeyExportPolicy NonExportable", "-KeyLength 3072",
+                   "-HashAlgorithm SHA256", "AddYears(20)", "Cert:\\LocalMachine\\My", "-DeleteKey",
+                   "'Root', 'LocalMachine'"):
+        assert needed in FIRMA, needed
+    assert "TimestampServer" not in FIRMA
+
+
+@pytest.mark.parametrize("text", [FIRMA, SISTEMA], ids=["firma_locale", "sistema"])
+def test_the_scripts_load_modules_only_from_windows(text):
+    # Run elevated from the user's environment: no module from a folder the user can write (PSModulePath).
+    first = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    body = first[first.index(next(line for line in first if line.startswith(")"))) + 1]
+    assert body.strip() == '$env:PSModulePath = "$PSHOME\\Modules"'
+    assert "-ASecco" in text or "$ASecco" in text
+
+
+# --- grillo.iss ------------------------------------------------------------------------------------------------------
+
+def _setup(name: str) -> str:
+    m = re.search(rf"^{name}=(.*)$", ISS, re.M)
+    assert m, name
+    return m.group(1).strip()
+
+
+def test_the_installer_asks_nothing_and_allows_allusers_from_the_command_line():
+    assert _setup("PrivilegesRequired") == "lowest"
+    assert _setup("PrivilegesRequiredOverridesAllowed") == "commandline"
+    assert _setup("DefaultDirName") == "{code:DefaultDir}"
+    assert "ExpandConstant('{autopf}\\Grillo')" in ISS and "ExpandConstant('{localappdata}\\Grillo')" in ISS
+
+
+def test_the_go_back_shortcut_runs_go_back_of_its_folder():
+    line = next(line for line in ISS.splitlines() if line.startswith('Name: "{group}\\{cm:GoBackShortcut}"'))
+    assert 'Filename: "{app}\\python\\python.exe"' in line and "Check: IsAdminInstallMode" in line
+    params = re.search(r'Parameters: "((?:[^"]|"")*)"', line).group(1).replace('""', '"')
+    words = shlex.split(params, posix=False)
+    assert words[:3] == ["-I", "-m", "grillo.installa_passi"]
+    args = _installa_passi().parse_arguments([w.strip('"') for w in words[3:]])
+    assert args.roll_back and str(args.folder) == "{app}"
+    assert re.search(r"^en\.GoBackShortcut=Grillo - previous version$", ISS, re.M)
+    assert re.search(r"^it\.GoBackShortcut=Grillo - versione precedente$", ISS, re.M)
+
+
+def test_every_message_is_in_both_languages():
+    names = {lang: set(re.findall(rf"^{lang}\.(\w+)=", ISS, re.M)) for lang in ("en", "it")}
+    assert names["en"] == names["it"]
+    for new in ("VoiceAskAdmin", "VoiceStaysPerUser", "VoiceInfoAllUsers", "VoiceFinishedAllUsers",
+                "GoBackShortcut", "GoBackComment", "AllUsersFolder"):
+        assert new in names["en"], new
+
+
+def test_the_all_users_steps_run_the_scripts_from_the_install():
+    for script in ("firma_locale.ps1", "sistema.ps1", "aggiorna_attivita.xml"):
+        assert re.search(rf'^Source: "{re.escape(script)}"; DestDir: "{{app}}\\installatore";.*Check: IsAdminInstallMode',
+                         ISS, re.M), script
+    assert "-Azione Firma" in ISS and "-Azione Prepara" in ISS and "-Azione Togli" in ISS
+    assert "all-users.json" in ISS
+    assert "RegDeleteKeyIncludingSubkeys(HKLM64, 'Software\\Grillo')" in ISS
+
+
+def test_the_relaunch_is_elevated_with_allusers():
+    assert "ShellExec('runas', ExpandConstant('{srcexe}')" in ISS
+    assert "'/ALLUSERS /RELAUNCHED=yes'" in ISS
+    assert "HasParam('/CURRENTUSER')" in ISS and "WizardSilent" in ISS
+    assert "S-1-5-32-544" in ISS  # the Administrators group, also with a split token
+
+
+# --- the Piper voices of the per-user install ------------------------------------------------------------------------
+
+def _voice(folder: Path, name: str, onnx: bytes, json_: bytes) -> dict:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.onnx").write_bytes(onnx)
+    (folder / f"{name}.onnx.json").write_bytes(json_)
+    return {"nome": name, "sha256": {"onnx": hashlib.sha256(onnx).hexdigest(), "json": hashlib.sha256(json_).hexdigest()},
+            "dimensione": {"onnx": len(onnx), "json": len(json_)}}
+
+
+@pytest.fixture
+def catalog(tmp_path, monkeypatch):
+    pytest.importorskip("grillo.apply_pending")  # the opener by handle
+    from grillo import model_urls
+
+    old = tmp_path / "old" / "modelli" / "piper"
+    voices = [_voice(old, "it_IT-a-medium", b"A" * 100, b'{"a": 1}'),
+              _voice(old, "it_IT-b-medium", b"B" * 50, b'{"b": 1}')]
+    tampered = _voice(old, "it_IT-c-medium", b"C" * 10, b"{}")
+    (old / "it_IT-c-medium.onnx").write_bytes(b"X" * 10)  # same size, other content
+    voices.append(tampered)
+    voices.append({"nome": "it_IT-d-medium", "sha256": {"onnx": "0" * 64, "json": "0" * 64},
+                   "dimensione": {"onnx": 1, "json": 1}})  # not in the old install
+    monkeypatch.setattr(model_urls, "ALL_PIPER_VOICES", tuple(voices))
+    root = tmp_path / "new"
+    (root / "modelli" / "piper").mkdir(parents=True)
+    (root / "modelli" / "piper" / "it_IT-b-medium.onnx").write_bytes(b"kept")
+    (root / "modelli" / "piper" / "it_IT-b-medium.onnx.json").write_bytes(b"kept")
+    return old, root
+
+
+def test_copy_voices_copies_only_what_the_catalog_says(catalog):
+    old, root = catalog
+    copied = _installa_passi().copy_voices(old, root)
+    piper = root / "modelli" / "piper"
+    assert copied == ["it_IT-a-medium"]
+    assert (piper / "it_IT-a-medium.onnx").read_bytes() == b"A" * 100
+    assert (piper / "it_IT-a-medium.onnx.json").read_bytes() == b'{"a": 1}'
+    assert (piper / "it_IT-b-medium.onnx").read_bytes() == b"kept"  # already there: not touched
+    assert not list(piper.glob("it_IT-c-medium*"))                    # tampered: nothing of it
+    assert sorted(p.name for p in piper.iterdir()) == ["it_IT-a-medium.onnx", "it_IT-a-medium.onnx.json",
+                                                       "it_IT-b-medium.onnx", "it_IT-b-medium.onnx.json"]
+
+
+def test_copy_voices_does_not_follow_links(catalog, tmp_path):
+    old, root = catalog
+    elsewhere = tmp_path / "elsewhere.onnx"
+    elsewhere.write_bytes(b"A" * 100)
+    (old / "it_IT-a-medium.onnx").unlink()
+    try:
+        (old / "it_IT-a-medium.onnx").symlink_to(elsewhere)
+    except OSError:
+        pytest.skip("no symbolic links here")
+    assert _installa_passi().copy_voices(old, root) == []
+    assert not (root / "modelli" / "piper" / "it_IT-a-medium.onnx").exists()
+
+
+def test_copy_voices_without_an_old_folder(tmp_path):
+    pytest.importorskip("grillo.apply_pending")
+    assert _installa_passi().copy_voices(tmp_path / "missing", tmp_path / "new") == []
+
+
+def test_copy_voices_flag():
+    args = _installa_passi().parse_arguments(["--copy-voices", "C:\\old\\modelli\\piper", "--folder", "C:\\Grillo"])
+    assert args.copy_voices == Path("C:\\old\\modelli\\piper") and args.folder == Path("C:\\Grillo")
+
+
+def test_the_elevated_installer_does_not_touch_the_profile():
+    # For all the users the installer is elevated: whatever it deleted or wrote in the user's profile, a junction
+    # there (and an object manager link) could lead elsewhere. The installer that asked Windows does it, as the user.
+    profile = [line for line in ISS.splitlines()
+               if line.startswith(("Name:", "Type:")) and re.search(r"\{user(startup|desktop|programs|appdata)\}", line)]
+    assert len(profile) == 3
+    for line in profile:
+        assert "Check: not IsAdminInstallMode" in line, line
+    assert "{tmp}" not in ISS.split("function RunScript", 1)[1].split("end;", 1)[0].replace("not in {tmp}", "")
+    code = ISS.split("procedure CurUninstallStepChanged", 1)[1]
+    assert code.index("if IsAdminInstallMode then") < code.index("WantsDataRemoved()")  # no --clean-data elevated
+    assert "MakeUserShortcuts(AllUsersDir(), Code - 100)" in ISS and "function GetCustomSetupExitCode" in ISS
+
+
+def test_only_program_files_grillo_for_all_users():
+    assert "CompareText(RemoveBackslashUnlessRoot(App), ExpandConstant('{commonpf64}\\Grillo')) <> 0" in ISS
+
+
+def test_the_signature_checks_the_key_container_is_gone():
+    assert "[Security.Cryptography.CngKey]::Exists(" in FIRMA and "MachineKey" in FIRMA
+    # The name is read before the signature, and the key object closed before the key is deleted.
+    assert FIRMA.index("$contenitore = NomeChiave $c") < FIRMA.index("Set-AuthenticodeSignature -FilePath $exe")
+    assert "$rsa.Dispose()" in FIRMA.split("function NomeChiave", 1)[1].split("\n}\n", 1)[0]
+
+
+def test_a_shortcut_that_cannot_be_made_does_not_stop_the_start():
+    code = ISS.split("procedure MakeUserShortcuts", 1)[1].split("\nend;", 1)[0]
+    assert code.count("CreateShellLink(") == 2 and code.count("try") == 2 and code.count("except") == 2
+
+
+def test_started_elevated_by_others_the_per_user_options_are_hidden():
+    code = ISS.split("function ShouldSkipPage", 1)[1].split("\nend;", 1)[0]
+    assert "(PageID = wpSelectTasks) and not ForWhoInstalls()" in code
+    tasks = [line for line in ISS.split("\n[Tasks]\n", 1)[1].split("\n[", 1)[0].splitlines() if line.startswith("Name:")]
+    assert len(tasks) == 2 and all("Check: ForWhoInstalls" in line for line in tasks)
+
+
+def test_the_all_users_uninstall_says_the_data_stays():
+    assert "en.VoiceDataStays=Personal data of each user stays in their folders." in ISS
+    assert "it.VoiceDataStays=I dati personali di ogni utente restano nelle loro cartelle." in ISS
+    voce = (INSTALLER / "voce.iss").read_text(encoding="utf-8")
+    code = voce.split("procedure VoiceRemoved", 1)[1].split("\nend;", 1)[0]
+    assert "IsAdminInstallMode" in code and "CustomMessage('VoiceDataStays')" in code

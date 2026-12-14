@@ -6,6 +6,7 @@ IT policies, environment variables and, in development, the .env (see .env.examp
 from dataclasses import dataclass
 from pathlib import Path
 
+from .install_mode import all_users, data_dir
 from .settings import ROOT, read
 from .languages import profile
 
@@ -37,6 +38,8 @@ class Config:
     confirm_wait: int = read("security.confirm_timeout")  # seconds
 
     models_dir: Path = ROOT / "modelli"
+    # Whisper downloads its models at the first use: for an all-users install they go to the user's data.
+    whisper_dir: Path = (data_dir() / "modelli" / "whisper") if all_users() else (ROOT / "modelli" / "whisper")
 
     @property
     def kokoro_voice(self) -> str:

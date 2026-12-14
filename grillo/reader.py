@@ -28,7 +28,7 @@ from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
 from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, say_time, snapshot
 from .gestures import Gestures
-from . import commands, settings, spelling
+from . import command_gate, commands, elevation, settings, spelling
 from .i18n import _, current_language, ngettext, pgettext
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
@@ -465,6 +465,7 @@ class Reader:
         self._active: tuple[float, list[str]] | None = None  # object just activated: (when, earlier state)
         self._found: list = []           # results of the last search
         self._console_a = -CONSOLE_FOLLOW_UP  # when the last console output arrived
+        self.last_alive = time.monotonic()    # the last turn of the reader's thread (the core's guard reads it)
         self._heartbeat_at = 0.0              # the last "alive" sent to the supervisor (whole Grillo)
         self._window_generation = 0             # the voice generation when the whole window was requested
         self._found_index = 0
@@ -560,6 +561,7 @@ class Reader:
 
     def _run(self) -> None:
         while not self.closed.is_set():
+            self.last_alive = time.monotonic()
             now = time.perf_counter()
             if self.channel and now - self._heartbeat_at >= HEARTBEAT:
                 # From this thread, not another: it says the reader is working, not just that the process is there.
@@ -936,6 +938,8 @@ class Reader:
         t = time.perf_counter()
         if vk in (0x25, 0x26, 0x27, 0x28, 0x0D) and self.rotor_context() == "web":
             self._quick(False, False, vk, t)   # in a page in navigation the arrows and Enter are Grillo's
+            return
+        if not command_gate.input_allowed():
             return
         self._key_at, self._vk, self._word = t, vk, ""
         if vk == 0x0D:
@@ -1431,6 +1435,9 @@ class Reader:
         preceded by a neutral key so the application does not open the menu bar; from the touchpad gestures
         there is no Alt and the arrow goes alone. All "fake" keys: the hook lets them through without counting them
         (see keys.Keys._key)."""
+        if not command_gate.input_allowed():
+            return
+
         def press(vk: int, flag: int = 0) -> None:  # with the scan code, like a real key
             user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flag, 0)
 
@@ -1814,7 +1821,18 @@ class Reader:
             name = msg.get("nome", "")
             if name in {c[0] for c in COMMANDS.values()} and name not in ("close", "talk_to_assistant"):
                 log.info("Command from the channel: %s", name)
-                self._run_command(commands.method(name), time.perf_counter(), False)
+                method = commands.method(name)
+                if not command_gate.allowed(method, elevation.has_ui_access(), elevation.foreground_elevated):
+                    # With uiAccess, over an administrator's app, what arrives from the channel does not act.
+                    self.voice.say(_("In apps started as administrator, give this command from the keyboard."))
+                    return
+                # The command runs here, in this thread and to the end: the ContextVar reaches whatever it
+                # calls (the places that generate input ask command_gate.input_allowed()).
+                token = command_gate.from_channel.set(True)
+                try:
+                    self._run_command(method, time.perf_counter(), False)
+                finally:
+                    command_gate.from_channel.reset(token)
 
     def _ask_confirm(self, text: str) -> None:
         """A risky assistant action: the question is said at once and S or N is awaited."""
@@ -2202,6 +2220,8 @@ class Reader:
             mouse_click = _("Double click on") if shift else _("Right click on") if vk == 0x5D else _("Click on")
             self._exit_review(f"{mouse_click} {self._review_phrase(i)}")
         elif vk == VK["spazio"] and not ctrl:  # only the mouse over: for the suggestions that appear
+            if not command_gate.input_allowed():
+                return
             user32.SetCursorPos(*elements[i].center)
             self.voice.say(_("Mouse moved here"))
         elif ch and ch.strip():  # a letter: the next text that starts like that
@@ -2522,6 +2542,12 @@ def _other_readers() -> list[str]:
 def main(with_channel: bool = False) -> None:
     """The reader alone (python -m grillo --reader: no keys or network needed), or the core
     of the whole Grillo (with_channel: started by the supervisor, see core.py)."""
+    if with_channel:
+        from .core import channel_key_present
+        from .core_launch import EXIT_NO_CHANNEL
+
+        if not channel_key_present():
+            raise SystemExit(EXIT_NO_CHANNEL)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
     main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # lives as long as the process

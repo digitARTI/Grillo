@@ -241,6 +241,10 @@ msgstr ""
 msgid "Address ({role})"
 msgstr ""
 
+#: grillo/ui/windows.py
+msgid "Administrator apps"
+msgstr ""
+
 #: grillo/settings.py
 msgid "Advanced"
 msgstr ""
@@ -305,6 +309,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Always, without the Grillo key"
+msgstr ""
+
+#: grillo/updater.py
+msgid "An administrator's confirmation is needed: the Windows window opens."
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -1188,6 +1196,12 @@ msgstr ""
 msgid "Grillo is on. Press Grillo plus 1 for commands, plus N for the menu."
 msgstr ""
 
+#: grillo/system_task.py
+msgid ""
+"Grillo is open for another user of this PC: I cannot change it now. Try again when it is closed "
+"there."
+msgstr ""
+
 #: grillo/i18n.py
 msgid "Grillo is ready"
 msgstr ""
@@ -1286,7 +1300,7 @@ msgstr ""
 msgid "Grillo updates"
 msgstr ""
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "Grillo {version} is available, but it needs the full package: download it from the releases page."
 msgstr ""
 
@@ -1438,6 +1452,10 @@ msgstr ""
 msgid "I can't find anything on the screen"
 msgstr ""
 
+#: grillo/supervisor.py
+msgid "I can't read apps started as administrator."
+msgstr ""
+
 #: grillo/reader.py
 msgid "I can't read the screen"
 msgstr ""
@@ -1490,8 +1508,16 @@ msgstr ""
 msgid "I could not apply the update: a Grillo folder was locked. I will try again at the next start."
 msgstr ""
 
+#: grillo/apply_pending.py
+msgid "I could not apply the update: a Grillo folder was locked. Press Grillo plus U to try again."
+msgstr ""
+
 #: grillo/updater.py
 msgid "I could not download the update. Try again later."
+msgstr ""
+
+#: grillo/updater.py
+msgid "I could not go back to the previous version."
 msgstr ""
 
 #: grillo/updater.py
@@ -1583,6 +1609,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "In a field or a document, reads the word with the cursor."
+msgstr ""
+
+#: grillo/reader.py grillo/review.py
+msgid "In apps started as administrator, give this command from the keyboard."
 msgstr ""
 
 #: grillo/settings.py
@@ -2873,6 +2903,14 @@ msgstr ""
 msgid "The Grillo settings"
 msgstr ""
 
+#: grillo/system_task.py
+msgid "The Grillo update task could not be started. Try again later."
+msgstr ""
+
+#: grillo/system_task.py
+msgid "The Grillo update task did not answer. Try again later."
+msgstr ""
+
 #: grillo/settings.py
 msgid "The Kokoro voices of your language. Default: the first one."
 msgstr ""
@@ -2932,6 +2970,10 @@ msgid ""
 msgstr ""
 
 #: grillo/updater.py
+msgid "The assistant is working again: press Grillo plus U again to apply the update."
+msgstr ""
+
+#: grillo/updater.py
 msgid "The assistant is working: try again in a moment."
 msgstr ""
 
@@ -2978,7 +3020,7 @@ msgstr ""
 msgid "The downloaded update does not match: I am discarding it"
 msgstr ""
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "The downloaded update fails the check: I am discarding it"
 msgstr ""
 
@@ -2988,6 +3030,10 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "The file cannot be read: {error}"
+msgstr ""
+
+#: grillo/apply_pending.py
+msgid "The installed version cannot be read"
 msgstr ""
 
 #: grillo/supervisor.py
@@ -3036,7 +3082,7 @@ msgstr ""
 msgid "The library that checks updates is missing"
 msgstr ""
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "The manifest does not match the release"
 msgstr ""
 
@@ -3085,6 +3131,10 @@ msgstr ""
 msgid "The reader"
 msgstr ""
 
+#: grillo/supervisor.py
+msgid "The reader is still closing: it restarts when it has closed."
+msgstr ""
+
 #: grillo/settings.py
 msgid "The reader voice"
 msgstr ""
@@ -3098,6 +3148,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "The reading commands spell at once: once spells, twice spells phonetically."
+msgstr ""
+
+#: grillo/apply_pending.py
+msgid "The request to the update task is not valid: I am discarding it."
 msgstr ""
 
 #: grillo/provider.py
@@ -3118,6 +3172,10 @@ msgstr ""
 
 #: grillo/aggiorna.py
 msgid "The update address is not allowed"
+msgstr ""
+
+#: grillo/apply_pending.py
+msgid "The update could not be prepared: I am discarding it"
 msgstr ""
 
 #: grillo/aggiorna.py
@@ -3168,6 +3226,10 @@ msgstr ""
 msgid ""
 "The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply"
 " at the next start."
+msgstr ""
+
+#: grillo/updater.py
+msgid "The update is ready. When the assistant has finished, press Grillo plus U again."
 msgstr ""
 
 #: grillo/aggiorna.py
@@ -3302,6 +3364,10 @@ msgstr ""
 msgid "This is the voice of the Grillo screen reader, at the rate you chose."
 msgstr ""
 
+#: grillo/apply_pending.py
+msgid "This version is not newer than the installed one: I am discarding it"
+msgstr ""
+
 #: grillo/reader.py
 msgid "This window does not accept typing from the display"
 msgstr ""
@@ -3328,6 +3394,10 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "To close Grillo, press Grillo plus Q again"
+msgstr ""
+
+#: grillo/updater.py
+msgid "To go back to the previous version an administrator is needed."
 msgstr ""
 
 #: grillo/reader.py
@@ -3732,6 +3802,10 @@ msgstr ""
 
 #: grillo/__main__.py
 msgid "You:     {text}"
+msgstr ""
+
+#: grillo/settings.py
+msgid "a name is needed, not a path: ignored in this mode"
 msgstr ""
 
 #: grillo/commands.py
@@ -4312,8 +4386,20 @@ msgctxt "item with a check box"
 msgid "not checked"
 msgstr ""
 
+#: grillo/ui/windows.py
+msgid "not expected (per-user install)"
+msgstr ""
+
+#: grillo/ui/windows.py
+msgid "not expected (standard account)"
+msgstr ""
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not pressed"
+msgstr ""
+
+#: grillo/ui/windows.py
+msgid "not readable (fell back)"
 msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py
@@ -4327,6 +4413,10 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "not set"
+msgstr ""
+
+#: grillo/ui/windows.py
+msgid "not yet known"
 msgstr ""
 
 #: grillo/reader.py
@@ -4441,6 +4531,10 @@ msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "read only"
+msgstr ""
+
+#: grillo/ui/windows.py
+msgid "readable"
 msgstr ""
 
 #: grillo/web.py

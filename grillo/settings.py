@@ -688,6 +688,10 @@ class Settings:
                 continue
             if notice:
                 self._problem(key, origin, notice)
+            if key in _NAMES_ONLY and not _plain_name(v) and _has_ui_access():
+                # With uiAccess the core must not load a model from a folder chosen by the user.
+                self._problem(key, origin, _("a name is needed, not a path: ignored in this mode"))
+                continue
             return v, origin
         return spec.default, "predefinita"
 
@@ -1322,6 +1326,22 @@ def _open(credentials: Credentials | None = None) -> Settings:
             load_dotenv(env)
             spec.note.append(f"Import of {env} failed ({type(e).__name__}: {e}): using the .env")
     return spec
+
+
+# Settings whose value names a model or voice that is looked for in a folder: with uiAccess only a plain
+# name is accepted (no path, no hub address), so a setting cannot make the core load files from elsewhere.
+_NAMES_ONLY = ("listening.whisper", "reader.voice_piper", "assistant.voice_piper", "assistant.voice_kokoro")
+
+
+def _plain_name(value: Any) -> bool:
+    text = str(value)
+    return text == "" or (re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", text) is not None and ".." not in text)
+
+
+def _has_ui_access() -> bool:
+    from . import elevation
+
+    return elevation.has_ui_access()
 
 
 SETTINGS = _open()

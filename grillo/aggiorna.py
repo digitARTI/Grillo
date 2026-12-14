@@ -33,6 +33,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 if __package__:
     from .i18n import _
+    from .install_mode import state_dir as _state_dir
 else:
     # Loaded by path from avvio.py, before the grillo package is in place: nothing of the package may
     # be imported (it would stay in memory across the folder swap). The catalog is read directly, in
@@ -66,6 +67,12 @@ else:
     def _(text: str) -> str:
         return _catalog.gettext(text)
 
+    def _state_dir(root: Path) -> Path:
+        """install_mode.state_dir, which cannot be imported from here."""
+        if not (root / "all-users.json").exists():
+            return root / FOLDER
+        return Path(os.environ["PROGRAMDATA"]) / "Grillo" / "stato"
+
 log = logging.getLogger("grillo.aggiorna")
 
 # The public keys (Ed25519, in hexadecimal): the one in use and the spare one. A release is valid if the
@@ -80,7 +87,9 @@ FORBIDDEN = {".exe", ".dll", ".pyd", ".bat", ".cmd", ".lnk", ".msi", ".scr", ".p
 START_TRIES = 2               # unsuccessful starts after an update before going back
 RETRIES = 5                   # attempts to rename the folders (an antivirus may hold them for a moment)
 FOLDER = "aggiornamenti"
-RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+RESERVED = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", *(f"COM{i}" for i in (*range(1, 10), "¹", "²", "³")),
+            *(f"LPT{i}" for i in (*range(1, 10), "¹", "²", "³"))}
+NOT_IN_NAMES = set('<>"|?*') | {chr(i) for i in range(32)}  # Windows refuses them, or reads them as something else
 last_outcome = ""             # of the last check(): "ok" (there is a new version), "aggiornato" (up to date) or "errore" (error)
 
 
@@ -108,6 +117,8 @@ class Available:
     url_zip: str
     sha256: str
     size: int
+    manifest: bytes = b""     # the signed manifest and its signature, as downloaded: the system task checks them again
+    signature: bytes = b""
 
 
 # --- versions and signatures -----------------------------------------------------------------------------------
@@ -206,8 +217,8 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
         v = str(rel["tag_name"]).lstrip("v")
         url = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
         name = f"grillo-{v}"
-        man = verify_manifest(_fetch(url[f"{name}.json"], source, 1 << 16),
-                                 _fetch(url[f"{name}.json.sig"], source, 1 << 10), public_keys)
+        manifest, signature = _fetch(url[f"{name}.json"], source, 1 << 16), _fetch(url[f"{name}.json.sig"], source, 1 << 10)
+        man = verify_manifest(manifest, signature, public_keys)
         # Only the signed manifest is trusted, not the rest of what the API says.
         if str(man["versione"]) != v:
             raise ErroreAggiornamento(_("The manifest does not match the release"))
@@ -220,7 +231,7 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
         if base > now_base or not packages_ok(man.get("pacchetti_minimi", {})):
             return _("Grillo {version} is available, but it needs the full package: download it from the releases page.").format(version=v)
         return Available(v, str(man.get("note", "")), base, man.get("pacchetti_minimi", {}), url[f"{name}.zip"],
-                           str(man["sha256"]), int(man["dimensione"]))
+                           str(man["sha256"]), int(man["dimensione"]), manifest, signature)
     except ErroreAggiornamento as e:
         last_outcome = "errore"
         log.warning("Update check: %s", e)
@@ -278,7 +289,8 @@ def check_zip(path: Path) -> None:
                 if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0] != "grillo" or ":" in i.filename:
                     raise ErroreAggiornamento(_("The update has a path that is not allowed: I am discarding it"))
                 # Windows strips trailing dots and spaces from names, and some names are devices.
-                if any(s != s.rstrip(". ") or s.split(".")[0].upper() in RESERVED for s in p.parts):
+                if any(s != s.rstrip(". ") or s.split(".")[0].upper() in RESERVED or NOT_IN_NAMES & set(s)
+                       for s in p.parts):
                     raise ErroreAggiornamento(_("The update has a name that is not allowed: I am discarding it"))
                 if (i.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ErroreAggiornamento(_("The update has a link: I am discarding it"))
@@ -297,7 +309,14 @@ def check_zip(path: Path) -> None:
 # --- state on disk --------------------------------------------------------------------------------------
 
 def _cart(root: Path) -> Path:
-    return root / FOLDER
+    """<root>/aggiornamenti; for all users %PROGRAMDATA%\\Grillo\\stato, written only by the system task."""
+    return _state_dir(root)
+
+
+def _new_dir(root: Path) -> Path:
+    """Where the new version is extracted: aggiornamenti\\nuova; for all users grillo.nuova next to grillo\\ (same
+    volume for the rename, and the permissions of Program Files)."""
+    return root / "grillo.nuova" if (root / "all-users.json").exists() else _cart(root) / "nuova"
 
 
 def _read(path: Path, default):
@@ -315,7 +334,13 @@ def _write(path: Path, data) -> None:
 
 
 def discarded(root: Path) -> list[str]:
-    return list(_read(_cart(root) / "stato.json", {}).get("scartate", []))
+    """The discarded versions. All-users install: the users cannot read stato.json (the system task's alone), they read
+    the copy the administrator's rollback publishes, scartate.json."""
+    state = _read(_cart(root) / "stato.json", None)
+    if not isinstance(state, dict):
+        found = _read(_cart(root) / "scartate.json", [])
+        return [str(v) for v in found] if isinstance(found, list) else []
+    return list(state.get("scartate", []))
 
 
 def _discard(root: Path, version: str) -> None:
@@ -327,7 +352,7 @@ def _discard(root: Path, version: str) -> None:
 def prepare(path: Path, d: Available, root: Path) -> None:
     """Extracts the zip (already downloaded and checked) into aggiornamenti\\nuova and marks it ready."""
     check_zip(path)
-    new_one = _cart(root) / "nuova"
+    new_one = _new_dir(root)
     shutil.rmtree(new_one, ignore_errors=True)
     with zipfile.ZipFile(path) as z:
         z.extractall(new_one)
@@ -348,7 +373,7 @@ def _rename(since: Path, a: Path) -> None:
 def applica(root: Path) -> str | None:
     """Swaps grillo\\ with the ready version (Grillo must be stopped). The version applied, or None."""
     ready_flag = _cart(root) / "pronto.json"
-    new_one = _cart(root) / "nuova" / "grillo"
+    new_one = _new_dir(root) / "grillo"
     grillo, old = root / "grillo", root / "grillo.vecchia"
     if not ready_flag.exists() or not grillo.is_dir():  # without grillo\\ nothing is touched: the old one is the only copy
         return None
@@ -373,7 +398,7 @@ def applica(root: Path) -> str | None:
     try:
         _write(_cart(root) / "stato.json", {**_read(_cart(root) / "stato.json", {}), "ultima": info["versione"]})
         ready_flag.unlink(missing_ok=True)
-        shutil.rmtree(_cart(root) / "nuova", ignore_errors=True)
+        shutil.rmtree(_new_dir(root), ignore_errors=True)
     except OSError:
         log.exception("Update applied, but the state file cannot be written")
     return info["versione"]

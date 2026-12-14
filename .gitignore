@@ -26,3 +26,6 @@ nativo/nvdactl/obj/
 docs/superpowers/
 HANDOFF.md
 .superpowers/
+
+# nativo/lettore: file generati dalla compilazione
+nativo/lettore/obj/

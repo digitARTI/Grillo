@@ -10,6 +10,7 @@ import ast
 import json
 import re
 import sys
+import types
 import zipfile
 from pathlib import Path
 
@@ -20,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 pytest.importorskip("grillo.aggiorna")
+import package_check  # noqa: E402
 import publish_release as P  # noqa: E402
 
 
@@ -161,3 +163,182 @@ def test_a_rejected_push_says_how_to_recover():
     assert "git reset --hard HEAD~1" in message
     assert "origin/main" in message
     assert "run the script again" in message
+
+
+def _package(tmp_path, *, launcher=True, twin=False, gen=True, pywin32=True):
+    (tmp_path / "python").mkdir(parents=True)
+    (tmp_path / "python" / "python.exe").write_bytes(b"x")
+    if launcher:
+        (tmp_path / "python" / "grillo_lettore.exe").write_bytes(b"x")
+    if twin:
+        (tmp_path / "python" / "grillo_lettore_prova.exe").write_bytes(b"x")
+    if gen:
+        folder = tmp_path / package_check.COMTYPES_GEN
+        folder.mkdir(parents=True)
+        (folder / "__init__.py").write_text("# comtypes.gen package\n", encoding="utf-8")
+        for n, name in enumerate(package_check.COMTYPES_MODULES):
+            wrapper = f"_{n:08X}_0000_0000_C000_000000000046_0_1_0"
+            (folder / f"{name}.py").write_text(f"from enum import IntFlag\n\nimport comtypes.gen.{wrapper} as "
+                                               "__wrapper_module__\n", encoding="utf-8")
+            (folder / f"{wrapper}.py").write_text("_check_version('1.5.0', 1.0)\n", encoding="utf-8")
+    if pywin32:
+        folder = tmp_path / package_check.PYWIN32_GEN
+        folder.mkdir(parents=True)
+        (folder / "__init__.py").write_text(package_check.PYWIN32_INIT, encoding="utf-8")
+        (folder / "dicts.dat").write_bytes(package_check.PYWIN32_INDEX)
+    return tmp_path
+
+
+def test_package_without_the_pywin32_cache_is_refused(tmp_path):
+    """Without win32com\\gen_py pywin32 reads its index (a pickle) from %TEMP%: the core with uiAccess must not."""
+    assert "gen_py" in P.package_problem(_package(tmp_path, pywin32=False))
+
+
+def test_package_with_a_pywin32_index_that_is_not_empty_is_refused(tmp_path):
+    package = _package(tmp_path)
+    index = package / package_check.PYWIN32_GEN / "dicts.dat"
+    index.write_bytes(package_check.PYWIN32_INDEX + b"x")
+    assert "dicts.dat" in P.package_problem(package)
+    index.unlink()
+    assert "dicts.dat" in P.package_problem(package)
+
+
+def test_the_package_pywin32_index_is_what_gencache_reads():
+    """Two pickles, as win32com.client.gencache._LoadDicts loads them: the format version and an empty index."""
+    import io
+    import pickle
+
+    reader = pickle.Unpickler(io.BytesIO(package_check.PYWIN32_INDEX))
+    assert reader.load() == 1 and reader.load() == {}
+
+
+def test_create_package_makes_the_pywin32_cache_the_check_wants(tmp_path):
+    pytest.importorskip("dotenv")
+    pytest.importorskip("PIL")
+    pytest.importorskip("packaging")
+    import create_package as C
+
+    package = _package(tmp_path, pywin32=False)
+    site = package / package_check.PYWIN32_GEN.parent.parent
+    (site / "win32com" / "gen_py" / "3.12").mkdir(parents=True)          # what the .venv generated
+    (site / "win32com" / "gen_py" / "dicts.dat").write_bytes(b"of the .venv")
+    C.make_pywin32_gen(site)
+    assert package_check.pywin32_problem(package) is None
+    assert sorted(p.name for p in (site / "win32com" / "gen_py").iterdir()) == ["__init__.py", "dicts.dat"]
+
+
+def test_package_without_comtypes_gen_is_refused(tmp_path):
+    assert "comtypes" in P.package_problem(_package(tmp_path, gen=False))
+
+
+def test_package_with_a_comtypes_module_missing_is_refused(tmp_path):
+    package = _package(tmp_path)
+    gen = package / package_check.COMTYPES_GEN
+    (gen / "Accessibility.py").unlink()
+    assert "Accessibility.py" in P.package_problem(package)
+    wrapper = next(gen.glob("_00000002_*.py"))   # stdole's wrapper
+    wrapper.unlink()
+    (gen / "Accessibility.py").write_text("import comtypes.gen.X as __wrapper_module__\n", encoding="utf-8")
+    assert "without its module" in P.package_problem(package)
+
+
+def test_create_package_generates_comtypes_with_the_package_python(tmp_path, monkeypatch):
+    pytest.importorskip("dotenv")
+    pytest.importorskip("PIL")
+    pytest.importorskip("packaging")
+    import create_package as C
+
+    site = tmp_path / "site"
+    (site / "comtypes" / "gen" / "__pycache__").mkdir(parents=True)
+    (site / "comtypes" / "gen" / "vecchio.py").write_text("", encoding="utf-8")
+    calls = []
+
+    def run(command, **kw):
+        calls.append(command)
+        (site / "comtypes" / "gen" / "__pycache__").mkdir(parents=True)
+        return types.SimpleNamespace(returncode=0, stdout=f"{answer['gen']}\n", stderr="")
+
+    answer = {"gen": site / "comtypes" / "gen"}
+    monkeypatch.setattr(C.subprocess, "run", run)
+    C.generate_comtypes(tmp_path / "python.exe", site)
+    assert calls[0][:3] == [str(tmp_path / "python.exe"), "-E", "-s"]
+    assert calls[0][-3:] == [str(site), "UIAutomationCore.dll", "oleacc.dll"]
+    assert not (site / "comtypes" / "gen" / "vecchio.py").exists()      # generated anew
+    assert not (site / "comtypes" / "gen" / "__pycache__").exists()
+    answer["gen"] = tmp_path / "appdata" / "comtypes_cache"             # comtypes wrote to the user's cache
+    with pytest.raises(SystemExit):
+        C.generate_comtypes(tmp_path / "python.exe", site)
+
+
+def test_package_with_the_launcher_and_not_its_test_twin_is_fine(tmp_path):
+    assert P.package_problem(_package(tmp_path)) is None
+
+
+def test_package_without_the_launcher_is_refused(tmp_path):
+    assert "grillo_lettore.exe" in P.package_problem(_package(tmp_path, launcher=False))
+
+
+def test_package_with_the_test_twin_is_refused_wherever_it_is(tmp_path):
+    assert "grillo_lettore_prova.exe" in P.package_problem(_package(tmp_path, twin=True))
+    other = tmp_path / "other"
+    other.mkdir()
+    _package(other)
+    (other / "nativo").mkdir()
+    (other / "nativo" / "grillo_lettore_prova.exe").write_bytes(b"x")
+    assert "grillo_lettore_prova.exe" in P.package_problem(other)
+
+
+class _Stop(Exception):
+    """Raised by the fake build: main got past the package check."""
+
+
+def _main(monkeypatch, tmp_path, *args):
+    key = tmp_path / "outside.key"
+    key.write_text("00" * 32)
+    monkeypatch.setattr(sys, "argv", ["publish_release.py", "99.0.0", "--key", str(key), *map(str, args)])
+    monkeypatch.setattr(P, "check_base", lambda repo=ROOT: None)
+    monkeypatch.setattr(P.subprocess, "run", lambda *a, **k: types.SimpleNamespace(returncode=0, stdout="", stderr=""))
+
+    def build(*a, **k):
+        raise _Stop
+
+    monkeypatch.setattr(P, "build", build)
+    return P.main()
+
+
+def test_main_refuses_a_wrong_package_and_says_why(tmp_path, monkeypatch, capsys):
+    package = _package(tmp_path / "pkg", twin=True)
+    assert _main(monkeypatch, tmp_path, "--package", package, "--dry-run") == 1
+    assert "grillo_lettore_prova.exe" in capsys.readouterr().out
+
+
+def test_main_goes_on_with_a_good_package(tmp_path, monkeypatch, capsys):
+    package = _package(tmp_path / "pkg")
+    with pytest.raises(_Stop):
+        _main(monkeypatch, tmp_path, "--package", package, "--dry-run")
+    assert "skipped" not in capsys.readouterr().out
+
+
+def test_main_says_when_the_package_check_is_skipped(tmp_path, monkeypatch, capsys):
+    with pytest.raises(_Stop):   # it goes on: only the check is skipped, with a line
+        _main(monkeypatch, tmp_path, "--package", tmp_path / "nothing", "--dry-run")
+    assert "Package check skipped" in capsys.readouterr().out
+
+
+def test_create_package_stops_on_a_wrong_package(tmp_path):
+    pytest.importorskip("dotenv")
+    pytest.importorskip("PIL")
+    pytest.importorskip("packaging")
+    import create_package as C
+
+    C.check_package(_package(tmp_path))
+    other = tmp_path / "other"
+    other.mkdir()
+    with pytest.raises(SystemExit) as stop:
+        C.check_package(_package(other, launcher=False))
+    assert "grillo_lettore.exe" in str(stop.value)
+    twin = tmp_path / "twin"
+    twin.mkdir()
+    with pytest.raises(SystemExit) as stop:
+        C.check_package(_package(twin, twin=True))
+    assert "grillo_lettore_prova.exe" in str(stop.value)

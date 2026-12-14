@@ -21,11 +21,11 @@ import threading
 import time
 from pathlib import Path
 
-from .config import ROOT
+from .install_mode import data_dir
 
 log = logging.getLogger("grillo.memory")
 
-DIR = ROOT / "memoria"
+DIR = data_dir() / "memoria"
 SAME_SCREEN = 0.55   # minimum share of a screen's core that must be present to recognize it
 CORE = 0.5           # an element is part of the core if it is there in at least half of the visits
 OTHER_TITLE = 0.7    # with a different title the similarity counts less

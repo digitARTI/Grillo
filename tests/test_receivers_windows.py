@@ -90,6 +90,48 @@ def test_jaws_say_string_reaches_grillo(jaws):
     assert [(e[0], e[1], e[2]) for e in seen_ones] == [("detto_da_app", "Copiato", "jaws"), ("braille_da_app", "x", "jaws")]
 
 
+def _plant_volatile(below: str, value: str) -> None:
+    """A value under Grillo's volatile CLSID key, as any program of the user can write it (volatile like its parent)."""
+    import ctypes
+    import winreg
+
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    key = ctypes.c_void_p()
+    outcome = advapi.RegCreateKeyExW(ctypes.c_void_p(winreg.HKEY_CURRENT_USER),
+                                     ctypes.c_wchar_p(r"Software\Classes\CLSID" + "\\" + r.CLSID_GRILLO_JAWS + "\\" + below),
+                                     0, None, 1, winreg.KEY_WRITE, None, ctypes.byref(key), None)
+    assert not outcome, outcome
+    data = ctypes.create_unicode_buffer(value)
+    assert not advapi.RegSetValueExW(key, None, 0, winreg.REG_SZ, data, ctypes.sizeof(data))
+    advapi.RegCloseKey(key)
+
+
+def test_jaws_the_class_is_never_read_from_the_registry(jaws, tmp_path):
+    """A normal program of the user writes PythonCOM and PythonCOMPath under Grillo's class in HKCU: pywin32's own
+    factory would import its module in the reader (with uiAccess, at the level of administrators' windows). The
+    object is bound in code: the planted module never runs, and the messages arrive as before."""
+    _, seen_ones = jaws
+    signal = tmp_path / "signal.txt"
+    (tmp_path / "piantato.py").write_text(
+        f"open({str(signal)!r}, 'a').write('importato')\n"
+        "def crea():\n    raise SystemExit\n", encoding="utf-8")
+    _plant_volatile("PythonCOMPath", str(tmp_path))
+    _plant_volatile("PythonCOM", "piantato.crea")
+    _plant_volatile("PythonCOMPolicy", "piantato.crea")
+    output = _client("legato")
+    assert "SayString True" in output and "ERRORE" not in output, output
+    assert not signal.exists() and str(tmp_path) not in sys.path
+    assert [(e[1], e[2]) for e in seen_ones if e[0] == "detto_da_app"] == [("legato", "jaws")]
+
+
+def test_jaws_registers_no_pythoncom_key(jaws):
+    import winreg
+
+    with pytest.raises(OSError):
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                       r"Software\Classes\CLSID" + "\\" + r.CLSID_GRILLO_JAWS + r"\PythonCOM"))
+
+
 def test_stopped_jaws_does_not_stay_registered(jaws):
     j, _ = jaws
     assert _registered() and not r.foreign_progid()

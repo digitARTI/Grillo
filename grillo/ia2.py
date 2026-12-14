@@ -17,6 +17,8 @@ Design: docs/superpowers/specs/2026-12-05-libreoffice-design.md.
 import logging
 import os
 
+from . import elevation
+
 log = logging.getLogger("grillo.ia2")
 
 # The reader's text units (those of UI Automation, see events: character 0, word 2, line 3) and the
@@ -67,6 +69,9 @@ def types(folder: str | None = None):
     for folder in ([folder] if folder else []) + _FOLDERS:
         dll = os.path.join(folder, "UAccCOM.dll")
         if os.path.isfile(dll):
+            dll = elevation.library_path(dll)   # with uiAccess, only from protected folders
+            if dll is None:
+                continue
             try:
                 import comtypes.client
 

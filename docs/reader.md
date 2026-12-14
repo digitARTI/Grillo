@@ -307,7 +307,9 @@ touchpad](#the-rotor-on-the-touchpad))
   - If the key is already used by another command, the window says so and asks before removing it.
   - The choices are in `keys.json` (`tasti.json` in 0.1.x: it is copied at the first start, and the Italian
     command ids still work), and the reader uses them at once.
-- Known limits: it does not read apps started as administrator, nor the lock screen (that needs `uiAccess`).
+- Known limits: it reads apps started as administrator only with the all-users install, on an administrator account
+  ([below](#apps-started-as-administrator)); never the lock screen, the sign-in screen or the Windows permission
+  prompt (User Account Control).
   - **LibreOffice**: the text of Writer and Calc is read with IAccessible2 (see [LibreOffice](#libreoffice)),
     and needs LibreOffice installed normally. Without its library Grillo does what it does for any other app. Menus and
     dialogs are read; the menu bar only if LibreOffice has already turned on its accessibility. The echo of what you
@@ -319,6 +321,113 @@ touchpad](#the-rotor-on-the-touchpad))
   what Grillo+B would find, and the Windows and UI Automation events. The screen texts are masked (`--texts`
   shows them); the keyboard is not recorded. The files `tools\diagnosi-*.txt` stay on the PC (they are in
   `.gitignore`).
+
+## Apps started as administrator
+
+**What changes.** Some apps are started «as administrator» (for example Task Manager, with its graphs, or an
+installer). Windows keeps them apart from normal programs, and a screen reader that does not have a special permission
+sees nothing inside them. Grillo has that permission when it is installed **for all the users of the PC**:
+
+- **All-users install** (the installer asks for the confirmation of an administrator, once): Grillo reads the windows of
+  apps started as administrator and receives your keys there, like in every other app.
+- **Per-user install** (the installer does not ask for anything, or you refused the confirmation, or your account is
+  not an administrator): as before. Grillo does not read them, and says nothing about it while it runs (when you refuse
+  the confirmation, the installer says it in one sentence).
+- **All-users install where the permission did not work** (the launcher is not signed, the certificate was removed,
+  an antivirus took the signature away): Grillo starts the reader without the permission, as in the per-user install,
+  and says «I can't read apps started as administrator.» once, until it is closed. It tries again at the next start,
+  and writes the cause in the log.
+
+**What Grillo never reads, in either install.** The window of the Windows permission prompt (User Account Control),
+the lock screen and the sign-in screen. They are a protected part of Windows that only a screen reader registered with
+Windows can reach. That is a different project. This is why Grillo says, before the prompt opens, that a Windows
+window is about to appear.
+
+**The local signature.** Windows gives that permission only to a program that is **signed** by someone the PC trusts.
+Grillo does not buy a certificate (no cost to you): the installer makes one on your PC.
+- During the all-users install it creates a certificate called «Grillo (firma locale di questo PC)» (the name is the
+  same in every language) and puts it among the **trusted root certificates of the computer**. It is limited to
+  signing programs.
+- It uses it only to sign `grillo_lettore.exe`, the small launcher of the reader, and **destroys the private key right
+  after the signature**: nobody, not even Grillo, can sign anything else with it later. Each full install makes a new
+  one, and removes the previous one.
+- Why a root and not a simpler way: Windows checks that the signer is trusted; with a certificate of your own that
+  means adding it among the roots. Nothing else in Windows or in your apps uses it.
+- **It goes away by itself** when you uninstall Grillo.
+- To check or remove it by hand: press Windows+R, type `certlm.msc` and Enter; open «Trusted Root Certification
+  Authorities», then «Certificates», and look for «Grillo (firma locale di questo PC)». To remove it, select it and press
+  Delete. Grillo then keeps working, but does not read apps started as administrator, and says so. Its fingerprint is
+  also written in the registry, in `HKLM\Software\Grillo` (value `CertificatoLocale`).
+
+**Updates in the all-users install.** Grillo is in `Program Files`, where a normal program cannot write. So the update
+(Grillo plus U, as always) goes through a **system task**, `\Grillo\Aggiorna`, that the installer creates. Windows asks
+for no confirmation, which Grillo could not read. Grillo downloads and verifies the update as always, leaves the
+files in its own folder in your profile (`%LOCALAPPDATA%\Grillo\arrivo`), and starts the task; the task checks
+everything again (the signature, the checksum, the version, no programs inside) before it swaps the folders. The same
+task installs the Piper voices of the catalog. See [updates.md](updates.md#the-all-users-install).
+
+**Going back to the previous version.** In the all-users install only **an administrator** can go back, from the menu
+of Grillo («Go back to the previous version») or from the Start menu shortcut «Grillo - previous version». The
+Windows confirmation window opens: Grillo says so first, but it cannot read it. If you cancel it, Grillo says that an
+administrator is needed. **Grillo never goes back by itself**: if an update does not start, it says so, with the
+shortcut to use.
+
+**Commands from the channel and by voice.** Other programs and the assistant (also the commands you say to it) send
+commands to the reader through its channel. In front of an app that is, or may be, started as administrator, those programs and the assistant cannot press
+buttons or move the rotor in your place (the commands that **act**: activate the element, rotor up and down); you do it
+from the keyboard. Grillo says «In apps started as administrator, give
+this command from the keyboard.». The ones that only read or speak work as always. Otherwise a normal program could
+click in a window that Windows protects from it. The text of those windows can reach the assistant, if you ask it (see
+[assistant.md](assistant.md)).
+
+**Java and LibreOffice.** In apps started as administrator the reader loads their accessibility libraries (the Java
+Access Bridge, the one of LibreOffice) only from protected folders (`Program Files`, `Windows`). A copy in a folder that
+a normal program can write to is ignored, and Grillo writes it in the log.
+
+**Silent install by the IT department.** `Grillo-Setup-X.Y.Z.exe /VERYSILENT /ALLUSERS` from an elevated process installs
+for all the users and touches no user's profile: no desktop or sign-in shortcut, no per-user install removed, Grillo
+not started. Every user finds Grillo in the common Start menu. Without `/ALLUSERS`, a silent install is per-user.
+More in [installer.md](installer.md).
+
+**Uninstalling the all-users install.** It removes the files, the system task, the certificate, `%PROGRAMDATA%\Grillo`
+and `HKLM\Software\Grillo`. **The personal data of every user stay** (settings, memory, keys, voices downloaded in the
+profile): each user removes them from their own account (`python -m grillo.installa_passi --clean-data`).
+
+### Risks that remain (technical)
+
+The launcher runs with the permission `uiAccess` at the level of administrators' windows, so every way for a normal
+program to put code or commands in the core was closed (an isolated Python, a closed environment, only `Program Files`
+code, no input from the channel on elevated windows, no libraries from writable folders). What remains, known:
+
+- `TEMP` and the user's folders come from whoever starts the launcher: a normal program can choose them. The core
+  reads only data from there, and nothing the user wrote can name a program, a library, a module or a model to load.
+  The caches of generated code that comtypes and pywin32 keep there (`%APPDATA%\Python\…\comtypes_cache`,
+  `%TEMP%\gen_py`) are never read: with uiAccess comtypes generates in memory, and pywin32 uses only the
+  installation's `win32com\gen_py`, which the package carries with an empty index.
+- The variables in `HKCU\Environment` also reach scripts that run elevated (generic UAC bypasses, unrelated to
+  Grillo): nothing here makes them worse.
+- A user can keep the system task busy and delay the updates of the other users, at most **15 minutes** (the time
+  limit of the task).
+- The delay between checking that the foreground window is elevated and generating an input is a small window that is
+  accepted.
+- Any normal program of the user can start `grillo_lettore.exe` itself, with a start file and a channel key of its own,
+  and so get a core with uiAccess that answers it. It cannot make that core act (the commands that act are refused in
+  front of elevated windows, and no code or library of its own gets in), but it can **read**: with the reading
+  commands, and with the question for the context of the screen (`contesto?`, what the assistant uses), it gets the text
+  of the windows of apps started as administrator in that session. This is accepted, by design: the same holds for any
+  screen reader with uiAccess, and the assistant needs it. Whoever does not want it keeps the per-user install.
+- The all-users install and uninstall **remake** `%PROGRAMDATA%\Grillo`, the folder that also holds the IT policies
+  (`policies.json`, `criteri.json`): the old folder is renamed and, if only administrators ever wrote in it, deleted.
+  The policies files are copied by content into the new folder first (at the uninstall it stays with them alone), only
+  if they are plain files with one name, owned by SYSTEM or the administrators, that nobody else can change or replace;
+  otherwise the install log says they were not kept, and they go back by hand.
+- **Not verified yet:** Windows 11 24H2 (where the permission is lost if the launcher is started with the short path
+  `C:\PROGRA~1\…`; Grillo uses the long one), antivirus programs other than Windows Defender (which reports nothing),
+  a real standard account. On a standard account, and on an administrator's that UAC does not split, the core of the
+  all-users install starts **without** the launcher, as in a per-user install: the launcher is used only by an account
+  whose token UAC splits, not elevated (an administrator, or a member of another group UAC filters, such as Backup
+  Operators or Power Users). For a standard account uiAccess would be medium integrity, not
+  enough for the apps started with an administrator's credentials, and what COM reads at that level was never checked.
 
 ## Rotor
 
@@ -393,7 +502,7 @@ Limits:
   crashes while it is on, it puts them back at the next start.
 - The Windows **three and four finger** gestures (switching desktops, open windows) stay on and still work.
   Grillo ignores them.
-- With a window started **as administrator** in the foreground, the mouse block and Esc do not work there,
+- With the per-user install and a window started **as administrator** in the foreground, the mouse block and Esc do not work there,
   unless Grillo is administrator too; taps stay off, because the Windows gestures are off for every window.
 - The restore file of the Windows gestures (`%APPDATA%\Grillo\touchpad_ripristino.json`), if it is left over from
   a fall, puts the gestures back as they were then: if you changed them in the Windows settings in the meantime,
@@ -442,7 +551,11 @@ place of the receiver, on two channels:
   `nativo\grillo_nvdactl.exe`, hosts it; the reader starts and closes it
   ([how it is made](../nativo/nvdactl/LEGGIMI.md), in Italian).
 - **JAWS**: the `FreedomSci.JawsApi` object, for the apps that call it by name. Grillo registers it only for your
-  user and only while it is open.
+  user and only while it is open. **Not in the all-users install when the reader has the uiAccess permission** (see
+  [Apps started as administrator](#apps-started-as-administrator)): there the reader serves COM at the level of
+  administrators' windows, and an app started normally does not find the object (Windows answers «class not
+  registered»), so Grillo does not register it and the log says why. Apps that talk only to JAWS stay silent
+  with Grillo there.
 
 What arrives is said after what Grillo is saying, without interrupting it; a key stops it like any other reading.
 The same message sent to both channels is said only once.

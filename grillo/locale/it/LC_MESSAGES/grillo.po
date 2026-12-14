@@ -247,6 +247,10 @@ msgstr "Aggiungo Grillo al menu Start e al desktop…"
 msgid "Address ({role})"
 msgstr "Indirizzo ({role})"
 
+#: grillo/ui/windows.py
+msgid "Administrator apps"
+msgstr "App da amministratore"
+
 #: grillo/settings.py
 msgid "Advanced"
 msgstr "Avanzate"
@@ -314,6 +318,10 @@ msgstr "Alt più freccia su"
 #: grillo/commands.py
 msgid "Always, without the Grillo key"
 msgstr "Sempre, senza tasto Grillo"
+
+#: grillo/updater.py
+msgid "An administrator's confirmation is needed: the Windows window opens."
+msgstr "Serve la conferma di un amministratore: si apre la finestra di Windows."
 
 #: grillo/ui/guide.py
 msgid "An anonymous request to GitHub, with no data about you. It installs nothing unless you ask."
@@ -1232,6 +1240,14 @@ msgstr "Grillo è installato"
 msgid "Grillo is on. Press Grillo plus 1 for commands, plus N for the menu."
 msgstr "Grillo attivo. Tasto Grillo più 1 per i comandi, più N per il menu."
 
+#: grillo/system_task.py
+msgid ""
+"Grillo is open for another user of this PC: I cannot change it now. Try again when it is closed "
+"there."
+msgstr ""
+"Grillo è aperto per un altro utente di questo PC: adesso non posso cambiarlo. Riprova quando lì è"
+" chiuso."
+
 #: grillo/i18n.py
 msgid "Grillo is ready"
 msgstr "Grillo è pronto"
@@ -1338,7 +1354,7 @@ msgstr "Grillo disinstallato"
 msgid "Grillo updates"
 msgstr "Aggiornamenti di Grillo"
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "Grillo {version} is available, but it needs the full package: download it from the releases page."
 msgstr ""
 "È disponibile Grillo {version}, ma serve il pacchetto completo: scaricalo dalla pagina delle "
@@ -1518,6 +1534,10 @@ msgstr "Non riesco ad attivarlo"
 msgid "I can't find anything on the screen"
 msgstr "Sullo schermo non trovo niente"
 
+#: grillo/supervisor.py
+msgid "I can't read apps started as administrator."
+msgstr "Non posso leggere le app avviate come amministratore."
+
 #: grillo/reader.py
 msgid "I can't read the screen"
 msgstr "Non riesco a leggere lo schermo"
@@ -1576,9 +1596,19 @@ msgstr ""
 "Non sono riuscito ad applicare l'aggiornamento: una cartella di Grillo era bloccata. Riprovo al "
 "prossimo avvio."
 
+#: grillo/apply_pending.py
+msgid "I could not apply the update: a Grillo folder was locked. Press Grillo plus U to try again."
+msgstr ""
+"Non sono riuscito ad applicare l'aggiornamento: una cartella di Grillo era bloccata. Premi Grillo"
+" più U per riprovare."
+
 #: grillo/updater.py
 msgid "I could not download the update. Try again later."
 msgstr "Non sono riuscito a scaricare l'aggiornamento. Riprova più tardi."
+
+#: grillo/updater.py
+msgid "I could not go back to the previous version."
+msgstr "Non sono riuscito a tornare alla versione precedente."
 
 #: grillo/updater.py
 msgid "I could not restart Grillo. Close it and open it again yourself."
@@ -1679,6 +1709,10 @@ msgstr "In un campo o in un documento, legge la riga dove sta il cursore."
 #: grillo/commands.py
 msgid "In a field or a document, reads the word with the cursor."
 msgstr "In un campo o in un documento, legge la parola dove sta il cursore."
+
+#: grillo/reader.py grillo/review.py
+msgid "In apps started as administrator, give this command from the keyboard."
+msgstr "Nelle app da amministratore questo comando si dà dalla tastiera."
 
 #: grillo/settings.py
 msgid "In modelli\\decisore. Chosen with tools/bench_local_decider.py on 2026-11-20."
@@ -2996,6 +3030,14 @@ msgstr "Il lettore di Grillo è già aperto."
 msgid "The Grillo settings"
 msgstr "Le impostazioni di Grillo"
 
+#: grillo/system_task.py
+msgid "The Grillo update task could not be started. Try again later."
+msgstr "Non sono riuscito ad avviare l'attività di aggiornamento di Grillo. Riprova più tardi."
+
+#: grillo/system_task.py
+msgid "The Grillo update task did not answer. Try again later."
+msgstr "L'attività di aggiornamento di Grillo non ha risposto. Riprova più tardi."
+
 #: grillo/settings.py
 msgid "The Kokoro voices of your language. Default: the first one."
 msgstr "Le voci italiane di Kokoro: Sara o Nicola."
@@ -3063,6 +3105,12 @@ msgstr ""
 "più U."
 
 #: grillo/updater.py
+msgid "The assistant is working again: press Grillo plus U again to apply the update."
+msgstr ""
+"L'assistente ha ripreso a lavorare: premi di nuovo tasto Grillo più U per applicare "
+"l'aggiornamento."
+
+#: grillo/updater.py
 msgid "The assistant is working: try again in a moment."
 msgstr "L'assistente sta lavorando: riprova tra poco."
 
@@ -3115,7 +3163,7 @@ msgstr "Il motore del decisore"
 msgid "The downloaded update does not match: I am discarding it"
 msgstr "L'aggiornamento scaricato non corrisponde: lo scarto"
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "The downloaded update fails the check: I am discarding it"
 msgstr "L'aggiornamento scaricato non supera il controllo: lo scarto"
 
@@ -3126,6 +3174,10 @@ msgstr "La voce {voice} scaricata non supera il controllo: la scarto."
 #: grillo/ui/settings_window.py
 msgid "The file cannot be read: {error}"
 msgstr "Il file non si legge: {error}"
+
+#: grillo/apply_pending.py
+msgid "The installed version cannot be read"
+msgstr "Non riesco a leggere la versione installata"
 
 #: grillo/supervisor.py
 msgid "The interface"
@@ -3175,7 +3227,7 @@ msgstr ""
 msgid "The library that checks updates is missing"
 msgstr "Manca la libreria per controllare gli aggiornamenti"
 
-#: grillo/aggiorna.py
+#: grillo/aggiorna.py grillo/apply_pending.py
 msgid "The manifest does not match the release"
 msgstr "Il manifesto non corrisponde alla release"
 
@@ -3233,6 +3285,10 @@ msgstr "Il percorso è troppo lungo. Scegli una cartella più vicina alla radice
 msgid "The reader"
 msgstr "Il lettore"
 
+#: grillo/supervisor.py
+msgid "The reader is still closing: it restarts when it has closed."
+msgstr "Il lettore si sta ancora chiudendo: ripartirà appena chiuso."
+
 #: grillo/settings.py
 msgid "The reader voice"
 msgstr "La voce del lettore"
@@ -3250,6 +3306,10 @@ msgstr ""
 #: grillo/settings.py
 msgid "The reading commands spell at once: once spells, twice spells phonetically."
 msgstr "I comandi di lettura compitano subito: una volta compita, due volte compita in fonetico."
+
+#: grillo/apply_pending.py
+msgid "The request to the update task is not valid: I am discarding it."
+msgstr "La richiesta all'attività di aggiornamento non è valida: la scarto."
 
 #: grillo/provider.py
 msgid "The service"
@@ -3270,6 +3330,10 @@ msgstr "Il testo è lungo: leggilo e confermalo nella console (s/n)"
 #: grillo/aggiorna.py
 msgid "The update address is not allowed"
 msgstr "L'indirizzo dell'aggiornamento non è tra quelli ammessi"
+
+#: grillo/apply_pending.py
+msgid "The update could not be prepared: I am discarding it"
+msgstr "Non sono riuscito a preparare l'aggiornamento: lo scarto"
 
 #: grillo/aggiorna.py
 msgid "The update did not finish: I put the previous version back."
@@ -3322,6 +3386,10 @@ msgid ""
 msgstr ""
 "L'aggiornamento è pronto. Quando l'assistente ha finito premi di nuovo tasto Grillo più U, oppure"
 " si applica al prossimo avvio."
+
+#: grillo/updater.py
+msgid "The update is ready. When the assistant has finished, press Grillo plus U again."
+msgstr "L'aggiornamento è pronto. Quando l'assistente ha finito, premi di nuovo Grillo più U."
 
 #: grillo/aggiorna.py
 msgid "The update signature is not valid"
@@ -3461,6 +3529,10 @@ msgstr "Questa è la voce di Grillo a questa velocità."
 msgid "This is the voice of the Grillo screen reader, at the rate you chose."
 msgstr "Questa è la voce del lettore di Grillo, alla velocità che hai scelto."
 
+#: grillo/apply_pending.py
+msgid "This version is not newer than the installed one: I am discarding it"
+msgstr "Questa versione non è più nuova di quella installata: la scarto"
+
 #: grillo/reader.py
 msgid "This window does not accept typing from the display"
 msgstr "Questa finestra non accetta la scrittura dalla barra"
@@ -3488,6 +3560,10 @@ msgstr "Tempo per premere di nuovo un comando (millisecondi)"
 #: grillo/reader.py
 msgid "To close Grillo, press Grillo plus Q again"
 msgstr "Per chiudere Grillo premi di nuovo Grillo più Q"
+
+#: grillo/updater.py
+msgid "To go back to the previous version an administrator is needed."
+msgstr "Per tornare alla versione precedente serve un amministratore."
 
 #: grillo/reader.py
 msgid "Too long to spell"
@@ -3928,6 +4004,10 @@ msgstr "Hai collegato una barra ALVA di Optelec: Grillo non la sa ancora usare"
 #: grillo/__main__.py
 msgid "You:     {text}"
 msgstr "Tu:     {text}"
+
+#: grillo/settings.py
+msgid "a name is needed, not a path: ignored in this mode"
+msgstr "serve un nome, non un percorso: ignorato in questa modalità"
 
 #: grillo/commands.py
 msgid "a question about the screen, with the model"
@@ -4507,9 +4587,21 @@ msgctxt "item with a check box"
 msgid "not checked"
 msgstr "non spuntato"
 
+#: grillo/ui/windows.py
+msgid "not expected (per-user install)"
+msgstr "non previsto (installazione per utente)"
+
+#: grillo/ui/windows.py
+msgid "not expected (standard account)"
+msgstr "non previsto (account standard)"
+
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not pressed"
 msgstr "non premuto"
+
+#: grillo/ui/windows.py
+msgid "not readable (fell back)"
+msgstr "non le leggo (ripiegato)"
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not selected"
@@ -4523,6 +4615,10 @@ msgstr "non scelta"
 #: grillo/ui/settings_window.py
 msgid "not set"
 msgstr "non impostata"
+
+#: grillo/ui/windows.py
+msgid "not yet known"
+msgstr "non ancora noto"
 
 #: grillo/reader.py
 msgid "off"
@@ -4637,6 +4733,10 @@ msgstr "pulsante di opzione"
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "read only"
 msgstr "sola lettura"
+
+#: grillo/ui/windows.py
+msgid "readable"
+msgstr "le leggo"
 
 #: grillo/web.py
 msgid "region"

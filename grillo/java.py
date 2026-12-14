@@ -23,6 +23,7 @@ import threading
 import time
 from typing import Callable
 
+from . import elevation
 from .i18n import _, pgettext
 
 log = logging.getLogger("grillo.java")
@@ -168,6 +169,9 @@ class Bridge:
                 if path.lower() in self._tried or not os.path.exists(path):
                     continue
                 self._tried.add(path.lower())
+                path = elevation.library_path(path)   # with uiAccess, only from protected folders
+                if path is None:
+                    continue
                 ready = threading.Event()
                 threading.Thread(target=self._run, args=(path, ready), name="java", daemon=True).start()
                 ready.wait(5)

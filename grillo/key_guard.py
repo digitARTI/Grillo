@@ -22,11 +22,12 @@ import threading
 import time
 from ctypes import wintypes
 
+from . import elevation
+
 log = logging.getLogger("grillo.keys")
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
 
 _WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
@@ -56,11 +57,7 @@ user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctype
 user32.SetTimer.restype = ctypes.c_size_t
 kernel32.GetModuleHandleW.restype = ctypes.c_void_p
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
-kernel32.OpenProcess.restype = wintypes.HANDLE
 kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
-                                         ctypes.POINTER(wintypes.DWORD)]
 
 _WM_INPUT, _WM_TIMER = 0x00FF, 0x0113
 _HWND_MESSAGE = wintypes.HWND(-3)
@@ -69,50 +66,28 @@ _EVERY_MS = 1000
 _CLASS = "GrilloGuardiaTastiera"
 
 
-def _elevated(process) -> bool | None:
-    """Whether the process (a handle) runs as administrator; None if it cannot be known."""
-    token = wintypes.HANDLE()
-    if not advapi32.OpenProcessToken(process, 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
-        return None
-    try:
-        elevated, n = wintypes.DWORD(), wintypes.DWORD()
-        if not advapi32.GetTokenInformation(token, 20, ctypes.byref(elevated), 4, ctypes.byref(n)):  # TokenElevation
-            return None
-        return bool(elevated.value)
-    finally:
-        kernel32.CloseHandle(token)
-
-
 _IO: list[bool] = []
 
 
 def _io_elevated() -> bool:
     """Whether Grillo itself runs as administrator (then it sees everyone): asked only once."""
     if not _IO:
-        _IO.append(bool(_elevated(kernel32.GetCurrentProcess())))
+        _IO.append(bool(elevation.process_elevated(kernel32.GetCurrentProcess())))
     return _IO[0]
 
 
 def normal_foreground() -> bool:
     """True if in front there is a window of a program that sends keys to our hook: not
-    the secure desktop (no window), not a program started as administrator (if we are
-    not). When in doubt false: better not to put back a hook that was not detached."""
-    hwnd = user32.GetForegroundWindow()
-    if not hwnd:
-        return False
-    pid = wintypes.DWORD()
-    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    if not pid.value:
-        return False
-    if _io_elevated():
+    the secure desktop (no window), not a program started as administrator (unless we are
+    administrator too, or have uiAccess). When in doubt false: better not to put back a hook
+    that was not detached."""
+    if _io_elevated() or elevation.has_ui_access():
+        hwnd = user32.GetForegroundWindow()
+        pid = wintypes.DWORD()
+        if not hwnd or not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)) or not pid.value:
+            return False
         return True
-    process = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
-    if not process:
-        return False
-    try:
-        return _elevated(process) is False
-    finally:
-        kernel32.CloseHandle(process)
+    return elevation.foreground_elevated() is False
 
 
 class Guard:

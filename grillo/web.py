@@ -32,7 +32,7 @@ import threading
 import time
 from typing import Callable
 
-from . import events
+from . import command_gate, events
 from .i18n import _, ngettext
 from .settings import read
 from .keys import VK
@@ -448,6 +448,8 @@ class Page:
         self.voice.say(text or self._announcement(v), since=t)
         # After the voice, not before: the focus follows the cursor (so Tab restarts from here and the page
         # scrolls), but it is a question to the browser and must not delay the sound.
+        if not command_gate.input_allowed():
+            return  # a refused channel command: neither the focus nor the scroll move
         try:
             if v.tab:
                 self._mine = (v.rid, time.perf_counter())
@@ -491,7 +493,8 @@ class Page:
                 self._keys()
                 self._mine = (v.rid, time.perf_counter())
                 try:
-                    v.el.SetFocus()
+                    if command_gate.input_allowed():
+                        v.el.SetFocus()
                 except Exception:
                     pass
                 self.voice.say(_("focus mode"), since=t)

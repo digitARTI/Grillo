@@ -11,6 +11,10 @@ revision. A file that does not match is discarded: the trust is the same as the 
 When: with Grillo plus U (updater.py), if updates are not turned off, or when a
 voice "to download" is chosen in the settings. Never on its own without the user asking.
 
+In the all-users install modelli\ is in Program Files, where the user cannot write: the voice is downloaded and
+checked in the user's folder, then the system task \Grillo\Aggiorna (system_task.py) checks it again against the
+installed catalog and puts it in place.
+
 Standard library only: the supervisor and the settings window use it.
 """
 
@@ -22,8 +26,9 @@ from typing import Callable
 from urllib.parse import quote, urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from . import install_mode, system_task
 from .i18n import _
-from .model_urls import HF_URL, PIPER_REVISIONS, PIPER_VOICES, ENGLISH_PIPER_VOICES
+from .model_urls import HF_URL, KOKORO_MODEL, KOKORO_URL, KOKORO_VOICES, PIPER_REVISIONS, PIPER_VOICES, ENGLISH_PIPER_VOICES
 
 log = logging.getLogger("grillo.download_voices")
 
@@ -118,9 +123,33 @@ def download(voice: dict, where: Path | None = None, progress: Callable[[float],
     """Downloads the voice's files into where, checked. A half-downloaded or wrong file does not stay; the .json, which
     makes the voice appear in the lists, is put last. progress: from 0 to 1. stop: True to
     quit (VoiceError). If the voice is already there it does nothing."""
+    to_task = where is None and install_mode.all_users()
     where = folder() if where is None else where
     if present(voice, where):
         return
+    if to_task:
+        _download_for_task(voice, progress, stopped, open_)
+        return
+    _download_into(voice, where, progress, stopped, open_)
+
+
+def _download_for_task(voice: dict, progress, stopped, open_) -> None:
+    """All-users install: downloaded and checked in the user's folder, put in place by the system task."""
+    staging = install_mode.data_dir() / "voci_da_installare"
+    names = [voice["nome"] + ext for _key, ext in _EXTENSIONS]
+    try:
+        _download_into(voice, staging, progress, stopped, open_)
+        outcome = system_task.request({"azione": "voce", "nome": voice["nome"]}, [staging / n for n in names])
+    finally:
+        for n in names:
+            (staging / n).unlink(missing_ok=True)
+    if outcome.get("esito") != "voce_installata":
+        log.warning("Voice %s not installed by the task: %s", voice["nome"], outcome)
+        raise VoiceError(system_task.text(outcome))
+    log.info("Voice %s installed by the system task", voice["nome"])
+
+
+def _download_into(voice: dict, where: Path, progress, stopped, open_) -> None:
     where.mkdir(parents=True, exist_ok=True)
     total = sum(voice["dimensione"].values())
     done = 0
@@ -172,3 +201,26 @@ def download_all(voices: list[dict], where: Path | None = None, progress: Callab
         done += weight
         ok.append(v)
     return ok
+
+
+def install_kokoro(fetch=None) -> None:
+    """All-users install: the two Kokoro files, downloaded in the user's folder and put in modelli\\kokoro by the
+    system task, which checks them against modelli.sha256 of the install. VoiceError if it does not install them."""
+    import urllib.request
+
+    staging = install_mode.data_dir() / "voci_da_installare"
+    staging.mkdir(parents=True, exist_ok=True)
+    files = [staging / name for name in (KOKORO_MODEL, KOKORO_VOICES)]
+    try:
+        for f in files:
+            log.info("Downloading %s...", f.name)
+            (fetch or urllib.request.urlretrieve)(KOKORO_URL.format(name=f.name), f)
+        outcome = system_task.request({"azione": "voce", "nome": "kokoro"}, files, timeout=600.0)
+    finally:
+        for f in files:
+            f.unlink(missing_ok=True)
+    if outcome.get("esito") != "voce_installata":
+        log.warning("Kokoro not installed by the task: %s", outcome.get("esito"))
+        error = VoiceError(system_task.text(outcome))
+        error.outcome = str(outcome.get("esito", ""))  # tts.py remembers a refusal, not a task that was busy
+        raise error

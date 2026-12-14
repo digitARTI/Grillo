@@ -91,3 +91,36 @@ def test_which_state_changes_count_as_a_focus():
     # plain menu items send nothing else: they become "choices" or "focused"
     assert j.choice_now("enabled,focusable,visible,showing,selected") and j.choice_now("focused")
     assert not j.choice_now("enabled,visible") and not j.choice_now("") and not j.choice_now(None)
+
+
+def _tried_paths(tmp_path, monkeypatch, ui_access):
+    """Which libraries the bridge tries to load, with an app folder and a trusted one (both exist)."""
+    from grillo import elevation
+
+    app, system = tmp_path / "app" / j.LIBRARY, tmp_path / "trusted" / j.LIBRARY
+    for p in (app, system):
+        p.parent.mkdir()
+        p.write_bytes(b"MZ")
+    monkeypatch.setattr(j, "where_to_look", lambda executable: [str(app), str(system)])
+    monkeypatch.setattr(elevation, "has_ui_access", lambda: ui_access)
+    monkeypatch.setattr(elevation, "trusted_file", lambda p: "trusted" in p)
+    monkeypatch.setattr(elevation, "_resolve", lambda p: p)
+    tried = []
+
+    def run(self, path, ready):
+        tried.append(path)
+        ready.set()
+
+    monkeypatch.setattr(j.Bridge, "_run", run)
+    assert j.Bridge(lambda *_: None, lambda *_: None)._start(1) is False
+    return tried, str(app), str(system)
+
+
+def test_with_ui_access_the_app_folder_is_not_tried(tmp_path, monkeypatch):
+    tried, app, system = _tried_paths(tmp_path, monkeypatch, True)
+    assert tried == [system]
+
+
+def test_without_ui_access_the_order_is_unchanged(tmp_path, monkeypatch):
+    tried, app, system = _tried_paths(tmp_path, monkeypatch, False)
+    assert tried == [app, system]

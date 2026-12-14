@@ -20,7 +20,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import focus, menu, lines
+from . import command_gate, focus, menu, lines
 
 # comtypes and pythoncom, when they are loaded, initialize COM on the thread that loads them, and
 # usually in "apartment" mode: there the UI Automation events arrive only if the thread pumps
@@ -429,7 +429,9 @@ def walk(el, toward: str):
 
 def activate(el) -> bool:
     """Does what Enter or a click would do: press, check, choose, open; otherwise gives the focus."""
-    from comtypes.gen import UIAutomationClient as U
+    if not command_gate.input_allowed():
+        return False
+    from comtypes.gen import UIAutomationClient as U  # after the gate: a refused command needs no UIA wrapper
 
     for pid, ui, method in ((10000, U.IUIAutomationInvokePattern, "Invoke"),
                                      (10015, U.IUIAutomationTogglePattern, "Toggle"),

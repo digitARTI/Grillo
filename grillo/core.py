@@ -13,16 +13,42 @@ It is the reader of reader.py, plus the channel to the other processes:
 No Qt here: a window in the process that reads the screen blocks UI Automation.
 """
 
+import ctypes
 import logging
+import os
+import sys
+import threading
+import time
+from typing import Callable
 
 import numpy as np
 
-from .channel import Link
+from .channel import ENVIRONMENT, JUMP, STUCK_AFTER, Link
+from . import elevation
 from .settings import read
 
 log = logging.getLogger("grillo.core")
 
 EXIT_WITHIN = 1.0  # seconds the reader's thread has to take "exit" (the supervisor gives 3 in all)
+
+
+def channel_key_present(environ=os.environ) -> bool:
+    """Whether the supervisor's channel key arrived (GRILLO_CHANNEL, "address|key"): from the environment, or through
+    the uiAccess launcher from the start file (core_launch.apply_start_file). Without it the core would wait for
+    nothing: it says so in the log and stops, and the supervisor falls back."""
+    if "|" in environ.get(ENVIRONMENT, ""):
+        return True
+    log.error("No channel key (%s) from the supervisor: the core stops", ENVIRONMENT)
+    return False
+
+
+def _terminate_self() -> None:
+    """Ends this process like Reader.close(from_outside=True) does at the end (TerminateProcess, which skips the
+    DLLs' own closing). The diary is closed first."""
+    logging.shutdown()
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), 1)  # -1: this process
+    os._exit(1)
 
 
 class Core:
@@ -32,11 +58,33 @@ class Core:
         reader.channel = self.col
         reader.voice.on_spoken = lambda n, outcome: self.col.send({"t": "detto", "a": "assistente", "id": n,
                                                                  "esito": outcome})
+        if elevation.has_ui_access():  # with uiAccess the supervisor cannot stop a stuck core: it does it itself
+            self.watchdog()
+
+    def watchdog(self, stuck_after: float = STUCK_AFTER, clock: Callable[[], float] = time.monotonic,
+                 terminate: Callable[[], None] = _terminate_self, every: float = 1.0) -> threading.Thread:
+        """Stops the process if the reader's thread has not turned for stuck_after seconds (last_alive)."""
+        def run() -> None:
+            round_at, floor = clock(), float("-inf")
+            while not self.l.closed.wait(every):
+                now = clock()
+                if now - round_at > JUMP:  # the PC has just woken up: the reader's earlier turns say nothing
+                    floor = now
+                round_at = now
+                if now - max(self.l.last_alive, floor) > stuck_after:
+                    log.error("The reader thread has been stuck for more than %s s: the core stops itself",
+                              stuck_after)
+                    terminate()
+                    return
+
+        t = threading.Thread(target=run, name="guardia-nucleo", daemon=True)
+        t.start()
+        return t
 
     def ready_flag(self) -> None:
         """Voice and keyboard ready: the supervisor can start the assistant (which loads its models and
         would first take the processor away from the reader that is getting ready)."""
-        self.col.send({"t": "pronto", "a": "supervisore"})
+        self.col.send({"t": "pronto", "a": "supervisore", "ui_access": elevation.has_ui_access()})
 
     def _message(self, msg: dict, data: bytes) -> None:
         t, voice = msg.get("t"), self.l.voice

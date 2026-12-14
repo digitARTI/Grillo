@@ -25,8 +25,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 
 from grillo import aggiorna  # noqa: E402
+from package_check import package_problem  # noqa: E402
 
 SKIP = {"__pycache__"}
 
@@ -169,6 +171,8 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("version")
     ap.add_argument("--key", type=Path, dest="signing_key", help="the Ed25519 secret key file (required)")
     ap.add_argument("--notes", default="", dest="note", help="the text of the release")
+    ap.add_argument("--package", type=Path, default=ROOT / "dist" / "Grillo",
+                    help="the package folder to check, if it exists (default dist/Grillo)")
     ap.add_argument("--dry-run", action="store_true", dest="trial", help="build and check, change nothing")
     hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
     ap.add_argument("--chiave", type=Path, dest="signing_key", **hidden)
@@ -201,6 +205,14 @@ def main() -> int:
     if problem:
         print(problem)
         return 1
+    if a.package.is_dir():
+        problem = package_problem(a.package)
+        if problem:
+            print(problem)
+            return 1
+    else:
+        print(f"Package check skipped: there is no folder {a.package} (the installer's package is built with "
+              "tools/create_package.py, which checks it itself).")
     dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain"], capture_output=True, text=True).stdout.strip()
     if dirty and not a.trial:
         print("There are uncommitted changes: commit first, then publish.\n" + dirty)
