@@ -2365,6 +2365,14 @@ msgstr "Un dito in su o in giù"
 msgid "Only 60 seconds for this chart"
 msgstr "Solo 60 secondi per questo grafico"
 
+#: grillo/settings.py
+msgid ""
+"Only with Grillo installed for all the users. When a Windows prompt asks for permission, a "
+"reduced Grillo reads it with your voice and your braille display."
+msgstr ""
+"Solo con Grillo installato per tutti gli utenti. Quando una richiesta di Windows chiede il permesso, un "
+"Grillo ridotto la legge con la tua voce e la tua barra braille."
+
 #: grillo/commands.py
 msgid ""
 "Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
@@ -2556,6 +2564,10 @@ msgstr "Velocità"
 #: grillo/ui/windows.py
 msgid "Re&fresh"
 msgstr "A&ggiorna"
+
+#: grillo/settings.py
+msgid "Read Windows prompts (User Account Control)"
+msgstr "Leggere le richieste di Windows (Controllo account utente)"
 
 #: grillo/overlay.py
 #, python-brace-format

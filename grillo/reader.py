@@ -2627,6 +2627,8 @@ class Reader:
         self.apply_setting(key, v)
         if self.channel:
             self.channel.send({"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": [key]})
+            # The supervisor too (the copy for the secure desktop): the rate and the volume from the keys
+            self.channel.send({"t": "impostazioni_cambiate", "a": "supervisore", "chiavi": [key]})
         return v
 
     def speed_of(self, step: int) -> int | None:

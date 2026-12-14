@@ -270,6 +270,10 @@ def _schema() -> dict[str, Setting]:
     add("general.start_assistant", "si_no", True, N_("Start the assistant"), "generale",
         N_("When off, Grillo is only the screen reader: no model, no microphone, no network."),
         process="supervisore")
+    add("reader.secure_desktop", "si_no", True, N_("Read Windows prompts (User Account Control)"), "generale",
+        N_("Only with Grillo installed for all the users. When a Windows prompt asks for permission, a reduced "
+           "Grillo reads it with your voice and your braille display."),
+        process="supervisore", immediately=True)
     add("general.start_with_windows", "si_no", True, N_("Start Grillo when you sign in to Windows"), "generale",
         process="interfaccia", immediately=True)
     add("general.sounds", "si_no", True, N_("Grillo sounds"), "generale",
