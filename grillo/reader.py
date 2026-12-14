@@ -63,6 +63,8 @@ def _spoken_states() -> tuple[str, ...]:
             pgettext("switch", "off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
 _CHECKBOX, _COMBO_BOX, _RADIO, _TAB = 50002, 50003, 50013, 50019
 _SLIDERS = {50015, 50016}  # slider and spin box: what changes with the arrows is their value
+_DATA_ITEM = 50029  # a table cell (WinForms DataGridView): the name is the place, the content is the value
+_VALUE_KEYS = {0x26, 0x28, 0x21, 0x22}  # up, down, page up and down: they change the value of a spin field
 _MENU_ITEM = 50011
 _CELL = 50029   # DataItem: cells of Excel, Word and web tables
 ECHO_NOTICE, ECHO_LONG = 600, 5000   # characters: a notice on the bar, and at most what is put on the bar
@@ -255,6 +257,9 @@ def states(d: dict) -> list[str]:
     elif d.get("cella") and d.get("ha_valore"):  # a spreadsheet cell (app_modules/libreoffice.py): the content
         value = " ".join(str(d.get("valore") or "").split())
         out.append(value[:200] if value else pgettext("spreadsheet cell", "empty"))
+    elif kind == _DATA_ITEM and d.get("ha_valore") and " ".join(str(d.get("valore") or "").split()) not in (
+            "", " ".join(str(d.get("nome") or "").split())):
+        out.append(" ".join(str(d["valore"]).split())[:200])
     elif kind in _SLIDERS and d.get("ha_valore") and " ".join(str(d.get("valore") or "").split()):
         # The text of the value, when there is one: it says more than the number ("-0.1 dB", "center").
         # REAPER's sliders (OSARA's FX parameters, the faders) have only this.
@@ -762,6 +767,8 @@ class Reader:
             if self._say_suggestion(self._last_element):
                 self._read = None  # Windows Search: the result is in the list the field controls, not in an event
                 return
+            if self._value_changing(unit):
+                return
         self._read = None
         if unit == _SELECTION:
             chosen = self.module.selection(self._last_element or {})
@@ -793,6 +800,21 @@ class Reader:
         if self._line:
             self._formats_of(self._line[0])   # the new line: its formatting, once
         self._line_to_braille()
+
+    def _value_changing(self, unit) -> bool:
+        """Up or down in a one-line field whose line is no longer its value: the arrows are changing the value
+        (a Java spin box moves the cursor while it replaces the text, and in the middle the text is empty). The
+        line is not read: one more look says the new value, once, when it has settled (_spun_value)."""
+        u = self._last_element or {}
+        value = " ".join(str(u.get("valore") or "").split())
+        if not u.get("ha_valore") or u.get("password") or len(value) >= 200:
+            return False
+        line = self.module.text_at_cursor(u, unit)
+        if line is None or " ".join(line.split()) == value:
+            return False
+        self._read = None
+        self._verify = time.perf_counter() + AFTER_KEY
+        return True
 
     def _cursor_to_bar(self, t: float) -> None:
         """The cursor moved without a key (mouse, the app, a replacement): the line on the bar."""
@@ -1416,6 +1438,8 @@ class Reader:
         # has already been announced, and the page must be hooked all the same.
         self._focus_module(d)
         self.module.on_focus(d, user32.GetForegroundWindow())
+        if self._spun_value(d):
+            return
         before = states(self._last_element) if not self.module.reads_at_cursor(d) else states(d)
         new_ones = changes(d, [s for s in states(d) if s not in before], self._vk in _ARROWS)
         self._last_element = d
@@ -1424,6 +1448,24 @@ class Reader:
             self.voice.say(", ".join(new_ones), since=self._key_at)
             if not self.braille.with_cursor():
                 self._element_to_braille(d)  # the new tick or value also on the bar
+
+    def _spun_value(self, d: dict) -> bool:
+        """A field whose whole value changed with up or down (WinForms NumericUpDown and DomainUpDown, a
+        field with arrows beside it): the new value is said. In a field the change of value is otherwise
+        not said (writing has its echo), and the caret does not move. True if it was said."""
+        u = self._last_element
+        if (self._vk not in _VALUE_KEYS or d.get("tipo") != _FIELD or not u or u.get("tipo") != _FIELD
+                or d.get("password") or not d.get("ha_valore")):
+            return False
+        new = " ".join(str(d.get("valore") or "").split())
+        if new == " ".join(str(u.get("valore") or "").split()):
+            return False
+        self._last_element = d
+        log.info("Value changed: %s", new[:80])
+        self.voice.say(new[:200] or _("empty"), since=self._key_at)
+        if not self.braille.with_cursor():
+            self._element_to_braille(d)
+        return True
 
     # --- web pages (web.py) ---------------------------------------------------------------------
 

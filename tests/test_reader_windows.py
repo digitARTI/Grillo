@@ -128,6 +128,14 @@ def test_a_slider_with_only_the_text_of_its_value_says_it(language, reader):
     assert reader.states({"nome": "Copie", "tipo": 50016, "ha_valore": True, "valore": "3"}) == ["3"]
 
 
+def test_a_table_cell_says_its_content_after_the_name(reader):
+    # WinForms DataGridView: the name is the place ("Nome Riga 0"), the content is only in the value.
+    d = {"nome": "Nome Riga 0", "tipo": 50029, "ha_valore": True, "valore": "Mario"}
+    assert reader.phrase(d) == "Nome Riga 0, Mario"
+    assert reader.states({**d, "valore": "Nome Riga 0"}) == []      # a value equal to the name: once is enough
+    assert reader.states({**d, "valore": ""}) == []
+
+
 def test_an_option_button_only_says_whether_it_is_selected(language, reader):
     # Firefox exposes both the tick and the selection of radio buttons: once is enough
     d = {"nome": "Rosso", "tipo": 50013, "ha_spunta": True, "spunta": 0, "ha_selezione": True, "selezionato": False}
@@ -180,6 +188,8 @@ def fake(reader, monkeypatch):
     f.app_modules = Registry.stock(f, window_name=lambda hwnd: "")
     f.module = f.app_modules.default
     f._focus_module = lambda d: L._focus_module(f, d)
+    f._spun_value = lambda d: L._spun_value(f, d)
+    f._value_changing = lambda unit: L._value_changing(f, unit)
     f.answer = dict(OK)
     monkeypatch.setattr(reader.events, "focus_now", lambda: f.answer and dict(f.answer))
     monkeypatch.setattr(reader.events, "line_and_position", lambda: None)
@@ -322,6 +332,31 @@ def test_a_slider_moved_with_the_arrows_says_its_new_value(fake):
     assert f.voice.spoken_texts[-1] == "-0.1 dB"
 
 
+def test_a_number_field_changed_with_up_and_down_says_its_new_value(fake):
+    # WinForms NumericUpDown and DomainUpDown: the focus is in the field, the arrows change its whole value.
+    L, f = fake
+    field = {"nome": "Copie", "tipo": 50004, "rect": (0, 0, 80, 20), "hwnd": 3, "pid": 9, "ha_valore": True,
+             "valore": "5"}
+    f._say_suggestion = lambda d: False            # no suggestion list under the field
+    f.answer = dict(field)
+    L._look_again(f)
+    f._vk = 0x26
+    f.answer = {**field, "valore": "6"}
+    L._look_again(f)
+    assert f.voice.spoken_texts[-1] == "6"
+    f.answer = {**field, "valore": "6"}           # up in a field that does not change (a multiline text): nothing
+    L._look_again(f)
+    assert f.voice.spoken_texts[-1] == "6" and len(f.voice.spoken_texts) == 2
+    f._vk = 0x41                                   # a letter typed changes the value too: that is the echo's job
+    f.answer = {**field, "valore": "6a"}
+    L._look_again(f)
+    assert len(f.voice.spoken_texts) == 2
+    f._vk = 0x28
+    f.answer = {**field, "valore": "", "password": True}
+    L._look_again(f)
+    assert len(f.voice.spoken_texts) == 2         # never a password's value
+
+
 # --- Java programs: Windows gives the frame, the bridge gives the element (java.py) ---
 
 FRAME = {"nome": "audit-grillo swing", "tipo": 50032, "classe": "SunAwtFrame", "rect": (0, 0, 400, 500), "hwnd": 77,
@@ -432,6 +467,21 @@ def test_in_a_one_line_field_the_voice_of_the_suggestions_is_waited_for(arrow, m
     L._cursor(f, now)
     L._cursor(f, now)  # a second cursor event for the same key: the text is not requested again
     assert f.voice.spoken_texts == [] and f._read is not None and len(asked) == 1
+
+
+def test_in_a_one_line_field_a_value_changing_with_the_arrows_is_left_to_the_value(arrow, monkeypatch, reader):
+    # Java spin boxes: the caret moves while the text is replaced ("" between "Medio" and "Alto"). The line read
+    # then was "empty", or the number twice with _spun_value: the new value is said by _spun_value, once.
+    L, f = arrow
+    monkeypatch.setattr(reader.events, "more_lines", lambda: False)
+    f._say_suggestion = lambda d: False
+    f._read = (reader.events.LINE, 0.0)          # long ago: the wait for the suggestions is over
+    L._cursor(f, 1.0)
+    assert f.voice.spoken_texts == [] and f._read is None and f._verify > 0   # it looks again: the value is said there
+    monkeypatch.setattr(reader.events, "text_at_cursor", lambda unit: "mouse")   # the same value: the line as before
+    f._read, f._verify = (reader.events.LINE, 0.0), 0.0
+    L._cursor(f, 1.0)
+    assert f.voice.spoken_texts == ["mouse"]
 
 
 # --- speed, volume and echo are saved (the fixtures are in conftest.py) ---
