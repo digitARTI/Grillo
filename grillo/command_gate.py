@@ -27,6 +27,7 @@ ACTING = frozenset({"object_activate", "rotor_up", "rotor_down"})
 READING = frozenset({
     "read_focus", "read_title", "read_window", "read_ocr", "review", "describe_screen", "describe_image",
     "update", "label", "vision_label", "summarize", "ask", "read_status_bar", "read_selection", "read_line",
+    "read_word", "read_character", "spell_last",
     "read_from_here", "object_next", "object_previous", "object_parent", "object_first_child", "object_current",
     "find", "find_next", "find_previous", "change_mode", "where_am_i", "read_time", "faster", "slower", "louder",
     "quieter", "change_character_echo", "change_word_echo", "change_voice", "talk_to_assistant", "repeat_answer",
