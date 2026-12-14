@@ -19,6 +19,7 @@ def test_all_users_with_marker(tmp_path, monkeypatch):
     (root / install_mode.MARKER).write_text("{}", encoding="utf-8")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "program"))
+    monkeypatch.setattr(install_mode, "known_folder", lambda guid, token=None: None)   # as off Windows
     assert install_mode.all_users(root) is True
     assert install_mode.data_dir(root) == tmp_path / "local" / "Grillo"
     assert (tmp_path / "local" / "Grillo").is_dir()
