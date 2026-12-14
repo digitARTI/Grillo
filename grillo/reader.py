@@ -28,7 +28,7 @@ from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
 from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, say_time, snapshot
 from .gestures import Gestures
-from . import chart_mode, command_gate, commands, elevation, key_guard, settings, spelling
+from . import chart_mode, command_gate, commands, elevation, key_guard, secure_mode, secure_settings, settings, spelling
 from .i18n import _, current_language, ngettext, pgettext
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
@@ -157,6 +157,7 @@ _JOBS = {
     "notifica": "_notification",
     "notifica_subito": "_notification_now",
     "output_console": "_output_console",
+    "protetto_inizio": "_secure_start",
     "proposta_nome": "_proposed_name",
     "rapido": "_quick",
     "revisione_pronta": "_review_ready",
@@ -372,7 +373,12 @@ def _already_said(value, heard: str) -> bool:
 
 
 class Reader:
-    def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True):
+    def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True,
+                 secure: bool = False):
+        """secure: the copy on the secure desktop (reader.main_secure): no receivers, no BRLTTY, a bar looked for
+        only a few times, the base keys, no OCR."""
+        self.secure = secure
+        with_receivers = with_receivers and not secure
         self.voice = voice or Speaker()
         if self.voice.pronunciation is None:
             self.voice.pronunciation = Pronunciation()
@@ -408,10 +414,16 @@ class Reader:
                                        empty_one=0)
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
         if read("braille.enabled"):
+            # On the secure desktop: never BRLTTY (BrlAPI is a network connection), and the bar the user's Grillo
+            # did not leave is not waited for.
             self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
                                                  vendors=read("braille.manufacturer_drivers"),
-                                                 exclude={read("board.port")}, driver=read("braille.driver"),
-                                                 port=read("braille.port"), brltty=read("braille.brltty"))
+                                                 exclude={read("board.port")},
+                                                 driver="auto" if secure and read("braille.driver") == "brltty"
+                                                 else read("braille.driver"),
+                                                 port=read("braille.port"),
+                                                 brltty=False if secure else read("braille.brltty"),
+                                                 attempts=3 if secure else None)
         self.keys.on_release = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
         self.keys.on_restored = lambda: self._q.put(("tastiera_rimessa",))
         # What Grillo says for a command also goes on the bar (see _with_echo): the voice is wrapped here.
@@ -434,6 +446,7 @@ class Reader:
         bridge, web page, receivers or bars (they are None: whoever tests replaces them with their fakes).
         window_name: the foreground program for the module registry (by default none)."""
         l = cls.__new__(cls)
+        l.secure = secure_mode.ACTIVE
         l.voice = voice
         l.signals = l.java = l.announcements = l.receivers = l.intake = l.keys = l.web = None
         l._state(window_name)
@@ -444,7 +457,9 @@ class Reader:
         without it, the real program of the foreground window."""
         self.character_echo = read("keyboard.echo_characters")
         self.word_echo = read("keyboard.echo_words")
-        self.commands = commands.active_ones()    # the base keys with those chosen by the user (tasti.json)
+        # The base keys with those chosen by the user (tasti.json); on the secure desktop only the base ones:
+        # tasti.json is in the user's profile.
+        self.commands = commands.active_ones({} if self.secure else None)
         # With the whole Grillo (core.py): the channel to the other processes, and whether the assistant is there.
         self.channel = None
         self.assistant_alive = False
@@ -855,6 +870,12 @@ class Reader:
             return
         if g.keys not in ({"forward"}, {"back"}):
             self.voice.silence()   # like a keyboard key; scrolling does not: reading is followed with the finger
+        action = self._bar_map.get(braille_keys.key(g.keys))
+        if secure_mode.ACTIVE and self._bar_acts(g, action):
+            # SendInput does not reach the secure desktop: system keys, typing and routing are refused.
+            self._typing.end()
+            self._secure_refusal()
+            return
         if g.cells and not g.keys:
             self._typing.end()
             if self._studio:
@@ -867,7 +888,6 @@ class Reader:
             self._typing.end()
             self._bar_write(0, next(iter(g.keys))[len("char:"):])
             return
-        action = self._bar_map.get(braille_keys.key(g.keys))
         if action == "keys:backspace" and self._typing.cells:
             self._bar_write(*self._typing.delete())   # dot 7 inside a word: the last cell goes away
         elif action:
@@ -881,16 +901,28 @@ class Reader:
         else:
             log_bar.info("Display keys without a command: %s", g)
 
+    def _bar_acts(self, g: "braille_hid.Gesture", action: str | None) -> bool:
+        """Whether a bar gesture would send keys to the application: an action keys:, typing (dots, space, a
+        character from BRLTTY) or a routing key (study mode only reads)."""
+        if g.cells and not g.keys:
+            return not self._studio
+        if action:
+            return action.startswith("keys:")
+        return (braille_keys.only_dots(g.keys) or g.keys == {"space"}
+                or (len(g.keys) == 1 and next(iter(g.keys)).startswith("char:")))
+
     def _bar_action(self, action: str) -> None:
         kind, what = action.split(":", 1)
         if kind == "display" and what == "forward":
             # Only in a field that wraps: in a one-line one (addresses, search) down would choose a suggestion.
-            if not self.braille.forward() and self.braille.with_cursor() and self._more_lines(time.perf_counter()):
+            if (not self.braille.forward() and not secure_mode.ACTIVE and self.braille.with_cursor()
+                    and self._more_lines(time.perf_counter())):
                 # At the end of a field's line we go to the next line, from the start (as in NVDA).
                 self._bar_arrow(0x28)
                 self._bar_arrow(0x24)
         elif kind == "display" and what == "back":
-            if not self.braille.back() and self.braille.with_cursor() and self._more_lines(time.perf_counter()):
+            if (not self.braille.back() and not secure_mode.ACTIVE and self.braille.with_cursor()
+                    and self._more_lines(time.perf_counter())):
                 # At the start of a field's line we go back to the end of the previous line.
                 self._bar_arrow(0x26)
                 self._bar_arrow(0x23)
@@ -1617,12 +1649,20 @@ class Reader:
         """Runs a command of the reader (keyboard, braille keys, channel). counted: the presses in a row of the
         same method count (a reading command pressed again spells); the assistant's channel always counts 1."""
         self.voice.origin = t  # the delay is counted from the key, not from when the sentence is ready
+        if secure_mode.ACTIVE and not command_gate.secure_allowed(method):
+            log.info("Command refused on the secure desktop: %s", method)
+            self._secure_refusal()
+            return
         self._presses = (self._press_counter.press(method, t, read("keyboard.repeat_time") / 1000)
                          if counted else 1)
         try:
             self._with_echo(getattr(self, method))
         finally:
             self._presses = 1
+
+    def _secure_refusal(self) -> None:
+        """What a command, or a key of the bar, that does not go on the secure desktop says."""
+        self.voice.say(_(command_gate.SECURE_REFUSAL))
 
     def _spell_mode(self) -> str:
         """What the command being run does at this press: "read", "spell" or "phonetic"."""
@@ -1688,15 +1728,15 @@ class Reader:
         self._spell(text, self._spell_mode() == "phonetic", d)
 
     def read_title(self) -> None:
-        self._read_or_spell(_title(user32.GetForegroundWindow()), _("Untitled window"), written=False)
+        self._read_or_spell(_title(_front_window()), _("Untitled window"), written=False)
 
     def where_am_i(self) -> None:
         d = self._focus_now()
-        title = _title(user32.GetForegroundWindow()) or _("untitled window")
+        title = _title(_front_window()) or _("untitled window")
         self.voice.say(f"{title}. {phrase(d)}" if d else title)
 
     def read_window(self) -> None:
-        window = user32.GetForegroundWindow()
+        window = _front_window()
         self.voice.say(_title(window) or _("Untitled window"))
         self._window_generation = self.voice.generation()  # a key pressed meanwhile also silences the rest
         # In the background: with thousands of elements (a full folder) reading them all takes seconds, and
@@ -1706,6 +1746,19 @@ class Reader:
         timer = threading.Timer(SLOW_READING, lambda: self._q.put(("lettura_lenta", n, time.perf_counter())))
         timer.daemon = True
         timer.start()
+
+    def _secure_start(self) -> None:
+        """The copy on the secure desktop is ready: the prompt as Grillo+B reads it (title, text, program, publisher,
+        buttons), then the element with the focus, also on the bar."""
+        window = _front_window()
+        self.voice.say(_title(window) or _("Untitled window"))
+        for text in _window_phrases(window):
+            self.voice.say(text, interrupt=False)
+        d = self._focus_now()
+        if d:
+            self._last_element = d
+            self.voice.say(phrase(d), interrupt=False)
+            self._element_to_braille(d)
 
     def _slow_reading(self, n: int, t: float) -> None:
         """Grillo+B is taking long (an MMC console, a full folder): after the title, silence would seem the end."""
@@ -1736,6 +1789,9 @@ class Reader:
         self._ocr(user32.GetForegroundWindow())
 
     def _ocr(self, window: int) -> None:
+        if self.secure:
+            return   # no OCR on the secure desktop: nothing reads the pixels there
+
         def work(hwnd: int) -> str:
             try:
                 lines = understand.ocr_text(hwnd)
@@ -1958,6 +2014,8 @@ class Reader:
         self.voice.say(events.status_bar(user32.GetForegroundWindow()) or _("No status bar"))
 
     def read_selection(self) -> None:
+        if secure_mode.ACTIVE and self._refuse_password():
+            return   # on the secure desktop nothing of a password field, not even with the reading commands
         text = self.module.selection(self._last_element or {})
         if text and self._spell_mode() == "read":
             self.voice.say(_("Selected: {text}").format(text=text), written=True)
@@ -1965,6 +2023,8 @@ class Reader:
             self._read_or_spell(text, _("No selection"), element=self._last_element)   # spelled: only the selected text
 
     def read_line(self) -> None:
+        if secure_mode.ACTIVE and self._refuse_password():
+            return
         text = self.module.text_at_cursor(self._last_element or {}, events.LINE)
         if text is None:
             self.voice.say(_("There is no text to read here"), written=True)
@@ -2561,6 +2621,8 @@ class Reader:
     def volume_of(self, step: int) -> int | None:
         """Changes the volume (from 10 to 100) and saves it; returns the current one, None if blocked."""
         lo, hi = VOLUME
+        if secure_mode.ACTIVE:
+            lo = max(lo, secure_settings.MIN_VOLUME)   # the copy on the UAC prompt never goes too low to hear
         return self.change_setting("reader.volume", max(lo, min(hi, self.voice.volume + step)))
 
     def eco(self, which_one: str, on: bool | None = None) -> bool | None:
@@ -2655,6 +2717,24 @@ def _to_clipboard(text: str) -> bool:
     except Exception:
         log.exception("Copy to the clipboard failed")
         return False
+
+
+# The window of the UAC prompt (Windows 10 22H2): found by its class when Windows gives no foreground window.
+_PROMPT_CLASS = "Credential Dialog Xaml Host"
+
+
+def _front_window() -> int:
+    """The foreground window. On the secure desktop Windows gives none to the copy (GetForegroundWindow is 0): there
+    the top window of the element with the focus, or else the UAC prompt by its class."""
+    window = user32.GetForegroundWindow()
+    if window or not secure_mode.ACTIVE:
+        return window
+    hwnd = (events.focus_now() or {}).get("hwnd")
+    if hwnd:
+        root = user32.GetAncestor(hwnd, 2)  # GA_ROOT
+        if root:
+            return root
+    return user32.FindWindowW(_PROMPT_CLASS, None) or 0
 
 
 def _window_pid(hwnd: int) -> int:
@@ -2807,6 +2887,51 @@ def main(with_channel: bool = False) -> None:
         last.start()
         last.join(1.0)  # usually it is already done by close(); anyway we do not hang here
         reader_present(before)
+
+
+def main_secure() -> int:
+    """The reduced reader of the copy on the secure desktop (secure_desktop.run, secure_mode already active). Its
+    own mutex: the user's Grillo, in the same session, holds Local\\GrilloLettore. No reader_present, receivers,
+    touchpad or greeting: as soon as it is ready, the prompt and its focus (_secure_start); then it waits for the
+    secure desktop to go away (or MAX_LIFE). Returns the exit code."""
+    from . import desktop, secure_desktop
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    main_secure.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloProtetto")  # lives as long as the process
+    if ctypes.get_last_error() == 183:
+        secure_desktop.log.info("Another copy is already running")
+        return 0
+
+    def still_secure() -> bool:
+        return desktop.input_desktop_name() == desktop.WINLOGON
+
+    reader = Reader(secure=True)
+    ready, end = False, time.monotonic() + 15
+    while not reader.closed.is_set() and time.monotonic() < end and still_secure():
+        if reader.ready_flag(0.2):
+            ready = True
+            break
+    if ready:
+        secure_desktop.log.info("Ready in %.2f s", time.monotonic() - secure_desktop.started_at)
+    else:
+        secure_desktop.log.warning("Not ready after %.2f s", time.monotonic() - secure_desktop.started_at)
+    reader._q.put(("protetto_inizio",))
+    reason = secure_desktop.until_done(reader.closed, still_secure, lambda: _secure_close(reader))
+    secure_desktop.log.info("End: %s", reason)
+    return secure_desktop.EXIT_FAILED if reason == "errore" else 0
+
+
+def _secure_close(reader: Reader) -> None:
+    """The end of the copy on the secure desktop: the bar left at once to the user's Grillo, the voice silent, no
+    "Reader closed" (the user is back on his desktop). The process ends right after (secure_desktop._end), so a bar
+    that does not close within a second is not waited for."""
+    reader.closing.set()
+    reader.voice.silence()
+    if reader.bars:
+        leaving = threading.Thread(target=reader.bars.stop, name="barra-lascia", daemon=True)
+        leaving.start()
+        leaving.join(1.0)
 
 
 if __name__ == "__main__":

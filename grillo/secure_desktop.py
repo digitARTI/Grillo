@@ -10,14 +10,17 @@ Only the standard library, secure_mode, desktop, elevation and install_mode at m
 imported inside run(), after the checks (docs: reports/2026-12-14-desktop-protetto-design.md, section 3).
 """
 
+import ctypes
 import logging
 import logging.handlers
 import os
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Callable, MutableMapping, NoReturn
 
-from . import desktop, elevation, install_mode, secure_mode  # noqa: F401  (secure_mode: Tasks 2-4)
+from . import desktop, elevation, install_mode, secure_mode
 
 log = logging.getLogger("grillo.secure_desktop")
 
@@ -26,6 +29,7 @@ EXIT_NOT_WINLOGON = 141    # SYSTEM, but the input desktop is not the secure one
 EXIT_NOT_ALL_USERS = 142   # not an install for all users
 EXIT_CODE_WRITABLE = 143   # the code or Python can be changed by the user
 EXIT_DISABLED = 144        # the user turned it off (reader.secure_desktop)
+EXIT_FAILED = 1            # the reduced reader stopped on an error (its class is in the log)
 
 FOLDERID_ROAMING_APP_DATA = "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D"
 FOLDERID_PROFILE = "5E6C858F-0E22-4760-9AFE-EA3317B67173"
@@ -153,10 +157,68 @@ def _open_log() -> None:
 
 
 log_failure: str | None = None   # the class of the exception that stopped the log, if any
+started_at = time.monotonic()     # set again by run(): the "ready" of the log counts from there
+
+
+def until_done(closed: threading.Event, still_secure: Callable[[], bool], close: Callable[[], None],
+               clock: Callable[[], float] = time.monotonic, every: float = secure_mode.EVERY,
+               max_life: float = secure_mode.MAX_LIFE) -> str:
+    """Waits for the end of the copy, looking every `every` seconds: "chiuso" if closed is set (close is not
+    called), else close() and "desktop" when still_secure() is false, "tempo" past max_life seconds from the call,
+    "errore" if still_secure raises (better silent than stuck: only its class goes in the log)."""
+    start = clock()
+    while True:
+        if closed.is_set():
+            return "chiuso"
+        try:
+            secure = still_secure()
+        except Exception as error:
+            log.error("Desktop watch failed: %s", type(error).__name__)
+            close()
+            return "errore"
+        if not secure:
+            close()
+            return "desktop"
+        if clock() - start > max_life:
+            close()
+            return "tempo"
+        closed.wait(every)
+
+
+def _serve() -> int:
+    """After the checks: the secure mode with its values, the defences of a protected process (as
+    __main__.prepare_core), then the reduced reader (reader.main_secure). Its exit code; EXIT_FAILED on an error."""
+    try:
+        values: dict[str, object] = {}   # Task 4 reads them from the file the system task writes
+        secure_mode.activate(values)
+        if values.get("general.language"):
+            os.environ["GRILLO_LANGUAGE"] = str(values["general.language"])
+        # Before comtypes (events) and win32com.client (the SAPI voices): multithreaded, from the installation only.
+        sys.coinit_flags = 0
+        elevation.prepare_comtypes()
+        elevation.pywin32_gen_protected()
+        from . import reader
+
+        return reader.main_secure()
+    except Exception as error:
+        log.error("The reduced reader stopped: %s", type(error).__name__)
+        return EXIT_FAILED
+
+
+def _end(code: int) -> NoReturn:
+    """As __main__._end(code, at_once=True), without importing it: the log closed, then TerminateProcess (no
+    closing of the DLLs, which could wait), os._exit off Windows."""
+    logging.shutdown()
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.TerminateProcess(ctypes.c_void_p(-1), code)   # -1: this process
+    os._exit(code)
 
 
 def run() -> NoReturn:
-    """The secure copy: the checks, then (Tasks 2-4) the reduced reader. Always ends with SystemExit."""
+    """The secure copy: the checks, then the reduced reader. Always ends the process (SystemExit for a failed check,
+    _end afterwards)."""
+    global started_at
+    started_at = time.monotonic()
     if not elevation.is_system():   # 140: the user's copy on the Default desktop, nothing at all
         raise SystemExit(EXIT_NOT_SYSTEM)
     clean_environment(os.environ, install_mode.known_folder)
@@ -165,4 +227,7 @@ def run() -> NoReturn:
     if code is not None:   # a check failed: no log, nothing of Grillo loaded (the folder is not proven protected)
         raise SystemExit(code)
     _open_log()   # all the checks passed: the code is the installation's
-    raise SystemExit(0)   # the reduced reader comes in Tasks 2-4
+    log.info("Started")
+    code = _serve()
+    log.info("Exit code %d", code)
+    _end(code)

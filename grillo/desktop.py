@@ -6,12 +6,15 @@ Standard library only: the copy started on the secure desktop (secure_desktop.py
 """
 
 import ctypes
+import logging
 import sys
 import threading
 from ctypes import wintypes
 from typing import Callable
 
 WINLOGON = "Winlogon"
+
+log = logging.getLogger("grillo.desktop")
 
 _DESKTOP_READOBJECTS = 0x0001
 _UOI_NAME = 2
@@ -73,8 +76,15 @@ class DesktopWatch:
             self.on_change(new)
 
     def _loop(self) -> None:
+        """Until stop(). An error in probe or on_change ends the watch, with only its class in the log: a thread
+        that keeps going after a failure would look like a watch that works."""
         while not self._stop.wait(self.every):
-            self.step()
+            try:
+                self.step()
+            except Exception as error:
+                log.error("Desktop watch stopped: %s", type(error).__name__)
+                self._stop.set()
+                return
 
     def start(self) -> None:
         self._stop.clear()

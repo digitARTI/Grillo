@@ -42,7 +42,7 @@ from typing import Callable
 import numpy as np
 
 from . import events  # noqa: F401  sets multithreaded COM before pythoncom is loaded
-from . import voices
+from . import secure_mode, voices
 from .settings import read
 from .languages import is_voice_language
 
@@ -56,6 +56,7 @@ VOLUME = (10, 100)  # with silence we would not know how to come back
 _LONG, _START = 7, 4  # a piece with more than 7 words starts from the first 4
 VOICE_WAITS = (2.0, 5.0, 10.0, 30.0)  # seconds between one attempt and the next when the voice does not start
 PREPARE_AFTER = 2.0      # seconds of silence after which the voice prepares a short sentence in advance
+SECURE_PIPER_WAIT = 2.0  # seconds: on the secure desktop, Piper not ready by then means the Windows voice
 # Sentence pieces synthesized with Piper kept in memory: going back to an element (Tab forward and
 # back in a window) the name and role are not synthesized again. Only short pieces: a
 # line of text is unlikely to repeat, and each second of audio at 48 kHz weighs about 100 kB.
@@ -394,7 +395,9 @@ class Speaker:
         if attempts:
             log.info("The reader voice started at attempt %d", attempts + 1)
             self.silence_reading()  # the sentences accumulated meanwhile are old
-        piper = self._load_piper() if read("reader.engine") == "piper" else None
+        piper = None
+        if read("reader.engine") == "piper":
+            piper = self._load_piper_in_time() if secure_mode.ACTIVE else self._load_piper()
         self.engine = "piper" if piper else self._family
         self._hz = hz
         log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_name if piper else voice.Voice.GetDescription(),
@@ -501,6 +504,18 @@ class Speaker:
                 list(windows(text, v, fixed=True))
         except Exception as e:
             log.debug("Short phrase %r not prepared: %s", text, e)
+
+    def _load_piper_in_time(self):
+        """On the secure desktop the prompt is already there: Piper if it is ready within SECURE_PIPER_WAIT,
+        otherwise None and the Windows voice for the whole session (the late load is thrown away)."""
+        loaded: list = []
+        loading = threading.Thread(target=lambda: loaded.append(self._load_piper()), name="voce-piper", daemon=True)
+        loading.start()
+        loading.join(SECURE_PIPER_WAIT)
+        if loaded:
+            return loaded[0]
+        log.warning("Piper not ready in %.1f s: the Windows voice for this session", SECURE_PIPER_WAIT)
+        return None
 
     def _load_piper(self):
         """The neural voice, if the model is there (reader.voice_piper, otherwise the assistant's one).

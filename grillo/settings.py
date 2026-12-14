@@ -50,7 +50,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from . import migrate
+from . import migrate, secure_mode
 from .i18n import N_, _
 from .languages import all_profiles
 
@@ -620,10 +620,12 @@ class Credentials:
 class Settings:
     def __init__(self, user_file: Path | None, policy_files: list[Path],
                  environment: Mapping[str, str] | None = None, credentials: Credentials | None = None,
-                 machine: tuple[Path, ...] | list[Path] = ()):
+                 machine: tuple[Path, ...] | list[Path] = (), fixed: Mapping[str, Any] | None = None):
         """policies_files: from weakest to strongest (the package, then the machine). machine: those of them that
-        are read by handle, only if an administrator put them there (read_machine_policies)."""
-        self.user_file = user_file
+        are read by handle, only if an administrator put them there (read_machine_policies). fixed: the values
+        in place of the user's file (the copy on the secure desktop), which then is not there: nothing is saved."""
+        self.fixed = None if fixed is None else dict(fixed)
+        self.user_file = None if fixed is not None else user_file
         self.policy_files = list(policy_files)
         self.machine_files = set(machine)
         self.environment = os.environ if environment is None else environment
@@ -828,6 +830,8 @@ class Settings:
         return data
 
     def _read_user(self) -> tuple[dict, dict]:
+        if self.fixed is not None:
+            return dict(self.fixed), {}
         if self.user_file is None:
             return {}, {}
         # Either format: the new one, or impostazioni.json of 0.1.x named by GRILLO_SETTINGS (old keys and
@@ -1283,6 +1287,8 @@ def _migrate_history(spec: Settings) -> list[str]:
 
 
 def _open(credentials: Credentials | None = None) -> Settings:
+    if secure_mode.ACTIVE:
+        return _open_secure(credentials)
     appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
     user = _file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"), appdata / "Grillo" / migrate.SETTINGS_FILE)
@@ -1330,6 +1336,19 @@ def _open(credentials: Credentials | None = None) -> Settings:
             load_dotenv(env)
             spec.note.append(f"Import of {env} failed ({type(e).__name__}: {e}): using the .env")
     return spec
+
+
+def _open_secure(credentials: Credentials | None) -> Settings:
+    """The copy on the secure desktop (SYSTEM): the values given to secure_mode in place of the user's file, the
+    package's policies and the machine's ones in their usual place; no variable (GRILLO_SETTINGS, GRILLO_POLICIES,
+    the others of the schema), no .env, no migration. Nothing the user can write chooses anything here."""
+    machine_default = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData") / "Grillo"
+    if _WINDOWS:   # both names, each read by handle, as in _open
+        machine_files = [machine_default / migrate.POLICIES_FILE, machine_default / migrate.OLD_POLICIES_FILE]
+    else:
+        machine_files = policies_files(machine_default)
+    return Settings(None, policies_files(ROOT) + machine_files, environment={}, credentials=credentials,
+                    machine=machine_files if _WINDOWS else (), fixed=secure_mode.values())
 
 
 # Settings whose value names a model or voice that is looked for in a folder: with uiAccess only a plain

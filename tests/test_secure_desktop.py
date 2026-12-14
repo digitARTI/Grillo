@@ -6,6 +6,7 @@ and the watch on the input desktop. Runs everywhere: the Windows parts are given
 import logging
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -143,6 +144,10 @@ def test_log_strips_the_traceback_of_its_own_records(tmp_path, monkeypatch):
     assert "Failed KeyError" in text
 
 
+def _exit_by_raising(code):
+    raise SystemExit(code)
+
+
 def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=True, trusted=True, patch_log=True):
     """run() with the Windows parts faked; returns (exit code, the order of the calls, the folder of the log)."""
     from grillo import install_mode
@@ -169,6 +174,8 @@ def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=
 
         monkeypatch.setattr(apply_pending, "protected_folder", lambda _path: True)
     monkeypatch.setattr(secure_desktop, "log_failure", None)
+    monkeypatch.setattr(secure_desktop, "_serve", step("reader", 0))
+    monkeypatch.setattr(secure_desktop, "_end", _exit_by_raising)
     with pytest.raises(SystemExit) as stop:
         secure_desktop.run()
     for handler in list(root.handlers):
@@ -202,7 +209,7 @@ def test_run_order_and_a_clean_pass(monkeypatch, tmp_path):
     code, calls, log_file = _fake_run(monkeypatch, tmp_path)
     assert code == 0
     assert log_file.exists()   # all the checks passed: the log is open
-    assert calls == ["system", "environment", "system", "desktop", "all_users", "trusted"]
+    assert calls == ["system", "environment", "system", "desktop", "all_users", "trusted", "reader"]
 
 
 def test_run_writes_nothing_and_loads_nothing_for_143(monkeypatch, tmp_path):
@@ -233,3 +240,110 @@ def test_desktop_watch_calls_only_on_change():
     for _ in range(4):
         watch.step()
     assert seen == [False, True]
+
+
+def test_desktop_watch_that_fails_stops_and_says_only_the_class(caplog):
+    """A probe that raises ends the watch (it does not keep a dead thread that seems alive); in the log only the
+    class of the error."""
+    def broken():
+        raise OSError("segreto")
+
+    watch = desktop.DesktopWatch(_never, every=0.01, probe=lambda: True)
+    watch.probe = broken
+    with caplog.at_level(logging.ERROR, logger="grillo.desktop"):
+        watch.start()
+        watch._thread.join(2)
+    assert not watch._thread.is_alive()
+    assert "OSError" in caplog.text and "segreto" not in caplog.text
+
+
+class _Clock:
+    """A fake monotonic clock: each call moves it on by step seconds (the first call gives 0)."""
+
+    def __init__(self, step):
+        self.step, self.now, self.calls = step, -step, 0
+
+    def __call__(self):
+        self.now += self.step
+        self.calls += 1
+        return self.now
+
+
+def _until_done(still_secure, clock, closed=None):
+    closed = closed or threading.Event()
+    closes = []
+    reason = secure_desktop.until_done(closed, still_secure, lambda: closes.append(1), clock=clock, every=0)
+    return reason, len(closes)
+
+
+def test_until_done_stops_when_desktop_returns():
+    answers = iter([True, True, False])
+    assert _until_done(lambda: next(answers), _Clock(0.2)) == ("desktop", 1)
+
+
+def test_until_done_stops_after_fifteen_minutes():
+    clock = _Clock(60)
+    assert _until_done(lambda: True, clock) == ("tempo", 1)
+    assert clock.now == 960   # the first round past 900 s, not later
+
+
+def test_until_done_when_closed():
+    closed = threading.Event()
+    closed.set()
+    assert _until_done(_never, _Clock(0.2), closed) == ("chiuso", 0)
+
+
+def test_until_done_ends_when_the_desktop_cannot_be_read(caplog):
+    """Better silent than stuck: an error while looking at the desktop closes the copy, the log keeps the class."""
+    def broken():
+        raise OSError("segreto")
+
+    with caplog.at_level(logging.ERROR, logger="grillo.secure_desktop"):
+        assert _until_done(broken, _Clock(0.2)) == ("errore", 1)
+    assert "OSError" in caplog.text and "segreto" not in caplog.text
+
+
+def test_serve_activates_the_secure_mode_and_starts_the_reader(monkeypatch):
+    """After the checks: the secure mode with its values, the defences of elevation, then reader.main_secure()."""
+    import types
+
+    from grillo import secure_mode
+
+    calls = []
+    monkeypatch.setattr(secure_mode, "ACTIVE", False)
+    monkeypatch.setattr(secure_mode, "_VALUES", {})
+    monkeypatch.setattr(sys, "coinit_flags", None, raising=False)
+    monkeypatch.setattr(secure_desktop.elevation, "prepare_comtypes",
+                        lambda: calls.append(("comtypes", secure_mode.ACTIVE, sys.coinit_flags)))
+    monkeypatch.setattr(secure_desktop.elevation, "pywin32_gen_protected", lambda: calls.append(("pywin32",)))
+    fake = types.ModuleType("grillo.reader")
+    fake.main_secure = lambda: calls.append(("reader",)) or 7
+    import grillo
+
+    monkeypatch.setitem(sys.modules, "grillo.reader", fake)
+    monkeypatch.setattr(grillo, "reader", fake, raising=False)
+    assert secure_desktop._serve() == 7
+    assert calls == [("comtypes", True, 0), ("pywin32",), ("reader",)]
+
+
+def test_serve_that_fails_returns_a_code_and_keeps_only_the_class(monkeypatch, caplog):
+    import types
+
+    import grillo
+    from grillo import secure_mode
+
+    monkeypatch.setattr(secure_mode, "ACTIVE", False)
+    monkeypatch.setattr(sys, "coinit_flags", None, raising=False)
+    monkeypatch.setattr(secure_desktop.elevation, "prepare_comtypes", lambda: None)
+    monkeypatch.setattr(secure_desktop.elevation, "pywin32_gen_protected", lambda: None)
+    fake = types.ModuleType("grillo.reader")
+
+    def broken():
+        raise RuntimeError("segreto")
+
+    fake.main_secure = broken
+    monkeypatch.setitem(sys.modules, "grillo.reader", fake)
+    monkeypatch.setattr(grillo, "reader", fake, raising=False)
+    with caplog.at_level(logging.ERROR, logger="grillo.secure_desktop"):
+        assert secure_desktop._serve() == 1
+    assert "RuntimeError" in caplog.text and "segreto" not in caplog.text

@@ -584,8 +584,11 @@ class Finder:
 
     def __init__(self, send: Callable[[tuple], None], blinks: bool = True, each: float = EVERY,
                  vendors: bool = False, exclude: set[str] | None = None, driver: str = "auto",
-                 port: str = "auto", brltty: bool = False):
+                 port: str = "auto", brltty: bool = False, attempts: int | None = None):
+        """attempts: after so many searches without a bar the finder stops (the copy on the secure desktop: the
+        bar the user's Grillo did not leave is not waited for); None, it looks for ever."""
         self._send, self.blinks, self._every = send, blinks, each
+        self.attempts = attempts
         self.vendors = vendors       # manufacturer drivers first (braille_vendors/, experimental)
         # Chosen by hand (braille.driver, braille.port): only that family, and on that port if there is one.
         self.driver, self.port = driver or "auto", (port or "auto").upper()
@@ -625,6 +628,7 @@ class Finder:
         if sys.platform != "win32":
             return
         log.info("Looking for an HID braille display")
+        searches = 0
         while not self._stop.is_set():
             if self.bar is None:
                 try:
@@ -632,6 +636,11 @@ class Finder:
                     self._warn_unsupported()
                 except Exception:
                     log.exception("Display search failed")
+                searches += 1
+                if self.bar is None and self.attempts is not None and searches >= self.attempts:
+                    log.info("No braille display after %d searches: stopped", searches)
+                    self.stop()
+                    return
             self._wake.wait(self._every)
             self._wake.clear()
 
