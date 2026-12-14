@@ -291,7 +291,7 @@ def library_path(path: str) -> str | None:
         return real
     if path.lower() not in _SKIPPED:
         _SKIPPED.add(path.lower())
-        log.info("With uiAccess, not loaded from a folder that is not protected: %s", path)
+        log.info("In a protected process, not loaded from a folder that is not protected: %s", path)
     return None
 
 
@@ -381,10 +381,10 @@ def comtypes_in_memory() -> None:
     if own.startswith(prefix.rstrip("\\") + "\\"):
         comtypes.gen.__path__[:] = [own_path]
         if not ntpath.isdir(own_path):
-            log.warning("With uiAccess: %s is missing, every comtypes module is generated in memory", own_path)
+            log.warning("In a protected process: %s is missing, every comtypes module is generated in memory", own_path)
     else:
         comtypes.gen.__path__[:] = []   # comtypes not from the installation: nothing to trust (GetModule will fail)
-    log.info("With uiAccess, comtypes generates in memory%s", f" (not used: {dropped})" if dropped else "")
+    log.info("In a protected process, comtypes generates in memory%s", f" (not used: {dropped})" if dropped else "")
 
 
 # --- pywin32's cache of generated modules, with uiAccess --------------------------------------------------------
@@ -417,7 +417,7 @@ def pywin32_gen_protected() -> None:
         log.warning("pywin32 not loaded, its cache cannot be closed", exc_info=True)
         return
     if "win32com.client.gencache" in sys.modules:
-        log.error("With uiAccess: pywin32's cache was already read from %s", win32com.__gen_path__)
+        log.error("In a protected process: pywin32's cache was already read from %s", win32com.__gen_path__)
     own = _pywin32_gen_dir()
     before = win32com.__gen_path__
     win32com.__gen_path__ = own
@@ -431,6 +431,6 @@ def pywin32_gen_protected() -> None:
     if not os.path.isfile(os.path.join(own, PYWIN32_INDEX)):
         # gencache would rebuild the index there and fail (Program Files): win32com.client does not load, the
         # Windows voices with it. Never the user's folder instead.
-        log.error("With uiAccess: %s has no %s, pywin32 cannot load win32com.client", own, PYWIN32_INDEX)
-    log.info("With uiAccess, pywin32's cache only from %s%s", own,
+        log.error("In a protected process: %s has no %s, pywin32 cannot load win32com.client", own, PYWIN32_INDEX)
+    log.info("In a protected process, pywin32's cache only from %s%s", own,
              f" (not used: {before})" if os.path.normcase(before or "") != os.path.normcase(own) else "")

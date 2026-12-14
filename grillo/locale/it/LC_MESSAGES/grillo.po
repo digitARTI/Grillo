@@ -2271,6 +2271,10 @@ msgstr "Nessuna barra {name} risponde sulla porta {port}. Continuo a provare"
 msgid "Normal touchpad"
 msgstr "Touchpad normale"
 
+#: grillo/command_gate.py
+msgid "Not available on Windows prompts."
+msgstr "Non disponibile sulle richieste di Windows."
+
 #: grillo/reader.py
 msgid "Nothing inside"
 msgstr "Non contiene altro"

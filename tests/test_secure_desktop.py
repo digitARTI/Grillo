@@ -3,6 +3,7 @@
 """Grillo on the secure desktop (--secure-desktop): the checks before anything is loaded, the cleaned environment
 and the watch on the input desktop. Runs everywhere: the Windows parts are given as fake functions."""
 
+import logging
 import subprocess
 import sys
 from pathlib import Path
@@ -80,6 +81,47 @@ def test_off_system_exits_silently_and_lean():
     loaded = set(eval(lines[1]))
     assert loaded <= LEAN, loaded - LEAN
     assert not loaded & {"grillo.settings", "grillo.config", "grillo.i18n"}
+
+
+def _log_root(monkeypatch):
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "level", logging.WARNING)
+    return root
+
+
+def test_log_keeps_no_text(tmp_path, monkeypatch):
+    from grillo import apply_pending
+
+    root = _log_root(monkeypatch)
+    monkeypatch.setattr(apply_pending, "protected_folder", lambda _path: True)
+    secure_desktop.log_to(tmp_path)
+    try:
+        logging.getLogger("grillo.reader").info("Page: %s", "segreto")
+        logging.getLogger("grillo.reader").error("Focus %s", "segreto")
+        try:
+            raise ValueError("segreto")
+        except ValueError:
+            logging.getLogger("grillo.reader").exception("Read %s", "segreto")
+        logging.getLogger("grillo.secure_desktop").info("Started in %.2f s", 0.5)
+    finally:
+        for handler in root.handlers:
+            handler.close()
+    text = (tmp_path / secure_desktop.LOG_NAME).read_text(encoding="utf-8")
+    assert "segreto" not in text and "Page" not in text and "Traceback" not in text
+    assert "grillo.reader ERROR" in text
+    assert "ValueError" in text
+    assert "Started in 0.50 s" in text
+
+
+def test_no_log_in_a_folder_that_is_not_protected(tmp_path, monkeypatch):
+    from grillo import apply_pending
+
+    root = _log_root(monkeypatch)
+    monkeypatch.setattr(apply_pending, "protected_folder", lambda _path: False)
+    secure_desktop.log_to(tmp_path)
+    assert root.handlers == []
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_desktop_watch_calls_only_on_change():

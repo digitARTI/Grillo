@@ -11,6 +11,7 @@ imported inside run(), after the checks (docs: reports/2026-12-14-desktop-protet
 """
 
 import logging
+import logging.handlers
 import os
 import sys
 from pathlib import Path
@@ -28,8 +29,45 @@ EXIT_DISABLED = 144        # the user turned it off (reader.secure_desktop)
 
 FOLDERID_ROAMING_APP_DATA = "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D"
 FOLDERID_PROFILE = "5E6C858F-0E22-4760-9AFE-EA3317B67173"
+LOG_NAME = "reader.log"
+LOG_BYTES = 150_000   # with backupCount=1: 300 kB at most
 # Environment variables that could choose a path, a module or a library: none comes from the user here
 _DROPPED = ("GRILLO_", "PYTHON", "QT_")
+
+
+class NoText:
+    """(A logging filter, but not a subclass of logging.Filter: tools/rename_identifiers.py would need a new dump of
+    foreign classes, made on Windows.) The log of the secure copy keeps no text of what is on the prompt. The records of this module (fixed texts:
+    start, times, codes, outcome) pass as they are; of the other loggers only ERROR and above, rewritten to the
+    logger's name, the level and the class of the exception: no message, no argument, no traceback."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.name == log.name:
+            return True
+        if record.levelno < logging.ERROR:
+            return False
+        error = record.exc_info[0] if record.exc_info else None
+        record.msg = f"{record.name} {record.levelname}" + (f" {error.__name__}" if error else "")
+        record.args = ()
+        record.exc_info = None
+        record.exc_text = None
+        return True
+
+
+def log_to(folder: Path) -> None:
+    """The log of the secure copy: folder/reader.log, rotating, through NoText, on the root logger at INFO. Only in a
+    protected folder (apply_pending.protected_folder): the user could have made any other."""
+    from . import apply_pending
+
+    if not apply_pending.protected_folder(folder):
+        return
+    handler = logging.handlers.RotatingFileHandler(folder / LOG_NAME, maxBytes=LOG_BYTES, backupCount=1,
+                                                   encoding="utf-8")
+    handler.addFilter(NoText())
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    root = logging.getLogger()
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
 
 
 def check(root: Path, is_system: Callable[[], bool], desktop_name: Callable[[], str | None],
@@ -53,7 +91,7 @@ def _session_user_token():
     import ctypes
     from ctypes import wintypes
 
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32 = elevation.kernel32
     wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
     kernel32.ProcessIdToSessionId.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
     wtsapi32.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(wintypes.HANDLE)]
@@ -75,9 +113,7 @@ def code_trusted(root: Path) -> bool:
         return all(elevation.trusted_file(str(path), user_token=token)
                    for path in (root / "grillo" / "__main__.py", root / "python" / "python312.dll"))
     finally:
-        import ctypes
-
-        ctypes.WinDLL("kernel32").CloseHandle(token)
+        elevation.kernel32.CloseHandle(token)
 
 
 def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str], Path | None]) -> None:
@@ -103,11 +139,17 @@ def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str],
 
 def run() -> NoReturn:
     """The secure copy: the checks, then (Tasks 2-4) the reduced reader. Always ends with SystemExit."""
-    code = check(install_mode.ROOT, elevation.is_system, desktop.input_desktop_name, install_mode.all_users,
-                 code_trusted)
-    if code is not None:
-        if code != EXIT_NOT_SYSTEM:   # 140: the user's copy on the Default desktop, nothing at all
-            log.warning("Secure desktop: not started, exit code %s", code)
-        raise SystemExit(code)
+    if not elevation.is_system():   # 140: the user's copy on the Default desktop, nothing at all
+        raise SystemExit(EXIT_NOT_SYSTEM)
     clean_environment(os.environ, install_mode.known_folder)
+    try:
+        log_to(install_mode.state_dir(install_mode.ROOT) / "protetto")
+    except Exception:   # no folder, no log
+        pass
+    if not logging.getLogger().handlers:
+        logging.getLogger().addHandler(logging.NullHandler())   # no log: not even the last resort on stderr
+    code = check(install_mode.ROOT, lambda: True, desktop.input_desktop_name, install_mode.all_users, code_trusted)
+    if code is not None:
+        log.warning("Secure desktop: not started, exit code %s", code)
+        raise SystemExit(code)
     raise SystemExit(0)   # the reduced reader comes in Tasks 2-4

@@ -2156,6 +2156,10 @@ msgstr ""
 msgid "Normal touchpad"
 msgstr ""
 
+#: grillo/command_gate.py
+msgid "Not available on Windows prompts."
+msgstr ""
+
 #: grillo/reader.py
 msgid "Nothing inside"
 msgstr ""
