@@ -79,6 +79,7 @@ class Explorer:
 
     def replace(self, charts: list[Chart], long_charts: list[Chart] | None) -> list[str]:
         """A new snapshot: same chart, series and length, same distance from "now", clamped."""
+        had_data = self._has_data()
         ago = self._last() - self.index
         self.charts, self.long_charts = charts, long_charts
         assert long_charts is None or len(long_charts) == len(charts), "long_charts must match charts"
@@ -89,6 +90,9 @@ class Explorer:
         self.index = max(self._last() - ago, 0)
         if not self._has_data():
             return self._enter()
+        if not had_data:
+            self.index = self._last()
+            return self.opening()  # data have just arrived: the summary, then "now"
         return [self._point()]
 
     def key(self, vk: int, shift: bool) -> Reply:

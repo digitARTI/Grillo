@@ -204,3 +204,14 @@ def test_replace_without_long_history_goes_back_to_now():
 def test_long_charts_must_match():
     with pytest.raises(AssertionError):
         Explorer([_cpu()], long_charts=[])
+
+
+def test_r_refreshes_in_every_state_and_data_arriving_later_is_spoken():
+    seriesless = Chart("X", "misurato", False, 1, [])
+    for e in (Explorer([]), Explorer([seriesless]), Explorer([_mixed()])):
+        e.key(DOWN, False)
+        assert e.key(R, False) == Reply(refresh=True)
+    e = Explorer([])
+    assert e.key(R, False) == Reply(refresh=True)
+    cpu = _cpu()
+    assert e.replace([cpu], None) == [chart.summary_phrase(cpu, 0), "adesso, 59%, massimo"]
