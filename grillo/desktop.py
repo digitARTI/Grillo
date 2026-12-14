@@ -63,8 +63,8 @@ class DesktopWatch:
     """Calls on_change(new value) when probe() changes, checking every `every` seconds in a daemon thread."""
 
     def __init__(self, on_change: Callable[[bool], None], every: float = 0.2,
-                 probe: Callable[[], bool] = secure_in_front):
-        self.on_change, self.every, self.probe = on_change, every, probe
+                 probe: Callable[[], bool] = secure_in_front, on_end: Callable[[], None] | None = None):
+        self.on_change, self.every, self.probe, self.on_end = on_change, every, probe, on_end
         self.value = probe()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -84,6 +84,11 @@ class DesktopWatch:
             except Exception as error:
                 log.error("Desktop watch stopped: %s", type(error).__name__)
                 self._stop.set()
+                if self.on_end is not None:   # the user's reader takes back what it handed over
+                    try:
+                        self.on_end()
+                    except Exception as end_error:
+                        log.error("Desktop watch end hook failed: %s", type(end_error).__name__)
                 return
 
     def start(self) -> None:

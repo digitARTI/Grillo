@@ -84,7 +84,93 @@ def test_return_from_secure_desktop_announces_focus(handover, monkeypatch):
     handover._window = 1234
     monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: 1234)
     handover._secure_desktop(False)
-    assert any("OK" in s for s in handover.voice.spoken)
+    assert len([s for s in handover.voice.spoken if "OK" in s]) == 1
+
+
+def test_return_clears_what_was_said_before_looking_again(handover):
+    seen = []
+    handover._look_again = lambda: seen.append((handover._window, handover._last_element))
+    handover._window, handover._last_element = 1234, {"nome": "OK"}
+    handover._secure_desktop(False)
+    assert seen == [(0, None)]
+
+
+def test_a_bar_that_does_not_stop_is_still_released(handover):
+    handover._look_again = lambda: None
+
+    def boom():
+        raise OSError("x")
+
+    handover.bars.stop = boom
+    handover._secure_desktop(True)
+    assert handover.bars is None and handover._bar_released and handover.connected == [None]
+
+
+def test_settings_do_not_create_a_finder_while_the_bar_is_handed_over(handover):
+    handover._look_again = lambda: None
+    handover._secure_desktop(True)
+    handover._settings_changed({"braille.enabled"})
+    assert _FakeFinder.made == [] and handover.bars is None
+
+
+def test_a_dead_watch_gives_the_bar_back(handover, monkeypatch):
+    import threading
+    from grillo import desktop, install_mode, reader, ease_of_access
+
+    handover._look_again = lambda: None
+    handover._q = __import__("queue").Queue()
+    monkeypatch.setattr(install_mode, "all_users", lambda: True)
+    monkeypatch.setattr(ease_of_access, "registered", lambda root: True)
+    handover.settings["reader.secure_desktop"] = True
+    answers = iter([False, True])
+
+    def probe():
+        try:
+            return next(answers)
+        except StopIteration:
+            raise OSError("probe failed")
+
+    real = desktop.DesktopWatch
+    ended = threading.Event()
+    monkeypatch.setattr(desktop, "DesktopWatch", lambda on_change, **k: real(
+        on_change, every=0.01, probe=probe, on_end=lambda: (k["on_end"](), ended.set())))
+    reader._watch_secure_desktop(handover)
+    jobs = []
+    assert ended.wait(5)
+    while not handover._q.empty():
+        jobs.append(handover._q.get())
+    assert jobs == [("desktop_protetto", True), ("desktop_protetto", False)]
+    for job in jobs:
+        getattr(handover, reader._JOBS[job[0]])(*job[1:])
+    assert handover.bars is _FakeFinder.made[-1] and not handover._bar_released
+
+
+@pytest.mark.parametrize("all_users,wanted,registered", [(False, True, True), (True, False, True),
+                                                         (True, True, False)])
+def test_no_watch_unless_all_three_conditions_hold(handover, monkeypatch, all_users, wanted, registered):
+    from grillo import desktop, ease_of_access, install_mode, reader
+
+    made = []
+    monkeypatch.setattr(desktop, "DesktopWatch", lambda *a, **k: made.append(1))
+    monkeypatch.setattr(install_mode, "all_users", lambda: all_users)
+    monkeypatch.setattr(ease_of_access, "registered", lambda root: registered)
+    handover.settings["reader.secure_desktop"] = wanted
+    reader._watch_secure_desktop(handover)
+    assert made == []
+
+
+def test_a_failure_starting_the_watch_does_not_propagate(handover, monkeypatch):
+    from grillo import desktop, ease_of_access, install_mode, reader
+
+    monkeypatch.setattr(install_mode, "all_users", lambda: True)
+    monkeypatch.setattr(ease_of_access, "registered", lambda root: True)
+    handover.settings["reader.secure_desktop"] = True
+
+    def boom(*a, **k):
+        raise OSError("x")
+
+    monkeypatch.setattr(desktop, "DesktopWatch", boom)
+    reader._watch_secure_desktop(handover)
 
 
 def _guard(keys):

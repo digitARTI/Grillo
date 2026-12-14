@@ -1059,7 +1059,7 @@ class Reader:
             self.braille.connect(None)
             keys = keys | {"braille.enabled"}
         if "braille.enabled" in keys:
-            if read("braille.enabled") and self.bars is None:
+            if read("braille.enabled") and self.bars is None and not self._bar_released:   # released: taken back on return
                 self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
                                                  vendors=read("braille.manufacturer_drivers"),
                                                  exclude={read("board.port")}, driver=read("braille.driver"),
@@ -1397,10 +1397,14 @@ class Reader:
         search retries by itself, as for a bar unplugged and plugged back). On return the focus is said again."""
         if on:
             if self.bars is not None:
-                self.bars.stop()
-                self.bars = None
+                try:
+                    self.bars.stop()
+                except Exception as error:
+                    log.error("The braille bar search did not stop: %s", type(error).__name__)
+                finally:
+                    self.bars = None
+                    self._bar_released = True
                 self.braille.connect(None)
-                self._bar_released = True
             return
         if self._bar_released:
             self._bar_released = False
@@ -2940,7 +2944,10 @@ def _watch_secure_desktop(reader: "Reader") -> None:
 
         if (install_mode.all_users() and read("reader.secure_desktop")
                 and ease_of_access.registered(settings.ROOT)):
-            desktop.DesktopWatch(lambda on: reader._q.put(("desktop_protetto", on))).start()
+            def give_back() -> None:   # the watch died: a bar handed over must not stay dead
+                reader._q.put(("desktop_protetto", False))   # after any "on" already queued: same order
+
+            desktop.DesktopWatch(lambda on: reader._q.put(("desktop_protetto", on)), on_end=give_back).start()
     except Exception:
         log.exception("The watch of the secure desktop did not start")
 
