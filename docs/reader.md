@@ -467,7 +467,7 @@ desktop that no normal program reaches. NVDA and JAWS read it because they are r
 technologies. With the all-users install, Grillo is registered too, and reads it.
 
 **What you hear.** Within a few seconds of the prompt: the title, the name of the program, the verified publisher (or
-that it is unknown) and the button that has the focus. Tab, the arrows, Enter, Esc and Alt+S or Alt+N are read as
+that it is unknown) and the button that has the focus. Tab, the arrows, Enter, Esc and Alt+Y or Alt+N are read as
 always. The braille display works with its usual keys. The language, the voice, the speed and the volume are the ones
 you use every day, and you do nothing to get them.
 
@@ -479,8 +479,8 @@ Windows prompts.»
 **What is not there.** The assistant, the screen review and the OCR, the commands that act (click, activate, the
 rotor), the network, the updates and the windows of Grillo. Windows does not let Grillo press keys or click on that
 desktop, so the braille keys that would press a system key, type braille or move the cursor do nothing there. If the
-prompt asks for a name and a password (a standard account), Grillo never reads the password field, never repeats what
-you type and never records it.
+prompt asks for a name and a password (a standard account), Grillo never reads the password field, does not echo what
+you type in it and never records it.
 
 **What you need.**
 - The all-users install, on a PC where Windows has the key that [the installer](installer.md#the-all-users-install)
@@ -518,17 +518,9 @@ errors, never the text read or the keys pressed.
   way, but was not tried live.
 - The lock screen and the sign-in screen are the next project.
 
-**For maintainers.** Windows starts `python\grillo_protetto.exe --secure-desktop` as SYSTEM, in the user's session on
-the `Winlogon` desktop, a moment after the prompt appears. It also starts it as the user on the normal desktop, when
-Grillo says it is open and again when the prompt closes: there it ends at once and in silence. The launcher is native
-and without `uiAccess`. It checks, before Python exists, that it is SYSTEM (else it exits with 130) and that the input
-desktop is `Winlogon` (131), then loads `python312.dll` by its full path in its own process, with a closed
-environment and `-I`. `python -m grillo --secure-desktop` checks again, before it imports any other module of
-Grillo, and exits with 140 (not SYSTEM), 141 (not the protected desktop), 142 (not the all-users install), 143 (the code
-can be written by the user) or 144 (turned off in the settings). It opens no log and loads nothing of Grillo until
-every check has passed. No value that comes from the user (environment, profile, files in `%APPDATA%`, command line)
-chooses a path, a module, a library or a model there. A single copy runs at a time (mutex `Local\GrilloProtetto`,
-owned by SYSTEM). Design: [reports/2026-12-14-desktop-protetto-design.md](../reports/2026-12-14-desktop-protetto-design.md).
+**For maintainers.** The launcher, its exit codes and the option `--secure-desktop` are in
+[compat-contracts.md](compat-contracts.md) (15.2 and 15.3). Design:
+[reports/2026-12-14-desktop-protetto-design.md](../reports/2026-12-14-desktop-protetto-design.md).
 
 ## Rotor
 

@@ -496,7 +496,7 @@ disponibile sulle richieste di Windows.»
 rete, gli aggiornamenti e le finestre di Grillo. Windows non lascia che Grillo prema tasti o faccia clic su quel desktop:
 per questo sulla barra braille i tasti che premerebbero un tasto di sistema, la scrittura braille e i cursor routing
 non fanno niente lì. Se la richiesta chiede nome e password (un account standard), Grillo non legge mai il campo della
-password, non ripete quello che scrivi e non lo registra.
+password, non fa l'eco di quello che ci scrivi e non lo registra.
 
 **Cosa serve.**
 - L'installazione per tutti gli utenti, su un PC in cui Windows ha la chiave che
@@ -535,17 +535,8 @@ errori, mai il testo letto né i tasti premuti.
   stesso meccanismo, ma non è stato provato dal vivo.
 - La schermata di blocco e quella di accesso sono il progetto successivo.
 
-**Per chi mantiene il progetto.** Windows avvia `python\grillo_protetto.exe --secure-desktop` come SYSTEM, nella
-sessione dell'utente, sul desktop `Winlogon`, un attimo dopo la richiesta. Lo avvia anche come l'utente sul desktop
-normale, quando Grillo dice di essere aperto e di nuovo alla chiusura della richiesta: lì finisce subito e in silenzio.
-Il lanciatore è nativo e senza `uiAccess`. Controlla, prima che esista Python, di essere SYSTEM (altrimenti esce con
-130) e che il desktop di input sia `Winlogon` (131); poi carica `python312.dll` con il suo percorso completo nel
-proprio processo, con un ambiente chiuso e `-I`. `python -m grillo --secure-desktop` ricontrolla, prima di importare
-qualsiasi altro modulo di Grillo, ed esce con 140 (non SYSTEM), 141 (non il desktop protetto), 142 (non
-l'installazione per tutti gli utenti), 143 (il codice è scrivibile dall'utente) o 144 (spenta nelle impostazioni). Non
-apre nessun diario e non carica niente di Grillo finché tutti i controlli non sono passati. Nessun valore che viene
-dall'utente (ambiente, profilo, file in `%APPDATA%`, riga di comando) sceglie lì un percorso, un modulo, una libreria
-o un modello. Gira una sola copia alla volta (mutex `Local\GrilloProtetto`, di proprietà di SYSTEM). Progetto:
+**Per chi mantiene il progetto.** Il lanciatore, i suoi codici d'uscita e l'opzione `--secure-desktop` sono in
+[compat-contracts.md](../compat-contracts.md) (15.2 e 15.3). Progetto:
 [reports/2026-12-14-desktop-protetto-design.md](../../reports/2026-12-14-desktop-protetto-design.md).
 
 ## Rotore
