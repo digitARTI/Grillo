@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The chart model, its statistics and the phrases that describe it (grillo/chart.py)."""
+
+import pytest
+
+from grillo import chart, i18n
+from grillo.chart import Chart, Series
+
+
+@pytest.fixture(autouse=True)
+def _italian():
+    i18n.set_language("it")
+    yield
+    i18n.set_language("it")
+
+
+def test_stats_positions_and_mean():
+    s = chart.stats([1, 5, None, 3])
+    assert (s.minimum, s.minimum_at, s.maximum, s.maximum_at, s.last) == (1, 0, 5, 1, 3)
+    assert s.mean == 3
+
+
+def test_stats_empty_is_none():
+    assert chart.stats([]) is None and chart.stats([None, None]) is None
+
+
+def test_flat_series_is_stable():
+    s = chart.stats([0.0] * 60)
+    assert s.trend == "stable" and s.minimum == s.maximum == 0
+
+
+def test_trend():
+    assert chart.trend(list(range(60))) == "rising"
+    assert chart.trend(list(range(60, 0, -1))) == "falling"
+    assert chart.trend([10] * 57 + [90, 10, 95]) == "spiky"
+
+
+def test_units_like_task_manager():
+    assert chart.format_value(48.4, "%") == "48%"
+    assert chart.format_value(850_000, "bps") == "850 Kbps"
+    assert chart.format_value(12_500_000, "bps") == "12,5 Mbps"
+    assert chart.format_value(0, "bps") == "0 Kbps"
+    assert chart.format_value(33_280, "B/s") == "32,5 KB/s"
+    assert chart.format_value(1_572_864, "B/s") == "1,5 MB/s"
+    assert chart.format_value(4.31, "GB") == "4,3 GB"
+    assert chart.format_value(None, "%") == "nessun dato"
+
+
+def test_decimal_separator_follows_the_language():
+    i18n.set_language("en")
+    assert chart.format_value(12_500_000, "bps") == "12.5 Mbps"
+
+
+def test_when():
+    assert chart.when(59, 60, 1) == "adesso"
+    assert chart.when(46, 60, 1) == "meno 13 secondi"
+    assert chart.when(58, 60, 1) == "meno 1 secondo"
+    assert chart.when(0, 60, 10) == "meno 9 minuti e 50 secondi"
+    assert chart.when(46, 60, None) == "punto 47 di 60"
+
+
+def test_point_phrase_marks_extremes():
+    c = Chart("CPU", "misurato", False, 1, [Series("Utilizzo", "%", [10, 85, 20])])
+    assert chart.point_phrase(c, 0, 1) == "meno 1 secondo, 85%, massimo"
+    assert chart.point_phrase(c, 0, 0) == "meno 2 secondi, 10%, minimo"
+    assert chart.point_phrase(c, 0, 2) == "adesso, 20%"
+
+
+def test_summary_phrase():
+    c = Chart("GPU, 3D", "misurato", False, 1, [Series("3D", "%", [2] * 47 + [87] + [40] * 11 + [34])])
+    p = chart.summary_phrase(c, 0)
+    assert p.startswith("Grafico GPU, 3D, ultimi 60 secondi, valori misurati da Grillo. Adesso 34%")
+    assert "massimo 87%, 12 secondi fa" in p
+
+
+def test_summary_in_minutes():
+    c = Chart("Disco", "misurato", False, 10, [Series("Lettura", "B/s", [0.0] * 60)])
+    assert "ultimi 10 minuti" in chart.summary_phrase(c, 0)
+
+
+def test_summary_approximate_says_circa():
+    c = Chart("Rete", "pixel", True, None, [Series("linea 1", None, [10, 20])])
+    assert "valori letti dal disegno, approssimati" in chart.summary_phrase(c, 0)
+    assert "per cento dell'altezza" in chart.summary_phrase(c, 0)
+
+
+def test_summary_without_data():
+    c = Chart("Rete", "misurato", False, 1, [Series("Invio", "bps", [None, None])])
+    assert "nessun dato" in chart.summary_phrase(c, 0)
+
+
+def test_stats_phrase():
+    c = Chart("CPU", "misurato", False, 1, [Series("Utilizzo", "%", [10, 85, 20])])
+    p = chart.stats_phrase(c, 0)
+    assert "Minimo 10%" in p and "Massimo 85%" in p and "Media 38%" in p
+
+
+def test_resample_from_the_end():
+    # groups start from the end; the incomplete first group is dropped; None does not count in the mean
+    assert chart.resample(list(range(25)), 10) == ([9.5, 19.5], [14, 24])
+    assert chart.resample([None] * 10, 10) == ([None], [None])
+
+
+def test_as_text():
+    c = Chart("Rete", "misurato", False, 1, [Series("Invio", "bps", [0, 8000]), Series("Ricezione", "bps", [0, 0])])
+    assert chart.as_text(c).splitlines() == ["\tInvio\tRicezione", "meno 1 secondo\t0 Kbps\t0 Kbps",
+                                             "adesso\t8 Kbps\t0 Kbps"]

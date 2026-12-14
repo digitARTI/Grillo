@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""A chart read from a program (Task Manager's performance graphs) and the phrases that describe it.
+
+Pure Python, no Windows imports. A Chart holds one or more Series; point 0 is the oldest, the last
+point is "now". Values are in the base unit: bit/s, byte/s, GB or percent.
+"""
+
+import math
+from dataclasses import dataclass
+
+from grillo.i18n import _, current_language, ngettext
+
+SPIKE_POINTS = 2  # this many points above mean + 2 standard deviations make a chart "spiky"
+TREND_THRESHOLD = 0.10  # share of the series range the last third must move to be rising or falling
+
+
+@dataclass
+class Series:
+    name: str
+    unit: str | None  # "%", "bps", "B/s", "GB" or None (value as a percentage of the height)
+    values: list[float | None]
+    maximum: float | None = None
+
+
+@dataclass
+class Chart:
+    title: str
+    source: str  # "misurato" (measured by Grillo) or "pixel" (read from the drawing)
+    approximate: bool
+    seconds_per_point: float | None
+    series: list[Series]
+
+
+@dataclass
+class Stats:
+    minimum: float
+    minimum_at: int
+    maximum: float
+    maximum_at: int
+    mean: float
+    last: float
+    trend: str  # "rising", "falling", "stable" or "spiky"
+
+
+def trend(values: list[float]) -> str:
+    """The shape of the series: the least-squares slope over the last third of the points, times their
+    number, against 10% of the range. Many points far above the mean make it "spiky"."""
+    n = len(values)
+    if n < 2:
+        return "stable"
+    low, high = min(values), max(values)
+    if high - low == 0:
+        return "stable"
+    mean = sum(values) / n
+    deviation = math.sqrt(sum((v - mean) ** 2 for v in values) / n)
+    if sum(1 for v in values if v > mean + 2 * deviation) >= SPIKE_POINTS:
+        return "spiky"
+    tail = values[-max(2, n // 3):]
+    m = len(tail)
+    mean_x, mean_y = (m - 1) / 2, sum(tail) / m
+    slope = (sum((i - mean_x) * (v - mean_y) for i, v in enumerate(tail))
+             / sum((i - mean_x) ** 2 for i in range(m)))
+    change = slope * m
+    if change > TREND_THRESHOLD * (high - low):
+        return "rising"
+    if change < -TREND_THRESHOLD * (high - low):
+        return "falling"
+    return "stable"
+
+
+def stats(values: list[float | None]) -> Stats | None:
+    """Minimum, maximum (the most recent point when equal), mean, last value and shape; None without values."""
+    present = [(i, v) for i, v in enumerate(values) if v is not None]
+    if not present:
+        return None
+    numbers = [v for _i, v in present]
+    low, high = min(numbers), max(numbers)
+    return Stats(minimum=low, minimum_at=max(i for i, v in present if v == low),
+                 maximum=high, maximum_at=max(i for i, v in present if v == high),
+                 mean=sum(numbers) / len(numbers), last=numbers[-1], trend=trend(numbers))
+
+
+def _number(x: float) -> str:
+    """One decimal below 100 when not whole, otherwise whole; the decimal mark of the language."""
+    rounded = round(x, 1)
+    text = f"{rounded:.1f}" if rounded < 100 and rounded != int(rounded) else str(int(round(x)))
+    return text.replace(".", ",") if current_language() == "it" else text
+
+
+def format_value(value: float | None, unit: str | None) -> str:
+    """The value with its unit, as Task Manager writes it."""
+    if value is None:
+        return _("no data")
+    if unit == "%":
+        return f"{round(value)}%"
+    if unit == "bps":
+        for divisor, name in ((1e9, "Gbps"), (1e6, "Mbps")):
+            if value >= divisor:
+                return f"{_number(value / divisor)} {name}"
+        return f"{_number(value / 1e3)} Kbps"
+    if unit == "B/s":
+        if value >= 1024 ** 3:
+            return f"{_number(value / 1024 ** 3)} GB/s"
+        if value >= 1024 ** 2:
+            return f"{_number(value / 1024 ** 2)} MB/s"
+        return f"{_number(value / 1024)} KB/s"
+    if unit == "GB":
+        return f"{_number(value)} GB"
+    return _("{n} percent of the height").format(n=_number(value))
+
+
+def _span(seconds: int) -> str:
+    """"13 seconds", "9 minutes and 50 seconds"."""
+    minutes, rest = divmod(seconds, 60)
+    secs = ngettext("{n} second", "{n} seconds", rest).format(n=rest)
+    if not minutes:
+        return secs
+    mins = ngettext("{n} minute", "{n} minutes", minutes).format(n=minutes)
+    return mins if not rest else _("{minutes} and {seconds}").format(minutes=mins, seconds=secs)
+
+
+def when(index: int, count: int, seconds_per_point: float | None) -> str:
+    """Where a point is in time: "now", "minus 13 seconds", or "point 47 of 60" without a time scale."""
+    if seconds_per_point is None:
+        return _("point {i} of {n}").format(i=index + 1, n=count)
+    seconds = round((count - 1 - index) * seconds_per_point)
+    if seconds <= 0:
+        return _("now")
+    return _("minus {span}").format(span=_span(seconds))
+
+
+def _ago(index: int, count: int, seconds_per_point: float | None) -> str:
+    if seconds_per_point is None:
+        return when(index, count, None)
+    seconds = round((count - 1 - index) * seconds_per_point)
+    return _("now") if seconds <= 0 else _("{span} ago").format(span=_span(seconds))
+
+
+def point_phrase(chart: Chart, series: int, index: int) -> str:
+    """"minus 1 second, 85%, maximum": the time, the value and whether it is the highest or lowest."""
+    s = chart.series[series]
+    parts = [when(index, len(s.values), chart.seconds_per_point), format_value(s.values[index], s.unit)]
+    st = stats(s.values)
+    if st and st.maximum != st.minimum:
+        if index == st.maximum_at:
+            parts.append(_("maximum"))
+        elif index == st.minimum_at:
+            parts.append(_("minimum"))
+    return ", ".join(parts)
+
+
+def _trend_name(name: str) -> str:
+    return {"rising": _("rising"), "falling": _("falling"), "stable": _("steady"), "spiky": _("spiky")}[name]
+
+
+def _duration(chart: Chart, count: int) -> str:
+    if chart.seconds_per_point is None:
+        return ngettext("last {n} point", "last {n} points", count).format(n=count)
+    seconds = round(chart.seconds_per_point * count)
+    if seconds >= 120:
+        minutes = round(seconds / 60)
+        return ngettext("last {n} minute", "last {n} minutes", minutes).format(n=minutes)
+    return ngettext("last {n} second", "last {n} seconds", seconds).format(n=seconds)
+
+
+def summary_phrase(chart: Chart, series: int) -> str:
+    """What is said on entering the chart: title, period, where the numbers come from, now, extremes, shape."""
+    s = chart.series[series]
+    title = chart.title if len(chart.series) == 1 else f"{chart.title}, {s.name}"
+    origin = (_("values read from the drawing, approximate") if chart.approximate
+              else _("values measured by Grillo"))
+    head = _("Chart {title}, {period}, {origin}.").format(title=title, period=_duration(chart, len(s.values)),
+                                                         origin=origin)
+    st = stats(s.values)
+    if st is None:
+        return f"{head} {_('no data')}"
+    ago = _ago(st.maximum_at, len(s.values), chart.seconds_per_point)
+    return _("{head} Now {now}, minimum {low}, maximum {high}, {ago}, {trend}").format(
+        head=head, now=format_value(st.last, s.unit), low=format_value(st.minimum, s.unit),
+        high=format_value(st.maximum, s.unit), ago=ago, trend=_trend_name(st.trend))
+
+
+def stats_phrase(chart: Chart, series: int) -> str:
+    """Minimum, maximum, mean and shape of the series, each minimum and maximum with its time."""
+    s = chart.series[series]
+    st = stats(s.values)
+    if st is None:
+        return _("no data")
+    count = len(s.values)
+    return _("Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}.").format(
+        low=format_value(st.minimum, s.unit), low_ago=_ago(st.minimum_at, count, chart.seconds_per_point),
+        high=format_value(st.maximum, s.unit), high_ago=_ago(st.maximum_at, count, chart.seconds_per_point),
+        mean=format_value(st.mean, s.unit), trend=_trend_name(st.trend).capitalize())
+
+
+def resample(values: list[float | None], factor: int) -> tuple[list[float | None], list[float | None]]:
+    """Means and maxima of groups of `factor` values, counted from the end so the last group ends "now".
+    An incomplete first group is dropped (unless it is all there is); None does not count in the mean."""
+    groups = []
+    end = len(values)
+    while end > 0:
+        groups.append(values[max(0, end - factor):end])
+        end -= factor
+    groups.reverse()
+    if len(groups) > 1 and len(groups[0]) < factor:
+        groups.pop(0)
+    means, maxima = [], []
+    for group in groups:
+        present = [v for v in group if v is not None]
+        means.append(sum(present) / len(present) if present else None)
+        maxima.append(max(present) if present else None)
+    return means, maxima
+
+
+def as_text(chart: Chart) -> str:
+    """One line per point, tab separated, with a header of the series names."""
+    lines = ["\t" + "\t".join(s.name for s in chart.series)]
+    count = max((len(s.values) for s in chart.series), default=0)
+    for i in range(count):
+        cells = [format_value(s.values[i] if i < len(s.values) else None, s.unit) for s in chart.series]
+        lines.append("\t".join([when(i, count, chart.seconds_per_point)] + cells))
+    return "\n".join(lines)
