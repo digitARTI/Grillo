@@ -67,6 +67,18 @@ Gestione attività aperta su Prestazioni: 2 passate. Con la finestra ridotta a i
 mentre l'albero non si legge e la prova dei grafici si salta (su una finestra ridotta a icona Grillo+Maiusc+G non
 si preme). Suite intera su elitedesk con le due correzioni: 1971 passate, 14 saltate; sul Mac 1031 passate.
 
+## Dopo la revisione finale
+
+La revisione di tutto il branch ha trovato che il «Tempo di attività» del disco si misurava con `% Disk Time`,
+che sotto carico supera 100, mentre Gestione attività disegna 100 − `% Idle Time` (corretto in 1d5eee6, con altre
+11 correzioni minori in 392bf8e..65ceb51). Verificato dal vivo su elitedesk, con un programma che scrive un file
+da 1,5 GB per 25 secondi: Grillo 85-92%, Gestione attività 85-93%, al più un secondo di sfasamento tra le due
+letture; a disco fermo 0-0,9% contro 0%. Suite intera su elitedesk: 1992 passate, 16 saltate.
+
+Restano da provare dal vivo: un PC con più dischi, schede di rete o GPU (gli id della pagina e le istanze dei
+contatori devono corrispondere: finora visto solo con uno di ciascuno), la GPU sotto carico (un video per
+«Video Decode») e la scheda Processi dopo Prestazioni.
+
 ## Pulizia
 
 Disinstallato Grillo per tutti gli utenti con `unins000.exe /VERYSILENT`. Sono andati via la cartella in
