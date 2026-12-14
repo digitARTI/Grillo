@@ -278,6 +278,10 @@ def _focus_now_here() -> dict | None:
         d["elenco_aperto"] = True  # see focus.is_returning
     if d.get("tipo") in _LISTS and _without_items(el, _LISTS[d["tipo"]]):
         d["vuoto"] = True  # the focus on a list with nothing inside (a key of the Registry Editor without values)
+    if d.get("tipo") == 50007:
+        found = _columns(el, d.get("nome") or "")
+        if found:
+            d["colonne"] = found  # said after the name (reader.parts)
     if focus.wants_classic_text(d):
         # The LibreOffice Writer paragraph: the text is only in the "value" of classic accessibility.
         try:
@@ -287,6 +291,21 @@ def _focus_now_here() -> dict | None:
         if text:
             d["nome"], d["paragrafo"] = text[:2000], True
     return d
+
+
+def _columns(el, name: str) -> list[str]:
+    """The other columns of a list item, if its list is a classic one in details view (see focus.columns).
+    Two more calls, only for list items: the parent, and the children if the parent is such a list."""
+    try:
+        u = uia()
+        parent = u.ControlViewWalker.GetParentElementBuildCache(el, cache())
+        if parent is None or parent.GetCachedPropertyValue(PROPERTIES["classe"]) != focus.LIST_VIEW:
+            return []
+        children = el.FindAllBuildCache(2, u.CreateTrueCondition(), cache())  # 2 = the children
+        cells = [describe(children.GetElement(i)) for i in range(min(children.Length, focus.COLUMNS_MAX + 1))]
+    except Exception:
+        return []
+    return focus.columns(name, cells)
 
 
 def _only_button(el):

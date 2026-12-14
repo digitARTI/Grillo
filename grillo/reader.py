@@ -279,6 +279,8 @@ def parts(d: dict) -> list[tuple[str, str]]:
     abbreviates them (braille_presentation). A learned label (Grillo+E) counts as the name."""
     name = LABELS.name(d) or d.get("nome") or _unnamed_window(d)
     out = [("nome", name)]
+    # The other columns of a row (Disk Management, Services): part of what the item is, before its state.
+    out += [("nome", text) for text in d.get("colonne") or []]
     role = _("switch") if _toggle(d) else ROLES.get(d.get("tipo"))
     if role:
         out.append(("ruolo", role))
