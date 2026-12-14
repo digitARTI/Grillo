@@ -89,9 +89,12 @@ def test_the_number_keeps_the_element_for_the_click(reading):
     assert screen._where.get(number) is not None
 
 
-def test_a_partial_page_says_it_is_still_being_read(reading):
-    page._last[1] = (page.time.monotonic(), FakeIndex(reading, complete=False))
-    assert "still being read" in page.read()
+def test_a_partial_page_says_it_is_still_being_read(reading, monkeypatch):
+    # index() is faked by the fixture, so the partial reading is what it answers, not what _last keeps
+    monkeypatch.setattr(page, "index", lambda hwnd=0, force=False: (1, FakeIndex(reading, complete=False)))
+    out = page.read()
+    assert "still being read" in out
+    assert f"{len(reading)} elements read" in out
 
 
 def test_forget_drops_the_reading(reading):
