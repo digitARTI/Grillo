@@ -137,15 +137,21 @@ Plus the rules in `SYSTEM` (`grillo/llm.py`), in the existing voice:
 
 1-3 are the value; 4-5 are polish. Each step commits on its own on a branch off `main`.
 
-## Open questions
+## Open questions (answered)
 
 - **Which browser?** `web.BROWSER` is `{msedge.exe, chrome.exe}`; the navigator was
-  Chrome-only. Firefox is covered by neither.
-- **Focus.** `WebModule.released()` leaves browse mode when focus moves. A mission must
-  not break when the display takes focus — needs checking against `reader.py`.
-- **Cost.** `web.build()` costs 0.4-1 s for 2000 elements (measured, `web.py` docstring).
-  A mission that re-reads the page every step pays it each time; `_compact()` helps but
-  does not remove the reading.
+  Chrome-only. `page.py` does not look at `BROWSER`: `web.build` reads any window with a
+  UI Automation document, and says there is no page otherwise, so the model falls back to
+  `read_screen`. Only Edge and Chrome are tested; Firefox is not, and the docs say so.
+- **Focus.** Answered. `page.py` does not go through `WebModule` (browse mode is the
+  reader's, the page is read on the assistant's thread), so leaving browse mode does not
+  matter. What did matter: after a request typed in Grillo's window, Windows does not always
+  give the foreground back to the browser. `_window_to_read` now skips Grillo's own windows
+  (`screen.is_own`) and reads the window read before, with a test in
+  `tests/test_page_windows.py`.
+- **Cost.** Answered by the kept reading: `page.index` answers the same reading again for
+  `FRESH` seconds while the window shows the same title, so `read_page`, `ask_page` and
+  `browse_goal` in a row read the page once.
 
 ## Status
 

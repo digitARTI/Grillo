@@ -96,6 +96,19 @@ def test_the_window_in_front_is_the_one_read(page, monkeypatch):
     assert page._window_to_read() == 8
 
 
+def test_grillo_s_own_window_in_front_reads_the_page_read_before(page, monkeypatch):
+    """After a request typed in Grillo's window the foreground does not always go back to the
+    browser (Windows may refuse it): Grillo's window is not a page, the one read before is."""
+    import win32gui
+
+    monkeypatch.setattr(win32gui, "GetForegroundWindow", lambda: 8)
+    monkeypatch.setattr(win32gui, "IsWindow", lambda h: h in (7, 8))
+    monkeypatch.setattr(win32gui, "GetWindowText", lambda h: "Grillo" if h == 8 else "Pagina")
+    monkeypatch.setattr(page.screen, "is_own", lambda h: h == 8)
+    monkeypatch.setattr(page, "_current", 7)
+    assert page._window_to_read() == 7
+
+
 def test_the_page_text_is_each_name_once(page):
     index = page.web.Index(1, "Pagina")
     index.voices = [_voice(page, "Uno", page.web._TEXT), _voice(page, "Due", page.web._TEXT),

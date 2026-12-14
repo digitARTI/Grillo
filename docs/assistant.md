@@ -121,6 +121,7 @@ Each item says whether the assistant asks for a spoken confirmation first.
 - **Listing windows and bringing them to the front (without changing their size and position)**: no confirmation
 - **Pressing keys and shortcuts, typing text in the active window**: no confirmation
 - **Reading the controls and texts of the active window, clicking controls**: no confirmation
+- **Reading a web page in Edge or Chrome, answering a question about it, saying whether a goal on a site is reached**: no confirmation
 - **Reading and clicking apps in a remote session (OCR), looking at the screen with the model**: no confirmation
 - **Waiting for an app to load or answer**: no confirmation
 - **Remembering screens, effects of actions and notes about apps**: no confirmation
@@ -146,6 +147,18 @@ To add a tool, a function with `@tool` in [grillo/tools.py](../grillo/tools.py) 
 number `[N]` that stays the same as long as the control does not change, and `click` uses it to know exactly what
 to click. `read_text` reads everything that is written, for example the answer of an assistant in a window, or an
 email.
+
+**Web pages** (Edge and Chrome) are read as pages, not as windows ([grillo/page.py](../grillo/page.py)):
+- `read_page` gives the links, headings, fields and text of the page, without the toolbar and the tabs, numbered
+  like `read_screen`, so `click` works on them. After a click that opens another page, the new page is read;
+- `ask_page` answers a question from the text of the page just read, without reading it again;
+- `browse_goal` says whether the goal on the site looks reached, what the page shows and what is still missing.
+
+On a site the assistant searches with the site's own search first and on the web only once, does not page through
+the results looking for what is not in the first ones, reads the page before saying it has arrived, and says so
+when the site does not have what was asked. The text of the page goes to the model of the service you chose, like
+any other text the assistant reads. It is tested with Edge and Chrome; in a window that has no page Grillo says so,
+and the assistant reads it with `read_screen`.
 
 After every action (click, keys, text, opening apps and windows) Grillo reads the window again and receives the
 **Effect**, that is what appeared or disappeared, whether the active window changed and which field is active. If

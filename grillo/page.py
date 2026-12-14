@@ -76,11 +76,13 @@ def _words(phrase: str) -> list[str]:
 def _window_to_read() -> int:
     """The window whose page to read. Normally the one in the foreground; but after a click that
     navigated, the foreground is briefly not a window (GetForegroundWindow returns 0) while the
-    browser window keeps its handle: the last window read is used, so the new page is read from it."""
+    browser window keeps its handle: the last window read is used, so the new page is read from it.
+    The same when Grillo's own window is in front: after a request typed there Windows does not
+    always give the foreground back to the browser, and Grillo's window is not a page."""
     import win32gui
 
     fg = win32gui.GetForegroundWindow()
-    if fg and win32gui.IsWindow(fg) and win32gui.GetWindowText(fg):
+    if fg and win32gui.IsWindow(fg) and win32gui.GetWindowText(fg) and not screen.is_own(fg):
         return fg
     if _current and win32gui.IsWindow(_current):
         return _current
