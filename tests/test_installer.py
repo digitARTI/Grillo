@@ -306,3 +306,39 @@ def test_the_all_users_uninstall_says_the_data_stays():
     voce = (INSTALLER / "voce.iss").read_text(encoding="utf-8")
     code = voce.split("procedure VoiceRemoved", 1)[1].split("\nend;", 1)[0]
     assert "IsAdminInstallMode" in code and "CustomMessage('VoiceDataStays')" in code
+
+
+class _FakeProcess:
+    def __init__(self, pid, exe):
+        self.pid, self.info, self.terminated = pid, {"exe": str(exe)}, False
+
+    def terminate(self):
+        self.terminated = True
+
+    def kill(self):
+        pass
+
+
+def test_stopping_grillo_spares_the_uninstaller_that_asked_for_it(tmp_path, monkeypatch):
+    """The uninstaller runs from the Grillo folder (unins000.exe) and asks to stop Grillo: closing it too made it
+    end with 15 (psutil's SIGTERM) although everything was removed. Only python\\ and nativo\\ are Grillo."""
+    passi = _installa_passi()
+    root = tmp_path / "Grillo"
+    (root / "grillo").mkdir(parents=True)
+    (root / "grillo" / "installa.py").write_text("")
+    (root / "python").mkdir()
+    for name in ("pythonw.exe", "python.exe"):
+        (root / "python" / name).write_text("")
+    (root / "nativo").mkdir()
+    (root / "nativo" / "grillo_lettore.exe").write_text("")
+    (root / "unins000.exe").write_text("")
+    grillo = _FakeProcess(11, root / "python" / "pythonw.exe")
+    reader = _FakeProcess(12, root / "nativo" / "grillo_lettore.exe")
+    uninstaller = _FakeProcess(13, root / "unins000.exe")
+    elsewhere = _FakeProcess(14, tmp_path / "other.exe")
+    procs = [grillo, reader, uninstaller, elsewhere]
+    monkeypatch.setattr(passi.psutil, "process_iter", lambda attrs=None: iter(procs))
+    monkeypatch.setattr(passi.psutil, "wait_procs", lambda found, timeout=None: (found, []))
+    assert passi.stop_running(root) == 2
+    assert grillo.terminated and reader.terminated
+    assert not uninstaller.terminated and not elsewhere.terminated

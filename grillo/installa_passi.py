@@ -45,15 +45,19 @@ def is_grillo_dir(folder: Path) -> bool:
 
 
 def stop_running(folder: Path) -> int:
-    """Closes the Grillo and the agent that run from that folder (except this process)."""
+    """Closes the Grillo and the agent that run from that folder (except this process).
+
+    Only its own programs, python\\ and nativo\\: the uninstaller that asks for this runs from the same folder
+    (unins000.exe), and closing it made it end with 15 although everything was removed."""
     if not is_grillo_dir(folder):
         return 0
     folder = folder.resolve()
+    own = [folder / "python", folder / "nativo"]
     found = []
     for p in psutil.process_iter(["exe"]):
         try:
             exe = p.info["exe"]
-            if p.pid != os.getpid() and exe and Path(exe).resolve().is_relative_to(folder):
+            if p.pid != os.getpid() and exe and any(Path(exe).resolve().is_relative_to(d) for d in own):
                 p.terminate()
                 found.append(p)
         except (psutil.Error, OSError, ValueError):
