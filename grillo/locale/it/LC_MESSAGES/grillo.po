@@ -4451,11 +4451,10 @@ msgstr[0] "ultimo {n} punto"
 msgstr[1] "ultimi {n} punti"
 
 #: grillo/chart.py
-#, fuzzy
 msgid "last {n} second"
 msgid_plural "last {n} seconds"
-msgstr[0] "{n} secondo"
-msgstr[1] "{n} secondi"
+msgstr[0] "ultimo {n} secondo"
+msgstr[1] "ultimi {n} secondi"
 
 #: grillo/commands.py
 msgid "leaves the review"
@@ -4668,9 +4667,8 @@ msgid "not yet known"
 msgstr "non ancora noto"
 
 #: grillo/chart.py
-#, fuzzy
 msgid "now"
-msgstr "no"
+msgstr "adesso"
 
 #: grillo/reader.py
 msgid "off"
@@ -4755,9 +4753,8 @@ msgid "plus"
 msgstr "più"
 
 #: grillo/chart.py
-#, fuzzy
 msgid "point {i} of {n}"
-msgstr "{position} di {total}"
+msgstr "punto {i} di {n}"
 
 #: grillo/commands.py
 msgid "position and selection in the program"
@@ -4816,9 +4813,8 @@ msgid "right click"
 msgstr "clic destro"
 
 #: grillo/chart.py
-#, fuzzy
 msgid "rising"
-msgstr "vista"
+msgstr "in salita"
 
 #: grillo/commands.py
 msgid "rotor on the touchpad: enter and leave"
@@ -4954,9 +4950,8 @@ msgid "status bar"
 msgstr "barra di stato"
 
 #: grillo/chart.py
-#, fuzzy
 msgid "steady"
-msgstr "studio"
+msgstr "stabile"
 
 #: grillo/ui/windows.py
 msgid "stopped"
@@ -5365,9 +5360,8 @@ msgid "{label}: set by the IT policies"
 msgstr "{label}: la fissano i criteri dell'IT"
 
 #: grillo/chart.py
-#, fuzzy
 msgid "{minutes} and {seconds}"
-msgstr "{first} e {second}"
+msgstr "{minutes} e {seconds}"
 
 #: grillo/ui/settings_window.py
 msgid "{model}, written in {setting}"
@@ -5435,11 +5429,10 @@ msgstr[0] "{n} elemento"
 msgstr[1] "{n} elementi"
 
 #: grillo/chart.py
-#, fuzzy
 msgid "{n} minute"
 msgid_plural "{n} minutes"
-msgstr[0] "{n} elemento"
-msgstr[1] "{n} elementi"
+msgstr[0] "{n} minuto"
+msgstr[1] "{n} minuti"
 
 #: grillo/app_modules/console.py
 msgid "{n} more line above"
@@ -5448,9 +5441,9 @@ msgstr[0] "altra {n} riga sopra"
 msgstr[1] "altre {n} righe sopra"
 
 #: grillo/chart.py
-#, fuzzy, python-brace-format
+#, python-brace-format
 msgid "{n} percent of the height"
-msgstr "{n} dispositivo in elenco."
+msgstr "{n} per cento dell'altezza"
 
 #: grillo/chart.py grillo/consequences.py
 msgid "{n} second"
