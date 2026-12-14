@@ -6,9 +6,10 @@
 
 VERSION must be higher than the one in grillo/version.py. It builds in dist/release/ the zip of the files of
 grillo\\ that git knows (with the new version), the manifest and the signature; then it saves the version with a commit,
-pushes, creates the DRAFT `gh release create vVERSION --draft --target <commit>` and starts the CI, which also adds
-the signed installer. The release is published by hand, at the end. With --dry-run it builds and checks everything
-without touching anything. Without --dry-run the tree must be clean. It refuses to start if the key file is
+pushes and creates the DRAFT `gh release create vVERSION --draft --target <commit>`. It does not start the CI: the
+workflows on GitHub are turned off, so the installer is built on a Windows PC and added to the draft by hand (--ci
+starts rilascio.yml, if it is turned on again). The release is published by hand, at the end. With --dry-run it
+builds and checks everything without touching anything. Without --dry-run the tree must be clean. It refuses to start if the key file is
 inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
 (with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not.
 The Italian spellings of 0.2.1 and earlier (--chiave, --note, --prova) still work, hidden from --help.
@@ -174,12 +175,14 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--package", type=Path, default=ROOT / "dist" / "Grillo",
                     help="the package folder to check, if it exists (default dist/Grillo)")
     ap.add_argument("--dry-run", action="store_true", dest="trial", help="build and check, change nothing")
-    ap.add_argument("--no-ci", action="store_true", dest="no_ci",
-                    help="do not start rilascio.yml: the installer is built on a Windows PC and added to the draft by hand")
+    ap.add_argument("--ci", action="store_true", dest="ci",
+                    help="also start rilascio.yml on GitHub (turned off for now: by default the installer is built on a "
+                         "Windows PC and added to the draft by hand)")
     hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
     ap.add_argument("--chiave", type=Path, dest="signing_key", **hidden)
     ap.add_argument("--note", dest="note", **hidden)
     ap.add_argument("--prova", action="store_true", dest="trial", **hidden)
+    ap.add_argument("--no-ci", action="store_true", dest="no_ci", **hidden)  # the default since the CI was turned off
     a = ap.parse_args(argv)
     if a.signing_key is None:
         ap.error("the following arguments are required: --key")
@@ -249,7 +252,7 @@ def main() -> int:
                         "--target", sha, "--notes", a.note or f"Grillo {a.version}"])
     if r.returncode:
         return r.returncode
-    if a.no_ci:
+    if not a.ci:
         print(f"\nDraft created, CI not started. Build the installer from {sha} on a Windows PC (the steps of\n"
               ".github/workflows/rilascio.yml), add it and its .sha256 to the draft, then publish it by hand.")
         return 0
