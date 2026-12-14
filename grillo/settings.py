@@ -1345,7 +1345,7 @@ def _plain_name(value: Any) -> bool:
 def _has_ui_access() -> bool:
     from . import elevation
 
-    return elevation.has_ui_access()
+    return elevation.protected_process()
 
 
 SETTINGS = _open()

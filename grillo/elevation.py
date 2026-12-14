@@ -16,6 +16,8 @@ import os
 import sys
 from ctypes import wintypes
 
+from . import secure_mode
+
 log = logging.getLogger("grillo.elevation")
 
 if sys.platform == "win32":
@@ -40,11 +42,13 @@ if sys.platform == "win32":
     advapi32.AccessCheck.argtypes = [ctypes.c_void_p, wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p,
                                      ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
                                      ctypes.POINTER(wintypes.BOOL)]
+    advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
 _TOKEN_QUERY = 0x0008
-_TOKEN_ELEVATION, _TOKEN_UI_ACCESS = 20, 26
+_TOKEN_USER, _TOKEN_ELEVATION, _TOKEN_UI_ACCESS = 1, 20, 26
+_SYSTEM = "S-1-5-18"
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
@@ -81,6 +85,38 @@ def has_ui_access() -> bool:
     if not _UI_ACCESS:
         _UI_ACCESS.append(sys.platform == "win32" and bool(_token_flag(kernel32.GetCurrentProcess(), _TOKEN_UI_ACCESS)))
     return _UI_ACCESS[0]
+
+
+def is_system() -> bool:
+    """Whether the user of this process's token is SYSTEM (S-1-5-18); False off Windows or if it cannot be read."""
+    if sys.platform != "win32":
+        return False
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)):
+        return False
+    try:
+        needed = wintypes.DWORD()
+        advapi32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(needed))
+        if not needed.value:
+            return False
+        buffer = ctypes.create_string_buffer(needed.value)
+        if not advapi32.GetTokenInformation(token, _TOKEN_USER, buffer, needed, ctypes.byref(needed)):
+            return False
+        text = wintypes.LPWSTR()
+        if not advapi32.ConvertSidToStringSidW(_SidAndAttributes.from_buffer(buffer).Sid, ctypes.byref(text)):
+            return False
+        try:
+            return text.value == _SYSTEM
+        finally:
+            kernel32.LocalFree(text)
+    finally:
+        kernel32.CloseHandle(token)
+
+
+def protected_process() -> bool:
+    """Whether the defences meant for uiAccess apply: Grillo has uiAccess, or it is the copy on the secure desktop
+    (secure_mode, as SYSTEM)."""
+    return has_ui_access() or secure_mode.ACTIVE
 
 
 def foreground_elevated() -> bool | None:
@@ -153,19 +189,22 @@ def _sid(text: str) -> ctypes.c_void_p:
     return sid
 
 
-def _medium_token() -> wintypes.HANDLE:
-    """An impersonation token like that of a normal program of the same user: the process token with
-    Administrators for denying only, at medium integrity. Whoever has uiAccess on an administrator already has
-    the token filtered by UAC; the tests over SSH have the full one."""
+def _medium_token(base=None) -> wintypes.HANDLE:
+    """An impersonation token like that of a normal program of the same user: the process token (or base, the
+    primary token of a user: the copy on the secure desktop runs as SYSTEM) with Administrators for denying only,
+    at medium integrity. Whoever has uiAccess on an administrator already has the token filtered by UAC; the tests
+    over SSH have the full one. base is not closed here."""
     sids: list = []
     process, restricted, token = wintypes.HANDLE(), wintypes.HANDLE(), wintypes.HANDLE()
     try:
         for text in _ADMINS + (_MEDIUM,):   # one by one: those already converted are freed even if one fails
             sids.append(_sid(text))
-        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0002 | 0x0008, ctypes.byref(process)):
+        if base is None and not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0002 | 0x0008,
+                                                          ctypes.byref(process)):
             raise ctypes.WinError(ctypes.get_last_error())   # TOKEN_DUPLICATE | TOKEN_QUERY
         disable = (_SidAndAttributes * len(_ADMINS))(*[_SidAndAttributes(sid, 0) for sid in sids[:len(_ADMINS)]])
-        if not advapi32.CreateRestrictedToken(process, 0x1, len(_ADMINS), disable, 0, None, 0, None,
+        source = base if base is not None else process
+        if not advapi32.CreateRestrictedToken(source, 0x1, len(_ADMINS), disable, 0, None, 0, None,
                                               ctypes.byref(restricted)):   # DISABLE_MAX_PRIVILEGE
             raise ctypes.WinError(ctypes.get_last_error())
         # TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT; SecurityImpersonation, TokenImpersonation
@@ -204,10 +243,11 @@ def _granted(path: str, token) -> int:
     return granted.value if status.value else 0
 
 
-def trusted_file(path: str) -> bool:
+def trusted_file(path: str, user_token=None) -> bool:
     """True only if path, resolved, lies under SystemRoot or a Program Files folder and neither the file nor any
     folder up to that root (included) can be changed by a normal program of this user (AccessCheck at medium
-    integrity). Any error: False."""
+    integrity). With user_token (the primary token of a user), of that user instead of this process's. Any error:
+    False."""
     try:
         if sys.platform != "win32" or not path:
             return False
@@ -215,7 +255,7 @@ def trusted_file(path: str) -> bool:
         root = _root_of(real)
         if root is None or not os.path.isfile(real):
             return False
-        token = _medium_token()
+        token = _medium_token(user_token)
         try:
             here, folder = real, False
             while True:
@@ -241,7 +281,7 @@ def library_path(path: str) -> str | None:
     """The path to load a library of another program from. Without uiAccess, path as it is. With uiAccess, its
     resolved form if trusted_file (loading that form, a junction changed afterwards does not count), else None,
     with a line in the log once per path."""
-    if not has_ui_access():
+    if not protected_process():
         return path
     try:
         real = _resolve(path)
@@ -258,7 +298,7 @@ def library_path(path: str) -> str | None:
 def prepare_comtypes() -> None:
     """Before the first GetModule of a process that uses UI Automation (the core, the assistant): with uiAccess,
     comtypes_in_memory(); otherwise comtypes_cache_if_read_only()."""
-    if has_ui_access():
+    if protected_process():
         comtypes_in_memory()
     else:
         comtypes_cache_if_read_only()
@@ -323,7 +363,7 @@ def comtypes_in_memory() -> None:
     without it): comtypes needs one entry there to generate in memory (with none, GetModule fails with IndexError),
     and under Program Files a normal program cannot create it. The package carries it (tools/create_package.py), so
     comtypes does not even create the user's cache."""
-    if not has_ui_access():
+    if not protected_process():
         return
     try:
         import comtypes
@@ -369,7 +409,7 @@ def pywin32_gen_protected() -> None:
     can write to, and a pickle runs what it says. So, before the first import of win32com.client, __gen_path__ and the
     __path__ of win32com.gen_py point to the installation's folder, which a normal program cannot change in Program
     Files. Without uiAccess nothing changes. To be called after sys.coinit_flags is chosen: it loads pythoncom."""
-    if not has_ui_access():
+    if not protected_process():
         return
     try:
         import win32com

@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Grillo on the secure desktop (--secure-desktop): the checks before anything is loaded, the cleaned environment
+and the watch on the input desktop. Runs everywhere: the Windows parts are given as fake functions."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from grillo import desktop, secure_desktop  # noqa: E402
+
+
+def _never(*_args):
+    raise AssertionError("called after a check that failed")
+
+
+def test_check_order(tmp_path):
+    check = secure_desktop.check
+    yes = lambda *_: True  # noqa: E731
+    no = lambda *_: False  # noqa: E731
+    assert check(tmp_path, no, _never, _never, _never) == secure_desktop.EXIT_NOT_SYSTEM == 140
+    assert check(tmp_path, yes, lambda: "Default", _never, _never) == secure_desktop.EXIT_NOT_WINLOGON == 141
+    assert check(tmp_path, yes, lambda: None, _never, _never) == 141
+    assert check(tmp_path, yes, lambda: "Winlogon", no, _never) == secure_desktop.EXIT_NOT_ALL_USERS == 142
+    assert check(tmp_path, yes, lambda: "Winlogon", yes, no) == secure_desktop.EXIT_CODE_WRITABLE == 143
+    assert check(tmp_path, yes, lambda: "Winlogon", yes, yes) is None
+    assert secure_desktop.EXIT_DISABLED == 144
+
+
+def test_clean_environment(tmp_path):
+    folders = {"3EB685DB-65F9-4CF6-A03A-E3EF65729F3D": tmp_path / "roaming",
+               "F1B32785-6FBA-4FCF-9D55-7B8E7F157091": tmp_path / "local",
+               "62AB5D82-FDC1-4DC3-A9DD-070D1D495D97": tmp_path / "pd",
+               "5E6C858F-0E22-4760-9AFE-EA3317B67173": tmp_path / "prof"}
+    start = {"GRILLO_SETTINGS": "x", "GRILLO_LANGUAGE": "it", "PYTHONPATH": "x", "QT_PLUGIN_PATH": "x",
+             "APPDATA": "C:\\evil", "PATH": "p"}
+    environ = dict(start)
+    secure_desktop.clean_environment(environ, folders.get)
+    assert set(environ) == {"PATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "USERPROFILE", "TEMP", "TMP"}
+    assert environ["PATH"] == "p"
+    assert environ["APPDATA"] == str(tmp_path / "roaming")
+    assert environ["LOCALAPPDATA"] == str(tmp_path / "local")
+    assert environ["PROGRAMDATA"] == str(tmp_path / "pd")
+    assert environ["USERPROFILE"] == str(tmp_path / "prof")
+    assert environ["TEMP"] == environ["TMP"] == str(tmp_path / "local" / "Temp")
+
+    environ = dict(start)
+    secure_desktop.clean_environment(
+        environ, lambda guid: None if guid == "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D" else folders[guid])
+    assert "APPDATA" not in environ
+    assert environ["LOCALAPPDATA"] == str(tmp_path / "local")
+
+
+SCRIPT = """
+import runpy, sys
+sys.path.insert(0, ".")
+sys.argv = ["grillo", "--secure-desktop"]
+try:
+    runpy.run_module("grillo", run_name="__main__", alter_sys=True)
+except SystemExit as e:
+    print(e.code)
+    print(sorted(m for m in sys.modules if m == "grillo" or m.startswith("grillo.")))
+"""
+LEAN = {"grillo", "grillo.__main__", "grillo.secure_desktop", "grillo.secure_mode", "grillo.desktop",
+        "grillo.elevation", "grillo.install_mode"}
+
+
+def test_off_system_exits_silently_and_lean():
+    """Not SYSTEM (this test, also over SSH): exit 140 at once, nothing printed, only the few modules loaded."""
+    done = subprocess.run([sys.executable, "-I", "-c", SCRIPT], cwd=ROOT, capture_output=True, timeout=30)
+    lines = done.stdout.decode().splitlines()
+    assert done.stderr == b""
+    assert len(lines) == 2, lines
+    assert lines[0] == "140"
+    loaded = set(eval(lines[1]))
+    assert loaded <= LEAN, loaded - LEAN
+    assert not loaded & {"grillo.settings", "grillo.config", "grillo.i18n"}
+
+
+def test_desktop_watch_calls_only_on_change():
+    values = iter([True, True, False, False, True])
+    seen = []
+    watch = desktop.DesktopWatch(seen.append, probe=lambda: next(values))
+    for _ in range(4):
+        watch.step()
+    assert seen == [False, True]

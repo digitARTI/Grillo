@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""python -m grillo --secure-desktop: the copy of Grillo that Windows starts for the UAC prompt.
+
+Windows starts the registered program as SYSTEM on the secure desktop (Winlogon), but also as the user on the
+Default desktop: there it must leave at once and in silence. So the checks come before anything else of Grillo is
+loaded, and their order matters: not SYSTEM (140) exits without a word, not even a line in the log.
+
+Only the standard library, secure_mode, desktop, elevation and install_mode at module level; everything else is
+imported inside run(), after the checks (docs: reports/2026-12-14-desktop-protetto-design.md, section 3).
+"""
+
+import logging
+import os
+import sys
+from pathlib import Path
+from typing import Callable, MutableMapping, NoReturn
+
+from . import desktop, elevation, install_mode, secure_mode  # noqa: F401  (secure_mode: Tasks 2-4)
+
+log = logging.getLogger("grillo.secure_desktop")
+
+EXIT_NOT_SYSTEM = 140      # not SYSTEM: the copy Windows starts as the user on the Default desktop
+EXIT_NOT_WINLOGON = 141    # SYSTEM, but the input desktop is not the secure one
+EXIT_NOT_ALL_USERS = 142   # not an install for all users
+EXIT_CODE_WRITABLE = 143   # the code or Python can be changed by the user
+EXIT_DISABLED = 144        # the user turned it off (reader.secure_desktop)
+
+FOLDERID_ROAMING_APP_DATA = "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D"
+FOLDERID_PROFILE = "5E6C858F-0E22-4760-9AFE-EA3317B67173"
+# Environment variables that could choose a path, a module or a library: none comes from the user here
+_DROPPED = ("GRILLO_", "PYTHON", "QT_")
+
+
+def check(root: Path, is_system: Callable[[], bool], desktop_name: Callable[[], str | None],
+          all_users: Callable[[Path], bool], code_trusted: Callable[[Path], bool]) -> int | None:
+    """The checks in this order; the exit code of the first that fails, None if all pass."""
+    if not is_system():
+        return EXIT_NOT_SYSTEM
+    if desktop_name() != desktop.WINLOGON:
+        return EXIT_NOT_WINLOGON
+    if not all_users(root):
+        return EXIT_NOT_ALL_USERS
+    if not code_trusted(root):
+        return EXIT_CODE_WRITABLE
+    return None
+
+
+def _session_user_token():
+    """The primary token of the user of this process's session (WTSQueryUserToken, SYSTEM only), or None."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
+    kernel32.ProcessIdToSessionId.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    wtsapi32.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(wintypes.HANDLE)]
+    session, token = wintypes.DWORD(), wintypes.HANDLE()
+    if not kernel32.ProcessIdToSessionId(kernel32.GetCurrentProcessId(), ctypes.byref(session)):
+        return None
+    if not wtsapi32.WTSQueryUserToken(session.value, ctypes.byref(token)):
+        return None
+    return token
+
+
+def code_trusted(root: Path) -> bool:
+    """Grillo's code and Python's library cannot be changed by the user of the session (elevation.trusted_file
+    with his token). False if his token cannot be had."""
+    token = _session_user_token()
+    if token is None:
+        return False
+    try:
+        return all(elevation.trusted_file(str(path), user_token=token)
+                   for path in (root / "grillo" / "__main__.py", root / "python" / "python312.dll"))
+    finally:
+        import ctypes
+
+        ctypes.WinDLL("kernel32").CloseHandle(token)
+
+
+def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str], Path | None]) -> None:
+    """No GRILLO_, PYTHON or QT_ variable; APPDATA, LOCALAPPDATA, PROGRAMDATA, USERPROFILE from the known folders of
+    this process (folder: install_mode.known_folder), TEMP and TMP in LOCALAPPDATA. A folder not found: no variable."""
+    for name in [name for name in environ if name.upper().startswith(_DROPPED)]:
+        del environ[name]
+    known = {"APPDATA": FOLDERID_ROAMING_APP_DATA, "LOCALAPPDATA": install_mode.FOLDERID_LOCAL_APP_DATA,
+             "PROGRAMDATA": install_mode.FOLDERID_PROGRAM_DATA, "USERPROFILE": FOLDERID_PROFILE}
+    for name, guid in known.items():
+        path = folder(guid)
+        if path is None:
+            environ.pop(name, None)
+        else:
+            environ[name] = str(path)
+    local = environ.get("LOCALAPPDATA")
+    for name in ("TEMP", "TMP"):
+        if local is None:
+            environ.pop(name, None)
+        else:
+            environ[name] = str(Path(local) / "Temp")
+
+
+def run() -> NoReturn:
+    """The secure copy: the checks, then (Tasks 2-4) the reduced reader. Always ends with SystemExit."""
+    code = check(install_mode.ROOT, elevation.is_system, desktop.input_desktop_name, install_mode.all_users,
+                 code_trusted)
+    if code is not None:
+        if code != EXIT_NOT_SYSTEM:   # 140: the user's copy on the Default desktop, nothing at all
+            log.warning("Secure desktop: not started, exit code %s", code)
+        raise SystemExit(code)
+    clean_environment(os.environ, install_mode.known_folder)
+    raise SystemExit(0)   # the reduced reader comes in Tasks 2-4
