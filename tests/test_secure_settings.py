@@ -81,7 +81,7 @@ def test_no_piper_voice_falls_back_to_windows():
     values = _validate({}, _none)
     assert values["reader.engine"] == "sapi5"
     assert values["reader.voice_piper"] == ""
-    assert _validate({"reader.engine": "onecore"}, _none)["reader.engine"] == "onecore"
+    assert _validate({"reader.engine": "onecore"}, _none)["reader.engine"] == "sapi5"
 
 
 def test_switches_and_choices():

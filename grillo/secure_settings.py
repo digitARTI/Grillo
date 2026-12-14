@@ -98,8 +98,7 @@ def validate(data: object, root: Path, language: str, piper_ok: Callable[[Path, 
         values["reader.voice_piper"] = base
     else:
         values["reader.voice_piper"] = ""
-        if values["reader.engine"] == "piper":
-            values["reader.engine"] = "sapi5"   # no Piper voice to load: a Windows voice speaks
+        values["reader.engine"] = "sapi5"   # no Piper voice: SAPI speaks (OneCore as SYSTEM was never measured)
     for key in ("reader.voice_onecore", "reader.voice_sapi5"):
         values[key] = _windows_voice(data.get(key))
     values["reader.rate"] = _integer(data.get("reader.rate"), *RATE_RANGE, DEFAULTS["reader.rate"])

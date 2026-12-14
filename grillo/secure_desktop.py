@@ -180,7 +180,9 @@ def _open_log() -> None:
     leaves its reason in log_failure."""
     global log_failure
     try:
-        log_to(install_mode.state_dir(install_mode.ROOT) / "protetto")
+        from . import secure_settings
+
+        log_to(install_mode.state_dir(install_mode.ROOT) / secure_settings.FOLDER)
     except Exception as error:
         log_failure = type(error).__name__
     if not logging.getLogger().handlers:
