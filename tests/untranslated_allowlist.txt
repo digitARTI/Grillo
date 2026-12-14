@@ -120,6 +120,7 @@ grillo/memory.py: "quando"  # keys of the saved app map (memoria/*.json), not a 
 grillo/review.py: "campo"  # internal element kind ids, not a message
 grillo/review.py: "testo"  # internal dict key, not a message
 grillo/choice.py: "àáèéìíòóùú"  # accented letters folded for matching, data, not a message
+grillo/screen.py: "^(riduci a icona|ingrandisci|ripristina|chiudi|sistema|minimize|maximize|restore|close|system)\\b"  # names of the title bar buttons matched in UI Automation, not spoken
 grillo/screen.py: "campo di testo"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
 grillo/screen.py: "pulsante"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message
 grillo/screen.py: "scheda"  # internal control kind ids (also in saved app maps and the bench fixtures), not a message

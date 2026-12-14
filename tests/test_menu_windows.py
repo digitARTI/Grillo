@@ -41,7 +41,7 @@ def reader(monkeypatch):
                             _last_at=0.0, _key_at=0.0, _verify=0.0, _nav=None, _line=None,
                             _window=module.user32.GetForegroundWindow(), _deferred=None, _tab=None,
                             _spoken_choice=None, _mute_since=0.0, _vk=0, _read=None, _col_focus=None,
-                            _fields_window=0)
+                            _fields_window=0, _protected=0)
     fake._focus = lambda d, t: L._focus(fake, d, t)
     fake._focus_now = lambda: L._focus_now(fake)
     fake.braille = module.braille.Braille(None)

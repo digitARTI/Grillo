@@ -64,10 +64,19 @@ def _split_capitals(word: str) -> list[str]:
     return chunks + [word[begin:]]
 
 
-def _word(p: str, w: FileNameWords) -> str:
-    if not w.vowels & set(p.lower()) or (p.isupper() and len(p) <= 4 and not _pronounceable(p, w)):
+def _word(p: str, w: FileNameWords, shouted: bool = False) -> str:
+    """shouted: the whole name is in capitals (HKEY_CLASSES_ROOT): there capitals do not make an acronym, and
+    only what has no vowels is spelled."""
+    if not w.vowels & set(p.lower()) or (p.isupper() and len(p) <= 4 and not shouted and not _pronounceable(p, w)):
         return _syllable(p, w)
     return p
+
+
+def _shouted(name: str) -> bool:
+    """A name in capitals made of words (HKEY_LOCAL_MACHINE, MAX_FILE_SIZE): at least two pieces of letters, one of
+    them of four letters or more. "DSC_0042" or "ABC_DEF" stay acronyms."""
+    pieces = re.findall(r"[^\W\d_]+", name)
+    return len(pieces) >= 2 and not any(c.islower() for c in name) and any(len(p) >= 4 for p in pieces)
 
 
 def _spoken_number(digits: str) -> str:
@@ -101,7 +110,7 @@ def _simple(text: str, w: FileNameWords) -> list[str]:
 
 
 def _name(name: str, w: FileNameWords) -> str:
-    spoken = []
+    spoken, shouted = [], _shouted(name)
     for m in _PIECES.finditer(name):
         if m["anno"]:
             data = _data(m["anno"], m["mese"], m["giorno"], w)
@@ -116,7 +125,7 @@ def _name(name: str, w: FileNameWords) -> str:
         elif m["versione"]:
             spoken.append(w.version.format(number=f" {w.dot} ".join(m["versione"].split("."))))
         elif m["lettere"]:
-            spoken += [_word(p, w) for p in _split_capitals(m["lettere"])]
+            spoken += [_word(p, w, shouted) for p in _split_capitals(m["lettere"])]
         else:
             spoken.append(_spoken_number(m["cifre"]))
     return " ".join(spoken)

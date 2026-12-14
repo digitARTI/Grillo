@@ -2391,6 +2391,10 @@ msgstr ""
 msgid "Reading the screen as an image, and labels"
 msgstr ""
 
+#: grillo/reader.py
+msgid "Reading the window"
+msgstr ""
+
 #: grillo/ui/settings_window.py
 msgid "Reads a file exported from another PC"
 msgstr ""
@@ -3495,6 +3499,10 @@ msgid "This version is not newer than the installed one: I am discarding it"
 msgstr ""
 
 #: grillo/reader.py
+msgid "This window"
+msgstr ""
+
+#: grillo/reader.py
 msgid "This window does not accept typing from the display"
 msgstr ""
 
@@ -3848,6 +3856,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Who answers."
+msgstr ""
+
+#: grillo/reader.py
+msgid "Win+X menu"
 msgstr ""
 
 #: grillo/settings.py
@@ -5511,6 +5523,10 @@ msgstr ""
 
 #: grillo/installa.py
 msgid "{title}. Press Enter to uninstall, Escape to cancel."
+msgstr ""
+
+#: grillo/reader.py
+msgid "{title}: administrator window. Grillo cannot hear the keys or read it here; Alt+Tab to leave it."
 msgstr ""
 
 #: grillo/ui/windows.py

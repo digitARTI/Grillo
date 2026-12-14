@@ -67,6 +67,12 @@ def process_elevated(handle) -> bool | None:
     return _token_flag(handle, _TOKEN_ELEVATION)
 
 
+def process_ui_access(handle) -> bool | None:
+    """Whether the process (a handle) runs with uiAccess (On-Screen Keyboard, Steps Recorder, Grillo installed);
+    None if it cannot be known."""
+    return _token_flag(handle, _TOKEN_UI_ACCESS)
+
+
 _UI_ACCESS: list[bool] = []
 
 

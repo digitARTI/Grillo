@@ -58,6 +58,8 @@ user32.SetTimer.restype = ctypes.c_size_t
 kernel32.GetModuleHandleW.restype = ctypes.c_void_p
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 
 _WM_INPUT, _WM_TIMER = 0x00FF, 0x0113
 _HWND_MESSAGE = wintypes.HWND(-3)
@@ -74,6 +76,26 @@ def _io_elevated() -> bool:
     if not _IO:
         _IO.append(bool(elevation.process_elevated(kernel32.GetCurrentProcess())))
     return _IO[0]
+
+
+def protected(hwnd: int) -> bool:
+    """True if the window belongs to a program that Windows protects from Grillo (UIPI): started as
+    administrator, or with uiAccess, while Grillo has neither. There Grillo hears no key and UI Automation
+    sees almost nothing. With uiAccess (Grillo installed, see elevation.py) or as administrator Grillo reads
+    them, so never. When in doubt false: the warning must not be said for a normal window."""
+    if not hwnd or _io_elevated() or elevation.has_ui_access():
+        return False
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not pid.value:
+        return False
+    process = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not process:
+        return False
+    try:
+        return bool(elevation.process_elevated(process)) or bool(elevation.process_ui_access(process))
+    finally:
+        kernel32.CloseHandle(process)
 
 
 def normal_foreground() -> bool:

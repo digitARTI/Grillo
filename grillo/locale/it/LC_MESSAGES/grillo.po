@@ -2518,6 +2518,10 @@ msgstr "Leggo il resto della pagina"
 msgid "Reading the screen as an image, and labels"
 msgstr "Schermo letto dai pixel ed etichette"
 
+#: grillo/reader.py
+msgid "Reading the window"
+msgstr "Leggo la finestra"
+
 #: grillo/ui/settings_window.py
 msgid "Reads a file exported from another PC"
 msgstr "Legge un file esportato da un altro PC"
@@ -3666,6 +3670,10 @@ msgid "This version is not newer than the installed one: I am discarding it"
 msgstr "Questa versione non è più nuova di quella installata: la scarto"
 
 #: grillo/reader.py
+msgid "This window"
+msgstr "Questa finestra"
+
+#: grillo/reader.py
 msgid "This window does not accept typing from the display"
 msgstr "Questa finestra non accetta la scrittura dalla barra"
 
@@ -4052,6 +4060,10 @@ msgstr "Modello Whisper"
 #: grillo/settings.py
 msgid "Who answers."
 msgstr "Chi risponde."
+
+#: grillo/reader.py
+msgid "Win+X menu"
+msgstr "Menu Win+X"
 
 #: grillo/settings.py
 msgid "Windows OneCore voice"
@@ -5722,6 +5734,12 @@ msgstr "{title}. Premi Invio per installare, Esc per annullare."
 #: grillo/installa.py
 msgid "{title}. Press Enter to uninstall, Escape to cancel."
 msgstr "{title}. Premi Invio per disinstallare, Esc per annullare."
+
+#: grillo/reader.py
+msgid "{title}: administrator window. Grillo cannot hear the keys or read it here; Alt+Tab to leave it."
+msgstr ""
+"{title}: finestra da amministratore. Qui Grillo non sente i tasti e non può leggerla; Alt+Tab per"
+" uscire."
 
 #: grillo/ui/windows.py
 msgid "{topic}: {n} command."
