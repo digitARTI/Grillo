@@ -186,3 +186,29 @@ disco aspetta la finestra vera, dopo quella di scansione. La finestra Stampa non
 Assistenza rapida e la Lente si avviano con ShellExecute, perché con CreateProcess danno l'errore 740.
 
 Prove automatiche su elitedesk: 2077 riuscite, 16 saltate.
+
+## Analisi e correzioni (14 dicembre, notte)
+
+Due sonde dal vivo su elitedesk, con la macchina libera, e poi un nuovo giro delle quattro app.
+
+1. **Sicurezza di Windows, Grillo+T**: funziona. Premuto cinque volte, da 1 a 9 secondi dopo l'apertura, dice
+   sempre «Sicurezza di Windows». Il silenzio del primo giro veniva dalle finestre dell'altra sessione.
+   **Nomi incollati, corretto**: il nome della voce comincia con il titolo, che è anche un elemento dentro la
+   voce. Grillo mette una virgola dopo il titolo, se è seguito subito da una maiuscola: «Protezione da virus e
+   minacce, Azione consigliata., 1 di 7» (`focus.split_heading`). La lettura per l'assistente (read_screen)
+   usa ancora il nome dell'app.
+2. **Riquadro del volume**: era il banco. `sndvol -f` apre il vecchio riquadro di Windows 7. Quello vero si apre
+   dall'icona dell'altoparlante e dice «Controllo volume. Volume, cursore, 6». Il banco ora preme l'icona.
+3. **Win+Tab, corretto**: il pulsante senza nome è la ricerca della Sequenza temporale (`SeparateQueryButton`),
+   dentro un gruppo «Cerca» grande come lui. Un elemento senza nome che riempie un gruppo con nome ne prende il
+   nome: «Cerca, pulsante» (`focus.container_name`).
+4. **Assistenza rapida e Lente, corretto**: l'avviso distingue le app con uiAccess. Ora dice «Assistenza rapida:
+   app protetta da Windows. Grillo la legge solo se è installato per tutti gli utenti e usato da un account
+   amministratore; Alt+Tab per uscire.» (`key_guard.protection`). Resta da provare la lettura con Grillo
+   installato.
+5. **Win+V e Win+.**: con i tasti simulati non si aprono nemmeno senza Grillo. Windows ignora queste scorciatoie
+   quando arrivano da un programma. Vanno provate con una tastiera vera. Su elitedesk la cronologia degli appunti
+   è disattivata.
+
+La chiusura forzata del banco ora è verificata: Assistenza rapida non si chiudeva e il banco ne ha terminato il
+processo. Prove automatiche su elitedesk: 2083 riuscite, 16 saltate.

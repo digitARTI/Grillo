@@ -130,6 +130,41 @@ def plain(text) -> str:
     return " ".join(str(text or "").translate(_MARKS).split())
 
 
+# Names glued by the app: Windows Security names its tiles heading + state with nothing between,
+# "Protezione da virus e minacceAzione consigliata.", and the voice reads "minacceAzione" as one word.
+
+
+def glued(name: str) -> bool:
+    """True if a lowercase letter is followed at once by an uppercase one: only then the texts inside are looked at."""
+    name = name or ""
+    return any(a.islower() and b.isupper() for a, b in zip(name, name[1:]))
+
+
+def split_heading(name: str, texts: list[str]) -> str:
+    """The name with a comma after the heading glued to it: where it starts with the text of an element inside
+    (the tile's heading), followed at once by an uppercase letter. Names like "TeraCopy" or "OneDrive" stay
+    whole: no element inside is called "Tera" or "One"."""
+    for text in texts:
+        text = plain(text)
+        n = len(text)
+        if n >= 3 and len(name) > n and name.startswith(text) and text[-1].islower() and name[n].isupper():
+            return f"{text}, {name[n:]}"
+    return name
+
+
+GROUP = 50026
+
+
+def container_name(d: dict, parent: dict | None) -> str:
+    """The name for an element without one that is all of a group with a name: the same rectangle, as
+    the Search button of Task View (Win+Tab) inside the group "Cerca". Otherwise empty."""
+    if d.get("nome") or not parent or parent.get("tipo") != GROUP or not parent.get("nome"):
+        return ""
+    if not d.get("rect") or d.get("rect") != parent.get("rect"):
+        return ""
+    return parent["nome"]
+
+
 # The other columns of a row in a classic list in details view (SysListView32: Disk Management, Services,
 # Programs and Features). The item's name is only its first column; each column is a child with one text.
 LIST_VIEW = "SysListView32"

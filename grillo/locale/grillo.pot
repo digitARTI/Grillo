@@ -5746,6 +5746,13 @@ msgstr ""
 msgid "{title}: administrator window. Grillo cannot hear the keys or read it here; Alt+Tab to leave it."
 msgstr ""
 
+#: grillo/reader.py
+#, python-brace-format
+msgid ""
+"{title}: app protected by Windows. Grillo reads it only when installed for all users and used "
+"from an administrator account; Alt+Tab to leave it."
+msgstr ""
+
 #: grillo/ui/windows.py
 #, python-brace-format
 msgid "{topic}: {n} command."

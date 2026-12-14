@@ -470,7 +470,8 @@ def shell(name_key, keys, title="", tabs=0, arrows=3, typed="", close_keys=(ESC,
         fg0 = user32.GetForegroundWindow()
         t = Tour(name, reader, fg0)
         t.front = lambda: True  # the shell surfaces are other windows: never stop for the foreground
-        t.step(f"{name_key}: apre", (lambda: subprocess.Popen(launch)) if launch else (lambda: combo(*keys)),
+        start = launch if callable(launch) else (lambda: subprocess.Popen(launch))
+        t.step(f"{name_key}: apre", start if launch else (lambda: combo(*keys)),
                wait=2.5 if launch else 1.5, until=4)
         fg = user32.GetForegroundWindow()
         t.notes.append(f"in front «{win32gui.GetWindowText(fg)}», class {win32gui.GetClassName(fg)}, "
@@ -494,6 +495,22 @@ def shell(name_key, keys, title="", tabs=0, arrows=3, typed="", close_keys=(ESC,
             time.sleep(0.8)
         return t
     return run
+
+
+def tray_button(*fragments: str):
+    """Presses the notification-area icon whose name has one of the fragments, as a click does: the flyout
+    that opens is the one Windows 10 shows (sndvol -f opens the old one of Windows 7)."""
+    def press():
+        root = events.uia().ElementFromHandle(win32gui.FindWindow("Shell_TrayWnd", None))
+        found = root.FindAll(4, events.uia().CreatePropertyCondition(30003, 50000))  # 4 = descendants, buttons
+        for i in range(found.Length):
+            button = found.GetElement(i)
+            if any(f in (button.CurrentName or "").lower() for f in fragments):
+                import comtypes.gen.UIAutomationClient as U
+                button.GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+                return
+        raise RuntimeError(f"no notification-area icon with {fragments}")
+    return press
 
 
 def print_dialog(reader, folder, name):
@@ -688,7 +705,8 @@ APPS = {
     "visualizzazione_attivita": shell("Win+Tab", (WIN, TAB), arrows=0, tabs=3),
     "proietta_win_p": shell("Win+P", (WIN, ord("P")), arrows=2, tabs=0),
     "connetti_win_k": shell("Win+K", (WIN, ord("K")), arrows=1, tabs=2),
-    "volume_riquadro": shell("riquadro volume", (), arrows=0, tabs=3, launch=["sndvol.exe", "-f", "49825268"]),
+    "volume_riquadro": shell("riquadro volume", (), arrows=0, tabs=3,
+                             launch=tray_button("altoparlant", "speaker", "cuffie", "headphones", "volume")),
     "rete_riquadro": shell("riquadro rete", (), arrows=2, tabs=2, launch=["explorer.exe", "ms-availablenetworks:"]),
     # Last: always-on-top windows (on-screen keyboard, Steps Recorder) and administrator ones, which a
     # normal program cannot close and which would cover the apps after them.
