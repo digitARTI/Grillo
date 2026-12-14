@@ -249,6 +249,33 @@ def test_gpu_with_another_luid_gives_no_data_even_if_it_is_the_only_one():
     assert all(s.values == [] for c in build_charts(refs, meter, points=1) for s in c.series)
 
 
+def test_unknown_charts_of_the_page_are_reached_and_not_measured():
+    # a chart the module does not know (here per-core charts) is still a stop of Tab: it has no data
+    page = window("dashSidebarCpuButton", tables(
+        "CPU", Node("chartInfo", "Visualizzazione grafico risorse", "Element", (270, 160, 404, 235),
+                    chart("primaryCpuChart", "CPU", (272, 176, 402, 204)),
+                    chart("logical_0", "Processore logico 0", (272, 176, 100, 50)),
+                    chart("logical_1", "", (372, 176, 100, 50)))))
+    refs, _ = page_charts(page)
+    assert [(r.aid, r.title, r.keys) for r in refs] == [
+        ("primaryCpuChart", "CPU", [("cpu", "CPU", "%")]),
+        ("logical_0", "Processore logico 0", []), ("logical_1", "logical_1", [])]
+    charts = build_charts(refs, FakeMeter({"cpu": [5.0]}), points=1)
+    assert charts[1].series == [] and charts[1].title == "Processore logico 0"
+    # the small charts of the sidebar are not on the page
+    assert not any(r.aid.startswith("dashSidebar") or "_graph_" in r.aid for r in refs)
+
+
+def test_network_name_never_comes_from_the_page_title():
+    # resourceTitle is the type of the card ("Ethernet"), not its name: never a key of the meter
+    win = net_page(0, "Ethernet")
+    bar = win.children[0].children[0].children[1]
+    for entry in bar.children:
+        entry.children = [c for c in entry.children if not c.aid.startswith("sidebar_net_adapter_name_")]
+    refs, _ = page_charts(win)
+    assert [k[0] for k in refs[0].keys] == ["net_send:", "net_recv:"]
+
+
 def test_network_matches_the_adapter_name_ignoring_case():
     refs, _ = page_charts(net_page())
     meter = FakeMeter({"net_send:ethernet": [1000.0], "net_recv:ethernet": [2000.0],

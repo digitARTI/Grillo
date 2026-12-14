@@ -96,6 +96,8 @@ def page_charts(root: Node, focus: dict | None = None) -> tuple[list[ChartRef], 
     - `net_activity_N`: `net_send:NAME` and `net_recv:NAME`, NAME as in `sidebar_net_adapter_name_N`
     - `mul_eng_H_L_K` (engines, as on the screen) with the engine named by the button `sel_eng_H_L_K`:
       `gpu:H_L:ENGINE`; then `shr_mem_I_H_L`: `gpu_shared:H_L` (H and L the two halves of the LUID, in decimal).
+    - any other chart of the page: no keys, its UIA name as title (Grillo does not measure it, and says so).
+      The small charts of the sidebar are in the other page, so they are never among these.
     """
     by_aid, charts = _scan(root)
     if "performancetab_tables" not in by_aid or "tabctrl" not in by_aid:
@@ -115,8 +117,8 @@ def page_charts(root: Node, focus: dict | None = None) -> tuple[list[ChartRef], 
             refs.append(_chart_ref(node, [(f"disk_read:{m[1]}", _("Reading"), "B/s"),
                                           (f"disk_write:{m[1]}", _("Writing"), "B/s")], title))
         elif m := re.fullmatch(r"net_activity_(\d+)", aid):
-            adapter = _text(by_aid.get(f"sidebar_net_adapter_name_{m[1]}")) or _text(by_aid.get("adapter")) \
-                or _text(by_aid.get("resourceTitle"))
+            # Not resourceTitle: it is the type of the card ("Ethernet"), which could be the name of another one.
+            adapter = _text(by_aid.get(f"sidebar_net_adapter_name_{m[1]}")) or _text(by_aid.get("adapter"))
             ref = _chart_ref(node, [(f"net_send:{adapter}", _("Sending"), "bps"),
                                     (f"net_recv:{adapter}", _("Receiving"), "bps")], title)
             ref.sole_nic = sole_nic
@@ -126,6 +128,8 @@ def page_charts(root: Node, focus: dict | None = None) -> tuple[list[ChartRef], 
             refs.append(_chart_ref(node, [(f"gpu:{m[1]}:{engine}", engine or aid, "%")], engine or aid))
         elif m := re.fullmatch(r"shr_mem_\d+_(\d+_\d+)", aid):
             refs.append(_chart_ref(node, [(f"gpu_shared:{m[1]}", title or aid, "GB")], title))
+        else:  # a chart Grillo does not measure (per-core charts...): Tab reaches it, and it says so
+            refs.append(_chart_ref(node, [], title))
     refs.sort(key=lambda r: r.aid.startswith("shr_mem_"))  # the engines first, as in the design; stable
     return refs, _start_index(refs, focus)
 
