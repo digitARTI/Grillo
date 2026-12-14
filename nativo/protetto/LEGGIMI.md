@@ -23,8 +23,17 @@ Il manifest dice `asInvoker` e `uiAccess="false"`: non chiede permessi. Windows 
    Windows e da HKLM, come nel lettore. Le cartelle dell'utente le ritrova Python, dal token della sessione, mai
    dall'ambiente.
 5. La cartella corrente diventa quella dell'installazione.
-6. Carica `python312.dll` con il percorso completo della sua cartella.
-7. Avvia Python isolato: `-I -X utf8 -c <avvio>`. L'avvio mette in testa a `sys.path` la cartella
+6. Controlla `python312.dll` prima di caricarla: deve stare in `Program Files` (`ProgramFilesDir` di HKLM),
+   raggiunta senza collegamenti né giunzioni (`GetFinalPathNameByHandleW` dà lo stesso percorso), e né lei né le
+   cartelle fino a `Program Files` compresa devono essere modificabili da un programma normale dell'utente della
+   sessione. Il token è quello di `WTSQueryUserToken` (`wtsapi32.dll` caricata per nome da System32), con
+   Administrators solo in negazione e livello medio, e `AccessCheck` come `elevation.trusted_file`. Se no esce
+   con 132. Il controllo di Python (143, `code_trusted`) arriva troppo tardi per proteggere `python312.dll`,
+   `vcruntime140.dll` e la libreria standard: con un'installazione in una cartella che l'utente può scrivere (per
+   esempio `/DIR=C:\Grillo`) chi sostituisse la DLL diventerebbe SYSTEM. L'installatore già non registra la chiave
+   `ATs` fuori da `Program Files\Grillo`; questo è il secondo lucchetto.
+7. Carica `python312.dll` con il percorso completo della sua cartella.
+8. Avvia Python isolato: `-I -X utf8 -c <avvio>`. L'avvio mette in testa a `sys.path` la cartella
    dell'installazione (la cartella padre di quella di `python312.dll`), imposta
    `sys.argv = ["grillo", "--secure-desktop"]` ed esegue il pacchetto `grillo` come `__main__`.
 
@@ -37,6 +46,7 @@ console.
 |---|---|
 | 130 | Il processo non è SYSTEM |
 | 131 | Il desktop di input non è `Winlogon` |
+| 132 | `python312.dll` o una delle sue cartelle può essere cambiata dall'utente della sessione, o non è in `Program Files` |
 | 120 | `python312.dll` non si carica |
 | 121 | Manca `Py_Main` |
 | 122 | Un percorso è troppo lungo, o la cartella dell'installazione non può diventare quella corrente |
@@ -66,9 +76,19 @@ nuova `BASE`, vedi `tools/publish_release.py`).
 
 Si compila con `/Brepro` (compilatore e linker): lo stesso sorgente con lo stesso compilatore dà gli stessi byte.
 
+### La versione di prova
+
+`compila.ps1 -Prova [-Uscita <file>]` compila con `/DGRILLO_PROVA` un programma che fa solo il controllo del punto 6,
+sul file indicato dalla variabile `GRILLO_PROVA_FILE` e con il token del suo stesso processo, ed esce con 0 o 132.
+Il programma vero ci arriva solo come SYSTEM sul desktop `Winlogon`, che una prova automatica non ha:
+`tests/test_secure_launcher_windows.py` compila la versione di prova da sé (in una cartella temporanea) e controlla
+che rifiuti una DLL in una cartella dell'utente, fuori da `Program Files` o dietro una giunzione, e che accetti un file
+di `Program Files` che solo gli amministratori cambiano. Non va mai nel pacchetto né nel repo.
+
 Compilato il 2026-12-15 con i Visual Studio 2022 Build Tools (v143: `cl` 19.44.35230, `link` 14.44.35230.0) su
-Windows 10, due volte con lo stesso risultato, provato con `tests/test_secure_launcher_windows.py`:
+Windows 10, due volte con lo stesso risultato, provato con `tests/test_secure_launcher_windows.py`. Dipende ancora solo
+da `KERNEL32.dll`, `ADVAPI32.dll` e `USER32.dll` (`dumpbin /dependents`):
 
 | File | SHA-256 |
 |---|---|
-| `grillo_protetto.exe` | `108afb840f8b14879218d22c2da2b5753c1cab1928cb680f6489f254124f0ac4` |
+| `grillo_protetto.exe` | `0a6f6e6c969c2f41e0f07e367bd37ccad4135d2a7539dd7f8898523ffb1adbdc` |

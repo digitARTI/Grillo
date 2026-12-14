@@ -195,10 +195,13 @@ come tecnologia assistiva, come fa NVDA, così Windows lo avvia sulla richiesta 
 - la chiave `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo` (la vista a 64 bit), con otto
   valori: `ApplicationName`, `Description`, `Profile`, `SimpleProfile`, `ATExe` (`grillo_protetto.exe`), `StartExe`
   (`{app}\python\grillo_protetto.exe`), `StartParams` (`--secure-desktop`) e `TerminateOnDesktopSwitch` (0).
-  L'installazione per utente non scrive niente;
+  L'installazione per utente non scrive niente, e ogni riga della chiave si scrive solo se la cartella è
+  `Programmi\Grillo` (`AllUsersInProgramFiles`, la stessa regola che rifiuta `/DIR=` altrove): Windows avvia quel
+  programma come SYSTEM;
 - `python\grillo_protetto.exe`, un lanciatore nativo senza `uiAccess` (`nativo\grillo_protetto.exe` nel repository).
   Windows lo avvia come SYSTEM sulla richiesta, e anche come l'utente sul desktop normale; esce subito se non è SYSTEM
-  sul desktop sicuro. Lo porta solo l'installatore completo (`nativo/` è in `NEEDS_BASE`), e il controllo del pacchetto
+  sul desktop sicuro, e prima di caricare `python312.dll` controlla che la DLL e le sue cartelle fino a `Programmi`
+  non siano modificabili dall'utente della sessione (se no esce con 132). Lo porta solo l'installatore completo (`nativo/` è in `NEEDS_BASE`), e il controllo del pacchetto
   rifiuta un pacchetto che non lo ha;
 - la cartella `%PROGRAMDATA%\Grillo\stato\protetto`, fatta dall'installatore con i permessi dell'attività di sistema.
   Contiene un `<SID>.json` per utente (la copia delle impostazioni di quell'utente, scritta solo dall'attività, leggibile

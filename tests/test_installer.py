@@ -278,7 +278,11 @@ def test_the_elevated_installer_does_not_touch_the_profile():
 
 
 def test_only_program_files_grillo_for_all_users():
-    assert "CompareText(RemoveBackslashUnlessRoot(App), ExpandConstant('{commonpf64}\\Grillo')) <> 0" in ISS
+    code = ISS.split("function AllUsersInProgramFiles", 1)[1].split("\nend;", 1)[0]
+    assert ("IsAdminInstallMode and (CompareText(RemoveBackslashUnlessRoot(ExpandConstant('{app}')), "
+            "ExpandConstant('{commonpf64}\\Grillo')) = 0)") in code
+    prepare = ISS.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+    assert "if IsAdminInstallMode and not AllUsersInProgramFiles() then" in prepare
 
 
 def test_the_signature_checks_the_key_container_is_gone():
@@ -331,7 +335,9 @@ def test_the_at_key_only_for_all_users():
     lines = [line for line in _registry_lines() if "ATs" in line.get("Subkey", "")]
     assert len(lines) == len(AT_VALUES)
     assert all(line["Root"] == "HKLM64" and line["Subkey"] == AT_KEY for line in lines)
-    assert all(line["Check"] == "IsAdminInstallMode" for line in lines)
+    # Only for all the users in Program Files\Grillo: a folder the users can write (/DIR=C:\Grillo) would hand
+    # SYSTEM to whoever replaces python312.dll. PrepareToInstall already refuses it; this is the second lock.
+    assert all(line["Check"] == "AllUsersInProgramFiles" for line in lines)
     assert "uninsdeletekey" in lines[0]["Flags"]
     got = {line["ValueName"].strip('"'): (line["ValueType"], line["ValueData"][1:-1].replace('""', '"')) for line in lines}
     assert got == AT_VALUES

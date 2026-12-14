@@ -15,16 +15,28 @@
  *      COMSPEC, PATH and PATHEXT are rebuilt from Windows, the protected folders (ProgramFiles, ProgramData...)
  *      from HKLM: never inherited. The user's folders are found again by Python (grillo/secure_desktop.py).
  *   5. The current folder is the install folder (the parent of this one).
- *   6. python312.dll is loaded by its full path, from this folder.
- *   7. Py_Main runs -I -X utf8 -c STARTUP: the install folder first in sys.path, sys.argv = grillo --secure-desktop.
+ *   6. python312.dll must be in Program Files (ProgramFilesDir of HKLM), reached without links or junctions, and
+ *      neither it nor any folder up to Program Files (included) may be changeable by a normal program of the user of
+ *      the session (AccessCheck with his token from WTSQueryUserToken, Administrators for denying only, medium
+ *      integrity, as elevation.trusted_file). Else 132, before any DLL of the install is loaded: the same rule as
+ *      code_trusted in Python (143), which runs too late to protect python312.dll, vcruntime and the stdlib.
+ *   7. python312.dll is loaded by its full path, from this folder.
+ *   8. Py_Main runs -I -X utf8 -c STARTUP: the install folder first in sys.path, sys.argv = grillo --secure-desktop.
  * Its own arguments (StartParams included) are ignored. The exit code is Python's (140-144: grillo/secure_desktop.py).
- * Exit codes of its own: 130 (not SYSTEM), 131 (the input desktop is not Winlogon), 120 (python312.dll does not
- * load), 121 (Py_Main missing), 122 (a path too long, or the install folder cannot be the current one), 123 (the
- * environment cannot be set).
+ * Exit codes of its own: 130 (not SYSTEM), 131 (the input desktop is not Winlogon), 132 (python312.dll or its folders
+ * can be changed by the user, or are not in Program Files), 120 (python312.dll does not load), 121 (Py_Main missing),
+ * 122 (a path too long, or the install folder cannot be the current one), 123 (the environment cannot be set).
+ *
+ * Built with /DGRILLO_PROVA (compila.ps1 -Prova, never shipped) it does only step 6, on the file named by the
+ * variable GRILLO_PROVA_FILE and with the token of its own process: tests/test_secure_launcher_windows.py.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wchar.h>
+
+#ifdef GRILLO_PROVA
+#pragma warning(disable : 4505)  /* the test build runs step 6 only: the other functions are left out */
+#endif
 
 typedef int (*PyMainFn)(int, wchar_t **);
 
@@ -33,6 +45,12 @@ typedef int (*PyMainFn)(int, wchar_t **);
 
 #define NOT_SYSTEM 130
 #define NOT_WINLOGON 131
+#define USER_CAN_CHANGE 132
+
+/* As elevation._WRITE and _DELETE_CHILD: the rights that let a program change a file or what a folder holds. */
+#define CHANGE_RIGHTS (FILE_WRITE_DATA | FILE_APPEND_DATA | DELETE | WRITE_DAC | WRITE_OWNER)
+
+typedef BOOL (WINAPI *QueryUserTokenFn)(ULONG, PHANDLE);
 
 /* The install folder is the parent of the folder of python312.dll (sys.dllhandle). */
 static wchar_t STARTUP[] =
@@ -166,6 +184,160 @@ static void set_folders(const wchar_t *drive)
     }
 }
 
+/* The primary token of the user signed in to this process's session (SYSTEM only), or NULL. wtsapi32.dll is not a
+ * known DLL: it is loaded from System32 by name, never from this folder. */
+static HANDLE session_user_token(void)
+{
+    DWORD session = 0;
+    HANDLE token = NULL;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session))
+        return NULL;
+    HMODULE wts = LoadLibraryExW(L"wtsapi32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!wts)
+        return NULL;
+    QueryUserTokenFn query = (QueryUserTokenFn)(void *)GetProcAddress(wts, "WTSQueryUserToken");
+    if (!query || !query(session, &token))
+        token = NULL;
+    return token;
+}
+
+/* An impersonation token like that of a normal program of the same user: base with Administrators (and local
+ * administrator accounts) for denying only, no privileges, medium integrity. NULL on any error. */
+static HANDLE medium_token(HANDLE base)
+{
+    BYTE admins[SECURITY_MAX_SID_SIZE], local_admins[SECURITY_MAX_SID_SIZE], medium[SECURITY_MAX_SID_SIZE];
+    DWORD s1 = sizeof admins, s2 = sizeof local_admins, s3 = sizeof medium;
+    HANDLE restricted = NULL, token = NULL;
+    if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, NULL, admins, &s1) ||
+        !CreateWellKnownSid(WinLocalAccountAndAdministratorSid, NULL, local_admins, &s2) ||
+        !CreateWellKnownSid(WinMediumLabelSid, NULL, medium, &s3))
+        return NULL;
+    SID_AND_ATTRIBUTES deny[2] = {{admins, 0}, {local_admins, 0}};
+    if (!CreateRestrictedToken(base, DISABLE_MAX_PRIVILEGE, 2, deny, 0, NULL, 0, NULL, &restricted))
+        return NULL;
+    BOOL ok = DuplicateTokenEx(restricted, TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT,
+                               NULL, SecurityImpersonation, TokenImpersonation, &token);
+    CloseHandle(restricted);
+    if (!ok)
+        return NULL;
+    TOKEN_MANDATORY_LABEL label;
+    label.Label.Sid = medium;
+    label.Label.Attributes = SE_GROUP_INTEGRITY;
+    if (!SetTokenInformation(token, TokenIntegrityLevel, &label, (DWORD)sizeof label + GetLengthSid(medium))) {
+        CloseHandle(token);
+        return NULL;
+    }
+    return token;
+}
+
+/* The rights Windows gives token on path (AccessCheck with MAXIMUM_ALLOWED: owner, groups, conditional ACEs and
+ * labels included); all of them when anything fails, so that an error never passes for "protected". */
+static DWORD granted(const wchar_t *path, HANDLE token)
+{
+    const SECURITY_INFORMATION what = OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION |
+                                      DACL_SECURITY_INFORMATION | LABEL_SECURITY_INFORMATION;
+    GENERIC_MAPPING mapping = {FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_GENERIC_EXECUTE, FILE_ALL_ACCESS};
+    static PRIVILEGE_SET privileges[8];
+    DWORD needed = 0, size = (DWORD)sizeof privileges, rights = 0;
+    BOOL status = FALSE;
+    GetFileSecurityW(path, what, NULL, 0, &needed);
+    if (!needed)
+        return 0xFFFFFFFF;
+    PSECURITY_DESCRIPTOR sd = HeapAlloc(GetProcessHeap(), 0, needed);
+    if (!sd)
+        return 0xFFFFFFFF;
+    if (!GetFileSecurityW(path, what, sd, needed, &needed) ||
+        !AccessCheck(sd, token, MAXIMUM_ALLOWED, &mapping, privileges, &size, &rights, &status))
+        rights = 0xFFFFFFFF;
+    else if (!status)
+        rights = 0;
+    HeapFree(GetProcessHeap(), 0, sd);
+    return rights;
+}
+
+/* The final path of path (links and junctions followed), without the \\?\ that Windows puts in front; 0 for a path
+ * that is not on a drive letter, or on any error. */
+static int final_path(const wchar_t *path, wchar_t *out, DWORD size)
+{
+    HANDLE h = CreateFileW(path, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    DWORD n = GetFinalPathNameByHandleW(h, out, size, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    CloseHandle(h);
+    if (n < 7 || n >= size || wcsncmp(out, L"\\\\?\\", 4) != 0 || out[5] != L':' || out[6] != L'\\')
+        return 0;
+    wmemmove(out, out + 4, n - 4 + 1);
+    return 1;
+}
+
+static int same_path(const wchar_t *a, const wchar_t *b)
+{
+    return CompareStringOrdinal(a, -1, b, -1, TRUE) == CSTR_EQUAL;
+}
+
+/* Step 6: dll is reached without links (its final path is the same), lies in program_files, and no folder from dll up
+ * to program_files (included) gives a normal program of user (a primary token) a right to change it. 1: protected. */
+static int protected_dll(const wchar_t *dll, const wchar_t *program_files, HANDLE user)
+{
+    static wchar_t real[LONG_PATH], root[LONG_PATH];
+    if (!final_path(dll, real, (DWORD)COUNT(real)) || !same_path(real, dll))
+        return 0;
+    if (!final_path(program_files, root, (DWORD)COUNT(root)))
+        return 0;
+    size_t r = wcslen(root);
+    if (r < 3 || wcslen(real) <= r + 1 || real[r] != L'\\' ||
+        CompareStringOrdinal(real, (int)r, root, (int)r, TRUE) != CSTR_EQUAL)
+        return 0;
+    HANDLE token = medium_token(user);
+    if (!token)
+        return 0;
+    int ok = 0;
+    DWORD forbidden = CHANGE_RIGHTS;  /* the file; for the folders, also deleting what they hold */
+    for (;;) {
+        if (granted(real, token) & forbidden)
+            break;
+        if (wcslen(real) == r) {  /* Program Files itself, checked too */
+            ok = 1;
+            break;
+        }
+        wchar_t *slash = wcsrchr(real, L'\\');
+        if (!slash)
+            break;
+        *slash = 0;
+        forbidden = CHANGE_RIGHTS | FILE_DELETE_CHILD;
+    }
+    CloseHandle(token);
+    return ok;
+}
+
+#ifdef GRILLO_PROVA
+/* The test build: step 6 only, on GRILLO_PROVA_FILE, with the token of this process. */
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, int show)
+{
+    (void)instance; (void)previous; (void)command_line; (void)show;
+    static wchar_t file[LONG_PATH], windows[MAX_PATH], drive[3], program_files[LONG_PATH];
+    HANDLE own = NULL;
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    DWORD n = GetEnvironmentVariableW(L"GRILLO_PROVA_FILE", file, (DWORD)COUNT(file));
+    if (n == 0 || n >= COUNT(file))
+        return 122;
+    n = GetSystemWindowsDirectoryW(windows, (DWORD)COUNT(windows));
+    if (n == 0 || n >= COUNT(windows) || windows[1] != L':')
+        return 123;
+    drive[0] = windows[0];
+    drive[1] = L':';
+    set_folders(drive);
+    n = GetEnvironmentVariableW(L"ProgramFiles", program_files, (DWORD)COUNT(program_files));
+    if (n == 0 || n >= COUNT(program_files))
+        return USER_CAN_CHANGE;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY, &own))
+        return USER_CAN_CHANGE;
+    int ok = protected_dll(file, program_files, own);
+    CloseHandle(own);
+    return ok ? 0 : USER_CAN_CHANGE;
+}
+#else
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, int show)
 {
     (void)instance; (void)previous; (void)command_line; (void)show;  /* StartParams too: ignored */
@@ -221,6 +393,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
 
     if (_snwprintf_s(path, COUNT(path), _TRUNCATE, L"%s\\python312.dll", folder) < 0)
         return 122;
+    /* Step 6: ProgramFiles was just set from HKLM (set_folders), never inherited. */
+    static wchar_t program_files[LONG_PATH];
+    n = GetEnvironmentVariableW(L"ProgramFiles", program_files, (DWORD)COUNT(program_files));
+    HANDLE user = session_user_token();
+    int safe = user && n > 0 && n < COUNT(program_files) && protected_dll(path, program_files, user);
+    if (user)
+        CloseHandle(user);
+    if (!safe)
+        return USER_CAN_CHANGE;
     HMODULE python = LoadLibraryExW(path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     if (!python)
         return 120;
@@ -230,3 +411,4 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     wchar_t *argv[] = {exe, L"-I", L"-X", L"utf8", L"-c", STARTUP, NULL};
     return py_main(6, argv);
 }
+#endif

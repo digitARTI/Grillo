@@ -26,7 +26,8 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = ROOT / "nativo" / "grillo_protetto.exe"
-NOT_SYSTEM, NOT_WINLOGON = 130, 131
+NOT_SYSTEM, NOT_WINLOGON, USER_CAN_CHANGE = 130, 131, 132
+COMPILE = ROOT / "nativo" / "protetto" / "compila.ps1"
 
 
 def _install(root: Path) -> tuple[Path, Path]:
@@ -53,6 +54,65 @@ def test_launcher_exits_outside_system(tmp_path):
     assert elapsed < 1, elapsed
     assert not marker.exists()
     assert done.stdout == b""
+
+
+@pytest.fixture(scope="module")
+def path_check(tmp_path_factory):
+    """The test build of the launcher (compila.ps1 -Prova, never shipped): it runs only the check made before
+    python312.dll is loaded, on the file named by GRILLO_PROVA_FILE, with this process's token instead of the session
+    user's (the real path needs SYSTEM on Winlogon). Its exit code: 0 or 132."""
+    out = tmp_path_factory.mktemp("prova") / "grillo_protetto_prova.exe"
+    done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(COMPILE), "-Prova",
+                           "-Uscita", str(out)], capture_output=True, text=True, timeout=600)
+    if "vcvars64.bat not found" in done.stdout + done.stderr:
+        pytest.skip("MSVC is not installed")
+    assert done.returncode == 0 and out.is_file(), done
+
+    def check(path: Path) -> int:
+        return subprocess.run([str(out)], env={**os.environ, "GRILLO_PROVA_FILE": str(path)}, capture_output=True,
+                              timeout=30).returncode
+    return check
+
+
+def test_launcher_refuses_a_python_the_user_can_change(path_check, tmp_path):
+    """/DIR=C:\\Grillo or any folder the user can write: python312.dll could be anybody's. 132 before loading it."""
+    exe, _marker = _install(tmp_path / "inst")
+    assert path_check(exe.parent / "python312.dll") == USER_CAN_CHANGE
+
+
+def _program_files_files() -> list[Path]:
+    base = Path(os.environ.get("ProgramW6432") or os.environ["ProgramFiles"])
+    names = ["Windows NT/Accessories/wordpad.exe", "Windows Defender/MpCmdRun.exe", "Windows Mail/wab.exe",
+             "Internet Explorer/iexplore.exe", "Windows Media Player/wmplayer.exe"]
+    return [base / name for name in names if (base / name).is_file()]
+
+
+def test_launcher_accepts_what_only_the_administrators_change(path_check):
+    from grillo import elevation
+
+    files = _program_files_files()
+    if not files:
+        pytest.skip("no known file in Program Files")
+    for path in files:
+        expected = 0 if elevation.trusted_file(str(path)) else USER_CAN_CHANGE
+        assert path_check(path) == expected, path
+    assert any(path_check(path) == 0 for path in files)
+
+
+def test_launcher_refuses_what_is_outside_program_files_or_behind_a_link(path_check, tmp_path):
+    system = Path(os.environ["SystemRoot"]) / "System32" / "kernel32.dll"
+    assert path_check(system) == USER_CAN_CHANGE   # protected, but not Program Files: not where Grillo installs
+    files = _program_files_files()
+    if not files:
+        pytest.skip("no known file in Program Files")
+    link = tmp_path / "giunzione"
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(files[0].parent)], capture_output=True)
+    assert made.returncode == 0, made
+    try:
+        assert path_check(link / files[0].name) == USER_CAN_CHANGE   # the user could point the link elsewhere
+    finally:
+        os.rmdir(link)
+    assert path_check(tmp_path / "missing.dll") == USER_CAN_CHANGE
 
 
 def _powershell(script: str) -> subprocess.CompletedProcess:
