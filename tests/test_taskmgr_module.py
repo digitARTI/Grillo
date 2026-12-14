@@ -223,6 +223,17 @@ def test_units_are_converted():
     assert shared.series[0].values == [0.5, 1.0] and shared.series[0].unit == "GB"
 
 
+def test_a_missed_sample_stays_a_gap():
+    # the meter gives None for a second it could not measure: it stays "no data" at its place, in GB too
+    refs, _ = page_charts(GPU)
+    gib = 1024 ** 3
+    meter = FakeMeter({"gpu_shared:0x00000000_0x0000B7FB": [gib, None, gib / 2]})
+    shared = build_charts(refs, meter, points=3)[4]
+    assert shared.series[0].values == [1.0, None, 0.5]
+    long = build_charts(refs, meter, points=1, factor=10)[4]
+    assert long.series[0].values == [0.75] and long.series[0].peaks == [1.0]
+
+
 def test_gpu_engines_match_by_luid_and_name_ignoring_case_and_spaces():
     refs, _ = page_charts(GPU)
     meter = FakeMeter({"gpu:0x00000000_0x0000B7FB:VideoDecode": [7.0],

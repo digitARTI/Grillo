@@ -45,13 +45,16 @@ class Meter:
     def __init__(self, sources: list[Source] | None = None, clock=time.monotonic):
         self._sources = sources if sources is not None else [pdh_source(), psutil_source()]
         self._clock = clock
-        self._data: dict[str, deque[float]] = {}
+        self._data: dict[str, deque[float | None]] = {}
         self._lock = threading.Lock()
         self._failed: set[int] = set()  # sources already written to the log
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def sample(self) -> None:
+        """One value per key: a key already known that this sample did not give (a failed source, a counter
+        not readable now) gets None, so every ring keeps one point per sample and the time axis stays true."""
+        given: dict[str, float] = {}
         for index, source in enumerate(self._sources):
             try:
                 values = source()
@@ -60,17 +63,20 @@ class Meter:
                     self._failed.add(index)
                     log.debug("meter source %d failed: %s: %s", index, type(e).__name__, e)
                 continue
-            with self._lock:
-                for key, value in values.items():
-                    if value is None:
-                        continue
-                    ring = self._data.get(key)
-                    if ring is None:
-                        ring = self._data[key] = deque(maxlen=HISTORY)
-                    ring.append(float(value))
+            given.update((k, float(v)) for k, v in values.items() if v is not None)
+        with self._lock:
+            for key, ring in self._data.items():
+                if key not in given:
+                    ring.append(None)
+            for key, value in given.items():
+                ring = self._data.get(key)
+                if ring is None:
+                    ring = self._data[key] = deque(maxlen=HISTORY)
+                ring.append(value)
 
-    def history(self, key: str) -> list[float]:
-        """The values of the key, oldest first (at most HISTORY); [] if the key does not exist."""
+    def history(self, key: str) -> list[float | None]:
+        """The values of the key, oldest first (at most HISTORY), None for a sample that missed it; [] if the
+        key does not exist."""
         with self._lock:
             return list(self._data.get(key, ()))
 
@@ -87,11 +93,9 @@ class Meter:
         (a source may have a `reset()` that drops its baselines), so no rate spans the time it was stopped."""
         thread = self._thread
         if thread is not None and thread.is_alive():
-            if not self._stop.is_set():
-                return  # already running
-            thread.join(timeout=5)  # it was told to stop: wait for the sample in progress
-            if thread.is_alive():
-                return  # never two threads at once
+            # Already running, or told to stop but still inside a sample: never two threads at once, and never
+            # a wait here (the reader calls this): the next tick tries again.
+            return
         with self._lock:
             self._data.clear()
         self._failed.clear()

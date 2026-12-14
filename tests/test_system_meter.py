@@ -204,7 +204,8 @@ def test_stop_without_wait_never_blocks_and_never_doubles_threads():
     first = meter._thread
     assert first is not None and first.is_alive()  # reference kept while alive
     release.set()
-    meter.start()  # waits for the old thread, then starts one
+    first.join(5)
+    meter.start()  # the old thread is gone: a new one starts
     try:
         assert meter.running
         assert not first.is_alive()
@@ -283,3 +284,58 @@ def test_gpu_engine_type_is_its_busiest_engine(monkeypatch):
     out = source()
     assert out["gpu:0x00000000_0x0000B7FB:Copy"] == 55.0
     assert out["gpu:0x00000000_0x0000B7FB:3D"] == 100.0
+
+
+def test_a_missed_sample_keeps_the_rings_aligned():
+    # one value per second for every key: a key the sample did not give gets None, so "minus N seconds" stays true
+    calls = iter(range(4))
+    fail = [False]
+
+    def flaky():
+        if fail[0]:
+            raise RuntimeError("once")
+        return {"disk_time:0": 5.0}
+
+    def source():
+        i = next(calls)
+        return {"cpu": 1.0} if i != 1 else {"cpu": None}
+
+    meter = Meter([source, flaky])
+    meter.sample()
+    meter.sample()               # cpu says None
+    fail[0] = True
+    meter.sample()               # the disk source fails
+    fail[0] = False
+    meter.sample()
+    assert meter.history("cpu") == [1.0, None, 1.0, 1.0]
+    assert meter.history("disk_time:0") == [5.0, 5.0, None, 5.0]
+    assert meter.keys() == {"cpu", "disk_time:0"}
+
+
+def test_start_never_blocks_on_a_stuck_thread():
+    release = threading.Event()
+    entered = threading.Event()
+
+    def stuck():
+        entered.set()
+        release.wait(10)
+        return {"cpu": 1.0}
+
+    meter = Meter([stuck])
+    meter.start()
+    assert entered.wait(5)
+    meter.stop(wait=False)
+    old = meter._thread
+    t0 = time.monotonic()
+    meter.start()  # the old thread is still in its source: return at once, the next tick retries
+    try:
+        assert time.monotonic() - t0 < 0.5
+        assert meter._thread is old and not meter.running
+    finally:
+        release.set()
+        old.join(5)
+    meter.start()  # the old thread is gone: now it starts
+    try:
+        assert meter.running and meter._thread is not old
+    finally:
+        meter.stop()

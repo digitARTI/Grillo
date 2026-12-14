@@ -233,7 +233,7 @@ def _tail(values: list[float | None], points: int) -> list[float | None]:
 def _series(meter, key: str | None, name: str, unit: str, points: int, factor: int) -> Series:
     history = meter.history(key) if key else []
     if key and key.startswith("gpu_shared:"):
-        history = [v / GIB for v in history]
+        history = [None if v is None else v / GIB for v in history]
     scale = 100.0 if unit == "%" else None  # the full scale of the chart; never a value of the data
     if not history:
         return Series(name, unit, [], scale)
