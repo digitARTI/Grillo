@@ -154,11 +154,19 @@ def _ago(index: int, count: int, seconds_per_point: float | None) -> str:
     return _("now") if seconds <= 0 else _("{span} ago").format(span=_span(seconds))
 
 
+def _flat(st: Stats, unit: str | None) -> bool:
+    """Minimum and maximum are said the same: for whoever listens the line is flat, whatever the decimals
+    hidden by the rounding."""
+    return format_value(st.minimum, unit) == format_value(st.maximum, unit)
+
+
 def point_phrase(chart: Chart, series: int, index: int) -> str:
     """"minus 1 second, 85%, maximum": the time, the value and whether it is the highest or lowest."""
     s = chart.series[series]
     parts = [when(index, len(s.values), chart.seconds_per_point), format_value(s.values[index], s.unit)]
     st = stats(s.values)
+    if st and _flat(st, s.unit):
+        return ", ".join(parts)
     if st and st.maximum != st.minimum:
         if index == st.maximum_at:
             parts.append(_("maximum"))
@@ -197,6 +205,8 @@ def summary_phrase(chart: Chart, series: int) -> str:
     st = stats(s.values)
     if st is None:
         return f"{head} {_('no data')}"
+    if _flat(st, s.unit):
+        return _("{head} Always {value}").format(head=head, value=format_value(st.last, s.unit))
     ago = _ago(st.maximum_at, len(s.values), chart.seconds_per_point)
     return _("{head} Now {now}, minimum {low}, maximum {high}, {ago}, {trend}").format(
         head=head, now=format_value(st.last, s.unit), low=format_value(st.minimum, s.unit),
@@ -209,6 +219,8 @@ def stats_phrase(chart: Chart, series: int) -> str:
     st = stats(s.values)
     if st is None:
         return _("no data")
+    if _flat(st, s.unit):
+        return _("Always {value}.").format(value=format_value(st.last, s.unit))
     count = len(s.values)
     return _("Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}.").format(
         low=format_value(st.minimum, s.unit), low_ago=_ago(st.minimum_at, count, chart.seconds_per_point),

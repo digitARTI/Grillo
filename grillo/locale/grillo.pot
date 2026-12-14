@@ -315,6 +315,10 @@ msgstr ""
 msgid "Alt plus up arrow"
 msgstr ""
 
+#: grillo/chart.py
+msgid "Always {value}."
+msgstr ""
+
 #: grillo/commands.py
 msgid "Always, without the Grillo key"
 msgstr ""
@@ -5301,6 +5305,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "{first} plus {second}"
+msgstr ""
+
+#: grillo/chart.py
+msgid "{head} Always {value}"
 msgstr ""
 
 #: grillo/chart.py

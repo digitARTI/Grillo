@@ -164,3 +164,27 @@ def test_as_text_has_a_peak_column():
     lines = chart.as_text(c).splitlines()
     assert lines[0] == "\tCPU\tCPU (punta)"
     assert lines[2].endswith("20%\t90%")
+
+
+# A line whose minimum and maximum are said the same is flat for whoever listens: no trend, no extremes,
+# no peak (seen live: memory "minimum 4.5 GB, maximum 4.5 GB, rising", disk "maximum 0%, 27 seconds ago").
+FLAT_GB = [4.52, 4.48, 4.51, 4.53, 4.54]
+
+
+def test_summary_of_a_line_flat_as_said():
+    c = Chart("Utilizzo memoria", "misurato", False, 1, [Series("Utilizzo memoria", "GB", FLAT_GB)])
+    assert chart.summary_phrase(c, 0) == ("Grafico Utilizzo memoria, ultimi 5 secondi, valori misurati da Grillo. "
+                                          "Sempre 4,5 GB")
+
+
+def test_stats_of_a_line_flat_as_said():
+    c = Chart("Disco", "misurato", False, 1, [Series("Tempo di attività", "%", [0.0, 0.01, 0.0, 0.02], 100.0)])
+    assert chart.stats_phrase(c, 0) == "Sempre 0%."
+
+
+def test_flat_as_said_has_no_extremes_and_no_peak():
+    c = Chart("Utilizzo memoria", "misurato", False, 1, [Series("Utilizzo memoria", "GB", FLAT_GB)])
+    assert chart.point_phrase(c, 0, 4) == "adesso, 4,5 GB"
+    s = Series("Disco", "%", [0.0, 0.01], 100.0, peaks=[0.0, 0.04])
+    assert chart.point_phrase(Chart("Disco", "misurato", False, 10, [s]), 0, 1) == "adesso, 0%"
+

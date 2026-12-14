@@ -323,6 +323,10 @@ msgstr "Alt più freccia destra"
 msgid "Alt plus up arrow"
 msgstr "Alt più freccia su"
 
+#: grillo/chart.py
+msgid "Always {value}."
+msgstr "Sempre {value}."
+
 #: grillo/commands.py
 msgid "Always, without the Grillo key"
 msgstr "Sempre, senza tasto Grillo"
@@ -5510,6 +5514,10 @@ msgstr "{first} e {second}"
 #: grillo/commands.py
 msgid "{first} plus {second}"
 msgstr "{first} più {second}"
+
+#: grillo/chart.py
+msgid "{head} Always {value}"
+msgstr "{head} Sempre {value}"
 
 #: grillo/chart.py
 msgid "{head} Now {now}, minimum {low}, maximum {high}, {ago}, {trend}"
