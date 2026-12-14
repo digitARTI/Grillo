@@ -46,6 +46,12 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
   tasks out of 30 without saving screen readings, and it costs tokens on every question. You turn it on in the
   settings, Smart features, «Give the assistant what the screen reader knows» (`smart.reader_context`). It
   exists only with the reader on, so the test suite does not see it.
+  **Apps started as administrator.** With the all-users install ([reader.md](reader.md#apps-started-as-administrator))
+  the reader reads those windows, and `reader_context` returns their text like that of the other windows, because the
+  person is the one who asks. So **the text of a window started as administrator can reach the model** of the service
+  you chose (and leave the PC), as any other text the assistant asks for. Keep the tool off, or do not ask the assistant
+  about such a window, if it holds something you do not want to send. The commands that act (activate, rotor up and down), even
+  said to the assistant, are not carried out in those windows: they are given from the keyboard.
 - **Sounds** instead of «Let me think»: listening, thinking, error (`general.sounds`).
 
 Other ways to start: `python -m grillo --settings` opens the settings (in the Grillo that is open, if there is

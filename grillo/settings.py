@@ -42,8 +42,10 @@ import json
 import logging
 import os
 import re
+import sys
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -257,6 +259,10 @@ def _schema() -> dict[str, Setting]:
     add("reader.receive_jaws", "si_no", True, N_("Receive the messages meant for JAWS"), "generale",
         N_("As above, for the applications that talk to JAWS. If JAWS is installed or open, Grillo steps "
            "aside."), process="lettore")
+    add("reader.chart_meter_always", "si_no", False, N_("Measure the system charts always"), "generale",
+        N_("Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. "
+           "On: it measures always, so the history is there before you open it."), process="lettore",
+        immediately=True)
     add("general.start_reader", "si_no", True, N_("Start the screen reader"), "generale",
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),
@@ -306,6 +312,19 @@ def _schema() -> dict[str, Setting]:
            'is faster (measured on 2026-11-18: 70 ms against 95 with 2 for "Send, button"); with few, the '
            "rest of the processor is left to the app being read."), process="lettore", minimum=0, maximum=16,
         advanced=True)
+    add("reader.spelling_alphabet", "testo", "traditional", N_("Phonetic alphabet"), "voce_lettore",
+        N_("The words used to spell phonetically, when a reading command is pressed three times."),
+        process="lettore", immediately=True,
+        choices=("traditional", "singers", "footballers", "politicians"),
+        choice_names=(N_("Traditional"), N_("Singers"), N_("Footballers"), N_("Politicians of the First Republic")))
+    add("reader.spelling_rate", "intero", -2, N_("Spelling rate"), "voce_lettore",
+        N_("From -5 to 0: how much slower than the voice the letters are said when spelling."),
+        process="lettore", immediately=True, minimum=-5, maximum=0)
+    add("reader.spelling_pause", "intero", 250, N_("Pause between spelled letters (milliseconds)"),
+        "voce_lettore", N_("From 0 to 1000."), process="lettore", immediately=True, minimum=0, maximum=1000)
+    add("reader.capital_beep", "si_no", False, N_("Beep before capital letters when spelling"), "voce_lettore",
+        N_("A short beep before a capital letter, besides the word that says it is a capital."),
+        process="lettore", immediately=True)
 
     # --- Assistant voice ------------------------------------------------------------------------
     # Voice and transcription on the PC only (decision of 20/11/2026): no audio to network services.
@@ -334,6 +353,16 @@ def _schema() -> dict[str, Setting]:
         immediately=True)
     add("keyboard.echo_words", "si_no", True, N_("Speak typed words"), "tastiera",
         N_("Says each word you finish. You can also change it with Grillo+3."), process="lettore", immediately=True)
+    add("keyboard.repeat_time", "intero", 500, N_("Time to press a command again (milliseconds)"), "tastiera",
+        N_("Pressing a reading command again within this time spells what it read: twice spells, three times "
+           "spells phonetically. From 200 to 5000."), process="lettore", immediately=True, minimum=200,
+        maximum=5000)
+    add("keyboard.spell_first_press", "si_no", False, N_("Spell at the first press"), "tastiera",
+        N_("The reading commands spell at once: once spells, twice spells phonetically."),
+        process="lettore", immediately=True)
+    add("keyboard.phonetic_second_press", "si_no", False, N_("Phonetic spelling at the second press"),
+        "tastiera", N_("Pressing a reading command twice spells phonetically, without the plain spelling."),
+        process="lettore", immediately=True)
 
     # --- Web pages ------------------------------------------------------------------------------
     add("web.reread_after", "decimale", 5.0, N_("Read the page again after (seconds)"), "web",
@@ -590,10 +619,13 @@ class Credentials:
 
 class Settings:
     def __init__(self, user_file: Path | None, policy_files: list[Path],
-                 environment: Mapping[str, str] | None = None, credentials: Credentials | None = None):
-        """policies_files: from weakest to strongest (the package, then the machine)."""
+                 environment: Mapping[str, str] | None = None, credentials: Credentials | None = None,
+                 machine: tuple[Path, ...] | list[Path] = ()):
+        """policies_files: from weakest to strongest (the package, then the machine). machine: those of them that
+        are read by handle, only if an administrator put them there (read_machine_policies)."""
         self.user_file = user_file
         self.policy_files = list(policy_files)
+        self.machine_files = set(machine)
         self.environment = os.environ if environment is None else environment
         self.credentials = credentials or Credentials()
         self.problems: dict[str, str] = {}   # key (or "_file", "_criteri") -> what is wrong
@@ -660,6 +692,10 @@ class Settings:
                 continue
             if notice:
                 self._problem(key, origin, notice)
+            if key in _NAMES_ONLY and not _plain_name(v) and _has_ui_access():
+                # With uiAccess the core must not load a model from a folder chosen by the user.
+                self._problem(key, origin, _("a name is needed, not a path: ignored in this mode"))
+                continue
             return v, origin
         return spec.default, "predefinita"
 
@@ -755,8 +791,23 @@ class Settings:
 
     def _read_json(self, f: Path, what: str) -> dict | None:
         try:
-            data = json.loads(f.read_text(encoding="utf-8-sig"))
+            if what == "criteri" and f in self.machine_files:
+                content, now = machine_policies(f)
+                if content is None:
+                    _write_copy(f.name, None)  # not there: no policies, and no copy of them any more
+                    return None
+                data = json.loads(content.decode("utf-8-sig"))
+                if now and isinstance(data, dict):
+                    _write_copy(f.name, content)  # only a valid one becomes the last good copy
+            else:
+                data = json.loads(f.read_text(encoding="utf-8-sig"))
         except FileNotFoundError:
+            return None
+        except Untrusted as e:
+            self.problems["_criteri"] = _("{file} ignored: {reason}").format(file=f, reason=e)
+            if str(e) not in _untrusted_logged:
+                _untrusted_logged.add(str(e))
+                log.warning("Machine policies %s ignored: %s", f, e)
             return None
         except (OSError, ValueError) as e:
             self.problems["_" + what] = _("{file} cannot be read ({kind}: {error})").format(
@@ -928,6 +979,299 @@ def policies_files(folder: Path) -> list[Path]:
     return files or [folder / migrate.POLICIES_FILE]
 
 
+# The machine policies are trusted only if an administrator put them there (the same rule as the installer,
+# installatore/sistema.ps1 LeggiCriteri). On Windows, by handle, from the check to the read: the folder
+# %PROGRAMDATA%\Grillo is opened (never through a reparse point) and kept open, so nobody can rename or replace it,
+# and checked: owned by SYSTEM or the Administrators, nobody else may replace what is in it. Then the file is opened
+# in it (read sharing only: nobody writes it meanwhile) and checked on the same handle: plain, one name, owned by
+# them, nobody else may change it, at most 1 MB; and its content is read from that handle. A standard user can make
+# that folder when it is not there (ProgramData lets him), with a policies file of his own: it does not count.
+# A file that is not there means no machine policies, and that comes only from the open itself.
+_WINDOWS = sys.platform == "win32"
+_ADMIN_OWNERS = ("S-1-5-18", "S-1-5-32-544")
+_REPARSE, _DIRECTORY = 0x400, 0x10
+# The rights of sistema.ps1: $Scrittura (change the file) and $Sostituzione (replace an entry of the folder).
+_FILE_RIGHTS = 0x000D0156 | 0x10000000 | 0x40000000
+_FOLDER_RIGHTS = 0x000D0040 | 0x10000000
+_MAX_POLICIES = 1 << 20
+_untrusted_logged: set[str] = set()
+
+
+class Untrusted(Exception):
+    """The machine policies file is there but an administrator did not (only) put it there: the reason."""
+
+
+class Busy(Untrusted):
+    """The folder or the file is held open by someone who lets nobody else read it (a sharing violation)."""
+
+
+# How long a sharing violation is waited out; then the user's last good copy of the machine policies counts.
+_BUSY_SECONDS = 3.0
+
+
+def _win_open(path: Path, directory: bool):
+    """A handle of path itself (a reparse point is opened, never followed), or None if it is not there."""
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    READ_CONTROL, FILE_READ_ATTRIBUTES, GENERIC_READ = 0x00020000, 0x80, 0x80000000
+    FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING = 0x1, 0x2, 3
+    OPEN_REPARSE_POINT, BACKUP_SEMANTICS = 0x00200000, 0x02000000
+    SQOS_IDENTIFICATION = 0x00100000 | 0x00010000
+    if directory:  # no FILE_SHARE_DELETE: while it is open, nobody renames or deletes the folder
+        handle = k32.CreateFileW(str(path), READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                 None, OPEN_EXISTING, OPEN_REPARSE_POINT | BACKUP_SEMANTICS, None)
+    else:
+        handle = k32.CreateFileW(str(path), GENERIC_READ | READ_CONTROL, FILE_SHARE_READ, None, OPEN_EXISTING,
+                                 OPEN_REPARSE_POINT | SQOS_IDENTIFICATION, None)
+    if handle in (None, wintypes.HANDLE(-1).value):
+        error = ctypes.get_last_error()
+        if error in (2, 3):  # ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+            return None
+        if error in (32, 33):  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+            raise Busy(f"{path} is held open by another program")
+        raise Untrusted(f"{path} cannot be opened (Windows error {error})")
+    return handle
+
+
+def _win_info(handle) -> tuple[int, int, int]:
+    """(attributes, number of names, size) of the open handle."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):
+        _fields_ = [("attributes", wintypes.DWORD), ("created", wintypes.FILETIME), ("accessed", wintypes.FILETIME),
+                    ("written", wintypes.FILETIME), ("volume", wintypes.DWORD), ("size_high", wintypes.DWORD),
+                    ("size_low", wintypes.DWORD), ("links", wintypes.DWORD), ("index_high", wintypes.DWORD),
+                    ("index_low", wintypes.DWORD)]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.POINTER(Info)]
+    info = Info()
+    if not k32.GetFileInformationByHandle(handle, ctypes.byref(info)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return info.attributes, info.links, (info.size_high << 32) | info.size_low
+
+
+def _win_security(handle) -> tuple[str, list[tuple[int, int, int, str]] | None]:
+    """(owner SID, [(ACE type, flags, mask, SID)] of the DACL, None for no DACL) of the open handle."""
+    import win32security
+
+    sd = win32security.GetSecurityInfo(int(handle), win32security.SE_FILE_OBJECT,
+                                       win32security.OWNER_SECURITY_INFORMATION
+                                       | win32security.DACL_SECURITY_INFORMATION)
+    owner = win32security.ConvertSidToStringSid(sd.GetSecurityDescriptorOwner())
+    dacl = sd.GetSecurityDescriptorDacl()
+    if dacl is None:
+        return owner, None
+    aces = []
+    for i in range(dacl.GetAceCount()):
+        ace = dacl.GetAce(i)
+        (kind, flags), mask = ace[0], ace[1]
+        sid = ace[-1]
+        aces.append((kind, flags, mask, win32security.ConvertSidToStringSid(sid) if kind in (0, 1) else ""))
+    return owner, aces
+
+
+def _win_read(handle, size: int) -> bytes:
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.ReadFile.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+                             wintypes.LPVOID]
+    buffer = ctypes.create_string_buffer(size + 1)
+    data = b""
+    while len(data) <= size:
+        read = wintypes.DWORD()
+        if not k32.ReadFile(handle, ctypes.byref(buffer), size + 1 - len(data), ctypes.byref(read), None):
+            error = ctypes.get_last_error()
+            if error in (32, 33):  # a byte range locked by someone else (LockFileEx): busy, as an exclusive open
+                raise Busy(f"the content of the file is locked by another program (Windows error {error})")
+            raise ctypes.WinError(error)
+        if not read.value:
+            break
+        data += buffer.raw[:read.value]
+    return data
+
+
+def _win_close(handle) -> None:
+    import ctypes
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32")
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle(handle)
+
+
+def _check(handle, path: Path, directory: bool) -> None:
+    """Untrusted if the open entry is not what an administrator alone put there."""
+    attributes, links, size = _win_info(handle)
+    if attributes & _REPARSE:
+        raise Untrusted(f"{path} is a link")
+    if bool(attributes & _DIRECTORY) != directory:
+        raise Untrusted(f"{path} is not a {'folder' if directory else 'file'}")
+    if not directory and links != 1:
+        raise Untrusted(f"{path} has more than one name")
+    if not directory and size > _MAX_POLICIES:
+        raise Untrusted(f"{path} is too big")
+    owner, aces = _win_security(handle)
+    if owner not in _ADMIN_OWNERS:
+        raise Untrusted(f"{path} belongs to {owner}, not to SYSTEM or the Administrators")
+    if aces is None:
+        raise Untrusted(f"{path} has no access list: anyone can change it")
+    rights = _FOLDER_RIGHTS if directory else _FILE_RIGHTS
+    for kind, flags, mask, sid in aces:
+        if kind == 1 or flags & 0x08:  # a deny ACE, or one only inherited by what is inside
+            continue
+        if kind != 0:
+            raise Untrusted(f"{path} has an access rule that cannot be checked (type {kind})")
+        if mask & rights and sid not in _ADMIN_OWNERS:
+            raise Untrusted(f"{sid} can {'replace what is in' if directory else 'change'} {path}")
+
+
+# After a Busy, the other reads of this process (the other name, the next opening of the settings) try only once,
+# without waiting, for this long: a user holding the file makes Grillo wait 3 seconds once, not at every reload.
+_BUSY_MEMORY = 10.0
+_busy_until = 0.0
+_busy_file: Path | None = None  # the one that was busy: it ends the memory when it reads again
+# The reader left behind on a file that did not answer: while it is still stuck, no other one is started (each would
+# hold the folder open), and the file is Busy at once.
+_stuck: dict[Path, threading.Thread] = {}
+
+
+def read_machine_policies(file: Path) -> bytes | None:
+    """The content of a machine policies file (Windows), None if it is not there; Untrusted if it does not count,
+    Busy if it is still held by someone else after _BUSY_SECONDS (or at once, after a recent Busy). The open and the
+    read run in a thread of their own: an open that does not answer (an opportunistic lock of someone else) is Busy
+    when the time is up, and the thread is left behind; it closes its handles when the call returns."""
+    global _busy_until, _busy_file
+    left = _stuck.get(file)
+    if left is not None and left.is_alive():
+        _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
+        raise Busy(f"{file} does not answer (held by another program)")
+    _stuck.pop(file, None)
+    seconds = 0.0 if time.monotonic() < _busy_until else _BUSY_SECONDS
+    result: dict[str, Any] = {}
+
+    def work() -> None:
+        end = time.monotonic() + seconds
+        while True:
+            try:
+                result["value"] = _read_machine_policies_once(file)
+                return
+            except Busy as e:
+                if time.monotonic() >= end:
+                    result["error"] = e
+                    return
+                time.sleep(0.1)
+            except BaseException as e:
+                result["error"] = e
+                return
+
+    thread = threading.Thread(target=work, name="grillo-machine-policies", daemon=True)
+    thread.start()
+    thread.join(max(seconds + 0.5, 1.5))  # without the wait for a lock, a file that is not held still gets 1.5 s
+    if thread.is_alive():
+        _stuck[file] = thread
+        _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
+        raise Busy(f"{file} does not answer (held by another program)")
+    error = result.get("error")
+    if isinstance(error, Busy):
+        _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
+    if error is not None:
+        raise error
+    if file == _busy_file:
+        _busy_until, _busy_file = 0.0, None
+    return result.get("value")
+
+
+def _read_machine_policies_once(file: Path) -> bytes | None:
+    folder = _win_open(file.parent, directory=True)
+    if folder is None:
+        return None
+    try:
+        _check(folder, file.parent, directory=True)
+        handle = _win_open(file, directory=False)  # the folder stays open: its content cannot be replaced
+        if handle is None:
+            return None
+        try:
+            _check(handle, file, directory=False)
+            return _win_read(handle, _MAX_POLICIES)
+        finally:
+            _win_close(handle)
+    except Untrusted:
+        raise
+    except Exception as e:
+        raise Untrusted(f"{file} cannot be checked ({type(e).__name__}: {e})") from None
+    finally:
+        _win_close(folder)
+
+
+# The last machine policies read by handle, in the user's own profile: a standard user who holds the IT's file open
+# (sharing 0) does not make the other users' Grillo lose them. Another user cannot write in this profile; the user
+# himself can, but the policies are not a boundary against him (docs/installer.md). Used only when the file is held
+# open: a file that is not there means no machine policies, so policies the IT removes are gone.
+def _machine_copy() -> Path:
+    local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    return Path(local) / "Grillo" / "criteri-macchina.json"
+
+
+def _read_copy() -> dict[str, str]:
+    try:
+        data = json.loads(_machine_copy().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+
+
+def _write_copy(name: str, content: bytes | None) -> None:
+    """The copy of one machine policies file brought up to date (None: the file is not there, its copy goes)."""
+    copies = _read_copy()
+    try:
+        text = None if content is None else content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = None
+    if copies.get(name) == text:
+        return
+    if text is None:
+        copies.pop(name, None)
+    else:
+        copies[name] = text
+    target = _machine_copy()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(f"{target.name}.tmp-{uuid.uuid4().hex}")
+        try:
+            temporary.write_text(json.dumps(copies, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+    except OSError as e:
+        log.info("The copy of the machine policies cannot be written (%s: %s)", type(e).__name__, e)
+
+
+def machine_policies(file: Path) -> tuple[bytes | None, bool]:
+    """read_machine_policies, with the user's last good copy when the file is held by someone else: (content,
+    whether it was read now). The caller saves the copy (_write_copy) once the content is valid JSON."""
+    try:
+        content = read_machine_policies(file)
+    except Busy as e:
+        copy = _read_copy().get(file.name)
+        if copy is None:
+            raise Busy(f"{e}, and this profile has no copy of it") from None
+        reason = f"{e}: the last copy read is used"
+        if reason not in _untrusted_logged:
+            _untrusted_logged.add(reason)
+            log.warning("Machine policies %s", reason)
+        return copy.encode("utf-8"), False
+    return content, True
+
+
 def _migrate_history(spec: Settings) -> list[str]:
     """cronologia.jsonl of 0.1.x: copied only if the history is on now (security.history, with the policies)."""
     if spec.user_file is None:
@@ -944,7 +1288,12 @@ def _open(credentials: Credentials | None = None) -> Settings:
     user = _file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"), appdata / "Grillo" / migrate.SETTINGS_FILE)
     machine_default = programdata / "Grillo" / migrate.POLICIES_FILE
     machine = _file(("GRILLO_POLICIES", "GRILLO_CRITERI"), machine_default)
-    machine_files = policies_files(machine_default.parent) if machine == machine_default else [machine] if machine else []
+    if machine != machine_default:
+        machine_files = [machine] if machine else []
+    elif _WINDOWS:  # both names, each read by handle (missing: nothing); never chosen by a check of the path
+        machine_files = [machine_default.parent / migrate.POLICIES_FILE, machine_default.parent / migrate.OLD_POLICIES_FILE]
+    else:
+        machine_files = policies_files(machine_default.parent)
     policies = policies_files(ROOT) + machine_files
     notes: list[str] = []
     if user is not None:
@@ -959,10 +1308,12 @@ def _open(credentials: Credentials | None = None) -> Settings:
             from dotenv import load_dotenv
 
             load_dotenv(env)  # as before: does not replace the variables already set
-        spec = Settings(user, policies, credentials=credentials)
+        spec = Settings(user, policies, credentials=credentials, machine=machine_files if _WINDOWS and
+                        machine == machine_default else ())
         spec.note[:0] = notes + _migrate_history(spec)
         return spec
-    spec = Settings(user, policies, credentials=credentials)
+    spec = Settings(user, policies, credentials=credentials, machine=machine_files if _WINDOWS and
+                    machine == machine_default else ())
     spec.note[:0] = notes + _migrate_history(spec)
     if spec.to_import(env):
         try:
@@ -979,6 +1330,22 @@ def _open(credentials: Credentials | None = None) -> Settings:
             load_dotenv(env)
             spec.note.append(f"Import of {env} failed ({type(e).__name__}: {e}): using the .env")
     return spec
+
+
+# Settings whose value names a model or voice that is looked for in a folder: with uiAccess only a plain
+# name is accepted (no path, no hub address), so a setting cannot make the core load files from elsewhere.
+_NAMES_ONLY = ("listening.whisper", "reader.voice_piper", "assistant.voice_piper", "assistant.voice_kokoro")
+
+
+def _plain_name(value: Any) -> bool:
+    text = str(value)
+    return text == "" or (re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", text) is not None and ".." not in text)
+
+
+def _has_ui_access() -> bool:
+    from . import elevation
+
+    return elevation.has_ui_access()
 
 
 SETTINGS = _open()

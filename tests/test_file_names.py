@@ -55,6 +55,11 @@ def test_versions(written, spoken):
     ("DSC_0042.JPG", "di esse ci 0 0 4 2 punto gei peg"),
     ("bkp_db.sql", "bi cappa pi di bi punto esse cu elle"),
     ("IVA_2024.xlsx", "IVA 2024 punto ics elle esse ics"),
+    # A name all in capitals made of words: the short words are words, not acronyms; what has no vowels is spelled.
+    ("HKEY_CLASSES_ROOT", "HKEY CLASSES ROOT"),
+    ("HKEY_CURRENT_USER", "HKEY CURRENT USER"),
+    ("MAX_FILE_SIZE.txt", "MAX FILE SIZE punto ti ics ti"),
+    ("ABC_DEF.pdf", "a bi ci di e effe punto pi di effe"),
 ])
 def test_acronyms(written, spoken):
     assert n(written) == spoken

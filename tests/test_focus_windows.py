@@ -214,3 +214,71 @@ def test_activating_a_closed_element_opens_it(events):
 def test_activating_an_open_element_closes_it(events):
     el = OpensAndCloses(opened=True)
     assert events.activate(el) and el.done == ["comprimi"]
+
+
+class Listing(Element):
+    """A list holding the given items (only FindFirst on the descendants is asked)."""
+
+    def __init__(self, items, **values):
+        super().__init__(kind=50008, **values)
+        self.items = items
+
+    def FindFirst(self, scope, condition):
+        assert scope == 4  # the descendants: items may be inside groups
+        return self.items[0] if self.items else None
+
+
+class _Conditions:
+    """Just enough of UI Automation to build the conditions (they are not looked at by the fake list)."""
+
+    def CreatePropertyCondition(self, pid, value):
+        return (pid, value)
+
+    def CreateOrCondition(self, a, b):
+        return ("or", a, b)
+
+
+def test_a_list_without_items_is_empty(events, monkeypatch):
+    monkeypatch.setattr(events, "uia", lambda: _Conditions())
+    assert events._without_items(Listing([]), (50007,))
+    assert not events._without_items(Listing([Element(kind=50007, name="(Predefinito)")]), (50007,))
+
+
+def test_when_the_list_cannot_be_asked_it_is_not_said_empty(events):
+    class Broken(Element):
+        def FindFirst(self, scope, condition):
+            raise OSError("app gone")
+
+    assert not events._without_items(Broken(kind=50008), (50007,))
+
+
+class Toolbar(Element):
+    """A classic toolbar with the given children (Volume Mixer: one button per bar)."""
+
+    def __init__(self, children, **values):
+        super().__init__(kind=50021, class_name="ToolbarWindow32", **values)
+        self.children = children
+
+    def FindAllBuildCache(self, scope, condition, cache):
+        assert scope == 2
+        children = self.children
+        return type("Found", (), {"Length": len(children), "GetElement": lambda self, i: children[i]})()
+
+
+def _focus_on(events, monkeypatch, element):
+    fake = type("Uia", (), {"GetFocusedElementBuildCache": lambda self, c: element,
+                            "CreateTrueCondition": lambda self: True})()
+    monkeypatch.setattr(events, "uia", lambda: fake)
+
+
+def test_a_toolbar_with_one_button_says_the_button(events, monkeypatch):
+    button = Element(kind=50000, name="Riattiva audio Altoparlante")
+    _focus_on(events, monkeypatch, Toolbar([button], name="Disattiva audio Altoparlante"))
+    d = events.focus_now()
+    assert (d["tipo"], d["nome"]) == (50000, "Riattiva audio Altoparlante")
+
+
+def test_a_toolbar_with_several_buttons_stays_the_toolbar(events, monkeypatch):
+    buttons = [Element(kind=50000, name="Grassetto"), Element(kind=50000, name="Corsivo")]
+    _focus_on(events, monkeypatch, Toolbar(buttons, name="Formattazione"))
+    assert events.focus_now()["tipo"] == 50021

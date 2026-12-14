@@ -20,6 +20,17 @@ ognuna tipo, predefinito, limiti, etichetta e aiuto. Un valore viene, dal più f
 {"defaults": {"reader.rate": 5}, "locked": {"engines.brain.service": "openai"}}
 ```
 
+Su Windows i file della macchina valgono **solo se li ha messi un amministratore**: la cartella
+`%PROGRAMDATA%\Grillo` e ogni file devono appartenere a SYSTEM o al gruppo Administrators, e nessun altro deve poter
+cambiare il file o sostituire quello che c'è nella cartella. Un file fatto da un utente standard (in `%PROGRAMDATA%`
+chiunque può creare file e cartelle) non vale, e il diario e la diagnostica dicono perché. Va bene una cartella fatta
+a mano da un amministratore, con i permessi che eredita da `%PROGRAMDATA%`. Se il proprietario è l'account
+dell'amministratore invece del gruppo (alcuni criteri di dominio fanno così), date il file e la cartella al gruppo:
+`icacls "%PROGRAMDATA%\Grillo" /setowner *S-1-5-32-544 /T`. Se la cartella c'era già, fatta da un utente,
+cancellatela e rifatela da amministratore. Mentre un altro programma tiene aperto il file in modo che nessuno lo
+possa leggere, Grillo usa l'ultima copia letta, tenuta nel profilo dell'utente
+(`%LOCALAPPDATA%\Grillo\criteri-macchina.json`).
+
 **I nomi della 0.1.x valgono ancora, per sempre**, nei criteri: allo stesso livello (accanto al programma, o in
 `%PROGRAMDATA%\Grillo\`) valgono **tutti e due** i file, `policies.json` e `criteri.json`, se ci sono. Un blocco o
 un predefinito di uno dei due vale; dove dicono cose diverse sulla stessa impostazione vince `criteri.json` (il file

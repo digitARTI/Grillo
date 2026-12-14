@@ -20,7 +20,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import focus, menu, lines
+from . import command_gate, focus, menu, lines
 
 # comtypes and pythoncom, when they are loaded, initialize COM on the thread that loads them, and
 # usually in "apartment" mode: there the UI Automation events arrive only if the thread pumps
@@ -36,6 +36,8 @@ log = logging.getLogger("grillo.events")
 # leave the reader mute for 20 seconds with a blocked app.
 CONNECTION_WAIT = 1500
 QUESTION_WAIT = 5000
+UIA_E_TIMEOUT = -2146233083  # 0x80131505 as comtypes gives it: a question to UI Automation that ran out of time
+FIELD_RETRY = 1.0  # seconds: a watched field that is not in the window is not looked for again before this
 
 # Coordinates in real pixels even with a scaled screen, as screen.py does for the assistant: without it,
 # the UI Automation rectangles do not match the screen capture and the OCR reads the wrong
@@ -63,6 +65,8 @@ PROPERTIES = {
 STATUS_BAR = 50017
 TEXT_PATTERN, SELECTION_PATTERN = 10014, 10001
 COMBO_BOX = 50003
+TOOLBAR, BUTTON = 50021, 50000
+_LISTS = {50008: (50007,), 50028: (50029, 50007), 50023: (50024,)}  # list, data grid, tree: and their items
 CLASSIC_VALUE = 30093  # the "value" of classic accessibility (MSAA), seen from UI Automation
 _local = threading.local()
 
@@ -181,13 +185,89 @@ def _few(el) -> dict | None:
     return {"tipo": el.GetCachedPropertyValue(PROPERTIES["tipo"]), "nome": el.GetCachedPropertyValue(PROPERTIES["nome"])}
 
 
+# Seconds the reader waits for the focus question. Healthy apps answer in 5-30 ms; a console of Computer
+# Management once never answered at all, beyond the UI Automation limits above, and the reader stayed mute
+# until the supervisor restarted it (30 s). See _Asker.
+FOCUS_WAIT = 3.0
+_ABANDONED_MAX = 4  # threads left stuck in an app beyond which the focus is no longer asked, until one returns
+
+
+class _Asker:
+    """Asks UI Automation on a thread of its own and waits at most `wait` seconds: an app that never answers
+    leaves that thread stuck, not the caller's (the reader's, which must go on hearing keys and speaking).
+    The stuck thread is abandoned, with its queue: the next question goes to a new one. When it comes back
+    it finds its queue abandoned and ends."""
+
+    def __init__(self, name: str):
+        self._name = name
+        self._lock = threading.Lock()
+        self._jobs: queue.SimpleQueue | None = None
+        self._thread: threading.Thread | None = None
+        self._abandoned: list[threading.Thread] = []
+
+    def _worker(self, jobs: queue.SimpleQueue) -> None:
+        while True:
+            fn, box, done = jobs.get()
+            try:
+                box.append((True, fn()))
+            except BaseException as e:
+                box.append((False, e))
+            done.set()
+            if self._jobs is not jobs:
+                return  # abandoned while it was waiting for the app: a new thread took its place
+
+    def ask(self, fn, wait: float):
+        """The result of fn(), or None if it does not come within `wait` seconds. An exception of fn is raised here."""
+        with self._lock:
+            self._abandoned = [t for t in self._abandoned if t.is_alive()]
+            if self._jobs is None:
+                if len(self._abandoned) >= _ABANDONED_MAX:
+                    return None  # the app holds them all: asking again would only add one more
+                self._jobs = queue.SimpleQueue()
+                self._thread = threading.Thread(target=self._worker, args=(self._jobs,), name=self._name,
+                                                daemon=True)
+                self._thread.start()
+            jobs = self._jobs
+        box: list = []
+        done = threading.Event()
+        jobs.put((fn, box, done))
+        if not done.wait(wait):
+            with self._lock:
+                if self._jobs is jobs:
+                    self._jobs = None
+                    self._abandoned.append(self._thread)
+            log.warning("UI Automation did not answer within %.1f s: question abandoned", wait)
+            return None
+        ok, value = box[0]
+        if not ok:
+            raise value
+        return value
+
+
+_asker = _Asker("grillo-focus")
+
+
 def focus_now() -> dict | None:
-    """The element that has the focus right now (one call to the application: 5-30 ms)."""
+    """The element that has the focus right now (one call to the application: 5-30 ms). None if the app
+    does not answer within FOCUS_WAIT: the caller is never held longer."""
+    try:
+        return _asker.ask(_focus_now_here, FOCUS_WAIT)
+    except Exception:
+        return None
+
+
+def _focus_now_here() -> dict | None:
     try:
         el = _col_focus()
         d = describe(el)
     except Exception:
         return None
+    if d.get("tipo") == TOOLBAR:
+        button = _only_button(el)
+        if button is not None:
+            # A classic toolbar with a single button (Volume Mixer): Windows gives the focus to the bar, but what
+            # is pressed is the button, and its name carries the state ("Mute" becomes "Unmute").
+            el, d = button, describe(button)
     if d.get("tipo") == COMBO_BOX and not d.get("ha_valore"):
         # The combo boxes of modern windows (Windows Settings) have no "value":
         # the chosen item is in the selection. One more call, only for them.
@@ -196,6 +276,8 @@ def focus_now() -> dict | None:
             d["ha_valore"], d["valore"] = True, choice
     if el is _from_list:
         d["elenco_aperto"] = True  # see focus.is_returning
+    if d.get("tipo") in _LISTS and _without_items(el, _LISTS[d["tipo"]]):
+        d["vuoto"] = True  # the focus on a list with nothing inside (a key of the Registry Editor without values)
     if focus.wants_classic_text(d):
         # The LibreOffice Writer paragraph: the text is only in the "value" of classic accessibility.
         try:
@@ -205,6 +287,35 @@ def focus_now() -> dict | None:
         if text:
             d["nome"], d["paragrafo"] = text[:2000], True
     return d
+
+
+def _only_button(el):
+    """The button of a toolbar that holds only that one, or None."""
+    try:
+        children = el.FindAllBuildCache(2, uia().CreateTrueCondition(), cache())  # 2 = the children
+        if children.Length == 1:
+            child = children.GetElement(0)
+            if child.GetCachedPropertyValue(30003) == BUTTON:
+                return child
+    except Exception:
+        pass
+    return None
+
+
+def _without_items(el, kinds: tuple[int, ...]) -> bool:
+    """True if the list (or tree) has no item inside. Only for the focus on the list itself,
+    which happens when it has no item to give it to: one more call. When in doubt false."""
+    try:
+        u = uia()
+        condition = None
+        for kind in kinds:
+            c = u.CreatePropertyCondition(30003, kind)
+            condition = c if condition is None else u.CreateOrCondition(condition, c)
+        # 4 = all the descendants: in a grouped view (File Explorer by type) the items are inside the groups.
+        # It stops at the first item found, so it costs little even in a full folder.
+        return not el.FindFirst(4, condition)
+    except Exception:
+        return False
 
 
 def _chosen_item(el) -> str:
@@ -407,9 +518,31 @@ def document_text(limit: int = 12000) -> str | None:
 
 # --- object navigation: moving in the tree of elements without moving the focus ---
 
+def suggestion() -> dict | None:
+    """The selected result in the list that the field with the focus controls (ControllerFor): Windows Search
+    keeps the focus in its box while the arrows move among the results. None if there is none."""
+    def ask():
+        u = uia()
+        controlled = u.GetFocusedElement().CurrentControllerFor
+        if not controlled or not controlled.Length:
+            return None
+        selected = u.CreateAndCondition(u.CreatePropertyCondition(30079, True),  # SelectionItem.IsSelected
+                                        u.CreatePropertyCondition(30003, 50007))  # a list item
+        for i in range(min(controlled.Length, 4)):
+            item = controlled.GetElement(i).FindFirstBuildCache(4, selected, cache())
+            if item:
+                return describe(item)
+        return None
+
+    try:
+        return _asker.ask(ask, FOCUS_WAIT)
+    except Exception:
+        return None
+
+
 def focus_element():
     try:
-        return _col_focus()
+        return _asker.ask(_col_focus, FOCUS_WAIT)
     except Exception:
         return None
 
@@ -427,7 +560,9 @@ def walk(el, toward: str):
 
 def activate(el) -> bool:
     """Does what Enter or a click would do: press, check, choose, open; otherwise gives the focus."""
-    from comtypes.gen import UIAutomationClient as U
+    if not command_gate.input_allowed():
+        return False
+    from comtypes.gen import UIAutomationClient as U  # after the gate: a refused command needs no UIA wrapper
 
     for pid, ui, method in ((10000, U.IUIAutomationInvokePattern, "Invoke"),
                                      (10015, U.IUIAutomationTogglePattern, "Toggle"),
@@ -502,6 +637,97 @@ def status_bar(hwnd: int) -> str:
         return ", ".join(dict.fromkeys(n for n in names if n)) or (bar.CurrentName or "")
     except Exception:
         return ""
+
+
+_AUTOMATION_ID, _NAME, _CONTROL_TYPE, _VALUE = 30011, 30005, 30003, 30045
+
+
+class UiaField:
+    """A field of a window read with UI Automation: a Source for consequences.Field. It is looked for in the
+    window hwnd by AutomationId, then by the start of its name (and its control type, if given); the element
+    found is kept and looked for again only when reading it fails. Read in the reader's thread, never in the
+    key hook. read() never raises: None when the field cannot be found or read. name_first: the value is in
+    the name (Audacity), so the name is asked first, one question instead of two. stalled: the last reading
+    failed because the program did not answer (a time-out): the other fields of the window are not asked."""
+
+    def __init__(self, hwnd: int, automation_ids: tuple[str, ...], names: tuple[str, ...],
+                 control_type: int | None, name_first: bool = False):
+        self.hwnd, self.automation_ids, self.names, self.control_type = hwnd, automation_ids, names, control_type
+        self.name_first = name_first
+        self.stalled = False
+        self._element = None
+        self._missed_at: float | None = None  # when it was last looked for and not found
+
+    def read(self) -> str | None:
+        started = time.perf_counter()
+        self.stalled = False
+        if self._element is not None:
+            try:
+                return self._text(self._element)
+            except Exception as e:
+                if self._hung(e, started):
+                    return None   # the program does not answer: looking for the field again would wait as long
+                self._element = None   # the element went away (the window was rebuilt): look for it again
+        elif self._missed_at is not None and time.perf_counter() - self._missed_at < FIELD_RETRY:
+            return None   # just looked for in vain: searching the whole window at every reading slows the reader
+        try:
+            self._element = self._find()
+        except Exception as e:
+            log.debug("Field %s not found in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
+            self._element = None
+            if self._hung(e, started):
+                return None
+        if self._element is None:
+            self._missed_at = time.perf_counter()
+            return None
+        self._missed_at = None
+        try:
+            return self._text(self._element)
+        except Exception as e:
+            log.debug("Field %s not readable in window %s: %s", self.automation_ids or self.names, self.hwnd, e)
+            self._element = None
+            self._hung(e, started)
+            return None
+
+    def _text(self, el) -> str:
+        if self.name_first:
+            return str(el.CurrentName or "") or str(el.GetCurrentPropertyValue(_VALUE) or "")
+        return _value_or_name(el)
+
+    def _hung(self, error: Exception, started: float) -> bool:
+        """True (and stalled) if the error is UI Automation's time-out, or came after the whole QUESTION_WAIT."""
+        code = getattr(error, "hresult", None)
+        if code is None and error.args and isinstance(error.args[0], int):
+            code = error.args[0]
+        timed_out = code is not None and code & 0xFFFFFFFF == UIA_E_TIMEOUT & 0xFFFFFFFF
+        self.stalled = timed_out or time.perf_counter() - started >= QUESTION_WAIT / 1000
+        if self.stalled:
+            log.debug("Field %s: the program does not answer (%s)", self.automation_ids or self.names, error)
+        return self.stalled
+
+    def _find(self):
+        u = uia()
+        root = u.ElementFromHandle(self.hwnd)
+        for automation_id in self.automation_ids:
+            el = root.FindFirst(4, u.CreatePropertyCondition(_AUTOMATION_ID, automation_id))
+            if el:
+                return el
+        if not self.names:
+            return None
+        condition = (u.CreateTrueCondition() if self.control_type is None
+                     else u.CreatePropertyCondition(_CONTROL_TYPE, self.control_type))
+        found_ones = root.FindAllBuildCache(4, condition, cache())
+        elements = [found_ones.GetElement(i) for i in range(found_ones.Length)]
+        for name in self.names:
+            for el in elements:
+                if str(el.CachedName or "").startswith(name):
+                    return el
+        return None
+
+
+def _value_or_name(el) -> str:
+    """The Value pattern's text of the element, read now; if empty, its name."""
+    return str(el.GetCurrentPropertyValue(_VALUE) or "") or str(el.CurrentName or "")
 
 
 _WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
@@ -641,10 +867,11 @@ class Announcements:
 
     def __init__(self, on_announcement: Callable[[str, int, float], None],
                  on_focus: Callable[[float], None] | None = None,
-                 on_notification: Callable[[str, int, str, float], None] | None = None):
+                 on_notification: Callable[[str, int, str, float, bool], None] | None = None):
         self.on_announcement = on_announcement
-        # on_notification(text, pid, activity, instant): the UI Automation notifications with the text intact (line
-        # breaks included) and the activity (TerminalTextOutput: Windows Terminal's output). Without it, they go to on_announcement.
+        # on_notification(text, pid, activity, instant, interrupt): the UI Automation notifications with the text intact (line
+        # breaks included), the activity (TerminalTextOutput: Windows Terminal's output) and whether the app asked to
+        # cut what is being said (MostRecent). Without it, they go to on_announcement.
         self.on_notification = on_notification
         # on_focus(instant): UI Automation says the focus changed. Needed where the question "who
         # has the focus?" gets a bad answer from Windows and the right element is only in the event (see focus.py).
@@ -691,8 +918,12 @@ class Announcements:
                     try:
                         log.debug('Notification "%s" (%s)', (text or "")[:60], activity)
                         pid = int(sender.CachedProcessId or 0)
+                        # NotificationProcessing (UIAutomationCore, checked in comtypes): ImportantAll 0,
+                        # ImportantMostRecent 1, All 2, MostRecent 3, CurrentThenMostRecent 4. The "most recent"
+                        # ones mean "drop what you were saying": REAPER's OSARA uses them for every cursor move.
+                        interrupt = processing in (1, 3)
                         if announcements.on_notification:
-                            announcements.on_notification(str(text or ""), pid, str(activity or ""), t)
+                            announcements.on_notification(str(text or ""), pid, str(activity or ""), t, interrupt)
                         else:
                             announcements.on_announcement(" ".join((text or "").split()), pid, t)
                     except Exception as e:

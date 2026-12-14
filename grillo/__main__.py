@@ -31,6 +31,7 @@ import queue
 import sys
 import threading
 import time
+from pathlib import Path
 from logging.handlers import RotatingFileHandler
 
 import psutil
@@ -38,6 +39,7 @@ import psutil
 from . import settings
 from .config import CONFIG, INSTANCE_MUTEX, ROOT
 from .i18n import _, ngettext
+from .install_mode import data_dir
 from .languages import profile
 
 log = logging.getLogger("grillo")
@@ -49,6 +51,9 @@ llm = provider = screen = tools = Device = Recorder = Transcriber = Speaker = No
 
 def _assistant_modules() -> None:
     global llm, provider, screen, tools, Device, Recorder, Transcriber, Speaker
+    from . import elevation
+
+    elevation.prepare_comtypes()  # before screen's first GetModule
     from . import llm, provider, screen, tools  # noqa: F811
     from .device import Device  # noqa: F811
     from .stt import Recorder, Transcriber  # noqa: F811
@@ -494,6 +499,8 @@ def build_parser() -> argparse.ArgumentParser:
                         dest="port")
     # The processes the supervisor starts (supervisor.CHILD_FLAGS), hidden
     parser.add_argument("--core", action="store_true", help=argparse.SUPPRESS, dest="core")
+    # The uuid of the start file the supervisor wrote for the core (core_launch.py): only grillo_lettore.exe gives it
+    parser.add_argument("--start-file", help=argparse.SUPPRESS, dest="start_file")
     parser.add_argument("--assistant", action="store_true", help=argparse.SUPPRESS, dest="assistant")
     parser.add_argument("--interface", action="store_true", help=argparse.SUPPRESS, dest="ui")
     # default=SUPPRESS: an alias that is not given leaves the English option's default alone
@@ -505,37 +512,64 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def logs_dir() -> Path:
+    """Where the logs go: the install folder, or the user's data for an all-users install."""
+    return data_dir() / "logs"
+
+
+def prepare_core() -> None:
+    """What the reader's process does before any import of comtypes (screen, events, menu) and of win32com.client
+    (the SAPI voices): with uiAccess, neither may read what a normal program can write (grillo/elevation.py)."""
+    from . import elevation
+
+    # Multithreaded, the value events.py sets: comtypes and pythoncom initialize COM on the thread that loads them,
+    # and with uiAccess both are loaded here, before the reader imports events.py.
+    sys.coinit_flags = 0
+    elevation.prepare_comtypes()
+    elevation.pywin32_gen_protected()
+
+
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+    # The core started by the uiAccess launcher: its variables (GRILLO_CHANNEL...) come from the start file, first
+    # of all, as they would come from the environment. Why not, in the log below.
+    start_problem = None
+    if args.core and args.start_file is not None:
+        from . import core_launch
+
+        start_problem = core_launch.apply_start_file(args.start_file)
     started = psutil.Process().create_time()  # since the process started, imports included
     role = next((r for r in ("nucleo", "assistente", "interfaccia", "lettore", "impostazioni") if getattr(args, _DESTS[r])),
                  "grillo" if args.console or args.overlay else "supervisore")
-    (ROOT / "logs").mkdir(exist_ok=True)
+    logs = logs_dir()
+    logs.mkdir(parents=True, exist_ok=True)
     # One log per process (logs/<name>.log, last 4 MB): two processes on the same file would
     # steal each other's rotation. The assistant's own one alone stays grillo.log, as before.
     log_name = {"supervisore": "supervisor", "nucleo": "reader", "lettore": "reader", "assistente": "assistant",
                 "interfaccia": "interface", "impostazioni": "interface"}.get(role, role)
     if sys.stderr is None:  # started with pythonw, without a console: unhandled errors go to a file
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
-        sys.stderr = open(ROOT / "logs" / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
+        sys.stderr = open(logs / f"errors-{log_name}.log", "a", encoding="utf-8", buffering=1)
         logging.getLogger().setLevel(logging.INFO)  # the log only in its own file, not in the errors too
     else:
         logging.basicConfig(level=logging.INFO, format=f"%(asctime)s [{role}] %(name)s: %(message)s",
                             datefmt="%H:%M:%S")
     try:
-        file_log = RotatingFileHandler(ROOT / "logs" / f"{log_name}.log", maxBytes=1_000_000, backupCount=3,
+        file_log = RotatingFileHandler(logs / f"{log_name}.log", maxBytes=1_000_000, backupCount=3,
                                        encoding="utf-8")
     except PermissionError:  # another process with the same role keeps it open
-        file_log = RotatingFileHandler(ROOT / "logs" / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
+        file_log = RotatingFileHandler(logs / f"{log_name}-{os.getpid()}.log", maxBytes=1_000_000,
                                        encoding="utf-8")
     file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_log)
+    if start_problem:
+        log.error("Start file %s not used: %s", args.start_file, start_problem)
     if log_name == "reader":
         # The braille bar also has a log of its own (logs/braille.log), to send if the bar does not work: devices
         # found, cells, keys. The same lines also stay in the reader's log.
         try:
-            file_braille = RotatingFileHandler(ROOT / "logs" / "braille.log", maxBytes=300_000, backupCount=1,
+            file_braille = RotatingFileHandler(logs / "braille.log", maxBytes=300_000, backupCount=1,
                                                encoding="utf-8")
             file_braille.setFormatter(file_log.formatter)
             logging.getLogger("grillo.barra").addHandler(file_braille)
@@ -555,6 +589,7 @@ def main() -> None:
     if args.reader or args.core:
         # A process of its own, on purpose: the reader queries windows with UI Automation and must not
         # share its process with a window of its own (the overlay), otherwise they block.
+        prepare_core()
         from . import reader
         log.info("Starting the screen reader%s", " (Grillo core)" if args.core else "")
         _end(_run_reader(reader.main, args.core), at_once=True)

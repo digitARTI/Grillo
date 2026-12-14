@@ -182,6 +182,36 @@ def test_installed_jaws_does_not_register():
     assert r_.active_ones() == {"nvda"}
 
 
+def test_with_ui_access_jaws_never_starts(caplog):
+    """A core with uiAccess serves COM at high integrity (or medium + 16): an application at medium level does not
+    find its class object (REGDB_E_CLASSNOTREG, seen on elitedesk). So the JAWS receiver stays off, says why in the
+    log, writes nothing in the registry; NVDA's goes on."""
+    built = []
+
+    def jaws(intake):
+        built.append(intake)
+        return Fake(intake)
+
+    r_ = r.Receivers(lambda e: None, lambda c: True, processes=lambda: set(), each=0,
+                     factories={"nvda": Fake, "jaws": jaws}, foreign=lambda: False, clock=Clock(),
+                     ui_access=lambda: True)
+    with caplog.at_level("INFO", logger="grillo.receivers"):
+        r_.step()
+        r_.step()
+    assert r_.active_ones() == {"nvda"} and built == []
+    assert caplog.text.count("uiAccess") == 1
+
+
+def test_without_ui_access_the_default_is_the_process(monkeypatch):
+    from grillo import elevation
+
+    monkeypatch.setattr(elevation, "has_ui_access", lambda: True)
+    r_ = r.Receivers(lambda e: None, lambda c: True, processes=lambda: set(), each=0,
+                     factories={"nvda": Fake, "jaws": Fake}, foreign=lambda: False, clock=Clock())
+    r_.step()
+    assert r_.active_ones() == {"nvda"}
+
+
 def test_without_foreign_the_module_check_is_used(monkeypatch):
     """The reader builds Receivers without `foreign`: the default must be the module's foreign_progid,
     looked up when the object is built (so a patched one counts). A wrong name here stopped the reader at start."""

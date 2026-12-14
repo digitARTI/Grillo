@@ -11,12 +11,20 @@ grillo\aggiorna.py from its path (and, if that does not load, the one of the pre
 --after PID waits for that process to close (a Grillo that restarts itself after an update). --dopo PID, the Italian
 spelling, works forever: the supervisor of every version writes it, since this file may be a 0.1.x one that knows
 only --dopo (docs/compat-contracts.md 5.2). Every other argument goes on to python -m grillo.
+
+In the all-users install (the mark all-users.json next to this file) the install folder is in Program Files and is
+changed only by the system task \Grillo\Aggiorna (grillo/apply_pending.py): here nothing is applied, put back or
+written there. Only the outcome the task wrote is read, and said, when the Grillo that restarts names it
+(GRILLO_OUTCOME). If grillo\ does not start, nothing goes back by itself (only an administrator goes back, a
+decision of the user): it is written in the log, in %LOCALAPPDATA%\Grillo\logs, and said in a message box, with
+the way back (the Start menu shortcut "Grillo - previous version", in Italian "Grillo - versione precedente").
 """
 
 import importlib.util
 import json
 import logging
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -24,6 +32,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+ALL_USERS_MARK = "all-users.json"  # the same as grillo/install_mode.py (MARKER)
 MUTEX = "Local\\Grillo"  # the same as grillo/config.py (INSTANCE_MUTEX): it exists as long as Grillo is open
 
 
@@ -81,6 +90,9 @@ def language() -> str:
         def both(folder: Path) -> list[Path]:
             # policies.json and criteri.json of one level both count; criteri.json comes last and wins where
             # they disagree (grillo/settings.py, policies_files): a new policies.json never hides a lock.
+            # Here the machine policies are read by path, without the checks of grillo/settings.py
+            # (read_machine_policies: only an administrator's file, by handle): only for the language of the few
+            # messages before Grillo starts, so the worst a forged file can do is the language of those messages.
             return [f for f in (folder / "policies.json", folder / "criteri.json") if f.exists()]
 
         def section(data: dict, *names: str) -> dict:
@@ -122,11 +134,94 @@ TEXTS = {
                    "it": "Grillo è aggiornato alla versione {version}."},
     "non_applicato": {"en": "I could not apply the update. I will try again at the next start.",
                       "it": "Non sono riuscito ad applicare l'aggiornamento. Riprovo al prossimo avvio."},
+    "non_parte": {"en": "Grillo does not start after the update. An administrator can go back to the previous "
+                        "version with the Start menu shortcut \"Grillo - previous version\".",
+                  "it": "Grillo non parte dopo l'aggiornamento. Un amministratore può tornare alla versione precedente "
+                        "con il collegamento «Grillo - versione precedente» nel menu Start."},
 }
 
 
 def message(key_name: str, **fields) -> str:
     return TEXTS[key_name][language()].format(**fields)
+
+
+def all_users() -> bool:
+    return (ROOT / ALL_USERS_MARK).exists()
+
+
+def _program_data() -> Path:
+    return Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData") / "Grillo"
+
+
+def _user_sid() -> str | None:
+    """The SID of this process's user, from its token (ctypes: no pywin32 before grillo\\ is fixed). None off Windows."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        advapi, k32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32")
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        token = wintypes.HANDLE()
+        if not advapi.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):  # TOKEN_QUERY
+            return None
+        try:
+            size = wintypes.DWORD()
+            advapi.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))  # TokenUser
+            buffer = ctypes.create_string_buffer(size.value)
+            if not advapi.GetTokenInformation(token, 1, buffer, size, ctypes.byref(size)):
+                return None
+            sid = ctypes.cast(buffer, ctypes.POINTER(ctypes.c_void_p))[0]  # TOKEN_USER.User.Sid
+            text = ctypes.c_wchar_p()
+            if not advapi.ConvertSidToStringSidW(ctypes.c_void_p(sid), ctypes.byref(text)):
+                return None
+            try:
+                return text.value
+            finally:
+                k32.LocalFree(text)
+        finally:
+            k32.CloseHandle(token)
+    except Exception:
+        return None
+
+
+def task_outcome() -> str:
+    """All-users install: the text for what the system task did, if the Grillo that restarted asks for it
+    (GRILLO_OUTCOME, the id of the request). Read only: the state folder belongs to the task."""
+    wanted = os.environ.pop("GRILLO_OUTCOME", "").strip()
+    sid = _user_sid() if wanted else None
+    if not sid:
+        return ""
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", wanted):
+        return ""
+    data = _json(_program_data() / "stato" / "esiti" / f"{sid}.{wanted}.json")
+    if data.get("id") != wanted:
+        return ""
+    if data.get("esito") == "applicato":
+        return message("aggiornato", version=str(data.get("versione", "")))
+    return ""
+
+
+def broken_update_notice() -> None:
+    """All-users install, grillo\\ does not start: the log and a message box (a screen reader reads it) say that an
+    administrator can go back. Nothing is changed: only an administrator goes back."""
+    text = message("non_parte")
+    try:
+        logs = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Grillo" / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        with open(logs / "avvio.log", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}\n")
+    except OSError:
+        pass
+    _show(text)
+
+
+def _show(text: str) -> None:
+    try:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, text, "Grillo", 0x00000030 | 0x00010000)  # MB_ICONWARNING, MB_SETFOREGROUND
+    except Exception:
+        logging.getLogger("grillo.avvio").warning("%s", text)
 
 
 def _load(folder: str):
@@ -215,7 +310,11 @@ def main() -> None:
         # launcher set it (not the user): the new Grillo must read the setting again, which may have changed.
         os.environ["GRILLO_LANGUAGE"] = language()
         os.environ["GRILLO_LANGUAGE_FROM_LAUNCHER"] = "1"
-    if not _already_open():
+    if all_users():
+        notice = task_outcome()
+        if notice:
+            os.environ["GRILLO_NOTICE"] = notice
+    elif not _already_open():
         _recover()
         update = _update()
         notice = ""
@@ -249,6 +348,8 @@ def main() -> None:
                     return
             except Exception:
                 pass
+        elif all_users():
+            broken_update_notice()
         raise
 
 

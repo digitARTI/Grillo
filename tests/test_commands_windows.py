@@ -232,3 +232,101 @@ def test_the_arguments_quoted_in_the_explanations_exist(c, language):
     quotes = ("«{}»" if language == "it" else '"{}"')
     for method in ("review", "touchpad_mode"):
         assert any(quotes.format(t) in c.EXPLANATIONS[method] for t in titles), method
+
+
+# --- commands from the channel over an administrator's app (command_gate) ----------------------
+
+class _Speaker:
+    origin = 0.0
+
+    def __init__(self):
+        self.spoken = []
+
+    def say(self, text, *a, **k):
+        self.spoken.append(text)
+
+
+def _reader_with_uiaccess(monkeypatch, front):
+    from grillo import elevation, reader
+
+    monkeypatch.setattr(elevation, "has_ui_access", lambda: True)
+    monkeypatch.setattr(elevation, "foreground_elevated", lambda: front)
+    sent = []
+    for name in ("keybd_event", "mouse_event", "SetCursorPos"):
+        monkeypatch.setattr(reader.user32, name, lambda *a, _n=name: sent.append(_n), raising=False)
+    l = reader.Reader.for_tests(_Speaker())
+    l._focus_now = lambda: None
+    return l, sent
+
+
+def test_channel_command_refused_when_elevated_foreground(settings_tmp, monkeypatch, language):
+    from grillo import command_gate
+
+    l, sent = _reader_with_uiaccess(monkeypatch, True)
+    ran = []
+    monkeypatch.setattr(l, "object_activate", lambda: ran.append(1))
+    l._channel({"t": "comando", "nome": "object_activate"})
+    assert not ran and not sent
+    assert l.voice.spoken == [tr("In apps started as administrator, give this command from the keyboard.")]
+    if language == "it":
+        assert l.voice.spoken == ["Nelle app da amministratore questo comando si dà dalla tastiera."]
+    # A command that only reads speaks as always.
+    l.voice.spoken.clear()
+    l._channel({"t": "comando", "nome": "read_focus"})
+    assert l.voice.spoken == [tr("No element has focus")]
+    assert not command_gate.from_channel.get()
+
+
+def test_channel_command_runs_with_the_gate_when_foreground_is_not_elevated(settings_tmp, monkeypatch):
+    from grillo import command_gate
+
+    l, __ = _reader_with_uiaccess(monkeypatch, False)
+    seen = []
+    monkeypatch.setattr(l, "object_activate",
+                        lambda: seen.append((command_gate.from_channel.get(), command_gate.input_allowed())))
+    l._channel({"t": "comando", "nome": "object_activate"})
+    assert seen == [(True, True)]
+    assert not command_gate.from_channel.get()  # reset afterwards, even on the way out
+
+
+def test_input_points_do_nothing_inside_a_refused_channel_command(settings_tmp, monkeypatch):
+    from grillo import command_gate, events, review
+
+    l, sent = _reader_with_uiaccess(monkeypatch, True)
+    token = command_gate.from_channel.set(True)
+    try:
+        l._rotor_arrow(0x27, False)
+        l._bar_arrow(0x0D)
+        assert events.activate(object()) is False
+        assert review.click(SimpleNamespace(center=(1, 1)), 1)  # the reason, not an empty string
+    finally:
+        command_gate.from_channel.reset(token)
+    assert not sent
+
+
+def test_web_arrive_does_not_move_focus_or_scroll_in_a_refused_channel_command(settings_tmp, monkeypatch):
+    from grillo import command_gate, web
+
+    class El:
+        calls = []
+
+        def SetFocus(self):
+            self.calls.append("focus")
+
+        def GetCurrentPattern(self, pid):
+            self.calls.append("scroll")
+
+    _reader_with_uiaccess(monkeypatch, True)
+    for tab in (True, False):
+        el = El()
+        el.calls = []
+        w = web.Page.__new__(web.Page)
+        w.voice = _Speaker()
+        w._announcement = lambda v: "x"
+        w.index = SimpleNamespace(voices=[SimpleNamespace(el=el, tab=tab, rid=1)])
+        token = command_gate.from_channel.set(True)
+        try:
+            w._arrive(0, 0.0)
+        finally:
+            command_gate.from_channel.reset(token)
+        assert el.calls == []

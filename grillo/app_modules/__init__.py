@@ -16,7 +16,11 @@ Nothing of Windows is loaded here until a point asks for it: the registry can al
 Design: docs/superpowers/specs/2026-12-05-moduli-app-design.md.
 """
 
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
+
+if TYPE_CHECKING:
+    from ..chart import Chart
+    from ..consequences import Field, Snapshot
 
 FIELD, DOCUMENT = 50004, 50030  # UI Automation types where one writes
 WRITABLE = {FIELD, DOCUMENT}
@@ -106,10 +110,40 @@ class Module:
         """True if d is written in: key echo and the text rotor. Writer's paragraph counts too."""
         return d.get("tipo") in WRITABLE or bool(d.get("paragrafo"))
 
+    def echoes_shortcuts(self) -> bool:
+        """True if a character key outside a field is echoed. False for programs where letters are commands
+        (REAPER): there the key is silent and the program's own result is what is said."""
+        return True
+
     def reads_at_cursor(self, d: dict) -> bool:
         """True if after an arrow the text is read at the cursor. By default not in Writer's paragraph (the focus
         says it, which moves to the new paragraph): yes with the LibreOffice module, which reads it with IAccessible2."""
         return d.get("tipo") in WRITABLE
+
+    # --- the consequences of a key (consequences.py) ------------------------------------------------
+
+    def fields(self, window: int) -> "list[Field]":
+        """The fields of the foreground window (window) that the reader watches after a command: compared
+        before and after, what changed is said. Empty: the reader does no work after the keys."""
+        return []
+
+    def command_kind(self, vk: int, ctrl: bool, shift: bool, alt: bool) -> str | None:
+        """The kind of command of a key ("cut", "split", "move"...), or None if it is not one the module follows."""
+        return None
+
+    def confirms(self, kind: str) -> bool:
+        """True if a command of that kind is said even when no watched field changes (a split moves nothing):
+        consequence is then called with before and after equal. False: no change, nothing said."""
+        return False
+
+    def consequence(self, kind: str, before: "Snapshot", after: "Snapshot") -> str | None:
+        """What to say after a command of that kind, once the fields have settled. None: the generic sentence
+        (label and value of each changed field); "": nothing."""
+        return None
+
+    def report(self, level: int) -> str | None:
+        """The position in the program, said on request (level 1: one press, 2: two presses). None: none here."""
+        return None
 
     # --- the rotor and continuous reading ---------------------------------------------------------
 
@@ -120,6 +154,13 @@ class Module:
     def read_from_here(self) -> bool:
         """True if the module started the continuous reading by itself (Grillo+A)."""
         return False
+
+    # --- the charts ----------------------------------------------------------------------------------
+
+    def charts_here(self, d: dict, window: int) -> "tuple[list[Chart], list[Chart], int] | None":
+        """The charts of the program that the user can explore point by point: (60 seconds, 10 minutes, index
+        to start from), or None if this program has none here."""
+        return None
 
 
 class Registry:
@@ -159,10 +200,14 @@ class Registry:
             window_class = window_class or programs.window_class_of
         elif window_class is None:
             window_class = lambda hwnd: ""  # noqa: E731
+        from .audacity import AudacityModule
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
+        from .reaper import ReaperModule
+        from .taskmgr import TaskManagerModule
         from .web import WebModule
 
-        return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), WebModule(reader)],
+        return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
+                    AudacityModule(reader), TaskManagerModule(reader), WebModule(reader)],
                    Module(reader), window_name, window_class)

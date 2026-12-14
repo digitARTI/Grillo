@@ -8,14 +8,20 @@ confirmation is waiting; always a sentence said before restarting, because someo
 The Piper voices of the catalog that are missing on the PC (download_voices.py) follow the same rules: they are announced
 once, downloaded only with Grillo plus U, never with updates off.
 It imports nothing from Windows or the supervisor: everything comes from the constructor, so it can be tested on any PC.
+
+In the all-users install (Program Files) the code cannot be written by the user: the update is downloaded and checked
+in the user's folder, then the system task \\Grillo\\Aggiorna (system_task.py) checks it again and swaps the folders,
+while this Grillo waits; then it restarts, and avvio.py only says the outcome (GRILLO_OUTCOME names it).
 """
 
 import logging
+import os
+import shutil
 import threading
 from pathlib import Path
 from typing import Callable
 
-from . import aggiorna, download_voices
+from . import aggiorna, download_voices, install_mode, system_task
 from .i18n import _, ngettext
 from .settings import read
 
@@ -39,6 +45,22 @@ class Updater:
         self.voices_folder, self.open_item = voices_folder, open_item
         self._annunciate: set[str] = set()
         self._work_lock = threading.Lock()
+
+    def _all_users(self) -> bool:
+        return install_mode.all_users(self.root)
+
+    def _task_folder(self) -> Path:
+        """All-users install: where the update waits for the system task (the user's folder)."""
+        return install_mode.data_dir(self.root) / aggiorna.FOLDER / "scarico"
+
+    def _relaunch_after(self, outcome: dict) -> None:
+        """The task has changed grillo\\: the new start says what (avvio.py reads the outcome with this id)."""
+        os.environ["GRILLO_OUTCOME"] = str(outcome.get("id", ""))
+        try:
+            self.relaunch()
+        except Exception:
+            log.exception("Restart failed")
+            self.say(_("I could not restart Grillo. Close it and open it again yourself."))
 
     def _version(self) -> str:
         return self.version or aggiorna._current_version()[0]
@@ -68,11 +90,35 @@ class Updater:
         if self.busy():
             self.say(_("The assistant is working: try again in a moment."))
             return
+        if self._all_users():
+            self._back_as_admin()
+            return
         if not aggiorna.ask_rollback(self.root):
             self.say(_("There is no previous version to go back to."))
             return
         self.say(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))
         self._restart_after_phrase()
+
+    def _back_as_admin(self) -> None:
+        """All-users install: only an administrator goes back (installa_passi --go-back, through the UAC prompt);
+        the system task never does."""
+        if not (self.root / "grillo.vecchia").is_dir():
+            self.say(_("There is no previous version to go back to."))
+            return
+        # The UAC prompt is on the secure desktop: no reader without a service reads it, so it is announced first.
+        self.say(_("An administrator's confirmation is needed: the Windows window opens."))
+        result = system_task.rollback_elevated(self.root)
+        if result == "ok":
+            self.say(_("I am going back to the previous version. I am restarting, I will be back in a few seconds."))
+            self._restart_after_phrase()
+        elif result == "niente":
+            self.say(_("There is no previous version to go back to."))
+        elif result == "annullato":
+            self.say(_("To go back to the previous version an administrator is needed."))
+        elif result == "occupato":
+            self.say(system_task.text({"esito": "occupato"}))
+        else:
+            self.say(_("I could not go back to the previous version."))
 
     def _restart_after_phrase(self) -> None:
         if self.stopped.wait(RESTART_WAIT):  # Grillo is already closing: no surprise restart
@@ -157,7 +203,8 @@ class Updater:
         if self.mode() == "off":
             self.say(_("Updates are off in the Grillo settings."))
             return
-        if (aggiorna._cart(self.root) / "pronto.json").exists():  # already downloaded: only the restart remains
+        ready = self._task_folder() / "pronto.json" if self._all_users() else aggiorna._cart(self.root) / "pronto.json"
+        if ready.exists():  # already downloaded: only the restart remains
             self._restart()
             return
         r = self._check()
@@ -171,8 +218,17 @@ class Updater:
             self.say(r)
             return
         self.say(_("Downloading Grillo {version}.").format(version=r.version))
-        z = aggiorna.download(r, aggiorna._cart(self.root) / "scarico", self.source)
-        aggiorna.prepare(z, r, self.root)
+        if self._all_users():
+            folder = self._task_folder()
+            shutil.rmtree(folder, ignore_errors=True)
+            aggiorna.download(r, folder, self.source)
+            aggiorna.check_zip(folder / f"grillo-{r.version}.zip")
+            (folder / f"grillo-{r.version}.json").write_bytes(r.manifest)
+            (folder / f"grillo-{r.version}.json.sig").write_bytes(r.signature)
+            aggiorna._write(folder / "pronto.json", {"versione": r.version})
+        else:
+            z = aggiorna.download(r, aggiorna._cart(self.root) / "scarico", self.source)
+            aggiorna.prepare(z, r, self.root)
         self.say(_("Update ready. {notes}").format(notes=r.note).strip())
         self._restart()
 
@@ -199,16 +255,42 @@ class Updater:
 
     def _restart(self) -> None:
         if self.busy():
-            self.say(_("The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply at the next start."))
+            if self._all_users():  # nothing applies at the next start: only the task, when asked
+                self.say(_("The update is ready. When the assistant has finished, press Grillo plus U again."))
+            else:
+                self.say(_("The update is ready. When the assistant has finished, press Grillo plus U again, or it will apply at the next start."))
             return
         self.say(_("I am restarting to update, I will be back in a few seconds."))
         if self.stopped.wait(RESTART_WAIT):  # Grillo is already closing: no surprise restart
             return
         if self.busy():  # during the seconds of the sentence the user started working again
-            self.say(_("The assistant is working again: I will apply the update at the next start, or press Grillo plus U again."))
+            if self._all_users():
+                self.say(_("The assistant is working again: press Grillo plus U again to apply the update."))
+            else:
+                self.say(_("The assistant is working again: I will apply the update at the next start, or press Grillo plus U again."))
+            return
+        if self._all_users():
+            self._apply_with_task()
             return
         try:
             self.relaunch()
         except Exception:
             log.exception("Restart failed")
             self.say(_("I could not restart Grillo. Close it and open it again yourself."))
+
+    def _apply_with_task(self) -> None:
+        """All-users install: the system task checks the files again and swaps the folders, then Grillo restarts."""
+        folder = self._task_folder()
+        version = str(aggiorna._read(folder / "pronto.json", {}).get("versione", ""))
+        files = [folder / f"grillo-{version}{ext}" for ext in (".zip", ".json", ".json.sig")]
+        if not version or not all(f.is_file() for f in files):  # a download left half-way: start again next time
+            shutil.rmtree(folder, ignore_errors=True)
+            self.say(_("I could not download the update. Try again later."))
+            return
+        outcome = system_task.request({"azione": "applica", "versione": version}, files, root=self.root)
+        if outcome.get("esito") in ("applicato", "rifiutato"):  # done, or never to be tried again
+            shutil.rmtree(folder, ignore_errors=True)
+        if outcome.get("esito") == "applicato":
+            self._relaunch_after(outcome)
+        else:
+            self.say(system_task.text(outcome))

@@ -19,13 +19,17 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 
 **Lettura**
 
-- **Tab**: l'elemento che ha il focus
-- **T**: il titolo della finestra
+- **Tab**: l'elemento che ha il focus; premuto due volte compita, tre volte in fonetico
+- **T**: il titolo della finestra; premuto due volte compita, tre volte in fonetico
 - **B**: tutta la finestra (se il programma non dice niente al lettore, le scritte lette dai pixel)
-- **L, oppure freccia su**: la riga dove sta il cursore
+- **L, oppure freccia su**: la riga dove sta il cursore; premuto due volte compita, tre volte in fonetico
 - **A, oppure freccia giù**: tutto il testo da qui in poi; un tasto qualsiasi lo ferma
-- **Maiuscolo + S**: il testo selezionato
+- **Maiuscolo + S**: il testo selezionato; premuto due volte compita, tre volte in fonetico
+- **K**: la parola dove sta il cursore; premuto due volte compita, tre volte in fonetico
+- **Maiuscolo + K**: il carattere dove sta il cursore; premuto due volte lo dice con una parola, tre volte con il suo numero
+- **X**: compita l'ultima cosa detta; premuto due volte compita in fonetico
 - **Fine**: la barra di stato
+- **P**: la posizione e la selezione nel programma, dove ce l'ha (un editor audio); due volte di fila, il dettaglio
 - **Canc**: dove sono, cioè il titolo della finestra e l'elemento, insieme
 - **F12**: l'ora e la data
 
@@ -35,7 +39,7 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **Maiuscolo + freccia sinistra**: l'elemento precedente
 - **Maiuscolo + freccia su**: il contenitore
 - **Maiuscolo + freccia giù**: il primo elemento contenuto
-- **Maiuscolo + O**: rilegge l'elemento dove si è arrivati
+- **Maiuscolo + O**: rilegge l'elemento dove si è arrivati; premuto due volte compita, tre volte in fonetico
 - **Invio**: attiva l'elemento dove si è arrivati, come un clic
 - **Spazio**: nelle pagine web, passa dalla navigazione alla scrittura nei campi e viceversa
 
@@ -58,6 +62,8 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 - **Maiuscolo + B**: le scritte della finestra lette dai pixel (OCR di Windows)
 - **Maiuscolo + R**: la [revisione dello schermo](#tasti-senza-il-tasto-grillo): scritte e icone dai pixel, da
   scorrere e cliccare
+- **Maiuscolo + G**: l'[esplorazione dei grafici](#tasti-senza-il-tasto-grillo): nella scheda Prestazioni di
+  Gestione attività, il grafico punto per punto, con i valori che Grillo misura da sé
 - **E**: dà un nome all'elemento dove si è arrivati, per esempio un'icona senza nome
 - **Maiuscolo + E**: come E, ma il nome lo propone il modello guardando l'elemento
 
@@ -126,6 +132,20 @@ lettere vanno all'indietro)
 - **Maiuscolo più Invio**: doppio clic
 - **Tasto Applicazioni**: clic destro
 - **Esc**: esce dalla revisione
+
+**Esplorazione dei grafici, senza tasto Grillo** (dopo Grillo + Maiuscolo + G, finché non si esce)
+
+- **Freccia sinistra, freccia destra**: il punto prima e quello dopo
+- **Pagina su, Pagina giù**: 10 punti indietro o avanti
+- **Inizio, Fine**: il punto più vecchio e adesso
+- **Freccia su, freccia giù**: la serie prima e quella dopo, in un grafico che ne ha più di una
+- **Tab, Maiuscolo più Tab**: il grafico dopo e quello prima
+- **S**: minimo, massimo, media e andamento
+- **M, Maiuscolo più M**: il punto più alto e quello più basso
+- **C**: copia i dati del grafico, da incollare in un foglio di calcolo
+- **Meno, più**: gli ultimi 10 minuti e gli ultimi 60 secondi
+- **R**: rilegge il grafico, con i valori più nuovi
+- **Esc**: esce dall'esplorazione
 
 **Rotore sul touchpad, gesti** (dopo Grillo + Maiuscolo + T; dettagli in [Il rotore sul
 touchpad](#il-rotore-sul-touchpad))
@@ -301,6 +321,21 @@ touchpad](#il-rotore-sul-touchpad))
     rivederla si ripremono Grillo+Maiuscolo+R. Si esce anche se cambia la finestra in primo piano.
   - Si legge solo l'interno della finestra, non la barra del titolo. Prova dal vivo:
     `tools\check_review.py` (16 passi, tiene tastiera e mouse per una ventina di secondi).
+- **Esplorazione dei grafici, Grillo+Maiuscolo+G** ([grillo/chart_mode.py](../../grillo/chart_mode.py)): per i
+  grafici della scheda Prestazioni di Gestione attività (CPU, memoria, dischi, rete, GPU). Gestione attività li
+  disegna ma non dice i loro valori a un lettore di schermo. Provato sulla Gestione attività di Windows 10; quella
+  di Windows 11 è diversa e non è ancora stata provata.
+  - Grillo misura da sé le stesse grandezze, una volta al secondo, mentre Gestione attività è aperta
+    ([grillo/system_meter.py](../../grillo/system_meter.py)); smette un minuto dopo che Gestione attività si
+    chiude. L'impostazione «Misura sempre i grafici di sistema» (Generale) lo fa misurare sempre, così la
+    cronologia c'è già prima di aprire Gestione attività.
+  - All'ingresso Grillo dice il grafico (titolo, periodo, adesso, il più alto e il più basso, andamento) e
+    l'ultimo valore; dall'elenco dei grafici a sinistra parte da quello dove sei. I tasti sono nell'elenco
+    [più sopra](#tasti-senza-il-tasto-grillo).
+  - Appena aperto Gestione attività può non esserci ancora nessun valore: Grillo dice «Nessun dato ancora,
+    riprova tra un secondo». Un grafico della pagina che Grillo non misura
+    si raggiunge comunque con Tab, e dice «Grillo non misura questo grafico». Si esce con Esc, o se cambia la
+    finestra in primo piano.
 - **Finestra dei comandi, Grillo+1** (o «Comandi da tastiera» nel menu di Grillo): un albero con i
   comandi divisi per argomento (lettura, spostarsi tra gli elementi, cercare, rotore, schermo dai pixel,
   voce, assistente, Grillo) e, in fondo, i [tasti senza il tasto Grillo](#tasti-senza-il-tasto-grillo):
@@ -311,8 +346,9 @@ touchpad](#il-rotore-sul-touchpad))
   - Se il tasto è già usato da un altro comando, la finestra lo dice e chiede prima di toglierlo.
   - Le scelte stanno in `keys.json` (`tasti.json` nella 0.1.x: si copia al primo avvio, e gli id italiani dei
     comandi valgono ancora), e il lettore le usa subito.
-- Limiti noti: non legge le app avviate come amministratore né la schermata di blocco (serve
-  `uiAccess`).
+- Limiti noti: legge le app avviate come amministratore solo con l'installazione per tutti gli utenti, su un account
+  amministratore ([sotto](#app-avviate-come-amministratore)); mai la schermata di blocco, quella di accesso né la
+  richiesta di permesso di Windows (Controllo account utente).
   - **LibreOffice**: il testo di Writer e di Calc si legge con IAccessible2 (vedi [LibreOffice](#libreoffice)),
     e serve LibreOffice installato normalmente. Senza la sua libreria Grillo fa quello che fa per ogni altra app.
     Si leggono menu e finestre di dialogo; la barra dei menu solo se LibreOffice ha già attivato la sua
@@ -324,6 +360,120 @@ touchpad](#il-rotore-sul-touchpad))
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
   di Windows e di UI Automation. I testi dello schermo sono mascherati (`--texts` li mostra); la
   tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
+
+## App avviate come amministratore
+
+**Cosa cambia.** Alcune app si avviano «come amministratore» (per esempio Gestione attività, con i suoi grafici, o un
+programma d'installazione). Windows le tiene separate dai programmi normali, e un lettore di schermo senza un
+permesso speciale non vede niente al loro interno. Grillo ha quel permesso quando è installato **per tutti gli utenti
+del PC**:
+
+- **Installazione per tutti gli utenti** (l'installatore chiede una volta la conferma di un amministratore): Grillo
+  legge le finestre delle app avviate come amministratore e ne riceve i tasti, come in ogni altra app.
+- **Installazione per utente** (l'installatore non chiede niente, oppure hai rifiutato la conferma, oppure il tuo
+  account non è amministratore): come prima. Grillo non le legge, e mentre gira non dice niente (se rifiuti la
+  conferma, lo dice l'installatore, in una frase).
+- **Installazione per tutti gli utenti in cui il permesso non ha funzionato** (il lanciatore non è firmato, il
+  certificato è stato tolto, un antivirus ha tolto la firma): Grillo avvia il lettore senza il permesso, come
+  nell'installazione per utente, e dice «Non posso leggere le app avviate come amministratore.» una sola volta, finché
+  resta aperto. Riprova al prossimo avvio, e scrive la causa nel diario.
+
+**Cosa Grillo non legge mai, in nessuna delle due.** La finestra della richiesta di permesso di Windows (Controllo
+account utente), la schermata di blocco e quella di accesso. Sono una parte protetta di Windows, che raggiunge solo un
+lettore registrato in Windows. È un altro progetto. Per questo Grillo, prima che la richiesta si apra, dice che sta per
+comparire una finestra di Windows.
+
+**La firma locale.** Windows dà quel permesso solo a un programma **firmato** da qualcuno di cui il PC si fida. Grillo
+non compra un certificato (nessun costo per te): lo crea l'installatore, sul tuo PC.
+- Durante l'installazione per tutti gli utenti crea un certificato che si chiama «Grillo (firma locale di questo PC)» e
+  lo mette tra le **radici attendibili del computer**. Vale solo per firmare programmi.
+- Lo usa solo per firmare `grillo_lettore.exe`, il piccolo lanciatore del lettore, e **distrugge la chiave privata
+  subito dopo la firma**: nessuno, nemmeno Grillo, potrà firmare altro con quel certificato. Ogni installazione
+  completa ne crea uno nuovo e toglie il precedente.
+- Perché una radice e non qualcosa di più semplice: Windows controlla che chi firma sia attendibile, e con un
+  certificato fatto in casa vuol dire metterlo tra le radici. Nient'altro, in Windows o nelle tue app, lo usa.
+- **Si toglie da solo** quando disinstalli Grillo.
+- Per controllarlo o toglierlo a mano: premi Windows+R, scrivi `certlm.msc` e Invio; apri «Autorità di certificazione
+  radice attendibili», poi «Certificati», e cerca «Grillo (firma locale di questo PC)». Per toglierlo selezionalo e premi
+  Canc. Grillo continua a funzionare, ma non legge le app avviate come amministratore, e lo dice. L'impronta è scritta
+  anche nel registro, in `HKLM\Software\Grillo` (valore `CertificatoLocale`).
+
+**Gli aggiornamenti nell'installazione per tutti gli utenti.** Grillo sta in `Program Files`, dove un programma normale
+non può scrivere. Quindi l'aggiornamento (Grillo+U, come sempre) passa da un'**attività di sistema**, `\Grillo\Aggiorna`,
+creata dall'installatore. Windows non chiede nessuna conferma, che Grillo non potrebbe leggere. Grillo scarica e
+verifica come sempre, mette i file nella sua cartella nel tuo profilo (`%LOCALAPPDATA%\Grillo\arrivo`) e avvia l'attività;
+l'attività controlla tutto di nuovo (firma, somma di controllo, versione, nessun programma dentro) prima di scambiare le
+cartelle. La stessa attività installa le voci Piper del catalogo. Vedi
+[aggiornamenti.md](aggiornamenti.md#linstallazione-per-tutti-gli-utenti).
+
+**Tornare alla versione precedente.** Nell'installazione per tutti gli utenti torna indietro **solo un amministratore**,
+dal menu di Grillo («Torna alla versione precedente») o dal collegamento del menu Start «Grillo - versione
+precedente». Compare la finestra di conferma di Windows: Grillo lo dice prima, ma non può leggerla. Se la annulli,
+Grillo dice che serve un amministratore. **Grillo non torna indietro da solo**: se un aggiornamento non parte, lo
+dice, con il collegamento da usare.
+
+**Comandi dal canale e comandi vocali.** Altri programmi e l'assistente (anche i comandi che gli dici a voce) mandano
+comandi al lettore attraverso il suo canale. Con in primo piano un'app che è, o potrebbe essere, avviata come amministratore, in quelle finestre gli altri
+programmi e l'assistente non possono premere pulsanti o muovere il rotore al posto tuo (i comandi che **agiscono**:
+attivare l'elemento, rotore su e giù); lo fai tu dalla tastiera. Grillo dice «Nelle app da
+amministratore questo comando si dà dalla tastiera.». Quelli che solo leggono o parlano funzionano come sempre.
+Altrimenti un programma normale potrebbe cliccare in una finestra che Windows gli nasconde. Il testo di quelle finestre
+può arrivare all'assistente, se glielo chiedi (vedi [assistente.md](assistente.md)).
+
+**Java e LibreOffice.** Nelle app avviate come amministratore il lettore carica le loro librerie di accessibilità (la
+Java Access Bridge, quella di LibreOffice) solo da cartelle protette (`Program Files`, `Windows`). Una copia in una
+cartella dove un programma normale può scrivere si ignora, e Grillo lo scrive nel diario.
+
+**Installazione silenziosa da parte di un'IT.** `Grillo-Setup-X.Y.Z.exe /VERYSILENT /ALLUSERS` da un processo
+elevato installa per tutti gli utenti e non tocca il profilo di nessuno: niente collegamenti sul desktop o
+all'accesso, nessuna installazione per utente tolta, Grillo non si avvia. Ogni utente trova Grillo nel menu Start
+comune. Senza `/ALLUSERS` un'installazione silenziosa è per utente. Il resto in [installatore.md](installatore.md).
+
+**Disinstallare l'installazione per tutti gli utenti.** Toglie i file, l'attività di sistema, il certificato,
+`%PROGRAMDATA%\Grillo` e `HKLM\Software\Grillo`. **I dati personali di ogni utente restano** (impostazioni, memoria,
+chiavi, voci scaricate nel profilo): ognuno li toglie dal suo account (`python -m grillo.installa_passi --clean-data`).
+
+### Rischi che restano (parte tecnica)
+
+Il lanciatore gira con il permesso `uiAccess` al livello delle finestre degli amministratori, quindi ogni via per
+mettere codice o comandi nel nucleo da un programma normale è stata chiusa (Python isolato, ambiente chiuso, solo codice
+di `Program Files`, nessun input dal canale sulle finestre elevate, nessuna libreria da cartelle scrivibili). Restano,
+noti:
+
+- `TEMP` e le cartelle dell'utente vengono da chi avvia il lanciatore: un programma normale può sceglierle. Il nucleo
+  da lì legge solo dati, e niente di quello che l'utente scrive può indicare un programma, una libreria, un modulo o un
+  modello da caricare.
+  Le cache di codice generato che comtypes e pywin32 tengono lì (`%APPDATA%\Python\…\comtypes_cache`,
+  `%TEMP%\gen_py`) non si leggono mai: con uiAccess comtypes genera in memoria, e pywin32 usa solo la
+  `win32com\gen_py` dell'installazione, che il pacchetto porta con un indice vuoto.
+- Le variabili in `HKCU\Environment` raggiungono anche gli script che girano elevati (i «bypass» generici del Controllo
+  account utente, che non c'entrano con Grillo): qui non peggiora niente.
+- Un utente può tenere occupata l'attività di sistema e ritardare gli aggiornamenti degli altri, per al massimo **15
+  minuti** (il tempo massimo dell'attività).
+- L'intervallo tra il controllo che il primo piano sia elevato e il momento in cui si genera un input è un piccolo
+  margine che si accetta.
+- Qualsiasi programma normale dell'utente può avviare da sé `grillo_lettore.exe`, con un file d'avvio e una chiave del
+  canale sue, e avere così un nucleo con uiAccess che risponde a lui. Non può farlo agire (i comandi che agiscono si
+  rifiutano davanti alle finestre elevate, e non entra codice né libreria sua), ma può **leggere**: con i comandi che
+  leggono, e con la domanda sul contesto dello schermo (`contesto?`, quella che usa l'assistente), ha il testo delle
+  finestre delle app avviate come amministratore in quella sessione. Si accetta, per scelta del progetto: vale per
+  qualsiasi lettore di schermo con uiAccess, e all'assistente serve. Chi non lo vuole tiene l'installazione per
+  utente.
+- L'installazione e la disinstallazione per tutti gli utenti **rifanno** `%PROGRAMDATA%\Grillo`, la cartella che
+  contiene anche i criteri dell'IT (`policies.json`, `criteri.json`): la vecchia cartella si rinomina e, se ci hanno
+  scritto solo amministratori, si cancella. Prima i file dei criteri si copiano per contenuto nella nuova cartella (alla
+  disinstallazione resta lei, con solo quelli), se sono file normali con un solo nome, di proprietà di SYSTEM o degli
+  amministratori, e nessun altro può modificarli o sostituirli; altrimenti il diario dell'installazione dice che non
+  sono stati conservati, e vanno rimessi a mano.
+- **Non ancora verificati:** Windows 11 24H2 (dove il permesso si perde se il lanciatore parte con il percorso corto
+  `C:\PROGRA~1\…`; Grillo usa quello lungo), antivirus diversi da Windows Defender (che non segnala niente), un vero
+  account standard. Con un account standard, e con quello di un amministratore che il Controllo account utente non
+  divide, il nucleo dell'installazione per tutti gli utenti parte **senza** lanciatore, come nell'installazione per
+  utente: il lanciatore lo usa solo un account il cui token è diviso dal Controllo account utente, non elevato (un
+  amministratore, o un membro di un altro gruppo che il Controllo account utente filtra, come Backup Operators o Power
+  Users). Per
+  un account standard uiAccess sarebbe a livello medio, non basta per le app avviate con le credenziali di un
+  amministratore, e cosa legga COM a quel livello non è mai stato controllato.
 
 ## Rotore
 
@@ -405,7 +555,7 @@ Limiti:
   li rimette al prossimo avvio.
 - I gesti di Windows a **tre e quattro dita** (cambio di desktop, finestre aperte) restano accesi e
   scattano comunque. Grillo li ignora.
-- Con in primo piano una finestra avviata **come amministratore**, lì il blocco del mouse ed Esc non
+- Con l'installazione per utente e in primo piano una finestra avviata **come amministratore**, lì il blocco del mouse ed Esc non
   funzionano, se Grillo non è anche lui amministratore; i tocchi restano spenti, perché i gesti di
   Windows sono spenti per tutte le finestre.
 - Il file di ripristino dei gesti di Windows (`%APPDATA%\Grillo\touchpad_ripristino.json`), se è
@@ -456,7 +606,11 @@ resterebbero mute. Grillo si mette al posto di chi riceve, su due canali:
   a parte, `nativo\grillo_nvdactl.exe`, che il lettore avvia e chiude
   ([come è fatto](../../nativo/nvdactl/LEGGIMI.md)).
 - **JAWS**: l'oggetto `FreedomSci.JawsApi`, per le app che lo chiamano per nome. Grillo lo registra
-  solo per il tuo utente e solo mentre è aperto.
+  solo per il tuo utente e solo mentre è aperto. **Non nell'installazione per tutti gli utenti quando il lettore ha il
+  permesso uiAccess** (vedi [App avviate come amministratore](#app-avviate-come-amministratore)): lì il lettore serve
+  COM al livello delle finestre degli amministratori, e un'app avviata normalmente non trova l'oggetto (Windows risponde
+  «classe non registrata»), quindi Grillo non lo registra e il diario dice perché. Lì le app che parlano solo a JAWS
+  restano mute con Grillo.
 
 Quello che arriva viene detto in coda a ciò che Grillo sta dicendo, senza interromperlo; un tasto lo
 ferma come ogni altra lettura. Lo stesso messaggio mandato a tutti e due i canali si dice una volta sola.
@@ -487,6 +641,28 @@ riavvia NVDA.
 - Chi ha installato Grillo prima di questa funzione e l'ha solo aggiornato non ha
   `grillo_nvdactl.exe` (un aggiornamento porta solo il codice): il canale di NVDA gli resta spento
   finché non reinstalla. Quello di JAWS funziona.
+
+## Programmi audio
+
+**Audacity.** Quando modifichi, Audacity non parla da sé, quindi Grillo dice che cosa ha fatto il tasto, in una
+frase breve, un attimo dopo: «Tagliato 2,0 secondi. Cursore a 0:03,0» dopo Control + X, «Diviso a 0:03,0»,
+«Incollato 2,0 secondi a 0:03,0», «Annullato. Cursore a 0:03,0» e «Ripristinato. Cursore a 0:03,0». Canc dice
+come il taglia. Inizio e Fine dicono il tempo del cursore; anche le frecce destra e sinistra lo dicono, e
+Maiuscolo più le frecce dice la lunghezza della selezione («Selezione 0,02 secondi»). Uno spostamento piccolo
+si dice con tanti decimali quanti ne servono per suonare diverso dal precedente: centesimi, o millesimi per i
+più piccoli. Grillo prende questi numeri dai campi Inizio e Fine della barra di selezione, che quindi deve
+restare visibile. Se un tasto non cambia niente che si senta, Grillo tace. La durata dell'intera traccia non è
+disponibile.
+
+**Grillo + P** dice dove sei nel programma: «Cursore a 0:03,0, selezione 2,0 secondi». Premuto due volte in
+fretta dice inizio, fine e durata della selezione. Funziona nei programmi che hanno un modulo per questo, per
+ora Audacity; negli altri dice «Nessuna posizione in questo programma».
+
+**REAPER.** Usa REAPER con l'estensione OSARA: è OSARA che dice le tracce, le posizioni e quello che fanno i
+comandi, e Grillo legge i suoi messaggi. Se tieni premuta una freccia e OSARA manda tanti messaggi di fila,
+ogni messaggio nuovo interrompe il vecchio, e senti l'ultima posizione, non una coda. In REAPER Grillo non
+ripete le lettere dei comandi a un tasto (S per dividere, M per un marcatore, T e così via): senti solo quello
+che OSARA dice. Nei campi di testo, come il nome di una traccia, le lettere che scrivi si ripetono come sempre.
 
 ## Barra braille
 

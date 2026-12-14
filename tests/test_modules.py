@@ -98,3 +98,25 @@ def test_the_window_class_chooses_the_console():
 
 def test_without_window_class_the_old_registry_does_not_change():
     assert Registry([Web(None)], Module(None), lambda h: "msedge").for_device({}, 1).name == "web"
+
+
+def test_the_default_echoes_shortcuts():
+    assert Module(None).echoes_shortcuts()
+
+
+def test_reaper_does_not_echo_shortcuts():
+    from grillo.app_modules.reaper import ReaperModule
+    m = ReaperModule(None)
+    assert m.programs == frozenset({"reaper"}) and not m.echoes_shortcuts()
+
+
+def test_the_default_module_watches_no_field_and_follows_no_command():
+    m = Module(None)
+    assert m.fields(1) == []
+    assert m.command_kind(0x58, True, False, False) is None
+    assert m.consequence("cut", {}, {}) is None
+    assert m.report(1) is None
+
+
+def test_the_default_confirms_no_command():
+    assert Module(None).confirms("split") is False

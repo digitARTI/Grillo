@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image
 
-from . import decider, ocr, choice
+from . import command_gate, decider, ocr, choice
 from .i18n import _
 from .languages import profile
 from .tools import DESCRIBERS, bring_to_front, tool
@@ -63,6 +63,7 @@ _KINDS = {"pulsante": "button", "casella": "check box", "menu a tendina": "combo
 _TEXT = 50020  # plain text: it is not clicked, but it is what is written there (display, answers, messages)
 _NAME, _TYPE, _RECT, _OFFSCREEN, _ENABLED, _VALUE = 30005, 30003, 30001, 30022, 30010, 30045
 _INVOKE, _SELECT, _TOGGLE, _EXPAND = 10000, 10010, 10015, 10005
+_SELECTED_BY_CLICK = {"voce", "riga", "scheda"}  # kinds whose click selects (see _click)
 
 # Clicks that do something irreversible, toward the outside or on the user's data: they ask for
 # confirmation. "Don't save" throws away the changes: the model sometimes chooses it on its own to close.
@@ -328,7 +329,23 @@ def _needs_ocr(snap: Snapshot) -> bool:
     w, h = snap.rect[2] - snap.rect[0], snap.rect[3] - snap.rect[1]
     if w < 200 or h < 120 or win32gui.IsIconic(snap.hwnd) or win32gui.GetForegroundWindow() != snap.hwnd:
         return False
-    return win32gui.GetClassName(snap.hwnd) in _REMOTE or (len(snap.controls) <= 6 and len(snap.texts) <= 2)
+    if win32gui.GetClassName(snap.hwnd) in _REMOTE:
+        return True
+    return len(snap.controls) <= 6 and len(snap.texts) <= 2 and not _has_a_sentence(snap)
+
+
+# The buttons of the title bar: they are in every window, so they do not show that UI Automation reads it.
+_TITLE_BAR = re.compile(r"^(riduci a icona|ingrandisci|ripristina|chiudi|sistema|minimize|maximize|restore|close|"
+                        r"system)\b", re.I)
+
+
+def _has_a_sentence(snap: Snapshot) -> bool:
+    """Whether UI Automation gave at least one sentence of the window's own (three words or more): the message
+    of a small dialog, a button that says what it does. Then the window is read, not drawn, and the pixels
+    would only make the model believe it is a remote window."""
+    sentences = [t for t in snap.texts if t != snap.title]
+    sentences += [c.name for c in snap.controls if c.name != _NO_NAME and not _TITLE_BAR.match(c.name)]
+    return any(len(t.split()) >= 3 for t in sentences)
 
 
 def _focused(uia) -> str:
@@ -472,7 +489,7 @@ def effect(before: Snapshot, after: Snapshot, waiting: bool = False) -> str:
         lines.append(f"the active window changed: {was}. Some of its controls:")
         lines += _lines(after, after.controls, 25)
         if after.ocr:
-            lines.append("it is a remote window read with OCR: its texts are clicked with their number")
+            lines.append("it is read from the pixels (OCR): its texts are clicked with their number")
         elif after.texts:
             lines.append(f"texts: {_quote(list(dict.fromkeys(after.texts)), 600)}")
         if len(after.controls) <= 5:
@@ -676,9 +693,12 @@ def _click(c: Control) -> str:
     import comtypes.gen.UIAutomationClient as U
 
     el = c.element
-    for pid, iface, action in ((_INVOKE, U.IUIAutomationInvokePattern, "Invoke"),
-                               (_SELECT, U.IUIAutomationSelectionItemPattern, "Select"),
-                               (_TOGGLE, U.IUIAutomationTogglePattern, "Toggle"),
+    invoke = (_INVOKE, U.IUIAutomationInvokePattern, "Invoke")
+    select = (_SELECT, U.IUIAutomationSelectionItemPattern, "Select")
+    # An item, a row, a tab: a click selects it. Invoke on them is the double click: in Services it opened
+    # the Properties, in File Explorer it would open the file.
+    first = (select, invoke) if c.kind in _SELECTED_BY_CLICK else (invoke, select)
+    for pid, iface, action in (*first, (_TOGGLE, U.IUIAutomationTogglePattern, "Toggle"),
                                (_EXPAND, U.IUIAutomationExpandCollapsePattern, "Expand")):
         if el is None:  # text read with OCR: only the mouse
             break
@@ -724,8 +744,8 @@ def read_screen(find: str = "") -> str:
     named = [c for c in items if c.name]
     lines = _lines(snap, named, SHOW)
     if snap.ocr:
-        head = (f"Remote window «{snap.title}», read from the pixels (texts and icons are clicked with their "
-                "number; to know what the icons are, use look_at_screen)")
+        head = (f"Window «{snap.title}», read from the pixels because UI Automation shows little or nothing of it "
+                "(texts and icons are clicked with their number; to know what the icons are, use look_at_screen)")
     else:
         head = f"Window «{snap.title}»" + (f", active field: {snap.focus}" if snap.focus else "")
     more = len({c.label() for c in named}) - len(lines)
@@ -1088,6 +1108,8 @@ def click(number: int = 0, goal: str = "") -> str:
             return note or f"Where [{c.id}] {c.label()} was there is now something else: read the screen again"
         c = again
     _resolved.pop((goal, win32gui.GetForegroundWindow()), None)
+    if not command_gate.input_allowed():
+        return "In apps started as administrator the click must be given from the keyboard: I did not click"
     how = _click(c)
     log.info("Clicked [%d] %s (%s)", c.id, c.label(), how)
     return f"Clicked [{c.id}] {c.label()} in «{title}»{moved}"

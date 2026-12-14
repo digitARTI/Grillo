@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QVBoxLayout)
 
 from .. import dictionary, migrate, settings
-from ..config import ROOT
 from ..i18n import _, ngettext
+from ..install_mode import data_dir
 from ..settings import read
 from .settings_window import name_widget
 
@@ -424,9 +424,10 @@ class DiagnosticsWindow(QDialog):
         self._state = _State()
         self._state.arrived.connect(self._show_state)
         v = QVBoxLayout(self)
-        self.processes = QTableWidget(0, 5)
+        self.processes = QTableWidget(0, 6)
         name_widget(self.processes, _("Grillo processes"))
-        self.processes.setHorizontalHeaderLabels([_("Process"), _("State"), "PID", _("Starts"), _("Last code")])
+        self.processes.setHorizontalHeaderLabels([_("Process"), _("State"), "PID", _("Starts"), _("Last code"),
+                                                  _("Administrator apps")])
         self.processes.verticalHeader().setVisible(False)
         self.processes.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.processes.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -477,15 +478,24 @@ class DiagnosticsWindow(QDialog):
             if p.get("vivo") and not p.get("collegato"):
                 state = _("running, not connected")
             for j, value in enumerate((p["chi"], state, p.get("pid") or "-", p.get("avvii"),
-                                        "-" if p.get("ultimo_codice") is None else p["ultimo_codice"])):
+                                        "-" if p.get("ultimo_codice") is None else p["ultimo_codice"],
+                                        self._ui_access_text(p.get("ui_access")))):
                 self.processes.setItem(i, j, QTableWidgetItem(str(value)))
         if r is None:
             self.processes.setRowCount(1)
             self.processes.setItem(0, 0, QTableWidgetItem(_("The supervisor does not answer")))
 
     @staticmethod
+    def _ui_access_text(value: str | None) -> str:
+        """The supervisor's "ui_access" of the core (Supervisor.state): whether it reads the apps started as
+        administrator."""
+        return {"yes": _("readable"), "pending": _("not yet known"), "fell_back": _("not readable (fell back)"),
+                "per_user": _("not expected (per-user install)"),
+                "standard": _("not expected (standard account)")}.get(value or "", "-")
+
+    @staticmethod
     def _queue(name: str, n: int = 60) -> str:
-        f = ROOT / "logs" / name
+        f = data_dir() / "logs" / name
         try:
             return "\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-n:])
         except OSError:
