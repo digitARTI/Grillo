@@ -124,6 +124,101 @@ def test_no_log_in_a_folder_that_is_not_protected(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_log_strips_the_traceback_of_its_own_records(tmp_path, monkeypatch):
+    from grillo import apply_pending
+
+    root = _log_root(monkeypatch)
+    monkeypatch.setattr(apply_pending, "protected_folder", lambda _path: True)
+    secure_desktop.log_to(tmp_path)
+    try:
+        try:
+            raise KeyError("segreto")
+        except KeyError:
+            secure_desktop.log.exception("Failed")
+    finally:
+        for handler in root.handlers:
+            handler.close()
+    text = (tmp_path / secure_desktop.LOG_NAME).read_text(encoding="utf-8")
+    assert "segreto" not in text and "Traceback" not in text
+    assert "Failed KeyError" in text
+
+
+def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=True, trusted=True, patch_log=True):
+    """run() with the Windows parts faked; returns (exit code, the order of the calls, the folder of the log)."""
+    from grillo import install_mode
+
+    calls = []
+    root = _log_root(monkeypatch)
+    folder = tmp_path / "stato" / "protetto"
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def step(name, value):
+        def fake(*_args):
+            calls.append(name)
+            return value
+        return fake
+
+    monkeypatch.setattr(secure_desktop.elevation, "is_system", step("system", system))
+    monkeypatch.setattr(secure_desktop, "clean_environment", step("environment", None))
+    monkeypatch.setattr(secure_desktop.desktop, "input_desktop_name", step("desktop", desk))
+    monkeypatch.setattr(install_mode, "all_users", step("all_users", all_users))
+    monkeypatch.setattr(secure_desktop, "code_trusted", step("trusted", trusted))
+    monkeypatch.setattr(install_mode, "state_dir", lambda _root=None: tmp_path / "stato")
+    if patch_log:
+        from grillo import apply_pending
+
+        monkeypatch.setattr(apply_pending, "protected_folder", lambda _path: True)
+    monkeypatch.setattr(secure_desktop, "log_failure", None)
+    with pytest.raises(SystemExit) as stop:
+        secure_desktop.run()
+    for handler in list(root.handlers):
+        handler.close()
+    return stop.value.code, calls, folder / secure_desktop.LOG_NAME
+
+
+def test_run_not_system_writes_nothing(monkeypatch, tmp_path):
+    code, calls, log_file = _fake_run(monkeypatch, tmp_path, system=False)
+    assert code == 140
+    assert calls == ["system"]
+    assert not log_file.exists()
+
+
+def test_run_logs_the_codes_141_and_142(monkeypatch, tmp_path):
+    code, calls, log_file = _fake_run(monkeypatch, tmp_path, desk="Default")
+    assert code == 141
+    assert "exit code 141" in log_file.read_text(encoding="utf-8")
+    code, calls, log_file = _fake_run(monkeypatch, tmp_path, all_users=False)
+    assert code == 142
+    assert "exit code 142" in log_file.read_text(encoding="utf-8")
+
+
+def test_run_order_and_a_clean_pass(monkeypatch, tmp_path):
+    code, calls, _log = _fake_run(monkeypatch, tmp_path)
+    assert code == 0
+    assert calls == ["system", "environment", "system", "desktop", "all_users", "trusted"]
+
+
+def test_run_writes_nothing_and_loads_nothing_for_143(monkeypatch, tmp_path):
+    import grillo
+
+    monkeypatch.delitem(sys.modules, "grillo.apply_pending", raising=False)
+    monkeypatch.delattr(grillo, "apply_pending", raising=False)
+    code, calls, log_file = _fake_run(monkeypatch, tmp_path, trusted=False, patch_log=False)
+    assert code == 143
+    assert not log_file.exists()
+    assert "grillo.apply_pending" not in sys.modules
+
+
+def test_a_log_that_cannot_open_leaves_its_reason(monkeypatch, tmp_path):
+    def broken(_folder):
+        raise PermissionError("x")
+
+    monkeypatch.setattr(secure_desktop, "log_to", broken)
+    code, _calls, _log = _fake_run(monkeypatch, tmp_path)
+    assert code == 0
+    assert secure_desktop.log_failure == "PermissionError"
+
+
 def test_desktop_watch_calls_only_on_change():
     values = iter([True, True, False, False, True])
     seen = []

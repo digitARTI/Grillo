@@ -42,13 +42,16 @@ class NoText:
     logger's name, the level and the class of the exception: no message, no argument, no traceback."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if record.name == log.name:
-            return True
-        if record.levelno < logging.ERROR:
+        own = record.name == log.name
+        if not own and record.levelno < logging.ERROR:
             return False
         error = record.exc_info[0] if record.exc_info else None
-        record.msg = f"{record.name} {record.levelname}" + (f" {error.__name__}" if error else "")
-        record.args = ()
+        if not own:
+            record.msg = f"{record.name} {record.levelname}" + (f" {error.__name__}" if error else "")
+            record.args = ()
+        elif error:
+            record.msg = f"{record.getMessage()} {error.__name__}"
+            record.args = ()
         record.exc_info = None
         record.exc_text = None
         return True
@@ -137,18 +140,30 @@ def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str],
             environ[name] = str(Path(local) / "Temp")
 
 
+def _open_log() -> None:
+    """log_to for the state folder; silent to the user in every case (and no last resort on stderr), but a failure
+    leaves its reason in log_failure."""
+    global log_failure
+    try:
+        log_to(install_mode.state_dir(install_mode.ROOT) / "protetto")
+    except Exception as error:
+        log_failure = type(error).__name__
+    if not logging.getLogger().handlers:
+        logging.getLogger().addHandler(logging.NullHandler())
+
+
+log_failure: str | None = None   # the class of the exception that stopped the log, if any
+
+
 def run() -> NoReturn:
     """The secure copy: the checks, then (Tasks 2-4) the reduced reader. Always ends with SystemExit."""
     if not elevation.is_system():   # 140: the user's copy on the Default desktop, nothing at all
         raise SystemExit(EXIT_NOT_SYSTEM)
     clean_environment(os.environ, install_mode.known_folder)
-    try:
-        log_to(install_mode.state_dir(install_mode.ROOT) / "protetto")
-    except Exception:   # no folder, no log
-        pass
-    if not logging.getLogger().handlers:
-        logging.getLogger().addHandler(logging.NullHandler())   # no log: not even the last resort on stderr
-    code = check(install_mode.ROOT, lambda: True, desktop.input_desktop_name, install_mode.all_users, code_trusted)
+    code = check(install_mode.ROOT, elevation.is_system, desktop.input_desktop_name, install_mode.all_users,
+                 code_trusted)
+    if code != EXIT_CODE_WRITABLE:   # 143: the code may be the user's, nothing else of Grillo is loaded, no log
+        _open_log()
     if code is not None:
         log.warning("Secure desktop: not started, exit code %s", code)
         raise SystemExit(code)
