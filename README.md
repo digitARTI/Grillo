@@ -188,3 +188,16 @@ aloud what happens.
 Grillo is free software, distributed under the GNU General Public License version 3 or later. The text is in the
 [LICENSE](LICENSE) file. The licenses of the libraries, voices and models Grillo uses are listed in
 [THIRD_PARTY.md](THIRD_PARTY.md).
+
+---
+
+<p align="center">
+  <a href="https://digitarti.github.io">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://digitarti.github.io/assets/brand/logo-orizzontale-negativo.svg" />
+      <img src="https://digitarti.github.io/assets/brand/logo-orizzontale.svg" alt="digitARTI" width="150" />
+    </picture>
+  </a>
+  <br>
+  <sub>A digitARTI project. Human in the loop, agents in the build.</sub>
+</p>

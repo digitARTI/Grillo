@@ -19,12 +19,15 @@ also has a short explanation, and you can change its key.
 
 **Reading**
 
-- **Tab**: the element that has focus
-- **T**: the window title
+- **Tab**: the element that has focus; pressed twice it spells, three times it spells phonetically
+- **T**: the window title; pressed twice it spells, three times it spells phonetically
 - **B**: the whole window (if the program tells the reader nothing, the text read from the pixels)
-- **L, or up arrow**: the line with the cursor
+- **L, or up arrow**: the line with the cursor; pressed twice it spells, three times it spells phonetically
 - **A, or down arrow**: all the text from here on; any key stops it
-- **Shift + S**: the selected text
+- **Shift + S**: the selected text; pressed twice it spells, three times it spells phonetically
+- **K**: the word with the cursor; pressed twice it spells, three times it spells phonetically
+- **Shift + K**: the character with the cursor; pressed twice it says it with a word, three times with its number
+- **X**: spells the last thing said; pressed twice it spells phonetically
 - **End**: the status bar
 - **Delete**: where I am, that is the window title and the element, together
 - **F12**: the time and date
@@ -35,7 +38,7 @@ also has a short explanation, and you can change its key.
 - **Shift + left arrow**: the previous element
 - **Shift + up arrow**: the container
 - **Shift + down arrow**: the first element inside
-- **Shift + O**: reads again the element you have reached
+- **Shift + O**: reads again the element you have reached; pressed twice it spells, three times it spells phonetically
 - **Enter**: activates the element you have reached, like a click
 - **Space**: on web pages, switches between browse mode and focus mode (typing in fields)
 

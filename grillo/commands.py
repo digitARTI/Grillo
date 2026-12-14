@@ -83,6 +83,9 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, True, VK["s"]): ("read_selection", _("Shift plus S"), _("the selected text")),
         (False, False, VK["l"]): ("read_line", _("L, or up arrow"), _("the line with the cursor")),
         (False, False, VK["su"]): ("read_line", "", ""),
+        (False, False, VK["k"]): ("read_word", "K", _("the word with the cursor")),
+        (False, True, VK["k"]): ("read_character", _("Shift plus K"), _("the character with the cursor")),
+        (False, False, VK["x"]): ("spell_last", "X", _("spells the last thing said")),
         (False, False, VK["a"]): ("read_from_here", _("A, or down arrow"), _("all the text from here on")),
         (False, False, VK["giu"]): ("read_from_here", "", ""),
         (False, True, VK["destra"]): ("object_next", _("Shift plus right arrow"), _("the next element")),
@@ -132,7 +135,8 @@ def method(command_id: str) -> str:
 def _categories() -> list[tuple[str, list[str]]]:
     return [
         (_("Reading"), ["read_focus", "read_title", "read_window", "read_line", "read_from_here",
-                        "read_selection", "read_status_bar", "where_am_i", "read_time"]),
+                        "read_selection", "read_word", "read_character", "spell_last",
+                        "read_status_bar", "where_am_i", "read_time"]),
         (_("Moving between elements"), ["object_next", "object_previous", "object_parent",
                                         "object_first_child", "object_current", "object_activate",
                                         "change_mode"]),
@@ -152,14 +156,19 @@ CATEGORIES: Sequence[tuple[str, list[str]]] = ListPerLanguage(_categories)
 
 
 def _explanations() -> dict[str, str]:
+    twice = " " + _("Pressed twice, it spells; three times, it spells phonetically.")
     return {
         "read_focus": _("Repeats the name, type and state of the element you are on, for example a button or a "
-                         "field."),
-        "read_title": _("Says the title of the window in front: useful to know which program you are in."),
+                         "field.") + twice,
+        "read_title": _("Says the title of the window in front: useful to know which program you are in.") + twice,
         "read_window": _("Reads, one after another, all the named elements in the window in front."),
-        "read_line": _("In a field or a document, reads the line with the cursor."),
+        "read_line": _("In a field or a document, reads the line with the cursor.") + twice,
         "read_from_here": _("In a field or a document, reads all the text from the cursor on. Any key stops it."),
-        "read_selection": _("Reads the text you selected, for example with Shift and the arrow keys."),
+        "read_selection": _("Reads the text you selected, for example with Shift and the arrow keys.") + twice,
+        "read_word": _("In a field or a document, reads the word with the cursor.") + twice,
+        "read_character": _("In a field or a document, reads the character with the cursor. Pressed twice, it "
+                            "says it with a word; three times, with its number."),
+        "spell_last": _("Spells the last thing the reader said. Pressed twice, it spells phonetically."),
         "read_status_bar": _("Reads the status bar at the bottom of the window, where programs show page, line or "
                          "notices."),
         "where_am_i": _("Says the window title and the element you are on, together."),
@@ -172,7 +181,7 @@ def _explanations() -> dict[str, str]:
                                  "example from the button to its box."),
         "object_first_child": _("Enters the element you have reached and goes to the first one it contains."),
         "object_current": _("Reads again the element you have reached by exploring, which can be different from "
-                              "the one with focus."),
+                              "the one with focus.") + twice,
         "object_activate": _("Activates the element you have reached by exploring, as if you clicked it."),
         "change_mode": _("On web pages, switches from browse mode, where letters jump between headings and "
                              "links, to focus mode, where you type in fields, and back."),
