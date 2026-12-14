@@ -43,11 +43,13 @@ def chart_reader(fake_reader, reader, monkeypatch):
     monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: window[0])
     l.keys = SimpleNamespace(capture=None, _down=set())
     module = FakeModule((_charts(), _charts(), 0))
-    l.app_modules.for_device = lambda d, w: module
+    chosen = []
+    l.app_modules.for_device = lambda d, w: chosen.append((d, w)) or module
     l._meter_tick = lambda: None
     copied = []
     monkeypatch.setattr(reader, "_to_clipboard", lambda text: copied.append(text) or True)
-    return SimpleNamespace(l=l, window=window, module=module, copied=copied)
+    return SimpleNamespace(l=l, window=window, module=module, copied=copied, chosen=chosen, reader=reader,
+                           monkeypatch=monkeypatch)
 
 
 def _press(l, vk, ch=""):
@@ -68,10 +70,22 @@ def test_no_chart_here(chart_reader, language):
         assert c.l.voice.spoken == ["Non trovo un grafico qui"]
 
 
+class FakeMeter:
+    def __init__(self, data):
+        self.data = data
+
+    def keys(self):
+        return set(self.data)
+
+    def history(self, key):
+        return list(self.data.get(key, []))
+
+
 def test_no_data_yet(chart_reader, language):
     from grillo.i18n import _
 
     c = chart_reader
+    c.l._meter = FakeMeter({"memory_gb": [4.0]})  # one sample only: the rates have just their baseline
     empty = [Chart("CPU", "misurato", False, 1.0, [Series("CPU", "%", [None, None], 100.0)]),
              Chart("Memoria", "misurato", False, 1.0, [Series("Memoria", "%", [], 100.0)])]
     c.module.found = (empty, empty, 0)
@@ -193,3 +207,124 @@ def test_the_meter_follows_the_foreground(fake_reader, reader, monkeypatch):
     assert ticks[-1][:3] == ("notepad", True, False)
     l._meter_turn(112.5)  # every 10 seconds
     assert len(ticks) == 3
+
+
+def test_a_page_with_no_charts_is_no_chart(chart_reader, language):
+    from grillo.i18n import _
+
+    c = chart_reader
+    c.l._meter = FakeMeter({"cpu": [1.0, 2.0]})
+    c.module.found = ([], [], 0)
+    c.l.explore_chart()
+    assert c.l.voice.spoken == [_("I can't find a chart here")]
+    assert c.l.keys.capture is None
+
+
+def test_a_page_grillo_cannot_measure_says_so(chart_reader, language):
+    # the meter works (cpu) but the page's charts (a GPU whose LUID has no match) have no data: not "try again"
+    from grillo.i18n import _
+
+    c = chart_reader
+    c.l._meter = FakeMeter({"cpu": [1.0, 2.0]})
+    gpu = [Chart("3D", "misurato", False, 1.0, [Series("3D", "%", [], 100.0)]),
+           Chart("Copy", "misurato", False, 1.0, [Series("Copy", "%", [], 100.0)])]
+    c.module.found = (gpu, gpu, 0)
+    c.l.explore_chart()
+    assert c.l.voice.spoken == [_("Grillo does not measure this chart")]
+    assert c.l.keys.capture is not None and c.l._typing_for == "grafico"
+    if language == "it":
+        assert c.l.voice.spoken == ["Grillo non misura questo grafico"]
+    assert _press(c.l, VK_TAB) == [_("Grillo does not measure this chart")]
+
+
+def test_the_module_is_chosen_by_the_window(chart_reader):
+    # the last element may come from another program (a web module claiming by class): the window decides
+    c = chart_reader
+    c.l._last_element = {"nome": "x", "classe": "Chrome_RenderWidgetHostHWND"}
+    c.l.explore_chart()
+    assert c.chosen == [(None, 7)]
+
+
+def test_refresh_without_the_performance_tab_closes(chart_reader, language):
+    from grillo.i18n import _
+
+    c = chart_reader
+    c.l.explore_chart()
+    c.module.found = None
+    assert _press(c.l, VK_R) == [_("I can't find a chart here")]
+    assert c.l.keys.capture is None and c.l._chart is None
+
+
+def test_refresh_on_a_page_with_no_charts_closes(chart_reader):
+    from grillo.i18n import _
+
+    c = chart_reader
+    c.l.explore_chart()
+    c.module.found = ([], [], 0)
+    assert _press(c.l, VK_R) == [_("I can't find a chart here")]
+    assert c.l.keys.capture is None and c.l._chart is None
+
+
+def test_failed_copy_says_so(chart_reader, language):
+    from grillo.i18n import _
+
+    c = chart_reader
+    c.monkeypatch.setattr(c.reader, "_to_clipboard", lambda text: False)
+    c.l.explore_chart()
+    assert _press(c.l, VK_C, "c") == [_("I can't copy the data")]
+    assert c.l.keys.capture is not None  # still exploring
+    if language == "it":
+        assert c.l.voice.spoken == ["Non riesco a copiare i dati"]
+
+
+class MadeMeter:
+    made = []
+
+    def __init__(self, sources=None):
+        self.running = False
+        self.starts = 0
+        MadeMeter.made.append(self)
+
+    def start(self):
+        self.running = True
+        self.starts += 1
+
+    def stop(self, wait=True):
+        self.running = False
+
+
+@pytest.fixture
+def meter_reader(fake_reader, reader, monkeypatch, settings_tmp):
+    from grillo import system_meter
+    from grillo.app_modules import taskmgr
+
+    MadeMeter.made = []
+    monkeypatch.setattr(system_meter, "Meter", MadeMeter)
+    monkeypatch.setattr(taskmgr, "alive", lambda: True)
+    window = [9]
+    monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: window[0])
+    monkeypatch.setattr(reader.programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
+    module = next(m for m in fake_reader.app_modules.app_modules if isinstance(m, taskmgr.TaskManagerModule))
+    return SimpleNamespace(l=fake_reader, window=window, module=module, settings=settings_tmp)
+
+
+def test_the_meter_is_made_only_when_first_needed(meter_reader):
+    m = meter_reader
+    m.l._meter_tick()  # Notepad in front, "always" off: nothing is made
+    assert MadeMeter.made == [] and m.l._meter is None and m.l._meter_control is None
+    assert m.module.meter is None
+    m.window[0] = 7  # Task Manager in front
+    m.l._meter_tick()
+    assert len(MadeMeter.made) == 1 and m.l._meter is MadeMeter.made[0]
+    assert m.module.meter is m.l._meter  # the Task Manager module reads this meter
+    assert m.l._meter.starts == 1
+    m.l._meter_tick()
+    assert len(MadeMeter.made) == 1 and m.l._meter.starts == 1  # made once, started once
+
+
+def test_the_meter_always_is_made_without_task_manager(meter_reader):
+    m = meter_reader
+    m.settings.set("reader.chart_meter_always", True)
+    m.l._meter_tick()
+    assert len(MadeMeter.made) == 1 and m.l._meter.running
+    assert m.module.meter is m.l._meter

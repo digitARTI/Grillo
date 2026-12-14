@@ -2248,20 +2248,28 @@ class Reader:
     def explore_chart(self) -> None:
         window = user32.GetForegroundWindow()
         self._meter_tick()  # Task Manager in front: the meter starts now, not at the next look
-        module = self.app_modules.for_device(self._last_element, window)
+        # The window decides the module: the last element may come from another program that claims by class.
+        module = self.app_modules.for_device(None, window)
         found = module.charts_here(self._last_element or {}, window)
-        if found is None:
+        if not found or not found[0]:  # not the Performance tab, or a page without charts
             self.voice.say(_("I can't find a chart here"))
             return
         charts, long_charts, start = found
-        if not chart_mode.has_data(charts):
+        if not chart_mode.has_data(charts) and not self._meter_ready():
             self.voice.say(_("No data yet, try again in a second"))
             return
+        # With the meter working and still no data the page is not measurable: the explorer says so.
         explorer = chart_mode.Explorer(charts, start, long_charts)
         self._chart = (explorer, window, module)
         self._find, self._typing_for = "", "grafico"
         self.keys.capture = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
         self._say_chart(explorer.opening())
+
+    def _meter_ready(self) -> bool:
+        """Whether the meter has taken its first real sample: a key with two values (the first reading of the
+        rates is only their baseline). Before that "no data" means "not yet", after it "not measurable"."""
+        meter = self._meter
+        return meter is not None and any(len(meter.history(k)) >= 2 for k in meter.keys())
 
     def _say_chart(self, phrases: list[str]) -> None:
         for i, text in enumerate(phrases):
@@ -2283,7 +2291,7 @@ class Reader:
             phrases = [_("I can't copy the data")]
         if reply.refresh:
             found = module.charts_here(self._last_element or {}, window)
-            if found is None:
+            if not found or not found[0]:
                 return self._exit_chart(_("I can't find a chart here"))
             phrases = explorer.replace(found[0], found[1])
         if reply.leave:
