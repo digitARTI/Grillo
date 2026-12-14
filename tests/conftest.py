@@ -18,6 +18,15 @@ import pytest
 os.environ["GRILLO_LANGUAGE"] = "it"
 
 
+@pytest.fixture(autouse=True)
+def _system_language_is_windows_s(monkeypatch):
+    """The tests choose the system language by faking the Windows one (i18n._ui_language): on a Mac the system
+    language would be the Mac's own instead. test_i18n.py tests the Mac's reading by itself."""
+    from grillo import i18n
+
+    monkeypatch.setattr(i18n, "system_language", lambda: i18n.windows_language())
+
+
 @pytest.fixture(params=("it", "en"))
 def language(request, monkeypatch):
     """Runs the test once in Italian and once in English ("it", "en"): the language applies to all of Grillo

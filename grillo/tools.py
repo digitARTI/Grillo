@@ -381,7 +381,7 @@ def show_window(title: str) -> str:
     for hwnd, window_title in _windows():
         if title.lower() in window_title.lower():
             if not bring_to_front(hwnd):
-                return f"Error: Windows does not let me bring «{window_title}» to the foreground"
+                return f"Error: {'macOS' if MAC else 'Windows'} does not let me bring «{window_title}» to the foreground"
             return f"In the foreground: {window_title}"
     return f"No window with '{title}' in its title"
 

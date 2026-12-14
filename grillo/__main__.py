@@ -408,6 +408,18 @@ def console(g: Grillo) -> None:
             print(_("Listening... (Enter to finish)"))
 
 
+def console_with_run_loop(g: Grillo) -> None:
+    """On macOS the console reads the keyboard in a thread and leaves the main thread to the system's run loop.
+    Without it macOS ignores the tools' requests to bring an app to the front (measured on macOS 26: TextEdit
+    stayed behind Terminal), and NSWorkspace does not learn which app is in front."""
+    from Foundation import NSDate, NSRunLoop
+
+    reader = threading.Thread(target=console, args=(g,), name="console", daemon=True)
+    reader.start()
+    while reader.is_alive():
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.2))
+
+
 def run_overlay(args: argparse.Namespace, started: float) -> int:
     """Grillo with the glass overlay: the overlay appears at once, Grillo gets ready behind it."""
     from . import overlay  # Qt only when needed
@@ -676,7 +688,7 @@ def main() -> None:
     g = Grillo(port=args.port)
     log.info("Grillo ready in %.0f s", time.time() - started)
     try:
-        console(g)
+        console_with_run_loop(g) if sys.platform == "darwin" else console(g)
     except KeyboardInterrupt:
         pass
 

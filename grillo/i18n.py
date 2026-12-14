@@ -18,6 +18,7 @@ Only the standard library at run time: Babel is needed only by tools/i18n.py.
 import gettext
 import logging
 import os
+import sys
 import threading
 from pathlib import Path
 
@@ -50,6 +51,24 @@ def windows_language() -> str:
     return "it" if langid & 0x3FF == _ITALIAN else "en"
 
 
+def mac_language() -> str:
+    """"it" if the first language of the Mac (System Settings, Language and region) is Italian, otherwise "en".
+    Read from the user's global preferences, without starting anything: i18n is imported at every start."""
+    import plistlib
+
+    try:
+        prefs = plistlib.loads((Path.home() / "Library/Preferences/.GlobalPreferences.plist").read_bytes())
+        first = (prefs.get("AppleLanguages") or [prefs.get("AppleLocale") or ""])[0]
+    except Exception:
+        return "en"
+    return "it" if str(first).lower().startswith("it") else "en"
+
+
+def system_language() -> str:
+    """The display language of the system: Windows's, or the Mac's."""
+    return mac_language() if sys.platform == "darwin" else windows_language()
+
+
 def _env_language() -> str | None:
     env = os.environ.get("GRILLO_LANGUAGE", "").strip().lower()
     if env in LANGUAGES:
@@ -70,10 +89,10 @@ def _decide() -> tuple[str, bool]:
 
         choice = SETTINGS.value("general.language")
     except Exception:
-        return windows_language(), False
+        return system_language(), False
     if choice in LANGUAGES:
         return choice, True
-    return windows_language(), True
+    return system_language(), True
 
 
 def _load(code: str) -> gettext.NullTranslations:
@@ -96,7 +115,7 @@ def _resolve() -> tuple[str, gettext.NullTranslations]:
     if _translations is not None:
         return _language, _translations
     if getattr(_local, "deciding", False):
-        code = _env_language() or windows_language()
+        code = _env_language() or system_language()
         return code, _load(code)
     with _lock:
         if _translations is not None:
