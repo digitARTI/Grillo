@@ -13,7 +13,7 @@ Keys of the history (stable strings, used by the chart explorer):
     "disk_write:N"           bytes per second written to disk N
     "net_send:NAME"          bits per second sent, NAME as in psutil
     "net_recv:NAME"          bits per second received
-    "gpu:LUID:ENGTYPE"       percent of a GPU engine type, ENGTYPE exactly as PDH names it ("3D", "VideoDecode"...)
+    "gpu:LUID:ENGTYPE"       percent of the busiest engine of a type, ENGTYPE as PDH names it ("3D", "VideoDecode"...)
     "gpu_shared:LUID"        bytes of shared GPU memory in use
 
 A key missing on this machine (no GPU counters, a vanished network card) is not an error: it does not
@@ -153,14 +153,15 @@ class MeterControl:
 
 # ---- parsing of the PDH instance names ----
 
-_GPU_ENGINE = re.compile(r"luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)_.*_engtype_(.+)$")
+_GPU_ENGINE = re.compile(r"luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)_phys_(\d+)_eng_(\d+)_engtype_(.+)$")
 _GPU_LUID = re.compile(r"luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)")
 
 
-def _parse_gpu_engine(instance: str) -> tuple[str, str] | None:
-    """"pid_1_luid_0x0_0xAB_phys_0_eng_2_engtype_3D" -> ("0x0_0xAB", "3D")."""
+def _parse_gpu_engine(instance: str) -> tuple[str, str, str, str] | None:
+    """"pid_1_luid_0x0_0xAB_phys_0_eng_2_engtype_3D" -> ("0x0_0xAB", "0", "2", "3D"): LUID, physical adapter,
+    engine and engine type."""
     m = _GPU_ENGINE.search(instance)
-    return (m.group(1), m.group(2)) if m else None
+    return (m.group(1), m.group(2), m.group(3), m.group(4)) if m else None
 
 
 def _disk_number(instance: str) -> str | None:
@@ -259,13 +260,16 @@ def pdh_source() -> Source:
                 if number is None:
                     continue
                 out[f"{name}:{number}"] = min(100.0, max(0.0, 100.0 - value)) if name == "disk_time" else max(0.0, value)
-        engines: dict[tuple[str, str], float] = {}
+        # An instance is one process on one engine: the processes of an engine add up; a type with several
+        # engines (several Copy, a second physical adapter) is its busiest engine, as Task Manager draws it.
+        engines: dict[tuple[str, str, str, str], float] = {}
         for instance, value in query.read(GPU_ENGINE_PATH).items():
             parsed = _parse_gpu_engine(instance)
             if parsed is not None:
                 engines[parsed] = engines.get(parsed, 0.0) + max(0.0, value)
-        for (luid, engtype), total in engines.items():
-            out[f"gpu:{luid}:{engtype}"] = min(100.0, total)
+        for (luid, _phys, _eng, engtype), total in engines.items():
+            key = f"gpu:{luid}:{engtype}"
+            out[key] = max(out.get(key, 0.0), min(100.0, total))
         for instance, value in query.read(GPU_SHARED_PATH).items():
             m = _GPU_LUID.search(instance)
             if m:

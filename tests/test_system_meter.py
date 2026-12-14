@@ -228,10 +228,10 @@ def test_failed_collect_closes_the_query(monkeypatch):
 
 def test_parsers():
     inst = "pid_123_luid_0x00000000_0x0000D3A9_phys_0_eng_2_engtype_VideoDecode"
-    assert system_meter._parse_gpu_engine(inst) == ("0x00000000_0x0000D3A9", "VideoDecode")
+    assert system_meter._parse_gpu_engine(inst) == ("0x00000000_0x0000D3A9", "0", "2", "VideoDecode")
     assert system_meter._parse_gpu_engine("garbage") is None
     assert system_meter._parse_gpu_engine("pid_1_luid_0x0_0xAB_phys_0_eng_12_engtype_") is None  # unnamed engine
-    assert system_meter._parse_gpu_engine("pid_1_luid_0x0_0xAB_phys_0_eng_1_engtype_GDI Render") == ("0x0_0xAB", "GDI Render")
+    assert system_meter._parse_gpu_engine("pid_1_luid_0x0_0xAB_phys_0_eng_1_engtype_GDI Render") == ("0x0_0xAB", "0", "1", "GDI Render")
     assert system_meter._disk_number("0 C:") == "0"
     assert system_meter._disk_number("_Total") is None
 
@@ -265,3 +265,21 @@ def test_disk_active_time_is_100_minus_idle_time(monkeypatch):
     assert out["disk_time:2"] == 100.0
     assert not any("_Total" in k for k in out)
     assert r"\PhysicalDisk(*)\% Disk Time" not in system_meter._DISK_PATHS.values()
+
+
+def test_gpu_engine_type_is_its_busiest_engine(monkeypatch):
+    # Task Manager draws one engine: the processes of one engine add up, the engines of a type do not
+    luid = "luid_0x00000000_0x0000B7FB"
+    _fake_pdh(monkeypatch, {system_meter.GPU_ENGINE_PATH: {
+        f"pid_1_{luid}_phys_0_eng_2_engtype_Copy": 30.0,
+        f"pid_2_{luid}_phys_0_eng_2_engtype_Copy": 25.0,   # engine 2: 55
+        f"pid_1_{luid}_phys_0_eng_3_engtype_Copy": 40.0,   # engine 3: 40
+        f"pid_1_{luid}_phys_1_eng_2_engtype_Copy": 50.0,   # another physical engine 2: 50
+        f"pid_1_{luid}_phys_0_eng_0_engtype_3D": 70.0,
+        f"pid_2_{luid}_phys_0_eng_0_engtype_3D": 60.0,     # 130: capped
+    }})
+    source = system_meter.pdh_source()
+    source()
+    out = source()
+    assert out["gpu:0x00000000_0x0000B7FB:Copy"] == 55.0
+    assert out["gpu:0x00000000_0x0000B7FB:3D"] == 100.0
