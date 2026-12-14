@@ -339,8 +339,8 @@ touchpad](#the-rotor-on-the-touchpad))
   - The choices are in `keys.json` (`tasti.json` in 0.1.x: it is copied at the first start, and the Italian
     command ids still work), and the reader uses them at once.
 - Known limits: it reads apps started as administrator only with the all-users install, on an administrator account
-  ([below](#apps-started-as-administrator)); never the lock screen, the sign-in screen or the Windows permission
-  prompt (User Account Control).
+  ([below](#apps-started-as-administrator)); never the lock screen or the sign-in screen. It reads the Windows permission prompt
+  (User Account Control) only with the all-users install ([below](#windows-prompts-user-account-control)).
   - **LibreOffice**: the text of Writer and Calc is read with IAccessible2 (see [LibreOffice](#libreoffice)),
     and needs LibreOffice installed normally. Without its library Grillo does what it does for any other app. Menus and
     dialogs are read; the menu bar only if LibreOffice has already turned on its accessibility. The echo of what you
@@ -369,10 +369,10 @@ sees nothing inside them. Grillo has that permission when it is installed **for 
   and says «I can't read apps started as administrator.» once, until it is closed. It tries again at the next start,
   and writes the cause in the log.
 
-**What Grillo never reads, in either install.** The window of the Windows permission prompt (User Account Control),
-the lock screen and the sign-in screen. They are a protected part of Windows that only a screen reader registered with
-Windows can reach. That is a different project. This is why Grillo says, before the prompt opens, that a Windows
-window is about to appear.
+**What Grillo never reads, in either install.** The lock screen and the sign-in screen. They are a protected part of
+Windows that only a screen reader registered with Windows can reach. That is a later project. The Windows permission
+prompt is read only with the all-users install, as the next section says; in a per-user install Grillo says, before
+the prompt opens, that a Windows window is about to appear.
 
 **The local signature.** Windows gives that permission only to a program that is **signed** by someone the PC trusts.
 Grillo does not buy a certificate (no cost to you): the installer makes one on your PC.
@@ -459,6 +459,76 @@ code, no input from the channel on elevated windows, no libraries from writable 
   whose token UAC splits, not elevated (an administrator, or a member of another group UAC filters, such as Backup
   Operators or Power Users). For a standard account uiAccess would be medium integrity, not
   enough for the apps started with an administrator's credentials, and what COM reads at that level was never checked.
+
+## Windows prompts (User Account Control)
+
+The Windows permission prompt («Do you want to allow this app to make changes to your device?») is shown on a protected
+desktop that no normal program reaches. NVDA and JAWS read it because they are registered with Windows as assistive
+technologies. With the all-users install, Grillo is registered too, and reads it.
+
+**What you hear.** Within a few seconds of the prompt: the title, the name of the program, the verified publisher (or
+that it is unknown) and the button that has the focus. Tab, the arrows, Enter, Esc and Alt+S or Alt+N are read as
+always. The braille display works with its usual keys. The language, the voice, the speed and the volume are the ones
+you use every day, and you do nothing to get them.
+
+**Which commands work.** Only the ones that read: the focus, the title, the window, the line, the word, the character,
+spelling, the objects (next, previous, parent, first child, current), reading from here, the position, where am I, the
+time, and speed, volume and voice for that moment (they are not saved). Any other command says «Not available on
+Windows prompts.»
+
+**What is not there.** The assistant, the screen review and the OCR, the commands that act (click, activate, the
+rotor), the network, the updates and the windows of Grillo. Windows does not let Grillo press keys or click on that
+desktop, so the braille keys that would press a system key, type braille or move the cursor do nothing there. If the
+prompt asks for a name and a password (a standard account), Grillo never reads the password field, never repeats what
+you type and never records it.
+
+**What you need.**
+- The all-users install, on a PC where Windows has the key that [the installer](installer.md#the-all-users-install)
+  writes. Whoever installed for all the users before this version must **run the installer again**: the update of the
+  code alone does not write that key. Until then Grillo stays silent on the prompt, as before. In a per-user install
+  nothing changes.
+- Nothing to set up. The reader asks the system task to copy a closed list of its settings (language, voice, speed,
+  volume, Grillo key, echoes and braille) to a folder that only the system and the administrators can write. The prompt
+  never uses your profile folder, and asks for no permission to do this. The volume is never under 40%, whatever the
+  settings say. If you use a Piper voice that is not ready within two seconds, or none is usable, it speaks with the
+  Windows voice (SAPI).
+- **To turn it off**: Settings, General, «Read Windows prompts (User Account Control)». With it off, Grillo does not
+  tell Windows that it is open, and nothing starts on the prompt.
+
+**With NVDA or JAWS open.** Grillo does not tell Windows that it is open: the other reader reads the prompt, and two
+voices and a contended braille display are what this avoids. It checks again at each start of Grillo.
+
+**The braille display.** While the prompt is shown, Grillo gives the display to the copy that reads the prompt, and
+takes it back when the prompt closes. If the display does not come back, Grillo tries again as when the display is
+unplugged and plugged back in.
+
+**If something does not work, Windows stays usable.** The copy that reads the prompt is only a voice: if it does not
+start, or stops, the prompt works as without it and no key is lost. It lives at most 15 minutes. Its log is
+`%PROGRAMDATA%\Grillo\stato\protetto\reader.log`, readable only by the administrators, and holds start, times and
+errors, never the text read or the keys pressed.
+
+**Limits.**
+- An elevated uninstall by a different administrator than the one who uses Grillo leaves, in the profile of the
+  normal user, the value `grillo` under `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AccessibilityTemp`. It
+  does nothing: the key that Windows looks for is gone with the uninstall.
+- Going back to a previous version that has no launcher (`grillo_protetto.exe`) leaves the registration pointing to a
+  file that no longer exists, until the next full install. Nothing starts on the prompt in the meantime, and nothing
+  breaks.
+- It was proved on an administrator account. A standard account that types an administrator's password uses the same
+  way, but was not tried live.
+- The lock screen and the sign-in screen are the next project.
+
+**For maintainers.** Windows starts `python\grillo_protetto.exe --secure-desktop` as SYSTEM, in the user's session on
+the `Winlogon` desktop, a moment after the prompt appears. It also starts it as the user on the normal desktop, when
+Grillo says it is open and again when the prompt closes: there it ends at once and in silence. The launcher is native
+and without `uiAccess`. It checks, before Python exists, that it is SYSTEM (else it exits with 130) and that the input
+desktop is `Winlogon` (131), then loads `python312.dll` by its full path in its own process, with a closed
+environment and `-I`. `python -m grillo --secure-desktop` checks again, before it imports any other module of
+Grillo, and exits with 140 (not SYSTEM), 141 (not the protected desktop), 142 (not the all-users install), 143 (the code
+can be written by the user) or 144 (turned off in the settings). It opens no log and loads nothing of Grillo until
+every check has passed. No value that comes from the user (environment, profile, files in `%APPDATA%`, command line)
+chooses a path, a module, a library or a model there. A single copy runs at a time (mutex `Local\GrilloProtetto`,
+owned by SYSTEM). Design: [reports/2026-12-14-desktop-protetto-design.md](../reports/2026-12-14-desktop-protetto-design.md).
 
 ## Rotor
 

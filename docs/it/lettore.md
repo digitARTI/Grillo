@@ -347,8 +347,9 @@ touchpad](#il-rotore-sul-touchpad))
   - Le scelte stanno in `keys.json` (`tasti.json` nella 0.1.x: si copia al primo avvio, e gli id italiani dei
     comandi valgono ancora), e il lettore le usa subito.
 - Limiti noti: legge le app avviate come amministratore solo con l'installazione per tutti gli utenti, su un account
-  amministratore ([sotto](#app-avviate-come-amministratore)); mai la schermata di blocco, quella di accesso né la
-  richiesta di permesso di Windows (Controllo account utente).
+  amministratore ([sotto](#app-avviate-come-amministratore)); mai la schermata di blocco né quella di accesso. Legge la richiesta
+  di permesso di Windows (Controllo account utente) solo con l'installazione per tutti gli utenti
+  ([sotto](#richieste-del-controllo-account-utente)).
   - **LibreOffice**: il testo di Writer e di Calc si legge con IAccessible2 (vedi [LibreOffice](#libreoffice)),
     e serve LibreOffice installato normalmente. Senza la sua libreria Grillo fa quello che fa per ogni altra app.
     Si leggono menu e finestre di dialogo; la barra dei menu solo se LibreOffice ha già attivato la sua
@@ -378,10 +379,10 @@ del PC**:
   nell'installazione per utente, e dice «Non posso leggere le app avviate come amministratore.» una sola volta, finché
   resta aperto. Riprova al prossimo avvio, e scrive la causa nel diario.
 
-**Cosa Grillo non legge mai, in nessuna delle due.** La finestra della richiesta di permesso di Windows (Controllo
-account utente), la schermata di blocco e quella di accesso. Sono una parte protetta di Windows, che raggiunge solo un
-lettore registrato in Windows. È un altro progetto. Per questo Grillo, prima che la richiesta si apra, dice che sta per
-comparire una finestra di Windows.
+**Cosa Grillo non legge mai, in nessuna delle due.** La schermata di blocco e quella di accesso. Sono una parte
+protetta di Windows, che raggiunge solo un lettore registrato in Windows. È un progetto successivo. La richiesta di
+permesso di Windows si legge solo con l'installazione per tutti gli utenti, come dice la sezione che segue; in
+un'installazione per utente Grillo, prima che la richiesta si apra, dice che sta per comparire una finestra di Windows.
 
 **La firma locale.** Windows dà quel permesso solo a un programma **firmato** da qualcuno di cui il PC si fida. Grillo
 non compra un certificato (nessun costo per te): lo crea l'installatore, sul tuo PC.
@@ -474,6 +475,78 @@ noti:
   Users). Per
   un account standard uiAccess sarebbe a livello medio, non basta per le app avviate con le credenziali di un
   amministratore, e cosa legga COM a quel livello non è mai stato controllato.
+
+## Richieste del Controllo account utente
+
+La richiesta di permesso di Windows («Vuoi consentire a questa app di apportare modifiche al dispositivo?») compare su
+un desktop protetto che nessun programma normale raggiunge. NVDA e JAWS la leggono perché sono registrati in Windows
+come tecnologie assistive. Con l'installazione per tutti gli utenti lo è anche Grillo, e la legge.
+
+**Cosa si sente.** Entro pochi secondi dalla richiesta: il titolo, il nome del programma, l'editore verificato (o che è
+sconosciuto) e il pulsante che ha il focus. Tab, le frecce, Invio, Esc e Alt+S o Alt+N si leggono come sempre. Funziona
+anche la barra braille, con i suoi tasti di tutti i giorni. La lingua, la voce, la velocità e il volume sono quelli che
+usi di solito, senza che tu faccia niente.
+
+**Quali comandi funzionano.** Solo quelli che leggono: il focus, il titolo, la finestra, la riga, la parola, il
+carattere, lo spelling, gli oggetti (successivo, precedente, genitore, primo figlio, corrente), leggi da qui, la
+posizione, dove sono, l'ora, e velocità, volume e voce per quel momento (non si salvano). Ogni altro comando dice «Non
+disponibile sulle richieste di Windows.»
+
+**Cosa non c'è.** L'assistente, la revisione dello schermo e l'OCR, i comandi che agiscono (clic, attiva, il rotore), la
+rete, gli aggiornamenti e le finestre di Grillo. Windows non lascia che Grillo prema tasti o faccia clic su quel desktop:
+per questo sulla barra braille i tasti che premerebbero un tasto di sistema, la scrittura braille e i cursor routing
+non fanno niente lì. Se la richiesta chiede nome e password (un account standard), Grillo non legge mai il campo della
+password, non ripete quello che scrivi e non lo registra.
+
+**Cosa serve.**
+- L'installazione per tutti gli utenti, su un PC in cui Windows ha la chiave che
+  [l'installatore](installatore.md#linstallazione-per-tutti-gli-utenti) scrive. Chi ha installato per tutti gli utenti
+  prima di questa versione deve **rieseguire l'installatore**: l'aggiornamento del solo codice non scrive quella
+  chiave. Finché non c'è, Grillo resta muto sulla richiesta, come prima. Con un'installazione per utente non cambia
+  niente.
+- Niente da impostare. Il lettore chiede all'attività di sistema di copiare un elenco chiuso delle sue impostazioni
+  (lingua, voce, velocità, volume, tasto Grillo, eco e braille) in una cartella che solo il sistema e gli amministratori
+  possono scrivere. La richiesta non usa mai la cartella del tuo profilo, e per farlo non chiede nessun permesso. Il
+  volume non scende mai sotto il 40%, qualunque cosa dicano le impostazioni. Se la voce Piper che usi non è pronta
+  entro due secondi, o nessuna è utilizzabile, parla con la voce di Windows (SAPI).
+- **Per spegnerla**: Impostazioni, Generale, «Leggere le richieste di Windows (Controllo account utente)». Spenta,
+  Grillo non dice a Windows di essere aperto e sulla richiesta non parte niente.
+
+**Con NVDA o JAWS aperti.** Grillo non dice a Windows di essere aperto: la richiesta la legge l'altro lettore, ed è
+proprio due voci e una barra braille contesa che si vogliono evitare. Lo ricontrolla a ogni avvio di Grillo.
+
+**La barra braille.** Finché la richiesta è aperta, Grillo dà la barra alla copia che la legge, e la riprende quando la
+richiesta si chiude. Se la barra non torna, Grillo ritenta come quando la barra viene staccata e riattaccata.
+
+**Se qualcosa non funziona, Windows resta usabile.** La copia che legge la richiesta è solo una voce: se non parte o si
+ferma, la richiesta funziona come senza di lei e nessun tasto va perso. Vive al massimo 15 minuti. Il suo diario è
+`%PROGRAMDATA%\Grillo\stato\protetto\reader.log`, leggibile solo dagli amministratori, e contiene avvio, tempi ed
+errori, mai il testo letto né i tasti premuti.
+
+**Limiti.**
+- Una disinstallazione con i permessi da parte di un amministratore diverso da quello che usa Grillo lascia, nel
+  profilo dell'utente normale, il valore `grillo` sotto
+  `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AccessibilityTemp`. Non fa niente: la chiave che Windows
+  cerca se ne va con la disinstallazione.
+- Tornare a una versione precedente che non ha il lanciatore (`grillo_protetto.exe`) lascia la registrazione puntata a
+  un file che non c'è più, fino alla prossima installazione completa. Nel frattempo sulla richiesta non parte niente, e
+  non si rompe niente.
+- È stata provata su un account amministratore. Un account standard che scrive la password di un amministratore usa lo
+  stesso meccanismo, ma non è stato provato dal vivo.
+- La schermata di blocco e quella di accesso sono il progetto successivo.
+
+**Per chi mantiene il progetto.** Windows avvia `python\grillo_protetto.exe --secure-desktop` come SYSTEM, nella
+sessione dell'utente, sul desktop `Winlogon`, un attimo dopo la richiesta. Lo avvia anche come l'utente sul desktop
+normale, quando Grillo dice di essere aperto e di nuovo alla chiusura della richiesta: lì finisce subito e in silenzio.
+Il lanciatore è nativo e senza `uiAccess`. Controlla, prima che esista Python, di essere SYSTEM (altrimenti esce con
+130) e che il desktop di input sia `Winlogon` (131); poi carica `python312.dll` con il suo percorso completo nel
+proprio processo, con un ambiente chiuso e `-I`. `python -m grillo --secure-desktop` ricontrolla, prima di importare
+qualsiasi altro modulo di Grillo, ed esce con 140 (non SYSTEM), 141 (non il desktop protetto), 142 (non
+l'installazione per tutti gli utenti), 143 (il codice è scrivibile dall'utente) o 144 (spenta nelle impostazioni). Non
+apre nessun diario e non carica niente di Grillo finché tutti i controlli non sono passati. Nessun valore che viene
+dall'utente (ambiente, profilo, file in `%APPDATA%`, riga di comando) sceglie lì un percorso, un modulo, una libreria
+o un modello. Gira una sola copia alla volta (mutex `Local\GrilloProtetto`, di proprietà di SYSTEM). Progetto:
+[reports/2026-12-14-desktop-protetto-design.md](../../reports/2026-12-14-desktop-protetto-design.md).
 
 ## Rotore
 

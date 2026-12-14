@@ -87,10 +87,13 @@ Brailliant; over Bluetooth after pairing once in Windows; through BRLTTY for oth
 and BRLTTY are experimental: they are tested only automatically, not yet with a real display
 ([docs/reader.md](reader.md#braille-display), [README](../README.md#known-limits)).
 
-## Can it read apps started as administrator?
+## Can it read apps started as administrator, the lock screen and the permission prompt?
 
-Not yet. Grillo does not read apps started as administrator, nor the Windows lock screen: that needs `uiAccess`
-([docs/reader.md](reader.md#start-and-commands), [README](../README.md#known-limits)). With an administrator window in
+Apps started as administrator: only with the all-users install, on an administrator account (it needs `uiAccess`:
+[docs/reader.md](reader.md#apps-started-as-administrator)). The Windows permission prompt (User Account Control): yes,
+with the all-users install; whoever installed for all the users before this version must run the installer again
+([docs/reader.md](reader.md#windows-prompts-user-account-control)). The lock screen and the sign-in screen: not yet, it
+is the next project. With an administrator window in
 the foreground, some touchpad features do not work there either ([docs/reader.md](reader.md#the-rotor-on-the-touchpad)).
 
 ## How do I report a problem?

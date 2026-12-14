@@ -27,8 +27,8 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
   administrator, so there is no gain: the install stays per-user for them. If an administrator already installed for
   all the users, a standard account uses that install, but its reader starts without the uiAccess launcher, as in a
   per-user install.
-- The secure desktop (the Windows permission prompt, the lock and sign-in screens): it needs Grillo registered in the
-  accessibility settings of Windows, as NVDA does. A project of its own.
+- The lock screen and the sign-in screen: they need more than the permission prompt (settings of the machine when no
+  user is signed in, no password ever read). A later project that reuses what the prompt builds.
 - The code-only update is not signed this way: the Ed25519 signature protects it, and it contains no executables.
 
 ## How it works
@@ -184,12 +184,35 @@ that installs, and never in a silent install. **Ctrl+Alt+G** works for every use
 a hyphen, not a colon, because a colon is not allowed in a file name. The box «Start Grillo» at the end is absent: Grillo
 would start elevated. The non-elevated copy starts it when the window closes.
 
+**The Windows permission prompt (secure desktop).** Only the all-users install registers Grillo as an assistive
+technology, as NVDA does, so that Windows starts it on the prompt (what it reads is in
+[reader.md](reader.md#windows-prompts-user-account-control)):
+- the key `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo` (the 64-bit view), with eight
+  values: `ApplicationName`, `Description`, `Profile`, `SimpleProfile`, `ATExe` (`grillo_protetto.exe`), `StartExe`
+  (`{app}\python\grillo_protetto.exe`), `StartParams` (`--secure-desktop`) and `TerminateOnDesktopSwitch` (0). The
+  per-user install writes nothing;
+- `python\grillo_protetto.exe`, a native launcher without `uiAccess` (`nativo\grillo_protetto.exe` in the repository).
+  Windows starts it as SYSTEM on the prompt, and also as the user on the normal desktop; it exits at once unless it is
+  SYSTEM on the secure desktop. Only the full installer brings it (`nativo/` is in `NEEDS_BASE`), and the package
+  check refuses a package without it;
+- the folder `%PROGRAMDATA%\Grillo\stato\protetto`, made by the installer with the system task's DACLs. It holds a
+  `<SID>.json` per user (the copy of that user's settings, written only by the task, readable by SYSTEM and the
+  administrators) and `reader.log`;
+- the user's Grillo writes `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AccessibilityTemp\grillo` (3 when it
+  starts, 2 when it ends) and presses Win+U, which makes Windows read it. It does this only if the `ATs` key points to
+  this install and neither NVDA nor JAWS is open.
+
+**Whoever already has the all-users install must run the new installer again.** The `ATs` key is in `HKLM`, and the
+code-only update does not write it: it would give the system task one more power. Until the key is there, the updated
+Grillo does not tell Windows anything and everything stays as it is today.
+
 **Silent install by an IT department.** `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, from an
 elevated process: it never asks for elevation by itself (without `/ALLUSERS` a silent install is per-user), and an
 installer already elevated touches no user's profile: no per-user shortcuts, no cleanup in a profile, Grillo not
 started. The cleanup of the per-user install of the account that installs is not done either.
 
-**Uninstalling for all the users.** Removes the files, the task `\Grillo\Aggiorna` and its folder, the root certificate
+**Uninstalling for all the users.** Removes the files, the task `\Grillo\Aggiorna` and its folder, the key `ATs\grillo`, the value `grillo` in
+`AccessibilityTemp` of the account that uninstalls, the root certificate
 (by subject, and by the fingerprint in the registry), `%PROGRAMDATA%\Grillo` (but the machine policies, which stay
 there alone) and `HKLM\Software\Grillo`. **It leaves the
 personal data of every user** (the question about the data is skipped, and `--clean-data` is not run): each user removes

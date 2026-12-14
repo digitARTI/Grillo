@@ -167,7 +167,9 @@ avvisa a voce all'avvio se trova un altro lettore già aperto.
 
 ## Limiti noti
 
-- Non legge le app avviate come amministratore né la schermata di blocco.
+- Non legge la schermata di blocco né quella di accesso. Legge le app avviate come amministratore, e la richiesta di
+  permesso di Windows (Controllo account utente), solo con l'installazione per tutti gli utenti
+  ([docs/it/lettore.md](docs/it/lettore.md#richieste-del-controllo-account-utente)).
 - Alcune app non descrivono a Windows quello che succede e parlano direttamente a NVDA o a JAWS
   (Sonarpad, per esempio). Grillo riceve quei messaggi e li legge: è una funzione nuova, non ancora
   provata con NVDA e JAWS veri aperti insieme a Grillo. Dettagli e limiti in
