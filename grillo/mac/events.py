@@ -536,6 +536,9 @@ _SWITCHED = "AXApplicationActivated"  # queued when the observer moves to anothe
 _MENU_ROLES = {"AXMenuItem", "AXMenuBarItem"}
 _MENU_COUNT = 100  # items beyond which a menu's items are not counted (one call to the app for each)
 _HIGH_PRIORITY = 90  # NSAccessibilityPriorityHigh: the app asks to cut what is being said
+# Seconds before trying again to observe an app in front that could not be observed (hung, or still starting): one
+# that hangs is not asked at every look.
+_RETRY = (0.25, 0.5, 1.0, 2.0)
 
 
 def _observe(pid: int, callback, names: list[str]):
@@ -547,10 +550,12 @@ def _observe(pid: int, callback, names: list[str]):
         log.info("App %s cannot be observed (error %s)", pid, err)
         return None
     application = ax.app(pid)
-    for name in names:
+    for i, name in enumerate(names):
         err = AS.AXObserverAddNotification(observer, application, name, None)
         if err == ax.CANNOT_COMPLETE:
             log.info("App %s does not answer: its notifications are not heard", pid)
+            if i == 0:
+                return None  # nothing observed: tried again later
             break  # each next one would wait as long
         if err != 0:
             log.debug("Notification %s of app %s not observed (error %s)", name, pid, err)
@@ -577,7 +582,9 @@ class _Notifications:
         self._pid = 0
         self._observer = None
         self._loop = None
-        self._wanted = 0          # the app NSWorkspace said is now in front
+        self._wanted: queue.SimpleQueue = queue.SimpleQueue()  # the apps NSWorkspace said came in front
+        self._failures = 0        # times in a row the app in front could not be observed
+        self._retry_at = 0.0
         self._trust_until = 0.0
         self._wake = threading.Event()
         self._stopped = False
@@ -607,7 +614,7 @@ class _Notifications:
             pid = int(notification.userInfo()[AppKit.NSWorkspaceApplicationKey].processIdentifier())
         except Exception:
             return
-        self._wanted = pid
+        self._wanted.put(pid)
         self._wake.set()
         if self._loop is not None:
             CFRunLoopStop(self._loop)
@@ -656,12 +663,16 @@ class _Notifications:
             if CFRunLoopRunInMode(kCFRunLoopDefaultMode, POLL, False) == kCFRunLoopRunFinished:
                 self._wake.wait(POLL)  # nothing observed: the run loop returns at once
             self._wake.clear()
-            wanted, self._wanted = self._wanted, 0
+            wanted = 0
+            while not self._wanted.empty():
+                wanted = self._wanted.get_nowait()  # the last one is the app in front
             if wanted:
                 self._trust_until = time.monotonic() + _TRUST_WORKSPACE
                 self._follow(wanted)
             elif time.monotonic() >= self._trust_until:
                 self._follow(self._front())
+            if self._observer is None:
+                self._follow(self._pid)  # tried again, when its time comes
         if self._observer is not None:
             _unobserve(self._observer)
             self._observer = None
@@ -675,20 +686,35 @@ class _Notifications:
             return 0
 
     def _follow(self, pid: int) -> None:
-        """Observes app pid in place of the one before."""
-        if not pid or pid == self._pid:
+        """Observes app pid in place of the one before. The same app, if it could not be observed: tried again when
+        its time comes (_RETRY), and once observed its focus is asked again (what it did meanwhile was not heard)."""
+        if not pid:
             return
-        first = not self._pid
-        if self._observer is not None:
-            _unobserve(self._observer)
-            self._observer = None
-        self._pid = pid
+        if pid != self._pid:
+            first = not self._pid
+            if self._observer is not None:
+                _unobserve(self._observer)
+                self._observer = None
+            self._pid, self._failures = pid, 0
+            self._attach()
+            if not first:
+                self.notification(None, _SWITCHED, None)
+        elif self._observer is None and time.monotonic() >= self._retry_at:
+            if self._attach():
+                self.notification(None, _SWITCHED, None)
+
+    def _attach(self) -> bool:
+        """Observes self._pid; if it cannot, when to try again."""
         try:
-            self._observer = _observe(pid, self._callback, self.NAMES)
+            self._observer = _observe(self._pid, self._callback, self.NAMES)
         except Exception:
-            log.exception("App %s not observed", pid)
-        if not first:
-            self.notification(None, _SWITCHED, None)
+            log.exception("App %s not observed", self._pid)
+        if self._observer is not None:
+            self._failures = 0
+            return True
+        self._retry_at = time.monotonic() + _RETRY[min(self._failures, len(_RETRY) - 1)]
+        self._failures += 1
+        return False
 
 
 class Signals(_Notifications):
@@ -722,6 +748,8 @@ class Signals(_Notifications):
             if ax.attr(element, "AXRole") in _MENU_ROLES:
                 d = menu_card(element)
                 if d:
+                    if name == "AXFocusedUIElementChanged":
+                        mark_focus(element)
                     self.on_menu(d, t)
                     return
         if name in self._FOCUS:

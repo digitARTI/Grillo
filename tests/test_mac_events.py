@@ -464,16 +464,17 @@ def test_menu_items_go_to_on_menu(signals):
     assert (copy["posizione"], copy["quanti"]) == (2, 3)  # the separator does not count
     assert paste["nome"] == "Incolla" and paste["posizione"] == 3 and paste["di_menu"] == []
     assert signals.said == []  # not a focus to ask again: the item is already said
+    assert events._last_focus == (items[3], 7)  # the focused item is remembered, as the other focus notifications
 
 
 def test_switching_app_observes_the_new_one(signals, observers):
     front, done = observers
     assert soon(lambda: done == [("on", 42)])
     assert signals.said == []  # the first app: no signal
-    front[0] = 43
-    signals.activated(Activation(43))
-    assert soon(lambda: "focus" in signals.said)
+    signals.activated(Activation(43))  # the app looked at is still 42: only NSWorkspace says 43
+    assert soon(lambda: "focus" in signals.said, events._TRUST_WORKSPACE - 0.1)
     assert done == [("on", 42), ("off", "obs42"), ("on", 43)]
+    front[0] = 43
     signals.activated(Activation(43))  # the same app again: nothing to do
     time.sleep(0.1)
     assert done == [("on", 42), ("off", "obs42"), ("on", 43)] and signals.said == ["focus"]
@@ -486,6 +487,44 @@ def test_an_app_switch_is_seen_without_the_main_run_loop(signals, observers):
     front[0] = 44
     assert soon(lambda: "focus" in signals.said, events.POLL + 1)
     assert done == [("on", 42), ("off", "obs42"), ("on", 44)]
+
+
+def test_an_app_that_could_not_be_observed_is_tried_again(observers, watching, monkeypatch):
+    """Hung or still starting: observed as soon as it can be, and its focus asked again."""
+    front, done = observers
+    failures = [1]
+
+    def observe(pid, callback, names):
+        if failures[0]:
+            failures[0] -= 1
+            done.append(("fail", pid))
+            return None
+        done.append(("on", pid))
+        return f"obs{pid}"
+
+    monkeypatch.setattr(events, "_observe", observe)
+    said = []
+    watching(events.Signals, lambda kind, t: said.append(kind))
+    assert soon(lambda: done == [("fail", 42), ("on", 42)] and said == ["focus"])
+
+
+def test_a_hung_app_is_not_asked_at_every_look(observers, watching, monkeypatch):
+    front, done = observers
+    monkeypatch.setattr(events, "_observe", lambda pid, callback, names: done.append(("fail", pid)))
+    watching(events.Signals, lambda kind, t: None)
+    time.sleep(1.2)  # tries at 0, 0.25, 0.75 (then 1.75): not every POLL
+    assert 2 <= len(done) <= 4 and set(done) == {("fail", 42)}
+
+
+def test_an_app_that_does_not_answer_is_not_observed(fake_ax, monkeypatch):
+    import ApplicationServices as AS
+
+    added = []
+    monkeypatch.setattr(AS, "AXObserverCreateWithInfoCallback", lambda pid, callback, refcon: (0, "observer"))
+    monkeypatch.setattr(AS, "AXObserverAddNotification", lambda *a: ax.CANNOT_COMPLETE)
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication"))
+    monkeypatch.setattr(events, "CFRunLoopAddSource", lambda *a: added.append(a))
+    assert events._observe(42, None, ["AXFocusedUIElementChanged", "AXValueChanged"]) is None and added == []
 
 
 def test_announcements_are_said(watching):
