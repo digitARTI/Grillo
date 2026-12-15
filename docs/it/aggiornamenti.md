@@ -60,7 +60,7 @@ questo la riserva esiste.
 `api.github.com/repos/digitARTI/Grillo/releases/latest`, con un `User-Agent` generico (`Grillo/versione`).
 Errori di rete, proxy e limiti vanno solo nel diario. Se la versione è più nuova della propria, della stessa
 `BASE`, con i pacchetti minimi soddisfatti e non scartata, Grillo dice una volta: «È disponibile Grillo X. Tasto Grillo più U per aggiornare.»
-Se la `BASE` è più alta dice invece che serve il pacchetto completo e dove trovarlo.
+Se la `BASE` è più alta serve l'installatore completo (sotto, «Quando serve l'installatore completo»).
 
 **Voci nuove** ([grillo/download_voices.py](../../grillo/download_voices.py)). Il codice conosce le voci Piper del
 catalogo (`grillo/model_urls.py`: repository, revisione fissata, SHA-256 e dimensione di ogni file), in italiano e
@@ -96,6 +96,22 @@ Per aggiungere una voce al catalogo: la si mette in `PIPER_VOICES` (italiane) o 
    la seconda pressione l'aggiornamento si applica comunque al prossimo avvio;
 5. prima del riavvio dice «Mi riavvio per aggiornarmi, torno tra pochi secondi». Se il riavvio non riesce,
    suona i tre toni di errore e lo dice appena la voce torna.
+
+**Quando serve l'installatore completo** (dalla 0.2.7). La versione nuova ha bisogno di file fuori da `grillo\`. Grillo
+chiede prima di scaricare qualsiasi cosa:
+
+1. il primo tasto Grillo più U dice quanto è grande e chiede di premerlo ancora entro due minuti per scaricarlo;
+2. il secondo lo scarica in `%TEMP%\Grillo-installatore`, dicendo ogni 25 per cento. Intanto si continua a lavorare;
+   Grillo più U dice la percentuale. Se la rete cade o Grillo si chiude, il download dopo riparte da lì;
+3. quando è pronto Grillo lo dice e non apre niente da solo: un altro tasto Grillo più U apre l'installatore, che chiude
+   Grillo e parla da sé. Gli installatori già usati si cancellano all'avvio successivo.
+
+L'installatore ha un suo manifesto firmato, `grillo-X.Y.Z-installer.json` con il suo `.sig` (`versione`,
+`installatore`, `dimensione`, `sha256`): la firma si controlla prima di scaricare, dimensione e SHA-256 dopo e di nuovo
+prima di aprire. Grillo indica ancora solo la pagina delle release quando la release non ha quel manifesto, in modo
+«avvisa» (nell'avviso giornaliero), quando gira come amministratore (l'installatore non lo riavvierebbe) e per un account
+standard di un'installazione per tutti gli utenti (l'installatore ne farebbe una seconda). Le versioni fino alla 0.2.6
+non conoscono questa strada.
 
 **Applicazione.** Un lanciatore, `avvio.py`, sta nella cartella di installazione, fuori da `grillo\`: un
 aggiornamento non lo sostituisce mai. Prima di avviare Grillo carica `grillo\aggiorna.py` dal suo percorso
@@ -213,7 +229,9 @@ l'installatore completo per tutti gli utenti chiede di nuovo un amministratore.
    file nuovi in `nativo\` o `modelli\`, per esempio le tabelle braille e la voce inglesi arrivate con l'inglese:
    l'aggiornamento del solo codice sostituisce solo `grillo\`, e un'installazione più vecchia avrebbe codice che
    cerca file che non ha. Con una `BASE` più alta Grillo 0.1.x dice che serve il pacchetto completo, e chi lo usa
-   lancia l'installatore. `publish_release.py` si rifiuta di pubblicare se `nativo/` o `modelli.sha256` sono
+   lancia l'installatore. Non alzarla per un file di cui il codice può fare a meno, come `nativo\grillo_protetto.exe`
+   (la 0.2.6 l'ha fatto e Grillo più U si è fermato per tutti: la 0.2.7 è tornata alla `BASE` 4; la prossima è 6, mai
+   5). `publish_release.py` si rifiuta di pubblicare se `nativo/` o `modelli.sha256` sono
    cambiati dall'ultimo tag di release e `BASE` no.
 3. `python tools/publish_release.py 0.2.0 --key ~/.grillo-firma/uso.key --dry-run` costruisce e controlla
    tutto in `dist/release/` (le opzioni italiane della 0.2.1 e precedenti, `--chiave`, `--note` e `--prova`,
@@ -224,6 +242,10 @@ l'installatore completo per tutti gli utenti chiede di nuovo un amministratore.
    Per rifare l'installatore di una release vecchia (0.2.1 o precedente) non rilanciare il workflow da `main`: il file
    viene da `main` e chiama `generate_third_party.py --check`, che i commit vecchi non conoscono, quindi fallisce. Lancia
    il workflow del file di quel tag, con i nomi vecchi degli input: `gh workflow run rilascio.yml --ref vX.Y.Z …`.
+
+4. Quando l'installatore è costruito: `python tools/sign_installer.py X.Y.Z --key ~/.grillo-firma/uso.key --installer
+   Grillo-Setup-X.Y.Z-unsigned.exe`, poi aggiungi alla bozza l'installatore, il suo `.sha256` e i due file di
+   `dist/release/`. Senza, Grillo più U non può proporre l'installatore.
 
 ## Prova su Windows (da fare)
 

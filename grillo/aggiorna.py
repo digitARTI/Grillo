@@ -26,6 +26,7 @@ import shutil
 import time
 import zipfile
 from dataclasses import dataclass
+from http.client import HTTPException
 from importlib import metadata
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
@@ -83,6 +84,8 @@ KEYS: tuple[str, ...] = (
 )
 MAX_ZIP = 50 << 20            # a code-only update is a few MB
 MAX_UNPACKED = 200 << 20
+MAX_INSTALLER = 4 << 30       # the full installer is about 1.7 GB
+INSTALLER_TRIES = 5           # network errors in a row, without a byte in between, before giving up
 FORBIDDEN = {".exe", ".dll", ".pyd", ".bat", ".cmd", ".lnk", ".msi", ".scr", ".ps1", ".vbs", ".com"}
 START_TRIES = 2               # unsuccessful starts after an update before going back
 RETRIES = 5                   # attempts to rename the folders (an antivirus may hold them for a moment)
@@ -119,6 +122,20 @@ class Available:
     size: int
     manifest: bytes = b""     # the signed manifest and its signature, as downloaded: the system task checks them again
     signature: bytes = b""
+
+
+@dataclass(frozen=True)
+class Installer:
+    """The full installer of a release, from its own signed manifest (tools/sign_installer.py)."""
+    version: str
+    url: str
+    sha256: str
+    size: int
+
+
+class NeedsInstaller(str):
+    """The text of check() when the code alone is not enough; installer is None if Grillo cannot download it."""
+    installer: "Installer | None" = None
 
 
 # --- versions and signatures -----------------------------------------------------------------------------------
@@ -184,11 +201,11 @@ class _AllowedOnly(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _open_request(url: str, source: Source):
+def _open_request(url: str, source: Source, headers: dict | None = None):
     if not _allowed(url, source):
         raise ErroreAggiornamento(_("The update address is not allowed"))
     r = build_opener(_AllowedOnly(source)).open(
-        Request(url, headers={"User-Agent": f"Grillo/{_current_version()[0]}"}), timeout=20)
+        Request(url, headers={"User-Agent": f"Grillo/{_current_version()[0]}", **(headers or {})}), timeout=20)
     if not _allowed(r.geturl(), source):  # also after the redirects
         r.close()
         raise ErroreAggiornamento(_("The update address is not allowed"))
@@ -229,7 +246,9 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
             return None
         last_outcome = "ok"
         if base > now_base or not packages_ok(man.get("pacchetti_minimi", {})):
-            return _("Grillo {version} is available, but it needs the full package: download it from the releases page.").format(version=v)
+            text = NeedsInstaller(_("Grillo {version} is available, but it needs the full package: download it from the releases page.").format(version=v))
+            text.installer = _installer(v, url, source, public_keys)
+            return text
         return Available(v, str(man.get("note", "")), base, man.get("pacchetti_minimi", {}), url[f"{name}.zip"],
                            str(man["sha256"]), int(man["dimensione"]), manifest, signature)
     except ErroreAggiornamento as e:
@@ -239,6 +258,103 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
         last_outcome = "errore"
         log.info("Update check failed: %s", e)
     return None
+
+
+def _installer(version: str, url: dict, source: Source, public_keys: tuple[str, ...]) -> Installer | None:
+    """The full installer of this version, if the release has its signed manifest (since 0.2.7). Any error: None, and
+    the user is sent to the releases page, as before."""
+    name = f"grillo-{version}-installer.json"
+    if name not in url or name + ".sig" not in url:
+        return None
+    try:
+        man = verify_manifest(_fetch(url[name], source, 1 << 16), _fetch(url[name + ".sig"], source, 1 << 10), public_keys)
+        file, sha256, size = str(man["installatore"]), str(man["sha256"]), int(man["dimensione"])
+        if str(man["versione"]) != version or file not in (f"Grillo-Setup-{version}.exe", f"Grillo-Setup-{version}-unsigned.exe"):
+            raise ErroreAggiornamento(_("The manifest does not match the release"))
+        if not 0 < size <= MAX_INSTALLER:
+            raise ErroreAggiornamento(_("The update is bigger than expected: I am not downloading it"))
+        return Installer(version, url[file], sha256, size)
+    except Exception as e:
+        log.warning("The installer of %s cannot be downloaded from here: %s", version, e)
+        return None
+
+
+def installer_path(i: Installer, folder: Path) -> Path:
+    return folder / f"Grillo-Setup-{i.version}.exe"
+
+
+def _sha256(path: Path) -> "hashlib._Hash":
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(1 << 20):
+            h.update(block)
+    return h
+
+
+def installer_ready(i: Installer, folder: Path) -> bool:
+    """The whole installer is in the folder and is the signed one. A wrong file is deleted."""
+    path = installer_path(i, folder)
+    try:
+        if path.stat().st_size == i.size and _sha256(path).hexdigest() == i.sha256:
+            return True
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        log.exception("The downloaded installer cannot be read")
+    return False
+
+
+def download_installer(i: Installer, folder: Path, source: Source = SOURCE, progress=None, stopped=lambda: False) -> Path | None:
+    """The installer in the folder, checked. It goes on from where an earlier download stopped, and tries again when the
+    network drops. None if Grillo is closing (the piece stays for the next time)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    part, final = folder / f"Grillo-Setup-{i.version}.exe.parte", installer_path(i, folder)
+    for old in folder.glob("Grillo-Setup-*"):  # the ones of other versions: 1.7 GB each
+        if old not in (part, final):
+            old.unlink(missing_ok=True)
+    done = part.stat().st_size if part.exists() else 0
+    if done > i.size:
+        part.unlink()
+        done = 0
+    if shutil.disk_usage(folder).free < i.size - done + (200 << 20):
+        raise ErroreAggiornamento(_("There is not enough room on the disk to download the installer."))
+    h = _sha256(part) if done else hashlib.sha256()
+    failures = 0
+    while done < i.size:
+        before = done
+        try:
+            with _open_request(i.url, source, {"Range": f"bytes={done}-"} if done else None) as r:
+                if done and r.status != 206:  # this server starts again from the beginning
+                    h, done = hashlib.sha256(), 0
+                with open(part, "ab" if done else "wb") as f:
+                    while block := r.read(1 << 18):
+                        if done + len(block) > i.size:
+                            done = i.size + 1
+                            break
+                        f.write(block)
+                        h.update(block)
+                        done += len(block)
+                        if progress:
+                            progress(done / i.size)
+                        if stopped():
+                            return None
+        except ErroreAggiornamento:
+            raise
+        except (OSError, HTTPException) as e:
+            if isinstance(e, PermissionError) or getattr(e, "errno", None) == 28:  # the disk, not the network
+                raise
+            log.info("Installer download interrupted at %d bytes: %s", done, e)
+        failures = 0 if done > before else failures + 1
+        if failures >= INSTALLER_TRIES:
+            raise ErroreAggiornamento(_("The download of the installer stopped. Press Grillo plus U to go on from where it was."))
+        if done < i.size:
+            time.sleep(min(2 * failures, 10))
+    if done != i.size or h.hexdigest() != i.sha256:
+        part.unlink(missing_ok=True)
+        raise ErroreAggiornamento(_("The downloaded update fails the check: I am discarding it"))
+    os.replace(part, final)
+    return final
 
 
 def fixed_discarded() -> set[str]:

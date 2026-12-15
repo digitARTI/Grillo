@@ -1465,6 +1465,20 @@ msgstr ""
 msgid "Grillo {version} is available."
 msgstr ""
 
+#: grillo/updater.py
+#, python-brace-format
+msgid ""
+"Grillo {version} is available. It needs the full installer: press Grillo plus U if you want to "
+"download it."
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
+msgid ""
+"Grillo {version} needs the full installer, about {mb} megabytes. To download it, press Grillo "
+"plus U again within two minutes."
+msgstr ""
+
 #: grillo/agent.py
 msgid ""
 "Grillo's board is plugged in, but Windows does not have the driver for its USB chip (CH340) yet. "
@@ -1586,7 +1600,21 @@ msgid "I am already working on the update."
 msgstr ""
 
 #: grillo/updater.py
+msgid "I am downloading the installer. You can keep working: I will tell you when it is ready."
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
+msgid "I am downloading the installer: {percent} percent."
+msgstr ""
+
+#: grillo/updater.py
 msgid "I am going back to the previous version. I am restarting, I will be back in a few seconds."
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
+msgid "I am opening the installer of Grillo {version}. It speaks by itself."
 msgstr ""
 
 #: grillo/installa.py
@@ -1688,6 +1716,10 @@ msgstr ""
 
 #: grillo/updater.py
 msgid "I could not go back to the previous version."
+msgstr ""
+
+#: grillo/updater.py
+msgid "I could not open the installer."
 msgstr ""
 
 #: grillo/updater.py
@@ -1826,6 +1858,11 @@ msgstr ""
 
 #: grillo/installa.py
 msgid "Install Grillo"
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
+msgid "Installer: {percent} percent."
 msgstr ""
 
 #: grillo/installa.py
@@ -3380,6 +3417,10 @@ msgid "The decider engine"
 msgstr ""
 
 #: grillo/aggiorna.py
+msgid "The download of the installer stopped. Press Grillo plus U to go on from where it was."
+msgstr ""
+
+#: grillo/aggiorna.py
 msgid "The downloaded update does not match: I am discarding it"
 msgstr ""
 
@@ -3399,6 +3440,11 @@ msgstr ""
 
 #: grillo/apply_pending.py
 msgid "The installed version cannot be read"
+msgstr ""
+
+#: grillo/updater.py
+#, python-brace-format
+msgid "The installer of Grillo {version} is ready. Press Grillo plus U to open it."
 msgstr ""
 
 #: grillo/supervisor.py
@@ -3731,6 +3777,10 @@ msgstr ""
 
 #: grillo/page.py
 msgid "There is no window in front to read."
+msgstr ""
+
+#: grillo/aggiorna.py
+msgid "There is not enough room on the disk to download the installer."
 msgstr ""
 
 #: grillo/installa.py
