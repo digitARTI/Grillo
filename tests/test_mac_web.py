@@ -145,7 +145,7 @@ def browser(monkeypatch):
     monkeypatch.setattr(ax, "element", lambda w: state.window if w == WINDOW else None)
     monkeypatch.setattr(ax, "pid", lambda w: PID)
     monkeypatch.setattr(ax, "app", lambda pid: SimpleNamespace(get=lambda name: state.focus))
-    monkeypatch.setattr(ax, "awaken", lambda pid: False)
+    monkeypatch.setattr(ax, "awaken", lambda pid, again=False: False)
     monkeypatch.setattr(ax, "foreground", lambda: WINDOW)
     monkeypatch.setattr(ax, "set_value", lambda el, name, value: state.done.append((el, name, value)) or True)
     monkeypatch.setattr(ax, "perform", lambda el, action: state.done.append((el, action)) or True)
@@ -327,6 +327,25 @@ def test_a_hung_window_is_not_asked_piece_by_piece(browser):
     browser.closed_after = 3
     assert AxEngine().build(WINDOW) is None
     assert browser.asked == 4  # each question to an app that hangs costs its whole time limit
+
+
+@pytest.mark.parametrize("step", ["build", "build_start"])
+def test_a_browser_that_hangs_is_not_asked_again(browser, monkeypatch, step):
+    """Each attempt would cost several time limits, and web._with_patience makes 25 of them."""
+    attempts, engine = [], AxEngine()
+    read = {"build": lambda: engine.build(WINDOW), "build_start": lambda: engine.build_start(WINDOW, 200, 0.2)}[step]
+
+    def hung(el, name):
+        raise ax.Hung(name)
+
+    browser.show()
+    monkeypatch.setattr(web.time, "sleep", lambda seconds: None)
+    assert web._with_patience(lambda: attempts.append(1) or read()) is None and len(attempts) == 25  # no page yet
+    attempts.clear()
+    monkeypatch.setattr(ax, "answer", hung)
+    with pytest.raises(web.Unanswered):
+        web._with_patience(lambda: attempts.append(1) or read())
+    assert len(attempts) == 1
 
 
 def test_a_page_gone_before_its_children_are_read_gives_none(browser, monkeypatch):

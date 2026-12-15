@@ -5,6 +5,7 @@ engine). Nothing is started: the jobs of the reader's queue are run by the tests
 
 import itertools
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
@@ -165,6 +166,49 @@ def test_a_window_that_comes_in_front_gives_the_letters_back_before_any_look(mac
     assert mac.keys.quick_ones is None
     mac.pump()  # the look it asks for: the page was still in front
     assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_a_window_reached_while_another_page_is_read_gets_its_page(mac, readable):
+    """The reading under way is of the other window: nothing else would ask for this one."""
+    other = web.Index(OTHER_SAFARI, mac.engine.index.title)
+    other.voices, other.by_rid, other.doc_rid = mac.engine.index.voices, mac.engine.index.by_rid, (100,)
+    started, go = threading.Event(), threading.Event()
+
+    def build(hwnd, *_limits):
+        if hwnd == SAFARI:
+            started.set()
+            assert go.wait(5)
+            if not readable:
+                raise web.Unanswered
+            return mac.engine.index
+        return other
+
+    mac.engine.build = mac.engine.build_start = build
+    mac.front[0], mac.now[0] = SAFARI, PAGE
+    mac._look_again()
+    assert started.wait(5)
+    mac.front[0] = OTHER_SAFARI
+    mac._look_again()  # its request is dropped
+    go.set()
+    mac.pump()
+    assert mac.web.index is other and mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_a_page_that_cannot_be_read_is_looked_for_once_more(mac):
+    """Not for ever: a window may have no page. One read meanwhile starts the count again."""
+    def build(hwnd, *_limits):
+        reads.append(hwnd)
+        if len(reads) not in answers:
+            raise web.Unanswered
+        return mac.engine.index
+
+    mac.engine.build = mac.engine.build_start = build
+    for answers, times in ((), 2), ((2,), 2), ((), 2):
+        reads, mac.web.index = [], None
+        mac.focus(PAGE)
+        assert len(reads) == times
+        assert (mac.keys.quick_ones == web._NAVIGATION_KEYS) == bool(answers)
 
 
 def test_in_a_menu_the_keys_are_the_menu_s(mac, monkeypatch):
@@ -721,8 +765,6 @@ def test_a_tick_that_cannot_be_pressed(tick, monkeypatch):
 
 
 def test_a_browser_that_hangs_does_not_hold_enter(mac, monkeypatch):
-    import threading
-
     stuck = threading.Event()
     monkeypatch.setattr(events, "FOCUS_WAIT", 0.1)
     monkeypatch.setattr(ax, "attr_actions", lambda el: stuck.wait(5) and [])

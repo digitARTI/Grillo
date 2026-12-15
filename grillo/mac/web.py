@@ -353,19 +353,24 @@ class AxEngine:
         return events._ask(lambda: ax.title(hwnd), "")
 
     def build(self, hwnd: int) -> web.Index | None:
-        """The whole page of the window; None if it cannot be read."""
-        try:
-            return _read(hwnd)
-        except Exception as e:
-            log.info("Page not read in window %s: %s", hwnd, e)
-            return None
+        """The whole page of the window; None if it cannot be read. web.Unanswered if the browser hangs."""
+        return self._built(hwnd)
 
     def build_start(self, hwnd: int, amount: int, seconds: float) -> web.Index | None:
-        """The start of the page: see _read."""
+        """The start of the page: see _read. web.Unanswered if the browser hangs."""
+        return self._built(hwnd, amount, seconds)
+
+    @staticmethod
+    def _built(hwnd: int, *limits) -> web.Index | None:
         try:
-            return _read(hwnd, amount, seconds)
+            index = _read(hwnd, *limits)
+            if index is None:
+                ax.answer(ax.element(hwnd), "AXRole")  # no page (yet), or no answer?
+            return index
+        except ax.Hung:
+            raise web.Unanswered from None
         except Exception as e:
-            log.info("Start of the page not read in window %s: %s", hwnd, e)
+            log.info("Page not read in window %s: %s", hwnd, e)
             return None
 
     def card(self, el) -> dict | None:

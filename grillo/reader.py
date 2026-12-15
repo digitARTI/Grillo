@@ -653,6 +653,7 @@ class Reader:
         self._last_at = 0.0
         self._window = 0
         self._menu_up = False  # macOS: a menu is open (set from the notifications' thread)
+        self._without_page = 0  # macOS: the window in front, if its page could not be read (see _look_for_page)
         self._under_menu: dict | None = None  # macOS: the last element said before the items of a menu
         self._protected = 0  # the process of the administrator window already warned about (see _protected_warning)
         self._said_suggestion: dict | None = None  # the result of a search field said last (see _say_suggestion)
@@ -1756,6 +1757,22 @@ class Reader:
         if platform.MAC and (self.with_voiceover or self.module.menu_open(self._last_element)):
             focus = None  # the keys are VoiceOver's, or the menu's: the page takes them back at the next look
         self.web.ready_flag(hwnd, index, focus)
+        if platform.MAC:
+            self._look_for_page(hwnd)
+
+    def _look_for_page(self, hwnd: int) -> None:
+        """macOS: the reading of window hwnd has ended. If the window in front still has no page, the focus is looked at
+        again: while a page is read the request for another one is dropped. The window just read without finding a page
+        is tried once more only: it may have none."""
+        p, front = self.web, _foreground()
+        if p._in_progress:
+            return  # only the start of the page, or it is already being read again
+        again = hwnd != front or self._without_page != front
+        if not again or (p.index is not None and p.index.hwnd == front):
+            self._without_page = 0
+            return
+        self._without_page = front if hwnd == front else 0
+        self._q.put(("guarda", time.perf_counter()))
 
     def _leave_page(self, window: int = 0) -> None:
         """macOS: the page gives its keys back to the app, unless it is the one of `window`."""

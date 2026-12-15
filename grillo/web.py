@@ -102,6 +102,10 @@ _NAVIGATION_KEYS = frozenset({(False, vk) for vk in (*WHICH, _UP, _DOWN, _ENTER,
 _TYPING_KEYS = frozenset({(False, _ESC)})
 
 
+class Unanswered(Exception):
+    """Raised by the engine's build and build_start (on macOS): the browser hangs, trying again at once is no use."""
+
+
 class Entry:
     """An index entry: an element of the page with the little that is needed to look it up and say it."""
     __slots__ = ("el", "rid", "name", "kind", "level", "ref", "aria", "tab")
@@ -433,6 +437,9 @@ class Page:
                     index = _with_patience(lambda: self.engine.build(hwnd))
                     if index is not None and begin is not None:
                         index.ms, index.ms_total = begin.ms, begin.ms + index.ms
+            except Unanswered:
+                log.info("The browser of window %s does not answer", hwnd)
+                index = None
             except Exception:
                 log.exception("Error reading the page of window %s", hwnd)
                 index = None
