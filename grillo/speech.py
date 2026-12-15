@@ -10,10 +10,11 @@ with reader.engine in the settings (READER_ENGINE in development):
   natural but slower to synthesize: 30 ms a letter, 100 ms "Invia, pulsante" ("Send, button"), 200-300 ms
   a focus with its state (tools/bench_voices.py). That is why the sentence is synthesized in pieces, comma
   by comma, and the first piece plays while the others are prepared. If the model is not there it
-  falls back to the Windows voice;
+  falls back to the Windows voice (on the Mac to the Apple voices, grillo/mac/apple_voice.py);
 - onecore, sapi5, sapi5_other: the Windows voices (modern, Microsoft's SAPI5, other programs'
   SAPI5; see voices.py), 6-56 ms per sentence. The most ready. Each has its own voice in the settings;
-  if the engine has no voices OneCore is used.
+  if the engine has no voices OneCore is used. Only on Windows: on the Mac the voice is Piper, and the
+  Apple voices (apple) when Piper does not start.
 
 In both cases:
 
@@ -35,6 +36,7 @@ import logging
 import os
 import queue
 import re
+import sys
 import threading
 import time
 from typing import Callable
@@ -47,6 +49,7 @@ from .settings import read
 from .languages import is_voice_language
 
 log = logging.getLogger("grillo.speech")
+WINDOWS = sys.platform == "win32"  # elsewhere (macOS) no SAPI or OneCore: Piper, and the Apple voices as backup
 
 _VOICES = tuple(rf"{root}\{path}" for root, path in voices.CATEGORIES)  # the same as the settings list
 _NON_XML = 16        # the text is read as it is, even if it contains < and >
@@ -78,12 +81,20 @@ def _description(token) -> str:
 
 
 def error_signal() -> None:
-    """Three low tones, which do not go through synthesis: the voice does not start and the user must know."""
+    """Three low tones (on the Mac three system beeps), which do not go through synthesis: the voice does not
+    start and the user must know."""
     try:
-        import winsound
+        if WINDOWS:
+            import winsound
 
-        for _ in range(3):
-            winsound.Beep(300, 250)
+            for _ in range(3):
+                winsound.Beep(300, 250)
+        else:
+            import AppKit
+
+            for _ in range(3):
+                AppKit.NSBeep()
+                time.sleep(0.3)
     except Exception:
         log.debug("Not even the beep is available", exc_info=True)
 
@@ -126,7 +137,7 @@ class Speaker:
         # to try the whole Grillo without it speaking).
         self.mute = mute or "1" in (os.environ.get("GRILLO_MUTE"), os.environ.get("GRILLO_MUTO"))
         self.activate = True
-        self.engine = ""  # "piper" or the Windows engine used: known when the voice is ready
+        self.engine = ""  # "piper", the Windows engine used or "apple": known when the voice is ready
         self._family = "onecore"  # the Windows engine really used (see _choose)
         self.speed = read("reader.rate")  # within SPEED: the limits are in the schema
         self.volume = read("reader.volume")
@@ -155,6 +166,7 @@ class Speaker:
         self._marks: list[list] = []
         self._output = 0.0                # latency declared by the audio stream, in seconds
         self._hz = 0                      # frequency of the audio stream, when the voice is ready
+        self._stream = None               # the audio stream (None when mute): kept alive here
         # Pieces already synthesized (Piper or Windows voice), by (text, speed, breath): sentences prepared in advance
         # stay always, the last pieces said until _REMEMBER newer ones arrive.
         self._cache: dict[tuple[str, int, bool], np.ndarray] = {}
@@ -342,6 +354,91 @@ class Speaker:
     # --- voice thread -----------------------------------------------------------------
 
     def _work_lock(self) -> None:
+        if WINDOWS:
+            hz, backup, backup_name = self._start_windows()
+        else:
+            hz, backup, backup_name = self._start_mac()
+        # On the Mac there are no Windows engines to choose: the voice is Piper, the Apple voices the backup.
+        piper = self._load_piper() if read("reader.engine") == "piper" or not WINDOWS else None
+        if WINDOWS:
+            self.engine = "piper" if piper else self._family
+        else:
+            self.engine = "piper" if piper else "apple"
+            if not piper:
+                self._warm_apple(backup)
+        self._hz = hz
+        log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_name if piper else backup_name(),
+                 hz, self._output * 1000)
+        self._ready.set()
+
+        done_one = False  # there is a sentence taken from the queue and not yet closed (see speak)
+
+        while True:
+            if done_one:
+                self._queue.task_done()
+                done_one = False
+            try:
+                # With the voice idle for a while it prepares the short sentences, one at a time: never while the
+                # reader is in use, where it would steal the processor from the real sentence (measured with 0.3 s of
+                # waiting: a key arriving during a preparation waited up to 130 ms more).
+                gen, text, since, n, stages = self._queue.get(timeout=PREPARE_AFTER if self._to_prepare else None)
+            except queue.Empty:
+                try:
+                    self._prepare_one(piper, hz, backup)
+                except Exception:
+                    log.exception("Preparation of the short sentences failed")  # the voice thread must not end
+                continue
+            done_one = True
+            stages["presa"] = time.perf_counter()
+            on_start = stages.pop("al_via", None)
+            v = _speed(self.speed + stages.pop("_velocita", 0))
+            pause = int(hz * stages.pop("_pausa", 0) / 1000)
+            beep = stages.pop("_bip", None)
+            assistant = n is not None
+            if gen != (self._gen_ass if assistant else self._gen):
+                if assistant:
+                    self._spoken_texts.put((n, "interrotto"))
+                continue  # in the meantime a key arrived: it is no longer needed
+            first, finished = True, True
+            try:
+                for pcm in (self._synthesize_piper(piper, text, hz, v) if piper else backup(text, v)):
+                    if first and beep and not assistant:
+                        pcm = np.concatenate((_sound(beep, hz), pcm))  # the beep in its turn, before the sentence
+                    if self.volume < 100:
+                        pcm = (pcm.astype(np.int32) * self.volume // 100).astype(np.int16)
+                    with self._lock:
+                        if gen != (self._gen_ass if assistant else self._gen):
+                            finished = False
+                            break  # a key while synthesizing: the rest of the sentence is not needed
+                        if assistant:
+                            self._ass.append([n, pcm])
+                            continue
+                        if first and not len(self._audio) and self._wait is None:
+                            stages["sintetizzata"] = time.perf_counter()
+                            self._wait = (text, since, stages)
+                        if first and on_start is not None:
+                            self._marks.append([len(self._audio), on_start])  # it starts after what is already there
+                        self._audio = np.concatenate((self._audio, pcm))
+                        if first:
+                            self.spoken.append(text)
+                    first = False
+            except Exception:
+                log.exception("Speech synthesis failed for %r", text[:80])
+            if pause and not first and not assistant:
+                with self._lock:
+                    if gen == self._gen:  # not after an interrupted sentence
+                        self._audio = np.concatenate((self._audio, np.zeros(pause, np.int16)))
+            if assistant:
+                with self._lock:
+                    if finished and gen == self._gen_ass:
+                        self._ass.append([n, None])
+                        finished = None
+                if finished is not None:
+                    self._spoken_texts.put((n, "interrotto"))
+
+    def _start_windows(self):
+        """The Windows voices (SAPI5, OneCore): the first one that really speaks, and the audio stream. Returns
+        (stream frequency, the backup voice as a generator of pieces, the name of that voice for the log)."""
         assert events.sys.coinit_flags == 0  # it must hold before pythoncom is loaded
         import pythoncom
         import win32com.client
@@ -394,96 +491,57 @@ class Speaker:
         if attempts:
             log.info("The reader voice started at attempt %d", attempts + 1)
             self.silence_reading()  # the sentences accumulated meanwhile are old
-        piper = self._load_piper() if read("reader.engine") == "piper" else None
-        self.engine = "piper" if piper else self._family
-        self._hz = hz
-        log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_name if piper else voice.Voice.GetDescription(),
-                 hz, self._output * 1000)
-        self._ready.set()
-
-        done_one = False  # there is a sentence taken from the queue and not yet closed (see speak)
+        self._stream = stream  # it must live as long as the reader
 
         def windows(text: str, v: int, fixed: bool = False):
             # Short sentences from memory, as with Piper: the Windows voices are fast, but a letter
             # from memory is there at once.
-            key = (text, v, True)
-            pcm = self._remembered(key, fixed)
-            if pcm is None:
+            def synthesize() -> np.ndarray:
                 mem = win32com.client.Dispatch("SAPI.SpMemoryStream")
                 mem.Format.Type = data_format
                 voice.AudioOutputStream = mem
                 voice.Rate = v
                 voice.Speak(text, _NON_XML)
-                pcm = _trim(np.frombuffer(bytes(mem.GetData()), dtype=np.int16), hz)
-                if fixed or len(text) <= _SHORT_CHUNK:
-                    self._remember(key, pcm, fixed)
-            yield pcm
+                return _trim(np.frombuffer(bytes(mem.GetData()), dtype=np.int16), hz)
 
-        while True:
-            if done_one:
-                self._queue.task_done()
-                done_one = False
-            try:
-                # With the voice idle for a while it prepares the short sentences, one at a time: never while the
-                # reader is in use, where it would steal the processor from the real sentence (measured with 0.3 s of
-                # waiting: a key arriving during a preparation waited up to 130 ms more).
-                gen, text, since, n, stages = self._queue.get(timeout=PREPARE_AFTER if self._to_prepare else None)
-            except queue.Empty:
-                try:
-                    self._prepare_one(piper, hz, windows)
-                except Exception:
-                    log.exception("Preparation of the short sentences failed")  # the voice thread must not end
-                continue
-            done_one = True
-            stages["presa"] = time.perf_counter()
-            on_start = stages.pop("al_via", None)
-            v = _speed(self.speed + stages.pop("_velocita", 0))
-            pause = int(hz * stages.pop("_pausa", 0) / 1000)
-            beep = stages.pop("_bip", None)
-            assistant = n is not None
-            if gen != (self._gen_ass if assistant else self._gen):
-                if assistant:
-                    self._spoken_texts.put((n, "interrotto"))
-                continue  # in the meantime a key arrived: it is no longer needed
-            first, finished = True, True
-            try:
-                for pcm in (self._synthesize_piper(piper, text, hz, v) if piper else windows(text, v)):
-                    if first and beep and not assistant:
-                        pcm = np.concatenate((_sound(beep, hz), pcm))  # the beep in its turn, before the sentence
-                    if self.volume < 100:
-                        pcm = (pcm.astype(np.int32) * self.volume // 100).astype(np.int16)
-                    with self._lock:
-                        if gen != (self._gen_ass if assistant else self._gen):
-                            finished = False
-                            break  # a key while synthesizing: the rest of the sentence is not needed
-                        if assistant:
-                            self._ass.append([n, pcm])
-                            continue
-                        if first and not len(self._audio) and self._wait is None:
-                            stages["sintetizzata"] = time.perf_counter()
-                            self._wait = (text, since, stages)
-                        if first and on_start is not None:
-                            self._marks.append([len(self._audio), on_start])  # it starts after what is already there
-                        self._audio = np.concatenate((self._audio, pcm))
-                        if first:
-                            self.spoken.append(text)
-                    first = False
-            except Exception:
-                log.exception("Speech synthesis failed for %r", text[:80])
-            if pause and not first and not assistant:
-                with self._lock:
-                    if gen == self._gen:  # not after an interrupted sentence
-                        self._audio = np.concatenate((self._audio, np.zeros(pause, np.int16)))
-            if assistant:
-                with self._lock:
-                    if finished and gen == self._gen_ass:
-                        self._ass.append([n, None])
-                        finished = None
-                if finished is not None:
-                    self._spoken_texts.put((n, "interrotto"))
+            yield self._remembered_or((text, v, True), fixed, synthesize)
 
-    def _prepare_one(self, piper, hz: int, windows=None) -> None:
-        """One short sentence synthesized in advance, with Piper or (windows) with the Windows voice."""
+        return hz, windows, lambda: voice.Voice.GetDescription()
+
+    def _start_mac(self):
+        """The audio stream, and the Apple voices as the backup voice (grillo/mac/apple_voice.py). Returns the same
+        as _start_windows."""
+        from .mac import apple_voice
+
+        self._stream, hz, _ = self._open()
+
+        def apple(text: str, v: int, fixed: bool = False):
+            # From memory like the Windows voices: a letter said before is there at once.
+            yield self._remembered_or((text, v, True), fixed, lambda: _trim(apple_voice.synthesize(text, v, hz), hz))
+
+        return hz, apple, apple_voice.voice_name
+
+    def _warm_apple(self, apple) -> None:
+        """The first sentence of the Apple voice: it loads the voice (a few tenths of a second, better at startup)
+        and says whether it speaks. If it does not, the user must know."""
+        try:
+            list(apple("pronto", self.speed))
+        except Exception:
+            log.exception("The Apple voice does not speak: the reader stays silent")
+            error_signal()
+
+    def _remembered_or(self, key: tuple[str, int, bool], fixed: bool,
+                       synthesize: Callable[[], np.ndarray]) -> np.ndarray:
+        """A piece of a backup voice (Windows, Apple): from memory, or synthesized and remembered if short."""
+        pcm = self._remembered(key, fixed)
+        if pcm is None:
+            pcm = synthesize()
+            if fixed or len(key[0]) <= _SHORT_CHUNK:
+                self._remember(key, pcm, fixed)
+        return pcm
+
+    def _prepare_one(self, piper, hz: int, backup=None) -> None:
+        """One short sentence synthesized in advance, with Piper or with the backup voice (Windows, Apple)."""
         # The reader thread can replace the list at any moment (prepare, change_speed): one reference only,
         # otherwise between the check and the pop the list could have become empty.
         items = self._to_prepare
@@ -497,8 +555,8 @@ class Speaker:
             self._cache = {k: pcm for k, pcm in self._cache.items() if k[1] in speeds}
             if piper:
                 self._chunk(piper, text, v, True, hz, fixed=True)
-            elif windows is not None:
-                list(windows(text, v, fixed=True))
+            elif backup is not None:
+                list(backup(text, v, fixed=True))
         except Exception as e:
             log.debug("Short phrase %r not prepared: %s", text, e)
 
@@ -521,7 +579,7 @@ class Speaker:
             log.info("Piper %s loaded in %.1f s", name, time.perf_counter() - t0)
             return piper
         except Exception as e:
-            log.warning("Neural voice not available (%s: %s): using the Windows voice", type(e).__name__, e)
+            log.warning("Neural voice not available (%s: %s): using the backup voice", type(e).__name__, e)
             return None
 
     @staticmethod
@@ -666,6 +724,8 @@ class Speaker:
         """The audio stream: WASAPI at 48 kHz if there is one (a few milliseconds), otherwise the default one."""
         if self.mute:
             return self._injected(22050), 22050, 22
+        if not WINDOWS:
+            return self._open_mac()
         import sounddevice as sd
 
         from . import audio_devices
@@ -697,6 +757,23 @@ class Speaker:
         log.warning("No audio output: the reader stays silent")
         error_signal()
         return self._injected(22050), 22050, 22
+
+    def _open_mac(self):
+        """The audio stream on the Mac: CoreAudio's default output at 48 kHz, otherwise at 22 kHz. The
+        format (the third value) is SAPI's: there is none here."""
+        import sounddevice as sd
+
+        for hz in (48000, 22050):
+            try:
+                stream = sd.OutputStream(samplerate=hz, channels=1, dtype="int16", latency="low", callback=self._play)
+                stream.start()
+                self._output = float(stream.latency)
+                return stream, hz, None
+            except Exception as e:
+                log.info("Audio output at %d Hz not available (%s)", hz, e)
+        log.warning("No audio output: the reader stays silent")
+        error_signal()
+        return self._injected(22050), 22050, None
 
     def _injected(self, hz: int):
         """Without speakers (or in a test): the audio is consumed all the same at real pace, so "is speaking"
