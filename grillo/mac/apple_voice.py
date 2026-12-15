@@ -137,8 +137,10 @@ def _remove(path: str) -> None:
 
 def synthesize(text: str, rate: int, hz: int) -> np.ndarray:
     """The sentence spoken by the Apple voice: 16-bit mono samples at hz. rate: the reader's speed (-10..10)."""
+    import objc
+
     from ..speech import _resample
 
-    with _ns_lock:
+    with _ns_lock, objc.autorelease_pool():  # the voice's thread never ends: nothing else would free its objects
         pcm, since = _with_ns(text, rate)
     return _resample(pcm, since, hz)

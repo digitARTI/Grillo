@@ -11,11 +11,14 @@ assistant's process: they are not saved anywhere.
 """
 
 import itertools
+import functools
 import logging
 import os
 import threading
+import time
 
 import ApplicationServices as AS
+import objc
 import AppKit
 from CoreFoundation import CFEqual, CFHash
 
@@ -29,6 +32,24 @@ load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeValue AXUIEleme
              "AXValueCreate AXValueGetType AXValueGetValue")
 
 TIMEOUT = 1.5  # seconds an app has to answer: one that hangs does not block the assistant
+
+# On the system-wide element it is the default of all the elements of this process, also those that come from an app
+# (windows, children, the focus), not only app()'s. Here, and not in events.py: the assistant loads only this module.
+try:
+    AS.AXUIElementSetMessagingTimeout(AS.AXUIElementCreateSystemWide(), TIMEOUT)
+except Exception:
+    log.info("Accessibility time limit not set", exc_info=True)
+
+
+def _pooled(fn):
+    """fn in an autorelease pool of its own: a thread that never ends has none, and would never free what macOS
+    gives it."""
+    @functools.wraps(fn)
+    def run(*args, **options):
+        with objc.autorelease_pool():
+            return fn(*args, **options)
+
+    return run
 
 _lock = threading.Lock()
 _numbers: dict[tuple[int, int], int] = {}
@@ -71,12 +92,15 @@ def answer(el, name: str):
     return value if err == 0 else None
 
 
-def attrs(el, names: list[str]) -> list:
-    """Several attributes in one call to the app (much faster on big windows); None for those missing."""
+def attrs(el, names: list[str], strict: bool = False) -> list:
+    """Several attributes in one call to the app (much faster on big windows); None for those missing. strict: Hung,
+    as answer, if the app does not answer."""
     try:
         err, values = AS.AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
     except Exception:
         return [None] * len(names)
+    if strict and err == CANNOT_COMPLETE:
+        raise Hung(names[0])
     if err != 0 or values is None:
         return [None] * len(names)
     # A missing attribute comes back as an AXValue of type error.
@@ -248,6 +272,7 @@ def front_pid() -> int:
     return int(a.processIdentifier()) if a else 0
 
 
+@_pooled
 def focused_pid() -> int:
     """The app that has the keyboard, asked to the accessibility server each time. Not NSWorkspace's
     frontmostApplication alone: without the main thread's run loop (the console) it can stay as it was."""
@@ -262,6 +287,7 @@ def focused_pid() -> int:
     return front_pid()
 
 
+@_pooled
 def foreground() -> int:
     """The window that has the keyboard: the focused window of the app in front (or its main window)."""
     p = focused_pid()
@@ -313,6 +339,7 @@ def regular_apps() -> list:
     return found
 
 
+@_pooled
 def windows() -> list[tuple[int, str]]:
     """The open windows with a title, not minimized, of all the apps: (number, title)."""
     found = []
@@ -339,8 +366,6 @@ def bring_to_front(w: int) -> bool:
         running.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
     AS.AXUIElementPerformAction(window, "AXRaise")
     AS.AXUIElementSetAttributeValue(window, "AXMain", True)
-    import time
-
     for __ in range(10):  # the app comes to the front a little after the request
         if foreground() == w:
             return True
@@ -432,22 +457,27 @@ def awaken(p: int) -> bool:
     return AS.AXUIElementSetAttributeValue(app(p), "AXManualAccessibility", True) == 0
 
 
+@_pooled
 def read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
     """The visible and enabled controls of a window and its texts, in the order of the tree.
     controls: (kind, name, rect, element). A window almost empty of an Electron app is read again once its
     tree is asked for (awaken)."""
     controls, texts = _read(w, max_controls, max_texts)
     if len(controls) + len(texts) <= 2 and awaken(pid(w)):
-        import time
-
         time.sleep(0.5)  # the app builds the tree after the request
         controls, texts = _read(w, max_controls, max_texts)
     return controls, texts
 
 
 def _read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
+    """See read. If the app stops answering, what was read until then: each other element would wait TIMEOUT."""
     window = element(w)
     if window is None:
+        return [], []
+    try:
+        answer(window, "AXRole")
+    except Hung:
+        log.info("Window %s does not answer: not read", w)
         return [], []
     bounds = rect(w)
     controls, texts, seen = [], [], 0
@@ -455,7 +485,15 @@ def _read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
     while stack and seen < MAX_ELEMENTS:
         el, depth = stack.pop()
         seen += 1
-        role, subrole, title_, description, value, placeholder, position, extent, enabled, children = attrs(el, _FIELDS)
+        asked = time.monotonic()
+        try:
+            values = attrs(el, _FIELDS, strict=True)
+        except Hung:
+            if time.monotonic() - asked < TIMEOUT / 2:
+                continue  # an error at once, not a wait: only this element (a dead page in a window that is alive)
+            log.info("Window %s stopped answering after %d elements: read up to there", w, seen)
+            break
+        role, subrole, title_, description, value, placeholder, position, extent, enabled, children = values
         r = frame(position, extent)
         # Out of the window (scrolled away) or with no size: not seen on the screen, like UI Automation's offscreen.
         visible = r is not None and r[2] - r[0] >= 2 and r[3] - r[1] >= 2 and not (
@@ -478,6 +516,7 @@ def _read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
     return controls, texts
 
 
+@_pooled
 def focused() -> tuple[str, str, str] | None:
     """The element with the keyboard focus: (kind or role, name, value)."""
     el = attr(AS.AXUIElementCreateSystemWide(), "AXFocusedUIElement")
@@ -491,12 +530,14 @@ def focused() -> tuple[str, str, str] | None:
 
 def press(el, k: str) -> bool:
     """The accessibility command of a control, as UI Automation's patterns: rows, items and tabs are selected,
-    the rest pressed. False if the control has none: then the click is a real one, with the mouse."""
+    the rest pressed. False if the control has none: then the click is a real one, with the mouse. An action not
+    answered in time counts as done: a button that opens a dialog can answer only when that closes, and a click after
+    it would press it twice."""
     actions = set(attr_actions(el))
     if k in ("riga", "voce") and AS.AXUIElementSetAttributeValue(el, "AXSelected", True) == 0:
         return True
     for action in ("AXPress", "AXPick", "AXConfirm", "AXOpen"):
-        if action in actions and AS.AXUIElementPerformAction(el, action) == 0:
+        if action in actions and AS.AXUIElementPerformAction(el, action) in (0, CANNOT_COMPLETE):
             return True
     return False
 

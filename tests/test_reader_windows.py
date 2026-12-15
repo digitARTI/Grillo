@@ -190,9 +190,11 @@ def fake(reader, monkeypatch):
     f._focus_module = lambda d: L._focus_module(f, d)
     f._spun_value = lambda d: L._spun_value(f, d)
     f._value_changing = lambda unit: L._value_changing(f, unit)
+    f._single_line_value = lambda d: L._single_line_value(f, d)
     f.answer = dict(OK)
     monkeypatch.setattr(reader.events, "focus_now", lambda: f.answer and dict(f.answer))
     monkeypatch.setattr(reader.events, "line_and_position", lambda: None)
+    monkeypatch.setattr(reader.events, "text_at_cursor", lambda unit: None)
     monkeypatch.setattr(reader.menu, "opened", lambda class_name=None: False)
     return L, f
 

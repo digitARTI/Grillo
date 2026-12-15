@@ -2329,6 +2329,16 @@ msgid ""
 "reduced Grillo reads it with your voice and your braille display."
 msgstr ""
 
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, a file that runs a program"
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, which is on another computer"
+msgstr ""
+
 #: grillo/commands.py
 msgid ""
 "Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
@@ -2481,6 +2491,10 @@ msgstr ""
 
 #: grillo/ui/__init__.py
 msgid "Pronunciation &dictionary…"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Protected field: Grillo does not hear the keys here."
 msgstr ""
 
 #: grillo/tools.py

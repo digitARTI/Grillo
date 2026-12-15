@@ -138,7 +138,8 @@ def _output(speech):
 
     V = speech.Speaker
     v = SimpleNamespace(_lock=threading.Lock(), _audio=np.zeros(0, np.int16), _wait=None, _marks=[],
-                        _ass=collections.deque(), _spoken_texts=None, measures=[], phases=[], _output=0.0, _gen=0)
+                        _ass=collections.deque(), _spoken_texts=None, measures=[], phases=[], _output=0.0, _gen=0,
+                        _turns=0)
     v.play = lambda n: V._play(v, np.zeros((n, 1), np.int16), n)
     v.silence = lambda: V.silence_reading(v)
     return v, np

@@ -84,7 +84,8 @@ def test_voiceover_on_is_turned_off_and_said(fakes):
     assert ("voiceover", False) in calls
     assert said == [_("VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver.")]
     session.end()
-    assert calls[-1] == ("voiceover", True)  # it was on when Grillo started: it is on again when Grillo leaves
+    # It was on when Grillo started: it is on again when Grillo leaves.
+    assert [c for c in calls if c[0] == "voiceover"][-1] == ("voiceover", True)
 
 
 def test_voiceover_off_stays_off(fakes):
@@ -229,15 +230,16 @@ def test_the_reader_is_alive_while_its_thread_turns(monkeypatch):
     assert not alive()
 
 
-def test_end_stops_the_beat_before_bye(fakes):
+def test_end_puts_everything_back_then_says_bye_and_beats_no_more(fakes):
     startup, begin, calls, state, said, heartbeat = fakes
+    state["voiceover"] = True
     session = begin()
     time.sleep(1.2)
     session.end()
     time.sleep(1.5)
     bye = calls.index(("bye", heartbeat))
     assert ("beat", heartbeat) not in calls[bye:]
-    assert ("remap", False) in calls[bye:]
+    assert ("remap", False) in calls[:bye] and ("voiceover", True) in calls[:bye]  # until then the guardian is there
     session.end()  # twice: nothing more
     assert calls.count(("bye", heartbeat)) == 1
 
@@ -491,3 +493,163 @@ def test_grillo_also_injected_is_read_only_on_the_mac(monkeypatch, settings_tmp)
     monkeypatch.setattr(reader.touchpad, "reset_if_needed", lambda: None)
     reader._serve(False, [])
     assert seen == [False]  # on Windows the reader never takes the keys a program posts
+
+
+@pytest.mark.parametrize("error", [OSError, KeyboardInterrupt])
+def test_a_step_that_fails_on_exit_leaves_the_guardian_at_work(fakes, monkeypatch, error):
+    """No bye: when the process has gone the guardian puts back what is missing. The other steps are done anyway."""
+    startup, begin, calls, state, said, heartbeat = fakes
+    state["voiceover"] = True
+    session = begin()
+
+    def remap(on):
+        raise error()
+
+    monkeypatch.setattr(startup.safety, "remap_caps_lock", remap)
+    session.end()
+    assert calls[-1] == ("voiceover", True) and ("bye", heartbeat) not in calls
+
+
+def test_the_beat_goes_on_while_everything_is_put_back(fakes, monkeypatch):
+    """The steps of the exit can be slow, and the reader's thread has ended: without a beat the guardian would judge
+    the reader hung and turn VoiceOver on for who did not have it."""
+    startup, begin, calls, state, said, heartbeat = fakes
+    monkeypatch.setattr(startup, "BEAT_EVERY", 0.1)
+    session = begin()
+    session.alive = lambda: False
+
+    def slow(on):
+        calls.append("slow")
+        time.sleep(0.5)
+
+    monkeypatch.setattr(startup.safety, "remap_caps_lock", slow)
+    session.end()
+    assert ("beat", heartbeat) in calls[calls.index("slow"):]
+
+
+def test_each_run_has_its_own_heartbeat_file(fakes, monkeypatch, tmp_path):
+    import os
+
+    from grillo import install_mode
+
+    startup, begin, calls, state, said, heartbeat = fakes
+    monkeypatch.setattr(install_mode, "data_dir", lambda: tmp_path)
+    old, recent, lock = (tmp_path / n for n in ("reader.heartbeat.1", "reader.heartbeat.2", "reader.lock"))
+    for f in (old, recent, lock):
+        f.write_text("beat")
+    os.utime(old, (1, 1))
+    os.utime(lock, (1, 1))
+    startup.begin(said.append).end()
+    own = next(c[1] for c in calls if c[0] == "start")
+    assert own.parent == tmp_path and str(os.getpid()) in own.name
+    assert not old.exists() and recent.exists() and lock.exists()  # the files of the guardians that were killed
+
+
+class _Guard:
+    """The guardian's process: code is None while it runs."""
+
+    def __init__(self):
+        self.code = None
+
+    def poll(self):
+        return self.code
+
+    @property
+    def returncode(self):
+        return self.code
+
+
+@pytest.fixture
+def guarded(fakes, monkeypatch):
+    startup, begin, calls, state, said, heartbeat = fakes
+    guards = []
+
+    def start(hb):
+        calls.append(("start", hb))
+        guards.append(_Guard())
+        return guards[-1]
+
+    monkeypatch.setattr(startup.guardian, "start", start)
+    monkeypatch.setattr(startup, "BEAT_EVERY", 0.05)
+    session = begin()
+    calls.clear()
+    return startup, session, calls, state, guards, heartbeat
+
+
+@pytest.mark.parametrize("handed_over", [False, True])
+def test_a_guardian_that_stepped_in_is_started_again(guarded, handed_over):
+    """The reader had hung, the guardian put everything back and left; the reader turns again."""
+    startup, session, calls, state, guards, heartbeat = guarded
+    alive = [False]
+    session.alive, session.handed_over = lambda: alive[0], lambda: handed_over
+    guards[0].code = 0
+    time.sleep(0.3)
+    assert len(guards) == 1  # the reader is still stuck: VoiceOver stays with the user
+    alive[0] = True
+    assert _until(lambda: ("remap", True) in calls)
+    time.sleep(0.2)
+    assert len(guards) == 2 and calls.index(("start", heartbeat)) < calls.index(("remap", True))
+    assert (("voiceover", False) in calls) is not handed_over
+
+
+def test_a_guardian_that_was_killed_is_started_again(guarded):
+    startup, session, calls, state, guards, heartbeat = guarded
+    guards[0].code = -9
+    assert _until(lambda: ("remap", True) in calls)
+    time.sleep(0.2)
+    assert len(guards) == 2 and ("voiceover", False) not in calls  # it had put nothing back
+
+
+def test_a_guardian_that_does_not_start_again_is_not_tried_at_every_beat(guarded, monkeypatch):
+    startup, session, calls, state, guards, heartbeat = guarded
+    tried = []
+
+    def start(hb):
+        tried.append(1)
+        raise OSError("no guardian")
+
+    monkeypatch.setattr(startup.guardian, "start", start)
+    guards[0].code = 0
+    time.sleep(0.6)
+    assert tried == [1] and ("remap", True) not in calls  # nothing risky without it
+
+
+def test_without_a_guardian_the_heartbeat_file_goes(guarded):
+    startup, session, calls, state, guards, heartbeat = guarded
+    session._retry_at = float("inf")
+    guards[0].code = -9
+    heartbeat.write_text("beat")
+    session.end()
+    assert not heartbeat.exists()
+
+
+def test_a_protected_field_is_said(monkeypatch, settings_tmp):
+    reader = pytest.importorskip("grillo.reader")
+    from grillo import platform
+    from grillo.i18n import _
+
+    class Keys(_Engine):
+        pass
+
+    monkeypatch.setattr(reader, "Keys", Keys)
+    monkeypatch.setattr(platform.events, "Signals", _Engine)
+    monkeypatch.setattr(platform.events, "Announcements", _Engine)
+    monkeypatch.setattr(platform.events, "focus_now", lambda: None)
+    monkeypatch.setattr(reader, "_foreground", lambda: 0)
+    voice = _Voice()
+    l = reader.Reader(voice=voice, with_receivers=False)
+    text = _("Protected field: Grillo does not hear the keys here.")
+    try:
+        assert l.ready_flag(1)
+        l.keys.on_secure()
+        assert _until(lambda: text in voice.spoken)
+        voice.spoken.clear()
+        l.with_voiceover = True  # VoiceOver says it itself
+        l.keys.on_secure()
+        time.sleep(0.2)
+        l.with_voiceover = False
+        assert text not in voice.spoken
+    finally:
+        l.with_voiceover = False
+        l.close()
+        assert l.closed.wait(3)

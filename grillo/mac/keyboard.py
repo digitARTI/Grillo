@@ -13,8 +13,8 @@ import Quartz as Q
 
 from . import load_now
 
-load_now(Q, "CGEventCreateKeyboardEvent CGEventCreateMouseEvent CGEventKeyboardSetUnicodeString CGEventPost "
-            "CGEventSetFlags")
+load_now(Q, "CGEventCreateKeyboardEvent CGEventCreateMouseEvent CGEventGetFlags CGEventKeyboardSetUnicodeString "
+            "CGEventPost CGEventSetFlags")
 
 # Virtual key codes of the ANSI keyboard (Carbon's Events.h).
 LETTERS = {"a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12,
@@ -61,6 +61,21 @@ def combo(keys: list[str]) -> None:
         up = Q.CGEventCreateKeyboardEvent(None, MODIFIERS[k][0], False)
         Q.CGEventSetFlags(up, 0)
         _post(up)
+
+
+def tap(key: str, *modifiers: str) -> None:
+    """One key with those modifiers and no others, written in its events. Unlike combo, the modifiers are not pressed
+    and released: for when the user is holding keys of his own (the rotor), which a fake release would let go."""
+    flags = 0
+    for m in modifiers:
+        flags |= MODIFIERS[m][1]
+    every = 0
+    for __, flag in MODIFIERS.values():
+        every |= flag
+    for pressed in (True, False):
+        e = Q.CGEventCreateKeyboardEvent(None, code(key), pressed)
+        Q.CGEventSetFlags(e, Q.CGEventGetFlags(e) & ~every | flags)  # the arrows keep the flags of their kind
+        _post(e)
 
 
 def write(text: str) -> None:

@@ -40,8 +40,7 @@ from ..i18n import _, pgettext
 from . import ax, load_now
 
 log = logging.getLogger("grillo.mac")
-load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource "
-             "AXUIElementCreateSystemWide AXUIElementSetMessagingTimeout")
+load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource")
 
 # Read together, in one call to the app, for each card. Not AXValue: a document's value is all its text (a big
 # TextEdit file at every focus), so it is asked apart, only for the roles whose value matters (_VALUE_ROLES).
@@ -165,13 +164,6 @@ def _texts_inside(el, depth: int) -> list[str]:
 _last_focus = None  # (element, window in front at that moment) of the last focus notification
 LINES_WAIT = 0.5  # seconds for more_lines, asked at every key: a shorter wait than the other questions
 
-# The time limit of every question to every app, for the whole reader's process: on the system-wide element it is
-# the default of all the elements, also those that come from an app (children, the focus), not only ax.app's.
-try:
-    AS.AXUIElementSetMessagingTimeout(AS.AXUIElementCreateSystemWide(), ax.TIMEOUT)
-except Exception:
-    log.info("Accessibility time limit not set", exc_info=True)
-
 
 def mark_focus(element, window: int | None = None) -> None:
     """Remembers the element of a focus notification: used when the app, asked, does not say its focus."""
@@ -206,7 +198,18 @@ def _focused():
     return el
 
 
-_asker = _Asker("grillo-focus")
+class _PooledAsker(_Asker):
+    """An _Asker whose questions have each an autorelease pool: its thread never ends, and would free nothing."""
+
+    def ask(self, fn, wait: float):
+        def pooled():
+            with objc.autorelease_pool():
+                return fn()
+
+        return super().ask(pooled, wait)
+
+
+_asker = _PooledAsker("grillo-focus")
 
 # The windows whose texts are said when they open: the question of a sheet ("Do you want to keep this document?").
 _DIALOG_SUBROLES = {"AXDialog", "AXSystemDialog"}
@@ -335,7 +338,7 @@ def _selection_here() -> str:
         if el is None:
             return ""
         s = ax.attr(el, "AXSelectedText")
-        return (s if isinstance(s, str) else _slice(el, start, length)).strip()
+        return s if isinstance(s, str) else _slice(el, start, length)  # raw: a selected space is said too
     except Exception:
         return ""
 
@@ -679,7 +682,8 @@ class _Notifications:
                 self._lost = 0
             name, element, info, t = item
             try:
-                self._one(name, element, info, t)
+                with objc.autorelease_pool():  # this thread never ends: nothing else would free its objects
+                    self._one(name, element, info, t)
             except Exception:
                 log.exception("macOS notification not read")
 
@@ -698,24 +702,29 @@ class _Notifications:
         log.info("Listening to macOS notifications (%s)", self._THREAD)
         self.ready_flag.set()
         while not self._stopped:
-            if CFRunLoopRunInMode(kCFRunLoopDefaultMode, POLL, False) == kCFRunLoopRunFinished:
-                self._wake.wait(POLL)  # nothing observed: the run loop returns at once
-            self._wake.clear()
-            wanted = 0
-            while not self._wanted.empty():
-                wanted = self._wanted.get_nowait()  # the last one is the app in front
-            if wanted:
-                self._trust_until = time.monotonic() + _TRUST_WORKSPACE
-                self._follow(wanted)
-            elif time.monotonic() >= self._trust_until:
-                self._follow(self._front())
-            if self._observer is None:
-                self._follow(self._pid)  # tried again, when its time comes
+            with objc.autorelease_pool():
+                self._turn()
         if self._observer is not None:
             _unobserve(self._observer)
             self._observer = None
         if self._token is not None:
             AppKit.NSWorkspace.sharedWorkspace().notificationCenter().removeObserver_(self._token)
+
+    def _turn(self) -> None:
+        """Waits for the notifications up to POLL seconds, then looks at which app is in front."""
+        if CFRunLoopRunInMode(kCFRunLoopDefaultMode, POLL, False) == kCFRunLoopRunFinished:
+            self._wake.wait(POLL)  # nothing observed: the run loop returns at once
+        self._wake.clear()
+        wanted = 0
+        while not self._wanted.empty():
+            wanted = self._wanted.get_nowait()  # the last one is the app in front
+        if wanted:
+            self._trust_until = time.monotonic() + _TRUST_WORKSPACE
+            self._follow(wanted)
+        elif time.monotonic() >= self._trust_until:
+            self._follow(self._front())
+        if self._observer is None:
+            self._follow(self._pid)  # tried again, when its time comes
 
     def _front(self) -> int:
         try:

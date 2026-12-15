@@ -2464,6 +2464,16 @@ msgstr ""
 "Solo con Grillo installato per tutti gli utenti. Quando una richiesta di Windows chiede il "
 "permesso, un Grillo ridotto la legge con la tua voce e la tua barra braille."
 
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, a file that runs a program"
+msgstr "Apro {name}, un file che esegue un programma"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, which is on another computer"
+msgstr "Apro {name}, che si trova su un altro computer"
+
 #: grillo/commands.py
 msgid ""
 "Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
@@ -2627,6 +2637,10 @@ msgstr "Avanzamento"
 #: grillo/ui/__init__.py
 msgid "Pronunciation &dictionary…"
 msgstr "&Dizionario di pronuncia…"
+
+#: grillo/reader.py
+msgid "Protected field: Grillo does not hear the keys here."
+msgstr "Campo protetto: qui Grillo non sente i tasti."
 
 #: grillo/tools.py
 msgid "Put the PC to sleep"

@@ -58,6 +58,8 @@ SPEED = (-10, 10)
 VOLUME = (10, 100)  # with silence we would not know how to come back
 _LONG, _START = 7, 4  # a piece with more than 7 words starts from the first 4
 VOICE_WAITS = (2.0, 5.0, 10.0, 30.0)  # seconds between one attempt and the next when the voice does not start
+OUTPUT_LOOK = 0.5        # macOS, seconds between two looks at the audio output (_watch_output)
+OUTPUT_QUIET = 4         # looks in a row without a request for audio: the output has vanished
 PREPARE_AFTER = 2.0      # seconds of silence after which the voice prepares a short sentence in advance
 SECURE_PIPER_WAIT = 2.0  # seconds: on the secure desktop, Piper not ready by then means the Windows voice
 # Sentence pieces synthesized with Piper kept in memory: going back to an element (Tab forward and
@@ -170,6 +172,9 @@ class Speaker:
         self._output = 0.0                # latency declared by the audio stream, in seconds
         self._hz = 0                      # frequency of the audio stream, when the voice is ready
         self._stream = None               # the audio stream (None when mute): kept alive here
+        self._turns = 0                   # times the audio was asked for (_play): a dead output stops asking
+        self._consumer: threading.Thread | None = None  # who takes the audio while there is no stream (_injected)
+        self._unwatched = threading.Event()  # set: the output is no longer watched (_watch_output)
         # Pieces already synthesized (Piper or Windows voice), by (text, speed, breath): sentences prepared in advance
         # stay always, the last pieces said until _REMEMBER newer ones arrive.
         self._cache: dict[tuple[str, int, bool], np.ndarray] = {}
@@ -522,6 +527,8 @@ class Speaker:
         from .mac import apple_voice
 
         self._stream, hz, _ = self._open()
+        if not self.mute:
+            threading.Thread(target=self._watch_output, args=(hz,), name="audio-output", daemon=True).start()
 
         def apple(text: str, v: int, fixed: bool = False):
             # From memory like the Windows voices: a letter said before is there at once.
@@ -780,36 +787,99 @@ class Speaker:
 
     def _open_mac(self):
         """The audio stream on the Mac: CoreAudio's default output at 48 kHz, otherwise at 22 kHz. The
-        format (the third value) is SAPI's: there is none here."""
-        import sounddevice as sd
-
+        format (the third value) is SAPI's: there is none here. Without an output _watch_output looks for one."""
         for hz in (48000, 22050):
             try:
-                stream = sd.OutputStream(samplerate=hz, channels=1, dtype="int16", latency="low", callback=self._play)
-                stream.start()
-                self._output = float(stream.latency)
-                return stream, hz, None
+                return self._open_default(hz), hz, None
             except Exception as e:
                 log.info("Audio output at %d Hz not available (%s)", hz, e)
-        log.warning("No audio output: the reader stays silent")
+        log.warning("No audio output: the reader stays silent until there is one")
         error_signal()
-        return self._injected(22050), 22050, None
+        return self._injected(48000), 48000, None  # the rate is for good: the voice is made for it
+
+    def _open_default(self, hz: int):
+        """The Mac's default output, already playing. Raises if there is none."""
+        import sounddevice as sd
+
+        stream = sd.OutputStream(samplerate=hz, channels=1, dtype="int16", latency="low", callback=self._play)
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        self._output = float(stream.latency)
+        return stream
+
+    def _watch_output(self, hz: int) -> None:
+        """macOS, on a thread of its own: an output that vanishes (headphones turned off) just stops asking for the
+        audio, without an error, and one that was not there at the start can arrive later. After OUTPUT_QUIET looks
+        without a request the default output is opened again, and so on until one plays. The looks are counted,
+        not the seconds: a process that was held back as a whole has missed its looks too."""
+        seen, quiet, lost = self._turns, 0, self._stream is None
+        while not self._unwatched.wait(OUTPUT_LOOK):
+            if self._stream is not None and self._turns != seen:
+                seen, quiet = self._turns, 0
+                if lost:
+                    lost = False
+                    log.info("The audio output is back")
+                continue
+            quiet += 1
+            if quiet < OUTPUT_QUIET:
+                continue
+            if not lost:
+                lost = True
+                log.warning("The audio output has stopped: looking for another one")
+            quiet = 0
+            try:
+                self._reopen(hz)
+            except Exception as e:
+                log.debug("No audio output yet (%s)", e)
+                if self._consumer is None or not self._consumer.is_alive():
+                    self._injected(hz)  # what is said meanwhile is lost, not kept for later
+            seen = self._turns
+
+    def _reopen(self, hz: int) -> None:
+        """Opens the default output again, at the rate the voice is made for (CoreAudio converts it). PortAudio
+        lists the outputs only when it starts, so it is started again: that kills every stream of the process, and
+        the reader has only this one (stt.py and tts.py are the assistant's, another process). Never with
+        self._lock held: closing waits for the callback, which takes it."""
+        import sounddevice as sd
+
+        old, self._stream = self._stream, None
+        if old is not None:
+            for end in (old.abort, old.close):
+                try:
+                    end()
+                except Exception:
+                    log.debug("Audio stream not closed", exc_info=True)
+        try:
+            sd._terminate()
+        except Exception:
+            log.debug("PortAudio was not running", exc_info=True)  # the last start failed
+        sd._initialize()
+        self._stream = self._open_default(hz)
+
+    def stop_output_watch(self) -> None:
+        """The output is no longer opened again (the tests)."""
+        self._unwatched.set()
 
     def _injected(self, hz: int):
         """Without speakers (or in a test): the audio is consumed all the same at real pace, so "is speaking"
-        and the timings have the same meaning."""
+        and the timings have the same meaning. It ends when there is a real stream: the two would share the audio."""
         def consume() -> None:
             out = np.zeros((hz // 100, 1), np.int16)
-            while True:
+            while self._stream is None:
                 self._play(out, len(out))
                 time.sleep(0.01)
 
-        threading.Thread(target=consume, name="voce-muta", daemon=True).start()
+        self._consumer = threading.Thread(target=consume, name="voce-muta", daemon=True)
+        self._consumer.start()
         return None
 
     def _play(self, out, frames, *_):
         """Called by the sound card every few milliseconds: delivers the next samples. Reading first;
         the assistant's answer only when the reading is silent."""
+        self._turns += 1
         ended_up, started_ones = [], []
         with self._lock:
             wait = None
