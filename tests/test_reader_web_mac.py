@@ -238,6 +238,67 @@ def test_the_mode_changed_from_the_menu_bar_leaves_the_keys_to_it(mac, monkeypat
     assert mac.keys.quick_ones == web._NAVIGATION_KEYS
 
 
+@pytest.mark.parametrize("typing", [False, True])
+def test_a_menu_that_never_says_it_closed_is_forgotten_with_grillo_space(browser, modes, typing):
+    """Its AXMenuClosed is lost: the keys of the page stay off, and Grillo+Space brings back browse mode at once."""
+    l = browser.l
+    l.signals = browser.signals
+    l.signals.notification = lambda element, name, info: later.append((element, name))
+    later, l.web.typing = [], typing
+    browser.send(browser.menu, "AXMenuOpened")
+    assert l.web.held and l.keys.quick_ones is None
+    l.change_mode()
+    assert l.voice.spoken == [_("browse mode")] and l.keys.quick_ones == web._NAVIGATION_KEYS
+    for element, name in later:  # the notifications' thread forgets it too
+        browser.send(element, name)
+    assert modes == [True, False] and not l._menu_up and l.keys.quick_ones == web._NAVIGATION_KEYS
+    l.change_mode()  # from now on it changes mode as ever
+    assert l.voice.spoken[-1] == _("focus mode")
+
+
+def test_grillo_space_with_a_menu_open_leaves_it_the_keys(browser, monkeypatch):
+    browser.send(browser.menu, "AXMenuOpened")
+    monkeypatch.setattr(events, "menu_open", lambda: True)
+    browser.l.change_mode()
+    assert browser.l.web.held and browser.l.keys.quick_ones is None
+
+
+@pytest.mark.parametrize("key", ["esc", "grillo+space"])
+def test_a_menu_item_of_the_page_is_left_for_browse_mode(mac, key):
+    """Tab onto a link with role=menuitem: focus mode, as on Windows, and the way back works."""
+    item = card(5, MENU_ITEM, "Prodotti", menu=True, di_pagina=True, classe="AXMenuItem")
+    entry = _entry("Prodotti", MENU_ITEM)
+    entry.rid = (5,)
+    mac.engine.index.by_rid[(5,)] = len(mac.engine.index.voices)
+    mac.engine.index.voices.append(entry)
+    mac.focus(PAGE)
+    mac.voice.spoken.clear()
+    mac.front[0], mac.now[0] = SAFARI, item
+    mac._menu(item, time.perf_counter())
+    assert mac.voice.spoken == [reader.phrase(item), _("focus mode")] and mac.keys.quick_ones == web._TYPING_KEYS
+    if key == "esc":
+        press(mac, "esc")
+    else:
+        mac.change_mode()
+    assert mac.voice.spoken[-1] == _("browse mode") and mac.keys.quick_ones == web._NAVIGATION_KEYS
+    mac.voice.spoken.clear()
+    mac.focus({k: v for k, v in item.items() if k not in ("menu", "di_pagina")})  # looked at again after a key
+    assert mac.voice.spoken == [] and mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_the_next_item_of_a_menu_of_the_page_is_said_once(mac):
+    """A look at the focus comes before the notification of the item, which says also its place."""
+    first = card(5, MENU_ITEM, "Prodotti", menu=True, di_pagina=True, posizione=1, quanti=2)
+    second = card(6, MENU_ITEM, "Prezzi", menu=True, di_pagina=True, posizione=2, quanti=2)
+    mac.focus(PAGE)
+    mac._menu(first, time.perf_counter())
+    mac.voice.spoken.clear()
+    mac.focus({k: v for k, v in second.items() if k not in ("menu", "di_pagina", "posizione", "quanti")})
+    assert mac.voice.spoken == []
+    mac._menu(second, time.perf_counter())
+    assert mac.voice.spoken == [reader.phrase(second)]
+
+
 def test_an_element_put_off_before_a_menu_is_put_off_again_after_it(mac):
     passing = card(90, 50032, "Finestra")
     mac.focus(passing)

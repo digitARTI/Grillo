@@ -693,6 +693,10 @@ def test_the_focus_the_index_does_not_have(browser, monkeypatch):
         return AxEngine().in_page(empty, {"rid": ax.identity(el)})
 
     assert in_page(note) and in_page(group) and in_page(browser.window)
+    drawn = Node("AXMenuItem")
+    browser.show(Node("AXWebArea", Node("AXMenu", drawn), Node("AXGroup", note, group, Node("AXPopUpButton", Node(
+        "AXMenu", item)))))
+    assert in_page(drawn)  # role=menuitem: no menu is open
     assert in_page(browser.bar) is False and in_page(item) is False
     browser.focus = group
     assert AxEngine().in_page(empty, {"rid": ax.identity(note)}) is None  # not known

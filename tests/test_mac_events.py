@@ -782,6 +782,27 @@ def test_a_menu_is_open_while_the_bar_has_a_title_selected(fake_ax, monkeypatch)
     assert events.menu_open() is True
 
 
+@pytest.mark.parametrize("around, page", [("AXGroup", True), ("AXMenu", True), ("AXPopUpButton", False), (None, False)])
+def test_a_menu_item_of_a_page_is_not_an_open_menu(fake_ax, monkeypatch, around, page):
+    """A link with role=menuitem, or a menu that the page draws; not the items of its drop-downs, nor a native menu."""
+    item = Node("AXMenuItem", AXTitle="Prodotti")
+    menu = Node("AXMenu", [item])
+    Node("AXWebArea", [Node(around, [menu])]) if around else Node("AXWindow", [menu])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=item))
+    assert events.menu_open() is not page
+    assert bool(events.menu_card(item).get("di_pagina")) is page
+
+
+def test_menus_can_be_forgotten(menus, signals):
+    menu = Node("AXMenu")
+    signals.forget_menus()
+    assert menus() == []
+    assert menus((menu, "AXMenuOpened")) == [True]
+    signals.forget_menus()
+    assert menus((menu, "AXMenuClosed")) == [False]  # once
+    assert menus((menu, "AXMenuOpened")) == [True]
+
+
 def test_menu_items_are_not_expandable(fake_ax):
     """Seen live: macOS answers AXExpanded False for every menu item, and the reader said "submenu" for each one
     (twice for the titles of the bar, which have their menu)."""

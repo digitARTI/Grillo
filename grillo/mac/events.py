@@ -589,9 +589,11 @@ def status_bar(window: int) -> str:
 POLL = 0.25  # seconds between two looks at the app in front, for when NSWorkspace does not say it
 _TRUST_WORKSPACE = 0.5  # seconds after an NSWorkspace switch without looking (the look could still see the old app)
 _EVENT_QUEUE = 500  # notifications waiting beyond which, with their reader stopped, the new ones are dropped
+_FORGET_MENUS = "GrilloForgetMenus"  # queued by Signals.forget_menus
 _SWITCHED = "AXApplicationActivated"  # queued when the observer moves to another app: its focus is asked again
 _MENU_ROLES = {"AXMenuItem", "AXMenuBarItem"}
 _MENUS = {"AXMenuBar", "AXMenu"}
+_PAGE_LEVELS = 100  # how far up from a menu item its web page is looked for
 _MENU_COUNT = 100  # items beyond which a menu's items are not counted (one call to the app for each)
 _HIGH_PRIORITY = 90  # NSAccessibilityPriorityHigh: the app asks to cut what is being said
 # Seconds before trying again to observe an app in front that could not be observed (hung, or still starting): one
@@ -848,13 +850,17 @@ class Signals(_Notifications):
             if self.on_menu_open:
                 self.on_menu_open(False)
 
+    def forget_menus(self) -> None:
+        """No menu is open, whatever the notifications have said (one may be lost). From any thread."""
+        self.notification(None, _FORGET_MENUS, None)
+
     def _item_said(self, item) -> None:
         if self._open_menus:
             self._items_said |= {ax.identity(item)}
 
     def _stale_item(self, item) -> bool:
-        """True for an item already said, of a menu that is not the open one. Chrome gives a drop-down two menus: the one
-        that opens, and the one of the page under the button, which sends the focus of its old item again at every key.
+        """True for an item already said, of a menu that is not the open one. Chrome gives a drop-down two menus: the
+        one that opens, and the one of the page under the button, which sends the focus of its old item at every key.
         Its first time counts: it may be the only one to say where the arrows start from."""
         return (bool(self._open_menus) and ax.identity(item) in self._items_said
                 and ax.identity(ax.attr(item, "AXParent")) not in self._open_menus)
@@ -868,6 +874,9 @@ class Signals(_Notifications):
             self.on_window(ax.number(ax.pid_of(element), element))
         if name == "AXMenuOpened":
             self._menu_opened(element)
+            return
+        if name == _FORGET_MENUS:
+            self._menus_closed()
             return
         if name == "AXMenuClosed":
             menu = ax.identity(element)
@@ -924,9 +933,23 @@ def menu_open() -> bool:
     return _ask(_menu_open_here, False)
 
 
+def in_page(el) -> bool:
+    """True if a menu item, or a menu, is one that a web page draws (role=menuitem): the focus is on it as on a link,
+    and no menu is open. The items under a drop-down button are those of its menu."""
+    for _level in range(_PAGE_LEVELS):
+        role, parent = ax.attrs(el, ["AXRole", "AXParent"])
+        if role == "AXWebArea":
+            return True
+        if role == "AXPopUpButton" or parent is None:
+            return False
+        el = parent
+    return False
+
+
 def _menu_open_here() -> bool:
     application = ax.app(ax.focused_pid())
-    if ax.attr(ax.attr(application, "AXFocusedUIElement"), "AXRole") in _MENUS | _MENU_ROLES:
+    focused = ax.attr(application, "AXFocusedUIElement")
+    if ax.attr(focused, "AXRole") in _MENUS | _MENU_ROLES and not in_page(focused):
         return True
     return any(ax.attr(title, "AXSelected") is True
                for title in ax.attr(ax.attr(application, "AXMenuBar"), "AXChildren") or [])
@@ -934,10 +957,12 @@ def _menu_open_here() -> bool:
 
 def menu_card(el) -> dict | None:
     """The card of a menu item, with the keys of menu.voice: "menu", its place among the items (the separators, items
-    without a name, do not count) and "submenu" in di_menu. None for a separator."""
+    without a name, do not count) and "submenu" in di_menu; "di_pagina" if a web page draws it. None for a separator."""
     d = describe(el)
     if not d["nome"]:
         return None
+    if in_page(el):
+        d["di_pagina"] = True
     extras = list(d.get("di_menu", []))
     if any(ax.attr(c, "AXRole") == "AXMenu" for c in ax.attr(el, "AXChildren") or []):
         extras.append(_("submenu"))

@@ -1410,8 +1410,10 @@ class Reader:
         self._verify = 0.0
         self._nav = None
         u = self._last_element
+        in_page = bool(platform.MAC and d.get("di_pagina") and not self._menu_up)  # an element as the others
         if platform.MAC:
             self._deferred = None
+        if platform.MAC and not in_page:
             if self.keys is not None:
                 self.keys.quick_ones = None  # the focus can stay on the page, but the keys are the menu's
             if self.web is not None:
@@ -1427,6 +1429,9 @@ class Reader:
         log.info("Menu: %s", text)
         self.voice.say(text, since=since)
         self._element_to_braille(d)
+        if in_page:  # after its name: the page says the mode
+            self._focus_module(d)
+            self.module.on_focus(d, _foreground())
 
     def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False, alt: bool = False,
                from_bar: bool = False) -> None:
@@ -1701,8 +1706,8 @@ class Reader:
             # item and the next of its open drop-down (see focus.py). They are said only if the focus stays there;
             # the whole desktop never, but we keep looking until Windows can answer better.
             desktop = focus.root(d)
-            # On macOS an item of an open menu: its own notification is coming, with its place in the menu (_menu).
-            item = platform.MAC and self._menu_up and d.get("tipo") == menu.MENU_ITEM
+            # On macOS an item of a menu: its own notification is coming, with its place in the menu (_menu).
+            item = platform.MAC and d.get("tipo") == menu.MENU_ITEM
             late = platform.MAC and self._value_late(d)
             if desktop or focus.is_passing(d) or focus.is_returning(self._last_element, d) or item or late:
                 if not (self._deferred and same(d, self._deferred[0])):
@@ -1745,7 +1750,8 @@ class Reader:
         also a choice in the menu bar with the focus on a drop-down button: that one never gets the value, and is said
         after LATE_VALUE."""
         u = self._last_element
-        return bool(u and u.get("menu") and self._vk != VK["esc"] and d.get("tipo") == _COMBO_BOX
+        return bool(u and u.get("menu") and not u.get("di_pagina") and self._vk != VK["esc"]
+                    and d.get("tipo") == _COMBO_BOX
                     and " ".join(str(d.get("valore") or "").split()) != u.get("nome"))
 
     # --- web pages (web.py) ---------------------------------------------------------------------
@@ -1885,6 +1891,11 @@ class Reader:
 
     def change_mode(self) -> None:
         in_menu = platform.MAC and self.module.menu_open(self._last_element)
+        if platform.MAC and self.web.held and not in_menu and not events.menu_open():
+            # A menu has closed without saying it: the keys of the page are off, and what is asked for is browse mode.
+            self._menu_up = self.web.held = False
+            self.signals.forget_menus()
+            self.web.typing = True
         self.web.change()
         if in_menu:
             self.keys.quick_ones = None  # the mode is for after the menu: now the keys are its own

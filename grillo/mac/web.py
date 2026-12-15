@@ -105,7 +105,7 @@ def _in_page(index: web.Index, d: dict) -> bool | None:
     window, el = ax.element(index.hwnd), events._focused()
     if window is None or el is None or ax.identity(el) != d.get("rid"):
         return None  # it has moved meanwhile: its own notification is coming
-    if ax.attr(el, "AXRole") in events._MENUS | events._MENU_ROLES:
+    if ax.attr(el, "AXRole") in events._MENUS | events._MENU_ROLES and not events.in_page(el):
         return False  # an open drop-down menu is inside its button, but the keys are the menu's
     if ax.same(el, window):
         # The browser may really give the focus to its window (a link that opened another page); but events._focused
