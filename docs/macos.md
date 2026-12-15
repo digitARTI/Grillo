@@ -21,7 +21,8 @@ Not yet on the Mac: PowerShell, and the three tools that read web pages as pages
 ## What the reader does
 
 It says the element that has the focus, what changes after a key, the text at the cursor, the menus and the
-notices of the apps, with the commands of [the reader's guide](reader.md). The Grillo key is Caps Lock. While the
+notices of the apps, with most of the commands of [the reader's guide](reader.md); those that do not work are
+[listed below](#not-yet-in-the-mac-reader). The Grillo key is Caps Lock. While the
 reader runs VoiceOver is off: Grillo turns it off at the start and turns it on again when it closes, if it was on.
 Grillo + F5 hands the Mac to VoiceOver, and back.
 
@@ -39,8 +40,21 @@ Grillo + F5 hands the Mac to VoiceOver, and back.
 - The start of the page is read first, so the keys work before the rest is there: after about 0.1 seconds on a
   GitHub page, half a second on a Wikipedia page of 27,000 elements.
 
-Not yet on the Mac: reading the text of a page by character and by word, the pages that other apps show (Mail,
-Teams, Slack), and braille displays.
+### Not yet in the Mac reader
+
+- Reading the text of a page by character and by word, and the pages that other apps show (Mail, Teams, Slack).
+- Screen review (Grillo + Shift + R) and the text read from the pixels (Grillo + Shift + B).
+- The rotor on the touchpad (Grillo + Shift + T). The rotor with the arrow keys works.
+- The status bar (Grillo + End).
+- The model's answers: describing the screen (Grillo + D) or an image (Grillo + Shift + D), the summary
+  (Grillo + R), a question about the screen (Grillo + G).
+- The keys that need the whole Grillo, because on the Mac the reader starts alone: talking to the assistant
+  (Grillo + V), its last answer (Grillo + H), stopping it (Grillo + Esc), the Grillo menu (Grillo + N) and the
+  updates (Grillo + U). Grillo + 1 says the commands aloud instead of opening the window.
+- Giving a name to an element (Grillo + E, Grillo + Shift + E) when its app gives it no identifier.
+- Braille displays.
+- What the reader does for single Windows programs: the charts of Task Manager (Grillo + Shift + G), the position
+  in Audacity (Grillo + P), LibreOffice, and Java programs through their bridge.
 
 ## Starting it
 

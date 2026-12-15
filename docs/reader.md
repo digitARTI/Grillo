@@ -118,8 +118,10 @@ mode; with Shift the letters go backwards)
 - **L**: the next list
 - **Up and down arrow**: one element at a time
 - **Enter, Space**: activates the element
-- **Control plus Alt plus arrow keys** (on the Mac, Control plus Option): in tables, one cell at a time
+- **Control plus Alt plus arrow keys**: in tables, one cell at a time
 - **Esc**: from focus mode goes back to browse mode
+
+On the Mac the Alt key is Option: in tables you press Control + Option + arrow keys.
 
 **Screen review, without the Grillo key** (after Grillo + Shift + R, until you leave)
 
@@ -216,7 +218,9 @@ touchpad](#the-rotor-on-the-touchpad))
     elements.
   - Live regions, the parts of a page that change by themselves, are read when they change. If something was added at
     the end, as in a chat, you hear only that. The urgent ones interrupt the voice.
-  - What is missing on the Mac is in [macos.md](macos.md).
+  - Not all the commands of this guide work on the Mac: screen review, the text read from the pixels, the touchpad
+    rotor, the status bar, the questions to the model and the braille display are among those missing. The whole list
+    is in [macos.md](macos.md#not-yet-in-the-mac-reader).
 - **Classic Windows menus** ([grillo/menu.py](../grillo/menu.py)): the items of drop-down and right-click menus
   are read from the classic Windows event, because with the menu open UI Automation keeps pointing at the menu
   bar item. You hear the name, then «checked», «submenu», the shortcut, «unavailable» and the position: «New,

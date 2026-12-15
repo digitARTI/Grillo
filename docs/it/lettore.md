@@ -118,8 +118,10 @@ navigazione; con Maiuscolo le lettere vanno all'indietro)
 - **L**: l'elenco successivo
 - **Freccia su e giù**: un elemento alla volta
 - **Invio, Spazio**: attiva l'elemento
-- **Control più Alt più frecce** (sul Mac, Control più Opzione): nelle tabelle, una cella alla volta
+- **Control più Alt più frecce**: nelle tabelle, una cella alla volta
 - **Esc**: dalla modalità di scrittura torna alla navigazione
+
+Sul Mac il tasto Alt è Opzione: nelle tabelle si preme Control + Opzione + frecce.
 
 **Revisione dello schermo, senza tasto Grillo** (dopo Grillo + Maiuscolo + R, finché non si esce)
 
@@ -220,7 +222,9 @@ touchpad](#il-rotore-sul-touchpad))
     Wikipedia da 27.000 elementi.
   - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano. Se si è aggiunto
     qualcosa in fondo, come in una chat, si sente solo quello. Quelle urgenti interrompono la voce.
-  - Cosa manca sul Mac è scritto in [macos.md](../macos.md) (in inglese).
+  - Sul Mac non funzionano tutti i comandi di questa guida: mancano tra gli altri la revisione dello schermo, le
+    scritte lette dai pixel, il rotore sul touchpad, la barra di stato, le domande al modello e la barra braille.
+    L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la

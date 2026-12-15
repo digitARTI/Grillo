@@ -187,7 +187,7 @@ another reader already open.
 - [The signed installer](docs/installer.md): how the installer is built and signed.
 - [Compatibility contracts](docs/compat-contracts.md): the names that stay on disk from Grillo 0.1.x, and what
   happens to each one.
-- [The assistant on macOS](docs/macos.md): a preview, from the source code: the assistant only, without the reader.
+- [Grillo on macOS](docs/macos.md): a preview, only from the source code: the assistant and part of the screen reader.
 - The user guide in Italian: [docs/it](docs/it/lettore.md).
 
 ## Contributing
