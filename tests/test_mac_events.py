@@ -550,6 +550,30 @@ def test_announcements_with_on_notification_keep_the_text_and_the_priority(watch
     assert said == [("Riga 1\nRiga 2", 42, True), ("Fatto", 42, False)]
 
 
+def test_the_menu_bar_walked_with_the_keys_goes_to_on_menu(signals):
+    """Seen live in TextEdit (Ctrl+F2, arrows): the focus stays on the document and only the bar, then the open menu,
+    says that its selected child changed."""
+    titles = [Node("AXMenuBarItem", AXTitle=t) for t in ("Apple", "TextEdit", "File")]
+    bar = Node("AXMenuBar", children=titles, AXSelectedChildren=[titles[2]])
+    items = [Node("AXMenuItem", AXTitle="Nuovo"), Node("AXMenuItem", AXTitle="Apri…")]
+    menu = Node("AXMenu", children=items, AXSelectedChildren=[items[1]])
+    signals.notification(bar, "AXSelectedChildrenChanged", None)
+    signals.notification(menu, "AXSelectedChildrenChanged", None)
+    assert soon(lambda: len(signals.menus) == 2)
+    file_menu, open_item = signals.menus
+    assert file_menu["nome"] == "File" and (file_menu["posizione"], file_menu["quanti"]) == (3, 3)
+    assert open_item["nome"] == "Apri…" and open_item["posizione"] == 2
+    assert signals.said == []
+
+
+def test_a_menu_without_a_selected_child_says_nothing(signals):
+    signals.notification(Node("AXMenuBar", children=[Node("AXMenuBarItem", AXTitle="File")]),
+                         "AXSelectedChildrenChanged", None)  # the bar left with Esc
+    signals.notification(Node("AXList"), "AXSelectedChildrenChanged", None)  # not a menu: the focus is asked
+    assert soon(lambda: signals.said == ["focus"])
+    assert signals.menus == []
+
+
 def test_a_menu_is_open_while_the_bar_has_a_title_selected(fake_ax, monkeypatch):
     titles = [Node("AXMenuBarItem", AXTitle="Apple"), Node("AXMenuBarItem", AXTitle="File")]
     app = Node("AXApplication", children=[Node("AXMenuBar", children=titles)],

@@ -747,6 +747,15 @@ class Signals(_Notifications):
         super().__init__()
 
     def _one(self, name: str, element, info, t: float) -> None:
+        if name == "AXSelectedChildrenChanged" and self.on_menu and ax.attr(element, "AXRole") in _MENUS:
+            # The bar walked with the keys (Ctrl+F2, arrows) and the menus opened from it: the focus stays where
+            # it was (the document), only the bar or the menu says that its selected child changed.
+            chosen = next((c for c in ax.attr(element, "AXSelectedChildren") or []
+                           if ax.attr(c, "AXRole") in _MENU_ROLES), None)
+            d = menu_card(chosen) if chosen is not None else None
+            if d:
+                self.on_menu(d, t)
+            return
         if name in ("AXMenuItemSelected", "AXFocusedUIElementChanged") and self.on_menu:
             if ax.attr(element, "AXRole") in _MENU_ROLES:
                 d = menu_card(element)
