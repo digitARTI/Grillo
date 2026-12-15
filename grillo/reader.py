@@ -16,6 +16,7 @@ import logging
 import os
 import queue
 import re
+import sys
 import threading
 import time
 from collections import deque
@@ -38,7 +39,8 @@ from .keys import ALT, CTRL, SHIFT, VK, WIN, TablePerLanguage, Keys
 
 log = logging.getLogger("grillo.reader")
 log_bar = logging.getLogger("grillo.barra.reader")  # it also ends up in logs/braille.log
-user32 = ctypes.WinDLL("user32", use_last_error=True)
+WINDOWS = sys.platform == "win32"
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None  # on macOS: not there, not called
 
 def _roles() -> dict[int, str]:
     return {50000: _("button"), 50001: _("calendar"), 50002: _("check box"), 50003: _("combo box"),
@@ -405,7 +407,7 @@ def _title(hwnd: int) -> str:
     return focus.title_to_say(buf.value.strip(), class_name.value)
 
 
-_WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+_WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM) if WINDOWS else None
 
 
 def front_processes() -> set[int]:

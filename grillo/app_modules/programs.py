@@ -8,14 +8,19 @@ no psutil. A process that cannot be opened (protected, already finished) has no 
 
 import ctypes
 import ntpath
+import sys
 from ctypes import wintypes
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-kernel32.OpenProcess.restype = ctypes.c_void_p
-kernel32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.LPWSTR,
-                                                ctypes.POINTER(wintypes.DWORD)]
-kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+WINDOWS = sys.platform == "win32"
+
+# On macOS these Windows libraries do not exist: the functions that use them are not called there.
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True) if WINDOWS else None
+if WINDOWS:
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.QueryFullProcessImageNameW.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.LPWSTR,
+                                                    ctypes.POINTER(wintypes.DWORD)]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
 
 MAX_ENTRIES = 200  # entries beyond which the cache is emptied: pids are reused, and the open processes are not many
 

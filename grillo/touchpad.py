@@ -38,9 +38,12 @@ from .i18n import _
 
 log = logging.getLogger("grillo.touchpad")
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-hid = ctypes.WinDLL("hid")
+WINDOWS = sys.platform == "win32"
+
+# On macOS these Windows libraries do not exist: the functions that use them are not called there.
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True) if WINDOWS else None
+hid = ctypes.WinDLL("hid") if WINDOWS else None
 
 
 _SPI_GET, _SPI_SET = 0x00AE, 0x00AF            # SPI_GETTOUCHPADPARAMETERS, SPI_SETTOUCHPADPARAMETERS
@@ -115,39 +118,40 @@ class _RAWINPUTHEADER(ctypes.Structure):
                 ("wParam", wintypes.WPARAM)]
 
 
-HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
-user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, ctypes.c_void_p, wintypes.DWORD]
-user32.SetWindowsHookExW.restype = ctypes.c_void_p
-user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
-user32.CallNextHookEx.restype = ctypes.c_ssize_t
-user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
-user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
-                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
-                                   ctypes.c_void_p, ctypes.c_void_p]
-user32.CreateWindowExW.restype = ctypes.c_void_p
-user32.DestroyWindow.argtypes = [ctypes.c_void_p]
-user32.GetRawInputData.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p, ctypes.POINTER(wintypes.UINT),
-                                   wintypes.UINT]
-user32.GetRawInputData.restype = wintypes.UINT
-user32.GetRawInputDeviceInfoW.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p,
-                                          ctypes.POINTER(wintypes.UINT)]
-user32.GetRawInputDeviceInfoW.restype = wintypes.UINT
-kernel32.GetModuleHandleW.restype = ctypes.c_void_p
-kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
-hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(HIDP_CAPS)]
-hid.HidP_GetCaps.restype = ctypes.c_long
-hid.HidP_GetValueCaps.argtypes = [ctypes.c_int, ctypes.POINTER(HIDP_VALUE_CAPS), ctypes.POINTER(wintypes.USHORT),
-                                  ctypes.c_void_p]
-hid.HidP_GetValueCaps.restype = ctypes.c_long
-hid.HidP_GetUsageValue.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, wintypes.USHORT,
+HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM) if WINDOWS else None
+if WINDOWS:
+    user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, ctypes.c_void_p, wintypes.DWORD]
+    user32.SetWindowsHookExW.restype = ctypes.c_void_p
+    user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+    user32.CallNextHookEx.restype = ctypes.c_ssize_t
+    user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+    user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
+                                       ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+                                       ctypes.c_void_p, ctypes.c_void_p]
+    user32.CreateWindowExW.restype = ctypes.c_void_p
+    user32.DestroyWindow.argtypes = [ctypes.c_void_p]
+    user32.GetRawInputData.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p, ctypes.POINTER(wintypes.UINT),
+                                       wintypes.UINT]
+    user32.GetRawInputData.restype = wintypes.UINT
+    user32.GetRawInputDeviceInfoW.argtypes = [ctypes.c_void_p, wintypes.UINT, ctypes.c_void_p,
+                                              ctypes.POINTER(wintypes.UINT)]
+    user32.GetRawInputDeviceInfoW.restype = wintypes.UINT
+    kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(HIDP_CAPS)]
+    hid.HidP_GetCaps.restype = ctypes.c_long
+    hid.HidP_GetValueCaps.argtypes = [ctypes.c_int, ctypes.POINTER(HIDP_VALUE_CAPS), ctypes.POINTER(wintypes.USHORT),
+                                      ctypes.c_void_p]
+    hid.HidP_GetValueCaps.restype = ctypes.c_long
+    hid.HidP_GetUsageValue.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, wintypes.USHORT,
+                                       ctypes.POINTER(wintypes.ULONG), ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
+    hid.HidP_GetUsageValue.restype = ctypes.c_long
+    hid.HidP_GetUsages.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, ctypes.POINTER(wintypes.USHORT),
                                    ctypes.POINTER(wintypes.ULONG), ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
-hid.HidP_GetUsageValue.restype = ctypes.c_long
-hid.HidP_GetUsages.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, ctypes.POINTER(wintypes.USHORT),
-                               ctypes.POINTER(wintypes.ULONG), ctypes.c_void_p, ctypes.c_void_p, wintypes.ULONG]
-hid.HidP_GetUsages.restype = ctypes.c_long
-hid.HidP_GetSpecificButtonCaps.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, wintypes.USHORT,
-                                           ctypes.c_void_p, ctypes.POINTER(wintypes.USHORT), ctypes.c_void_p]
-hid.HidP_GetSpecificButtonCaps.restype = ctypes.c_long
+    hid.HidP_GetUsages.restype = ctypes.c_long
+    hid.HidP_GetSpecificButtonCaps.argtypes = [ctypes.c_int, wintypes.USHORT, wintypes.USHORT, wintypes.USHORT,
+                                               ctypes.c_void_p, ctypes.POINTER(wintypes.USHORT), ctypes.c_void_p]
+    hid.HidP_GetSpecificButtonCaps.restype = ctypes.c_long
 _DIM_BUTTON_CAPS = 72                         # sizeof(HIDP_BUTTON_CAPS): we only need to know whether it is there
 
 

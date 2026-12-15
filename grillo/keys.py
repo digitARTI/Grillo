@@ -13,6 +13,7 @@ whether the key is for Grillo, the rest is done elsewhere.
 
 import ctypes
 import logging
+import sys
 import threading
 import time
 from collections.abc import Mapping
@@ -25,9 +26,12 @@ from .settings import read
 
 log = logging.getLogger("grillo.keys")
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+WINDOWS = sys.platform == "win32"
+
+# On macOS these Windows libraries do not exist: the functions that use them are not called there.
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True) if WINDOWS else None
+HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM) if WINDOWS else None
 
 
 class _KBD(ctypes.Structure):
@@ -35,16 +39,17 @@ class _KBD(ctypes.Structure):
                 ("time", wintypes.DWORD), ("extra", ctypes.c_void_p)]
 
 
-user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, ctypes.c_void_p, wintypes.DWORD]
-user32.SetWindowsHookExW.restype = ctypes.c_void_p
-user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
-user32.CallNextHookEx.restype = ctypes.c_ssize_t
-user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
-user32.GetKeyboardLayout.restype = ctypes.c_void_p
-user32.ToUnicodeEx.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.LPWSTR, ctypes.c_int,
-                               wintypes.UINT, ctypes.c_void_p]
-kernel32.GetModuleHandleW.restype = ctypes.c_void_p
-kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+if WINDOWS:
+    user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, ctypes.c_void_p, wintypes.DWORD]
+    user32.SetWindowsHookExW.restype = ctypes.c_void_p
+    user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM]
+    user32.CallNextHookEx.restype = ctypes.c_ssize_t
+    user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+    user32.GetKeyboardLayout.restype = ctypes.c_void_p
+    user32.ToUnicodeEx.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.LPWSTR, ctypes.c_int,
+                                   wintypes.UINT, ctypes.c_void_p]
+    kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
 
 _DOWN = (0x0100, 0x0104)  # WM_KEYDOWN, WM_SYSKEYDOWN
 _REINSTALL = 0x8001        # WM_APP + 1: to the hook's thread, "put the hook back"
