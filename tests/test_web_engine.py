@@ -250,6 +250,22 @@ def test_uia_from_the_table_itself_the_first_cell(grid, motion):
     assert grid.asked == ["Prezzi.pattern", "Voce.name", "Voce.rid"]
 
 
+@pytest.mark.parametrize("answer, read_again", [(False, False), (None, True), (True, True)])
+def test_a_focus_known_to_be_outside_does_not_read_the_page_again(page, answer, read_again):
+    """Typing in the address bar. Not known (always, with UI Automation) or in the page but not in the index: the page
+    may have changed."""
+    asked = []
+    page._request, page.engine.in_page = asked.append, lambda index, d: answer
+    page.index.when -= 2
+    for _letter in range(3):
+        page.on_focus({"rid": ("Indirizzo",), "tipo": web._FIELD}, WINDOW)
+    assert page.inside == bool(answer) and asked == ([WINDOW] * 3 if read_again else [])
+
+
+def test_ui_automation_never_says_that_the_focus_is_outside():
+    assert web.UiaEngine().in_page(None, {"rid": (1,)}) is None  # so on Windows the page is read again, as ever
+
+
 def test_without_an_engine_the_page_asks_ui_automation():
     page = web.Page(None, None, None, {}, None)
     assert isinstance(page.engine, web.UiaEngine) and page.engine.browsers == {"msedge", "chrome"}

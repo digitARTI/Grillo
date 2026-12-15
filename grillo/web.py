@@ -327,10 +327,10 @@ class UiaEngine:
     def focused_element(self):
         return events.focus_element()
 
-    def in_page(self, index: Index, d: dict) -> bool:
-        """True if the browser says that the element with the focus (d: its card), that the index does not have, is in
-        the page. Never asked here: the index alone decides."""
-        return False
+    def in_page(self, index: Index, d: dict) -> bool | None:
+        """Whether the browser says that the element with the focus (d: its card), that the index does not have, is in
+        the page; None if it is not known. Never asked here: the index alone decides."""
+        return None
 
     def focus_kind(self, d: dict) -> int | None:
         """The kind of the element with the focus (d: its card), which decides between browsing and typing."""
@@ -396,6 +396,7 @@ class Page:
 
     engine = UiaEngine()  # it has no state: one for all the pages built without an engine
     held = False  # macOS: a menu is open over the page, and the keys are the menu's (set from another thread)
+    _elsewhere = False  # the engine has just said that the focus is outside the page (only on macOS: see in_page)
     _unlisted: tuple = ()  # the element with the focus, if it is in the page but not in the index (see _evaluate)
 
     def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable, engine=None):
@@ -532,7 +533,8 @@ class Page:
         pos = index.by_rid.get(rid) if rid else None
         known = pos is not None or (bool(rid) and rid == index.doc_rid)
         # Not in the index (partial, or old): the engine may know that it is in the page all the same.
-        unlisted = not known and bool(rid) and self.engine.in_page(index, d)
+        answer = self.engine.in_page(index, d) if rid and not known else None
+        unlisted, self._elsewhere = bool(answer), answer is False
         self.inside = known or unlisted
         # Cursor and mode are reviewed only when the focus really goes to another element. The
         # reader looks at the focus after every key too: if each time it brought the cursor back there, the
@@ -571,7 +573,8 @@ class Page:
         if self.held:
             return False
         mine = self._evaluate(d)
-        if (not self.inside or self._unlisted) and time.perf_counter() - index.when > 1.0:
+        unknown = self._unlisted or not (self.inside or self._elsewhere)
+        if unknown and time.perf_counter() - index.when > 1.0:
             self._request(window)  # an element the index does not know: maybe the page has changed
         return mine
 

@@ -693,12 +693,12 @@ def test_the_focus_the_index_does_not_have(browser, monkeypatch):
         return AxEngine().in_page(empty, {"rid": ax.identity(el)})
 
     assert in_page(note) and in_page(group) and in_page(browser.window)
-    assert not in_page(browser.bar) and not in_page(item)
+    assert in_page(browser.bar) is False and in_page(item) is False
     browser.focus = group
-    assert not AxEngine().in_page(empty, {"rid": ax.identity(note)})
+    assert AxEngine().in_page(empty, {"rid": ax.identity(note)}) is None  # not known
     browser.focus = None
     monkeypatch.setattr(events, "_focused", lambda: browser.window)  # what it falls back to
-    assert not AxEngine().in_page(empty, {"rid": ax.identity(browser.window)})
+    assert AxEngine().in_page(empty, {"rid": ax.identity(browser.window)}) is None
 
 
 def test_only_a_text_area_of_a_page_is_a_field_for_the_focus():
