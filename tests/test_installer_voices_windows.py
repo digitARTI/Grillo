@@ -63,6 +63,10 @@ class Helper:
         aside.write_text(text + "\r\n", encoding="utf-8-sig")
         self.sent = time.monotonic()
         os.replace(aside, self.folder / "comando.txt")
+        end = time.monotonic() + 5  # taken by the helper: the next command does not overwrite this one
+        while (self.folder / "comando.txt").exists():
+            assert time.monotonic() < end and self.process.poll() is None, "comando.txt not taken: " + self.output()
+            time.sleep(0.005)
 
     def say(self, family: str, text: str) -> None:
         """The first voice of that family says text."""
@@ -110,8 +114,8 @@ def test_lists_the_same_voices_as_grillo(helper):
     start = time.monotonic()
     helper.lines()
     print(f"voci.txt after {(time.monotonic() - start) * 1000:.0f} ms")
-    found = {(f, n) for f, n, _lang in helper.voices() if f != "solo32"}
-    assert found == {(v["famiglia"], v["nome"]) for v in voices.listing()}
+    found = [(f, n) for f, n, _lang in helper.voices() if f != "solo32"]
+    assert found == [(v["famiglia"], v["nome"]) for v in voices.listing()]  # the same order: the installer keeps it
 
 
 def test_the_list_is_utf8_with_bom_and_the_languages_are_those_of_grillo(helper):
@@ -163,6 +167,17 @@ def test_a_wrong_command_is_ignored(helper):
     assert helper.process.poll() is None
     helper.command("parla\t1\tSì, ancora qui")
     assert helper.said(timeout=5) == "Sì, ancora qui"  # the wrong ones said nothing
+
+
+def test_an_error_in_a_turn_does_not_end_it(helper):
+    helper.voices()
+    (helper.folder / "detto.txt").mkdir()  # detto.txt cannot be written: the turn fails
+    helper.command("parla\t1\tPersa")
+    time.sleep(0.5)
+    assert helper.process.poll() is None
+    (helper.folder / "detto.txt").rmdir()
+    helper.command("parla\t1\tDopo l'errore")
+    assert helper.said(timeout=5) == "Dopo l'errore"
 
 
 def test_it_ends_with_esci(helper):

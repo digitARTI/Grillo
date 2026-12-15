@@ -174,29 +174,36 @@ $elenco = Elenco
 ScriviElenco $elenco
 $voce = New-Object -ComObject SAPI.SpVoice
 if ($Muto) { $voce.Volume = 0 }
-$attesa = $null  # -Muto: @(stream number, text) of the sentence whose stream has not started yet
+# -Muto: @(stream number, text, stopwatch) of the sentence whose stream has not started yet
+$attesa = $null
+$Rinuncia = 5000  # ms: a stream not started by then never will (the voice failed); it is not waited for any more
 while (-not $installatore.HasExited) {
-    $comando = Prendi
-    if ($null -ne $comando) {
-        $campi = $comando.Split([char[]]@([char]9), 3)
-        if ($campi[0] -eq 'esci') { [void]$voce.Speak('', $Asincrona -bor $Interrompi); exit 0 }
-        if ($campi[0] -eq 'parla' -and $campi.Count -eq 3) {
-            $attesa = $null
-            try {
-                $flusso = Parla $voce $elenco $campi[1] $campi[2]
-                if ($Muto -and $flusso) { $attesa = @($flusso, $campi[2]) }
-            } catch { Scrivi ('cannot speak: ' + $_.Exception.Message) }
-        } else { Scrivi ('unknown command: ' + $campi[0]) }
-    }
-    if ($attesa) {
-        # The stream starts when SAPI makes it the current one (its StartStream event).
-        if ($voce.Status.CurrentStreamNumber -ge $attesa[0]) {
-            [IO.File]::AppendAllText([IO.Path]::Combine($Cartella, 'detto.txt'), $attesa[1] + "`r`n", $Utf8)
-            $attesa = $null
-        } elseif ($voce.Status.LastHResult -ne 0) {
-            Scrivi ('cannot speak: ' + $voce.Status.LastHResult); $attesa = $null
+    # Whatever fails in a turn (a COM error, a file in use) is said and the next turn goes on: the helper ends only
+    # with esci or with its parent.
+    try {
+        $comando = Prendi
+        if ($null -ne $comando) {
+            $campi = $comando.Split([char[]]@([char]9), 3)
+            if ($campi[0] -eq 'esci') { [void]$voce.Speak('', $Asincrona -bor $Interrompi); exit 0 }
+            if ($campi[0] -eq 'parla' -and $campi.Count -eq 3) {
+                $attesa = $null
+                try {
+                    $flusso = Parla $voce $elenco $campi[1] $campi[2]
+                    if ($Muto -and $flusso) { $attesa = @($flusso, $campi[2], [Diagnostics.Stopwatch]::StartNew()) }
+                } catch { Scrivi ('cannot speak: ' + $_.Exception.Message) }
+            } else { Scrivi ('unknown command: ' + $campi[0]) }
         }
-    }
+        if ($attesa) {
+            # The stream starts when SAPI makes it the current one (its StartStream event).
+            if ($voce.Status.CurrentStreamNumber -ge $attesa[0]) {
+                $testo = $attesa[1]
+                $attesa = $null
+                [IO.File]::AppendAllText([IO.Path]::Combine($Cartella, 'detto.txt'), $testo + "`r`n", $Utf8)
+            } elseif ($attesa[2].ElapsedMilliseconds -gt $Rinuncia) {
+                Scrivi ('the speech did not start: ' + $attesa[1]); $attesa = $null
+            }
+        }
+    } catch { Scrivi ('error: ' + $_.Exception.Message) }
     [Threading.Thread]::Sleep($(if ($attesa) { 5 } else { 50 }))
 }
 [void]$voce.Speak('', $Asincrona -bor $Interrompi)
