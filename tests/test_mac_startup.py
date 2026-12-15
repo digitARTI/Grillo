@@ -206,6 +206,36 @@ def test_main_begins_before_the_reader_and_ends_after(monkeypatch, settings_tmp)
     assert order == ["begin", "reader", "end"]  # and nothing of NVDA, JAWS or the Windows touchpad
 
 
+@pytest.mark.parametrize("value, expected", [("1", True), ("", False), (None, False)])
+def test_grillo_also_injected_lets_the_live_tests_drive_the_reader(monkeypatch, settings_tmp, value, expected):
+    reader = pytest.importorskip("grillo.reader")
+    from grillo.mac import startup
+
+    seen = []
+
+    class Session:
+        alive = None
+
+        def end(self):
+            pass
+
+    class Reader:
+        def __init__(self, *a, also_injected=False, **k):
+            seen.append(also_injected)
+            self.closed = threading.Event()
+            self.closed.set()
+
+    if value is None:
+        monkeypatch.delenv("GRILLO_ALSO_INJECTED", raising=False)
+    else:
+        monkeypatch.setenv("GRILLO_ALSO_INJECTED", value)
+    monkeypatch.setattr(startup, "begin", lambda say: Session())
+    monkeypatch.setattr(reader, "Reader", Reader)
+    monkeypatch.setattr(reader, "_reader_lock", lambda: object())
+    reader.main()
+    assert seen == [expected]  # only the live tests set it: they post keys, which the reader ignores otherwise
+
+
 def test_on_the_mac_the_wait_turns_the_run_loop(monkeypatch):
     reader = pytest.importorskip("grillo.reader")
     import Foundation

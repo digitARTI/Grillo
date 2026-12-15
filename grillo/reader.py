@@ -2997,7 +2997,8 @@ def _serve(with_channel: bool, notes: list[str], session=None) -> None:
             touchpad.reset_if_needed()  # Grillo crashed in touchpad mode: the Windows gestures come back
         except Exception:
             log.exception("The touchpad gestures left from before were not restored")
-    reader = Reader()
+    # GRILLO_ALSO_INJECTED=1: only for the live tests, which drive the reader with keys posted by a program.
+    reader = Reader(also_injected=os.environ.get("GRILLO_ALSO_INJECTED") == "1")
     if session is not None:
         from .mac import startup
 
