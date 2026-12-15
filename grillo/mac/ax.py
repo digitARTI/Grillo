@@ -20,6 +20,7 @@ import ApplicationServices as AS
 import AppKit
 from CoreFoundation import CFEqual
 
+from ..app_modules import programs
 from . import load_now
 
 log = logging.getLogger("grillo.mac")
@@ -440,10 +441,14 @@ _awakened: set[int] = set()
 
 def awaken(p: int) -> bool:
     """Electron and Chromium apps (Slack, Teams, VS Code, Claude, Chrome) build their accessibility tree only for
-    a screen reader: AXManualAccessibility asks for it, as VoiceOver does. Once per process; True if just asked."""
+    a screen reader: AXManualAccessibility asks for it, as VoiceOver does. Firefox wants AXEnhancedUserInterface
+    instead, and does it (in about a second) although it answers with an error. Once per process; True if just asked."""
     if p in _awakened:
         return False
     _awakened.add(p)
+    if programs.name(p) == "firefox":
+        AS.AXUIElementSetAttributeValue(app(p), "AXEnhancedUserInterface", True)
+        return True
     return AS.AXUIElementSetAttributeValue(app(p), "AXManualAccessibility", True) == 0
 
 

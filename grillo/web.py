@@ -149,6 +149,9 @@ def _cache():
 
 
 def _rid(value) -> tuple:
+    """The identifier of an element as the index keeps it: on macOS it is a plain number (ax.identity)."""
+    if isinstance(value, int):
+        return (value,)
     try:
         return tuple(int(x) for x in value) if value is not None else ()
     except (TypeError, ValueError):
