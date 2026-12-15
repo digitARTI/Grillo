@@ -969,6 +969,10 @@ class Reader:
         self._read = None
         if unit == _SELECTION:
             chosen = self.module.selection(self._last_element or {})
+            if chosen is None:   # not "no selection": it is not known
+                self._selected = ""
+                self.voice.say(_("The selection cannot be read here"), since=when, written=True)
+                return
             spoken = selection_change(self._selected, chosen, self._vk in _FORWARD)
             self._selected = chosen
             if spoken:
@@ -1545,7 +1549,7 @@ class Reader:
         self._mouse_sel = 0.0
         if not self._last_element or not self.module.reads_at_cursor(self._last_element):
             return
-        chosen = self.module.selection(self._last_element)
+        chosen = self.module.selection(self._last_element) or ""
         by_dialog = now - self._dialog_at < DIALOG_QUIET  # not the mouse: it would silence the dialog's question
         if chosen and chosen != self._selected and not by_dialog:
             self.voice.say(selection_words(chosen, True), written=True)
@@ -1772,7 +1776,7 @@ class Reader:
                 return False   # a text on several lines that changed by itself: the arrow reads its line
             # An empty field that the arrow filled (the last message of a chat), after the line was read as empty.
             new = " ".join((self.module.text_at_cursor(d, events.LINE) or new).split())[:_VALUE_MAX]
-        self._last_element = d
+        self._last_element, self._read = d, None   # the line of the cursor is this value: not said again
         log.info("Value changed: %s", new[:80])
         self.voice.say(new or _("empty"), since=self._key_at)
         # The caret does not move, so no event brings the new line to the bar (as in _focus).
@@ -2406,6 +2410,9 @@ class Reader:
         if self.secure and self._refuse_password():
             return   # on the secure desktop nothing of a password field, not even with the reading commands
         text = self.module.selection(self._last_element or {})
+        if text is None:
+            self.voice.say(_("The selection cannot be read here"), written=True)
+            return
         if text.isspace():
             self.voice.say(selection_words(text, True), written=True)
             return

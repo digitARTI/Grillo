@@ -3536,6 +3536,10 @@ msgstr ""
 msgid "The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap."
 msgstr ""
 
+#: grillo/reader.py
+msgid "The selection cannot be read here"
+msgstr ""
+
 #: grillo/provider.py
 msgid "The service"
 msgstr ""

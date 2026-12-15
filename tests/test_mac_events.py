@@ -215,7 +215,7 @@ def test_a_hung_app_is_asked_nothing_more(fake_ax, monkeypatch):
 
 
 @pytest.mark.parametrize("ask, nothing", [
-    (events.selection, ""), (lambda: events.text_at_cursor(events.LINE), None), (events.line_and_position, None),
+    (events.selection, None), (lambda: events.text_at_cursor(events.LINE), None), (events.line_and_position, None),
     (events.line_with_selection, None), (events.text_from_here, None), (events.document_text, None),
     (events.more_lines, False)])
 def test_text_questions_to_a_hung_app_do_not_hold_the_reader(fake_ax, monkeypatch, ask, nothing):
@@ -314,7 +314,7 @@ def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
     assert events.text_at_cursor(events.LINE) is None
     assert events.line_and_position() is None
     assert events.document_text() is None
-    assert events.selection() == ""
+    assert events.selection() is None
     assert events.line_formatting() == [] and events.column_header() == "" and events.suggestion() is None
 
 

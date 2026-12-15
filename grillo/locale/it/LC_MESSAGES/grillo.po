@@ -3719,6 +3719,10 @@ msgstr ""
 "La rete di sicurezza di Grillo non è partita: VoiceOver resta acceso, e le due voci si "
 "sovrappongono."
 
+#: grillo/reader.py
+msgid "The selection cannot be read here"
+msgstr "Qui la selezione non si può leggere"
+
 #: grillo/provider.py
 msgid "The service"
 msgstr "Il servizio"

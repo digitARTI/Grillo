@@ -331,16 +331,16 @@ def _line(el, index: int) -> tuple[str, int]:
     return value[begin:end], _units(value[:begin])
 
 
-def _selection_here() -> str:
-    """The selected text in the element that has the focus, if it exposes the text."""
+def _selection_here() -> str | None:
+    """The selected text in the element that has the focus, None if it does not expose the text."""
     try:
         el, (start, length) = _focus_text()
         if el is None:
-            return ""
+            return None
         s = ax.attr(el, "AXSelectedText")
         return s if isinstance(s, str) else _slice(el, start, length)  # raw: a selected space is said too
     except Exception:
-        return ""
+        return None
 
 
 _WORDS = re.compile(r"\w+[^\S\n]*|[^\w\s]+[^\S\n]*|\s+")  # a word with the spaces after it, as UI Automation
@@ -434,9 +434,9 @@ def _document_text_here(limit: int = 12000) -> str | None:
 # What the reader calls: each question on the asker's thread, so that an app that hangs never holds the reader longer
 # than FOCUS_WAIT (LINES_WAIT for more_lines, asked at every key). The answer of "no text" when it does not answer.
 
-def selection() -> str:
+def selection() -> str | None:
     """The selected text in the element that has the focus, if it exposes the text."""
-    return _ask(_selection_here, "")
+    return _ask(_selection_here, None)
 
 
 def text_at_cursor(unit: int) -> str | None:

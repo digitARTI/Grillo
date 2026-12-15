@@ -20,7 +20,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import command_gate, focus, menu, lines, secure_mode
+from . import command_gate, edit_text, focus, menu, lines, secure_mode
 
 # comtypes and pythoncom, when they are loaded, initialize COM on the thread that loads them, and
 # usually in "apartment" mode: there the UI Automation events arrive only if the thread pumps
@@ -466,42 +466,55 @@ def _chosen_item(el) -> str:
 SELECTION_MAX = 100_000  # characters of a selection, at most: the reader compares it with the one before
 
 
-def selection() -> str:
-    """The selected text in the element that has the focus, if it exposes the text. As it is, with its spaces and
-    line breaks: the reader says what changed from one key to the next, and that may be only a space."""
-    try:
-        from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
+def _text_pattern(el):
+    """The text of an element in UI Automation, or None if it does not have it."""
+    from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
 
+    pattern = el.GetCurrentPattern(TEXT_PATTERN)
+    return pattern.QueryInterface(IUIAutomationTextPattern) if pattern else None
+
+
+def _classic_field(el):
+    """The classic Edit control of an element without text in UI Automation (a WinForms TextBox), or None."""
+    return edit_text.of(int(el.CurrentNativeWindowHandle or 0))
+
+
+def selection() -> str | None:
+    """The selected text in the element that has the focus, None if it does not expose the text. As it is, with its
+    spaces and line breaks: the reader says what changed from one key to the next, and that may be only a space."""
+    try:
         el = _col_focus()
-        pattern = el.GetCurrentPattern(TEXT_PATTERN)
-        if not pattern:
-            return ""
-        zone = pattern.QueryInterface(IUIAutomationTextPattern).GetSelection()
+        text = _text_pattern(el)
+        if text is None:
+            classic = _classic_field(el)
+            return classic.selection(SELECTION_MAX) if classic else None
+        zone = text.GetSelection()
         pieces = (zone.GetElement(i).GetText(SELECTION_MAX) for i in range(zone.Length))
         return " ".join(p for p in pieces if p)[:SELECTION_MAX]
     except Exception:
-        return ""
+        return None
 
 
 CHARACTER, WORD, LINE = 0, 2, 3  # UI Automation text units
 
 
 def _focus_text():
-    """The text of the element that has the focus (TextPattern) and the point where the cursor is."""
-    from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
-
-    pattern = _col_focus().GetCurrentPattern(TEXT_PATTERN)
-    if not pattern:
-        return None, None
-    text = pattern.QueryInterface(IUIAutomationTextPattern)
+    """The text of the element that has the focus (TextPattern), the point where the cursor is and, only if there is
+    no such text, the classic Edit control to ask instead (edit_text.py)."""
+    el = _col_focus()
+    text = _text_pattern(el)
+    if text is None:
+        return None, None, _classic_field(el)
     zone = text.GetSelection()
-    return text, (zone.GetElement(0) if zone.Length else None)
+    return text, (zone.GetElement(0) if zone.Length else None), None
 
 
 def text_at_cursor(unit: int) -> str | None:
     """The character, word or line where the cursor is. None if the element does not expose the text."""
     try:
-        _, here = _focus_text()
+        _, here, classic = _focus_text()
+        if classic:
+            return classic.at_cursor(unit)
         if here is None:
             return None
         zone = here.Clone()
@@ -520,7 +533,9 @@ def text_at_cursor(unit: int) -> str | None:
 def line_and_position() -> tuple[str, int] | None:
     """The line where the cursor is and how many characters come before it (for the Backspace echo)."""
     try:
-        _, here = _focus_text()
+        _, here, classic = _focus_text()
+        if classic:
+            return classic.line_and_position()
         if here is None:
             return None
         line = here.Clone()
@@ -535,7 +550,9 @@ def line_and_position() -> tuple[str, int] | None:
 def line_with_selection() -> tuple[str, int, tuple[int, int] | None] | None:
     """Like line_and_position, plus the selected part inside the line (from, to), for dots 7 and 8 of the bar."""
     try:
-        _, here = _focus_text()
+        _, here, classic = _focus_text()
+        if classic:
+            return classic.line_with_selection()
         if here is None:
             return None
         line = here.Clone()
@@ -572,7 +589,7 @@ def line_formatting(maximum: int = 200) -> list[tuple[int, int]]:
     """The runs of the cursor's line in bold, italic or underlined, as (from, to) in the line. It goes
     run by run of formatting (usually few per line); [] if the application does not say."""
     try:
-        _, here = _focus_text()
+        _, here, _classic = _focus_text()
         if here is None:
             return []
         line = here.Clone()
@@ -623,7 +640,9 @@ def column_header() -> str:
 def text_from_here(limit: int = 30000) -> str | None:
     """From the cursor to the end of the text, for continuous reading."""
     try:
-        text, here = _focus_text()
+        text, here, classic = _focus_text()
+        if classic:
+            return classic.from_cursor(limit)
         if text is None:
             return None
         everything = text.DocumentRange
@@ -646,7 +665,9 @@ def more_lines(limit: int = 4000) -> bool:
 def document_text(limit: int = 12000) -> str | None:
     """All the text of the element that has the focus, from the start (to summarize it). None if it does not expose it."""
     try:
-        text, _ = _focus_text()
+        text, _, classic = _focus_text()
+        if classic:
+            return classic.document(limit)
         return None if text is None else text.DocumentRange.GetText(limit) or ""
     except Exception:
         return None
