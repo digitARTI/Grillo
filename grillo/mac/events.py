@@ -100,7 +100,7 @@ def _card(el, values: list) -> dict:
         d["ha_selezione"], d["selezionato"] = True, number == 1
     elif role in _RANGE_ROLES and number is not None:
         d["ha_intervallo"], d["intervallo"] = True, number
-    if expanded is not None:
+    if expanded is not None and role not in _MENU_ROLES:  # a menu item answers False even without a submenu
         d["ha_espansione"], d["espansione"] = True, 1 if expanded else 0
     elif role == "AXDisclosureTriangle" and number is not None:
         d["ha_espansione"], d["espansione"] = True, 1 if number else 0

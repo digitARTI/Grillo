@@ -586,3 +586,17 @@ def test_a_menu_is_open_while_the_bar_has_a_title_selected(fake_ax, monkeypatch)
     titles[1].values["AXSelected"] = False
     app.values["AXFocusedUIElement"] = Node("AXMenu")  # a context menu
     assert events.menu_open() is True
+
+
+def test_menu_items_are_not_expandable(fake_ax):
+    """Seen live: macOS answers AXExpanded False for every menu item, and the reader said "submenu" for each one
+    (twice for the titles of the bar, which have their menu)."""
+    new = Node("AXMenuItem", AXTitle="Nuovo", AXExpanded=False)
+    recent = Node("AXMenuItem", AXTitle="Apri recenti", AXExpanded=False, children=[Node("AXMenu")])
+    Node("AXMenu", children=[new, recent])
+    title = Node("AXMenuBarItem", AXTitle="File", AXExpanded=False, children=[Node("AXMenu")])
+    Node("AXMenuBar", children=[title])
+    assert not events.menu_card(new)["ha_espansione"] and events.menu_card(new)["di_menu"] == []
+    for d in (events.menu_card(recent), events.menu_card(title)):
+        assert not d["ha_espansione"] and d["di_menu"] == [events._("submenu")]
+    assert card("AXDisclosureTriangle", AXTitle="Dettagli", AXExpanded=True)["espansione"] == 1  # the others keep it
