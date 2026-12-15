@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""The module for web pages in Edge and Chrome: the browse mode of grillo/web.py (`reader.web`).
+"""The module for web pages in the browsers: the browse mode of grillo/web.py (`reader.web`).
 
-It applies when the foreground window is one of the browsers in `web.BROWSER`: the class is not enough, as it is the
-same as Teams and VS Code. When the focus moves to another module the page leaves browse mode
-and its quick keys turn off (`released`)."""
+It applies when the foreground window is one of the browsers in `web.BROWSER` (on macOS those of mac/web.py): the
+class is not enough, as it is the same as Teams and VS Code. When the focus moves to another module the page leaves
+browse mode and its quick keys turn off (`released`)."""
 
 from . import Module
 
 
 def _browser() -> frozenset[str]:
-    from .. import web
+    from .. import platform, web
 
+    if platform.MAC:
+        from ..mac.web import AxEngine
+
+        return AxEngine.browsers
     return frozenset(b.removesuffix(".exe") for b in web.BROWSER)
 
 

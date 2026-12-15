@@ -26,6 +26,7 @@ import queue
 import re
 import threading
 import time
+from dataclasses import dataclass
 from typing import Callable
 
 import AppKit
@@ -69,10 +70,16 @@ def describe(el) -> dict:
     return _card(el, ax.attrs(el, FIELDS))
 
 
+def describe_in_time(el) -> dict:
+    """describe, for the reader's thread: the card of an element that says nothing if the app does not answer."""
+    return _ask(lambda: describe(el), None) or _card(el, [None] * len(FIELDS))
+
+
 def _card(el, values: list) -> dict:
     (role, subrole, role_name, title, description, placeholder, position, extent, enabled, help_,
      identifier, expanded, selected, window, top, title_el, mark) = values
-    value = ax.attr(el, "AXValue") if role in _VALUE_ROLES or subrole == "AXToggle" else None
+    unnamed_item = role in _MENU_ROLES and not (ax.text(title) or ax.text(description))
+    value = ax.attr(el, "AXValue") if role in _VALUE_ROLES or subrole == "AXToggle" or unnamed_item else None
     kind = ax.uia_type(role, subrole)
     password = subrole == "AXSecureTextField"
     d = {"nome": " ".join(_name(el, role, title, description, value, placeholder, title_el).split()),
@@ -99,7 +106,9 @@ def _card(el, values: list) -> dict:
         d["ha_selezione"], d["selezionato"] = True, number == 1
     elif role in _RANGE_ROLES and number is not None:
         d["ha_intervallo"], d["intervallo"] = True, number
-    if expanded is not None and role not in _MENU_ROLES:  # a menu item answers False even without a submenu
+    # A menu item answers False even without a submenu, and in Safari and Chrome any element of a page does: there it
+    # counts only if the element lists the attribute.
+    if role not in _MENU_ROLES and (expanded or (expanded is not None and "AXExpanded" in ax.attr_names(el))):
         d["ha_espansione"], d["espansione"] = True, 1 if expanded else 0
     elif role == "AXDisclosureTriangle" and number is not None:
         d["ha_espansione"], d["espansione"] = True, 1 if number else 0
@@ -129,14 +138,15 @@ def _rect(position, extent) -> tuple:
 
 
 def _name(el, role, title, description, value, placeholder, title_el) -> str:
-    """The title, the description, the label of a field (AXTitleUIElement), then ax.name_of; a text's own text; for
-    a row without a name, the first text of its cells (Finder's list: the file's name)."""
+    """The title, the description, the label of a field (AXTitleUIElement), then ax.name_of; a text's own text, as the
+    items of Chrome's drop-down menus; for a row without a name, the first text of its cells (Finder's list: the
+    file's name)."""
     name = ax.text(title) or ax.text(description)
     if not name and title_el is not None:
         name = ax.text(ax.attr(title_el, "AXValue")) or ax.text(ax.attr(title_el, "AXTitle"))
     if not name:
         name = ax.name_of(role, title, description, value, placeholder)
-    if not name and role in ax.TEXT_ROLES:
+    if not name and role in ax.TEXT_ROLES | _MENU_ROLES:
         name = ax.text(value)
     if not name and role == "AXRow":
         texts = _texts_inside(el, _ROW_DEPTH)
@@ -499,13 +509,23 @@ def walk(el, toward: str):
 
 
 def activate(el) -> bool:
-    """Does what Enter or a click would do: press, choose, open; rows are selected; otherwise gives the focus."""
-    if not command_gate.input_allowed():
+    """Does what Enter or a click would do: press, choose, open; rows are selected; otherwise gives the focus. An
+    action the app has not answered in time counts as done (see ax.perform)."""
+    if not command_gate.input_allowed():  # here: the asker's thread does not know who gave the command
         return False
+    sent: list[str] = []
+    done = _ask(lambda: _activate_here(el, sent), None)
+    return bool(sent) if done is None else done
+
+
+def _activate_here(el, sent: list[str]) -> bool:
+    """sent: the actions the app has been asked to do, for who does not wait for the answer."""
     actions = set(ax.attr_actions(el))
     for action in ("AXPress", "AXPick", "AXConfirm", "AXOpen"):
-        if action in actions and ax.perform(el, action):
-            return True
+        if action in actions:
+            sent.append(action)
+            if ax.perform(el, action, late=True):
+                return True
     if ax.attr(el, "AXRole") in ("AXRow", "AXCell") and ax.set_value(el, "AXSelected", True):
         return True
     return ax.set_value(el, "AXFocused", True)
@@ -572,9 +592,11 @@ def status_bar(window: int) -> str:
 POLL = 0.25  # seconds between two looks at the app in front, for when NSWorkspace does not say it
 _TRUST_WORKSPACE = 0.5  # seconds after an NSWorkspace switch without looking (the look could still see the old app)
 _EVENT_QUEUE = 500  # notifications waiting beyond which, with their reader stopped, the new ones are dropped
+_FORGET_MENUS = "GrilloForgetMenus"  # queued by Signals.forget_menus
 _SWITCHED = "AXApplicationActivated"  # queued when the observer moves to another app: its focus is asked again
 _MENU_ROLES = {"AXMenuItem", "AXMenuBarItem"}
 _MENUS = {"AXMenuBar", "AXMenu"}
+_PAGE_LEVELS = 100  # how far up from a menu item its web page is looked for
 _MENU_COUNT = 100  # items beyond which a menu's items are not counted (one call to the app for each)
 _HIGH_PRIORITY = 90  # NSAccessibilityPriorityHigh: the app asks to cut what is being said
 # Seconds before trying again to observe an app in front that could not be observed (hung, or still starting): one
@@ -674,18 +696,30 @@ class _Notifications:
 
     def _read(self) -> None:
         while True:
-            item = self._queue.get()
+            when = self._next_late()
+            try:
+                item = self._queue.get(timeout=None if when is None else max(0.0, when - time.perf_counter()))
+            except queue.Empty:
+                item = ()
             if item is None:
                 return
             if self._lost:
                 log.info("macOS notifications read again (%d lost)", self._lost)
                 self._lost = 0
-            name, element, info, t = item
             try:
                 with objc.autorelease_pool():  # this thread never ends: nothing else would free its objects
-                    self._one(name, element, info, t)
+                    if item:
+                        self._one(*item)
+                    self._late()
             except Exception:
                 log.exception("macOS notification not read")
+
+    def _next_late(self) -> float | None:
+        """When (time.perf_counter) _late has something to do, if no notification comes first; None: nothing."""
+        return None
+
+    def _late(self) -> None:
+        """What was put off, if its time has come. On the reading thread, between two notifications."""
 
     def _one(self, name: str, element, info, t: float) -> None:
         raise NotImplementedError
@@ -739,6 +773,8 @@ class _Notifications:
             return
         if pid != self._pid:
             first = not self._pid
+            if not first:
+                self._switched()
             if self._observer is not None:
                 _unobserve(self._observer)
                 self._observer = None
@@ -749,6 +785,9 @@ class _Notifications:
         elif self._observer is None and time.monotonic() >= self._retry_at:
             if self._attach():
                 self.notification(None, _SWITCHED, None)
+
+    def _switched(self) -> None:
+        """Another app has come in front: not yet observed."""
 
     def _attach(self) -> bool:
         """Observes self._pid; if it cannot, when to try again."""
@@ -772,11 +811,26 @@ class Signals(_Notifications):
     never about the user's place are dropped: a selected text that changes in an element without the focus (Finder's
     hidden text area) or in a whole web page (Safari's bursts on its AXWebArea).
 
-    on_choice and wants_choice are taken for the same interface as Windows: macOS has no "choice" signal yet."""
+    on_choice and wants_choice are taken for the same interface as Windows: macOS has no "choice" signal yet.
+
+    on_window(window), if set: that window (0: one of another app) has come in front. It is called at once, before
+    the new app is asked anything, and the "focus" signal follows.
+
+    on_field(identity), if set: the focus has gone to that text field; the "focus" signal follows.
+
+    on_menu_open(open), if set: a menu has opened (the focus can stay where it was), or the last one has closed. One
+    that goes without saying it is forgotten when the window or the app changes, or at a focus once it is destroyed."""
+
+    on_window: Callable[[int], None] | None = None
+    on_field: Callable[[int], None] | None = None
+    on_menu_open: Callable[[bool], None] | None = None
+    _items_said: frozenset[int] = frozenset()  # identities of the items said since a menu opened (see _stale_item)
 
     NAMES = ["AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
-             "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXValueChanged", "AXMenuItemSelected"]
+             "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXValueChanged", "AXMenuItemSelected",
+             "AXMenuOpened", "AXMenuClosed"]
     _THREAD = "eventi-mac"
+    _WINDOW = {"AXFocusedWindowChanged", "AXMainWindowChanged", _SWITCHED}
     _FOCUS = {"AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
               "AXSelectedChildrenChanged", "AXMenuItemSelected", _SWITCHED}
 
@@ -788,9 +842,68 @@ class Signals(_Notifications):
         self.on_menu = on_menu
         self.on_choice = on_choice
         self.wants_choice = wants_choice
+        self._open_menus: dict[int, object] = {}  # identity -> AXMenu: only on the reading thread
         super().__init__()
 
+    def _menu_opened(self, menu) -> None:
+        self._open_menus[ax.identity(menu)] = menu
+        self._items_said = frozenset()
+        if self.on_menu_open:
+            self.on_menu_open(True)
+
+    def _menus_closed(self) -> None:
+        """No menu is open any more: said once."""
+        self._items_said = frozenset()
+        if self._open_menus:
+            self._open_menus.clear()
+            if self.on_menu_open:
+                self.on_menu_open(False)
+
+    def forget_menus(self) -> None:
+        """No menu is open, whatever the notifications have said (one may be lost). From any thread."""
+        self.notification(None, _FORGET_MENUS, None)
+
+    def _item_said(self, item) -> None:
+        if self._open_menus:
+            self._items_said |= {ax.identity(item)}
+
+    def _stale_item(self, item) -> bool:
+        """True for an item already said, of a menu that is not the open one. Chrome gives a drop-down two menus: the
+        one that opens, and the one of the page under the button, which sends the focus of its old item at every key.
+        Its first time counts: it may be the only one to say where the arrows start from."""
+        return (bool(self._open_menus) and ax.identity(item) in self._items_said
+                and ax.identity(ax.attr(item, "AXParent")) not in self._open_menus)
+
+    def _switched(self) -> None:
+        if self.on_window:
+            self.on_window(0)
+
     def _one(self, name: str, element, info, t: float) -> None:
+        if name == "AXFocusedWindowChanged" and self.on_window:
+            self.on_window(ax.number(ax.pid_of(element), element))
+        if name == "AXMenuOpened":
+            self._menu_opened(element)
+            return
+        if name == _FORGET_MENUS:
+            self._menus_closed()
+            return
+        if name == "AXMenuClosed":
+            menu = ax.identity(element)
+            if len(self._open_menus) > 1 and menu in self._open_menus:
+                del self._open_menus[menu]  # a submenu: the one it was opened from is still there
+            else:  # the last one, or one not recognized any more
+                self._menus_closed()
+            return
+        role = ax.attr(element, "AXRole") if name == "AXFocusedUIElementChanged" else None
+        if name in self._WINDOW:
+            self._menus_closed()
+        elif self._open_menus and role is not None and role not in _MENUS | _MENU_ROLES:
+            # The browsers say a focus on the page also with the menu open: it only tells that the app answers. A menu
+            # that can no longer be read has gone without saying it.
+            if all(ax.attr(menu, "AXRole") is None for menu in self._open_menus.values()):
+                self._menus_closed()
+        if role in _FIELD_ROLES and self.on_field:
+            self.on_field(ax.identity(element))
         if name == "AXSelectedChildrenChanged" and self.on_menu and ax.attr(element, "AXRole") in _MENUS:
             # The bar walked with the keys (Ctrl+F2, arrows) and the menus opened from it: the focus stays where
             # it was (the document), only the bar or the menu says that its selected child changed.
@@ -798,13 +911,17 @@ class Signals(_Notifications):
                            if ax.attr(c, "AXRole") in _MENU_ROLES), None)
             d = menu_card(chosen) if chosen is not None else None
             if d:
+                self._item_said(chosen)
                 self.on_menu(d, t)
             return
         # AXMenuItemSelected is not an item walked to but one carried out, also by its shortcut (Cmd+W): it is not read.
-        if name == "AXFocusedUIElementChanged" and self.on_menu and ax.attr(element, "AXRole") in _MENU_ROLES:
+        if self.on_menu and role in _MENU_ROLES:
+            if self._stale_item(element):
+                return
             d = menu_card(element)
             if d:
                 mark_focus(element)
+                self._item_said(element)
                 self.on_menu(d, t)
                 return
         if name in self._FOCUS:
@@ -825,9 +942,23 @@ def menu_open() -> bool:
     return _ask(_menu_open_here, False)
 
 
+def in_page(el) -> bool:
+    """True if a menu item, or a menu, is one that a web page draws (role=menuitem): the focus is on it as on a link,
+    and no menu is open. The items under a drop-down button are those of its menu."""
+    for _level in range(_PAGE_LEVELS):
+        role, parent = ax.attrs(el, ["AXRole", "AXParent"])
+        if role == "AXWebArea":
+            return True
+        if role == "AXPopUpButton" or parent is None:
+            return False
+        el = parent
+    return False
+
+
 def _menu_open_here() -> bool:
     application = ax.app(ax.focused_pid())
-    if ax.attr(ax.attr(application, "AXFocusedUIElement"), "AXRole") in _MENUS | _MENU_ROLES:
+    focused = ax.attr(application, "AXFocusedUIElement")
+    if ax.attr(focused, "AXRole") in _MENUS | _MENU_ROLES and not in_page(focused):
         return True
     return any(ax.attr(title, "AXSelected") is True
                for title in ax.attr(ax.attr(application, "AXMenuBar"), "AXChildren") or [])
@@ -835,10 +966,12 @@ def _menu_open_here() -> bool:
 
 def menu_card(el) -> dict | None:
     """The card of a menu item, with the keys of menu.voice: "menu", its place among the items (the separators, items
-    without a name, do not count) and "submenu" in di_menu. None for a separator."""
+    without a name, do not count) and "submenu" in di_menu; "di_pagina" if a web page draws it. None for a separator."""
     d = describe(el)
     if not d["nome"]:
         return None
+    if in_page(el):
+        d["di_pagina"] = True
     extras = list(d.get("di_menu", []))
     if any(ax.attr(c, "AXRole") == "AXMenu" for c in ax.attr(el, "AXChildren") or []):
         extras.append(_("submenu"))
@@ -846,8 +979,8 @@ def menu_card(el) -> dict | None:
     brothers = list(ax.attr(ax.attr(el, "AXParent"), "AXChildren") or [])
     if len(brothers) <= _MENU_COUNT:
         for b in brothers:
-            role, title = ax.attrs(b, ["AXRole", "AXTitle"])
-            if role in _MENU_ROLES and ax.text(title):
+            role, *names = ax.attrs(b, ["AXRole", "AXTitle", "AXDescription", "AXValue"])
+            if role in _MENU_ROLES and any(ax.text(n) for n in names):
                 amount += 1
                 if ax.same(b, el):
                     position = amount
@@ -856,15 +989,83 @@ def menu_card(el) -> dict | None:
     return d
 
 
+REGION_SETTLE = 0.15  # seconds without other changes after which a live region is read
+REGION_EVERY = 1.0  # seconds between two texts of the same region; one that never settles is read after as many
+REGION_REPEATED = 2.0  # seconds within which a region does not say the same text again: as reader.REPEATED
+_REGION_CHARACTERS, _REGION_ELEMENTS = 600, 200  # said of a region, and read from each end of it, at most
+_REGIONS_MAX = 200  # regions remembered at most: the ones that have not changed for longest are forgotten
+# The subrole of role=alert in Chrome: a region that interrupts also when it does not say how it is live.
+_ALERT = "AXApplicationAlert"
+
+
+@dataclass
+class _Region:
+    """A live region that has changed, with what the last reading found in it."""
+    element: object
+    waiting: bool = False      # changed, and not read since
+    created: bool = False      # what waits began with its creation
+    first: float = 0.0         # the first and the last change that wait
+    last: float = 0.0
+    read: float = float("-inf")
+    said: float = float("-inf")
+    text: str = ""             # the last one said
+    pieces: tuple[str, ...] | None = None  # at the last reading, also a silent one; None: never read
+    opening: str = ""
+
+    def news(self, pieces: tuple[str, ...], opening: str, atomic: bool) -> str:
+        """What to say of the region as it is now: what was added at its end since the last reading, or all of it. Of
+        one too long to be said whole, never again the opening already there."""
+        if not pieces or not self.pieces:
+            return opening if pieces else ""
+        whole = atomic or " ".join(pieces) == opening
+        if whole and pieces == self.pieces and opening == self.opening:
+            return self.text
+        added = () if atomic else _added(self.pieces, pieces)
+        if not added:
+            if whole or opening != self.opening:
+                return opening
+            # The new ones after the first known: before it there can be old ones that were not read last time.
+            known = set(self.pieces)
+            start = next((i for i, piece in enumerate(pieces) if piece in known), 0)
+            added = [piece for piece in pieces[start:] if piece not in known]
+        return " ".join(added)[:_REGION_CHARACTERS].rstrip()
+
+    def due(self) -> float:
+        return max(min(self.last + REGION_SETTLE, self.first + REGION_EVERY), self.said + REGION_EVERY)
+
+
+def _added(before: tuple[str, ...], now: tuple[str, ...]) -> tuple[str, ...]:
+    """The pieces added after those of before, all still there or without the first ones. () if it changed otherwise."""
+    for dropped in range(len(before)):
+        kept = before[dropped:]
+        if now[:len(kept)] == kept:
+            # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only.
+            if dropped and (_times(kept, before) > 1 or _times(kept, now) > 1):
+                return ()
+            return now[len(kept):]
+    return ()
+
+
+def _times(run: tuple[str, ...], pieces: tuple[str, ...]) -> int:
+    return sum(pieces[i:i + len(run)] == run for i in range(len(pieces) - len(run) + 1))
+
+
 class Announcements(_Notifications):
     """Calls on_announcement(text, pid, instant) for what the app in front says on its own for screen readers
     (AXAnnouncementRequested: "Copied", a download finished), as events.Announcements does on Windows.
 
     on_notification(text, pid, activity, instant, interrupt), if given, gets them in place of on_announcement, with
-    the text intact and interrupt when the app gave them high priority. on_focus is taken for the same interface as
-    Windows: on macOS Signals already says the focus notifications (and remembers their element)."""
+    the text intact and interrupt when the app gave them high priority.
 
-    NAMES = ["AXAnnouncementRequested"]
+    The live regions of the web pages go the same way, with interrupt if they are assertive: what was added at
+    the end of the region, or its whole text if it changed otherwise or is atomic. A region is read once it settles
+    (REGION_SETTLE) and speaks at most every REGION_EVERY. The browsers say all the regions of a
+    page as created when it loads: then only an assertive one with a text speaks.
+
+    on_focus is taken for the same interface as Windows: on macOS Signals already says the focus notifications (and
+    remembers their element)."""
+
+    NAMES = ["AXAnnouncementRequested", "AXLiveRegionChanged", "AXLiveRegionCreated"]
     _THREAD = "annunci-mac"
 
     def __init__(self, on_announcement: Callable[[str, int, float], None],
@@ -873,9 +1074,66 @@ class Announcements(_Notifications):
         self.on_announcement = on_announcement
         self.on_focus = on_focus
         self.on_notification = on_notification
+        self._regions: dict[int, _Region] = {}  # identity -> region: only on the reading thread
+        self._switched_at = 0.0  # when another app came in front: the changes before are not of that one
         super().__init__()
 
+    def _switched(self) -> None:
+        self._switched_at = time.perf_counter()
+
+    def _region_changed(self, element, created: bool, t: float) -> None:
+        key = ax.identity(element)
+        region = self._regions[key] = self._regions.pop(key, None) or _Region(element)  # the last changed is the last
+        if t < region.read:
+            return  # already seen by the last reading
+        if not region.waiting:
+            region.waiting, region.created, region.first = True, False, t
+        region.created = region.created or created
+        region.last = t
+
+    def _next_late(self) -> float | None:
+        return min((r.due() for r in self._regions.values() if r.waiting), default=None)
+
+    def _late(self) -> None:
+        """Reads one region whose time has come: the notifications that arrive meanwhile come before the next one."""
+        now = time.perf_counter()
+        if len(self._regions) > _REGIONS_MAX:
+            for key in [k for k, r in self._regions.items() if not r.waiting][:len(self._regions) - _REGIONS_MAX]:
+                del self._regions[key]
+        region = min((r for r in self._regions.values() if r.waiting), key=_Region.due, default=None)
+        if region is None or region.due() > now:
+            return
+        region.waiting, region.read = False, now
+        pid = self._pid  # before the check: _switched comes before the new one
+        if region.last < self._switched_at:
+            return
+        try:
+            found = _region_here(region.element)
+        except ax.Hung:
+            log.info("App %s does not answer: its live regions are not read", pid)
+            for other in self._regions.values():
+                other.waiting = False  # each other one would wait as long
+            return
+        if found is None:
+            return
+        pieces, opening, assertive, atomic = found
+        text = region.news(pieces, opening, atomic)
+        region.pieces, region.opening = pieces, opening
+        if region.created and not assertive:
+            region.text = ""
+            return
+        if not text or (text == region.text and now - region.said < REGION_REPEATED):
+            return
+        region.text, region.said = text, time.perf_counter()
+        if self.on_notification:
+            self.on_notification(text, pid, "", region.last, assertive)
+        else:
+            self.on_announcement(text, pid, region.last)
+
     def _one(self, name: str, element, info, t: float) -> None:
+        if name in ("AXLiveRegionChanged", "AXLiveRegionCreated"):
+            self._region_changed(element, name == "AXLiveRegionCreated", t)
+            return
         if name != "AXAnnouncementRequested" or not info:
             return
         text = info.get("AXAnnouncementKey")
@@ -888,3 +1146,27 @@ class Announcements(_Notifications):
             self.on_notification(text, pid, "", t, high)
         else:
             self.on_announcement(" ".join(text.split()), pid, t)
+
+
+def _region_here(el) -> tuple[tuple[str, ...], str, bool, bool] | None:
+    """The pieces of a live region (of a long one, those at its end) and its opening, whether it is assertive and
+    whether it is atomic. None if it is silent: off, busy or gone."""
+    from . import web  # here: web imports this module
+
+    for _attempt in range(2):  # the app can answer, and that question fail all the same
+        if ax.answer(el, "AXRole") is None:  # asked alone: an app that hangs raises ax.Hung at once
+            return None
+        role, subrole, live, busy, atomic = ax.attrs(el, ["AXRole", "AXSubrole", "AXARIALive", "AXElementBusy",
+                                                          "AXARIAAtomic"])
+        if role is not None:
+            break
+    else:
+        return None
+    if live == "off" or busy:
+        return None
+    try:
+        pieces = web.region_end(el, _REGION_ELEMENTS)
+    except LookupError:
+        return None
+    opening = web.region_opening(el, _REGION_CHARACTERS, _REGION_ELEMENTS)
+    return pieces, opening, live == "assertive" or (not live and subrole == _ALERT), bool(atomic)

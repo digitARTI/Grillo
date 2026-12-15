@@ -39,6 +39,7 @@ load_now(Q, "CFMachPortCreateRunLoopSource CFMachPortInvalidate CGEventCreateKey
 
 _ESC = 0x1B
 _CAPS = 0x14
+_ONCE = {0x0D, 0x20}  # Enter and Space: held, in a page, they do not press again
 _F18, _CAPS_LOCK = 79, 57  # Caps Lock remapped by Grillo, and Caps Lock itself (a flags-changed event)
 _CHECK_EVERY = 0.5  # seconds: how often the tap's thread looks at secure input and at the tap being enabled
 _MASK = (Q.CGEventMaskBit(Q.kCGEventKeyDown) | Q.CGEventMaskBit(Q.kCGEventKeyUp)
@@ -262,7 +263,9 @@ class Keys:
             if kind == Q.kCGEventFlagsChanged:
                 self._flags_changed(keycode, flags, injected)
                 return event  # a modifier is never swallowed: the app must know it is up or down
-            if self._key(kind == Q.kCGEventKeyDown, keycode, flags, keymap.character(event), injected=injected):
+            down = kind == Q.kCGEventKeyDown
+            again = down and bool(Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventAutorepeat))
+            if self._key(down, keycode, flags, keymap.character(event), injected=injected, fresh=down and not again):
                 return None  # eaten: it does not reach the application
         except Exception:
             log.exception("Error in the event tap")
@@ -280,8 +283,10 @@ class Keys:
         down = bool(flags & key_flag) if flags & _DEVICE_FLAGS else bool(flags & kind_flag)
         self._key(down, keycode, flags, "", injected=injected)
 
-    def _key(self, down: bool, keycode: int, flags: int, character: str, injected: bool = False) -> bool:
-        """The rules of grillo.keys.Keys._key on a Mac key. True: swallowed."""
+    def _key(self, down: bool, keycode: int, flags: int, character: str, injected: bool = False,
+             fresh: bool = False) -> bool:
+        """The rules of grillo.keys.Keys._key on a Mac key. True: swallowed. fresh: macOS says it is not the repeat of
+        a key held (it may be down for us: in a password field its release is not heard)."""
         vk = keymap.of_key(keycode)
         if vk is None:
             return False
@@ -310,6 +315,9 @@ class Keys:
                     self.on_release(vk)
                 return True
             return False
+        if fresh:
+            self._down.discard(vk)
+            self._swallowed.discard(vk)
         repeated = vk in self._down
         self._down.add(vk)
         modifier = vk in CTRL | SHIFT | ALT | WIN
@@ -334,9 +342,13 @@ class Keys:
         quick_ones = self.quick_ones
         if quick_ones and self.on_quick and not modifier and not cmd:
             if ctrl == alt and (ctrl, vk) in quick_ones:  # Ctrl or Option alone are shortcuts of the browser
+                held = repeated and vk in self._swallowed
                 self._swallowed.add(vk)
-                self.on_quick(ctrl, shift, vk)
+                if not (held and vk in _ONCE):
+                    self.on_quick(ctrl, shift, vk)
                 return True
+        if repeated and vk in self._swallowed:
+            return True  # its press was not for the app: nor are its repeats, whoever has the keys now
         self.on_key(vk, "" if modifier else self._character(character, ctrl, cmd))
         # Num Lock and Scroll Lock have no lock state on the Mac: only Caps Lock gives on_toggle.
         if keycode == _CAPS_LOCK and self.on_toggle:

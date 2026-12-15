@@ -100,8 +100,8 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 
 Questi tasti non si cambiano. La finestra dei comandi li mostra in fondo, negli stessi gruppi.
 
-**Pagine web, senza tasto Grillo** (in Edge e Chrome, in modalità di navigazione; con Maiuscolo le
-lettere vanno all'indietro)
+**Pagine web, senza tasto Grillo** (in Edge e Chrome, sul Mac in Safari, Chrome, Edge e Firefox, in modalità di
+navigazione; con Maiuscolo le lettere vanno all'indietro)
 
 - **H**: il titolo successivo
 - **1 … 6**: il titolo di quel livello
@@ -120,6 +120,8 @@ lettere vanno all'indietro)
 - **Invio, Spazio**: attiva l'elemento
 - **Control più Alt più frecce**: nelle tabelle, una cella alla volta
 - **Esc**: dalla modalità di scrittura torna alla navigazione
+
+Sul Mac il tasto Alt è Opzione: nelle tabelle si preme Control + Opzione + frecce.
 
 **Revisione dello schermo, senza tasto Grillo** (dopo Grillo + Maiuscolo + R, finché non si esce)
 
@@ -213,6 +215,18 @@ touchpad](#il-rotore-sul-touchpad))
   - Un tasto che cerca oltre la parte già letta dice «Leggo il resto della pagina» e risponde
     appena c'è.
   - Misure senza tasti: `tools\measure_page.py`.
+- **Pagine web sul Mac** (Safari, Chrome e Firefox; Edge non è stato provato,
+  [grillo/mac/web.py](../../grillo/mac/web.py)): gli stessi tasti e gli stessi due tempi. Nelle tabelle si
+  preme Ctrl + Opzione + frecce al posto di Ctrl + Alt.
+  - I primi tasti funzionano dopo circa 0,1 secondi su una pagina di GitHub, mezzo secondo su una pagina di
+    Wikipedia da 27.000 elementi.
+  - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano. Se si è aggiunto
+    qualcosa in fondo, come in una chat, si sente solo quello. Quelle urgenti interrompono la voce.
+  - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
+    comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
+  - Sul Mac non funzionano tutti i comandi di questa guida: mancano tra gli altri la revisione dello schermo, le
+    scritte lette dai pixel, il rotore sul touchpad, la barra di stato, le domande al modello e la barra braille.
+    L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la

@@ -22,6 +22,7 @@ import threading
 import time
 from collections import deque
 from ctypes import wintypes
+from dataclasses import dataclass
 from typing import Callable
 
 from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, review, receivers, touchpad, web
@@ -127,6 +128,10 @@ SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
 SLOW_READING = 1.5  # seconds after which Grillo+B says it is still reading (an MMC console takes 3-5 s)
+PRESSED_EVERY, PRESSED_WAIT = 0.05, 0.5  # seconds, macOS: how often and how long a tick just pressed is looked at
+# Seconds, macOS: how often and how long the name of a protected field is waited for before saying that it has the keys
+SECURE_EVERY, SECURE_WAIT = 0.1, 1.0
+LATE_VALUE = 0.4  # seconds, macOS: a drop-down button gets the value chosen in its menu a little after the menu closes
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
 AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
 AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is read anyway
@@ -156,7 +161,6 @@ _JOBS = {
     "barra_tasti": "_bar_keys",
     "braille_da_app": "_braille_from_app",
     "canale": "_channel",
-    "campo_protetto": "_secure_input",
     "cattura": "_capture",
     "comando": "_command",
     "conseguenza": "_consequence",
@@ -190,6 +194,7 @@ _JOBS = {
     "risposta_assistente": "_assistant_answer",
     "scelta": "_choice",
     "stato": "_state",
+    "tasti_protetti": "_keys_secured",
     "tastiera_rimessa": "_keyboard_restored",
     "tasto": "_key",
     "blocco": "_lock_key",
@@ -473,6 +478,11 @@ def _dialog_texts(window: int, d: dict) -> list[str]:
     return events.dialog_texts(window, rect[1] if rect else None)
 
 
+def _describe(el) -> dict:
+    """The card of an element just activated: on macOS its app may hang, and the wait has a limit (mac/events.py)."""
+    return events.describe_in_time(el) if platform.MAC else events.describe(el)
+
+
 def _title(hwnd: int) -> str:
     if not WINDOWS:
         return focus.title_to_say(desktop.title(hwnd).strip(), desktop.class_name(hwnd))
@@ -518,6 +528,16 @@ def _already_said(value, heard: str) -> bool:
     return any(f and re.search(rf"(?<!\w){re.escape(f)}(?!\w)", heard) for f in forms)
 
 
+@dataclass(frozen=True)
+class Pressed:
+    """A check box or a radio button of the page that the reader has pressed, and its states before (macOS)."""
+
+    element: object
+    rid: int
+    before: list[str]
+    when: float
+
+
 def _turns(closed: threading.Event):
     """The turns of the reader's loop until it is closed, on macOS each in an autorelease pool of its own: the thread
     never ends, and would never free what the accessibility gives it."""
@@ -546,7 +566,7 @@ class Reader:
                                       lambda name, role, t: self._q.put(("scelta", name, role, t)),
                                       lambda: time.perf_counter() - self._key_at < AFTER_CHANGE)
         # Java programs (Swing): Windows sees only the frame, the rest is asked of Java (java.py).
-        # On macOS the engines the Mac does not have yet stay off (platform.Off): Java, receivers, web pages, bars.
+        # On macOS the engines the Mac does not have yet stay off (platform.Off): Java, receivers, bars.
         # Not on the secure desktop: there is no Java program nor browser there (their modules are left out, see _state).
         if platform.MAC:
             self.java = platform.Off()
@@ -570,10 +590,17 @@ class Reader:
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.keys.on_toggle = lambda vk, on: self._q.put(("blocco", vk, on, time.perf_counter()))
+        engine = None   # the page's own: UI Automation
         if platform.MAC:
-            self.web = platform.Off()
-        else:
-            self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
+            from .mac.web import AxEngine
+
+            engine = AxEngine()
+        self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put, engine)
+        if platform.MAC:
+            self.signals.on_window = self._window_in_front
+            self.signals.on_field = self._field_in_focus
+            self.signals.on_menu_open = self._menu_over
+            self.keys.on_secure = lambda: self._q.put(("tasti_protetti",))
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
@@ -593,7 +620,6 @@ class Reader:
                                                  attempts=3 if secure else None)
         self.keys.on_release = lambda vk: self._q.put(("rilascio", vk, time.perf_counter()))
         self.keys.on_restored = lambda: self._q.put(("tastiera_rimessa",))
-        self.keys.on_secure = lambda: self._q.put(("campo_protetto",))  # macOS only
         # What Grillo says for a command also goes on the bar (see _with_echo): the voice is wrapped here.
         real_say = self.voice.say
 
@@ -660,6 +686,9 @@ class Reader:
         self._last_element: dict | None = None   # the element announced last
         self._last_at = 0.0
         self._window = 0
+        self._menu_up = False  # macOS: a menu is open (set from the notifications' thread)
+        self._without_page = 0  # macOS: the window in front, if its page could not be read (see _look_for_page)
+        self._under_menu: dict | None = None  # macOS: the last element said before the items of a menu
         self._protected = 0  # the process of the administrator window already warned about (see _protected_warning)
         self._said_suggestion: dict | None = None  # the result of a search field said last (see _say_suggestion)
         self._word = ""
@@ -672,6 +701,10 @@ class Reader:
         self._deferred: tuple[dict, float] | None = None  # a passing element, and since when it has been seen
         self._read: tuple[int, float] | None = None  # after an arrow in the text: (unit, when)
         self._nav = None                   # object of object navigation (None: the focus)
+        self._pressed: Pressed | None = None  # macOS: the tick of the page whose new state is still to be said
+        self._pressed_look = 0.0           # and when to look at it
+        self._secure_since = 0.0           # macOS: when secure input was noticed (a password field has the keys)
+        self._secure_look = 0.0            # and when to look whether it can be said (0: nothing to say)
         self._active: tuple[float, list[str]] | None = None  # object just activated: (when, earlier state)
         self._found: list = []           # results of the last search
         self._console_a = -CONSOLE_FOLLOW_UP  # when the last console output arrived
@@ -799,6 +832,7 @@ class Reader:
             self._watch_turn(now)
             deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
                                     self._active[0] + AFTER_KEY if self._active else 0.0,
+                                    self._pressed_look if self._pressed else 0.0, self._secure_look,
                                     self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
                                     self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
                                     (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
@@ -815,6 +849,10 @@ class Reader:
                         self._cursor(now)
                     if self._active and now >= self._active[0] + AFTER_KEY:
                         self._activated()
+                    if self._pressed and now >= self._pressed_look:
+                        self._after_press()
+                    if self._secure_look and now >= self._secure_look:
+                        self._say_secured()
                     if self._spoken_choice and now >= self._spoken_choice[1] + AFTER_CHOICE:
                         self._suggestion()
                     if self._verify and now >= self._verify:
@@ -1451,6 +1489,16 @@ class Reader:
         self._verify = 0.0
         self._nav = None
         u = self._last_element
+        in_page = bool(platform.MAC and d.get("di_pagina") and not self._menu_up)  # an element as the others
+        if platform.MAC:
+            self._deferred = None
+        if platform.MAC and not in_page:
+            if self.keys is not None:
+                self.keys.quick_ones = None  # the focus can stay on the page, but the keys are the menu's
+            if self.web is not None:
+                self.web.expect_focus()  # after the menu, the button the page had just reached is said again
+            if not (u and u.get("menu")):
+                self._under_menu = u
         if (u and u.get("menu") and t - self._last_at < 0.3
                 and all(u.get(k) == d.get(k) for k in ("nome", "posizione", "hwnd", "di_menu", "abilitato"))):
             return  # the same event arrived twice
@@ -1460,6 +1508,9 @@ class Reader:
         log.info("Menu: %s", text)
         self.voice.say(text, since=since)
         self._element_to_braille(d)
+        if in_page:  # after its name: the page says the mode
+            self._focus_module(d)
+            self.module.on_focus(d, _foreground())
 
     def _key(self, vk: int, ch: str, t: float, ctrl: bool = False, shift: bool = False, alt: bool = False,
                from_bar: bool = False) -> None:
@@ -1694,8 +1745,15 @@ class Reader:
         """After a key without a focus change: a tick, a value or an item may have changed."""
         if self.module.menu_open(self._last_element):
             return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
+        if platform.MAC and self.with_voiceover:
+            return  # VoiceOver reads, and the keys are its own
         d = self._focus_now()
         window = _foreground()
+        if platform.MAC:
+            self._leave_page(window)  # also when the new window does not say its focus yet
+            if (self._menu_up and (self._last_element or {}).get("menu")
+                    and same(d, self._under_menu, rectangle=False)):
+                return  # a menu is open and its item has been said: the app still gives what it was opened from
         why = key_guard.protection(window) if not d and window != self._window else None
         if why:
             # A protected window that does not even give its focus: the warning all the same.
@@ -1727,7 +1785,10 @@ class Reader:
             # item and the next of its open drop-down (see focus.py). They are said only if the focus stays there;
             # the whole desktop never, but we keep looking until Windows can answer better.
             desktop = focus.root(d)
-            if desktop or focus.is_passing(d) or focus.is_returning(self._last_element, d):
+            # On macOS an item of a menu: its own notification is coming, with its place in the menu (_menu).
+            item = platform.MAC and d.get("tipo") == menu.MENU_ITEM
+            late = platform.MAC and self._value_late(d)
+            if desktop or focus.is_passing(d) or focus.is_returning(self._last_element, d) or item or late:
                 if not (self._deferred and same(d, self._deferred[0])):
                     self._deferred = (d, now)
                 since = now - self._deferred[1]
@@ -1735,8 +1796,12 @@ class Reader:
                     if since < NO_ANSWER:
                         self._verify = now + 0.1
                     return
-                if since < PASSING_DELAY:
-                    self._verify = self._deferred[1] + PASSING_DELAY
+                delay = LATE_VALUE if late else PASSING_DELAY
+                if since < delay:
+                    self._verify = self._deferred[1] + delay
+                    if late:  # the page takes its keys back all the same
+                        self._focus_module(d)
+                        self.module.on_focus(d, window)
                     return
             self._deferred = None
             self._focus(d, now)
@@ -1754,10 +1819,21 @@ class Reader:
         new_ones = changes(d, [s for s in states(d) if s not in before], self._vk in _ARROWS)
         self._last_element = d
         if new_ones:
+            if platform.MAC and self._pressed and self._pressed.rid == d.get("rid"):
+                self._pressed = None  # said here
             log.info("Changed: %s", new_ones)
             self.voice.say(", ".join(new_ones), since=self._key_at)
             if not self.braille.with_cursor():
                 self._element_to_braille(d)  # the new tick or value also on the bar
+
+    def _value_late(self, d: dict) -> bool:
+        """macOS: an item of a menu has been chosen, and the drop-down button d does not have its value (yet). It covers
+        also a choice in the menu bar with the focus on a drop-down button: that one never gets the value, and is said
+        after LATE_VALUE."""
+        u = self._last_element
+        return bool(u and u.get("menu") and not u.get("di_pagina") and self._vk != VK["esc"]
+                    and d.get("tipo") == _COMBO_BOX
+                    and " ".join(str(d.get("valore") or "").split()) != u.get("nome"))
 
     def _spun_value(self, d: dict) -> bool:
         """A field whose whole value changed with up or down (WinForms NumericUpDown and DomainUpDown, a
@@ -1790,7 +1866,82 @@ class Reader:
     def _index(self, hwnd: int, index) -> None:
         if self.web is None:
             return
-        self.web.ready_flag(hwnd, index, events.focus_now())
+        focus = events.focus_now()
+        if platform.MAC and (self.with_voiceover or self.module.menu_open(self._last_element)):
+            focus = None  # the keys are VoiceOver's, or the menu's: the page takes them back at the next look
+        self.web.ready_flag(hwnd, index, focus)
+        if platform.MAC:
+            self._look_for_page(hwnd)
+
+    def _look_for_page(self, hwnd: int) -> None:
+        """macOS: the reading of window hwnd has ended. If the window in front still has no page, the focus is looked at
+        again: while a page is read the request for another one is dropped. The window just read without finding a page
+        is tried once more only: it may have none."""
+        p, front = self.web, _foreground()
+        if p._in_progress:
+            return  # only the start of the page, or it is already being read again
+        again = hwnd != front or self._without_page != front
+        if not again or (p.index is not None and p.index.hwnd == front):
+            self._without_page = 0
+            return
+        self._without_page = front if hwnd == front else 0
+        self._q.put(("guarda", time.perf_counter()))
+
+    def _leave_page(self, window: int = 0) -> None:
+        """macOS: the page gives its keys back to the app, unless it is the one of `window`."""
+        p = self.web
+        if p is not None and p.inside and (p.index is None or p.index.hwnd != window):
+            p.outside()
+
+    def _window_in_front(self, window: int) -> None:
+        """macOS, from the notifications' threads: `window` has come in front (0: one of another app). The letters go
+        back to the app at once, even if the reader's thread is waiting for an answer; then it looks at the focus."""
+        index = self.web.index
+        if index is None or index.hwnd != window:
+            self._keys_to_app()  # also if they are the app's: a look at the old page may be about to take them
+
+    def _field_in_focus(self, identity: int) -> None:
+        """macOS, from the notifications' thread: the focus is on a text field (Cmd+L: the address bar). What is typed
+        goes to it at once, unless it was the page that moved there (E, F): then the letters are still the page's."""
+        if self.keys.quick_ones and not self.web.moved_by_us((identity,)):
+            self._keys_to_app()
+
+    def _menu_over(self, opened: bool) -> None:
+        """macOS, from the notifications' thread: a menu has opened, and the keys are its own even if the focus stays
+        on the page; or it has closed, and the focus is looked at again."""
+        self._menu_up = self.web.held = opened
+        if opened:
+            self.keys.quick_ones = None
+        else:
+            self._q.put(("guarda", time.perf_counter()))
+
+    def _keys_to_app(self) -> None:
+        """The page gives its keys back now; the look that follows gives them again to the page, if they are its own."""
+        self.keys.quick_ones = None
+        self._q.put(("guarda", time.perf_counter()))
+
+    # --- protected fields on macOS (mac/keys.py, on_secure) -------------------------------------------
+
+    def _keys_secured(self) -> None:
+        """Secure input has gone on: no key reaches Grillo any more. It is said once, after the name of the field."""
+        self._secure_since = time.perf_counter()
+        self._look_again()  # the notification of the field may still be on its way
+        self._say_secured()
+
+    def _say_secured(self) -> None:
+        """Says who has the keys, once the password field has been said or has been waited for enough (an app that does
+        not say its focus); nothing if secure input has gone off meanwhile."""
+        from .mac.keys import secure_input
+
+        self._secure_look = 0.0
+        if self.with_voiceover or not secure_input():
+            return
+        now = time.perf_counter()
+        if not (self._last_element or {}).get("password") and now - self._secure_since < SECURE_WAIT:
+            self._secure_look = now + SECURE_EVERY
+            return
+        self.voice.say(_("Protected field: macOS keeps the keys for itself. Grillo's commands do not work until you "
+                         "leave it with Tab."), interrupt=False)
 
     def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
         """A key without the Grillo key that in a web page goes to the reader (H, K, arrows, Enter...). What
@@ -1801,17 +1952,60 @@ class Reader:
         if self.web is None:
             return
         self._key_at, self._read, self._word = t, None, ""
+        self._pressed = None
         self.voice.origin = t
         to_activate = self.web.quick(ctrl_alt, shift, vk, t)
         if to_activate is not None:
             self._nav = to_activate
+            before = _describe(to_activate) if platform.MAC else None  # once pressed, it may have changed already
             self.object_activate()
+            if before and self._active and self._active[0] == self._key_at:  # pressed
+                self._follow_press(to_activate, before)
             # In a page the confirmation is what the page does (a link opens, a
             # message appears): "Fatto" ("Done") would be said on top, and would cover that very message.
             self._silent = True
 
+    def _follow_press(self, element, d: dict) -> None:
+        """macOS: an element of the page (d: its card before) has been pressed. The new state of a check box or a
+        radio button is looked for, as not every browser notifies it (Chrome)."""
+        if not d.get("ha_spunta") and d.get("tipo") != _RADIO:
+            return
+        when, self._active = self._active[0], None  # _after_press in place of _activated
+        self._pressed, self._pressed_look = Pressed(element, d["rid"], states(d), when), when + PRESSED_EVERY
+        self.web.expect_focus((d["rid"],))  # the focus that goes there does not say it: only its new state is said
+
+    def _after_press(self) -> None:
+        """Says the new state of the element just pressed, if a look at the focus has not said it already."""
+        pressed, last = self._pressed, self._last_element or {}
+        has_focus = last.get("rid") == pressed.rid
+        if self._last_at > pressed.when and not has_focus:
+            self._pressed = None  # the page has moved the focus elsewhere: that is what was said
+            return
+        d = _describe(pressed.element)
+        new_ones = [s for s in states(d) if s not in pressed.before]
+        now = time.perf_counter()
+        if not new_ones and now - pressed.when < PRESSED_WAIT:
+            self._pressed_look = now + PRESSED_EVERY
+            return
+        self._pressed = None
+        if not new_ones:
+            return
+        if has_focus:
+            self._last_element = d  # the next look at the focus finds nothing new
+        log.info("Pressed: %s", new_ones)
+        # In the queue: if meanwhile the page announced something, it must not be cut.
+        self.voice.say(", ".join(new_ones), interrupt=False, since=pressed.when)
+
     def change_mode(self) -> None:
+        in_menu = platform.MAC and self.module.menu_open(self._last_element)
+        if platform.MAC and self.web.held and not in_menu and not events.menu_open():
+            # A menu has closed without saying it: the keys of the page are off, and what is asked for is browse mode.
+            self._menu_up = self.web.held = False
+            self.signals.forget_menus()
+            self.web.typing = True
         self.web.change()
+        if in_menu:
+            self.keys.quick_ones = None  # the mode is for after the menu: now the keys are its own
 
     # --- the rotor (Grillo+Alt+arrows; the modes are in rotor.py) -----------------------------------
 
@@ -2545,7 +2739,7 @@ class Reader:
             return
         # The result is said in a moment (_activated): the tick needs time to change,
         # and if activating moves the focus there, the focus already announces it.
-        self._active = (time.perf_counter(), states(events.describe(here)))
+        self._active = (time.perf_counter(), states(_describe(here)))
         self._silent = False
         # It counts as a key: if the focus moves onto the spot before the state changes, the change
         # that arrives right after must be said all the same.
@@ -2557,7 +2751,7 @@ class Reader:
         if self._last_at > when or self._nav is None:
             return
         self._nav = events.aggiorna(self._nav)
-        d = events.describe(self._nav)
+        d = _describe(self._nav)
         after = states(d)
         if same(d, self._last_element):
             # It also has the focus, so the change is also seen by the check after the key: it is said by
@@ -3016,11 +3210,6 @@ class Reader:
         """Windows had unhooked the keyboard hook and the guard put it back (key_guard.py)."""
         self.voice.say(_("Grillo's keyboard works again."), interrupt=False, force=True)
 
-    def _secure_input(self) -> None:
-        """macOS: a program has turned on secure input (a password field), and no key reaches Grillo until it goes
-        off. Nothing with VoiceOver on, which reads in Grillo's place (see say_with_echo)."""
-        self.voice.say(_("Protected field: Grillo does not hear the keys here."), interrupt=False, force=True)
-
     def _exit(self) -> None:
         """"esci" (quit) from the supervisor (whole Grillo), taken from the queue."""
         self.close(from_outside=True)
@@ -3126,10 +3315,12 @@ class Reader:
         """The end of hand_to_voiceover's switch, back on the reader's thread."""
         if on and done:
             self.with_voiceover = True
+            self._leave_page()
         elif on:
             self.voice.say(_("VoiceOver could not be turned on."), force=True)
         elif done:
             self.voice.say(_("Grillo speaks again."), force=True)
+            self._verify = time.perf_counter()  # the focus may have moved, and a page takes its keys back
         else:
             self.voice.say(_("VoiceOver could not be turned off: two voices will overlap."), force=True)
 

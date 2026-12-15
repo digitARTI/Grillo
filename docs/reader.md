@@ -100,8 +100,8 @@ also has a short explanation, and you can change its key.
 
 These keys cannot be changed. The commands window shows them at the bottom, in the same groups.
 
-**Web pages, without the Grillo key** (in Edge and Chrome, in browse mode; with Shift the letters go
-backwards)
+**Web pages, without the Grillo key** (in Edge and Chrome, on the Mac in Safari, Chrome, Edge and Firefox, in browse
+mode; with Shift the letters go backwards)
 
 - **H**: the next heading
 - **1 … 6**: the heading of that level
@@ -120,6 +120,8 @@ backwards)
 - **Enter, Space**: activates the element
 - **Control plus Alt plus arrow keys**: in tables, one cell at a time
 - **Esc**: from focus mode goes back to browse mode
+
+On the Mac the Alt key is Option: in tables you press Control + Option + arrow keys.
 
 **Screen review, without the Grillo key** (after Grillo + Shift + R, until you leave)
 
@@ -209,6 +211,18 @@ touchpad](#the-rotor-on-the-touchpad))
   - A key that searches beyond the part already read says «Reading the rest of the page» and answers as soon
     as it is there.
   - Measures without keys: `tools\measure_page.py`.
+- **Web pages on the Mac** (Safari, Chrome and Firefox; Edge has not been tried,
+  [grillo/mac/web.py](../grillo/mac/web.py)): the same keys and the same two steps. In tables you press
+  Ctrl + Option + arrows instead of Ctrl + Alt.
+  - The first keys work after about 0.1 seconds on a GitHub page, half a second on a Wikipedia page of 27,000
+    elements.
+  - Live regions, the parts of a page that change by themselves, are read when they change. If something was added at
+    the end, as in a chat, you hear only that. The urgent ones interrupt the voice.
+  - F and E reach a password field without putting the focus in it: Enter does that. There macOS keeps the keys for
+    itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
+  - Not all the commands of this guide work on the Mac: screen review, the text read from the pixels, the touchpad
+    rotor, the status bar, the questions to the model and the braille display are among those missing. The whole list
+    is in [macos.md](macos.md#not-yet-in-the-mac-reader).
 - **Classic Windows menus** ([grillo/menu.py](../grillo/menu.py)): the items of drop-down and right-click menus
   are read from the classic Windows event, because with the menu open UI Automation keeps pointing at the menu
   bar item. You hear the name, then «checked», «submenu», the shortcut, «unavailable» and the position: «New,

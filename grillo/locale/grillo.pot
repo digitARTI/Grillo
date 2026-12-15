@@ -2494,7 +2494,9 @@ msgid "Pronunciation &dictionary…"
 msgstr ""
 
 #: grillo/reader.py
-msgid "Protected field: Grillo does not hear the keys here."
+msgid ""
+"Protected field: macOS keeps the keys for itself. Grillo's commands do not work until you leave "
+"it with Tab."
 msgstr ""
 
 #: grillo/tools.py

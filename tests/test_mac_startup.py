@@ -638,7 +638,10 @@ def test_a_protected_field_is_said(monkeypatch, settings_tmp):
     monkeypatch.setattr(reader, "_foreground", lambda: 0)
     voice = _Voice()
     l = reader.Reader(voice=voice, with_receivers=False)
-    text = _("Protected field: Grillo does not hear the keys here.")
+    monkeypatch.setattr("grillo.mac.keys.secure_input", lambda: True)
+    monkeypatch.setattr(reader, "SECURE_WAIT", 0.0)  # no password field to wait for here
+    text = _("Protected field: macOS keeps the keys for itself. Grillo's commands do not work until you leave it "
+             "with Tab.")
     try:
         assert l.ready_flag(1)
         l.keys.on_secure()

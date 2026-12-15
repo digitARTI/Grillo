@@ -213,18 +213,18 @@ class Registry:
             window_class = lambda hwnd: ""  # noqa: E731
         from .. import platform
         from .reaper import ReaperModule
+        from .web import WebModule
 
         if platform.MAC:
             # The others ask UI Automation, IAccessible2, the console or the Java bridge: Windows only. REAPER only
-            # keeps its letters silent, which holds on the Mac too.
-            return cls([ReaperModule(reader)], Module(reader), window_name, window_class)
+            # keeps its letters silent, which holds on the Mac too; the web page has an engine for each system.
+            return cls([ReaperModule(reader), WebModule(reader)], Module(reader), window_name, window_class)
         from .audacity import AudacityModule
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
         from .taskmgr import TaskManagerModule
         from .teracopy import TeraCopyModule
-        from .web import WebModule
 
         return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
                     AudacityModule(reader), TaskManagerModule(reader), TeraCopyModule(reader), WebModule(reader)],

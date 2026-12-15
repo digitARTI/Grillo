@@ -131,9 +131,8 @@ def test_the_reader_starts_on_the_mac_with_fakes(reader, settings_tmp, monkeypat
         while "OK, pulsante" not in voice.spoken and time.monotonic() < end:
             time.sleep(0.02)
         assert "OK, pulsante" in voice.spoken
-        # What macOS does not have stays off and does nothing (Java, NVDA/JAWS receivers, web pages, bars).
+        # What macOS does not have stays off and does nothing (Java, NVDA/JAWS receivers, bars).
         assert l.bars is None
-        assert l.web.index is None and l.web.quick(False, False, 0x4E, 0.0) is None
         l.intake.spoken()
     finally:
         l.close()

@@ -66,6 +66,7 @@ def fake_ax(monkeypatch):
     monkeypatch.setattr(ax, "attr", lambda el, name: el.get(name) if el is not None else None)
     monkeypatch.setattr(ax, "answer", lambda el, name: el.get(name) if el is not None else None)
     monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
+    monkeypatch.setattr(ax, "attr_names", lambda el: [n for n in el.values if n not in el.values.get("unlisted", ())])
     monkeypatch.setattr(ax, "pid_of", lambda el: 42)
     monkeypatch.setattr(ax, "number", lambda pid, window: 7)
     monkeypatch.setattr(ax, "param", text_param)
@@ -149,6 +150,19 @@ def test_disclosure_and_selection_states(fake_ax):
     assert card("AXButton", AXSubrole="AXToggle", AXValue=0)["spunta"] == 0
     slider = card("AXSlider", AXValue=40)
     assert slider["ha_intervallo"] and slider["intervallo"] == 40
+
+
+def test_only_what_expands_is_collapsed(fake_ax, monkeypatch):
+    """Safari and Chrome answer AXExpanded False for any element of a page: it counts if the element lists it."""
+    unlisted = {"AXExpanded": False, "unlisted": ("AXExpanded",)}
+    for role in ("AXTextField", "AXCheckBox", "AXWebArea", "AXPopUpButton"):
+        assert not card(role, **unlisted)["ha_espansione"]
+    assert card("AXPopUpButton", AXExpanded=False)["espansione"] == 0
+    asked = []
+    monkeypatch.setattr(ax, "attr_names", lambda el: asked.append(el) or [])
+    assert card("AXButton", AXExpanded=True)["espansione"] == 1
+    card("AXButton", AXTitle="OK")
+    assert not asked  # only a False is in doubt
 
 
 def test_a_row_is_named_by_its_cells(fake_ax):
@@ -349,12 +363,25 @@ def test_walk_moves_in_the_tree(fake_ax):
 def test_activate_presses_or_selects(fake_ax, monkeypatch):
     done = []
     monkeypatch.setattr(ax, "attr_actions", lambda el: el.get("actions") or [])
-    monkeypatch.setattr(ax, "perform", lambda el, action: done.append((el.get("AXTitle"), action)) or True)
+    monkeypatch.setattr(ax, "perform", lambda el, action, late: done.append((el.get("AXTitle"), action)) or True)
     monkeypatch.setattr(ax, "set_value", lambda el, name, value: done.append((el.get("AXTitle"), name, value)) or True)
     assert events.activate(Node("AXButton", AXTitle="Invia", actions=["AXPress"]))
     assert events.activate(Node("AXRow", AXTitle="Riga"))
     assert events.activate(Node("AXStaticText", AXTitle="Testo"))
     assert done == [("Invia", "AXPress"), ("Riga", "AXSelected", True), ("Testo", "AXFocused", True)]
+
+
+def test_a_press_still_waiting_for_its_answer_is_sent(fake_ax, monkeypatch):
+    """The press opened a menu or an alert, and the app answers only when it closes: no other action, no failure."""
+    stuck, done = threading.Event(), []
+    monkeypatch.setattr(events, "FOCUS_WAIT", 0.1)
+    monkeypatch.setattr(events, "_asker", events._Asker("prova"))
+    monkeypatch.setattr(ax, "attr_actions", lambda el: ["AXPress", "AXOpen"])
+    monkeypatch.setattr(ax, "perform", lambda el, action, late: done.append(action) or stuck.wait(5))
+    try:
+        assert events.activate(Node("AXPopUpButton")) and done == ["AXPress"]
+    finally:
+        stuck.set()
 
 
 @pytest.fixture
@@ -573,6 +600,44 @@ def test_menu_items_go_to_on_menu(signals):
     assert events._last_focus == (items[3], 7)  # the focused item is remembered, as the other focus notifications
 
 
+def test_the_items_of_chrome_s_drop_down_have_their_text_in_the_value(signals):
+    items = [Node("AXMenuItem", AXTitle="", AXDescription="", AXValue=v) for v in ("Italia", "", "Francia")]
+    Node("AXMenu", children=items)
+    signals.notification(items[2], "AXFocusedUIElementChanged", None)
+    assert soon(lambda: signals.menus)
+    d = signals.menus[0]
+    assert (d["nome"], d["posizione"], d["quanti"]) == ("Francia", 2, 2)
+    assert events.menu_card(items[1]) is None  # a separator
+    assert card("AXMenuItem", AXTitle="Apri", AXValue="altro")["nome"] == "Apri"
+
+
+def test_the_menu_chrome_keeps_in_the_page_does_not_repeat_its_item(signals):
+    """Chrome gives a drop-down two menus: the one that opens, and the one of the page under the button, that sends the
+    focus of its old item again on every key."""
+    def menu():
+        items = [Node("AXMenuItem", AXValue=v) for v in ("Italia", "Francia")]
+        return Node("AXMenu", items), items
+
+    (native, (italia, francia)), (in_page, (stale, _other)) = menu(), menu()
+    button, focus = Node("AXPopUpButton", [in_page], AXTitle="Paese"), "AXFocusedUIElementChanged"
+
+    def said(*notifications):
+        signals.menus.clear()
+        signals.said.clear()
+        for element, name in (*notifications, (Node("AXSlider"), "AXValueChanged")):
+            signals.notification(element, name, None)
+        assert soon(lambda: "cambio" in signals.said)  # all of them read
+        return [d["nome"] for d in signals.menus]
+
+    assert said((native, "AXMenuOpened"), (button, focus), (stale, focus)) == ["Italia"]  # it may be the only one
+    assert said((francia, focus), (stale, focus)) == ["Francia"]
+    assert events._last_focus[0] is francia
+    assert said((italia, focus), (stale, focus), (francia, focus)) == ["Italia", "Francia"]  # back up, and down
+    assert said((stale, focus), (stale, focus), (native, "AXMenuClosed"), (button, focus)) == []
+    assert said((native, "AXMenuOpened"), (stale, focus)) == ["Italia"]  # opened again: from the start
+    assert said((native, "AXMenuClosed"), (stale, focus), (stale, focus)) == ["Italia"] * 2  # no menu is open
+
+
 def test_a_chosen_menu_item_is_not_read(signals):
     """macOS says AXMenuItemSelected when an item is carried out, also by its shortcut (Cmd+W): the user is not in
     the menu. Only the focus is asked again."""
@@ -594,6 +659,67 @@ def test_switching_app_observes_the_new_one(signals, observers):
     signals.activated(Activation(43))  # the same app again: nothing to do
     time.sleep(0.1)
     assert done == [("on", 42), ("off", "obs42"), ("on", 43)] and signals.said == ["focus"]
+
+
+def test_the_window_that_comes_in_front_is_said_at_once(signals, observers, monkeypatch):
+    """Another app: said before its observer is made (an app that hangs holds it); another window of the same app."""
+    came, observe = [], events._observe
+    signals.on_window = came.append
+    monkeypatch.setattr(events, "_observe", lambda *a: came.append("observed") or observe(*a))
+    monkeypatch.setattr(ax, "number", lambda pid, window: 9)
+    signals.notification(Node("AXWindow"), "AXFocusedWindowChanged", None)
+    signals.notification(Node("AXButton"), "AXFocusedUIElementChanged", None)
+    assert soon(lambda: len(signals.said) == 2) and came == [9]
+    signals.activated(Activation(43))
+    assert soon(lambda: len(came) == 3) and came == [9, 0, "observed"]
+
+
+@pytest.fixture
+def menus(signals):
+    """What on_menu_open is told."""
+    told = []
+    signals.on_menu_open = told.append
+
+    def send(*notifications):
+        told.clear()
+        signals.said.clear()
+        for element, name in (*notifications, (Node("AXSlider"), "AXValueChanged")):
+            signals.notification(element, name, None)
+        assert soon(lambda: "cambio" in signals.said)  # all of them read
+        return list(told)
+
+    return send
+
+
+def test_a_menu_is_open_until_the_last_one_closes(menus):
+    menu, submenu = Node("AXMenu"), Node("AXMenu")
+    assert menus((menu, "AXMenuOpened"), (submenu, "AXMenuOpened")) == [True, True]
+    assert menus((submenu, "AXMenuClosed")) == []
+    assert menus((menu, "AXMenuClosed")) == [False]
+    assert menus((menu, "AXMenuOpened"), (Node("AXMenu"), "AXMenuClosed")) == [True, False]  # gone: not recognized
+
+
+def test_a_menu_that_does_not_say_it_closed_is_forgotten(menus):
+    menu = Node("AXMenu")
+    items = (menu, "AXFocusedUIElementChanged"), (Node("AXMenuItem", AXTitle="Uno"), "AXFocusedUIElementChanged")
+    assert menus((menu, "AXMenuOpened"), *items) == [True]  # the focus in the menu: still open
+    link = Node("AXLink")
+    assert menus((link, "AXFocusedUIElementChanged")) == []  # browsers say the button again, with its menu open
+    menu.values["AXRole"] = None  # destroyed
+    assert menus((Node(None), "AXFocusedUIElementChanged")) == []  # nothing is known of this focus: the app may hang
+    assert menus((link, "AXFocusedUIElementChanged")) == [False]
+    assert menus((link, "AXFocusedUIElementChanged"), (menu, "AXMenuClosed")) == []  # said once
+    menu.values["AXRole"] = "AXMenu"
+    for name in ("AXFocusedWindowChanged", "AXMainWindowChanged", events._SWITCHED):
+        assert menus((menu, "AXMenuOpened"), (Node("AXWindow"), name)) == [True, False]
+
+
+def test_a_focus_on_a_text_field_is_said_at_once(signals):
+    fields, came = [Node(role) for role in ("AXTextField", "AXTextArea", "AXComboBox")], []
+    signals.on_field = came.append
+    for el in (Node("AXLink"), *fields, Node("AXPopUpButton")):
+        signals.notification(el, "AXFocusedUIElementChanged", None)
+    assert soon(lambda: len(signals.said) == 5) and came == [ax.identity(el) for el in fields]
 
 
 def test_an_app_switch_is_seen_without_the_main_run_loop(signals, observers):
@@ -704,6 +830,27 @@ def test_a_menu_is_open_while_the_bar_has_a_title_selected(fake_ax, monkeypatch)
     assert events.menu_open() is True
 
 
+@pytest.mark.parametrize("around, page", [("AXGroup", True), ("AXMenu", True), ("AXPopUpButton", False), (None, False)])
+def test_a_menu_item_of_a_page_is_not_an_open_menu(fake_ax, monkeypatch, around, page):
+    """A link with role=menuitem, or a menu that the page draws; not the items of its drop-downs, nor a native menu."""
+    item = Node("AXMenuItem", AXTitle="Prodotti")
+    menu = Node("AXMenu", [item])
+    Node("AXWebArea", [Node(around, [menu])]) if around else Node("AXWindow", [menu])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=item))
+    assert events.menu_open() is not page
+    assert bool(events.menu_card(item).get("di_pagina")) is page
+
+
+def test_menus_can_be_forgotten(menus, signals):
+    menu = Node("AXMenu")
+    signals.forget_menus()
+    assert menus() == []
+    assert menus((menu, "AXMenuOpened")) == [True]
+    signals.forget_menus()
+    assert menus((menu, "AXMenuClosed")) == [False]  # once
+    assert menus((menu, "AXMenuOpened")) == [True]
+
+
 def test_menu_items_are_not_expandable(fake_ax):
     """Seen live: macOS answers AXExpanded False for every menu item, and the reader said "submenu" for each one
     (twice for the titles of the bar, which have their menu)."""
@@ -716,3 +863,270 @@ def test_menu_items_are_not_expandable(fake_ax):
     for d in (events.menu_card(recent), events.menu_card(title)):
         assert not d["ha_espansione"] and d["di_menu"] == [events._("submenu")]
     assert card("AXDisclosureTriangle", AXTitle="Dettagli", AXExpanded=True)["espansione"] == 1  # the others keep it
+
+
+# --- live regions of web pages ---------------------------------------------------------
+
+def region(*children, live="polite", **values):
+    """A live region as Safari and Chrome show it: a group; a text alone is an AXStaticText in it."""
+    inside = [Node("AXStaticText", AXValue=c) if isinstance(c, str) else c for c in children]
+    return Node("AXGroup", children=inside, AXARIALive=live, **values)
+
+
+@pytest.fixture
+def regions(watching):
+    """Announcements, with what is said as (text, pid, interrupt) in said; changed(el) and created(el) notify."""
+    said = []
+    a = watching(events.Announcements, lambda *_args: None,
+                 on_notification=lambda text, pid, activity, t, interrupt: said.append((text, pid, interrupt)))
+    a.said = said
+    a.changed = lambda el: a.notification(el, "AXLiveRegionChanged", None)
+    a.created = lambda el: a.notification(el, "AXLiveRegionCreated", None)
+    return a
+
+
+def test_live_regions_are_observed():
+    assert {"AXLiveRegionChanged", "AXLiveRegionCreated"} <= set(events.Announcements.NAMES)
+
+
+def test_a_polite_region_is_said_without_interrupting(regions, monkeypatch):
+    monkeypatch.setattr(ax, "pid_of", lambda el: 99)  # the process of the page: the app in front is another
+    regions.changed(region("Messaggio", "  inviato\n"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Messaggio inviato", 42, False)]
+
+
+def test_an_assertive_region_interrupts(regions):
+    regions.changed(region("Connessione persa", live="assertive"))
+    assert soon(lambda: regions.said)
+    chrome = region("Posta non inviata", live=None, AXSubrole="AXApplicationAlert")  # a role=alert
+    regions.changed(chrome)
+    assert soon(lambda: len(regions.said) == 2)
+    assert regions.said == [("Connessione persa", 42, True), ("Posta non inviata", 42, True)]
+
+
+def test_a_region_that_keeps_changing_is_said_once_it_settles(regions):
+    el = region("0")
+    for i in range(1, 11):  # 10 changes in half a second
+        el.children[0].values["AXValue"] = str(i)
+        regions.changed(el)
+        time.sleep(0.05)
+    assert soon(lambda: regions.said)
+    first = time.monotonic()
+    assert regions.said == [("10", 42, False)]
+    for value in ("11", "12"):  # each one settles, but the region has just spoken
+        el.children[0].values["AXValue"] = value
+        regions.changed(el)
+        time.sleep(0.25)
+    assert len(regions.said) == 1
+    assert soon(lambda: len(regions.said) == 2)
+    assert time.monotonic() - first > events.REGION_EVERY - 0.1
+    assert regions.said[1:] == [("12", 42, False)]  # the last text is not lost
+
+
+def test_a_region_that_never_settles_is_said_all_the_same(regions):
+    el, end = region("0"), time.monotonic() + 2.5
+    while time.monotonic() < end and not regions.said:
+        el.children[0].values["AXValue"] = str(int(el.children[0].values["AXValue"]) + 1)
+        regions.changed(el)
+        time.sleep(0.05)
+    assert time.monotonic() < end and len(regions.said) == 1
+
+
+def test_an_empty_or_busy_region_is_silent(regions):
+    regions.changed(region())
+    regions.changed(region("  "))
+    regions.changed(region("Carico", AXElementBusy=True))
+    regions.changed(region("Pubblicità", live="off"))
+    regions.changed(Node(None))  # gone meanwhile
+    regions.changed(region("Fine"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Fine", 42, False)]
+
+
+def test_a_new_region_speaks_only_if_assertive(regions):
+    """The browsers say every region as created when the page loads, and Chrome as changed too."""
+    polite = region("Nessun messaggio")
+    regions.created(polite)
+    regions.changed(polite)
+    regions.created(region(live="assertive"))
+    regions.created(region("Sessione scaduta", live="assertive"))
+    assert soon(lambda: regions.said)
+    time.sleep(0.2)
+    assert regions.said == [("Sessione scaduta", 42, True)]
+    polite.children[0].values["AXValue"] = "Un messaggio"
+    regions.changed(polite)
+    assert soon(lambda: len(regions.said) == 2)
+    assert regions.said[1] == ("Un messaggio", 42, False)
+
+
+def test_the_text_of_a_region(regions):
+    """The names of what is in it, without the text that a link, a button or a heading already says."""
+    logo = Node("AXImage", AXDescription="Logo")
+    regions.changed(region(
+        Node("AXHeading", AXTitle="Novità", children=[
+            Node("AXLink", AXTitle="Novità", children=[Node("AXStaticText", AXValue="Novità")])]),
+        Node("AXGroup", AXTitle="Punteggio", children=[Node("AXStaticText", AXValue=v) for v in ("2", "a", "2")]),
+        Node("AXLink", AXTitle="Logo Casa", children=[logo, Node("AXStaticText", AXValue="Casa")]),
+        Node("AXLink", children=[Node("AXStaticText", AXValue="Altro")]),
+        Node("AXImage", AXDescription="Busta"), Node("AXButton", AXTitle="Chiudi")))
+    assert soon(lambda: regions.said)
+    assert regions.said[0][0] == "Novità 2 a 2 Logo Casa Altro Busta Chiudi"
+
+
+def test_a_big_region_is_read_only_in_part(regions, fake_ax, monkeypatch):
+    regions.changed(region(*["parola"] * 5000))
+    assert soon(lambda: regions.said)
+    assert len(regions.said[0][0]) == 600
+    asked = []
+    monkeypatch.setattr(ax, "attrs", lambda el, names: asked.append(el) or [el.get(n) for n in names])
+    regions.changed(region(*[""] * 5000))
+    assert soon(lambda: asked)
+    time.sleep(0.2)
+    assert len(asked) < 500 and len(regions.said) == 1  # its end and its opening
+
+
+def test_a_region_does_not_delay_the_other_announcements(regions):
+    regions.changed(region("Salvato"))
+    regions.notification(Node("AXApplication"), "AXAnnouncementRequested", {"AXAnnouncementKey": "Copiato"})
+    assert soon(lambda: len(regions.said) == 2)
+    assert [text for text, _pid, _interrupt in regions.said] == ["Copiato", "Salvato"]
+
+
+def test_the_regions_of_an_app_that_hangs_are_silent(regions, monkeypatch, caplog):
+    asked, answer = [], ax.answer
+
+    def hung(el, name):
+        asked.append(el)
+        raise ax.Hung(name)
+
+    monkeypatch.setattr(ax, "answer", hung)
+    for text in ("Uno", "Due", "Tre"):
+        regions.changed(region(text))
+    assert soon(lambda: asked)
+    time.sleep(0.2)
+    assert len(asked) == 1  # each other question would wait as long
+    monkeypatch.setattr(ax, "answer", answer)
+    regions.changed(region("Di nuovo qui"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Di nuovo qui", 42, False)]
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+
+def test_the_regions_of_an_app_no_longer_in_front_are_silent(observers, regions):
+    front, done = observers
+    regions.changed(region("Vecchio"))
+    front[0] = 43
+    regions.activated(Activation(43))
+    assert soon(lambda: ("on", 43) in done)
+    regions.changed(region("Nuovo"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Nuovo", 43, False)]
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    """Shorter waits, for the tests with several changes of a region."""
+    monkeypatch.setattr(events, "REGION_SETTLE", 0.05)
+    monkeypatch.setattr(events, "REGION_EVERY", 0.1)
+
+
+def says(regions, el, *texts):
+    """What is said when the region changes: its children become these texts (none given: as they are)."""
+    if texts:
+        el.children = [Node("AXGroup", children=[Node("AXStaticText", AXValue=t)]) for t in texts]
+    count = len(regions.said)
+    regions.changed(el)
+    time.sleep(0.35)
+    return [text for text, _pid, _interrupt in regions.said[count:]]
+
+
+def test_the_window_of_the_doubles_is_the_one_of_the_reader():
+    from grillo import reader
+
+    assert events.REGION_REPEATED == reader.REPEATED
+
+
+def test_an_unchanged_region_is_not_said_again_at_once(quick, regions, monkeypatch):
+    monkeypatch.setattr(events, "REGION_REPEATED", 1.5)
+    el = region("Salvato")
+    assert says(regions, el) == ["Salvato"]
+    assert says(regions, el) == says(regions, el) == []
+    time.sleep(1.2)
+    assert len(regions.said) == 1  # the time alone does not say it
+    assert says(regions, el) == ["Salvato"]
+    el.children = []
+    assert says(regions, el) == says(regions, el) == []  # emptied: not what it said before
+
+
+def test_a_log_says_only_what_is_added(quick, regions):
+    messages = [f"Messaggio numero {i}" for i in range(300)]
+    el = region()
+    regions.created(el)
+    el.children = [Node("AXGroup", children=[Node("AXStaticText", AXValue=m)]) for m in messages]
+    time.sleep(0.2)
+    assert regions.said == []  # silent, but it is what the next reading is compared with
+    assert says(regions, el, *messages, "Ciao") == ["Ciao"]
+    assert says(regions, el, *messages, "Ciao", "Come va?", "Bene") == ["Come va? Bene"]
+    assert says(regions, el, *messages, "Ciao", "Come va?") == []  # one taken away: nothing new, not the opening
+    edited = [*messages[:-1], "Corretto", "Ciao", "Come va?"]
+    assert says(regions, el, *edited) == ["Corretto"]
+    assert says(regions, el, *edited, "x" * 700) == ["x" * 600]
+
+
+def test_the_opening_of_a_long_region_is_said_when_it_is_replaced(quick, regions):
+    el = region()
+    assert says(regions, el, *[f"Uno {i}" for i in range(300)])[0].startswith("Uno 0 Uno 1 ")
+    assert says(regions, el, *[f"Due {i}" for i in range(300)])[0].startswith("Due 0 Due 1 ")
+
+
+def test_a_region_replaced_is_said_whole(quick, regions):
+    el = region()
+    assert [says(regions, el, str(i)) for i in range(1, 4)] == [["1"], ["2"], ["3"]]
+    assert says(regions, el, "2", "a", "2") == ["2 a 2"]
+    assert says(regions, el, "2", "a", "3") == ["2 a 3"]  # not a list that has lost "2 a"
+
+
+def test_a_list_that_drops_the_first_says_the_one_added(quick, regions):
+    el = region()
+    assert says(regions, el, "Uno", "Due", "Tre") == ["Uno Due Tre"]
+    assert says(regions, el, "Due", "Tre", "Quattro") == ["Quattro"]
+    assert says(regions, el, "Quattro", "Cinque") == ["Cinque"]
+
+
+def test_an_atomic_region_is_always_said_whole(quick, regions):
+    el = region(AXARIAAtomic=True)
+    assert says(regions, el, "Ore", "10") == ["Ore 10"]
+    assert says(regions, el, "Ore", "10", "e 5") == ["Ore 10 e 5"]
+
+
+def test_a_region_is_remembered_after_the_window_of_the_doubles(quick, regions, monkeypatch):
+    monkeypatch.setattr(events, "REGION_REPEATED", 0.2)
+    el = region()
+    assert says(regions, el, "Uno") == ["Uno"]
+    time.sleep(0.5)
+    regions.changed(region("Altro"))
+    time.sleep(0.2)
+    assert says(regions, el, "Uno", "Due") == ["Due"]
+
+
+def test_a_region_that_does_not_say_how_it_is_live_is_asked_once_more(quick, regions, monkeypatch):
+    attrs, failures, asked = ax.attrs, [1], []
+
+    def failing(el, names):
+        if "AXARIALive" in names:
+            asked.append(el)
+            if failures[0]:
+                failures[0] -= 1
+                return [None] * len(names)
+        return attrs(el, names)
+
+    monkeypatch.setattr(ax, "attrs", failing)
+    regions.changed(region("Errore", live="assertive"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Errore", 42, True)] and len(asked) == 2
+    failures[0] = 10
+    regions.changed(region("Pubblicità", live="off"))
+    assert soon(lambda: len(asked) == 4)
+    time.sleep(0.2)
+    assert len(asked) == 4 and len(regions.said) == 1

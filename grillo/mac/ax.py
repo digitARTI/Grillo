@@ -6,10 +6,11 @@ It needs the Accessibility permission (Privacy and security) for the program tha
 Grillo app. Without it every call finds nothing (see permissions.py).
 
 macOS has no handle for the windows of the other programs: each window met gets a number here (the key is the
-process and the hash of its accessibility element, the same while the window lives). The numbers stay in the
+process and the identity of its accessibility element, the same while the window lives). The numbers stay in the
 assistant's process: they are not saved anywhere.
 """
 
+import collections
 import itertools
 import functools
 import logging
@@ -20,12 +21,14 @@ import time
 import ApplicationServices as AS
 import objc
 import AppKit
-from CoreFoundation import CFEqual, CFHash
+from CoreFoundation import CFEqual
 
+from ..app_modules import programs
 from . import load_now
 
 log = logging.getLogger("grillo.mac")
-load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeValue AXUIElementCopyMultipleAttributeValues "
+load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeNames AXUIElementCopyAttributeValue "
+             "AXUIElementCopyMultipleAttributeValues "
              "AXUIElementCopyParameterizedAttributeValue AXUIElementCreateApplication "
              "AXUIElementCreateSystemWide AXUIElementGetPid AXUIElementIsAttributeSettable "
              "AXUIElementPerformAction AXUIElementSetAttributeValue AXUIElementSetMessagingTimeout "
@@ -152,12 +155,26 @@ def pid_of(el) -> int:
     return int(p) if err == 0 and p else 0
 
 
+IDENTITIES_MAX = 200_000
+_identities: "collections.OrderedDict" = collections.OrderedDict()  # element -> number, the most recent last
+_identity_next = itertools.count(1)
+
+
 def identity(el) -> int:
-    """A number for the element, the same while it lives (the hash of the accessibility object)."""
+    """A number for the element: the same for every Python object that wraps it, different for any other element
+    (CFHash alone collides: the AX objects are dictionary keys through CFHash and CFEqual). The oldest are forgotten."""
     try:
-        return int(CFHash(el))
-    except Exception:
-        return hash(el)
+        with _lock:
+            n = _identities.get(el)
+            if n is None:
+                n = _identities[el] = next(_identity_next)
+            else:
+                _identities.move_to_end(el)
+            while len(_identities) > IDENTITIES_MAX:
+                _identities.popitem(last=False)
+            return n
+    except TypeError:  # not usable as a key
+        return id(el)
 
 
 def same(a, b) -> bool:
@@ -212,9 +229,11 @@ def settable(el, name: str) -> bool:
     return err == 0 and bool(ok)
 
 
-def perform(el, action: str) -> bool:
+def perform(el, action: str, late: bool = False) -> bool:
+    """True if the app did the action. With late also if it has not answered in time: a press that opens a menu or an
+    alert can be answered only when that closes."""
     try:
-        return AS.AXUIElementPerformAction(el, action) == 0
+        return AS.AXUIElementPerformAction(el, action) in ((0, CANNOT_COMPLETE) if late else (0,))
     except Exception:
         return False
 
@@ -239,7 +258,7 @@ def app(pid: int):
 
 def number(pid: int, window) -> int:
     """The number of a window of app pid: the same while the window lives (see the module's docstring)."""
-    key = (pid, CFHash(window))
+    key = (pid, identity(window))
     with _lock:
         n = _numbers.get(key)
         if n is None:
@@ -445,16 +464,31 @@ def name_of(role, title, description, value, placeholder) -> str:
     return name
 
 
-_awakened: set[int] = set()
+AWAKEN_EVERY = 1.0  # seconds between two requests to the same app, at least
+_awakened: set[int] = set()  # the apps that have answered the request
+_awaken_at: dict[int, float] = {}  # when each app was last asked
 
 
-def awaken(p: int) -> bool:
+def awaken(p: int, again: bool = False) -> bool:
     """Electron and Chromium apps (Slack, Teams, VS Code, Claude, Chrome) build their accessibility tree only for
-    a screen reader: AXManualAccessibility asks for it, as VoiceOver does. Once per process; True if just asked."""
-    if p in _awakened:
+    a screen reader: AXManualAccessibility asks for it, as VoiceOver does. Firefox wants AXEnhancedUserInterface
+    instead, and does it (in about a second) although it answers with an error. Once per process, but an app that does
+    not answer in time (it is starting) is asked again. Firefox answers the same also when it was too early: with
+    `again`, given as long as its window shows no page, it is asked each time. Never more than once every
+    AWAKEN_EVERY seconds. True if just asked."""
+    if p in _awakened and not (again and programs.name(p) == "firefox"):
+        return False
+    now = time.monotonic()
+    if now - _awaken_at.get(p, float("-inf")) < AWAKEN_EVERY:
+        return False
+    _awaken_at[p] = now
+    firefox = programs.name(p) == "firefox"
+    error = AS.AXUIElementSetAttributeValue(app(p), "AXEnhancedUserInterface" if firefox else "AXManualAccessibility",
+                                            True)
+    if error == CANNOT_COMPLETE:
         return False
     _awakened.add(p)
-    return AS.AXUIElementSetAttributeValue(app(p), "AXManualAccessibility", True) == 0
+    return firefox or error == 0
 
 
 @_pooled
@@ -540,6 +574,15 @@ def press(el, k: str) -> bool:
         if action in actions and AS.AXUIElementPerformAction(el, action) in (0, CANNOT_COMPLETE):
             return True
     return False
+
+
+def attr_names(el) -> list[str]:
+    """The attributes the element says it has: it can answer also about others (AXExpanded in the browsers)."""
+    try:
+        err, names = AS.AXUIElementCopyAttributeNames(el, None)
+    except Exception:
+        return []
+    return list(names or []) if err == 0 else []
 
 
 def attr_actions(el) -> list[str]:
