@@ -70,7 +70,8 @@ def mac(settings_tmp, monkeypatch):
     monkeypatch.setattr(reader, "_title", lambda w: "Pagina")
     monkeypatch.setattr(reader, "_dialog_texts", lambda w, d: [])
     monkeypatch.setattr(reader.key_guard, "protection", lambda w: None)
-    for name, answer in (("menu_open", False), ("line_and_position", None), ("line_with_selection", None)):
+    for name, answer in (("menu_open", False), ("menu_on_screen", False), ("line_and_position", None),
+                         ("line_with_selection", None)):
         monkeypatch.setattr(events, name, lambda answer=answer: answer)
     monkeypatch.setattr(events, "focus_now", lambda: now[0])
 
@@ -261,6 +262,19 @@ def test_grillo_space_with_a_menu_open_leaves_it_the_keys(browser, monkeypatch):
     monkeypatch.setattr(events, "menu_open", lambda: True)
     browser.l.change_mode()
     assert browser.l.web.held and browser.l.keys.quick_ones is None
+
+
+def test_grillo_space_with_a_drop_down_of_safari_open_leaves_it_the_keys(browser, monkeypatch):
+    """Seen live: the focus stays on the button, so only the window of the menu says that it is open."""
+    l, modes = browser.l, [_("browse mode"), _("focus mode")]
+    browser.send(browser.menu, "AXMenuOpened")
+    monkeypatch.setattr(events, "menu_on_screen", lambda: True)
+    before = l.web.typing
+    l.change_mode()
+    assert l.web.held and l.keys.quick_ones is None and l.voice.spoken == [modes[not before]]
+    monkeypatch.setattr(events, "menu_on_screen", lambda: False)
+    browser.send(browser.menu, "AXMenuClosed")
+    assert l.keys.quick_ones == (web._NAVIGATION_KEYS if before else web._TYPING_KEYS)  # the mode chosen
 
 
 @pytest.mark.parametrize("key", ["esc", "grillo+space"])

@@ -176,6 +176,42 @@ def test_table_moves_are_said(language, page):
     assert _press(page, "giu", True)[0] == [_("You are not in a table")]
 
 
+def _a_table(page, *cells):
+    """The page with a table as macOS gives it: cells without a name, and the pieces of each one after it."""
+    page.index.voices[:] = [_entry("Prezzi", web._TABLE)]
+    for n, pieces in enumerate(cells):
+        v = _entry("", 50029)  # DataItem
+        v.rid = (n,)
+        page.index.voices += [v, *pieces]
+    page.index.by_rid = {v.rid: i for i, v in enumerate(page.index.voices)}
+    page.cursor = 0
+
+
+def test_after_a_table_move_down_does_not_repeat_the_cell(page):
+    _a_table(page, [_entry("Pane", web._TEXT)],
+             [_entry("", 50026), _entry("Due", web._TEXT), _entry("euro", web._TEXT)],
+             [_entry("Due", web._TEXT)], [_entry("Vino", web._TEXT)])
+    page.engine.cell = web.Cell((1,), "Due euro", "", 1, 1)
+    _press(page, "destra", True)
+    assert _press(page, "giu")[0] == ["Due"]  # of the next cell: the same word is another thing
+    assert _press(page, "su")[0] == ["euro"]  # going back, everything is read
+    _press(page, "destra", True)
+    assert _press(page, "su")[0] == ["Pane"]
+    assert _press(page, "giu")[0] == ["Due"]  # the arrows have moved: this one was not said by them
+
+
+def test_after_a_table_move_down_stops_on_what_was_not_said(page):
+    """A link says it is one; a text beyond the pieces that a move says has not been heard."""
+    _a_table(page, [_entry("Vedi", web._TEXT), _entry("Leggi", web._LINK)], [_entry("Uno", web._TEXT),
+                                                                          _entry("Unodue", web._TEXT)])
+    page.engine.cell = web.Cell((0,), "Vedi Leggi", "", 0, 0)
+    _press(page, "destra", True)
+    assert _press(page, "giu")[0] == ["Leggi, link"]
+    page.engine.cell = web.Cell((1,), "Uno", "", 0, 1)
+    _press(page, "destra", True)
+    assert _press(page, "giu")[0] == ["Unodue"]
+
+
 @pytest.mark.parametrize("key", ["su", "giu", "sinistra", "destra"])
 def test_from_the_table_itself_row_and_column_are_said(language, page, key):
     page.cursor = 5

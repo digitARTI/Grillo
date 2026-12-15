@@ -463,7 +463,7 @@ def test_the_arrows_of_the_page_go_on_from_the_cell(page):
     press(p, web._UP, ctrl_alt=False)
     assert p.index.voices[p.cursor].name == "Pane"
     p.cursor = cell
-    press(p, web._DOWN, web._DOWN, ctrl_alt=False)  # its text, then the next cell
+    press(p, web._DOWN, ctrl_alt=False)  # the next cell: the text of this one has just been said
     assert p.index.voices[p.cursor].name == "Latte"
 
 

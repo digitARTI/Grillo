@@ -32,6 +32,7 @@ from typing import Callable
 import AppKit
 import ApplicationServices as AS
 import objc
+import Quartz
 from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRemoveSource, CFRunLoopRunInMode,
                             CFRunLoopStop, kCFRunLoopDefaultMode, kCFRunLoopRunFinished)
 
@@ -42,6 +43,7 @@ from . import ax, load_now
 
 log = logging.getLogger("grillo.mac")
 load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource")
+load_now(Quartz, "CGWindowListCopyWindowInfo kCGWindowListOptionOnScreenOnly")
 
 # Read together, in one call to the app, for each card. Not AXValue: a document's value is all its text (a big
 # TextEdit file at every focus), so it is asked apart, only for the roles whose value matters (_VALUE_ROLES).
@@ -60,6 +62,7 @@ _VALUE_ROLES = ({"AXTextField", "AXComboBox", "AXPopUpButton", "AXDisclosureTria
 # Lists where the arrows move the selection and the focus stays on the list (Finder): the selected row counts.
 _SELECTING = {"AXOutline", "AXTable", "AXList", "AXGrid"}
 _DOCUMENT = 50030
+_MENU_LEVEL = 101  # of the window of an open menu (NSPopUpMenuWindowLevel)
 _ROW_DEPTH, _ROW_TEXTS = 3, 6  # how deep and how many texts a row's cells are looked for, for its name
 
 
@@ -940,6 +943,14 @@ def menu_open() -> bool:
     or a menu open from it), or its focus is in a menu (a context menu). Meanwhile its focus can stay on the
     document. False if the app does not answer in time."""
     return _ask(_menu_open_here, False)
+
+
+def menu_on_screen() -> bool:
+    """True if the app in front shows a menu, also one that menu_open does not know: with a drop-down of a page open,
+    Safari leaves the focus on its button. The menu itself cannot tell: it can be read also after it has closed."""
+    pid = ax.focused_pid()
+    windows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, 0) or []
+    return any(w.get("kCGWindowOwnerPID") == pid and w.get("kCGWindowLayer") == _MENU_LEVEL for w in windows)
 
 
 def in_page(el) -> bool:

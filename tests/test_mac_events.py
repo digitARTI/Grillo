@@ -830,6 +830,17 @@ def test_a_menu_is_open_while_the_bar_has_a_title_selected(fake_ax, monkeypatch)
     assert events.menu_open() is True
 
 
+def test_a_menu_is_on_screen_while_its_window_is(monkeypatch):
+    def window(pid, level):
+        return {"kCGWindowOwnerPID": pid, "kCGWindowLayer": level}
+
+    monkeypatch.setattr(ax, "focused_pid", lambda: 7)
+    for windows, answer in (([window(7, 0), window(7, 101)], True), ([window(7, 0), window(8, 101)], False),
+                            ([window(7, 3)], False), (None, False)):
+        monkeypatch.setattr(events.Quartz, "CGWindowListCopyWindowInfo", lambda *_a, w=windows: w)
+        assert events.menu_on_screen() is answer
+
+
 @pytest.mark.parametrize("around, page", [("AXGroup", True), ("AXMenu", True), ("AXPopUpButton", False), (None, False)])
 def test_a_menu_item_of_a_page_is_not_an_open_menu(fake_ax, monkeypatch, around, page):
     """A link with role=menuitem, or a menu that the page draws; not the items of its drop-downs, nor a native menu."""
