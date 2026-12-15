@@ -23,7 +23,9 @@ from collections import deque
 from ctypes import wintypes
 from typing import Callable
 
-from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, events, focus, java, menu, review, receivers, touchpad, web
+from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, review, receivers, touchpad, web
+from . import platform
+from .platform import events, Keys  # the system's engines: events.py and keys.py on Windows, mac/ on macOS
 from .dictionary import Pronunciation
 from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
@@ -35,7 +37,7 @@ from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
 from .commands import COMMANDS
 from .rotor import Mode, Rotor
-from .keys import ALT, CTRL, SHIFT, VK, WIN, TablePerLanguage, Keys
+from .keys import ALT, CTRL, SHIFT, VK, WIN, TablePerLanguage
 
 log = logging.getLogger("grillo.reader")
 log_bar = logging.getLogger("grillo.barra.reader")  # it also ends up in logs/braille.log
@@ -493,7 +495,9 @@ class Reader:
                                       lambda name, role, t: self._q.put(("scelta", name, role, t)),
                                       lambda: time.perf_counter() - self._key_at < AFTER_CHANGE)
         # Java programs (Swing): Windows sees only the frame, the rest is asked of Java (java.py).
-        self.java = java.Bridge(lambda t: self._q.put(("guarda", t)), lambda d, t: self._q.put(("menu_java", d, t)))
+        # On macOS the engines the Mac does not have yet stay off (platform.Off): Java, receivers, web pages, bars.
+        self.java = platform.Off() if platform.MAC else java.Bridge(lambda t: self._q.put(("guarda", t)),
+                                                                  lambda d, t: self._q.put(("menu_java", d, t)))
         self.announcements = events.Announcements(lambda text, pid, t: self._q.put(("annuncio", text, pid, t)),
                                       lambda t: self._q.put(("guarda", t)),
                                       lambda text, pid, att, t, interrupt:
@@ -501,21 +505,24 @@ class Reader:
         # What applications say directly to NVDA and JAWS (Sonarpad, for example).
         # with_receivers false (reader test benches and tests): they stay off, and the test PC does not
         # end up with NVDA's service open and JAWS's name registered.
-        self.receivers = receivers.Receivers(
-            self._q.put, lambda channel: with_receivers and read(f"reader.receive_{channel}"),
-            each=receivers.EVERY if with_receivers else 0)
-        self.intake = self.receivers.intake
+        if platform.MAC:
+            self.receivers, self.intake = platform.Off(), platform.Off()  # NVDA and JAWS are not on the Mac
+        else:
+            self.receivers = receivers.Receivers(
+                self._q.put, lambda channel: with_receivers and read(f"reader.receive_{channel}"),
+                each=receivers.EVERY if with_receivers else 0)
+            self.intake = self.receivers.intake
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.keys.on_toggle = lambda vk, on: self._q.put(("blocco", vk, on, time.perf_counter()))
-        self.web = web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
+        self.web = platform.Off() if platform.MAC else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
         self.braille = braille.Braille(None, translate=translate, message_duration=read("braille.message_timeout"),
                                        empty_one=0)
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
-        if read("braille.enabled"):
+        if read("braille.enabled") and not platform.MAC:
             self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
                                                  vendors=read("braille.manufacturer_drivers"),
                                                  exclude={read("board.port")}, driver=read("braille.driver"),
@@ -1135,7 +1142,7 @@ class Reader:
             self.braille.connect(None)
             keys = keys | {"braille.enabled"}
         if "braille.enabled" in keys:
-            if read("braille.enabled") and self.bars is None:
+            if read("braille.enabled") and self.bars is None and not platform.MAC:
                 self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
                                                  vendors=read("braille.manufacturer_drivers"),
                                                  exclude={read("board.port")}, driver=read("braille.driver"),
@@ -1688,7 +1695,7 @@ class Reader:
         if self.touchpad is not None:
             self._exit_touchpad()
             return
-        why = touchpad.available()
+        why = _("Touchpad mode needs Windows 11") if platform.MAC else touchpad.available()
         if why:
             self.voice.say(why)
             return
