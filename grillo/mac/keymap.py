@@ -25,7 +25,9 @@ _PLACE = {
     107: 0x91,  # F14: Scroll Lock
     114: 0x2D,  # Help: Insert, in its place on the Apple extended keyboards and on PC keyboards
     110: 0x5D,  # the Applications (context menu) key of PC keyboards
-    79: 0x14,   # F18: Caps Lock, remapped by Grillo (safety.remap_caps_lock) to be the Grillo key
+    # F18: always Caps Lock. Grillo remaps Caps Lock to F18 (safety.remap_caps_lock) only when the Grillo key
+    # includes Caps Lock (the remap is owned by the reader's start, Task 6).
+    79: 0x14,
     57: 0x14,   # Caps Lock itself, when it is not remapped
     # The modifiers, left and right: Command is the Windows key, Option is Alt.
     55: 0x5B, 54: 0x5C, 56: 0xA0, 60: 0xA1, 58: 0xA4, 61: 0xA5, 59: 0xA2, 62: 0xA3,
@@ -98,37 +100,61 @@ class _Layout:
         self.carbon, self.cf = carbon, cf
         self.data_key = ctypes.c_void_p.in_dll(carbon, "kTISPropertyUnicodeKeyLayoutData")
 
-    def translate(self, keycode: int) -> str:
+    def table(self) -> dict[int, str]:
+        """keycode -> the character the key types without modifiers, for every key of the current layout."""
         source = self.carbon.TISCopyCurrentKeyboardLayoutInputSource()
         if not source:
-            return ""
+            return {}
         try:
             data = self.carbon.TISGetInputSourceProperty(source, self.data_key)
             if not data:
-                return ""  # an input method without a key layout (some Asian ones)
-            dead, length = ctypes.c_uint32(0), ctypes.c_ulong(0)
-            buf = (ctypes.c_uint16 * 8)()
-            # 3: kUCKeyActionDisplay, no modifiers; 1: kUCKeyTranslateNoDeadKeysBit (a dead accent gives itself)
-            err = self.carbon.UCKeyTranslate(self.cf.CFDataGetBytePtr(data), keycode, 3, 0,
-                                             self.carbon.LMGetKbdType(), 1, ctypes.byref(dead), len(buf),
-                                             ctypes.byref(length), buf)
-            if err:
-                return ""
-            return bytes(buf)[:2 * length.value].decode("utf-16-le", "replace")
+                return {}  # an input method without a key layout (some Asian ones)
+            layout, kind = self.cf.CFDataGetBytePtr(data), self.carbon.LMGetKbdType()
+            found = {}
+            for keycode in range(128):
+                if keycode in _PLACE:
+                    continue
+                dead, length = ctypes.c_uint32(0), ctypes.c_ulong(0)
+                buf = (ctypes.c_uint16 * 8)()
+                # 3: kUCKeyActionDisplay, no modifiers; 1: kUCKeyTranslateNoDeadKeysBit (a dead accent gives itself)
+                if not self.carbon.UCKeyTranslate(layout, keycode, 3, 0, kind, 1, ctypes.byref(dead), len(buf),
+                                                  ctypes.byref(length), buf) and length.value:
+                    found[keycode] = bytes(buf)[:2 * length.value].decode("utf-16-le", "replace")
+            return found
         finally:
             self.cf.CFRelease(source)
 
 
-_layout: _Layout | None = None
+# The plain characters of the active layout. Read with TIS only in refresh(), never in the event tap: Apple's text
+# input functions are main-thread APIs (macOS has asserted it on some versions), the tap runs on its own thread.
+_table: dict[int, str] = {}
+_observer = None
+_LAYOUT_CHANGED = "com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"
+
+
+def refresh() -> None:
+    """Reads the active layout again. Never raises: on failure the old table stays."""
+    global _table
+    try:
+        _table = _Layout().table()  # replaced whole: the tap thread reads it without a lock
+    except Exception:
+        log.exception("Keyboard layout not readable")
+
+
+def follow_layout() -> None:
+    """Reads the layout now and again whenever the user changes it. Called on the main thread (from Keys): the
+    change notification (kTISNotifySelectedKeyboardInputSourceChanged) runs refresh() on the main queue, which the
+    main run loop serves (Qt's on the Mac), so TIS is never called from another thread."""
+    global _observer
+    refresh()
+    if _observer is None:
+        import AppKit
+
+        _observer = AppKit.NSDistributedNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
+            _LAYOUT_CHANGED, None, AppKit.NSOperationQueue.mainQueue(), lambda note: refresh())
 
 
 def plain(keycode: int) -> str:
-    """The character the key types in the active layout without modifiers ("" if none or unknown)."""
-    global _layout
-    try:
-        if _layout is None:
-            _layout = _Layout()
-        return _layout.translate(keycode)
-    except Exception:
-        log.exception("Keyboard layout not readable")
-        return ""
+    """The character the key types in the active layout without modifiers ("" if none or unknown): a lookup in
+    the table of follow_layout(), safe from any thread."""
+    return _table.get(keycode, "")

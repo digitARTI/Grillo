@@ -78,8 +78,9 @@ def test_the_character_of_an_event():
 
 
 def test_the_plain_character_of_the_layout():
-    assert keymap.plain(49) == " "  # the space bar types a space in every layout
-    assert keymap.plain(0) != ""
+    keymap.refresh()
+    assert keymap.plain(0) != ""  # A on every Latin layout
+    assert keymap.plain(125) == ""  # the arrows are mapped by place: not in the table
 
 
 def test_grillo_plus_t_is_a_command_and_is_swallowed(keys):
@@ -209,14 +210,60 @@ def test_a_disabled_tap_is_enabled_again(keys, monkeypatch):
     assert restored == [1]
 
 
+def _from_keyboard(code, down):
+    """A key event as the keyboard sends it: from the HID system, from no process."""
+    e = Q.CGEventCreateKeyboardEvent(None, code, down)
+    Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceStateID, Q.kCGEventSourceStateHIDSystemState)
+    Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUnixProcessID, 0)
+    return e
+
+
 def test_the_callback_swallows_a_grillo_command(keys):
     events = []
     for code, down in ((F18, True), (T, True), (T, False), (F18, False)):
-        e = Q.CGEventCreateKeyboardEvent(None, code, down)
-        Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceStateID, Q.kCGEventSourceStateHIDSystemState)
+        e = _from_keyboard(code, down)
         events.append(keys._callback(None, Q.kCGEventKeyDown if down else Q.kCGEventKeyUp, e, None))
     assert events == [None] * 4
     assert keys.r.commands == [(False, False, VK["t"], False)]
+
+
+def test_a_key_from_a_process_is_injected(keys):
+    e = _from_keyboard(T, True)
+    Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceUnixProcessID, 4242)
+    keys._key(True, F18, 0, "")
+    assert keys._callback(None, Q.kCGEventKeyDown, e, None) is e
+    assert keys.r.commands == []
+    e = _from_keyboard(T, True)
+    Q.CGEventSetIntegerValueField(e, Q.kCGEventSourceStateID, Q.kCGEventSourceStatePrivate)
+    assert keys._callback(None, Q.kCGEventKeyDown, e, None) is e
+    assert keys.r.commands == []
+
+
+def test_the_callback_never_reads_the_layout(settings_tmp, monkeypatch):
+    monkeypatch.setattr(keymap, "_table", {})
+    monkeypatch.setattr(mk.Keys, "_run", lambda self: self.ready_flag.set())
+    monkeypatch.setattr(keymap._Layout, "table", lambda self: {17: "t"})
+    commands = []
+    k = mk.Keys(lambda vk, ch: None, lambda *a: commands.append(a))
+
+    def no_tis(*args):
+        raise AssertionError("TIS called in the tap")
+
+    monkeypatch.setattr(keymap._Layout, "__init__", no_tis)
+    monkeypatch.setattr(keymap._Layout, "table", no_tis)
+    for code, down in ((F18, True), (T, True)):
+        k._callback(None, Q.kCGEventKeyDown if down else Q.kCGEventKeyUp, _from_keyboard(code, down), None)
+    assert commands == [(False, False, VK["t"], False)]
+
+
+def test_a_layout_change_reads_the_table_again(monkeypatch):
+    monkeypatch.setattr(keymap, "_table", {})
+    monkeypatch.setattr(keymap._Layout, "table", lambda self: {12: "a"})  # now French
+    keymap.refresh()
+    assert keymap.of_key(12) == VK["a"]
+    monkeypatch.setattr(keymap._Layout, "table", lambda self: 1 / 0)
+    keymap.refresh()  # a failure keeps the old table
+    assert keymap.of_key(12) == VK["a"]
 
 
 def test_secure_input_is_said_once(keys, monkeypatch):

@@ -4,9 +4,9 @@
 
 The same rules as grillo.keys on Windows, with the same public interface: the reader does not know which one it
 has. An active Quartz event tap on the session hears every key before the applications and can swallow it; it
-needs the Input Monitoring permission. The Mac keys are translated to Windows virtual keys (keymap.py), so the
-command table stays the same. Command is the Windows key (it passes to the app: Cmd+C stays a shortcut), Option
-is Alt.
+needs the Accessibility and the Input Monitoring permissions. The Mac keys are translated to Windows virtual keys
+(keymap.py), so the command table stays the same. Command is the Windows key (it passes to the app: Cmd+C stays a
+shortcut), Option is Alt.
 
 The Grillo key is Caps Lock, remapped by Grillo to F18 (safety.remap_caps_lock): the lock state of Caps Lock
 changes in the hardware and a tap cannot swallow it, F18 has none. Pressed twice in a row it does change the lock,
@@ -162,6 +162,9 @@ class Keys:
         self._tap = None
         self._loop = None
         self._closed = False
+        # The layout is read here (the reader creates Keys on the main thread) and on its change notification,
+        # never in the tap: there the key maps with a dict lookup (keymap.plain).
+        keymap.follow_layout()
         self._thread = threading.Thread(target=self._run, name="tasti", daemon=True)
         self._thread.start()
 
@@ -169,7 +172,7 @@ class Keys:
         tap = Q.CGEventTapCreate(Q.kCGSessionEventTap, Q.kCGHeadInsertEventTap, Q.kCGEventTapOptionDefault, _MASK,
                                  self._callback, None)
         if tap is None:
-            log.error("Event tap not created: Grillo needs the Input Monitoring permission")
+            log.error("Event tap not created: Grillo needs the Accessibility and Input Monitoring permissions")
             self.ready_flag.set()
             return
         self._tap, self._loop = tap, CFRunLoopGetCurrent()
@@ -231,9 +234,10 @@ class Keys:
         try:
             keycode = Q.CGEventGetIntegerValueField(event, Q.kCGKeyboardEventKeycode)
             flags = Q.CGEventGetFlags(event)
-            # A key from the keyboard comes from the HID system; one posted by a program does not.
+            # A key from the keyboard comes from the HID system and from no process; one posted by a program does not.
             injected = (Q.CGEventGetIntegerValueField(event, Q.kCGEventSourceStateID)
-                        != Q.kCGEventSourceStateHIDSystemState)
+                        != Q.kCGEventSourceStateHIDSystemState
+                        or Q.CGEventGetIntegerValueField(event, Q.kCGEventSourceUnixProcessID) != 0)
             if kind == Q.kCGEventFlagsChanged:
                 self._flags_changed(keycode, flags, injected)
                 return event  # a modifier is never swallowed: the app must know it is up or down
@@ -313,6 +317,7 @@ class Keys:
                 self.on_quick(ctrl, shift, vk)
                 return True
         self.on_key(vk, "" if modifier else self._character(character, ctrl, cmd))
+        # Num Lock and Scroll Lock have no lock state on the Mac: only Caps Lock gives on_toggle.
         if keycode == _CAPS_LOCK and self.on_toggle:
             self.on_toggle(_CAPS, bool(flags & Q.kCGEventFlagMaskAlphaShift))  # the flags have the new state
         return False
