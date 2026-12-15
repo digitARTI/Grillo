@@ -94,11 +94,17 @@ def window() -> None:
     root.mainloop()
 
 
+# Keys that exist twice on the keyboard: without the "extended" flag Windows takes them for the numeric keypad, and
+# with Num Lock on it lifts Shift for them, so Shift + arrow moves the cursor without selecting (see bench_system_apps).
+EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B}
+
+
 def key(vk: int, down: bool = True, up: bool = True) -> None:
+    flag = 1 if vk in EXTENDED else 0  # KEYEVENTF_EXTENDEDKEY, as a real keyboard sends them
     if down:
-        user32.keybd_event(vk, 0, 0, 0)
+        user32.keybd_event(vk, 0, flag, 0)
     if up:
-        user32.keybd_event(vk, 0, 2, 0)
+        user32.keybd_event(vk, 0, flag | 2, 0)
 
 
 def grillo(vk: int, shift: bool = False) -> None:

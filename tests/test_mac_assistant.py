@@ -1,0 +1,249 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The assistant on macOS (grillo/mac and the Mac branches of tools, screen, llm and __main__), without touching
+the real desktop: the accessibility, the keys and the apps are faked. Only on macOS (PyObjC)."""
+
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+if sys.platform != "darwin":
+    pytest.skip("solo su macOS", allow_module_level=True)
+pytest.importorskip("ApplicationServices")
+
+from grillo import desktop, llm, screen, tools  # noqa: E402
+from grillo.mac import ax, keyboard, system  # noqa: E402
+
+
+# --- ax: kinds, names, reading of a window -----------------------------------------
+
+def test_roles_become_the_kinds_of_screen():
+    assert ax.kind("AXButton", None) == "pulsante"
+    assert ax.kind("AXRadioButton", "AXTabButton") == "scheda"  # the subrole wins
+    assert ax.kind("AXTextField", "AXSearchField") == "campo di testo"
+    assert ax.kind("AXGroup", None) is None
+    assert set(ax.ROLES.values()) | set(ax.SUBROLES.values()) <= set(screen._KINDS)
+
+
+def test_the_name_is_the_title_then_the_description_then_the_hint_of_a_field():
+    assert ax.name_of("AXButton", "Invia", "freccia", None, None) == "Invia"
+    assert ax.name_of("AXButton", "", "Indietro", None, None) == "Indietro"
+    assert ax.name_of("AXTextField", "", "", "Anna", "Cerca") == "Cerca"  # the value is not the name of a field
+    assert ax.name_of("AXRow", None, None, "Riga 1", None) == "Riga 1"
+    assert ax.name_of("AXSlider", None, None, 5, None) == ""
+
+
+class Node:
+    def __init__(self, role, rect=None, title="", value=None, enabled=True, subrole=None, children=()):
+        self.role, self.rect, self.title, self.value = role, rect, title, value
+        self.enabled, self.subrole, self.children = enabled, subrole, list(children)
+
+
+@pytest.fixture
+def fake_tree(monkeypatch):
+    """A window 0,0-400,300 with a button, a field, a text, a disabled button, one out of the window and a group
+    whose children are read."""
+    window = Node("AXWindow", (0, 0, 400, 300), "Posta", children=[
+        Node("AXButton", (10, 10, 60, 30), "Invia"),
+        Node("AXTextField", (10, 40, 300, 60), "", value="ciao"),
+        Node("AXStaticText", (10, 70, 200, 90), value="Nuovo messaggio"),
+        Node("AXButton", (70, 10, 120, 30), "Elimina", enabled=False),
+        Node("AXButton", (10, 900, 60, 920), "Sotto"),
+        Node("AXGroup", (0, 100, 400, 300), children=[Node("AXCheckBox", (10, 110, 30, 130), "Ricevuta")]),
+        Node("AXTextArea", (0, 140, 400, 300), "", value="Caro Mario,\nti scrivo"),
+    ])
+
+    def attrs(el, names):
+        values = {"AXRole": el.role, "AXSubrole": el.subrole, "AXTitle": el.title, "AXDescription": "",
+                  "AXValue": el.value, "AXPlaceholderValue": None, "AXPosition": el.rect, "AXSize": el.rect,
+                  "AXEnabled": el.enabled, "AXChildren": el.children}
+        return [values[n] for n in names]
+
+    monkeypatch.setattr(ax, "attrs", attrs)
+    monkeypatch.setattr(ax, "frame", lambda p, s: p)
+    monkeypatch.setattr(ax, "element", lambda w: window if w == 5 else None)
+    monkeypatch.setattr(ax, "rect", lambda w: window.rect)
+    return window
+
+
+def test_a_window_is_read_in_order_without_the_hidden_and_the_disabled(fake_tree):
+    controls, texts = ax.read(5, 600, 800)
+    assert [(k, n) for k, n, r, el in controls] == [("pulsante", "Invia"), ("campo di testo", ""),
+                                                    ("casella", "Ricevuta"), ("campo di testo", "")]
+    assert texts == ["Nuovo messaggio", "Caro Mario,\nti scrivo"]  # the text of a document is read too
+
+
+def test_capture_numbers_the_controls_as_on_windows(fake_tree, monkeypatch):
+    monkeypatch.setattr(desktop, "foreground", lambda: 5)
+    monkeypatch.setattr(desktop, "title", lambda w: "Posta")
+    monkeypatch.setattr(desktop, "rect", lambda w: (0, 0, 400, 300))
+    monkeypatch.setattr(desktop, "pid", lambda w: 0)
+    monkeypatch.setattr(screen, "focused_label", lambda: "")
+    monkeypatch.setattr(screen, "_needs_ocr", lambda snap: False)
+    monkeypatch.setattr(screen, "is_own", lambda w: False)
+    snap = screen.capture()
+    again = screen.capture()
+    assert [c.label() for c in snap.controls] == ["button «Invia»", "text field «(no name)»", "check box «Ricevuta»",
+                                                  "text field «(no name)»"]
+    assert [c.id for c in snap.controls] == [c.id for c in again.controls]  # the same numbers at the next reading
+    assert screen.last is again
+
+
+def test_a_click_uses_the_accessibility_command_and_otherwise_the_mouse(monkeypatch):
+    pressed, clicks = [], []
+    monkeypatch.setattr(ax, "press", lambda el, kind: pressed.append(kind) or el == "si")
+    monkeypatch.setattr(keyboard, "click", lambda x, y: clicks.append((x, y)))
+    assert screen._click(screen.Control(1, "pulsante", "Invia", (0, 0, 10, 20), "si")) == "ax"
+    assert screen._click(screen.Control(2, "pulsante", "Altro", (0, 0, 10, 20), "no")) == "mouse"
+    assert screen._click(screen.Control(3, "scritta", "Testo", (10, 10, 30, 30), None)) == "mouse"
+    assert pressed == ["pulsante", "pulsante"] and clicks == [(5, 10), (20, 20)]
+
+
+def test_a_sheet_takes_the_title_of_its_window(monkeypatch):
+    window = SimpleNamespace(AXTitle="Senza nome", AXRole="AXWindow")
+    sheet = SimpleNamespace(AXTitle="", AXRole="AXSheet", AXParent=window)
+    monkeypatch.setattr(ax, "element", lambda w: {1: window, 2: sheet}[w])
+    monkeypatch.setattr(ax, "attr", lambda el, name: getattr(el, name, None))
+    assert ax.title(2) == "Senza nome" and ax.title(1) == "Senza nome"
+
+
+def test_the_apps_are_asked_to_the_system_each_time():
+    """NSWorkspace's list stays as it was at start without a run loop: TextEdit opened later was missing."""
+    import subprocess
+    import time
+
+    if system.running("calcolatrice"):
+        pytest.skip("la Calcolatrice è già aperta: la prova non chiude le app dell'utente")
+    p = subprocess.Popen(["/usr/bin/open", "-g", "-j", "-a", "Calculator"])
+    p.wait()
+    try:
+        for __ in range(40):
+            if system.running("calcolatrice"):
+                break
+            time.sleep(0.25)
+        assert system.running("calcolatrice")
+    finally:
+        for a in system.running("calcolatrice"):
+            a.terminate()
+
+
+# --- tools: keys, text, programs --------------------------------------------------------
+
+@pytest.fixture
+def keys_sent(monkeypatch):
+    sent = []
+    monkeypatch.setattr(keyboard, "combo", lambda keys: sent.append(list(keys)))
+    monkeypatch.setattr(keyboard, "write", lambda text: sent.append(text))
+    monkeypatch.setattr(tools, "_active_title", lambda: "TextEdit")
+    monkeypatch.setattr(desktop, "foreground", lambda: 7)
+    monkeypatch.setattr(tools.time, "sleep", lambda s: None)
+    tools._typed.update(hwnd=0, text="")
+    return sent
+
+
+def test_the_mac_keys_and_their_synonyms(keys_sent):
+    assert tools.press_keys("command+f option+giù win+space ⌘+a") == "Pressed command+f option+giù win+space ⌘+a in «TextEdit»"
+    assert keys_sent == [["cmd", "f"], ["alt", "giu"], ["cmd", "spazio"], ["cmd", "a"]]
+
+
+def test_a_wrong_key_sends_nothing(keys_sent):
+    assert tools.press_keys("cmd+a pippo+x").startswith("Unknown key")
+    assert keys_sent == []
+
+
+def test_write_text_goes_as_text_and_is_remembered_for_the_confirmation(keys_sent, monkeypatch):
+    monkeypatch.setattr(screen, "focused_label", lambda: "")
+    tools.write_text("ci vediamo domani alle dieci")
+    assert keys_sent == ["ci vediamo domani alle dieci"]
+    assert tools._sends({"keys": "enter"})  # Enter after a message asks first, as on Windows
+
+
+@pytest.mark.parametrize("keys", ["cmd+w", "cmd+q", "cmd+backspace", "cmd+shift+backspace", "cmd+enter"])
+def test_the_mac_shortcuts_that_close_send_or_delete_ask_first(keys, monkeypatch):
+    monkeypatch.setattr(desktop, "foreground", lambda: 7)
+    assert tools._sends({"keys": keys})
+
+
+def test_powershell_and_the_web_pages_are_off_on_the_mac():
+    names = {s["function"]["name"] for s in tools.schemas()}
+    assert not names & {"run_powershell", "read_page", "ask_page", "browse_goal"}
+    assert {"press_keys", "read_screen", "click", "open_program"} <= names
+    assert "cmd" in tools.TOOLS["press_keys"]["schema"]["function"]["description"]
+
+
+def test_an_app_is_found_by_its_name_in_italian_or_in_english(monkeypatch, tmp_path):
+    apps = [("Calcolatrice", tmp_path / "Calculator.app"), ("Calculator", tmp_path / "Calculator.app"),
+            ("TextEdit", tmp_path / "TextEdit.app"), ("Google Chrome", tmp_path / "Google Chrome.app")]
+    monkeypatch.setattr(system, "_apps", lambda: apps)
+    assert system.find_app("calcolatrice").name == "Calculator.app"
+    assert system.find_app("Blocco note").name == "TextEdit.app"
+    assert system.find_app("chrome").name == "Google Chrome.app"
+    assert system.find_app("Photoshop") is None
+
+
+def test_open_program_opens_the_app_and_waits_for_its_window(monkeypatch, tmp_path):
+    opened = []
+    monkeypatch.setattr(system, "find_app", lambda name: tmp_path / "TextEdit.app")
+    monkeypatch.setattr(system, "open_path", lambda p, app=None: opened.append(p))
+    monkeypatch.setattr(tools, "_windows", lambda: [])
+    monkeypatch.setattr(tools, "_to_front_when_open", lambda before: "Senza titolo")
+    assert tools.open_program("TextEdit") == "TextEdit opened, in the foreground «Senza titolo»"
+    assert opened == [tmp_path / "TextEdit.app"]
+
+
+def test_close_program_quits_the_app_politely(monkeypatch):
+    app = SimpleNamespace(localizedName=lambda: "TextEdit", isTerminated=lambda: True)
+    quit_ = []
+    monkeypatch.setattr(system, "running", lambda name: [app])
+    monkeypatch.setattr(system, "quit_app", lambda a: quit_.append(a))
+    monkeypatch.setattr(tools.time, "sleep", lambda s: None)
+    assert tools.close_program("textedit") == "Closed TextEdit"
+    assert quit_ == [app]
+    assert tools.describe_call("close_program", {"name": "textedit"}) == tools._("Close {name}").format(name="TextEdit")
+
+
+# --- the model, the console, the single Grillo ------------------------------------------
+
+def test_the_prompt_speaks_of_a_mac_and_of_its_shortcuts():
+    prompt = llm.system_prompt()
+    assert "{user}'s Mac" in prompt and "Windows PC" not in prompt and "cmd+c" in prompt
+    prompt.format(user="Anna", language="Italian", now="lunedì", where="", plan="", journal="")
+
+
+def test_grillo_s_terminal_window_is_its_own_and_the_others_are_not(monkeypatch):
+    monkeypatch.setattr(ax, "ancestors", lambda: {100, 200})
+    monkeypatch.setattr(desktop, "pid", lambda w: {1: 100, 2: 100, 3: 300}[w])
+    monkeypatch.setattr(desktop, "title", lambda w: {1: "Grillo — python", 2: "zsh", 3: "Grillo"}[w])
+    assert screen.is_own(1) and not screen.is_own(2) and not screen.is_own(3)
+
+
+def test_a_second_grillo_does_not_start(monkeypatch, tmp_path):
+    from grillo import __main__ as main
+
+    monkeypatch.setattr(main, "data_dir", lambda: tmp_path)
+    first = main._instance_lock()
+    assert first is not None and main._instance_lock() is None
+    first.close()
+    assert main._instance_lock() is not None
+
+
+def test_the_glass_card_stays_on_screen_when_grillo_is_not_the_active_app(tmp_path, monkeypatch):
+    """A Qt Tool window hides when its app is no longer the active one: after the Write field the card vanished
+    as soon as the work app came back in front (and with it its buttons for VoiceOver)."""
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+
+    from grillo import overlay
+
+    monkeypatch.setattr(overlay, "data_dir", lambda: tmp_path)
+    app = QApplication.instance() or QApplication([])
+    card = overlay.Overlay(on_event=lambda ev: None)
+    try:
+        assert card.testAttribute(Qt.WA_MacAlwaysShowToolWindow)
+    finally:
+        card.deleteLater()
+        app.processEvents()

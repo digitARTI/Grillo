@@ -30,3 +30,6 @@ HANDOFF.md
 # nativo/lettore: file generati dalla compilazione
 nativo/lettore/obj/
 nativo/protetto/obj/
+
+# The single-instance lock of the assistant on macOS and Linux
+grillo.lock

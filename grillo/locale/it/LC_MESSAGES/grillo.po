@@ -600,6 +600,18 @@ msgstr "Non riesco a scaricare la voce {voice}: controlla la connessione e ripro
 msgid "Caps Lock"
 msgstr "Bloc Maiusc"
 
+#: grillo/reader.py
+msgid "Caps Lock off"
+msgstr "Bloc Maiusc disattivato"
+
+#: grillo/reader.py
+msgid "Caps Lock on"
+msgstr "Bloc Maiusc attivato"
+
+#: grillo/commands.py
+msgid "Caps Lock, Num Lock, Scroll Lock"
+msgstr "Bloc Maiusc, Bloc Num, Bloc Scorr"
+
 #: grillo/ui/settings_window.py
 msgid "Categories"
 msgstr "Categorie"
@@ -799,6 +811,10 @@ msgstr "Prova del collegamento"
 #: grillo/commands.py
 msgid "Control"
 msgstr "Control"
+
+#: grillo/commands.py
+msgid "Control plus A in text fields"
+msgstr "Control più A nei campi di testo"
 
 #: grillo/commands.py
 msgid "Control plus Alt plus G"
@@ -1268,6 +1284,22 @@ msgstr "Grillo"
 #: grillo/ui/guide.py
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr "Grillo può partire da solo quando accedi a Windows."
+
+#: grillo/__main__.py
+msgid ""
+"Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+"Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+"Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e "
+"sicurezza, Accessibilità, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia Grillo."
+
+#: grillo/__main__.py
+msgid ""
+"Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+"turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+"Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, Registrazione "
+"schermo, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia Grillo."
 
 #: grillo/__main__.py
 msgid "Grillo cannot start. The details are in the Grillo logs folder."
@@ -2305,6 +2337,14 @@ msgstr "Adesso"
 msgid "Now {now}. Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
 msgstr "Adesso {now}. Minimo {low}, {low_ago}. Massimo {high}, {high_ago}. Media {mean}. {trend}."
 
+#: grillo/reader.py
+msgid "Num Lock off"
+msgstr "Bloc Num disattivato"
+
+#: grillo/reader.py
+msgid "Num Lock on"
+msgstr "Bloc Num attivato"
+
 #: grillo/settings.py
 msgid "OCR engine"
 msgstr "Motore dell'OCR"
@@ -2851,6 +2891,14 @@ msgid "Scroll Lock"
 msgstr "Bloc Scorr"
 
 #: grillo/reader.py
+msgid "Scroll Lock off"
+msgstr "Bloc Scorr disattivato"
+
+#: grillo/reader.py
+msgid "Scroll Lock on"
+msgstr "Bloc Scorr attivato"
+
+#: grillo/reader.py
 msgid "Search cancelled"
 msgstr "Ricerca annullata"
 
@@ -3014,6 +3062,10 @@ msgstr "Maiuscolo più freccia destra"
 #: grillo/commands.py
 msgid "Shift plus up arrow"
 msgstr "Maiuscolo più freccia su"
+
+#: grillo/commands.py
+msgid "Shift with the arrows, Home, End, Page Up or Page Down in text fields"
+msgstr "Maiuscolo con le frecce, Inizio, Fine, Pagina su o Pagina giù nei campi di testo"
 
 #: grillo/ui/settings_window.py
 msgid "Show the &advanced settings too"
@@ -5513,6 +5565,10 @@ msgid "the oldest point and now"
 msgstr "il punto più vecchio e adesso"
 
 #: grillo/commands.py
+msgid "the piece just selected or unselected, as in NVDA"
+msgstr "il pezzo appena selezionato o deselezionato, come in NVDA"
+
+#: grillo/commands.py
 msgid "the point before and the one after"
 msgstr "il punto prima e quello dopo"
 
@@ -5613,6 +5669,11 @@ msgid "unnamed item"
 msgstr "elemento senza nome"
 
 #: grillo/reader.py
+#, python-brace-format
+msgid "unselected {text}"
+msgstr "deselezionato {text}"
+
+#: grillo/reader.py
 msgid "untitled window"
 msgstr "finestra senza titolo"
 
@@ -5637,8 +5698,16 @@ msgid "vision"
 msgstr "vista"
 
 #: grillo/commands.py
+msgid "what is now selected"
+msgstr "quello che ora è selezionato"
+
+#: grillo/commands.py
 msgid "where I am"
 msgstr "dove sono"
+
+#: grillo/commands.py
+msgid "whether they are now on or off"
+msgstr "se ora sono attivati o disattivati"
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "window"
@@ -5821,6 +5890,13 @@ msgid "{n} character selected"
 msgid_plural "{n} characters selected"
 msgstr[0] "selezionato {n} carattere"
 msgstr[1] "selezionati {n} caratteri"
+
+#: grillo/reader.py
+#, python-brace-format
+msgid "{n} character unselected"
+msgid_plural "{n} characters unselected"
+msgstr[0] "deselezionato {n} carattere"
+msgstr[1] "deselezionati {n} caratteri"
 
 #: grillo/ui/settings_window.py
 #, python-brace-format

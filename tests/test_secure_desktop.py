@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from grillo import desktop, secure_desktop  # noqa: E402
+from grillo import input_desktop, secure_desktop  # noqa: E402
 
 
 def _never(*_args):
@@ -87,7 +87,7 @@ except SystemExit as e:
     print(e.code)
     print(sorted(m for m in sys.modules if m == "grillo" or m.startswith("grillo.")))
 """
-LEAN = {"grillo", "grillo.__main__", "grillo.secure_desktop", "grillo.secure_mode", "grillo.desktop",
+LEAN = {"grillo", "grillo.__main__", "grillo.secure_desktop", "grillo.secure_mode", "grillo.input_desktop",
         "grillo.elevation", "grillo.install_mode"}
 
 
@@ -197,7 +197,7 @@ def _fake_run(monkeypatch, tmp_path, *, system=True, desk="Winlogon", all_users=
 
     monkeypatch.setattr(secure_desktop.elevation, "is_system", step("system", system))
     monkeypatch.setattr(secure_desktop, "clean_environment", step("environment", None))
-    monkeypatch.setattr(secure_desktop.desktop, "input_desktop_name", step("desktop", desk))
+    monkeypatch.setattr(secure_desktop.input_desktop, "input_desktop_name", step("desktop", desk))
     monkeypatch.setattr(install_mode, "all_users", step("all_users", all_users))
     monkeypatch.setattr(secure_desktop, "code_trusted", step("trusted", trusted))
     monkeypatch.setattr(install_mode, "state_dir", lambda _root=None: tmp_path / "stato")
@@ -543,7 +543,7 @@ def test_a_log_that_cannot_open_leaves_its_reason(monkeypatch, tmp_path):
 def test_desktop_watch_calls_only_on_change():
     values = iter([True, True, False, False, True])
     seen = []
-    watch = desktop.DesktopWatch(seen.append, probe=lambda: next(values))
+    watch = input_desktop.DesktopWatch(seen.append, probe=lambda: next(values))
     for _ in range(4):
         watch.step()
     assert seen == [False, True]
@@ -555,9 +555,9 @@ def test_desktop_watch_that_fails_stops_and_says_only_the_class(caplog):
     def broken():
         raise OSError("segreto")
 
-    watch = desktop.DesktopWatch(_never, every=0.01, probe=lambda: True)
+    watch = input_desktop.DesktopWatch(_never, every=0.01, probe=lambda: True)
     watch.probe = broken
-    with caplog.at_level(logging.ERROR, logger="grillo.desktop"):
+    with caplog.at_level(logging.ERROR, logger="grillo.input_desktop"):
         watch.start()
         watch._thread.join(2)
     assert not watch._thread.is_alive()

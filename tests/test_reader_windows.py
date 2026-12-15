@@ -52,6 +52,14 @@ def test_the_parts_of_an_element_are_those_of_the_sentence_with_their_field(lang
         assert reader.phrase(d) == "Ricordami, casella di controllo, non selezionata"
 
 
+def test_a_row_of_a_classic_list_says_its_other_columns_after_the_name(reader):
+    # Disk Management: the volume, then layout, type, file system, status, capacity, free space.
+    d = {"nome": "(C:)", "tipo": 50007, "ha_selezione": True, "selezionato": True,
+         "colonne": ["Semplice", "Di base", "NTFS", "237,81 GB", "28 %"]}
+    assert reader.parts(d)[:3] == [("nome", "(C:)"), ("nome", "Semplice"), ("nome", "Di base")]
+    assert reader.phrase(d) == "(C:), Semplice, Di base, NTFS, 237,81 GB, 28 %"
+
+
 def test_an_element_without_name_or_role_has_the_type_as_role(language, reader):
     assert reader.parts({"tipo": 50025, "tipo_locale": "riquadro"}) == [("ruolo", "riquadro")]
     assert reader.phrase({"tipo": 50025}) == _("element")

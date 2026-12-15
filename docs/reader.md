@@ -164,7 +164,14 @@ touchpad](#the-rotor-on-the-touchpad))
 - **Control plus Alt plus G**: starts Grillo when it is off, from anywhere (available after installing)
 - **Y confirms; N or Esc cancels**: in an assistant confirmation: confirms, or cancels
 - **Arrow keys in text fields**: the character to the right and left, the line up and down, the word with Control
+- **Shift with the arrows, Home, End, Page Up or Page Down in text fields**: the piece just selected or unselected, as in NVDA
+- **Control plus A in text fields**: what is now selected
+- **Caps Lock, Num Lock, Scroll Lock**: whether they are now on or off
 
+- Selecting text in fields and documents: with Shift and a key only the piece that changes is said («selected a»,
+  «unselected a»), a piece longer than 200 characters by its length. Text selected with the mouse is said once the
+  button is let go; a click that takes the selection away says nothing. On a braille bar the selection is on dots 7
+  and 8.
 - The voice (`grillo/speech.py`) is synthesized in memory and played with low latency. You choose the engine
   with `reader.engine` in the settings, or with `READER_ENGINE` in the `.env` (the `LETTORE_*` names of 0.1.x
   still work):
@@ -208,6 +215,11 @@ touchpad](#the-rotor-on-the-touchpad))
   Ctrl+N, 1 of 12».
   - The same goes for the list of a classic combo box: with the arrow keys you hear each item with its
     position («Arial Black, 2 of 146»), with the list open or closed.
+- **Classic lists with columns** ([grillo/focus.py](../grillo/focus.py)): in Disk Management, Services,
+  Programs and Features and the other classic Windows lists in details view, the arrow keys read the whole
+  row, one column after the other: «(C:), Simple, Basic, NTFS, Healthy (…), 237.81 GB, 65.93 GB, 28 %». The
+  column names are not repeated on every row: Grillo+B says them. Empty columns are skipped. File Explorer
+  is unchanged: you hear only the file name.
   - An element that moves on the screen while a menu appears is not repeated, and Grillo does not announce the
     menu bar alone, nor the window that hosts a modern menu: the item comes right after.
 - **Pages hosted inside an app** (WhatsApp, [grillo/focus.py](../grillo/focus.py)): in an app that shows a web

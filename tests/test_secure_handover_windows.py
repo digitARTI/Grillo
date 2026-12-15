@@ -115,7 +115,7 @@ def test_settings_do_not_create_a_finder_while_the_bar_is_handed_over(handover):
 
 def test_a_dead_watch_gives_the_bar_back(handover, monkeypatch):
     import threading
-    from grillo import desktop, install_mode, reader, ease_of_access
+    from grillo import ease_of_access, input_desktop, install_mode, reader
 
     handover._look_again = lambda: None
     handover._q = __import__("queue").Queue()
@@ -130,9 +130,9 @@ def test_a_dead_watch_gives_the_bar_back(handover, monkeypatch):
         except StopIteration:
             raise OSError("probe failed")
 
-    real = desktop.DesktopWatch
+    real = input_desktop.DesktopWatch
     ended = threading.Event()
-    monkeypatch.setattr(desktop, "DesktopWatch", lambda on_change, **k: real(
+    monkeypatch.setattr(input_desktop, "DesktopWatch", lambda on_change, **k: real(
         on_change, every=0.01, probe=probe, on_end=lambda: (k["on_end"](), ended.set())))
     reader._watch_secure_desktop(handover)
     jobs = []
@@ -148,10 +148,10 @@ def test_a_dead_watch_gives_the_bar_back(handover, monkeypatch):
 @pytest.mark.parametrize("all_users,wanted,registered", [(False, True, True), (True, False, True),
                                                          (True, True, False)])
 def test_no_watch_unless_all_three_conditions_hold(handover, monkeypatch, all_users, wanted, registered):
-    from grillo import desktop, ease_of_access, install_mode, reader
+    from grillo import ease_of_access, input_desktop, install_mode, reader
 
     made = []
-    monkeypatch.setattr(desktop, "DesktopWatch", lambda *a, **k: made.append(1))
+    monkeypatch.setattr(input_desktop, "DesktopWatch", lambda *a, **k: made.append(1))
     monkeypatch.setattr(install_mode, "all_users", lambda: all_users)
     monkeypatch.setattr(ease_of_access, "registered", lambda root: registered)
     handover.settings["reader.secure_desktop"] = wanted
@@ -160,7 +160,7 @@ def test_no_watch_unless_all_three_conditions_hold(handover, monkeypatch, all_us
 
 
 def test_a_failure_starting_the_watch_does_not_propagate(handover, monkeypatch):
-    from grillo import desktop, ease_of_access, install_mode, reader
+    from grillo import ease_of_access, input_desktop, install_mode, reader
 
     monkeypatch.setattr(install_mode, "all_users", lambda: True)
     monkeypatch.setattr(ease_of_access, "registered", lambda root: True)
@@ -169,7 +169,7 @@ def test_a_failure_starting_the_watch_does_not_propagate(handover, monkeypatch):
     def boom(*a, **k):
         raise OSError("x")
 
-    monkeypatch.setattr(desktop, "DesktopWatch", boom)
+    monkeypatch.setattr(input_desktop, "DesktopWatch", boom)
     reader._watch_secure_desktop(handover)
 
 
@@ -189,13 +189,13 @@ def test_guard_quiet_on_secure_desktop(monkeypatch):
     keys = SimpleNamespace(seen_ones=0, detached=lambda *a: True, restore=lambda: restored.append(1))
     g = _guard(keys)
     monkeypatch.setattr(key_guard, "normal_foreground", lambda: True)
-    monkeypatch.setattr(key_guard.desktop, "secure_in_front", lambda: True)
+    monkeypatch.setattr(key_guard.input_desktop, "secure_in_front", lambda: True)
     for n in range(4):
         g.raw_count = 10 * n
         assert g.check() is False
     assert restored == []
     assert len(g._counts) == 0
-    monkeypatch.setattr(key_guard.desktop, "secure_in_front", lambda: False)
+    monkeypatch.setattr(key_guard.input_desktop, "secure_in_front", lambda: False)
     results = []
     for n in range(3):
         g.raw_count = 10 * n

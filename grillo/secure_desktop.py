@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Callable, MutableMapping, NoReturn
 
-from . import desktop, elevation, install_mode, secure_mode
+from . import elevation, input_desktop, install_mode, secure_mode
 
 log = logging.getLogger("grillo.secure_desktop")
 
@@ -85,7 +85,7 @@ def check(root: Path, is_system: Callable[[], bool], desktop_name: Callable[[], 
     """The checks in this order; the exit code of the first that fails, None if all pass."""
     if not is_system():
         return EXIT_NOT_SYSTEM
-    if desktop_name() != desktop.WINLOGON:
+    if desktop_name() != input_desktop.WINLOGON:
         return EXIT_NOT_WINLOGON
     if not all_users(root):
         return EXIT_NOT_ALL_USERS
@@ -422,7 +422,7 @@ def run() -> NoReturn:
     if not elevation.is_system():   # 140: the user's copy on the Default desktop, nothing at all
         raise SystemExit(EXIT_NOT_SYSTEM)
     clean_environment(os.environ, install_mode.known_folder)
-    code = check(install_mode.ROOT, elevation.is_system, desktop.input_desktop_name, install_mode.all_users,
+    code = check(install_mode.ROOT, elevation.is_system, input_desktop.input_desktop_name, install_mode.all_users,
                  code_trusted)
     if code is not None:   # a check failed: no log, nothing of Grillo loaded (the folder is not proven protected)
         raise SystemExit(code)

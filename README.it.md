@@ -8,7 +8,7 @@
   <p><strong>Lettore di schermo e assistente vocale per Windows, in un'applicazione sola.</strong><br>
   Software libero, fatto per le persone cieche e ipovedenti.</p>
 
-[![Ultima versione su GitHub](https://img.shields.io/github/v/release/digitARTI/Grillo?label=versione&color=2e7d32)](https://github.com/digitARTI/Grillo/releases/latest) [![Licenza GPL-3.0 o successiva](https://img.shields.io/badge/licenza-GPL--3.0-blue)](LICENSE) [![Funziona su Windows 10 e 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#che-cosa-serve) [![Scritto in Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](requirements.txt) [![Stato delle prove automatiche](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml/badge.svg)](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml)
+[![Ultima versione su GitHub](https://img.shields.io/github/v/release/digitARTI/Grillo?label=versione&color=2e7d32)](https://github.com/digitARTI/Grillo/releases/latest) [![Licenza GPL-3.0 o successiva](https://img.shields.io/badge/licenza-GPL--3.0-blue)](LICENSE) [![Funziona su Windows 10 e 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#che-cosa-serve) [![Scritto in Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](requirements.txt)
 
 **[Scarica Grillo](https://github.com/digitARTI/Grillo/releases/latest)** · [Documentazione](#documentazione) · [Contribuire](CONTRIBUTING.md)
 
@@ -201,6 +201,7 @@ Per chi sviluppa, in inglese:
   firmware del display.
 - [Compatibility contracts](docs/compat-contracts.md): i nomi che restano su disco dalla 0.1.x e che cosa
   succede a ciascuno.
+- [The assistant on macOS](docs/macos.md): un'anteprima, dal codice sorgente: solo l'assistente, senza il lettore.
 - [Tutta la documentazione in inglese](README.md#documentation).
 
 ## Contribuire

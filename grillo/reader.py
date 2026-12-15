@@ -16,6 +16,7 @@ import logging
 import os
 import queue
 import re
+import sys
 import threading
 import time
 from collections import deque
@@ -28,7 +29,7 @@ from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
 from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phrase, say_time, snapshot
 from .gestures import Gestures
-from . import chart_mode, command_gate, commands, elevation, key_guard, secure_mode, secure_settings, settings, spelling
+from . import chart_mode, command_gate, commands, desktop, elevation, key_guard, secure_mode, secure_settings, settings, spelling
 from .i18n import _, current_language, ngettext, pgettext
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
@@ -38,7 +39,8 @@ from .keys import ALT, CTRL, SHIFT, VK, WIN, TablePerLanguage, Keys
 
 log = logging.getLogger("grillo.reader")
 log_bar = logging.getLogger("grillo.barra.reader")  # it also ends up in logs/braille.log
-user32 = ctypes.WinDLL("user32", use_last_error=True)
+WINDOWS = sys.platform == "win32"
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None  # on macOS: not there, not called
 
 def _roles() -> dict[int, str]:
     return {50000: _("button"), 50001: _("calendar"), 50002: _("check box"), 50003: _("combo box"),
@@ -117,6 +119,10 @@ SLOW_READING = 1.5  # seconds after which Grillo+B says it is still reading (an 
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
 AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
 AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is read anyway
+MOUSE_SELECTION = 0.15  # seconds after the mouse button is let go: the text selected with it is read
+# seconds without keys after which a selection that changes is the mouse's (a double click is over before the event)
+MOUSE_QUIET = 0.5
+SAID_SELECTION = 200    # characters: a longer selected or unselected piece is said by its length
 CONSOLE_FOLLOW_UP = 10.0  # seconds within which new console output takes the place of what is not yet said
 HEARTBEAT = 2.0         # seconds between one "alive" and the next to the supervisor: if they stop, the reader is stuck
 COL_FOCUS = 0.5       # seconds: how long a Grillo window's text waits for the focus to announce itself with
@@ -171,6 +177,8 @@ _JOBS = {
     "stato": "_state",
     "tastiera_rimessa": "_keyboard_restored",
     "tasto": "_key",
+    "blocco": "_lock_key",
+    "selezione_mouse": "_mouse_selection",
     "tasto_conferma": "_confirm_key",
 }
 # Reader jobs that come from a Windows or UI Automation event: the last field is when it arrived
@@ -178,6 +186,9 @@ _FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "
                 "notifica_subito"}
 _ARROWS = {0x25, 0x26, 0x27, 0x28, 0x21, 0x22, 0x23, 0x24}  # arrows, page up and down, home and end
 _SELECTION = -1  # in place of the text unit: after Shift + arrow the selection is read
+_FORWARD = {0x27, 0x28, 0x22, 0x23}  # right, down, Page Down, End: with Shift they move the end of the selection
+# Ctrl + these keys leave the selection as it is (copy, select all, bold, italic, underline)
+_KEEP_SELECTION = {0x43, 0x2D, 0x41, 0x42, 0x49, 0x55}
 _DELETED = -2  # after Backspace: the character that disappeared from the line is said
 
 # The rotor (Grillo+Alt+arrows): what up and down do in each mode (the keys of rotor.MODES).
@@ -200,6 +211,29 @@ _PAGE_GESTURES = {"destra": VK["giu"], "sinistra": VK["su"], "doppio_tocco": VK[
 _OBJECT_GESTURES = {"destra": "object_next", "sinistra": "object_previous", "doppio_tocco": "object_activate"}
 _NEUTRAL = 0xFF  # a code that is no key (as in keys.py): Alt released afterwards does not open the menu
 _EXTENDED, _KEY_UP = 1, 2  # KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP
+# The few Windows keys the reader sends itself, as macOS key codes: Enter, the arrows, Ctrl and Alt (Option).
+# The neutral key has none: on macOS Alt released opens no menu.
+_MAC_KEYS = {0x0D: 36, 0x25: 123, 0x26: 126, 0x27: 124, 0x28: 125, 0x11: 59, 0x12: 58}
+
+
+def _key_event(vk: int, flags: int = 0) -> None:
+    """A key down (or up, with _KEY_UP) sent to the application, with the scan code like a real key."""
+    if WINDOWS:
+        user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flags, 0)
+        return
+    code = _MAC_KEYS.get(vk)
+    if code is None:
+        return
+    import Quartz as Q
+
+    Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateKeyboardEvent(None, code, not flags & _KEY_UP))
+
+
+def _move_mouse(x: int, y: int) -> None:
+    if WINDOWS:
+        user32.SetCursorPos(x, y)
+    else:
+        desktop.move_mouse(x, y)
 
 
 def _deleted(before: tuple[str, int] | None, after: tuple[str, int] | None) -> str | None:
@@ -282,6 +316,8 @@ def parts(d: dict) -> list[tuple[str, str]]:
     abbreviates them (braille_presentation). A learned label (Grillo+E) counts as the name."""
     name = LABELS.name(d) or d.get("nome") or _unnamed_window(d)
     out = [("nome", name)]
+    # The other columns of a row (Disk Management, Services): part of what the item is, before its state.
+    out += [("nome", text) for text in d.get("colonne") or []]
     role = _("switch") if _toggle(d) else ROLES.get(d.get("tipo"))
     if role:
         out.append(("ruolo", role))
@@ -319,6 +355,71 @@ def character(c: str) -> str:
     return _("capital {letter}").format(letter=c) if c.isupper() else c
 
 
+def lock_state(vk: int, on: bool) -> str:
+    """What a lock key says when it is pressed, as in NVDA."""
+    return {0x14: (_("Caps Lock off"), _("Caps Lock on")), 0x90: (_("Num Lock off"), _("Num Lock on")),
+            0x91: (_("Scroll Lock off"), _("Scroll Lock on"))}[vk][on]
+
+
+def selection_words(text: str, selected: bool) -> str:
+    """A piece of text that became selected or stopped being so, as it is said."""
+    if len(text) > SAID_SELECTION:
+        n = len(text)
+        return (ngettext("{n} character selected", "{n} characters selected", n) if selected else
+                ngettext("{n} character unselected", "{n} characters unselected", n)).format(n=n)
+    shown = _("new line") if text in ("\r", "\n", "\r\n") else character(text) if len(text) == 1 else text
+    return (_("selected {text}") if selected else _("unselected {text}")).format(text=shown)
+
+
+def selection_change(before: str, after: str, forward: bool) -> str:
+    """What to say when the selection goes from before to after with Shift and a key (forward: right, down, End,
+    Page Down), as NVDA does: only the piece added or taken away. When the selection jumped elsewhere, all of it."""
+    if after == before:
+        return "" if after else _("no selection")
+    if not after:
+        return selection_words(before, False)
+    if not before:
+        return selection_words(after, True)
+    grew = len(after) > len(before)
+    big, small = (after, before) if grew else (before, after)
+    at_end, at_start = big.startswith(small), big.endswith(small)
+    # Both can hold ("aa" and "aaa"): the key says which end moved. Growing forward moves the end, shrinking
+    # forward moves the start (the selection was made backwards).
+    if at_end and (not at_start or forward == grew):
+        return selection_words(big[len(small):], grew)
+    if at_start:
+        return selection_words(big[:len(big) - len(small)], grew)
+    return selection_words(after, True)
+
+
+class _LastInput(ctypes.Structure):
+    _fields_ = [("size", wintypes.UINT), ("tick", wintypes.DWORD)]
+
+
+def _foreground() -> int:
+    """The window in front, or 0 (on Windows the user32 call: the tests that replace reader.user32 see it)."""
+    if not WINDOWS:
+        return desktop.foreground()
+    return user32.GetForegroundWindow()
+
+
+def _idle_ms() -> int:
+    """Milliseconds since the last key, click or mouse movement of the user (anyone's: Windows keeps one)."""
+    if not WINDOWS:
+        return desktop.idle_ms()
+    info = _LastInput(ctypes.sizeof(_LastInput), 0)
+    if not user32.GetLastInputInfo(ctypes.byref(info)):
+        return 1 << 30
+    return (ctypes.windll.kernel32.GetTickCount() - info.tick) & 0xFFFFFFFF
+
+
+def _primary_button_down() -> bool:
+    """The main mouse button is held (the right one for a mouse set for the left hand)."""
+    if not WINDOWS:
+        return desktop.primary_button_down()
+    return bool(user32.GetAsyncKeyState(0x02 if user32.GetSystemMetrics(23) else 0x01) & 0x8000)
+
+
 def hour() -> str:
     n = dt.datetime.now()
     return _("It is {hour}:{minute:02d}, {weekday} {month} {day}").format(
@@ -336,6 +437,8 @@ def _review_kind(e) -> str:
 
 
 def _title(hwnd: int) -> str:
+    if not WINDOWS:
+        return focus.title_to_say(desktop.title(hwnd).strip(), desktop.class_name(hwnd))
     buf = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(hwnd, buf, 512)
     class_name = ctypes.create_unicode_buffer(64)
@@ -343,17 +446,21 @@ def _title(hwnd: int) -> str:
     return focus.title_to_say(buf.value.strip(), class_name.value)
 
 
-_WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+_WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM) if WINDOWS else None
 
 
 def front_processes() -> set[int]:
     """The processes of the foreground window and of those it hosts. The content of a modern app
     (CalculatorApp inside ApplicationFrameHost) or of a WebView2 page (new Teams, new Outlook,
-    WhatsApp) belongs to another process: its notices count like the window's."""
-    hwnd = user32.GetForegroundWindow()
+    WhatsApp) belongs to another process: its notices count like the window's. On macOS a window has no
+    windows of other processes inside: only its own."""
+    hwnd = _foreground()
     pids: set[int] = set()
     if not hwnd:
         return pids
+    if not WINDOWS:
+        pid = desktop.pid(hwnd)
+        return {pid} if pid else pids
 
     def add(h, __=None) -> bool:
         pid = wintypes.DWORD()
@@ -410,6 +517,7 @@ class Reader:
         self.intake = self.receivers.intake
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
+        self.keys.on_toggle = lambda vk, on: self._q.put(("blocco", vk, on, time.perf_counter()))
         self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
@@ -471,6 +579,9 @@ class Reader:
         self._speaking = False                # Grillo+V held: the assistant is listening
         self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
         self._line: tuple[str, int] | None = None  # the cursor's line and its position, for Backspace
+        self._selected = ""   # the selected text last said: after Shift + a key only what changed is said
+        self._mouse_sel = 0.0  # when the text selection changed with the mouse (0: not waiting)
+        self._input_at = 0.0   # the last key or command (from the hook's thread): see MOUSE_QUIET
         self._lines: tuple[float, bool] | None = None  # (key, the field wraps): see _more_lines
         self._to_label: dict | None = None   # the element being given a name (Grillo+E)
         self._proposal: tuple[dict, str] | None = None  # the name proposed by the vision (Grillo+Shift+E)
@@ -579,13 +690,16 @@ class Reader:
                 # per burst (the flag is turned off when the reader takes it).
                 self._bar_cursor = True
                 self._q.put(("cursore_barra", t))
+            if not self._read and not self._mouse_sel and self._by_mouse(t):
+                self._mouse_sel = t  # set here too: the burst of a drag queues it once
+                self._q.put(("selezione_mouse", t))
         elif kind == "focus" or t - self._key_at < AFTER_CHANGE:
             self._q.put(("guarda", t))
 
     # --- keyboard (hook thread: only immediate things) ---------------------------------------
 
     def _on_command(self, ctrl: bool, shift: bool, vk: int, alt: bool) -> None:
-        t = time.perf_counter()
+        t = self._input_at = time.perf_counter()
         tp = self.touchpad
         if tp is not None and self.commands.get(commands.key(ctrl, shift, vk, alt), ("",))[0] == "touchpad_mode":
             # Leaves touchpad mode: the mouse is unblocked at once, even if the reader's thread is stuck
@@ -596,6 +710,7 @@ class Reader:
     def _on_key(self, vk: int, ch: str) -> None:
         if vk in SHIFT | ALT | WIN:
             return  # alone they say nothing and do not interrupt: they are for composing other keys
+        self._input_at = time.perf_counter()
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
                      bool(self.keys._down & SHIFT), bool(self.keys._down & ALT)))
@@ -620,6 +735,7 @@ class Reader:
                                     self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
                                     (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
                                     self._settle_next[0] if self._settle_next else 0.0,
+                                    self._mouse_sel + MOUSE_SELECTION if self._mouse_sel else 0.0,
                                     self.braille.deadline() or 0.0) if s]
             try:
                 ev = self._q.get(timeout=max(0.0, min(deadlines) - now) if deadlines else 1.0)
@@ -640,6 +756,8 @@ class Reader:
                         self._without_focus()
                     if self._settle_next and now >= self._settle_next[0]:
                         self._consequence(*self._settle_next[1:])
+                    if self._mouse_sel and now >= self._mouse_sel + MOUSE_SELECTION:
+                        self._selection_by_mouse(now)
                     if self._gestures:
                         self._gestures.timestamp(now)
                     self.braille.timestamp(now)
@@ -781,13 +899,10 @@ class Reader:
         self._read = None
         if unit == _SELECTION:
             chosen = self.module.selection(self._last_element or {})
-            if not chosen:
-                spoken = _("no selection")
-            elif len(chosen) <= 200:
-                spoken = _("selected {text}").format(text=chosen)
-            else:
-                spoken = ngettext("{n} character selected", "{n} characters selected", len(chosen)).format(n=len(chosen))
-            self.voice.say(spoken, since=when, written=True)
+            spoken = selection_change(self._selected, chosen, self._vk in _FORWARD)
+            self._selected = chosen
+            if spoken:
+                self.voice.say(spoken, since=when, written=True)
             self._line_and_selection_to_braille()
             return
         if unit == _DELETED:
@@ -1015,8 +1130,8 @@ class Reader:
         writable = self.module.reads_at_cursor(self._last_element or {})
         self._read = (_MOVES[vk][1], t) if speak and writable and vk in _MOVES else None
         if vk == 0x0D:  # Enter is not an extended key (the numeric keypad one would be)
-            user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, 0, 0)
-            user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, _KEY_UP, 0)
+            _key_event(vk)
+            _key_event(vk, _KEY_UP)
         else:
             self._rotor_arrow(vk, False)
         self._verify = t + AFTER_KEY
@@ -1161,7 +1276,7 @@ class Reader:
         self._said_suggestion = None  # back in a search field, its first result is said again
         self._nav = None  # object navigation restarts from where the focus goes
         self._focus_module(d)
-        if self.module.on_focus(d, user32.GetForegroundWindow()):
+        if self.module.on_focus(d, _foreground()):
             self._last_element, self._last_at = d, t
             return  # the focus was moved by the reader navigating in the page: it has already said it
         if d.get("tipo") == 50010 or (d.get("tipo") == 50032 and d.get("classe") == "Popup"):
@@ -1175,8 +1290,9 @@ class Reader:
             # closes by sliding (quick settings). It is not a new element.
             self._last_element = d
             return
+        self._selected = ""   # another element: its selection has not been said
         since = self._key_at if t - self._key_at < 1.0 else t
-        window = user32.GetForegroundWindow()
+        window = _foreground()
         if self._protected and window == self._window:
             return  # an administrator window already warned about: its empty panes would only add noise
         text = phrase(d)
@@ -1234,9 +1350,15 @@ class Reader:
             self._formats = None     # Ctrl+B, I, U: the line's formatting changes, the text does not
         self._key_at, self._vk = t, vk
         self._read = None
-        if not ch and vk in _MOVES and self._last_element and self.module.reads_at_cursor(self._last_element):
+        selecting = shift and vk in _MOVES and vk != 0x2E
+        if not selecting and vk not in CTRL | SHIFT | ALT | WIN and not (ctrl and vk in _KEEP_SELECTION):
+            self._selected = ""   # typing, moving or cutting: the selection is gone
+        at_cursor = bool(self._last_element) and self.module.reads_at_cursor(self._last_element)
+        if not ch and vk in _MOVES and at_cursor:
             # With Shift the arrows select: the selection is said, not what is at the cursor.
-            self._read = (_SELECTION if shift and vk != 0x2E else _MOVES[vk][0 if ctrl else 1], t)
+            self._read = (_SELECTION if selecting else _MOVES[vk][0 if ctrl else 1], t)
+        elif ctrl and not shift and not alt and vk == 0x41 and at_cursor:
+            self._read = (_SELECTION, t)   # Ctrl+A: what is now selected
         self.module.key(vk, self._read[0] if self._read else None)
         if self._fields and vk not in CTRL | SHIFT | ALT | WIN:   # a modifier alone changes nothing
             self._after_key(vk, ctrl, shift, alt, t)
@@ -1283,6 +1405,36 @@ class Reader:
             if vk not in _MOVES:
                 self._line = None  # Enter, Tab, paste...: the line copy is no longer valid
         self._verify = t + AFTER_KEY
+
+    def _lock_key(self, vk: int, on: bool, t: float) -> None:
+        """Caps Lock, Num Lock or Scroll Lock pressed: how they are now."""
+        text = lock_state(vk, on)
+        self.voice.say(text, since=t)
+        self.braille.message(text, time.perf_counter())
+
+    def _by_mouse(self, t: float) -> bool:
+        """Whether a text selection that changes at time t, with no reading waiting, comes from the mouse: its button
+        is held (a drag), or the user did something within a second that was not a key (a double click is over
+        before the event). Without this a program that moves its own cursor (a console) would be asked every time."""
+        return _primary_button_down() or (t - self._input_at > MOUSE_QUIET and _idle_ms() < 1000)
+
+    def _mouse_selection(self, t: float) -> None:
+        """The text selection changes with the mouse button held, or with no key for a while (a double click): it is
+        read once the button is let go."""
+        self._mouse_sel = t
+
+    def _selection_by_mouse(self, now: float) -> None:
+        if _primary_button_down():
+            self._mouse_sel = now   # still dragging: wait for the release
+            return
+        self._mouse_sel = 0.0
+        if not self._last_element or not self.module.reads_at_cursor(self._last_element):
+            return
+        chosen = self.module.selection(self._last_element)
+        if chosen and chosen != self._selected:
+            self.voice.say(selection_words(chosen, True), written=True)
+            self._line_and_selection_to_braille()
+        self._selected = chosen   # a click that takes the selection away says nothing, as in NVDA
 
     # --- the consequences of a key (consequences.py) ------------------------------------------------
 
@@ -1355,7 +1507,7 @@ class Reader:
         d = events.focus_now()
         if not d:
             return d
-        window = user32.GetForegroundWindow()
+        window = _foreground()
         return self.app_modules.for_device(d, window).focus_now(d, window)
 
     def _say_suggestion(self, d: dict) -> bool:
@@ -1375,7 +1527,7 @@ class Reader:
         """The announced focus is d: its module becomes the reader's, and the previous one, if it is another,
         learns that the focus has left it (the web page leaves browse mode). Only here and only for the
         announced focus: a command that asks for the focus to read it does not change module."""
-        window = user32.GetForegroundWindow()
+        window = _foreground()
         m = self.app_modules.for_device(d, window)
         other_module = m is not self.module
         if other_module:
@@ -1423,7 +1575,7 @@ class Reader:
         if self.module.menu_open(self._last_element):
             return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
         d = self._focus_now()
-        window = user32.GetForegroundWindow()
+        window = _foreground()
         if not d and window != self._window and key_guard.protected(window):
             # An administrator window that does not even give its focus: the warning all the same.
             self._window, pid = window, _window_pid(window)
@@ -1474,7 +1626,7 @@ class Reader:
         # Even if the element is the same: a browser window comes to the front after its focus
         # has already been announced, and the page must be hooked all the same.
         self._focus_module(d)
-        self.module.on_focus(d, user32.GetForegroundWindow())
+        self.module.on_focus(d, _foreground())
         before = states(self._last_element) if not self.module.reads_at_cursor(d) else states(d)
         new_ones = changes(d, [s for s in states(d) if s not in before], self._vk in _ARROWS)
         self._last_element = d
@@ -1516,7 +1668,7 @@ class Reader:
 
     def rotor_context(self) -> str:
         """"web" in a page in browse mode, "testo" where you type, otherwise "altro"."""
-        return self.module.rotor_context(self._last_element or {}, user32.GetForegroundWindow())
+        return self.module.rotor_context(self._last_element or {}, _foreground())
 
     def rotor_right(self) -> None:
         self._rotor_turn(+1)
@@ -1570,20 +1722,17 @@ class Reader:
         if not command_gate.input_allowed():
             return
 
-        def press(vk: int, flag: int = 0) -> None:  # with the scan code, like a real key
-            user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flag, 0)
-
         down = self.keys._down
         if any(a in down for a in ALT):  # the user's Alt, as the hook sees it
-            press(_NEUTRAL)
-            press(_NEUTRAL, _KEY_UP)
-            press(0x12, _KEY_UP)
+            _key_event(_NEUTRAL)
+            _key_event(_NEUTRAL, _KEY_UP)
+            _key_event(0x12, _KEY_UP)
         if ctrl:
-            press(0x11)
-        press(vk, _EXTENDED)
-        press(vk, _EXTENDED | _KEY_UP)
+            _key_event(0x11)
+        _key_event(vk, _EXTENDED)
+        _key_event(vk, _EXTENDED | _KEY_UP)
         if ctrl:
-            press(0x11, _KEY_UP)
+            _key_event(0x11, _KEY_UP)
 
     def _rotor_value(self, mode: Mode) -> str:
         """The current value of a mode that is a setting ("3", "100", "attivo" (on)); "" for the others."""
@@ -1846,7 +1995,7 @@ class Reader:
 
     def read_ocr(self) -> None:
         self.voice.say(_("Reading from the screen"))
-        self._ocr(user32.GetForegroundWindow())
+        self._ocr(_foreground())
 
     def _ocr(self, window: int) -> None:
         if self.secure:
@@ -1893,13 +2042,13 @@ class Reader:
         self.voice.say(_("Looking at the screen"))
         if self.assistant_alive:
             return self._understand_remote("descrivi")
-        self._in_background(lambda hwnd: understand.describe(hwnd, self.web), user32.GetForegroundWindow())
+        self._in_background(lambda hwnd: understand.describe(hwnd, self.web), _foreground())
 
     def summarize(self) -> None:
         self.voice.say(_("Summarizing"))
         if self.assistant_alive:
             return self._understand_remote("riassumi")
-        self._in_background(lambda hwnd: understand.summarize(hwnd, self.web), user32.GetForegroundWindow())
+        self._in_background(lambda hwnd: understand.summarize(hwnd, self.web), _foreground())
 
     def _understand_remote(self, kind: str) -> None:
         """With the whole Grillo: the reader collects the material, the assistant asks the model."""
@@ -1914,7 +2063,7 @@ class Reader:
             r = self.channel.ask({"t": "capire", "a": "assistente", "tipo": kind, **data}, wait=200)
             return (r or {}).get("testo") or _("The assistant did not answer.")
 
-        self._in_background(work, user32.GetForegroundWindow())
+        self._in_background(work, _foreground())
 
     def ask(self) -> None:
         self._find, self._typing_for = "", "domanda"
@@ -2053,7 +2202,7 @@ class Reader:
 
     def context(self) -> dict:
         """What the reader already knows: window, focus and, in a web page, the headings and where we are."""
-        window = user32.GetForegroundWindow()
+        window = _foreground()
         d = self._focus_now()
         out = {"finestra": _title(window), "focus": phrase(d) if d else ""}
         p, index = self.web, self.web.index
@@ -2071,7 +2220,7 @@ class Reader:
         self.voice.say(self.module.report(level) or _("No position in this program"))
 
     def read_status_bar(self) -> None:
-        self.voice.say(events.status_bar(user32.GetForegroundWindow()) or _("No status bar"))
+        self.voice.say(events.status_bar(_foreground()) or _("No status bar"))
 
     def read_selection(self) -> None:
         if self.secure and self._refuse_password():
@@ -2294,7 +2443,7 @@ class Reader:
             self.voice.say(_("No element to look at"))
             return
         self.voice.say(_("Looking at the image"))
-        window = user32.GetForegroundWindow()
+        window = _foreground()
 
         def work(hwnd: int) -> str:
             image, title = understand.region_image(d["rect"]), understand.title(hwnd)
@@ -2309,7 +2458,7 @@ class Reader:
     # screen review: windows made only of pixels, made navigable (review.py)
 
     def review(self) -> None:
-        window = user32.GetForegroundWindow()
+        window = _foreground()
         self.voice.say(_("Reviewing the screen"))
         self._open_request += 1
         n = self._open_request
@@ -2334,7 +2483,7 @@ class Reader:
         if not elements:
             self.voice.say(_("I can't find anything on the screen"))
             return
-        if user32.GetForegroundWindow() != window:
+        if _foreground() != window:
             self.voice.say(_("The window has changed: screen review cancelled"))
             return
         self._rev = (window, rect, elements, review.lines(elements))
@@ -2385,7 +2534,7 @@ class Reader:
         window, __, elements, line = self._rev
         if vk == 0x1B:
             return self._exit_review(_("Screen review closed"))
-        if user32.GetForegroundWindow() != window:
+        if _foreground() != window:
             return self._exit_review(_("The window has changed: screen review closed"))
         i = self._rev_i
         shift, ctrl = bool(self.keys._down & SHIFT), bool(self.keys._down & CTRL)
@@ -2414,7 +2563,7 @@ class Reader:
         elif vk == VK["spazio"] and not ctrl:  # only the mouse over: for the suggestions that appear
             if not command_gate.input_allowed():
                 return
-            user32.SetCursorPos(*elements[i].center)
+            _move_mouse(*elements[i].center)
             self.voice.say(_("Mouse moved here"))
         elif ch and ch.strip():  # a letter: the next text that starts like that
             c = ch.lower()
@@ -2428,7 +2577,7 @@ class Reader:
     # chart exploration: the Task Manager charts point by point (chart_mode.py), with Grillo's own measures
 
     def explore_chart(self) -> None:
-        window = user32.GetForegroundWindow()
+        window = _foreground()
         self._meter_tick()  # Task Manager in front: the meter starts now, not at the next look
         # The window decides the module: the last element may come from another program that claims by class.
         module = self.app_modules.for_device(None, window)
@@ -2465,7 +2614,7 @@ class Reader:
 
     def _chart_key(self, vk: int) -> None:
         explorer, window, module = self._chart
-        if user32.GetForegroundWindow() != window:
+        if _foreground() != window:
             return self._exit_chart(_("The window has changed: exploration closed"))
         reply = explorer.key(vk, bool(self.keys._down & SHIFT))
         phrases = reply.phrases
@@ -2483,7 +2632,7 @@ class Reader:
     def _meter_turn(self, now: float) -> None:
         """From the reader's loop: the meter is looked at when the foreground window changes and every
         METER_EVERY seconds (MeterControl starts and stops it)."""
-        window = user32.GetForegroundWindow()
+        window = _foreground()
         if window != self._meter_window or now - self._meter_at >= METER_EVERY:
             self._meter_window, self._meter_at = window, now
             self._meter_tick()
@@ -2493,7 +2642,7 @@ class Reader:
         from .system_meter import Meter, MeterControl
 
         always = bool(read("reader.chart_meter_always"))
-        foreground = programs.for_window(user32.GetForegroundWindow())
+        foreground = programs.for_window(_foreground())
         if self._meter_control is None:
             if not always and foreground != "taskmgr":
                 return  # never needed yet: nothing is made
@@ -2557,7 +2706,7 @@ class Reader:
                 self.channel.send({"t": "typed", "a": "assistente", "msg": question})
                 return
             self.voice.say(_("Looking for the answer"))
-            self._in_background(lambda hwnd: understand.reply(hwnd, question, self.web), user32.GetForegroundWindow(), t)
+            self._in_background(lambda hwnd: understand.reply(hwnd, question, self.web), _foreground(), t)
         elif vk == 0x0D:
             self.keys.capture = None
             if not self._find:
@@ -2565,7 +2714,7 @@ class Reader:
                 return
             text = self._find
             # In the background, like read_window: the search looks at all the window's elements.
-            self._in_background(lambda hwnd: events.find(hwnd, text), user32.GetForegroundWindow(), t,
+            self._in_background(lambda hwnd: events.find(hwnd, text), _foreground(), t,
                                 event="ricerca_fatta")
         elif vk == 0x08:
             self._find = self._find[:-1]
@@ -2788,8 +2937,8 @@ _PROMPT_CLASS = "Credential Dialog Xaml Host"
 def _front_window(secure: bool) -> int:
     """The foreground window. On the secure desktop (secure) Windows gives none to the copy (GetForegroundWindow is
     0): there the top window of the element with the focus, or else the UAC prompt by its class."""
-    window = user32.GetForegroundWindow()
-    if window or not secure:
+    window = _foreground()
+    if window or not secure or not WINDOWS:
         return window
     hwnd = (events.focus_now() or {}).get("hwnd")
     if hwnd:
@@ -2800,6 +2949,8 @@ def _front_window(secure: bool) -> int:
 
 
 def _window_pid(hwnd: int) -> int:
+    if not WINDOWS:
+        return desktop.pid(hwnd)
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return pid.value
@@ -2873,7 +3024,9 @@ def reader_present(yes: bool) -> bool:
 
     Some applications (browsers, Office) expose all their content only if they know it.
     It is a system setting that stays even after closing: whoever turns it on must put it back
-    as it was (it may already be on for another reader)."""
+    as it was (it may already be on for another reader). macOS has no such flag: False, nothing changed."""
+    if not WINDOWS:
+        return False
     before = wintypes.BOOL()
     user32.SystemParametersInfoW(0x0046, 0, ctypes.byref(before), 0)
     user32.SystemParametersInfoW(0x0047, int(yes), None, 2)
@@ -2888,6 +3041,23 @@ def _other_readers() -> list[str]:
                    if (p.info["name"] or "").lower() in known})
 
 
+def _reader_lock(folder=None):
+    """Outside Windows, the single reader is a lock on reader.lock in the data folder (not grillo.lock, which the
+    whole Grillo holds while the reader runs as its core): the system releases it when the process ends, even if it
+    crashes. The open file, or None if another reader holds it."""
+    import fcntl
+
+    from .install_mode import data_dir
+
+    f = open((folder or data_dir()) / "reader.lock", "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 def main(with_channel: bool = False) -> None:
     """The reader alone (python -m grillo --reader: no keys or network needed), or the core
     of the whole Grillo (with_channel: started by the supervisor, see core.py)."""
@@ -2897,12 +3067,18 @@ def main(with_channel: bool = False) -> None:
 
         if not channel_key_present():
             raise SystemExit(EXIT_NO_CHANNEL)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # lives as long as the process
-    if ctypes.get_last_error() == 183:
-        print(_("The Grillo reader is already open."))
-        return
+    if not WINDOWS:
+        main.lock = _reader_lock()  # lives as long as the process
+        if main.lock is None:
+            print(_("The Grillo reader is already open."))
+            return
+    else:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # lives as long as the process
+        if ctypes.get_last_error() == 183:
+            print(_("The Grillo reader is already open."))
+            return
     before = reader_present(True)
     try:
         receivers.remove_registration()  # the leftovers of a crash: JAWS's name with nobody behind it
@@ -2979,14 +3155,14 @@ def _watch_secure_desktop(reader: "Reader") -> None:
     """The user's reader, installed for all users with the Windows prompts reading on: it hands the braille bar over
     while the secure desktop is in front (Reader._secure_desktop). A failure here is logged and never stops Grillo."""
     try:
-        from . import desktop, ease_of_access, install_mode
+        from . import ease_of_access, input_desktop, install_mode
 
         if (install_mode.all_users() and read("reader.secure_desktop")
                 and ease_of_access.registered(settings.ROOT)):
             def give_back() -> None:   # the watch died: a bar handed over must not stay dead
                 reader._q.put(("desktop_protetto", False))   # after any "on" already queued: same order
 
-            desktop.DesktopWatch(lambda on: reader._q.put(("desktop_protetto", on)), on_end=give_back).start()
+            input_desktop.DesktopWatch(lambda on: reader._q.put(("desktop_protetto", on)), on_end=give_back).start()
     except Exception:
         log.exception("The watch of the secure desktop did not start")
 
@@ -2996,14 +3172,14 @@ def main_secure() -> int:
     own mutex (secure_desktop.take_mutex): the user's Grillo, in the same session, holds Local\\GrilloLettore. No reader_present, receivers,
     touchpad or greeting: as soon as it is ready, the prompt and its focus (_secure_start); then it waits for the
     secure desktop to go away (or MAX_LIFE). Returns the exit code."""
-    from . import desktop, secure_desktop
+    from . import input_desktop, secure_desktop
 
     if secure_desktop.take_mutex():   # Local\GrilloProtetto, open to SYSTEM only
         secure_desktop.log.info("Another copy is already running")
         return 0
 
     def still_secure() -> bool:
-        return desktop.input_desktop_name() == desktop.WINLOGON
+        return input_desktop.input_desktop_name() == input_desktop.WINLOGON
 
     reader = Reader(secure=True)
     ready, end = False, time.monotonic() + 15

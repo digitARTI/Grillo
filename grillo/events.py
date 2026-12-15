@@ -30,6 +30,7 @@ from . import command_gate, focus, menu, lines
 sys.coinit_flags = 0  # COINIT_MULTITHREADED
 
 log = logging.getLogger("grillo.events")
+WINDOWS = sys.platform == "win32"
 
 # Milliseconds beyond which UI Automation stops waiting for an app: to connect and for every question.
 # Enough not to cut the long readings of a healthy app (the whole File Explorer window), few enough not to
@@ -278,6 +279,10 @@ def _focus_now_here() -> dict | None:
         d["elenco_aperto"] = True  # see focus.is_returning
     if d.get("tipo") in _LISTS and _without_items(el, _LISTS[d["tipo"]]):
         d["vuoto"] = True  # the focus on a list with nothing inside (a key of the Registry Editor without values)
+    if d.get("tipo") == 50007:
+        found = _columns(el, d.get("nome") or "")
+        if found:
+            d["colonne"] = found  # said after the name (reader.parts)
     if focus.wants_classic_text(d):
         # The LibreOffice Writer paragraph: the text is only in the "value" of classic accessibility.
         try:
@@ -287,6 +292,21 @@ def _focus_now_here() -> dict | None:
         if text:
             d["nome"], d["paragrafo"] = text[:2000], True
     return d
+
+
+def _columns(el, name: str) -> list[str]:
+    """The other columns of a list item, if its list is a classic one in details view (see focus.columns).
+    Two more calls, only for list items: the parent, and the children if the parent is such a list."""
+    try:
+        u = uia()
+        parent = u.ControlViewWalker.GetParentElementBuildCache(el, cache())
+        if parent is None or parent.GetCachedPropertyValue(PROPERTIES["classe"]) != focus.LIST_VIEW:
+            return []
+        children = el.FindAllBuildCache(2, u.CreateTrueCondition(), cache())  # 2 = the children
+        cells = [describe(children.GetElement(i)) for i in range(min(children.Length, focus.COLUMNS_MAX + 1))]
+    except Exception:
+        return []
+    return focus.columns(name, cells)
 
 
 def _only_button(el):
@@ -730,8 +750,8 @@ def _value_or_name(el) -> str:
     return str(el.GetCurrentPropertyValue(_VALUE) or "") or str(el.CurrentName or "")
 
 
-_WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
-                                   wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
+_WINEVENTPROC = (ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
+                                    wintypes.LONG, wintypes.DWORD, wintypes.DWORD) if WINDOWS else None)
 _FOREGROUND, _FOCUS, _SELECTION = 0x0003, 0x8005, 0x8006
 # selection (three variants), state, name, value: an item chosen with the arrows, a check mark, a slider
 _CHANGES = {0x8006, 0x8007, 0x8008, 0x800A, 0x800C, 0x800E}

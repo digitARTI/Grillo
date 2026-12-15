@@ -413,6 +413,18 @@ def console(g: Grillo) -> None:
             print(_("Listening... (Enter to finish)"))
 
 
+def console_with_run_loop(g: Grillo) -> None:
+    """On macOS the console reads the keyboard in a thread and leaves the main thread to the system's run loop.
+    Without it macOS ignores the tools' requests to bring an app to the front (measured on macOS 26: TextEdit
+    stayed behind Terminal), and NSWorkspace does not learn which app is in front."""
+    from Foundation import NSDate, NSRunLoop
+
+    reader = threading.Thread(target=console, args=(g,), name="console", daemon=True)
+    reader.start()
+    while reader.is_alive():
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.2))
+
+
 def run_overlay(args: argparse.Namespace, started: float) -> int:
     """Grillo with the glass overlay: the overlay appears at once, Grillo gets ready behind it."""
     from . import overlay  # Qt only when needed
@@ -440,6 +452,38 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
 
     threading.Thread(target=boot, name="avvio", daemon=True).start()
     return app.exec()
+
+
+def _instance_lock():
+    """Outside Windows, the single Grillo is a lock on a file of the data folder: the system releases it when the
+    process ends, even if it crashes. The open file, or None if another Grillo holds it."""
+    import fcntl
+
+    f = open(data_dir() / "grillo.lock", "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def mac_permissions() -> None:
+    """On macOS: says which permissions of Privacy and security are missing and opens their page. Grillo starts
+    anyway: without them it talks, but it does not read the windows or press keys."""
+    from .mac import permissions
+
+    missing = permissions.missing(ask=True)
+    if "accessibility" in missing:
+        print(_("Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+                "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."))
+        permissions.open_pane("accessibility")
+    elif "screen" in missing:
+        print(_("Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+                "turn on the program you started Grillo from (Terminal), then start Grillo again."))
+        permissions.open_pane("screen")
+    for which in missing:
+        log.warning("macOS permission missing: %s", which)
 
 
 def _end(code: int, at_once: bool = False) -> None:
@@ -621,10 +665,15 @@ def main() -> None:
     # One Grillo at a time: two would fight over the board and the microphone. The agent
     # looks at this same name to know whether Grillo is already open.
     global _instance
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    _instance = kernel32.CreateMutexW(None, False, INSTANCE_MUTEX)
-    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+    if sys.platform == "win32":
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        _instance = kernel32.CreateMutexW(None, False, INSTANCE_MUTEX)
+        already = ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
+    else:
+        _instance = _instance_lock()
+        already = _instance is None
+    if already:
         log.info("Grillo is already open: not starting another one")
         print(_("Grillo is already open."))
         return
@@ -636,11 +685,17 @@ def main() -> None:
         logging.shutdown()
         os._exit(code)  # without waiting for the microphone, voice and model threads
     # The title makes the console recognizable as "Grillo's": there you talk, you do not work.
-    ctypes.windll.kernel32.SetConsoleTitleW(screen.OWN_TITLE)
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.SetConsoleTitleW(screen.OWN_TITLE)
+    else:  # the terminal's title, with the escape sequence that Terminal and iTerm understand
+        sys.stdout.write(f"\033]0;{screen.OWN_TITLE}\007")
+        sys.stdout.flush()
+    if sys.platform == "darwin":
+        mac_permissions()
     g = Grillo(port=args.port)
     log.info("Grillo ready in %.0f s", time.time() - started)
     try:
-        console(g)
+        console_with_run_loop(g) if sys.platform == "darwin" else console(g)
     except KeyboardInterrupt:
         pass
 

@@ -78,8 +78,15 @@ every other language. The texts of the installer (task labels, info page, shortc
 Grillo starts in the language of Windows (setting `general.language`, `auto` by default: see
 [configuration.md](configuration.md#language)).
 
-**The build** ([.github/workflows/rilascio.yml](../.github/workflows/rilascio.yml)), which `tools/publish_release.py`
-starts after creating the draft release:
+**The workflows on GitHub are turned off** (December 2026): every check and build runs locally.
+`tools/publish_release.py` creates the draft without starting the CI; the installer is built on a Windows PC with the
+same steps as the workflow below (`tools\download_models.py`, `tools\create_package.py --commit SHA`,
+`tools\create_installer.py X.Y.Z`) and added to the draft, with its `.sha256`, by hand. The workflow stays in the
+repo for when signing with SignPath becomes possible: `gh workflow enable Installer` turns it on again, and
+`publish_release.py --ci` starts it.
+
+**The build** ([.github/workflows/rilascio.yml](../.github/workflows/rilascio.yml)), turned off for now, which
+`tools/publish_release.py --ci` starts after creating the draft release:
 1. GitHub's Windows runner, Python 3.12, libraries from the file of locked versions;
 2. `tools/download_models.py`, `tools/create_package.py` and the compilation with `iscc`;
 3. the installer goes to SignPath with the official action, which signs it and gives it back;

@@ -577,7 +577,13 @@ CREDENTIAL_TARGETS = {new: old for old, new in migrate.SETTING_ALIASES.items()
 
 class Credentials:
     """The keys as Windows "generic credentials", one per setting, for this user only
-    on this PC (they do not follow the network profile)."""
+    on this PC (they do not follow the network profile). On macOS the same names in the login Keychain
+    (MacCredentials); elsewhere there is nowhere to keep them: only the environment and the .env give keys."""
+
+    def __new__(cls, *args, **kwargs):
+        if cls is Credentials and sys.platform == "darwin":
+            return super().__new__(MacCredentials)
+        return super().__new__(cls)
 
     def __init__(self, prefix: str = "Grillo:"):
         self.prefix = prefix
@@ -586,6 +592,8 @@ class Credentials:
         return self.prefix + CREDENTIAL_TARGETS.get(key, key)
 
     def read(self, key: str) -> str:
+        if sys.platform != "win32":
+            return ""
         import pywintypes
         import win32cred
 
@@ -618,6 +626,53 @@ class Credentials:
         except pywintypes.error as e:
             if e.winerror != 1168:
                 raise
+
+
+class MacCredentials(Credentials):
+    """The keys in the user's login Keychain, as generic passwords: the service is the same name as on Windows
+    («Grillo:services.openai.key»), the account "Grillo". Keychain Access shows them; only this user reads them."""
+
+    _ACCOUNT = "Grillo"
+
+    def _query(self, key: str) -> dict:
+        import Security as S
+
+        return {S.kSecClass: S.kSecClassGenericPassword, S.kSecAttrService: self._name(key),
+                S.kSecAttrAccount: self._ACCOUNT}
+
+    def read(self, key: str) -> str:
+        import Security as S
+
+        query = {**self._query(key), S.kSecReturnData: True, S.kSecMatchLimit: S.kSecMatchLimitOne}
+        status, data = S.SecItemCopyMatching(query, None)
+        if status == S.errSecItemNotFound:
+            return ""
+        if status != 0 or data is None:
+            log.warning("Cannot read %s from the Keychain: error %s", self._name(key), status)
+            return ""
+        return bytes(data).decode("utf-8")
+
+    def write(self, key: str, value: str) -> None:
+        import Security as S
+
+        if not value:
+            self.delete(key)
+            return
+        data = value.encode("utf-8")
+        status = S.SecItemUpdate(self._query(key), {S.kSecValueData: data})
+        if status == S.errSecItemNotFound:
+            label = SCHEMA[key].label_text() if key in SCHEMA else key
+            status, __ = S.SecItemAdd({**self._query(key), S.kSecValueData: data,
+                                       S.kSecAttrLabel: f"Grillo: {label}"}, None)
+        if status != 0:
+            raise OSError(f"the Keychain did not save {self._name(key)} (error {status})")
+
+    def delete(self, key: str) -> None:
+        import Security as S
+
+        status = S.SecItemDelete(self._query(key))
+        if status not in (0, S.errSecItemNotFound):
+            raise OSError(f"the Keychain did not delete {self._name(key)} (error {status})")
 
 
 # --- The settings -------------------------------------------------------------------------
@@ -1294,8 +1349,11 @@ def _migrate_history(spec: Settings) -> list[str]:
 def _open(credentials: Credentials | None = None) -> Settings:
     if secure_mode.ACTIVE:
         return _open_secure(credentials)
-    appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-    programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
+    # On the Mac the user's and the machine's Application Support, when the variables do not say otherwise (tests).
+    mac = sys.platform == "darwin"
+    appdata = Path(os.environ.get("APPDATA") or (Path.home() / "Library" / "Application Support" if mac
+                                                 else Path.home() / "AppData" / "Roaming"))
+    programdata = Path(os.environ.get("PROGRAMDATA") or ("/Library/Application Support" if mac else r"C:\ProgramData"))
     user = _file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"), appdata / "Grillo" / migrate.SETTINGS_FILE)
     machine_default = programdata / "Grillo" / migrate.POLICIES_FILE
     machine = _file(("GRILLO_POLICIES", "GRILLO_CRITERI"), machine_default)

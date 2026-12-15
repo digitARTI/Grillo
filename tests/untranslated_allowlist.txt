@@ -212,3 +212,16 @@ grillo/system_task.py: "errore"  # outcome of the system task (esito.json), a fi
 grillo/aggiorna.py: "grillo.nuova"  # folder name next to grillo\ in the all-users install, not spoken
 grillo/system_task.py: "annullato"  # result of rollback_elevated, a fixed token, not spoken
 grillo/updater.py: "annullato"  # result of system_task.rollback_elevated, a fixed token, not spoken
+grillo/mac/ax.py: "pulsante"  # internal control kind ids (screen._TYPES), the same on Windows and on macOS, not a message
+grillo/mac/ax.py: "campo di testo"  # internal control kind ids (screen._TYPES), the same on Windows and on macOS, not a message
+grillo/mac/ax.py: "voce di menu"  # internal control kind ids (screen._TYPES), the same on Windows and on macOS, not a message
+grillo/mac/ax.py: "riga"  # internal control kind ids (screen._TYPES), the same on Windows and on macOS, not a message
+grillo/mac/ax.py: "voce"  # internal control kind ids (screen._TYPES), the same on Windows and on macOS, not a message
+grillo/mac/ax.py: "scheda"  # internal control kind ids (screen._TYPES), the same on Windows and on macOS, not a message
+grillo/mac/keyboard.py: "avanti"  # internal command ids of the media tool (Task 8), not a message
+grillo/mac/keyboard.py: "indietro"  # internal command ids of the media tool (Task 8), not a message
+grillo/mac/system.py: "prompt dei comandi"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
+grillo/mac/system.py: "gestione attività"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
+grillo/mac/system.py: "monitoraggio attività"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
+grillo/mac/system.py: "impostazioni"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
+grillo/mac/system.py: "impostazioni di sistema"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)

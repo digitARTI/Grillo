@@ -8,7 +8,7 @@
   <p><strong>Screen reader and voice assistant for Windows, in a single application.</strong><br>
   Free software, made for blind and low-vision people.</p>
 
-[![Latest version on GitHub](https://img.shields.io/github/v/release/digitARTI/Grillo?label=version&color=2e7d32)](https://github.com/digitARTI/Grillo/releases/latest) [![License GPL-3.0 or later](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE) [![Works on Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#what-you-need) [![Written in Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](requirements.txt) [![Status of the automatic tests](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml/badge.svg)](https://github.com/digitARTI/Grillo/actions/workflows/prove.yml)
+[![Latest version on GitHub](https://img.shields.io/github/v/release/digitARTI/Grillo?label=version&color=2e7d32)](https://github.com/digitARTI/Grillo/releases/latest) [![License GPL-3.0 or later](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE) [![Works on Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#what-you-need) [![Written in Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](requirements.txt)
 
 **[Download Grillo](https://github.com/digitARTI/Grillo/releases/latest)** · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
 
@@ -187,6 +187,7 @@ another reader already open.
 - [The signed installer](docs/installer.md): how the installer is built and signed.
 - [Compatibility contracts](docs/compat-contracts.md): the names that stay on disk from Grillo 0.1.x, and what
   happens to each one.
+- [The assistant on macOS](docs/macos.md): a preview, from the source code: the assistant only, without the reader.
 - The user guide in Italian: [docs/it](docs/it/lettore.md).
 
 ## Contributing

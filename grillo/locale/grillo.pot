@@ -577,6 +577,18 @@ msgstr ""
 msgid "Caps Lock"
 msgstr ""
 
+#: grillo/reader.py
+msgid "Caps Lock off"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Caps Lock on"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Caps Lock, Num Lock, Scroll Lock"
+msgstr ""
+
 #: grillo/ui/settings_window.py
 msgid "Categories"
 msgstr ""
@@ -771,6 +783,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Control"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Control plus A in text fields"
 msgstr ""
 
 #: grillo/commands.py
@@ -1221,6 +1237,18 @@ msgstr ""
 
 #: grillo/ui/guide.py
 msgid "Grillo can start by itself when you sign in to Windows."
+msgstr ""
+
+#: grillo/__main__.py
+msgid ""
+"Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
+"Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+
+#: grillo/__main__.py
+msgid ""
+"Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
+"turn on the program you started Grillo from (Terminal), then start Grillo again."
 msgstr ""
 
 #: grillo/__main__.py
@@ -2190,6 +2218,14 @@ msgstr ""
 msgid "Now {now}. Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
 msgstr ""
 
+#: grillo/reader.py
+msgid "Num Lock off"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Num Lock on"
+msgstr ""
+
 #: grillo/settings.py
 msgid "OCR engine"
 msgstr ""
@@ -2718,6 +2754,14 @@ msgid "Scroll Lock"
 msgstr ""
 
 #: grillo/reader.py
+msgid "Scroll Lock off"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Scroll Lock on"
+msgstr ""
+
+#: grillo/reader.py
 msgid "Search cancelled"
 msgstr ""
 
@@ -2880,6 +2924,10 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Shift plus up arrow"
+msgstr ""
+
+#: grillo/commands.py
+msgid "Shift with the arrows, Home, End, Page Up or Page Down in text fields"
 msgstr ""
 
 #: grillo/ui/settings_window.py
@@ -5302,6 +5350,10 @@ msgid "the oldest point and now"
 msgstr ""
 
 #: grillo/commands.py
+msgid "the piece just selected or unselected, as in NVDA"
+msgstr ""
+
+#: grillo/commands.py
 msgid "the point before and the one after"
 msgstr ""
 
@@ -5402,6 +5454,11 @@ msgid "unnamed item"
 msgstr ""
 
 #: grillo/reader.py
+#, python-brace-format
+msgid "unselected {text}"
+msgstr ""
+
+#: grillo/reader.py
 msgid "untitled window"
 msgstr ""
 
@@ -5426,7 +5483,15 @@ msgid "vision"
 msgstr ""
 
 #: grillo/commands.py
+msgid "what is now selected"
+msgstr ""
+
+#: grillo/commands.py
 msgid "where I am"
+msgstr ""
+
+#: grillo/commands.py
+msgid "whether they are now on or off"
 msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py
@@ -5608,6 +5673,13 @@ msgstr[1] ""
 #, python-brace-format
 msgid "{n} character selected"
 msgid_plural "{n} characters selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: grillo/reader.py
+#, python-brace-format
+msgid "{n} character unselected"
+msgid_plural "{n} characters unselected"
 msgstr[0] ""
 msgstr[1] ""
 
