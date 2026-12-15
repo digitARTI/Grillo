@@ -83,24 +83,32 @@ def _io_elevated() -> bool:
     return _IO[0]
 
 
-def protected(hwnd: int) -> bool:
-    """True if the window belongs to a program that Windows protects from Grillo (UIPI): started as
-    administrator, or with uiAccess, while Grillo has neither. There Grillo hears no key and UI Automation
-    sees almost nothing. With uiAccess (Grillo installed, see elevation.py) or as administrator Grillo reads
-    them, so never. When in doubt false: the warning must not be said for a normal window."""
+def protection(hwnd: int) -> str | None:
+    """Why Windows protects the window's program from Grillo (UIPI), when Grillo has neither uiAccess nor
+    administrator rights: "administrator" (started as administrator) or "ui_access" (a program with uiAccess,
+    such as Magnifier and Quick Assist). There Grillo hears no key and UI Automation sees almost nothing.
+    With uiAccess (Grillo installed, see elevation.py) or as administrator Grillo reads them, so None.
+    When in doubt None: the warning must not be said for a normal window."""
     if not hwnd or _io_elevated() or elevation.has_ui_access():
-        return False
+        return None
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     if not pid.value:
-        return False
+        return None
     process = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not process:
-        return False
+        return None
     try:
-        return bool(elevation.process_elevated(process)) or bool(elevation.process_ui_access(process))
+        if elevation.process_elevated(process):
+            return "administrator"
+        return "ui_access" if elevation.process_ui_access(process) else None
     finally:
         kernel32.CloseHandle(process)
+
+
+def protected(hwnd: int) -> bool:
+    """True if Windows protects the window's program from Grillo (see protection)."""
+    return protection(hwnd) is not None
 
 
 def normal_foreground() -> bool:

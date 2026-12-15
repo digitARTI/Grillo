@@ -6049,6 +6049,15 @@ msgstr ""
 "{title}: finestra da amministratore. Qui Grillo non sente i tasti e non può leggerla; Alt+Tab per"
 " uscire."
 
+#: grillo/reader.py
+#, python-brace-format
+msgid ""
+"{title}: app protected by Windows. Grillo reads it only when installed for all users and used "
+"from an administrator account; Alt+Tab to leave it."
+msgstr ""
+"{title}: app protetta da Windows. Grillo la legge solo se è installato per tutti gli utenti e usato da"
+" un account amministratore; Alt+Tab per uscire."
+
 #: grillo/ui/windows.py
 #, python-brace-format
 msgid "{topic}: {n} command."

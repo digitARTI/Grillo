@@ -128,7 +128,7 @@ def describe(el) -> dict:
             d[name] = el.GetCachedPropertyValue(pid)
         except Exception:
             d[name] = None
-    d["nome"] = " ".join(str(d["nome"] or "").split())
+    d["nome"] = focus.plain(d["nome"])  # also without the direction marks of dates
     r = d["rect"]
     try:  # arrives as four numbers: left, top, width, height
         d["rect"] = tuple(int(v) for v in r) if r is not None else ()
@@ -283,6 +283,12 @@ def _focus_now_here() -> dict | None:
         found = _columns(el, d.get("nome") or "")
         if found:
             d["colonne"] = found  # said after the name (reader.parts)
+        elif focus.glued(d.get("nome") or ""):
+            d["nome"] = focus.split_heading(d["nome"], _inner_texts(el))
+    if not d.get("nome"):
+        name = focus.container_name(d, _parent(el))
+        if name:
+            d["nome"] = name  # the group it fills gives the name (the Search button of Task View)
     if focus.wants_classic_text(d):
         # The LibreOffice Writer paragraph: the text is only in the "value" of classic accessibility.
         try:
@@ -307,6 +313,27 @@ def _columns(el, name: str) -> list[str]:
     except Exception:
         return []
     return focus.columns(name, cells)
+
+
+def _inner_texts(el) -> list[str]:
+    """The names of the elements inside (at most 12), for a name glued by the app (see focus.split_heading).
+    One more call, only for a list item whose name has a lowercase letter followed by an uppercase one."""
+    try:
+        found = el.FindAllBuildCache(4, uia().CreateTrueCondition(), cache())  # 4 = the descendants
+        names = (found.GetElement(i).GetCachedPropertyValue(PROPERTIES["nome"]) for i in range(min(found.Length, 12)))
+        return [str(n) for n in names if n]
+    except Exception:
+        return []
+
+
+def _parent(el) -> dict | None:
+    """The element that contains it, described; None if it cannot be had. One more call, only for an
+    element without a name. The raw view: the group that gives the name may not be in the control view."""
+    try:
+        parent = uia().RawViewWalker.GetParentElementBuildCache(el, cache())
+        return describe(parent) if parent is not None else None
+    except Exception:
+        return None
 
 
 def _only_button(el):

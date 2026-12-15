@@ -1307,14 +1307,15 @@ class Reader:
             if title and title != d.get("nome"):
                 text = f"{title}. {text}"
                 context = title
-            protected = _window_pid(window) if key_guard.protected(window) else 0
+            why = key_guard.protection(window)
+            protected = _window_pid(window) if why else 0
             if protected and protected == self._protected:
                 # Another window of the program already warned about (Task Manager opens one, then another).
                 self._last_element, self._last_at = d, t
                 return
             self._protected = protected
             if protected:
-                text = _protected_warning(title)  # in place of the rest: what UI Automation gives there is empty
+                text = _protected_warning(title, why)  # in place of the rest: what UI Automation gives there is empty
         tab, self._tab = self._tab, None
         if (tab and t - tab[1] < AFTER_CHANGE and d.get("tipo") != _TAB and tab[0] != d.get("nome")):
             text = _("tab {name}. {text}").format(name=tab[0], text=text)  # Ctrl+Tab: which page we ended up in
@@ -1576,12 +1577,13 @@ class Reader:
             return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
         d = self._focus_now()
         window = _foreground()
-        if not d and window != self._window and key_guard.protected(window):
-            # An administrator window that does not even give its focus: the warning all the same.
+        why = key_guard.protection(window) if not d and window != self._window else None
+        if why:
+            # A protected window that does not even give its focus: the warning all the same.
             self._window, pid = window, _window_pid(window)
             if pid != self._protected:
                 self._protected = pid
-                self.voice.say(_protected_warning(_title(window)), since=self._key_at)
+                self.voice.say(_protected_warning(_title(window), why), since=self._key_at)
             return
         if not d:
             # The application does not respond (it is starting, it is busy): it retries for a while, instead of
@@ -2956,9 +2958,13 @@ def _window_pid(hwnd: int) -> int:
     return pid.value
 
 
-def _protected_warning(title: str) -> str:
-    """For a window Windows protects from Grillo (key_guard.protected): there Grillo hears no key and
-    UI Automation gives almost nothing, so without this the user hears silence and does not know why."""
+def _protected_warning(title: str, why: str | None = "administrator") -> str:
+    """For a window Windows protects from Grillo (key_guard.protection): there Grillo hears no key and
+    UI Automation gives almost nothing, so without this the user hears silence and does not know why.
+    A program with uiAccess (Magnifier, Quick Assist) is not "as administrator": it says how Grillo can read it."""
+    if why == "ui_access":
+        return _("{title}: app protected by Windows. Grillo reads it only when installed for all users and used "
+                 "from an administrator account; Alt+Tab to leave it.").format(title=title or _("This window"))
     return _("{title}: administrator window. Grillo cannot hear the keys or read it here; "
              "Alt+Tab to leave it.").format(title=title or _("This window"))
 

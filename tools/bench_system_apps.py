@@ -326,6 +326,19 @@ def close(t: Tour, before: set[int]) -> None:
     except Exception:
         pass
     time.sleep(1.0)
+    if win32gui.IsWindow(t.hwnd) and user32.GetForegroundWindow() == t.hwnd:
+        key(ESC)  # a dialog that ignores WM_CLOSE (Optimize Drives) closes with Esc, as with its Close button
+        time.sleep(1.0)
+        if win32gui.IsWindow(t.hwnd):
+            # Still there (Optimize Drives ignores both): the tour opened it, so it ends its process, or it would
+            # stay in front and spoil every app after it.
+            try:
+                import win32api
+                pid = win32process.GetWindowThreadProcessId(t.hwnd)[1]
+                win32api.TerminateProcess(win32api.OpenProcess(0x0001, False, pid), 1)  # PROCESS_TERMINATE
+                t.notes.append("the window did not close: its process was ended")
+            except Exception:
+                t.notes.append("the window did not close")
 
 
 def generic(command, title="", tabs=6, arrows=3, click=True, wait=15.0, extra=None, settle=1.0, invoker=False):
@@ -450,13 +463,16 @@ def explorer_props(reader, folder, name):
     return t
 
 
-def shell(name_key, keys, title="", tabs=0, arrows=3, typed="", close_keys=(ESC,)):
-    """A part of the Windows shell (Start, search, Win+X): opened with keys, closed with Esc."""
+def shell(name_key, keys, title="", tabs=0, arrows=3, typed="", close_keys=(ESC,), launch=None):
+    """A part of the Windows shell (Start, search, Win+X): opened with keys (or with `launch`, a command, for the
+    flyouts of the notification area), closed with Esc."""
     def run(reader, folder, name):
         fg0 = user32.GetForegroundWindow()
         t = Tour(name, reader, fg0)
         t.front = lambda: True  # the shell surfaces are other windows: never stop for the foreground
-        t.step(f"{name_key}: apre", lambda: combo(*keys), wait=1.5, until=4)
+        start = launch if callable(launch) else (lambda: subprocess.Popen(launch))
+        t.step(f"{name_key}: apre", start if launch else (lambda: combo(*keys)),
+               wait=2.5 if launch else 1.5, until=4)
         fg = user32.GetForegroundWindow()
         t.notes.append(f"in front «{win32gui.GetWindowText(fg)}», class {win32gui.GetClassName(fg)}, "
                        f"process {process_name(fg)}")
@@ -477,6 +493,99 @@ def shell(name_key, keys, title="", tabs=0, arrows=3, typed="", close_keys=(ESC,
                 time.sleep(0.4)
             reader.voice.silence()
             time.sleep(0.8)
+        return t
+    return run
+
+
+def tray_button(*fragments: str):
+    """Presses the notification-area icon whose name has one of the fragments, as a click does: the flyout
+    that opens is the one Windows 10 shows (sndvol -f opens the old one of Windows 7)."""
+    def press():
+        root = events.uia().ElementFromHandle(win32gui.FindWindow("Shell_TrayWnd", None))
+        found = root.FindAll(4, events.uia().CreatePropertyCondition(30003, 50000))  # 4 = descendants, buttons
+        for i in range(found.Length):
+            button = found.GetElement(i)
+            if any(f in (button.CurrentName or "").lower() for f in fragments):
+                import comtypes.gen.UIAutomationClient as U
+                button.GetCurrentPattern(10000).QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+                return
+        raise RuntimeError(f"no notification-area icon with {fragments}")
+    return press
+
+
+def print_dialog(reader, folder, name):
+    """The Print dialog of Windows, from Notepad (Ctrl+P), closed with Esc: nothing is printed."""
+    file = os.path.join(folder, "grillo stampa.txt")
+    with open(file, "w", encoding="utf-8") as f:
+        f.write("Prova di stampa\n")
+    t, err, before = opened(reader, name, ["notepad.exe", file], "grillo stampa")
+    if not t:
+        return err
+    try:
+        t.step("Ctrl+P: finestra Stampa", lambda: combo(CTRL, ord("P")), wait=2.5, check="Stampa|Print")
+        t.step("Grillo+Tab: focus", lambda: grillo(TAB))
+        for i in range(6):
+            t.step(f"Stampa: Tab {i + 1}", lambda: key(TAB))
+        t.read_window()
+        t.assistant(click=False)
+        t.step("Esc: chiude Stampa", lambda: key(ESC), wait=1.0)
+    finally:
+        close(t, before)
+    return t
+
+
+def disk_cleanup(reader, folder, name):
+    """Disk Cleanup: first a small dialog while it measures the files, then the real one («Pulizia disco per (C:)»).
+    It never presses Enter or Space: the files are not deleted. Closed with Esc, as Cancel."""
+    before = visible_windows()
+    subprocess.Popen(["cleanmgr.exe", "/d", "C"])
+    hwnd, end = 0, time.monotonic() + 120
+    while not hwnd and time.monotonic() < end:
+        for h in visible_windows() - before:
+            if re.search(r"pulizia disco per|disk cleanup for", win32gui.GetWindowText(h), re.I):
+                hwnd = h
+        time.sleep(0.5)
+    if not hwnd:
+        return "the Disk Cleanup dialog did not appear"
+    time.sleep(1.5)
+    if not in_foreground(hwnd):
+        win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+        return "Disk Cleanup did not come to the foreground"
+    t = Tour(name, reader, hwnd)
+    try:
+        t.basics()
+        t.walk(5, 3)
+        t.read_window()
+        t.assistant(click=False)
+    finally:
+        close(t, before)
+    return t
+
+
+def in_notepad(name_key, keys, arrows=2, tabs=2):
+    """A shell panel that needs a text field (Win+V clipboard history, Win+. emoji): opened from Notepad, closed
+    with Esc. Nothing is chosen, so nothing is written."""
+    def run(reader, folder, name):
+        file = os.path.join(folder, f"grillo {name}.txt")
+        open(file, "w").close()
+        t, err, before = opened(reader, name, ["notepad.exe", file], f"grillo {name}")
+        if not t:
+            return err
+        t.front = lambda: True
+        try:
+            t.step(f"{name_key}: apre", lambda: combo(*keys), wait=2.0, until=4)
+            fg = user32.GetForegroundWindow()
+            t.notes.append(f"in front «{win32gui.GetWindowText(fg)}», class {win32gui.GetClassName(fg)}, "
+                           f"process {process_name(fg)}")
+            t.step("Grillo+Tab: focus", lambda: grillo(TAB))
+            for j in range(arrows):
+                t.step(f"Giù {j + 1}", lambda: key(DOWN))
+            for i in range(tabs):
+                t.step(f"Tab {i + 1}", lambda: key(TAB))
+            t.assistant(click=False)
+            t.step("Esc", lambda: key(ESC), wait=1.0)
+        finally:
+            close(t, before)
         return t
     return run
 
@@ -576,6 +685,29 @@ APPS = {
     "barra_applicazioni": shell("Win+T", (WIN, ord("T")), arrows=0, tabs=0, close_keys=(RIGHT, RIGHT, ESC)),
     "area_notifica": shell("Win+B", (WIN, ord("B")), arrows=0, tabs=0, close_keys=(ESC,)),
     "alt_tab": alt_tab,
+    # Added on 2026-12-14 from «App di sistema non provate»: the high priority ones that can be automated.
+    "sicurezza_windows": generic("windowsdefender:", "sicurezza|security", tabs=6, settle=3),
+    "impostazioni_update": generic("ms-settings:windowsupdate", "impostazioni|settings", tabs=6, settle=3),
+    "impostazioni_bluetooth": generic("ms-settings:bluetooth", "impostazioni|settings", tabs=6, settle=2),
+    "impostazioni_rete": generic("ms-settings:network", "impostazioni|settings", tabs=6, settle=2),
+    "impostazioni_app": generic("ms-settings:appsfeatures", "impostazioni|settings", tabs=6, settle=4),
+    "impostazioni_schermo": generic("ms-settings:display", "impostazioni|settings", tabs=6, settle=2),
+    "impostazioni_archiviazione": generic("ms-settings:storagesense", "impostazioni|settings", tabs=6, settle=3),
+    "impostazioni_accessibilita": generic("ms-settings:easeofaccess-narrator", "impostazioni|settings", tabs=6, settle=2),
+    "impostazioni_account": generic("ms-settings:yourinfo", "impostazioni|settings", tabs=6, settle=2),
+    "impostazioni_privacy": generic("ms-settings:privacy", "impostazioni|settings", tabs=6, settle=2),
+    "assistenza_rapida": generic("quickassist.exe", "assistenza rapida|quick assist", tabs=4, click=False, settle=4),
+    "stampa": print_dialog,
+    "pulizia_disco": disk_cleanup,
+    "deframmenta": generic(["dfrgui.exe"], "ottimizza|optimize", tabs=4, settle=3, invoker=True, click=False),
+    "appunti_win_v": in_notepad("Win+V", (WIN, ord("V"))),
+    "emoji_win_punto": in_notepad("Win+.", (WIN, 0xBE)),
+    "visualizzazione_attivita": shell("Win+Tab", (WIN, TAB), arrows=0, tabs=3),
+    "proietta_win_p": shell("Win+P", (WIN, ord("P")), arrows=2, tabs=0),
+    "connetti_win_k": shell("Win+K", (WIN, ord("K")), arrows=1, tabs=2),
+    "volume_riquadro": shell("riquadro volume", (), arrows=0, tabs=3,
+                             launch=tray_button("altoparlant", "speaker", "cuffie", "headphones", "volume")),
+    "rete_riquadro": shell("riquadro rete", (), arrows=2, tabs=2, launch=["explorer.exe", "ms-availablenetworks:"]),
     # Last: always-on-top windows (on-screen keyboard, Steps Recorder) and administrator ones, which a
     # normal program cannot close and which would cover the apps after them.
     "sistema_proprieta": generic("SystemPropertiesAdvanced.exe", "propriet|properties", tabs=4),
@@ -583,6 +715,8 @@ APPS = {
     "tastiera_su_schermo": generic("osk.exe", "tastiera|keyboard", tabs=0, arrows=0, click=False),
     "monitoraggio_risorse": generic(["resmon.exe"], "risorse|resource", tabs=4, settle=3),
     "gestione_attivita": generic("taskmgr.exe", "gestione attivit|task manager", tabs=4),
+    # Always on top and it zooms the screen: the very last one.
+    "lente": generic("magnify.exe", "lente|magnifier", tabs=3, arrows=0, click=False, settle=2),
 }
 
 
