@@ -14,6 +14,7 @@ request, not when the reader starts.
 import ctypes
 import logging
 import re
+import sys
 import time
 from ctypes import wintypes
 
@@ -22,7 +23,8 @@ from .i18n import _
 from .languages import profile
 
 log = logging.getLogger("grillo.understand")
-user32 = ctypes.WinDLL("user32", use_last_error=True)
+WINDOWS = sys.platform == "win32"
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None  # on macOS: not there, not called
 
 WIDTH = 1280      # the image sent to the model: wider costs time and does not read better
 TEXT_MAX = 12000     # characters of screen sent to the model

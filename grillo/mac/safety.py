@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The reader's safety net on macOS: the Caps Lock remap (Caps Lock -> F18) and the VoiceOver switch.
+
+The reader takes Caps Lock as its modifier and turns VoiceOver off while it runs. Whatever happens, both must be
+put back: restore() is called when the reader is gone.
+"""
+
+import json
+import logging
+import re
+import subprocess
+
+log = logging.getLogger("grillo.mac")
+
+CAPS_LOCK = 0x700000039  # HID usage: keyboard page, Caps Lock
+F18 = 0x70000006D  # HID usage: keyboard page, F18
+_SRC = "HIDKeyboardModifierMappingSrc"
+_DST = "HIDKeyboardModifierMappingDst"
+GRILLO_PAIR = {_SRC: CAPS_LOCK, _DST: F18}
+_PAIR = re.compile(r"HIDKeyboardModifierMapping(Src|Dst)\s*=\s*(\d+)")
+_KEY = "HIDKeyboardModifierMapping"
+_EMPTY = re.compile(r"\(null\)|\(\s*\)|")  # what hidutil says when there are no mappings
+
+
+def _run(args: list[str]) -> str:
+    """Runs a command and returns its output; raises if it fails. The only door to the system (replaced in tests)."""
+    return subprocess.run(args, capture_output=True, text=True, timeout=15, check=True).stdout
+
+
+def _mappings() -> list[dict]:
+    """The key mappings now in force, as read from `hidutil property --get UserKeyMapping` ((null) = none).
+    Raises ValueError if the answer speaks of mappings that cannot all be read: writing back what was understood
+    would wipe the user's own mappings."""
+    out = _run(["hidutil", "property", "--get", "UserKeyMapping"])
+    if _EMPTY.fullmatch(out.strip()):
+        return []
+    found = []
+    current: dict = {}
+    for kind, number in _PAIR.findall(out):
+        current[_KEY + kind] = int(number)
+        if len(current) == 2:
+            found.append(current)
+            current = {}
+    if _KEY in out and (not found or current or out.count(_KEY) != 2 * len(found)):
+        raise ValueError(f"hidutil: key mappings not understood: {out!r}")
+    return found
+
+
+def caps_lock_remapped() -> bool:
+    """True if Grillo's pair (Caps Lock -> F18) is in force."""
+    return GRILLO_PAIR in _mappings()
+
+
+def remap_caps_lock(on: bool) -> None:
+    """Adds or removes only Grillo's pair, leaving any other mapping of the user as it is. Writes nothing if the
+    mappings are already as wanted, or if they cannot be read (then _mappings() raises)."""
+    current = _mappings()
+    others = [m for m in current if m != GRILLO_PAIR]
+    wanted = others + [dict(GRILLO_PAIR)] if on else others
+    if wanted == current:
+        return
+    _run(["hidutil", "property", "--set", json.dumps({"UserKeyMapping": wanted})])
+
+
+def voiceover_running() -> bool:
+    """True if the VoiceOver process is running."""
+    try:
+        return bool(_run(["pgrep", "-x", "VoiceOver"]).strip())
+    except (OSError, subprocess.SubprocessError):
+        return False  # pgrep exits 1 when there is none
+
+
+def voiceover(on: bool) -> None:
+    """Turns VoiceOver on or off."""
+    if on:
+        _run(["open", "-b", "com.apple.VoiceOver"])
+    else:
+        _run(["osascript", "-e", 'tell application "VoiceOver" to quit'])
+
+
+def restore() -> None:
+    """Puts the system back: removes Grillo's Caps Lock pair and turns VoiceOver on. Never raises."""
+    for step in (lambda: remap_caps_lock(False), lambda: voiceover(True)):
+        try:
+            step()
+        except Exception:
+            log.exception("restore: a step failed")

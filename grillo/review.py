@@ -14,6 +14,7 @@ step of the plan puts the roles and the names given by the vision.
 
 import ctypes
 import logging
+import sys
 import time
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -22,11 +23,16 @@ from . import command_gate
 from .i18n import _
 
 log = logging.getLogger("grillo.review")
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-user32.WindowFromPoint.argtypes = [wintypes.POINT]
-user32.WindowFromPoint.restype = wintypes.HWND
-user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
-user32.GetAncestor.restype = wintypes.HWND
+
+WINDOWS = sys.platform == "win32"
+
+# On macOS these Windows libraries do not exist: the functions that use them are not called there.
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None
+if WINDOWS:
+    user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    user32.WindowFromPoint.restype = wintypes.HWND
+    user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    user32.GetAncestor.restype = wintypes.HWND
 
 ICON_MAX = 64  # an element without text larger than this is a frame (field, area), not an icon
 # A drawn rectangle of these sizes (pixels) is a field or a button; larger is a panel.
