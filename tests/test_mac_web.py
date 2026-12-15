@@ -17,6 +17,7 @@ from grillo import web  # noqa: E402
 from grillo.app_modules import programs  # noqa: E402
 from grillo.keys import VK  # noqa: E402
 from grillo.mac import ax, events  # noqa: E402
+from grillo.mac import web as mac_web  # noqa: E402
 from grillo.mac.web import AxEngine  # noqa: E402
 
 WINDOW, PID = 7, 42
@@ -88,8 +89,9 @@ def sample_page(browser):
 @pytest.fixture
 def browser(monkeypatch):
     """show(page): a window with an address bar and that page, in front. `asked` counts the questions about elements,
-    `focus` is the element with the focus, `done` what the browser was asked to do."""
-    state = SimpleNamespace(window=None, focus=None, asked=0, closed_after=None, done=[], title="Prova")
+    `focus` is the element with the focus, `done` what the browser was asked to do, `late` the elements that do not
+    answer in time, with how many times."""
+    state = SimpleNamespace(window=None, focus=None, asked=0, closed_after=None, done=[], title="Prova", late={})
 
     def get(el, name):
         closed = state.closed_after is not None and state.asked > state.closed_after
@@ -97,6 +99,9 @@ def browser(monkeypatch):
 
     def attrs(el, names):
         state.asked += 1
+        if state.late.get(el):
+            state.late[el] -= 1
+            return [None] * len(names)
         return [get(el, name) for name in names]
 
     def show(*pages):
@@ -263,6 +268,56 @@ def test_an_element_gone_while_reading_is_skipped(browser):
     assert names(AxEngine().build(WINDOW)) == ["Prima", "Dopo"]
 
 
+def test_an_element_that_answers_late_is_asked_again(browser):
+    late = Node("AXGroup", text("Dentro"), title="Lento")
+    browser.show(Node("AXWebArea", text("Prima"), late, text("Dopo")))
+    browser.late = {late: 1}
+    index = AxEngine().build_start(WINDOW, 200, 60.0)
+    assert names(index) == ["Prima", "Lento", "Dentro", "Dopo"] and index.complete
+
+
+def test_an_element_left_out_is_read_by_the_second_step(browser, caplog):
+    """The first step says it is not whole, so Page reads again. The second is the last one: if it said so, Page would
+    wait for ever for the rest."""
+    late = Node("AXGroup", text("Dentro"), title="Lento")
+    browser.show(Node("AXWebArea", text("Prima"), late, text("Dopo")))
+    browser.late = {late: 2}
+    start = AxEngine().build_start(WINDOW, 200, 60.0)
+    assert names(start) == ["Prima", "Dopo"] and not start.complete
+    browser.late = {late: 2}
+    with caplog.at_level("INFO", "grillo.web"):
+        whole = AxEngine().build(WINDOW)
+    assert names(whole) == ["Prima", "Dopo"] and whole.complete
+    assert "1 elements did not answer" in caplog.text
+
+
+def test_a_hung_window_is_not_asked_piece_by_piece(browser):
+    browser.show()
+    browser.window.children = [Node("AXGroup") for _piece in range(50)]
+    browser.closed_after = 3
+    assert AxEngine().build(WINDOW) is None
+    assert browser.asked == 4  # each question to an app that hangs costs its whole time limit
+
+
+def test_a_page_gone_before_its_children_are_read_gives_none(browser, monkeypatch):
+    find = mac_web._first_page
+
+    def found_and_gone(window):
+        page = find(window)
+        browser.closed_after = -1
+        return page
+
+    monkeypatch.setattr(mac_web, "_first_page", found_and_gone)
+    browser.show(sample_page("safari"))
+    assert AxEngine().build(WINDOW) is None
+    assert browser.closed_after == -1
+
+
+def test_a_page_still_empty_gives_an_empty_index(browser):
+    browser.show(Node("AXWebArea"))
+    assert AxEngine().build(WINDOW).voices == []
+
+
 def test_a_page_read_again_keeps_the_cursor(browser):
     page = sample_page("safari")
     browser.show(page)
@@ -284,8 +339,29 @@ def test_focus_scroll_and_card(browser):
     engine.focus(box)
     engine.scroll_to(box)
     assert browser.done == [(box, "AXFocused", True), (box, "AXScrollToVisible")]
-    assert engine.opens(web._COMBO_BOX) and not engine.opens(web._FIELD)
     assert engine.table_size(box) is None and engine.table_cell(box, (0, 1)) == "outside"
+
+
+def test_only_a_drop_down_menu_opens(browser):
+    """An editable combo box has the same type, but it is typed in."""
+    menu, editable = Node("AXPopUpButton", title="Paese"), Node("AXComboBox", title="Città")
+    browser.show(Node("AXWebArea", menu, editable, Node("AXLink", title="Uno")))
+    engine = AxEngine()
+    voices = engine.build(WINDOW).voices
+    assert [v.kind for v in voices] == [web._COMBO_BOX, web._COMBO_BOX, web._LINK]
+    assert [engine.opens(v) for v in voices] == [True, False, False]
+
+
+def test_the_card_of_a_text_area_is_a_field_with_its_value(browser, monkeypatch):
+    monkeypatch.setattr(ax, "settable", lambda el, name: True)
+    area = Node("AXTextArea", title="Note", value="Una nota")
+    card = AxEngine().card(area)
+    assert (card["nome"], card["tipo"], card["ha_valore"], card["valore"]) == ("Note", web._FIELD, True, "Una nota")
+    area.values["AXValue"] = None
+    assert AxEngine().card(area)["valore"] == ""
+    assert events.describe(area)["tipo"] == 50030  # in a native app it stays a document
+    secret = AxEngine().card(Node("AXTextArea", sub="AXSecureTextField", title="Segreto", value="abc"))
+    assert secret["tipo"] == web._FIELD and secret["password"] and secret["valore"] == ""
 
 
 def test_the_card_is_that_of_the_focus(monkeypatch):
@@ -297,15 +373,17 @@ def test_the_card_is_that_of_the_focus(monkeypatch):
 
 def test_an_app_that_hangs_does_not_hold_the_reader(monkeypatch):
     free = threading.Event()
-    for name in ("foreground", "title", "set_value", "perform"):
+    for name in ("foreground", "title", "set_value", "perform", "attr"):
         monkeypatch.setattr(ax, name, lambda *a: free.wait(10))
     for name in ("describe", "_focused"):
         monkeypatch.setattr(events, name, lambda *a: free.wait(10))
-    engine = AxEngine()
+    engine, menu = AxEngine(), web.Entry()
+    menu.el, menu.kind = "x", web._COMBO_BOX
     try:
         for ask, harmless in ((engine.foreground, 0), (lambda: engine.window_title(WINDOW), ""),
                               (lambda: engine.card("x"), None), (lambda: engine.focus("x"), None),
-                              (lambda: engine.scroll_to("x"), None), (engine.focused_element, None)):
+                              (lambda: engine.scroll_to("x"), None), (engine.focused_element, None),
+                              (lambda: engine.opens(menu), False)):
             monkeypatch.setattr(events, "FOCUS_WAIT", 0.02)
             monkeypatch.setattr(events, "_asker", events._Asker("prova"))
             assert ask() == harmless

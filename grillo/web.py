@@ -323,8 +323,8 @@ class UiaEngine:
     def focused_element(self):
         return events.focus_element()
 
-    def opens(self, kind: int) -> bool:
-        """True if Enter on a field of this kind activates it instead of switching to typing."""
+    def opens(self, entry: Entry) -> bool:
+        """True if Enter on this field or combo box activates it instead of switching to typing."""
         return False
 
     def table_size(self, el) -> tuple[int, int] | None:
@@ -606,7 +606,7 @@ class Page:
             self._table(vk, t)
         elif vk in (_ENTER, _SPACE):
             v = voices[self.cursor] if 0 <= self.cursor < len(voices) else None
-            if v is not None and v.kind in (_FIELD, _COMBO_BOX) and not self.engine.opens(v.kind):
+            if v is not None and v.kind in (_FIELD, _COMBO_BOX) and not self.engine.opens(v):
                 self.typing, self._a_mano = True, False
                 self._keys()
                 self._mine = (v.rid, time.perf_counter())

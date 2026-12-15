@@ -52,8 +52,8 @@ class FakeEngine:
     def focused_element(self):
         return "fuoco"
 
-    def opens(self, kind):
-        return kind in self.opening
+    def opens(self, entry):
+        return entry.name in self.opening
 
     def table_size(self, el):
         return 3, 2
@@ -136,9 +136,9 @@ def test_a_refused_command_does_not_act_in_the_browser(page, monkeypatch):
     assert _press(page, "invio") == ([_("focus mode")], [], None)
 
 
-def test_a_kind_that_opens_is_activated(page):
+def test_an_entry_that_opens_is_activated(page):
     page.cursor = 4
-    page.engine.opening = {web._COMBO_BOX}
+    page.engine.opening = {"Paese"}
     assert _press(page, "invio") == ([], [], "Paese") and not page.typing
     page.engine.opening = set()
     assert _press(page, "invio") == ([_("focus mode")], [("focus", "Paese")], None) and page.typing
@@ -247,4 +247,4 @@ def test_uia_from_the_table_itself_the_first_cell(grid, motion):
 def test_without_an_engine_the_page_asks_ui_automation():
     page = web.Page(None, None, None, {}, None)
     assert isinstance(page.engine, web.UiaEngine) and page.engine.browsers == {"msedge", "chrome"}
-    assert not page.engine.opens(web._COMBO_BOX)
+    assert not page.engine.opens(_entry("Paese", web._COMBO_BOX))

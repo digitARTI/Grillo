@@ -57,6 +57,8 @@ def _first_page(window):
         role, children = ax.attrs(el, ["AXRole", "AXChildren"])
         if role == "AXWebArea":
             return el
+        if role is None and ax.attr(window, "AXRole") is None:
+            return None  # closed, or the app hangs: every other question would wait as long
         stack.extend(reversed(list(children or [])))
     return None
 
@@ -77,6 +79,17 @@ def _entry(el, values: list) -> web.Entry:
     return v
 
 
+def _card(el) -> dict | None:
+    """The card of events.describe; None if the element is gone (it has no role). A text area is a document for
+    events.describe, in a page it is a field: with its value."""
+    d = events.describe(el)
+    if not d["classe"]:
+        return None
+    if d["classe"].split(":")[0] == "AXTextArea" and not d["password"]:
+        d["tipo"], d["ha_valore"], d["valore"] = web._FIELD, True, events._value(el)
+    return d
+
+
 def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Index | None:
     """The page of the window, whole or (with `amount`) only its start: at most that many entries, or those read in
     `seconds`, and then complete is False. None without a page, or if the window closes meanwhile."""
@@ -94,8 +107,11 @@ def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Ind
     t1 = time.perf_counter()
     # (element, True if the name of an entry around it already says its text). An explicit stack: real pages are
     # deeper than Python's recursion. Reversed, so that the elements come out in the order of the page.
-    stack = [(child, False) for child in reversed(list(ax.attr(page, "AXChildren") or []))]
-    seen = {page}
+    children = ax.attr(page, "AXChildren")
+    if children is None and ax.attr(page, "AXRole") is None:
+        return None  # gone since it was found
+    stack = [(child, False) for child in reversed(list(children or []))]
+    seen, left_out = {page}, 0
     while stack:
         el, said = stack.pop()
         if el in seen:
@@ -107,11 +123,14 @@ def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Ind
             break
         seen.add(el)
         values = ax.attrs(el, _FIELDS)
+        if values[0] is None:  # gone, or the app did not answer in time
+            if ax.attr(page, "AXRole") is None:
+                return None  # the page itself is gone, or the app hangs
+            values = ax.attrs(el, _FIELDS)
         role, subrole, children = values[0], values[1], values[-1]
         if role is None:
-            if ax.attr(page, "AXRole") is None:
-                return None  # the page itself is gone, or the app does not answer
-            continue  # only this element is gone
+            left_out += 1
+            continue
         if role in _NEVER:
             continue
         if not (said and role == "AXStaticText"):
@@ -122,6 +141,10 @@ def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Ind
         # Not into a drop-down menu (its choices are not in the page) nor a password (it could show what is typed).
         if role != "AXPopUpButton" and subrole != "AXSecureTextField":
             stack.extend((child, said) for child in reversed(list(children or [])))
+    if left_out:
+        log.info("Page in window %s: %d elements did not answer", hwnd, left_out)
+        if amount is not None:
+            index.complete = False  # the second step reads them; that one is the last: Page would wait for ever
     index.ms = (time.perf_counter() - t0) * 1000
     if index.complete:
         index.ms_total = index.ms
@@ -160,8 +183,7 @@ class AxEngine:
 
     def card(self, el) -> dict | None:
         """The element as it is now (value, tick), as events.describe gives it; None if it is gone or not known."""
-        d = events._ask(lambda: events.describe(el), None)
-        return d if d and d["classe"] else None  # an element that is gone has no role
+        return events._ask(lambda: _card(el), None)
 
     def focus(self, el) -> None:
         if not events._ask(lambda: ax.set_value(el, "AXFocused", True), False):
@@ -174,9 +196,9 @@ class AxEngine:
     def focused_element(self):
         return events.focus_element()
 
-    def opens(self, kind: int) -> bool:
-        """A drop-down menu opens when pressed; the other fields are typed in."""
-        return kind == web._COMBO_BOX
+    def opens(self, entry: web.Entry) -> bool:
+        """A drop-down menu opens when pressed; the other fields, an editable combo box too, are typed in."""
+        return entry.kind == web._COMBO_BOX and events._ask(lambda: ax.attr(entry.el, "AXRole"), "") == "AXPopUpButton"
 
     def table_size(self, el) -> tuple[int, int] | None:
         """Rows and columns of a table: not read on macOS yet."""
