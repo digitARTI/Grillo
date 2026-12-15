@@ -29,6 +29,8 @@ log = logging.getLogger("grillo.supervisor")
 RESTARTS = 3          # restarts allowed per process...
 WINDOW = 300.0     # ...in these seconds
 EXIT_TIME = 3.0         # seconds a process has to close by itself before being stopped
+# The launcher's own exit codes (nativo/lettore/grillo_lettore.c): it could not even start Python, and never will.
+LAUNCHER_FAILED = (120, 121, 122, 123)
 KILL_WAIT = 1.0         # seconds a stopped process has to be really gone
 CORE_WAIT = 20.0  # maximum seconds the assistant waits for the reader to be ready, at startup
 COPY_DELAY = 5.0        # seconds without other changes before the settings copy for the secure desktop is asked
@@ -335,16 +337,21 @@ class Supervisor:
             if f.restart_pending:  # asked to restart while the old one was still closing: now it is gone
                 self.start(who, restarting=f.restarting)
                 continue
-            if f.with_launcher and not f.ready and code == core_launch.EXIT_NO_CHANNEL:
-                # No channel key through ShellExecuteEx: core.py stops at once with this code
-                log.error("The core started with the uiAccess launcher got no channel key: starting it without")
-                self._ui_access_failed()
-                if f.starts:
-                    f.starts.pop()  # the fallback is not a crash: it does not count among the restarts
-                self.start(who, restarting=f.restarting)
-                continue
             now = time.monotonic()
             recent = [a for a in f.starts if now - a < WINDOW]
+            if f.with_launcher and not f.ready:
+                # EXIT_NO_CHANNEL: no channel key through ShellExecuteEx, core.py stops at once with this code
+                hopeless = code == core_launch.EXIT_NO_CHANNEL or code in LAUNCHER_FAILED
+                if hopeless or len(recent) > RESTARTS:  # better a reader without uiAccess than none
+                    log.error("The core started with the uiAccess launcher exits before it is ready (code %s, starts: "
+                              "%d): starting it without", code, len(recent))
+                    self._ui_access_failed()  # for the whole session: this branch is taken once
+                    if hopeless:
+                        del f.starts[-1:]  # the fallback is not a crash: it does not count among the restarts
+                    else:
+                        f.starts.clear()  # the normal core has its own restarts
+                    self.start(who, restarting=f.restarting)
+                    continue
             log.warning("%s exited (code %s): starts in the last %.0f s: %d", who, code, WINDOW, len(recent))
             if len(recent) > RESTARTS:
                 f.give_up = True

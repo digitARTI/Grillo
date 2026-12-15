@@ -391,6 +391,42 @@ def test_falls_back_when_launcher_core_exits_before_ready(make):
     assert hub.said(_(FALLBACK)) == ["nucleo", "interfaccia"]
 
 
+def test_the_launchers_own_codes_are_the_supervisors():
+    import re
+
+    assert {int(c) for c in re.findall(r"return (12\d);", SOURCE)} == set(supervisor.LAUNCHER_FAILED)
+
+
+@pytest.mark.parametrize("code", [120, 121, 122, 123])
+def test_falls_back_when_the_launcher_cannot_start_the_core(make, code):
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    s.children["nucleo"].process.returncode = code
+    s._look()
+    assert launches.kinds() == ["shell", "popen"] and s.ui_access_failed
+    assert len(s.children["nucleo"].starts) == 1
+
+
+def test_a_launcher_core_that_keeps_falling_before_ready_gets_the_normal_one(make):
+    """Before, the supervisor gave up without trying the core without uiAccess: no reader at all. The normal core has
+    its own restarts, then the supervisor does give up: no endless loop."""
+    s, hub, launches = make(all_users=True)
+    s.start("nucleo")
+    f = s.children["nucleo"]
+    each = supervisor.RESTARTS + 1
+    for _n in range(each):
+        assert not s.ui_access_failed
+        f.process.returncode = 1
+        s._look()
+    assert launches.kinds() == ["shell"] * each + ["popen"]
+    assert s.ui_access_failed and not f.give_up and len(f.starts) == 1
+    for _n in range(each):
+        assert not f.give_up
+        f.process.returncode = 1
+        s._look()
+    assert f.give_up and launches.kinds() == ["shell"] * each + ["popen"] * each
+
+
 def test_launcher_core_that_falls_after_ready_restarts_with_launcher(make):
     s, hub, launches = make(all_users=True)
     s.start("nucleo")

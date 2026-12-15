@@ -13,6 +13,9 @@ hook did not, it asks keys.py to put it back.
 One exception: when a program started as administrator is in front, Windows does not send keys
 to a normal program's hook (UIPI). There the hook is not detached, and the guard does
 nothing: that is why the foreground is checked before putting it back.
+
+The guard also looks at which desktop is in front: when Windows switches to the secure one, the hook
+does not hear the release of the keys held then, so it is told to forget them.
 """
 
 import collections
@@ -69,7 +72,9 @@ if WINDOWS:
 _WM_INPUT, _WM_TIMER = 0x00FF, 0x0113
 _HWND_MESSAGE = wintypes.HWND(-3)
 _RIDEV_INPUTSINK = 0x00000100  # even when the (invisible) window does not have the focus
+_CHECK_TIMER, _DESKTOP_TIMER = 1, 2
 _EVERY_MS = 1000
+_DESKTOP_EVERY_MS = 200  # more often: Ctrl+Alt+Del and Esc at once last less than a second
 _CLASS = "GrilloGuardiaTastiera"
 
 
@@ -127,6 +132,9 @@ def normal_foreground() -> bool:
 
 
 class Guard:
+    # Whether the secure desktop was in front at the last look (None: not looked yet)
+    _was_secure: bool | None = None
+
     def __init__(self, keys):
         self.keys = keys
         self.raw_count = 0  # the keyboard events seen by raw input
@@ -140,14 +148,30 @@ class Guard:
         if msg == _WM_INPUT:
             self.raw_count += 1
         elif msg == _WM_TIMER:
-            self.check()
+            if wparam == _DESKTOP_TIMER:
+                self.watch_desktop()
+            else:
+                self.check()
             return 0
         return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+    def watch_desktop(self) -> bool:
+        """Whether the secure desktop is in front; when it has just come, the keys held are forgotten. Only at the
+        change: for the copy of Grillo that reads the UAC prompt that desktop is the normal state, and its keys stay."""
+        try:
+            secure = input_desktop.secure_in_front()
+            if secure and self._was_secure is False:
+                self.keys.forget_held()
+            self._was_secure = secure
+            return secure
+        except Exception:
+            log.exception("Desktop check failed")
+            return False
 
     def check(self) -> bool:
         """One check (one per second): puts the hook back if it was detached; true if it did."""
         try:
-            if input_desktop.secure_in_front():   # a Windows prompt: no key reaches any hook, nothing to put back
+            if self.watch_desktop():   # a Windows prompt: no key reaches any hook, nothing to put back
                 self._counts.clear()
                 return False
             self._counts.append((self.raw_count, self.keys.seen_ones))
@@ -176,7 +200,8 @@ class Guard:
         if not user32.RegisterRawInputDevices(ctypes.byref(keyboard), 1, ctypes.sizeof(keyboard)):
             log.warning("Keyboard guard without raw input (error %d)", ctypes.get_last_error())
             return
-        user32.SetTimer(hwnd, 1, _EVERY_MS, None)
+        user32.SetTimer(hwnd, _CHECK_TIMER, _EVERY_MS, None)
+        user32.SetTimer(hwnd, _DESKTOP_TIMER, _DESKTOP_EVERY_MS, None)
         self.activate = True
         log.info("Keyboard guard on")
         msg = wintypes.MSG()

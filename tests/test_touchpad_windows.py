@@ -672,6 +672,7 @@ def supervisor(tp, monkeypatch):
     s._secure_lock, s.secure_notified = threading.Lock(), False
     s._say = lambda text: None
     s._send_pid = lambda: None
+    s._tell_windows_soon = lambda who: None  # a thread of its own, which would look for what __init__ makes
     monkeypatch.setattr(module.aggiorna, "on_trial", lambda root: False)
     monkeypatch.setattr(module.aggiorna, "_root", lambda: None)
     return module, s, done
