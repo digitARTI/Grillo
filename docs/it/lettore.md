@@ -100,8 +100,8 @@ comando ha anche una breve spiegazione, e il tasto si può cambiare.
 
 Questi tasti non si cambiano. La finestra dei comandi li mostra in fondo, negli stessi gruppi.
 
-**Pagine web, senza tasto Grillo** (in Edge e Chrome, in modalità di navigazione; con Maiuscolo le
-lettere vanno all'indietro)
+**Pagine web, senza tasto Grillo** (in Edge e Chrome, sul Mac in Safari, Chrome, Edge e Firefox, in modalità di
+navigazione; con Maiuscolo le lettere vanno all'indietro)
 
 - **H**: il titolo successivo
 - **1 … 6**: il titolo di quel livello
@@ -118,7 +118,7 @@ lettere vanno all'indietro)
 - **L**: l'elenco successivo
 - **Freccia su e giù**: un elemento alla volta
 - **Invio, Spazio**: attiva l'elemento
-- **Control più Alt più frecce**: nelle tabelle, una cella alla volta
+- **Control più Alt più frecce** (sul Mac, Control più Opzione): nelle tabelle, una cella alla volta
 - **Esc**: dalla modalità di scrittura torna alla navigazione
 
 **Revisione dello schermo, senza tasto Grillo** (dopo Grillo + Maiuscolo + R, finché non si esce)
@@ -213,6 +213,14 @@ touchpad](#il-rotore-sul-touchpad))
   - Un tasto che cerca oltre la parte già letta dice «Leggo il resto della pagina» e risponde
     appena c'è.
   - Misure senza tasti: `tools\measure_page.py`.
+- **Pagine web sul Mac** (Safari, Chrome e Firefox; Edge non è stato provato,
+  [grillo/mac/web.py](../../grillo/mac/web.py)): gli stessi tasti e gli stessi due tempi. Nelle tabelle si
+  preme Ctrl + Opzione + frecce al posto di Ctrl + Alt.
+  - I primi tasti funzionano dopo circa 0,1 secondi su una pagina di GitHub, mezzo secondo su una pagina di
+    Wikipedia da 27.000 elementi.
+  - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano. Se si è aggiunto
+    qualcosa in fondo, come in una chat, si sente solo quello. Quelle urgenti interrompono la voce.
+  - Cosa manca sul Mac è scritto in [macos.md](../macos.md) (in inglese).
 - **Menu classici di Windows** ([grillo/menu.py](../../grillo/menu.py)): le voci dei menu a tendina e del
   tasto destro si leggono dall'evento classico di Windows, perché con il menu aperto UI Automation
   continua a indicare la voce della barra. Si sente il nome, poi «spuntata», «sottomenu», la
