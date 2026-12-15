@@ -1,0 +1,293 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The reader's element cards and text on macOS (grillo/mac/events.py), on fake accessibility trees: no real app
+is asked. Only on macOS (PyObjC)."""
+
+import sys
+import time
+
+import pytest
+
+if sys.platform != "darwin":
+    pytest.skip("solo su macOS", allow_module_level=True)
+pytest.importorskip("ApplicationServices")
+
+from grillo.mac import ax, events  # noqa: E402
+
+
+class Node:
+    """A fake AX element: its attributes in a dictionary, its parameterized attributes worked out from AXValue."""
+
+    def __init__(self, role, children=(), **values):
+        self.values = {"AXRole": role, **values}
+        self.children = list(children)
+        self.parent = None
+        for c in self.children:
+            c.parent = self
+
+    def get(self, name):
+        if name == "AXChildren":
+            return self.children or None
+        if name == "AXParent":
+            return self.parent
+        return self.values.get(name)
+
+
+def units(s):
+    return len(s.encode("utf-16-le")) // 2
+
+
+def text_param(el, name, arg):
+    """AXLineForIndex, AXRangeForLine and AXStringForRange on the value of a fake text, as macOS gives them: the
+    positions in UTF-16 units."""
+    value = el.get("AXValue")
+    if not isinstance(value, str):
+        return None
+    lines, start = [], 0
+    for piece in value.splitlines(keepends=True) or [""]:
+        lines.append((start, units(piece)))
+        start += units(piece)
+    if name == "AXLineForIndex":
+        return next((i for i, (s, n) in enumerate(lines) if s <= arg < s + n), len(lines) - 1)
+    if name == "AXRangeForLine":
+        return lines[arg] if 0 <= arg < len(lines) else None
+    if name == "AXStringForRange":
+        return value.encode("utf-16-le")[arg[0] * 2:(arg[0] + arg[1]) * 2].decode("utf-16-le", "ignore")
+    return None
+
+
+@pytest.fixture
+def fake_ax(monkeypatch):
+    """ax answered by Node trees: elements of app 42, all in window number 7."""
+    monkeypatch.setattr(ax, "attr", lambda el, name: el.get(name) if el is not None else None)
+    monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
+    monkeypatch.setattr(ax, "pid_of", lambda el: 42)
+    monkeypatch.setattr(ax, "number", lambda pid, window: 7)
+    monkeypatch.setattr(ax, "param", text_param)
+    monkeypatch.setattr(ax, "text_range", lambda v: v)
+    monkeypatch.setattr(ax, "settable", lambda el, name: el.get("settable") is not False)
+    monkeypatch.setattr(ax, "point", lambda v: v)
+    monkeypatch.setattr(ax, "size", lambda v: v)
+    monkeypatch.setattr(ax, "awaken", lambda pid: False)
+    monkeypatch.setattr(ax, "focused_pid", lambda: 42)
+
+
+def card(role, **values):
+    return events.describe(Node(role, **values))
+
+
+# --- cards ----------------------------------------------------------------------------
+
+def test_a_checkbox_card(fake_ax):
+    d = card("AXCheckBox", AXTitle="Ricordami", AXValue=1, AXRoleDescription="casella di controllo",
+             AXPosition=(10, 20), AXSize=(100, 18), AXEnabled=True, AXWindow=Node("AXWindow"))
+    assert d["tipo"] == 50002 and d["nome"] == "Ricordami"
+    assert d["ha_spunta"] is True and d["spunta"] == 1
+    assert d["tipo_locale"] == "casella di controllo"
+    assert d["rect"] == (10, 20, 100, 18)  # x, y, width, height, as on Windows
+    assert d["abilitato"] is True and d["hwnd"] == 7 and d["pid"] == 42
+    assert not d["ha_valore"]  # the tick is not a value to say
+    assert set(d) >= {"nome", "tipo", "tipo_locale", "rect", "abilitato", "password", "aiuto", "classe", "hwnd",
+                      "pid", "ha_valore", "valore", "sola_lettura", "ha_spunta", "spunta", "ha_espansione",
+                      "espansione", "ha_selezione", "selezionato", "ha_intervallo", "intervallo", "posizione",
+                      "quanti", "rid", "id_auto"}
+    assert card("AXCheckBox", AXTitle="Tutti", AXValue=2)["spunta"] == 2  # mixed
+
+
+def test_roles_map_to_uia_types(fake_ax):
+    assert card("AXButton", AXTitle="OK")["tipo"] == 50000
+    field = card("AXTextField", AXValue="Anna")
+    assert field["tipo"] == 50004 and field["ha_valore"] and field["valore"] == "Anna"
+    secret = card("AXTextField", AXSubrole="AXSecureTextField", AXValue="••••")
+    assert secret["tipo"] == 50004 and secret["password"] is True and secret["valore"] == ""
+    assert card("AXMenuItem", AXTitle="Apri")["tipo"] == 50011
+    assert card("AXRow", AXSubrole="AXOutlineRow")["tipo"] == 50007
+    assert card("AXRow", AXSubrole="AXTableRow")["tipo"] == 50007
+    assert card("AXRadioButton", AXSubrole="AXTabButton", AXTitle="Generale")["tipo"] == 50019
+    assert card("AXLink", AXTitle="Home")["tipo"] == 50005
+    assert card("AXWindow", AXSubrole="AXDialog", AXTitle="Salva")["tipo"] == 50032
+    assert card("AXSheet")["tipo"] == 50032
+    assert card("AXTextArea", AXValue="Caro Mario")["tipo"] == 50030  # a document
+    assert card("AXStaticText", AXValue="Nuovo messaggio")["nome"] == "Nuovo messaggio"  # its text is its name
+    assert card("AXSomethingNew")["tipo"] == 50025  # unknown: "custom", as UI Automation says
+    assert card("AXTextField", AXValue="x", settable=False)["sola_lettura"] is True
+
+
+def test_disclosure_and_selection_states(fake_ax):
+    opened, closed = card("AXPopUpButton", AXExpanded=True), card("AXPopUpButton", AXExpanded=False)
+    assert opened["ha_espansione"] and opened["espansione"] == 1
+    assert closed["ha_espansione"] and closed["espansione"] == 0
+    assert not card("AXButton", AXTitle="OK")["ha_espansione"]
+    triangle = card("AXDisclosureTriangle", AXValue=1)
+    assert triangle["ha_espansione"] and triangle["espansione"] == 1
+    row = card("AXRow", AXSelected=True)
+    assert row["ha_selezione"] and row["selezionato"] is True
+    assert card("AXRow", AXSelected=False)["selezionato"] is False
+    tab = card("AXRadioButton", AXSubrole="AXTabButton", AXValue=1)
+    assert tab["ha_selezione"] and tab["selezionato"] is True and not tab["ha_spunta"]
+    slider = card("AXSlider", AXValue=40)
+    assert slider["ha_intervallo"] and slider["intervallo"] == 40
+
+
+def test_a_row_is_named_by_its_cells(fake_ax):
+    row = Node("AXRow", AXSubrole="AXOutlineRow", children=[
+        Node("AXCell", children=[Node("AXTextField", AXValue="Documenti")]),
+        Node("AXCell", children=[Node("AXStaticText", AXValue="Oggi, 10:12")]),
+    ])
+    assert events.describe(row)["nome"] == "Documenti"
+
+
+# --- the focus ------------------------------------------------------------------------
+
+def test_the_focus_is_asked_to_the_app_in_front(fake_ax, monkeypatch):
+    button = Node("AXButton", AXTitle="Invia")
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=button) if pid == 42 else None)
+    d = events.focus_now()
+    assert d["nome"] == "Invia" and d["tipo"] == 50000
+    assert events.focus_element() is button
+
+
+def test_a_selected_row_counts_as_the_focus_of_its_list(fake_ax, monkeypatch):
+    """Finder: the arrows move the selection of the list, the focus stays on the list."""
+    row = Node("AXRow", AXSubrole="AXOutlineRow", AXSelected=True,
+               children=[Node("AXCell", children=[Node("AXTextField", AXValue="Foto")])])
+    outline = Node("AXOutline", AXSelectedRows=[row], children=[row])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=outline))
+    d = events.focus_now()
+    assert d["nome"] == "Foto" and d["tipo"] == 50007
+
+
+def test_focus_lost_on_desktop_asks_the_main_window(fake_ax, monkeypatch):
+    field = Node("AXTextField", AXDescription="Cerca", AXValue="")
+    window = Node("AXWindow", AXTitle="Scrivania", AXFocusedUIElement=field, children=[field])
+    finder = Node("AXApplication", AXTitle="Finder", AXMainWindow=window)
+    monkeypatch.setattr(ax, "app", lambda pid: finder)
+    d = events.focus_now()
+    assert d["nome"] == "Cerca" and d["tipo"] == 50004
+
+
+def test_a_hung_app_does_not_hold_the_reader(fake_ax, monkeypatch):
+    def stuck(pid):
+        time.sleep(10)
+        return None
+
+    monkeypatch.setattr(ax, "app", stuck)
+    started = time.perf_counter()
+    assert events.focus_now() is None
+    assert time.perf_counter() - started < events.FOCUS_WAIT + 0.5
+
+
+# --- text -----------------------------------------------------------------------------
+
+@pytest.fixture
+def text_field(fake_ax, monkeypatch):
+    """A text area with the focus; the test sets its value and its selection."""
+    area = Node("AXTextArea", AXValue="uno\ndue\ntre", AXSelectedTextRange=(5, 0))
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=area))
+    return area
+
+
+def test_line_and_position_from_ax_text(text_field):
+    assert events.line_and_position() == ("due", 1)
+    assert events.text_at_cursor(events.LINE) == "due"
+
+
+def test_word_and_character_at_cursor(text_field):
+    text_field.values.update(AXValue="Caro Mario,\nti scrivo", AXSelectedTextRange=(7, 0))
+    assert events.text_at_cursor(events.CHARACTER) == "r"
+    assert events.text_at_cursor(events.WORD) == "Mario"
+    text_field.values["AXSelectedTextRange"] = (0, 0)
+    assert events.text_at_cursor(events.WORD) == "Caro "
+    assert events.text_at_cursor(events.CHARACTER) == "C"
+
+
+def test_without_the_text_attributes_the_value_is_used(text_field, monkeypatch):
+    """Some apps give only AXValue and AXSelectedTextRange: the lines are those between two line breaks."""
+    monkeypatch.setattr(ax, "param", lambda el, name, arg: None)
+    assert events.line_and_position() == ("due", 1)
+    assert events.text_at_cursor(events.CHARACTER) == "u"
+    assert events.document_text() == "uno\ndue\ntre"
+
+
+def test_positions_are_in_python_characters(text_field):
+    """macOS counts an emoji as two units, Python as one character."""
+    text_field.values.update(AXValue="ok 😀 ciao", AXSelectedTextRange=(6, 0))  # before the "c"
+    assert events.line_and_position() == ("ok 😀 ciao", 5)
+    assert events.text_at_cursor(events.WORD) == "ciao"
+    text_field.values["AXSelectedTextRange"] = (3, 0)
+    assert events.text_at_cursor(events.CHARACTER) == "😀"
+
+
+def test_selection_and_the_line_with_it(text_field):
+    text_field.values.update(AXSelectedTextRange=(4, 2), AXSelectedText="du")
+    assert events.selection() == "du"
+    assert events.line_with_selection() == ("due", 0, (0, 2))
+    text_field.values["AXSelectedTextRange"] = (5, 0)
+    assert events.line_with_selection() == ("due", 1, None)
+
+
+def test_document_text_and_from_here(text_field):
+    assert events.document_text() == "uno\ndue\ntre"
+    assert events.document_text(5) == "uno\nd"
+    assert events.text_from_here() == "ue\ntre"
+    assert events.more_lines() is True
+
+
+def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
+    button = Node("AXButton", AXTitle="Invia")
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=button))
+    assert events.text_at_cursor(events.LINE) is None
+    assert events.line_and_position() is None
+    assert events.document_text() is None
+    assert events.selection() == ""
+    assert events.line_formatting() == [] and events.column_header() == "" and events.suggestion() is None
+
+
+# --- object navigation and windows ----------------------------------------------------
+
+def test_walk_moves_in_the_tree(fake_ax):
+    a, b = Node("AXButton", AXTitle="A"), Node("AXButton", AXTitle="B")
+    group = Node("AXGroup", children=[a, b])
+    window = Node("AXWindow", AXTitle="Posta", children=[group])
+    Node("AXApplication", children=[window])
+    assert events.walk(a, "dx") is b and events.walk(b, "sx") is a
+    assert events.walk(b, "dx") is None and events.walk(a, "sx") is None
+    assert events.walk(a, "su") is group and events.walk(group, "giu") is a
+    assert events.walk(window, "su") is None  # not up to the application
+    assert events.aggiorna(a) is a
+
+
+def test_activate_presses_or_selects(fake_ax, monkeypatch):
+    done = []
+    monkeypatch.setattr(ax, "attr_actions", lambda el: el.get("actions") or [])
+    monkeypatch.setattr(ax, "perform", lambda el, action: done.append((el.get("AXTitle"), action)) or True)
+    monkeypatch.setattr(ax, "set_value", lambda el, name, value: done.append((el.get("AXTitle"), name, value)) or True)
+    assert events.activate(Node("AXButton", AXTitle="Invia", actions=["AXPress"]))
+    assert events.activate(Node("AXRow", AXTitle="Riga"))
+    assert events.activate(Node("AXStaticText", AXTitle="Testo"))
+    assert done == [("Invia", "AXPress"), ("Riga", "AXSelected", True), ("Testo", "AXFocused", True)]
+
+
+@pytest.fixture
+def window(fake_ax, monkeypatch):
+    w = Node("AXWindow", AXTitle="Posta", AXPosition=(0, 0), AXSize=(400, 300), children=[
+        Node("AXButton", AXTitle="Invia", AXPosition=(10, 10), AXSize=(50, 20)),
+        Node("AXGroup", AXPosition=(0, 100), AXSize=(400, 200), children=[
+            Node("AXCheckBox", AXTitle="Ricevuta di lettura", AXValue=0, AXPosition=(10, 110), AXSize=(20, 20)),
+        ]),
+        Node("AXButton", AXTitle="Invia dopo", AXPosition=(10, 900), AXSize=(50, 20)),  # scrolled away
+    ])
+    monkeypatch.setattr(ax, "element", lambda n: w if n == 7 else None)
+    return w
+
+
+def test_descendants_are_the_visible_elements_in_order(window):
+    assert [(d["tipo"], d["nome"]) for d in events.descendants(7)] == [
+        (50000, "Invia"), (50026, ""), (50002, "Ricevuta di lettura")]
+    assert events.descendants(8) == []
+
+
+def test_find_looks_for_the_name_in_the_window(window):
+    found = events.find(7, "INVIA")
+    assert [ax.attr(el, "AXTitle") for el in found] == ["Invia"]
+    assert events.status_bar(7) == ""
