@@ -45,5 +45,10 @@ class JavaModule(Module):
             return self.l.java.text_at_cursor(unit)
         return super().text_at_cursor(d, unit)
 
+    def selection(self, d: dict) -> str | None:
+        if d.get("java"):
+            return None if d.get("password") else self.l.java.selection()
+        return super().selection(d)
+
     def follows_bar_cursor(self, d: dict) -> bool:
         return not d.get("java") and super().follows_bar_cursor(d)

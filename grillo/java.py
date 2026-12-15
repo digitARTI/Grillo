@@ -134,7 +134,14 @@ _OBJECT = ctypes.c_int64   # a Java object, seen from outside
 _ON_EVENT = ctypes.CFUNCTYPE(None, ctypes.c_long, _OBJECT, _OBJECT)
 _ON_DESCENDANT = ctypes.CFUNCTYPE(None, ctypes.c_long, _OBJECT, _OBJECT, _OBJECT, _OBJECT)
 _ON_STATE = ctypes.CFUNCTYPE(None, ctypes.c_long, _OBJECT, _OBJECT, ctypes.c_wchar_p, ctypes.c_wchar_p)
+class _Selection(ctypes.Structure):
+    # selectedText is cut by the bridge at 1024 characters: only the positions are used
+    _fields_ = [("start", ctypes.c_int), ("end", ctypes.c_int), ("selectedText", ctypes.c_wchar * 1024)]
+
+
 CHARACTER, WORD, LINE = 0, 2, 3  # the same units as events.py
+CHUNK = 5000  # characters asked for at a time: an answer of the bridge holds 10240
+SELECTION_MAX = 100_000  # characters of a selection, at most, as in events.py
 
 
 class Bridge:
@@ -207,6 +214,7 @@ class Bridge:
                     ("getAccessibleTextItems", ctypes.c_int, [c_long, _OBJECT, P(_Pieces), ctypes.c_int]),
                     ("getAccessibleTextLineBounds", ctypes.c_int,
                      [c_long, _OBJECT, ctypes.c_int, P(ctypes.c_int), P(ctypes.c_int)]),
+                    ("getAccessibleTextSelectionInfo", ctypes.c_int, [c_long, _OBJECT, P(_Selection)]),
                     ("getAccessibleTextRange", ctypes.c_int,
                      [c_long, _OBJECT, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p, ctypes.c_short])):
                 function = getattr(dll, name)
@@ -420,4 +428,34 @@ class Bridge:
             return chunks.word if unit == WORD else chunks.letter
         except Exception:
             log.debug("Java text not read", exc_info=True)
+            return None
+
+    def _range(self, vm: int, object: int, start: int, end: int) -> str | None:
+        """The text from start to end (end not included), a piece at a time. None if Java does not give it."""
+        pieces = []
+        while start < end:
+            amount = min(end - start, CHUNK)
+            buffer = ctypes.create_unicode_buffer(amount + 1)
+            if not self._dll.getAccessibleTextRange(vm, object, start, start + amount - 1, buffer, amount + 1):
+                return None
+            pieces.append(buffer.value)
+            start += amount
+        return "".join(pieces)
+
+    def selection(self) -> str | None:
+        """The selected text in the Java field that has the focus, as it is. "" if nothing is selected, None if it
+        is not a text field or Java does not answer."""
+        if self._dll is None or not self._focused:
+            return None
+        try:
+            vm, object = self._focused
+            text, chosen = _Text(), _Selection()
+            if (not self._dll.getAccessibleTextInfo(vm, object, ctypes.byref(text), 0, 0)
+                    or not self._dll.getAccessibleTextSelectionInfo(vm, object, ctypes.byref(chosen))):
+                return None
+            start, end = sorted((chosen.start, chosen.end))
+            start, end = max(start, 0), min(end, text.charCount)
+            return self._range(vm, object, start, min(end, start + SELECTION_MAX))
+        except Exception:
+            log.debug("Java selection not read", exc_info=True)
             return None
