@@ -10,6 +10,7 @@ Grillo key (Ins or Caps Lock) and, where possible, follow NVDA's, so whoever com
 does not have to relearn. The list is in COMMANDS; Grillo key + 1 reads it.
 """
 
+import contextlib
 import ctypes
 import datetime as dt
 import logging
@@ -44,6 +45,10 @@ log = logging.getLogger("grillo.reader")
 log_bar = logging.getLogger("grillo.barra.reader")  # it also ends up in logs/braille.log
 WINDOWS = sys.platform == "win32"
 user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None  # on macOS: not there, not called
+if platform.MAC:
+    from objc import autorelease_pool as _pool
+else:
+    _pool = contextlib.nullcontext
 
 def _roles() -> dict[int, str]:
     return {50000: _("button"), 50001: _("calendar"), 50002: _("check box"), 50003: _("combo box"),
@@ -67,6 +72,10 @@ def _spoken_states() -> tuple[str, ...]:
             pgettext("item with a check box", "checked"), pgettext("item with a check box", "not checked"), pgettext("item with a check box", "half checked"), _("pressed"), _("not pressed"), pgettext("switch", "on"),
             pgettext("switch", "off"), _("expanded"), _("collapsed"), _("unavailable"), _("read only"), _("submenu"))
 _CHECKBOX, _COMBO_BOX, _RADIO, _TAB = 50002, 50003, 50013, 50019
+_SLIDERS = {50015, 50016}  # slider and spin box: what changes with the arrows is their value
+_DATA_ITEM = 50029  # a table cell (WinForms DataGridView): the name is the place, the content is the value
+_VALUE_KEYS = {0x26, 0x28, 0x21, 0x22}  # up, down, page up and down: they change the value of a spin field
+_VALUE_MAX = 200  # characters: a longer text in a field is not the value of a spin field
 _MENU_ITEM = 50011
 _CELL = 50029   # DataItem: cells of Excel, Word and web tables
 ECHO_NOTICE, ECHO_LONG = 600, 5000   # characters: a notice on the bar, and at most what is put on the bar
@@ -131,9 +140,11 @@ MOUSE_SELECTION = 0.15  # seconds after the mouse button is let go: the text sel
 MOUSE_QUIET = 0.5
 DIALOG_QUIET = 0.6  # seconds after a dialog opened: the text it selects by itself (the Save name) is not said
 SAID_SELECTION = 200    # characters: a longer selected or unselected piece is said by its length
+READ_SELECTION = 2000   # characters of the selection read by its command, at most
 CONSOLE_FOLLOW_UP = 10.0  # seconds within which new console output takes the place of what is not yet said
 HEARTBEAT = 2.0         # seconds between one "alive" and the next to the supervisor: if they stop, the reader is stuck
 COL_FOCUS = 0.5       # seconds: how long a Grillo window's text waits for the focus to announce itself with
+WATCH_EVERY = 1.0     # seconds between one look and the next at what the programs do by themselves (Module.watch)
 METER_EVERY = 10.0    # seconds between one look and the next at whether the system meter must run (charts)
 
 # Keys that move the cursor in the text -> what to read next (with Ctrl, without Ctrl).
@@ -221,22 +232,21 @@ _PAGE_GESTURES = {"destra": VK["giu"], "sinistra": VK["su"], "doppio_tocco": VK[
 _OBJECT_GESTURES = {"destra": "object_next", "sinistra": "object_previous", "doppio_tocco": "object_activate"}
 _NEUTRAL = 0xFF  # a code that is no key (as in keys.py): Alt released afterwards does not open the menu
 _EXTENDED, _KEY_UP = 1, 2  # KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP
-# The few Windows keys the reader sends itself, as macOS key codes: Enter, the arrows, Ctrl and Alt (Option).
-# The neutral key has none: on macOS Alt released opens no menu.
-_MAC_KEYS = {0x0D: 36, 0x25: 123, 0x26: 126, 0x27: 124, 0x28: 125, 0x11: 59, 0x12: 58}
+# The few Windows keys the reader sends itself, with their names in mac/keyboard.py: Enter and the arrows.
+_MAC_KEYS = {0x0D: "invio", 0x25: "sinistra", 0x26: "su", 0x27: "destra", 0x28: "giu"}
 
 
 def _key_event(vk: int, flags: int = 0) -> None:
-    """A key down (or up, with _KEY_UP) sent to the application, with the scan code like a real key."""
-    if WINDOWS:
-        user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flags, 0)
-        return
-    code = _MAC_KEYS.get(vk)
-    if code is None:
-        return
-    import Quartz as Q
+    """Windows: a key down (or up, with _KEY_UP) sent to the application, with the scan code like a real key."""
+    user32.keybd_event(vk, user32.MapVirtualKeyW(vk, 0) & 0xFF, flags, 0)
 
-    Q.CGEventPost(Q.kCGHIDEventTap, Q.CGEventCreateKeyboardEvent(None, code, not flags & _KEY_UP))
+
+def _mac_tap(vk: int, word: bool = False) -> None:
+    """macOS: a key pressed and released in the application; word: with Option, which moves by word as Ctrl does on
+    Windows (Ctrl+arrow changes Space). Without the keys the user is holding, and without letting them go."""
+    from .mac import keyboard
+
+    keyboard.tap(_MAC_KEYS[vk], *(["alt"] if word else []))
 
 
 def _move_mouse(x: int, y: int) -> None:
@@ -301,6 +311,13 @@ def states(d: dict) -> list[str]:
     elif d.get("cella") and d.get("ha_valore"):  # a spreadsheet cell (app_modules/libreoffice.py): the content
         value = " ".join(str(d.get("valore") or "").split())
         out.append(value[:200] if value else pgettext("spreadsheet cell", "empty"))
+    elif kind == _DATA_ITEM and d.get("ha_valore") and " ".join(str(d.get("valore") or "").split()) not in (
+            "", " ".join(str(d.get("nome") or "").split())):
+        out.append(" ".join(str(d["valore"]).split())[:200])
+    elif kind in _SLIDERS and d.get("ha_valore") and " ".join(str(d.get("valore") or "").split()):
+        # The text of the value, when there is one: it says more than the number ("-0.1 dB", "center").
+        # REAPER's sliders (OSARA's FX parameters, the faders) have only this.
+        out.append(" ".join(str(d["valore"]).split())[:200])
     elif d.get("ha_intervallo") and isinstance(d.get("intervallo"), (int, float)):
         number = f"{d['intervallo']:g}"
         out.append(number.replace(".", ",") if current_language() == "it" else number)  # the decimal comma
@@ -373,11 +390,18 @@ def lock_state(vk: int, on: bool) -> str:
 
 def selection_words(text: str, selected: bool) -> str:
     """A piece of text that became selected or stopped being so, as it is said."""
-    if len(text) > SAID_SELECTION:
-        n = len(text)
+    n, blank = len(text), text.isspace()
+    new_line = blank and any(c in text for c in "\r\n\v")
+    if n > SAID_SELECTION or (blank and n > 1 and not new_line):
         return (ngettext("{n} character selected", "{n} characters selected", n) if selected else
                 ngettext("{n} character unselected", "{n} characters unselected", n)).format(n=n)
-    shown = _("new line") if text in ("\r", "\n", "\r\n") else character(text) if len(text) == 1 else text
+    if new_line:
+        shown = _("new line")
+    elif text == "\t":
+        shown = pgettext("character", "tab")
+    else:
+        shown = text if blank else text.strip()   # around a word they add nothing; alone they are what changed
+        shown = character(shown) if len(shown) == 1 else shown
     return (_("selected {text}") if selected else _("unselected {text}")).format(text=shown)
 
 
@@ -514,6 +538,14 @@ class Pressed:
     when: float
 
 
+def _turns(closed: threading.Event):
+    """The turns of the reader's loop until it is closed, on macOS each in an autorelease pool of its own: the thread
+    never ends, and would never free what the accessibility gives it."""
+    while not closed.is_set():
+        with _pool():
+            yield
+
+
 class Reader:
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True,
                  secure: bool = False):
@@ -630,6 +662,7 @@ class Reader:
         self.ui_alive = False
         self._speaking = False                # Grillo+V held: the assistant is listening
         self._confirm_asked: float | None = None  # when the confirmation waiting for a key was asked
+        self._capture_after: Callable[[int, str], None] | None = None  # who gets the keys once it is answered
         self._line: tuple[str, int] | None = None  # the cursor's line and its position, for Backspace
         self._selected = ""   # the selected text last said: after Shift + a key only what changed is said
         self._mouse_sel = 0.0  # when the text selection changed with the mouse (0: not waiting)
@@ -644,6 +677,7 @@ class Reader:
         self._meter = None                 # the system meter for the Task Manager charts, made when first needed
         self._meter_control = None         # and who decides when it runs (system_meter.MeterControl)
         self._meter_window = 0             # the foreground window at the last look at the meter
+        self._watch_at = 0.0               # when the modules were last asked what their programs did (Module.watch)
         self._meter_at = -METER_EVERY       # and when that look was
         self._exit_at = 0.0                 # the first Grillo+Q: at the second it closes
         self.closed = threading.Event()
@@ -784,7 +818,7 @@ class Reader:
     # --- the work --------------------------------------------------------------------------
 
     def _run(self) -> None:
-        while not self.closed.is_set():
+        for __ in _turns(self.closed):
             self.last_alive = time.monotonic()
             now = time.perf_counter()
             if self.channel and now - self._heartbeat_at >= HEARTBEAT:
@@ -795,6 +829,7 @@ class Reader:
                 self._meter_turn(now)
             except Exception:
                 log.exception("System meter")
+            self._watch_turn(now)
             deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
                                     self._active[0] + AFTER_KEY if self._active else 0.0,
                                     self._pressed_look if self._pressed else 0.0, self._secure_look,
@@ -967,9 +1002,15 @@ class Reader:
             if self._say_suggestion(self._last_element):
                 self._read = None  # Windows Search: the result is in the list the field controls, not in an event
                 return
+            if self._value_changing(unit):
+                return
         self._read = None
         if unit == _SELECTION:
             chosen = self.module.selection(self._last_element or {})
+            if chosen is None:   # not "no selection": it is not known
+                self._selected = ""
+                self.voice.say(_("The selection cannot be read here"), since=when, written=True)
+                return
             spoken = selection_change(self._selected, chosen, self._vk in _FORWARD)
             self._selected = chosen
             if spoken:
@@ -995,6 +1036,41 @@ class Reader:
         if self._line:
             self._formats_of(self._line[0])   # the new line: its formatting, once
         self._line_to_braille()
+
+    def _value_changing(self, unit) -> bool:
+        """Up or down in a one-line field whose line is no longer its value: the arrows are changing the value
+        (a Java spin box moves the cursor while it replaces the text, and in the middle the text is empty). The
+        line is not read: one more look says the new value, once, when it has settled (_spun_value)."""
+        u = self._last_element or {}
+        value = " ".join(str(u.get("valore") or "").split())
+        if not u.get("ha_valore") or u.get("password") or len(value) >= _VALUE_MAX:
+            return False
+        line = self.module.text_at_cursor(u, unit)
+        if line is None or " ".join(line.split()) == value:
+            return False
+        # The line may also differ because the text wraps on the screen, or because more_lines does not see the
+        # line breaks (Java): one more look at the focus, only here, tells that from a value that is changing.
+        d = self._focus_now()
+        if d and same(d, u):
+            raw = str(d.get("valore") or "")
+            # An empty line counts only where there are line breaks: Java gives one after the last character too.
+            if " ".join(raw.split()) == value and (line.strip() or "\n" in raw or "\r" in raw):
+                return False
+            if not self._single_line_value(d):
+                return False
+        self._read = None
+        self._verify = time.perf_counter() + AFTER_KEY
+        return True
+
+    def _single_line_value(self, d: dict) -> bool:
+        """Whether the value of the field d can be that of a spin box, not a text on several lines: no line breaks
+        inside, and the cursor's line is not just a piece of it (a text that wraps on the screen)."""
+        raw = str(d.get("valore") or "").strip("\r\n")
+        if len(raw) >= _VALUE_MAX or "\n" in raw or "\r" in raw:
+            return False
+        value = " ".join(raw.split())
+        line = " ".join((self.module.text_at_cursor(d, events.LINE) or "").split())
+        return not line or line == value or line not in value
 
     def _cursor_to_bar(self, t: float) -> None:
         """The cursor moved without a key (mouse, the app, a replacement): the line on the bar."""
@@ -1201,8 +1277,11 @@ class Reader:
         writable = self.module.reads_at_cursor(self._last_element or {})
         self._read = (_MOVES[vk][1], t) if speak and writable and vk in _MOVES else None
         if vk == 0x0D:  # Enter is not an extended key (the numeric keypad one would be)
-            _key_event(vk)
-            _key_event(vk, _KEY_UP)
+            if platform.MAC:
+                _mac_tap(vk)
+            else:
+                _key_event(vk)
+                _key_event(vk, _KEY_UP)
         else:
             self._rotor_arrow(vk, False)
         self._verify = t + AFTER_KEY
@@ -1521,7 +1600,7 @@ class Reader:
         self._mouse_sel = 0.0
         if not self._last_element or not self.module.reads_at_cursor(self._last_element):
             return
-        chosen = self.module.selection(self._last_element)
+        chosen = self.module.selection(self._last_element) or ""
         by_dialog = now - self._dialog_at < DIALOG_QUIET  # not the mouse: it would silence the dialog's question
         if chosen and chosen != self._selected and not by_dialog:
             self.voice.say(selection_words(chosen, True), written=True)
@@ -1734,6 +1813,8 @@ class Reader:
         # has already been announced, and the page must be hooked all the same.
         self._focus_module(d)
         self.module.on_focus(d, _foreground())
+        if self._spun_value(d):
+            return
         before = states(self._last_element) if not self.module.reads_at_cursor(d) else states(d)
         new_ones = changes(d, [s for s in states(d) if s not in before], self._vk in _ARROWS)
         self._last_element = d
@@ -1753,6 +1834,32 @@ class Reader:
         return bool(u and u.get("menu") and not u.get("di_pagina") and self._vk != VK["esc"]
                     and d.get("tipo") == _COMBO_BOX
                     and " ".join(str(d.get("valore") or "").split()) != u.get("nome"))
+
+    def _spun_value(self, d: dict) -> bool:
+        """A field whose whole value changed with up or down (WinForms NumericUpDown and DomainUpDown, a
+        field with arrows beside it): the new value is said. In a field the change of value is otherwise
+        not said (writing has its echo), and the caret does not move. True if it was said."""
+        u = self._last_element
+        if (self._vk not in _VALUE_KEYS or d.get("tipo") != _FIELD or not u or u.get("tipo") != _FIELD
+                or d.get("password") or not d.get("ha_valore")):
+            return False
+        new = " ".join(str(d.get("valore") or "").split())
+        old = " ".join(str(u.get("valore") or "").split())
+        if new == old:
+            return False
+        if not self._single_line_value(d):
+            if old:
+                return False   # a text on several lines that changed by itself: the arrow reads its line
+            # An empty field that the arrow filled (the last message of a chat), after the line was read as empty.
+            new = " ".join((self.module.text_at_cursor(d, events.LINE) or new).split())[:_VALUE_MAX]
+        self._last_element, self._read = d, None   # the line of the cursor is this value: not said again
+        log.info("Value changed: %s", new[:80])
+        self.voice.say(new or _("empty"), since=self._key_at)
+        # The caret does not move, so no event brings the new line to the bar (as in _focus).
+        self._line = self.module.line_and_position(d) if self.module.follows_bar_cursor(d) else None
+        if not self._line_to_braille():
+            self._element_to_braille(d)
+        return True
 
     # --- web pages (web.py) ---------------------------------------------------------------------
 
@@ -1956,6 +2063,9 @@ class Reader:
         there is no Alt and the arrow goes alone. All "fake" keys: the hook lets them through without counting them
         (see keys.Keys._key)."""
         if not command_gate.input_allowed():
+            return
+        if platform.MAC:
+            _mac_tap(vk, ctrl)
             return
 
         down = self.keys._down
@@ -2304,8 +2414,10 @@ class Reader:
         self._in_background(work, _foreground())
 
     def ask(self) -> None:
+        if self._question_waiting():
+            return
         self._find, self._typing_for = "", "domanda"
-        self.keys.capture = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        self._take_keys()
         if self.assistant_alive:
             self.voice.say(_("Question for the assistant. Type and press Enter."))
         else:
@@ -2347,8 +2459,7 @@ class Reader:
         if not (self.channel and self.ui_alive):
             self.voice.say(_("Updates only work when Grillo is started normally"))
             return
-        if self._confirm_asked is not None:
-            self.voice.say(_("A question is waiting: answer it first, then try again"), force=True)
+        if self._question_waiting():
             return
         self.voice.say(_("Checking for updates"))
         self.channel.send({"t": "aggiorna", "a": "supervisore"})
@@ -2385,8 +2496,7 @@ class Reader:
             self._ask_confirm(msg.get("testo", ""))
         elif t == "conferma_chiusa":
             if self._confirm_asked is not None:
-                self._confirm_asked = None
-                self.keys.capture = None
+                self._end_question()
                 self.braille.close_message()
                 self.voice.say(_("Confirmed") if msg.get("ok") else _("Time is up, I did nothing")
                              if msg.get("scaduta") else _("Cancelled"), force=True)
@@ -2410,7 +2520,10 @@ class Reader:
                     command_gate.from_channel.reset(token)
 
     def _ask_confirm(self, text: str) -> None:
-        """A risky assistant action: the question is said at once and S or N is awaited."""
+        """A risky assistant action: the question is said at once and S or N is awaited. Then the keys go back to who
+        had them (the chart exploration, the review...): not to an earlier question, which this one replaces."""
+        if self._confirm_asked is None:
+            self._capture_after = self.keys.capture
         self._confirm_asked = time.perf_counter()
         self._confirm_text = text
         self.keys.capture = lambda vk, ch: self._q.put(("tasto_conferma", vk, time.perf_counter()))
@@ -2432,11 +2545,38 @@ class Reader:
             self.voice.say(_("{question}. Press Y for yes, N for no.").format(
                 question=getattr(self, "_confirm_text", "")), force=True)  # repeats the question
             return
-        self._confirm_asked = None
-        self.keys.capture = None
+        self._end_question()
         self.braille.close_message()
         self.voice.say(_("Confirmed") if ok else _("Cancelled"), force=True)
         self.channel.send({"t": "confirm", "a": "assistente", "v": ok, "src": "nucleo"})
+
+    def _end_question(self) -> None:
+        self._confirm_asked = None
+        self.keys.capture, self._capture_after = self._capture_after, None
+
+    def _question_waiting(self) -> bool:
+        """A question is open, and says so: Y and N are its own, a command that takes the keys would swallow them."""
+        if self._confirm_asked is None:
+            return False
+        self.voice.say(_("A question is waiting: answer it first, then try again"), force=True)
+        return True
+
+    def _take_keys(self) -> None:
+        """From now on every key goes to _capture, or once the open question is answered."""
+        def capture(vk: int, ch: str) -> None:
+            self._q.put(("cattura", vk, ch, time.perf_counter()))
+
+        if self._confirm_asked is None:
+            self.keys.capture = capture
+        else:
+            self._capture_after = capture
+
+    def _leave_keys(self) -> None:
+        """The end of _take_keys: the keys go back to the app. Those of an open question stay its own."""
+        if self._confirm_asked is None:
+            self.keys.capture = None
+        else:
+            self._capture_after = None
 
     def context(self) -> dict:
         """What the reader already knows: window, focus and, in a web page, the headings and where we are."""
@@ -2464,6 +2604,13 @@ class Reader:
         if self.secure and self._refuse_password():
             return   # on the secure desktop nothing of a password field, not even with the reading commands
         text = self.module.selection(self._last_element or {})
+        if text is None:
+            self.voice.say(_("The selection cannot be read here"), written=True)
+            return
+        if text.isspace():
+            self.voice.say(selection_words(text, True), written=True)
+            return
+        text = text.strip()[:READ_SELECTION]
         if text and self._spell_mode() == "read":
             self.voice.say(_("Selected: {text}").format(text=text), written=True)
         else:
@@ -2627,13 +2774,15 @@ class Reader:
         return events.describe(here) if here is not None else None
 
     def label(self) -> None:
+        if self._question_waiting():
+            return
         d = self._element_here()
         if not d:
             self.voice.say(_("No element"))
             return
         self._to_label = d
         self._find, self._typing_for = "", "etichetta"
-        self.keys.capture = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        self._take_keys()
         current = LABELS.name(d)
         self.voice.say(_("Name for {element}.").format(element=phrase(d)) + " " + (
             _("Type the new name, or just Enter to remove the current one.") if current
@@ -2672,7 +2821,7 @@ class Reader:
             self.voice.say(_("The model does not know what it is. Press Grillo plus E to type the name yourself."))
             return
         self._proposal, self._typing_for = (d, name), "proposta"
-        self.keys.capture = lambda vk, c: self._q.put(("cattura", vk, c, time.perf_counter()))
+        self._take_keys()
         self.voice.say(_("Suggested name: {name}. Enter to save it, Esc to leave it.").format(name=name))
 
     def describe_image(self) -> None:
@@ -2696,6 +2845,8 @@ class Reader:
     # screen review: windows made only of pixels, made navigable (review.py)
 
     def review(self) -> None:
+        if self._question_waiting():
+            return
         window = _foreground()
         self.voice.say(_("Reviewing the screen"))
         self._open_request += 1
@@ -2727,7 +2878,7 @@ class Reader:
         self._rev = (window, rect, elements, review.lines(elements))
         self._rev_i = 0
         self._find, self._typing_for = "", "revisione"
-        self.keys.capture = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        self._take_keys()
         self.voice.say(ngettext("Screen review, {n} element. Arrow keys to move, Enter to click, Esc to leave.",
                               "Screen review, {n} elements. Arrow keys to move, Enter to click, Esc to leave.",
                               len(elements)).format(n=len(elements)))
@@ -2763,7 +2914,7 @@ class Reader:
         self.voice.say(self._review_phrase(i))
 
     def _exit_review(self, spoken: str = "") -> None:
-        self.keys.capture = None
+        self._leave_keys()
         self._rev = None
         if spoken:
             self.voice.say(spoken)
@@ -2815,6 +2966,8 @@ class Reader:
     # chart exploration: the Task Manager charts point by point (chart_mode.py), with Grillo's own measures
 
     def explore_chart(self) -> None:
+        if self._question_waiting():
+            return
         window = _foreground()
         self._meter_tick()  # Task Manager in front: the meter starts now, not at the next look
         # The window decides the module: the last element may come from another program that claims by class.
@@ -2831,7 +2984,7 @@ class Reader:
         explorer = chart_mode.Explorer(charts, start, long_charts)
         self._chart = (explorer, window, module)
         self._find, self._typing_for = "", "grafico"
-        self.keys.capture = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        self._take_keys()
         self._say_chart(explorer.opening())
 
     def _meter_ready(self) -> bool:
@@ -2845,7 +2998,7 @@ class Reader:
             self.voice.say(text, interrupt=i == 0)
 
     def _exit_chart(self, spoken: str = "") -> None:
-        self.keys.capture = None
+        self._leave_keys()
         self._chart = None
         if spoken:
             self.voice.say(spoken)
@@ -2875,6 +3028,21 @@ class Reader:
             self._meter_window, self._meter_at = window, now
             self._meter_tick()
 
+    def _watch_turn(self, now: float) -> None:
+        """From the reader's loop, every WATCH_EVERY seconds: what the programs did by themselves (Module.watch)."""
+        if now - self._watch_at < WATCH_EVERY:
+            return
+        self._watch_at = now
+        for m in self.app_modules.app_modules:
+            try:
+                texts = m.watch(now)
+                for text in texts:
+                    self.voice.say(text, interrupt=False)
+                if texts:   # together: on the bar a second notice would cover the first
+                    self.braille.message(", ".join(texts), time.perf_counter())
+            except Exception:
+                log.exception("Module %s: watch", m.name)
+
     def _meter_tick(self) -> None:
         from .app_modules import taskmgr
         from .system_meter import Meter, MeterControl
@@ -2894,8 +3062,10 @@ class Reader:
     # spoken search: it is typed to the reader, not into the document
 
     def find(self) -> None:
+        if self._question_waiting():
+            return
         self._find, self._typing_for = "", "cerca"
-        self.keys.capture = lambda vk, ch: self._q.put(("cattura", vk, ch, time.perf_counter()))
+        self._take_keys()
         self.voice.say(_("Search. Type and press Enter."))
 
     def _capture(self, vk: int, ch: str, t: float) -> None:
@@ -2904,17 +3074,17 @@ class Reader:
             if self._rev:
                 self._review_key(vk, ch)
             else:
-                self.keys.capture = None
+                self._leave_keys()
             return
         if self._typing_for == "grafico":
             if self._chart:
                 self._with_echo(lambda: self._chart_key(vk))  # the phrases also on the bar
             else:
-                self.keys.capture = None
+                self._leave_keys()
             return
         if self._typing_for == "proposta":  # the vision proposed a name: Enter saves it, Esc does not
             if vk in (0x0D, 0x1B):
-                self.keys.capture = None
+                self._leave_keys()
                 d, name = self._proposal
                 if vk == 0x0D and LABELS.set(d, name):
                     self.voice.say(_("Label saved: {name}").format(name=name))
@@ -2922,18 +3092,18 @@ class Reader:
                     self.voice.say(_("Label not saved"))
             return
         if vk == 0x1B:
-            self.keys.capture = None
+            self._leave_keys()
             self.voice.say({"cerca": _("Search cancelled"), "etichetta": _("Label cancelled")}.get(
                 self._typing_for, _("Question cancelled")))
         elif vk == 0x0D and self._typing_for == "etichetta":
-            self.keys.capture = None
+            self._leave_keys()
             name = self._find.strip()
             if not LABELS.set(self._to_label, name):
                 self.voice.say(_("I can't recognize this element: label not saved"))
             else:
                 self.voice.say(_("Label saved: {name}").format(name=name) if name else _("Label removed"))
         elif vk == 0x0D and self._typing_for == "domanda":
-            self.keys.capture = None
+            self._leave_keys()
             question = self._find.strip()
             if not question:
                 self.voice.say(_("Question cancelled"))
@@ -2946,7 +3116,7 @@ class Reader:
             self.voice.say(_("Looking for the answer"))
             self._in_background(lambda hwnd: understand.reply(hwnd, question, self.web), _foreground(), t)
         elif vk == 0x0D:
-            self.keys.capture = None
+            self._leave_keys()
             if not self._find:
                 self.voice.say(_("Search cancelled"))
                 return
@@ -3409,6 +3579,7 @@ def _serve(with_channel: bool, notes: list[str], session=None) -> None:
         from .mac import startup
 
         session.alive = startup.alive(reader)
+        session.handed_over = startup.handed_over(reader)
     if not platform.MAC:
         _watch_secure_desktop(reader)
     core = None

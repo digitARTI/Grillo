@@ -194,6 +194,18 @@ class Keys:
         self.grillo, self.grillo_name = GRILLO_KEYS[which_one]
         self._grillo = 0
 
+    def forget_held(self) -> None:
+        """Windows is changing desktop (Win+L, Ctrl+Alt+Del, a UAC prompt): the releases of the keys held now go there.
+        Without this Ctrl would stay down for ever (no echo), or the Grillo key (every letter a command), or the V of
+        Grillo+V (the assistant keeps listening). From the guard's thread: the sets are replaced, not emptied, so the
+        hook never sees one change under it."""
+        self._grillo, self._used = 0, False
+        self._down = set()
+        swallowed, self._swallowed = self._swallowed, set()
+        if self.on_release:
+            for vk in swallowed:
+                self.on_release(vk)  # it must only queue, like the others
+
     def _hook(self, code: int, wparam: int, lparam: int) -> int:
         self.seen_ones += 1
         if self._to_say:

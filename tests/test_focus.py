@@ -246,3 +246,37 @@ def test_a_long_cell_is_cut_and_spaces_are_joined():
     long = "parola " * 100
     (only,) = f.columns("x", [_cell("x"), _cell(long)])
     assert len(only) <= f.CELL_MAX and "  " not in only
+
+
+# --- a check box without a name takes the label to its right (TeraCopy's options) ---
+
+BOX = (320, 549, 334, 563)
+
+
+def test_the_label_to_the_right_on_the_same_line_is_the_name():
+    labels = [("File & cartelle", (300, 520, 400, 535)), ("Dati", (340, 548, 380, 564)), ("Attributi", (500, 548, 560, 564))]
+    assert f.label_beside(BOX, labels) == "Dati"
+
+
+def test_a_label_far_away_or_on_another_line_is_not_taken():
+    assert f.label_beside(BOX, [("Attributi", (500, 548, 560, 564))]) == ""
+    assert f.label_beside(BOX, [("Sopra", (340, 520, 380, 536))]) == ""
+    assert f.label_beside(BOX, [("A sinistra", (250, 548, 318, 564))]) == ""
+    assert f.label_beside(BOX, []) == ""
+
+
+def test_the_accelerator_ampersand_is_dropped_and_empty_labels_skipped():
+    assert f.label_beside(BOX, [("", (338, 548, 360, 564)), ("&Verifica", (345, 548, 400, 564))]) == "Verifica"
+
+
+# --- a list item drawn by its program: the text read from the pixels ---
+
+def test_an_item_read_with_ocr_drops_an_icon_read_as_symbols():
+    assert f.item_text(["6)", "TeraCopy", "TeraCopy copy *{list} {target}"]) == "TeraCopy TeraCopy copy *{list} {target}"
+    assert f.item_text(["Explorer", "Use Explorer to paste files"]) == "Explorer Use Explorer to paste files"
+
+
+def test_a_short_item_alone_stays():
+    assert f.item_text(["12"]) == "12"
+    assert f.item_text(["", "  "]) == ""
+    assert len(f.item_text(["parola " * 100])) <= f.OCR_ITEM_MAX

@@ -45,6 +45,7 @@ TASK = r"\Grillo\Aggiorna"
 OUTCOMES = "esiti"
 REQUEST = "richiesta.json"
 POLL = 0.25
+RUN_AGAIN = 5.0  # seconds between two /run while waiting: one made while the task already runs is ignored (IgnoreNew)
 MUTEX = "Local\\GrilloRichiesta"
 _LOCK = threading.Lock()  # off Windows (the tests): the same, for this process
 
@@ -120,6 +121,21 @@ def _clean(inbox: Path) -> None:
         log.warning("Inbox not cleaned: %s", e)
 
 
+def _run_task(timeout: float = 30.0) -> str | None:
+    """Starts the task: None if schtasks said yes (also when the task already runs, and nothing starts), or why not."""
+    try:
+        r = subprocess.run(["schtasks", "/run", "/tn", TASK], capture_output=True, text=True, timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning("Task not started: %s", e)
+        return type(e).__name__
+    if r.returncode != 0:
+        why = (r.stderr or r.stdout or "").strip()
+        log.warning("schtasks /run: %s %s", r.returncode, why)
+        return why
+    return None
+
+
 def request(action: dict, files: list[Path], timeout: float = 120.0, root: Path | None = None) -> dict:
     """Asks the task for action ({"azione": ...}, see apply_pending.py) with these files, and waits for the outcome:
     a dict with "esito" (see above). It never raises."""
@@ -145,23 +161,22 @@ def _request(action: dict, files: list[Path], timeout: float, root: Path | None)
     except Exception as e:
         log.warning("Inbox not written: %s", e)
         return {"esito": "errore", "messaggio": type(e).__name__}
-    try:
-        r = subprocess.run(["schtasks", "/run", "/tn", TASK], capture_output=True, text=True, timeout=30,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.SubprocessError) as e:
-        log.warning("Task not started: %s", e)
+    error = _run_task()
+    if error is not None:
         _clean(inbox)
-        return {"esito": "errore", "messaggio": type(e).__name__}
-    if r.returncode != 0:
-        log.warning("schtasks /run: %s %s", r.returncode, (r.stderr or r.stdout or "").strip())
-        _clean(inbox)
-        return {"esito": "errore", "messaggio": (r.stderr or r.stdout or "").strip()}
-    end = time.monotonic() + timeout
+        return {"esito": "errore", "messaggio": error}
+    end, again = time.monotonic() + timeout, time.monotonic() + RUN_AGAIN
     while time.monotonic() < end:
         data = _outcome(state / OUTCOMES / f"{sid}.{request_id}.json")
         if data and data.get("id") == request_id:
             _clean(inbox)
             return data
+        if time.monotonic() >= again:
+            # A run that had already passed this inbox when the request came never sees it. Whoever is being served or
+            # was served is safe: the running task makes this one ignored, and an id with its outcome is not served
+            # again (apply_pending). A failure is only logged: the first run may still answer.
+            _run_task(RUN_AGAIN)
+            again = time.monotonic() + RUN_AGAIN
         time.sleep(POLL)
     log.warning("The task did not answer in %.0f seconds", timeout)
     return {"esito": "tempo_scaduto"}

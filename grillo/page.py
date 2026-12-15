@@ -22,17 +22,21 @@ while it is fresh, and `find` narrows what is shown without reading again.
 """
 
 import logging
+import re
 import threading
 import time
+from collections import Counter
 
 from .i18n import _
-from . import screen, web
+from . import desktop, screen, tools, web
 
 log = logging.getLogger("grillo.page")
 
 FRESH = 5.0      # seconds within which the same page is answered again without reading it
 SHOW = 150       # elements shown at most: the others are found with find
 SHOW_TEXT = 1500  # characters of the page's text shown at most (everything with read_text)
+NAME_MAX = 200   # characters of an element's label shown at most
+_NOTES = 300     # room kept for the notes after the list, so that the answer fits in tools.RESULT_MAX
 ASK_TEXT = 12000  # characters of the page's text sent to the model with ask_page (understand.TEXT_MAX)
 
 _last: dict[int, tuple] = {}  # hwnd -> (at, index)
@@ -54,6 +58,11 @@ def _kind(entry) -> str:
     return screen.kind_name(_type_of(entry))
 
 
+_LANDMARKS = {80001: "form", 80002: "main", 80003: "navigation", 80004: "search",
+              "contentinfo": "footer", "banner": "page header", "complementary": "complementary",
+              "region": "region", "form": "form", "search": "search"}  # for the model: always in English
+
+
 def _say(entry) -> str:
     """How the model sees one element: "link «Contatti»", with the heading level when it has one."""
     name = " ".join(entry.name.split())
@@ -61,9 +70,8 @@ def _say(entry) -> str:
     if entry.level:
         return f"heading level {entry.level} «{name}»" if name else f"heading level {entry.level}"
     if entry.ref:
-        where = {"form": "form", "main": "main", "navigation": "navigation", "search": "search",
-                 "footer": "footer", "banner": "page header", "complementary": "complementary",
-                 "region": "region"}.get(web._reference(entry.ref, entry.aria))
+        # From the type and the role, not from web._reference: that one is in the user's language.
+        where = _LANDMARKS.get(entry.ref) or _LANDMARKS.get(entry.aria)
         if where:
             kind += f" in {where}"
     return f"{kind} «{name}»" if name else kind
@@ -103,7 +111,7 @@ def index(hwnd: int = 0, force: bool = False):
         kept = _last.get(hwnd)
     # A link click navigates in the same window: the handle does not change but the page does, so
     # the reading is answered again only while the window still shows the page that was read.
-    if kept and not force and time.monotonic() - kept[0] < FRESH and kept[1].voices \
+    if kept and not force and time.monotonic() - kept[0] < FRESH and kept[1].voices and kept[1].complete \
             and web.window_title(hwnd) == kept[1].title:
         return hwnd, kept[1]
     # build() is slow and must not run on the reader's thread (see web.py): it is read here,
@@ -118,83 +126,94 @@ def index(hwnd: int = 0, force: bool = False):
 
 def read(find: str = "") -> str:
     """The page in front, numbered like the controls of read_screen, so click works on it."""
-    import win32gui
-
     hwnd, idx = index()
     if idx is None:
-        title = win32gui.GetWindowText(hwnd)
+        title = desktop.title(hwnd)
         return (_("That window is not a web page: use read_screen to read it.")
                 if title else _("There is no window in front to read."))
-    title = idx.title or win32gui.GetWindowText(hwnd)
+    title = idx.title or desktop.title(hwnd)
     if not title:
         return _("The page is not read yet: try again in a moment.")
 
-    words = _words(find)
+    # A word too short for _words ("OK") is searched as it is, not ignored.
+    words = _words(find) or ([find.strip().lower()] if find.strip() else [])
     voices = idx.voices
-    kept = []
+    controls, text = [], []
     for i, v in enumerate(voices):
         if not web._readable(voices, i):
             continue
         if words and not any(w in v.name.lower() for w in words):
             continue
-        kept.append(v)
-        if len(kept) >= SHOW * 4:  # enough to choose: the rest is found with find
-            break
-
-    lines, seen, shown = [], set(), 0
-    text = []
-    for v in kept:
-        name = " ".join(v.name.split())
         if v.kind == web._TEXT:
-            if name and name not in seen:
-                seen.add(name)
-                text.append(name)
-            continue
-        label = _say(v)
-        if label in seen:  # the same link twice on a page: said once, with how many
-            continue
-        seen.add(label)
-        # The number of screen: the same element keeps it from one reading to the next, and click
-        # resolves it back (screen._by_number matches on type, name and place; a page element has
-        # no place of its own here, so the key carries no rectangle and _by_number falls back to
-        # the elements with the same type and name).
-        key = (hwnd, _type_of(v), name, (0, 0, 0, 0))
-        number = screen._number(key)
-        with _lock:
-            _elements[number] = v.el
-        lines.append(f"[{number}] {label}")
-        shown += 1
-        if shown >= SHOW:
-            break
-
-    if not lines and not text:
+            text.append(" ".join(v.name.split()))
+        else:
+            controls.append(v)
+    if not controls and not text:
         return (f"In the page «{title}» nothing contains «{find}» "
-                f"({len(idx.voices)} elements read): read the page without find, or read_text for all its text")
+                f"({len(voices)} elements read): read the page without find, or read_text for all its text")
 
-    out = f"Page «{title}»" + (f", {len(idx.voices)} elements read" if not idx.complete else "") + ":\n"
-    out += "\n".join(lines) if lines else "(no link or field here)"
-    if shown >= SHOW:
-        out += f"\n… and more: use read_page with find to look for something"
-    body = "\n".join(text)
+    # The text goes before the list: what does not fit is cut from the end, and a page with a long menu
+    # would lose what is written on it.
+    out = f"Page «{title}»" + (f", {len(voices)} elements read" if not idx.complete else "") + ":\n"
+    body = "\n".join(t for t in dict.fromkeys(text) if t)
     if body:
         cut = ""
         if len(body) > SHOW_TEXT:
             body, cut = body[:SHOW_TEXT], " (only the beginning, all the text with read_text)"
-        out += f"\nText{cut}:\n{body}"
-    if not idx.complete:
-        out += _("\nThe page is still being read: the rest comes with the next reading.")
-    log.info("Read the page «%s»: %d elements shown of %d", title, shown, len(idx.voices))
+        out += f"Text{cut}:\n{body}\n"
+    end = "" if idx.complete else _("\nThe page is still being read: the rest comes with the next reading.")
+    lines, left = _numbered(hwnd, controls, bool(words), tools.RESULT_MAX - len(out) - len(end) - _NOTES)
+    if body:
+        out += "Links, fields and headings:\n"
+    out += "\n".join(lines) if lines else "(no link or field here)"
+    if any(re.search(r" ×\d+$", line) for line in lines):
+        out += ("\n×N: N elements have that same name, the number is the first one; "
+                "read_page with find numbers them all")
+    if left:
+        out += f"\n… and {left} more: use read_page with find to look for something"
+    out += end
+    log.info("Read the page «%s»: %d elements shown of %d", title, len(lines), len(voices))
     return out
 
 
-def forget(hwnd: int = 0) -> None:
-    """Drops the reading kept of a window: after an action the page has changed."""
-    import win32gui
+def _numbered(hwnd: int, controls: list, one_by_one: bool, room: int) -> tuple[list[str], int]:
+    """(the lines "[N] link «Contatti»" that fit in room characters, how many are left out).
 
+    Elements with the same label are one line with their count; one_by_one gives each its own number, or
+    the second «Read more» of a page could not be reached (read_screen groups them too)."""
+    labels = [_say(v) for v in controls]
+    counts, met, same = Counter(labels), Counter(), Counter()
+    lines, used, left = [], 0, 0
+    for v, label in zip(controls, labels):
+        nth = met[label]
+        met[label] += 1
+        # The number of screen: the same element keeps it from one reading to the next, and click
+        # resolves it back with resolve(). A page element has no place of its own here: the key carries an
+        # empty rectangle, whose last value tells apart the elements with the same type and name.
+        key = (hwnd, _type_of(v), " ".join(v.name.split()))
+        place = (0, 0, 0, same[key])
+        same[key] += 1
+        if nth and not one_by_one:
+            continue
+        shown = label if len(label) <= NAME_MAX else label[:NAME_MAX] + "…»"
+        if counts[label] > 1:
+            shown += f" ({nth + 1} of {counts[label]})" if one_by_one else f" ×{counts[label]}"
+        if left or len(lines) >= SHOW or used + len(shown) + 12 > room:  # 12: the number and the line break
+            left += 1
+            continue
+        number = screen._number((*key, place))
+        with _lock:
+            _elements[number] = v.el
+        lines.append(f"[{number}] {shown}")
+        used += len(lines[-1]) + 1
+    return lines, left
+
+
+def changed() -> None:
+    """Something was done on the PC: the pages kept may no longer be what is on the screen, even with the same
+    title (a menu that opens, a search in the page). The numbers already given stay valid."""
     with _lock:
-        _last.pop(hwnd or win32gui.GetForegroundWindow(), None)
-        for n in [n for n, k in screen._where.items() if k and k[0] == (hwnd or win32gui.GetForegroundWindow())]:
-            _elements.pop(n, None)
+        _last.clear()
 
 
 def resolve(number: int):

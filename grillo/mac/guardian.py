@@ -9,6 +9,7 @@ long (the reader is hung), it calls safety.restore(). Run it with: python -m gri
 
 import argparse
 import os
+import select
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,8 @@ from pathlib import Path
 from grillo.mac import safety
 
 BYE = "bye"
+READY = "ready"  # what the guardian writes once it is watching
+READY_WITHIN = 15.0  # seconds to start, at most: Python can be slow on a Mac just turned on
 
 
 def _write(heartbeat: Path, text: str) -> None:
@@ -115,16 +118,32 @@ def watch(pid: int, heartbeat: Path, timeout: float = 5.0, every: float = 0.5, r
 
 
 def start(heartbeat: Path) -> subprocess.Popen:
-    """Starts the guardian, detached from this process (its own session), to watch the current process. The file
-    is written anew: a "bye" left by the last clean exit would make this guardian leave at once."""
+    """Starts the guardian, detached from this process (its own session), to watch the current process, and returns
+    once it is watching. Raises OSError if it leaves at once or does not get ready. The file is written anew: a "bye"
+    left by a clean exit would make this guardian leave at once."""
+    from grillo.settings import ROOT
+
+    heartbeat = Path(heartbeat).absolute()
     _write(heartbeat, "beat")
-    return subprocess.Popen(
+    process = subprocess.Popen(
         [sys.executable, "-m", "grillo.mac.guardian", "--pid", str(os.getpid()), "--heartbeat", str(heartbeat)],
+        cwd=ROOT,  # -m looks for grillo in the current folder, and Grillo may be started from any other
         start_new_session=True,
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
+    end = time.monotonic() + READY_WITHIN
+    with process.stdout:
+        while not select.select([process.stdout], [], [], 1.0)[0]:
+            if time.monotonic() > end:
+                process.kill()
+                process.wait()
+                raise OSError("the guardian did not get ready")
+            beat(heartbeat)  # still fresh when the guardian looks at it for the first time
+        if not process.stdout.readline():  # closed without a word
+            raise OSError(f"the guardian left at once (code {process.wait()})")
+    return process
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -133,7 +152,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--heartbeat", type=Path, required=True)
     parser.add_argument("--timeout", type=float, default=5.0)
     args = parser.parse_args(argv)
+    print(READY, flush=True)  # nothing more on stdout: the reader closes its end
     watch(args.pid, args.heartbeat, timeout=args.timeout)
+    args.heartbeat.unlink(missing_ok=True)  # the file of this run only: nobody else reads it
     return 0
 
 

@@ -191,9 +191,20 @@ def test_the_all_users_steps_run_the_scripts_from_the_install():
 
 def test_the_relaunch_is_elevated_with_allusers():
     assert "ShellExec('runas', ExpandConstant('{srcexe}')" in ISS
-    assert "'/ALLUSERS /RELAUNCHED=yes'" in ISS
+    assert "'/ALLUSERS /RELAUNCHED=' + Waiting + RelaunchParams()" in ISS
     assert "HasParam('/CURRENTUSER')" in ISS and "WizardSilent" in ISS
     assert "S-1-5-32-544" in ISS  # the Administrators group, also with a split token
+
+
+def test_an_elevated_parent_does_not_promise_what_it_will_not_do():
+    """Started as administrator, the installer that waits touches no profile: the one it starts must not show the
+    desktop and sign-in choices nor say «Then Grillo starts», and Windows asks nothing: the voice announces nothing."""
+    setup = ISS[ISS.index("function InitializeSetup()"):ISS.index("function ShouldSkipPage")]
+    assert re.search(r"if Elevated then\s+Waiting := 'no'[^;]*?else\s+begin\s+Waiting := 'yes';\s+VoiceAskAdmin\(\);",
+                     setup)
+    assert re.search(r"if Elevated then\s+Log\(", setup)  # whatever the exit code, which is 0 without the choices
+    wizard = ISS[ISS.index("procedure InitializeWizard()"):ISS.index("procedure CurPageChanged")]
+    assert "{param:RELAUNCHED|}') <> ''" in wizard  # the voice speaks from the first page either way
 
 
 # --- the Piper voices of the per-user install ------------------------------------------------------------------------

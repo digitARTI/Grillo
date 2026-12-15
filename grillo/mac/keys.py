@@ -23,6 +23,7 @@ import threading
 import time
 from typing import Callable
 
+import objc
 import Quartz as Q
 from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRunInMode, CFRunLoopStop,
                             kCFRunLoopDefaultMode)
@@ -187,12 +188,13 @@ class Keys:
         self.ready_flag.set()
         try:
             while not self._closed:
-                CFRunLoopRunInMode(kCFRunLoopDefaultMode, _CHECK_EVERY, False)
-                if self._closed:
-                    break
-                self._check_secure()
-                if not Q.CGEventTapIsEnabled(tap):
-                    self._enable_again()  # disabled without telling the callback
+                with objc.autorelease_pool():  # this thread never ends: nothing else would free its objects
+                    CFRunLoopRunInMode(kCFRunLoopDefaultMode, _CHECK_EVERY, False)
+                    if self._closed:
+                        break
+                    self._check_secure()
+                    if not Q.CGEventTapIsEnabled(tap):
+                        self._enable_again()  # disabled without telling the callback
         finally:
             Q.CGEventTapEnable(tap, False)
             Q.CFMachPortInvalidate(tap)
@@ -203,8 +205,20 @@ class Keys:
         if self._tap is not None:
             Q.CGEventTapEnable(self._tap, True)
 
+    def forget_held(self) -> None:
+        """The tap was deaf for a while (disabled, or secure input): the release of a key held then went by unheard.
+        Without this the Grillo key would stay down for ever and every key typed would be a lost command, or the V of
+        Grillo+V (the assistant keeps listening). On the tap's thread."""
+        self._grillo, self._used = 0, False
+        self._down = set()
+        swallowed, self._swallowed = self._swallowed, set()
+        if self.on_release:
+            for vk in swallowed:
+                self.on_release(vk)
+
     def _enable_again(self) -> None:
         self.restore()
+        self.forget_held()
         log.warning("Event tap enabled again")
         if self.on_restored:
             self.on_restored()
@@ -220,14 +234,18 @@ class Keys:
         self._grillo = 0
 
     def _check_secure(self) -> None:
-        """Says once that secure input is on; again only after it has gone off."""
+        """Says once that secure input is on; again only after it has gone off. When it comes on the keys held are
+        forgotten: their releases are not heard. Not when it goes off: this is noticed late, and a key held by then
+        was pressed after it."""
         try:
             on = secure_input()
         except Exception:
             log.exception("Secure input not readable")
             return
-        if on and not self._secure and self.on_secure:
-            self.on_secure()
+        if on and not self._secure:
+            self.forget_held()
+            if self.on_secure:
+                self.on_secure()
         self._secure = on
 
     def _callback(self, proxy, kind, event, refcon):

@@ -100,8 +100,8 @@ class Module:
 
         return events.line_with_selection()
 
-    def selection(self, d: dict) -> str:
-        """The selected text in the element with the focus."""
+    def selection(self, d: dict) -> str | None:
+        """The selected text in the element with the focus, None if it does not expose the text."""
         from ..platform import events
 
         return events.selection()
@@ -158,6 +158,13 @@ class Module:
     def read_from_here(self) -> bool:
         """True if the module started the continuous reading by itself (Grillo+A)."""
         return False
+
+    # --- what the program does by itself ----------------------------------------------------------
+
+    def watch(self, now: float) -> list[str]:
+        """Asked about once a second, whatever window is in front: what the program did by itself that must
+        be said (a copy that ended). Empty: nothing. It must cost little: it runs for every module."""
+        return []
 
     # --- the charts ----------------------------------------------------------------------------------
 
@@ -217,7 +224,8 @@ class Registry:
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
         from .taskmgr import TaskManagerModule
+        from .teracopy import TeraCopyModule
 
         return cls([JavaModule(reader), ConsoleModule(reader), LibreOfficeModule(reader), ReaperModule(reader),
-                    AudacityModule(reader), TaskManagerModule(reader), WebModule(reader)],
+                    AudacityModule(reader), TaskManagerModule(reader), TeraCopyModule(reader), WebModule(reader)],
                    Module(reader), window_name, window_class)

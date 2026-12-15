@@ -229,7 +229,7 @@ def test_a_hung_app_is_asked_nothing_more(fake_ax, monkeypatch):
 
 
 @pytest.mark.parametrize("ask, nothing", [
-    (events.selection, ""), (lambda: events.text_at_cursor(events.LINE), None), (events.line_and_position, None),
+    (events.selection, None), (lambda: events.text_at_cursor(events.LINE), None), (events.line_and_position, None),
     (events.line_with_selection, None), (events.text_from_here, None), (events.document_text, None),
     (events.more_lines, False)])
 def test_text_questions_to_a_hung_app_do_not_hold_the_reader(fake_ax, monkeypatch, ask, nothing):
@@ -328,7 +328,7 @@ def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
     assert events.text_at_cursor(events.LINE) is None
     assert events.line_and_position() is None
     assert events.document_text() is None
-    assert events.selection() == ""
+    assert events.selection() is None
     assert events.line_formatting() == [] and events.column_header() == "" and events.suggestion() is None
 
 
@@ -407,6 +407,54 @@ def test_find_looks_for_the_name_in_the_window(window):
     found = events.find(7, "INVIA")
     assert [ax.attr(el, "AXTitle") for el in found] == ["Invia"]
     assert events.status_bar(7) == ""
+
+
+# --- the memory of the threads that never end ---------------------------------------------
+
+@pytest.fixture
+def pools(monkeypatch):
+    """How many autorelease pools are open on each thread, by name."""
+    open_ones = {}
+
+    class Pool:
+        def __enter__(self):
+            name = threading.current_thread().name
+            open_ones[name] = open_ones.get(name, 0) + 1
+
+        def __exit__(self, *error):
+            open_ones[threading.current_thread().name] -= 1
+
+    monkeypatch.setattr(events.objc, "autorelease_pool", Pool)
+    return open_ones
+
+
+def test_every_question_to_an_app_has_its_pool(pools, fake_ax, monkeypatch):
+    seen = []
+
+    def look():
+        seen.append(pools.get(threading.current_thread().name, 0))
+
+    monkeypatch.setattr(events, "_focus_now_here", look)
+    monkeypatch.setattr(events, "_focused", look)
+    events.focus_now()
+    events.focus_element()
+    events._ask(look, None)
+    assert seen == [1, 1, 1]
+
+
+def test_every_notification_and_look_has_its_pool(observers, watching, pools, monkeypatch):
+    seen = {}
+
+    def note(*a):
+        seen[threading.current_thread().name] = pools.get(threading.current_thread().name, 0)
+
+    monkeypatch.setattr(events, "POLL", 0.02)
+    monkeypatch.setattr(events.Signals, "_front", lambda self: note() or 42)
+    s = watching(events.Signals, lambda kind, t: note())
+    seen.clear()  # the first look, before the loop
+    s.notification(Node("AXButton"), "AXFocusedUIElementChanged", None)
+    assert soon(lambda: len(seen) == 2)
+    assert set(seen.values()) == {1}
 
 
 # --- signals and announcements ----------------------------------------------------------

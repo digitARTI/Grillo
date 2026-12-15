@@ -149,7 +149,7 @@ class LibreOfficeModule(Module):
         r = ia2.line_and_position(o) if o is not None else None
         return (r[0], r[1], None) if r else super().line_with_selection(d)
 
-    def selection(self, d: dict) -> str:
+    def selection(self, d: dict) -> str | None:
         from .. import ia2
 
         o = self._with_caret()

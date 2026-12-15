@@ -1,0 +1,470 @@
+{
+ "incolla2": {
+  "note": [
+   "window «incolla», class CabinetWClass, process explorer, elevated False",
+   "in front «Paste Window», class TeraCopyPasteWindow",
+   "tree: [50032] «Paste Window» cls=TeraCopyPasteWindow id= kb=1 |   [50020] «» cls=Static id=2 kb=0 |     [50020] «Copy & Paste» cls=Static id=1 kb=0 |     [50020] «↓» cls=Static id= kb=0 |     [50020] «C:\\Tests\\teracopy\\src\\piccolo0.txt» cls=Static id=2 kb=0 |     [50020] «C:\\Tests\\teracopy\\dst\\incolla» cls=Static id=3 kb=0 |     [50006] «» cls=Static id=5 kb=0 |     [50006] «» cls=Static id=4 kb=0 |   [50008] «» cls=ListBox id=1 kb=1 |     [50007] «» cls= id= kb=1 |     [50007] «» cls= id= kb=1 |     [50007] «» cls= id= kb=1 | win32: Static «» vis=1; Static «Copy && Paste» vis=1; Static «↓» vis=1; Static «C:\\Tests\\teracopy\\src\\piccolo0.txt» vis=1; Static «C:\\Tests\\teracopy\\dst\\incolla» vis=1; Static «» vis=1; Static «» vis=1; ListBox «» vis=1",
+   "files in target: "
+  ],
+  "riassunto": {
+   "passi": 11,
+   "passi_ok": 5,
+   "muti": 4,
+   "navigazione": 6,
+   "focus_senza_nome": 0,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [],
+    "ok": false,
+    "muto": true
+   },
+   {
+    "passo": "Ctrl+V: incolla",
+    "detto": [
+     "Paste Window. TeraCopy TeraCopy copy *{list} {target}"
+    ],
+    "focus_nome": "TeraCopy TeraCopy copy *{list} {target}",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Grillo+Tab",
+    "detto": [
+     "TeraCopy TeraCopy copy *{list} {target}"
+    ],
+    "focus_nome": "TeraCopy TeraCopy copy *{list} {target}",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Giù 1",
+    "detto": [
+     "TeraCopy - replace older files TeraCopy copy *{list} {target} /OvenvriteOlder"
+    ],
+    "focus_nome": "TeraCopy - replace older files TeraCopy copy *{list} {target} /OvenvriteOlder",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Giù 2",
+    "detto": [],
+    "focus_nome": "TeraCopy - replace older files TeraCopy copy *{list} {target} /OvenvriteOlder",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Giù 3",
+    "detto": [],
+    "focus_nome": "TeraCopy - replace older files TeraCopy copy *{list} {target} /OvenvriteOlder",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Giù 4",
+    "detto": [],
+    "focus_nome": "TeraCopy - replace older files TeraCopy copy *{list} {target} /OvenvriteOlder",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab",
+    "detto": [],
+    "focus_nome": "TeraCopy - replace older files TeraCopy copy *{list} {target} /OvenvriteOlder",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Grillo+B",
+    "detto": [
+     "Paste Window",
+     "Copy & Paste",
+     "↓",
+     "C:\\Tests\\teracopy\\src\\piccolo 0 punto ti ics ti",
+     "C:\\Tests\\teracopy\\dst\\incolla"
+    ],
+    "focus_nome": "TeraCopy - replace older files TeraCopy copy *{list} {target} /OvenvriteOlder",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "assistente: read_screen",
+    "ok": true,
+    "detto": [
+     "Window «Paste Window», active field: item «(no name)»:\n\nTexts: «Copy & Paste»; «↓»; «C:\\Tests\\teracopy\\src\\piccolo0.txt»; «C:\\Tests\\teracopy\\dst\\incolla»"
+    ],
+    "controlli": 0,
+    "senza_nome": 0,
+    "testi": 4,
+    "ocr": false,
+    "ms": 103
+   },
+   {
+    "passo": "Esc",
+    "detto": [],
+    "focus_nome": "Desktop 1",
+    "focus_tipo": 50033,
+    "focus_classe": "#32769",
+    "primo_piano": "",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   }
+  ],
+  "secondi": 30.8
+ },
+ "opzioni": {
+  "note": [
+   "window «TeraCopy 4», class TeraCopy3, process teracopy, elevated False",
+   "tree:     [50000] «Risultato» cls=Button id=87 kb=1 |     [50000] «Origine» cls=Button id=84 kb=1 |     [50000] «Copied: 4» cls=Button id=262 kb=1 |     [50000] «Destinaz.» cls=Button id=83 kb=1 |     [50000] «Successivo» cls=Button id=10 kb=1 |     [50000] «Verifica» cls=Button id=11 kb=1 |     [50000] «xxHash3-64» cls=Button id=39 kb=1 |       [50002] «» cls=Button id=151 kb=1 |       [50002] «» cls=Button id=152 kb=1 |       [50002] «» cls=Button id=153 kb=1 |       [50002] «» cls=Button id=154 kb=1 |       [50002] «» cls=Button id=171 kb=1 |       [50002] «» cls=Button id=172 kb=1 |       [50002] «» cls=Button id=173 kb=1 |       [50002] «» cls=Button id=161 kb=1 |       [50002] «» cls=Button id=162 kb=1 |       [50002] «» cls=Button id=163 kb=1 |       [50002] «» cls=Button id=164 kb=1 |       [50002] «» cls=Button id=181 kb=1 |       [50002] «» cls=Button id=182 kb=1 |       [50002] «» cls=Button id=183 kb=1 |       [50000] «10 x 1,0 MB» cls=Button id=92 kb=1 |       [50004] «dimensione buffer» cls=Edit id=97 kb=1 |         [50000] «Max» cls= id=MoreButton kb=0 |         [50000] «Min» cls= id=LessButton kb=0 |       [50000] «Hash: xxHash3-64» cls=Button id=39 kb=1 |       [50000] «Chiedi in caso di conflitto nomi file» cls=Button id=37 kb=1 |       [50000] «Verifica i file dopo il trasferimento» cls=Button id=141 kb=1 |       [50000] «Verify skipped files after copying» cls=Button id=244 kb=1 |       [50000] «Use volume shadow copy service ↑» cls=Button id=251 kb=1 |       [50000] «Salva come predefinito» cls=Button id=230 kb=1 |       [50000] «Ripristina ai valori predefiniti» cls=Button id=231 kb=1 |       [50000] «Esporta come» cls=Button id=94 kb=1 |       [50000] «HTML» cls=Button id=213 kb=1 |       [50000] «Save checksum file» cls=Button id=23 kb=1 |       [50000] «...» cls=Button id=211 kb=1 |       [50000] «Memorizza/Verifica il checksum in ADS» cls=Button id=91 kb=1 | win32: Static «» vis=1; Static «Test path» vis=0; ListBox «» vis=1; Static «» vis=0; Static «» vis=0; Static «» vis=0; Static «» vis=1; Static «» vis=0; Button «Risultato» vis=1; Button «Origine» vis=1; Static «Copio: completato» vis=1; Button «Nessun file aggiunto» vis=0; Button «» vis=0; Button «Copied: 4» vis=1; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Static «C:\\Tests\\teracopy\\pochi» vis=1; Static «4 / 4» vis=1; Button «Destinaz.» vis=1; Static «C:\\Tests\\teracopy\\dst_pochi3» vis=1; Static «Free: 65,5 GB» vis=1; Static «300 B / 300 B» vis=1; Button «Successivo» vis=1; Button «Verifica» vis=1; Button «Verifica» vis=0; Button «» vis=0; Button «Verifica» vis=0; Button «Elimina...» vis=0; Button «xxHash3-64» vis=1; Static «» vis=1; Button «≡» vis=0; Button «Checksums» vis=0; Button «Export» vis=0; Button «Scorrimento automatico» vis=0; Button «Tutte le voci» vis=0; Static «» vis=0; Static «» vis=0; Static «» vis=0; Edit «» vis=0; Button «+» vis=0; Button «Sfoglia...» vis=0; Static «Preferiti & Recenti» vis=0; Static «Gestori di file» vis=0; ListBox «» vis=0; ListBox «» vis=0; Static «» vis=1; Static «Trasferimento» vis=1; Static «Opzioni di trasferimento» vis=1; Static «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Static «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Static «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Static «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Static «File & cartelle» vis=1; Static «Dati» vis=1; Static «Attributi» vis=1; Static «Data e ora» vis=1; Static «Flussi» vis=1; Static «Sicurezza» vis=1; Static «ACL» vis=1; Static «Proprietario ↑» vis=1; Static «Audit ↑» vis=1; Static «Al termine: » vis=1; Button «10 x 1,0 MB» vis=1; Static «dimensione buffer» vis=1; Edit «» vis=1; msctls_updown32 «» vis=1; Static «threads  =  20 MB per target» vis=1; Button «Hash: xxHash3-64» vis=1; Button «Chiedi in caso di conflitto nomi file» vis=1; Button «Verifica i file dopo il trasferimento» vis=1; Button «Verify skipped files after copying» vis=1; Button «Use volume shadow copy service ↑» vis=1; Button «Salva come predefinito» vis=1; Button «Ripristina ai valori predefiniti» vis=1; Button «Esporta come» vis=1; Button «HTML» vis=1; Button «Save checksum file» vis=1; Button «...» vis=1; Static «Opzioni Test» vis=1; Button «Memorizza/Verifica il checksum in ADS» vis=1; Static «Run scripts» vis=1; ListBox «» vis=1; ListBox «» vis=0; Static «Log      » vis=0; Static «» vis=0; ListBox «» vis=0"
+  ],
+  "riassunto": {
+   "passi": 23,
+   "passi_ok": 22,
+   "muti": 1,
+   "navigazione": 15,
+   "focus_senza_nome": 1,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [
+     "TeraCopy 4. testo"
+    ],
+    "ok": true,
+    "muto": false
+   },
+   {
+    "passo": "Grillo+Maiusc+R",
+    "detto": [
+     "Rivedo lo schermo",
+     "Revisione, 140 elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire.",
+     "icona, in alto a sinistra"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [
+     "OTT"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [
+     "Origine"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [
+     "Opzioni"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione Invio: clic su Opzioni",
+    "detto": [
+     "Clic su Opzioni"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Grillo+Tab dopo il clic",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 1 (Opzioni)",
+    "detto": [
+     "Dati, casella di controllo, selezionata",
+     "Sicurezza di Windows. Protezione da virus e minacceAzione consigliata., 1 di 7"
+    ],
+    "focus_nome": "Protezione da virus e minacceAzione consigliata.",
+    "focus_tipo": 50007,
+    "focus_classe": "GridViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 2 (Opzioni)",
+    "detto": [
+     "Configura OneDrive, pulsante"
+    ],
+    "focus_nome": "Configura OneDrive",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 3 (Opzioni)",
+    "detto": [
+     "Ignora, collegamento"
+    ],
+    "focus_nome": "Ignora",
+    "focus_tipo": 50005,
+    "focus_classe": "Hyperlink",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 4 (Opzioni)",
+    "detto": [
+     "Chiudi menu di navigazione, pulsante"
+    ],
+    "focus_nome": "Chiudi menu di navigazione",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 5 (Opzioni)",
+    "detto": [
+     "Home, 1 di 8"
+    ],
+    "focus_nome": "Home",
+    "focus_tipo": 50007,
+    "focus_classe": "ListViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 6 (Opzioni)",
+    "detto": [
+     "Impostazioni, 2 di 2"
+    ],
+    "focus_nome": "Impostazioni",
+    "focus_tipo": 50007,
+    "focus_classe": "ListViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 7 (Opzioni)",
+    "detto": [
+     "Controllo delle app e del browserAzione consigliata., 4 di 7"
+    ],
+    "focus_nome": "Controllo delle app e del browserAzione consigliata.",
+    "focus_tipo": 50007,
+    "focus_classe": "GridViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 8 (Opzioni)",
+    "detto": [
+     "Attiva, pulsante",
+     "Opzioni famigliaNessuna azione necessaria., 7 di 7"
+    ],
+    "focus_nome": "Opzioni famigliaNessuna azione necessaria.",
+    "focus_tipo": 50007,
+    "focus_classe": "GridViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 9 (Opzioni)",
+    "detto": [
+     "Home, 1 di 8"
+    ],
+    "focus_nome": "Home",
+    "focus_tipo": 50007,
+    "focus_classe": "ListViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 10 (Opzioni)",
+    "detto": [
+     "Opzioni famigliaNessuna azione necessaria., 7 di 7"
+    ],
+    "focus_nome": "Opzioni famigliaNessuna azione necessaria.",
+    "focus_tipo": 50007,
+    "focus_classe": "GridViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 11 (Opzioni)",
+    "detto": [
+     "Home, 1 di 8"
+    ],
+    "focus_nome": "Home",
+    "focus_tipo": 50007,
+    "focus_classe": "ListViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 12 (Opzioni)",
+    "detto": [
+     "Impostazioni, 2 di 2"
+    ],
+    "focus_nome": "Impostazioni",
+    "focus_tipo": 50007,
+    "focus_classe": "ListViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 13 (Opzioni)",
+    "detto": [
+     "Chiudi menu di navigazione, pulsante"
+    ],
+    "focus_nome": "Chiudi menu di navigazione",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 14 (Opzioni)",
+    "detto": [
+     "Impostazioni, 2 di 2"
+    ],
+    "focus_nome": "Impostazioni",
+    "focus_tipo": 50007,
+    "focus_classe": "ListViewItem",
+    "primo_piano": "Sicurezza di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Grillo+B: finestra",
+    "detto": [
+     "Home, 1 di 8",
+     "TeraCopy 4, finestra",
+     "Assistenza rapida: finestra da amministratore. Qui Grillo non sente i tasti e non può leggerla; Alt+Tab per uscire."
+    ],
+    "focus_nome": "Assistenza rapida di Microsoft",
+    "focus_tipo": 50030,
+    "focus_classe": "",
+    "primo_piano": "Assistenza rapida",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "assistente: read_screen",
+    "ok": true,
+    "detto": [
+     "Window «Assistenza rapida», read from the pixels because UI Automation shows little or nothing of it (texts and icons are clicked with their number; to know what the icons are, use look_at_screen):\n[1] text «Assistenza rapida» · top left\n[108] text «00» · left\n[109] text «Richiesta supporto» · center\n[110] text «Consenti a qualcuno di cui ti fidi di» · center\n[111] text «visualizzare lo schermo o di assumere il» · center\n[112] text «controllo del PC.» · center\n[113] text «Codice di sicurezza dall'assistente» · center\n[114] text «mmetti codice» · center\n[8] text «TeraCopy 4» · center\n[9] text «I: Copio - fatto» · center\n[10] text «Risultato» · center\n[11] text «Copio: complet» · right\n[12] text «4» ×2 · center\n[13] text «Origine» · center\n[14] text «300 B» ×2 · center\n[15] text «Destinaz.» ×2 · center\n[16] text «(Ò dic 14, 2026, 21:06» ×2 · center\n[17] text «Successivo» · right\n[18] text «Verifica» · right\n[21] text «Elenco files» · center\n[23] text «01» · right\n[25] text «Trasferimento» · right\n[26] text «C:\\Tests\\teracopy\\tanti» ×2 · center\n[27] text «20001» · center\n[28] text «File & cartelle» · right\n[29] text «38 MB» · center\n[30] text «Dati» · right\n[31] text «(Ò dic 14, 2026, 21:01» · center\n[32] text «Data e ora» · right\n[33] text «7» · center\n[34] text «Attributi» · bottom right\n[35] text «C:\\Tests\\tera...\\dst_pochi4» · bottom center\n[36] text «12 KB» · bottom center\n[37] text «Flussi» · bottom right\n[38] text «(Ò dic 14, 2026, 20:59» · bottom center\n[39] text «Sicu» "
+    ],
+    "controlli": 107,
+    "senza_nome": 63,
+    "testi": 44,
+    "ocr": true,
+    "ms": 519
+   }
+  ],
+  "secondi": 69.3
+ },
+ "pausa": {
+  "errore": "«11,5% done (1,8 MB/s) - TeraCopy» did not come to the foreground"
+ },
+ "conflitto": {
+  "errore": "no window appeared"
+ }
+}

@@ -219,7 +219,9 @@ Grillo does not tell Windows anything and everything stays as it is today.
 **Silent install by an IT department.** `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, from an
 elevated process: it never asks for elevation by itself (without `/ALLUSERS` a silent install is per-user), and an
 installer already elevated touches no user's profile: no per-user shortcuts, no cleanup in a profile, Grillo not
-started. The cleanup of the per-user install of the account that installs is not done either.
+started. The cleanup of the per-user install of the account that installs is not done either. The same holds for the
+installer started with «Run as administrator» without `/ALLUSERS`: it starts the all-users one with `/RELAUNCHED=no`,
+which hides those options and does not say that Grillo starts; Windows asks nothing, so the voice does not announce it.
 
 **Uninstalling for all the users.** Removes the files, the task `\Grillo\Aggiorna` and its folder, the key `ATs\grillo`, the value `grillo` in
 `AccessibilityTemp` of the account that uninstalls, the root certificate

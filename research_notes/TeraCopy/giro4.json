@@ -1,0 +1,387 @@
+{
+ "opzioni": {
+  "note": [
+   "window «TeraCopy 4», class TeraCopy3, process teracopy, elevated False",
+   "tree:     [50000] «Risultato» cls=Button id=87 kb=1 |     [50000] «Origine» cls=Button id=84 kb=1 |     [50000] «Copied: 7» cls=Button id=262 kb=1 |     [50000] «Destinaz.» cls=Button id=83 kb=1 |     [50000] «Successivo» cls=Button id=10 kb=1 |     [50000] «Verifica» cls=Button id=11 kb=1 |     [50000] «xxHash3-64» cls=Button id=39 kb=1 |       [50002] «» cls=Button id=151 kb=1 |       [50002] «» cls=Button id=152 kb=1 |       [50002] «» cls=Button id=153 kb=1 |       [50002] «» cls=Button id=154 kb=1 |       [50002] «» cls=Button id=171 kb=1 |       [50002] «» cls=Button id=172 kb=1 |       [50002] «» cls=Button id=173 kb=1 |       [50002] «» cls=Button id=161 kb=1 |       [50002] «» cls=Button id=162 kb=1 |       [50002] «» cls=Button id=163 kb=1 |       [50002] «» cls=Button id=164 kb=1 |       [50002] «» cls=Button id=181 kb=1 |       [50002] «» cls=Button id=182 kb=1 |       [50002] «» cls=Button id=183 kb=1 |       [50000] «10 x 1,0 MB» cls=Button id=92 kb=1 |       [50004] «dimensione buffer» cls=Edit id=97 kb=1 |         [50000] «Max» cls= id=MoreButton kb=0 |         [50000] «Min» cls= id=LessButton kb=0 |       [50000] «Hash: xxHash3-64» cls=Button id=39 kb=1 |       [50000] «Chiedi in caso di conflitto nomi file» cls=Button id=37 kb=1 |       [50000] «Verifica i file dopo il trasferimento» cls=Button id=141 kb=1 |       [50000] «Verify skipped files after copying» cls=Button id=244 kb=1 |       [50000] «Use volume shadow copy service ↑» cls=Button id=251 kb=1 |       [50000] «Salva come predefinito» cls=Button id=230 kb=1 |       [50000] «Ripristina ai valori predefiniti» cls=Button id=231 kb=1 |       [50000] «Esporta come» cls=Button id=94 kb=1 |       [50000] «HTML» cls=Button id=213 kb=1 |       [50000] «Save checksum file» cls=Button id=23 kb=1 |       [50000] «...» cls=Button id=211 kb=1 |       [50000] «Memorizza/Verifica il checksum in ADS» cls=Button id=91 kb=1 | win32: Static «» vis=1; Static «Test path» vis=0; ListBox «» vis=1; Static «» vis=0; Static «» vis=0; Static «» vis=0; Static «» vis=1; Static «» vis=0; Button «Risultato» vis=1; Button «Origine» vis=1; Static «Copio: completato» vis=1; Button «Nessun file aggiunto» vis=0; Button «» vis=0; Button «Copied: 7» vis=1; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Static «C:\\Tests\\teracopy\\pochi» vis=1; Static «7 / 7» vis=1; Button «Destinaz.» vis=1; Static «C:\\Tests\\teracopy\\dst_pochi3» vis=1; Static «Free: 53,4 GB» vis=1; Static «12 KB / 12 KB» vis=1; Button «Successivo» vis=1; Button «Verifica» vis=1; Button «Verifica» vis=0; Button «» vis=0; Button «Verifica» vis=0; Button «Elimina...» vis=0; Button «xxHash3-64» vis=1; Static «» vis=1; Button «≡» vis=0; Button «Checksums» vis=0; Button «Export» vis=0; Button «Scorrimento automatico» vis=0; Button «Tutte le voci» vis=0; Static «» vis=0; Static «» vis=0; Static «» vis=0; Edit «» vis=0; Button «+» vis=0; Button «Sfoglia...» vis=0; Static «Preferiti & Recenti» vis=0; Static «Gestori di file» vis=0; ListBox «» vis=0; ListBox «» vis=0; Static «» vis=1; Static «Trasferimento» vis=1; Static «Opzioni di trasferimento» vis=1; Static «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Static «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Static «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Static «» vis=1; Button «» vis=1; Button «» vis=1; Button «» vis=1; Static «File & cartelle» vis=1; Static «Dati» vis=1; Static «Attributi» vis=1; Static «Data e ora» vis=1; Static «Flussi» vis=1; Static «Sicurezza» vis=1; Static «ACL» vis=1; Static «Proprietario ↑» vis=1; Static «Audit ↑» vis=1; Static «Al termine: » vis=1; Button «10 x 1,0 MB» vis=1; Static «dimensione buffer» vis=1; Edit «» vis=1; msctls_updown32 «» vis=1; Static «threads  =  20 MB per target» vis=1; Button «Hash: xxHash3-64» vis=1; Button «Chiedi in caso di conflitto nomi file» vis=1; Button «Verifica i file dopo il trasferimento» vis=1; Button «Verify skipped files after copying» vis=1; Button «Use volume shadow copy service ↑» vis=1; Button «Salva come predefinito» vis=1; Button «Ripristina ai valori predefiniti» vis=1; Button «Esporta come» vis=1; Button «HTML» vis=1; Button «Save checksum file» vis=1; Button «...» vis=1; Static «Opzioni Test» vis=1; Button «Memorizza/Verifica il checksum in ADS» vis=1; Static «Run scripts» vis=1; ListBox «» vis=1; ListBox «» vis=0; Static «Log      » vis=0; Static «» vis=0; ListBox «» vis=0"
+  ],
+  "riassunto": {
+   "passi": 23,
+   "passi_ok": 10,
+   "muti": 13,
+   "navigazione": 15,
+   "focus_senza_nome": 15,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [
+     "TeraCopy 4. testo"
+    ],
+    "ok": true,
+    "muto": false
+   },
+   {
+    "passo": "Grillo+Maiusc+R",
+    "detto": [
+     "Rivedo lo schermo",
+     "Revisione, 171 elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire.",
+     "icona, in alto a sinistra"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [
+     "OTT"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [
+     "Origine"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [
+     "Opzioni"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione Invio: clic su Opzioni",
+    "detto": [
+     "Clic su Opzioni"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Grillo+Tab dopo il clic",
+    "detto": [
+     "testo"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 1 (Opzioni)",
+    "detto": [
+     "casella di controllo, selezionata"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 2 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 3 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 4 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 5 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 6 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 7 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 8 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 9 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 10 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 11 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 12 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 13 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 14 (Opzioni)",
+    "detto": [],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Grillo+B: finestra",
+    "detto": [
+     "TeraCopy 4",
+     "1: Copio - fatto Origine: C:\\Tests\\teracopy\\pochi Destinaz.: C:\\Tests\\teracopy\\di esse ti pochi 3 File: 7, 12 KB",
+     "Copio - fatto, dic 14, 2026, 20:56 Origine: C:\\Tests\\teracopy\\pochi Destinaz.: C:\\Tests\\teracopy\\di esse ti pochi 2 File: 7, 12 KB, non selezionato",
+     "Copio - fatto, dic 14, 2026, 20:55 Origine: C:\\Tests\\teracopy\\tanti Destinaz.: C:\\Tests\\teracopy\\di esse ti tanti 3 File: 40 001, 76 MB, non selezionato",
+     "Copio - fatto, dic 14, 2026, 20:55 Origine: C:\\Tests\\teracopy\\src\\piccolo 0 punto ti ics ti Destinaz.: C:\\Tests\\teracopy\\dst\\incolla3 File: 1, 6 KB, non selezionato",
+     "Copio - fatto, dic 14, 2026, 20:52 Origine: C:\\Tests\\teracopy\\tanti Destinaz.: C:\\Tests\\teracopy\\di esse ti tanti 2 File: 40 001, 76 MB, non selezionato",
+     "Copio - fatto, dic 14, 2026, 20:50 Origine: C:\\Tests\\teracopy\\tanti Destinaz.: C:\\Tests\\teracopy\\di esse ti tanti File: 40 001, 76 MB, non selezionato",
+     "Copio - fatto, dic 14, 2026, 20:49 Origine: C:\\Tests\\teracopy\\pochi Destinaz.: C:\\Tests\\teracopy\\di esse ti pochi File: 7, 12 KB, non selezionato",
+     "Risultato, pulsante, non disponibile",
+     "Origine, pulsante, non disponibile",
+     "Copio: completato",
+     "Copied: 7, pulsante",
+     "C:\\Tests\\teracopy\\pochi",
+     "7 / 7",
+     "Destinaz., pulsante, non disponibile",
+     "C:\\Tests\\teracopy\\di esse ti pochi 3",
+     "Free: 53,4 GB",
+     "12 KB / 12 KB",
+     "Successivo, pulsante",
+     "Verifica, pulsante",
+     "xxHash3-64, pulsante",
+     "Trasferimento",
+     "Opzioni di trasferimento",
+     "Opzioni di trasferimento, immagine",
+     "File cartelle",
+     "Dati",
+     "Attributi",
+     "Data e ora",
+     "Flussi",
+     "Sicurezza",
+     "ACL",
+     "Proprietario ↑",
+     "Audit ↑",
+     "Al termine:",
+     "10 x 1,0 MB, pulsante",
+     "dimensione buffer",
+     "dimensione buffer, campo di testo, 2",
+     "threads = 20 MB per target",
+     "Hash: xxHash3-64, pulsante",
+     "Chiedi in caso di conflitto nomi file, pulsante",
+     "Verifica i file dopo il trasferimento, pulsante",
+     "Verify skipped files after copying, pulsante",
+     "Use volume shadow copy service ↑, pulsante",
+     "Salva come predefinito, pulsante",
+     "Ripristina ai valori predefiniti, pulsante",
+     "Esporta come, pulsante",
+     "HTML, pulsante, non disponibile",
+     "Save checksum file, pulsante",
+     "..., pulsante, non disponibile",
+     "Opzioni Test",
+     "Memorizza/Verifica il checksum in ADS, pulsante",
+     "Run scripts",
+     "Sistema, sottomenu"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "assistente: read_screen",
+    "ok": true,
+    "detto": [
+     "Window «TeraCopy 4», active field: check box «(no name)»:\n[1] item «1: Copio - fatto\r Origine: C:\\Tests\\teracopy\\pochi\r Destinaz.: C:\\Tests\\teracopy» · top left\n[2] item «Copio - fatto, dic 14, 2026, 20:56\r Origine: C:\\Tests\\teracopy\\pochi\r Destinaz.:» · left\n[3] item «Copio - fatto, dic 14, 2026, 20:55\r Origine: C:\\Tests\\teracopy\\tanti\r Destinaz.:» · left\n[4] item «Copio - fatto, dic 14, 2026, 20:55\r Origine: C:\\Tests\\teracopy\\src\\piccolo0.txt\r» · left\n[5] item «Copio - fatto, dic 14, 2026, 20:52\r Origine: C:\\Tests\\teracopy\\tanti\r Destinaz.:» · left\n[6] item «Copio - fatto, dic 14, 2026, 20:50\r Origine: C:\\Tests\\teracopy\\tanti\r Destinaz.:» · left\n[7] item «Copio - fatto, dic 14, 2026, 20:49\r Origine: C:\\Tests\\teracopy\\pochi\r Destinaz.:» · bottom left\n[8] button «Copied: 7» · top center\n[9] button «Successivo» · center\n[10] button «Verifica» · center\n[11] button «xxHash3-64» · right\n[12] button «10 x 1,0 MB» · center\n[13] text field «dimensione buffer» · center\n[14] button «Max» · center\n[15] button «Min» · center\n[16] button «Hash: xxHash3-64» · center\n[17] button «Chiedi in caso di conflitto nomi file» · center\n[18] button «Verifica i file dopo il trasferimento» · center\n[19] button «Verify skipped files after copying» · center\n[20] button «Use volume shadow copy service ↑» · center\n[21] button «Salva come predefinito» · bottom center\n[22] button «Ripristina ai valori predefiniti» · bottom right\n[23] button «Esporta come» · right\n[24] button «Save checksum file» · right\n[25"
+    ],
+    "controlli": 29,
+    "senza_nome": 0,
+    "testi": 22,
+    "ocr": false,
+    "ms": 498
+   }
+  ],
+  "secondi": 43.2
+ },
+ "fine_copia": {
+  "note": [
+   "window «7,1% done (1,7 MB/s) - TeraCopy», class TeraCopy3, process teracopy, elevated False",
+   "copy ended at 41 s, title «TeraCopy 4»"
+  ],
+  "riassunto": {
+   "passi": 3,
+   "passi_ok": 3,
+   "muti": 0,
+   "navigazione": 0,
+   "focus_senza_nome": 0,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [
+     "0,0% done (0 B/s) - TeraCopy, finestra"
+    ],
+    "ok": true,
+    "muto": false
+   },
+   {
+    "passo": "detto da solo durante e alla fine della copia",
+    "detto": [
+     "testo"
+    ],
+    "ok": true,
+    "focus_nome": "",
+    "focus_tipo": 50020
+   },
+   {
+    "passo": "Grillo+T a copia finita",
+    "detto": [
+     "TeraCopy 4"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   }
+  ],
+  "secondi": 53.6
+ }
+}

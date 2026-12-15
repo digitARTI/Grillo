@@ -33,6 +33,8 @@ TOOLS: dict[str, dict] = {}
 # Confirmation texts of the tools defined in other modules (e.g. screen.click).
 DESCRIBERS: dict[str, Callable[[dict], str]] = {}
 
+RESULT_MAX = 6000  # characters of a tool's result that reach the model (llm.py cuts the rest)
+
 _TYPES = {str: "string", int: "integer", float: "number", bool: "boolean"}
 
 
@@ -104,6 +106,11 @@ def describe_call(name: str, args: dict) -> str:
     """Short text to ask for confirmation on the display."""
     if name in DESCRIBERS:
         return DESCRIBERS[name](args)
+    if name == "open_program":
+        path = str(args.get("name", "")).strip()
+        if _on_network(path):
+            return _("Open {name}, which is on another computer").format(name=path)
+        return _("Open {name}, a file that runs a program").format(name=path)
     if name == "run_powershell":
         return _("Run: {command}").format(command=args.get("command", ""))
     if name == "close_program" and MAC:
@@ -184,8 +191,34 @@ def _to_front_when_open(before: set[int], timeout: float = 6.0) -> str:
     return ""
 
 
+# Files that run something when they are opened: a page or a mail could have them opened by the model.
+_RUNS = {".exe", ".msi", ".msp", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf",
+         ".wsh", ".hta", ".lnk", ".url", ".scr", ".reg", ".com", ".pif", ".cpl", ".jar", ".app", ".pkg", ".mpkg",
+         ".dmg", ".command", ".tool", ".terminal", ".workflow", ".sh"}
+
+
+def _on_network(name: str) -> bool:
+    """A path of another computer (\\\\server\\share), from how it is written."""
+    return name.strip().replace("\\", "/").startswith("//")
+
+
+def _opens_code(args: dict) -> bool:
+    """Asks for confirmation for a path that runs a program, and for any path of another computer: there even
+    looking whether it exists sends the user's credentials. A program by its name ("Word") does not ask."""
+    name = str(args.get("name", ""))
+    if _on_network(name):
+        return True
+    path = Path(name).expanduser()
+    if not name.strip() or not path.exists():
+        return False
+    # Windows ignores the dots and the spaces at the end: "setup.exe." is setup.exe.
+    suffix = Path(str(path).rstrip(". ")).suffix.lower()
+    # On the Mac a program without extension runs in Terminal.
+    return suffix in _RUNS or (MAC and not suffix and path.is_file() and os.access(path, os.X_OK))
+
+
 @tool("Opens a program, a folder or a file on the PC. Use the common name (e.g. 'Word', 'Chrome', 'calculator', "
-      "'Downloads').",
+      "'Downloads').", risky=_opens_code,
       name="name of the program or folder, or path of the file")
 def open_program(name: str) -> str:
     if MAC:
@@ -452,7 +485,7 @@ def _note_typed(text: str) -> None:
 
 def _sends(args: dict) -> bool:
     """Asks for confirmation for: Enter after a text that looks like a message; the shortcuts that send,
-    delete or close; Enter or space when the active field is a button like Send or Delete.
+    delete or close; Enter or space when the active field is a button or a link like Send or Delete.
     Enter after a single word (a search, a name) passes without confirmation."""
     combos = _combos(args)
     if any(set(r) <= c for c in combos for r in _RISKY_COMBOS):
@@ -465,10 +498,10 @@ def _sends(args: dict) -> bool:
         typed += " " + _clipboard()  # ctrl+v and then Enter: what is pasted counts too
     if _has(args, _SEND_KEYS) and len(typed.split()) >= 3:
         return True
-    from . import screen  # the button that has the focus: Enter or space press it
+    from . import screen  # the button or the link that has the focus: Enter or space press it
 
     focus = screen.focused_label()
-    return focus.startswith(screen.kind_name("pulsante") + " «") and bool(
+    return focus.startswith(tuple(screen.kind_name(k) + " «" for k in ("pulsante", "link"))) and bool(
         screen._DANGER.search(focus) or any(f"«{c}»" in focus.lower() for c in screen._CLOSE))
 
 
@@ -695,7 +728,7 @@ def read_clipboard() -> str:
     return pyperclip.paste()[:4000] or "The clipboard is empty"
 
 
-@tool("Copies a text to the clipboard; if incolla is true it also pastes it in the active window.",
+@tool("Copies a text to the clipboard; if paste is true it also pastes it in the active window.",
       text="text to copy", paste="true to paste it at once")
 def write_clipboard(text: str, paste: bool = False) -> str:
     import pyperclip

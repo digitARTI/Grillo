@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo è in sviluppo (versione 0.2.2) ed è provato dall'autore. L'installatore non è ancora firmato.
+> Grillo è in sviluppo (versione 0.2.5) ed è provato dall'autore. L'installatore non è ancora firmato.
 > Le prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
 
 ### Scheda tecnica
@@ -225,5 +225,5 @@ Grillo usa sono elencate in [THIRD_PARTY.md](THIRD_PARTY.md) (in inglese).
     </picture>
   </a>
   <br>
-  <sub>Un progetto digitARTI. Human in the loop, agents in the build.</sub>
+  <sub>Un progetto digitARTI</sub>
 </p>

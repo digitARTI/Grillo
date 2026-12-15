@@ -42,15 +42,19 @@ KINDS = {"push button": BUTTON, "toggle button": BUTTON, "check box": CHECKBOX, 
         "split pane": 50033, "editor pane": 50030, "file chooser": 50033, "color chooser": 50033, "canvas": 50033,
         "separator": 50038, "icon": 50006, "table header": 50034, "column header": 50035, "row header": 50035}
 # Whoever holds the focus while an item is chosen inside: for these the chosen item is said, with the right type.
+SLIDER, SPIN_BOX = 50015, 50016
+VALUE_INTERFACE = 1  # cAccessibleValueInterface in accessibleInterfaces (AccessBridgePackages.h)
 WITH_ITEMS = {"list": LIST_ENTRY, "tree": TREE_ITEM, "table": LIST_ENTRY, "page tab list": TAB}
 
 
-def description(info: dict, hwnd: int = 0, pid: int = 0, kind: int | None = None, amount: int = 0) -> dict:
+def description(info: dict, hwnd: int = 0, pid: int = 0, kind: int | None = None, amount: int = 0,
+                value: str | None = None) -> dict:
     """A Java element in the form of events.describe (see reader.phrase and reader.states).
 
     info are the fields the bridge returns: name, description, role_en_US, states_en_US,
     indexInParent, x, y, width, height. kind forces the type (the item chosen in a list comes from Java
-    as "label"); amount is how many items the one that contains it has, to say "2 of 3"."""
+    as "label"); amount is how many items the one that contains it has, to say "2 of 3"; value is the bridge's
+    AccessibleValue (a slider's position), said only for sliders and spin boxes."""
     role = str(info.get("role_en_US") or "").strip().lower()
     states = {s.strip().lower() for s in str(info.get("states_en_US") or "").split(",") if s.strip()}
     wanted_one = kind if kind is not None else KINDS.get(role)
@@ -70,6 +74,8 @@ def description(info: dict, hwnd: int = 0, pid: int = 0, kind: int | None = None
         d["ha_selezione"], d["selezionato"] = True, ticked
     elif wanted_one == TAB:
         d["ha_selezione"], d["selezionato"] = True, "selected" in states
+    if value is not None and wanted_one in (SLIDER, SPIN_BOX):
+        d["ha_valore"], d["valore"] = True, " ".join(value.split())
     if wanted_one != MENU_ITEM and ("expanded" in states or "collapsed" in states):
         d["ha_espansione"], d["espansione"] = True, int("expanded" in states)
     if wanted_one in (LIST_ENTRY, TREE_ITEM, MENU_ITEM, TAB) and amount > 0:
@@ -194,6 +200,8 @@ class Bridge:
                     ("getAccessibleContextInfo", ctypes.c_int, [c_long, _OBJECT, P(_Info)]),
                     ("getAccessibleSelectionFromContext", _OBJECT, [c_long, _OBJECT, ctypes.c_int]),
                     ("getAccessibleParentFromContext", _OBJECT, [c_long, _OBJECT]),
+                    ("getCurrentAccessibleValueFromContext", ctypes.c_int,
+                     [c_long, _OBJECT, ctypes.c_wchar_p, ctypes.c_short]),
                     ("releaseJavaObject", None, [c_long, _OBJECT]),
                     ("getAccessibleTextInfo", ctypes.c_int, [c_long, _OBJECT, P(_Text), ctypes.c_int, ctypes.c_int]),
                     ("getAccessibleTextItems", ctypes.c_int, [c_long, _OBJECT, P(_Pieces), ctypes.c_int]),
@@ -286,7 +294,7 @@ class Bridge:
             amount = self._siblings(vm, object)
         if kind is None and role in ("check box", "radio button") and self._in_a_menu(vm, object):
             kind = MENU_ITEM  # menu items with a check mark: Java calls them check boxes
-        d = description(fields, hwnd, 0, kind, amount)
+        d = description(fields, hwnd, 0, kind, amount, self._value(vm, object, info))
         if role == "combo box" and info.accessibleSelection:
             choice = self._dll.getAccessibleSelectionFromContext(vm, object, 0)
             if choice:
@@ -297,6 +305,16 @@ class Bridge:
         elif d["tipo"] == FIELD and info.accessibleText:
             d["ha_valore"], d["valore"] = True, "" if d["password"] else self._all_text(vm, object)
         return d
+
+    def _value(self, vm: int, object: int, info: "_Info") -> str | None:
+        """The current AccessibleValue of a slider or spin box (a JSlider's position), or None."""
+        if not info.accessibleInterfaces & VALUE_INTERFACE or KINDS.get(info.role_en_US.strip().lower()) not in (
+                SLIDER, SPIN_BOX):
+            return None
+        buffer = ctypes.create_unicode_buffer(256)
+        if not self._dll.getCurrentAccessibleValueFromContext(vm, object, buffer, 256):
+            return None
+        return buffer.value
 
     def _siblings(self, vm: int, object: int) -> int:
         """How many items the one that contains this element has."""
