@@ -97,6 +97,17 @@ def test_the_new_value_of_a_spin_box_is_said_once(field, line):
     assert arrow(UP, SPIN, {**SPIN, "valore": "6"}, line) == ["6"]
 
 
+def test_a_spin_box_whose_line_is_read_too_says_its_value_once(field, reader):
+    # WinForms: the change of value arrives before the look at the cursor, which would read the same number.
+    l, now, arrow = field
+    l._last_element, l._vk = dict(SPIN), UP
+    now.focus, now.line = {**SPIN, "valore": "6"}, "6"
+    l._read = (reader.events.LINE, 0.0)
+    l._look_again()
+    l._cursor(1.0)
+    assert l.voice.spoken == ["6"]
+
+
 def test_a_spin_box_empty_halfway_says_only_the_value_it_settles_on(field, reader):
     l, now, arrow = field
     l._last_element, l._vk, now.focus, now.line = dict(SPIN), UP, {**SPIN, "valore": ""}, ""

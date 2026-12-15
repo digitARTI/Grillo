@@ -100,8 +100,8 @@ class Module:
 
         return events.line_with_selection()
 
-    def selection(self, d: dict) -> str:
-        """The selected text in the element with the focus."""
+    def selection(self, d: dict) -> str | None:
+        """The selected text in the element with the focus, None if it does not expose the text."""
         from ..platform import events
 
         return events.selection()
