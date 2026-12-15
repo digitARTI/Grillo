@@ -847,6 +847,19 @@ msgstr ""
 msgid "Copies the state, the settings and the logs to the clipboard, without the keys"
 msgstr ""
 
+#: grillo/app_modules/teracopy.py
+msgid "Copy over"
+msgstr ""
+
+#: grillo/app_modules/teracopy.py
+msgid "Copy resumed"
+msgstr ""
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "Copy standing still at {percent}"
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "Copy the re&port"
 msgstr ""
@@ -2316,6 +2329,16 @@ msgid ""
 "reduced Grillo reads it with your voice and your braille display."
 msgstr ""
 
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, a file that runs a program"
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, which is on another computer"
+msgstr ""
+
 #: grillo/commands.py
 msgid ""
 "Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
@@ -2468,6 +2491,10 @@ msgstr ""
 
 #: grillo/ui/__init__.py
 msgid "Pronunciation &dictionary…"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Protected field: Grillo does not hear the keys here."
 msgstr ""
 
 #: grillo/tools.py
@@ -3169,6 +3196,15 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Tap with two fingers"
+msgstr ""
+
+#: grillo/app_modules/teracopy.py
+msgid "TeraCopy closed"
+msgstr ""
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "TeraCopy: {status}"
 msgstr ""
 
 #: grillo/ui/guide.py
@@ -5798,6 +5834,11 @@ msgid "{n} voice in the list."
 msgid_plural "{n} voices in the list."
 msgstr[0] ""
 msgstr[1] ""
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "{percent} percent"
+msgstr ""
 
 #: grillo/installa.py
 #, python-brace-format

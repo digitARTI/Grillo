@@ -287,6 +287,8 @@ begin
     Result := ExpandConstant('{localappdata}\Grillo');
 end;
 
+// The installer that started this one waits to work in the user's profile. /RELAUNCHED=no: it was started elevated, so
+// it will make no shortcut and will not start Grillo.
 function Relaunched(): Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCHED|no}') = 'yes';
@@ -485,6 +487,7 @@ function InitializeSetup(): Boolean;
 var
   Code: Integer;
   Elevated, Stopped: Boolean;
+  Waiting: String;
 begin
   Result := True;
   if IsAdminInstallMode or WizardSilent or HasParam('/CURRENTUSER') or not InAdministrators() then
@@ -498,24 +501,27 @@ begin
     GrilloStopped := True;
     Stopped := True;
   end;
-  VoiceAskAdmin();
-  if ShellExec('runas', ExpandConstant('{srcexe}'), '/ALLUSERS /RELAUNCHED=yes' + RelaunchParams(), '', SW_SHOWNORMAL,
-               ewWaitUntilTerminated, Code) then
+  if Elevated then
+    Waiting := 'no'  // and Windows asks nothing: nothing to announce
+  else
+  begin
+    Waiting := 'yes';
+    VoiceAskAdmin();
+  end;
+  if ShellExec('runas', ExpandConstant('{srcexe}'), '/ALLUSERS /RELAUNCHED=' + Waiting + RelaunchParams(), '',
+               SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then
   begin
     Log(Format('The all-users installer ended with %d', [Code]));
+    if Elevated then
+      Log('Started elevated: the profile is not touched (no per-user removal, no shortcuts)')
     // 100 + the choice of shortcuts (GetCustomSetupExitCode): the install for all the users is done.
-    if (Code >= 100) and (Code <= 103) and (AllUsersDir() <> '') then
+    else if (Code >= 100) and (Code <= 103) and (AllUsersDir() <> '') then
     begin
-      if Elevated then
-        Log('Started elevated: the profile is not touched (no per-user removal, no shortcuts)')
-      else
-      begin
-        RemovePerUserShortcuts();
-        if PerUserInstalled() then
-          RemovePerUserInstall(PerUserDir());
-        MakeUserShortcuts(AllUsersDir(), Code - 100);
-        StartGrillo(AllUsersDir());
-      end;
+      RemovePerUserShortcuts();
+      if PerUserInstalled() then
+        RemovePerUserInstall(PerUserDir());
+      MakeUserShortcuts(AllUsersDir(), Code - 100);
+      StartGrillo(AllUsersDir());
     end
     else if Stopped then
       StartGrillo(PerUserDir());  // nothing was installed: the reader comes back
@@ -620,8 +626,9 @@ end;
 
 procedure InitializeWizard();
 begin
-  // The installer that asked Windows has already closed Grillo: from the first page the voice speaks.
-  if Relaunched() then
+  // Started by another installer (yes or no): it has closed Grillo, or a Grillo that is not elevated cannot read this
+  // elevated window. From the first page the voice speaks.
+  if ExpandConstant('{param:RELAUNCHED|}') <> '' then
     GrilloStopped := True;
   VoiceStart();
 end;

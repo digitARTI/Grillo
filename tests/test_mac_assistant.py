@@ -54,7 +54,7 @@ def fake_tree(monkeypatch):
         Node("AXTextArea", (0, 140, 400, 300), "", value="Caro Mario,\nti scrivo"),
     ])
 
-    def attrs(el, names):
+    def attrs(el, names, strict=False):
         values = {"AXRole": el.role, "AXSubrole": el.subrole, "AXTitle": el.title, "AXDescription": "",
                   "AXValue": el.value, "AXPlaceholderValue": None, "AXPosition": el.rect, "AXSize": el.rect,
                   "AXEnabled": el.enabled, "AXChildren": el.children}
@@ -247,3 +247,69 @@ def test_the_glass_card_stays_on_screen_when_grillo_is_not_the_active_app(tmp_pa
     finally:
         card.deleteLater()
         app.processEvents()
+
+
+# --- an app that does not answer -------------------------------------------------------
+
+def test_the_time_limit_of_the_questions_comes_with_ax():
+    """The assistant loads ax.py and never events.py: the limit must be set there."""
+    import subprocess
+
+    code = ("import ApplicationServices as AS\n"
+            "limits = []\n"
+            "AS.AXUIElementSetMessagingTimeout = lambda el, seconds: limits.append(seconds)\n"
+            "import sys, grillo.mac.ax as ax\n"
+            "assert 'grillo.mac.events' not in sys.modules\n"
+            "assert limits == [ax.TIMEOUT], limits")
+    done = subprocess.run([sys.executable, "-c", code], cwd=ax.__file__.rsplit("/grillo/", 1)[0], capture_output=True,
+                          text=True)
+    assert done.returncode == 0, done.stderr
+
+
+def _silent_after(monkeypatch, fake_tree, n, seconds):
+    """The app answers n questions about its elements, then each one fails after that many seconds."""
+    asked, clock, real = [], [0.0], ax.attrs
+
+    def attrs(el, names, **options):
+        asked.append(el.title or el.value)
+        if len(asked) <= n:
+            return real(el, names)
+        clock[0] += seconds
+        if options.get("strict"):
+            raise ax.Hung("AXRole")
+        return [None] * len(names)
+
+    monkeypatch.setattr(ax, "attrs", attrs)
+    monkeypatch.setattr(ax, "answer", lambda el, name: "AXWindow")
+    monkeypatch.setattr(ax, "time", SimpleNamespace(monotonic=lambda: clock[0]), raising=False)
+    return asked
+
+
+def test_a_window_that_stops_answering_is_read_as_far_as_it_goes(fake_tree, monkeypatch):
+    asked = _silent_after(monkeypatch, fake_tree, 3, ax.TIMEOUT)
+    controls, texts = ax._read(5, 600, 800)
+    assert [c[1] for c in controls] == ["Invia", ""] and texts == []
+    assert len(asked) == 4  # each of the others would wait as long
+
+
+def test_one_element_that_fails_at_once_does_not_stop_the_reading(fake_tree, monkeypatch):
+    asked = _silent_after(monkeypatch, fake_tree, 3, 0.0)  # a dead page inside a window that is alive
+    ax._read(5, 600, 800)
+    assert len(asked) == 8
+
+
+def test_a_hung_window_is_asked_once(fake_tree, monkeypatch):
+    def hung(el, name):
+        raise ax.Hung(name)
+
+    asked = _silent_after(monkeypatch, fake_tree, 0, ax.TIMEOUT)
+    monkeypatch.setattr(ax, "answer", hung)
+    assert ax._read(5, 600, 800) == ([], []) and asked == []
+
+
+def test_a_press_the_app_has_not_answered_is_not_done_again(monkeypatch):
+    """A button that opens a dialog can answer only when that closes: a click after it would press it twice."""
+    done = []
+    monkeypatch.setattr(ax, "attr_actions", lambda el: ["AXPress", "AXConfirm"])
+    monkeypatch.setattr(ax.AS, "AXUIElementPerformAction", lambda el, action: done.append(action) or ax.CANNOT_COMPLETE)
+    assert ax.press("el", "pulsante") is True and done == ["AXPress"]

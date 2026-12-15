@@ -7,10 +7,13 @@ guardian (guardian.py) starts first: from then on, if the reader dies or hangs, 
 put back. Without it, or without a permission, nothing risky is done: VoiceOver stays on and Caps Lock as it is. A
 thread beats the heartbeat every second from the guardian's start (turning VoiceOver off can take seconds), but only
 while the reader's thread turns (Session.alive): a hung reader lets the heartbeat grow old and the guardian puts
-everything back. end() stops the beat before saying bye, so no late beat follows.
+everything back. end() puts everything back itself and only then says bye: until that moment, and if a step fails,
+the guardian is still there. A guardian that has left while the reader lives is started again.
 """
 
 import logging
+import os
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -26,6 +29,8 @@ BEAT_EVERY = 1.0  # seconds; the guardian waits 5 before judging the reader hung
 # Seconds without a turn of the reader's thread after which it no longer beats. The thread turns at least once a
 # second when idle; an app that does not answer holds it up to the AX timeout, far below this.
 ALIVE_WITHIN = 10.0
+GUARD_RETRY = 10.0  # seconds between two attempts to start again a guardian that has left
+OLD_FILE = 3600.0  # seconds: a heartbeat file this old belongs to a run that is over
 _WITH_CAPS_LOCK = ("capslock", "both")  # the Grillo keys that need Caps Lock remapped to F18
 
 
@@ -34,15 +39,30 @@ def alive(reader) -> Callable[[], bool]:
     return lambda: time.monotonic() - reader.last_alive < ALIVE_WITHIN
 
 
-class Session:
-    """What begin() changed, to put back in end(). alive: asked before each beat (None: always alive); set it once
-    the reader is there, see alive()."""
+def handed_over(reader) -> Callable[[], bool]:
+    """Session.handed_over for a reader: true while the Mac is in VoiceOver's hands (Grillo+F5), or on the way."""
+    def check() -> bool:
+        switch = reader._voiceover_switch
+        return reader.with_voiceover or (switch is not None and switch.is_alive())
 
-    def __init__(self, heartbeat: Path, remapped: bool, voiceover_was_on: bool):
+    return check
+
+
+class Session:
+    """What begin() changed, to put back in end(). alive: asked before each beat (None: always alive); handed_over:
+    whether VoiceOver must stay on. Set them once the reader is there, see alive() and handed_over(). guard: the
+    guardian's process (None: there is none)."""
+
+    def __init__(self, heartbeat: Path, remapped: bool, voiceover_was_on: bool,
+                 guard: subprocess.Popen | None = None):
         self.heartbeat = heartbeat
         self.alive: Callable[[], bool] | None = None
+        self.handed_over: Callable[[], bool] | None = None
         self.remapped = remapped
         self.voiceover_was_on = voiceover_was_on
+        self.guard = guard
+        self._retry_at = 0.0
+        self._changing = threading.Lock()  # held by who changes Caps Lock and VoiceOver: end() or _guard_again()
         self._stop = threading.Event()
         self._ended = False
         self._thread = threading.Thread(target=self._beat, name="battito", daemon=True)
@@ -54,27 +74,73 @@ class Session:
                 if self.alive is not None and not self.alive():
                     continue  # the reader is stuck: the heartbeat grows old and the guardian steps in
                 guardian.beat(self.heartbeat)
+                if self._unguarded() and not self._ended and time.monotonic() >= self._retry_at:
+                    self._retry_at = time.monotonic() + GUARD_RETRY
+                    # On its own thread: it can take seconds, and the new guardian must hear the beat meanwhile.
+                    threading.Thread(target=self._guard_again, name="guardiano", daemon=True).start()
             except Exception:
                 log.exception("Heartbeat not written")
 
+    def _unguarded(self) -> bool:
+        """The guardian was there and has left."""
+        return self.guard is not None and self.guard.poll() is not None
+
+    def _guard_again(self) -> None:
+        """The guardian has left and the reader lives: it was killed, or the reader had hung and it put everything
+        back. A new one, then what begin() had changed; nothing without it."""
+        with self._changing:
+            if self._ended or not self._unguarded():
+                return
+            stepped_in = self.guard.returncode == 0  # it leaves by itself only after putting everything back
+            log.warning("The guardian has left (code %s): starting it again", self.guard.returncode)
+            try:
+                self.guard = guardian.start(self.heartbeat)
+            except Exception:
+                log.exception("Guardian not started again")
+                return
+            steps = []
+            if self.remapped:
+                steps.append(lambda: safety.remap_caps_lock(True))
+            if stepped_in and not (self.handed_over is not None and self.handed_over()):
+                steps.append(lambda: safety.voiceover(False))
+            for step in steps:
+                if self._ended:
+                    return
+                try:
+                    step()
+                except Exception:
+                    log.exception("After the guardian's restart: a step failed")
+
     def end(self) -> None:
-        """The reader leaves on purpose: the beat stops, the guardian is told bye, Caps Lock is put back and
-        VoiceOver comes back if it was on when Grillo started. Never raises; a second call does nothing."""
+        """The reader leaves on purpose: Caps Lock is put back, VoiceOver comes back if it was on when Grillo started,
+        then the beat stops and the guardian is told bye. If a step fails, or Ctrl+C cuts it, there is no bye: when
+        the process has gone the guardian puts everything back. Never raises; a second call does nothing."""
         if self._ended:
             return
         self._ended = True
-        self._stop.set()
-        self._thread.join(BEAT_EVERY * 2)
-        steps = [lambda: guardian.bye(self.heartbeat)]
+        self.alive = None  # the reader's thread has ended, but the beat goes on: the steps can outlast the guardian
+        steps = []
         if self.remapped:
             steps.append(lambda: safety.remap_caps_lock(False))
         if self.voiceover_was_on:
             steps.append(lambda: safety.voiceover(True))
-        for step in steps:
-            try:
-                step()
-            except Exception:
-                log.exception("Reader exit: a step failed")
+        done = True
+        with self._changing:
+            for step in steps:
+                try:
+                    step()
+                except BaseException:  # also Ctrl+C: the other steps still count
+                    log.exception("Reader exit: a step failed")
+                    done = False
+        self._stop.set()
+        self._thread.join(BEAT_EVERY * 2)
+        try:
+            if done:
+                guardian.bye(self.heartbeat)
+            if self.guard is None or self._unguarded():
+                self.heartbeat.unlink(missing_ok=True)  # usually the guardian does it, once it has read bye
+        except Exception:
+            log.exception("Reader exit: the guardian was not told")
 
 
 def _permissions(say: Callable[[str], None]) -> bool:
@@ -107,7 +173,10 @@ def begin(say: Callable[[str], None], heartbeat: Path | None = None) -> Session:
     if heartbeat is None:
         from ..install_mode import data_dir
 
-        heartbeat = data_dir() / "reader.heartbeat"
+        # One per run: with a shared file the guardian of a run just ended would read the beat of the next one in
+        # place of its bye, and undo what that had changed.
+        heartbeat = data_dir() / f"reader.heartbeat.{os.getpid()}"
+        _sweep(heartbeat.parent)
     try:
         allowed = _permissions(say)
     except Exception:
@@ -118,7 +187,7 @@ def begin(say: Callable[[str], None], heartbeat: Path | None = None) -> Session:
             say(_("VoiceOver stays on."))
         return Session(heartbeat, False, False)
     try:
-        guardian.start(heartbeat)
+        guard = guardian.start(heartbeat)
     except Exception:
         # Without the guardian a crash would leave the Mac silent with Caps Lock taken: nothing is changed.
         log.exception("Guardian not started")
@@ -129,7 +198,7 @@ def begin(say: Callable[[str], None], heartbeat: Path | None = None) -> Session:
         _no_grillo_key(say)
         return Session(heartbeat, False, False)
     # The beat starts at once: the guardian is watching, and the steps below can take seconds.
-    session = Session(heartbeat, False, False)
+    session = Session(heartbeat, False, False, guard)
     try:
         if safety.voiceover_running():
             session.voiceover_was_on = True  # set first: if turning it off fails half way, end() turns it on
@@ -146,6 +215,16 @@ def begin(say: Callable[[str], None], heartbeat: Path | None = None) -> Session:
             log.exception("Caps Lock not remapped")
             _no_grillo_key(say)
     return session
+
+
+def _sweep(folder: Path) -> None:
+    """Removes the heartbeat files of the old runs whose guardian was killed."""
+    for f in folder.glob("reader.heartbeat*"):
+        try:
+            if time.time() - f.stat().st_mtime > OLD_FILE:
+                f.unlink()
+        except OSError:
+            log.debug("Old heartbeat file not removed", exc_info=True)
 
 
 def _voiceover_running() -> bool:

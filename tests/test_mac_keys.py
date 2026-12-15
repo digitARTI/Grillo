@@ -283,3 +283,42 @@ def test_secure_input_is_said_once(keys, monkeypatch):
 
 def test_secure_input_answers():
     assert mk.secure_input() in (True, False)
+
+
+def _hold_grillo_and_v(keys):
+    """Grillo+V held, and their releases that will never arrive. Returns what on_release says."""
+    released = []
+    keys.on_release = released.append
+    keys._key(True, F18, 0, "")
+    keys._key(True, 9, 0, "v")
+    assert keys._grillo and released == []
+    return released
+
+
+def test_keys_held_when_the_tap_was_disabled_are_forgotten(keys, monkeypatch):
+    """The release went by while the tap was off: without this every key typed later is a command, and is lost."""
+    monkeypatch.setattr(mk.Q, "CGEventTapEnable", lambda tap, on: None)
+    released = _hold_grillo_and_v(keys)
+    keys._enable_again()
+    assert released == [VK["v"]] and not keys._down  # the assistant stops listening
+    keys.r.commands.clear()
+    assert keys._key(True, T, 0, "t") is False
+    assert keys.r.commands == [] and keys.r.keys == [(VK["t"], "t")]
+
+
+def test_a_key_pressed_just_after_a_password_stays_held(keys, monkeypatch):
+    monkeypatch.setattr(mk, "secure_input", lambda: False)
+    keys._secure = True  # the end of secure input is noticed only at the next check
+    released = _hold_grillo_and_v(keys)
+    keys._check_secure()
+    assert released == [] and keys._grillo
+
+
+def test_keys_held_when_secure_input_comes_on_are_forgotten(keys, monkeypatch):
+    monkeypatch.setattr(mk, "secure_input", lambda: True)
+    released = _hold_grillo_and_v(keys)
+    keys._check_secure()
+    assert released == [VK["v"]] and not keys._grillo
+    keys._key(True, F18, 0, "")
+    keys._check_secure()  # no change: a key held now stays held
+    assert keys._grillo

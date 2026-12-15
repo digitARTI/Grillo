@@ -1,0 +1,793 @@
+{
+ "pixel_incolla": {
+  "note": [
+   "window «incolla3», class CabinetWClass, process explorer, elevated False",
+   "files in target after the click: piccolo0.txt"
+  ],
+  "riassunto": {
+   "passi": 15,
+   "passi_ok": 14,
+   "muti": 0,
+   "navigazione": 0,
+   "focus_senza_nome": 0,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [],
+    "ok": false,
+    "muto": true
+   },
+   {
+    "passo": "Ctrl+V: incolla",
+    "detto": [
+     "Paste Window. voce di elenco"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: Grillo+Maiusc+B (testo dai pixel)",
+    "detto": [
+     "Leggo dallo schermo",
+     "Copy & Paste",
+     "C:\\Tests\\teracopy\\src\\piccolo O punto ti ics ti",
+     "1",
+     "C:\\Tests\\teracopy\\dst\\incolla3",
+     "Explorer",
+     "Use Explorer to paste files",
+     "6) TeraCopy",
+     "TeraCopy copy *{list} {target}",
+     "6) TeraCopy - replace older fles",
+     "TeraCopy copy *{list} {target} /OverwriteOlder"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: Grillo+Maiusc+R (esplorazione)",
+    "detto": [
+     "Rivedo lo schermo",
+     "Revisione, 15 elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire.",
+     "Copy & Paste"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: esplorazione Giù 1",
+    "detto": [
+     "icona, in alto a destra"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: esplorazione Giù 2",
+    "detto": [
+     "icona, in alto a destra"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: esplorazione Giù 3",
+    "detto": [
+     "C:\\Tests\\teracopy\\src\\piccolo O punto ti ics ti"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: esplorazione Giù 4",
+    "detto": [
+     "1"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: esplorazione Giù 5",
+    "detto": [
+     "C:\\Tests\\teracopy\\dst\\incolla3"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: esplorazione Giù 6",
+    "detto": [
+     "icona, prima di Explorer"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: esplorazione Giù 7",
+    "detto": [
+     "Explorer"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "incolla: esplorazione Giù 8",
+    "detto": [
+     "Use Explorer to paste files"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione Inizio",
+    "detto": [
+     "Copy & Paste"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera T",
+    "detto": [
+     "TeraCopy"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Paste Window",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione Invio: clic",
+    "detto": [
+     "Clic su TeraCopy",
+     "incolla3. piccolo0, non selezionato",
+     "REAPER. Sì, pulsante"
+    ],
+    "focus_nome": "Sì",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "REAPER",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   }
+  ],
+  "secondi": 49.9
+ },
+ "pixel_copia": {
+  "note": [
+   "window «8,5% done (2,0 MB/s) - TeraCopy», class TeraCopy3, process teracopy, elevated False"
+  ],
+  "riassunto": {
+   "passi": 17,
+   "passi_ok": 17,
+   "muti": 0,
+   "navigazione": 0,
+   "focus_senza_nome": 0,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [
+     "0,0% done (0 B/s) - TeraCopy, finestra"
+    ],
+    "ok": true,
+    "muto": false
+   },
+   {
+    "passo": "copia: Grillo+Maiusc+B (testo dai pixel)",
+    "detto": [
+     "Leggo dallo schermo",
+     "CD MB/s) - TeraCopy x",
+     ".",
+     "13,5%",
+     "Z2MB/s",
+     "5412",
+     "Verify Unattended 10 MB / 76 MB"
+    ],
+    "focus_nome": "32,1% done (2,1 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "32,1% done (2,1 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: Grillo+Maiusc+R (esplorazione)",
+    "detto": [
+     "Rivedo lo schermo",
+     "Revisione, 22 elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire.",
+     "CD"
+    ],
+    "focus_nome": "52,4% done (2,1 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "52,4% done (2,1 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 1",
+    "detto": [
+     "icona, dopo CD"
+    ],
+    "focus_nome": "55,2% done (2,1 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "55,2% done (2,1 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 2",
+    "detto": [
+     "riquadro, dopo CD"
+    ],
+    "focus_nome": "58,0% done (1,9 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "58,0% done (1,9 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 3",
+    "detto": [
+     "MB/s) - TeraCopy"
+    ],
+    "focus_nome": "60,9% done (2,0 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "60,9% done (2,0 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 4",
+    "detto": [
+     "icona, in alto a destra"
+    ],
+    "focus_nome": "66,5% done (2,0 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "66,5% done (2,0 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 5",
+    "detto": [
+     "icona, in alto a destra"
+    ],
+    "focus_nome": "72,9% done (2,1 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "72,9% done (2,1 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 6",
+    "detto": [
+     "icona, prima di x"
+    ],
+    "focus_nome": "75,3% done (2,1 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "75,3% done (2,1 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 7",
+    "detto": [
+     "x"
+    ],
+    "focus_nome": "81,5% done (2,0 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "81,5% done (2,0 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 8",
+    "detto": [
+     "icona, a sinistra"
+    ],
+    "focus_nome": "83,8% done (2,0 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "83,8% done (2,0 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 9",
+    "detto": [
+     "205 • 36,1 %"
+    ],
+    "focus_nome": "86,7% done (2,1 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "86,7% done (2,1 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 10",
+    "detto": [
+     "24 MB/s"
+    ],
+    "focus_nome": "92,6% done (2,1 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "92,6% done (2,1 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 11",
+    "detto": [
+     "icona, a sinistra",
+     "testo"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 12",
+    "detto": [
+     "icona, a sinistra"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 13",
+    "detto": [
+     "14443"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "copia: esplorazione Giù 14",
+    "detto": [
+     "icona, prima di Verify"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   }
+  ],
+  "secondi": 47.1
+ },
+ "pixel_fine": {
+  "note": [
+   "window «TeraCopy 4», class TeraCopy3, process teracopy, elevated False"
+  ],
+  "riassunto": {
+   "passi": 20,
+   "passi_ok": 20,
+   "muti": 0,
+   "navigazione": 7,
+   "focus_senza_nome": 2,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [
+     "TeraCopy 4. testo"
+    ],
+    "ok": true,
+    "muto": false
+   },
+   {
+    "passo": "fine: Grillo+Maiusc+B (testo dai pixel)",
+    "detto": [
+     "Leggo dallo schermo",
+     "TeraCopy 4 OTT x",
+     "I:",
+     "Copio - fatto",
+     "Risultato Copio:",
+     "completato Copied.",
+     "7/7",
+     "7 Origine C:\\Tests\\teracopy\\pochi 12 KB/ 12 KB",
+     "12 KB",
+     "Destinaz.",
+     "C:\\Tests\\teracopy\\di esse ti pochi 2 Free:",
+     "53,1 GB",
+     "(Ò dic 14, 2026, 20:55",
+     "xxHash3-64",
+     "C:\\Tests\\teracopy\\tanti 40001",
+     "C:\\Tests\\terac...\\di esse ti tanti 3 76 MB",
+     "Elenco files Destinaz.",
+     "Opzioni Stato Registro",
+     "(Ò dic 14, 2026, 20:55",
+     "Scorrimento automatico Tutte le voci",
+     "C:\\Tests\\ter...\\piccolo O punto ti ics ti 1",
+     "6 KB",
+     "Cartella",
+     "(Ò dic 14, 2026, 20:52 O punto ti ics ti see B -a-- • 6707 :",
+     "45eE",
+     "C:\\Tests\\teracopy\\tanti 40001 I punto ti ics ti 1 KB -a-- • 0354.",
+     "• F463",
+     "C:\\Tests\\terac...\\di esse ti tanti 2 76 MB",
+     "2 punto ti ics ti 2 KB -a-- • 5E5F :",
+     "C144",
+     "(Ò dic 14, 2026, 20:50",
+     "3 punto ti ics ti 2 KB -a-- • AD22 :",
+     "6ECB",
+     "C:\\Tests\\teracopy\\tanti 40001",
+     "C:\\Tests\\terac...\\di esse ti tanti 76 MB 4 punto ti ics ti 3 KB -a-- • ecc4 :",
+     "639c",
+     "(Ò dic 14, 2026, 20•A9 5 punto ti ics ti 4 KB -a-- • 7911 :",
+     "8ee9",
+     "7",
+     "C:\\Tests\\terac...\\di esse ti pochi 12 KB",
+     "(Ò dic 14, 2026, 20•A7"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "fine: Grillo+Maiusc+R (esplorazione)",
+    "detto": [
+     "Rivedo lo schermo",
+     "Revisione, 171 elementi. Frecce per scorrere, Invio per cliccare, Esc per uscire.",
+     "icona, in alto a sinistra"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "fine: esplorazione Giù 1",
+    "detto": [
+     "icona, in alto a sinistra"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "fine: esplorazione Giù 2",
+    "detto": [
+     "icona, in alto a sinistra"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "fine: esplorazione Giù 3",
+    "detto": [
+     "icona, prima di TeraCopy 4"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "fine: esplorazione Giù 4",
+    "detto": [
+     "icona, prima di TeraCopy 4"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "fine: esplorazione Giù 5",
+    "detto": [
+     "TeraCopy 4"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "fine: esplorazione Giù 6",
+    "detto": [
+     "OTT"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [
+     "Origine"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [
+     "Opzioni"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "esplorazione Invio: clic su Opzioni",
+    "detto": [
+     "Clic su Opzioni"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Grillo+Tab dopo il clic",
+    "detto": [
+     "testo"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50020,
+    "focus_classe": "Static",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 1 (Opzioni)",
+    "detto": [
+     "casella di controllo, selezionata"
+    ],
+    "focus_nome": "",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 2 (Opzioni)",
+    "detto": [
+     "REAPER Preferences. General, espanso"
+    ],
+    "focus_nome": "General",
+    "focus_tipo": 50024,
+    "focus_classe": "",
+    "primo_piano": "REAPER Preferences",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 3 (Opzioni)",
+    "detto": [
+     "Search preferences, campo di testo, vuoto"
+    ],
+    "focus_nome": "Search preferences",
+    "focus_tipo": 50004,
+    "focus_classe": "Edit",
+    "primo_piano": "REAPER Preferences",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 4 (Opzioni)",
+    "detto": [
+     "Search preferences, campo di testo, vuoto",
+     "fine"
+    ],
+    "focus_nome": "Search preferences",
+    "focus_tipo": 50004,
+    "focus_classe": "Edit",
+    "primo_piano": "REAPER Preferences",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 5 (Opzioni)",
+    "detto": [
+     "Find, pulsante",
+     "General, espanso"
+    ],
+    "focus_nome": "General",
+    "focus_tipo": 50024,
+    "focus_classe": "",
+    "primo_piano": "REAPER Preferences",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 6 (Opzioni)",
+    "detto": [
+     "Search preferences, campo di testo, vuoto",
+     "fine"
+    ],
+    "focus_nome": "Search preferences",
+    "focus_tipo": 50004,
+    "focus_classe": "Edit",
+    "primo_piano": "REAPER Preferences",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "opzioni: Grillo+Maiusc+B",
+    "detto": [
+     "Leggo dallo schermo",
+     "x",
+     "7/7 Language pack options",
+     "12 KB/ 12 KB configuration.",
+     "Free:",
+     "53,1 GB",
+     "Last project tabs",
+     "xxHash3-64",
+     "w versions of REAPER on startup",
+     "opening media from",
+     "artup @Skip animation",
+     "Ito Al termine:",
+     "when launching @When launching wth project/media",
+     "to nomi file Cl Esporta come HTML",
+     "list:",
+     "TeraCopy 4, finestra"
+    ],
+    "focus_nome": "TeraCopy 4",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "TeraCopy 4",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   }
+  ],
+  "secondi": 48.7
+ }
+}

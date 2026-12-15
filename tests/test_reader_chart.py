@@ -328,3 +328,86 @@ def test_the_meter_always_is_made_without_task_manager(meter_reader):
     m.l._meter_tick()
     assert len(MadeMeter.made) == 1 and m.l._meter.running
     assert m.module.meter is m.l._meter
+
+
+# --- an assistant's question while the keys are the reader's ------------------------------------
+
+VK_Y, VK_N = ord("Y"), ord("N")
+
+
+@pytest.fixture
+def asked(chart_reader):
+    """The chart reader with a queue of its own: what the keys' capture puts there is run by type()."""
+    c = chart_reader
+    c.l.channel = SimpleNamespace(send=c.l.sent.append)
+
+    def question(text="Spengo il PC"):
+        c.l._channel({"t": "conferma", "testo": text})
+        c.l._confirm_asked -= 1.0  # the question has been heard
+
+    def press(vk):
+        c.l.voice.spoken.clear()
+        c.l.keys.capture(vk, "")
+        job = c.l._q.get_nowait()
+        getattr(c.l, c.reader._JOBS[job[0]])(*job[1:])
+        return c.l.voice.spoken
+
+    c.question, c.press = question, press
+    return c
+
+
+@pytest.mark.parametrize("answer", ["key", "channel"])
+def test_the_exploration_goes_on_after_a_question(asked, answer):
+    from grillo import chart
+
+    c = asked
+    c.l.explore_chart()
+    c.question("Cancello il file")
+    c.question()  # another question in its place: the keys still go back to the chart
+    if answer == "key":
+        c.press(VK_N)
+    else:
+        c.l._channel({"t": "conferma_chiusa", "scaduta": True})
+    assert c.l._confirm_asked is None
+    assert c.press(VK_LEFT) == [chart.point_phrase(_charts()[0], 0, 1)]
+
+
+def test_after_a_question_the_keys_go_back_to_the_app(asked):
+    c = asked
+    c.question()
+    c.press(VK_Y)
+    assert c.l.keys.capture is None and c.l.sent[-1]["v"] is True
+
+
+@pytest.mark.parametrize("command", ["explore_chart", "find", "ask", "label", "review"])
+def test_a_question_keeps_its_keys(asked, command, language):
+    from grillo.i18n import _
+
+    c = asked
+    c.question()
+    c.l.voice.spoken.clear()
+    getattr(c.l, command)()
+    assert c.l.voice.spoken == [_("A question is waiting: answer it first, then try again")]
+    assert c.l._chart is None
+    c.press(VK_Y)
+    assert c.l.sent[-1]["v"] is True and c.l.keys.capture is None
+
+
+def test_a_mode_that_ends_during_a_question_does_not_come_back(asked):
+    """Esc typed in the chart just before the question is taken from the queue after it."""
+    c = asked
+    c.l.explore_chart()
+    c.question()
+    c.l._capture(VK_ESC, "", 0.0)
+    assert c.l._chart is None
+    c.press(VK_Y)  # the question still has the keys
+    assert c.l.sent[-1]["v"] is True and c.l.keys.capture is None
+
+
+def test_a_name_proposed_during_a_question_waits_for_the_answer(asked):
+    c = asked
+    c.question()
+    c.l._proposed_name(c.l._open_request, {"nome": ""}, "Invia")
+    c.press(VK_Y)
+    assert c.l.sent[-1]["v"] is True
+    assert c.press(VK_ESC) and c.l.keys.capture is None  # now the keys are for the name

@@ -148,3 +148,44 @@ def test_on_the_mac_touchpad_mode_stays_off(fake_reader):
     fake_reader.touchpad_mode()
     assert fake_reader.touchpad is None
     assert _("Touchpad mode is not available on the Mac yet") in fake_reader.voice.spoken
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS")
+@pytest.mark.parametrize("word", [True, False])
+def test_the_rotor_arrow_on_the_mac(fake_reader, reader, monkeypatch, word):
+    """By word it is Option+arrow (Ctrl+arrow changes Space). The user is holding Option: the arrow says by itself
+    which modifiers it has, and no Option is let go in the user's place."""
+    import Quartz as Q
+
+    from types import SimpleNamespace
+
+    posted = []
+    monkeypatch.setattr(Q, "CGEventPost", lambda where, e: posted.append(
+        (Q.CGEventGetIntegerValueField(e, Q.kCGKeyboardEventKeycode), Q.CGEventGetType(e) == Q.kCGEventKeyDown,
+         Q.CGEventGetFlags(e))))
+    fake_reader.keys = SimpleNamespace(_down={0x12})  # Option, held for Grillo+Option+arrow
+    fake_reader._rotor_arrow(0x27, word)
+    assert [(code, down) for code, down, flags in posted] == [(124, True), (124, False)]
+    modifiers = (Q.kCGEventFlagMaskAlternate | Q.kCGEventFlagMaskControl | Q.kCGEventFlagMaskShift
+                 | Q.kCGEventFlagMaskCommand)
+    assert {flags & modifiers for code, down, flags in posted} == {Q.kCGEventFlagMaskAlternate if word else 0}
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS")
+def test_each_turn_of_the_reader_frees_its_mac_objects(reader, monkeypatch):
+    done = []
+
+    class Pool:
+        def __enter__(self):
+            done.append("in")
+
+        def __exit__(self, *error):
+            done.append("out")
+
+    monkeypatch.setattr(reader, "_pool", Pool)
+    closed = threading.Event()
+    for turn, __ in enumerate(reader._turns(closed)):
+        done.append("turn")
+        if turn == 1:
+            closed.set()
+    assert done == ["in", "turn", "out"] * 2

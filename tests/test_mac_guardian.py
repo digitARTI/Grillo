@@ -115,11 +115,58 @@ def test_a_new_start_is_watched_even_after_a_clean_exit(tmp_path, monkeypatch):
     guardian.bye(hb)  # the clean exit of the run before
     p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.3)"])  # the new reader, soon dead
     with monkeypatch.context() as m:
-        m.setattr(guardian.subprocess, "Popen", lambda *a, **k: "guardian")
-        assert guardian.start(hb) == "guardian"
+        real = subprocess.Popen
+        m.setattr(guardian.subprocess, "Popen", lambda args, **k: real([sys.executable, "-c", "print('ready')"], **k))
+        guardian.start(hb).wait()
     assert hb.read_text() == "beat"  # the new run is alive, not gone
     guardian.beat(hb)
     assert hb.read_text() == "beat"
     calls = []
     assert guardian.watch(p.pid, hb, timeout=5, every=0.05, restore=lambda: calls.append(1)) == "dead"
     assert calls == [1]
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """guardian.start with a process of the test's in place of the real guardian, which would touch VoiceOver: what it
+    runs is code[0], how it was asked is in asked."""
+    asked, code, made = [], ["print('ready', flush=True); import time; time.sleep(20)"], []
+    real = subprocess.Popen
+
+    def popen(args, **options):
+        asked.append((args, options))
+        made.append(real([sys.executable, "-c", code[0]], **options))
+        return made[-1]
+
+    monkeypatch.setattr(guardian.subprocess, "Popen", popen)
+    yield asked, code
+    for p in made:
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+
+
+def test_the_guardian_starts_from_any_folder(started, tmp_path, monkeypatch):
+    asked, code = started
+    monkeypatch.chdir(tmp_path)
+    assert guardian.start(tmp_path / "hb").poll() is None
+    args, options = asked[0]
+    monkeypatch.undo()  # the real Popen: --help does nothing but load the module
+    out = subprocess.run([*args[:3], "--help"], cwd=options["cwd"] or tmp_path, capture_output=True, text=True)
+    assert out.returncode == 0 and "--heartbeat" in out.stdout
+
+
+def test_a_guardian_that_leaves_at_once_is_not_started(started, tmp_path):
+    asked, code = started
+    code[0] = "raise SystemExit(1)"
+    with pytest.raises(OSError):
+        guardian.start(tmp_path / "hb")
+
+
+def test_the_guardian_says_ready_and_leaves_no_file_behind(tmp_path, monkeypatch, capsys):
+    hb = tmp_path / "hb"
+    guardian.beat(hb)
+    said = []
+    monkeypatch.setattr(guardian, "watch", lambda *a, **k: said.append(capsys.readouterr().out) or "bye")
+    guardian.main(["--pid", "1", "--heartbeat", str(hb)])
+    assert said == ["ready\n"] and not hb.exists()

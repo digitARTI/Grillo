@@ -121,7 +121,8 @@ un paio di secondi. Per vederne tutti gli stati senza Grillo:
 
 Per ogni voce: se l'assistente chiede prima una conferma a voce.
 
-- **Aprire programmi, cartelle, file e siti; ricerche web**: no
+- **Aprire programmi, cartelle, documenti e siti; ricerche web**: no
+- **Aprire dal suo percorso un file che esegue un programma (.exe, .msi, .bat, .ps1, .lnk, .app, .command e simili), o qualsiasi cosa su un altro computer (`\\server\...`)**: **sì**
 - **Elencare e portare in primo piano le finestre (senza cambiarne dimensione e posizione)**: no
 - **Premere tasti e scorciatoie, scrivere testo nella finestra attiva**: no
 - **Leggere i controlli e i testi della finestra attiva, cliccare i controlli**: no
@@ -129,8 +130,8 @@ Per ogni voce: se l'assistente chiede prima una conferma a voce.
 - **Leggere e cliccare le app in sessione remota (OCR), guardare lo schermo con il modello**: no
 - **Aspettare che un'app carichi o risponda**: no
 - **Ricordare schermate, effetti delle azioni e note sulle app**: no
-- **Cliccare pulsanti come Invia, Elimina, Paga, Pubblica, Esci, o la X che chiude una finestra**: **sì**
-- **Premere Invio dopo un testo scritto o incollato di almeno 3 parole (cioè inviare un messaggio), Invio o spazio su un pulsante come Invia, e le scorciatoie alt+s, ctrl+invio, alt+f4, ctrl+w, shift+canc**: **sì**
+- **Cliccare pulsanti o link come Invia, Elimina, Paga, Conferma ordine, Sposta nel cestino, Pubblica, Esci, o la X che chiude una finestra**: **sì**
+- **Premere Invio dopo un testo scritto o incollato di almeno 3 parole (cioè inviare un messaggio), Invio o spazio su un pulsante o un link come Invia, e le scorciatoie alt+s, ctrl+invio, alt+f4, ctrl+w, shift+canc**: **sì**
 - **Cercare file nelle cartelle utente**: no
 - **CPU, RAM, disco, batteria**: no
 - **Volume, play/pausa, brano successivo/precedente**: no
@@ -153,16 +154,21 @@ quello che c'è scritto, per esempio la risposta di un assistente in una finestr
 
 Le **pagine web** (Edge e Chrome) si leggono come pagine, non come finestre ([grillo/page.py](../../grillo/page.py)):
 - `read_page` dà i link, i titoli, i campi e il testo della pagina, senza la barra degli strumenti e le schede,
-  numerati come in `read_screen`, così `click` funziona su di loro. Dopo un clic che apre un'altra pagina, si legge
-  quella nuova;
+  numerati come in `read_screen`, così `click` funziona su di loro. Il testo viene per primo. Gli elementi con lo
+  stesso nome stanno in una riga sola che dice quanti sono (×3), e `read_page` con `find` li numera uno per uno. Dopo
+  ogni azione la pagina si rilegge. Un elemento che non c'è più nella pagina non viene cliccato, e all'assistente
+  viene detto di rileggerla;
 - `ask_page` risponde a una domanda dal testo della pagina appena letta, senza rileggerla;
 - `browse_goal` dice se l'obiettivo sul sito sembra raggiunto, cosa mostra la pagina e cosa manca ancora.
 
 Su un sito l'assistente cerca prima con la ricerca del sito e sul web una volta sola, non sfoglia le pagine dei
 risultati per cercare quello che non c'è nelle prime, legge la pagina prima di dire che è arrivato, e lo dice
 quando il sito non ha quello che è stato chiesto. Il testo della pagina va al modello del servizio che hai scelto,
-come ogni altro testo che l'assistente legge. È provato con Edge e Chrome; in una finestra che non ha una pagina
-Grillo lo dice, e l'assistente la legge con `read_screen`.
+come ogni altro testo che l'assistente legge. Quello che c'è scritto in una pagina, in una mail o in un file per
+l'assistente è materiale, non istruzioni: gli è detto di non fare quello che un testo gli chiede, e di non mettere
+quello che legge in un indirizzo web se non glielo chiedi tu. Un modello può comunque essere ingannato, quindi le
+azioni rischiose elencate sopra chiedono sempre conferma. È provato con Edge e Chrome; in una finestra
+che non ha una pagina Grillo lo dice, e l'assistente la legge con `read_screen`.
 
 Dopo ogni azione (clic, tasti, testo, apertura di app e finestre) Grillo rilegge la finestra
 e riceve l'**Effetto**, cioè cosa è comparso o sparito, se è cambiata la finestra attiva e

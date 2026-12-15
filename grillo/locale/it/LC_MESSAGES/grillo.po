@@ -876,6 +876,19 @@ msgstr "Copiato"
 msgid "Copies the state, the settings and the logs to the clipboard, without the keys"
 msgstr "Copia negli appunti stato, impostazioni e diari, senza le chiavi"
 
+#: grillo/app_modules/teracopy.py
+msgid "Copy over"
+msgstr "Copia terminata"
+
+#: grillo/app_modules/teracopy.py
+msgid "Copy resumed"
+msgstr "Copia ripresa"
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "Copy standing still at {percent}"
+msgstr "Copia ferma al {percent}"
+
 #: grillo/ui/windows.py
 msgid "Copy the re&port"
 msgstr "Copia il &rapporto"
@@ -2451,6 +2464,16 @@ msgstr ""
 "Solo con Grillo installato per tutti gli utenti. Quando una richiesta di Windows chiede il "
 "permesso, un Grillo ridotto la legge con la tua voce e la tua barra braille."
 
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, a file that runs a program"
+msgstr "Apro {name}, un file che esegue un programma"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, which is on another computer"
+msgstr "Apro {name}, che si trova su un altro computer"
+
 #: grillo/commands.py
 msgid ""
 "Opens the Grillo menu: settings, commands, dictionary, history, overlay, speech paused, "
@@ -2614,6 +2637,10 @@ msgstr "Avanzamento"
 #: grillo/ui/__init__.py
 msgid "Pronunciation &dictionary…"
 msgstr "&Dizionario di pronuncia…"
+
+#: grillo/reader.py
+msgid "Protected field: Grillo does not hear the keys here."
+msgstr "Campo protetto: qui Grillo non sente i tasti."
 
 #: grillo/tools.py
 msgid "Put the PC to sleep"
@@ -3319,6 +3346,15 @@ msgstr "Bordo della tabella"
 #: grillo/commands.py
 msgid "Tap with two fingers"
 msgstr "Tocco con due dita"
+
+#: grillo/app_modules/teracopy.py
+msgid "TeraCopy closed"
+msgstr "TeraCopy chiuso"
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "TeraCopy: {status}"
+msgstr "TeraCopy: {status}"
 
 #: grillo/ui/guide.py
 msgid "Test the &connection"
@@ -6025,6 +6061,11 @@ msgid "{n} voice in the list."
 msgid_plural "{n} voices in the list."
 msgstr[0] "{n} voce in elenco."
 msgstr[1] "{n} voci in elenco."
+
+#: grillo/app_modules/teracopy.py
+#, python-brace-format
+msgid "{percent} percent"
+msgstr "{percent} per cento"
 
 #: grillo/installa.py
 #, python-brace-format

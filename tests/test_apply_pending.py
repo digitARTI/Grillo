@@ -1092,6 +1092,41 @@ def test_request_runs_the_task_and_returns_the_outcome(env, monkeypatch):
     assert list(env.inbox.rglob("*")) == []  # the user cleaned his own files
 
 
+def _ignoring_first(env, monkeypatch, later=SimpleNamespace(returncode=0, stdout="", stderr="")):
+    """schtasks while the task already runs (IgnoreNew): the first /run says yes and starts nothing."""
+    started = _fake_schtasks(env, monkeypatch)
+    serve = system_task.subprocess.run
+
+    def run(command, **kwargs):
+        if not started:
+            started.append(command)
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        serve(command, **kwargs)
+        return later
+    monkeypatch.setattr(system_task.subprocess, "run", run)
+    monkeypatch.setattr(system_task, "RUN_AGAIN", 0.3)
+    return started
+
+
+def test_request_asks_again_when_the_task_was_already_running(env, monkeypatch):
+    started = _ignoring_first(env, monkeypatch)
+    result = system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=10)
+    assert result["esito"] == "rifiutato" and len(started) == 2
+
+
+def test_a_failed_second_ask_does_not_end_the_wait(env, monkeypatch):
+    started = _ignoring_first(env, monkeypatch, later=SimpleNamespace(returncode=1, stdout="", stderr="x"))
+    result = system_task.request({"azione": "voce", "nome": "kokoro"}, [], timeout=10)
+    assert result["esito"] == "rifiutato" and len(started) == 2
+
+
+def test_a_request_already_served_is_not_served_by_a_second_run(env, monkeypatch):
+    (env.inbox / "richiesta.json").write_text(json.dumps({"azione": "voce", "nome": "kokoro", "id": str(uuid.uuid4())}),
+                                              encoding="utf-8")
+    assert len(apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False)) == 1
+    assert apply_pending.run(env.root, _users(env), env.state, env.keys, lambda sid: False) == {}
+
+
 def test_request_does_not_take_someone_elses_outcome(env, monkeypatch):
     monkeypatch.setattr(system_task.subprocess, "run", lambda *a, **k: SimpleNamespace(returncode=0, stdout="", stderr=""))
     (env.state / "esiti").mkdir()

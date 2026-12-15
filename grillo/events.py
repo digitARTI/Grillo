@@ -20,7 +20,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import command_gate, focus, menu, lines
+from . import command_gate, focus, menu, lines, secure_mode
 
 # comtypes and pythoncom, when they are loaded, initialize COM on the thread that loads them, and
 # usually in "apartment" mode: there the UI Automation events arrive only if the thread pumps
@@ -286,6 +286,15 @@ def _focus_now_here() -> dict | None:
         elif focus.glued(d.get("nome") or ""):
             d["nome"] = focus.split_heading(d["nome"], _inner_texts(el))
     if not d.get("nome"):
+        if d.get("tipo") in focus.CHOICES and d.get("hwnd"):
+            label = _label_beside(int(d["hwnd"]))
+            if label:
+                d["nome"] = label  # the classic label next to it (TeraCopy's options)
+        elif d.get("tipo") == 50007:
+            text = _item_from_pixels(d)
+            if text:
+                d["nome"] = text  # an item the program draws itself (TeraCopy's Copy & Paste)
+    if not d.get("nome"):
         name = focus.container_name(d, _parent(el))
         if name:
             d["nome"] = name  # the group it fills gives the name (the Search button of Task View)
@@ -298,6 +307,81 @@ def _focus_now_here() -> dict | None:
         if text:
             d["nome"], d["paragrafo"] = text[:2000], True
     return d
+
+
+LABELS_MAX = 400  # child windows looked at, at most, for the label of a control
+
+
+def _label_beside(hwnd: int) -> str:
+    """The text of the classic label to the right of a check box or radio button with no name (focus.label_beside).
+    Only the windows of the control's parent are looked at: Win32 calls, no UI Automation."""
+    u = ctypes.windll.user32
+    try:
+        parent = u.GetParent(wintypes.HWND(hwnd))
+        r = wintypes.RECT()
+        if not parent or not u.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(r)):
+            return ""
+        labels: list[tuple[str, tuple[int, int, int, int]]] = []
+        seen = [0]
+        cls, text = ctypes.create_unicode_buffer(32), ctypes.create_unicode_buffer(256)
+
+        def one(h, _):
+            seen[0] += 1
+            if seen[0] > LABELS_MAX:
+                return False
+            if h != hwnd and u.IsWindowVisible(h) and u.GetClassNameW(h, cls, 32) and cls.value == "Static":
+                q = wintypes.RECT()
+                if u.GetWindowTextW(h, text, 256) and u.GetWindowRect(h, ctypes.byref(q)):
+                    labels.append((text.value, (q.left, q.top, q.right, q.bottom)))
+            return True
+
+        # The type is made here, not when the module loads: macOS loads this module too, without WINFUNCTYPE.
+        visit = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(one)
+        u.EnumChildWindows(parent, visit, 0)
+        return focus.label_beside((r.left, r.top, r.right, r.bottom), labels)
+    except Exception:
+        log.debug("Label beside not read", exc_info=True)
+        return ""
+
+
+_pixel_items: dict[tuple, tuple[float, str]] = {}  # (pid, rid, rectangle) -> (when, text): OCR once per item
+PIXEL_ITEM_KEEP = 30.0   # seconds a text read from the pixels is reused
+PIXEL_EMPTY_KEEP = 1.0   # seconds an empty reading is: perhaps the window was not painted yet
+PIXEL_ITEM_MAX = 64      # items remembered at most
+
+
+def _item_from_pixels(d: dict) -> str:
+    """The text of a list item without a name, read with OCR from its rectangle (0.1-0.3 s, then remembered).
+    Never in the copy on the secure desktop, which runs as SYSTEM: it must not load the OCR libraries."""
+    if secure_mode.ACTIVE:
+        return ""
+    rect = d.get("rect") or ()
+    if len(rect) != 4:
+        return ""
+    left, top, width, height = rect
+    if not (4 <= height <= 200 and 8 <= width <= 2000):
+        return ""
+    try:
+        rid = tuple(d.get("rid") or ())
+    except TypeError:
+        rid = ()
+    key, now = (d.get("pid"), rid, tuple(rect)), time.monotonic()
+    found = _pixel_items.get(key)
+    if found and now - found[0] < (PIXEL_ITEM_KEEP if found[1] else PIXEL_EMPTY_KEEP):
+        return found[1]
+    try:
+        from . import ocr
+
+        # Always the Windows engine: the other takes 1-3 s, and the focus is given up after FOCUS_WAIT.
+        read = ocr.read((left, top, left + width, top + height), engine="windows")
+        text = focus.item_text([s for s, __ in read])
+    except Exception:
+        log.debug("List item not read from the pixels", exc_info=True)
+        return ""
+    if len(_pixel_items) >= PIXEL_ITEM_MAX:
+        _pixel_items.clear()
+    _pixel_items[key] = (now, text)
+    return text
 
 
 def _columns(el, name: str) -> list[str]:
@@ -379,8 +463,12 @@ def _chosen_item(el) -> str:
         return ""
 
 
+SELECTION_MAX = 100_000  # characters of a selection, at most: the reader compares it with the one before
+
+
 def selection() -> str:
-    """The selected text in the element that has the focus, if it exposes the text."""
+    """The selected text in the element that has the focus, if it exposes the text. As it is, with its spaces and
+    line breaks: the reader says what changed from one key to the next, and that may be only a space."""
     try:
         from comtypes.gen.UIAutomationClient import IUIAutomationTextPattern
 
@@ -389,7 +477,8 @@ def selection() -> str:
         if not pattern:
             return ""
         zone = pattern.QueryInterface(IUIAutomationTextPattern).GetSelection()
-        return " ".join(zone.GetElement(i).GetText(2000) for i in range(zone.Length)).strip()
+        pieces = (zone.GetElement(i).GetText(SELECTION_MAX) for i in range(zone.Length))
+        return " ".join(p for p in pieces if p)[:SELECTION_MAX]
     except Exception:
         return ""
 

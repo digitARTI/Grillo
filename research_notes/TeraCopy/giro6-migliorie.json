@@ -1,0 +1,391 @@
+{
+ "pausa": {
+  "note": [
+   "window «19,8% done (2,4 MB/s) - TeraCopy», class TeraCopy3, process teracopy, elevated False",
+   "title in pause «35,4% done (0 B/s) - TeraCopy»",
+   "title at the end «TeraCopy 4»"
+  ],
+  "riassunto": {
+   "passi": 4,
+   "passi_ok": 4,
+   "muti": 0,
+   "navigazione": 0,
+   "focus_senza_nome": 0,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [
+     "0,0% done (0 B/s) - TeraCopy, finestra"
+    ],
+    "ok": true,
+    "muto": false
+   },
+   {
+    "passo": "clic su pausa, poi 6 s",
+    "detto": [
+     "Copia ferma al 35 per cento"
+    ],
+    "focus_nome": "35,4% done (0 B/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "35,4% done (0 B/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "clic su riprendi, poi 3 s",
+    "detto": [
+     "Copia ripresa"
+    ],
+    "focus_nome": "48,9% done (2,0 MB/s) - TeraCopy",
+    "focus_tipo": 50032,
+    "focus_classe": "TeraCopy3",
+    "primo_piano": "48,9% done (2,0 MB/s) - TeraCopy",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "detto da solo fino alla fine",
+    "detto": [
+     "testo",
+     "TeraCopy: Copio: completato"
+    ],
+    "ok": true
+   }
+  ],
+  "secondi": 30.5
+ },
+ "conflitto": {
+  "errore": "no window appeared"
+ },
+ "opzioni": {
+  "note": [
+   "window «TeraCopy 4», class TeraCopy3, process teracopy, elevated False",
+   "tree:     [50000] «Risultato» cls=Button id=87 kb=1 |     [50000] «Origine» cls=Button id=84 kb=1 |     [50000] «Copied: 4» cls=Button id=262 kb=1 |     [50000] «Destinaz.» cls=Button id=83 kb=1 |     [50000] «Successivo» cls=Button id=10 kb=1 |     [50000] «Verifica» cls=Button id=11 kb=1 |     [50000] «xxHash3-64» cls=Button id=39 kb=1 |     [50000] «≡» cls=Button id=25 kb=1 |     [50000] «Checksums» cls=Button id=95 kb=1 |     [50000] «Export» cls=Button id=26 kb=1 |     [50002] «Scorrimento automatico» cls=Button id=144 kb=1 |     [50000] «Tutte le voci» cls=Button id=24 kb=1 | win32: Static «» vis=1; Static «Test path» vis=0; ListBox «» vis=1; Static «» vis=0; Static «» vis=0; Static «» vis=0; Static «» vis=1; Static «» vis=0; Button «Risultato» vis=1; Button «Origine» vis=1; Static «Copio: completato» vis=1; Button «Nessun file aggiunto» vis=0; Button «» vis=0; Button «Copied: 4» vis=1; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Static «C:\\Tests\\teracopy\\pochi» vis=1; Static «4 / 4» vis=1; Button «Destinaz.» vis=1; Static «C:\\Tests\\teracopy\\dst_pochi3» vis=1; Static «Free: 65,4 GB» vis=1; Static «300 B / 300 B» vis=1; Button «Successivo» vis=1; Button «Verifica» vis=1; Button «Verifica» vis=0; Button «» vis=0; Button «Verifica» vis=0; Button «Elimina...» vis=0; Button «xxHash3-64» vis=1; Static «» vis=1; Button «≡» vis=1; Button «Checksums» vis=1; Button «Export» vis=1; Button «Scorrimento automatico» vis=1; Button «Tutte le voci» vis=1; Static «» vis=1; Static «» vis=0; Static «» vis=0; Edit «» vis=0; Button «+» vis=0; Button «Sfoglia...» vis=0; Static «Preferiti & Recenti» vis=0; Static «Gestori di file» vis=0; ListBox «» vis=0; ListBox «» vis=0; Static «» vis=0; Static «Trasferimento» vis=0; Static «Opzioni di trasferimento» vis=0; Static «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Static «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Static «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Static «» vis=0; Button «» vis=0; Button «» vis=0; Button «» vis=0; Static «File & cartelle» vis=0; Static «Dati» vis=0; Static «Attributi» vis=0; Static «Data e ora» vis=0; Static «Flussi» vis=0; Static «Sicurezza» vis=0; Static «ACL» vis=0; Static «Proprietario ↑» vis=0; Static «Audit ↑» vis=0; Static «Al termine: » vis=0; Button «10 x 1,0 MB» vis=0; Static «dimensione buffer» vis=0; Edit «» vis=0; msctls_updown32 «» vis=0; Static «threads  =  20 MB per target» vis=0; Button «Hash: xxHash3-64» vis=0; Button «Chiedi in caso di conflitto nomi file» vis=0; Button «Verifica i file dopo il trasferimento» vis=0; Button «Verify skipped files after copying» vis=0; Button «Use volume shadow copy service ↑» vis=0; Button «Salva come predefinito» vis=0; Button «Ripristina ai valori predefiniti» vis=0; Button «Esporta come» vis=0; Button «HTML» vis=0; Button «Save checksum file» vis=0; Button «...» vis=0; Static «Opzioni Test» vis=0; Button «Memorizza/Verifica il checksum in ADS» vis=0; Static «Run scripts» vis=0; ListBox «» vis=0; ListBox «» vis=0; Static «Log      » vis=0; Static «» vis=0; ListBox «» vis=0"
+  ],
+  "riassunto": {
+   "passi": 25,
+   "passi_ok": 17,
+   "muti": 2,
+   "navigazione": 15,
+   "focus_senza_nome": 0,
+   "sconosciuto": 0
+  },
+  "passi": [
+   {
+    "passo": "apertura",
+    "detto": [
+     "TeraCopy 4. testo"
+    ],
+    "ok": true,
+    "muto": false
+   },
+   {
+    "passo": "Grillo+Maiusc+R",
+    "detto": [],
+    "focus_nome": "L'installazione di app solo da Microsoft Store consente di proteggere il disposi",
+    "focus_tipo": 50003,
+    "focus_classe": "ComboBox",
+    "primo_piano": "Impostazioni",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [],
+    "focus_nome": "L'installazione di app solo da Microsoft Store consente di proteggere il disposi",
+    "focus_tipo": 50003,
+    "focus_classe": "ComboBox",
+    "primo_piano": "Impostazioni",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [],
+    "focus_nome": "L'installazione di app solo da Microsoft Store consente di proteggere il disposi",
+    "focus_tipo": 50003,
+    "focus_classe": "ComboBox",
+    "primo_piano": "Impostazioni",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [],
+    "focus_nome": "L'installazione di app solo da Microsoft Store consente di proteggere il disposi",
+    "focus_tipo": 50003,
+    "focus_classe": "ComboBox",
+    "primo_piano": "Impostazioni",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [],
+    "focus_nome": "L'installazione di app solo da Microsoft Store consente di proteggere il disposi",
+    "focus_tipo": 50003,
+    "focus_classe": "ComboBox",
+    "primo_piano": "Impostazioni",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "esplorazione lettera O",
+    "detto": [],
+    "focus_nome": "L'installazione di app solo da Microsoft Store consente di proteggere il disposi",
+    "focus_tipo": 50003,
+    "focus_classe": "ComboBox",
+    "primo_piano": "Impostazioni",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "esplorazione Invio: clic su Opzioni",
+    "detto": [
+     "Ovunque, 1 di 4"
+    ],
+    "focus_nome": "Ovunque",
+    "focus_tipo": 50007,
+    "focus_classe": "ComboBoxItem",
+    "primo_piano": "Impostazioni",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Grillo+Tab dopo il clic",
+    "detto": [],
+    "focus_nome": "Ovunque",
+    "focus_tipo": 50007,
+    "focus_classe": "ComboBoxItem",
+    "primo_piano": "Impostazioni",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Tab 1 (Opzioni)",
+    "detto": [
+     "Alias di esecuzione App, collegamento"
+    ],
+    "focus_nome": "Alias di esecuzione App",
+    "focus_tipo": 50005,
+    "focus_classe": "Hyperlink",
+    "primo_piano": "Impostazioni",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 2 (Opzioni)",
+    "detto": [
+     "Casella di ricerca, Cerca in questo elenco, campo di testo, vuoto",
+     "App e funzionalità, 1 di 6"
+    ],
+    "focus_nome": "App e funzionalità",
+    "focus_tipo": 50007,
+    "focus_classe": "ListViewItem",
+    "primo_piano": "Impostazioni",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 3 (Opzioni)",
+    "detto": [
+     "L'installazione di app solo da Microsoft Store consente di proteggere il dispositivo., casella combinata, compresso, Ovunque"
+    ],
+    "focus_nome": "L'installazione di app solo da Microsoft Store consente di proteggere il disposi",
+    "focus_tipo": 50003,
+    "focus_classe": "ComboBox",
+    "primo_piano": "Impostazioni",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 4 (Opzioni)",
+    "detto": [
+     "*grillo stampa - Blocco note di Windows. Editor di testo, documento"
+    ],
+    "focus_nome": "Editor di testo",
+    "focus_tipo": 50030,
+    "focus_classe": "Edit",
+    "primo_piano": "*grillo stampa - Blocco note di Windows",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 5 (Opzioni)",
+    "detto": [
+     "Stampa, pulsante",
+     "Microsoft Print to PDF"
+    ],
+    "focus_nome": "Microsoft Print to PDF",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 6 (Opzioni)",
+    "detto": [
+     "Stampa su file, casella di controllo, non selezionata"
+    ],
+    "focus_nome": "Stampa su file",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 7 (Opzioni)",
+    "detto": [
+     "Preferenze, pulsante"
+    ],
+    "focus_nome": "Preferenze",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 8 (Opzioni)",
+    "detto": [
+     "Trova stampante..., pulsante"
+    ],
+    "focus_nome": "Trova stampante...",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 9 (Opzioni)",
+    "detto": [
+     "Numero di copie:, campo di testo, 1"
+    ],
+    "focus_nome": "Numero di copie:",
+    "focus_tipo": 50004,
+    "focus_classe": "Edit",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 10 (Opzioni)",
+    "detto": [
+     "Stampa, pulsante",
+     "Annulla, pulsante"
+    ],
+    "focus_nome": "Annulla",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 11 (Opzioni)",
+    "detto": [
+     "schede",
+     "Microsoft Print to PDF"
+    ],
+    "focus_nome": "Microsoft Print to PDF",
+    "focus_tipo": 50007,
+    "focus_classe": "",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 12 (Opzioni)",
+    "detto": [
+     "Stampa su file, casella di controllo, non selezionata"
+    ],
+    "focus_nome": "Stampa su file",
+    "focus_tipo": 50002,
+    "focus_classe": "Button",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 13 (Opzioni)",
+    "detto": [
+     "Preferenze, pulsante",
+     "Trova stampante..., pulsante"
+    ],
+    "focus_nome": "Trova stampante...",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "Stampa",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "Tab 14 (Opzioni)",
+    "detto": [],
+    "focus_nome": "Trova stampante...",
+    "focus_tipo": 50000,
+    "focus_classe": "Button",
+    "primo_piano": "Stampa",
+    "muto": true,
+    "sconosciuto": false,
+    "ok": false
+   },
+   {
+    "passo": "Grillo+B: finestra",
+    "detto": [
+     "*grillo stampa - Blocco note di Windows. Editor di testo, documento",
+     "Blocco note. Salva, pulsante"
+    ],
+    "focus_nome": "Salva",
+    "focus_tipo": 50000,
+    "focus_classe": "CCPushButton",
+    "primo_piano": "Blocco note",
+    "muto": false,
+    "sconosciuto": false,
+    "ok": true
+   },
+   {
+    "passo": "assistente: read_screen",
+    "ok": true,
+    "detto": [
+     "Window «Blocco note», active field: button «Salva»:\n[1] button «Salva» · center\n[2] button «Non salvare» · center\n[3] button «Annulla» · right\n[4] button «Chiudi» · top right\nTexts: «Salvare le modifiche a C:\\Users\\ADMINM~1\\AppData\\Local\\Temp\\grillo_sistema_p1ovvnot\\grillo stampa.txt?»"
+    ],
+    "controlli": 4,
+    "senza_nome": 0,
+    "testi": 1,
+    "ocr": false,
+    "ms": 124
+   }
+  ],
+  "secondi": 72.1
+ }
+}
