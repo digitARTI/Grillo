@@ -325,6 +325,28 @@ def test_a_drop_down_of_chrome(browser, modes, monkeypatch, focus_in_menu):
     assert l.voice.spoken == [reader.phrase(item), reader.phrase(browser.card)]
 
 
+def test_the_value_chosen_in_chrome_is_said_at_once(browser, modes):
+    """The order seen live: the item of the page's own menu, "Italia", gets the focus again after each key."""
+    l = browser.l
+    native = [Node("AXMenuItem", AXValue=v) for v in ("Italia", "Francia")]
+    stale = Node("AXMenuItem", AXValue="Italia")
+    menu, in_page = Node("AXMenu", native), Node("AXMenu", [stale, Node("AXMenuItem", AXValue="Francia")])
+    in_page.parent = browser.popup
+    browser.send(menu, "AXMenuOpened")
+    browser.focus(stale)
+    l._key_at, l._vk = time.perf_counter(), VK["giu"]
+    browser.focus(native[1])
+    browser.focus(stale)
+    l._key_at, l._vk = time.perf_counter(), VK["invio"]
+    browser.focus(stale)
+    browser.focus(stale)
+    l.now[0] = {**browser.card, "ha_valore": True, "valore": "Francia"}
+    browser.send(menu, "AXMenuClosed")
+    assert l.voice.spoken == [reader.phrase(events.menu_card(stale)), reader.phrase(events.menu_card(native[1])),
+                              reader.phrase(l.now[0])]  # without settle(): the value is not waited for
+    _given_back_once(browser, modes)
+
+
 def _choose_in_safari(b, value="Italia", key="invio"):
     """"Francia" under the arrows, then Enter: the focus goes through a group, the menu closes, and the button still has
     its old value."""

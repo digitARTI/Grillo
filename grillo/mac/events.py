@@ -813,6 +813,7 @@ class Signals(_Notifications):
     on_window: Callable[[int], None] | None = None
     on_field: Callable[[int], None] | None = None
     on_menu_open: Callable[[bool], None] | None = None
+    _items_said: frozenset[int] = frozenset()  # identities of the items said since a menu opened (see _stale_item)
 
     NAMES = ["AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
              "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXValueChanged", "AXMenuItemSelected",
@@ -835,15 +836,28 @@ class Signals(_Notifications):
 
     def _menu_opened(self, menu) -> None:
         self._open_menus[ax.identity(menu)] = menu
+        self._items_said = frozenset()
         if self.on_menu_open:
             self.on_menu_open(True)
 
     def _menus_closed(self) -> None:
         """No menu is open any more: said once."""
+        self._items_said = frozenset()
         if self._open_menus:
             self._open_menus.clear()
             if self.on_menu_open:
                 self.on_menu_open(False)
+
+    def _item_said(self, item) -> None:
+        if self._open_menus:
+            self._items_said |= {ax.identity(item)}
+
+    def _stale_item(self, item) -> bool:
+        """True for an item already said, of a menu that is not the open one. Chrome gives a drop-down two menus: the one
+        that opens, and the one of the page under the button, which sends the focus of its old item again at every key.
+        Its first time counts: it may be the only one to say where the arrows start from."""
+        return (bool(self._open_menus) and ax.identity(item) in self._items_said
+                and ax.identity(ax.attr(item, "AXParent")) not in self._open_menus)
 
     def _switched(self) -> None:
         if self.on_window:
@@ -879,13 +893,17 @@ class Signals(_Notifications):
                            if ax.attr(c, "AXRole") in _MENU_ROLES), None)
             d = menu_card(chosen) if chosen is not None else None
             if d:
+                self._item_said(chosen)
                 self.on_menu(d, t)
             return
         # AXMenuItemSelected is not an item walked to but one carried out, also by its shortcut (Cmd+W): it is not read.
         if self.on_menu and role in _MENU_ROLES:
+            if self._stale_item(element):
+                return
             d = menu_card(element)
             if d:
                 mark_focus(element)
+                self._item_said(element)
                 self.on_menu(d, t)
                 return
         if name in self._FOCUS:

@@ -563,6 +563,33 @@ def test_the_items_of_chrome_s_drop_down_have_their_text_in_the_value(signals):
     assert card("AXMenuItem", AXTitle="Apri", AXValue="altro")["nome"] == "Apri"
 
 
+def test_the_menu_chrome_keeps_in_the_page_does_not_repeat_its_item(signals):
+    """Chrome gives a drop-down two menus: the one that opens, and the one of the page under the button, that sends the
+    focus of its old item again on every key."""
+    def menu():
+        items = [Node("AXMenuItem", AXValue=v) for v in ("Italia", "Francia")]
+        return Node("AXMenu", items), items
+
+    (native, (italia, francia)), (in_page, (stale, _other)) = menu(), menu()
+    button, focus = Node("AXPopUpButton", [in_page], AXTitle="Paese"), "AXFocusedUIElementChanged"
+
+    def said(*notifications):
+        signals.menus.clear()
+        signals.said.clear()
+        for element, name in (*notifications, (Node("AXSlider"), "AXValueChanged")):
+            signals.notification(element, name, None)
+        assert soon(lambda: "cambio" in signals.said)  # all of them read
+        return [d["nome"] for d in signals.menus]
+
+    assert said((native, "AXMenuOpened"), (button, focus), (stale, focus)) == ["Italia"]  # it may be the only one
+    assert said((francia, focus), (stale, focus)) == ["Francia"]
+    assert events._last_focus[0] is francia
+    assert said((italia, focus), (stale, focus), (francia, focus)) == ["Italia", "Francia"]  # back up, and down
+    assert said((stale, focus), (stale, focus), (native, "AXMenuClosed"), (button, focus)) == []
+    assert said((native, "AXMenuOpened"), (stale, focus)) == ["Italia"]  # opened again: from the start
+    assert said((native, "AXMenuClosed"), (stale, focus), (stale, focus)) == ["Italia"] * 2  # no menu is open
+
+
 def test_a_chosen_menu_item_is_not_read(signals):
     """macOS says AXMenuItemSelected when an item is carried out, also by its shortcut (Cmd+W): the user is not in
     the menu. Only the focus is asked again."""
