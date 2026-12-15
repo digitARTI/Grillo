@@ -246,7 +246,8 @@ def check(source: Source = SOURCE, public_keys: tuple[str, ...] | None = None, n
             return None
         last_outcome = "ok"
         if base > now_base or not packages_ok(man.get("pacchetti_minimi", {})):
-            text = NeedsInstaller(_("Grillo {version} is available, but it needs the full package: download it from the releases page.").format(version=v))
+            text = NeedsInstaller(_("Grillo {version} is available, but it needs the full package: download it from the "
+                                    "releases page.").format(version=v))
             text.installer = _installer(v, url, source, public_keys)
             return text
         return Available(v, str(man.get("note", "")), base, man.get("pacchetti_minimi", {}), url[f"{name}.zip"],
@@ -267,9 +268,11 @@ def _installer(version: str, url: dict, source: Source, public_keys: tuple[str, 
     if name not in url or name + ".sig" not in url:
         return None
     try:
-        man = verify_manifest(_fetch(url[name], source, 1 << 16), _fetch(url[name + ".sig"], source, 1 << 10), public_keys)
+        manifest, signature = _fetch(url[name], source, 1 << 16), _fetch(url[name + ".sig"], source, 1 << 10)
+        man = verify_manifest(manifest, signature, public_keys)
         file, sha256, size = str(man["installatore"]), str(man["sha256"]), int(man["dimensione"])
-        if str(man["versione"]) != version or file not in (f"Grillo-Setup-{version}.exe", f"Grillo-Setup-{version}-unsigned.exe"):
+        names = (f"Grillo-Setup-{version}.exe", f"Grillo-Setup-{version}-unsigned.exe")
+        if str(man["versione"]) != version or file not in names:
             raise ErroreAggiornamento(_("The manifest does not match the release"))
         if not 0 < size <= MAX_INSTALLER:
             raise ErroreAggiornamento(_("The update is bigger than expected: I am not downloading it"))
@@ -305,7 +308,8 @@ def installer_ready(i: Installer, folder: Path) -> bool:
     return False
 
 
-def download_installer(i: Installer, folder: Path, source: Source = SOURCE, progress=None, stopped=lambda: False) -> Path | None:
+def download_installer(i: Installer, folder: Path, source: Source = SOURCE, progress=None,
+                       stopped=lambda: False) -> Path | None:
     """The installer in the folder, checked. It goes on from where an earlier download stopped, and tries again when the
     network drops. None if Grillo is closing (the piece stays for the next time)."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -347,7 +351,8 @@ def download_installer(i: Installer, folder: Path, source: Source = SOURCE, prog
             log.info("Installer download interrupted at %d bytes: %s", done, e)
         failures = 0 if done > before else failures + 1
         if failures >= INSTALLER_TRIES:
-            raise ErroreAggiornamento(_("The download of the installer stopped. Press Grillo plus U to go on from where it was."))
+            raise ErroreAggiornamento(_("The download of the installer stopped. Press Grillo plus U to go on from "
+                                        "where it was."))
         if done < i.size:
             time.sleep(min(2 * failures, 10))
     if done != i.size or h.hexdigest() != i.sha256:

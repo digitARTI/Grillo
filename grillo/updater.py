@@ -42,7 +42,7 @@ class Updater:
                  source: aggiorna.Source = aggiorna.SOURCE, keys: tuple[str, ...] | None = None,
                  version: str | None = None, base: int | None = None, mode: Callable[[], str] | None = None,
                  voices_folder: Path | None = None, open_item=None,
-                 open_installer: Callable[[Path], None] | None = None, installer_folder: Path | None = None,
+                 open_installer: Callable[[Path], object] | None = None, installer_folder: Path | None = None,
                  may_install: Callable[[], bool] = lambda: True):
         self.say, self.busy, self.relaunch, self.stopped, self.healthy, self.root = say, busy, relaunch, stopped, healthy, root
         self.source, self.keys, self.version, self.base = source, keys, version, base
@@ -52,6 +52,7 @@ class Updater:
         # Not in the install folder: the installer replaces or removes it while it runs.
         self.installer_folder = installer_folder or Path(tempfile.gettempdir()) / "Grillo-installatore"
         self._offered: tuple[str, float] = ("", 0.0)   # the installer offered, and until when a second press accepts it
+        self._opened = None                            # the process of the installer, once open
         self._percent: int | None = None               # of the installer being downloaded
         self._annunciate: set[str] = set()
         self._work_lock = threading.Lock()
@@ -187,8 +188,8 @@ class Updater:
         self._annunciate.add(key)
         if isinstance(r, str):
             if mode == "ask" and self._installer_of(r):
-                self.say(_("Grillo {version} is available. It needs the full installer: press Grillo plus U if you want "
-                           "to download it.").format(version=r.installer.version))
+                self.say(_("Grillo {version} is available. It needs the full installer: press Grillo plus U if you "
+                           "want to download it.").format(version=r.installer.version))
             else:
                 self.say(r)
         else:
@@ -261,23 +262,32 @@ class Updater:
     def _full_installer(self, i: aggiorna.Installer) -> None:
         """Nothing is downloaded without a yes: the first Grillo plus U says the size, a second one downloads, and when
         the installer is ready another one opens it."""
+        if self._opened is not None and self._opened.poll() is None:
+            self.say(_("The installer is already open."))
+            return
+        if aggiorna.installer_path(i, self.installer_folder).exists():  # the check reads 1.7 GB: not in silence
+            self.say(_("I am checking the installer."))
         if aggiorna.installer_ready(i, self.installer_folder):
             if self.busy():
                 self.say(_("The assistant is working: try again in a moment."))
                 return
-            self.say(_("I am opening the installer of Grillo {version}. It speaks by itself.").format(version=i.version))
+            self.say(_("I am opening the installer of Grillo {version}. It speaks by itself.").format(
+                version=i.version))
             if self.stopped.wait(RESTART_WAIT):
                 return
+            if self.busy():  # during the seconds of the sentence the user started working again
+                self.say(_("The assistant is working: try again in a moment."))
+                return
             try:
-                self.open_installer(aggiorna.installer_path(i, self.installer_folder))
+                self._opened = self.open_installer(aggiorna.installer_path(i, self.installer_folder))
             except Exception:
                 log.exception("The installer did not open")
                 self.say(_("I could not open the installer."))
             return
         version, until = self._offered
         if version != i.version or time.monotonic() > until:
-            self.say(_("Grillo {version} needs the full installer, about {mb} megabytes. To download it, press Grillo plus U "
-                       "again within two minutes.").format(version=i.version, mb=round(i.size / 1e6)))
+            self.say(_("Grillo {version} needs the full installer, about {mb} megabytes. To download it, press Grillo "
+                       "plus U again within two minutes.").format(version=i.version, mb=round(i.size / 1e6)))
             self._offered = (i.version, time.monotonic() + CONSENT)
             return
         self._offered = ("", 0.0)
@@ -297,7 +307,8 @@ class Updater:
         finally:
             self._percent = None
         if path:
-            self.say(_("The installer of Grillo {version} is ready. Press Grillo plus U to open it.").format(version=i.version))
+            self.say(_("The installer of Grillo {version} is ready. Press Grillo plus U to open it.").format(
+                version=i.version))
 
     def _forget_old_installers(self) -> None:
         """The installers of this version or of an earlier one are no longer needed."""

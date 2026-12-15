@@ -111,7 +111,8 @@ L'installatore ha un suo manifesto firmato, `grillo-X.Y.Z-installer.json` con il
 prima di aprire. Grillo indica ancora solo la pagina delle release quando la release non ha quel manifesto, in modo
 «avvisa» (nell'avviso giornaliero), quando gira come amministratore (l'installatore non lo riavvierebbe) e per un account
 standard di un'installazione per tutti gli utenti (l'installatore ne farebbe una seconda). Le versioni fino alla 0.2.6
-non conoscono questa strada.
+non conoscono questa strada. A chi ha installato la 0.2.6 (l'unica con `BASE` 5) Grillo dice che è già aggiornato: deve
+installare a mano una versione successiva.
 
 **Applicazione.** Un lanciatore, `avvio.py`, sta nella cartella di installazione, fuori da `grillo\`: un
 aggiornamento non lo sostituisce mai. Prima di avviare Grillo carica `grillo\aggiorna.py` dal suo percorso

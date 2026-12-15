@@ -1444,9 +1444,10 @@ def offered(spec: Setting, all_users: Callable[[], bool] | None = None) -> bool:
     if not spec.all_users_only:
         return True
     if all_users is None:
-        from . import install_mode
+        # The key too: an all-users install updated with the code only has no key: the switch would do nothing.
+        from . import ease_of_access
 
-        all_users = install_mode.all_users
+        return ease_of_access.registered_here(ROOT)
     return bool(all_users())
 
 

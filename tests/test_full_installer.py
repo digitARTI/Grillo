@@ -34,7 +34,8 @@ def site(tmp_path, monkeypatch):
     exe = tmp_path / NAME
     exe.write_bytes(CONTENT)
     manifest, signature = sign_installer.write_manifest(VERSION, exe, key.encode().hex(), tmp_path / "out", (public,))
-    code = json.dumps({"versione": VERSION, "base": 9, "pacchetti_minimi": {}, "sha256": "0" * 64, "dimensione": 1}).encode()
+    code = json.dumps({"versione": VERSION, "base": 9, "pacchetti_minimi": {}, "sha256": "0" * 64,
+                       "dimensione": 1}).encode()
     files = {f"grillo-{VERSION}.json": code, f"grillo-{VERSION}.json.sig": key.sign(code).signature,
              manifest.name: manifest.read_bytes(), signature.name: signature.read_bytes(), NAME: CONTENT}
     s = SimpleNamespace(files=files, ranges=[], cut=None, no_range=False, key=key, keys=(public,), asked=[])
@@ -48,7 +49,8 @@ def site(tmp_path, monkeypatch):
             s.asked.append(name)
             if name == "latest":
                 data = json.dumps({"tag_name": "v" + VERSION, "assets": [
-                    {"name": n, "browser_download_url": f"http://127.0.0.1:{server.server_port}/{n}"} for n in s.files]}).encode()
+                    {"name": n, "browser_download_url": f"http://127.0.0.1:{server.server_port}/{n}"}
+                    for n in s.files]}).encode()
             else:
                 data = s.files[name]
             since, asked = 0, self.headers.get("Range")
@@ -73,9 +75,10 @@ def site(tmp_path, monkeypatch):
 
 def _updater(site, tmp_path, **kw):
     said, opened = [], []
-    u = updater.Updater(said.append, kw.pop("busy", lambda: False), lambda: None, threading.Event(), lambda: True, tmp_path,
-                        site.source, site.keys, "0.2.7", 4, kw.pop("mode", lambda: "ask"),
-                        open_installer=opened.append, installer_folder=tmp_path / "inst", **kw)
+    process = SimpleNamespace(poll=lambda: process.code, code=None)
+    u = updater.Updater(said.append, kw.pop("busy", lambda: False), lambda: None, threading.Event(), lambda: True,
+                        tmp_path, site.source, site.keys, "0.2.7", 4, kw.pop("mode", lambda: "ask"),
+                        open_installer=lambda p: opened.append(p) or process, installer_folder=tmp_path / "inst", **kw)
     return u, said, opened
 
 
@@ -92,6 +95,11 @@ def test_nothing_is_downloaded_before_a_yes_and_nothing_is_opened_by_itself(site
     assert "Installer: 50 percent." in said and opened == []
     u.request()
     assert [p.read_bytes() for p in opened] == [CONTENT] and opened[0].suffix == ".exe"
+    u.request()   # never two installers together
+    assert len(opened) == 1 and said[-1] == "The installer is already open."
+    u._opened.code = 0
+    u.request()   # closed without installing: it opens again
+    assert len(opened) == 2
 
 
 def test_a_yes_that_comes_too_late_is_asked_again(site, tmp_path, monkeypatch):

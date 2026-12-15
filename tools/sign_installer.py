@@ -23,14 +23,16 @@ from grillo import aggiorna  # noqa: E402
 from publish_release import contains_key, key_outside_repo  # noqa: E402
 
 
-def write_manifest(version: str, installer: Path, key_hex: str, output: Path, keys: tuple[str, ...] = aggiorna.KEYS) -> list[Path]:
+def write_manifest(version: str, installer: Path, key_hex: str, output: Path,
+                   keys: tuple[str, ...] = aggiorna.KEYS) -> list[Path]:
     from nacl.signing import SigningKey
 
     if installer.name not in (f"Grillo-Setup-{version}.exe", f"Grillo-Setup-{version}-unsigned.exe"):
         raise SystemExit(f"{installer.name} is not the installer of version {version}")
     k = SigningKey(bytes.fromhex(key_hex))
     if k.verify_key.encode().hex() not in keys:
-        raise SystemExit("The key you sign with is not among KEYS in grillo/aggiorna.py: nobody would accept the installer.")
+        raise SystemExit("The key you sign with is not among KEYS in grillo/aggiorna.py: nobody would accept the "
+                         "installer.")
     size = installer.stat().st_size
     if not 0 < size <= aggiorna.MAX_INSTALLER:
         raise SystemExit(f"The installer is {size} bytes: Grillo would refuse it")

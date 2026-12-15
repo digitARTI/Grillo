@@ -111,7 +111,8 @@ The installer has its own signed manifest, `grillo-X.Y.Z-installer.json` with it
 `dimensione`, `sha256`): the signature is checked before the download, the size and the SHA-256 after it and again
 before opening. Grillo still only names the releases page when the release has no such manifest, in «notify» mode (in the
 daily notice), when it runs elevated (the installer would not start it again), and for a standard account of an all-users
-install (the installer would make a second one). Versions up to 0.2.6 do not know this way.
+install (the installer would make a second one). Versions up to 0.2.6 do not know this way. Who installed 0.2.6 (the only
+one with `BASE` 5) is told that it is up to date, and installs a later version by hand.
 
 **Applying.** A launcher, `avvio.py`, sits in the install folder, outside `grillo\`: an update never replaces it.
 Before starting Grillo it loads `grillo\aggiorna.py` from its path (standard library only) and renames `grillo\` to

@@ -124,6 +124,8 @@ it.VoiceInfoAllUsers=Grillo è un lettore di schermo e un assistente vocale. Si 
 ; the «Yes» / «Sì» button of that window, in the Windows language, which is also the installer's.
 en.VoiceAskAdmin=Your account is an administrator: I install Grillo for all the users of this PC, so it can also read the apps started as administrator. Windows now asks for permission in a window I cannot read: press Alt and Y to say yes, or Escape to say no.
 it.VoiceAskAdmin=Il tuo account è amministratore: installo Grillo per tutti gli utenti del PC, così legge anche le app avviate come amministratore. Ora Windows chiede il permesso in una finestra che non posso leggere: premi Alt e S per dire sì, oppure Esc per dire no.
+en.StaysAllUsers=Grillo is installed for all the users of this PC: only an administrator can update it. Nothing was changed.
+it.StaysAllUsers=Grillo è installato per tutti gli utenti di questo PC: solo un amministratore può aggiornarlo. Non è cambiato niente.
 en.VoiceStaysPerUser=Grillo is installed for your user only: it will not read the apps started as administrator.
 it.VoiceStaysPerUser=Grillo si installa solo per il tuo utente: non leggerà le app avviate come amministratore.
 en.VoiceFolder=Install folder: %1. Press Enter to keep it.
@@ -479,6 +481,9 @@ begin
   RemoveDir(Group);
 end;
 
+var
+  ComeBack: Boolean;  // InitializeSetup stopped the per-user Grillo: if nothing is installed, it starts again
+
 // Not elevated, interactive, not /CURRENTUSER, and the account is an administrator: the installer starts again with
 // /ALLUSERS through Windows' «runas» question, said by the voice first. If it starts, this one waits for it and
 // closes: it then removes the per-user install (as the user) and starts Grillo for all the users. If Windows says no or
@@ -527,8 +532,18 @@ begin
       StartGrillo(PerUserDir());  // nothing was installed: the reader comes back
     Result := False;
   end
+  else if AllUsersDir() <> '' then
+  begin
+    // A second install, for the user only, next to the one for all the users would be no update.
+    Log(Format('No install for all the users (%d), and there is already one: nothing is done', [Code]));
+    if Stopped then
+      StartGrillo(PerUserDir());
+    SuppressibleMsgBox(CustomMessage('StaysAllUsers'), mbInformation, MB_OK, IDOK);
+    Result := False;
+  end
   else
   begin
+    ComeBack := Stopped;
     Log(Format('No install for all the users (%d): for the user', [Code]));
     VoiceNote := CustomMessage('VoiceStaysPerUser');
   end;
@@ -562,6 +577,7 @@ begin
     Result := FmtMessage(CustomMessage('AllUsersFolder'), [App]);
     Exit;
   end;
+  ComeBack := False;  // from here the files change: the end of the install starts Grillo
   StopGrillo(App);  // an open Grillo keeps its files in use
   GrilloStopped := True;                // from here, if Grillo was reading, nobody reads: the installer speaks
   Result := '';
@@ -675,6 +691,8 @@ end;
 
 procedure DeinitializeSetup();
 begin
+  if ComeBack then
+    StartGrillo(PerUserDir());  // cancelled before copying anything: the user is not left without a reader
   VoiceWait(5000);  // the last sentence finishes even if the window closes at once
 end;
 

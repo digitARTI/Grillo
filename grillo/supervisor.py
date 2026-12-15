@@ -130,12 +130,12 @@ class Supervisor:
         self.exit.set()
 
     def _may_install(self) -> bool:
-        """Whether Grillo may offer the full installer. Not when it is elevated (the installer would touch no profile and
-        not start Grillo again), nor to a standard account of an all-users install (it would make a second one)."""
+        """Whether Grillo may offer the full installer. Not when it is elevated (the installer would touch no profile
+        and not start Grillo again), nor to a standard account of an all-users install (it would make a second one)."""
         token = self._token()
         return token == "limited" or (token != "elevated" and not install_mode.all_users(aggiorna._root()))
 
-    def _open_installer(self, path) -> None:
+    def _open_installer(self, path) -> subprocess.Popen:
         """Opens the full installer, which closes this Grillo by itself. It must come to the front (and so must the
         Windows prompt it opens): Windows allows it only to who had the last input, here an empty mouse movement."""
         from ctypes import wintypes
@@ -149,7 +149,8 @@ class Supervisor:
         empty = INPUT()
         user32.SendInput(1, ctypes.byref(empty), ctypes.sizeof(empty))
         p = subprocess.Popen([str(path)], cwd=str(path.parent), close_fds=True, env=self.restart_environment())
-        user32.AllowSetForegroundWindow(p.pid)
+        user32.AllowSetForegroundWindow(0xFFFFFFFF)  # anyone: Inno shows its window from a child process
+        return p
 
     @staticmethod
     def _to_start() -> list[str]:

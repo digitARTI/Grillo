@@ -1700,6 +1700,10 @@ msgid "I am already working on the update."
 msgstr "Sto già lavorando all'aggiornamento."
 
 #: grillo/updater.py
+msgid "I am checking the installer."
+msgstr "Controllo l'installatore."
+
+#: grillo/updater.py
 msgid "I am downloading the installer. You can keep working: I will tell you when it is ready."
 msgstr "Scarico l'installatore. Puoi continuare a lavorare: ti dico quando è pronto."
 
@@ -3616,6 +3620,10 @@ msgstr "Il file non si legge: {error}"
 #: grillo/apply_pending.py
 msgid "The installed version cannot be read"
 msgstr "Non riesco a leggere la versione installata"
+
+#: grillo/updater.py
+msgid "The installer is already open."
+msgstr "L'installatore è già aperto."
 
 #: grillo/updater.py
 #, python-brace-format
