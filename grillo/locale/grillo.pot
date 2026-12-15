@@ -1239,10 +1239,22 @@ msgstr ""
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr ""
 
+#: grillo/mac/startup.py
+msgid ""
+"Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
+" on the program you started Grillo from, then start Grillo again."
+msgstr ""
+
 #: grillo/__main__.py
 msgid ""
 "Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
 "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+
+#: grillo/mac/startup.py
+msgid ""
+"Grillo cannot read the windows yet: in System Settings, Privacy and security, Accessibility, turn"
+" on the program you started Grillo from, then start Grillo again."
 msgstr ""
 
 #: grillo/__main__.py
@@ -1410,6 +1422,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Grillo sounds"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Grillo speaks again."
 msgstr ""
 
 #: grillo/installa.py
@@ -2244,6 +2260,12 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Ollama, on the PC"
+msgstr ""
+
+#: grillo/commands.py
+msgid ""
+"On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows Grillo cannot read. "
+"Pressed again, it turns VoiceOver off and Grillo speaks again."
 msgstr ""
 
 #: grillo/settings.py
@@ -3160,6 +3182,11 @@ msgid "The Grillo key"
 msgstr ""
 
 #: grillo/reader.py
+#, python-brace-format
+msgid "The Grillo key is {key}."
+msgstr ""
+
+#: grillo/reader.py
 msgid "The Grillo menu is not available"
 msgstr ""
 
@@ -3726,7 +3753,7 @@ msgstr ""
 msgid "Touchpad mode did not start"
 msgstr ""
 
-#: grillo/touchpad.py
+#: grillo/reader.py grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
 msgstr ""
 
@@ -3929,6 +3956,22 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "Voice to download"
+msgstr ""
+
+#: grillo/mac/startup.py grillo/reader.py
+msgid "VoiceOver could not be turned off: two voices will overlap."
+msgstr ""
+
+#: grillo/reader.py
+msgid "VoiceOver could not be turned on."
+msgstr ""
+
+#: grillo/reader.py
+msgid "VoiceOver on. Grillo plus F5 to come back to Grillo."
+msgstr ""
+
+#: grillo/mac/startup.py
+msgid "VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."
 msgstr ""
 
 #: grillo/rotor.py grillo/settings.py
@@ -4521,6 +4564,10 @@ msgstr ""
 #: grillo/braille_presentation.py grillo/reader.py
 msgctxt "item with a check box"
 msgid "half checked"
+msgstr ""
+
+#: grillo/commands.py
+msgid "hands the Mac to VoiceOver, and back"
 msgstr ""
 
 #: grillo/reader.py

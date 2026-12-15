@@ -533,6 +533,8 @@ class Reader:
         real_say = self.voice.say
 
         def say_with_echo(text, *a, **k):
+            if self.with_voiceover:
+                return  # the Mac is in VoiceOver's hands (Grillo+F5): one voice at a time
             real_say(text, *a, **k)
             if text and threading.current_thread() is self._thread:
                 self._note_spoken(str(text))
@@ -609,6 +611,7 @@ class Reader:
         self._found_index = 0
         self._find = ""
         self._silent = False                # the last activation does not want "Fatto" (it comes from a web page)
+        self.with_voiceover = False         # macOS, Grillo+F5: VoiceOver reads, Grillo is silent until Grillo+F5
         self._typing_for = "cerca"             # what the text being typed to the reader is for
         self._open_request = 0                # the last thing asked of the model: old answers are thrown away
         self._spoken_choice: tuple[str, float] | None = None  # a chosen suggestion: said if the focus does not move
@@ -665,6 +668,8 @@ class Reader:
                                              self.keys.ready_flag))
 
     def _on_signal(self, kind: str, t: float) -> None:
+        if self.with_voiceover:
+            return
         # The "changes" arrive in bursts from the whole desktop: they count only right after a key.
         if kind == "cursore":
             if self._read:
@@ -694,6 +699,8 @@ class Reader:
     def _on_key(self, vk: int, ch: str) -> None:
         if vk in SHIFT | ALT | WIN:
             return  # alone they say nothing and do not interrupt: they are for composing other keys
+        if self.with_voiceover:
+            return  # VoiceOver echoes and interrupts itself
         self._input_at = time.perf_counter()
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
@@ -1765,6 +1772,8 @@ class Reader:
 
     def _command(self, ctrl: bool, shift: bool, vk: int, t: float, alt: bool = False) -> None:
         name = self.commands.get(commands.key(ctrl, shift, vk, alt))
+        if name and self.with_voiceover and commands.method(name[0]) != "hand_to_voiceover":
+            return  # with VoiceOver on, Grillo only waits for Grillo+F5
         if name:
             log.info("Command: %s", name[0])
             self._run_command(commands.method(name[0]), t, True)
@@ -2758,6 +2767,32 @@ class Reader:
         if self.voice.activate:
             self.voice.say(_("Speech on"))
 
+    def hand_to_voiceover(self) -> None:
+        """macOS: turns VoiceOver on and keeps Grillo silent (keys and voice), for the windows Grillo cannot read;
+        pressed again, turns VoiceOver off and Grillo speaks again."""
+        if not platform.MAC:
+            return
+        from .mac import safety
+
+        if not self.with_voiceover:
+            self.voice.say(_("VoiceOver on. Grillo plus F5 to come back to Grillo."), force=True)
+            try:
+                safety.voiceover(True)
+            except Exception:
+                log.exception("VoiceOver not turned on")
+                self.voice.say(_("VoiceOver could not be turned on."), force=True)
+                return
+            self.with_voiceover = True
+            return
+        self.with_voiceover = False
+        try:
+            safety.voiceover(False)
+        except Exception:
+            log.exception("VoiceOver not turned off")
+            self.voice.say(_("VoiceOver could not be turned off: two voices will overlap."), force=True)
+            return
+        self.voice.say(_("Grillo speaks again."), force=True)
+
     def help(self) -> None:
         """Opens the commands window, divided by topic and with the keys to change. Without an interface
         (the reader alone, or the interface crashed) it says them aloud, one after the other."""
@@ -2878,7 +2913,9 @@ def reader_present(yes: bool) -> bool:
 def _other_readers() -> list[str]:
     import psutil
 
-    known = {"nvda.exe": "NVDA", "narrator.exe": _("Narrator"), "jfw.exe": "JAWS"}
+    # On the Mac the other reader is VoiceOver: Grillo turns it off at the start, but it can be turned on again.
+    known = {"voiceover": "VoiceOver"} if platform.MAC else {"nvda.exe": "NVDA", "narrator.exe": _("Narrator"),
+                                                             "jfw.exe": "JAWS"}
     return sorted({known[p.info["name"].lower()] for p in psutil.process_iter(["name"])
                    if (p.info["name"] or "").lower() in known})
 
@@ -2921,15 +2958,44 @@ def main(with_channel: bool = False) -> None:
         if ctypes.get_last_error() == 183:
             print(_("The Grillo reader is already open."))
             return
+    if not platform.MAC:
+        _serve(with_channel, [])
+        return
+    from .mac import startup
+
+    notes: list[str] = []  # what the start has to tell, said with the greeting (the voice is not ready before)
+    session = startup.begin(notes.append)  # permissions, VoiceOver off, Caps Lock remapped, the guardian
+    try:
+        _serve(with_channel, notes)
+    finally:
+        session.end()
+
+
+def _wait_closed(closed: threading.Event, seconds: float) -> bool:
+    """Waits up to seconds for the reader to close. On macOS the main thread turns the run loop meanwhile: the
+    notifications of the app in front (NSWorkspace) and of the keyboard layout arrive only there."""
+    if not platform.MAC:
+        return closed.wait(seconds)
+    from Foundation import NSDate, NSRunLoop
+
+    end = time.monotonic() + seconds
+    NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(seconds))
+    rest = end - time.monotonic()  # a run loop with nothing to run returns at once
+    return closed.wait(rest) if rest > 0 else closed.is_set()
+
+
+def _serve(with_channel: bool, notes: list[str]) -> None:
+    """The reader from its start to its exit. notes: sentences to say after the greeting."""
     before = reader_present(True)
-    try:
-        receivers.remove_registration()  # the leftovers of a crash: JAWS's name with nobody behind it
-    except Exception:
-        log.exception("The JAWS registration left from before was not removed")
-    try:
-        touchpad.reset_if_needed()  # Grillo crashed in touchpad mode: the Windows gestures come back
-    except Exception:
-        log.exception("The touchpad gestures left from before were not restored")
+    if not platform.MAC:  # NVDA, JAWS and the touchpad gestures are Windows things
+        try:
+            receivers.remove_registration()  # the leftovers of a crash: JAWS's name with nobody behind it
+        except Exception:
+            log.exception("The JAWS registration left from before was not removed")
+        try:
+            touchpad.reset_if_needed()  # Grillo crashed in touchpad mode: the Windows gestures come back
+        except Exception:
+            log.exception("The touchpad gestures left from before were not restored")
     reader = Reader()
     core = None
     if with_channel:
@@ -2956,18 +3022,20 @@ def main(with_channel: bool = False) -> None:
         greeting = _("The Grillo reader has restarted.")
     else:
         greeting = _("Grillo is on. Press Grillo plus 1 for commands, plus N for the menu.")
+    if platform.MAC:
+        greeting += " " + _("The Grillo key is {key}.").format(key=reader.keys.grillo_name)
     if not getattr(reader.keys, "ok", True):
         greeting = _("Warning: the Grillo keyboard is not working. Close Grillo and open it again.")
     if others:
         greeting += " " + ngettext("{names} is also open: two voices will overlap.",
                                  "{names} are also open: two voices will overlap.",
                                  len(others)).format(names=_(" and ").join(others))
-    reader.voice.say(greeting)
+    reader.voice.say(" ".join([greeting] + notes))
     print(_("Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close.").format(key=reader.keys.grillo_name))
     try:
         known, last = set(others), time.monotonic()
-        while not reader.closed.wait(0.5):
-            if time.monotonic() - last > 30 and read("general.warn_other_readers"):
+        while not _wait_closed(reader.closed, 0.5):
+            if time.monotonic() - last > 30 and read("general.warn_other_readers") and not reader.with_voiceover:
                 last = time.monotonic()
                 try:  # another reader opened after Grillo: it is said once, not at every round
                     new_ones = set(_other_readers()) - known

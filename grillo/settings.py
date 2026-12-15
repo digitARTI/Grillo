@@ -343,7 +343,8 @@ def _schema() -> dict[str, Setting]:
            'the reader when its Piper voice is "same as the assistant".'), env=("PIPER_VOICE",))
 
     # --- Keyboard -------------------------------------------------------------------------------
-    add("keyboard.grillo_key", "testo", "both", N_("Grillo key"), "tastiera",
+    add("keyboard.grillo_key", "testo", "capslock" if sys.platform == "darwin" else "both", N_("Grillo key"),
+        "tastiera",
         N_("The key to hold down for the screen reader commands, like in NVDA."), process="lettore",
         immediately=True, choices=("both", "insert", "capslock", "applications", "scrolllock"),
         choice_names=(N_("Insert and Caps Lock"), N_("Insert"), N_("Caps Lock"), N_("The Applications key"),

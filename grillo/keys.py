@@ -105,6 +105,7 @@ TOGGLES = {0x14, 0x90, 0x91}  # Caps Lock, Num Lock, Scroll Lock: each press tur
 # Names of the keys used in the commands (see reader.COMMANDS).
 VK = {"tab": 0x09, "invio": 0x0D, "esc": 0x1B, "spazio": 0x20, "pagsu": 0x21, "paggiu": 0x22, "fine": 0x23,
       "inizio": 0x24, "sinistra": 0x25, "su": 0x26, "destra": 0x27, "giu": 0x28, "canc": 0x2E, "f1": 0x70, "f3": 0x72,
+      "f5": 0x74,
       "f12": 0x7B,
       **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"}}
 

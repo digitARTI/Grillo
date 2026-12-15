@@ -1285,21 +1285,39 @@ msgstr "Grillo"
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr "Grillo può partire da solo quando accedi a Windows."
 
+#: grillo/mac/startup.py
+msgid ""
+"Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
+" on the program you started Grillo from, then start Grillo again."
+msgstr ""
+"Grillo non può ancora sentire i tasti: in Impostazioni di Sistema, Privacy e sicurezza, "
+"Monitoraggio input, attiva il programma da cui hai avviato Grillo, poi riavvia Grillo."
+
 #: grillo/__main__.py
 msgid ""
 "Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
 "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."
 msgstr ""
-"Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e "
-"sicurezza, Accessibilità, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia Grillo."
+"Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e"
+" sicurezza, Accessibilità, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia"
+" Grillo."
+
+#: grillo/mac/startup.py
+msgid ""
+"Grillo cannot read the windows yet: in System Settings, Privacy and security, Accessibility, turn"
+" on the program you started Grillo from, then start Grillo again."
+msgstr ""
+"Grillo non può ancora leggere le finestre: in Impostazioni di Sistema, Privacy e sicurezza, "
+"Accessibilità, attiva il programma da cui hai avviato Grillo, poi riavvia Grillo."
 
 #: grillo/__main__.py
 msgid ""
 "Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
 "turn on the program you started Grillo from (Terminal), then start Grillo again."
 msgstr ""
-"Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, Registrazione "
-"schermo, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia Grillo."
+"Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, "
+"Registrazione schermo, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia "
+"Grillo."
 
 #: grillo/__main__.py
 msgid "Grillo cannot start. The details are in the Grillo logs folder."
@@ -1473,6 +1491,10 @@ msgstr "Le impostazioni di Grillo: valori, origini e problemi."
 #: grillo/settings.py
 msgid "Grillo sounds"
 msgstr "Suoni di Grillo"
+
+#: grillo/reader.py
+msgid "Grillo speaks again."
+msgstr "Grillo parla di nuovo."
 
 #: grillo/installa.py
 msgid "Grillo uninstalled"
@@ -2364,6 +2386,14 @@ msgstr "Spento"
 #: grillo/settings.py
 msgid "Ollama, on the PC"
 msgstr "Ollama, sul PC"
+
+#: grillo/commands.py
+msgid ""
+"On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows Grillo cannot read. "
+"Pressed again, it turns VoiceOver off and Grillo speaks again."
+msgstr ""
+"Sul Mac, accende VoiceOver e tiene Grillo in silenzio, per le finestre che Grillo non sa leggere."
+" Premuto di nuovo, spegne VoiceOver e Grillo torna a parlare."
 
 #: grillo/settings.py
 msgid "On the PC"
@@ -3299,6 +3329,11 @@ msgid "The Grillo key"
 msgstr "Il tasto Grillo"
 
 #: grillo/reader.py
+#, python-brace-format
+msgid "The Grillo key is {key}."
+msgstr "Il tasto Grillo è {key}."
+
+#: grillo/reader.py
 msgid "The Grillo menu is not available"
 msgstr "Il menu di Grillo non è disponibile"
 
@@ -3903,7 +3938,7 @@ msgstr "Troppo lungo da compitare"
 msgid "Touchpad mode did not start"
 msgstr "La modalità touchpad non è partita"
 
-#: grillo/touchpad.py
+#: grillo/reader.py grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
 msgstr "La modalità touchpad vuole Windows 11"
 
@@ -4121,6 +4156,22 @@ msgstr "Velocità della voce"
 #: grillo/ui/settings_window.py
 msgid "Voice to download"
 msgstr "Voce da scaricare"
+
+#: grillo/mac/startup.py grillo/reader.py
+msgid "VoiceOver could not be turned off: two voices will overlap."
+msgstr "Non sono riuscito a spegnere VoiceOver: le due voci si sovrappongono."
+
+#: grillo/reader.py
+msgid "VoiceOver could not be turned on."
+msgstr "Non sono riuscito ad accendere VoiceOver."
+
+#: grillo/reader.py
+msgid "VoiceOver on. Grillo plus F5 to come back to Grillo."
+msgstr "VoiceOver acceso. Grillo più F5 per tornare a Grillo."
+
+#: grillo/mac/startup.py
+msgid "VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."
+msgstr "VoiceOver era acceso: Grillo l'ha spento. Grillo più F5 ridà il Mac a VoiceOver."
 
 #: grillo/rotor.py grillo/settings.py
 msgid "Volume"
@@ -4484,7 +4535,7 @@ msgctxt "item with a check box"
 msgid "checked"
 msgstr "spuntato"
 
-#: grillo/java.py grillo/menu.py
+#: grillo/java.py grillo/mac/events.py grillo/menu.py
 msgctxt "menu item"
 msgid "checked"
 msgstr "spuntata"
@@ -4735,6 +4786,10 @@ msgstr "selezionata in parte"
 msgctxt "item with a check box"
 msgid "half checked"
 msgstr "spuntato in parte"
+
+#: grillo/commands.py
+msgid "hands the Mac to VoiceOver, and back"
+msgstr "passa il Mac a VoiceOver, e ritorno"
 
 #: grillo/reader.py
 msgid "hash"
@@ -5358,7 +5413,7 @@ msgstr "studio"
 msgid "study off"
 msgstr "studio spento"
 
-#: grillo/braille_presentation.py grillo/java.py grillo/menu.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/menu.py grillo/reader.py
 msgid "submenu"
 msgstr "sottomenu"
 
