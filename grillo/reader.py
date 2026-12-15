@@ -1402,6 +1402,7 @@ class Reader:
         self._nav = None
         u = self._last_element
         if platform.MAC:
+            self._deferred = None
             if self.keys is not None:
                 self.keys.quick_ones = None  # the focus can stay on the page, but the keys are the menu's
             if self.web is not None:
@@ -1833,7 +1834,10 @@ class Reader:
         self.voice.say(", ".join(new_ones), interrupt=False, since=pressed.when)
 
     def change_mode(self) -> None:
+        in_menu = platform.MAC and self.module.menu_open(self._last_element)
         self.web.change()
+        if in_menu:
+            self.keys.quick_ones = None  # the mode is for after the menu: now the keys are its own
 
     # --- the rotor (Grillo+Alt+arrows; the modes are in rotor.py) -----------------------------------
 

@@ -179,6 +179,31 @@ def test_in_a_menu_the_keys_are_the_menu_s(mac, monkeypatch):
     assert mac.keys.quick_ones == web._NAVIGATION_KEYS
 
 
+def test_the_mode_changed_from_the_menu_bar_leaves_the_keys_to_it(mac, monkeypatch):
+    """Ctrl+F2, then Grillo+Space: no menu has opened yet, but the bar is in use."""
+    mac.focus(PAGE)
+    mac._menu(card(70, MENU_ITEM, "File", menu=True), 0.0)
+    monkeypatch.setattr(events, "menu_open", lambda: True)
+    mac.change_mode()
+    assert mac.voice.spoken[-1] == _("focus mode") and mac.keys.quick_ones is None
+    monkeypatch.setattr(events, "menu_open", lambda: False)
+    mac.focus(PAGE)
+    assert mac.keys.quick_ones == web._TYPING_KEYS  # the mode chosen
+    mac.change_mode()
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_an_element_put_off_before_a_menu_is_put_off_again_after_it(mac):
+    passing = card(90, 50032, "Finestra")
+    mac.focus(passing)
+    assert mac._verify and mac.voice.spoken == []
+    mac._deferred = (passing, time.perf_counter() - 1)
+    mac._menu(card(70, MENU_ITEM, "File", menu=True), 0.0)
+    mac.voice.spoken.clear()
+    mac.focus(passing)
+    assert mac._verify and mac.voice.spoken == []
+
+
 @pytest.mark.parametrize("over", [card(5, web._COMBO_BOX, "Paese", classe="AXPopUpButton"), PAGE])
 def test_a_menu_open_over_the_page_has_the_keys(mac, over):
     """The menu of a listed pop-up button, or a context menu: the focus stays where it was."""
