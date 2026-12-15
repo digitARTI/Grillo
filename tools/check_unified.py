@@ -255,7 +255,7 @@ def check_route_dictionary() -> None:
     wrong_cases = {f: route.command(f) for f, expected in cases.items() if route.command(f) != expected}
     step("spoken commands: the grammar is strict", not wrong_cases, str(wrong_cases) if wrong_cases else f"{len(cases)} sentences")
     name = "spoken commands: the classifier understands paraphrases and leaves the rest to the brain"
-    model = route.FOLDER / "onnx" / route.MODEL_FILE
+    model = route.folder() / "onnx" / route.MODEL_FILE
     if model.exists():
         t0 = time.perf_counter()
         route.prepare(wait=True)

@@ -1027,7 +1027,7 @@ msgstr ""
 msgid "Download of {voice} stopped"
 msgstr ""
 
-#: grillo/model_fetch.py
+#: grillo/assistant.py grillo/model_fetch.py
 msgid "Download the missing models"
 msgstr ""
 
@@ -3403,6 +3403,12 @@ msgid ""
 "Grillo's menu, Grillo plus N, Settings, Assistant engines."
 msgstr ""
 
+#: grillo/assistant.py
+msgid ""
+"The assistant is getting ready: its models are being downloaded. It will start by itself when "
+"they are ready."
+msgstr ""
+
 #: grillo/reader.py
 msgid "The assistant is not on"
 msgstr ""
@@ -3438,6 +3444,11 @@ msgid ""
 "here and press Test the connection. The key stays in the Windows credentials of your user. If you"
 " do not need the assistant, uncheck the check box: Grillo stays a screen reader, without the "
 "network."
+msgstr ""
+
+#: grillo/assistant.py
+#, python-brace-format
+msgid "The assistant's models are missing. To download them, choose {item} in the Grillo menu."
 msgstr ""
 
 #: grillo/ui/windows.py

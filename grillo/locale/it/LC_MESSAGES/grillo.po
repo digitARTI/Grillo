@@ -1065,7 +1065,7 @@ msgstr "Freccia giù, freccia su"
 msgid "Download of {voice} stopped"
 msgstr "Scaricamento di {voice} interrotto"
 
-#: grillo/model_fetch.py
+#: grillo/assistant.py grillo/model_fetch.py
 msgid "Download the missing models"
 msgstr "Scarica i modelli mancanti"
 
@@ -3570,6 +3570,12 @@ msgstr ""
 "L'assistente non parte perché manca la tua chiave di {service}. La inserisci dal menu di Grillo, "
 "tasto Grillo più N, Impostazioni, Motori dell'assistente."
 
+#: grillo/assistant.py
+msgid ""
+"The assistant is getting ready: its models are being downloaded. It will start by itself when "
+"they are ready."
+msgstr "L'assistente si sta preparando: sto scaricando i suoi modelli. Partirà da solo quando sono pronti."
+
 #: grillo/reader.py
 msgid "The assistant is not on"
 msgstr "L'assistente non è attivo"
@@ -3616,6 +3622,11 @@ msgstr ""
 "artificiale con la tua chiave personale, che ti dà chi ti ha dato Grillo. Scrivila qui e premi "
 "Prova il collegamento. La chiave resta nelle credenziali di Windows del tuo utente. Se "
 "l'assistente non ti serve, togli la spunta: Grillo resta un lettore di schermo, senza rete."
+
+#: grillo/assistant.py
+#, python-brace-format
+msgid "The assistant's models are missing. To download them, choose {item} in the Grillo menu."
+msgstr "Mancano i modelli dell'assistente. Per scaricarli, scegli {item} nel menu di Grillo."
 
 #: grillo/ui/windows.py
 msgid "The chosen command gets another key"

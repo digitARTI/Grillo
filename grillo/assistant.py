@@ -33,6 +33,18 @@ def suggestion() -> str:
     return _("Hold down Grillo plus V and speak, or click the microphone on the overlay")
 
 
+def without_whisper() -> str:
+    """What the assistant answers while Whisper is missing (Windows). Read when asked: the download may have been
+    asked for after the assistant started."""
+    from . import model_fetch
+
+    if "whisper" in model_fetch.requested():
+        return _("The assistant is getting ready: its models are being downloaded. It will start by itself when they "
+                 "are ready.")
+    return _("The assistant's models are missing. To download them, choose {item} in the Grillo menu.").format(
+        item=_("Download the missing models"))
+
+
 class AudioInCore:
     """The output of the assistant's voice when the core is there (tts.Speaker(output=...))."""
 
@@ -184,6 +196,7 @@ class Remote:
 def main(Grillo) -> None:
     """Grillo: the class of __main__ (passed in from there: importing __main__ a second time would redo it)."""
     end = threading.Event()
+    # error: why the assistant did not start, said at Grillo plus V; a function when it is read at that moment
     state: dict = {"grillo": None, "error": ""}
     pronunciation = Pronunciation()
 
@@ -220,7 +233,8 @@ def main(Grillo) -> None:
             threading.Thread(target=work_out, args=(msg,), name="capire", daemon=True).start()
         elif t in ("talk", "cancel", "confirm", "typed", "nuova", "ripeti"):
             if g is None:
-                ui.notice(state["error"] or _("The assistant is still getting ready, try again shortly."))
+                error = state["error"]() if callable(state["error"]) else state["error"]
+                ui.notice(error or _("The assistant is still getting ready, try again shortly."))
                 return
             if t == "ripeti":
                 g.repeat()
@@ -243,7 +257,11 @@ def main(Grillo) -> None:
     audio.col = ui.col = col
     if settings.read("smart.reader_context"):  # off by default: see the setting
         tools.context = lambda: col.ask({"t": "contesto?", "a": "nucleo"}, wait=3.0)
+    from . import stt
+
     try:
+        if stt.whisper_missing():   # Windows: the supervisor restarts the assistant when the download has brought it
+            raise stt.WhisperMissing("Whisper is missing")
         g = Grillo(overlay=ui, output=audio, pronunciation=pronunciation)
         g.route = route_to_core
         state["grillo"] = g
@@ -253,6 +271,10 @@ def main(Grillo) -> None:
             from . import local_decider
 
             local_decider.prepare()  # the decider on the PC (about 1.3 s): the first click does not wait for it
+    except stt.WhisperMissing as e:
+        # Not said now: the supervisor already says what is being downloaded, or what is missing (model_fetch.py).
+        log.warning("The assistant does not start: %s", e)
+        state["error"] = without_whisper
     except provider.MissingKey as e:  # the package has no keys: everyone puts in their own
         log.warning("The assistant does not start: %s", e)
         state["error"] = _("The assistant does not start because your {service} key is missing. You can enter it "
@@ -263,7 +285,7 @@ def main(Grillo) -> None:
                            if isinstance(e, SystemExit)
                            else _("The assistant cannot start. The details are in the file assistant.log, in "
                                   "Grillo's logs folder."))
-    if state["error"]:
+    if state["error"] and not callable(state["error"]):
         ui.alone(state["error"])
     # If it did not start it stays on anyway, doing nothing: restarting it would not help, the
     # supervisor takes care of it when the settings change.

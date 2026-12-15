@@ -1292,23 +1292,6 @@ def test_voice_download_all_users_goes_through_the_task(env, monkeypatch, task, 
     assert not (piper / (entry["nome"] + ".onnx")).exists()
 
 
-def test_kokoro_all_users_goes_through_the_task(env, monkeypatch, task):
-    files = {model_urls.KOKORO_MODEL: b"kokoro" * 50, model_urls.KOKORO_VOICES: b"voci" * 20}
-    (env.root / "modelli.sha256").write_text(
-        "".join(f"{hashlib.sha256(d).hexdigest()}  kokoro/{n}\n" for n, d in files.items()), encoding="utf-8")
-    fetched = []
-
-    def fetch(url, path):
-        fetched.append(url)
-        Path(path).write_bytes(files[Path(path).name])
-    download_voices.install_kokoro(fetch)
-    assert (env.root / "modelli" / "kokoro" / model_urls.KOKORO_VOICES).read_bytes() == files[model_urls.KOKORO_VOICES]
-    assert len(fetched) == 2 and list((env.local / "Grillo" / "voci_da_installare").iterdir()) == []
-    files[model_urls.KOKORO_MODEL] = b"altro"
-    with pytest.raises(download_voices.VoiceError):
-        download_voices.install_kokoro(fetch)
-
-
 def _import_tts():
     """grillo.tts, imported in a thread of its own: sounddevice starts PortAudio, which sets the COM mode of the thread
     that imports it (on Windows), and the UI Automation tests that follow need the main thread untouched."""
@@ -1329,70 +1312,35 @@ def _import_tts():
     return found["tts"]
 
 
-def test_kokoro_is_not_downloaded_again_after_a_refusal(env, monkeypatch, tmp_path):
-    tts = _import_tts()
-    from grillo.config import CONFIG
-
-    asked = []
-
-    def install_kokoro(fetch=None):
-        asked.append(1)
-        raise download_voices.VoiceError("rifiutato")
-    monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=lambda *a: pytest.fail("no files")))
-    monkeypatch.setattr(download_voices, "install_kokoro", install_kokoro)
-    monkeypatch.setattr(install_mode, "all_users", lambda root=None: True)
-    import dataclasses
-
-    monkeypatch.setattr(tts, "CONFIG", dataclasses.replace(CONFIG, models_dir=tmp_path / "modelli"))
-    monkeypatch.setattr(tts, "_kokoro_refused", False)
-    monkeypatch.setattr(tts.urllib.request, "urlretrieve", lambda *a: pytest.fail("never into Program Files"))
-    voice = object.__new__(tts.Speaker)
-    for _ in range(3):
-        voice._kokoro = None
-        voice._load_kokoro()
-        assert voice._kokoro is None  # Piper speaks
-    assert asked == [1]
-    assert not (env.local / "Grillo" / tts.KOKORO_REFUSED).exists()  # busy, timed out...: another start tries again
-
-
-def test_kokoro_refused_is_remembered_for_this_version(env, monkeypatch, tmp_path):
+def test_kokoro_all_users_never_goes_through_the_task(env, monkeypatch):
+    """All-users install on Windows: Kokoro is neither asked of the system task nor downloaded into Program Files (the
+    supervisor downloads it into the user's data, when asked); the user's copy is the one loaded."""
     tts = _import_tts()
     import dataclasses
 
+    from grillo import model_files
     from grillo.config import CONFIG
-    from grillo.version import VERSION
 
-    asked = []
-
-    def install_kokoro(fetch=None):
-        asked.append(1)
-        error = download_voices.VoiceError("rifiutato")
-        error.outcome = "rifiutato"
-        raise error
-    monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=lambda *a: pytest.fail("no files")))
-    monkeypatch.setattr(download_voices, "install_kokoro", install_kokoro)
-    monkeypatch.setattr(install_mode, "all_users", lambda root=None: True)
-    monkeypatch.setattr(install_mode, "ROOT", env.root)
-    monkeypatch.setattr(tts, "CONFIG", dataclasses.replace(CONFIG, models_dir=tmp_path / "modelli"))
+    loaded = []
+    monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=lambda *files: loaded.append(files)))
+    monkeypatch.setattr(model_files, "downloaded_on_request", lambda: True)
+    monkeypatch.setattr(system_task, "request", lambda *a, **k: pytest.fail("Kokoro does not go through the task"))
+    monkeypatch.setattr(tts.urllib.request, "urlretrieve", lambda *a: pytest.fail("never downloaded here"))
+    monkeypatch.setattr(tts, "CONFIG", dataclasses.replace(CONFIG, models_dir=env.root / "modelli"))
+    monkeypatch.setattr(tts.Speaker, "_kokoro_audio", lambda self, text: None)
+    monkeypatch.setattr(tts.Speaker, "_kokoro_worker", lambda self: None)
     voice = object.__new__(tts.Speaker)
-    for _start in range(2):  # two starts of Grillo: the flag of the process is new each time
-        monkeypatch.setattr(tts, "_kokoro_refused", False)
-        voice._kokoro = None
-        voice._load_kokoro()
-    assert asked == [1]
-    remembered = env.local / "Grillo" / tts.KOKORO_REFUSED
-    assert json.loads(remembered.read_text(encoding="utf-8")) == {"versione": VERSION}
-    remembered.write_text(json.dumps({"versione": "0.0.1"}), encoding="utf-8")  # another version: it tries again
-    monkeypatch.setattr(tts, "_kokoro_refused", False)
+    voice._kokoro = None
     voice._load_kokoro()
-    assert asked == [1, 1]
-
-
-def test_install_kokoro_says_what_the_task_answered(env, monkeypatch, task):
-    files = {model_urls.KOKORO_MODEL: b"kokoro" * 50, model_urls.KOKORO_VOICES: b"voci" * 20}
-    with pytest.raises(download_voices.VoiceError) as e:  # no modelli.sha256: the task refuses
-        download_voices.install_kokoro(lambda url, path: Path(path).write_bytes(files[Path(path).name]))
-    assert e.value.outcome == "rifiutato"
+    assert voice._kokoro is None and loaded == []  # the reader's voice, or Piper, speaks
+    assert not (env.root / "modelli" / "kokoro").exists()
+    mine = install_mode.data_dir() / "modelli"
+    for f in model_files.GROUPS["kokoro"]:
+        (mine / f.path).parent.mkdir(parents=True, exist_ok=True)
+        with open(mine / f.path, "wb") as out:
+            out.truncate(f.size)
+    voice._load_kokoro()
+    assert loaded == [(str(mine / "kokoro" / model_urls.KOKORO_MODEL), str(mine / "kokoro" / model_urls.KOKORO_VOICES))]
 
 
 # --- Windows: the real handle checks ---------------------------------------------------------------------------------

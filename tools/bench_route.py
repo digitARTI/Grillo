@@ -199,14 +199,14 @@ def memory(file: str) -> str:
     proc = psutil.Process()
     out = []
     r0 = proc.memory_info().rss
-    tok = Tokenizer.from_file(str(route.FOLDER / "onnx" / "tokenizer.json"))
+    tok = Tokenizer.from_file(str(route.folder() / "onnx" / "tokenizer.json"))
     r1 = proc.memory_info().rss
     out.append(f"tokenizer +{(r1 - r0) / 2**20:.0f} MB")
     for arena in (True, False):
         o = onnxruntime.SessionOptions()
         o.enable_cpu_mem_arena = arena
         a = proc.memory_info().rss
-        s = onnxruntime.InferenceSession(str(route.FOLDER / "onnx" / file), sess_options=o,
+        s = onnxruntime.InferenceSession(str(route.folder() / "onnx" / file), sess_options=o,
                                          providers=["CPUExecutionProvider"])
         b = proc.memory_info().rss
         ids = np.array([tok.encode("query: leggi il titolo della finestra").ids], np.int64)
@@ -235,10 +235,10 @@ def main() -> None:
     print(f"Grammar only: {e['giusti']}/{n_commands} commands recognized, {e['presi']} requests for the assistant "
           f"taken for commands, {e['sbagliati']} mixed up")
     for name in (["int8", "fp32"] if a.model in ("all", "tutti") else [a.model]):
-        if not (route.FOLDER / "onnx" / MODELS[name]).exists():
-            print(f"\n== {name}: {MODELS[name]} missing in {route.FOLDER / 'onnx'}, skipping")
+        if not (route.folder() / "onnx" / MODELS[name]).exists():
+            print(f"\n== {name}: {MODELS[name]} missing in {route.folder() / 'onnx'}, skipping")
             continue
-        print(f"\n== {name} ({MODELS[name]}, {(route.FOLDER / 'onnx' / MODELS[name]).stat().st_size / 2**20:.0f} MB)")
+        print(f"\n== {name} ({MODELS[name]}, {(route.folder() / 'onnx' / MODELS[name]).stat().st_size / 2**20:.0f} MB)")
         proc = psutil.Process()
         ram0 = proc.memory_info().rss
         t0 = time.perf_counter()

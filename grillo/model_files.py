@@ -8,6 +8,7 @@ The models are looked up in the install folder first, then in the user's data fo
 what it downloads); a group counts as present only if every file is there with the right size.
 """
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -103,6 +104,12 @@ def _complete(folder: Path, group: str) -> bool:
 def find(group: str) -> Path | None:
     """The first modelli folder that has every file of the group with the right size, or None."""
     return next((folder for folder in folders() if _complete(folder, group)), None)
+
+
+def downloaded_on_request() -> bool:
+    """Windows: Whisper small and Kokoro come only from the download the person asked for (model_fetch.py, in the
+    supervisor); the assistant never fetches them by itself. On the Mac it still does, as before."""
+    return sys.platform == "win32"
 
 
 def size(group: str) -> int:

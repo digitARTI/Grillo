@@ -14,6 +14,7 @@ import sounddevice as sd
 
 from typing import Callable
 
+from . import model_files
 from .config import CONFIG
 from .languages import is_voice_language, profile
 
@@ -22,39 +23,6 @@ log = logging.getLogger("grillo.tts")
 from .model_urls import KOKORO_MODEL as _KOKORO_MODEL  # noqa: E402
 from .model_urls import KOKORO_URL as _KOKORO_URL  # noqa: E402
 from .model_urls import KOKORO_VOICES as _KOKORO_VOICES  # noqa: E402
-
-# All-users install: the system task refused (or did not install) the Kokoro files once. For the rest of the process
-# Grillo does not download them again (they are 340 MB): Piper speaks.
-_kokoro_refused = False
-KOKORO_REFUSED = "kokoro_rifiutato.json"  # in %LOCALAPPDATA%\\Grillo: the task refused Kokoro for this version
-
-
-def _kokoro_refused_before() -> bool:
-    """The task refused the Kokoro files for this version of Grillo (another start): with the same installed
-    modelli.sha256 it would refuse them again. A new version tries again."""
-    import json
-
-    from . import install_mode
-    from .version import VERSION
-
-    try:
-        path = install_mode.data_dir() / KOKORO_REFUSED
-        return json.loads(path.read_text(encoding="utf-8")).get("versione") == VERSION
-    except (OSError, ValueError, AttributeError):
-        return False
-
-
-def _remember_kokoro_refused() -> None:
-    import json
-
-    from . import install_mode
-    from .version import VERSION
-
-    try:
-        (install_mode.data_dir() / KOKORO_REFUSED).write_text(json.dumps({"versione": VERSION}), encoding="utf-8")
-    except OSError:
-        log.warning("The refusal of Kokoro cannot be remembered", exc_info=True)
-
 
 def _sentences(text: str) -> list[str]:
     return [s for s in re.split(r"(?<=[.!?;:])\s+", text) if s.strip()]
@@ -199,7 +167,6 @@ class Speaker:
     # --- Kokoro ----------------------------------------------------------------
 
     def _load_kokoro(self) -> None:
-        global _kokoro_refused
         try:
             from kokoro_onnx import Kokoro
         except ImportError:
@@ -207,20 +174,14 @@ class Speaker:
             return
         # phonemizer warns at every English word that it removes the language markers: this is intended (see below)
         logging.getLogger("phonemizer").setLevel(logging.ERROR)
-        folder = CONFIG.models_dir / "kokoro"
+        found = model_files.find("kokoro")   # in the install, or in the user's data
+        if found is None and model_files.downloaded_on_request():
+            # No downloading here, as for Piper: the supervisor downloads it, checked, when the person asks for it.
+            log.warning("Kokoro is missing in %s: download it with Download the missing models, in the Grillo menu",
+                        ", ".join(map(str, model_files.folders())))
+            return
+        folder = found / "kokoro" if found is not None else CONFIG.models_dir / "kokoro"
         try:
-            from . import download_voices, install_mode
-
-            if install_mode.all_users() and not all((folder / n).exists() for n in (_KOKORO_MODEL, _KOKORO_VOICES)):
-                if _kokoro_refused or _kokoro_refused_before():  # not another 340 MB download for nothing
-                    raise RuntimeError("the update task did not install Kokoro")
-                try:
-                    download_voices.install_kokoro()  # Program Files: the system task puts them in place
-                except Exception as e:
-                    _kokoro_refused = True
-                    if getattr(e, "outcome", "") == "rifiutato":
-                        _remember_kokoro_refused()
-                    raise
             folder.mkdir(parents=True, exist_ok=True)
             for name in (_KOKORO_MODEL, _KOKORO_VOICES):
                 path = folder / name

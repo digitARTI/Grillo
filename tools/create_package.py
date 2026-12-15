@@ -485,9 +485,9 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
     # 130 MB. If it is missing it is not an error: the assistant uses only the fixed grammar.
     from grillo import route
 
-    origin = route.FOLDER / "onnx"
+    origin = route.folder() / "onnx"
     if (origin / route.MODEL_FILE).exists():
-        target = dst / "classificatore" / route.FOLDER.name / "onnx"
+        target = dst / "classificatore" / route.folder().name / "onnx"
         target.mkdir(parents=True, exist_ok=True)
         for name in (route.MODEL_FILE, "tokenizer.json"):
             shutil.copy2(origin / name, target / name)
@@ -499,8 +499,8 @@ def copy_models(dst: Path, reader_only: bool = False) -> None:
 
     model_name = read("decider.local_model") or local_decider.DEFAULT_VALUE
     if not local_decider.available(model_name):  # the package has DECIDER=locale (ENV_PACKAGE): the model is needed
-        raise SystemExit(f"The decider {model_name} is missing in {local_decider.FOLDER}: see tools/bench_local_decider.py")
-    origin = local_decider.FOLDER / model_name
+        raise SystemExit(f"The decider {model_name} is missing in {local_decider.folder()}: see tools/bench_local_decider.py")
+    origin = local_decider.folder() / model_name
     for part in ("config.json", "tokenizer.json", f"onnx/{local_decider.MODELS[model_name][0]}"):
         target = dst / "decisore" / model_name / part
         target.parent.mkdir(parents=True, exist_ok=True)
