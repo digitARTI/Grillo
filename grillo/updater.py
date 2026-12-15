@@ -17,7 +17,9 @@ while this Grillo waits; then it restarts, and avvio.py only says the outcome (G
 import logging
 import os
 import shutil
+import tempfile
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -30,6 +32,7 @@ log = logging.getLogger("grillo.updater")
 FIRST_CHECK = 60.0        # seconds from startup: first everything is let to start
 EVERY = 24 * 3600.0
 SUCCESS_AFTER = 120.0        # seconds of running without giving up before saying "the update succeeded"
+CONSENT = 120.0             # seconds in which a second Grillo plus U means "yes, download the installer"
 RESTART_WAIT = 4.0          # the time to hear "I am restarting" before the voice closes
 
 
@@ -38,11 +41,19 @@ class Updater:
                  stopped: threading.Event, healthy: Callable[[], bool], root: Path,
                  source: aggiorna.Source = aggiorna.SOURCE, keys: tuple[str, ...] | None = None,
                  version: str | None = None, base: int | None = None, mode: Callable[[], str] | None = None,
-                 voices_folder: Path | None = None, open_item=None):
+                 voices_folder: Path | None = None, open_item=None,
+                 open_installer: Callable[[Path], object] | None = None, installer_folder: Path | None = None,
+                 may_install: Callable[[], bool] = lambda: True):
         self.say, self.busy, self.relaunch, self.stopped, self.healthy, self.root = say, busy, relaunch, stopped, healthy, root
         self.source, self.keys, self.version, self.base = source, keys, version, base
         self.mode = mode or (lambda: read("updates.mode"))
         self.voices_folder, self.open_item = voices_folder, open_item
+        self.open_installer, self.may_install = open_installer, may_install
+        # Not in the install folder: the installer replaces or removes it while it runs.
+        self.installer_folder = installer_folder or Path(tempfile.gettempdir()) / "Grillo-installatore"
+        self._offered: tuple[str, float] = ("", 0.0)   # the installer offered, and until when a second press accepts it
+        self._opened = None                            # the process of the installer, once open
+        self._percent: int | None = None               # of the installer being downloaded
         self._annunciate: set[str] = set()
         self._work_lock = threading.Lock()
 
@@ -133,6 +144,7 @@ class Updater:
 
     def loop(self) -> None:
         """The check thread: at the end of the update trial and then every day."""
+        self._forget_old_installers()
         if self.stopped.wait(SUCCESS_AFTER):
             return
         if aggiorna.on_trial(self.root):  # it has just updated: has it run well for two minutes?
@@ -175,7 +187,11 @@ class Updater:
             return
         self._annunciate.add(key)
         if isinstance(r, str):
-            self.say(r)
+            if mode == "ask" and self._installer_of(r):
+                self.say(_("Grillo {version} is available. It needs the full installer: press Grillo plus U if you "
+                           "want to download it.").format(version=r.installer.version))
+            else:
+                self.say(r)
         else:
             phrase = _("Grillo {version} is available.").format(version=r.version)
             if mode == "ask":
@@ -186,7 +202,9 @@ class Updater:
 
     def request(self) -> None:
         if not self._work_lock.acquire(blocking=False):
-            self.say(_("I am already working on the update."))
+            percent = self._percent
+            self.say(_("I am already working on the update.") if percent is None else
+                     _("I am downloading the installer: {percent} percent.").format(percent=percent))
             return
         try:
             self._open_request()
@@ -215,7 +233,11 @@ class Updater:
                 self.say(_("Grillo is already up to date, version {version}.").format(version=self._version()))
             return
         if isinstance(r, str):
-            self.say(r)
+            installer = self._installer_of(r)
+            if installer:
+                self._full_installer(installer)
+            else:
+                self.say(r)
             return
         self.say(_("Downloading Grillo {version}.").format(version=r.version))
         if self._all_users():
@@ -231,6 +253,73 @@ class Updater:
             aggiorna.prepare(z, r, self.root)
         self.say(_("Update ready. {notes}").format(notes=r.note).strip())
         self._restart()
+
+    # --- the full installer, when the code alone is not enough ---------------------------------------------
+
+    def _installer_of(self, r: str) -> aggiorna.Installer | None:
+        return getattr(r, "installer", None) if self.open_installer and self.may_install() else None
+
+    def _full_installer(self, i: aggiorna.Installer) -> None:
+        """Nothing is downloaded without a yes: the first Grillo plus U says the size, a second one downloads, and when
+        the installer is ready another one opens it."""
+        if self._opened is not None and self._opened.poll() is None:
+            self.say(_("The installer is already open."))
+            return
+        if aggiorna.installer_path(i, self.installer_folder).exists():  # the check reads 1.7 GB: not in silence
+            self.say(_("I am checking the installer."))
+        if aggiorna.installer_ready(i, self.installer_folder):
+            if self.busy():
+                self.say(_("The assistant is working: try again in a moment."))
+                return
+            self.say(_("I am opening the installer of Grillo {version}. It speaks by itself.").format(
+                version=i.version))
+            if self.stopped.wait(RESTART_WAIT):
+                return
+            if self.busy():  # during the seconds of the sentence the user started working again
+                self.say(_("The assistant is working: try again in a moment."))
+                return
+            try:
+                self._opened = self.open_installer(aggiorna.installer_path(i, self.installer_folder))
+            except Exception:
+                log.exception("The installer did not open")
+                self.say(_("I could not open the installer."))
+            return
+        version, until = self._offered
+        if version != i.version or time.monotonic() > until:
+            self.say(_("Grillo {version} needs the full installer, about {mb} megabytes. To download it, press Grillo "
+                       "plus U again within two minutes.").format(version=i.version, mb=round(i.size / 1e6)))
+            self._offered = (i.version, time.monotonic() + CONSENT)
+            return
+        self._offered = ("", 0.0)
+        self.say(_("I am downloading the installer. You can keep working: I will tell you when it is ready."))
+        said = 0
+
+        def progress(part: float) -> None:
+            nonlocal said
+            self._percent = int(part * 100)
+            if self._percent // 25 > said and self._percent < 100:
+                said = self._percent // 25
+                self.say(_("Installer: {percent} percent.").format(percent=said * 25))
+
+        self._percent = 0
+        try:
+            path = aggiorna.download_installer(i, self.installer_folder, self.source, progress, self.stopped.is_set)
+        finally:
+            self._percent = None
+        if path:
+            self.say(_("The installer of Grillo {version} is ready. Press Grillo plus U to open it.").format(
+                version=i.version))
+
+    def _forget_old_installers(self) -> None:
+        """The installers of this version or of an earlier one are no longer needed."""
+        try:
+            now = aggiorna.numbers(self._version())
+            for f in self.installer_folder.glob("Grillo-Setup-*"):
+                number = f.name.removeprefix("Grillo-Setup-").removesuffix(".parte").removesuffix(".exe")
+                if aggiorna.numbers(number) <= now:
+                    f.unlink()
+        except Exception as e:  # one still running, an odd name: next time
+            log.info("Old installers not removed: %s", e)
 
     def _download_voices(self) -> bool:
         """The catalog voices that are missing. False if none is missing."""

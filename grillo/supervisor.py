@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 
-from . import aggiorna, core_launch, ease_of_access, i18n, secure_settings, settings, updater, channel
+from . import aggiorna, core_launch, ease_of_access, i18n, install_mode, secure_settings, settings, updater, channel
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -98,7 +98,8 @@ class Supervisor:
         notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
         self._notice = notice or old_notice
         self.updater = updater.Updater(
-            self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root())
+            self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root(),
+            open_installer=self._open_installer, may_install=self._may_install)
 
     def _healthy(self) -> bool:
         # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
@@ -127,6 +128,29 @@ class Supervisor:
                          cwd=str(aggiorna._root()), close_fds=True, env=self.restart_environment(),
                          creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
         self.exit.set()
+
+    def _may_install(self) -> bool:
+        """Whether Grillo may offer the full installer. Not when it is elevated (the installer would touch no profile
+        and not start Grillo again), nor to a standard account of an all-users install (it would make a second one)."""
+        token = self._token()
+        return token == "limited" or (token != "elevated" and not install_mode.all_users(aggiorna._root()))
+
+    def _open_installer(self, path) -> subprocess.Popen:
+        """Opens the full installer, which closes this Grillo by itself. It must come to the front (and so must the
+        Windows prompt it opens): Windows allows it only to who had the last input, here an empty mouse movement."""
+        from ctypes import wintypes
+
+        class INPUT(ctypes.Structure):   # with its MOUSEINPUT, on 64 bits
+            _fields_ = [("type", wintypes.DWORD), ("pad", wintypes.DWORD), ("dx", wintypes.LONG), ("dy", wintypes.LONG),
+                        ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                        ("dwExtraInfo", ctypes.c_size_t)]
+
+        user32 = ctypes.windll.user32
+        empty = INPUT()
+        user32.SendInput(1, ctypes.byref(empty), ctypes.sizeof(empty))
+        p = subprocess.Popen([str(path)], cwd=str(path.parent), close_fds=True, env=self.restart_environment())
+        user32.AllowSetForegroundWindow(0xFFFFFFFF)  # anyone: Inno shows its window from a child process
+        return p
 
     @staticmethod
     def _to_start() -> list[str]:

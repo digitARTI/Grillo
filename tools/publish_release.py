@@ -83,6 +83,8 @@ def base_problem(changed: list[str], old_base: int | None, new_base: int, tag: s
 
 def check_base(repo: Path = ROOT) -> str | None:
     """base_problem() against the previous release tag; None if there is no tag to compare with."""
+    if base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8")) == 5:
+        return "BASE 5 was only 0.2.6's, which would take this release without its new files: use 6."
     tag = previous_tag(repo)
     if tag is None:
         return None

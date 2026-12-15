@@ -36,7 +36,7 @@ the full package.
 with this feature has `BASE` 2 and is installed by hand, once. If PyNaCl does not load, Grillo never downloads
 anything: it only gives notice.
 
-**Release.** The tag is `vX.Y.Z`. There are three assets:
+**Release.** The tag is `vX.Y.Z`. There are three assets for the code:
 
 - `grillo-X.Y.Z.zip`: the whole `grillo\` folder, without binaries (no `.exe`, `.dll`, `.pyd`, `.bat`, `.cmd`,
   `.lnk`);
@@ -44,6 +44,8 @@ anything: it only gives notice.
   in a few lines. Its keys (`versione`, `base`, `note`, `pacchetti_minimi`...) keep their Italian names forever,
   because every installed version reads them;
 - `grillo-X.Y.Z.json.sig`: the Ed25519 signature of the manifest.
+
+With the installer come `grillo-X.Y.Z-installer.json` and its `.sig`, made by `tools/sign_installer.py`.
 
 The public keys are in the code (`KEYS` in `grillo/aggiorna.py`), a list of two: the one in use and a spare one,
 already recognized. The secret keys stay only on the owner's computer, in two different places, with a backup copy
@@ -60,7 +62,7 @@ downloaded it moves to the full package, which brings the new list. That is why 
 `api.github.com/repos/digitARTI/Grillo/releases/latest`, with a generic `User-Agent` (`Grillo/version`). Network
 errors, proxies and limits go only to the log. If the version is newer than its own, with the same `BASE`, with the
 minimum packages satisfied and not discarded, Grillo says once: «Grillo X is available. Press Grillo plus U to
-update.» If the `BASE` is higher it says instead that the full package is needed and where to find it.
+update.» If the `BASE` is higher the full installer is needed (below, «When the full installer is needed»).
 
 **New voices** ([grillo/download_voices.py](../grillo/download_voices.py)). The code knows the Piper voices of the
 catalog (`grillo/model_urls.py`: repository, fixed revision, SHA-256 and size of every file), in Italian and in
@@ -95,6 +97,22 @@ To add a voice to the catalog: put it in `PIPER_VOICES` (Italian) or `ENGLISH_PI
    is applied anyway at the next start;
 5. before the restart it says «I am restarting to update, I will be back in a few seconds.» If the restart does not
    succeed, it plays the three error tones and says so as soon as the voice is back.
+
+**When the full installer is needed** (since 0.2.7). The new version needs files outside `grillo\`. Grillo asks before
+downloading anything:
+
+1. the first Grillo plus U says the size and asks to press it again within two minutes to download the installer;
+2. the second one downloads it into `%TEMP%\Grillo-installatore`, saying every 25 percent. The work goes on meanwhile;
+   Grillo plus U says the percentage. If the network drops or Grillo closes, the next download goes on from there;
+3. when it is ready Grillo says so, and opens nothing by itself: another Grillo plus U opens the installer, which closes
+   Grillo and speaks by itself. The installers already used are deleted at the next start.
+
+The installer has its own signed manifest, `grillo-X.Y.Z-installer.json` with its `.sig` (`versione`, `installatore`,
+`dimensione`, `sha256`): the signature is checked before the download, the size and the SHA-256 after it and again
+before opening. Grillo still only names the releases page when the release has no such manifest, in «notify» mode (in the
+daily notice), when it runs elevated (the installer would not start it again), and for a standard account of an all-users
+install (the installer would make a second one). Versions up to 0.2.6 do not know this way. Who installed 0.2.6 (the only
+one with `BASE` 5) is told that it is up to date, and installs a later version by hand.
 
 **Applying.** A launcher, `avvio.py`, sits in the install folder, outside `grillo\`: an update never replaces it.
 Before starting Grillo it loads `grillo\aggiorna.py` from its path (standard library only) and renames `grillo\` to
@@ -208,7 +226,9 @@ asks an administrator again.
    says so with the `pacchetti_minimi` of the manifest. Also raise `BASE` when new files are needed in `nativo\` or
    `modelli\`, for example the English braille tables and voice that came with English: the code-only update
    replaces only `grillo\`, so an older install would get code that looks for files it does not have. With a higher
-   `BASE`, Grillo 0.1.x says that the full package is needed, and the user runs the installer. `publish_release.py`
+   `BASE`, Grillo 0.1.x says that the full package is needed, and the user runs the installer. Do not raise it for a file
+   the code can do without, such as `nativo\grillo_protetto.exe` (0.2.6 did, and Grillo plus U stopped for everyone:
+   0.2.7 went back to `BASE` 4; the next one is 6, never 5). `publish_release.py`
    refuses to publish when `nativo/` or `modelli.sha256` changed since the previous release tag and `BASE` did not.
 3. `python tools/publish_release.py 0.2.0 --key ~/.grillo-firma/uso.key --dry-run` builds and checks everything in
    `dist/release/` (the Italian flags of 0.2.1 and earlier, `--chiave`, `--note` and `--prova`, still work). Without
@@ -218,6 +238,10 @@ asks an administrator again.
    published by hand at the end. To rebuild the installer of an old release (0.2.1 or earlier), do not re-dispatch the
    workflow from `main`: its file comes from `main` and calls `generate_third_party.py --check`, which old commits do not
    know, so it fails. Dispatch the workflow file of that tag with its old input names: `gh workflow run rilascio.yml --ref vX.Y.Z …`.
+
+4. When the installer is built: `python tools/sign_installer.py X.Y.Z --key ~/.grillo-firma/uso.key --installer
+   Grillo-Setup-X.Y.Z-unsigned.exe`, then add the installer, its `.sha256` and the two files of `dist/release/` to the
+   draft. Without them Grillo plus U cannot offer the installer.
 
 ## Test on Windows (to do)
 

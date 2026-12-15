@@ -1537,6 +1537,24 @@ msgstr ""
 msgid "Grillo {version} is available."
 msgstr "È disponibile Grillo {version}."
 
+#: grillo/updater.py
+#, python-brace-format
+msgid ""
+"Grillo {version} is available. It needs the full installer: press Grillo plus U if you want to "
+"download it."
+msgstr ""
+"È disponibile Grillo {version}. Serve l'installatore completo: premi tasto Grillo più U se vuoi "
+"scaricarlo."
+
+#: grillo/updater.py
+#, python-brace-format
+msgid ""
+"Grillo {version} needs the full installer, about {mb} megabytes. To download it, press Grillo "
+"plus U again within two minutes."
+msgstr ""
+"Per Grillo {version} serve l'installatore completo, circa {mb} megabyte. Per scaricarlo premi di "
+"nuovo tasto Grillo più U entro due minuti."
+
 #: grillo/agent.py
 msgid ""
 "Grillo's board is plugged in, but Windows does not have the driver for its USB chip (CH340) yet. "
@@ -1682,8 +1700,26 @@ msgid "I am already working on the update."
 msgstr "Sto già lavorando all'aggiornamento."
 
 #: grillo/updater.py
+msgid "I am checking the installer."
+msgstr "Controllo l'installatore."
+
+#: grillo/updater.py
+msgid "I am downloading the installer. You can keep working: I will tell you when it is ready."
+msgstr "Scarico l'installatore. Puoi continuare a lavorare: ti dico quando è pronto."
+
+#: grillo/updater.py
+#, python-brace-format
+msgid "I am downloading the installer: {percent} percent."
+msgstr "Sto scaricando l'installatore: {percent} per cento."
+
+#: grillo/updater.py
 msgid "I am going back to the previous version. I am restarting, I will be back in a few seconds."
 msgstr "Torno alla versione precedente. Mi riavvio, torno tra pochi secondi."
+
+#: grillo/updater.py
+#, python-brace-format
+msgid "I am opening the installer of Grillo {version}. It speaks by itself."
+msgstr "Apro l'installatore di Grillo {version}. Parla da solo."
 
 #: grillo/installa.py
 #, python-brace-format
@@ -1795,6 +1831,10 @@ msgstr "Non sono riuscito a scaricare l'aggiornamento. Riprova più tardi."
 #: grillo/updater.py
 msgid "I could not go back to the previous version."
 msgstr "Non sono riuscito a tornare alla versione precedente."
+
+#: grillo/updater.py
+msgid "I could not open the installer."
+msgstr "Non sono riuscito ad aprire l'installatore."
 
 #: grillo/updater.py
 msgid "I could not restart Grillo. Close it and open it again yourself."
@@ -1948,6 +1988,11 @@ msgstr "Installa"
 #: grillo/installa.py
 msgid "Install Grillo"
 msgstr "Installa Grillo"
+
+#: grillo/updater.py
+#, python-brace-format
+msgid "Installer: {percent} percent."
+msgstr "Installatore: {percent} per cento."
 
 #: grillo/installa.py
 msgid "Installing Grillo failed"
@@ -3549,6 +3594,12 @@ msgid "The decider engine"
 msgstr "Il motore del decisore"
 
 #: grillo/aggiorna.py
+msgid "The download of the installer stopped. Press Grillo plus U to go on from where it was."
+msgstr ""
+"Il download dell'installatore si è interrotto. Premi tasto Grillo più U per continuare da dove "
+"era arrivato."
+
+#: grillo/aggiorna.py
 msgid "The downloaded update does not match: I am discarding it"
 msgstr "L'aggiornamento scaricato non corrisponde: lo scarto"
 
@@ -3569,6 +3620,15 @@ msgstr "Il file non si legge: {error}"
 #: grillo/apply_pending.py
 msgid "The installed version cannot be read"
 msgstr "Non riesco a leggere la versione installata"
+
+#: grillo/updater.py
+msgid "The installer is already open."
+msgstr "L'installatore è già aperto."
+
+#: grillo/updater.py
+#, python-brace-format
+msgid "The installer of Grillo {version} is ready. Press Grillo plus U to open it."
+msgstr "L'installatore di Grillo {version} è pronto. Premi tasto Grillo più U per aprirlo."
 
 #: grillo/supervisor.py
 msgid "The interface"
@@ -3923,6 +3983,10 @@ msgstr "Non c'è nessuna pagina web da guardare: prima leggi una pagina."
 #: grillo/page.py
 msgid "There is no window in front to read."
 msgstr "Non c'è nessuna finestra davanti da leggere."
+
+#: grillo/aggiorna.py
+msgid "There is not enough room on the disk to download the installer."
+msgstr "Non c'è abbastanza spazio sul disco per scaricare l'installatore."
 
 #: grillo/installa.py
 msgid "There is not enough space on the disk. Free some and try again."

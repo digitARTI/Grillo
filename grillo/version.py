@@ -4,7 +4,9 @@
 needed in nativo/ or modelli/: an update of the code only (see aggiorna.py) replaces only grillo/ and works
 only between versions of the same BASE. BASE 3: the English braille tables and voice.
 BASE 4: the uiAccess launcher (nativo/).
-BASE 5: the secure desktop launcher (nativo/grillo_protetto.exe)."""
+Version 0.2.6 alone had BASE 5, for the secure desktop launcher (nativo/grillo_protetto.exe). That file is optional:
+without it Grillo only does not read the Windows prompts (ease_of_access.registered). So BASE is 4 again and Grillo
+plus U works from 0.2.3 on. Never use 5 again: the next one is 6."""
 
 VERSION = "0.2.6"
-BASE = 5
+BASE = 4

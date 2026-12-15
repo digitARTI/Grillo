@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo is in development (version 0.2.6) and is tested by its author. The installer is not signed yet.
+> Grillo is in development (version 0.2.7) and is tested by its author. The installer is not signed yet.
 > Tests by people who use a screen reader every day are the most useful contribution.
 
 ### At a glance
