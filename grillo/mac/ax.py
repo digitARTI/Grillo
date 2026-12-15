@@ -10,6 +10,7 @@ process and the hash of its accessibility element, the same while the window liv
 assistant's process: they are not saved anywhere.
 """
 
+import collections
 import itertools
 import logging
 import os
@@ -17,7 +18,7 @@ import threading
 
 import ApplicationServices as AS
 import AppKit
-from CoreFoundation import CFEqual, CFHash
+from CoreFoundation import CFEqual
 
 from . import load_now
 
@@ -128,12 +129,26 @@ def pid_of(el) -> int:
     return int(p) if err == 0 and p else 0
 
 
+IDENTITIES_MAX = 200_000
+_identities: "collections.OrderedDict" = collections.OrderedDict()  # element -> number, the most recent last
+_identity_next = itertools.count(1)
+
+
 def identity(el) -> int:
-    """A number for the element, the same while it lives (the hash of the accessibility object)."""
+    """A number for the element: the same for every Python object that wraps it, different for any other element
+    (CFHash alone collides: the AX objects are dictionary keys through CFHash and CFEqual). The oldest are forgotten."""
     try:
-        return int(CFHash(el))
-    except Exception:
-        return hash(el)
+        with _lock:
+            n = _identities.get(el)
+            if n is None:
+                n = _identities[el] = next(_identity_next)
+            else:
+                _identities.move_to_end(el)
+            while len(_identities) > IDENTITIES_MAX:
+                _identities.popitem(last=False)
+            return n
+    except TypeError:  # not usable as a key
+        return id(el)
 
 
 def same(a, b) -> bool:
@@ -215,7 +230,7 @@ def app(pid: int):
 
 def number(pid: int, window) -> int:
     """The number of a window of app pid: the same while the window lives (see the module's docstring)."""
-    key = (pid, CFHash(window))
+    key = (pid, identity(window))
     with _lock:
         n = _numbers.get(key)
         if n is None:
