@@ -196,7 +196,10 @@ def _focused():
     last = _last_focus
     if el is None and last is not None and last[1] == ax.foreground():
         el = last[0]
-    if ax.attr(el, "AXRole") in _SELECTING:
+    role = ax.attr(el, "AXRole")
+    if role is None:
+        return None  # an element that is gone (its window just closed) has no role: it is not the focus
+    if role in _SELECTING:
         rows = ax.attr(el, "AXSelectedRows") or ax.attr(el, "AXSelectedChildren")
         if rows:
             el = rows[0]
@@ -204,6 +207,38 @@ def _focused():
 
 
 _asker = _Asker("grillo-focus")
+
+# The windows whose texts are said when they open: the question of a sheet ("Do you want to keep this document?").
+_DIALOG_SUBROLES = {"AXDialog", "AXSystemDialog"}
+_DIALOG_TEXTS, _DIALOG_ELEMENTS, _DIALOG_DEPTH = 4, 200, 5  # texts said and elements looked at, at most
+
+
+def dialog_texts(w: int, above: float | None = None) -> list[str]:
+    """The question and the explanation of window w, if it is a sheet or a dialog: its texts in the order they are
+    seen, those that start above `above` (the top of the element with the focus), without the labels of the fields
+    (they end with a colon, and the field says its own). [] for any other window, or if the app does not answer."""
+    return _ask(lambda: _dialog_texts_here(w, above), [])
+
+
+def _dialog_texts_here(w: int, above: float | None) -> list[str]:
+    window = ax.element(w)
+    role, subrole = ax.attrs(window, ["AXRole", "AXSubrole"]) if window is not None else (None, None)
+    if role != "AXSheet" and subrole not in _DIALOG_SUBROLES:
+        return []
+    found, stack, seen = [], [(window, 0)], 0
+    while stack and seen < _DIALOG_ELEMENTS:
+        el, depth = stack.pop()
+        seen += 1
+        role, value, title, position, children = ax.attrs(el, ["AXRole", "AXValue", "AXTitle", "AXPosition",
+                                                               "AXChildren"])
+        if role in ax.TEXT_ROLES:
+            t = " ".join((ax.text(value) or ax.text(title)).split())
+            p = ax.point(position) if position is not None else None
+            if t and not t.endswith(":") and (above is None or p is None or p[1] < above):
+                found.append(((p[1], p[0]) if p else (0.0, 0.0), t))
+        elif depth < _DIALOG_DEPTH:
+            stack += [(c, depth + 1) for c in children or []]
+    return [t for _place, t in sorted(found)][:_DIALOG_TEXTS]
 
 
 def focus_now() -> dict | None:
@@ -756,14 +791,13 @@ class Signals(_Notifications):
             if d:
                 self.on_menu(d, t)
             return
-        if name in ("AXMenuItemSelected", "AXFocusedUIElementChanged") and self.on_menu:
-            if ax.attr(element, "AXRole") in _MENU_ROLES:
-                d = menu_card(element)
-                if d:
-                    if name == "AXFocusedUIElementChanged":
-                        mark_focus(element)
-                    self.on_menu(d, t)
-                    return
+        # AXMenuItemSelected is not an item walked to but one carried out, also by its shortcut (Cmd+W): it is not read.
+        if name == "AXFocusedUIElementChanged" and self.on_menu and ax.attr(element, "AXRole") in _MENU_ROLES:
+            d = menu_card(element)
+            if d:
+                mark_focus(element)
+                self.on_menu(d, t)
+                return
         if name in self._FOCUS:
             if name == "AXFocusedUIElementChanged":
                 mark_focus(element)
