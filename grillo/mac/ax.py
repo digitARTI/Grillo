@@ -6,7 +6,7 @@ It needs the Accessibility permission (Privacy and security) for the program tha
 Grillo app. Without it every call finds nothing (see permissions.py).
 
 macOS has no handle for the windows of the other programs: each window met gets a number here (the key is the
-process and the hash of its accessibility element, the same while the window lives). The numbers stay in the
+process and the identity of its accessibility element, the same while the window lives). The numbers stay in the
 assistant's process: they are not saved anywhere.
 """
 
