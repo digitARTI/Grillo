@@ -69,13 +69,14 @@ def test_texts_in_the_grillo_language(open_, language, expected):
                                                          ("Italiano", "it")]
 
 
-@pytest.mark.parametrize("all_users", [True, False])
-def test_the_secure_desktop_switch_only_for_all_users(open_, monkeypatch, all_users):
-    from grillo import install_mode
+@pytest.mark.parametrize("registered", [True, False])
+def test_the_secure_desktop_switch_only_where_windows_knows_grillo(open_, monkeypatch, registered):
+    """The all-users install with its key in the registry: one updated with the code only has no key."""
+    from grillo import ease_of_access
 
-    monkeypatch.setattr(install_mode, "all_users", lambda root=None: all_users)
+    monkeypatch.setattr(ease_of_access, "registered_here", lambda root: registered)
     w = open_("en")
-    assert ("reader.secure_desktop" in w.controls) is all_users
+    assert ("reader.secure_desktop" in w.controls) is registered
     assert "general.start_reader" in w.controls
 
 
