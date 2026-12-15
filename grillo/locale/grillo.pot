@@ -3103,6 +3103,10 @@ msgstr ""
 msgid "Something is missing in the settings. {details}"
 msgstr ""
 
+#: grillo/model_fetch.py
+msgid "Something went wrong while downloading the models."
+msgstr ""
+
 #: grillo/reader.py
 msgid "Something went wrong."
 msgstr ""

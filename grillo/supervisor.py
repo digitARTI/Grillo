@@ -39,10 +39,13 @@ SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortc
 # The flag that starts each child (python -m grillo): parent and child come from the same grillo\ folder. The child
 # also accepts the Italian ones (--nucleo, --assistente, --interfaccia) that a supervisor up to 0.2.1 writes.
 CHILD_FLAGS = {"nucleo": "--core", "assistente": "--assistant", "interfaccia": "--interface"}
-# The settings that change which models and voices are needed (model_fetch.wanted): a change of one of them, made in
-# the window (which confirms the megabytes first) or by a policy, asks for what is missing.
+# The settings that change which models and voices are needed (model_fetch.wanted): a change of one of them made by the
+# person in the window (which confirms the megabytes first) asks for what it brings and is missing (_models_wanted).
 MODEL_KEYS = frozenset({"general.start_assistant", "assistant.voice_engine", "assistant.voice_piper", "reader.engine",
                         "reader.voice_piper"})
+# Where a value of one of them must come from to be a request: the person's own file, or the default it went back to;
+# not a policy of the machine nor the environment.
+OWN_ORIGINS = ("utente", "predefinita")
 BUSY_POLL = 1.0  # seconds between two looks at the assistant, waiting for it to finish before restarting it
 
 
@@ -480,6 +483,9 @@ class Supervisor:
             self.busy = bool(msg.get("v"))
         elif t == "aggiorna":
             threading.Thread(target=self.updater.request, name="aggiorna", daemon=True).start()
+        elif t == "scarica_modelli":
+            if sys.platform == "win32":
+                threading.Thread(target=self._models_asked, name="scarica-modelli", daemon=True).start()
         elif t == "torna_indietro":
             threading.Thread(target=self.updater.back, name="indietro", daemon=True).start()
         elif t == "ferma":
@@ -588,13 +594,34 @@ class Supervisor:
         return {i[len(model_fetch.PIPER):] for i in self.fetcher.wanted() if i.startswith(model_fetch.PIPER)}
 
     def _models_wanted(self, keys: set[str]) -> None:
-        """One of MODEL_KEYS changed: what is now missing is asked for. Turning the assistant off forgets its models
-        and stops the one being downloaded; the reader's Piper voice stays."""
+        """One of MODEL_KEYS changed. Only what the changed keys bring is asked for, and only if the value is the
+        person's own (from the window, or put back to the default): a policy of the machine is not a request, and what
+        it leaves missing is said with the usual sentence. Turning the assistant on brings everything the settings use;
+        its voice, its voice items; the reader's, the reader's Piper voice. Turning the assistant off forgets its
+        models and stops the one being downloaded; the reader's Piper voice stays."""
         settings.SETTINGS.reload()   # written by the interface, another process
-        wanted = self.fetcher.wanted()
+        from .languages import profile
+
+        default = profile().piper_voice
         if "general.start_assistant" in keys and not read("general.start_assistant"):
-            self.fetcher.limit(wanted)
-        self.fetcher.request(model_fetch.missing(wanted))
+            self.fetcher.limit(self.fetcher.wanted())
+        own = {k for k in keys & MODEL_KEYS if settings.SETTINGS.origin(k) in OWN_ORIGINS}
+        assistant = model_fetch.for_assistant(read, default)
+        items = []
+        if "general.start_assistant" in own and read("general.start_assistant"):
+            items += model_fetch.wanted(read, default)
+        if own & {"assistant.voice_engine", "assistant.voice_piper"}:
+            items += [i for i in assistant if i == "kokoro" or i.startswith(model_fetch.PIPER)]
+        if own & {"reader.engine", "reader.voice_piper"}:
+            items += model_fetch.for_reader(read, default)
+        self.fetcher.request(model_fetch.missing(items))
+        if own != keys & MODEL_KEYS:
+            self.fetcher.tell_what_is_missing()
+
+    def _models_asked(self) -> None:
+        """From the Grillo menu, "Download the missing models" (confirmed there): everything the settings use."""
+        settings.SETTINGS.reload()
+        self.fetcher.request(model_fetch.missing(self.fetcher.wanted()))
 
     def _models_ready(self, item: str) -> None:
         """A model was downloaded: whoever uses it restarts to load it. The assistant when Whisper is there (it can

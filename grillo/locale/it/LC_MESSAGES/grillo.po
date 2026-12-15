@@ -3260,6 +3260,10 @@ msgstr "Qualcosa non è andato."
 msgid "Something is missing in the settings. {details}"
 msgstr "Manca qualcosa nelle impostazioni. {details}"
 
+#: grillo/model_fetch.py
+msgid "Something went wrong while downloading the models."
+msgstr "Qualcosa è andato storto scaricando i modelli."
+
 #: grillo/reader.py
 msgid "Something went wrong."
 msgstr "Qualcosa è andato storto."

@@ -260,16 +260,86 @@ def test_one_error_per_session(disk):
     def download(item, stopped):
         raise (NoRoom("No room.") if item == "kokoro" else DownloadError("No network."))
 
-    f = fetcher(disk, download=download)
+    attempts = []
+    f = fetcher(disk, download=lambda item, stopped: attempts.append(item) or download(item, stopped))
     f._pause = lambda seconds: f.stop.set()
     f.request(["kokoro"])
     run(f, lambda: len(f.spoken) == 2)
     f.stop.clear()
-    f.request(["whisper"])   # another try in the same session: it fails too
+    f.request(["whisper"])   # another try in the same session: it fails too, then the wait
     run(f, lambda: f.stop.is_set())
+    assert attempts == ["kokoro", "whisper"]
     assert disk.downloads == [] and "No network." not in " ".join(f.spoken)
     no_room = "No room. " + _("I will try again when Grillo starts again.")
     assert [s for s in f.spoken if s.startswith("No room.")] == [no_room]
+
+
+def test_one_that_fails_does_not_block_the_others(disk):
+    attempts, pauses = [], []
+
+    def download(item, stopped):
+        attempts.append(item)
+        if item == "whisper" and attempts.count("whisper") < 3:
+            raise DownloadError("A downloaded model fails the check.")
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download)
+    f._pause = pauses.append
+    f.request(["whisper", "decisore", "kokoro"])
+    run(f, lambda: "whisper" in disk.present)
+    assert attempts == ["whisper", "decisore", "kokoro", "whisper", "whisper"] and pauses == [60, 300]
+    assert len([s for s in f.spoken if "fails the check" in s]) == 1
+
+
+def test_any_error_is_a_download_error(disk, caplog):
+    calls = []
+
+    def download(item, stopped):
+        calls.append(item)
+        if len(calls) == 1:
+            raise ValueError("a bug")
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download)
+    f._pause = lambda seconds: None
+    f.request(["whisper"])
+    run(f, lambda: disk.downloads == ["whisper"] and len(f.spoken) == 3)   # the thread goes on
+    assert f.spoken[1] == (_("Something went wrong while downloading the models.") + " "
+                           + _("I will keep trying by myself."))
+    assert "a bug" in caplog.text
+
+
+def test_a_new_request_starts_the_waits_again(disk):
+    pauses = []
+
+    def download(item, stopped):
+        raise DownloadError("No network.")
+
+    f = fetcher(disk, download=download)
+
+    def pause(seconds):
+        pauses.append(seconds)
+        if len(pauses) == 2:
+            f.request(["kokoro"])
+        if len(pauses) == 4:
+            f.stop.set()
+
+    f._pause = pause
+    f.request(["whisper"])
+    run(f, lambda: len(pauses) >= 4)
+    assert pauses == [60, 300, 60, 300]
+
+
+def test_a_request_during_a_download_with_no_room_is_not_lost(disk):
+    def download(item, stopped):
+        if item == "kokoro":
+            f.request(["piper:" + UGO])
+            raise NoRoom("No room.")
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download)
+    f.request(["kokoro"])
+    run(f, lambda: disk.downloads == ["piper:" + UGO])
 
 
 def test_whisper_ready_starts_the_assistant_before_the_rest(disk):
@@ -323,11 +393,15 @@ def supervisor_(monkeypatch, disk):
     values = dict(DEFAULTS)
     monkeypatch.setattr(supervisor, "read", values.__getitem__)
     monkeypatch.setattr(supervisor.settings.SETTINGS, "reload", lambda: None)
+    origins = {}
+    monkeypatch.setattr(supervisor.settings.SETTINGS, "origin", lambda key: origins.get(key, "utente"))
     s = supervisor.Supervisor.__new__(supervisor.Supervisor)
+    s.origins = origins
     s.exit, s.busy, s.restarted = threading.Event(), False, []
     s.fetcher = SimpleNamespace(asked=[], kept=[], pending=lambda: [],
                                 request=lambda items: s.fetcher.asked.append(items),
-                                limit=lambda items: s.fetcher.kept.append(items),
+                                limit=lambda items: s.fetcher.kept.append(items), told=[],
+                                tell_what_is_missing=lambda: s.fetcher.told.append(True),
                                 wanted=lambda: model_fetch.wanted(values.__getitem__, PAOLA))
     s.restart = s.restarted.append
     s.values = values
@@ -385,7 +459,56 @@ def test_turning_the_assistant_off_keeps_only_the_readers_voice(supervisor_):
     s = supervisor_
     s.values.update({"reader.engine": "piper", "reader.voice_piper": UGO})
     s._models_wanted({"general.start_assistant"})
-    assert s.fetcher.kept == [["piper:" + UGO]] and s.fetcher.asked == [["piper:" + UGO]]
+    assert s.fetcher.kept == [["piper:" + UGO]] and s.fetcher.asked == [[]]
+
+
+def test_only_what_the_changed_keys_bring_is_asked_for(supervisor_):
+    s = supervisor_
+    s.values.update({"general.start_assistant": True, "reader.engine": "piper", "reader.voice_piper": UGO})
+    s._models_wanted({"reader.voice_piper"})    # the assistant's models were never asked for
+    s.values.update({"assistant.voice_engine": "kokoro", "assistant.voice_piper": SERENA})
+    s._models_wanted({"assistant.voice_engine", "reader.rate"})
+    s._models_wanted({"general.start_assistant"})
+    assert s.fetcher.asked == [["piper:" + UGO], ["kokoro", "piper:" + SERENA],
+                               ["whisper", "decisore", "classificatore", "kokoro", "piper:" + SERENA, "piper:" + UGO]]
+    assert s.fetcher.told == [] and s.fetcher.kept == []
+
+
+def test_the_assistants_voice_asks_nothing_with_the_assistant_off(supervisor_):
+    s = supervisor_
+    s.values["assistant.voice_engine"] = "kokoro"
+    s._models_wanted({"assistant.voice_engine"})
+    assert s.fetcher.asked == [[]]
+
+
+@pytest.mark.parametrize("origin", ["criteri", "bloccata", "ambiente"])
+def test_a_policy_is_not_a_request(supervisor_, origin):
+    s = supervisor_
+    s.values["general.start_assistant"] = True
+    s.origins["general.start_assistant"] = origin
+    s._models_wanted({"general.start_assistant"})
+    assert s.fetcher.asked == [[]] and s.fetcher.told == [True]   # the usual sentence says what is missing
+
+
+def test_the_menu_item_asks_for_everything_missing(supervisor_, disk):
+    s = supervisor_
+    s.values.update({"general.start_assistant": True, "reader.engine": "piper"})
+    disk.present.add("decisore")
+    s._message("interfaccia", {"t": "scarica_modelli"}, b"")
+    deadline = time.monotonic() + 5
+    while not s.fetcher.asked and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert s.fetcher.asked == [["whisper", "classificatore", "piper:" + PAOLA]]
+
+
+def test_the_menu_item_does_nothing_on_the_mac(supervisor_, monkeypatch):
+    from grillo import supervisor
+
+    monkeypatch.setattr(supervisor.sys, "platform", "darwin")
+    s = supervisor_
+    s._models_asked = lambda: pytest.fail("not on the Mac")
+    s._message("interfaccia", {"t": "scarica_modelli"}, b"")
+    time.sleep(0.1)
 
 
 def test_other_keys_ask_for_nothing(supervisor_):

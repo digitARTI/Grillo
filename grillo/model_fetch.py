@@ -174,6 +174,10 @@ class Fetcher:
         self._started = False            # the start was said, the end is still to say
         self._error_said = False
         self._no_room = False            # until a new request, or the next start
+        self._failed: set[str] = set()   # failed in this round: the others go first, then the wait
+        self._failures = 0               # rounds in a row in which everything failed (RETRIES)
+        self._requests = 0               # requests so far: one arriving during a download counts after it
+        self._seen = 0                   # ...the value when the item being downloaded was chosen
 
     def wanted(self) -> list[str]:
         from .languages import profile
@@ -197,7 +201,8 @@ class Fetcher:
             if not new:
                 return
             self._items = _sorted(current + new)
-            self._no_room = False
+            self._no_room, self._failures = False, 0
+            self._requests += 1
             _save(self._items)
         log.info("Models asked for: %s", ", ".join(new))
         self._wake.set()
@@ -226,52 +231,82 @@ class Fetcher:
 
     def loop(self) -> None:
         threading.Thread(target=self._when_closing, name="modelli-chiusura", daemon=True).start()
-        self._tell_what_is_missing()
-        failures = 0
+        self.tell_what_is_missing()
         while not self.stopped.is_set():
             self._wake.clear()
-            with self._lock:
-                items = list(self._load())
-                if not items:
-                    self._started = False
-                item = items[0] if items and not self._no_room else None
-                self._current, self._withdrawn = item, False
+            pause, item, announce = self._next()
+            if pause is not None:
+                self._pause(pause)
+                continue
             if item is None:
                 self._wake.wait()
                 continue
-            if not self._started:
-                self._started = True
-                self.say(_("I am downloading what your settings need, about {mb} megabytes. You can keep working: "
-                           "I will tell you when it is ready.").format(mb=megabytes(items)))
+            if announce:
+                self.say(announce)
             try:
                 done = self.download(item, lambda: self.stopped.is_set() or self._withdrawn)
             except NoRoom as e:
-                self._no_room = True
+                with self._lock:
+                    self._failed.add(item)
+                    self._no_room = self._requests == self._seen   # a request that came meanwhile goes on
                 self._error(str(e), _("I will try again when Grillo starts again."))
                 continue
-            except DownloadError as e:
+            except Exception as e:   # the network, a file that fails the check, or anything else: the others go on
+                if not isinstance(e, DownloadError):
+                    log.exception("Download of %s", item)
+                    e = DownloadError(_("Something went wrong while downloading the models."))
+                with self._lock:
+                    self._failed.add(item)
                 self._error(str(e), _("I will keep trying by myself."))
-                self._pause(RETRIES[min(failures, len(RETRIES) - 1)])
-                failures += 1
                 continue
             finally:
                 with self._lock:
                     self._current = None
             if not done or self._withdrawn:
                 continue
-            failures = 0
             with self._lock:
                 self._items = [i for i in self._load() if i != item]
                 _save(self._items)
                 last = not self._items
+                if last:
+                    self._started = False
             log.info("Model %s ready", item)
             try:
                 self.on_ready(item)
             except Exception:
                 log.exception("After %s was downloaded", item)
             if last:
-                self._started = False
                 self.say(_("The download is finished: everything is ready."))
+
+    def _next(self) -> tuple[float | None, str | None, str]:
+        """What the loop does now: (seconds to wait, None, "") when every item asked for has failed in this round;
+        else (None, the item to download or None, the sentence of the start if it is the first). The items keep their
+        order; one that failed waits for the next round, after the others."""
+        with self._lock:
+            items = list(self._load())
+            if not items:
+                self._started, self._failures = False, 0
+                self._failed.clear()
+            todo = [i for i in items if i not in self._failed]
+            if items and not todo and not self._no_room:
+                self._failed.clear()
+                pause = RETRIES[min(self._failures, len(RETRIES) - 1)]
+                self._failures += 1
+                return pause, None, ""
+            item = todo[0] if todo and not self._no_room else None
+            self._current, self._withdrawn, self._seen = item, False, self._requests
+            announce = item is not None and not self._started
+            if announce:
+                self._started = True
+        if not announce:
+            return None, item, ""
+        try:
+            mb = megabytes(items)
+        except Exception:
+            log.exception("Size of %s", items)
+            mb = 0
+        return None, item, _("I am downloading what your settings need, about {mb} megabytes. You can keep working: "
+                             "I will tell you when it is ready.").format(mb=mb)
 
     def _error(self, text: str, then: str) -> None:
         log.warning("Models: %s", text)
@@ -279,8 +314,9 @@ class Fetcher:
             self._error_said = True
             self.say(f"{text} {then}")
 
-    def _tell_what_is_missing(self) -> None:
-        """Once, at the start: something the settings use is missing and nobody asked for it."""
+    def tell_what_is_missing(self) -> None:
+        """Something the settings use is missing and nobody asked for it: said at the start, and when a policy changes
+        what the settings use (a policy is not the person's request)."""
         try:
             asked = self.pending()
             lacking = [i for i in missing(self.wanted()) if i not in asked]
