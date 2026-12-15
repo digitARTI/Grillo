@@ -4,8 +4,8 @@
 
 On Windows grillo/events.py (UI Automation) and grillo/keys.py (the keyboard hook); on macOS grillo/mac/events.py
 (AXUIElement) and grillo/mac/keys.py (the event tap). Both pairs have the same functions and answers, so reader.py
-works the same on both. What macOS does not have yet (the Java bridge, the NVDA and JAWS receivers, the web pages'
-browse mode, the braille bars, the touchpad) the reader keeps off with Off.
+works the same on both. What macOS does not have yet (the Java bridge, the NVDA and JAWS receivers, the braille bars,
+the touchpad) the reader keeps off, the first two with Off.
 """
 
 import sys
@@ -25,12 +25,8 @@ def _nothing(*args, **kwargs) -> None:
 
 
 class Off:
-    """An engine the system does not have: every method does nothing and answers None, and the page is never
-    there (index None, not typing, not inside), so the rest of the reader runs unchanged."""
-
-    index = None
-    typing = False
-    inside = False
+    """An engine the system does not have: every method does nothing and answers None, so the rest of the reader runs
+    unchanged."""
 
     def __getattr__(self, name: str):
         if name.startswith("__"):

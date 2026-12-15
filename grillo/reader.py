@@ -448,6 +448,11 @@ def _dialog_texts(window: int, d: dict) -> list[str]:
     return events.dialog_texts(window, rect[1] if rect else None)
 
 
+def _describe(el) -> dict:
+    """The card of an element just activated: on macOS its app may hang, and the wait has a limit (mac/events.py)."""
+    return events.describe_in_time(el) if platform.MAC else events.describe(el)
+
+
 def _title(hwnd: int) -> str:
     if not WINDOWS:
         return focus.title_to_say(desktop.title(hwnd).strip(), desktop.class_name(hwnd))
@@ -513,7 +518,7 @@ class Reader:
                                       lambda name, role, t: self._q.put(("scelta", name, role, t)),
                                       lambda: time.perf_counter() - self._key_at < AFTER_CHANGE)
         # Java programs (Swing): Windows sees only the frame, the rest is asked of Java (java.py).
-        # On macOS the engines the Mac does not have yet stay off (platform.Off): Java, receivers, web pages, bars.
+        # On macOS the engines the Mac does not have yet stay off (platform.Off): Java, receivers, bars.
         # Not on the secure desktop: there is no Java program nor browser there (their modules are left out, see _state).
         if platform.MAC:
             self.java = platform.Off()
@@ -537,10 +542,14 @@ class Reader:
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.keys.on_toggle = lambda vk, on: self._q.put(("blocco", vk, on, time.perf_counter()))
+        engine = None   # the page's own: UI Automation
         if platform.MAC:
-            self.web = platform.Off()
-        else:
-            self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
+            from .mac.web import AxEngine
+
+            engine = AxEngine()
+        self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put, engine)
+        if platform.MAC:
+            self.signals.on_window = self._window_in_front
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
@@ -1369,6 +1378,8 @@ class Reader:
         """An item of a classic menu (see menu.py): it arrives already described by the Windows event."""
         self._verify = 0.0
         self._nav = None
+        if platform.MAC:
+            self._leave_page()  # in a menu the focus can stay on the page, but the keys are the menu's
         u = self._last_element
         if (u and u.get("menu") and t - self._last_at < 0.3
                 and all(u.get(k) == d.get(k) for k in ("nome", "posizione", "hwnd", "di_menu", "abilitato"))):
@@ -1613,8 +1624,12 @@ class Reader:
         """After a key without a focus change: a tick, a value or an item may have changed."""
         if self.module.menu_open(self._last_element):
             return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
+        if self.with_voiceover:
+            return  # VoiceOver reads, and the keys are its own
         d = self._focus_now()
         window = _foreground()
+        if platform.MAC:
+            self._leave_page(window)  # also when the new window does not say its focus yet
         why = key_guard.protection(window) if not d and window != self._window else None
         if why:
             # A protected window that does not even give its focus: the warning all the same.
@@ -1681,7 +1696,24 @@ class Reader:
     def _index(self, hwnd: int, index) -> None:
         if self.web is None:
             return
-        self.web.ready_flag(hwnd, index, events.focus_now())
+        focus = events.focus_now()
+        if platform.MAC and (self.with_voiceover or self.module.menu_open(self._last_element)):
+            focus = None  # the keys are VoiceOver's, or the menu's: the page takes them back at the next look
+        self.web.ready_flag(hwnd, index, focus)
+
+    def _leave_page(self, window: int = 0) -> None:
+        """macOS: the page gives its keys back to the app, unless it is the one of `window`."""
+        p = self.web
+        if p is not None and p.inside and (p.index is None or p.index.hwnd != window):
+            p.outside()
+
+    def _window_in_front(self, window: int) -> None:
+        """macOS, from the notifications' threads: `window` has come in front (0: one of another app). The letters go
+        back to the app at once, even if the reader's thread is waiting for an answer; then it looks at the focus."""
+        index = self.web.index
+        if self.keys.quick_ones and (index is None or index.hwnd != window):
+            self.keys.quick_ones = None
+            self._q.put(("guarda", time.perf_counter()))
 
     def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
         """A key without the Grillo key that in a web page goes to the reader (H, K, arrows, Enter...). What
@@ -2396,7 +2428,7 @@ class Reader:
             return
         # The result is said in a moment (_activated): the tick needs time to change,
         # and if activating moves the focus there, the focus already announces it.
-        self._active = (time.perf_counter(), states(events.describe(here)))
+        self._active = (time.perf_counter(), states(_describe(here)))
         self._silent = False
         # It counts as a key: if the focus moves onto the spot before the state changes, the change
         # that arrives right after must be said all the same.
@@ -2408,7 +2440,7 @@ class Reader:
         if self._last_at > when or self._nav is None:
             return
         self._nav = events.aggiorna(self._nav)
-        d = events.describe(self._nav)
+        d = _describe(self._nav)
         after = states(d)
         if same(d, self._last_element):
             # It also has the focus, so the change is also seen by the check after the key: it is said by
@@ -2949,10 +2981,12 @@ class Reader:
         """The end of hand_to_voiceover's switch, back on the reader's thread."""
         if on and done:
             self.with_voiceover = True
+            self._leave_page()
         elif on:
             self.voice.say(_("VoiceOver could not be turned on."), force=True)
         elif done:
             self.voice.say(_("Grillo speaks again."), force=True)
+            self._verify = time.perf_counter()  # the focus may have moved, and a page takes its keys back
         else:
             self.voice.say(_("VoiceOver could not be turned off: two voices will overlap."), force=True)
 

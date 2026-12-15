@@ -548,6 +548,19 @@ def test_switching_app_observes_the_new_one(signals, observers):
     assert done == [("on", 42), ("off", "obs42"), ("on", 43)] and signals.said == ["focus"]
 
 
+def test_the_window_that_comes_in_front_is_said_at_once(signals, observers, monkeypatch):
+    """Another app: said before its observer is made (an app that hangs holds it); another window of the same app."""
+    came, observe = [], events._observe
+    signals.on_window = came.append
+    monkeypatch.setattr(events, "_observe", lambda *a: came.append("observed") or observe(*a))
+    monkeypatch.setattr(ax, "number", lambda pid, window: 9)
+    signals.notification(Node("AXWindow"), "AXFocusedWindowChanged", None)
+    signals.notification(Node("AXButton"), "AXFocusedUIElementChanged", None)
+    assert soon(lambda: len(signals.said) == 2) and came == [9]
+    signals.activated(Activation(43))
+    assert soon(lambda: len(came) == 3) and came == [9, 0, "observed"]
+
+
 def test_an_app_switch_is_seen_without_the_main_run_loop(signals, observers):
     """No NSWorkspace notification (the main run loop does not run): the app in front is looked at often."""
     front, done = observers

@@ -70,6 +70,11 @@ def describe(el) -> dict:
     return _card(el, ax.attrs(el, FIELDS))
 
 
+def describe_in_time(el) -> dict:
+    """describe, for the reader's thread: the card of an element that says nothing if the app does not answer."""
+    return _ask(lambda: describe(el), None) or _card(el, [None] * len(FIELDS))
+
+
 def _card(el, values: list) -> dict:
     (role, subrole, role_name, title, description, placeholder, position, extent, enabled, help_,
      identifier, expanded, selected, window, top, title_el, mark) = values
@@ -497,8 +502,12 @@ def walk(el, toward: str):
 
 def activate(el) -> bool:
     """Does what Enter or a click would do: press, choose, open; rows are selected; otherwise gives the focus."""
-    if not command_gate.input_allowed():
+    if not command_gate.input_allowed():  # here: the asker's thread does not know who gave the command
         return False
+    return _ask(lambda: _activate_here(el), False)
+
+
+def _activate_here(el) -> bool:
     actions = set(ax.attr_actions(el))
     for action in ("AXPress", "AXPick", "AXConfirm", "AXOpen"):
         if action in actions and ax.perform(el, action):
@@ -730,6 +739,8 @@ class _Notifications:
             return
         if pid != self._pid:
             first = not self._pid
+            if not first:
+                self._switched()
             if self._observer is not None:
                 _unobserve(self._observer)
                 self._observer = None
@@ -740,6 +751,9 @@ class _Notifications:
         elif self._observer is None and time.monotonic() >= self._retry_at:
             if self._attach():
                 self.notification(None, _SWITCHED, None)
+
+    def _switched(self) -> None:
+        """Another app has come in front: not yet observed."""
 
     def _attach(self) -> bool:
         """Observes self._pid; if it cannot, when to try again."""
@@ -763,7 +777,12 @@ class Signals(_Notifications):
     never about the user's place are dropped: a selected text that changes in an element without the focus (Finder's
     hidden text area) or in a whole web page (Safari's bursts on its AXWebArea).
 
-    on_choice and wants_choice are taken for the same interface as Windows: macOS has no "choice" signal yet."""
+    on_choice and wants_choice are taken for the same interface as Windows: macOS has no "choice" signal yet.
+
+    on_window(window), if set: that window (0: one of another app) has come in front. It is called at once, before
+    the new app is asked anything, and the "focus" signal follows."""
+
+    on_window: Callable[[int], None] | None = None
 
     NAMES = ["AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
              "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXValueChanged", "AXMenuItemSelected"]
@@ -781,7 +800,13 @@ class Signals(_Notifications):
         self.wants_choice = wants_choice
         super().__init__()
 
+    def _switched(self) -> None:
+        if self.on_window:
+            self.on_window(0)
+
     def _one(self, name: str, element, info, t: float) -> None:
+        if name == "AXFocusedWindowChanged" and self.on_window:
+            self.on_window(ax.number(ax.pid_of(element), element))
         if name == "AXSelectedChildrenChanged" and self.on_menu and ax.attr(element, "AXRole") in _MENUS:
             # The bar walked with the keys (Ctrl+F2, arrows) and the menus opened from it: the focus stays where
             # it was (the document), only the bar or the menu says that its selected child changed.

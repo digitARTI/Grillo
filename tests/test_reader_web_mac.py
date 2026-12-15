@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Browse mode in the macOS reader: the reader, the web module and web.Page together, on a page read beforehand (a fake
+engine). Nothing is started: the jobs of the reader's queue are run by the tests. Only on macOS."""
+
+import sys
+from types import SimpleNamespace
+
+import pytest
+from conftest import _FakeVoice
+from test_web_engine import FakeEngine, _entry
+
+if sys.platform != "darwin":
+    pytest.skip("solo su macOS", allow_module_level=True)
+pytest.importorskip("ApplicationServices")
+
+from grillo import reader, web  # noqa: E402
+from grillo.i18n import _  # noqa: E402
+from grillo.keys import VK  # noqa: E402
+from grillo.mac import ax, events  # noqa: E402
+from grillo.mac.web import AxEngine  # noqa: E402
+
+SAFARI, TEXTEDIT, OTHER_SAFARI = 7, 8, 9  # windows
+PROGRAMS = {SAFARI: "safari", TEXTEDIT: "textedit", OTHER_SAFARI: "safari"}
+DOCUMENT, MENU_ITEM = 50030, 50011
+
+
+def make_engine(front, entries):
+    """The page of test_web_engine, with the numbers of ax.identity; `reads` counts its readings, `beyond` has the
+    kinds of the elements that are in the page but not in the index."""
+    for n, entry in enumerate(entries, 1):
+        entry.rid = (n,)
+    engine = FakeEngine(entries)
+    engine.index.doc_rid, engine.beyond, engine.reads = (100,), {}, []
+    engine.foreground = lambda: front[0]
+    engine.build = engine.build_start = lambda hwnd, *limits: engine.reads.append(hwnd) or engine.index
+    engine.kind_of_focus = lambda index, d: engine.beyond.get(d["rid"])
+    return engine
+
+
+def card(rid, kind, name="", **more):
+    return {"rid": rid, "tipo": kind, "nome": name, "classe": "", "rect": (), "abilitato": True, **more}
+
+
+PAGE = card(100, DOCUMENT, "Pagina", classe="AXWebArea")
+ADDRESS = card(50, web._FIELD, "Indirizzo")
+LINK = card(3, web._LINK, "Leggi")
+NOTES = card(4, DOCUMENT, "Note", classe="AXTextArea")
+
+
+@pytest.fixture
+def mac(settings_tmp, monkeypatch):
+    """The reader with Safari in front: focus(card, window) is a look of the reader at that focus, then the page's
+    thread and what it gives to the reader."""
+    front, now = [SAFARI], [None]
+    l = reader.Reader.for_tests(_FakeVoice(), window_name=lambda w: PROGRAMS.get(w, ""))
+    l.voice.speak = lambda: False
+    l.keys = SimpleNamespace(quick_ones=None)
+    engine = make_engine(front, [_entry("Benvenuti", web._TEXT), _entry("Notizie", web._TEXT, level=2),
+                                 _entry("Leggi", web._LINK, tab=True), _entry("Note", web._FIELD, tab=True)])
+    l.web = web.Page(l.voice, l.keys, reader.phrase, reader.ROLES, l._q.put, engine=engine)
+    monkeypatch.setattr(reader, "_foreground", lambda: front[0])
+    monkeypatch.setattr(reader, "_title", lambda w: "Pagina")
+    monkeypatch.setattr(reader, "_dialog_texts", lambda w, d: [])
+    monkeypatch.setattr(reader.key_guard, "protection", lambda w: None)
+    for name, answer in (("menu_open", False), ("line_and_position", None), ("line_with_selection", None)):
+        monkeypatch.setattr(events, name, lambda answer=answer: answer)
+    monkeypatch.setattr(events, "focus_now", lambda: now[0])
+
+    def pump():
+        while l.web._in_progress or not l._q.empty():
+            name, *args = l._q.get(timeout=5)
+            if name in ("indice", "guarda"):
+                getattr(l, reader._JOBS[name])(*args)
+
+    def focus(d, window=SAFARI):
+        front[0], now[0] = window, d
+        l._look_again()
+        pump()
+
+    l.focus, l.pump, l.engine, l.front, l.now = focus, pump, engine, front, now
+    return l
+
+
+def said(d):
+    """How a page says an element: name and role."""
+    return f"{d['nome']}, {reader.ROLES[d['tipo']]}"
+
+
+def press(l, key):
+    l.voice.spoken.clear()
+    l._quick(False, False, VK[key], 0.0)
+    return list(l.voice.spoken)
+
+
+# --- what is switched on ------------------------------------------------------------------
+
+def test_the_mac_reader_has_a_web_page(settings_tmp, monkeypatch):
+    from test_reader_platform import _Engine, _Voice
+
+    monkeypatch.setattr(reader, "Keys", _Engine)
+    monkeypatch.setattr(events, "Signals", _Engine)
+    monkeypatch.setattr(events, "Announcements", _Engine)
+    monkeypatch.setattr(events, "focus_now", lambda: None)
+    monkeypatch.setattr(reader, "_foreground", lambda: 0)
+    l = reader.Reader(voice=_Voice(), with_receivers=False)
+    try:
+        assert isinstance(l.web, web.Page) and isinstance(l.web.engine, AxEngine)
+        l.keys.quick_ones = web._NAVIGATION_KEYS
+        l.signals.on_window(0)  # another app: said by the notifications, not waiting for the reader's thread
+        assert l.keys.quick_ones is None
+    finally:
+        l.close()
+        assert l.closed.wait(3)
+
+
+@pytest.mark.parametrize("program", ["safari", "google chrome", "microsoft edge", "firefox"])
+def test_the_web_module_is_for_the_browsers_of_the_mac(program):
+    from grillo.app_modules import Registry
+
+    assert Registry.stock(None, window_name=lambda w: program).for_device({}, 1).name == "web"
+
+
+# --- the letters --------------------------------------------------------------------------
+
+def test_letters_are_taken_only_inside_the_page(mac):
+    mac.focus(PAGE)
+    assert mac.module.name == "web" and mac.keys.quick_ones == web._NAVIGATION_KEYS
+    mac.focus(ADDRESS)
+    assert mac.keys.quick_ones is None
+    mac.focus(LINK)
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_switching_app_gives_the_letters_back(mac):
+    mac.focus(PAGE)
+    mac.focus(card(60, DOCUMENT, "Testo"), TEXTEDIT)
+    assert mac.keys.quick_ones is None and not mac.web.inside
+    mac.focus(PAGE)
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+@pytest.mark.parametrize("window", [TEXTEDIT, OTHER_SAFARI, 0])
+def test_the_letters_go_back_even_if_the_new_window_does_not_say_its_focus(mac, window):
+    mac.focus(PAGE)
+    mac.focus(None, window)
+    assert mac.keys.quick_ones is None and not mac.web.inside
+
+
+def test_a_window_that_comes_in_front_gives_the_letters_back_before_any_look(mac):
+    mac.focus(PAGE)
+    mac._window_in_front(SAFARI)  # the page's own window: nothing changes
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+    mac._window_in_front(OTHER_SAFARI)
+    assert mac.keys.quick_ones is None
+    mac.pump()  # the look it asks for: the page was still in front
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_in_a_menu_the_keys_are_the_menu_s(mac, monkeypatch):
+    """Ctrl+F2 in Safari: the focus stays on the page, the arrows and the letters are for the menu."""
+    mac.focus(PAGE)
+    mac._menu(card(70, MENU_ITEM, "File", menu=True), 0.0)
+    assert mac.keys.quick_ones is None
+    monkeypatch.setattr(events, "menu_open", lambda: True)
+    mac._index(SAFARI, mac.engine.index)  # the page read again meanwhile
+    assert mac.keys.quick_ones is None
+    monkeypatch.setattr(events, "menu_open", lambda: False)
+    mac.focus(PAGE)
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_with_voiceover_the_keys_are_voiceover_s(mac):
+    mac.focus(PAGE)
+    mac._voiceover_switched(True, True)
+    assert mac.keys.quick_ones is None
+    mac._index(SAFARI, mac.engine.index)
+    mac.focus(LINK)
+    assert mac.keys.quick_ones is None
+    mac.with_voiceover = False
+    mac._voiceover_switched(False, True)
+    assert mac._verify  # the focus is looked at again: the page takes its keys back
+    mac.focus(LINK)
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+# --- the two modes ------------------------------------------------------------------------
+
+def test_a_text_area_turns_on_focus_mode(language, mac):
+    mac.focus(PAGE)
+    mac.voice.spoken.clear()
+    mac.focus(NOTES)  # its card says document, its entry says field
+    assert _("focus mode") in mac.voice.spoken and mac.keys.quick_ones == web._TYPING_KEYS
+    assert mac.rotor_context() == "testo"
+    assert press(mac, "esc") == [_("browse mode")] and mac.keys.quick_ones == web._NAVIGATION_KEYS
+    mac.focus(NOTES)  # looked at again after a key: whoever left it with Esc stays in browse mode
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_an_element_the_index_does_not_have_is_in_the_page(mac):
+    """A text area that has just appeared: it is typed in at once, and the page is read again."""
+    mac.focus(PAGE)
+    mac.engine.beyond = {80: web._FIELD}
+    mac.engine.index.when -= 2
+    reads = len(mac.engine.reads)
+    mac.focus(card(80, DOCUMENT, "Commento", classe="AXTextArea"))
+    assert mac.web.inside and mac.keys.quick_ones == web._TYPING_KEYS and len(mac.engine.reads) > reads
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_the_cursor_goes_to_the_focus_when_the_rest_of_the_page_arrives(mac, moved):
+    """The focus is beyond the part read: the cursor reaches it with the rest, unless the user has gone elsewhere."""
+    whole = mac.engine.index
+    start = web.Index(SAFARI, whole.title)
+    start.voices, start.by_rid, start.complete = whole.voices[:2], {(1,): 0, (2,): 1}, False
+    mac.engine.beyond = {3: web._LINK}
+    mac.front[0], mac.now[0] = SAFARI, LINK
+    mac.web.index = start
+    mac.web._in_progress = True
+    mac._look_again()
+    assert mac.web.inside and mac.web.cursor == -1
+    if moved:
+        assert press(mac, "h") and mac.web.cursor == 1
+        mac._look_again()
+    mac._index(SAFARI, whole)
+    assert mac.web.cursor == (1 if moved else 2)
+
+
+# --- acting -------------------------------------------------------------------------------
+
+def test_enter_on_a_link_presses_it(language, mac, monkeypatch):
+    done = []
+    monkeypatch.setattr(ax, "attr_actions", lambda el: ["AXPress", "AXShowMenu"])
+    monkeypatch.setattr(ax, "perform", lambda el, action: done.append((el, action)) or True)
+    monkeypatch.setattr(events, "describe", lambda el: card(3, web._LINK, "Leggi"))
+    mac.focus(PAGE)
+    assert press(mac, "k") == [said(LINK)]
+    assert press(mac, "invio") == [] and done == [("Leggi", "AXPress")]
+    mac._activated()
+    assert mac.voice.spoken == []  # not "Done": what the page does is the answer
+
+
+def test_a_browser_that_hangs_does_not_hold_enter(mac, monkeypatch):
+    import threading
+    import time
+
+    stuck = threading.Event()
+    monkeypatch.setattr(events, "FOCUS_WAIT", 0.1)
+    monkeypatch.setattr(ax, "attr_actions", lambda el: stuck.wait(5) and [])
+    mac.focus(LINK)
+    begin = time.monotonic()
+    try:
+        assert press(mac, "invio") == [_("I can't activate it")]
+    finally:
+        stuck.set()
+    assert time.monotonic() - begin < 2
+
+
+def test_the_rotor_moves_by_headings_and_links(mac):
+    mac.focus(PAGE)
+    assert mac.rotor_context() == "web"
+    mac.voice.spoken.clear()
+    mac.rotor_down()
+    mac.rotor_right()
+    mac.rotor_down()
+    assert mac.voice.spoken == [_("{name}, heading level {level}").format(name="Notizie", level=2), _("Links"),
+                                said(LINK)]
+
+
+def test_the_page_already_read_is_the_text_of_the_window(mac):
+    from grillo import understand
+
+    heading = _("{name}, heading level {level}").format(name="Notizie", level=2)
+    mac.focus(PAGE)
+    assert understand.text(SAFARI, mac.web) == (
+        f"Benvenuti\n{heading}\n{said(LINK)}\nNote, {reader.ROLES[web._FIELD]}", "uia")
+    assert mac.context()["pagina"]["titoli"] == [heading]

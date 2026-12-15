@@ -34,7 +34,12 @@ _WITH_TAB = {web._LINK, web._BUTTON, web._FIELD, web._CHECKBOX, web._RADIO, web.
 
 def _page_of_focus(window, pid: int):
     """The outermost web area around the focus, if the focus is in this window; otherwise None."""
-    el, page, seen = ax.attr(ax.app(pid), "AXFocusedUIElement"), None, set()
+    return _page_around(ax.attr(ax.app(pid), "AXFocusedUIElement"), window)
+
+
+def _page_around(el, window):
+    """The outermost web area around the element, if it is in this window; otherwise None."""
+    page, seen = None, set()
     while el is not None and el not in seen:
         if ax.same(el, window):
             return page
@@ -88,6 +93,20 @@ def _card(el) -> dict | None:
     if d["classe"].split(":")[0] == "AXTextArea" and not d["password"]:
         d["tipo"], d["ha_valore"], d["valore"] = web._FIELD, True, events._value(el)
     return d
+
+
+def _kind_of_focus(index: web.Index, d: dict) -> int | None:
+    """See AxEngine.kind_of_focus. The element itself is asked again: d is only its card."""
+    window, el = ax.element(index.hwnd), events._focused()
+    if window is None or el is None or ax.identity(el) != d.get("rid"):
+        return None  # it has moved meanwhile: its own notification is coming
+    role = ax.attr(el, "AXRole")
+    if role in events._MENUS | events._MENU_ROLES:
+        return None  # an open drop-down menu is inside its button, but the keys are the menu's
+    # The window itself: the browser says no focus at all, as after a link that opened another page.
+    if not ax.same(el, window) and _page_around(el, window) is None:
+        return None
+    return web._FIELD if role == "AXTextArea" else d.get("tipo")
 
 
 def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Index | None:
@@ -195,6 +214,11 @@ class AxEngine:
 
     def focused_element(self):
         return events.focus_element()
+
+    def kind_of_focus(self, index: web.Index, d: dict) -> int | None:
+        """The kind of the element with the focus (d: its card), that the index does not have, if it is in the page:
+        one that has just appeared, or beyond the part read. None: elsewhere (the address bar), or not known."""
+        return events._ask(lambda: _kind_of_focus(index, d), None)
 
     def opens(self, entry: web.Entry) -> bool:
         """A drop-down menu opens when pressed; the other fields, an editable combo box too, are typed in."""

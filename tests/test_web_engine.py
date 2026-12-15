@@ -52,6 +52,9 @@ class FakeEngine:
     def focused_element(self):
         return "fuoco"
 
+    def kind_of_focus(self, index, d):
+        return None
+
     def opens(self, entry):
         return entry.name in self.opening
 
@@ -248,3 +251,4 @@ def test_without_an_engine_the_page_asks_ui_automation():
     page = web.Page(None, None, None, {}, None)
     assert isinstance(page.engine, web.UiaEngine) and page.engine.browsers == {"msedge", "chrome"}
     assert not page.engine.opens(_entry("Paese", web._COMBO_BOX))
+    assert page.engine.kind_of_focus(None, {"rid": (1,), "tipo": web._FIELD}) is None  # the index alone decides

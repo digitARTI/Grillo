@@ -165,6 +165,17 @@ def test_quick_keys_of_the_web(keys):
     assert quick == [(False, False, VK["t"])]
 
 
+def test_in_focus_mode_only_esc_is_taken(keys):
+    from grillo import web
+
+    quick = []
+    keys.on_quick = lambda ctrl, shift, vk: quick.append(vk)
+    keys.quick_ones = web._TYPING_KEYS
+    assert keys._key(True, T, 0, "t") is False and keys._key(True, RIGHT, 0, RIGHT_ARROW) is False
+    assert keys.r.keys == [(VK["t"], "t"), (VK["destra"], "")]  # they reach the app, and are echoed
+    assert keys._key(True, 53, 0, "\x1b") is True and quick == [VK["esc"]]
+
+
 def test_the_release_of_a_command_is_said(keys):
     released = []
     keys.on_release = released.append

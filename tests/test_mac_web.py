@@ -371,6 +371,25 @@ def test_the_card_is_that_of_the_focus(monkeypatch):
     assert AxEngine().card("Accetto") is None
 
 
+def test_the_focus_the_index_does_not_have(browser, monkeypatch):
+    """In the page: its kind, a text area as a field. The window itself (a page just opened: the browser says no
+    focus) is the page's too; the address bar, a menu and a focus that has moved meanwhile are not."""
+    note, group, item = Node("AXTextArea"), Node("AXGroup"), Node("AXMenuItem")
+    browser.show(Node("AXWebArea", Node("AXGroup", note, group, Node("AXPopUpButton", Node("AXMenu", item)))))
+    monkeypatch.setattr(ax, "focused_pid", lambda: PID)
+    monkeypatch.setattr(ax, "answer", ax.attr)
+    empty = web.Index(WINDOW, "Prova")
+
+    def kind(el):
+        browser.focus = el
+        return AxEngine().kind_of_focus(empty, {"rid": ax.identity(el), "tipo": ax.uia_type(el.get("AXRole"), None)})
+
+    assert kind(note) == web._FIELD and kind(group) == 50026 and kind(browser.window) == 50032
+    assert kind(browser.bar) is None and kind(item) is None
+    browser.focus = group
+    assert AxEngine().kind_of_focus(empty, {"rid": ax.identity(note), "tipo": 50030}) is None
+
+
 def test_an_app_that_hangs_does_not_hold_the_reader(monkeypatch):
     free = threading.Event()
     for name in ("foreground", "title", "set_value", "perform", "attr"):

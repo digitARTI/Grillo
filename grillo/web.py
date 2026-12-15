@@ -25,7 +25,7 @@ A short page is read whole by the first step, and that is enough. When the index
 same page the first step is not needed: the old one is already there.
 
 `Page` holds the keys, the cursor, the two modes and the phrases, the same on every system; whatever is asked of the
-browser goes through its engine (`UiaEngine`: UI Automation, on Windows).
+browser goes through its engine (`UiaEngine`: UI Automation, on Windows; `AxEngine` of mac/web.py on macOS).
 """
 
 import ctypes
@@ -323,6 +323,11 @@ class UiaEngine:
     def focused_element(self):
         return events.focus_element()
 
+    def kind_of_focus(self, index: Index, d: dict) -> int | None:
+        """The kind of the element with the focus (d: its card), that the index does not have, if the browser says
+        that it is in the page. None: elsewhere, or not known (always here: the index alone decides)."""
+        return None
+
     def opens(self, entry: Entry) -> bool:
         """True if Enter on this field or combo box activates it instead of switching to typing."""
         return False
@@ -394,6 +399,7 @@ class Page:
         self._a_mano = False       # the mode was chosen with the key: the focus does not change it
         self._mine: tuple[tuple, float] = ((), 0.0)  # element the reader gave the focus to, and when
         self._focus_rid: tuple = ()  # the element that had the focus at the last look
+        self._unlisted: tuple = ()  # that element, if it is in the page but not in the index (see _evaluate)
         self._requests: queue.Queue = queue.Queue()
         self._in_progress = False     # a reading is under way: valid until the complete index (or None)
         # With the partial index: what waits for the rest of the page (index, when, what to redo
@@ -485,7 +491,7 @@ class Page:
                     self.voice.say(self._spoken(index.voices[i]), interrupt=False)
 
     def outside(self) -> None:
-        self.inside, self._a_mano, self._focus_rid = False, False, ()
+        self.inside, self._a_mano, self._focus_rid, self._unlisted = False, False, (), ()
         self._suspended = self._resume = None
         self.keys.quick_ones = None
 
@@ -499,7 +505,10 @@ class Page:
         mine = bool(rid) and rid == self._mine[0] and time.perf_counter() - self._mine[1] < MINE
         before = (self.inside, self.typing)
         pos = index.by_rid.get(rid) if rid else None
-        self.inside = pos is not None or (bool(rid) and rid == index.doc_rid)
+        known = pos is not None or (bool(rid) and rid == index.doc_rid)
+        # Not in the index (partial, or old): the engine may know that it is in the page all the same.
+        kind = None if known or not rid else self.engine.kind_of_focus(index, d)
+        self.inside = known or kind is not None
         # Cursor and mode are reviewed only when the focus really goes to another element. The
         # reader looks at the focus after every key too: if each time it brought the cursor back there, the
         # arrows would restart from the focus instead of from where we arrived; and the same field that
@@ -511,10 +520,17 @@ class Page:
             self._focus_rid = rid
         if moved and not mine:
             self._suspended = self._resume = None  # the focus went elsewhere: the waiting key no longer applies
-        if pos is not None and moved and not mine:
+        if moved:
+            self._unlisted = rid if kind is not None else ()
+        found_late = pos is not None and rid == self._unlisted  # the index that has it has arrived
+        if pos is not None and (moved or found_late) and not mine:
             self.cursor = pos
+        if found_late:
+            self._unlisted = ()
         if self.inside and moved and not mine and not self._a_mano:
-            self.typing = d.get("tipo") in _WRITES
+            # The entry's kind first: on macOS the card of a text area says document, in a page it is a field. On
+            # Windows both are the same property of UI Automation.
+            self.typing = ((index.voices[pos].kind if pos is not None else kind) or d.get("tipo")) in _WRITES
         self._keys()
         if self.inside and before[0] and before[1] != self.typing:
             self.voice.say(_("focus mode") if self.typing else _("browse mode"), interrupt=False)
@@ -530,7 +546,7 @@ class Page:
             self._request(window)
             return False
         mine = self._evaluate(d)
-        if not self.inside and time.perf_counter() - index.when > 1.0:
+        if (not self.inside or self._unlisted) and time.perf_counter() - index.when > 1.0:
             self._request(window)  # an element the index does not know: maybe the page has changed
         return mine
 
@@ -566,7 +582,7 @@ class Page:
 
     def _arrive(self, pos: int, t: float, text: str | None = None) -> None:
         v = self.index.voices[pos]
-        self.cursor = pos
+        self.cursor, self._unlisted = pos, ()  # the user has gone elsewhere: the focus no longer takes the cursor
         self.voice.say(text or self._announcement(v), since=t)
         # After the voice, not before: the focus follows the cursor (so Tab restarts from here and the page
         # scrolls), but it is a question to the browser and must not delay the sound.
@@ -757,7 +773,7 @@ class Page:
                          else _("row {number}").format(number=cell.row + 1))
             pos = self.index.by_rid.get(cell.rid)
             if pos is not None:
-                self.cursor = pos
+                self.cursor, self._unlisted = pos, ()
             self.voice.say(", ".join(p for p in parts if p), since=t)
         except Exception as e:
             log.info("Table not read: %s", e)
