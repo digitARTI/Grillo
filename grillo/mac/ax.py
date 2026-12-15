@@ -24,7 +24,8 @@ from ..app_modules import programs
 from . import load_now
 
 log = logging.getLogger("grillo.mac")
-load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeValue AXUIElementCopyMultipleAttributeValues "
+load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeNames AXUIElementCopyAttributeValue "
+             "AXUIElementCopyMultipleAttributeValues "
              "AXUIElementCopyParameterizedAttributeValue AXUIElementCreateApplication "
              "AXUIElementCreateSystemWide AXUIElementGetPid AXUIElementIsAttributeSettable "
              "AXUIElementPerformAction AXUIElementSetAttributeValue AXUIElementSetMessagingTimeout "
@@ -521,6 +522,15 @@ def press(el, k: str) -> bool:
         if action in actions and AS.AXUIElementPerformAction(el, action) == 0:
             return True
     return False
+
+
+def attr_names(el) -> list[str]:
+    """The attributes the element says it has: it can answer also about others (AXExpanded in the browsers)."""
+    try:
+        err, names = AS.AXUIElementCopyAttributeNames(el, None)
+    except Exception:
+        return []
+    return list(names or []) if err == 0 else []
 
 
 def attr_actions(el) -> list[str]:

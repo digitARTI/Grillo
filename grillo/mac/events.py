@@ -106,7 +106,9 @@ def _card(el, values: list) -> dict:
         d["ha_selezione"], d["selezionato"] = True, number == 1
     elif role in _RANGE_ROLES and number is not None:
         d["ha_intervallo"], d["intervallo"] = True, number
-    if expanded is not None and role not in _MENU_ROLES:  # a menu item answers False even without a submenu
+    # A menu item answers False even without a submenu, and in Safari and Chrome any element of a page does: there it
+    # counts only if the element lists the attribute.
+    if role not in _MENU_ROLES and (expanded or (expanded is not None and "AXExpanded" in ax.attr_names(el))):
         d["ha_espansione"], d["espansione"] = True, 1 if expanded else 0
     elif role == "AXDisclosureTriangle" and number is not None:
         d["ha_espansione"], d["espansione"] = True, 1 if number else 0

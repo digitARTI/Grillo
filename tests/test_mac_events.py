@@ -66,6 +66,7 @@ def fake_ax(monkeypatch):
     monkeypatch.setattr(ax, "attr", lambda el, name: el.get(name) if el is not None else None)
     monkeypatch.setattr(ax, "answer", lambda el, name: el.get(name) if el is not None else None)
     monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
+    monkeypatch.setattr(ax, "attr_names", lambda el: [n for n in el.values if n not in el.values.get("unlisted", ())])
     monkeypatch.setattr(ax, "pid_of", lambda el: 42)
     monkeypatch.setattr(ax, "number", lambda pid, window: 7)
     monkeypatch.setattr(ax, "param", text_param)
@@ -149,6 +150,19 @@ def test_disclosure_and_selection_states(fake_ax):
     assert card("AXButton", AXSubrole="AXToggle", AXValue=0)["spunta"] == 0
     slider = card("AXSlider", AXValue=40)
     assert slider["ha_intervallo"] and slider["intervallo"] == 40
+
+
+def test_only_what_expands_is_collapsed(fake_ax, monkeypatch):
+    """Safari and Chrome answer AXExpanded False for any element of a page: it counts if the element lists it."""
+    unlisted = {"AXExpanded": False, "unlisted": ("AXExpanded",)}
+    for role in ("AXTextField", "AXCheckBox", "AXWebArea", "AXPopUpButton"):
+        assert not card(role, **unlisted)["ha_espansione"]
+    assert card("AXPopUpButton", AXExpanded=False)["espansione"] == 0
+    asked = []
+    monkeypatch.setattr(ax, "attr_names", lambda el: asked.append(el) or [])
+    assert card("AXButton", AXExpanded=True)["espansione"] == 1
+    card("AXButton", AXTitle="OK")
+    assert not asked  # only a False is in doubt
 
 
 def test_a_row_is_named_by_its_cells(fake_ax):
