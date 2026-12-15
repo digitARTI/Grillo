@@ -82,3 +82,42 @@ def pid(w: int) -> int:
     import win32process
 
     return win32process.GetWindowThreadProcessId(w)[1]
+
+
+def idle_ms() -> int:
+    """Milliseconds since the last key, click or mouse movement of the user (anyone's: the system keeps one)."""
+    if MAC:
+        import Quartz as Q
+
+        seconds = Q.CGEventSourceSecondsSinceLastEventType(Q.kCGEventSourceStateCombinedSessionState,
+                                                           Q.kCGAnyInputEventType)
+        return int(seconds * 1000)
+    import win32api
+
+    return (win32api.GetTickCount() - win32api.GetLastInputInfo()) & 0xFFFFFFFF
+
+
+def primary_button_down() -> bool:
+    """The main mouse button is held (the right one for a mouse set for the left hand)."""
+    if MAC:
+        import Quartz as Q
+
+        # The button Quartz calls left (whether a left-hand setting is seen here is not verified).
+        return bool(Q.CGEventSourceButtonState(Q.kCGEventSourceStateCombinedSessionState, Q.kCGMouseButtonLeft))
+    import win32api
+
+    return bool(win32api.GetAsyncKeyState(0x02 if win32api.GetSystemMetrics(23) else 0x01) & 0x8000)
+
+
+def move_mouse(x: int, y: int) -> None:
+    """The mouse pointer to (x, y) on the screen, without clicking: what is under it sees the mouse over."""
+    if MAC:
+        import Quartz as Q
+
+        # A real movement event, not a warp: the pages and the apps show their hover only for an event.
+        event = Q.CGEventCreateMouseEvent(None, Q.kCGEventMouseMoved, (x, y), Q.kCGMouseButtonLeft)
+        Q.CGEventPost(Q.kCGHIDEventTap, event)
+        return
+    import win32api
+
+    win32api.SetCursorPos((x, y))

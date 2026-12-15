@@ -2,14 +2,11 @@
 # Copyright (C) 2026 digitARTI
 """Grillo+Shift+G in the reader: the chart explorer with a fake module that gives two charts (Reader.for_tests)."""
 
-import sys
 from types import SimpleNamespace
 
 import pytest
 
 from grillo.chart import Chart, Series
-
-pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
 
 VK_ESC, VK_LEFT, VK_TAB, VK_C, VK_R = 0x1B, 0x25, 0x09, ord("C"), ord("R")
 
@@ -40,7 +37,7 @@ def chart_reader(fake_reader, reader, monkeypatch):
     """The reader with Task Manager (window 7) in front, a module that gives two charts, no meter."""
     l = fake_reader
     window = [7]
-    monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: window[0])
+    monkeypatch.setattr(reader, "_foreground", lambda: window[0])
     l.keys = SimpleNamespace(capture=None, _down=set())
     module = FakeModule((_charts(), _charts(), 0))
     chosen = []
@@ -191,7 +188,7 @@ def test_phrases_go_on_the_braille_bar(chart_reader):
 def test_the_meter_follows_the_foreground(fake_reader, reader, monkeypatch):
     l = fake_reader
     window = [7]
-    monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: window[0])
+    monkeypatch.setattr(reader, "_foreground", lambda: window[0])
     monkeypatch.setattr(reader.programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
     from grillo.app_modules import taskmgr
 
@@ -302,7 +299,7 @@ def meter_reader(fake_reader, reader, monkeypatch, settings_tmp):
     monkeypatch.setattr(system_meter, "Meter", MadeMeter)
     monkeypatch.setattr(taskmgr, "alive", lambda: True)
     window = [9]
-    monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: window[0])
+    monkeypatch.setattr(reader, "_foreground", lambda: window[0])
     monkeypatch.setattr(reader.programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
     module = next(m for m in fake_reader.app_modules.app_modules if isinstance(m, taskmgr.TaskManagerModule))
     return SimpleNamespace(l=fake_reader, window=window, module=module, settings=settings_tmp)

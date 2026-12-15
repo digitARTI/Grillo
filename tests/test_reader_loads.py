@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
 """The reader's modules load on every system: on macOS the Windows libraries are simply not created."""
 
 import importlib
