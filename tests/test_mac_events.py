@@ -603,7 +603,13 @@ def test_a_menu_that_does_not_say_it_closed_is_forgotten(menus):
     menu = Node("AXMenu")
     items = (menu, "AXFocusedUIElementChanged"), (Node("AXMenuItem", AXTitle="Uno"), "AXFocusedUIElementChanged")
     assert menus((menu, "AXMenuOpened"), *items) == [True]  # the focus in the menu: still open
-    assert menus((Node("AXLink"), "AXFocusedUIElementChanged")) == [False]
+    link = Node("AXLink")
+    assert menus((link, "AXFocusedUIElementChanged")) == []  # browsers say the button again, with its menu open
+    menu.values["AXRole"] = None  # destroyed
+    assert menus((Node(None), "AXFocusedUIElementChanged")) == []  # nothing is known of this focus: the app may hang
+    assert menus((link, "AXFocusedUIElementChanged")) == [False]
+    assert menus((link, "AXFocusedUIElementChanged"), (menu, "AXMenuClosed")) == []  # said once
+    menu.values["AXRole"] = "AXMenu"
     for name in ("AXFocusedWindowChanged", "AXMainWindowChanged", events._SWITCHED):
         assert menus((menu, "AXMenuOpened"), (Node("AXWindow"), name)) == [True, False]
 

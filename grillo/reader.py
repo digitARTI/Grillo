@@ -635,6 +635,8 @@ class Reader:
         self._last_element: dict | None = None   # the element announced last
         self._last_at = 0.0
         self._window = 0
+        self._menu_up = False  # macOS: a menu is open (set from the notifications' thread)
+        self._under_menu: dict | None = None  # macOS: the last element said before the items of a menu
         self._protected = 0  # the process of the administrator window already warned about (see _protected_warning)
         self._said_suggestion: dict | None = None  # the result of a search field said last (see _say_suggestion)
         self._word = ""
@@ -1380,9 +1382,12 @@ class Reader:
         """An item of a classic menu (see menu.py): it arrives already described by the Windows event."""
         self._verify = 0.0
         self._nav = None
-        if platform.MAC:
-            self._leave_page()  # in a menu the focus can stay on the page, but the keys are the menu's
         u = self._last_element
+        if platform.MAC:
+            if self.keys is not None:
+                self.keys.quick_ones = None  # the focus can stay on the page, but the keys are the menu's
+            if not (u and u.get("menu")):
+                self._under_menu = u
         if (u and u.get("menu") and t - self._last_at < 0.3
                 and all(u.get(k) == d.get(k) for k in ("nome", "posizione", "hwnd", "di_menu", "abilitato"))):
             return  # the same event arrived twice
@@ -1632,6 +1637,9 @@ class Reader:
         window = _foreground()
         if platform.MAC:
             self._leave_page(window)  # also when the new window does not say its focus yet
+            if (self._menu_up and (self._last_element or {}).get("menu")
+                    and same(d, self._under_menu, rectangle=False)):
+                return  # a menu is open and its item has been said: the app still gives what it was opened from
         why = key_guard.protection(window) if not d and window != self._window else None
         if why:
             # A protected window that does not even give its focus: the warning all the same.
@@ -1663,7 +1671,9 @@ class Reader:
             # item and the next of its open drop-down (see focus.py). They are said only if the focus stays there;
             # the whole desktop never, but we keep looking until Windows can answer better.
             desktop = focus.root(d)
-            if desktop or focus.is_passing(d) or focus.is_returning(self._last_element, d):
+            # On macOS an item of an open menu: its own notification is coming, with its place in the menu (_menu).
+            item = platform.MAC and self._menu_up and d.get("tipo") == menu.MENU_ITEM
+            if desktop or focus.is_passing(d) or focus.is_returning(self._last_element, d) or item:
                 if not (self._deferred and same(d, self._deferred[0])):
                     self._deferred = (d, now)
                 since = now - self._deferred[1]
@@ -1725,7 +1735,7 @@ class Reader:
     def _menu_over(self, opened: bool) -> None:
         """macOS, from the notifications' thread: a menu has opened, and the keys are its own even if the focus stays
         on the page; or it has closed, and the focus is looked at again."""
-        self.web.held = opened
+        self._menu_up = self.web.held = opened
         if opened:
             self.keys.quick_ones = None
         else:

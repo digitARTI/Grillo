@@ -3,7 +3,9 @@
 """Browse mode in the macOS reader: the reader, the web module and web.Page together, on a page read beforehand (a fake
 engine). Nothing is started: the jobs of the reader's queue are run by the tests. Only on macOS."""
 
+import itertools
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +15,8 @@ from test_web_engine import FakeEngine, _entry
 if sys.platform != "darwin":
     pytest.skip("solo su macOS", allow_module_level=True)
 pytest.importorskip("ApplicationServices")
+
+from test_mac_events import Node, fake_ax  # noqa: E402, F401  (a fixture)
 
 from grillo import reader, web  # noqa: E402
 from grillo.i18n import _  # noqa: E402
@@ -54,6 +58,7 @@ def mac(settings_tmp, monkeypatch):
     """The reader with Safari in front: focus(card, window) is a look of the reader at that focus, then the page's
     thread and what it gives to the reader."""
     front, now = [SAFARI], [None]
+    monkeypatch.setattr(ax, "_identity_next", itertools.count(1000))  # never one of the numbers written here
     l = reader.Reader.for_tests(_FakeVoice(), window_name=lambda w: PROGRAMS.get(w, ""))
     l.voice.speak = lambda: False
     l.keys = SimpleNamespace(quick_ones=None)
@@ -71,7 +76,7 @@ def mac(settings_tmp, monkeypatch):
     def pump():
         while l.web._in_progress or not l._q.empty():
             name, *args = l._q.get(timeout=5)
-            if name in ("indice", "guarda"):
+            if name in ("indice", "guarda", "menu"):
                 getattr(l, reader._JOBS[name])(*args)
 
     def focus(d, window=SAFARI):
@@ -194,6 +199,137 @@ def test_a_menu_open_over_the_page_has_the_keys(mac, over):
     assert mac.keys.quick_ones == before
 
 
+class Browser:
+    """Safari, Chrome or Firefox with the focus on a drop-down of the page: its notifications go through the real
+    Signals to the reader, which looks after each one."""
+
+    def __init__(self, l):
+        self.l, self.popup, self.menu = l, Node("AXPopUpButton", AXTitle="Paese"), Node("AXMenu")
+        self.item = Node("AXMenuItem", AXTitle="Francia")
+        Node("AXMenu", children=[self.item])
+        self.card = card(ax.identity(self.popup), web._COMBO_BOX, "Paese", classe="AXPopUpButton")
+        entry = _entry("Paese", web._COMBO_BOX, tab=True)
+        l.engine.index.voices.append(entry)
+        entry.rid = (self.card["rid"],)
+        l.engine.index.by_rid[entry.rid] = len(l.engine.index.voices) - 1
+        self.signals = s = events.Signals.__new__(events.Signals)  # without its threads
+        s.on_signal, s.on_menu = l._on_signal, lambda d, t: l._q.put(("menu", d, t))
+        s.on_window, s.on_field, s.on_menu_open = l._window_in_front, l._field_in_focus, l._menu_over
+        s._open_menus = {}
+
+    def send(self, element, name):
+        self.signals._one(name, element, None, time.perf_counter())
+        self.l.pump()
+
+    def focus(self, element):
+        self.send(element, "AXFocusedUIElementChanged")
+
+    def settle(self):
+        """The looks the reader has put off."""
+        while self.l._verify:
+            time.sleep(max(0.0, self.l._verify - time.perf_counter()))
+            self.l._verify = 0.0
+            self.l._look_again()
+            self.l.pump()
+
+
+@pytest.fixture(params=["browse", "typing"])
+def browser(request, mac, fake_ax, monkeypatch):  # noqa: F811
+    """On the drop-down in browse mode, or in typing mode."""
+    monkeypatch.setattr(ax, "foreground", lambda: SAFARI)
+    b = Browser(mac)
+    mac.focus(PAGE)
+    mac.focus(b.card)
+    assert mac.web.typing
+    if request.param == "browse":
+        press(mac, "esc")
+    b.keys = mac.keys.quick_ones
+    assert b.keys == (web._NAVIGATION_KEYS if request.param == "browse" else web._TYPING_KEYS)
+    mac.voice.spoken.clear()
+    return b
+
+
+def _given_back_once(b, modes):
+    """The keys are the page's again, in the mode of before; neither mode was said."""
+    assert b.l.keys.quick_ones == b.keys and not b.l.web.held
+    assert modes == [True, False]
+    assert not {_("focus mode"), _("browse mode")} & set(b.l.voice.spoken)
+
+
+@pytest.fixture
+def modes(browser):
+    """What the reader is told of the menus."""
+    told, tell = [], browser.signals.on_menu_open
+    browser.signals.on_menu_open = lambda opened: (told.append(opened), tell(opened))
+    return told
+
+
+def test_a_drop_down_of_safari(browser, modes):
+    browser.send(browser.menu, "AXMenuOpened")
+    browser.focus(Node("AXGroup"))  # the app's focus stays the button
+    browser.settle()
+    assert browser.l.keys.quick_ones is None and modes == [True] and browser.l.voice.spoken == []
+    browser.send(browser.menu, "AXMenuClosed")
+    browser.settle()
+    _given_back_once(browser, modes)
+    assert browser.l.voice.spoken == []
+
+
+@pytest.mark.parametrize("focus_in_menu", [False, True])
+def test_a_drop_down_of_chrome(browser, modes, monkeypatch, focus_in_menu):
+    l, item = browser.l, events.menu_card(browser.item)
+    browser.send(browser.menu, "AXMenuOpened")
+    if focus_in_menu:  # the app's focus is already the item, when the reader looks for the button's event
+        l.now[0] = events.describe(browser.item)
+        monkeypatch.setattr(events, "menu_open", lambda: True)
+    browser.focus(browser.popup)
+    browser.focus(browser.item)
+    browser.send(browser.item, "AXMenuItemSelected")
+    browser.settle()
+    assert l.keys.quick_ones is None and modes == [True]
+    assert l.voice.spoken == [reader.phrase(item)]  # as a menu item, with its place, and once
+    browser.focus(browser.item)
+    browser.menu.values["AXRole"] = None
+    browser.send(Node(None), "AXMenuClosed")
+    l.now[0] = browser.card
+    monkeypatch.setattr(events, "menu_open", lambda: False)
+    browser.focus(browser.popup)
+    browser.settle()
+    _given_back_once(browser, modes)
+    assert l.voice.spoken == [reader.phrase(item), reader.phrase(browser.card)]
+
+
+@pytest.mark.parametrize("gone", [False, True])
+def test_a_drop_down_of_firefox(browser, modes, gone):
+    browser.send(browser.menu, "AXMenuOpened")
+    browser.focus(browser.popup)
+    browser.settle()
+    assert browser.l.keys.quick_ones is None and modes == [True]
+    if gone:  # the menu, already when the button takes the focus
+        browser.menu.values["AXRole"] = None
+    browser.focus(browser.popup)
+    assert browser.l.keys.quick_ones == (browser.keys if gone else None)
+    browser.send(Node(None), "AXMenuClosed")
+    browser.settle()
+    _given_back_once(browser, modes)
+    assert browser.l.voice.spoken == []
+
+
+@pytest.mark.parametrize("program", ["safari", "chrome", "firefox"])
+def test_a_context_menu(browser, modes, program):
+    browser.l.focus(LINK)  # AXShowMenu on a link
+    browser.keys = browser.l.keys.quick_ones
+    browser.l.voice.spoken.clear()
+    if program == "safari":
+        browser.focus(Node("AXWebArea"))
+    browser.send(browser.menu, "AXMenuOpened")
+    browser.settle()
+    assert browser.l.keys.quick_ones is None and modes == [True]
+    browser.send(Node(None) if program == "firefox" else browser.menu, "AXMenuClosed")
+    browser.settle()
+    _given_back_once(browser, modes)
+
+
 def test_a_field_takes_the_letters_before_any_look(mac):
     mac.focus(PAGE)
     mac._field_in_focus(50)  # the address bar, with Cmd+L
@@ -313,7 +449,6 @@ def test_enter_on_a_link_presses_it(language, mac, monkeypatch):
 
 def test_a_browser_that_hangs_does_not_hold_enter(mac, monkeypatch):
     import threading
-    import time
 
     stuck = threading.Event()
     monkeypatch.setattr(events, "FOCUS_WAIT", 0.1)

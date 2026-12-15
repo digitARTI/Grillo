@@ -791,7 +791,7 @@ class Signals(_Notifications):
     on_field(identity), if set: the focus has gone to that text field; the "focus" signal follows.
 
     on_menu_open(open), if set: a menu has opened (the focus can stay where it was), or the last one has closed. One
-    that goes without saying it (its app left, the menu destroyed) is forgotten at the next focus or window."""
+    that goes without saying it is forgotten when the window or the app changes, or at a focus once it is destroyed."""
 
     on_window: Callable[[int], None] | None = None
     on_field: Callable[[int], None] | None = None
@@ -801,7 +801,7 @@ class Signals(_Notifications):
              "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXValueChanged", "AXMenuItemSelected",
              "AXMenuOpened", "AXMenuClosed"]
     _THREAD = "eventi-mac"
-    _PLACE = {"AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", _SWITCHED}
+    _WINDOW = {"AXFocusedWindowChanged", "AXMainWindowChanged", _SWITCHED}
     _FOCUS = {"AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
               "AXSelectedChildrenChanged", "AXMenuItemSelected", _SWITCHED}
 
@@ -813,17 +813,20 @@ class Signals(_Notifications):
         self.on_menu = on_menu
         self.on_choice = on_choice
         self.wants_choice = wants_choice
-        self._open_menus: set[int] = set()  # their identities: only on the reading thread
+        self._open_menus: dict[int, object] = {}  # identity -> AXMenu: only on the reading thread
         super().__init__()
 
-    def _menu_changed(self, menu: int | None) -> None:
-        """A menu has opened; None: they are all closed."""
-        if menu is None:
-            self._open_menus.clear()
-        else:
-            self._open_menus.add(menu)
+    def _menu_opened(self, menu) -> None:
+        self._open_menus[ax.identity(menu)] = menu
         if self.on_menu_open:
-            self.on_menu_open(menu is not None)
+            self.on_menu_open(True)
+
+    def _menus_closed(self) -> None:
+        """No menu is open any more: said once."""
+        if self._open_menus:
+            self._open_menus.clear()
+            if self.on_menu_open:
+                self.on_menu_open(False)
 
     def _switched(self) -> None:
         if self.on_window:
@@ -833,18 +836,23 @@ class Signals(_Notifications):
         if name == "AXFocusedWindowChanged" and self.on_window:
             self.on_window(ax.number(ax.pid_of(element), element))
         if name == "AXMenuOpened":
-            self._menu_changed(ax.identity(element))
+            self._menu_opened(element)
             return
         if name == "AXMenuClosed":
             menu = ax.identity(element)
-            if self._open_menus - {menu} and menu in self._open_menus:
-                self._open_menus.remove(menu)  # a submenu: the one it was opened from is still there
+            if len(self._open_menus) > 1 and menu in self._open_menus:
+                del self._open_menus[menu]  # a submenu: the one it was opened from is still there
             else:  # the last one, or one not recognized any more
-                self._menu_changed(None)
+                self._menus_closed()
             return
         role = ax.attr(element, "AXRole") if name == "AXFocusedUIElementChanged" else None
-        if self._open_menus and name in self._PLACE and role not in _MENUS | _MENU_ROLES:
-            self._menu_changed(None)
+        if name in self._WINDOW:
+            self._menus_closed()
+        elif self._open_menus and role is not None and role not in _MENUS | _MENU_ROLES:
+            # The browsers say a focus on the page also with the menu open: it only tells that the app answers. A menu
+            # that can no longer be read has gone without saying it.
+            if all(ax.attr(menu, "AXRole") is None for menu in self._open_menus.values()):
+                self._menus_closed()
         if role in _FIELD_ROLES and self.on_field:
             self.on_field(ax.identity(element))
         if name == "AXSelectedChildrenChanged" and self.on_menu and ax.attr(element, "AXRole") in _MENUS:

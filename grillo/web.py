@@ -513,6 +513,8 @@ class Page:
     def _evaluate(self, d: dict) -> bool:
         """Where the focus is relative to the page, and which mode we are in. True if the focus was
         put there by the reader navigating (then it has already been said)."""
+        if self.held:
+            return False  # the focus goes through the menu: place and mode stay those of before it
         index, rid = self.index, _rid(d.get("rid"))
         mine = self.moved_by_us(rid)
         before = (self.inside, self.typing)
@@ -554,6 +556,8 @@ class Page:
             self.outside()
             self.index, self.cursor = None, -1
             self._request(window)
+            return False
+        if self.held:
             return False
         mine = self._evaluate(d)
         if (not self.inside or self._unlisted) and time.perf_counter() - index.when > 1.0:
