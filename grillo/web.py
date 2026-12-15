@@ -23,6 +23,9 @@ staying on the same element; while it is being read the browser answers the othe
 that reaches the end of the partial index waits for the rest instead of saying "there are no more".
 A short page is read whole by the first step, and that is enough. When the index is reread for the
 same page the first step is not needed: the old one is already there.
+
+`Page` holds the keys, the cursor, the two modes and the phrases, the same on every system; whatever is asked of the
+browser goes through its engine (`UiaEngine`: UI Automation, on Windows).
 """
 
 import ctypes
@@ -31,6 +34,7 @@ import queue
 import sys
 import threading
 import time
+from dataclasses import dataclass
 from typing import Callable
 
 from . import command_gate, events
@@ -112,6 +116,17 @@ class Index:
         self.by_rid: dict[tuple, int] = {}
         self.doc_rid: tuple = ()
         self.complete = True  # False: only the start of the page (the first step), the rest is coming
+
+
+@dataclass(frozen=True)
+class Cell:
+    """A table cell where Ctrl+Alt+arrows arrived. header: the column header, only when the column has changed."""
+
+    rid: tuple
+    text: str
+    header: str
+    row: int  # from zero, like column
+    column: int
 
 
 def window_title(hwnd: int) -> str:
@@ -264,11 +279,110 @@ def _readable(voices: list[Entry], i: int) -> bool:
     return True
 
 
+class UiaEngine:
+    """What Page asks of the browser and of the system, with UI Automation (Edge and Chrome on Windows). The engine
+    of another system has the same methods. `el` is the `el` of an index entry; build and build_start are called in
+    the page's thread, the others in the reader's. If a question fails they may raise: Page knows what to say.
+    focus and scroll_to act in the browser: Page calls them only if command_gate.input_allowed()."""
+
+    browsers = frozenset(b.removesuffix(".exe") for b in BROWSER)  # the names of app_modules.programs.for_window
+
+    # user32, window_title, build, build_start and events are looked up in the module at every call: the tests
+    # and the tools put others in their place.
+    def foreground(self) -> int:
+        return user32.GetForegroundWindow()
+
+    def window_title(self, hwnd: int) -> str:
+        return window_title(hwnd)
+
+    def build(self, hwnd: int) -> Index | None:
+        """The whole page of the window; None if it cannot be read."""
+        return build(hwnd)
+
+    def build_start(self, hwnd: int, amount: int, seconds: float) -> Index | None:
+        """The start of the page: see build_start of the module."""
+        return build_start(hwnd, amount, seconds)
+
+    def card(self, el) -> dict | None:
+        """The element as it is now (value, tick), as events.describe gives it; None if it is not known."""
+        return events.describe(el.BuildUpdatedCache(events.cache()))
+
+    def focus(self, el) -> None:
+        el.SetFocus()
+
+    def scroll_to(self, el) -> None:
+        from comtypes.gen.UIAutomationClient import IUIAutomationScrollItemPattern
+
+        scroll = el.GetCurrentPattern(10017)
+        if scroll:
+            scroll.QueryInterface(IUIAutomationScrollItemPattern).ScrollIntoView()
+
+    def focused_element(self):
+        return events.focus_element()
+
+    def opens(self, kind: int) -> bool:
+        """True if Enter on a field of this kind activates it instead of switching to typing."""
+        return False
+
+    def table_size(self, el) -> tuple[int, int] | None:
+        """Rows and columns of a table; None if it does not say them."""
+        lines, columns = el.GetCurrentPropertyValue(30062), el.GetCurrentPropertyValue(30063)
+        return (lines, columns) if lines and columns else None
+
+    def table_cell(self, el, motion: tuple[int, int]) -> Cell | str:
+        """The cell reached from `el` by moving of (rows, columns), one step; from the table itself the first cell,
+        whatever the motion. "outside": `el` is not in a table; "edge": there is no cell on that side."""
+        from comtypes.gen import UIAutomationClient as U
+
+        u = events.uia()
+        if el.GetCachedPropertyValue(_PROPERTIES["tipo"]) == _TABLE:  # from the index's cache: not a question
+            grid = el.GetCurrentPattern(10006).QueryInterface(U.IUIAutomationGridPattern)
+            line, column, motion = 0, 0, (0, 0)
+        else:
+            cell = None
+            for __ in range(6):  # the cell is the element itself or one of its containers
+                if el is None:
+                    break
+                schema = el.GetCurrentPattern(10007)
+                if schema:
+                    cell = schema.QueryInterface(U.IUIAutomationGridItemPattern)
+                    break
+                el = u.ControlViewWalker.GetParentElement(el)
+            if cell is None:
+                return "outside"
+            line, column = cell.CurrentRow, cell.CurrentColumn
+            grid = cell.CurrentContainingGrid.GetCurrentPattern(10006).QueryInterface(U.IUIAutomationGridPattern)
+        line, column = line + motion[0], column + motion[1]
+        if not (0 <= line < grid.CurrentRowCount and 0 <= column < grid.CurrentColumnCount):
+            return "edge"
+        new_one = grid.GetItem(line, column)
+        header = ""
+        if motion[1] and line > 0:  # when the column changes, which column it is is said first
+            head = grid.GetItem(0, column)
+            if head and (head.CurrentAriaRole or "") == "columnheader":
+                header = self._text(head)
+        text = self._text(new_one)
+        return Cell(_rid(new_one.GetRuntimeId()), text, header, line, column)
+
+    @staticmethod
+    def _text(el) -> str:
+        name = " ".join((el.CurrentName or "").split())
+        if name:
+            return name
+        inside = el.FindAll(4, events.uia().CreateTrueCondition())
+        chunks = [" ".join((inside.GetElement(i).CurrentName or "").split()) for i in range(min(inside.Length, 20))]
+        return " ".join(dict.fromkeys(p for p in chunks if p))
+
+
 class Page:
     """The state of the navigation in the page in front of you. All in the reader's thread,
     except the index reading, which has its own thread and notifies with queue_up(("indice", ...))."""
 
-    def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable):
+    engine = UiaEngine()  # it has no state: one for all the pages built without an engine
+
+    def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable, engine=None):
+        if engine is not None:
+            self.engine = engine
         self.voice, self.keys, self.phrase, self.roles, self.queue_up = voice, keys, phrase, roles, queue_up
         self.index: Index | None = None
         self.cursor = -1          # the index entry where we arrived (-1: nowhere)
@@ -296,13 +410,13 @@ class Page:
             try:
                 if first:
                     # New page: first the start, so that the keys work at once (see the top).
-                    begin = _with_patience(lambda: build_start(hwnd))
+                    begin = _with_patience(lambda: self.engine.build_start(hwnd, FIRST_COUNT, FIRST_STEP))
                     if begin is None or begin.complete:
                         index, begin = begin, None  # no page, or a short page already read whole
                     else:
                         self.queue_up(("indice", hwnd, begin))
                 if index is None and (begin is not None or not first):
-                    index = _with_patience(lambda: build(hwnd))
+                    index = _with_patience(lambda: self.engine.build(hwnd))
                     if index is not None and begin is not None:
                         index.ms, index.ms_total = begin.ms, begin.ms + index.ms
             except Exception:
@@ -316,7 +430,7 @@ class Page:
         if not self._in_progress:
             self._in_progress = True
             old_value = self.index
-            first = old_value is None or old_value.hwnd != hwnd or old_value.title != window_title(hwnd)
+            first = old_value is None or old_value.hwnd != hwnd or old_value.title != self.engine.window_title(hwnd)
             self._requests.put((hwnd, first))
 
     def ready_flag(self, hwnd: int, index: Index | None, focus: dict | None) -> None:
@@ -325,11 +439,11 @@ class Page:
         partial = index is not None and not index.complete
         if not partial:
             self._in_progress = False
-        if index is None or hwnd != user32.GetForegroundWindow():
+        if index is None or hwnd != self.engine.foreground():
             if not partial:
                 self._suspended = self._resume = None
             return
-        if window_title(hwnd) != index.title:
+        if self.engine.window_title(hwnd) != index.title:
             if not partial:
                 self._suspended = self._resume = None
                 self._request(hwnd)  # in the meantime the page has changed
@@ -407,7 +521,7 @@ class Page:
         """Called every time the reader looks at the focus in a browser (app_modules/web.py). True if the announcement
         is to be skipped (see _evaluate)."""
         index = self.index
-        if index is None or index.hwnd != window or index.title != window_title(window):
+        if index is None or index.hwnd != window or index.title != self.engine.window_title(window):
             self.outside()
             self.index, self.cursor = None, -1
             self._request(window)
@@ -427,13 +541,16 @@ class Page:
             return ", ".join(p for p in (v.name, which_one, _("landmark")) if p)
         if v.kind in _WITH_STATE:
             try:  # a question to the browser (5-30 ms): the value and the tick are those of now
-                return self.phrase(events.describe(v.el.BuildUpdatedCache(events.cache())))
+                card = self.engine.card(v.el)
+                if card is not None:
+                    return self.phrase(card)
             except Exception:
                 pass
         if v.kind == _TABLE:
             try:
-                lines, columns = v.el.GetCurrentPropertyValue(30062), v.el.GetCurrentPropertyValue(30063)
-                if lines and columns:
+                size = self.engine.table_size(v.el)
+                if size:
+                    lines, columns = size
                     if columns == 1:
                         spoken = ngettext("{name}, table, {n} row, 1 column", "{name}, table, {n} rows, 1 column", lines)
                     else:
@@ -455,13 +572,9 @@ class Page:
         try:
             if v.tab:
                 self._mine = (v.rid, time.perf_counter())
-                v.el.SetFocus()
+                self.engine.focus(v.el)
             else:
-                from comtypes.gen.UIAutomationClient import IUIAutomationScrollItemPattern
-
-                scroll = v.el.GetCurrentPattern(10017)
-                if scroll:
-                    scroll.QueryInterface(IUIAutomationScrollItemPattern).ScrollIntoView()
+                self.engine.scroll_to(v.el)
         except Exception as e:
             log.debug('Focus not moved to "%s": %s', v.name[:40], e)
 
@@ -490,18 +603,18 @@ class Page:
             self._table(vk, t)
         elif vk in (_ENTER, _SPACE):
             v = voices[self.cursor] if 0 <= self.cursor < len(voices) else None
-            if v is not None and v.kind in (_FIELD, _COMBO_BOX):
+            if v is not None and v.kind in (_FIELD, _COMBO_BOX) and not self.engine.opens(v.kind):
                 self.typing, self._a_mano = True, False
                 self._keys()
                 self._mine = (v.rid, time.perf_counter())
                 try:
                     if command_gate.input_allowed():
-                        v.el.SetFocus()
+                        self.engine.focus(v.el)
                 except Exception:
                     pass
                 self.voice.say(_("focus mode"), since=t)
             else:
-                to_activate = v.el if v is not None else events.focus_element()
+                to_activate = v.el if v is not None else self.engine.focused_element()
         elif vk in (_UP, _DOWN):
             pos = self._find(lambda i: _readable(voices, i), vk == _UP)
             if pos is not None:
@@ -519,14 +632,14 @@ class Page:
     def _in_front(self) -> Index | None:
         """The index, if it is of the window in front; otherwise we leave the page."""
         index = self.index
-        if index is None or user32.GetForegroundWindow() != index.hwnd:
+        if index is None or self.engine.foreground() != index.hwnd:
             self.outside()
             return None
         return index
 
     def _changed(self, index: Index, t: float) -> bool:
         """The window title has changed (we went to another page): the index is no longer valid."""
-        if window_title(index.hwnd) == index.title:
+        if self.engine.window_title(index.hwnd) == index.title:
             return False
         self.voice.say(_("Page loading"), since=t)
         self.index, self.cursor = None, -1
@@ -619,60 +732,30 @@ class Page:
     # --- tables: Ctrl+Alt+arrows ---------------------------------------------------------------
 
     def _table(self, vk: int, t: float) -> None:
-        from comtypes.gen import UIAutomationClient as U
-
         voices = self.index.voices
         if not 0 <= self.cursor < len(voices):
             self.voice.say(_("You are not in a table"), since=t)
             return
-        u, el = events.uia(), voices[self.cursor].el
+        v = voices[self.cursor]
         try:
-            if voices[self.cursor].kind == _TABLE:
-                grid = el.GetCurrentPattern(10006).QueryInterface(U.IUIAutomationGridPattern)
-                line, column, motion = 0, 0, (0, 0)
-            else:
-                cell = None
-                for __ in range(6):  # the cell is the element itself or one of its containers
-                    if el is None:
-                        break
-                    schema = el.GetCurrentPattern(10007)
-                    if schema:
-                        cell = schema.QueryInterface(U.IUIAutomationGridItemPattern)
-                        break
-                    el = u.ControlViewWalker.GetParentElement(el)
-                if cell is None:
-                    self.voice.say(_("You are not in a table"), since=t)
-                    return
-                line, column = cell.CurrentRow, cell.CurrentColumn
-                grid = cell.CurrentContainingGrid.GetCurrentPattern(10006).QueryInterface(U.IUIAutomationGridPattern)
-                motion = {_UP: (-1, 0), _DOWN: (1, 0), _LEFT: (0, -1), _RIGHT: (0, 1)}[vk]
-            line, column = line + motion[0], column + motion[1]
-            if not (0 <= line < grid.CurrentRowCount and 0 <= column < grid.CurrentColumnCount):
+            motion = {_UP: (-1, 0), _DOWN: (1, 0), _LEFT: (0, -1), _RIGHT: (0, 1)}[vk]
+            cell = self.engine.table_cell(v.el, motion)
+            if cell == "outside":
+                self.voice.say(_("You are not in a table"), since=t)
+                return
+            if cell == "edge":
                 self.voice.say(_("Table edge"), since=t)
                 return
-            new_one = grid.GetItem(line, column)
-            parts = []
-            if motion[1] and line > 0:  # when the column changes, which column it is is said first
-                head = grid.GetItem(0, column)
-                if head and (head.CurrentAriaRole or "") == "columnheader":
-                    parts.append(self._text(head))
-            parts.append(self._text(new_one) or _("empty cell"))
-            parts.append(_("column {number}").format(number=column + 1) if motion[1]
-                         else _("row {number}").format(number=line + 1) if motion[0]
-                         else _("row {row}, column {column}").format(row=line + 1, column=column + 1))
-            pos = self.index.by_rid.get(_rid(new_one.GetRuntimeId()))
+            parts = [cell.header, cell.text or _("empty cell")]
+            # From the table itself we arrive at its first cell, whatever the arrow: both are said.
+            parts.append(_("row {row}, column {column}").format(row=cell.row + 1, column=cell.column + 1)
+                         if v.kind == _TABLE
+                         else _("column {number}").format(number=cell.column + 1) if motion[1]
+                         else _("row {number}").format(number=cell.row + 1))
+            pos = self.index.by_rid.get(cell.rid)
             if pos is not None:
                 self.cursor = pos
             self.voice.say(", ".join(p for p in parts if p), since=t)
         except Exception as e:
             log.info("Table not read: %s", e)
             self.voice.say(_("I can't read the table"), since=t)
-
-    @staticmethod
-    def _text(el) -> str:
-        name = " ".join((el.CurrentName or "").split())
-        if name:
-            return name
-        inside = el.FindAll(4, events.uia().CreateTrueCondition())
-        chunks = [" ".join((inside.GetElement(i).CurrentName or "").split()) for i in range(min(inside.Length, 20))]
-        return " ".join(dict.fromkeys(p for p in chunks if p))
