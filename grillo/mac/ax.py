@@ -25,7 +25,8 @@ TIMEOUT = 1.5  # seconds an app has to answer: one that hangs does not block the
 
 _lock = threading.Lock()
 _numbers: dict[tuple[int, int], int] = {}
-_windows: dict[int, tuple[int, object]] = {}  # number -> (pid, AX window)
+_windows: dict[int, tuple[int, object]] = {}  # number -> (pid, AX window), the most recently met last
+WINDOWS_MAX = 300  # windows remembered at most: the oldest met are forgotten (they get a new number if met again)
 _next = itertools.count(1)
 
 
@@ -39,6 +40,27 @@ def attr(el, name: str):
         err, value = AS.AXUIElementCopyAttributeValue(el, name, None)
     except Exception:
         return None
+    return value if err == 0 else None
+
+
+class Hung(Exception):
+    """The app did not answer within TIMEOUT (kAXErrorCannotComplete)."""
+
+
+CANNOT_COMPLETE = -25204
+
+
+def answer(el, name: str):
+    """Like attr, but an app that does not answer in time raises Hung: the caller stops asking it (every next
+    question would wait as long)."""
+    if el is None:
+        return None
+    try:
+        err, value = AS.AXUIElementCopyAttributeValue(el, name, None)
+    except Exception:
+        return None
+    if err == CANNOT_COMPLETE:
+        raise Hung(name)
     return value if err == 0 else None
 
 
@@ -191,7 +213,15 @@ def number(pid: int, window) -> int:
         n = _numbers.get(key)
         if n is None:
             n = _numbers[key] = next(_next)
-        _windows[n] = (pid, window)
+        _windows.pop(n, None)
+        _windows[n] = (pid, window)  # at the end: the most recently met
+        if len(_windows) > WINDOWS_MAX:
+            old = list(_windows)[:len(_windows) - WINDOWS_MAX]
+            for m in old:
+                del _windows[m]
+            gone = set(old)
+            for k in [k for k, m in _numbers.items() if m in gone]:
+                del _numbers[k]
         return n
 
 

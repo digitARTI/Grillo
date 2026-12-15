@@ -23,13 +23,14 @@ import ApplicationServices as AS
 
 from .. import command_gate
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker  # noqa: F401  the same units and wait as Windows
-from ..i18n import _
+from ..i18n import pgettext
 from . import ax
 
 log = logging.getLogger("grillo.mac")
 
-# Read together, in one call to the app, for each card.
-FIELDS = ["AXRole", "AXSubrole", "AXRoleDescription", "AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue",
+# Read together, in one call to the app, for each card. Not AXValue: a document's value is all its text (a big
+# TextEdit file at every focus), so it is asked apart, only for the roles whose value matters (_VALUE_ROLES).
+FIELDS = ["AXRole", "AXSubrole", "AXRoleDescription", "AXTitle", "AXDescription", "AXPlaceholderValue",
           "AXPosition", "AXSize", "AXEnabled", "AXHelp", "AXIdentifier", "AXExpanded", "AXSelected", "AXWindow",
           "AXTopLevelUIElement", "AXTitleUIElement", "AXMenuItemMarkChar"]
 _WALK_FIELDS = FIELDS + ["AXChildren"]
@@ -39,6 +40,8 @@ _TICK_ROLES = {"AXCheckBox"}                                  # the value 0/1/2 
 _RANGE_ROLES = {"AXSlider", "AXIncrementor", "AXProgressIndicator", "AXLevelIndicator", "AXScrollBar",
                 "AXValueIndicator"}
 _WINDOW_ROLES = {"AXWindow", "AXSheet"}
+_VALUE_ROLES = ({"AXTextField", "AXComboBox", "AXPopUpButton", "AXDisclosureTriangle", "AXRow", "AXCell"}
+                | _TICK_ROLES | _CHOICE_ROLES | _RANGE_ROLES | ax.TEXT_ROLES)
 # Lists where the arrows move the selection and the focus stays on the list (Finder): the selected row counts.
 _SELECTING = {"AXOutline", "AXTable", "AXList", "AXGrid"}
 _DOCUMENT = 50030
@@ -53,8 +56,9 @@ def describe(el) -> dict:
 
 
 def _card(el, values: list) -> dict:
-    (role, subrole, role_name, title, description, value, placeholder, position, extent, enabled, help_,
+    (role, subrole, role_name, title, description, placeholder, position, extent, enabled, help_,
      identifier, expanded, selected, window, top, title_el, mark) = values
+    value = ax.attr(el, "AXValue") if role in _VALUE_ROLES else None
     kind = ax.uia_type(role, subrole)
     password = subrole == "AXSecureTextField"
     d = {"nome": " ".join(_name(el, role, title, description, value, placeholder, title_el).split()),
@@ -88,7 +92,9 @@ def _card(el, values: list) -> dict:
     if selected is not None:
         d["ha_selezione"], d["selezionato"] = True, bool(selected)
     if role == "AXMenuItem" and ax.text(mark):
-        d["di_menu"] = [_("checked")]  # the tick of a menu item, said after its state (reader.states)
+        # The tick of a menu item, said after its state (reader.states), as for Java's and classic menus: the one
+        # key beyond those of events.describe.
+        d["di_menu"] = [pgettext("menu item", "checked")]
     return d
 
 
@@ -142,19 +148,14 @@ def _texts_inside(el, depth: int) -> list[str]:
 # --- the focus ------------------------------------------------------------------------
 
 _last_focus = None  # (element, window in front at that moment) of the last focus notification
-_limited = False
+LINES_WAIT = 0.5  # seconds for more_lines, asked at every key: a shorter wait than the other questions
 
-
-def _limit_answers() -> None:
-    """The time limit of every question to every app, set once for the whole process: on the system-wide element
-    it is the default of all the elements, also those that come from an app (children, the focus)."""
-    global _limited
-    if not _limited:
-        _limited = True
-        try:
-            AS.AXUIElementSetMessagingTimeout(AS.AXUIElementCreateSystemWide(), ax.TIMEOUT)
-        except Exception:
-            log.info("Accessibility time limit not set", exc_info=True)
+# The time limit of every question to every app, for the whole reader's process: on the system-wide element it is
+# the default of all the elements, also those that come from an app (children, the focus), not only ax.app's.
+try:
+    AS.AXUIElementSetMessagingTimeout(AS.AXUIElementCreateSystemWide(), ax.TIMEOUT)
+except Exception:
+    log.info("Accessibility time limit not set", exc_info=True)
 
 
 def mark_focus(element, window: int | None = None) -> None:
@@ -167,17 +168,16 @@ def _focused():
     """The element with the keyboard focus, asked to the app in front. When the app does not say it (Finder with
     the focus on the desktop, a window just opened) the focus of its focused or main window; then the last focus
     notification, if it came from the window still in front. In a list where the arrows move the selection, the
-    selected row."""
-    _limit_answers()
+    selected row. ax.Hung if the app does not answer in time: the next questions would wait as long."""
     p = ax.focused_pid()
     if not p:
         return None
     ax.awaken(p)  # Electron and Chromium apps build their tree only for a screen reader
     a = ax.app(p)
-    el = ax.attr(a, "AXFocusedUIElement")
+    el = ax.answer(a, "AXFocusedUIElement")
     if el is None:
-        window = ax.attr(a, "AXFocusedWindow") or ax.attr(a, "AXMainWindow")
-        el = ax.attr(window, "AXFocusedUIElement") or window
+        window = ax.answer(a, "AXFocusedWindow") or ax.answer(a, "AXMainWindow")
+        el = (ax.answer(window, "AXFocusedUIElement") if window is not None else None) or window
     last = _last_focus
     if el is None and last is not None and last[1] == ax.foreground():
         el = last[0]
@@ -224,6 +224,16 @@ def _chars(s: str, units: int) -> int:
     return len(s.encode("utf-16-le")[:max(0, units) * 2].decode("utf-16-le", "ignore"))
 
 
+def _ask(fn, default, wait: float | None = None):
+    """fn() on the asker's thread: its answer, or default if it fails or the app does not answer within wait
+    (FOCUS_WAIT if not given)."""
+    try:
+        answer = _asker.ask(fn, FOCUS_WAIT if wait is None else wait)
+    except Exception:
+        return default
+    return default if answer is None else answer
+
+
 def _focus_text():
     """The element with the focus, if it exposes text, and its selection as (start, length) in UTF-16 units."""
     el = _focused()
@@ -268,7 +278,7 @@ def _line(el, index: int) -> tuple[str, int]:
     return value[begin:end], _units(value[:begin])
 
 
-def selection() -> str:
+def _selection_here() -> str:
     """The selected text in the element that has the focus, if it exposes the text."""
     try:
         el, (start, length) = _focus_text()
@@ -283,7 +293,7 @@ def selection() -> str:
 _WORDS = re.compile(r"\w+[^\S\n]*|[^\w\s]+[^\S\n]*|\s+")  # a word with the spaces after it, as UI Automation
 
 
-def text_at_cursor(unit: int) -> str | None:
+def _text_at_cursor_here(unit: int) -> str | None:
     """The character, word or line where the cursor is. None if the element does not expose the text."""
     try:
         el, (start, _length_) = _focus_text()
@@ -304,7 +314,7 @@ def text_at_cursor(unit: int) -> str | None:
         return None
 
 
-def line_and_position() -> tuple[str, int] | None:
+def _line_and_position_here() -> tuple[str, int] | None:
     """The line where the cursor is and how many characters come before it (for the Backspace echo)."""
     try:
         el, (start, _length_) = _focus_text()
@@ -316,7 +326,7 @@ def line_and_position() -> tuple[str, int] | None:
         return None
 
 
-def line_with_selection() -> tuple[str, int, tuple[int, int] | None] | None:
+def _line_with_selection_here() -> tuple[str, int, tuple[int, int] | None] | None:
     """Like line_and_position, plus the selected part inside the line (from, to), for dots 7 and 8 of the bar."""
     try:
         el, (start, length) = _focus_text()
@@ -340,7 +350,7 @@ def column_header() -> str:
     return ""
 
 
-def text_from_here(limit: int = 30000) -> str | None:
+def _from_cursor_here(limit: int = 30000) -> str | None:
     """From the cursor to the end of the text, for continuous reading."""
     try:
         el, (start, _length_) = _focus_text()
@@ -351,13 +361,13 @@ def text_from_here(limit: int = 30000) -> str | None:
         return None
 
 
-def more_lines(limit: int = 4000) -> bool:
+def _more_lines_here(limit: int = 4000) -> bool:
     """The text of the element that has the focus wraps at least once (in the first limit characters)."""
-    text = (document_text(limit) or "").rstrip("\r\n")
+    text = (_document_text_here(limit) or "").rstrip("\r\n")
     return "\n" in text or "\r" in text
 
 
-def document_text(limit: int = 12000) -> str | None:
+def _document_text_here(limit: int = 12000) -> str | None:
     """All the text of the element that has the focus, from the start. None if it does not expose it."""
     try:
         el, _selection = _focus_text()
@@ -366,6 +376,44 @@ def document_text(limit: int = 12000) -> str | None:
         return _slice(el, 0, min(limit, _length(el)))
     except Exception:
         return None
+
+
+# What the reader calls: each question on the asker's thread, so that an app that hangs never holds the reader longer
+# than FOCUS_WAIT (LINES_WAIT for more_lines, asked at every key). The answer of "no text" when it does not answer.
+
+def selection() -> str:
+    """The selected text in the element that has the focus, if it exposes the text."""
+    return _ask(_selection_here, "")
+
+
+def text_at_cursor(unit: int) -> str | None:
+    """The character, word or line where the cursor is. None if the element does not expose the text."""
+    return _ask(lambda: _text_at_cursor_here(unit), None)
+
+
+def line_and_position() -> tuple[str, int] | None:
+    """The line where the cursor is and how many characters come before it (for the Backspace echo)."""
+    return _ask(_line_and_position_here, None)
+
+
+def line_with_selection() -> tuple[str, int, tuple[int, int] | None] | None:
+    """Like line_and_position, plus the selected part inside the line (from, to), for dots 7 and 8 of the bar."""
+    return _ask(_line_with_selection_here, None)
+
+
+def text_from_here(limit: int = 30000) -> str | None:
+    """From the cursor to the end of the text, for continuous reading."""
+    return _ask(lambda: _from_cursor_here(limit), None)
+
+
+def more_lines(limit: int = 4000) -> bool:
+    """The text of the element that has the focus wraps at least once (in the first limit characters)."""
+    return _ask(lambda: _more_lines_here(limit), False, LINES_WAIT)
+
+
+def document_text(limit: int = 12000) -> str | None:
+    """All the text of the element that has the focus, from the start. None if it does not expose it."""
+    return _ask(lambda: _document_text_here(limit), None)
 
 
 def suggestion() -> dict | None:
@@ -426,7 +474,7 @@ def _visible(window: int, limit: int):
         el, depth = stack.pop()
         seen += 1
         values = ax.attrs(el, _WALK_FIELDS)
-        r = ax.frame(values[7], values[8])
+        r = ax.frame(values[6], values[7])
         # Out of the window (scrolled away) or with no size: not on the screen, like UI Automation's offscreen.
         visible = r is not None and r[2] > r[0] and r[3] > r[1] and not (
             r[2] <= bounds[0] or r[0] >= bounds[2] or r[3] <= bounds[1] or r[1] >= bounds[3])

@@ -12,6 +12,10 @@ if sys.platform != "darwin":
     pytest.skip("solo su macOS", allow_module_level=True)
 pytest.importorskip("ApplicationServices")
 
+import threading  # noqa: E402
+
+from grillo import events as windows_events  # noqa: E402
+from grillo.i18n import pgettext  # noqa: E402
 from grillo.mac import ax, events  # noqa: E402
 
 
@@ -60,6 +64,7 @@ def text_param(el, name, arg):
 def fake_ax(monkeypatch):
     """ax answered by Node trees: elements of app 42, all in window number 7."""
     monkeypatch.setattr(ax, "attr", lambda el, name: el.get(name) if el is not None else None)
+    monkeypatch.setattr(ax, "answer", lambda el, name: el.get(name) if el is not None else None)
     monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
     monkeypatch.setattr(ax, "pid_of", lambda el: 42)
     monkeypatch.setattr(ax, "number", lambda pid, window: 7)
@@ -87,11 +92,25 @@ def test_a_checkbox_card(fake_ax):
     assert d["rect"] == (10, 20, 100, 18)  # x, y, width, height, as on Windows
     assert d["abilitato"] is True and d["hwnd"] == 7 and d["pid"] == 42
     assert not d["ha_valore"]  # the tick is not a value to say
-    assert set(d) >= {"nome", "tipo", "tipo_locale", "rect", "abilitato", "password", "aiuto", "classe", "hwnd",
-                      "pid", "ha_valore", "valore", "sola_lettura", "ha_spunta", "spunta", "ha_espansione",
-                      "espansione", "ha_selezione", "selezionato", "ha_intervallo", "intervallo", "posizione",
-                      "quanti", "rid", "id_auto"}
+    assert set(d) == set(windows_events.PROPERTIES)  # the keys of the cards of Windows, no more
     assert card("AXCheckBox", AXTitle="Tutti", AXValue=2)["spunta"] == 2  # mixed
+
+
+def test_a_ticked_menu_item_says_it_as_classic_menus(fake_ax):
+    d = card("AXMenuItem", AXTitle="Mostra barra", AXMenuItemMarkChar="✓")
+    assert set(d) == set(windows_events.PROPERTIES) | {"di_menu"}  # the one extra key, as menu.py and java.py give it
+    assert d["di_menu"] == [pgettext("menu item", "checked")]
+    assert "di_menu" not in card("AXMenuItem", AXTitle="Apri")
+
+
+def test_a_document_value_is_not_read_for_its_card(fake_ax, monkeypatch):
+    """Its value is all the text: the text functions read it, the card does not."""
+    asked = []
+    monkeypatch.setattr(ax, "attr", lambda el, name: asked.append(name) or el.get(name))
+    monkeypatch.setattr(ax, "attrs", lambda el, names: asked.extend(names) or [el.get(n) for n in names])
+    d = card("AXTextArea", AXValue="x" * 100000)
+    assert "AXValue" not in asked and d["tipo"] == 50030 and not d["ha_valore"] and d["valore"] == ""
+    assert card("AXTextField", AXValue="Anna")["valore"] == "Anna"
 
 
 def test_roles_map_to_uia_types(fake_ax):
@@ -177,6 +196,42 @@ def test_a_hung_app_does_not_hold_the_reader(fake_ax, monkeypatch):
     assert time.perf_counter() - started < events.FOCUS_WAIT + 0.5
 
 
+def test_a_hung_app_is_asked_nothing_more(fake_ax, monkeypatch):
+    """The first question that runs out of time stops the others: each would wait as long."""
+    asked = []
+
+    def hung(el, name):
+        asked.append(name)
+        raise ax.Hung(name)
+
+    monkeypatch.setattr(ax, "answer", hung)
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication"))
+    monkeypatch.setattr(ax, "foreground", lambda: asked.append("foreground") or 7)
+    assert events.focus_now() is None and events.text_at_cursor(events.LINE) is None
+    assert asked == ["AXFocusedUIElement", "AXFocusedUIElement"]
+
+
+@pytest.mark.parametrize("ask, nothing", [
+    (events.selection, ""), (lambda: events.text_at_cursor(events.LINE), None), (events.line_and_position, None),
+    (events.line_with_selection, None), (events.text_from_here, None), (events.document_text, None),
+    (events.more_lines, False)])
+def test_text_questions_to_a_hung_app_do_not_hold_the_reader(fake_ax, monkeypatch, ask, nothing):
+    released = threading.Event()
+
+    def stuck(pid):
+        released.wait(10)
+        return None
+
+    monkeypatch.setattr(ax, "app", stuck)
+    monkeypatch.setattr(events, "FOCUS_WAIT", 1.0)
+    try:
+        started = time.perf_counter()
+        assert ask() == nothing
+        assert time.perf_counter() - started < events.FOCUS_WAIT + 0.5
+    finally:
+        released.set()  # the abandoned question ends, its thread too
+
+
 # --- text -----------------------------------------------------------------------------
 
 @pytest.fixture
@@ -244,6 +299,20 @@ def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
 
 
 # --- object navigation and windows ----------------------------------------------------
+
+def test_only_the_last_windows_met_are_remembered(monkeypatch):
+    import ApplicationServices as AS
+
+    monkeypatch.setattr(ax, "WINDOWS_MAX", 3)
+    monkeypatch.setattr(ax, "_windows", {})
+    monkeypatch.setattr(ax, "_numbers", {})
+    windows = [AS.AXUIElementCreateApplication(p) for p in (101, 102, 103, 104)]
+    numbers = [ax.number(1, w) for w in windows[:3]]
+    assert ax.number(1, windows[0]) == numbers[0]  # met again: now the most recent
+    fourth = ax.number(1, windows[3])
+    assert ax.element(numbers[1]) is None and len(ax._windows) == 3 and len(ax._numbers) == 3  # the oldest forgotten
+    assert ax.element(numbers[0]) is windows[0] and ax.element(fourth) is windows[3]
+
 
 def test_walk_moves_in_the_tree(fake_ax):
     a, b = Node("AXButton", AXTitle="A"), Node("AXButton", AXTitle="B")
