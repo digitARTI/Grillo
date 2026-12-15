@@ -4,6 +4,7 @@
 the Speaker is mute, and its audio is consumed at real pace without going to the speakers."""
 
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
@@ -93,7 +94,28 @@ def test_apple_voice_gives_int16_audio():
     assert pcm.dtype == np.int16 and len(pcm) > 0
 
 
+def test_the_apple_voice_speaks_from_the_voice_thread():
+    """The reader calls it from its voice thread: each sentence its own audio (the file is reused)."""
+    pytest.importorskip("AVFoundation")
+    got, errors = {}, []
+
+    def voice_thread():
+        try:
+            for text in ("a", "casella di controllo, non selezionata", "b"):
+                got[text] = apple_voice.synthesize(text, 0, 22050)
+        except Exception as e:  # noqa: BLE001  reported by the test thread
+            errors.append(e)
+
+    t = threading.Thread(target=voice_thread, name="voce-lettore")
+    t.start()
+    t.join(30)
+    assert not errors and not t.is_alive()
+    for pcm in got.values():
+        assert pcm.dtype == np.int16 and len(pcm) > 0
+    assert len(got["casella di controllo, non selezionata"]) > 2 * len(got["a"])
+    assert len(got["b"]) < len(got["casella di controllo, non selezionata"])  # not the previous sentence again
+
+
 def test_the_apple_voice_goes_faster_with_the_reader_speed():
-    rates = [apple_voice._av_rate(v) for v in range(-10, 11)]
-    assert rates == sorted(rates) and 0 <= rates[0] and rates[-1] <= 1
-    assert apple_voice._av_rate(0) == 0.5
+    factors = [apple_voice._factor(v) for v in range(-10, 11)]
+    assert factors == sorted(factors) and factors[0] == 0.5 and factors[-1] == 2 and apple_voice._factor(0) == 1

@@ -359,7 +359,10 @@ class Speaker:
         else:
             hz, backup, backup_name = self._start_mac()
         # On the Mac there are no Windows engines to choose: the voice is Piper, the Apple voices the backup.
-        piper = self._load_piper() if read("reader.engine") == "piper" or not WINDOWS else None
+        engine = read("reader.engine")
+        if not WINDOWS and engine != "piper":
+            log.info("The engine %s is only on Windows: using Piper", engine)
+        piper = self._load_piper() if engine == "piper" or not WINDOWS else None
         if WINDOWS:
             self.engine = "piper" if piper else self._family
         else:
@@ -525,7 +528,7 @@ class Speaker:
         """The first sentence of the Apple voice: it loads the voice (a few tenths of a second, better at startup)
         and says whether it speaks. If it does not, the user must know."""
         try:
-            list(apple("pronto", self.speed))
+            list(apple("pronto", _speed(self.speed)))
         except Exception:
             log.exception("The Apple voice does not speak: the reader stays silent")
             error_signal()
