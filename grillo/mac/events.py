@@ -935,14 +935,16 @@ def menu_card(el) -> dict | None:
 
 REGION_SETTLE = 0.15  # seconds without other changes after which a live region is read
 REGION_EVERY = 1.0  # seconds between two texts of the same region; one that never settles is read after as many
-_REGION_CHARACTERS, _REGION_ELEMENTS = 600, 200  # said of a region and read in it, at most
+REGION_REPEATED = 2.0  # seconds within which a region does not say the same text again: as reader.REPEATED
+_REGION_CHARACTERS, _REGION_ELEMENTS = 600, 200  # said of a region, and read from each end of it, at most
+_REGIONS_MAX = 200  # regions remembered at most: the ones that have not changed for longest are forgotten
 # The subrole of role=alert in Chrome: a region that interrupts also when it does not say how it is live.
 _ALERT = "AXApplicationAlert"
 
 
 @dataclass
 class _Region:
-    """A live region that has changed, or that was read a moment ago."""
+    """A live region that has changed, with what the last reading found in it."""
     element: object
     waiting: bool = False      # changed, and not read since
     created: bool = False      # what waits began with its creation
@@ -950,9 +952,46 @@ class _Region:
     last: float = 0.0
     read: float = float("-inf")
     said: float = float("-inf")
+    text: str = ""             # the last one said
+    pieces: tuple[str, ...] | None = None  # at the last reading, also a silent one; None: never read
+    opening: str = ""
+
+    def news(self, pieces: tuple[str, ...], opening: str, atomic: bool) -> str:
+        """What to say of the region as it is now: what was added at its end since the last reading, or all of it. Of
+        one too long to be said whole, never again the opening already there."""
+        if not pieces or not self.pieces:
+            return opening if pieces else ""
+        whole = atomic or " ".join(pieces) == opening
+        if whole and pieces == self.pieces and opening == self.opening:
+            return self.text
+        added = () if atomic else _added(self.pieces, pieces)
+        if not added:
+            if whole or opening != self.opening:
+                return opening
+            # The new ones after the first known: before it there can be old ones that were not read last time.
+            known = set(self.pieces)
+            start = next((i for i, piece in enumerate(pieces) if piece in known), 0)
+            added = [piece for piece in pieces[start:] if piece not in known]
+        return " ".join(added)[:_REGION_CHARACTERS].rstrip()
 
     def due(self) -> float:
         return max(min(self.last + REGION_SETTLE, self.first + REGION_EVERY), self.said + REGION_EVERY)
+
+
+def _added(before: tuple[str, ...], now: tuple[str, ...]) -> tuple[str, ...]:
+    """The pieces added after those of before, all still there or without the first ones. () if it changed otherwise."""
+    for dropped in range(len(before)):
+        kept = before[dropped:]
+        if now[:len(kept)] == kept:
+            # "2 a 2" that becomes "2 a 3" has not lost "2 a": what is kept must be found in one place only.
+            if dropped and (_times(kept, before) > 1 or _times(kept, now) > 1):
+                return ()
+            return now[len(kept):]
+    return ()
+
+
+def _times(run: tuple[str, ...], pieces: tuple[str, ...]) -> int:
+    return sum(pieces[i:i + len(run)] == run for i in range(len(pieces) - len(run) + 1))
 
 
 class Announcements(_Notifications):
@@ -962,8 +1001,9 @@ class Announcements(_Notifications):
     on_notification(text, pid, activity, instant, interrupt), if given, gets them in place of on_announcement, with
     the text intact and interrupt when the app gave them high priority.
 
-    The live regions of the web pages go the same way, with interrupt if they are assertive: the whole text of the
-    region, read once it settles (REGION_SETTLE) and at most every REGION_EVERY. The browsers say all the regions of a
+    The live regions of the web pages go the same way, with interrupt if they are assertive: what was added at
+    the end of the region, or its whole text if it changed otherwise or is atomic. A region is read once it settles
+    (REGION_SETTLE) and speaks at most every REGION_EVERY. The browsers say all the regions of a
     page as created when it loads: then only an assertive one with a text speaks.
 
     on_focus is taken for the same interface as Windows: on macOS Signals already says the focus notifications (and
@@ -986,7 +1026,8 @@ class Announcements(_Notifications):
         self._switched_at = time.perf_counter()
 
     def _region_changed(self, element, created: bool, t: float) -> None:
-        region = self._regions.setdefault(ax.identity(element), _Region(element))
+        key = ax.identity(element)
+        region = self._regions[key] = self._regions.pop(key, None) or _Region(element)  # the last changed is the last
         if t < region.read:
             return  # already seen by the last reading
         if not region.waiting:
@@ -1000,7 +1041,9 @@ class Announcements(_Notifications):
     def _late(self) -> None:
         """Reads one region whose time has come: the notifications that arrive meanwhile come before the next one."""
         now = time.perf_counter()
-        self._regions = {k: r for k, r in self._regions.items() if r.waiting or now - r.read < REGION_EVERY}
+        if len(self._regions) > _REGIONS_MAX:
+            for key in [k for k, r in self._regions.items() if not r.waiting][:len(self._regions) - _REGIONS_MAX]:
+                del self._regions[key]
         region = min((r for r in self._regions.values() if r.waiting), key=_Region.due, default=None)
         if region is None or region.due() > now:
             return
@@ -1009,14 +1052,23 @@ class Announcements(_Notifications):
         if region.last < self._switched_at:
             return
         try:
-            text, assertive = _region_here(region.element)
+            found = _region_here(region.element)
         except ax.Hung:
             log.info("App %s does not answer: its live regions are not read", pid)
-            self._regions.clear()  # each other one would wait as long
+            for other in self._regions.values():
+                other.waiting = False  # each other one would wait as long
             return
-        if not text or (region.created and not assertive):
+        if found is None:
             return
-        region.said = time.perf_counter()
+        pieces, opening, assertive, atomic = found
+        text = region.news(pieces, opening, atomic)
+        region.pieces, region.opening = pieces, opening
+        if region.created and not assertive:
+            region.text = ""
+            return
+        if not text or (text == region.text and now - region.said < REGION_REPEATED):
+            return
+        region.text, region.said = text, time.perf_counter()
         if self.on_notification:
             self.on_notification(text, pid, "", region.last, assertive)
         else:
@@ -1040,14 +1092,25 @@ class Announcements(_Notifications):
             self.on_announcement(" ".join(text.split()), pid, t)
 
 
-def _region_here(el) -> tuple[str, bool]:
-    """The text of a live region and whether it is assertive; "" if it is silent: off, busy, empty or gone."""
+def _region_here(el) -> tuple[tuple[str, ...], str, bool, bool] | None:
+    """The pieces of a live region (of a long one, those at its end) and its opening, whether it is assertive and
+    whether it is atomic. None if it is silent: off, busy or gone."""
     from . import web  # here: web imports this module
 
-    if ax.answer(el, "AXRole") is None:  # asked alone: an app that hangs raises ax.Hung at once
-        return "", False
-    subrole, live, busy = ax.attrs(el, ["AXSubrole", "AXARIALive", "AXElementBusy"])
+    for _attempt in range(2):  # the app can answer, and that question fail all the same
+        if ax.answer(el, "AXRole") is None:  # asked alone: an app that hangs raises ax.Hung at once
+            return None
+        role, subrole, live, busy, atomic = ax.attrs(el, ["AXRole", "AXSubrole", "AXARIALive", "AXElementBusy",
+                                                          "AXARIAAtomic"])
+        if role is not None:
+            break
+    else:
+        return None
     if live == "off" or busy:
-        return "", False
-    assertive = live == "assertive" or (not live and subrole == _ALERT)
-    return web.region_text(el, _REGION_CHARACTERS, _REGION_ELEMENTS), assertive
+        return None
+    try:
+        pieces = web.region_end(el, _REGION_ELEMENTS)
+    except LookupError:
+        return None
+    opening = web.region_opening(el, _REGION_CHARACTERS, _REGION_ELEMENTS)
+    return pieces, opening, live == "assertive" or (not live and subrole == _ALERT), bool(atomic)

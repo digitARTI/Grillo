@@ -117,10 +117,10 @@ def _in_page(index: web.Index, d: dict) -> bool:
     return _page_around(el, window) is not None
 
 
-def _names(el, repeated=frozenset({"AXStaticText"}), most: int | None = None):
+def _names(el, repeated=frozenset({"AXStaticText"}), most: int | None = None, backwards: bool = False):
     """(role, name) of the element and of those inside it, in order, with the rules of _read: a text that the name of
     a link, a button or a heading already says is left out, as anything else with a role in `repeated`. At most
-    `most` elements are read, if given. An app that does not answer in time raises ax.Hung."""
+    `most` elements are read, if given; backwards, from the end. An app that does not answer in time raises ax.Hung."""
     stack, count = [(el, False)], 0
     while stack and (most is None or count < most):
         el, said = stack.pop()
@@ -136,7 +136,8 @@ def _names(el, repeated=frozenset({"AXStaticText"}), most: int | None = None):
         yield role, name
         said = said or (role in _SAY_THEIR_TEXT and bool(name))
         if role != "AXPopUpButton" and subrole != "AXSecureTextField":
-            stack.extend((child, said) for child in reversed(list(children or [])))
+            children = list(children or [])
+            stack.extend((child, said) for child in (children if backwards else reversed(children)))
 
 
 def _caption(first) -> str:
@@ -167,9 +168,20 @@ def _cell_text(cell) -> str:
     return " ".join(dict.fromkeys(pieces)) or own
 
 
-def region_text(el, characters: int, elements: int) -> str:
-    """The text of a live region: its texts and the names of its links, buttons, headings and images, in order. At most
-    that many characters, and elements read. "" if it is gone; an app that does not answer in time raises ax.Hung."""
+def region_end(el, elements: int) -> tuple[str, ...]:
+    """The pieces of a live region, in order: its texts and the names of its links, buttons, headings and images. Of a
+    long one those at the end: at most that many elements are read."""
+    pieces, role = [], None
+    for role, name in _names(el, _IN_REGION, elements, backwards=True):
+        if name and role in _IN_REGION:
+            pieces.append(name)
+    if role is None:
+        raise LookupError("the region is gone")
+    return tuple(reversed(pieces))  # a piece is never inside another: backwards is only the other way round
+
+
+def region_opening(el, characters: int, elements: int) -> str:
+    """The pieces of region_end as one text, from the start of the region: at most that many characters."""
     pieces, length = [], 0
     for role, name in _names(el, _IN_REGION, elements):
         if name and role in _IN_REGION:

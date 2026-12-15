@@ -862,7 +862,7 @@ def test_a_big_region_is_read_only_in_part(regions, fake_ax, monkeypatch):
     regions.changed(region(*[""] * 5000))
     assert soon(lambda: asked)
     time.sleep(0.2)
-    assert len(asked) < 300 and len(regions.said) == 1
+    assert len(asked) < 500 and len(regions.said) == 1  # its end and its opening
 
 
 def test_a_region_does_not_delay_the_other_announcements(regions):
@@ -901,3 +901,111 @@ def test_the_regions_of_an_app_no_longer_in_front_are_silent(observers, regions)
     regions.changed(region("Nuovo"))
     assert soon(lambda: regions.said)
     assert regions.said == [("Nuovo", 43, False)]
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    """Shorter waits, for the tests with several changes of a region."""
+    monkeypatch.setattr(events, "REGION_SETTLE", 0.05)
+    monkeypatch.setattr(events, "REGION_EVERY", 0.1)
+
+
+def says(regions, el, *texts):
+    """What is said when the region changes: its children become these texts (none given: as they are)."""
+    if texts:
+        el.children = [Node("AXGroup", children=[Node("AXStaticText", AXValue=t)]) for t in texts]
+    count = len(regions.said)
+    regions.changed(el)
+    time.sleep(0.35)
+    return [text for text, _pid, _interrupt in regions.said[count:]]
+
+
+def test_the_window_of_the_doubles_is_the_one_of_the_reader():
+    from grillo import reader
+
+    assert events.REGION_REPEATED == reader.REPEATED
+
+
+def test_an_unchanged_region_is_not_said_again_at_once(quick, regions, monkeypatch):
+    monkeypatch.setattr(events, "REGION_REPEATED", 1.5)
+    el = region("Salvato")
+    assert says(regions, el) == ["Salvato"]
+    assert says(regions, el) == says(regions, el) == []
+    time.sleep(1.2)
+    assert len(regions.said) == 1  # the time alone does not say it
+    assert says(regions, el) == ["Salvato"]
+    el.children = []
+    assert says(regions, el) == says(regions, el) == []  # emptied: not what it said before
+
+
+def test_a_log_says_only_what_is_added(quick, regions):
+    messages = [f"Messaggio numero {i}" for i in range(300)]
+    el = region()
+    regions.created(el)
+    el.children = [Node("AXGroup", children=[Node("AXStaticText", AXValue=m)]) for m in messages]
+    time.sleep(0.2)
+    assert regions.said == []  # silent, but it is what the next reading is compared with
+    assert says(regions, el, *messages, "Ciao") == ["Ciao"]
+    assert says(regions, el, *messages, "Ciao", "Come va?", "Bene") == ["Come va? Bene"]
+    assert says(regions, el, *messages, "Ciao", "Come va?") == []  # one taken away: nothing new, not the opening
+    edited = [*messages[:-1], "Corretto", "Ciao", "Come va?"]
+    assert says(regions, el, *edited) == ["Corretto"]
+    assert says(regions, el, *edited, "x" * 700) == ["x" * 600]
+
+
+def test_the_opening_of_a_long_region_is_said_when_it_is_replaced(quick, regions):
+    el = region()
+    assert says(regions, el, *[f"Uno {i}" for i in range(300)])[0].startswith("Uno 0 Uno 1 ")
+    assert says(regions, el, *[f"Due {i}" for i in range(300)])[0].startswith("Due 0 Due 1 ")
+
+
+def test_a_region_replaced_is_said_whole(quick, regions):
+    el = region()
+    assert [says(regions, el, str(i)) for i in range(1, 4)] == [["1"], ["2"], ["3"]]
+    assert says(regions, el, "2", "a", "2") == ["2 a 2"]
+    assert says(regions, el, "2", "a", "3") == ["2 a 3"]  # not a list that has lost "2 a"
+
+
+def test_a_list_that_drops_the_first_says_the_one_added(quick, regions):
+    el = region()
+    assert says(regions, el, "Uno", "Due", "Tre") == ["Uno Due Tre"]
+    assert says(regions, el, "Due", "Tre", "Quattro") == ["Quattro"]
+    assert says(regions, el, "Quattro", "Cinque") == ["Cinque"]
+
+
+def test_an_atomic_region_is_always_said_whole(quick, regions):
+    el = region(AXARIAAtomic=True)
+    assert says(regions, el, "Ore", "10") == ["Ore 10"]
+    assert says(regions, el, "Ore", "10", "e 5") == ["Ore 10 e 5"]
+
+
+def test_a_region_is_remembered_after_the_window_of_the_doubles(quick, regions, monkeypatch):
+    monkeypatch.setattr(events, "REGION_REPEATED", 0.2)
+    el = region()
+    assert says(regions, el, "Uno") == ["Uno"]
+    time.sleep(0.5)
+    regions.changed(region("Altro"))
+    time.sleep(0.2)
+    assert says(regions, el, "Uno", "Due") == ["Due"]
+
+
+def test_a_region_that_does_not_say_how_it_is_live_is_asked_once_more(quick, regions, monkeypatch):
+    attrs, failures, asked = ax.attrs, [1], []
+
+    def failing(el, names):
+        if "AXARIALive" in names:
+            asked.append(el)
+            if failures[0]:
+                failures[0] -= 1
+                return [None] * len(names)
+        return attrs(el, names)
+
+    monkeypatch.setattr(ax, "attrs", failing)
+    regions.changed(region("Errore", live="assertive"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Errore", 42, True)] and len(asked) == 2
+    failures[0] = 10
+    regions.changed(region("Pubblicità", live="off"))
+    assert soon(lambda: len(asked) == 4)
+    time.sleep(0.2)
+    assert len(asked) == 4 and len(regions.said) == 1
