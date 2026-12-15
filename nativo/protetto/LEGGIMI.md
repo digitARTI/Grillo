@@ -20,15 +20,27 @@ Il manifest dice `asInvoker` e `uiAccess="false"`: non chiede permessi. Windows 
 4. Si costruisce un ambiente chiuso, come in `grillo_lettore`, ma senza nessuna variabile di Grillo. Restano solo
    `COMPUTERNAME`, `NUMBER_OF_PROCESSORS`, `OS` e le `PROCESSOR_*`. `SystemRoot`, `windir`, `SystemDrive`,
    `COMSPEC`, `PATH`, `PATHEXT` e le cartelle protette (`ProgramFiles`, `ProgramData`...) si ricalcolano da
-   Windows e da HKLM, come nel lettore. Le cartelle dell'utente le ritrova Python, dal token della sessione, mai
+   Windows e da HKLM, come nel lettore. Le cartelle dell'utente le ritrova Python, dalle cartelle note del processo, mai
    dall'ambiente.
 5. La cartella corrente diventa quella dell'installazione.
 6. Controlla `python312.dll` prima di caricarla: deve stare in `Program Files` (`ProgramFilesDir` di HKLM),
-   raggiunta senza collegamenti né giunzioni (`GetFinalPathNameByHandleW` dà lo stesso percorso), e né lei né le
-   cartelle fino a `Program Files` compresa devono essere modificabili da un programma normale dell'utente della
-   sessione. Il token è quello di `WTSQueryUserToken` (`wtsapi32.dll` caricata per nome da System32), con
-   Administrators solo in negazione e livello medio, e `AccessCheck` come `elevation.trusted_file`. Se no esce
-   con 132. Il controllo di Python (143, `code_trusted`) arriva troppo tardi per proteggere `python312.dll`,
+   raggiunta senza collegamenti né giunzioni (`GetFinalPathNameByHandleW` dà lo stesso percorso), e lei e ogni
+   cartella fino a `Program Files` compresa devono poter essere cambiate solo dagli amministratori:
+   - il proprietario è SYSTEM (`S-1-5-18`), Administrators (`S-1-5-32-544`) o TrustedInstaller
+     (`S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464`);
+   - c'è una DACL (una DACL nulla non basta);
+   - nessuna voce della DACL che vale per l'oggetto (non `INHERIT_ONLY_ACE`) dà a un altro SID un diritto che
+     cambia: `FILE_WRITE_DATA`, `FILE_APPEND_DATA`, `FILE_WRITE_EA`, `FILE_WRITE_ATTRIBUTES`, `DELETE`,
+     `WRITE_DAC`, `WRITE_OWNER`, e per le cartelle `FILE_DELETE_CHILD` (i diritti generici si traducono prima).
+     Le altre voci che concedono (oggetto, callback, composte) non devono avere nessuno di quei diritti, chiunque
+     nominino; una voce di tipo sconosciuto, o una per «CREATOR OWNER» o «OWNER RIGHTS» che vale per l'oggetto, basta a
+     rifiutare. Le voci che negano e l'etichetta di integrità non contano: si accetta solo ciò che è certamente
+     degli amministratori;
+   - qualunque errore nel leggere i permessi vale come rifiuto.
+
+   Nessun token dell'utente: il token SYSTEM che Windows dà a una tecnologia assistiva non ha `SeTcbPrivilege`,
+   quindi `WTSQueryUserToken` lì fallisce (1314). La stessa regola è in `elevation.admin_only`, che usa il
+   controllo di Python (143). Se no esce con 132. Il controllo di Python (143, `code_trusted`) arriva troppo tardi per proteggere `python312.dll`,
    `vcruntime140.dll` e la libreria standard: con un'installazione in una cartella che l'utente può scrivere (per
    esempio `/DIR=C:\Grillo`) chi sostituisse la DLL diventerebbe SYSTEM. L'installatore già non registra la chiave
    `ATs` fuori da `Program Files\Grillo`; questo è il secondo lucchetto.
@@ -46,7 +58,7 @@ console.
 |---|---|
 | 130 | Il processo non è SYSTEM |
 | 131 | Il desktop di input non è `Winlogon` |
-| 132 | `python312.dll` o una delle sue cartelle può essere cambiata dall'utente della sessione, o non è in `Program Files` |
+| 132 | `python312.dll` o una delle sue cartelle non è solo degli amministratori (proprietario e DACL, punto 6), o non è in `Program Files` |
 | 120 | `python312.dll` non si carica |
 | 121 | Manca `Py_Main` |
 | 122 | Un percorso è troppo lungo, o la cartella dell'installazione non può diventare quella corrente |
@@ -79,16 +91,19 @@ Si compila con `/Brepro` (compilatore e linker): lo stesso sorgente con lo stess
 ### La versione di prova
 
 `compila.ps1 -Prova [-Uscita <file>]` compila con `/DGRILLO_PROVA` un programma che fa solo il controllo del punto 6,
-sul file indicato dalla variabile `GRILLO_PROVA_FILE` e con il token del suo stesso processo, ed esce con 0 o 132.
+sul file indicato dalla variabile `GRILLO_PROVA_FILE`, con `Program Files` preso da HKLM o, se c'è, dalla variabile
+`GRILLO_PROVA_ROOT` (una cartella della prova), ed esce con 0 o 132.
 Il programma vero ci arriva solo come SYSTEM sul desktop `Winlogon`, che una prova automatica non ha:
 `tests/test_secure_launcher_windows.py` compila la versione di prova da sé (in una cartella temporanea) e controlla
-che rifiuti una DLL in una cartella dell'utente, fuori da `Program Files` o dietro una giunzione, e che accetti un file
-di `Program Files` che solo gli amministratori cambiano. Non va mai nel pacchetto né nel repo.
+che rifiuti una DLL in una cartella dell'utente, fuori da `Program Files` o dietro una giunzione, che accetti un file
+di `Program Files` che solo gli amministratori cambiano, e che su un albero di cartelle con permessi scelti dalla prova
+dia lo stesso verdetto di `elevation.admin_only` (proprietario non amministratore, un diritto che cambia per Users,
+DACL nulla, «CREATOR OWNER» che vale, voci solo da ereditare e voci che negano). Non va mai nel pacchetto né nel repo.
 
-Compilato il 2026-12-15 con i Visual Studio 2022 Build Tools (v143: `cl` 19.44.35230, `link` 14.44.35230.0) su
+Compilato il 2026-12-15 (controllo del punto 6 senza token) con i Visual Studio 2022 Build Tools (v143: `cl` 19.44.35230, `link` 14.44.35230.0) su
 Windows 10, due volte con lo stesso risultato, provato con `tests/test_secure_launcher_windows.py`. Dipende ancora solo
 da `KERNEL32.dll`, `ADVAPI32.dll` e `USER32.dll` (`dumpbin /dependents`):
 
 | File | SHA-256 |
 |---|---|
-| `grillo_protetto.exe` | `0a6f6e6c969c2f41e0f07e367bd37ccad4135d2a7539dd7f8898523ffb1adbdc` |
+| `grillo_protetto.exe` | `64ef11919b1e3ccdc57deea88f47077fa96551b1457a664838fb86f1cede422d` |

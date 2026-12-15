@@ -139,7 +139,9 @@ legge è SYSTEM. Le impostazioni arrivano così (scelta mia):
   Niente percorsi, niente nomi di programmi, niente dizionari o etichette.
 - **Volume e velocità hanno un minimo** (volume almeno 40%, velocità entro un intervallo comprensibile): un
   programma dell'utente che scrive le impostazioni non può rendere muta la copia sulla UAC.
-- La copia sceglie il file dal SID dell'utente della sessione (`WTSQueryUserToken` / informazioni della sessione).
+- La copia sceglie il file dal SID dell'utente della sessione: il suo nome (`WTSQuerySessionInformationW`,
+  `WTSUserName` e `WTSDomainName`) cercato con `LookupAccountNameW`. Non `WTSQueryUserToken`: vedi i risultati della
+  prova dal vivo più sotto.
   Se manca o non è valido: lingua di Windows, voce del catalogo di quella lingua, valori di base.
 - Nessuna richiesta UAC per tutto questo.
 
@@ -235,6 +237,13 @@ un'attività nella sessione di adminmatto, poi \`Start-Process cmd -Verb RunAs\`
 - **Win+U:** in una delle due prove, dopo l'avviso «spento», in primo piano c'era la finestra Impostazioni (che però
   era già aperta da ore). Va guardato con lo schermo nella fase 5: Win+U non deve aprire Impostazioni.
 - **Non provato:** hook della tastiera sul desktop protetto, barra braille, Piper, Windows 11.
+- **Il token SYSTEM della tecnologia assistiva non ha `SeTcbPrivilege`** (misurato il 2026-12-15 con la richiesta UAC
+  vera e Grillo installato per tutti gli utenti: `AdjustTokenPrivileges(SeTcbPrivilege)` dà `ERROR_NOT_ALL_ASSIGNED`,
+  1300). Quindi `WTSQueryUserToken` fallisce (1314) e non c'è un token dell'utente con cui chiedere ad `AccessCheck`
+  se può cambiare il codice. Il controllo del codice (`grillo_protetto.exe`, 132, e `elevation.admin_only`, 143)
+  legge invece proprietario e DACL di ogni file e cartella fino a `Program Files` e accetta solo ciò che è certamente
+  degli amministratori (SYSTEM, Administrators, TrustedInstaller); il SID dell'utente della sessione viene dal suo nome
+  (`WTSQuerySessionInformationW` + `LookupAccountNameW`), che non chiede privilegi.
 
 **Conseguenza sul disegno (scelta mia):** si registra un piccolo lanciatore nativo, \`python\\grillo_protetto.exe\`
 (come \`grillo_lettore.exe\`, senza \`uiAccess\`), e non \`pythonw.exe\`: \`ATExe\` è un nome di file con cui Windows

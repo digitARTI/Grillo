@@ -201,7 +201,8 @@ come tecnologia assistiva, come fa NVDA, così Windows lo avvia sulla richiesta 
 - `python\grillo_protetto.exe`, un lanciatore nativo senza `uiAccess` (`nativo\grillo_protetto.exe` nel repository).
   Windows lo avvia come SYSTEM sulla richiesta, e anche come l'utente sul desktop normale; esce subito se non è SYSTEM
   sul desktop sicuro, e prima di caricare `python312.dll` controlla che la DLL e le sue cartelle fino a `Programmi`
-  non siano modificabili dall'utente della sessione (se no esce con 132). Lo porta solo l'installatore completo (`nativo/` è in `NEEDS_BASE`), e il controllo del pacchetto
+  possano essere cambiate solo da SYSTEM, dagli amministratori e da TrustedInstaller (proprietario e permessi; se no
+  esce con 132). Lo porta solo l'installatore completo (`nativo/` è in `NEEDS_BASE`), e il controllo del pacchetto
   rifiuta un pacchetto che non lo ha;
 - la cartella `%PROGRAMDATA%\Grillo\stato\protetto`, fatta dall'installatore con i permessi dell'attività di sistema.
   Contiene un `<SID>.json` per utente (la copia delle impostazioni di quell'utente, scritta solo dall'attività, leggibile

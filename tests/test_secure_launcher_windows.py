@@ -59,8 +59,8 @@ def test_launcher_exits_outside_system(tmp_path):
 @pytest.fixture(scope="module")
 def path_check(tmp_path_factory):
     """The test build of the launcher (compila.ps1 -Prova, never shipped): it runs only the check made before
-    python312.dll is loaded, on the file named by GRILLO_PROVA_FILE, with this process's token instead of the session
-    user's (the real path needs SYSTEM on Winlogon). Its exit code: 0 or 132."""
+    python312.dll is loaded, on the file named by GRILLO_PROVA_FILE, with Program Files from HKLM or from
+    GRILLO_PROVA_ROOT (root=) (the real path needs SYSTEM on Winlogon). Its exit code: 0 or 132."""
     out = tmp_path_factory.mktemp("prova") / "grillo_protetto_prova.exe"
     done = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(COMPILE), "-Prova",
                            "-Uscita", str(out)], capture_output=True, text=True, timeout=600)
@@ -68,9 +68,12 @@ def path_check(tmp_path_factory):
         pytest.skip("MSVC is not installed")
     assert done.returncode == 0 and out.is_file(), done
 
-    def check(path: Path) -> int:
-        return subprocess.run([str(out)], env={**os.environ, "GRILLO_PROVA_FILE": str(path)}, capture_output=True,
-                              timeout=30).returncode
+    def check(path: Path, root: Path | None = None) -> int:
+        env = {**os.environ, "GRILLO_PROVA_FILE": str(path)}
+        env.pop("GRILLO_PROVA_ROOT", None)
+        if root is not None:
+            env["GRILLO_PROVA_ROOT"] = str(root)
+        return subprocess.run([str(out)], env=env, capture_output=True, timeout=30).returncode
     return check
 
 
@@ -94,7 +97,7 @@ def test_launcher_accepts_what_only_the_administrators_change(path_check):
     if not files:
         pytest.skip("no known file in Program Files")
     for path in files:
-        expected = 0 if elevation.trusted_file(str(path)) else USER_CAN_CHANGE
+        expected = 0 if elevation.admin_only(str(path)) else USER_CAN_CHANGE
         assert path_check(path) == expected, path
     assert any(path_check(path) == 0 for path in files)
 
@@ -102,6 +105,9 @@ def test_launcher_accepts_what_only_the_administrators_change(path_check):
 def test_launcher_refuses_what_is_outside_program_files_or_behind_a_link(path_check, tmp_path):
     system = Path(os.environ["SystemRoot"]) / "System32" / "kernel32.dll"
     assert path_check(system) == USER_CAN_CHANGE   # protected, but not Program Files: not where Grillo installs
+    from grillo import elevation
+
+    assert elevation.admin_only(str(system)) is False
     files = _program_files_files()
     if not files:
         pytest.skip("no known file in Program Files")
@@ -110,9 +116,175 @@ def test_launcher_refuses_what_is_outside_program_files_or_behind_a_link(path_ch
     assert made.returncode == 0, made
     try:
         assert path_check(link / files[0].name) == USER_CAN_CHANGE   # the user could point the link elsewhere
+        assert elevation.admin_only(str(link / files[0].name)) is False
     finally:
         os.rmdir(link)
     assert path_check(tmp_path / "missing.dll") == USER_CAN_CHANGE
+    assert elevation.admin_only(str(tmp_path / "missing.dll"), program_files=str(tmp_path)) is False
+
+
+# --- the rule on a tree of the test's, the same for the launcher (C) and elevation.admin_only (Python) ----------
+
+SYSTEM, ADMINS, USERS, EVERYONE = "S-1-5-18", "S-1-5-32-544", "S-1-5-32-545", "S-1-1-0"
+TRUSTED_INSTALLER = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+CREATOR_OWNER = "S-1-3-0"
+
+
+@pytest.fixture
+def tree(tmp_path):
+    """root\\sub\\python312.dll, standing in for Program Files\\Grillo\\python: the test sets owner and DACL of each
+    (protected, no inheritance). A SYSTEM or TrustedInstaller owner needs SeRestorePrivilege (the administrator of
+    the tests): enabled in this process only, put back at the end, when owner and rights go back to the current
+    user so pytest can delete. Yields set(path, owner, entries) and the three paths."""
+    win32security = pytest.importorskip("win32security")
+    import ntsecuritycon as n
+    import win32api
+
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(),
+                                           win32security.TOKEN_ADJUST_PRIVILEGES | win32security.TOKEN_QUERY)
+    restore = win32security.LookupPrivilegeValue(None, n.SE_RESTORE_NAME)
+    before = win32security.AdjustTokenPrivileges(token, False, [(restore, n.SE_PRIVILEGE_ENABLED)])
+    if win32api.GetLastError():
+        pytest.skip("SeRestorePrivilege not available: SYSTEM cannot be set as owner")
+    me = win32security.GetTokenInformation(token, win32security.TokenUser)[0]
+    root = tmp_path / "root"
+    sub = root / "sub"
+    sub.mkdir(parents=True)
+    dll = sub / "python312.dll"
+    dll.write_bytes(b"MZ")
+    flags = win32security.OWNER_SECURITY_INFORMATION | win32security.DACL_SECURITY_INFORMATION | \
+        win32security.PROTECTED_DACL_SECURITY_INFORMATION
+
+    def set_(path, owner, entries):
+        """entries: (SID text, mask, ACE flags) allowed, or None for a NULL DACL; owner: SID text."""
+        dacl = None
+        if entries is not None:
+            dacl = win32security.ACL()
+            for sid, mask, ace_flags in entries:
+                dacl.AddAccessAllowedAceEx(win32security.ACL_REVISION_DS, ace_flags, mask,
+                                           win32security.ConvertStringSidToSid(sid))
+        win32security.SetNamedSecurityInfo(str(path), win32security.SE_FILE_OBJECT, flags,
+                                           win32security.ConvertStringSidToSid(owner), None, dacl, None)
+
+    read = n.FILE_GENERIC_READ | n.FILE_GENERIC_EXECUTE
+    good = [(SYSTEM, n.FILE_ALL_ACCESS, 0), (ADMINS, n.FILE_ALL_ACCESS, 0), (TRUSTED_INSTALLER, n.FILE_ALL_ACCESS, 0),
+            (USERS, read, 0)]
+
+    def all_good():
+        for path, owner in ((root, TRUSTED_INSTALLER), (sub, ADMINS), (dll, SYSTEM)):
+            set_(path, owner, good)
+    all_good()
+    try:
+        yield set_, good, all_good, (root, sub, dll), win32security.ConvertSidToStringSid(me)
+    finally:
+        try:
+            for path in (dll, sub, root):
+                set_(path, win32security.ConvertSidToStringSid(me), [(win32security.ConvertSidToStringSid(me),
+                                                                      n.FILE_ALL_ACCESS, 0)])
+        finally:
+            win32security.AdjustTokenPrivileges(token, False, before)
+
+
+def _both(path_check, root, dll) -> int:
+    """The verdict of the launcher and of elevation.admin_only, which must agree: 0 or 132."""
+    from grillo import elevation
+
+    c = path_check(dll, root)
+    python = elevation.admin_only(str(dll), program_files=str(root))
+    assert (c == 0) is python, (c, python)
+    return c
+
+
+def test_admin_only_tree_passes(path_check, tree):
+    _set, _good, _all_good, (root, _sub, dll), _me = tree
+    assert _both(path_check, root, dll) == 0
+
+
+def test_admin_only_ignores_inherit_only_creator_owner_and_deny(path_check, tree):
+    import ntsecuritycon as n
+    import win32security
+
+    set_, good, _all_good, (root, sub, dll), _me = tree
+    set_(root, TRUSTED_INSTALLER, good + [(CREATOR_OWNER, n.GENERIC_ALL, n.OBJECT_INHERIT_ACE | n.CONTAINER_INHERIT_ACE
+                                                                          | n.INHERIT_ONLY_ACE),
+                                          (USERS, n.GENERIC_ALL, n.OBJECT_INHERIT_ACE | n.INHERIT_ONLY_ACE)])
+    dacl = win32security.ACL()
+    # (a deny of everything to Everyone would deny reading the security too: that fails, as any error does)
+    dacl.AddAccessDeniedAce(win32security.ACL_REVISION_DS, n.FILE_WRITE_DATA | n.DELETE,
+                            win32security.ConvertStringSidToSid(USERS))
+    for sid, mask, _flags in good:
+        dacl.AddAccessAllowedAce(win32security.ACL_REVISION_DS, mask, win32security.ConvertStringSidToSid(sid))
+    win32security.SetNamedSecurityInfo(str(dll), win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
+                                       | win32security.PROTECTED_DACL_SECURITY_INFORMATION, None, None, dacl, None)
+    assert _both(path_check, root, dll) == 0
+
+
+def _users_may(mask):
+    import ntsecuritycon as n
+
+    return {"write": n.FILE_GENERIC_WRITE, "generic write": n.GENERIC_WRITE, "generic all": n.GENERIC_ALL,
+            "attributes": n.FILE_WRITE_ATTRIBUTES, "ea": n.FILE_WRITE_EA, "delete": n.DELETE, "dac": n.WRITE_DAC,
+            "owner": n.WRITE_OWNER, "delete child": n.FILE_DELETE_CHILD}[mask]
+
+
+@pytest.mark.parametrize("where", ["root", "sub", "dll"])
+@pytest.mark.parametrize("right", ["write", "generic write", "generic all", "attributes", "ea", "delete", "dac",
+                                   "owner", "delete child"])
+def test_admin_only_refuses_a_change_right_for_users(path_check, tree, where, right):
+    set_, good, _all_good, (root, sub, dll), _me = tree
+    path = {"root": root, "sub": sub, "dll": dll}[where]
+    owner = {"root": TRUSTED_INSTALLER, "sub": ADMINS, "dll": SYSTEM}[where]
+    set_(path, owner, good + [(USERS, _users_may(right), 0)])
+    expected = 0 if (where == "dll" and right == "delete child") else USER_CAN_CHANGE   # a file holds nothing
+    assert _both(path_check, root, dll) == expected
+
+
+@pytest.mark.parametrize("where", ["root", "sub", "dll"])
+def test_admin_only_refuses_an_owner_that_is_not_admin(path_check, tree, where):
+    set_, good, _all_good, (root, sub, dll), me = tree
+    set_({"root": root, "sub": sub, "dll": dll}[where], me, good)   # the owner can always change the rights
+    assert _both(path_check, root, dll) == USER_CAN_CHANGE
+    set_({"root": root, "sub": sub, "dll": dll}[where], USERS, good)
+    assert _both(path_check, root, dll) == USER_CAN_CHANGE
+
+
+def test_admin_only_refuses_a_null_dacl_and_an_applying_creator_owner(path_check, tree):
+    import ntsecuritycon as n
+    import win32security
+
+    set_, good, all_good, (root, sub, dll), _me = tree
+    set_(sub, ADMINS, None)
+    assert _both(path_check, root, dll) == USER_CAN_CHANGE
+    all_good()
+    # SetNamedSecurityInfo turns a CREATOR OWNER ACE that applies into one for the owner: SetFileSecurity keeps it
+    dacl = win32security.ACL()
+    for sid, mask, _flags in good + [(CREATOR_OWNER, n.FILE_GENERIC_READ, 0)]:
+        dacl.AddAccessAllowedAce(win32security.ACL_REVISION_DS, mask, win32security.ConvertStringSidToSid(sid))
+    sd = win32security.SECURITY_DESCRIPTOR()
+    sd.SetSecurityDescriptorDacl(1, dacl, 0)
+    win32security.SetFileSecurity(str(dll), win32security.DACL_SECURITY_INFORMATION, sd)
+    assert _both(path_check, root, dll) == USER_CAN_CHANGE
+    all_good()
+    set_(dll, SYSTEM, good + [("S-1-3-4", n.FILE_GENERIC_READ, 0)])   # OWNER RIGHTS
+    assert _both(path_check, root, dll) == USER_CAN_CHANGE
+
+
+def test_admin_only_refuses_what_is_outside_the_root(path_check, tree, tmp_path):
+    _set, _good, _all_good, (root, sub, dll), _me = tree
+    assert _both(path_check, sub / "nothing", dll) == USER_CAN_CHANGE   # not under that root
+    assert _both(path_check, root, sub / "missing.dll") == USER_CAN_CHANGE
+
+
+def test_the_real_install_layout_passes_if_present(path_check):
+    """C:\\Program Files\\Grillo, when installed for all users: what the copy on the prompt checks."""
+    from grillo import elevation
+
+    base = Path(os.environ.get("ProgramW6432") or os.environ["ProgramFiles"]) / "Grillo"
+    files = [base / "python" / "python312.dll", base / "grillo" / "__main__.py"]
+    if not all(path.is_file() for path in files):
+        pytest.skip("no install for all users")
+    assert all(elevation.admin_only(str(path)) for path in files)
+    assert path_check(files[0]) == 0
 
 
 def _powershell(script: str) -> subprocess.CompletedProcess:

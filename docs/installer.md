@@ -195,7 +195,8 @@ technology, as NVDA does, so that Windows starts it on the prompt (what it reads
 - `python\grillo_protetto.exe`, a native launcher without `uiAccess` (`nativo\grillo_protetto.exe` in the repository).
   Windows starts it as SYSTEM on the prompt, and also as the user on the normal desktop; it exits at once unless it is
   SYSTEM on the secure desktop, and before loading `python312.dll` it checks that the DLL and its folders up to
-  `Program Files` cannot be changed by the user of the session (else exit code 132). Only the full installer brings it (`nativo/` is in `NEEDS_BASE`), and the package
+  `Program Files` can be changed only by SYSTEM, the administrators and TrustedInstaller (owner and permissions; else exit
+  code 132). Only the full installer brings it (`nativo/` is in `NEEDS_BASE`), and the package
   check refuses a package without it;
 - the folder `%PROGRAMDATA%\Grillo\stato\protetto`, made by the installer with the system task's DACLs. It holds a
   `<SID>.json` per user (the copy of that user's settings, written only by the task, readable by SYSTEM and the

@@ -94,67 +94,91 @@ def check(root: Path, is_system: Callable[[], bool], desktop_name: Callable[[], 
     return None
 
 
-def _session_user_token():
-    """The primary token of the user of this process's session (WTSQueryUserToken, SYSTEM only), or None."""
+def _session_account(session: int | None = None) -> str | None:
+    """The "DOMAIN\\user" of the user signed in to this process's session (or to session) (WTSQuerySessionInformationW: no privilege
+    needed, unlike WTSQueryUserToken, which fails for the copy Windows starts: its SYSTEM token has no
+    SeTcbPrivilege). None off Windows, without a user (an empty name) or on any error."""
     if sys.platform != "win32":
         return None
-    import ctypes
-    from ctypes import wintypes
+    from ctypes import POINTER, byref, c_void_p, wintypes
 
-    kernel32 = elevation.kernel32
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)   # its own: no argtypes shared with other modules
     wtsapi32 = ctypes.WinDLL("wtsapi32", use_last_error=True)
-    kernel32.ProcessIdToSessionId.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
-    wtsapi32.WTSQueryUserToken.argtypes = [wintypes.ULONG, ctypes.POINTER(wintypes.HANDLE)]
-    session, token = wintypes.DWORD(), wintypes.HANDLE()
-    if not kernel32.ProcessIdToSessionId(kernel32.GetCurrentProcessId(), ctypes.byref(session)):
+    kernel32.ProcessIdToSessionId.argtypes = [wintypes.DWORD, POINTER(wintypes.DWORD)]
+    wtsapi32.WTSQuerySessionInformationW.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+                                                     POINTER(wintypes.LPWSTR), POINTER(wintypes.DWORD)]
+    wtsapi32.WTSFreeMemory.argtypes = [c_void_p]
+    if session is None:
+        own = wintypes.DWORD()
+        if not kernel32.ProcessIdToSessionId(kernel32.GetCurrentProcessId(), byref(own)):
+            return None
+        session = own.value
+
+    def query(kind: int) -> str | None:
+        text, size = wintypes.LPWSTR(), wintypes.DWORD()
+        # None: WTS_CURRENT_SERVER_HANDLE
+        if not wtsapi32.WTSQuerySessionInformationW(None, session, kind, byref(text), byref(size)):
+            return None
+        try:
+            return text.value or ""
+        finally:
+            wtsapi32.WTSFreeMemory(ctypes.cast(text, c_void_p))
+
+    user = query(5)     # WTSUserName
+    domain = query(7)   # WTSDomainName
+    if not user or domain is None:
         return None
-    if not wtsapi32.WTSQueryUserToken(session.value, ctypes.byref(token)):
+    return f"{domain}\\{user}" if domain else user
+
+
+def _account_sid(name: str) -> str | None:
+    """The SID (as text) of the account name (LookupAccountNameW on this computer), None if it is not found."""
+    if sys.platform != "win32":
         return None
-    return token
+    from ctypes import POINTER, byref, c_void_p, c_wchar_p, create_string_buffer, create_unicode_buffer, wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LocalFree.argtypes = [c_void_p]
+    advapi32.LookupAccountNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, c_void_p, POINTER(wintypes.DWORD),
+                                            wintypes.LPWSTR, POINTER(wintypes.DWORD), POINTER(ctypes.c_int)]
+    advapi32.ConvertSidToStringSidW.argtypes = [c_void_p, POINTER(c_wchar_p)]
+    size, domain_size, use = wintypes.DWORD(), wintypes.DWORD(), ctypes.c_int()
+    advapi32.LookupAccountNameW(None, name, None, byref(size), None, byref(domain_size), byref(use))
+    if not size.value or not domain_size.value:
+        return None
+    sid, domain = create_string_buffer(size.value), create_unicode_buffer(domain_size.value)
+    if not advapi32.LookupAccountNameW(None, name, sid, byref(size), domain, byref(domain_size), byref(use)):
+        return None
+    text = c_wchar_p()
+    if not advapi32.ConvertSidToStringSidW(sid, byref(text)):
+        return None
+    try:
+        return text.value
+    finally:
+        kernel32.LocalFree(ctypes.cast(text, c_void_p))
 
 
 def session_user_sid() -> str | None:
-    """The SID of the user signed in to this process's session (TokenUser of WTSQueryUserToken), or None."""
-    token = _session_user_token()
-    if token is None:
-        return None
-    from ctypes import byref, c_void_p, c_wchar_p, create_string_buffer, wintypes
-
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)   # its own: no argtypes shared with other modules
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.LocalFree.argtypes = [c_void_p]
-    advapi32.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, c_void_p, wintypes.DWORD,
-                                             ctypes.POINTER(wintypes.DWORD)]
-    advapi32.ConvertSidToStringSidW.argtypes = [c_void_p, ctypes.POINTER(c_wchar_p)]
+    """The SID of the user signed in to this process's session: the session's user name, looked up. Only a user
+    account's (apply_pending.SID_RE); None otherwise, without a user or on any error."""
     try:
-        size = wintypes.DWORD()
-        advapi32.GetTokenInformation(token, 1, None, 0, byref(size))   # 1: TokenUser
-        buffer = create_string_buffer(size.value or 1)
-        if not advapi32.GetTokenInformation(token, 1, buffer, size, byref(size)):
-            return None
-        sid = c_void_p.from_buffer(buffer).value   # TOKEN_USER.User.Sid, the first field
-        text = c_wchar_p()
-        if not advapi32.ConvertSidToStringSidW(sid, byref(text)):
-            return None
-        try:
-            return text.value
-        finally:
-            kernel32.LocalFree(ctypes.cast(text, c_void_p))
-    finally:
-        elevation.kernel32.CloseHandle(token)
+        account = _session_account()
+        sid = _account_sid(account) if account else None
+    except Exception as error:
+        log.warning("Session user not found: %s", type(error).__name__)
+        return None
+    from .apply_pending import SID_RE
+
+    return sid if sid is not None and SID_RE.fullmatch(sid) else None
 
 
 def code_trusted(root: Path) -> bool:
-    """Grillo's code and Python's library cannot be changed by the user of the session (elevation.trusted_file
-    with his token). False if his token cannot be had."""
-    token = _session_user_token()
-    if token is None:
-        return False
-    try:
-        return all(elevation.trusted_file(str(path), user_token=token)
-                   for path in (root / "grillo" / "__main__.py", root / "python" / "python312.dll"))
-    finally:
-        elevation.kernel32.CloseHandle(token)
+    """Grillo's code and Python's library can be changed only by SYSTEM, the administrators and TrustedInstaller
+    (elevation.admin_only: owner and DACL of the files and of every folder up to Program Files). No user token: the
+    copy cannot have one."""
+    return all(elevation.admin_only(str(path))
+               for path in (root / "grillo" / "__main__.py", root / "python" / "python312.dll"))
 
 
 def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str], Path | None]) -> None:

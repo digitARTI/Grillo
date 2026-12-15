@@ -43,6 +43,15 @@ if sys.platform == "win32":
                                      ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.DWORD),
                                      ctypes.POINTER(wintypes.BOOL)]
     advapi32.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+    advapi32.GetSecurityDescriptorOwner.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p),
+                                                    ctypes.POINTER(wintypes.BOOL)]
+    advapi32.GetSecurityDescriptorDacl.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL),
+                                                   ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.BOOL)]
+    advapi32.GetAclInformation.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.DWORD, ctypes.c_int]
+    advapi32.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    advapi32.IsValidSid.argtypes = [ctypes.c_void_p]
+    advapi32.GetLengthSid.argtypes = [ctypes.c_void_p]
+    advapi32.GetLengthSid.restype = wintypes.DWORD
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
@@ -189,22 +198,20 @@ def _sid(text: str) -> ctypes.c_void_p:
     return sid
 
 
-def _medium_token(base=None) -> wintypes.HANDLE:
-    """An impersonation token like that of a normal program of the same user: the process token (or base, the
-    primary token of a user: the copy on the secure desktop runs as SYSTEM) with Administrators for denying only,
-    at medium integrity. Whoever has uiAccess on an administrator already has the token filtered by UAC; the tests
-    over SSH have the full one. base is not closed here."""
+def _medium_token() -> wintypes.HANDLE:
+    """An impersonation token like that of a normal program of the same user: the process token with Administrators
+    for denying only, at medium integrity. Whoever has uiAccess on an administrator already has the token filtered by
+    UAC; the tests over SSH have the full one."""
     sids: list = []
     process, restricted, token = wintypes.HANDLE(), wintypes.HANDLE(), wintypes.HANDLE()
     try:
         for text in _ADMINS + (_MEDIUM,):   # one by one: those already converted are freed even if one fails
             sids.append(_sid(text))
-        if base is None and not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0002 | 0x0008,
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0002 | 0x0008,
                                                           ctypes.byref(process)):
             raise ctypes.WinError(ctypes.get_last_error())   # TOKEN_DUPLICATE | TOKEN_QUERY
         disable = (_SidAndAttributes * len(_ADMINS))(*[_SidAndAttributes(sid, 0) for sid in sids[:len(_ADMINS)]])
-        source = base if base is not None else process
-        if not advapi32.CreateRestrictedToken(source, 0x1, len(_ADMINS), disable, 0, None, 0, None,
+        if not advapi32.CreateRestrictedToken(process, 0x1, len(_ADMINS), disable, 0, None, 0, None,
                                               ctypes.byref(restricted)):   # DISABLE_MAX_PRIVILEGE
             raise ctypes.WinError(ctypes.get_last_error())
         # TOKEN_QUERY | TOKEN_IMPERSONATE | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT; SecurityImpersonation, TokenImpersonation
@@ -243,11 +250,10 @@ def _granted(path: str, token) -> int:
     return granted.value if status.value else 0
 
 
-def trusted_file(path: str, user_token=None) -> bool:
+def trusted_file(path: str) -> bool:
     """True only if path, resolved, lies under SystemRoot or a Program Files folder and neither the file nor any
     folder up to that root (included) can be changed by a normal program of this user (AccessCheck at medium
-    integrity). With user_token (the primary token of a user), of that user instead of this process's. Any error:
-    False."""
+    integrity). Any error: False."""
     try:
         if sys.platform != "win32" or not path:
             return False
@@ -255,7 +261,7 @@ def trusted_file(path: str, user_token=None) -> bool:
         root = _root_of(real)
         if root is None or not os.path.isfile(real):
             return False
-        token = _medium_token(user_token)
+        token = _medium_token()
         try:
             here, folder = real, False
             while True:
@@ -271,6 +277,170 @@ def trusted_file(path: str, user_token=None) -> bool:
             kernel32.CloseHandle(token)
     except Exception:
         log.debug("trusted_file(%r) failed", path, exc_info=True)
+        return False
+
+
+# --- code only the administrators can change: the copy on the secure desktop ----------------------------------
+
+# The copy Windows starts for the prompt runs as SYSTEM, but its token has no SeTcbPrivilege: WTSQueryUserToken fails
+# there (1314), so there is no user token to ask AccessCheck with. admin_only() reads the owner and the DACL instead
+# and accepts only what is provably admin-only. The same rule is in nativo/protetto/grillo_protetto.c (step 6).
+SYSTEM_SID = _SYSTEM
+ADMINISTRATORS_SID = "S-1-5-32-544"
+TRUSTED_INSTALLER_SID = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+_ADMIN_SIDS = frozenset({SYSTEM_SID, ADMINISTRATORS_SID, TRUSTED_INSTALLER_SID})
+_CREATOR_OWNER, _OWNER_RIGHTS = "S-1-3-0", "S-1-3-4"   # they stand for whoever owns the object: never accepted
+_INHERIT_ONLY_ACE = 0x08
+_ACCESS_ALLOWED = 0
+# ACCESS_ALLOWED_COMPOUND, _OBJECT, _CALLBACK, _CALLBACK_OBJECT: judged by their mask only, whoever they name
+_ALLOWED_OTHER = frozenset({4, 5, 9, 11})
+# ACCESS_DENIED, _OBJECT, _CALLBACK, _CALLBACK_OBJECT and the mandatory label: they can only take rights away
+_IGNORED = frozenset({1, 6, 10, 12, 0x11})
+# GENERIC_READ, GENERIC_WRITE, GENERIC_EXECUTE, GENERIC_ALL and the file rights they stand for (_FILE_MAPPING)
+_GENERIC = ((0x80000000, 0x120089), (0x40000000, 0x120116), (0x20000000, 0x1200A0), (0x10000000, 0x1F01FF))
+# FILE_WRITE_DATA, FILE_APPEND_DATA, FILE_WRITE_EA, FILE_WRITE_ATTRIBUTES, DELETE, WRITE_DAC, WRITE_OWNER; on a
+# folder also FILE_DELETE_CHILD (_DELETE_CHILD)
+_CHANGE = 0x0002 | 0x0004 | 0x0010 | 0x0100 | 0x00010000 | 0x00040000 | 0x00080000
+
+
+def _mapped(mask: int) -> int:
+    """mask with its generic rights turned into the file rights they stand for."""
+    for generic, specific in _GENERIC:
+        if mask & generic:
+            mask = (mask & ~generic) | specific
+    return mask
+
+
+def admin_owner(sid: str | None) -> bool:
+    """The owner is SYSTEM, Administrators or TrustedInstaller."""
+    return sid in _ADMIN_SIDS
+
+
+def entry_can_change(kind: int, flags: int, mask: int, sid: str | None, folder: bool) -> bool:
+    """Whether one ACE of a DACL (type, flags, access mask, SID as text or None) could let someone other than SYSTEM,
+    Administrators and TrustedInstaller change the object (a folder: also delete what it holds). Inherit-only ACEs
+    do not apply to the object; deny ACEs and the label only take away; any other allow-type ACE with a change right
+    counts whoever it names; CREATOR OWNER and OWNER RIGHTS always count; an unknown type counts."""
+    if flags & _INHERIT_ONLY_ACE or kind in _IGNORED:
+        return False
+    change = bool(_mapped(mask) & (_CHANGE | (_DELETE_CHILD if folder else 0)))
+    if kind == _ACCESS_ALLOWED:
+        if sid in (_CREATOR_OWNER, _OWNER_RIGHTS):
+            return True
+        return change and sid not in _ADMIN_SIDS
+    if kind in _ALLOWED_OTHER:
+        return change
+    return True
+
+
+def _sid_text(sid: int | None) -> str:
+    if not sid or not advapi32.IsValidSid(sid):
+        raise OSError("not a valid SID")
+    text = wintypes.LPWSTR()
+    if not advapi32.ConvertSidToStringSidW(sid, ctypes.byref(text)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return text.value
+    finally:
+        kernel32.LocalFree(text)
+
+
+def _file_security(path: str) -> tuple[str, list[tuple[int, int, int, str | None]] | None]:
+    """The owner of path (a SID as text) and the ACEs of its DACL as (type, flags, mask, SID or None: the SID only for
+    ACCESS_ALLOWED_ACE_TYPE); None for a missing or NULL DACL. Raises on any error."""
+    import struct
+
+    what = 0x1 | 0x4   # OWNER, DACL
+    needed = wintypes.DWORD()
+    advapi32.GetFileSecurityW(path, what, None, 0, ctypes.byref(needed))
+    if not needed.value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    sd = ctypes.create_string_buffer(needed.value)
+    if not advapi32.GetFileSecurityW(path, what, sd, needed, ctypes.byref(needed)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    owner, present, dacl, defaulted = ctypes.c_void_p(), wintypes.BOOL(), ctypes.c_void_p(), wintypes.BOOL()
+    if not advapi32.GetSecurityDescriptorOwner(sd, ctypes.byref(owner), ctypes.byref(defaulted)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    if not advapi32.GetSecurityDescriptorDacl(sd, ctypes.byref(present), ctypes.byref(dacl), ctypes.byref(defaulted)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    owner_sid = _sid_text(owner.value)
+    if not present.value or not dacl.value:
+        return owner_sid, None
+    info = (wintypes.DWORD * 3)()   # ACL_SIZE_INFORMATION: AceCount, AclBytesInUse, AclBytesFree
+    if not advapi32.GetAclInformation(dacl, info, ctypes.sizeof(info), 2):   # AclSizeInformation
+        raise ctypes.WinError(ctypes.get_last_error())
+    entries = []
+    for i in range(info[0]):
+        ace = ctypes.c_void_p()
+        if not advapi32.GetAce(dacl, i, ctypes.byref(ace)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        kind, flags, size = struct.unpack("<BBH", ctypes.string_at(ace.value, 4))   # ACE_HEADER
+        if size < 8:
+            raise OSError("ACE too short")
+        mask = ctypes.c_uint32.from_address(ace.value + 4).value
+        sid = None
+        if kind == _ACCESS_ALLOWED:
+            start = ace.value + 8   # ACCESS_ALLOWED_ACE.SidStart
+            if size < 16 or not advapi32.IsValidSid(start) or advapi32.GetLengthSid(start) > size - 8:
+                raise OSError("ACE with a bad SID")
+            sid = _sid_text(start)
+        entries.append((kind, flags, mask, sid))
+    return owner_sid, entries
+
+
+def _program_files() -> str | None:
+    """ProgramFilesDir from HKLM (64-bit view), where only administrators write; %SystemDrive% is the drive of
+    SystemRoot from HKLM, any other variable makes it unusable. None when it cannot be read."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            value = winreg.QueryValueEx(key, "ProgramFilesDir")[0]
+        if "%" in value:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", 0,
+                                winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+                drive = ntpath.splitdrive(winreg.QueryValueEx(key, "SystemRoot")[0])[0]
+            value = value.replace("%SystemDrive%", drive) if drive else value
+            if "%" in value:
+                return None
+        return value if ntpath.isabs(value) and ntpath.splitdrive(value)[0] else None
+    except OSError:
+        return None
+
+
+def admin_only(path: str, program_files: str | None = None) -> bool:
+    """True only if path is a file in Program Files (ProgramFilesDir of HKLM; program_files instead, for the tests),
+    reached without links or junctions, and the file and every folder from it up to Program Files (included) are
+    owned by SYSTEM, Administrators or TrustedInstaller and have a DACL in which no ACE that applies could let anyone
+    else change them (entry_can_change). No user token needed: the rule of grillo_protetto.c, step 6. Any error:
+    False."""
+    try:
+        if sys.platform != "win32" or not path:
+            return False
+        base = program_files if program_files is not None else _program_files()
+        if not base:
+            return False
+        root = ntpath.normcase(_resolve(base)).rstrip("\\")
+        real = _resolve(path)
+        if ntpath.normcase(real) != ntpath.normcase(ntpath.abspath(path)):   # a link or a junction on the way
+            return False
+        if len(root) < 3 or not ntpath.normcase(real).startswith(root + "\\") or not os.path.isfile(real):
+            return False
+        here, folder = real, False
+        while True:
+            owner, entries = _file_security(here)
+            if not admin_owner(owner) or entries is None or \
+                    any(entry_can_change(*entry, folder) for entry in entries):
+                return False
+            if ntpath.normcase(here).rstrip("\\") == root:
+                return True
+            up = ntpath.dirname(here)
+            if up == here:
+                return False
+            here, folder = up, True
+    except Exception:
+        log.debug("admin_only(%r) failed", path, exc_info=True)
         return False
 
 

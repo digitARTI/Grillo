@@ -290,27 +290,168 @@ def test_run_reads_the_copy_of_the_session_user(monkeypatch, tmp_path):
     assert "Turned off" in log_file.read_text(encoding="utf-8")
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows tokens")
-def test_session_user_sid_reads_the_user_of_the_token(monkeypatch):
-    """WTSQueryUserToken needs SYSTEM: here the token is this process's own, so the SID is this user's."""
-    import ctypes
-    from ctypes import wintypes
+USER_SID = "S-1-5-21-1111111111-2222222222-3333333333-1001"
+
+
+def _session(monkeypatch, account, sid):
+    """The session's account name and its lookup, faked: the real ones need Windows."""
+    looked = []
+    monkeypatch.setattr(secure_desktop, "_session_account", lambda: account)
+    monkeypatch.setattr(secure_desktop, "_account_sid", lambda name: looked.append(name) or sid)
+    return looked
+
+
+def test_session_user_sid_from_the_session_name(monkeypatch):
+    """No user token (the AT's SYSTEM token has no SeTcbPrivilege, so WTSQueryUserToken fails): the session's user
+    name, looked up."""
+    looked = _session(monkeypatch, "PC\\anna", USER_SID)
+    assert secure_desktop.session_user_sid() == USER_SID
+    assert looked == ["PC\\anna"]
+
+
+@pytest.mark.parametrize("account, sid", [(None, USER_SID), ("", USER_SID), ("PC\\anna", None),
+                                          ("NT AUTHORITY\\SYSTEM", "S-1-5-18"), ("PC\\Users", "S-1-5-32-545"),
+                                          ("PC\\anna", USER_SID + "-x")])
+def test_session_user_sid_only_for_a_user_account(monkeypatch, account, sid):
+    _session(monkeypatch, account, sid)
+    assert secure_desktop.session_user_sid() is None
+
+
+def test_session_user_sid_never_raises(monkeypatch):
+    def broken(_name):
+        raise OSError(1332, "none mapped")
+    monkeypatch.setattr(secure_desktop, "_session_account", lambda: "PC\\anna")
+    monkeypatch.setattr(secure_desktop, "_account_sid", broken)
+    assert secure_desktop.session_user_sid() is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows accounts and sessions")
+def test_session_helpers_on_windows():
+    """Without SYSTEM: the account of this process is found by its name; every session with a user gives the name
+    WTS gives, and its SID is that account's; the session of this process (session 0 over SSH: no user) gives a name
+    that is looked up the same way, or None."""
+    win32security = pytest.importorskip("win32security")
+    import win32ts
 
     from grillo import system_task
 
-    def own_token():
-        token = wintypes.HANDLE()
-        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-        advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
-        assert advapi32.OpenProcessToken(wintypes.HANDLE(-1), 0x0008, ctypes.byref(token))   # TOKEN_QUERY
-        return token
-    monkeypatch.setattr(secure_desktop, "_session_user_token", own_token)
-    assert secure_desktop.session_user_sid() == system_task.user_sid()
+    name, domain, _kind = win32security.LookupAccountSid(None, win32security.ConvertStringSidToSid(
+        system_task.user_sid()))   # (USERDOMAIN over SSH says WORKGROUP)
+    assert secure_desktop._account_sid(f"{domain}\\{name}") == system_task.user_sid()
+    assert secure_desktop._account_sid("grillo-no-such-account-x") is None
+    users = 0
+    for session in win32ts.WTSEnumerateSessions(None):
+        number = session["SessionId"]
+        user = win32ts.WTSQuerySessionInformation(None, number, win32ts.WTSUserName)
+        account = secure_desktop._session_account(number)
+        if not user:
+            assert account is None
+            continue
+        users += 1
+        domain = win32ts.WTSQuerySessionInformation(None, number, win32ts.WTSDomainName)
+        assert account == f"{domain}\\{user}"
+        sid = secure_desktop._account_sid(account)
+        assert sid == win32security.ConvertSidToStringSid(win32security.LookupAccountName(None, account)[0])
+        assert sid.startswith("S-1-5-21-")
+    if not users:
+        pytest.skip("no session with a user")
+    account = secure_desktop._session_account()
+    if account is not None:
+        assert account and secure_desktop._account_sid(account) is not None
+    sid = secure_desktop.session_user_sid()
+    assert sid is None or sid.startswith(("S-1-5-21-", "S-1-12-1-"))
 
 
-def test_session_user_sid_without_a_token(monkeypatch):
-    monkeypatch.setattr(secure_desktop, "_session_user_token", lambda: None)
+@pytest.mark.skipif(sys.platform == "win32", reason="off Windows only")
+def test_session_helpers_off_windows():
+    assert secure_desktop._session_account() is None
     assert secure_desktop.session_user_sid() is None
+
+
+def test_code_trusted_asks_admin_only_for_the_code_and_python(monkeypatch, tmp_path):
+    from grillo import elevation
+
+    asked = []
+    answers = {}
+    monkeypatch.setattr(elevation, "admin_only", lambda path: asked.append(path) or answers.get(path, True))
+    assert secure_desktop.code_trusted(tmp_path) is True
+    expected = [str(tmp_path / "grillo" / "__main__.py"), str(tmp_path / "python" / "python312.dll")]
+    assert sorted(asked) == sorted(expected)
+    for path in expected:
+        answers.clear()
+        answers[path] = False
+        assert secure_desktop.code_trusted(tmp_path) is False
+    assert not hasattr(secure_desktop, "_session_user_token")
+
+
+TRUSTED_INSTALLER = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+
+
+@pytest.mark.parametrize("sid, ok", [("S-1-5-18", True), ("S-1-5-32-544", True), (TRUSTED_INSTALLER, True),
+                                     (USER_SID, False), ("S-1-5-32-545", False), ("S-1-3-0", False), (None, False),
+                                     ("", False)])
+def test_admin_owner(sid, ok):
+    from grillo import elevation
+
+    assert elevation.admin_owner(sid) is ok
+
+
+GENERIC_READ, GENERIC_WRITE, GENERIC_EXECUTE, GENERIC_ALL = 0x80000000, 0x40000000, 0x20000000, 0x10000000
+READ_EXECUTE = 0x1200A9
+INHERIT_ONLY = 0x08
+USERS, EVERYONE = "S-1-5-32-545", "S-1-1-0"
+
+
+@pytest.mark.parametrize("kind, flags, mask, sid, folder, changes", [
+    (0, 0, READ_EXECUTE, USERS, True, False),                    # reading is fine
+    (0, 0, GENERIC_READ | GENERIC_EXECUTE, USERS, True, False),
+    (0, 0, 0x1F01FF, "S-1-5-18", True, False),                    # full control to the three
+    (0, 0, 0x1F01FF, "S-1-5-32-544", True, False),
+    (0, 0, GENERIC_ALL, TRUSTED_INSTALLER, True, False),
+    (0, 0, GENERIC_WRITE, USERS, False, True),                    # generic rights are mapped
+    (0, 0, GENERIC_ALL, EVERYONE, False, True),
+    (0, 0, 0x0002, USERS, False, True),                           # FILE_WRITE_DATA
+    (0, 0, 0x0004, USERS, False, True),                           # FILE_APPEND_DATA
+    (0, 0, 0x0010, USERS, False, True),                           # FILE_WRITE_EA
+    (0, 0, 0x0100, USERS, False, True),                           # FILE_WRITE_ATTRIBUTES
+    (0, 0, 0x00010000, USERS, False, True),                       # DELETE
+    (0, 0, 0x00040000, USERS, False, True),                       # WRITE_DAC
+    (0, 0, 0x00080000, USERS, False, True),                       # WRITE_OWNER
+    (0, 0, 0x0040, USERS, True, True),                            # FILE_DELETE_CHILD: on a folder
+    (0, 0, 0x0040, USERS, False, False),                          # but not on a file
+    (0, INHERIT_ONLY, GENERIC_ALL, USERS, True, False),           # inherit-only: not for this object
+    (0, INHERIT_ONLY, GENERIC_ALL, "S-1-3-0", True, False),       # CREATOR OWNER, as on Program Files
+    (0, 0, READ_EXECUTE, "S-1-3-0", True, True),                  # CREATOR OWNER that applies: never
+    (0, 0, READ_EXECUTE, "S-1-3-4", False, True),                 # OWNER RIGHTS that applies: never
+    (0, 0, GENERIC_WRITE, None, False, True),                     # a SID that could not be read
+    (1, 0, GENERIC_ALL, USERS, True, False),                      # deny ACEs are ignored
+    (6, 0, GENERIC_ALL, USERS, True, False),
+    (10, 0, GENERIC_ALL, USERS, True, False),
+    (12, 0, GENERIC_ALL, USERS, True, False),
+    (0x11, 0, 0x1, "S-1-16-12288", True, False),                  # the mandatory label
+    (5, 0, 0x0002, None, False, True),                            # object, callback, compound: by the mask only
+    (9, 0, 0x0002, None, False, True),
+    (9, 0, 0x0002, "S-1-5-18", False, True),
+    (11, 0, GENERIC_WRITE, None, False, True),
+    (4, 0, 0x00040000, None, False, True),
+    (5, 0, READ_EXECUTE, None, True, False),
+    (9, 0, READ_EXECUTE, None, True, False),
+    (2, 0, 0, None, False, True),                                 # an audit ACE in a DACL: unknown, fails
+    (0x13, 0, 0, None, False, True),
+    (0xFF, 0, 0, None, False, True),
+])
+def test_entry_can_change(kind, flags, mask, sid, folder, changes):
+    from grillo import elevation
+
+    assert elevation.entry_can_change(kind, flags, mask, sid, folder) is changes
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="off Windows only")
+def test_admin_only_off_windows(tmp_path):
+    from grillo import elevation
+
+    (tmp_path / "f.dll").write_bytes(b"MZ")
+    assert elevation.admin_only(str(tmp_path / "f.dll"), program_files=str(tmp_path)) is False
 
 
 def test_run_writes_nothing_and_loads_nothing_for_143(monkeypatch, tmp_path):
