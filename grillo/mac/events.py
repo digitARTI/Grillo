@@ -58,7 +58,7 @@ def describe(el) -> dict:
 def _card(el, values: list) -> dict:
     (role, subrole, role_name, title, description, placeholder, position, extent, enabled, help_,
      identifier, expanded, selected, window, top, title_el, mark) = values
-    value = ax.attr(el, "AXValue") if role in _VALUE_ROLES else None
+    value = ax.attr(el, "AXValue") if role in _VALUE_ROLES or subrole == "AXToggle" else None
     kind = ax.uia_type(role, subrole)
     password = subrole == "AXSecureTextField"
     d = {"nome": " ".join(_name(el, role, title, description, value, placeholder, title_el).split()),

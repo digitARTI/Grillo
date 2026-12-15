@@ -144,6 +144,9 @@ def test_disclosure_and_selection_states(fake_ax):
     assert card("AXRow", AXSelected=False)["selezionato"] is False
     tab = card("AXRadioButton", AXSubrole="AXTabButton", AXValue=1)
     assert tab["ha_selezione"] and tab["selezionato"] is True and not tab["ha_spunta"]
+    pressed = card("AXButton", AXSubrole="AXToggle", AXTitle="Grassetto", AXValue=1)
+    assert pressed["tipo"] == 50000 and pressed["ha_spunta"] and pressed["spunta"] == 1
+    assert card("AXButton", AXSubrole="AXToggle", AXValue=0)["spunta"] == 0
     slider = card("AXSlider", AXValue=40)
     assert slider["ha_intervallo"] and slider["intervallo"] == 40
 
