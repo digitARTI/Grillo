@@ -548,3 +548,17 @@ def test_announcements_with_on_notification_keep_the_text_and_the_priority(watch
                    {"AXAnnouncementKey": "Fatto", "AXPriorityKey": 50})
     assert soon(lambda: len(said) == 2)
     assert said == [("Riga 1\nRiga 2", 42, True), ("Fatto", 42, False)]
+
+
+def test_a_menu_is_open_while_the_bar_has_a_title_selected(fake_ax, monkeypatch):
+    titles = [Node("AXMenuBarItem", AXTitle="Apple"), Node("AXMenuBarItem", AXTitle="File")]
+    app = Node("AXApplication", children=[Node("AXMenuBar", children=titles)],
+               AXFocusedUIElement=Node("AXTextArea"))
+    app.values["AXMenuBar"] = app.children[0]
+    monkeypatch.setattr(ax, "app", lambda pid: app)
+    assert events.menu_open() is False
+    titles[1].values["AXSelected"] = True  # Ctrl+F2 and the arrows: the focus stays on the document
+    assert events.menu_open() is True
+    titles[1].values["AXSelected"] = False
+    app.values["AXFocusedUIElement"] = Node("AXMenu")  # a context menu
+    assert events.menu_open() is True

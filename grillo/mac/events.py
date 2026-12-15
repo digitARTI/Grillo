@@ -536,6 +536,7 @@ _TRUST_WORKSPACE = 0.5  # seconds after an NSWorkspace switch without looking (t
 _EVENT_QUEUE = 500  # notifications waiting beyond which, with their reader stopped, the new ones are dropped
 _SWITCHED = "AXApplicationActivated"  # queued when the observer moves to another app: its focus is asked again
 _MENU_ROLES = {"AXMenuItem", "AXMenuBarItem"}
+_MENUS = {"AXMenuBar", "AXMenu"}
 _MENU_COUNT = 100  # items beyond which a menu's items are not counted (one call to the app for each)
 _HIGH_PRIORITY = 90  # NSAccessibilityPriorityHigh: the app asks to cut what is being said
 # Seconds before trying again to observe an app in front that could not be observed (hung, or still starting): one
@@ -763,6 +764,16 @@ class Signals(_Notifications):
                 self.on_signal("cursore", t)
         elif name == "AXValueChanged":
             self.on_signal("cambio", t)
+
+
+def menu_open() -> bool:
+    """True while a menu of the app in front is in use: a title of its bar is selected (the bar walked with the keys,
+    or a menu open from it), or its focus is in a menu (a context menu). Meanwhile its focus can stay on the document."""
+    application = ax.app(ax.focused_pid())
+    if ax.attr(ax.attr(application, "AXFocusedUIElement"), "AXRole") in _MENUS | _MENU_ROLES:
+        return True
+    return any(ax.attr(title, "AXSelected") is True
+               for title in ax.attr(ax.attr(application, "AXMenuBar"), "AXChildren") or [])
 
 
 def menu_card(el) -> dict | None:
