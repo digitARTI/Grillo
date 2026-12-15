@@ -721,6 +721,7 @@ def test_the_browsers_are_named_as_programs_does(monkeypatch):
 def test_firefox_is_awakened(monkeypatch):
     asked = []
     monkeypatch.setattr(ax, "_awakened", set())
+    monkeypatch.setattr(ax, "_awaken_at", {})
     monkeypatch.setattr(ax, "app", lambda pid: pid)
     monkeypatch.setattr(programs, "name", {1: "firefox", 2: "google chrome"}.get)
     monkeypatch.setattr(ax.AS, "AXUIElementSetAttributeValue",
@@ -728,6 +729,51 @@ def test_firefox_is_awakened(monkeypatch):
     assert ax.awaken(1) is True and ax.awaken(1) is False  # the error Firefox answers does not count
     assert asked == [(1, "AXEnhancedUserInterface", True)]
     assert ax.awaken(2) is False and asked[1:] == [(2, "AXManualAccessibility", True)]
+
+
+@pytest.fixture
+def apps(monkeypatch):
+    """Apps 1 (Firefox) and 2 (Chrome): `asked` has the requests they got, `answers` the error each gives, `now` the
+    time."""
+    state = SimpleNamespace(asked=[], answers={1: -25208, 2: 0}, now=100.0)
+    monkeypatch.setattr(ax, "_awakened", set())
+    monkeypatch.setattr(ax, "_awaken_at", {})
+    monkeypatch.setattr(ax.time, "monotonic", lambda: state.now)
+    monkeypatch.setattr(ax, "app", lambda pid: pid)
+    monkeypatch.setattr(programs, "name", {1: "firefox", 2: "google chrome"}.get)
+    monkeypatch.setattr(ax.AS, "AXUIElementSetAttributeValue",
+                        lambda pid, name, value: state.asked.append(pid) or state.answers[pid])
+    return state
+
+
+@pytest.mark.parametrize("pid", [1, 2])
+def test_an_app_that_could_not_take_the_request_is_asked_again(apps, pid):
+    taken, apps.answers[pid] = apps.answers[pid], ax.CANNOT_COMPLETE  # still starting
+    assert ax.awaken(pid) is False and ax.awaken(pid) is False
+    assert apps.asked == [pid]  # each request to an app that hangs is a wait: not at every look
+    apps.now += ax.AWAKEN_EVERY
+    apps.answers[pid] = taken
+    assert ax.awaken(pid) is True
+    apps.now += ax.AWAKEN_EVERY
+    assert ax.awaken(pid) is False and apps.asked == [pid, pid]
+
+
+def test_only_firefox_is_asked_again_after_it_has_answered(apps):
+    """Its answer is the same whether it has taken the request or not."""
+    for pid in (1, 2):
+        assert ax.awaken(pid) is True and ax.awaken(pid, again=True) is False
+    apps.now += ax.AWAKEN_EVERY
+    assert ax.awaken(1, again=True) is True and ax.awaken(2, again=True) is False
+    assert apps.asked == [1, 2, 1]
+
+
+def test_a_window_without_a_page_asks_its_browser_again(browser, monkeypatch):
+    awakened = []
+    monkeypatch.setattr(ax, "awaken", lambda pid, again=False: awakened.append((pid, again)))
+    browser.show()
+    assert AxEngine().build(WINDOW) is None and awakened == [(PID, False), (PID, True)]
+    browser.show(sample_page("chrome"))
+    assert AxEngine().build(WINDOW) and awakened[2:] == [(PID, False)]
 
 
 def test_reading_a_page_awakens_its_browser(browser, monkeypatch):

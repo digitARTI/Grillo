@@ -15,6 +15,7 @@ import itertools
 import logging
 import os
 import threading
+import time
 
 import ApplicationServices as AS
 import AppKit
@@ -358,8 +359,6 @@ def bring_to_front(w: int) -> bool:
         running.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
     AS.AXUIElementPerformAction(window, "AXRaise")
     AS.AXUIElementSetAttributeValue(window, "AXMain", True)
-    import time
-
     for __ in range(10):  # the app comes to the front a little after the request
         if foreground() == w:
             return True
@@ -439,20 +438,30 @@ def name_of(role, title, description, value, placeholder) -> str:
     return name
 
 
-_awakened: set[int] = set()
+AWAKEN_EVERY = 1.0  # seconds between two requests to the same app, at least
+_awakened: set[int] = set()  # the apps that have answered the request
+_awaken_at: dict[int, float] = {}  # when each app was last asked
 
 
-def awaken(p: int) -> bool:
+def awaken(p: int, again: bool = False) -> bool:
     """Electron and Chromium apps (Slack, Teams, VS Code, Claude, Chrome) build their accessibility tree only for
     a screen reader: AXManualAccessibility asks for it, as VoiceOver does. Firefox wants AXEnhancedUserInterface
-    instead, and does it (in about a second) although it answers with an error. Once per process; True if just asked."""
-    if p in _awakened:
+    instead, and does it (in about a second) although it answers with an error. Once per process, but an app that does
+    not answer in time (it is starting) is asked again. Firefox answers the same also when it was too early: with
+    `again` (its window shows no page) it is asked once more. True if just asked."""
+    if p in _awakened and not (again and programs.name(p) == "firefox"):
+        return False
+    now = time.monotonic()
+    if now - _awaken_at.get(p, float("-inf")) < AWAKEN_EVERY:
+        return False
+    _awaken_at[p] = now
+    firefox = programs.name(p) == "firefox"
+    error = AS.AXUIElementSetAttributeValue(app(p), "AXEnhancedUserInterface" if firefox else "AXManualAccessibility",
+                                            True)
+    if error == CANNOT_COMPLETE:
         return False
     _awakened.add(p)
-    if programs.name(p) == "firefox":
-        AS.AXUIElementSetAttributeValue(app(p), "AXEnhancedUserInterface", True)
-        return True
-    return AS.AXUIElementSetAttributeValue(app(p), "AXManualAccessibility", True) == 0
+    return firefox or error == 0
 
 
 def read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
@@ -461,8 +470,6 @@ def read(w: int, max_controls: int, max_texts: int) -> tuple[list, list[str]]:
     tree is asked for (awaken)."""
     controls, texts = _read(w, max_controls, max_texts)
     if len(controls) + len(texts) <= 2 and awaken(pid(w)):
-        import time
-
         time.sleep(0.5)  # the app builds the tree after the request
         controls, texts = _read(w, max_controls, max_texts)
     return controls, texts
