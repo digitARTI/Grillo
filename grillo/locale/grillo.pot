@@ -219,6 +219,10 @@ msgstr ""
 msgid ">>> Do you confirm? {what}  [y/n]"
 msgstr ""
 
+#: grillo/model_download.py
+msgid "A downloaded model fails the check: I am discarding it."
+msgstr ""
+
 #: grillo/commands.py
 msgid "A letter"
 msgstr ""
@@ -566,6 +570,10 @@ msgstr ""
 
 #: grillo/__main__.py grillo/reader.py
 msgid "Cancelled"
+msgstr ""
+
+#: grillo/model_download.py
+msgid "Cannot download the models: check the connection and try again."
 msgstr ""
 
 #: grillo/download_voices.py
@@ -3324,6 +3332,10 @@ msgid ""
 "engines: \"{service}\" has no known one"
 msgstr ""
 
+#: grillo/model_download.py
+msgid "The address of a model is not one of the allowed ones."
+msgstr ""
+
 #: grillo/provider.py
 #, python-brace-format
 msgid "The address of {service} is missing: write it in the address field."
@@ -3789,6 +3801,10 @@ msgstr ""
 
 #: grillo/aggiorna.py
 msgid "There is not enough room on the disk to download the installer."
+msgstr ""
+
+#: grillo/model_download.py
+msgid "There is not enough room on the disk to download the models."
 msgstr ""
 
 #: grillo/installa.py

@@ -227,6 +227,10 @@ msgstr "; scartate: {keys}"
 msgid ">>> Do you confirm? {what}  [y/n]"
 msgstr ">>> Confermi? {what}  [s/n]"
 
+#: grillo/model_download.py
+msgid "A downloaded model fails the check: I am discarding it."
+msgstr "Un modello scaricato non supera il controllo: lo scarto."
+
 #: grillo/commands.py
 msgid "A letter"
 msgstr "Una lettera"
@@ -590,6 +594,10 @@ msgstr "Annulla"
 #: grillo/__main__.py grillo/reader.py
 msgid "Cancelled"
 msgstr "Annullato"
+
+#: grillo/model_download.py
+msgid "Cannot download the models: check the connection and try again."
+msgstr "Non riesco a scaricare i modelli: controlla la connessione e riprova."
 
 #: grillo/download_voices.py
 #, python-brace-format
@@ -3483,6 +3491,10 @@ msgstr ""
 "Manca l'indirizzo del {role} ({variable}) nelle impostazioni di Grillo, categoria Motori "
 "dell'assistente: «{service}» non ne ha uno noto"
 
+#: grillo/model_download.py
+msgid "The address of a model is not one of the allowed ones."
+msgstr "L'indirizzo di un modello non è tra quelli consentiti."
+
 #: grillo/provider.py
 #, python-brace-format
 msgid "The address of {service} is missing: write it in the address field."
@@ -3987,6 +3999,10 @@ msgstr "Non c'è nessuna finestra davanti da leggere."
 #: grillo/aggiorna.py
 msgid "There is not enough room on the disk to download the installer."
 msgstr "Non c'è abbastanza spazio sul disco per scaricare l'installatore."
+
+#: grillo/model_download.py
+msgid "There is not enough room on the disk to download the models."
+msgstr "Non c'è abbastanza spazio sul disco per scaricare i modelli."
 
 #: grillo/installa.py
 msgid "There is not enough space on the disk. Free some and try again."
