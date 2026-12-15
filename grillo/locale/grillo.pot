@@ -4271,7 +4271,7 @@ msgctxt "item with a check box"
 msgid "checked"
 msgstr ""
 
-#: grillo/java.py grillo/menu.py
+#: grillo/java.py grillo/mac/events.py grillo/menu.py
 msgctxt "menu item"
 msgid "checked"
 msgstr ""
@@ -5145,7 +5145,7 @@ msgstr ""
 msgid "study off"
 msgstr ""
 
-#: grillo/braille_presentation.py grillo/java.py grillo/menu.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/menu.py grillo/reader.py
 msgid "submenu"
 msgstr ""
 

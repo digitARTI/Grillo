@@ -363,3 +363,149 @@ def test_find_looks_for_the_name_in_the_window(window):
     found = events.find(7, "INVIA")
     assert [ax.attr(el, "AXTitle") for el in found] == ["Invia"]
     assert events.status_bar(7) == ""
+
+
+# --- signals and announcements ----------------------------------------------------------
+
+class Activation:
+    """A fake NSWorkspace notification of an app activated."""
+
+    def __init__(self, pid):
+        self.pid = pid
+
+    def userInfo(self):
+        app = type("App", (), {"processIdentifier": lambda _self: self.pid})()
+        return {"NSWorkspaceApplicationKey": app}
+
+
+@pytest.fixture
+def observers(fake_ax, monkeypatch):
+    """No real AXObserver: what is observed is written down; the app in front is front[0]."""
+    front, done = [42], []
+    monkeypatch.setattr(ax, "focused_pid", lambda: front[0])
+    monkeypatch.setattr(ax, "foreground", lambda: 7)
+    monkeypatch.setattr(events, "_observe", lambda pid, callback, names: done.append(("on", pid)) or f"obs{pid}")
+    monkeypatch.setattr(events, "_unobserve", lambda observer: done.append(("off", observer)))
+    return front, done
+
+
+@pytest.fixture
+def watching(observers):
+    """Signals and Announcements with what they say in lists; stopped at the end of the test."""
+    started = []
+
+    def make(kind, *args, **kwargs):
+        w = kind(*args, **kwargs)
+        started.append(w)
+        assert w.ready_flag.wait(2)
+        return w
+
+    yield make
+    for w in started:
+        w.stop()
+
+
+def soon(check, seconds=2.0):
+    """Waits for check() to be true: the notifications are read on another thread."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.01)
+    return check()
+
+
+@pytest.fixture
+def signals(watching):
+    said, menus = [], []
+    s = watching(events.Signals, lambda kind, t: said.append(kind), lambda d, t: menus.append(d))
+    s.said, s.menus = said, menus
+    return s
+
+
+def test_focus_notifications_become_focus_signals(signals):
+    button = Node("AXButton", AXTitle="Invia")
+    for name in ("AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged"):
+        signals.notification(button, name, None)
+    assert soon(lambda: len(signals.said) == 3)
+    assert signals.said == ["focus"] * 3
+    assert events._last_focus == (button, 7)  # remembered, for an app that does not say its focus
+
+
+def test_selection_rows_and_text_become_signals(signals):
+    outline = Node("AXOutline")
+    signals.notification(outline, "AXSelectedRowsChanged", None)
+    signals.notification(Node("AXList"), "AXSelectedChildrenChanged", None)
+    signals.notification(Node("AXTextField", AXFocused=True), "AXSelectedTextChanged", None)
+    signals.notification(Node("AXSlider", AXFocused=True), "AXValueChanged", None)
+    assert soon(lambda: len(signals.said) == 4)
+    assert signals.said == ["focus", "focus", "cursore", "cambio"]
+
+
+def test_spurious_notifications_are_dropped(signals):
+    """Finder: a hidden text area without a name; Safari: bursts on the web area."""
+    signals.notification(Node("AXTextArea", AXFocused=False), "AXSelectedTextChanged", None)
+    signals.notification(Node("AXWebArea", AXFocused=True), "AXSelectedTextChanged", None)
+    signals.notification(Node("AXSlider", AXFocused=True), "AXValueChanged", None)  # comes after them: they were read
+    assert soon(lambda: signals.said)
+    time.sleep(0.05)
+    assert signals.said == ["cambio"]
+
+
+def test_menu_items_go_to_on_menu(signals):
+    items = [Node("AXMenuItem", AXTitle="Taglia"), Node("AXMenuItem"),  # a separator
+             Node("AXMenuItem", AXTitle="Copia"), Node("AXMenuItem", AXTitle="Incolla")]
+    Node("AXMenu", children=items)
+    signals.notification(items[2], "AXMenuItemSelected", None)
+    signals.notification(items[3], "AXFocusedUIElementChanged", None)
+    assert soon(lambda: len(signals.menus) == 2)
+    copy, paste = signals.menus
+    assert copy["nome"] == "Copia" and copy["menu"] is True and copy["tipo"] == 50011
+    assert (copy["posizione"], copy["quanti"]) == (2, 3)  # the separator does not count
+    assert paste["nome"] == "Incolla" and paste["posizione"] == 3 and paste["di_menu"] == []
+    assert signals.said == []  # not a focus to ask again: the item is already said
+
+
+def test_switching_app_observes_the_new_one(signals, observers):
+    front, done = observers
+    assert soon(lambda: done == [("on", 42)])
+    assert signals.said == []  # the first app: no signal
+    front[0] = 43
+    signals.activated(Activation(43))
+    assert soon(lambda: "focus" in signals.said)
+    assert done == [("on", 42), ("off", "obs42"), ("on", 43)]
+    signals.activated(Activation(43))  # the same app again: nothing to do
+    time.sleep(0.1)
+    assert done == [("on", 42), ("off", "obs42"), ("on", 43)] and signals.said == ["focus"]
+
+
+def test_an_app_switch_is_seen_without_the_main_run_loop(signals, observers):
+    """No NSWorkspace notification (the main run loop does not run): the app in front is looked at often."""
+    front, done = observers
+    assert soon(lambda: done == [("on", 42)])
+    front[0] = 44
+    assert soon(lambda: "focus" in signals.said, events.POLL + 1)
+    assert done == [("on", 42), ("off", "obs42"), ("on", 44)]
+
+
+def test_announcements_are_said(watching):
+    said = []
+    a = watching(events.Announcements, lambda text, pid, t: said.append((text, pid)))
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested", {"AXAnnouncementKey": "Copiato"})
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested", {"AXAnnouncementKey": ""})  # nothing to say
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested",
+                   {"AXAnnouncementKey": "  Download\n completato "})
+    assert soon(lambda: len(said) == 2)
+    assert said == [("Copiato", 42), ("Download completato", 42)]
+
+
+def test_announcements_with_on_notification_keep_the_text_and_the_priority(watching):
+    said = []
+    a = watching(events.Announcements, lambda text, pid, t: said.append(("annuncio", text)),
+                 on_notification=lambda text, pid, activity, t, interrupt: said.append((text, pid, interrupt)))
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested",
+                   {"AXAnnouncementKey": "Riga 1\nRiga 2", "AXPriorityKey": 90})
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested",
+                   {"AXAnnouncementKey": "Fatto", "AXPriorityKey": 50})
+    assert soon(lambda: len(said) == 2)
+    assert said == [("Riga 1\nRiga 2", 42, True), ("Fatto", 42, False)]

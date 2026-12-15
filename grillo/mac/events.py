@@ -14,16 +14,29 @@ and answers as grillo/events.py on Windows, so reader.py works the same on both 
 
 What macOS does not have here gives the empty answer of Windows: no formatting runs, no column header, no
 suggestion lists, no status bar.
+
+- Signals and Announcements: an AXObserver on the app in front, on a thread with its own run loop (the callback only
+  queues); the notifications are read on another thread, as events.Signals does. When another app comes in front
+  the observer moves to it: NSWorkspace says so (on the main run loop), and the app in front is also looked at
+  every POLL seconds, for when the main run loop does not run.
 """
 
 import logging
+import queue
 import re
+import threading
+import time
+from typing import Callable
 
+import AppKit
 import ApplicationServices as AS
+import objc
+from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRemoveSource, CFRunLoopRunInMode,
+                            CFRunLoopStop, kCFRunLoopDefaultMode, kCFRunLoopRunFinished)
 
 from .. import command_gate
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker  # noqa: F401  the same units and wait as Windows
-from ..i18n import pgettext
+from ..i18n import _, pgettext
 from . import ax
 
 log = logging.getLogger("grillo.mac")
@@ -511,3 +524,269 @@ def descendants(window: int, limit: int = 400) -> list[dict]:
 def status_bar(window: int) -> str:
     """The status bar of a window: macOS apps have no such role, so there is none to read."""
     return ""
+
+
+
+# --- signals and announcements: the notifications of the app in front -------------------
+
+POLL = 0.25  # seconds between two looks at the app in front, for when NSWorkspace does not say it
+_TRUST_WORKSPACE = 0.5  # seconds after an NSWorkspace switch without looking (the look could still see the old app)
+_EVENT_QUEUE = 500  # notifications waiting beyond which, with their reader stopped, the new ones are dropped
+_SWITCHED = "AXApplicationActivated"  # queued when the observer moves to another app: its focus is asked again
+_MENU_ROLES = {"AXMenuItem", "AXMenuBarItem"}
+_MENU_COUNT = 100  # items beyond which a menu's items are not counted (one call to the app for each)
+_HIGH_PRIORITY = 90  # NSAccessibilityPriorityHigh: the app asks to cut what is being said
+
+
+def _observe(pid: int, callback, names: list[str]):
+    """An AXObserver of app pid for the notifications names, on the current thread's run loop. None if the app
+    cannot be observed."""
+    ax.awaken(pid)  # Electron and Chromium apps send nothing until a screen reader is there
+    err, observer = AS.AXObserverCreateWithInfoCallback(pid, callback, None)
+    if err != 0 or observer is None:
+        log.info("App %s cannot be observed (error %s)", pid, err)
+        return None
+    application = ax.app(pid)
+    for name in names:
+        err = AS.AXObserverAddNotification(observer, application, name, None)
+        if err == ax.CANNOT_COMPLETE:
+            log.info("App %s does not answer: its notifications are not heard", pid)
+            break  # each next one would wait as long
+        if err != 0:
+            log.debug("Notification %s of app %s not observed (error %s)", name, pid, err)
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), AS.AXObserverGetRunLoopSource(observer), kCFRunLoopDefaultMode)
+    return observer
+
+
+def _unobserve(observer) -> None:
+    CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AS.AXObserverGetRunLoopSource(observer), kCFRunLoopDefaultMode)
+
+
+class _Notifications:
+    """The AX notifications NAMES of the app in front, given to _one(name, element, info, instant) on a thread of
+    their own: the one that receives them only queues, and never asks the apps. Like events.Signals: if an app does
+    not answer it is the reading thread that stays stuck, not the receiving one."""
+
+    NAMES: list[str] = []
+    _THREAD = "eventi-mac"
+
+    def __init__(self):
+        self.ready_flag = threading.Event()
+        self._queue: queue.Queue = queue.Queue(_EVENT_QUEUE)
+        self._lost = 0
+        self._pid = 0
+        self._observer = None
+        self._loop = None
+        self._wanted = 0          # the app NSWorkspace said is now in front
+        self._trust_until = 0.0
+        self._wake = threading.Event()
+        self._stopped = False
+        self._token = None
+
+        @objc.callbackFor(AS.AXObserverCreateWithInfoCallback)
+        def callback(observer, element, name, info, refcon):
+            self.notification(element, name, info)
+
+        self._callback = callback  # kept alive: macOS calls it back
+        threading.Thread(target=self._read, name=self._THREAD + "-lettura", daemon=True).start()
+        self._thread = threading.Thread(target=self._run, name=self._THREAD, daemon=True)
+        self._thread.start()
+
+    def notification(self, element, name: str, info) -> None:
+        """From the AXObserver callback: it must return at once. No calls to the applications."""
+        try:
+            self._queue.put_nowait((str(name), element, info, time.perf_counter()))
+        except queue.Full:
+            self._lost += 1
+            if self._lost == 1:
+                log.warning("macOS notifications lost: their reader is stuck on an application")
+
+    def activated(self, notification) -> None:
+        """From NSWorkspace (main run loop): an app came in front. The observer moves on its own thread."""
+        try:
+            pid = int(notification.userInfo()[AppKit.NSWorkspaceApplicationKey].processIdentifier())
+        except Exception:
+            return
+        self._wanted = pid
+        self._wake.set()
+        if self._loop is not None:
+            CFRunLoopStop(self._loop)
+
+    def stop(self) -> None:
+        """Stops observing (the tests: the reader observes as long as it lives)."""
+        self._stopped = True
+        self._wake.set()
+        if self._loop is not None:
+            CFRunLoopStop(self._loop)
+        self._thread.join(2)
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:
+            pass  # its reader is stuck on an app: it is a daemon thread, it ends with the process
+
+    def _read(self) -> None:
+        while True:
+            item = self._queue.get()
+            if item is None:
+                return
+            if self._lost:
+                log.info("macOS notifications read again (%d lost)", self._lost)
+                self._lost = 0
+            name, element, info, t = item
+            try:
+                self._one(name, element, info, t)
+            except Exception:
+                log.exception("macOS notification not read")
+
+    def _one(self, name: str, element, info, t: float) -> None:
+        raise NotImplementedError
+
+    def _run(self) -> None:
+        self._loop = CFRunLoopGetCurrent()
+        try:
+            center = AppKit.NSWorkspace.sharedWorkspace().notificationCenter()
+            self._token = center.addObserverForName_object_queue_usingBlock_(
+                AppKit.NSWorkspaceDidActivateApplicationNotification, None, None, self.activated)
+        except Exception:
+            log.exception("App switches not heard from NSWorkspace: only looked for")
+        self._follow(self._front())
+        log.info("Listening to macOS notifications (%s)", self._THREAD)
+        self.ready_flag.set()
+        while not self._stopped:
+            if CFRunLoopRunInMode(kCFRunLoopDefaultMode, POLL, False) == kCFRunLoopRunFinished:
+                self._wake.wait(POLL)  # nothing observed: the run loop returns at once
+            self._wake.clear()
+            wanted, self._wanted = self._wanted, 0
+            if wanted:
+                self._trust_until = time.monotonic() + _TRUST_WORKSPACE
+                self._follow(wanted)
+            elif time.monotonic() >= self._trust_until:
+                self._follow(self._front())
+        if self._observer is not None:
+            _unobserve(self._observer)
+            self._observer = None
+        if self._token is not None:
+            AppKit.NSWorkspace.sharedWorkspace().notificationCenter().removeObserver_(self._token)
+
+    def _front(self) -> int:
+        try:
+            return ax.focused_pid()
+        except Exception:
+            return 0
+
+    def _follow(self, pid: int) -> None:
+        """Observes app pid in place of the one before."""
+        if not pid or pid == self._pid:
+            return
+        first = not self._pid
+        if self._observer is not None:
+            _unobserve(self._observer)
+            self._observer = None
+        self._pid = pid
+        try:
+            self._observer = _observe(pid, self._callback, self.NAMES)
+        except Exception:
+            log.exception("App %s not observed", pid)
+        if not first:
+            self.notification(None, _SWITCHED, None)
+
+
+class Signals(_Notifications):
+    """Calls on_signal("focus" | "cursore" | "cambio", instant) from the notifications of the app in front, and
+    on_menu(card, instant) for the menu items, as events.Signals does on Windows.
+
+    Nothing is filtered by time here, whoever listens decides whether they matter. Only the notifications that are
+    never about the user's place are dropped: a selected text that changes in an element without the focus (Finder's
+    hidden text area) or in a whole web page (Safari's bursts on its AXWebArea).
+
+    on_choice and wants_choice are taken for the same interface as Windows: macOS has no "choice" signal yet."""
+
+    NAMES = ["AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
+             "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXValueChanged", "AXMenuItemSelected"]
+    _THREAD = "eventi-mac"
+    _FOCUS = {"AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
+              "AXSelectedChildrenChanged", "AXMenuItemSelected", _SWITCHED}
+
+    def __init__(self, on_signal: Callable[[str, float], None],
+                 on_menu: Callable[[dict, float], None] | None = None,
+                 on_choice: Callable[[str, int, float], None] | None = None,
+                 wants_choice: Callable[[], bool] | None = None):
+        self.on_signal = on_signal
+        self.on_menu = on_menu
+        self.on_choice = on_choice
+        self.wants_choice = wants_choice
+        super().__init__()
+
+    def _one(self, name: str, element, info, t: float) -> None:
+        if name in ("AXMenuItemSelected", "AXFocusedUIElementChanged") and self.on_menu:
+            if ax.attr(element, "AXRole") in _MENU_ROLES:
+                d = menu_card(element)
+                if d:
+                    self.on_menu(d, t)
+                    return
+        if name in self._FOCUS:
+            if name == "AXFocusedUIElementChanged":
+                mark_focus(element)
+            self.on_signal("focus", t)
+        elif name == "AXSelectedTextChanged":
+            if ax.attr(element, "AXRole") != "AXWebArea" and ax.attr(element, "AXFocused") is True:
+                self.on_signal("cursore", t)
+        elif name == "AXValueChanged":
+            self.on_signal("cambio", t)
+
+
+def menu_card(el) -> dict | None:
+    """The card of a menu item, with the keys of menu.voice: "menu", its place among the items (the separators, items
+    without a name, do not count) and "submenu" in di_menu. None for a separator."""
+    d = describe(el)
+    if not d["nome"]:
+        return None
+    extras = list(d.get("di_menu", []))
+    if any(ax.attr(c, "AXRole") == "AXMenu" for c in ax.attr(el, "AXChildren") or []):
+        extras.append(_("submenu"))
+    position = amount = 0
+    brothers = list(ax.attr(ax.attr(el, "AXParent"), "AXChildren") or [])
+    if len(brothers) <= _MENU_COUNT:
+        for b in brothers:
+            role, title = ax.attrs(b, ["AXRole", "AXTitle"])
+            if role in _MENU_ROLES and ax.text(title):
+                amount += 1
+                if ax.same(b, el):
+                    position = amount
+    d.update(menu=True, classe_menu=ax.attr(ax.attr(el, "AXParent"), "AXRole") or "", di_menu=extras,
+             posizione=position, quanti=amount if position else 0)
+    return d
+
+
+class Announcements(_Notifications):
+    """Calls on_announcement(text, pid, instant) for what the app in front says on its own for screen readers
+    (AXAnnouncementRequested: "Copied", a download finished), as events.Announcements does on Windows.
+
+    on_notification(text, pid, activity, instant, interrupt), if given, gets them in place of on_announcement, with
+    the text intact and interrupt when the app gave them high priority. on_focus is taken for the same interface as
+    Windows: on macOS Signals already says the focus notifications (and remembers their element)."""
+
+    NAMES = ["AXAnnouncementRequested"]
+    _THREAD = "annunci-mac"
+
+    def __init__(self, on_announcement: Callable[[str, int, float], None],
+                 on_focus: Callable[[float], None] | None = None,
+                 on_notification: Callable[[str, int, str, float, bool], None] | None = None):
+        self.on_announcement = on_announcement
+        self.on_focus = on_focus
+        self.on_notification = on_notification
+        super().__init__()
+
+    def _one(self, name: str, element, info, t: float) -> None:
+        if name != "AXAnnouncementRequested" or not info:
+            return
+        text = info.get("AXAnnouncementKey")
+        if not isinstance(text, str) or not text.strip():
+            return
+        pid = ax.pid_of(element) or self._pid
+        if self.on_notification:
+            priority = info.get("AXPriorityKey")
+            high = isinstance(priority, (int, float)) and priority >= _HIGH_PRIORITY
+            self.on_notification(text, pid, "", t, high)
+        else:
+            self.on_announcement(" ".join(text.split()), pid, t)
