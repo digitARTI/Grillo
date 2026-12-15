@@ -79,7 +79,8 @@ def describe_in_time(el) -> dict:
 def _card(el, values: list) -> dict:
     (role, subrole, role_name, title, description, placeholder, position, extent, enabled, help_,
      identifier, expanded, selected, window, top, title_el, mark) = values
-    value = ax.attr(el, "AXValue") if role in _VALUE_ROLES or subrole == "AXToggle" else None
+    unnamed_item = role in _MENU_ROLES and not (ax.text(title) or ax.text(description))
+    value = ax.attr(el, "AXValue") if role in _VALUE_ROLES or subrole == "AXToggle" or unnamed_item else None
     kind = ax.uia_type(role, subrole)
     password = subrole == "AXSecureTextField"
     d = {"nome": " ".join(_name(el, role, title, description, value, placeholder, title_el).split()),
@@ -138,14 +139,15 @@ def _rect(position, extent) -> tuple:
 
 
 def _name(el, role, title, description, value, placeholder, title_el) -> str:
-    """The title, the description, the label of a field (AXTitleUIElement), then ax.name_of; a text's own text; for
-    a row without a name, the first text of its cells (Finder's list: the file's name)."""
+    """The title, the description, the label of a field (AXTitleUIElement), then ax.name_of; a text's own text, as the
+    items of Chrome's drop-down menus; for a row without a name, the first text of its cells (Finder's list: the
+    file's name)."""
     name = ax.text(title) or ax.text(description)
     if not name and title_el is not None:
         name = ax.text(ax.attr(title_el, "AXValue")) or ax.text(ax.attr(title_el, "AXTitle"))
     if not name:
         name = ax.name_of(role, title, description, value, placeholder)
-    if not name and role in ax.TEXT_ROLES:
+    if not name and role in ax.TEXT_ROLES | _MENU_ROLES:
         name = ax.text(value)
     if not name and role == "AXRow":
         texts = _texts_inside(el, _ROW_DEPTH)
@@ -925,8 +927,8 @@ def menu_card(el) -> dict | None:
     brothers = list(ax.attr(ax.attr(el, "AXParent"), "AXChildren") or [])
     if len(brothers) <= _MENU_COUNT:
         for b in brothers:
-            role, title = ax.attrs(b, ["AXRole", "AXTitle"])
-            if role in _MENU_ROLES and ax.text(title):
+            role, *names = ax.attrs(b, ["AXRole", "AXTitle", "AXDescription", "AXValue"])
+            if role in _MENU_ROLES and any(ax.text(n) for n in names):
                 amount += 1
                 if ax.same(b, el):
                     position = amount

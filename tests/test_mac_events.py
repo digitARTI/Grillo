@@ -552,6 +552,17 @@ def test_menu_items_go_to_on_menu(signals):
     assert events._last_focus == (items[3], 7)  # the focused item is remembered, as the other focus notifications
 
 
+def test_the_items_of_chrome_s_drop_down_have_their_text_in_the_value(signals):
+    items = [Node("AXMenuItem", AXTitle="", AXDescription="", AXValue=v) for v in ("Italia", "", "Francia")]
+    Node("AXMenu", children=items)
+    signals.notification(items[2], "AXFocusedUIElementChanged", None)
+    assert soon(lambda: signals.menus)
+    d = signals.menus[0]
+    assert (d["nome"], d["posizione"], d["quanti"]) == ("Francia", 2, 2)
+    assert events.menu_card(items[1]) is None  # a separator
+    assert card("AXMenuItem", AXTitle="Apri", AXValue="altro")["nome"] == "Apri"
+
+
 def test_a_chosen_menu_item_is_not_read(signals):
     """macOS says AXMenuItemSelected when an item is carried out, also by its shortcut (Cmd+W): the user is not in
     the menu. Only the focus is asked again."""
