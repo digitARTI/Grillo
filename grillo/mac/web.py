@@ -24,6 +24,7 @@ _FIELDS = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlac
            "AXChildren"]
 _NEVER = {"AXColumn", "AXListMarker"}  # the cells are read in the rows; the bullet of a list is not said
 _SAY_THEIR_TEXT = {"AXLink", "AXButton", "AXHeading", "AXStaticText"}  # their name has the texts inside them
+_IN_REGION = _SAY_THEIR_TEXT | {"AXImage"}  # what is said of a live region
 _NAMED_BY_CHILDREN = {"AXRow", "AXCell"}  # their own name (a tooltip) counts only if nothing inside them has one
 # subrole -> (landmark type of UI Automation, ARIA role when the type does not say it): see web._reference
 _LANDMARKS = {"AXLandmarkForm": (80001, ""), "AXLandmarkMain": (80002, ""), "AXLandmarkNavigation": (80003, ""),
@@ -116,18 +117,20 @@ def _in_page(index: web.Index, d: dict) -> bool:
     return _page_around(el, window) is not None
 
 
-def _names(el):
+def _names(el, repeated=frozenset({"AXStaticText"}), most: int | None = None):
     """(role, name) of the element and of those inside it, in order, with the rules of _read: a text that the name of
-    a link, a button or a heading already says is left out. An app that does not answer in time raises ax.Hung."""
-    stack = [(el, False)]
-    while stack:
+    a link, a button or a heading already says is left out, as anything else with a role in `repeated`. At most
+    `most` elements are read, if given. An app that does not answer in time raises ax.Hung."""
+    stack, count = [(el, False)], 0
+    while stack and (most is None or count < most):
         el, said = stack.pop()
+        count += 1
         values = ax.attrs(el, _FIELDS)
         role, subrole, children = values[0], values[1], values[-1]
         if role is None:
             ax.answer(el, "AXRole")  # gone, or the app hangs: every other question would wait as long
             continue
-        if role in _NEVER or (said and role == "AXStaticText"):
+        if role in _NEVER or (said and role in repeated):
             continue
         name = _entry(el, values).name
         yield role, name
@@ -162,6 +165,19 @@ def _cell_text(cell) -> str:
     if role is None:
         raise LookupError("the cell is gone")
     return " ".join(dict.fromkeys(pieces)) or own
+
+
+def region_text(el, characters: int, elements: int) -> str:
+    """The text of a live region: its texts and the names of its links, buttons, headings and images, in order. At most
+    that many characters, and elements read. "" if it is gone; an app that does not answer in time raises ax.Hung."""
+    pieces, length = [], 0
+    for role, name in _names(el, _IN_REGION, elements):
+        if name and role in _IN_REGION:
+            pieces.append(name)
+            length += len(name) + 1
+            if length > characters:
+                break
+    return " ".join(pieces)[:characters].rstrip()
 
 
 def _cell_around(el) -> tuple:

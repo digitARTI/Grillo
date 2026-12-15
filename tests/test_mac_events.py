@@ -742,3 +742,162 @@ def test_menu_items_are_not_expandable(fake_ax):
     for d in (events.menu_card(recent), events.menu_card(title)):
         assert not d["ha_espansione"] and d["di_menu"] == [events._("submenu")]
     assert card("AXDisclosureTriangle", AXTitle="Dettagli", AXExpanded=True)["espansione"] == 1  # the others keep it
+
+
+# --- live regions of web pages ---------------------------------------------------------
+
+def region(*children, live="polite", **values):
+    """A live region as Safari and Chrome show it: a group; a text alone is an AXStaticText in it."""
+    inside = [Node("AXStaticText", AXValue=c) if isinstance(c, str) else c for c in children]
+    return Node("AXGroup", children=inside, AXARIALive=live, **values)
+
+
+@pytest.fixture
+def regions(watching):
+    """Announcements, with what is said as (text, pid, interrupt) in said; changed(el) and created(el) notify."""
+    said = []
+    a = watching(events.Announcements, lambda *_args: None,
+                 on_notification=lambda text, pid, activity, t, interrupt: said.append((text, pid, interrupt)))
+    a.said = said
+    a.changed = lambda el: a.notification(el, "AXLiveRegionChanged", None)
+    a.created = lambda el: a.notification(el, "AXLiveRegionCreated", None)
+    return a
+
+
+def test_live_regions_are_observed():
+    assert {"AXLiveRegionChanged", "AXLiveRegionCreated"} <= set(events.Announcements.NAMES)
+
+
+def test_a_polite_region_is_said_without_interrupting(regions, monkeypatch):
+    monkeypatch.setattr(ax, "pid_of", lambda el: 99)  # the process of the page: the app in front is another
+    regions.changed(region("Messaggio", "  inviato\n"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Messaggio inviato", 42, False)]
+
+
+def test_an_assertive_region_interrupts(regions):
+    regions.changed(region("Connessione persa", live="assertive"))
+    assert soon(lambda: regions.said)
+    chrome = region("Posta non inviata", live=None, AXSubrole="AXApplicationAlert")  # a role=alert
+    regions.changed(chrome)
+    assert soon(lambda: len(regions.said) == 2)
+    assert regions.said == [("Connessione persa", 42, True), ("Posta non inviata", 42, True)]
+
+
+def test_a_region_that_keeps_changing_is_said_once_it_settles(regions):
+    el = region("0")
+    for i in range(1, 11):  # 10 changes in half a second
+        el.children[0].values["AXValue"] = str(i)
+        regions.changed(el)
+        time.sleep(0.05)
+    assert soon(lambda: regions.said)
+    first = time.monotonic()
+    assert regions.said == [("10", 42, False)]
+    for value in ("11", "12"):  # each one settles, but the region has just spoken
+        el.children[0].values["AXValue"] = value
+        regions.changed(el)
+        time.sleep(0.25)
+    assert len(regions.said) == 1
+    assert soon(lambda: len(regions.said) == 2)
+    assert time.monotonic() - first > events.REGION_EVERY - 0.1
+    assert regions.said[1:] == [("12", 42, False)]  # the last text is not lost
+
+
+def test_a_region_that_never_settles_is_said_all_the_same(regions):
+    el, end = region("0"), time.monotonic() + 2.5
+    while time.monotonic() < end and not regions.said:
+        el.children[0].values["AXValue"] = str(int(el.children[0].values["AXValue"]) + 1)
+        regions.changed(el)
+        time.sleep(0.05)
+    assert time.monotonic() < end and len(regions.said) == 1
+
+
+def test_an_empty_or_busy_region_is_silent(regions):
+    regions.changed(region())
+    regions.changed(region("  "))
+    regions.changed(region("Carico", AXElementBusy=True))
+    regions.changed(region("Pubblicità", live="off"))
+    regions.changed(Node(None))  # gone meanwhile
+    regions.changed(region("Fine"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Fine", 42, False)]
+
+
+def test_a_new_region_speaks_only_if_assertive(regions):
+    """The browsers say every region as created when the page loads, and Chrome as changed too."""
+    polite = region("Nessun messaggio")
+    regions.created(polite)
+    regions.changed(polite)
+    regions.created(region(live="assertive"))
+    regions.created(region("Sessione scaduta", live="assertive"))
+    assert soon(lambda: regions.said)
+    time.sleep(0.2)
+    assert regions.said == [("Sessione scaduta", 42, True)]
+    polite.children[0].values["AXValue"] = "Un messaggio"
+    regions.changed(polite)
+    assert soon(lambda: len(regions.said) == 2)
+    assert regions.said[1] == ("Un messaggio", 42, False)
+
+
+def test_the_text_of_a_region(regions):
+    """The names of what is in it, without the text that a link, a button or a heading already says."""
+    logo = Node("AXImage", AXDescription="Logo")
+    regions.changed(region(
+        Node("AXHeading", AXTitle="Novità", children=[
+            Node("AXLink", AXTitle="Novità", children=[Node("AXStaticText", AXValue="Novità")])]),
+        Node("AXGroup", AXTitle="Punteggio", children=[Node("AXStaticText", AXValue=v) for v in ("2", "a", "2")]),
+        Node("AXLink", AXTitle="Logo Casa", children=[logo, Node("AXStaticText", AXValue="Casa")]),
+        Node("AXLink", children=[Node("AXStaticText", AXValue="Altro")]),
+        Node("AXImage", AXDescription="Busta"), Node("AXButton", AXTitle="Chiudi")))
+    assert soon(lambda: regions.said)
+    assert regions.said[0][0] == "Novità 2 a 2 Logo Casa Altro Busta Chiudi"
+
+
+def test_a_big_region_is_read_only_in_part(regions, fake_ax, monkeypatch):
+    regions.changed(region(*["parola"] * 5000))
+    assert soon(lambda: regions.said)
+    assert len(regions.said[0][0]) == 600
+    asked = []
+    monkeypatch.setattr(ax, "attrs", lambda el, names: asked.append(el) or [el.get(n) for n in names])
+    regions.changed(region(*[""] * 5000))
+    assert soon(lambda: asked)
+    time.sleep(0.2)
+    assert len(asked) < 300 and len(regions.said) == 1
+
+
+def test_a_region_does_not_delay_the_other_announcements(regions):
+    regions.changed(region("Salvato"))
+    regions.notification(Node("AXApplication"), "AXAnnouncementRequested", {"AXAnnouncementKey": "Copiato"})
+    assert soon(lambda: len(regions.said) == 2)
+    assert [text for text, _pid, _interrupt in regions.said] == ["Copiato", "Salvato"]
+
+
+def test_the_regions_of_an_app_that_hangs_are_silent(regions, monkeypatch, caplog):
+    asked, answer = [], ax.answer
+
+    def hung(el, name):
+        asked.append(el)
+        raise ax.Hung(name)
+
+    monkeypatch.setattr(ax, "answer", hung)
+    for text in ("Uno", "Due", "Tre"):
+        regions.changed(region(text))
+    assert soon(lambda: asked)
+    time.sleep(0.2)
+    assert len(asked) == 1  # each other question would wait as long
+    monkeypatch.setattr(ax, "answer", answer)
+    regions.changed(region("Di nuovo qui"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Di nuovo qui", 42, False)]
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+
+def test_the_regions_of_an_app_no_longer_in_front_are_silent(observers, regions):
+    front, done = observers
+    regions.changed(region("Vecchio"))
+    front[0] = 43
+    regions.activated(Activation(43))
+    assert soon(lambda: ("on", 43) in done)
+    regions.changed(region("Nuovo"))
+    assert soon(lambda: regions.said)
+    assert regions.said == [("Nuovo", 43, False)]

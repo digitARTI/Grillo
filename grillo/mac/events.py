@@ -26,6 +26,7 @@ import queue
 import re
 import threading
 import time
+from dataclasses import dataclass
 from typing import Callable
 
 import AppKit
@@ -686,17 +687,29 @@ class _Notifications:
 
     def _read(self) -> None:
         while True:
-            item = self._queue.get()
+            when = self._next_late()
+            try:
+                item = self._queue.get(timeout=None if when is None else max(0.0, when - time.perf_counter()))
+            except queue.Empty:
+                item = ()
             if item is None:
                 return
             if self._lost:
                 log.info("macOS notifications read again (%d lost)", self._lost)
                 self._lost = 0
-            name, element, info, t = item
             try:
-                self._one(name, element, info, t)
+                if item:
+                    self._one(*item)
+                self._late()
             except Exception:
                 log.exception("macOS notification not read")
+
+    def _next_late(self) -> float | None:
+        """When (time.perf_counter) _late has something to do, if no notification comes first; None: nothing."""
+        return None
+
+    def _late(self) -> None:
+        """What was put off, if its time has come. On the reading thread, between two notifications."""
 
     def _one(self, name: str, element, info, t: float) -> None:
         raise NotImplementedError
@@ -920,15 +933,43 @@ def menu_card(el) -> dict | None:
     return d
 
 
+REGION_SETTLE = 0.15  # seconds without other changes after which a live region is read
+REGION_EVERY = 1.0  # seconds between two texts of the same region; one that never settles is read after as many
+_REGION_CHARACTERS, _REGION_ELEMENTS = 600, 200  # said of a region and read in it, at most
+# The subrole of role=alert in Chrome: a region that interrupts also when it does not say how it is live.
+_ALERT = "AXApplicationAlert"
+
+
+@dataclass
+class _Region:
+    """A live region that has changed, or that was read a moment ago."""
+    element: object
+    waiting: bool = False      # changed, and not read since
+    created: bool = False      # what waits began with its creation
+    first: float = 0.0         # the first and the last change that wait
+    last: float = 0.0
+    read: float = float("-inf")
+    said: float = float("-inf")
+
+    def due(self) -> float:
+        return max(min(self.last + REGION_SETTLE, self.first + REGION_EVERY), self.said + REGION_EVERY)
+
+
 class Announcements(_Notifications):
     """Calls on_announcement(text, pid, instant) for what the app in front says on its own for screen readers
     (AXAnnouncementRequested: "Copied", a download finished), as events.Announcements does on Windows.
 
     on_notification(text, pid, activity, instant, interrupt), if given, gets them in place of on_announcement, with
-    the text intact and interrupt when the app gave them high priority. on_focus is taken for the same interface as
-    Windows: on macOS Signals already says the focus notifications (and remembers their element)."""
+    the text intact and interrupt when the app gave them high priority.
 
-    NAMES = ["AXAnnouncementRequested"]
+    The live regions of the web pages go the same way, with interrupt if they are assertive: the whole text of the
+    region, read once it settles (REGION_SETTLE) and at most every REGION_EVERY. The browsers say all the regions of a
+    page as created when it loads: then only an assertive one with a text speaks.
+
+    on_focus is taken for the same interface as Windows: on macOS Signals already says the focus notifications (and
+    remembers their element)."""
+
+    NAMES = ["AXAnnouncementRequested", "AXLiveRegionChanged", "AXLiveRegionCreated"]
     _THREAD = "annunci-mac"
 
     def __init__(self, on_announcement: Callable[[str, int, float], None],
@@ -937,9 +978,54 @@ class Announcements(_Notifications):
         self.on_announcement = on_announcement
         self.on_focus = on_focus
         self.on_notification = on_notification
+        self._regions: dict[int, _Region] = {}  # identity -> region: only on the reading thread
+        self._switched_at = 0.0  # when another app came in front: the changes before are not of that one
         super().__init__()
 
+    def _switched(self) -> None:
+        self._switched_at = time.perf_counter()
+
+    def _region_changed(self, element, created: bool, t: float) -> None:
+        region = self._regions.setdefault(ax.identity(element), _Region(element))
+        if t < region.read:
+            return  # already seen by the last reading
+        if not region.waiting:
+            region.waiting, region.created, region.first = True, False, t
+        region.created = region.created or created
+        region.last = t
+
+    def _next_late(self) -> float | None:
+        return min((r.due() for r in self._regions.values() if r.waiting), default=None)
+
+    def _late(self) -> None:
+        """Reads one region whose time has come: the notifications that arrive meanwhile come before the next one."""
+        now = time.perf_counter()
+        self._regions = {k: r for k, r in self._regions.items() if r.waiting or now - r.read < REGION_EVERY}
+        region = min((r for r in self._regions.values() if r.waiting), key=_Region.due, default=None)
+        if region is None or region.due() > now:
+            return
+        region.waiting, region.read = False, now
+        pid = self._pid  # before the check: _switched comes before the new one
+        if region.last < self._switched_at:
+            return
+        try:
+            text, assertive = _region_here(region.element)
+        except ax.Hung:
+            log.info("App %s does not answer: its live regions are not read", pid)
+            self._regions.clear()  # each other one would wait as long
+            return
+        if not text or (region.created and not assertive):
+            return
+        region.said = time.perf_counter()
+        if self.on_notification:
+            self.on_notification(text, pid, "", region.last, assertive)
+        else:
+            self.on_announcement(text, pid, region.last)
+
     def _one(self, name: str, element, info, t: float) -> None:
+        if name in ("AXLiveRegionChanged", "AXLiveRegionCreated"):
+            self._region_changed(element, name == "AXLiveRegionCreated", t)
+            return
         if name != "AXAnnouncementRequested" or not info:
             return
         text = info.get("AXAnnouncementKey")
@@ -952,3 +1038,16 @@ class Announcements(_Notifications):
             self.on_notification(text, pid, "", t, high)
         else:
             self.on_announcement(" ".join(text.split()), pid, t)
+
+
+def _region_here(el) -> tuple[str, bool]:
+    """The text of a live region and whether it is assertive; "" if it is silent: off, busy, empty or gone."""
+    from . import web  # here: web imports this module
+
+    if ax.answer(el, "AXRole") is None:  # asked alone: an app that hangs raises ax.Hung at once
+        return "", False
+    subrole, live, busy = ax.attrs(el, ["AXSubrole", "AXARIALive", "AXElementBusy"])
+    if live == "off" or busy:
+        return "", False
+    assertive = live == "assertive" or (not live and subrole == _ALERT)
+    return web.region_text(el, _REGION_CHARACTERS, _REGION_ELEMENTS), assertive
