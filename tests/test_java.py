@@ -57,6 +57,14 @@ def test_a_text_field_is_a_password():
     assert (d["tipo"], d["password"]) == (50004, True)
 
 
+def test_a_slider_says_its_value():
+    # JSlider: the value comes from the bridge's AccessibleValue, not from the name.
+    d = j.description(info("slider", "Volume"), value="40")
+    assert (d["tipo"], d["ha_valore"], d["valore"]) == (50015, True, "40")
+    assert "ha_valore" not in j.description(info("slider", "Volume"))
+    assert "ha_valore" not in j.description(info("push button", "OK"), value="1")
+
+
 def test_an_unknown_role_does_not_break():
     d = j.description(info("desktop icon", "Cestino"))
     assert d["tipo"] is None and d["tipo_locale"] == "desktop icon" and d["nome"] == "Cestino"

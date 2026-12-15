@@ -55,6 +55,7 @@ def reader(monkeypatch):
     fake.app_modules = Registry.stock(fake, window_name=lambda hwnd: "")
     fake.module = fake.app_modules.default
     fake._focus_module = lambda d: L._focus_module(fake, d)
+    fake._spun_value = lambda d: L._spun_value(fake, d)
     monkeypatch.setattr(module.events, "focus_now", lambda: dict(FILE))
     monkeypatch.setattr(module.events, "line_and_position", lambda: None)
     return module, L, fake
