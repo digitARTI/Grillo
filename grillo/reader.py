@@ -1732,7 +1732,9 @@ class Reader:
                 self._element_to_braille(d)  # the new tick or value also on the bar
 
     def _value_late(self, d: dict) -> bool:
-        """macOS: an item of a menu has been chosen, and the drop-down button d does not have its value (yet)."""
+        """macOS: an item of a menu has been chosen, and the drop-down button d does not have its value (yet). It covers
+        also a choice in the menu bar with the focus on a drop-down button: that one never gets the value, and is said
+        after LATE_VALUE."""
         u = self._last_element
         return bool(u and u.get("menu") and self._vk != VK["esc"] and d.get("tipo") == _COMBO_BOX
                     and " ".join(str(d.get("valore") or "").split()) != u.get("nome"))

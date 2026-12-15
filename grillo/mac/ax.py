@@ -448,7 +448,8 @@ def awaken(p: int, again: bool = False) -> bool:
     a screen reader: AXManualAccessibility asks for it, as VoiceOver does. Firefox wants AXEnhancedUserInterface
     instead, and does it (in about a second) although it answers with an error. Once per process, but an app that does
     not answer in time (it is starting) is asked again. Firefox answers the same also when it was too early: with
-    `again` (its window shows no page) it is asked once more. True if just asked."""
+    `again`, given as long as its window shows no page, it is asked each time. Never more than once every
+    AWAKEN_EVERY seconds. True if just asked."""
     if p in _awakened and not (again and programs.name(p) == "firefox"):
         return False
     now = time.monotonic()
