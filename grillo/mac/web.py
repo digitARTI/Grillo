@@ -12,7 +12,6 @@ tree more than once becomes one entry:
 - the caption of a table is its name and a text inside it (in Firefox only the text: it becomes the name).
 """
 
-import itertools
 import logging
 import time
 
@@ -25,14 +24,14 @@ _FIELDS = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXPlac
            "AXChildren"]
 _NEVER = {"AXColumn", "AXListMarker"}  # the cells are read in the rows; the bullet of a list is not said
 _SAY_THEIR_TEXT = {"AXLink", "AXButton", "AXHeading", "AXStaticText"}  # their name has the texts inside them
-_NAMED_BY_CHILDREN = {"AXRow", "AXCell"}  # nameless in the index: the texts inside them have their own entries
+_NAMED_BY_CHILDREN = {"AXRow", "AXCell"}  # their own name (a tooltip) counts only if nothing inside them has one
 # subrole -> (landmark type of UI Automation, ARIA role when the type does not say it): see web._reference
 _LANDMARKS = {"AXLandmarkForm": (80001, ""), "AXLandmarkMain": (80002, ""), "AXLandmarkNavigation": (80003, ""),
               "AXLandmarkSearch": (80004, ""), "AXLandmarkBanner": (80000, "banner"),
               "AXLandmarkContentInfo": (80000, "contentinfo"),
               "AXLandmarkComplementary": (80000, "complementary"), "AXLandmarkRegion": (80000, "region")}
 _CELL_PIECES = 20  # texts said of a cell at most
-_CELL_LEVELS = 12  # how far up, from where we are, its cell and the table are looked for
+_CELL_LEVELS = 30  # how far up, from where we are, its cell and the table are looked for
 _WITH_TAB = {web._LINK, web._BUTTON, web._FIELD, web._CHECKBOX, web._RADIO, web._COMBO_BOX}
 
 
@@ -151,14 +150,18 @@ def _caption(first) -> str:
 
 
 def _cell_text(cell) -> str:
-    """The name of the cell, or else the texts inside it, without repeating them."""
-    names = _names(cell)
-    role, name = next(names, (None, ""))
+    """The texts inside the cell, without repeating them; if there are none, its own name."""
+    own, pieces, role = "", [], None
+    for role, name in _names(cell):
+        if role in _NAMED_BY_CHILDREN:
+            own = own or name
+        elif name:
+            pieces.append(name)
+            if len(pieces) == _CELL_PIECES:
+                break
     if role is None:
         raise LookupError("the cell is gone")
-    if name:
-        return name
-    return " ".join(dict.fromkeys(itertools.islice((n for _role, n in names if n), _CELL_PIECES)))
+    return " ".join(dict.fromkeys(pieces)) or own
 
 
 def _cell_around(el) -> tuple:
@@ -171,6 +174,8 @@ def _cell_around(el) -> tuple:
         role, subrole, parent = ax.attrs(el, ["AXRole", "AXSubrole", "AXParent"])
         if role is None:
             raise LookupError("no answer about the table")
+        if role == "AXWebArea":
+            break
         if (cell is not None or level == 0) and ax.uia_type(role, subrole) == web._TABLE:
             return cell, el
         if cell is None and role == "AXCell":
@@ -194,11 +199,14 @@ def _place(cell) -> tuple[tuple[int, int], tuple[int, int]]:
 
 
 def _header(table, cell, column: int) -> str:
-    """The text of the header over the column; "" if there is none, or if it is the cell itself."""
+    """The text of the header over the column; "" if there is none, or it is gone, or it is the cell itself."""
     for head in ax.answer(table, "AXColumnHeaderUIElements") or []:
-        first, count = _place(head)[1]
-        if first <= column < first + count:
-            return "" if ax.same(head, cell) else _cell_text(head)
+        try:
+            first, count = _place(head)[1]
+            if first <= column < first + count:
+                return "" if ax.same(head, cell) else _cell_text(head)
+        except LookupError:
+            ax.answer(head, "AXRole")  # raises if the app hangs: every other question would wait as long
     return ""
 
 
@@ -214,8 +222,8 @@ def _table_cell(el, motion: tuple[int, int]) -> web.Cell | str:
         row += rows if motion[0] > 0 else motion[0]
         column += columns if motion[1] > 0 else motion[1]
     rows, columns = _table_size(table)
-    if not (0 <= row < rows and 0 <= column < columns):
-        return "edge"
+    if row < 0 or column < 0 or (rows and row >= rows) or (columns and column >= columns):
+        return "edge"  # with a size not known, the table is asked for the cell
     arrived = ax.param(table, "AXCellForColumnAndRow", [column, row])
     if arrived is None:
         if ax.answer(table, "AXRole") is None:
@@ -241,21 +249,24 @@ def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Ind
         return None
     index.doc_rid = web._rid(ax.identity(page))
     t1 = time.perf_counter()
-    # (element, True if the name of an entry around it already says its text). An explicit stack: real pages are
-    # deeper than Python's recursion. Reversed, so that the elements come out in the order of the page.
+    # (element, True if the name of an entry around it already says its text, the entry of the row or cell around it
+    # that loses its own name if something inside has one, or None). An explicit stack: real pages are deeper than
+    # Python's recursion. Reversed, so that the elements come out in the order of the page.
     children = ax.attr(page, "AXChildren")
     if children is None and ax.attr(page, "AXRole") is None:
         return None  # gone since it was found
-    stack = [(child, False) for child in reversed(list(children or []))]
+    stack = [(child, False, None) for child in reversed(list(children or []))]
     seen, left_out = {page}, 0
     while stack:
-        el, said = stack.pop()
+        el, said, around = stack.pop()
         if el in seen:
             continue
         n = len(index.voices)
         # At least one entry: an empty index means "the page is not there yet" (see web._with_patience).
         if amount is not None and n and (n >= amount or time.perf_counter() - t1 > seconds):
             index.complete = False
+            if around is not None:
+                around.name = ""  # its text may be in the rest
             break
         seen.add(el)
         values = ax.attrs(el, _FIELDS)
@@ -280,9 +291,13 @@ def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Ind
             index.by_rid[v.rid] = len(index.voices)
             index.voices.append(v)
             said = said or (role in _SAY_THEIR_TEXT and bool(v.name))
+            if v.name:
+                if around is not None:
+                    around.name = ""
+                around = v if role in _NAMED_BY_CHILDREN else None
         # Not into a drop-down menu (its choices are not in the page) nor a password (it could show what is typed).
         if role != "AXPopUpButton" and subrole != "AXSecureTextField":
-            stack.extend((child, said or child is caption) for child in reversed(children))
+            stack.extend((child, said or child is caption, around) for child in reversed(children))
     if left_out:
         log.info("Page in window %s: %d elements did not answer", hwnd, left_out)
         if amount is not None:

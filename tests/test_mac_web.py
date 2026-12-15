@@ -505,6 +505,86 @@ def test_the_text_of_a_cell(page):
         f"D, {' '.join(str(n) for n in range(20))}, colonna 4"]
 
 
+def sortable(*rows):
+    """A table whose headers have a tooltip, as in Wikipedia: Safari gives it as their description."""
+    table = web_table("safari", *rows)
+    for head in table.values["AXColumnHeaderUIElements"]:
+        head.values["AXDescription"] = "Ordina"
+    return table
+
+
+def test_the_text_inside_a_cell_comes_before_its_description(page):
+    p = page(sortable(("Nome", "Costo"), ("Pane", "2")), "Pane")
+    assert read(p.index) == ["Prima", "Prezzi", "Nome", "Costo", "Pane", "2", "Dopo"]
+    assert press(p, web._RIGHT, web._UP) == ["Costo, 2, colonna 2", "Costo, riga 1"]
+
+
+def test_a_cell_without_text_keeps_its_description(page):
+    p = page(sortable(("Nome", Node("AXGroup")), ("Pane", "2")), "Pane")
+    assert read(p.index) == ["Prima", "Prezzi", "Nome", "Ordina", "Pane", "2", "Dopo"]
+    assert press(p, web._RIGHT, web._UP) == ["Ordina, 2, colonna 2", "Ordina, riga 1"]
+
+
+def test_a_row_is_not_named_if_something_inside_is(page):
+    table = web_table("safari", ("Nome", "Costo"), (Node("AXGroup"), Node("AXGroup")))
+    for row in table.values["AXRows"]:
+        row.values["AXDescription"] = "Riga"
+    assert read(page(table, "Prima").index) == ["Prima", "Prezzi", "Nome", "Costo", "Riga", "Dopo"]
+
+
+def test_the_first_step_does_not_stop_on_the_description_of_a_cell(browser):
+    """Its text is not read yet: with the description the arrows would say that."""
+    browser.show(Node("AXWebArea", sortable(("Nome", "Costo"), ("Pane", "2"))))
+    engine = AxEngine()
+    whole = engine.build(WINDOW)
+    for amount in range(1, len(whole.voices)):
+        start = engine.build_start(WINDOW, amount, 60.0)
+        assert names(start) == names(whole)[:amount] and not start.complete
+
+
+def test_the_cells_of_a_nested_table_say_their_text(page):
+    p = page(web_table("safari", ("A", "B"), ("x", sortable(("Nome", "Costo")))), "x")
+    assert press(p, web._RIGHT) == ["B, Prezzi Nome Costo, colonna 2"]
+
+
+@pytest.mark.parametrize("missing", ["AXColumnIndexRange", "AXRole"])
+def test_a_header_that_is_gone_is_not_said(page, missing):
+    table = web_table("safari", ("Nome", "Costo"), ("Pane", "2"))
+    p = page(table, "Pane")
+    table.at[1, 0].values[missing] = None
+    assert press(p, web._RIGHT) == ["2, colonna 2"]
+
+
+def test_a_header_that_hangs_stops_the_move(page, monkeypatch):
+    table = web_table("safari", ("Nome", "Costo"), ("Pane", "2"))
+    p, head, get = page(table, "Pane"), table.at[0, 0], ax.answer
+    head.values["AXColumnIndexRange"] = None
+
+    def answer(el, name):
+        if el is head:
+            raise ax.Hung(name)
+        return get(el, name)
+
+    monkeypatch.setattr(ax, "answer", answer)
+    assert press(p, web._RIGHT) == ["Non riesco a leggere la tabella"]
+
+
+def test_a_table_that_does_not_say_its_size(page):
+    table = web_table("safari", ("Nome", "Costo"), ("Pane", "2"))
+    table.values.update(AXRowCount=None, AXColumnCount=None, AXRows=None, AXColumns=None)
+    p = page(table, "Pane")
+    assert press(p, web._RIGHT, web._RIGHT) == ["Costo, 2, colonna 2", "Bordo della tabella"]
+    assert press(p, web._UP, web._UP) == ["Costo, riga 1", "Bordo della tabella"]
+
+
+def test_from_a_link_under_many_levels(page):
+    content = Node("AXLink", text("Qui"), title="Qui")
+    for _level in range(20):
+        content = Node("AXGroup", content)
+    p = page(web_table("safari", ("Nome", "Costo"), (content, "2")), "Qui")
+    assert press(p, web._RIGHT) == ["Costo, 2, colonna 2"]
+
+
 @pytest.mark.parametrize("silent", ["AXRole", "AXRowIndexRange", "AXCellForColumnAndRow"])
 def test_a_table_that_does_not_answer_is_not_read(page, monkeypatch, silent):
     p = page(web_table("safari", ("Nome", "Costo"), ("Pane", "2")), "Pane")
