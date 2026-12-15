@@ -14,7 +14,8 @@ apply_pending.py. Standard library only (pywin32 for the SID of the user, on Win
 Going back to the previous version is not a request: only an administrator does it (decided by the user, 2026-12-13),
 with rollback_elevated(), which runs installa_passi --go-back through the UAC prompt.
 
-Outcomes ("esito"): applicato, voce_installata; occupato (a Grillo of this install is open for
+Outcomes ("esito"): applicato, voce_installata, impostazioni_copiate (the settings for the secure desktop,
+secure_settings.request_copy); occupato (a Grillo of this install is open for
 another user), rifiutato and non_applicato (with "messaggio"), errore, tempo_scaduto (the task could not read the
 files in its time limit). From here too: errore when the task cannot be started, and tempo_scaduto when it does not
 answer in time (or another request of this session does not end). After tempo_scaduto the request stays in the inbox and the task may still serve it later (its outcome then

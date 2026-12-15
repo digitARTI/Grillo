@@ -38,6 +38,12 @@ APP_ID_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{21765D78-E76
 TASK = r"\Grillo\Aggiorna"
 SY, BA, BU = "S-1-5-18", "S-1-5-32-544", "S-1-5-32-545"
 FULL, READ_EXECUTE, INHERIT = 0x1F01FF, 0x1200A9, 0x3
+AT_KEY = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"
+TEMP_KEY = r"Software\Microsoft\Windows NT\CurrentVersion\AccessibilityTemp"
+AT_VALUES = {"ApplicationName": "Grillo", "Description": "Grillo screen reader",
+             "Profile": '<HCIModel><Accommodation type="severe vision" /></HCIModel>', "SimpleProfile": "screenreader",
+             "ATExe": "grillo_protetto.exe", "StartExe": None, "StartParams": "--secure-desktop",
+             "TerminateOnDesktopSwitch": 0}
 
 permission = pytest.mark.skipif(os.environ.get("GRILLO_PROVA_INSTALLATORE") != "1",
                                 reason="installs Grillo for all the users: only with GRILLO_PROVA_INSTALLATORE=1 "
@@ -157,7 +163,7 @@ def test_the_folders_are_made_new_with_the_task_s_dacls(tmp_path):
     assert not (os.lstat(grillo).st_file_attributes & 0x400) and grillo.is_dir()
     assert _owner(grillo) in (SY, BA)
     assert _dacl(grillo) == GRILLO_DACL
-    for sub in ("stato", r"stato\esiti", r"stato\lavoro"):
+    for sub in ("stato", r"stato\esiti", r"stato\lavoro", r"stato\protetto"):
         assert _dacl(grillo / sub) == UNDER_DACL, sub
     assert (target / "importante.txt").read_text(encoding="utf-8") == "x"  # the junction was not followed
     left = [p for p in data.iterdir() if p.name.startswith("Grillo.")]
@@ -172,7 +178,7 @@ def test_the_folders_are_made_new_with_the_task_s_dacls(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "made in place: " in r.stdout and "renamed: " not in r.stdout
     assert os.stat(grillo).st_ino == inode and not (grillo / "stato" / "attivita.log").exists()
-    for sub in ("stato", r"stato\esiti", r"stato\lavoro"):
+    for sub in ("stato", r"stato\esiti", r"stato\lavoro", r"stato\protetto"):
         assert _dacl(grillo / sub) == UNDER_DACL, sub
     assert sorted(p.name for p in data.iterdir() if p.name.startswith("Grillo.")) == [left[0].name]
     assert _dacl(grillo) == GRILLO_DACL
@@ -594,9 +600,13 @@ $d = $t.Definition
     # The folders, with the DACLs the task enforces.
     grillo = _program_data() / "Grillo"
     assert _owner(grillo) in (SY, BA) and _dacl(grillo) == GRILLO_DACL
-    for sub in ("stato", r"stato\esiti", r"stato\lavoro"):
+    for sub in ("stato", r"stato\esiti", r"stato\lavoro", r"stato\protetto"):
         assert _dacl(grillo / sub) == UNDER_DACL, sub
     assert not (grillo / "arrivo").exists()
+    # Windows is told that Grillo reads the secure desktop: the launcher of this install, the names fixed forever.
+    assert {name: _value(winreg.HKEY_LOCAL_MACHINE, AT_KEY, name) for name in AT_VALUES} == {
+        **AT_VALUES, "StartExe": str(app / "python" / "grillo_protetto.exe")}
+    assert (app / "python" / "grillo_protetto.exe").is_file()
     # The shortcuts: common, the go-back one run as administrator; nothing for this account when silent.
     links = _common_programs()
     assert (links / "Grillo.lnk").is_file()
@@ -614,6 +624,10 @@ $d = $t.Definition
 @permission
 def test_silent_uninstall_all_users_cleans_everything(all_users):
     app = all_users["app"]
+    # The value Windows leaves for whoever asked for Grillo at the prompt: written here, so its removal is checked.
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, TEMP_KEY, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as key:
+        winreg.SetValueEx(key, "grillo", 0, winreg.REG_DWORD, 3)
+    assert _value(winreg.HKEY_CURRENT_USER, TEMP_KEY, "grillo") == 3
     code, log = _uninstall(app / "unins000.exe", all_users["log"].with_name("uninstall.log"),
                            [app / "unins000.exe", app])
     assert "Uninstallation process succeeded" in log, (code, log[-4000:])
@@ -621,6 +635,8 @@ def test_silent_uninstall_all_users_cleans_everything(all_users):
     assert not app.exists(), code
     assert _key(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY) is None
     assert _key(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Grillo") is None
+    assert _key(winreg.HKEY_LOCAL_MACHINE, AT_KEY) is None
+    assert _value(winreg.HKEY_CURRENT_USER, TEMP_KEY, "grillo") is None
     assert _our_roots() == []
     assert not _task_exists()
     assert not (_program_data() / "Grillo").exists()

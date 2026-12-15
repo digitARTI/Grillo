@@ -25,7 +25,6 @@ import json
 import logging
 import threading
 import time
-import winreg
 from typing import Callable
 
 import psutil
@@ -51,7 +50,13 @@ def find_port() -> str | None:
 
 def usb_problems() -> list[int]:
     """The USB-serial boards plugged in, each with its Windows problem code:
-    0 if it works, 28 if the driver is missing (then no COM port appears)."""
+    0 if it works, 28 if the driver is missing (then no COM port appears). Only on Windows: elsewhere []."""
+    import sys
+
+    if sys.platform != "win32":
+        return []
+    import winreg
+
     cfgmgr = ctypes.WinDLL("cfgmgr32")
     found = []
     for vid, pid in _USB_IDS:

@@ -21,6 +21,7 @@ import difflib
 import itertools
 import logging
 import re
+import sys
 import threading
 import time
 from collections import Counter
@@ -28,12 +29,14 @@ from dataclasses import dataclass, field
 
 from PIL import Image
 
-from . import command_gate, decider, ocr, choice
+from . import command_gate, decider, desktop, ocr, choice
 from .i18n import _
 from .languages import profile
 from .tools import DESCRIBERS, bring_to_front, tool
 
 log = logging.getLogger("grillo.screen")
+
+MAC = sys.platform == "darwin"  # the controls come from the accessibility of macOS (grillo/mac/ax.py)
 
 # Coordinates in real pixels for windows, images and mouse even with a scaled screen.
 # Per-monitor v2, the same that Qt wants for the overlay; if missing (old Windows), per-monitor.
@@ -140,11 +143,9 @@ def app_of(hwnd: int, title: str) -> str:
     For hosted windows (RemoteApp, Citrix, UWP apps) the name comes from the title: the last
     part after " - ", which is usually the app ("Offerta.docx - Word" -> word), without digits."""
     import psutil
-    import win32process
 
     try:
-        __, pid = win32process.GetWindowThreadProcessId(hwnd)
-        exe = psutil.Process(pid).name().lower().removesuffix(".exe")
+        exe = psutil.Process(desktop.pid(hwnd)).name().lower().removesuffix(".exe")
     except Exception:
         return "sconosciuta"  # also the file name of the app map (memory.py): it does not change
     if exe in _HOSTS:
@@ -162,6 +163,8 @@ OWN: set[int] = set()  # with the whole Grillo: Grillo's processes (sent by the 
 
 def is_own(hwnd: int) -> bool:
     """A Grillo window (console, overlay, settings): they are not apps to work on."""
+    if MAC:
+        return _is_own_mac(hwnd)
     import win32gui
 
     try:
@@ -176,13 +179,27 @@ def is_own(hwnd: int) -> bool:
         return False
 
 
+def _is_own_mac(w: int) -> bool:
+    """On macOS: a window of Grillo's process (the overlay), or the Terminal window of Grillo's console, which
+    __main__ titles OWN_TITLE. Not every Terminal window: the user may work in another one."""
+    import os
+
+    from .mac import ax
+
+    try:
+        p = desktop.pid(w)
+        if p == os.getpid() or (OWN and p in OWN):
+            return True
+        return p in ax.ancestors() and OWN_TITLE in desktop.title(w)
+    except Exception:
+        return False
+
+
 def work_snapshot(max_age: float = 5.0) -> Snapshot | None:
     """The window the user is working on: the foreground one, or, if the foreground
     is Grillo's console, the last work window read. It reuses the last reading
     if it is recent."""
-    import win32gui
-
-    fg = win32gui.GetForegroundWindow()
+    fg = desktop.foreground()
     if is_own(fg):
         return last_work
     if last and last.hwnd == fg and time.monotonic() - last.at < max_age:
@@ -230,17 +247,17 @@ def _number(key: tuple) -> int:
 
 def capture(hwnd: int | None = None) -> Snapshot:
     """Visible and enabled controls of a window (the active one if hwnd is missing)."""
-    import win32gui
-
     with _ids_lock:  # cleanup before numbering, never in the middle of a reading
         if len(_ids) > 50_000:
             _ids.clear(), _where.clear()
-    hwnd = hwnd or win32gui.GetForegroundWindow()
+    hwnd = hwnd or desktop.foreground()
     try:
-        title = win32gui.GetWindowText(hwnd)
-        wrect = win32gui.GetWindowRect(hwnd)
+        title = desktop.title(hwnd)
+        wrect = desktop.rect(hwnd)
     except Exception:  # window closed in the meantime
         return Snapshot(hwnd, "", (0, 0, 1, 1), [], "")
+    if MAC:
+        return _finish(_capture_mac(hwnd, title, wrect))
     uia = _uia()
     out, texts = [], []
     t0 = time.monotonic()
@@ -274,7 +291,29 @@ def capture(hwnd: int | None = None) -> Snapshot:
     except Exception as e:  # window closing or not responding (UI Automation timeout)
         log.warning('UI Automation cannot read "%s": %s', title, e)
     log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), title, time.monotonic() - t0)
-    snap = Snapshot(hwnd, title, wrect, out, _focused(uia), texts)
+    return _finish(Snapshot(hwnd, title, wrect, out, _focused(uia), texts))
+
+
+def _capture_mac(hwnd: int, title: str, wrect: tuple[int, int, int, int]) -> Snapshot:
+    from .mac import ax
+
+    t0 = time.monotonic()
+    out = []
+    try:
+        found, texts = ax.read(hwnd, MAX_CONTROLS, MAX_TEXTS)
+    except Exception as e:  # app closing or not responding
+        log.warning('Accessibility cannot read "%s": %s', title, e)
+        found, texts = [], []
+    for kind, name, rect, el in found:
+        name = name[:80] or _NO_NAME
+        out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el))
+    log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), title, time.monotonic() - t0)
+    return Snapshot(hwnd, title, wrect, out, focused_label(), texts)
+
+
+def _finish(snap: Snapshot) -> Snapshot:
+    """The pixels when the controls are not enough, the app, and the reading remembered as the last one."""
+    hwnd, title = snap.hwnd, snap.title
     if _needs_ocr(snap):
         try:
             _read_pixels(snap)
@@ -282,7 +321,7 @@ def capture(hwnd: int | None = None) -> Snapshot:
             log.warning('OCR failed on "%s": %s', title, e)
     snap.app, snap.at = app_of(hwnd, title), time.monotonic()
     global last, last_work
-    if hwnd == win32gui.GetForegroundWindow():
+    if hwnd == desktop.foreground():
         last = snap
         if not is_own(hwnd):
             last_work = snap
@@ -324,12 +363,10 @@ def _read_pixels(snap: Snapshot) -> None:
 def _needs_ocr(snap: Snapshot) -> bool:
     """A remote window, or one that UI Automation sees as empty, is read from the pixels. Only if it is
     in front: OCR reads the screen, and of a covered window it would see those on top."""
-    import win32gui
-
     w, h = snap.rect[2] - snap.rect[0], snap.rect[3] - snap.rect[1]
-    if w < 200 or h < 120 or win32gui.IsIconic(snap.hwnd) or win32gui.GetForegroundWindow() != snap.hwnd:
+    if w < 200 or h < 120 or desktop.minimized(snap.hwnd) or desktop.foreground() != snap.hwnd:
         return False
-    if win32gui.GetClassName(snap.hwnd) in _REMOTE:
+    if desktop.class_name(snap.hwnd) in _REMOTE:
         return True
     return len(snap.controls) <= 6 and len(snap.texts) <= 2 and not _has_a_sentence(snap)
 
@@ -346,6 +383,26 @@ def _has_a_sentence(snap: Snapshot) -> bool:
     sentences = [t for t in snap.texts if t != snap.title]
     sentences += [c.name for c in snap.controls if c.name != _NO_NAME and not _TITLE_BAR.match(c.name)]
     return any(len(t.split()) >= 3 for t in sentences)
+
+
+def focused_label() -> str:
+    """The element with the keyboard focus, as the model reads it: 'text field «To» containing «Anna»'."""
+    if not MAC:
+        return _focused(_uia())
+    from .mac import ax
+
+    try:
+        hit = ax.focused()
+    except Exception:
+        return ""
+    if not hit:
+        return ""
+    kind, name, value = hit
+    text = f"{kind_name(kind)} «{name[:60] or _NO_NAME}»"
+    if value:
+        v = value.replace("\n", " ")
+        text += f" containing «{v[:120]}{'…' if len(v) > 120 else ''}»"
+    return text
 
 
 def _focused(uia) -> str:
@@ -425,10 +482,8 @@ def observe(before: Snapshot, wait: float) -> Snapshot:
     """Rereads the window after an action, waiting up to wait seconds for it to react
     and then to stop changing (an app that opens shows only the frame first).
     There are at least two readings even if one lasts longer than wait."""
-    import win32gui
-
     deadline = time.monotonic() + wait
-    if before.ocr and win32gui.GetForegroundWindow() == before.hwnd:
+    if before.ocr and desktop.foreground() == before.hwnd:
         return _observe_pixels(before, deadline)
     time.sleep(0.3)
     after, steady, samples = capture(), 0, 1
@@ -450,14 +505,12 @@ def _observe_pixels(before: Snapshot, deadline: float) -> Snapshot:
     """For windows read with OCR (slow): waits looking only at the pixel fingerprint,
     and does OCR just once when the image has stopped changing or time is up.
     Remote apps redraw with a delay: it looks for at least 0.8 s."""
-    import win32gui
-
     start = _pixels(before.rect)
     first, steady, moved = time.monotonic(), 0, False
     prev = start
     while True:
         time.sleep(0.25)
-        if win32gui.GetForegroundWindow() != before.hwnd:
+        if desktop.foreground() != before.hwnd:
             break  # the window has changed: capture() reads it
         now = _pixels(before.rect)
         moved = moved or now != start
@@ -549,20 +602,19 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
     if not key:
         return "", None, f"Unknown control [{n}]: read the screen again"
     hwnd, kind, name, rect = key
-    import win32gui
+    if not MAC:  # the pages are read with UI Automation: not yet on macOS
+        from . import page
 
-    from . import page
+        element = page.resolve(n)
+        if element is not None:
+            # An element of a page, read with read_page: it is in hand, and reading the window
+            # again would be slow and ambiguous (a page has many links with the same name).
+            return desktop.title(hwnd), Control(n, kind, name, rect, element), ""
 
-    element = page.resolve(n)
-    if element is not None:
-        # An element of a page, read with read_page: it is in hand, and reading the window
-        # again would be slow and ambiguous (a page has many links with the same name).
-        return win32gui.GetWindowText(hwnd), Control(n, kind, name, rect, element), ""
-
-    if kind == _LABEL and win32gui.GetForegroundWindow() != hwnd:
+    if kind == _LABEL and desktop.foreground() != hwnd:
         # A text is reread only from the pixels of the foreground window: for the confirmation
         # the last position seen counts; click brings the window back to the front and rechecks it.
-        return win32gui.GetWindowText(hwnd), Control(n, kind, name, rect, None), ""
+        return desktop.title(hwnd), Control(n, kind, name, rect, None), ""
     # A reading of the same window less than a second ago is still fine.
     fresh = last and last.hwnd == hwnd and time.monotonic() - last.at < 1.0
     snap = last if fresh else capture(hwnd)
@@ -601,9 +653,7 @@ def _local_choice(target: str, title: str, items: list[Control]) -> Control | No
 def _resolve(target: str) -> tuple[str, Control | None, str]:
     """Finds the control described in words in the foreground window. It remembers the result,
     so the confirmation and the click use the same control even if the user takes a while."""
-    import win32gui
-
-    key = (target, win32gui.GetForegroundWindow())
+    key = (target, desktop.foreground())
     hit = _resolved.get(key)
     if hit and time.monotonic() - hit[0] < RESOLVED_TTL:
         return hit[1], hit[2], hit[3]
@@ -657,10 +707,8 @@ def _target(args: dict) -> tuple[str, Control | None, str]:
 def prepare(args: dict) -> None:
     """Before a click by number on another window: brings it to the front, so the "before"
     reading of the Effect and the click concern the same window."""
-    import win32gui
-
     key = _where.get(_spoken_number(args))
-    if key and win32gui.GetForegroundWindow() != key[0] and win32gui.IsWindow(key[0]):
+    if key and desktop.foreground() != key[0] and desktop.exists(key[0]):
         bring_to_front(key[0])
         time.sleep(0.4)
 
@@ -690,6 +738,8 @@ DESCRIBERS["click"] = _describe
 
 
 def _click(c: Control) -> str:
+    if MAC:
+        return _click_mac(c)
     import comtypes.gen.UIAutomationClient as U
 
     el = c.element
@@ -720,6 +770,25 @@ def _click(c: Control) -> str:
     user32.SetCursorPos(x, y)
     user32.mouse_event(0x0002, 0, 0, 0, 0)  # left down
     user32.mouse_event(0x0004, 0, 0, 0, 0)  # left up
+    return "mouse"
+
+
+def _click_mac(c: Control) -> str:
+    from .mac import ax, keyboard
+
+    if c.element is not None:
+        try:
+            if ax.press(c.element, c.kind):
+                return "ax"
+        except Exception:
+            log.warning("No accessibility command for %s", c.label(), exc_info=True)
+    x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
+    for hook in before_mouse:
+        try:
+            hook(x, y)
+        except Exception:
+            log.exception("Error before the click")
+    keyboard.click(x, y)
     return "mouse"
 
 
@@ -1086,8 +1155,6 @@ def look_at_screen(question: str) -> str:
       risky=_dangerous, number="number [N] of the control",
       goal="instead of the number: the control described in words, e.g. 'button «Send»'")
 def click(number: int = 0, goal: str = "") -> str:
-    import win32gui
-
     args = {"number": number, "goal": goal}
     if not _spoken_number(args) and not goal:
         return "Give me the number of the control (from read_screen) or describe it with obiettivo"
@@ -1095,10 +1162,10 @@ def click(number: int = 0, goal: str = "") -> str:
     if not c:
         return note
     key, moved = _where.get(c.id), ""
-    if key and win32gui.GetForegroundWindow() != key[0]:
+    if key and desktop.foreground() != key[0]:
         bring_to_front(key[0])  # the control is in another window: first it is shown
         time.sleep(0.4)
-        if win32gui.GetForegroundWindow() != key[0]:
+        if desktop.foreground() != key[0]:
             return f"I cannot bring «{title}» to the foreground: I did not click"
         moved = f" (I brought «{title}» back to the foreground)"
         # With the window in front, it is rechecked that the control is still there, in the same place:
@@ -1107,7 +1174,7 @@ def click(number: int = 0, goal: str = "") -> str:
         if not again or (again.kind, again.name) != (c.kind, c.name):
             return note or f"Where [{c.id}] {c.label()} was there is now something else: read the screen again"
         c = again
-    _resolved.pop((goal, win32gui.GetForegroundWindow()), None)
+    _resolved.pop((goal, desktop.foreground()), None)
     if not command_gate.input_allowed():
         return "In apps started as administrator the click must be given from the keyboard: I did not click"
     how = _click(c)

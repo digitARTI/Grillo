@@ -739,6 +739,77 @@ def test_request_too_big_or_not_json(env):
     assert _run(env)["esito"] == "rifiutato"
 
 
+# --- impostazioni_protette ------------------------------------------------------------------------------------------
+
+def test_secure_copy_written_for_its_user_only(env):
+    from grillo import secure_settings
+
+    request = _ask(env, _new("impostazioni_protette"),
+                   {"protetto.json": json.dumps({"reader.volume": 10, "reader.voice_sapi5": "C:\\x.dll",
+                                                 "dictionary": "x"}).encode()})
+    before = _inbox(env)
+    result = _run(env)
+    assert result["esito"] == "impostazioni_copiate" and result["id"] == request["id"]
+    copy = json.loads((env.state / "protetto" / f"{SID}.json").read_text(encoding="utf-8"))
+    assert set(copy) == set(secure_settings.KEYS)
+    assert copy["reader.volume"] == 40 and copy["reader.voice_sapi5"] == ""
+    assert copy["general.language"] == "en"
+    assert not (env.state / "protetto" / f"{OTHER}.json").exists()
+    assert [p.name for p in (env.state / "protetto").iterdir()] == [f"{SID}.json"]   # no part file left
+    assert list((env.state / "lavoro").iterdir()) == []
+    assert _inbox(env) == before
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DACLs: Windows")
+def test_secure_copy_file_is_readable_by_system_and_administrators_only(env):
+    import win32security
+
+    work = env.state / "lavoro"
+    work.mkdir()
+    (work / "protetto.json").write_bytes(b"{}")
+    apply_pending._secure_copy(env.root, work, SID)
+    sd = win32security.GetNamedSecurityInfo(str(env.state / "protetto" / f"{SID}.json"), win32security.SE_FILE_OBJECT,
+                                            win32security.DACL_SECURITY_INFORMATION)
+    dacl = sd.GetSecurityDescriptorDacl()
+    found = sorted(win32security.ConvertSidToStringSid(dacl.GetAce(i)[2]) for i in range(dacl.GetAceCount()))
+    assert sd.GetSecurityDescriptorControl()[0] & win32security.SE_DACL_PROTECTED
+    assert found == sorted([apply_pending.SYSTEM_SID, apply_pending.ADMINISTRATORS_SID])   # no Users, no user SID
+
+
+def test_secure_copy_replaces_the_old_one_and_ignores_running_elsewhere(env):
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": json.dumps({"reader.volume": 60}).encode()})
+    assert _run(env, busy=True)["esito"] == "impostazioni_copiate"
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": json.dumps({"reader.volume": 70}).encode()})
+    assert _run(env, busy=True)["esito"] == "impostazioni_copiate"
+    copy = json.loads((env.state / "protetto" / f"{SID}.json").read_text(encoding="utf-8"))
+    assert copy["reader.volume"] == 70
+
+
+def test_secure_copy_checks_piper_against_the_catalog(env, monkeypatch):
+    from grillo import secure_settings
+
+    seen = []
+    monkeypatch.setattr(secure_settings, "piper_matches_catalog", lambda root, name: seen.append(name) or False)
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": b"{}"})
+    assert _run(env)["esito"] == "impostazioni_copiate"
+    copy = json.loads((env.state / "protetto" / f"{SID}.json").read_text(encoding="utf-8"))
+    assert seen and copy["reader.voice_piper"] == "" and copy["reader.engine"] == "sapi5"
+
+
+def test_secure_copy_request_is_validated_strictly(env):
+    _ask(env, _new("impostazioni_protette", nome="x"), {"protetto.json": b"{}"})
+    assert _run(env)["esito"] == "rifiutato"
+    assert not (env.state / "protetto").exists()
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": b"{" + b" " * 16383 + b"}"})
+    assert (env.inbox / "protetto.json").stat().st_size == 16385
+    assert _run(env)["esito"] == "rifiutato"
+    assert not (env.state / "protetto").exists()
+    _ask(env, _new("impostazioni_protette"), {"protetto.json": b"\xff{ not json"})
+    assert _run(env)["esito"] == "impostazioni_copiate"
+    copy = json.loads((env.state / "protetto" / f"{SID}.json").read_text(encoding="utf-8"))
+    assert copy["reader.volume"] == 100 and copy["reader.secure_desktop"] is True
+
+
 def test_apply_waits_when_running_elsewhere(env):
     _release(env, "1.1")
     asked = []
@@ -929,6 +1000,7 @@ def test_running_elsewhere_counts_unreadable_python(env, monkeypatch):
         ([_Process(1, str(env.tmp / "altro" / "python.exe"), "python.exe")], False),
         ([_Process(1, None, "python.exe")], True),  # access denied: busy rather than overwrite
         ([_Process(1, None, "grillo_lettore.exe")], True),
+        ([_Process(1, None, "grillo_protetto.exe")], True),  # a secure copy reading a prompt, as SYSTEM
         ([_Process(1, None, "notepad.exe")], False),
         ([_Process(os.getpid(), inside, "python.exe")], False),
     ]

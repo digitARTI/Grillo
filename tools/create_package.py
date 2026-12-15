@@ -564,6 +564,9 @@ def main() -> None:
     # The launcher of the core with uiAccess (nativo/lettore/): next to python312.dll, which it loads by its full
     # path. Not grillo_lettore_prova.exe, its twin without the permission, which only the tests use.
     shutil.copy2(ROOT / "nativo" / "grillo_lettore.exe", out / "python" / "grillo_lettore.exe")
+    # The secure desktop launcher (nativo/protetto/), which Windows starts as SYSTEM for the prompts: next to
+    # python312.dll too.
+    shutil.copy2(ROOT / "nativo" / "grillo_protetto.exe", out / "python" / "grillo_protetto.exe")
     # liblouis for braille (grillo/braille_translate.py): a separate, replaceable DLL (LGPL), with the Italian
     # tables and the license. Without it, braille uses the fallback table.
     shutil.copytree(ROOT / "nativo" / "liblouis", out / "nativo" / "liblouis", dirs_exist_ok=True)

@@ -107,6 +107,15 @@ def test_help_shows_the_english_names_only(name, capsys):
         assert old + " " not in text and old + "\n" not in text and old + "," not in text, old
 
 
+def test_secure_desktop_is_hidden_and_parsed(capsys):
+    """--secure-desktop is handled before the parser (grillo/__main__.py), but the parser knows it, hidden."""
+    m = pytest.importorskip("grillo.__main__")
+    assert m.build_parser().parse_args(["--secure-desktop"]).secure_desktop is True
+    with pytest.raises(SystemExit):
+        m.build_parser().parse_args(["--help"])
+    assert "--secure-desktop" not in capsys.readouterr().out
+
+
 def test_the_overlay_still_requires_the_notice(capsys):
     parse = _overlay()
     with pytest.raises(SystemExit):

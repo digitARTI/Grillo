@@ -10,6 +10,7 @@ and click with the mouse like real controls.
 
 import asyncio
 import logging
+import sys
 import time
 
 from PIL import Image, ImageGrab
@@ -33,8 +34,15 @@ _engine = None
 
 
 def grab(rect: tuple[int, int, int, int]) -> Image.Image:
-    """Image of an area of the screen (screen coordinates)."""
-    return ImageGrab.grab(bbox=rect, all_screens=True)
+    """Image of an area of the screen (screen coordinates). On macOS the coordinates are points and the screen
+    gives two pixels per point on a Retina display: the image is brought back to one pixel per point, so the
+    places that OCR finds are where the mouse clicks."""
+    img = ImageGrab.grab(bbox=rect, all_screens=True)
+    if sys.platform == "darwin":
+        size = (rect[2] - rect[0], rect[3] - rect[1])
+        if img.size != size and size[0] > 0 and size[1] > 0:
+            img = img.resize(size, Image.LANCZOS)
+    return img
 
 
 def language() -> str:
@@ -86,6 +94,8 @@ def read_image(img: Image.Image, origin: tuple[int, int] = (0, 0), engine: str |
 
     t0 = time.monotonic()
     engine = engine or CONFIG.ocr_engine
+    if sys.platform != "win32":
+        engine = "rapidocr"  # Windows OCR is only on Windows
     segments = _reading_order(_rapid(img, origin) if engine == "rapidocr" else _windows(img, origin, gap or GAP))
     log.info("OCR %s: %d texts in %.2fs", engine, len(segments), time.monotonic() - t0)
     return segments

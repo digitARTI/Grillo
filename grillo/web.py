@@ -28,6 +28,7 @@ same page the first step is not needed: the old one is already there.
 import ctypes
 import logging
 import queue
+import sys
 import threading
 import time
 from typing import Callable
@@ -38,7 +39,8 @@ from .settings import read
 from .keys import VK
 
 log = logging.getLogger("grillo.web")
-user32 = ctypes.WinDLL("user32", use_last_error=True)
+WINDOWS = sys.platform == "win32"
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None  # on macOS: not there, not called
 
 BROWSER = {"msedge.exe", "chrome.exe"}
 OLD_VALUE = read("web.reread_after")  # seconds after which, at a key, the index is rebuilt (in the background)

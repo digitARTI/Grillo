@@ -669,6 +669,7 @@ def supervisor(tp, monkeypatch):
     s.exit = threading.Event()
     s._round_at = __import__("time").monotonic()
     s.hub = SimpleNamespace(to_all=lambda msg: None)
+    s._secure_lock, s.secure_notified = threading.Lock(), False
     s._say = lambda text: None
     s._send_pid = lambda: None
     monkeypatch.setattr(module.aggiorna, "on_trial", lambda root: False)

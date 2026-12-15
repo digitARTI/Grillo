@@ -176,6 +176,8 @@ class Hub:
             self.on_message(since, msg, data)
         elif a == "tutti":
             self.to_all(msg, data, except_for=since)
+            if msg.get("t") == "impostazioni_cambiate":   # the supervisor follows the settings too
+                self.on_message(since, msg, data)
         elif a in PROCESSES:
             if not self.send(a, msg, data) and msg.get("id") is not None and msg.get("t") != "risposta":
                 # Whoever asked does not wait in vain: the recipient is not there.

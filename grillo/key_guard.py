@@ -18,25 +18,29 @@ nothing: that is why the foreground is checked before putting it back.
 import collections
 import ctypes
 import logging
+import sys
 import threading
 import time
 from ctypes import wintypes
 
-from . import elevation
+from . import elevation, input_desktop
 
 log = logging.getLogger("grillo.keys")
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+WINDOWS = sys.platform == "win32"
 
-_WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+# On macOS these Windows libraries do not exist: the functions that use them are not called there.
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True) if WINDOWS else None
 
+if WINDOWS:
+    _WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
-class _WNDCLASS(ctypes.Structure):
-    _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", _WNDPROC), ("cbClsExtra", ctypes.c_int),
-                ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
-                ("hCursor", ctypes.c_void_p), ("hbrBackground", wintypes.HBRUSH),
-                ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+    class _WNDCLASS(ctypes.Structure):
+        _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", _WNDPROC), ("cbClsExtra", ctypes.c_int),
+                    ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
+                    ("hCursor", ctypes.c_void_p), ("hbrBackground", wintypes.HBRUSH),
+                    ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
 
 
 class _RAWINPUTDEVICE(ctypes.Structure):
@@ -44,22 +48,23 @@ class _RAWINPUTDEVICE(ctypes.Structure):
                 ("hwndTarget", wintypes.HWND)]
 
 
-user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-user32.DefWindowProcW.restype = ctypes.c_ssize_t
-user32.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASS)]
-user32.RegisterClassW.restype = wintypes.ATOM
-user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
-                                   ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
-                                   wintypes.HINSTANCE, wintypes.LPVOID]
-user32.CreateWindowExW.restype = wintypes.HWND
-user32.RegisterRawInputDevices.argtypes = [ctypes.POINTER(_RAWINPUTDEVICE), wintypes.UINT, wintypes.UINT]
-user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
-user32.SetTimer.restype = ctypes.c_size_t
-kernel32.GetModuleHandleW.restype = ctypes.c_void_p
-kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
-kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-kernel32.OpenProcess.restype = wintypes.HANDLE
-kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+if WINDOWS:
+    user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.DefWindowProcW.restype = ctypes.c_ssize_t
+    user32.RegisterClassW.argtypes = [ctypes.POINTER(_WNDCLASS)]
+    user32.RegisterClassW.restype = wintypes.ATOM
+    user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
+                                       ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
+                                       wintypes.HINSTANCE, wintypes.LPVOID]
+    user32.CreateWindowExW.restype = wintypes.HWND
+    user32.RegisterRawInputDevices.argtypes = [ctypes.POINTER(_RAWINPUTDEVICE), wintypes.UINT, wintypes.UINT]
+    user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
+    user32.SetTimer.restype = ctypes.c_size_t
+    kernel32.GetModuleHandleW.restype = ctypes.c_void_p
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 
 _WM_INPUT, _WM_TIMER = 0x00FF, 0x0113
 _HWND_MESSAGE = wintypes.HWND(-3)
@@ -141,6 +146,9 @@ class Guard:
     def check(self) -> bool:
         """One check (one per second): puts the hook back if it was detached; true if it did."""
         try:
+            if input_desktop.secure_in_front():   # a Windows prompt: no key reaches any hook, nothing to put back
+                self._counts.clear()
+                return False
             self._counts.append((self.raw_count, self.keys.seen_ones))
             if len(self._counts) < self._counts.maxlen:
                 return False

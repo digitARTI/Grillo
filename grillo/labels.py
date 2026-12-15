@@ -15,6 +15,7 @@ import ctypes
 import json
 import logging
 import os
+import sys
 import threading
 from ctypes import wintypes
 from pathlib import Path
@@ -23,7 +24,8 @@ from . import settings
 from .app_modules import programs
 
 log = logging.getLogger("grillo.labels")
-user32 = ctypes.WinDLL("user32", use_last_error=True)
+WINDOWS = sys.platform == "win32"
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None  # on macOS: not there, not called
 STEP = 8  # pixels: the position is rounded to this step
 
 def program(pid: int) -> str:

@@ -78,12 +78,12 @@ sending keys, and talks to it as an application would.
 as written and then respelled, and collects those to review: respellings can only be judged by ear, and must be heard
 again with every voice.
 
-GitHub runs `tests\` on Windows at every change ([.github/workflows/prove.yml](../.github/workflows/prove.yml)),
-without the NVDA client library: the tests that use it (SSML, huge messages, simultaneous calls, 32 bits) are skipped
-there and must be run by hand before a release. They are the only ones skipped: the libraries the others need
-(Pillow, the base of PySide6, pyserial, Babel) are installed at the versions of `requirements-windows.lock` and
-`requirements-dev.txt`. In the tests on Windows, if a Grillo module does not load the test fails instead of being
-skipped (`import_or_skip` in `tests/conftest.py`): a test is skipped only for an external library that is missing.
+The workflows on GitHub are turned off: every check runs locally. Before merging a change, run `tests\` on macOS and
+on a Windows PC, with the libraries the tests need (Pillow, the base of PySide6, pyserial, Babel) at the versions of
+`requirements-windows.lock` and `requirements-dev.txt`. Without the NVDA client library the tests that use it
+(SSML, huge messages, simultaneous calls, 32 bits) are skipped: run them by hand before a release.
+([.github/workflows/prove.yml](../.github/workflows/prove.yml) still holds the old CI steps, if it is turned on
+again.) In the tests on Windows, if a Grillo module does not load the test fails instead of being skipped (`import_or_skip` in `tests/conftest.py`): a test is skipped only for an external library that is missing.
 
 `nativo\grillo_nvdactl.exe` is in the repo already compiled. To rebuild it after changing `nativo\nvdactl\nvdactl.c`
 you need MSYS2 with gcc and `widl`: see [nativo/nvdactl/LEGGIMI.md](../nativo/nvdactl/LEGGIMI.md) (in Italian).
@@ -123,8 +123,8 @@ class is empty too): so the module does not depend on what is in the foreground 
 
 ## The signed installer
 
-The installer (`installatore/grillo.iss`, Inno Setup) and its build in GitHub Actions are described in
-[installer.md](installer.md). Locally: `tools\create_package.py` then `tools\create_installer.py X.Y.Z`.
+The installer (`installatore/grillo.iss`, Inno Setup) and its build are described in [installer.md](installer.md).
+It is built locally, on a Windows PC: `tools\create_package.py` then `tools\create_installer.py X.Y.Z`.
 
 ## Perception test bench
 

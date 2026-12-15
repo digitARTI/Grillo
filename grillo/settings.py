@@ -50,7 +50,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from . import migrate
+from . import migrate, secure_mode
 from .i18n import N_, _
 from .languages import all_profiles
 
@@ -150,6 +150,7 @@ class Setting:
     data_format: str = ""            # regular expression for a free text
     normalize: Callable[[str], str] | None = None
     advanced: bool = False       # in the interface it goes under "Advanced" of its category
+    all_users_only: bool = False  # the interface offers it only with the all-users install (offered())
     fields: Mapping[str, str] = field(default_factory=dict)
 
     def _translate(self, text: str) -> str:
@@ -270,6 +271,10 @@ def _schema() -> dict[str, Setting]:
     add("general.start_assistant", "si_no", True, N_("Start the assistant"), "generale",
         N_("When off, Grillo is only the screen reader: no model, no microphone, no network."),
         process="supervisore")
+    add("reader.secure_desktop", "si_no", True, N_("Read Windows prompts (User Account Control)"), "generale",
+        N_("Only with Grillo installed for all the users. When a Windows prompt asks for permission, a reduced "
+           "Grillo reads it with your voice and your braille display."),
+        process="supervisore", immediately=True, all_users_only=True)
     add("general.start_with_windows", "si_no", True, N_("Start Grillo when you sign in to Windows"), "generale",
         process="interfaccia", immediately=True)
     add("general.sounds", "si_no", True, N_("Grillo sounds"), "generale",
@@ -572,7 +577,13 @@ CREDENTIAL_TARGETS = {new: old for old, new in migrate.SETTING_ALIASES.items()
 
 class Credentials:
     """The keys as Windows "generic credentials", one per setting, for this user only
-    on this PC (they do not follow the network profile)."""
+    on this PC (they do not follow the network profile). On macOS the same names in the login Keychain
+    (MacCredentials); elsewhere there is nowhere to keep them: only the environment and the .env give keys."""
+
+    def __new__(cls, *args, **kwargs):
+        if cls is Credentials and sys.platform == "darwin":
+            return super().__new__(MacCredentials)
+        return super().__new__(cls)
 
     def __init__(self, prefix: str = "Grillo:"):
         self.prefix = prefix
@@ -581,6 +592,8 @@ class Credentials:
         return self.prefix + CREDENTIAL_TARGETS.get(key, key)
 
     def read(self, key: str) -> str:
+        if sys.platform != "win32":
+            return ""
         import pywintypes
         import win32cred
 
@@ -615,15 +628,64 @@ class Credentials:
                 raise
 
 
+class MacCredentials(Credentials):
+    """The keys in the user's login Keychain, as generic passwords: the service is the same name as on Windows
+    («Grillo:services.openai.key»), the account "Grillo". Keychain Access shows them; only this user reads them."""
+
+    _ACCOUNT = "Grillo"
+
+    def _query(self, key: str) -> dict:
+        import Security as S
+
+        return {S.kSecClass: S.kSecClassGenericPassword, S.kSecAttrService: self._name(key),
+                S.kSecAttrAccount: self._ACCOUNT}
+
+    def read(self, key: str) -> str:
+        import Security as S
+
+        query = {**self._query(key), S.kSecReturnData: True, S.kSecMatchLimit: S.kSecMatchLimitOne}
+        status, data = S.SecItemCopyMatching(query, None)
+        if status == S.errSecItemNotFound:
+            return ""
+        if status != 0 or data is None:
+            log.warning("Cannot read %s from the Keychain: error %s", self._name(key), status)
+            return ""
+        return bytes(data).decode("utf-8")
+
+    def write(self, key: str, value: str) -> None:
+        import Security as S
+
+        if not value:
+            self.delete(key)
+            return
+        data = value.encode("utf-8")
+        status = S.SecItemUpdate(self._query(key), {S.kSecValueData: data})
+        if status == S.errSecItemNotFound:
+            label = SCHEMA[key].label_text() if key in SCHEMA else key
+            status, __ = S.SecItemAdd({**self._query(key), S.kSecValueData: data,
+                                       S.kSecAttrLabel: f"Grillo: {label}"}, None)
+        if status != 0:
+            raise OSError(f"the Keychain did not save {self._name(key)} (error {status})")
+
+    def delete(self, key: str) -> None:
+        import Security as S
+
+        status = S.SecItemDelete(self._query(key))
+        if status not in (0, S.errSecItemNotFound):
+            raise OSError(f"the Keychain did not delete {self._name(key)} (error {status})")
+
+
 # --- The settings -------------------------------------------------------------------------
 
 class Settings:
     def __init__(self, user_file: Path | None, policy_files: list[Path],
                  environment: Mapping[str, str] | None = None, credentials: Credentials | None = None,
-                 machine: tuple[Path, ...] | list[Path] = ()):
+                 machine: tuple[Path, ...] | list[Path] = (), fixed: Mapping[str, Any] | None = None):
         """policies_files: from weakest to strongest (the package, then the machine). machine: those of them that
-        are read by handle, only if an administrator put them there (read_machine_policies)."""
-        self.user_file = user_file
+        are read by handle, only if an administrator put them there (read_machine_policies). fixed: the values
+        in place of the user's file (the copy on the secure desktop), which then is not there: nothing is saved."""
+        self.fixed = None if fixed is None else dict(fixed)
+        self.user_file = None if fixed is not None else user_file
         self.policy_files = list(policy_files)
         self.machine_files = set(machine)
         self.environment = os.environ if environment is None else environment
@@ -828,6 +890,8 @@ class Settings:
         return data
 
     def _read_user(self) -> tuple[dict, dict]:
+        if self.fixed is not None:
+            return dict(self.fixed), {}
         if self.user_file is None:
             return {}, {}
         # Either format: the new one, or impostazioni.json of 0.1.x named by GRILLO_SETTINGS (old keys and
@@ -1283,8 +1347,13 @@ def _migrate_history(spec: Settings) -> list[str]:
 
 
 def _open(credentials: Credentials | None = None) -> Settings:
-    appdata = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-    programdata = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData")
+    if secure_mode.ACTIVE:
+        return _open_secure(credentials)
+    # On the Mac the user's and the machine's Application Support, when the variables do not say otherwise (tests).
+    mac = sys.platform == "darwin"
+    appdata = Path(os.environ.get("APPDATA") or (Path.home() / "Library" / "Application Support" if mac
+                                                 else Path.home() / "AppData" / "Roaming"))
+    programdata = Path(os.environ.get("PROGRAMDATA") or ("/Library/Application Support" if mac else r"C:\ProgramData"))
     user = _file(("GRILLO_SETTINGS", "GRILLO_IMPOSTAZIONI"), appdata / "Grillo" / migrate.SETTINGS_FILE)
     machine_default = programdata / "Grillo" / migrate.POLICIES_FILE
     machine = _file(("GRILLO_POLICIES", "GRILLO_CRITERI"), machine_default)
@@ -1332,6 +1401,19 @@ def _open(credentials: Credentials | None = None) -> Settings:
     return spec
 
 
+def _open_secure(credentials: Credentials | None) -> Settings:
+    """The copy on the secure desktop (SYSTEM): the values given to secure_mode in place of the user's file, the
+    package's policies and the machine's ones in their usual place; no variable (GRILLO_SETTINGS, GRILLO_POLICIES,
+    the others of the schema), no .env, no migration. Nothing the user can write chooses anything here."""
+    machine_default = Path(os.environ.get("PROGRAMDATA") or r"C:\ProgramData") / "Grillo"
+    if _WINDOWS:   # both names, each read by handle, as in _open
+        machine_files = [machine_default / migrate.POLICIES_FILE, machine_default / migrate.OLD_POLICIES_FILE]
+    else:
+        machine_files = policies_files(machine_default)
+    return Settings(None, policies_files(ROOT) + machine_files, environment={}, credentials=credentials,
+                    machine=machine_files if _WINDOWS else (), fixed=secure_mode.values())
+
+
 # Settings whose value names a model or voice that is looked for in a folder: with uiAccess only a plain
 # name is accepted (no path, no hub address), so a setting cannot make the core load files from elsewhere.
 _NAMES_ONLY = ("listening.whisper", "reader.voice_piper", "assistant.voice_piper", "assistant.voice_kokoro")
@@ -1345,7 +1427,7 @@ def _plain_name(value: Any) -> bool:
 def _has_ui_access() -> bool:
     from . import elevation
 
-    return elevation.has_ui_access()
+    return elevation.protected_process()
 
 
 SETTINGS = _open()
@@ -1353,6 +1435,18 @@ SETTINGS = _open()
 
 def read(key: str) -> Any:
     return SETTINGS.value(key)
+
+
+def offered(spec: Setting, all_users: Callable[[], bool] | None = None) -> bool:
+    """Whether the settings window shows spec here: those for the all-users install only (reader.secure_desktop)
+    stay hidden in a per-user install, where they would do nothing."""
+    if not spec.all_users_only:
+        return True
+    if all_users is None:
+        from . import install_mode
+
+        all_users = install_mode.all_users
+    return bool(all_users())
 
 
 def tell() -> None:

@@ -165,11 +165,13 @@ def test_a_rejected_push_says_how_to_recover():
     assert "run the script again" in message
 
 
-def _package(tmp_path, *, launcher=True, twin=False, gen=True, pywin32=True):
+def _package(tmp_path, *, launcher=True, secure=True, twin=False, gen=True, pywin32=True):
     (tmp_path / "python").mkdir(parents=True)
     (tmp_path / "python" / "python.exe").write_bytes(b"x")
     if launcher:
         (tmp_path / "python" / "grillo_lettore.exe").write_bytes(b"x")
+    if secure:
+        (tmp_path / "python" / "grillo_protetto.exe").write_bytes(b"x")
     if twin:
         (tmp_path / "python" / "grillo_lettore_prova.exe").write_bytes(b"x")
     if gen:
@@ -276,6 +278,10 @@ def test_package_with_the_launcher_and_not_its_test_twin_is_fine(tmp_path):
 
 def test_package_without_the_launcher_is_refused(tmp_path):
     assert "grillo_lettore.exe" in P.package_problem(_package(tmp_path, launcher=False))
+
+
+def test_package_without_the_secure_launcher_is_refused(tmp_path):
+    assert "grillo_protetto.exe" in P.package_problem(_package(tmp_path, secure=False))
 
 
 def test_package_with_the_test_twin_is_refused_wherever_it_is(tmp_path):

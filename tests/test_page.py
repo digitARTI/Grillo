@@ -15,6 +15,9 @@ import pytest
 
 from conftest import import_or_skip
 
+if sys.platform != "win32":
+    # page.py reads the pages through web.py and events.py, which load only on Windows (WINFUNCTYPE, UI Automation).
+    pytest.skip("grillo.page si carica solo su Windows", allow_module_level=True)
 page = import_or_skip("grillo.page")
 screen = import_or_skip("grillo.screen")
 web = import_or_skip("grillo.web")

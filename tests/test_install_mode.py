@@ -29,6 +29,22 @@ def test_all_users_with_marker(tmp_path, monkeypatch):
     assert install_mode.inbox_dir() == tmp_path / "local" / "Grillo" / "arrivo"  # in the user's own profile
 
 
+def test_secure_data_dir_is_the_protected_folder(tmp_path, monkeypatch):
+    """The copy on the secure desktop (SYSTEM): its data in %PROGRAMDATA%\\Grillo\\stato\\protetto, never in a profile,
+    and the folder is not made here (the system task makes it, protected)."""
+    from grillo import secure_mode
+
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / install_mode.MARKER).write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "program"))
+    monkeypatch.setattr(secure_mode, "ACTIVE", True)
+    assert install_mode.data_dir(root) == tmp_path / "program" / "Grillo" / "stato" / "protetto"
+    assert not (tmp_path / "program").exists()
+    assert not (tmp_path / "local").exists()
+
+
 def test_the_inbox_is_in_the_known_folder_not_the_variable(tmp_path, monkeypatch):
     """The system task looks for the requests in the folder Windows gives for the user's token: if %LOCALAPPDATA% says
     something else, the inbox follows Windows, not the variable."""

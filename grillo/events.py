@@ -30,6 +30,7 @@ from . import command_gate, focus, menu, lines
 sys.coinit_flags = 0  # COINIT_MULTITHREADED
 
 log = logging.getLogger("grillo.events")
+WINDOWS = sys.platform == "win32"
 
 # Milliseconds beyond which UI Automation stops waiting for an app: to connect and for every question.
 # Enough not to cut the long readings of a healthy app (the whole File Explorer window), few enough not to
@@ -776,8 +777,8 @@ def _value_or_name(el) -> str:
     return str(el.GetCurrentPropertyValue(_VALUE) or "") or str(el.CurrentName or "")
 
 
-_WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
-                                   wintypes.LONG, wintypes.DWORD, wintypes.DWORD)
+_WINEVENTPROC = (ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, wintypes.HWND, wintypes.LONG,
+                                    wintypes.LONG, wintypes.DWORD, wintypes.DWORD) if WINDOWS else None)
 _FOREGROUND, _FOCUS, _SELECTION = 0x0003, 0x8005, 0x8006
 # selection (three variants), state, name, value: an item chosen with the arrows, a check mark, a slider
 _CHANGES = {0x8006, 0x8007, 0x8008, 0x800A, 0x800C, 0x800E}

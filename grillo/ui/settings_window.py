@@ -139,7 +139,8 @@ class SettingsWindow(QDialog):
         # created, and from the category list Tab must enter the page.
         by_category: dict[str, list[I.Setting]] = {}
         for spec in I.SCHEMA.values():
-            by_category.setdefault(spec.category, []).append(spec)
+            if I.offered(spec):   # those of the all-users install only are not there in a per-user install
+                by_category.setdefault(spec.category, []).append(spec)
         self._page_keys: list[list[str]] = []
         for cat in I.CATEGORIES:
             name = I.category_name(cat)

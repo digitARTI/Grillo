@@ -63,7 +63,7 @@ def test_the_folder_dacls_are_those_of_the_system_task():
 
 
 def test_the_folders_made_under_grillo_are_those_of_the_task():
-    assert "$Sotto = @('stato', 'stato\\esiti', 'stato\\lavoro')" in SISTEMA
+    assert "$Sotto = @('stato', 'stato\\esiti', 'stato\\lavoro', 'stato\\protetto')" in SISTEMA
     assert "arrivo" not in SISTEMA.replace("# ", "")  # the inbox is in each profile: no common one
 
 
@@ -278,7 +278,11 @@ def test_the_elevated_installer_does_not_touch_the_profile():
 
 
 def test_only_program_files_grillo_for_all_users():
-    assert "CompareText(RemoveBackslashUnlessRoot(App), ExpandConstant('{commonpf64}\\Grillo')) <> 0" in ISS
+    code = ISS.split("function AllUsersInProgramFiles", 1)[1].split("\nend;", 1)[0]
+    assert ("IsAdminInstallMode and (CompareText(RemoveBackslashUnlessRoot(ExpandConstant('{app}')), "
+            "ExpandConstant('{commonpf64}\\Grillo')) = 0)") in code
+    prepare = ISS.split("function PrepareToInstall", 1)[1].split("\nend;", 1)[0]
+    assert "if IsAdminInstallMode and not AllUsersInProgramFiles() then" in prepare
 
 
 def test_the_signature_checks_the_key_container_is_gone():
@@ -306,6 +310,56 @@ def test_the_all_users_uninstall_says_the_data_stays():
     voce = (INSTALLER / "voce.iss").read_text(encoding="utf-8")
     code = voce.split("procedure VoiceRemoved", 1)[1].split("\nend;", 1)[0]
     assert "IsAdminInstallMode" in code and "CustomMessage('VoiceDataStays')" in code
+
+
+def _registry_lines() -> list[dict[str, str]]:
+    section = ISS.split("\n[Registry]\n", 1)[1].split("\n[", 1)[0]
+    lines = [line for line in section.splitlines() if line and not line.startswith(";")]
+    return [dict(re.findall(r'(\w+): ("(?:[^"]|"")*"|[^;]*?)(?:;|$)', line)) for line in lines]
+
+
+AT_KEY = '"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Accessibility\\ATs\\grillo"'
+AT_VALUES = {  # the names fixed forever (docs/compat-contracts.md): written here on purpose
+    "ApplicationName": ("string", "Grillo"),
+    "Description": ("string", "Grillo screen reader"),
+    "Profile": ("string", '<HCIModel><Accommodation type="severe vision" /></HCIModel>'),
+    "SimpleProfile": ("string", "screenreader"),
+    "ATExe": ("string", "grillo_protetto.exe"),
+    "StartExe": ("string", "{app}\\python\\grillo_protetto.exe"),
+    "StartParams": ("string", "--secure-desktop"),
+    "TerminateOnDesktopSwitch": ("dword", "0"),
+}
+
+
+def test_the_at_key_only_for_all_users():
+    lines = [line for line in _registry_lines() if "ATs" in line.get("Subkey", "")]
+    assert len(lines) == len(AT_VALUES)
+    assert all(line["Root"] == "HKLM64" and line["Subkey"] == AT_KEY for line in lines)
+    # Only for all the users in Program Files\Grillo: a folder the users can write (/DIR=C:\Grillo) would hand
+    # SYSTEM to whoever replaces python312.dll. PrepareToInstall already refuses it; this is the second lock.
+    assert all(line["Check"] == "AllUsersInProgramFiles" for line in lines)
+    assert "uninsdeletekey" in lines[0]["Flags"]
+    got = {line["ValueName"].strip('"'): (line["ValueType"], line["ValueData"][1:-1].replace('""', '"')) for line in lines}
+    assert got == AT_VALUES
+    assert not [line for line in _registry_lines() if line not in lines]  # nothing for the user
+
+
+def test_the_at_starts_the_secure_launcher_of_its_folder():
+    assert AT_VALUES["StartExe"][1] == "{app}\\python\\" + AT_VALUES["ATExe"][1]
+    package = (ROOT / "tools" / "create_package.py").read_text(encoding="utf-8")
+    assert 'shutil.copy2(ROOT / "nativo" / "grillo_protetto.exe", out / "python" / "grillo_protetto.exe")' in package
+
+
+def test_the_protected_folder_has_the_task_dacls():
+    sotto = re.search(r"^\$Sotto = @\(([^)]*)\)", SISTEMA, re.M).group(1)
+    assert "'stato\\protetto'" in sotto
+    assert 'FOLDER = "protetto"' in (ROOT / "grillo" / "secure_settings.py").read_text(encoding="utf-8")
+
+
+def test_the_uninstall_removes_the_temp_value():
+    code = ISS.split("procedure CurUninstallStepChanged", 1)[1].split("\nend;", 1)[0]
+    branch = code.split("    if IsAdminInstallMode then\n    begin\n", 1)[1]   # the all-users branch, the last one
+    assert re.search(r"RegDeleteValue\(HKCU,\s*'Software\\Microsoft\\Windows NT\\CurrentVersion\\AccessibilityTemp',\s*'grillo'\)", branch)
 
 
 class _FakeProcess:
