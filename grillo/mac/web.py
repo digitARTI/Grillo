@@ -95,18 +95,22 @@ def _card(el) -> dict | None:
     return d
 
 
-def _kind_of_focus(index: web.Index, d: dict) -> int | None:
-    """See AxEngine.kind_of_focus. The element itself is asked again: d is only its card."""
+def _in_page(index: web.Index, d: dict) -> bool:
+    """See AxEngine.in_page. The element itself is asked again: d is only its card."""
     window, el = ax.element(index.hwnd), events._focused()
     if window is None or el is None or ax.identity(el) != d.get("rid"):
-        return None  # it has moved meanwhile: its own notification is coming
-    role = ax.attr(el, "AXRole")
-    if role in events._MENUS | events._MENU_ROLES:
-        return None  # an open drop-down menu is inside its button, but the keys are the menu's
-    # The window itself: the browser says no focus at all, as after a link that opened another page.
-    if not ax.same(el, window) and _page_around(el, window) is None:
-        return None
-    return web._FIELD if role == "AXTextArea" else d.get("tipo")
+        return False  # it has moved meanwhile: its own notification is coming
+    if ax.attr(el, "AXRole") in events._MENUS | events._MENU_ROLES:
+        return False  # an open drop-down menu is inside its button, but the keys are the menu's
+    if ax.same(el, window):
+        # The browser may really give the focus to its window (a link that opened another page); but events._focused
+        # gives the window also when nobody says where the focus is, and then the keys are the app's.
+        said = ax.attr(ax.app(ax.pid(index.hwnd)), "AXFocusedUIElement")
+        if said is None or not ax.same(said, window):
+            log.debug("Focus not known in window %s: the keys go to the app", index.hwnd)
+            return False
+        return True
+    return _page_around(el, window) is not None
 
 
 def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Index | None:
@@ -215,10 +219,15 @@ class AxEngine:
     def focused_element(self):
         return events.focus_element()
 
-    def kind_of_focus(self, index: web.Index, d: dict) -> int | None:
-        """The kind of the element with the focus (d: its card), that the index does not have, if it is in the page:
-        one that has just appeared, or beyond the part read. None: elsewhere (the address bar), or not known."""
-        return events._ask(lambda: _kind_of_focus(index, d), None)
+    def in_page(self, index: web.Index, d: dict) -> bool:
+        """True if the element with the focus (d: its card), that the index does not have, is in the page: one that has
+        just appeared, or beyond the part read. False: elsewhere (the address bar), or not known."""
+        return events._ask(lambda: _in_page(index, d), False)
+
+    def focus_kind(self, d: dict) -> int | None:
+        """The kind of the card; a text area, a document for events.describe, is a field in a page."""
+        area = (d.get("classe") or "").split(":")[0] == "AXTextArea" and not d.get("password")
+        return web._FIELD if area else d.get("tipo")
 
     def opens(self, entry: web.Entry) -> bool:
         """A drop-down menu opens when pressed; the other fields, an editable combo box too, are typed in."""

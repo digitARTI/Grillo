@@ -27,14 +27,15 @@ DOCUMENT, MENU_ITEM = 50030, 50011
 
 def make_engine(front, entries):
     """The page of test_web_engine, with the numbers of ax.identity; `reads` counts its readings, `beyond` has the
-    kinds of the elements that are in the page but not in the index."""
+    elements that are in the page but not in the index."""
     for n, entry in enumerate(entries, 1):
         entry.rid = (n,)
     engine = FakeEngine(entries)
-    engine.index.doc_rid, engine.beyond, engine.reads = (100,), {}, []
+    engine.index.doc_rid, engine.beyond, engine.reads = (100,), set(), []
     engine.foreground = lambda: front[0]
     engine.build = engine.build_start = lambda hwnd, *limits: engine.reads.append(hwnd) or engine.index
-    engine.kind_of_focus = lambda index, d: engine.beyond.get(d["rid"])
+    engine.in_page = lambda index, d: d["rid"] in engine.beyond
+    engine.focus_kind = AxEngine().focus_kind
     return engine
 
 
@@ -109,6 +110,9 @@ def test_the_mac_reader_has_a_web_page(settings_tmp, monkeypatch):
         l.keys.quick_ones = web._NAVIGATION_KEYS
         l.signals.on_window(0)  # another app: said by the notifications, not waiting for the reader's thread
         assert l.keys.quick_ones is None
+        l.signals.on_menu_open(True)
+        assert l.web.held
+        l.signals.on_field(1)
     finally:
         l.close()
         assert l.closed.wait(3)
@@ -170,6 +174,73 @@ def test_in_a_menu_the_keys_are_the_menu_s(mac, monkeypatch):
     assert mac.keys.quick_ones == web._NAVIGATION_KEYS
 
 
+@pytest.mark.parametrize("over", [card(5, web._COMBO_BOX, "Paese", classe="AXPopUpButton"), PAGE])
+def test_a_menu_open_over_the_page_has_the_keys(mac, over):
+    """The menu of a listed pop-up button, or a context menu: the focus stays where it was."""
+    mac.web.index = None
+    mac.engine.index.by_rid[(5,)] = len(mac.engine.index.voices)
+    mac.engine.index.voices.append(_entry("Paese", web._COMBO_BOX, tab=True))
+    mac.engine.index.voices[-1].rid = (5,)
+    mac.focus(over)
+    before = mac.keys.quick_ones
+    assert before
+    mac._menu_over(True)
+    assert mac.keys.quick_ones is None
+    mac.focus(over)  # looked at again, and the page read again, with the menu open
+    mac._index(SAFARI, mac.engine.index)
+    assert mac.keys.quick_ones is None
+    mac._menu_over(False)
+    mac.pump()
+    assert mac.keys.quick_ones == before
+
+
+def test_a_field_takes_the_letters_before_any_look(mac):
+    mac.focus(PAGE)
+    mac._field_in_focus(50)  # the address bar, with Cmd+L
+    assert mac.keys.quick_ones is None
+    mac.focus(ADDRESS)
+    assert mac.keys.quick_ones is None and not mac.web.inside
+
+
+def test_a_field_reached_with_its_key_leaves_the_letters_to_the_page(mac):
+    """E goes to the next field and stays in browse mode, as on Windows: the letters never go to the field."""
+    mac.focus(PAGE)
+    press(mac, "e")
+    mac._field_in_focus(4)
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+    mac.focus(NOTES)
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS and not mac.web.typing
+
+
+def test_a_look_at_the_old_page_under_way_is_followed_by_another(mac):
+    """The new window arrives while the reader's thread is still judging the old page, its keys not yet taken."""
+    mac.focus(PAGE)
+    mac.keys.quick_ones = None
+    mac._window_in_front(0)
+    mac.web._keys()  # the old look ends
+    mac.front[0], mac.now[0] = TEXTEDIT, None
+    mac.pump()
+    assert mac.keys.quick_ones is None
+
+
+def test_a_field_that_has_just_become_one_is_typed_in(mac):
+    mac.focus(PAGE)
+    mac.focus(card(1, DOCUMENT, "Benvenuti", classe="AXTextArea"))  # a text when the page was read
+    assert mac.keys.quick_ones == web._TYPING_KEYS
+    mac.focus(card(4, web._TEXT, "Note", classe="AXStaticText"))  # a field then, a text now
+    assert mac.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_on_windows_a_look_asks_nothing_of_the_mac(monkeypatch):
+    """The stand-in readers of the Windows tests do not have the Mac's attributes."""
+    monkeypatch.setattr(reader.platform, "MAC", False)
+    monkeypatch.setattr(reader, "_foreground", lambda: 7)
+    l = SimpleNamespace(module=SimpleNamespace(menu_open=lambda last: False), _last_element=None, _window=7,
+                        _focus_now=lambda: None, _mute_since=0.0, _verify=0.0)
+    reader.Reader._look_again(l)
+    assert l._verify
+
+
 def test_with_voiceover_the_keys_are_voiceover_s(mac):
     mac.focus(PAGE)
     mac._voiceover_switched(True, True)
@@ -189,7 +260,7 @@ def test_with_voiceover_the_keys_are_voiceover_s(mac):
 def test_a_text_area_turns_on_focus_mode(language, mac):
     mac.focus(PAGE)
     mac.voice.spoken.clear()
-    mac.focus(NOTES)  # its card says document, its entry says field
+    mac.focus(NOTES)  # its card says document
     assert _("focus mode") in mac.voice.spoken and mac.keys.quick_ones == web._TYPING_KEYS
     assert mac.rotor_context() == "testo"
     assert press(mac, "esc") == [_("browse mode")] and mac.keys.quick_ones == web._NAVIGATION_KEYS
@@ -200,7 +271,7 @@ def test_a_text_area_turns_on_focus_mode(language, mac):
 def test_an_element_the_index_does_not_have_is_in_the_page(mac):
     """A text area that has just appeared: it is typed in at once, and the page is read again."""
     mac.focus(PAGE)
-    mac.engine.beyond = {80: web._FIELD}
+    mac.engine.beyond = {80}
     mac.engine.index.when -= 2
     reads = len(mac.engine.reads)
     mac.focus(card(80, DOCUMENT, "Commento", classe="AXTextArea"))
@@ -213,7 +284,7 @@ def test_the_cursor_goes_to_the_focus_when_the_rest_of_the_page_arrives(mac, mov
     whole = mac.engine.index
     start = web.Index(SAFARI, whole.title)
     start.voices, start.by_rid, start.complete = whole.voices[:2], {(1,): 0, (2,): 1}, False
-    mac.engine.beyond = {3: web._LINK}
+    mac.engine.beyond = {3}
     mac.front[0], mac.now[0] = SAFARI, LINK
     mac.web.index = start
     mac.web._in_progress = True
@@ -231,7 +302,7 @@ def test_the_cursor_goes_to_the_focus_when_the_rest_of_the_page_arrives(mac, mov
 def test_enter_on_a_link_presses_it(language, mac, monkeypatch):
     done = []
     monkeypatch.setattr(ax, "attr_actions", lambda el: ["AXPress", "AXShowMenu"])
-    monkeypatch.setattr(ax, "perform", lambda el, action: done.append((el, action)) or True)
+    monkeypatch.setattr(ax, "perform", lambda el, action, late: done.append((el, action)) or True)
     monkeypatch.setattr(events, "describe", lambda el: card(3, web._LINK, "Leggi"))
     mac.focus(PAGE)
     assert press(mac, "k") == [said(LINK)]

@@ -349,12 +349,25 @@ def test_walk_moves_in_the_tree(fake_ax):
 def test_activate_presses_or_selects(fake_ax, monkeypatch):
     done = []
     monkeypatch.setattr(ax, "attr_actions", lambda el: el.get("actions") or [])
-    monkeypatch.setattr(ax, "perform", lambda el, action: done.append((el.get("AXTitle"), action)) or True)
+    monkeypatch.setattr(ax, "perform", lambda el, action, late: done.append((el.get("AXTitle"), action)) or True)
     monkeypatch.setattr(ax, "set_value", lambda el, name, value: done.append((el.get("AXTitle"), name, value)) or True)
     assert events.activate(Node("AXButton", AXTitle="Invia", actions=["AXPress"]))
     assert events.activate(Node("AXRow", AXTitle="Riga"))
     assert events.activate(Node("AXStaticText", AXTitle="Testo"))
     assert done == [("Invia", "AXPress"), ("Riga", "AXSelected", True), ("Testo", "AXFocused", True)]
+
+
+def test_a_press_still_waiting_for_its_answer_is_sent(fake_ax, monkeypatch):
+    """The press opened a menu or an alert, and the app answers only when it closes: no other action, no failure."""
+    stuck, done = threading.Event(), []
+    monkeypatch.setattr(events, "FOCUS_WAIT", 0.1)
+    monkeypatch.setattr(events, "_asker", events._Asker("prova"))
+    monkeypatch.setattr(ax, "attr_actions", lambda el: ["AXPress", "AXOpen"])
+    monkeypatch.setattr(ax, "perform", lambda el, action, late: done.append(action) or stuck.wait(5))
+    try:
+        assert events.activate(Node("AXPopUpButton")) and done == ["AXPress"]
+    finally:
+        stuck.set()
 
 
 @pytest.fixture
@@ -559,6 +572,48 @@ def test_the_window_that_comes_in_front_is_said_at_once(signals, observers, monk
     assert soon(lambda: len(signals.said) == 2) and came == [9]
     signals.activated(Activation(43))
     assert soon(lambda: len(came) == 3) and came == [9, 0, "observed"]
+
+
+@pytest.fixture
+def menus(signals):
+    """What on_menu_open is told."""
+    told = []
+    signals.on_menu_open = told.append
+
+    def send(*notifications):
+        told.clear()
+        signals.said.clear()
+        for element, name in (*notifications, (Node("AXSlider"), "AXValueChanged")):
+            signals.notification(element, name, None)
+        assert soon(lambda: "cambio" in signals.said)  # all of them read
+        return list(told)
+
+    return send
+
+
+def test_a_menu_is_open_until_the_last_one_closes(menus):
+    menu, submenu = Node("AXMenu"), Node("AXMenu")
+    assert menus((menu, "AXMenuOpened"), (submenu, "AXMenuOpened")) == [True, True]
+    assert menus((submenu, "AXMenuClosed")) == []
+    assert menus((menu, "AXMenuClosed")) == [False]
+    assert menus((menu, "AXMenuOpened"), (Node("AXMenu"), "AXMenuClosed")) == [True, False]  # gone: not recognized
+
+
+def test_a_menu_that_does_not_say_it_closed_is_forgotten(menus):
+    menu = Node("AXMenu")
+    items = (menu, "AXFocusedUIElementChanged"), (Node("AXMenuItem", AXTitle="Uno"), "AXFocusedUIElementChanged")
+    assert menus((menu, "AXMenuOpened"), *items) == [True]  # the focus in the menu: still open
+    assert menus((Node("AXLink"), "AXFocusedUIElementChanged")) == [False]
+    for name in ("AXFocusedWindowChanged", "AXMainWindowChanged", events._SWITCHED):
+        assert menus((menu, "AXMenuOpened"), (Node("AXWindow"), name)) == [True, False]
+
+
+def test_a_focus_on_a_text_field_is_said_at_once(signals):
+    fields, came = [Node(role) for role in ("AXTextField", "AXTextArea", "AXComboBox")], []
+    signals.on_field = came.append
+    for el in (Node("AXLink"), *fields, Node("AXPopUpButton")):
+        signals.notification(el, "AXFocusedUIElementChanged", None)
+    assert soon(lambda: len(signals.said) == 5) and came == [ax.identity(el) for el in fields]
 
 
 def test_an_app_switch_is_seen_without_the_main_run_loop(signals, observers):

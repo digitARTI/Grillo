@@ -501,17 +501,23 @@ def walk(el, toward: str):
 
 
 def activate(el) -> bool:
-    """Does what Enter or a click would do: press, choose, open; rows are selected; otherwise gives the focus."""
+    """Does what Enter or a click would do: press, choose, open; rows are selected; otherwise gives the focus. An
+    action the app has not answered in time counts as done (see ax.perform)."""
     if not command_gate.input_allowed():  # here: the asker's thread does not know who gave the command
         return False
-    return _ask(lambda: _activate_here(el), False)
+    sent: list[str] = []
+    done = _ask(lambda: _activate_here(el, sent), None)
+    return bool(sent) if done is None else done
 
 
-def _activate_here(el) -> bool:
+def _activate_here(el, sent: list[str]) -> bool:
+    """sent: the actions the app has been asked to do, for who does not wait for the answer."""
     actions = set(ax.attr_actions(el))
     for action in ("AXPress", "AXPick", "AXConfirm", "AXOpen"):
-        if action in actions and ax.perform(el, action):
-            return True
+        if action in actions:
+            sent.append(action)
+            if ax.perform(el, action, late=True):
+                return True
     if ax.attr(el, "AXRole") in ("AXRow", "AXCell") and ax.set_value(el, "AXSelected", True):
         return True
     return ax.set_value(el, "AXFocused", True)
@@ -780,13 +786,22 @@ class Signals(_Notifications):
     on_choice and wants_choice are taken for the same interface as Windows: macOS has no "choice" signal yet.
 
     on_window(window), if set: that window (0: one of another app) has come in front. It is called at once, before
-    the new app is asked anything, and the "focus" signal follows."""
+    the new app is asked anything, and the "focus" signal follows.
+
+    on_field(identity), if set: the focus has gone to that text field; the "focus" signal follows.
+
+    on_menu_open(open), if set: a menu has opened (the focus can stay where it was), or the last one has closed. One
+    that goes without saying it (its app left, the menu destroyed) is forgotten at the next focus or window."""
 
     on_window: Callable[[int], None] | None = None
+    on_field: Callable[[int], None] | None = None
+    on_menu_open: Callable[[bool], None] | None = None
 
     NAMES = ["AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
-             "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXValueChanged", "AXMenuItemSelected"]
+             "AXSelectedChildrenChanged", "AXSelectedTextChanged", "AXValueChanged", "AXMenuItemSelected",
+             "AXMenuOpened", "AXMenuClosed"]
     _THREAD = "eventi-mac"
+    _PLACE = {"AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", _SWITCHED}
     _FOCUS = {"AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged", "AXSelectedRowsChanged",
               "AXSelectedChildrenChanged", "AXMenuItemSelected", _SWITCHED}
 
@@ -798,7 +813,17 @@ class Signals(_Notifications):
         self.on_menu = on_menu
         self.on_choice = on_choice
         self.wants_choice = wants_choice
+        self._open_menus: set[int] = set()  # their identities: only on the reading thread
         super().__init__()
+
+    def _menu_changed(self, menu: int | None) -> None:
+        """A menu has opened; None: they are all closed."""
+        if menu is None:
+            self._open_menus.clear()
+        else:
+            self._open_menus.add(menu)
+        if self.on_menu_open:
+            self.on_menu_open(menu is not None)
 
     def _switched(self) -> None:
         if self.on_window:
@@ -807,6 +832,21 @@ class Signals(_Notifications):
     def _one(self, name: str, element, info, t: float) -> None:
         if name == "AXFocusedWindowChanged" and self.on_window:
             self.on_window(ax.number(ax.pid_of(element), element))
+        if name == "AXMenuOpened":
+            self._menu_changed(ax.identity(element))
+            return
+        if name == "AXMenuClosed":
+            menu = ax.identity(element)
+            if self._open_menus - {menu} and menu in self._open_menus:
+                self._open_menus.remove(menu)  # a submenu: the one it was opened from is still there
+            else:  # the last one, or one not recognized any more
+                self._menu_changed(None)
+            return
+        role = ax.attr(element, "AXRole") if name == "AXFocusedUIElementChanged" else None
+        if self._open_menus and name in self._PLACE and role not in _MENUS | _MENU_ROLES:
+            self._menu_changed(None)
+        if role in _FIELD_ROLES and self.on_field:
+            self.on_field(ax.identity(element))
         if name == "AXSelectedChildrenChanged" and self.on_menu and ax.attr(element, "AXRole") in _MENUS:
             # The bar walked with the keys (Ctrl+F2, arrows) and the menus opened from it: the focus stays where
             # it was (the document), only the bar or the menu says that its selected child changed.
@@ -817,7 +857,7 @@ class Signals(_Notifications):
                 self.on_menu(d, t)
             return
         # AXMenuItemSelected is not an item walked to but one carried out, also by its shortcut (Cmd+W): it is not read.
-        if name == "AXFocusedUIElementChanged" and self.on_menu and ax.attr(element, "AXRole") in _MENU_ROLES:
+        if self.on_menu and role in _MENU_ROLES:
             d = menu_card(element)
             if d:
                 mark_focus(element)

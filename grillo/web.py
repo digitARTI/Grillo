@@ -323,10 +323,14 @@ class UiaEngine:
     def focused_element(self):
         return events.focus_element()
 
-    def kind_of_focus(self, index: Index, d: dict) -> int | None:
-        """The kind of the element with the focus (d: its card), that the index does not have, if the browser says
-        that it is in the page. None: elsewhere, or not known (always here: the index alone decides)."""
-        return None
+    def in_page(self, index: Index, d: dict) -> bool:
+        """True if the browser says that the element with the focus (d: its card), that the index does not have, is in
+        the page. Never asked here: the index alone decides."""
+        return False
+
+    def focus_kind(self, d: dict) -> int | None:
+        """The kind of the element with the focus (d: its card), which decides between browsing and typing."""
+        return d.get("tipo")
 
     def opens(self, entry: Entry) -> bool:
         """True if Enter on this field or combo box activates it instead of switching to typing."""
@@ -387,6 +391,8 @@ class Page:
     except the index reading, which has its own thread and notifies with queue_up(("indice", ...))."""
 
     engine = UiaEngine()  # it has no state: one for all the pages built without an engine
+    held = False  # macOS: a menu is open over the page, and the keys are the menu's (set from another thread)
+    _unlisted: tuple = ()  # the element with the focus, if it is in the page but not in the index (see _evaluate)
 
     def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable, engine=None):
         if engine is not None:
@@ -399,7 +405,6 @@ class Page:
         self._a_mano = False       # the mode was chosen with the key: the focus does not change it
         self._mine: tuple[tuple, float] = ((), 0.0)  # element the reader gave the focus to, and when
         self._focus_rid: tuple = ()  # the element that had the focus at the last look
-        self._unlisted: tuple = ()  # that element, if it is in the page but not in the index (see _evaluate)
         self._requests: queue.Queue = queue.Queue()
         self._in_progress = False     # a reading is under way: valid until the complete index (or None)
         # With the partial index: what waits for the rest of the page (index, when, what to redo
@@ -497,18 +502,25 @@ class Page:
 
     def _keys(self) -> None:
         self.keys.quick_ones = None if not self.inside else _TYPING_KEYS if self.typing else _NAVIGATION_KEYS
+        if self.held:  # looked at after: it may have been set meanwhile
+            self.keys.quick_ones = None
+
+    def moved_by_us(self, rid: tuple) -> bool:
+        """True if the focus on that element is the reader's doing, navigating in the page."""
+        mine, when = self._mine
+        return bool(rid) and rid == mine and time.perf_counter() - when < MINE
 
     def _evaluate(self, d: dict) -> bool:
         """Where the focus is relative to the page, and which mode we are in. True if the focus was
         put there by the reader navigating (then it has already been said)."""
         index, rid = self.index, _rid(d.get("rid"))
-        mine = bool(rid) and rid == self._mine[0] and time.perf_counter() - self._mine[1] < MINE
+        mine = self.moved_by_us(rid)
         before = (self.inside, self.typing)
         pos = index.by_rid.get(rid) if rid else None
         known = pos is not None or (bool(rid) and rid == index.doc_rid)
         # Not in the index (partial, or old): the engine may know that it is in the page all the same.
-        kind = None if known or not rid else self.engine.kind_of_focus(index, d)
-        self.inside = known or kind is not None
+        unlisted = not known and bool(rid) and self.engine.in_page(index, d)
+        self.inside = known or unlisted
         # Cursor and mode are reviewed only when the focus really goes to another element. The
         # reader looks at the focus after every key too: if each time it brought the cursor back there, the
         # arrows would restart from the focus instead of from where we arrived; and the same field that
@@ -521,16 +533,14 @@ class Page:
         if moved and not mine:
             self._suspended = self._resume = None  # the focus went elsewhere: the waiting key no longer applies
         if moved:
-            self._unlisted = rid if kind is not None else ()
+            self._unlisted = rid if unlisted else ()
         found_late = pos is not None and rid == self._unlisted  # the index that has it has arrived
         if pos is not None and (moved or found_late) and not mine:
             self.cursor = pos
         if found_late:
             self._unlisted = ()
         if self.inside and moved and not mine and not self._a_mano:
-            # The entry's kind first: on macOS the card of a text area says document, in a page it is a field. On
-            # Windows both are the same property of UI Automation.
-            self.typing = ((index.voices[pos].kind if pos is not None else kind) or d.get("tipo")) in _WRITES
+            self.typing = self.engine.focus_kind(d) in _WRITES  # as it is now: the index may be old
         self._keys()
         if self.inside and before[0] and before[1] != self.typing:
             self.voice.say(_("focus mode") if self.typing else _("browse mode"), interrupt=False)

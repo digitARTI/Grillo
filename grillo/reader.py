@@ -550,6 +550,8 @@ class Reader:
         self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put, engine)
         if platform.MAC:
             self.signals.on_window = self._window_in_front
+            self.signals.on_field = self._field_in_focus
+            self.signals.on_menu_open = self._menu_over
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
@@ -1624,7 +1626,7 @@ class Reader:
         """After a key without a focus change: a tick, a value or an item may have changed."""
         if self.module.menu_open(self._last_element):
             return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
-        if self.with_voiceover:
+        if platform.MAC and self.with_voiceover:
             return  # VoiceOver reads, and the keys are its own
         d = self._focus_now()
         window = _foreground()
@@ -1711,9 +1713,28 @@ class Reader:
         """macOS, from the notifications' threads: `window` has come in front (0: one of another app). The letters go
         back to the app at once, even if the reader's thread is waiting for an answer; then it looks at the focus."""
         index = self.web.index
-        if self.keys.quick_ones and (index is None or index.hwnd != window):
+        if index is None or index.hwnd != window:
+            self._keys_to_app()  # also if they are the app's: a look at the old page may be about to take them
+
+    def _field_in_focus(self, identity: int) -> None:
+        """macOS, from the notifications' thread: the focus is on a text field (Cmd+L: the address bar). What is typed
+        goes to it at once, unless it was the page that moved there (E, F): then the letters are still the page's."""
+        if self.keys.quick_ones and not self.web.moved_by_us((identity,)):
+            self._keys_to_app()
+
+    def _menu_over(self, opened: bool) -> None:
+        """macOS, from the notifications' thread: a menu has opened, and the keys are its own even if the focus stays
+        on the page; or it has closed, and the focus is looked at again."""
+        self.web.held = opened
+        if opened:
             self.keys.quick_ones = None
+        else:
             self._q.put(("guarda", time.perf_counter()))
+
+    def _keys_to_app(self) -> None:
+        """The page gives its keys back now; the look that follows gives them again to the page, if they are its own."""
+        self.keys.quick_ones = None
+        self._q.put(("guarda", time.perf_counter()))
 
     def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
         """A key without the Grillo key that in a web page goes to the reader (H, K, arrows, Enter...). What

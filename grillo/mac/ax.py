@@ -204,9 +204,11 @@ def settable(el, name: str) -> bool:
     return err == 0 and bool(ok)
 
 
-def perform(el, action: str) -> bool:
+def perform(el, action: str, late: bool = False) -> bool:
+    """True if the app did the action. With late also if it has not answered in time: a press that opens a menu or an
+    alert can be answered only when that closes."""
     try:
-        return AS.AXUIElementPerformAction(el, action) == 0
+        return AS.AXUIElementPerformAction(el, action) in ((0, CANNOT_COMPLETE) if late else (0,))
     except Exception:
         return False
 

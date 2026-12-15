@@ -372,22 +372,39 @@ def test_the_card_is_that_of_the_focus(monkeypatch):
 
 
 def test_the_focus_the_index_does_not_have(browser, monkeypatch):
-    """In the page: its kind, a text area as a field. The window itself (a page just opened: the browser says no
-    focus) is the page's too; the address bar, a menu and a focus that has moved meanwhile are not."""
+    """In the page, or the window itself if the browser says that it has the focus (a page just opened). Not the address
+    bar, a menu, a focus that has moved meanwhile, nor the window that stands for a focus nobody says."""
     note, group, item = Node("AXTextArea"), Node("AXGroup"), Node("AXMenuItem")
     browser.show(Node("AXWebArea", Node("AXGroup", note, group, Node("AXPopUpButton", Node("AXMenu", item)))))
     monkeypatch.setattr(ax, "focused_pid", lambda: PID)
     monkeypatch.setattr(ax, "answer", ax.attr)
     empty = web.Index(WINDOW, "Prova")
 
-    def kind(el):
+    def in_page(el):
         browser.focus = el
-        return AxEngine().kind_of_focus(empty, {"rid": ax.identity(el), "tipo": ax.uia_type(el.get("AXRole"), None)})
+        return AxEngine().in_page(empty, {"rid": ax.identity(el)})
 
-    assert kind(note) == web._FIELD and kind(group) == 50026 and kind(browser.window) == 50032
-    assert kind(browser.bar) is None and kind(item) is None
+    assert in_page(note) and in_page(group) and in_page(browser.window)
+    assert not in_page(browser.bar) and not in_page(item)
     browser.focus = group
-    assert AxEngine().kind_of_focus(empty, {"rid": ax.identity(note), "tipo": 50030}) is None
+    assert not AxEngine().in_page(empty, {"rid": ax.identity(note)})
+    browser.focus = None
+    monkeypatch.setattr(events, "_focused", lambda: browser.window)  # what it falls back to
+    assert not AxEngine().in_page(empty, {"rid": ax.identity(browser.window)})
+
+
+def test_only_a_text_area_of_a_page_is_a_field_for_the_focus():
+    kind = AxEngine().focus_kind
+    assert kind({"tipo": 50030, "classe": "AXTextArea", "password": False}) == web._FIELD
+    assert kind({"tipo": 50030, "classe": "AXWebArea", "password": False}) == 50030
+    assert kind({"tipo": web._LINK, "classe": "AXLink"}) == web._LINK
+
+
+@pytest.mark.parametrize("error, sent", [(0, True), (ax.CANNOT_COMPLETE, True), (-25206, False)])
+def test_a_press_that_times_out_is_sent(monkeypatch, error, sent):
+    monkeypatch.setattr(ax.AS, "AXUIElementPerformAction", lambda el, action: error)
+    assert ax.perform("x", "AXPress", late=True) is sent
+    assert ax.perform("x", "AXPress") is (error == 0)
 
 
 def test_an_app_that_hangs_does_not_hold_the_reader(monkeypatch):

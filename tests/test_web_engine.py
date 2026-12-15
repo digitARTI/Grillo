@@ -52,8 +52,11 @@ class FakeEngine:
     def focused_element(self):
         return "fuoco"
 
-    def kind_of_focus(self, index, d):
-        return None
+    def in_page(self, index, d):
+        return False
+
+    def focus_kind(self, d):
+        return d["tipo"]
 
     def opens(self, entry):
         return entry.name in self.opening
@@ -251,4 +254,13 @@ def test_without_an_engine_the_page_asks_ui_automation():
     page = web.Page(None, None, None, {}, None)
     assert isinstance(page.engine, web.UiaEngine) and page.engine.browsers == {"msedge", "chrome"}
     assert not page.engine.opens(_entry("Paese", web._COMBO_BOX))
-    assert page.engine.kind_of_focus(None, {"rid": (1,), "tipo": web._FIELD}) is None  # the index alone decides
+    assert not page.engine.in_page(None, {"rid": (1,), "tipo": web._FIELD})  # the index alone decides
+
+
+@pytest.mark.parametrize("read, now", [(web._TEXT, web._FIELD), (web._FIELD, web._TEXT)])
+def test_the_mode_comes_from_the_focus_as_it_is_now(page, read, now):
+    """An element that has become a field since the page was read is typed in, and the other way round."""
+    page.engine.focus_kind = web.UiaEngine().focus_kind
+    page.index.voices[0].kind, page._focus_rid = read, ()
+    page.on_focus({"rid": ("Benvenuti",), "tipo": now}, WINDOW)
+    assert page.inside and page.typing == (now == web._FIELD)
