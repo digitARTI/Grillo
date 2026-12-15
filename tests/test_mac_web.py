@@ -47,6 +47,35 @@ def landmark(which, *children, name=""):
     return Node("AXGroup", *children, sub="AXLandmark" + which, title=name, desc=name)
 
 
+def web_table(browser, *rows, caption="Prezzi"):
+    """A table as the browser shows it, the first row of headers: a cell is its text, an element, or (one of these,
+    the rows and the columns it covers), and None where no cell starts."""
+    def ax_range(start, length):
+        return ax.AS.AXValueCreate(ax.AS.kAXValueCFRangeType, (start, length))
+
+    at, lines = {}, []
+    for r, row in enumerate(rows):
+        lines.append(Node("AXRow"))
+        for c, content in enumerate(row):
+            if content is None:
+                continue
+            content, height, width = content if isinstance(content, tuple) else (content, 1, 1)
+            cell = Node("AXCell", text(content) if isinstance(content, str) else content,
+                        AXRowIndexRange=ax_range(r, height), AXColumnIndexRange=ax_range(c, width))
+            cell.parent = lines[-1]
+            lines[-1].children.append(cell)
+            at.update({(c + i, r + j): cell for i in range(width) for j in range(height)})
+    columns = [Node("AXColumn", *[cell for (c, _r), cell in at.items() if c == n]) for n in range(len(rows[0]))]
+    heads = lines[0].children
+    table = Node("AXTable", *([Node("AXGroup", text(caption))] if caption else []), *lines, *columns,
+                 Node("AXGroup", *heads), title="" if browser == "firefox" else caption, AXRows=lines,
+                 AXColumns=columns, AXColumnHeaderUIElements=heads)
+    if browser != "chrome":  # Chrome does not give the counts
+        table.values.update(AXRowCount=len(lines), AXColumnCount=len(columns))
+    table.at = at
+    return table
+
+
 def sample_page(browser):
     """The page of the measures (header, navigation, headings, form, list, table, footer) as the browser shows it."""
     safari = browser == "safari"
@@ -60,9 +89,7 @@ def sample_page(browser):
     def labelled(field, label):
         return [Node("AXGroup", field, text(" " + label))] if safari else [field]
 
-    cells = [[Node("AXCell", text(words)) for words in row] for row in (("Nome", "Costo"), ("Pane", "2"))]
-    table = Node("AXTable", Node("AXGroup", text("Prezzi")), *[Node("AXRow", *row) for row in cells],
-                 *[Node("AXColumn", *column) for column in zip(*cells)], Node("AXGroup", *cells[0]), title="Prezzi")
+    table = web_table(browser, ("Nome", "Costo"), ("Pane", "2"))
     country = Node("AXPopUpButton", *([] if safari else [Node("AXMenuItem", value="Italia")]), title="Paese",
                    desc="Paese", value="Italia")
     form = landmark(
@@ -112,6 +139,9 @@ def browser(monkeypatch):
     state.show = show
     monkeypatch.setattr(ax, "attr", get)
     monkeypatch.setattr(ax, "attrs", attrs)
+    monkeypatch.setattr(ax, "answer", get)
+    monkeypatch.setattr(ax, "param", lambda el, name, arg: (
+        el.at.get(tuple(arg)) if name == "AXCellForColumnAndRow" and isinstance(arg, list) else None))
     monkeypatch.setattr(ax, "element", lambda w: state.window if w == WINDOW else None)
     monkeypatch.setattr(ax, "pid", lambda w: PID)
     monkeypatch.setattr(ax, "app", lambda pid: SimpleNamespace(get=lambda name: state.focus))
@@ -147,7 +177,7 @@ def test_the_page_is_read_in_its_order(index):
     assert read(index) == [
         "", "Principale", "Uno", "Logo", "Logo", "", "Titolo primo", "Testo semplice con", "un link in grassetto",
         "dentro la riga.", "Titolo link", "Dati", "Nome", "Accetto", "Sì", "Paese", "Note", "Segreto", "Cerca", "Premi",
-        "Primo", "Secondo", "Prezzi", "Prezzi", "Nome", "Costo", "Pane", "2", "", "Fine"]
+        "Primo", "Secondo", "Prezzi", "Nome", "Costo", "Pane", "2", "", "Fine"]
     assert index.complete and index.title == "Prova" and index.hwnd == WINDOW
 
 
@@ -331,6 +361,179 @@ def test_a_page_read_again_keeps_the_cursor(browser):
     assert p.cursor == before + 1 and p.index.voices[p.cursor].name == "Premi"
 
 
+# --- tables -----------------------------------------------------------------------------
+
+BROWSERS = ["safari", "chrome", "firefox"]
+
+
+@pytest.fixture
+def page(browser):
+    """page(table, start): a page with that table between two texts, the cursor on the entry with that name (the last
+    one), and the phrases said in `said`."""
+    def make(table, start):
+        browser.show(Node("AXWebArea", text("Prima"), table, text("Dopo")))
+        engine, said = AxEngine(), []
+        voice = SimpleNamespace(say=lambda words, **_more: said.append(words))
+        p = web.Page(voice, SimpleNamespace(quick_ones=None), None, {}, None, engine=engine)
+        p.ready_flag(WINDOW, engine.build(WINDOW), None)
+        p.cursor = max(i for i, v in enumerate(p.index.voices) if v.name == start)
+        p.said = said
+        return p
+
+    return make
+
+
+def press(page, *keys, ctrl_alt=True):
+    """What is said for each key."""
+    page.said.clear()
+    for vk in keys:
+        page.quick(ctrl_alt, False, vk, 0.0)
+    return list(page.said)
+
+
+@pytest.mark.parametrize("name", BROWSERS)
+def test_table_size(browser, name):
+    table = web_table(name, ("Nome", "Costo", "Peso"), ("Pane", "2", "1"))
+    assert AxEngine().table_size(table) == (2, 3)
+    assert AxEngine().table_size(Node("AXTable")) is None
+
+
+@pytest.mark.parametrize("name", BROWSERS)
+def test_the_caption_is_read_once_and_names_the_table(page, name):
+    p = page(web_table(name, ("Nome", "Costo"), ("Pane", "2")), "Prima")
+    assert read(p.index) == ["Prima", "Prezzi", "Nome", "Costo", "Pane", "2", "Dopo"]
+    assert press(p, VK["t"], ctrl_alt=False) == ["Prezzi, tabella, 2 righe, 2 colonne"]
+
+
+@pytest.mark.parametrize("name", BROWSERS)
+def test_a_caption_in_pieces(page, name):
+    table = web_table(name, ("Nome", "Costo"), caption="Prezzi (EUR)")
+    link = Node("AXLink", text("EUR"), title="EUR")
+    table.children[0].children = [text("Prezzi ("), link, text(")")]
+    assert read(page(table, "Prima").index)[2:] == ["EUR", "Nome", "Costo", "Dopo"]  # the link can still be reached
+
+
+def test_a_caption_that_is_not_the_name_is_read(page):
+    table = web_table("safari", ("Nome", "Costo"))
+    table.values["AXTitle"] = "Listino"
+    assert read(page(table, "Prima").index) == ["Prima", "Listino", "Prezzi", "Nome", "Costo", "Dopo"]
+
+
+def test_without_a_caption_the_rows_do_not_name_the_table(page):
+    table = web_table("firefox", ("Nome", "Costo"), caption="")
+    table.children[0] = Node("AXGroup", table.children[0])  # the rows in a group: a thead
+    p = page(table, "Prima")
+    assert read(p.index) == ["Prima", "Nome", "Costo", "Dopo"]
+    assert key(p.index, "t") == [""]
+
+
+@pytest.mark.parametrize("name", BROWSERS)
+def test_ctrl_option_arrows_move_between_cells(page, name):
+    p = page(web_table(name, ("Nome", "Costo"), ("Pane", "2")), "Pane")
+    assert press(p, web._RIGHT) == ["Costo, 2, colonna 2"]
+    assert press(p, web._UP) == ["Costo, riga 1"]
+    assert press(p, web._LEFT) == ["Nome, colonna 1"]  # among the headers there is no header to say
+    assert press(p, web._DOWN) == ["Pane, riga 2"]
+
+
+def test_the_arrows_of_the_page_go_on_from_the_cell(page):
+    p = page(web_table("safari", ("Nome", "Costo"), ("Pane", "2"), ("Latte", "3")), "Costo")
+    press(p, web._DOWN)
+    cell = p.cursor
+    assert p.index.voices[cell + 1].name == "2"
+    press(p, web._UP, ctrl_alt=False)
+    assert p.index.voices[p.cursor].name == "Pane"
+    p.cursor = cell
+    press(p, web._DOWN, web._DOWN, ctrl_alt=False)  # its text, then the next cell
+    assert p.index.voices[p.cursor].name == "Latte"
+
+
+def test_from_the_table_to_its_first_cell(page):
+    p = page(web_table("safari", ("Nome", "Costo"), ("Pane", "2")), "Prezzi")
+    assert press(p, web._DOWN) == ["Nome, riga 1, colonna 1"]
+
+
+def test_the_edge_of_a_table(page):
+    p = page(web_table("chrome", ("Nome", "Costo"), ("Pane", "2")), "2")
+    cursor = p.cursor
+    assert press(p, web._RIGHT, web._DOWN) == ["Bordo della tabella"] * 2 and p.cursor == cursor
+    p = page(web_table("chrome", ("Nome", "Costo"), ("Pane", "2")), "Nome")
+    assert press(p, web._LEFT, web._UP) == ["Bordo della tabella"] * 2
+    p = page(web_table("safari", ("Nome", "Costo"), ("Pane", None)), "Pane")  # a row with a cell less
+    assert press(p, web._RIGHT) == ["Bordo della tabella"]
+
+
+def test_outside_a_table(page):
+    p = page(web_table("safari", ("Nome", "Costo"), ("Pane", "2")), "Dopo")
+    assert press(p, web._RIGHT) == ["Non sei in una tabella"]
+
+
+def test_a_cell_across_two_columns(page):
+    p = page(web_table("safari", ("Nome", "Costo", "Peso"), (("Pane", 1, 2), None, "1")), "Pane")
+    assert press(p, web._RIGHT) == ["Peso, 1, colonna 3"]
+    assert press(p, web._LEFT) == ["Nome, Pane, colonna 1"]
+
+
+def test_a_cell_across_two_rows(page):
+    p = page(web_table("safari", ("Nome", "Costo"), (("Pane", 2, 1), "2"), (None, "3"), ("Latte", "4")), "Pane")
+    assert press(p, web._DOWN) == ["Latte, riga 4"]
+    assert press(p, web._UP) == ["Pane, riga 2"]
+
+
+def test_the_header_is_the_one_of_the_column(page):
+    """Not the one in the same place of the list: a header can cover two columns."""
+    p = page(web_table("safari", (("Prezzo", 1, 2), None, "Peso"), ("2", "3", "1")), "2")
+    assert press(p, web._RIGHT, web._RIGHT) == ["Prezzo, 3, colonna 2", "Peso, 1, colonna 3"]
+
+
+def test_from_a_link_deep_in_a_nested_table(page):
+    link = Node("AXLink", text("Qui"), title="Qui")
+    inner = web_table("safari", (Node("AXGroup", Node("AXGroup", link)), "Accanto"), caption="")
+    p = page(web_table("safari", (inner, "Fuori")), "Qui")
+    assert press(p, web._RIGHT) == ["Accanto, colonna 2"]
+    assert press(p, web._RIGHT) == ["Bordo della tabella"]
+
+
+def test_the_text_of_a_cell(page):
+    item = Node("AXGroup", Node("AXListMarker", value="•"), text("Uno"), text("Uno"))
+    link = Node("AXLink", text("due "), text("tre"), title="due tre")
+    content = Node("AXGroup", item, link, Node("AXImage", desc="Logo"))
+    many = Node("AXGroup", *[text(str(n)) for n in range(30)])
+    p = page(web_table("safari", ("A", "B", "C", "D"), ("x", content, Node("AXGroup"), many)), "x")
+    assert press(p, *[web._RIGHT] * 3) == [
+        "B, Uno due tre Logo, colonna 2", "C, vuota, colonna 3",
+        f"D, {' '.join(str(n) for n in range(20))}, colonna 4"]
+
+
+@pytest.mark.parametrize("silent", ["AXRole", "AXRowIndexRange", "AXCellForColumnAndRow"])
+def test_a_table_that_does_not_answer_is_not_read(page, monkeypatch, silent):
+    p = page(web_table("safari", ("Nome", "Costo"), ("Pane", "2")), "Pane")
+    attrs, cursor = ax.attrs, p.cursor
+
+    def hung(*_question):
+        raise ax.Hung("AXRole")
+
+    if silent == "AXCellForColumnAndRow":
+        monkeypatch.setattr(ax, "param", lambda el, name, arg: None)
+        monkeypatch.setattr(ax, "answer", hung)
+    else:
+        monkeypatch.setattr(ax, "attrs", lambda el, wanted: [None] * len(wanted) if silent in wanted
+                            else attrs(el, wanted))
+    assert press(p, web._RIGHT) == ["Non riesco a leggere la tabella"] and p.cursor == cursor
+
+
+def test_a_table_that_hangs_does_not_hold_the_reader(page, monkeypatch):
+    p = page(web_table("safari", ("Nome", "Costo"), ("Pane", "2")), "Pane")
+    free = threading.Event()
+    monkeypatch.setattr(events, "FOCUS_WAIT", 0.5)
+    monkeypatch.setattr(events, "_asker", events._Asker("prova"))
+    monkeypatch.setattr(ax, "attrs", lambda el, wanted: free.wait(10) and [None] * len(wanted))
+    try:
+        assert press(p, web._RIGHT) == ["Non riesco a leggere la tabella"]
+    finally:
+        free.set()
+
+
 # --- what the reader asks ---------------------------------------------------------------
 
 def test_focus_scroll_and_card(browser):
@@ -377,7 +580,6 @@ def test_the_focus_the_index_does_not_have(browser, monkeypatch):
     note, group, item = Node("AXTextArea"), Node("AXGroup"), Node("AXMenuItem")
     browser.show(Node("AXWebArea", Node("AXGroup", note, group, Node("AXPopUpButton", Node("AXMenu", item)))))
     monkeypatch.setattr(ax, "focused_pid", lambda: PID)
-    monkeypatch.setattr(ax, "answer", ax.attr)
     empty = web.Index(WINDOW, "Prova")
 
     def in_page(el):

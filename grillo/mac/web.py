@@ -8,9 +8,11 @@ each), in the order of the page, by one walk for the two steps: the first stops 
 tree more than once becomes one entry:
 - the cells of a table are under its rows, again under its columns, and the headers once more in a group;
 - a link, a button, a heading and a text have their words in the name and in the texts inside them;
-- Safari gives a list item the text of its children as its value.
+- Safari gives a list item the text of its children as its value;
+- the caption of a table is its name and a text inside it (in Firefox only the text: it becomes the name).
 """
 
+import itertools
 import logging
 import time
 
@@ -29,6 +31,8 @@ _LANDMARKS = {"AXLandmarkForm": (80001, ""), "AXLandmarkMain": (80002, ""), "AXL
               "AXLandmarkSearch": (80004, ""), "AXLandmarkBanner": (80000, "banner"),
               "AXLandmarkContentInfo": (80000, "contentinfo"),
               "AXLandmarkComplementary": (80000, "complementary"), "AXLandmarkRegion": (80000, "region")}
+_CELL_PIECES = 20  # texts said of a cell at most
+_CELL_LEVELS = 12  # how far up, from where we are, its cell and the table are looked for
 _WITH_TAB = {web._LINK, web._BUTTON, web._FIELD, web._CHECKBOX, web._RADIO, web._COMBO_BOX}
 
 
@@ -113,6 +117,115 @@ def _in_page(index: web.Index, d: dict) -> bool:
     return _page_around(el, window) is not None
 
 
+def _names(el):
+    """(role, name) of the element and of those inside it, in order, with the rules of _read: a text that the name of
+    a link, a button or a heading already says is left out. An app that does not answer in time raises ax.Hung."""
+    stack = [(el, False)]
+    while stack:
+        el, said = stack.pop()
+        values = ax.attrs(el, _FIELDS)
+        role, subrole, children = values[0], values[1], values[-1]
+        if role is None:
+            ax.answer(el, "AXRole")  # gone, or the app hangs: every other question would wait as long
+            continue
+        if role in _NEVER or (said and role == "AXStaticText"):
+            continue
+        name = _entry(el, values).name
+        yield role, name
+        said = said or (role in _SAY_THEIR_TEXT and bool(name))
+        if role != "AXPopUpButton" and subrole != "AXSecureTextField":
+            stack.extend((child, said) for child in reversed(list(children or [])))
+
+
+def _caption(first) -> str:
+    """The text of a table's first child, if it is the caption: not if it has rows (a thead)."""
+    words = []
+    try:
+        for role, name in _names(first):
+            if role in _NAMED_BY_CHILDREN:
+                return ""
+            words.append(name)
+    except ax.Hung:
+        return ""  # the page is read all the same
+    return " ".join(w for w in words if w)
+
+
+def _cell_text(cell) -> str:
+    """The name of the cell, or else the texts inside it, without repeating them."""
+    names = _names(cell)
+    role, name = next(names, (None, ""))
+    if role is None:
+        raise LookupError("the cell is gone")
+    if name:
+        return name
+    return " ".join(dict.fromkeys(itertools.islice((n for _role, n in names if n), _CELL_PIECES)))
+
+
+def _cell_around(el) -> tuple:
+    """(cell, table) around the element, the innermost; (None, the table) if the element is the table itself,
+    (None, None) if it is not in a table."""
+    cell = None
+    for level in range(_CELL_LEVELS):
+        if el is None:
+            break
+        role, subrole, parent = ax.attrs(el, ["AXRole", "AXSubrole", "AXParent"])
+        if role is None:
+            raise LookupError("no answer about the table")
+        if (cell is not None or level == 0) and ax.uia_type(role, subrole) == web._TABLE:
+            return cell, el
+        if cell is None and role == "AXCell":
+            cell = el
+        el = parent
+    return None, None
+
+
+def _table_size(table) -> tuple[int, int]:
+    """Rows and columns, 0 if not known. Chrome does not give the counts."""
+    rows, columns = ax.attrs(table, ["AXRowCount", "AXColumnCount"])
+    return rows or len(ax.answer(table, "AXRows") or []), columns or len(ax.answer(table, "AXColumns") or [])
+
+
+def _place(cell) -> tuple[tuple[int, int], tuple[int, int]]:
+    """The rows and the columns that the cell covers, as (the first, how many)."""
+    rows, columns = (ax.text_range(v) for v in ax.attrs(cell, ["AXRowIndexRange", "AXColumnIndexRange"]))
+    if rows is None or columns is None:
+        raise LookupError("the cell does not say its place")
+    return rows, columns
+
+
+def _header(table, cell, column: int) -> str:
+    """The text of the header over the column; "" if there is none, or if it is the cell itself."""
+    for head in ax.answer(table, "AXColumnHeaderUIElements") or []:
+        first, count = _place(head)[1]
+        if first <= column < first + count:
+            return "" if ax.same(head, cell) else _cell_text(head)
+    return ""
+
+
+def _table_cell(el, motion: tuple[int, int]) -> web.Cell | str:
+    """See AxEngine.table_cell."""
+    cell, table = _cell_around(el)
+    if table is None:
+        return "outside"
+    if cell is None:
+        row, column, motion = 0, 0, (0, 0)
+    else:  # beyond all the rows and the columns that the cell covers
+        (row, rows), (column, columns) = _place(cell)
+        row += rows if motion[0] > 0 else motion[0]
+        column += columns if motion[1] > 0 else motion[1]
+    rows, columns = _table_size(table)
+    if not (0 <= row < rows and 0 <= column < columns):
+        return "edge"
+    arrived = ax.param(table, "AXCellForColumnAndRow", [column, row])
+    if arrived is None:
+        if ax.answer(table, "AXRole") is None:
+            raise LookupError("the table is gone")
+        return "edge"  # a row with fewer cells than the others
+    (row, _rows), (column, _columns) = _place(arrived)  # a wide cell starts before the place asked for
+    header = _header(table, arrived, column) if motion[1] and row > 0 else ""
+    return web.Cell(web._rid(ax.identity(arrived)), _cell_text(arrived), header, row, column)
+
+
 def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Index | None:
     """The page of the window, whole or (with `amount`) only its start: at most that many entries, or those read in
     `seconds`, and then complete is False. None without a page, or if the window closes meanwhile."""
@@ -150,20 +263,26 @@ def _read(hwnd: int, amount: int | None = None, seconds: float = 0.0) -> web.Ind
             if ax.attr(page, "AXRole") is None:
                 return None  # the page itself is gone, or the app hangs
             values = ax.attrs(el, _FIELDS)
-        role, subrole, children = values[0], values[1], values[-1]
+        role, subrole, children = values[0], values[1], list(values[-1] or [])
         if role is None:
             left_out += 1
             continue
         if role in _NEVER:
             continue
+        caption = None  # the first child of a table, if the name of the table says its text
         if not (said and role == "AXStaticText"):
             v = _entry(el, values)
+            if v.kind == web._TABLE and children:
+                words = _caption(children[0])
+                v.name = v.name or words
+                if words and "".join(words.split()) == "".join(v.name.split()):
+                    caption = children[0]
             index.by_rid[v.rid] = len(index.voices)
             index.voices.append(v)
             said = said or (role in _SAY_THEIR_TEXT and bool(v.name))
         # Not into a drop-down menu (its choices are not in the page) nor a password (it could show what is typed).
         if role != "AXPopUpButton" and subrole != "AXSecureTextField":
-            stack.extend((child, said) for child in reversed(list(children or [])))
+            stack.extend((child, said or child is caption) for child in reversed(children))
     if left_out:
         log.info("Page in window %s: %d elements did not answer", hwnd, left_out)
         if amount is not None:
@@ -234,9 +353,15 @@ class AxEngine:
         return entry.kind == web._COMBO_BOX and events._ask(lambda: ax.attr(entry.el, "AXRole"), "") == "AXPopUpButton"
 
     def table_size(self, el) -> tuple[int, int] | None:
-        """Rows and columns of a table: not read on macOS yet."""
-        return None
+        """Rows and columns of a table; None if it does not say them."""
+        size = events._ask(lambda: _table_size(el), None)
+        return size if size and all(size) else None
 
     def table_cell(self, el, motion: tuple[int, int]) -> web.Cell | str:
-        """The cell one step from el: not read on macOS yet."""
-        return "outside"
+        """The cell one step (rows, columns) from the one el is in; from the table itself the first cell, whatever the
+        motion. "outside": el is not in a table; "edge": there is no cell on that side. Raises if the app does not
+        answer: Page says so."""
+        cell = events._ask(lambda: _table_cell(el, motion), None)
+        if cell is None:
+            raise LookupError("no answer about the table")
+        return cell
