@@ -106,3 +106,20 @@ def test_a_late_beat_does_not_undo_bye(tmp_path):
     calls = []
     assert guardian.watch(os.getpid(), hb, timeout=5, every=0.05, restore=lambda: calls.append(1)) == "bye"
     assert calls == []
+
+
+def test_a_new_start_is_watched_even_after_a_clean_exit(tmp_path, monkeypatch):
+    # Seen live: the last run's "bye" stayed in the file, the guardian of the next run read it and left at once,
+    # and a reader killed later left Caps Lock remapped.
+    hb = tmp_path / "hb"
+    guardian.bye(hb)  # the clean exit of the run before
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.3)"])  # the new reader, soon dead
+    with monkeypatch.context() as m:
+        m.setattr(guardian.subprocess, "Popen", lambda *a, **k: "guardian")
+        assert guardian.start(hb) == "guardian"
+    assert hb.read_text() == "beat"  # the new run is alive, not gone
+    guardian.beat(hb)
+    assert hb.read_text() == "beat"
+    calls = []
+    assert guardian.watch(p.pid, hb, timeout=5, every=0.05, restore=lambda: calls.append(1)) == "dead"
+    assert calls == [1]
