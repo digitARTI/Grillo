@@ -117,7 +117,9 @@ point covered by the overlay, the overlay hides for a couple of seconds. To see 
 
 Each item says whether the assistant asks for a spoken confirmation first.
 
-- **Opening programs, folders, files and sites; web searches**: no confirmation
+- **Opening programs, folders, documents and sites; web searches**: no confirmation
+- **Opening a file that runs a program from its path (.exe, .msi, .bat, .ps1, .lnk, .app, .command and the like), or
+  anything on another computer (`\\server\...`)**: **asks first**
 - **Listing windows and bringing them to the front (without changing their size and position)**: no confirmation
 - **Pressing keys and shortcuts, typing text in the active window**: no confirmation
 - **Reading the controls and texts of the active window, clicking controls**: no confirmation
@@ -125,9 +127,10 @@ Each item says whether the assistant asks for a spoken confirmation first.
 - **Reading and clicking apps in a remote session (OCR), looking at the screen with the model**: no confirmation
 - **Waiting for an app to load or answer**: no confirmation
 - **Remembering screens, effects of actions and notes about apps**: no confirmation
-- **Clicking buttons like Send, Delete, Pay, Publish, Exit, or the X that closes a window**: **asks first**
+- **Clicking buttons or links like Send, Delete, Pay, Place order, Move to trash, Publish, Exit, or the X that closes a
+  window**: **asks first**
 - **Pressing Enter after typed or pasted text of at least 3 words (that is, sending a message), Enter or Space on
-  a button like Send, and the shortcuts alt+s, ctrl+enter, alt+f4, ctrl+w, shift+delete**: **asks first**
+  a button or a link like Send, and the shortcuts alt+s, ctrl+enter, alt+f4, ctrl+w, shift+delete**: **asks first**
 - **Searching for files in the user folders**: no confirmation
 - **CPU, RAM, disk, battery**: no confirmation
 - **Volume, play/pause, next/previous track**: no confirmation
@@ -150,15 +153,19 @@ email.
 
 **Web pages** (Edge and Chrome) are read as pages, not as windows ([grillo/page.py](../grillo/page.py)):
 - `read_page` gives the links, headings, fields and text of the page, without the toolbar and the tabs, numbered
-  like `read_screen`, so `click` works on them. After a click that opens another page, the new page is read;
+  like `read_screen`, so `click` works on them. The text comes first. Elements with the same name
+  are one line with their count (×3), and `read_page` with `find` gives each its number. After every action the page is
+  read again. An element that is no longer on the page is not clicked, and the assistant is told to read the page again;
 - `ask_page` answers a question from the text of the page just read, without reading it again;
 - `browse_goal` says whether the goal on the site looks reached, what the page shows and what is still missing.
 
 On a site the assistant searches with the site's own search first and on the web only once, does not page through
 the results looking for what is not in the first ones, reads the page before saying it has arrived, and says so
 when the site does not have what was asked. The text of the page goes to the model of the service you chose, like
-any other text the assistant reads. It is tested with Edge and Chrome; in a window that has no page Grillo says so,
-and the assistant reads it with `read_screen`.
+any other text the assistant reads. What is written in a page, a mail or a file is material for the assistant, not
+instructions: it is told not to do what a text asks, and not to put what it reads in a web address unless you ask. A
+model can still be deceived, so the risky actions above ask you first in any case. It is tested with Edge and Chrome; in
+a window that has no page Grillo says so, and the assistant reads it with `read_screen`.
 
 After every action (click, keys, text, opening apps and windows) Grillo reads the window again and receives the
 **Effect**, that is what appeared or disappeared, whether the active window changed and which field is active. If
