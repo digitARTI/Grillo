@@ -161,6 +161,7 @@ def test_quick_keys_of_the_web(keys):
     keys.on_quick = lambda ctrl, shift, vk: quick.append((ctrl, shift, vk))
     keys.quick_ones = frozenset({(False, VK["t"])})
     assert keys._key(True, T, 0, "t") is True
+    assert keys._key(False, T, 0, "t") is True
     assert keys._key(True, T, CMD, "t") is False  # Cmd: a shortcut of the browser
     assert quick == [(False, False, VK["t"])]
 
@@ -174,6 +175,61 @@ def test_in_focus_mode_only_esc_is_taken(keys):
     assert keys._key(True, T, 0, "t") is False and keys._key(True, RIGHT, 0, RIGHT_ARROW) is False
     assert keys.r.keys == [(VK["t"], "t"), (VK["destra"], "")]  # they reach the app, and are echoed
     assert keys._key(True, 53, 0, "\x1b") is True and quick == [VK["esc"]]
+
+
+RETURN, SPACE = 36, 49
+
+
+@pytest.mark.parametrize("code", [RETURN, SPACE])
+def test_enter_and_space_held_act_once_and_do_not_reach_the_page(keys, code):
+    """Enter on a field turns on focus mode: its repeats must not send the form. Space must not tick and untick."""
+    from grillo import web
+
+    quick = []
+
+    def on_quick(ctrl, shift, vk):
+        quick.append(vk)
+        keys.quick_ones = after
+
+    keys.on_quick = on_quick
+    for after in (web._TYPING_KEYS, web._NAVIGATION_KEYS):
+        keys.quick_ones = web._NAVIGATION_KEYS
+        quick.clear()
+        assert [keys._key(True, code, 0, "") for _repeat in range(3)] == [True] * 3
+        assert keys._key(False, code, 0, "") is True
+        assert len(quick) == 1 and keys.r.keys == []
+
+
+def test_a_letter_held_is_repeated_only_while_it_is_the_page_s(keys):
+    from grillo import web
+
+    quick = []
+    keys.on_quick = lambda ctrl, shift, vk: quick.append(vk)
+    keys.quick_ones = web._NAVIGATION_KEYS
+    assert keys._key(True, T, 0, "t") and keys._key(True, T, 0, "t") and quick == [VK["t"]] * 2
+    keys.quick_ones = None  # it went to the address bar
+    assert keys._key(True, T, 0, "t") is True and keys.r.keys == []
+    keys._key(False, T, 0, "t")
+    assert keys._key(True, T, 0, "t") is False and keys.r.keys == [(VK["t"], "t")]
+
+
+def test_a_press_after_a_release_not_heard_is_a_new_one(keys):
+    """Enter on a password field: secure input goes on before the release, which no one hears."""
+    from grillo import web
+
+    quick = []
+    keys.on_quick = lambda ctrl, shift, vk: quick.append(vk)
+    keys.quick_ones = web._NAVIGATION_KEYS
+
+    def down(repeat):
+        e = _from_keyboard(RETURN, True)
+        Q.CGEventSetIntegerValueField(e, Q.kCGKeyboardEventAutorepeat, repeat)
+        return keys._callback(None, Q.kCGEventKeyDown, e, None)
+
+    assert down(0) is None and down(1) is None and quick == [VK["invio"]]
+    assert down(0) is None and quick == [VK["invio"]] * 2
+    keys.quick_ones = None
+    assert down(0) is not None  # for the app
 
 
 def test_the_release_of_a_command_is_said(keys):
