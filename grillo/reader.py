@@ -124,6 +124,7 @@ AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is 
 MOUSE_SELECTION = 0.15  # seconds after the mouse button is let go: the text selected with it is read
 # seconds without keys after which a selection that changes is the mouse's (a double click is over before the event)
 MOUSE_QUIET = 0.5
+DIALOG_QUIET = 0.6  # seconds after a dialog opened: the text it selects by itself (the Save name) is not said
 SAID_SELECTION = 200    # characters: a longer selected or unselected piece is said by its length
 CONSOLE_FOLLOW_UP = 10.0  # seconds within which new console output takes the place of what is not yet said
 HEARTBEAT = 2.0         # seconds between one "alive" and the next to the supervisor: if they stop, the reader is stuck
@@ -439,6 +440,14 @@ def _review_kind(e) -> str:
     return {"scritta": _("caption"), "icona": _("icon"), "riquadro": _("box")}.get(e.kind, e.kind)
 
 
+def _dialog_texts(window: int, d: dict) -> list[str]:
+    """The question of a dialog that opened with the focus on element d (macOS only: mac/events.py)."""
+    if not platform.MAC:
+        return []
+    rect = d.get("rect")
+    return events.dialog_texts(window, rect[1] if rect else None)
+
+
 def _title(hwnd: int) -> str:
     if not WINDOWS:
         return focus.title_to_say(desktop.title(hwnd).strip(), desktop.class_name(hwnd))
@@ -596,6 +605,7 @@ class Reader:
         self._line: tuple[str, int] | None = None  # the cursor's line and its position, for Backspace
         self._selected = ""   # the selected text last said: after Shift + a key only what changed is said
         self._mouse_sel = 0.0  # when the text selection changed with the mouse (0: not waiting)
+        self._dialog_at = 0.0  # when a dialog that says its question opened (see DIALOG_QUIET)
         self._input_at = 0.0   # the last key or command (from the hook's thread): see MOUSE_QUIET
         self._lines: tuple[float, bool] | None = None  # (key, the field wraps): see _more_lines
         self._to_label: dict | None = None   # the element being given a name (Grillo+E)
@@ -1326,6 +1336,10 @@ class Reader:
         context = ""
         if window != self._window:
             self._window = window
+            question = _dialog_texts(window, d)
+            if question:
+                text = " ".join([s if s[-1] in ".?!…" else s + "." for s in question] + [text])
+                self._dialog_at = time.perf_counter()
             title = _title(window)
             if title and title != d.get("nome"):
                 text = f"{title}. {text}"
@@ -1455,7 +1469,8 @@ class Reader:
         if not self._last_element or not self.module.reads_at_cursor(self._last_element):
             return
         chosen = self.module.selection(self._last_element)
-        if chosen and chosen != self._selected:
+        by_dialog = now - self._dialog_at < DIALOG_QUIET  # not the mouse: it would silence the dialog's question
+        if chosen and chosen != self._selected and not by_dialog:
             self.voice.say(selection_words(chosen, True), written=True)
             self._line_and_selection_to_braille()
         self._selected = chosen   # a click that takes the selection away says nothing, as in NVDA

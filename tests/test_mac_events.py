@@ -406,6 +406,47 @@ def observers(fake_ax, monkeypatch):
     return front, done
 
 
+def test_an_element_that_is_gone_is_not_the_focus(fake_ax, monkeypatch):
+    """A window just closed: its last focused element answers nothing any more, not even its role."""
+    gone = Node(None)
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication"))
+    monkeypatch.setattr(ax, "foreground", lambda: 0)
+    monkeypatch.setattr(events, "_last_focus", (gone, 0))
+    assert events._focused() is None
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=gone))
+    assert events._focused() is None
+
+
+# --- the texts of a dialog ------------------------------------------------------------
+
+def _text(value, y, x=0):
+    return Node("AXStaticText", AXValue=value, AXPosition=(x, y), AXSize=(100, 16))
+
+
+def _save_sheet(role="AXSheet", **values):
+    """TextEdit's sheet for a new document, in the order macOS gives its elements."""
+    return Node(role, children=[Node("AXSplitGroup", children=[
+        _text("Situato in:", 370), _text("Desideri conservare questo documento?", 144),
+        _text("Questa operazione è irreversibile.", 182), _text("Salva col nome:", 262),
+        _text("Nota in fondo", 400)])], **values)
+
+
+def test_a_sheet_says_the_texts_above_the_focus(fake_ax, monkeypatch):
+    monkeypatch.setattr(ax, "element", lambda w: _save_sheet())
+    texts = events.dialog_texts(7, 258)
+    assert texts == ["Desideri conservare questo documento?", "Questa operazione è irreversibile."]
+    assert events.dialog_texts(7, None)[-1] == "Nota in fondo"  # place unknown: all but the labels of the fields
+
+
+def test_only_dialogs_say_their_texts(fake_ax, monkeypatch):
+    monkeypatch.setattr(ax, "element", lambda w: _save_sheet("AXWindow", AXSubrole="AXStandardWindow"))
+    assert events.dialog_texts(7, 258) == []
+    monkeypatch.setattr(ax, "element", lambda w: _save_sheet("AXWindow", AXSubrole="AXDialog"))
+    assert len(events.dialog_texts(7, 258)) == 2
+    monkeypatch.setattr(ax, "element", lambda w: None)
+    assert events.dialog_texts(7, 258) == []
+
+
 @pytest.fixture
 def watching(observers):
     """Signals and Announcements with what they say in lists; stopped at the end of the test."""
@@ -473,7 +514,7 @@ def test_menu_items_go_to_on_menu(signals):
     items = [Node("AXMenuItem", AXTitle="Taglia"), Node("AXMenuItem"),  # a separator
              Node("AXMenuItem", AXTitle="Copia"), Node("AXMenuItem", AXTitle="Incolla")]
     Node("AXMenu", children=items)
-    signals.notification(items[2], "AXMenuItemSelected", None)
+    signals.notification(items[2], "AXFocusedUIElementChanged", None)
     signals.notification(items[3], "AXFocusedUIElementChanged", None)
     assert soon(lambda: len(signals.menus) == 2)
     copy, paste = signals.menus
@@ -482,6 +523,16 @@ def test_menu_items_go_to_on_menu(signals):
     assert paste["nome"] == "Incolla" and paste["posizione"] == 3 and paste["di_menu"] == []
     assert signals.said == []  # not a focus to ask again: the item is already said
     assert events._last_focus == (items[3], 7)  # the focused item is remembered, as the other focus notifications
+
+
+def test_a_chosen_menu_item_is_not_read(signals):
+    """macOS says AXMenuItemSelected when an item is carried out, also by its shortcut (Cmd+W): the user is not in
+    the menu. Only the focus is asked again."""
+    item = Node("AXMenuItem", AXTitle="Chiudi")
+    Node("AXMenu", children=[item])
+    signals.notification(item, "AXMenuItemSelected", None)
+    assert soon(lambda: signals.said == ["focus"])
+    assert signals.menus == []
 
 
 def test_switching_app_observes_the_new_one(signals, observers):
