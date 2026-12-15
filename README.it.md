@@ -225,5 +225,5 @@ Grillo usa sono elencate in [THIRD_PARTY.md](THIRD_PARTY.md) (in inglese).
     </picture>
   </a>
   <br>
-  <sub>Un progetto digitARTI. Human in the loop, agents in the build.</sub>
+  <sub>Un progetto digitARTI</sub>
 </p>
