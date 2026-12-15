@@ -240,9 +240,13 @@ un'attività nella sessione di adminmatto, poi \`Start-Process cmd -Verb RunAs\`
 - **Il token SYSTEM della tecnologia assistiva non ha `SeTcbPrivilege`** (misurato il 2026-12-15 con la richiesta UAC
   vera e Grillo installato per tutti gli utenti: `AdjustTokenPrivileges(SeTcbPrivilege)` dà `ERROR_NOT_ALL_ASSIGNED`,
   1300). Quindi `WTSQueryUserToken` fallisce (1314) e non c'è un token dell'utente con cui chiedere ad `AccessCheck`
-  se può cambiare il codice. Il controllo del codice (`grillo_protetto.exe`, 132, e `elevation.admin_only`, 143)
-  legge invece proprietario e DACL di ogni file e cartella fino a `Program Files` e accetta solo ciò che è certamente
-  degli amministratori (SYSTEM, Administrators, TrustedInstaller); il SID dell'utente della sessione viene dal suo nome
+  se può cambiare il codice. Il controllo del codice (`grillo_protetto.exe`, 132, e `secure_desktop.code_trusted` con
+  `elevation.admin_only`, 143) legge invece proprietario e DACL di un elenco chiuso di percorsi (`python312.dll`,
+  `python\Lib`, `Lib\site-packages`, `python\DLLs`, `grillo`, `grillo\__main__.py`; `python3.dll`,
+  `vcruntime140*.dll` e `nativo` se ci sono) e di ogni cartella sopra di loro fino a `Program Files`, e accetta solo
+  ciò che è certamente degli amministratori (SYSTEM, Administrators, TrustedInstaller); sulle cartelle contano anche le
+  voci solo da ereditare, tranne «CREATOR OWNER». Rischio accettato: i singoli file dentro quelle cartelle non si
+  controllano uno per uno (cambiarli chiede un amministratore). Il SID dell'utente della sessione viene dal suo nome
   (`WTSQuerySessionInformationW` + `LookupAccountNameW`), che non chiede privilegi.
 
 **Conseguenza sul disegno (scelta mia):** si registra un piccolo lanciatore nativo, \`python\\grillo_protetto.exe\`

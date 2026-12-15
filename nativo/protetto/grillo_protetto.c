@@ -10,27 +10,33 @@
  *   1. DLLs are looked for only in Windows (SetDefaultDllDirectories).
  *   2. Before anything else: the process must be SYSTEM (else 130) and the input desktop must be Winlogon (else 131).
  *      No file written, no window, no sound, Python not loaded.
- *   3. DLLs are looked for in this folder and in ..\nativo too (AddDllDirectory).
+ *   3. After step 6 (the folders proven admin-only first): DLLs are looked for in this folder and in ..\nativo too
+ *      (AddDllDirectory), and PATH gets ..\nativo.
  *   4. A closed environment: only the variables in KEEP stay, none of Grillo's. SystemRoot, windir, SystemDrive,
- *      COMSPEC, PATH and PATHEXT are rebuilt from Windows, the protected folders (ProgramFiles, ProgramData...)
- *      from HKLM: never inherited. The user's folders are found again by Python (grillo/secure_desktop.py).
+ *      COMSPEC, PATH (System32 only until step 3) and PATHEXT are rebuilt from Windows, the protected folders
+ *      (ProgramFiles, ProgramData...) from HKLM: never inherited. The user's folders are found again by Python
+ *      (grillo/secure_desktop.py).
  *   5. The current folder is the install folder (the parent of this one).
- *   6. python312.dll must be in Program Files (ProgramFilesDir of HKLM), reached without links or junctions, and it
- *      and every folder up to Program Files (included) must be admin-only: owned by SYSTEM, Administrators or
- *      TrustedInstaller, with a DACL in which no ACE that applies lets anyone else change them (admin_only). No user
- *      token: the SYSTEM token Windows gives an assistive technology has no SeTcbPrivilege, so WTSQueryUserToken
- *      fails there. Else 132, before any DLL of the install is loaded: the same rule as code_trusted in Python (143,
- *      elevation.admin_only), which runs too late to protect python312.dll, vcruntime and the stdlib.
+ *   6. The code loaded as SYSTEM (protected_install: python312.dll, python\Lib, Lib\site-packages, python\DLLs,
+ *      grillo, grillo\__main__.py; python3.dll, vcruntime140*.dll and nativo when there) must be in Program Files
+ *      (ProgramFilesDir of HKLM), reached without links or junctions, and each of them and every folder up to
+ *      Program Files (included) must be admin-only: owned by SYSTEM, Administrators or TrustedInstaller, with a
+ *      DACL in which no ACE lets anyone else change them or what they hold (admin_only; on folders inherit-only ACEs
+ *      count, but for CREATOR OWNER). Files below those folders are not checked one by one: only an administrator
+ *      can change them. No user token: the SYSTEM token Windows gives an assistive technology has no
+ *      SeTcbPrivilege, so WTSQueryUserToken fails there. Else 132, before any DLL of the install is loaded: the
+ *      same rule as code_trusted in Python (143, elevation.admin_only), which runs too late to protect
+ *      python312.dll, vcruntime and the stdlib.
  *   7. python312.dll is loaded by its full path, from this folder.
  *   8. Py_Main runs -I -X utf8 -c STARTUP: the install folder first in sys.path, sys.argv = grillo --secure-desktop.
  * Its own arguments (StartParams included) are ignored. The exit code is Python's (140-144: grillo/secure_desktop.py).
- * Exit codes of its own: 130 (not SYSTEM), 131 (the input desktop is not Winlogon), 132 (python312.dll or one of its
- * folders is not admin-only, or is not in Program Files), 120 (python312.dll does not load), 121 (Py_Main missing),
+ * Exit codes of its own: 130 (not SYSTEM), 131 (the input desktop is not Winlogon), 132 (the code of step 6 or one of
+ * its folders is not admin-only, or is not in Program Files), 120 (python312.dll does not load), 121 (Py_Main missing),
  * 122 (a path too long, or the install folder cannot be the current one), 123 (the environment cannot be set).
  *
- * Built with /DGRILLO_PROVA (compila.ps1 -Prova, never shipped) it does only step 6, on the file named by the
- * variable GRILLO_PROVA_FILE, with Program Files from HKLM or, if set, from GRILLO_PROVA_ROOT (a folder of the test's):
- * tests/test_secure_launcher_windows.py.
+ * Built with /DGRILLO_PROVA (compila.ps1 -Prova, never shipped) it does only step 6, on the install named by
+ * GRILLO_PROVA_INSTALL or on the file or folder named by GRILLO_PROVA_FILE, with Program Files from HKLM or, if set,
+ * from GRILLO_PROVA_ROOT (a folder of the test's): tests/test_secure_launcher_windows.py.
  */
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -202,16 +208,19 @@ static int admin_sid(PSID sid)
 }
 
 /* As elevation.entry_can_change: whether one ACE could let someone other than the three change the object (a folder:
- * also delete what it holds). Inherit-only ACEs do not apply; deny ACEs and the label only take away; any other
- * allow-type ACE with a change right counts whoever it names; CREATOR OWNER and OWNER RIGHTS always count; an unknown
- * type, or an ACE that cannot be read, counts. */
+ * also delete what it holds, or what it hands down to what it holds). Deny ACEs and the label only take away. On a
+ * folder an inherit-only ACE is judged as one that applies (Users:(CI)(IO)(M) makes Lib and site-packages modifiable),
+ * except an inherit-only CREATOR OWNER (whoever creates: only an administrator, in an admin-only folder); on a file it
+ * applies to nothing. Any other allow-type ACE with a change right counts whoever it names; CREATOR OWNER and OWNER
+ * RIGHTS otherwise always count; an unknown type, or an ACE that cannot be read, counts. */
 static int entry_can_change(const ACE_HEADER *ace, int folder)
 {
     GENERIC_MAPPING mapping = {FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_GENERIC_EXECUTE, FILE_ALL_ACCESS};
     DWORD forbidden = CHANGE_RIGHTS | (folder ? FILE_DELETE_CHILD : 0);
     if (ace->AceSize < sizeof (ACE_HEADER) + sizeof (ACCESS_MASK))
         return 1;
-    if (ace->AceFlags & INHERIT_ONLY_ACE)
+    int inherit_only = (ace->AceFlags & INHERIT_ONLY_ACE) != 0;
+    if (inherit_only && !folder)  /* on a file it applies to nothing */
         return 0;
     DWORD mask = ((const ACCESS_ALLOWED_ACE *)ace)->Mask;  /* every ACE type has its mask right after the header */
     MapGenericMask(&mask, &mapping);
@@ -226,7 +235,9 @@ static int entry_can_change(const ACE_HEADER *ace, int folder)
         PSID sid = (PSID)&((const ACCESS_ALLOWED_ACE *)ace)->SidStart;
         if (ace->AceSize < 16 || !IsValidSid(sid) || GetLengthSid(sid) > (DWORD)ace->AceSize - 8)
             return 1;
-        if (IsWellKnownSid(sid, WinCreatorOwnerSid) || IsWellKnownSid(sid, WinCreatorOwnerRightsSid))
+        if (IsWellKnownSid(sid, WinCreatorOwnerSid))  /* inherit-only: whoever creates, an administrator here */
+            return !inherit_only;
+        if (IsWellKnownSid(sid, WinCreatorOwnerRightsSid))
             return 1;
         return (mask & forbidden) && !admin_sid(sid);
     }
@@ -293,20 +304,23 @@ static int same_path(const wchar_t *a, const wchar_t *b)
     return CompareStringOrdinal(a, -1, b, -1, TRUE) == CSTR_EQUAL;
 }
 
-/* Step 6: dll is reached without links (its final path is the same), lies in program_files, and it and every folder
- * from it up to program_files (included) are admin-only (admin_only). 1: protected. */
-static int protected_dll(const wchar_t *dll, const wchar_t *program_files)
+/* path (a file or a folder) is reached without links (its final path is the same), lies in program_files (or is it),
+ * and it and every folder from it up to program_files (included) are admin-only (admin_only). 1: protected. */
+static int protected_path(const wchar_t *path, const wchar_t *program_files)
 {
     static wchar_t real[LONG_PATH], root[LONG_PATH];
-    if (!final_path(dll, real, (DWORD)COUNT(real)) || !same_path(real, dll))
+    if (!final_path(path, real, (DWORD)COUNT(real)) || !same_path(real, path))
         return 0;
     if (!final_path(program_files, root, (DWORD)COUNT(root)))
         return 0;
     size_t r = wcslen(root);
-    if (r < 3 || wcslen(real) <= r + 1 || real[r] != L'\\' ||
+    if (r < 3 || wcslen(real) < r || (wcslen(real) > r && real[r] != L'\\') ||
         CompareStringOrdinal(real, (int)r, root, (int)r, TRUE) != CSTR_EQUAL)
         return 0;
-    for (int folder = 0;; folder = 1) {
+    DWORD attributes = GetFileAttributesW(real);
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+        return 0;
+    for (int folder = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;; folder = 1) {
         if (!admin_only(real, folder))
             return 0;
         if (wcslen(real) == r)  /* Program Files itself, checked too */
@@ -318,15 +332,57 @@ static int protected_dll(const wchar_t *dll, const wchar_t *program_files)
     }
 }
 
+/* 1: there, 0: not there, -1: cannot tell (which fails, as any error). */
+static int present(const wchar_t *path)
+{
+    if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES)
+        return 1;
+    DWORD error = GetLastError();
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? 0 : -1;
+}
+
+/* Step 6 on the whole install: the code loaded as SYSTEM. In python (this folder, python312.dll's): python312.dll, Lib,
+ * Lib\site-packages and DLLs always, python3.dll and the vcruntime DLLs when there; in install: grillo and
+ * grillo\__main__.py always, nativo when there. As secure_desktop.CODE_REQUIRED / CODE_OPTIONAL. Files below these
+ * folders are not checked one by one: in an admin-only folder (inherit-only ACEs included) only an administrator can
+ * change them. 1: protected. */
+static int protected_install(const wchar_t *python, const wchar_t *install, const wchar_t *program_files)
+{
+    /* {NULL: in python, "": in install; the name} */
+    static const wchar_t *REQUIRED_PARTS[][2] = {{NULL, L"python312.dll"}, {NULL, L"Lib"},
+                                                 {NULL, L"Lib\\site-packages"}, {NULL, L"DLLs"}, {L"", L"grillo"},
+                                                 {L"", L"grillo\\__main__.py"}};
+    static const wchar_t *OPTIONAL_PARTS[][2] = {{NULL, L"python3.dll"}, {NULL, L"vcruntime140.dll"},
+                                                 {NULL, L"vcruntime140_1.dll"}, {L"", L"nativo"}};
+    static wchar_t path[LONG_PATH];
+    for (size_t i = 0; i < COUNT(REQUIRED_PARTS) + COUNT(OPTIONAL_PARTS); i++) {
+        int required = i < COUNT(REQUIRED_PARTS);
+        const wchar_t *const *part = required ? REQUIRED_PARTS[i] : OPTIONAL_PARTS[i - COUNT(REQUIRED_PARTS)];
+        if (_snwprintf_s(path, COUNT(path), _TRUNCATE, L"%s\\%s", part[0] ? install : python, part[1]) < 0)
+            return 0;
+        int there = present(path);
+        if (there < 0 || (required && !there))
+            return 0;
+        if (there && !protected_path(path, program_files))
+            return 0;
+    }
+    return 1;
+}
+
 #ifdef GRILLO_PROVA
-/* The test build: step 6 only, on GRILLO_PROVA_FILE; Program Files from HKLM, or GRILLO_PROVA_ROOT if set. */
+/* The test build: step 6 only. On the install named by GRILLO_PROVA_INSTALL (its python folder), or else on the file
+ * or folder named by GRILLO_PROVA_FILE; Program Files from HKLM, or GRILLO_PROVA_ROOT if set. */
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, int show)
 {
     (void)instance; (void)previous; (void)command_line; (void)show;
-    static wchar_t file[LONG_PATH], windows[MAX_PATH], drive[3], program_files[LONG_PATH];
+    static wchar_t file[LONG_PATH], install[LONG_PATH], python[LONG_PATH], windows[MAX_PATH], drive[3];
+    static wchar_t program_files[LONG_PATH];
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    DWORD whole = GetEnvironmentVariableW(L"GRILLO_PROVA_INSTALL", install, (DWORD)COUNT(install));
     DWORD n = GetEnvironmentVariableW(L"GRILLO_PROVA_FILE", file, (DWORD)COUNT(file));
-    if (n == 0 || n >= COUNT(file))
+    if (whole >= COUNT(install) || n >= COUNT(file) || (whole == 0 && n == 0))
+        return 122;
+    if (whole && _snwprintf_s(python, COUNT(python), _TRUNCATE, L"%s\\python", install) < 0)
         return 122;
     n = GetSystemWindowsDirectoryW(windows, (DWORD)COUNT(windows));
     if (n == 0 || n >= COUNT(windows) || windows[1] != L':')
@@ -339,7 +395,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         n = GetEnvironmentVariableW(L"ProgramFiles", program_files, (DWORD)COUNT(program_files));
     if (n == 0 || n >= COUNT(program_files))
         return USER_CAN_CHANGE;
-    return protected_dll(file, program_files) ? 0 : USER_CAN_CHANGE;
+    if (whole)
+        return protected_install(python, install, program_files) ? 0 : USER_CAN_CHANGE;
+    return protected_path(file, program_files) ? 0 : USER_CAN_CHANGE;
 }
 #else
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, int show)
@@ -370,8 +428,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         return 122;
     if (_snwprintf_s(nativo, COUNT(nativo), _TRUNCATE, L"%s\\nativo", install) < 0)
         return 122;
-    AddDllDirectory(folder);
-    AddDllDirectory(nativo);  /* fails harmlessly if the folder is not there */
 
     n = GetSystemWindowsDirectoryW(windows, (DWORD)COUNT(windows));
     if (n == 0 || n >= COUNT(windows))
@@ -388,7 +444,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         return 122;
     if (!close_environment() ||
         !SetEnvironmentVariableW(L"SystemRoot", windows) || !SetEnvironmentVariableW(L"windir", windows) ||
-        !SetEnvironmentVariableW(L"COMSPEC", comspec) || !SetEnvironmentVariableW(L"PATH", search) ||
+        !SetEnvironmentVariableW(L"COMSPEC", comspec) || !SetEnvironmentVariableW(L"PATH", system) ||
         !SetEnvironmentVariableW(L"PATHEXT", PATHEXT) || !SetEnvironmentVariableW(L"SystemDrive", drive))
         return 123;
     set_folders(drive);
@@ -400,8 +456,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     /* Step 6: ProgramFiles was just set from HKLM (set_folders), never inherited. */
     static wchar_t program_files[LONG_PATH];
     n = GetEnvironmentVariableW(L"ProgramFiles", program_files, (DWORD)COUNT(program_files));
-    if (n == 0 || n >= COUNT(program_files) || !protected_dll(path, program_files))
+    if (n == 0 || n >= COUNT(program_files) || !protected_install(folder, install, program_files))
         return USER_CAN_CHANGE;
+    /* Step 3, only now that this folder and nativo are proven admin-only: DLLs there, and nativo in PATH. */
+    AddDllDirectory(folder);
+    AddDllDirectory(nativo);  /* fails harmlessly if the folder is not there */
+    if (!SetEnvironmentVariableW(L"PATH", search))
+        return 123;
     HMODULE python = LoadLibraryExW(path, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     if (!python)
         return 120;

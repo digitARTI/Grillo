@@ -95,8 +95,8 @@ def check(root: Path, is_system: Callable[[], bool], desktop_name: Callable[[], 
 
 
 def _session_account(session: int | None = None) -> str | None:
-    """The "DOMAIN\\user" of the user signed in to this process's session (or to session) (WTSQuerySessionInformationW: no privilege
-    needed, unlike WTSQueryUserToken, which fails for the copy Windows starts: its SYSTEM token has no
+    """The "DOMAIN\\user" of the user signed in to this process's session, or to session (WTSQuerySessionInformationW:
+    no privilege needed, unlike WTSQueryUserToken, which fails for the copy Windows starts: its SYSTEM token has no
     SeTcbPrivilege). None off Windows, without a user (an empty name) or on any error."""
     if sys.platform != "win32":
         return None
@@ -131,8 +131,12 @@ def _session_account(session: int | None = None) -> str | None:
     return f"{domain}\\{user}" if domain else user
 
 
+_SID_TYPE_USER = 1   # SidTypeUser
+
+
 def _account_sid(name: str) -> str | None:
-    """The SID (as text) of the account name (LookupAccountNameW on this computer), None if it is not found."""
+    """The SID (as text) of the user account name (LookupAccountNameW on this computer); None if it is not found or
+    is not a user (SidTypeUser)."""
     if sys.platform != "win32":
         return None
     from ctypes import POINTER, byref, c_void_p, c_wchar_p, create_string_buffer, create_unicode_buffer, wintypes
@@ -149,6 +153,8 @@ def _account_sid(name: str) -> str | None:
         return None
     sid, domain = create_string_buffer(size.value), create_unicode_buffer(domain_size.value)
     if not advapi32.LookupAccountNameW(None, name, sid, byref(size), domain, byref(domain_size), byref(use)):
+        return None
+    if use.value != _SID_TYPE_USER:   # a group, an alias, a well-known SID: never the session's user
         return None
     text = c_wchar_p()
     if not advapi32.ConvertSidToStringSidW(sid, byref(text)):
@@ -173,12 +179,26 @@ def session_user_sid() -> str | None:
     return sid if sid is not None and SID_RE.fullmatch(sid) else None
 
 
-def code_trusted(root: Path) -> bool:
-    """Grillo's code and Python's library can be changed only by SYSTEM, the administrators and TrustedInstaller
-    (elevation.admin_only: owner and DACL of the files and of every folder up to Program Files). No user token: the
-    copy cannot have one."""
-    return all(elevation.admin_only(str(path))
-               for path in (root / "grillo" / "__main__.py", root / "python" / "python312.dll"))
+# The code loaded as SYSTEM, as nativo/protetto/grillo_protetto.c checks it in step 6: always there, and there only in
+# some installs (checked when they are). Below these folders files are not checked one by one: in an admin-only
+# folder (owner and DACL, inherit-only ACEs included) only an administrator can change them.
+CODE_REQUIRED = (("grillo", "__main__.py"), ("grillo",), ("python", "python312.dll"), ("python", "Lib"),
+                 ("python", "Lib", "site-packages"), ("python", "DLLs"))
+CODE_OPTIONAL = (("nativo",), ("python", "python3.dll"), ("python", "vcruntime140.dll"),
+                 ("python", "vcruntime140_1.dll"))
+
+
+def code_trusted(root: Path, program_files: str | None = None) -> bool:
+    """Grillo's code, Python's library and DLLs, and nativo can be changed only by SYSTEM, the administrators and
+    TrustedInstaller (elevation.admin_only: owner and DACL of each and of every folder up to Program Files;
+    program_files for the tests). A second net: the launcher already checked the same before loading Python. No user
+    token: the copy cannot have one. Any error: False."""
+    try:
+        paths = [root.joinpath(*parts) for parts in CODE_REQUIRED]
+        paths += [root.joinpath(*parts) for parts in CODE_OPTIONAL if os.path.lexists(root.joinpath(*parts))]
+        return all(elevation.admin_only(str(path), program_files) for path in paths)
+    except Exception:   # before the checks pass nothing is written, not even to the log
+        return False
 
 
 def clean_environment(environ: MutableMapping[str, str], folder: Callable[[str], Path | None]) -> None:

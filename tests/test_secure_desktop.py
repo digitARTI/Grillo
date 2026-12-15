@@ -339,6 +339,9 @@ def test_session_helpers_on_windows():
         system_task.user_sid()))   # (USERDOMAIN over SSH says WORKGROUP)
     assert secure_desktop._account_sid(f"{domain}\\{name}") == system_task.user_sid()
     assert secure_desktop._account_sid("grillo-no-such-account-x") is None
+    for group in ("BUILTIN\\Users", "BUILTIN\\Administrators", "Everyone", "NT AUTHORITY\\SYSTEM",
+                  win32security.LookupAccountSid(None, win32security.ConvertStringSidToSid("S-1-5-32-545"))[0]):
+        assert secure_desktop._account_sid(group) is None, group   # a group, an alias, a well-known SID: not a user
     users = 0
     for session in win32ts.WTSEnumerateSessions(None):
         number = session["SessionId"]
@@ -368,20 +371,51 @@ def test_session_helpers_off_windows():
     assert secure_desktop.session_user_sid() is None
 
 
-def test_code_trusted_asks_admin_only_for_the_code_and_python(monkeypatch, tmp_path):
+CODE_REQUIRED = [("grillo", "__main__.py"), ("grillo",), ("python", "python312.dll"), ("python", "Lib"),
+                 ("python", "Lib", "site-packages"), ("python", "DLLs")]
+CODE_OPTIONAL = [("nativo",), ("python", "python3.dll"), ("python", "vcruntime140.dll"),
+                 ("python", "vcruntime140_1.dll")]
+
+
+def test_code_trusted_asks_admin_only_for_all_the_code_loaded_as_system(monkeypatch, tmp_path):
+    """Grillo's package and Python's library, DLLs and site-packages; nativo and Python's other DLLs when they are
+    there. Below those folders files are not checked one by one: changing them needs an administrator."""
     from grillo import elevation
 
     asked = []
     answers = {}
-    monkeypatch.setattr(elevation, "admin_only", lambda path: asked.append(path) or answers.get(path, True))
+
+    def admin_only(path, program_files=None):
+        asked.append((path, program_files))
+        return answers.get(path, True)
+    monkeypatch.setattr(elevation, "admin_only", admin_only)
+    required = [str(tmp_path.joinpath(*p)) for p in CODE_REQUIRED]
     assert secure_desktop.code_trusted(tmp_path) is True
-    expected = [str(tmp_path / "grillo" / "__main__.py"), str(tmp_path / "python" / "python312.dll")]
-    assert sorted(asked) == sorted(expected)
-    for path in expected:
+    assert sorted(p for p, _root in asked) == sorted(required)
+    assert {root for _p, root in asked} == {None}
+    (tmp_path / "nativo").mkdir()
+    (tmp_path / "python").mkdir()
+    for name in ("python3.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+        (tmp_path / "python" / name).write_bytes(b"MZ")
+    asked.clear()
+    assert secure_desktop.code_trusted(tmp_path, program_files="X:\\PF") is True
+    every = required + [str(tmp_path.joinpath(*p)) for p in CODE_OPTIONAL]
+    assert sorted(p for p, _root in asked) == sorted(every)
+    assert {root for _p, root in asked} == {"X:\\PF"}
+    for path in every:
         answers.clear()
         answers[path] = False
-        assert secure_desktop.code_trusted(tmp_path) is False
+        assert secure_desktop.code_trusted(tmp_path) is False, path
     assert not hasattr(secure_desktop, "_session_user_token")
+
+
+def test_code_trusted_never_raises(monkeypatch, tmp_path):
+    from grillo import elevation
+
+    def broken(_path, program_files=None):
+        raise OSError("x")
+    monkeypatch.setattr(elevation, "admin_only", broken)
+    assert secure_desktop.code_trusted(tmp_path) is False
 
 
 TRUSTED_INSTALLER = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
@@ -419,8 +453,18 @@ USERS, EVERYONE = "S-1-5-32-545", "S-1-1-0"
     (0, 0, 0x00080000, USERS, False, True),                       # WRITE_OWNER
     (0, 0, 0x0040, USERS, True, True),                            # FILE_DELETE_CHILD: on a folder
     (0, 0, 0x0040, USERS, False, False),                          # but not on a file
-    (0, INHERIT_ONLY, GENERIC_ALL, USERS, True, False),           # inherit-only: not for this object
-    (0, INHERIT_ONLY, GENERIC_ALL, "S-1-3-0", True, False),       # CREATOR OWNER, as on Program Files
+    (0, INHERIT_ONLY, GENERIC_ALL, USERS, True, True),            # inherit-only on a folder: what it will hold gets it
+    (0, INHERIT_ONLY | 0x02, 0x1301BF, USERS, True, True),        # (CI)(IO)(M): every subfolder modifiable
+    (0, INHERIT_ONLY, GENERIC_ALL, USERS, False, False),          # on a file it applies to nothing
+    (0, INHERIT_ONLY, GENERIC_READ | GENERIC_EXECUTE, USERS, True, False),
+    (0, INHERIT_ONLY, GENERIC_ALL, "S-1-5-18", True, False),
+    (0, INHERIT_ONLY, GENERIC_ALL, TRUSTED_INSTALLER, True, False),
+    (0, INHERIT_ONLY, GENERIC_ALL, "S-1-3-0", True, False),       # CREATOR OWNER, as on Program Files: only an
+                                                                  # administrator creates in an admin-only folder
+    (0, INHERIT_ONLY, READ_EXECUTE, "S-1-3-4", True, True),       # OWNER RIGHTS is inherited as it is
+    (1, INHERIT_ONLY, GENERIC_ALL, USERS, True, False),           # an inherited deny takes away
+    (9, INHERIT_ONLY, 0x0002, None, True, True),                  # other allow types: by the mask
+    (9, INHERIT_ONLY, 0x0002, None, False, False),
     (0, 0, READ_EXECUTE, "S-1-3-0", True, True),                  # CREATOR OWNER that applies: never
     (0, 0, READ_EXECUTE, "S-1-3-4", False, True),                 # OWNER RIGHTS that applies: never
     (0, 0, GENERIC_WRITE, None, False, True),                     # a SID that could not be read
@@ -444,6 +488,27 @@ def test_entry_can_change(kind, flags, mask, sid, folder, changes):
     from grillo import elevation
 
     assert elevation.entry_can_change(kind, flags, mask, sid, folder) is changes
+
+
+def test_the_default_program_files_dacl_passes():
+    """C:\\Program Files as Windows 10 makes it (owner TrustedInstaller): (A;OICIIO;GA;;;CO)(A;OICIIO;GA;;;SY)
+    (A;;0x1301bf;;;SY)(A;OICIIO;GA;;;BA)(A;;0x1301bf;;;BA)(A;OICIIO;GXGR;;;BU)(A;;0x1200a9;;;BU)(A;CIIO;GA;;;TI)
+    (A;;FA;;;TI)(A;;0x1200a9;;;AC)(A;OICIIO;GXGR;;;AC)(A;;0x1200a9;;;S-1-15-2-2)(A;OICIIO;GXGR;;;S-1-15-2-2)."""
+    from grillo import elevation
+
+    oici_io, ci_io = 0x01 | 0x02 | INHERIT_ONLY, 0x02 | INHERIT_ONLY
+    packages, restricted = "S-1-15-2-1", "S-1-15-2-2"
+    entries = [(0, oici_io, GENERIC_ALL, "S-1-3-0"), (0, oici_io, GENERIC_ALL, "S-1-5-18"),
+               (0, 0, 0x1301BF, "S-1-5-18"),
+               (0, oici_io, GENERIC_ALL, "S-1-5-32-544"), (0, 0, 0x1301BF, "S-1-5-32-544"),
+               (0, oici_io, GENERIC_READ | GENERIC_EXECUTE, USERS), (0, 0, READ_EXECUTE, USERS),
+               (0, ci_io, GENERIC_ALL, TRUSTED_INSTALLER), (0, 0, 0x1F01FF, TRUSTED_INSTALLER),
+               (0, 0, READ_EXECUTE, packages), (0, oici_io, GENERIC_READ | GENERIC_EXECUTE, packages),
+               (0, 0, READ_EXECUTE, restricted), (0, oici_io, GENERIC_READ | GENERIC_EXECUTE, restricted)]
+    assert elevation.admin_owner(TRUSTED_INSTALLER)
+    assert not any(elevation.entry_can_change(*entry, True) for entry in entries)
+    inherited = [(kind, flags | 0x10, mask, sid) for kind, flags, mask, sid in entries]   # INHERITED_ACE, as below it
+    assert not any(elevation.entry_can_change(*entry, True) for entry in inherited)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="off Windows only")

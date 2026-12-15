@@ -68,11 +68,16 @@ def path_check(tmp_path_factory):
         pytest.skip("MSVC is not installed")
     assert done.returncode == 0 and out.is_file(), done
 
-    def check(path: Path, root: Path | None = None) -> int:
-        env = {**os.environ, "GRILLO_PROVA_FILE": str(path)}
-        env.pop("GRILLO_PROVA_ROOT", None)
+    def check(path: Path | None, root: Path | None = None, install: Path | None = None) -> int:
+        env = {**os.environ}
+        for name in ("GRILLO_PROVA_FILE", "GRILLO_PROVA_ROOT", "GRILLO_PROVA_INSTALL"):
+            env.pop(name, None)
+        if path is not None:
+            env["GRILLO_PROVA_FILE"] = str(path)
         if root is not None:
             env["GRILLO_PROVA_ROOT"] = str(root)
+        if install is not None:   # the whole step 6 on an install: python312.dll and the other code (I2)
+            env["GRILLO_PROVA_INSTALL"] = str(install)
         return subprocess.run([str(out)], env=env, capture_output=True, timeout=30).returncode
     return check
 
@@ -201,13 +206,14 @@ def test_admin_only_tree_passes(path_check, tree):
 
 
 def test_admin_only_ignores_inherit_only_creator_owner_and_deny(path_check, tree):
+    """An inherit-only CREATOR OWNER (as on Program Files: only an administrator creates in an admin-only folder) and
+    a deny ACE do not count."""
     import ntsecuritycon as n
     import win32security
 
     set_, good, _all_good, (root, sub, dll), _me = tree
     set_(root, TRUSTED_INSTALLER, good + [(CREATOR_OWNER, n.GENERIC_ALL, n.OBJECT_INHERIT_ACE | n.CONTAINER_INHERIT_ACE
-                                                                          | n.INHERIT_ONLY_ACE),
-                                          (USERS, n.GENERIC_ALL, n.OBJECT_INHERIT_ACE | n.INHERIT_ONLY_ACE)])
+                                                                          | n.INHERIT_ONLY_ACE)])
     dacl = win32security.ACL()
     # (a deny of everything to Everyone would deny reading the security too: that fails, as any error does)
     dacl.AddAccessDeniedAce(win32security.ACL_REVISION_DS, n.FILE_WRITE_DATA | n.DELETE,
@@ -216,6 +222,35 @@ def test_admin_only_ignores_inherit_only_creator_owner_and_deny(path_check, tree
         dacl.AddAccessAllowedAce(win32security.ACL_REVISION_DS, mask, win32security.ConvertStringSidToSid(sid))
     win32security.SetNamedSecurityInfo(str(dll), win32security.SE_FILE_OBJECT, win32security.DACL_SECURITY_INFORMATION
                                        | win32security.PROTECTED_DACL_SECURITY_INFORMATION, None, None, dacl, None)
+    assert _both(path_check, root, dll) == 0
+
+
+MODIFY = 0x1301BF
+
+
+@pytest.mark.parametrize("where, ace_flags", [("sub", "CI IO"), ("sub", "OI IO"), ("sub", "OI CI IO"),
+                                              ("root", "OI IO"), ("root", "CI IO")])
+def test_admin_only_refuses_an_inherit_only_change_right_for_users(path_check, tree, where, ace_flags):
+    """Users:(CI)(IO)(M) on the DLL's folder: the DLL and the chain look fine, but Lib, DLLs and site-packages would
+    get a real Modify ACE. What a folder hands down counts as what it gives."""
+    import ntsecuritycon as n
+
+    set_, good, _all_good, (root, sub, dll), _me = tree
+    bits = {"OI": n.OBJECT_INHERIT_ACE, "CI": n.CONTAINER_INHERIT_ACE, "IO": n.INHERIT_ONLY_ACE}
+    flags = 0
+    for word in ace_flags.split():
+        flags |= bits[word]
+    path, owner = {"sub": (sub, ADMINS), "root": (root, TRUSTED_INSTALLER)}[where]
+    set_(path, owner, good + [(USERS, MODIFY, flags)])
+    assert _both(path_check, root, dll) == USER_CAN_CHANGE
+
+
+def test_admin_only_accepts_an_inherit_only_read_for_users(path_check, tree):
+    import ntsecuritycon as n
+
+    set_, good, _all_good, (root, sub, dll), _me = tree
+    set_(sub, ADMINS, good + [(USERS, n.GENERIC_READ | n.GENERIC_EXECUTE,
+                               n.OBJECT_INHERIT_ACE | n.CONTAINER_INHERIT_ACE | n.INHERIT_ONLY_ACE)])
     assert _both(path_check, root, dll) == 0
 
 
@@ -273,6 +308,99 @@ def test_admin_only_refuses_what_is_outside_the_root(path_check, tree, tmp_path)
     _set, _good, _all_good, (root, sub, dll), _me = tree
     assert _both(path_check, sub / "nothing", dll) == USER_CAN_CHANGE   # not under that root
     assert _both(path_check, root, sub / "missing.dll") == USER_CAN_CHANGE
+
+
+def test_program_files_and_folders_under_it_pass_read_only(path_check):
+    """The real C:\\Program Files and folders Windows made under it (owned by TrustedInstaller or Administrators),
+    only read: the default ACL, with its inherit-only CREATOR OWNER, passes in C and in Python."""
+    from grillo import elevation
+
+    base = Path(os.environ.get("ProgramW6432") or os.environ["ProgramFiles"])
+    names = ["Windows NT", "Windows NT/Accessories", "Common Files", "Windows Defender", "Windows Mail",
+             "Internet Explorer"]
+    folders = [base / name for name in names if (base / name).is_dir()]
+    if not folders:
+        pytest.skip("no known folder in Program Files")
+    assert path_check(base) == 0 and elevation.admin_only(str(base)) is True
+    verdicts = {folder: (path_check(folder), elevation.admin_only(str(folder))) for folder in folders}
+    for folder, (c, python) in verdicts.items():
+        assert (c == 0) is python, folder
+    assert any(python for _c, python in verdicts.values()), verdicts
+
+
+@pytest.fixture
+def install(tree):
+    """A whole install under the fake Program Files of tree: Grillo\\python (python312.dll, python3.dll,
+    vcruntime140.dll, vcruntime140_1.dll, Lib\\site-packages, DLLs), Grillo\\grillo\\__main__.py, Grillo\\nativo; every
+    folder and file admin-only. Yields set_, good, the fake Program Files and the install folder."""
+    set_, good, _all_good, (root, sub, dll), me = tree
+    grillo = root / "Grillo"
+    files = ["python/python312.dll", "python/python3.dll", "python/vcruntime140.dll", "python/vcruntime140_1.dll",
+             "grillo/__main__.py"]
+    folders = ["python", "python/Lib", "python/Lib/site-packages", "python/DLLs", "grillo", "nativo"]
+    made = [grillo] + [grillo / f for f in folders] + [grillo / f for f in files]
+    for path in made:
+        if path.suffix:
+            path.write_bytes(b"MZ")
+        else:
+            path.mkdir()
+    for path in made:
+        set_(path, ADMINS, good)
+    try:
+        yield set_, good, root, grillo
+    finally:
+        for path in reversed(made):
+            if path.exists():   # some tests remove a part
+                set_(path, me, [(me, 0x1F01FF, 0)])
+
+
+def _whole(path_check, root, grillo) -> int:
+    """The launcher's whole step 6 and secure_desktop.code_trusted, which must agree."""
+    from grillo import secure_desktop
+
+    c = path_check(None, root, install=grillo)
+    python = secure_desktop.code_trusted(grillo, program_files=str(root))
+    assert (c == 0) is python, (c, python)
+    return c
+
+
+def test_the_whole_install_passes(path_check, install):
+    _set, _good, root, grillo = install
+    assert _whole(path_check, root, grillo) == 0
+
+
+@pytest.mark.parametrize("part", ["python/Lib", "python/Lib/site-packages", "python/DLLs", "grillo", "nativo",
+                                  "python/python3.dll", "python/vcruntime140.dll", "python/vcruntime140_1.dll",
+                                  "grillo/__main__.py", "python/python312.dll"])
+def test_the_whole_install_refuses_a_part_users_can_change(path_check, install, part):
+    """Code loaded as SYSTEM outside python312.dll's chain: nativo is added to the DLL folders, grillo is imported
+    before Python's own check runs, Lib and DLLs are the library. Each must be admin-only, or 132."""
+    set_, good, root, grillo = install
+    set_(grillo / part, ADMINS, good + [(USERS, MODIFY, 0)])
+    assert _whole(path_check, root, grillo) == USER_CAN_CHANGE
+
+
+@pytest.mark.parametrize("part", ["nativo", "python/python3.dll", "python/vcruntime140.dll",
+                                  "python/vcruntime140_1.dll"])
+def test_the_whole_install_without_an_optional_part(path_check, install, part):
+    import shutil as _shutil
+
+    _set, _good, root, grillo = install
+    target = grillo / part
+    if target.is_dir():
+        _shutil.rmtree(target)
+    else:
+        target.unlink()
+    assert _whole(path_check, root, grillo) == 0
+
+
+@pytest.mark.parametrize("part", ["python/Lib", "python/Lib/site-packages", "python/DLLs", "grillo"])
+def test_the_whole_install_needs_the_library_and_grillo(path_check, install, part):
+    import shutil as _shutil
+
+    _set, _good, root, grillo = install
+    _shutil.rmtree(grillo / part)
+    assert _whole(path_check, root, grillo) == USER_CAN_CHANGE
 
 
 def test_the_real_install_layout_passes_if_present(path_check):

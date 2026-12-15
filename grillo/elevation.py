@@ -318,10 +318,15 @@ def admin_owner(sid: str | None) -> bool:
 
 def entry_can_change(kind: int, flags: int, mask: int, sid: str | None, folder: bool) -> bool:
     """Whether one ACE of a DACL (type, flags, access mask, SID as text or None) could let someone other than SYSTEM,
-    Administrators and TrustedInstaller change the object (a folder: also delete what it holds). Inherit-only ACEs
-    do not apply to the object; deny ACEs and the label only take away; any other allow-type ACE with a change right
-    counts whoever it names; CREATOR OWNER and OWNER RIGHTS always count; an unknown type counts."""
-    if flags & _INHERIT_ONLY_ACE or kind in _IGNORED:
+    Administrators and TrustedInstaller change the object (a folder: also delete what it holds, or what it hands down
+    to the files and folders it holds). Deny ACEs and the label only take away. On a folder an inherit-only ACE is
+    judged as one that applies (Users:(CI)(IO)(M) makes every subfolder, Lib and site-packages too, modifiable), except
+    an inherit-only CREATOR OWNER: it becomes whoever creates, and only an administrator creates in an admin-only
+    folder; on a file an inherit-only ACE applies to nothing. Any other allow-type ACE with a change right counts
+    whoever it names; CREATOR OWNER and OWNER RIGHTS otherwise always count; an unknown type counts."""
+    if kind in _IGNORED:
+        return False
+    if flags & _INHERIT_ONLY_ACE and (not folder or (kind == _ACCESS_ALLOWED and sid == _CREATOR_OWNER)):
         return False
     change = bool(_mapped(mask) & (_CHANGE | (_DELETE_CHILD if folder else 0)))
     if kind == _ACCESS_ALLOWED:
@@ -410,11 +415,11 @@ def _program_files() -> str | None:
 
 
 def admin_only(path: str, program_files: str | None = None) -> bool:
-    """True only if path is a file in Program Files (ProgramFilesDir of HKLM; program_files instead, for the tests),
-    reached without links or junctions, and the file and every folder from it up to Program Files (included) are
-    owned by SYSTEM, Administrators or TrustedInstaller and have a DACL in which no ACE that applies could let anyone
-    else change them (entry_can_change). No user token needed: the rule of grillo_protetto.c, step 6. Any error:
-    False."""
+    """True only if path is a file or a folder in Program Files, or Program Files itself (ProgramFilesDir of HKLM;
+    program_files instead, for the tests), reached without links or junctions, and it and every folder from it up to
+    Program Files (included) are owned by SYSTEM, Administrators or TrustedInstaller and have a DACL in which no ACE
+    could let anyone else change them or, for a folder, what it holds (entry_can_change). No user token needed: the
+    rule of grillo_protetto.c, step 6. Any error: False."""
     try:
         if sys.platform != "win32" or not path:
             return False
@@ -425,9 +430,11 @@ def admin_only(path: str, program_files: str | None = None) -> bool:
         real = _resolve(path)
         if ntpath.normcase(real) != ntpath.normcase(ntpath.abspath(path)):   # a link or a junction on the way
             return False
-        if len(root) < 3 or not ntpath.normcase(real).startswith(root + "\\") or not os.path.isfile(real):
+        inside = ntpath.normcase(real).rstrip("\\")
+        if len(root) < 3 or not (inside == root or inside.startswith(root + "\\")) or \
+                not (os.path.isfile(real) or os.path.isdir(real)):
             return False
-        here, folder = real, False
+        here, folder = real, os.path.isdir(real)
         while True:
             owner, entries = _file_security(here)
             if not admin_owner(owner) or entries is None or \
