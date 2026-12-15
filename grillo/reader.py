@@ -21,6 +21,7 @@ import threading
 import time
 from collections import deque
 from ctypes import wintypes
+from dataclasses import dataclass
 from typing import Callable
 
 from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, review, receivers, touchpad, web
@@ -118,6 +119,7 @@ SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
 SLOW_READING = 1.5  # seconds after which Grillo+B says it is still reading (an MMC console takes 3-5 s)
+PRESSED_EVERY, PRESSED_WAIT = 0.05, 0.5  # seconds, macOS: how often and how long a tick just pressed is looked at
 LATE_VALUE = 0.4  # seconds, macOS: a drop-down button gets the value chosen in its menu a little after the menu closes
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
 AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
@@ -499,6 +501,16 @@ def _already_said(value, heard: str) -> bool:
     return any(f and re.search(rf"(?<!\w){re.escape(f)}(?!\w)", heard) for f in forms)
 
 
+@dataclass(frozen=True)
+class Pressed:
+    """A check box or a radio button of the page that the reader has pressed, and its states before (macOS)."""
+
+    element: object
+    rid: int
+    before: list[str]
+    when: float
+
+
 class Reader:
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True,
                  secure: bool = False):
@@ -650,6 +662,8 @@ class Reader:
         self._deferred: tuple[dict, float] | None = None  # a passing element, and since when it has been seen
         self._read: tuple[int, float] | None = None  # after an arrow in the text: (unit, when)
         self._nav = None                   # object of object navigation (None: the focus)
+        self._pressed: Pressed | None = None  # macOS: the tick of the page whose new state is still to be said
+        self._pressed_look = 0.0           # and when to look at it
         self._active: tuple[float, list[str]] | None = None  # object just activated: (when, earlier state)
         self._found: list = []           # results of the last search
         self._console_a = -CONSOLE_FOLLOW_UP  # when the last console output arrived
@@ -776,6 +790,7 @@ class Reader:
                 log.exception("System meter")
             deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
                                     self._active[0] + AFTER_KEY if self._active else 0.0,
+                                    self._pressed_look if self._pressed else 0.0,
                                     self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
                                     self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
                                     (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
@@ -792,6 +807,8 @@ class Reader:
                         self._cursor(now)
                     if self._active and now >= self._active[0] + AFTER_KEY:
                         self._activated()
+                    if self._pressed and now >= self._pressed_look:
+                        self._after_press()
                     if self._spoken_choice and now >= self._spoken_choice[1] + AFTER_CHOICE:
                         self._suggestion()
                     if self._verify and now >= self._verify:
@@ -1706,6 +1723,8 @@ class Reader:
         new_ones = changes(d, [s for s in states(d) if s not in before], self._vk in _ARROWS)
         self._last_element = d
         if new_ones:
+            if platform.MAC and self._pressed and self._pressed.rid == d.get("rid"):
+                self._pressed = None  # said here
             log.info("Changed: %s", new_ones)
             self.voice.say(", ".join(new_ones), since=self._key_at)
             if not self.braille.with_cursor():
@@ -1769,14 +1788,49 @@ class Reader:
         if self.web is None:
             return
         self._key_at, self._read, self._word = t, None, ""
+        self._pressed = None
         self.voice.origin = t
         to_activate = self.web.quick(ctrl_alt, shift, vk, t)
         if to_activate is not None:
             self._nav = to_activate
+            before = _describe(to_activate) if platform.MAC else None  # once pressed, it may have changed already
             self.object_activate()
+            if before and self._active and self._active[0] == self._key_at:  # pressed
+                self._follow_press(to_activate, before)
             # In a page the confirmation is what the page does (a link opens, a
             # message appears): "Fatto" ("Done") would be said on top, and would cover that very message.
             self._silent = True
+
+    def _follow_press(self, element, d: dict) -> None:
+        """macOS: an element of the page (d: its card before) has been pressed. The new state of a check box or a
+        radio button is looked for, as not every browser notifies it (Chrome)."""
+        if not d.get("ha_spunta") and d.get("tipo") != _RADIO:
+            return
+        when, self._active = self._active[0], None  # _after_press in place of _activated
+        self._pressed, self._pressed_look = Pressed(element, d["rid"], states(d), when), when + PRESSED_EVERY
+        self.web.expect_focus((d["rid"],))  # the focus that goes there does not say it: only its new state is said
+
+    def _after_press(self) -> None:
+        """Says the new state of the element just pressed, if a look at the focus has not said it already."""
+        pressed, last = self._pressed, self._last_element or {}
+        has_focus = last.get("rid") == pressed.rid
+        if self._last_at > pressed.when and not has_focus:
+            self._pressed = None  # the page has moved the focus elsewhere: that is what was said
+            return
+        d = _describe(pressed.element)
+        new_ones = [s for s in states(d) if s not in pressed.before]
+        now = time.perf_counter()
+        if not new_ones and now - pressed.when < PRESSED_WAIT:
+            self._pressed_look = now + PRESSED_EVERY
+            return
+        self._pressed = None
+        if not new_ones:
+            return
+        if has_focus:
+            self._last_element = d  # the next look at the focus finds nothing new
+        log.info("Pressed: %s", new_ones)
+        # In the queue: if meanwhile the page announced something, it must not be cut.
+        self.voice.say(", ".join(new_ones), interrupt=False, since=pressed.when)
 
     def change_mode(self) -> None:
         self.web.change()

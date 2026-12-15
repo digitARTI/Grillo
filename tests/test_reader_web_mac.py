@@ -491,6 +491,121 @@ def test_enter_on_a_link_presses_it(language, mac, monkeypatch):
     assert mac.voice.spoken == []  # not "Done": what the page does is the answer
 
 
+class Tick:
+    """A check box or a radio button of the page, after the entries of `mac`: the browser changes it when it is pressed
+    (`late`: only with arrives()), and the reader says what is in `after`."""
+
+    def __init__(self, l, monkeypatch, role, before, after, late):
+        self.l, self.box = l, Node(role, AXTitle="Accetto", AXValue=before)
+        self.after, self.late, self.focused = after, late, False
+        monkeypatch.setattr(events, "focus_now", lambda: events.describe(self.box) if self.focused else l.now[0])
+        entry = _entry("Accetto", ax.uia_type(role, None), tab=True)
+        entry.el, entry.rid = self.box, (ax.identity(self.box),)
+        l.engine.index.voices.append(entry)
+        l.engine.index.by_rid[entry.rid] = len(l.engine.index.voices) - 1
+        monkeypatch.setattr(ax, "attr_actions", lambda el: ["AXPress"])
+        monkeypatch.setattr(ax, "perform", lambda el, action, late: self.late or self.arrives() or True)
+
+    def arrives(self):
+        self.box.values["AXValue"] = self.after
+
+    def look(self):
+        """A notification about it: the reader looks at the focus."""
+        self.focused = True
+        self.l._on_signal("focus", time.perf_counter())
+        self.l.pump()
+
+    def settle(self):
+        """What the reader has put off, as its thread does."""
+        l = self.l
+        while l._verify or l._active or l._pressed:
+            time.sleep(0.01)
+            now = time.perf_counter()
+            if l._active and now >= l._active[0] + reader.AFTER_KEY:
+                l._activated()
+            if l._pressed and now >= l._pressed_look:
+                l._after_press()
+            if l._verify and now >= l._verify:
+                l._verify = 0.0
+                l._look_again()
+                l.pump()
+
+
+@pytest.fixture(params=[("AXCheckBox", 1, 0, "not checked"), ("AXCheckBox", 0, 1, "checked"),
+                        ("AXRadioButton", 0, 1, "selected")], ids=lambda p: p[-1].replace(" ", "-"))
+def tick(request, mac, fake_ax, monkeypatch):  # noqa: F811
+    """The cursor of the page is on it, the focus is still on the page."""
+    role, before, after, state = request.param
+    mac.focus(PAGE)
+    t = Tick(mac, monkeypatch, role, before, after, late=False)
+    t.state = _(state)
+    mac.web.cursor = len(mac.engine.index.voices) - 1
+    return t
+
+
+@pytest.mark.parametrize("focused", ["already", "before", "after", "never"])
+def test_a_tick_changed_in_chrome_is_said_once(tick, focused):
+    """It changes at once, and only a focus event comes, if any."""
+    if focused == "already":
+        tick.l.web.expect_focus((ax.identity(tick.box),))
+        tick.look()
+    assert press(tick.l, "spazio") == []
+    if focused == "before":
+        tick.look()
+    tick.settle()
+    if focused == "after":
+        tick.look()
+        tick.settle()
+    assert tick.l.voice.spoken == [tick.state]
+    assert tick.l.keys.quick_ones == web._NAVIGATION_KEYS
+
+
+def test_a_tick_that_changes_late_is_said_once(tick):
+    """Safari and Firefox: a notification says it, when the reader may have looked already."""
+    tick.late = True
+    tick.l.web.expect_focus((ax.identity(tick.box),))
+    tick.look()
+    press(tick.l, "invio")
+    tick.look()
+    assert tick.l.voice.spoken == []
+    tick.arrives()
+    tick.look()
+    tick.settle()
+    assert tick.l.voice.spoken == [tick.state]
+
+
+def test_a_tick_that_does_not_change_is_not_said(tick):
+    tick.late = True
+    press(tick.l, "spazio")
+    begin = time.perf_counter()
+    tick.settle()
+    assert tick.l.voice.spoken == [] and time.perf_counter() - begin < 1
+
+
+def test_a_tick_that_moves_the_focus_says_only_where_it_went(tick):
+    tick.late = True
+    press(tick.l, "spazio")
+    tick.l.focus(LINK)
+    tick.arrives()
+    tick.settle()
+    assert tick.l.voice.spoken == [said(LINK)]
+
+
+def test_a_key_after_a_tick_takes_its_place(tick):
+    tick.late = True
+    press(tick.l, "spazio")
+    tick.arrives()
+    spoken = press(tick.l, "su")
+    tick.settle()
+    assert tick.l.voice.spoken == spoken
+
+
+def test_a_tick_that_cannot_be_pressed(tick, monkeypatch):
+    monkeypatch.setattr(events, "activate", lambda el: False)
+    assert press(tick.l, "spazio") == [_("I can't activate it")]
+    assert tick.l._pressed is None
+
+
 def test_a_browser_that_hangs_does_not_hold_enter(mac, monkeypatch):
     import threading
 
