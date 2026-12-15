@@ -2615,6 +2615,14 @@ msgstr "Avanzamento"
 msgid "Pronunciation &dictionary…"
 msgstr "&Dizionario di pronuncia…"
 
+#: grillo/reader.py
+msgid ""
+"Protected field: macOS keeps the keys for itself. Grillo's commands do not work until you leave "
+"it with Tab."
+msgstr ""
+"Campo protetto: macOS tiene i tasti per sé. I comandi di Grillo non funzionano finché non ne esci"
+" con Tab."
+
 #: grillo/tools.py
 msgid "Put the PC to sleep"
 msgstr "Sospendo il PC"

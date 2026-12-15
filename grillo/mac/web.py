@@ -84,7 +84,8 @@ def _entry(el, values: list) -> web.Entry:
     v.kind = web._FIELD if role == "AXTextArea" else ax.uia_type(role, subrole)  # in a page it is a field
     v.level = int(value) if role == "AXHeading" and isinstance(value, (int, float)) else 0
     v.ref, v.aria = _LANDMARKS.get(subrole, (0, ""))
-    v.tab = v.kind in _WITH_TAB
+    # Not a password: with the focus there macOS turns on secure input, and the next letters would be typed into it.
+    v.tab = v.kind in _WITH_TAB and subrole != "AXSecureTextField"
     return v
 
 

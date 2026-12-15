@@ -218,6 +218,8 @@ touchpad](#the-rotor-on-the-touchpad))
     elements.
   - Live regions, the parts of a page that change by themselves, are read when they change. If something was added at
     the end, as in a chat, you hear only that. The urgent ones interrupt the voice.
+  - F and E reach a password field without putting the focus in it: Enter does that. There macOS keeps the keys for
+    itself, and Grillo's commands do not work until you leave the field with Tab. You hear it in every app.
   - Not all the commands of this guide work on the Mac: screen review, the text read from the pixels, the touchpad
     rotor, the status bar, the questions to the model and the braille display are among those missing. The whole list
     is in [macos.md](macos.md#not-yet-in-the-mac-reader).

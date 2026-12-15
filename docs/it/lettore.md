@@ -222,6 +222,8 @@ touchpad](#il-rotore-sul-touchpad))
     Wikipedia da 27.000 elementi.
   - Le parti della pagina che cambiano da sole (live region) si leggono quando cambiano. Se si è aggiunto
     qualcosa in fondo, come in una chat, si sente solo quello. Quelle urgenti interrompono la voce.
+  - F ed E arrivano su un campo password senza metterci il fuoco: lo fa Invio. Lì macOS tiene i tasti per sé, e i
+    comandi di Grillo non funzionano finché non si esce dal campo con Tab. Lo si sente in ogni app.
   - Sul Mac non funzionano tutti i comandi di questa guida: mancano tra gli altri la revisione dello schermo, le
     scritte lette dai pixel, il rotore sul touchpad, la barra di stato, le domande al modello e la barra braille.
     L'elenco completo è in [macos.md](../macos.md#not-yet-in-the-mac-reader) (in inglese).

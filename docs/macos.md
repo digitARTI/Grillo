@@ -32,6 +32,9 @@ Grillo + F5 hands the Mac to VoiceOver, and back.
   next link, F the next field, T the next table, with Shift backwards; the up and down arrows move one element at a
   time; Enter or Space activates. The rotor has headings, links, fields, buttons and landmarks.
 - In a text field the letters go to the field. Esc goes back to browse mode, Grillo + Space changes mode by hand.
+- In a password field macOS keeps the keys for itself, in every app: Grillo says so, and its commands do not work until
+  you leave the field with Tab. On a page F and E only bring you to the field, so the letters are never typed into it:
+  Enter puts the focus there.
 - In tables **Ctrl + Option + arrows** move one cell at a time. When the column changes you hear its header first.
 - The parts of a page that change by themselves (live regions: a notice, a new message in a chat) are read when they
   change. The urgent ones interrupt what is being said.

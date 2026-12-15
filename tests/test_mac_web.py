@@ -193,7 +193,7 @@ def test_headings_landmarks_and_fields(index):
     assert key(index, "f") == ["Nome", "Accetto", "Sì", "Paese", "Note", "Segreto", "Cerca"]
     assert key(index, "e") == ["Nome", "Note", "Segreto", "Cerca"]
     assert names(index, lambda v: v.tab) == ["Uno", "Logo", "un link in grassetto", "Titolo link", "", "Nome",
-                                             "Accetto", "Sì", "Paese", "Note", "Segreto", "Cerca", "Premi"]
+                                             "Accetto", "Sì", "Paese", "Note", "Cerca", "Premi"]  # not the password
 
 
 def test_every_landmark_has_its_name(browser):
@@ -623,6 +623,13 @@ def test_focus_scroll_and_card(browser):
     engine.scroll_to(box)
     assert browser.done == [(box, "AXFocused", True), (box, "AXScrollToVisible")]
     assert engine.table_size(box) is None and engine.table_cell(box, (0, 1)) == "outside"
+
+
+def test_a_password_field_is_reached_without_the_focus(browser):
+    """With the focus there macOS turns on secure input, and Grillo hears no more keys: only Enter moves it."""
+    browser.show(sample_page("chrome"))
+    fields = {v.name: v.tab for v in AxEngine().build(WINDOW).voices if v.kind == web._FIELD}
+    assert fields == {"Nome": True, "Note": True, "Segreto": False, "Cerca": True}
 
 
 def test_only_a_drop_down_menu_opens(browser):

@@ -120,6 +120,8 @@ WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes p
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
 SLOW_READING = 1.5  # seconds after which Grillo+B says it is still reading (an MMC console takes 3-5 s)
 PRESSED_EVERY, PRESSED_WAIT = 0.05, 0.5  # seconds, macOS: how often and how long a tick just pressed is looked at
+# Seconds, macOS: how often and how long the name of a protected field is waited for before saying that it has the keys
+SECURE_EVERY, SECURE_WAIT = 0.1, 1.0
 LATE_VALUE = 0.4  # seconds, macOS: a drop-down button gets the value chosen in its menu a little after the menu closes
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
 AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
@@ -181,6 +183,7 @@ _JOBS = {
     "risposta_assistente": "_assistant_answer",
     "scelta": "_choice",
     "stato": "_state",
+    "tasti_protetti": "_keys_secured",
     "tastiera_rimessa": "_keyboard_restored",
     "tasto": "_key",
     "blocco": "_lock_key",
@@ -565,6 +568,7 @@ class Reader:
             self.signals.on_window = self._window_in_front
             self.signals.on_field = self._field_in_focus
             self.signals.on_menu_open = self._menu_over
+            self.keys.on_secure = lambda: self._q.put(("tasti_protetti",))
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
@@ -664,6 +668,8 @@ class Reader:
         self._nav = None                   # object of object navigation (None: the focus)
         self._pressed: Pressed | None = None  # macOS: the tick of the page whose new state is still to be said
         self._pressed_look = 0.0           # and when to look at it
+        self._secure_since = 0.0           # macOS: when secure input was noticed (a password field has the keys)
+        self._secure_look = 0.0            # and when to look whether it can be said (0: nothing to say)
         self._active: tuple[float, list[str]] | None = None  # object just activated: (when, earlier state)
         self._found: list = []           # results of the last search
         self._console_a = -CONSOLE_FOLLOW_UP  # when the last console output arrived
@@ -790,7 +796,7 @@ class Reader:
                 log.exception("System meter")
             deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
                                     self._active[0] + AFTER_KEY if self._active else 0.0,
-                                    self._pressed_look if self._pressed else 0.0,
+                                    self._pressed_look if self._pressed else 0.0, self._secure_look,
                                     self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
                                     self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
                                     (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
@@ -809,6 +815,8 @@ class Reader:
                         self._activated()
                     if self._pressed and now >= self._pressed_look:
                         self._after_press()
+                    if self._secure_look and now >= self._secure_look:
+                        self._say_secured()
                     if self._spoken_choice and now >= self._spoken_choice[1] + AFTER_CHOICE:
                         self._suggestion()
                     if self._verify and now >= self._verify:
@@ -1781,6 +1789,29 @@ class Reader:
         """The page gives its keys back now; the look that follows gives them again to the page, if they are its own."""
         self.keys.quick_ones = None
         self._q.put(("guarda", time.perf_counter()))
+
+    # --- protected fields on macOS (mac/keys.py, on_secure) -------------------------------------------
+
+    def _keys_secured(self) -> None:
+        """Secure input has gone on: no key reaches Grillo any more. It is said once, after the name of the field."""
+        self._secure_since = time.perf_counter()
+        self._look_again()  # the notification of the field may still be on its way
+        self._say_secured()
+
+    def _say_secured(self) -> None:
+        """Says who has the keys, once the password field has been said or has been waited for enough (an app that does
+        not say its focus); nothing if secure input has gone off meanwhile."""
+        from .mac.keys import secure_input
+
+        self._secure_look = 0.0
+        if self.with_voiceover or not secure_input():
+            return
+        now = time.perf_counter()
+        if not (self._last_element or {}).get("password") and now - self._secure_since < SECURE_WAIT:
+            self._secure_look = now + SECURE_EVERY
+            return
+        self.voice.say(_("Protected field: macOS keeps the keys for itself. Grillo's commands do not work until you "
+                         "leave it with Tab."), interrupt=False)
 
     def _quick(self, ctrl_alt: bool, shift: bool, vk: int, t: float) -> None:
         """A key without the Grillo key that in a web page goes to the reader (H, K, arrows, Enter...). What

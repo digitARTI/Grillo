@@ -118,6 +118,7 @@ def test_the_mac_reader_has_a_web_page(settings_tmp, monkeypatch):
         l.signals.on_menu_open(True)
         assert l.web.held
         l.signals.on_field(1)
+        l.keys.on_secure()  # in the instance, not only in the class: something hears it
     finally:
         l.close()
         assert l.closed.wait(3)
@@ -415,6 +416,72 @@ def test_a_field_reached_with_its_key_leaves_the_letters_to_the_page(mac):
     assert mac.keys.quick_ones == web._NAVIGATION_KEYS
     mac.focus(NOTES)
     assert mac.keys.quick_ones == web._NAVIGATION_KEYS and not mac.web.typing
+
+
+# --- protected fields ---------------------------------------------------------------------
+
+PASSWORD = card(6, web._FIELD, "Segreto", classe="AXTextField:AXSecureTextField", password=True)
+
+
+@pytest.fixture
+def secure(mac, monkeypatch):
+    """Secure input: on[0] is what macOS answers; the page has a password field after its other entries."""
+    from grillo.mac import keys
+
+    mac.on = [True]
+    monkeypatch.setattr(keys, "secure_input", lambda: mac.on[0])
+    entry = _entry("Segreto", web._FIELD)
+    entry.rid = (6,)
+    mac.engine.index.by_rid[(6,)] = len(mac.engine.index.voices)
+    mac.engine.index.voices.append(entry)
+    return mac
+
+
+def _protected():
+    return _("Protected field: macOS keeps the keys for itself. Grillo's commands do not work until you leave it "
+             "with Tab.")
+
+
+def test_enter_on_a_password_field_says_that_the_keys_are_macos_s(secure):
+    secure.focus(PAGE)
+    press(secure, "e")
+    assert press(secure, "e") == ["scheda di Segreto"] and secure.engine.done[-1] == ("scroll", "Segreto")
+    assert not secure.web.typing
+    assert press(secure, "invio") == [_("focus mode")] and secure.engine.done[-1] == ("focus", "Segreto")
+    secure.now[0] = PASSWORD
+    secure._keys_secured()
+    assert secure.voice.spoken == [_("focus mode"), _protected()]
+    secure.focus(PASSWORD)
+    assert secure.voice.spoken == [_("focus mode"), _protected()] and not secure._secure_look
+
+
+@pytest.mark.parametrize("window", [SAFARI, TEXTEDIT])
+def test_any_password_field_is_named_before_the_sentence(secure, window):
+    secure.front[0], secure.now[0] = window, PASSWORD  # secure input is on before the focus is looked at
+    secure._keys_secured()
+    assert secure.voice.spoken == [f"Pagina. {reader.phrase(PASSWORD)}", _protected()]
+
+
+def test_the_sentence_waits_for_the_field(secure):
+    secure.focus(card(60, web._BUTTON, "Entra"), TEXTEDIT)
+    secure.voice.spoken.clear()
+    secure._keys_secured()
+    assert secure.voice.spoken == [] and secure._secure_look
+    secure.focus(PASSWORD, TEXTEDIT)
+    secure._say_secured()
+    assert secure.voice.spoken == [reader.phrase(PASSWORD), _protected()] and not secure._secure_look
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_secure_input_without_a_password_field(secure, on):
+    """Said all the same, after a moment, as the reader does hear nothing; not if it has already gone off."""
+    secure.focus(card(60, web._BUTTON, "Entra"), TEXTEDIT)
+    secure.voice.spoken.clear()
+    secure._keys_secured()
+    secure.on[0] = on
+    secure._secure_since -= reader.SECURE_WAIT
+    secure._say_secured()
+    assert secure.voice.spoken == ([_protected()] if on else []) and not secure._secure_look
 
 
 def test_a_look_at_the_old_page_under_way_is_followed_by_another(mac):
