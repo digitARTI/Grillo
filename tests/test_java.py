@@ -132,3 +132,63 @@ def test_with_ui_access_the_app_folder_is_not_tried(tmp_path, monkeypatch):
 def test_without_ui_access_the_order_is_unchanged(tmp_path, monkeypatch):
     tried, app, system = _tried_paths(tmp_path, monkeypatch, False)
     assert tried == [app, system]
+
+
+# --- the selection ------------------------------------------------------------------------------------------------
+
+class FakeBridge:
+    """The bridge's library on one text field: the positions as Java gives them, the text at most CHUNK at a time."""
+
+    def __init__(self, text, start, end, answers=True):
+        self.text, self.start, self.end, self.answers, self.asked = text, start, end, answers, []
+
+    def getAccessibleTextInfo(self, vm, object, info, x, y):
+        info._obj.charCount = len(self.text)
+        return self.answers
+
+    def getAccessibleTextSelectionInfo(self, vm, object, info):
+        info._obj.start, info._obj.end = self.start, self.end
+        return self.answers
+
+    def getAccessibleTextRange(self, vm, object, start, end, buffer, size):
+        assert end - start < j.CHUNK and size == end - start + 2
+        self.asked.append((start, end))
+        buffer.value = self.text[start:end + 1]
+        return True
+
+
+def _selected(*args, **more):
+    bridge = j.Bridge(lambda *_: None, lambda *_: None)
+    bridge._dll, bridge._focused = FakeBridge(*args, **more), (1, 2)
+    return bridge
+
+
+def test_the_java_selection_is_given_as_it_is():
+    assert _selected("ciao mondo", 0, 5).selection() == "ciao "
+    assert _selected("uno\ndue", 2, 5).selection() == "o\nd"
+    assert _selected("ciao", 3, 1).selection() == "ia"      # made backwards
+    assert _selected("ciao", 2, 2).selection() == ""
+    assert _selected("", 0, 0).selection() == ""
+
+
+def test_a_long_java_selection_is_read_in_pieces():
+    text = "abcde" * 3000
+    bridge = _selected(text, 1, len(text))
+    assert bridge.selection() == text[1:] and len(bridge._dll.asked) == 3
+    assert len(_selected("x" * (j.SELECTION_MAX + 5), 0, j.SELECTION_MAX + 5).selection()) == j.SELECTION_MAX
+
+
+def test_where_java_has_no_text_the_selection_is_not_known():
+    assert _selected("ciao", 0, 2, answers=False).selection() is None
+    assert j.Bridge(lambda *_: None, lambda *_: None).selection() is None
+
+
+def test_the_selection_of_a_java_password_is_not_asked():
+    from types import SimpleNamespace
+
+    from grillo.app_modules.java import JavaModule
+
+    module = JavaModule.__new__(JavaModule)
+    module.l = SimpleNamespace(java=SimpleNamespace(selection=lambda: "segreto"))
+    assert module.selection({"java": True}) == "segreto"
+    assert module.selection({"java": True, "password": True}) is None
