@@ -309,7 +309,6 @@ def _focus_now_here() -> dict | None:
     return d
 
 
-_ENUM_CHILD = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 LABELS_MAX = 400  # child windows looked at, at most, for the label of a control
 
 
@@ -336,7 +335,9 @@ def _label_beside(hwnd: int) -> str:
                     labels.append((text.value, (q.left, q.top, q.right, q.bottom)))
             return True
 
-        u.EnumChildWindows(parent, _ENUM_CHILD(one), 0)
+        # The type is made here, not when the module loads: macOS loads this module too, without WINFUNCTYPE.
+        visit = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(one)
+        u.EnumChildWindows(parent, visit, 0)
         return focus.label_beside((r.left, r.top, r.right, r.bottom), labels)
     except Exception:
         log.debug("Label beside not read", exc_info=True)
