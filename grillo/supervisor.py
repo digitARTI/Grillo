@@ -18,8 +18,8 @@ import sys
 import threading
 import time
 
-from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, secure_settings, settings, updater,
-               channel)
+from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, model_fetch, secure_settings,
+               settings, updater, channel)
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -39,6 +39,11 @@ SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortc
 # The flag that starts each child (python -m grillo): parent and child come from the same grillo\ folder. The child
 # also accepts the Italian ones (--nucleo, --assistente, --interfaccia) that a supervisor up to 0.2.1 writes.
 CHILD_FLAGS = {"nucleo": "--core", "assistente": "--assistant", "interfaccia": "--interface"}
+# The settings that change which models and voices are needed (model_fetch.wanted): a change of one of them, made in
+# the window (which confirms the megabytes first) or by a policy, asks for what is missing.
+MODEL_KEYS = frozenset({"general.start_assistant", "assistant.voice_engine", "assistant.voice_piper", "reader.engine",
+                        "reader.voice_piper"})
+BUSY_POLL = 1.0  # seconds between two looks at the assistant, waiting for it to finish before restarting it
 
 
 def reset_touchpad() -> None:
@@ -100,9 +105,12 @@ class Supervisor:
         # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
         notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
         self._notice = notice or old_notice
+        # The models and voices asked for, downloaded in the background (Windows only).
+        self.fetcher = model_fetch.Fetcher(self._say, self.exit, read, self._models_ready)
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root(),
-            open_installer=self._open_installer, may_install=self._may_install)
+            open_installer=self._open_installer, may_install=self._may_install,
+            wanted_voices=self._wanted_voices if sys.platform == "win32" else None)
 
     def _healthy(self) -> bool:
         # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
@@ -532,6 +540,8 @@ class Supervisor:
         return True
 
     def _settings_changed(self, keys: set[str]) -> None:
+        if sys.platform == "win32" and keys & MODEL_KEYS:
+            threading.Thread(target=self._models_wanted, args=(keys,), name="modelli-richiesti", daemon=True).start()
         if "reader.secure_desktop" in keys:
             settings.SETTINGS.reload()
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
@@ -562,6 +572,51 @@ class Supervisor:
         if not self.exit.is_set() and self.secure_notified:
             self._ask_copy()
 
+    # --- models ----------------------------------------------------------------------------------
+
+    def _start_models(self) -> None:
+        """After the reader: the download thread, with the installer's request if there is one (before the thread,
+        which would otherwise say the models are missing)."""
+        if sys.platform != "win32" or self.exit.is_set():
+            return
+        if self.download_asked:
+            self.fetcher.request(model_fetch.missing(self.fetcher.wanted()))
+        threading.Thread(target=self.fetcher.loop, name="modelli", daemon=True).start()
+
+    def _wanted_voices(self) -> set[str]:
+        """The Piper voices the settings use: the only ones the daily check of the updates names."""
+        return {i[len(model_fetch.PIPER):] for i in self.fetcher.wanted() if i.startswith(model_fetch.PIPER)}
+
+    def _models_wanted(self, keys: set[str]) -> None:
+        """One of MODEL_KEYS changed: what is now missing is asked for. Turning the assistant off forgets its models
+        and stops the one being downloaded; the reader's Piper voice stays."""
+        settings.SETTINGS.reload()   # written by the interface, another process
+        wanted = self.fetcher.wanted()
+        if "general.start_assistant" in keys and not read("general.start_assistant"):
+            self.fetcher.limit(wanted)
+        self.fetcher.request(model_fetch.missing(wanted))
+
+    def _models_ready(self, item: str) -> None:
+        """A model was downloaded: whoever uses it restarts to load it. The assistant when Whisper is there (it can
+        listen) and when its last model is; the reader for its Piper voice."""
+        from .languages import profile
+
+        default = profile().piper_voice
+        if item in model_fetch.for_reader(read, default) and read("general.start_reader"):
+            threading.Thread(target=self.restart, args=("nucleo",), name="nucleo-modelli", daemon=True).start()
+        assistant = model_fetch.for_assistant(read, default)
+        if item in assistant and (item == "whisper" or not set(assistant) & set(self.fetcher.pending())):
+            threading.Thread(target=self._restart_when_idle, args=("assistente",), name="assistente-modelli",
+                             daemon=True).start()
+
+    def _restart_when_idle(self, who: str) -> None:
+        """Never in the middle of an answer or a confirmation: it waits until the assistant is done."""
+        while self.busy:
+            if self.exit.wait(BUSY_POLL):
+                return
+        if not self.exit.is_set():
+            self.restart(who)
+
     def _settings_from_start_menu(self) -> None:
         """The "Grillo Settings" shortcut sets an event: the interface opens the window."""
         k = ctypes.windll.kernel32
@@ -589,6 +644,7 @@ class Supervisor:
                 self.start(who)
         threading.Thread(target=self._settings_from_start_menu, name="evento-impostazioni", daemon=True).start()
         threading.Thread(target=self.updater.loop, name="aggiornamenti", daemon=True).start()
+        self._start_models()
         threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
         if self._notice:
             self._say(self._notice)

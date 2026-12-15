@@ -21,6 +21,7 @@ Standard library only: the supervisor and the settings window use it.
 import hashlib
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import Callable
 from urllib.parse import quote, urljoin, urlparse
@@ -35,6 +36,9 @@ log = logging.getLogger("grillo.download_voices")
 # Hugging Face redirects large files to its distribution network (for example us.aws.cdn.hf.co).
 ALLOWED = ("huggingface.co", ".huggingface.co", ".hf.co")
 _EXTENSIONS = (("onnx", ".onnx"), ("json", ".onnx.json"))
+# One download at a time in a process: in the supervisor Grillo plus U (updater.py) and the requested models
+# (model_fetch.py) may ask for the same voice, and two would write the same .parte files.
+_ONE_AT_A_TIME = threading.Lock()
 
 
 class VoiceError(Exception):
@@ -122,15 +126,17 @@ def download(voice: dict, where: Path | None = None, progress: Callable[[float],
             stopped: Callable[[], bool] | None = None, open_=_open) -> None:
     """Downloads the voice's files into where, checked. A half-downloaded or wrong file does not stay; the .json, which
     makes the voice appear in the lists, is put last. progress: from 0 to 1. stop: True to
-    quit (VoiceError). If the voice is already there it does nothing."""
+    quit (VoiceError). If the voice is already there it does nothing; if another thread is downloading a voice, it
+    waits for it first."""
     to_task = where is None and install_mode.all_users()
     where = folder() if where is None else where
-    if present(voice, where):
-        return
-    if to_task:
-        _download_for_task(voice, progress, stopped, open_)
-        return
-    _download_into(voice, where, progress, stopped, open_)
+    with _ONE_AT_A_TIME:
+        if present(voice, where):
+            return
+        if to_task:
+            _download_for_task(voice, progress, stopped, open_)
+            return
+        _download_into(voice, where, progress, stopped, open_)
 
 
 def _download_for_task(voice: dict, progress, stopped, open_) -> None:

@@ -11,7 +11,7 @@ package has no models, and nothing is downloaded unless asked. Two steps, in thi
    -> assistant.voice_engine kokoro; Whisper -> general.start_assistant on. The mark general.old_defaults_kept
    says it was done.
 2. apply_choices: the boxes and the voice of the first install, left by the installer in
-   %LOCALAPPDATA%Grilloscelte-installazione.json (also with /DIR), read as data with a closed list of values, become
+   %LOCALAPPDATA%\Grillo\scelte-installazione.json (also with /DIR), read as data with a closed list of values, become
    settings of the user, also over an old value of the user, never over a locked policy. The file goes away before
    its values are used: a crash must not apply it at each start.
 

@@ -144,7 +144,7 @@ def catalog(monkeypatch):
     return (a, b), {**action, **fb}
 
 
-def new(tmp_path, monkeypatch, file, mode="ask", r=None, outcome="ok"):
+def new(tmp_path, monkeypatch, file, mode="ask", r=None, outcome="ok", wanted_voices=None):
     def check(*_a, **_k):
         aggiorna.last_outcome = outcome
         return r
@@ -152,7 +152,7 @@ def new(tmp_path, monkeypatch, file, mode="ask", r=None, outcome="ok"):
     spoken_texts = []
     g = updater.Updater(spoken_texts.append, lambda: False, lambda: None, threading.Event(), lambda: True,
                                   tmp_path / "radice", version="0.2.0", base=2, mode=lambda: mode,
-                                  voices_folder=tmp_path / "piper", open_item=serve(file))
+                                  voices_folder=tmp_path / "piper", open_item=serve(file), wanted_voices=wanted_voices)
     return g, spoken_texts
 
 
@@ -166,6 +166,42 @@ def test_the_missing_voices_are_announced_once(tmp_path, monkeypatch, catalog):
     g, spoken_texts = new(tmp_path, monkeypatch, file, mode="notify")
     g.check_and_announce()
     assert spoken_texts == ["È disponibile la voce Bruno."]
+
+
+def test_the_daily_check_names_only_the_wanted_voices(tmp_path, monkeypatch, catalog):
+    (a, b), file = catalog
+    g, spoken_texts = new(tmp_path, monkeypatch, file, wanted_voices=lambda: {b["nome"], "it_IT-altra-medium"})
+    g.check_and_announce()
+    assert spoken_texts == ["È disponibile la voce Bruno. Tasto Grillo più U per scaricarla."]
+    g, spoken_texts = new(tmp_path, monkeypatch, file, wanted_voices=set)   # none wanted: nothing to say
+    g.check_and_announce()
+    g.request()
+    assert spoken_texts == ["Grillo è già aggiornato, versione 0.2.0."] and not g.open_item.asked
+
+
+def test_the_same_voice_is_never_downloaded_twice_at_once(tmp_path, catalog):
+    """The supervisor's two downloaders (Grillo plus U and the requested models) share one lock: the second finds
+    the voice there."""
+    (a, _b), file = catalog
+    inside, go, asked = threading.Event(), threading.Event(), []
+
+    def slow(address):
+        asked.append(address)
+        inside.set()
+        go.wait(5)
+        return serve(file)(address)
+
+    first = threading.Thread(target=S.download, args=(a, tmp_path), kwargs={"open_": slow})
+    first.start()
+    assert inside.wait(5)
+    second = threading.Thread(target=S.download, args=(a, tmp_path), kwargs={"open_": slow})
+    second.start()
+    second.join(0.2)
+    assert second.is_alive()   # waiting for the first
+    go.set()
+    first.join(5)
+    second.join(5)
+    assert len(asked) == 2 and S.present(a, tmp_path)   # the two files of one download only
 
 
 def test_with_updates_off_nothing_is_announced_and_nothing_is_downloaded(tmp_path, monkeypatch, catalog):

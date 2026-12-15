@@ -1027,6 +1027,10 @@ msgstr ""
 msgid "Download of {voice} stopped"
 msgstr ""
 
+#: grillo/model_fetch.py
+msgid "Download the missing models"
+msgstr ""
+
 #: grillo/updater.py
 #, python-brace-format
 msgid "Downloading Grillo {version}."
@@ -1620,6 +1624,13 @@ msgstr ""
 msgid "I am downloading the installer: {percent} percent."
 msgstr ""
 
+#: grillo/model_fetch.py
+#, python-brace-format
+msgid ""
+"I am downloading what your settings need, about {mb} megabytes. You can "
+"keep working: I will tell you when it is ready."
+msgstr ""
+
 #: grillo/updater.py
 msgid "I am going back to the previous version. I am restarting, I will be back in a few seconds."
 msgstr ""
@@ -1780,8 +1791,16 @@ msgstr ""
 msgid "I stopped at step {n} of {total}, {step}. Tell me if I should go on."
 msgstr ""
 
+#: grillo/model_fetch.py
+msgid "I will keep trying by myself."
+msgstr ""
+
 #: grillo/__main__.py
 msgid "I will stop at the next step."
+msgstr ""
+
+#: grillo/model_fetch.py
+msgid "I will try again when Grillo starts again."
 msgstr ""
 
 #: grillo/settings.py
@@ -3088,6 +3107,13 @@ msgstr ""
 msgid "Something went wrong."
 msgstr ""
 
+#: grillo/model_fetch.py
+#, python-brace-format
+msgid ""
+"Something your settings need is missing. To download it, choose {item} in"
+" the Grillo menu."
+msgstr ""
+
 #: grillo/llm.py
 msgid "Sorry, I got muddled. Can you say it again?"
 msgstr ""
@@ -3434,6 +3460,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "The decider engine"
+msgstr ""
+
+#: grillo/model_fetch.py
+msgid "The download is finished: everything is ready."
 msgstr ""
 
 #: grillo/aggiorna.py

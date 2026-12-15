@@ -1,0 +1,457 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The models and voices asked for, downloaded in the background (grillo/model_fetch.py), and how the supervisor
+uses them. No network: the downloads are fakes that only say what they were asked for."""
+
+import json
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from grillo import download_voices, install_mode, model_fetch, model_files
+from grillo.i18n import _
+from grillo.model_download import DownloadError, NoRoom
+
+PAOLA, SERENA, UGO = "it_IT-paola-medium", "it_IT-serena-medium", "it_IT-ugo-medium"
+DEFAULTS = {"general.start_assistant": False, "listening.whisper": "small", "decider.engine": "local",
+            "smart.classifier": True, "assistant.voice_engine": "reader", "assistant.voice_piper": "",
+            "reader.engine": "onecore", "reader.voice_piper": "", "updates.mode": "ask", "general.start_reader": True}
+MENU = _("Download the missing models")
+
+
+def settings(**values):
+    """A read() over the defaults of a new Windows install, with values changed ("general__start_assistant")."""
+    chosen = {**DEFAULTS, **{k.replace("__", "."): v for k, v in values.items()}}
+    return chosen.__getitem__
+
+
+@pytest.fixture
+def disk(tmp_path, monkeypatch):
+    """What is on the disk, faked: the items present ("whisper", "piper:<voice>"); the data folder in tmp_path."""
+    state = SimpleNamespace(present=set(), downloads=[], data=tmp_path)
+    monkeypatch.setattr(install_mode, "data_dir", lambda root=None: tmp_path)
+    monkeypatch.setattr(model_files, "find", lambda group: tmp_path if group in state.present else None)
+    monkeypatch.setattr(download_voices, "present", lambda voice, where: "piper:" + voice["nome"] in state.present)
+    monkeypatch.setattr(download_voices, "folder", lambda: tmp_path / "piper")
+
+    def download(item, stopped):
+        state.downloads.append(item)
+        state.present.add(item)
+        return True
+
+    state.download = download
+    return state
+
+
+def fetcher(disk, read=None, download=None, on_ready=None):
+    spoken, stopped = [], threading.Event()
+    f = model_fetch.Fetcher(spoken.append, stopped, read or settings(), on_ready or (lambda item: None),
+                            download=download or disk.download)
+    f.spoken, f.stop = spoken, stopped
+    return f
+
+
+def run(f, until, timeout=5.0):
+    """f.loop() in a thread until until() is true (or timeout), then Grillo closes."""
+    t = threading.Thread(target=f.loop, daemon=True)
+    t.start()
+    end = time.monotonic() + timeout
+    while not until() and time.monotonic() < end:
+        time.sleep(0.01)
+    ok = until()
+    f.stop.set()
+    t.join(5)
+    assert not t.is_alive(), "the loop must end at once when Grillo closes"
+    assert ok, "the condition never came true"
+
+
+# --- what the settings need -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("values, expected", [
+    ({}, []),                                                                        # a new install: nothing
+    ({"general__start_assistant": True}, ["whisper", "decisore", "classificatore"]),  # the reader's voice
+    ({"general__start_assistant": True, "listening__whisper": "base"}, ["decisore", "classificatore"]),
+    ({"general__start_assistant": True, "decider__engine": "jev"}, ["whisper", "classificatore"]),
+    ({"general__start_assistant": True, "smart__classifier": False}, ["whisper", "decisore"]),
+    ({"general__start_assistant": True, "assistant__voice_engine": "kokoro"},
+     ["whisper", "decisore", "classificatore", "kokoro"]),
+    ({"general__start_assistant": True, "assistant__voice_engine": "kokoro", "assistant__voice_piper": UGO},
+     ["whisper", "decisore", "classificatore", "kokoro", "piper:" + UGO]),
+    ({"general__start_assistant": True, "assistant__voice_engine": "piper"},
+     ["whisper", "decisore", "classificatore", "piper:" + PAOLA]),
+    ({"general__start_assistant": True, "assistant__voice_engine": "piper", "assistant__voice_piper": SERENA},
+     ["whisper", "decisore", "classificatore", "piper:" + SERENA]),
+    ({"assistant__voice_engine": "kokoro", "assistant__voice_piper": UGO}, []),       # the assistant is off
+    ({"reader__engine": "piper"}, ["piper:" + PAOLA]),                                  # with the assistant off too
+    ({"reader__engine": "piper", "reader__voice_piper": UGO}, ["piper:" + UGO]),
+    ({"reader__engine": "piper", "assistant__voice_piper": SERENA}, ["piper:" + SERENA]),  # as the reader reads it
+    ({"general__start_assistant": True, "assistant__voice_engine": "piper", "reader__engine": "piper"},
+     ["whisper", "decisore", "classificatore", "piper:" + PAOLA]),                      # once
+    ({"reader__engine": "piper", "reader__voice_piper": "my-own-voice"}, []),           # not in the catalog
+])
+def test_wanted(values, expected):
+    assert model_fetch.wanted(settings(**values), PAOLA) == expected
+
+
+def test_missing_and_megabytes(disk):
+    disk.present.add("whisper")
+    assert model_fetch.missing(["whisper", "decisore", "piper:" + PAOLA]) == ["decisore", "piper:" + PAOLA]
+    paola = download_voices.from_catalog(PAOLA)
+    assert model_fetch.megabytes(["decisore", "piper:" + PAOLA]) == round(
+        (model_files.size("decisore") + sum(paola["dimensione"].values())) / 1e6)
+
+
+@pytest.mark.parametrize("content", [
+    b"", b"not json", b"[]", b'{"versione": 2, "elementi": ["whisper"]}', b'{"versione": 1, "elementi": "whisper"}',
+    b'{"versione": 1}', b"\xff\xfe", b'{"versione": 1, "elementi": ["' + b"x" * 5000 + b'"]}',
+])
+def test_a_broken_or_foreign_request_is_empty(disk, content):
+    (disk.data / "modelli").mkdir()
+    (disk.data / "modelli" / model_fetch.REQUEST).write_bytes(content)
+    assert model_fetch.requested() == []
+
+
+def test_only_known_items_are_requested(disk):
+    (disk.data / "modelli").mkdir()
+    (disk.data / "modelli" / model_fetch.REQUEST).write_text(json.dumps(
+        {"versione": 1, "elementi": ["whisper", "../../x", 3, "piper:nobody", "piper:" + UGO, "kokoro", "whisper"]}))
+    assert model_fetch.requested() == ["whisper", "piper:" + UGO, "kokoro"]
+    assert model_fetch.requested() == model_fetch.requested()  # reading it changes nothing
+
+
+# --- the loop -----------------------------------------------------------------------------------------------------
+
+def test_nothing_is_downloaded_without_a_request(disk):
+    f = fetcher(disk, settings(general__start_assistant=True))
+    run(f, lambda: f.spoken)
+    time.sleep(0.1)
+    assert disk.downloads == [] and model_fetch.requested() == []
+    assert len(f.spoken) == 1 and MENU in f.spoken[0]
+
+
+def test_nothing_is_said_when_nothing_is_missing(disk):
+    disk.present.update({"whisper", "decisore", "classificatore"})
+    f = fetcher(disk, settings(general__start_assistant=True))
+    f.request(["whisper"])  # all present: not even a request
+    t0 = time.monotonic()
+    run(f, lambda: time.monotonic() - t0 > 0.3)
+    assert f.spoken == [] and disk.downloads == [] and not (disk.data / "modelli" / model_fetch.REQUEST).exists()
+
+
+def test_a_request_survives_a_restart(disk):
+    first = fetcher(disk)
+    first.request(["whisper", "piper:" + UGO])
+    assert model_fetch.requested() == ["whisper", "piper:" + UGO]   # Grillo closes before downloading
+    then = fetcher(disk, settings(general__start_assistant=True, smart__classifier=False, decider__engine="jev"))
+    run(then, lambda: model_fetch.requested() == [] and len(then.spoken) == 2)
+    assert disk.downloads == ["whisper", "piper:" + UGO]
+    mb = model_fetch.megabytes(["whisper", "piper:" + UGO])
+    assert then.spoken == [
+        _("I am downloading what your settings need, about {mb} megabytes. You can keep working: I will tell you "
+          "when it is ready.").format(mb=mb),
+        _("The download is finished: everything is ready.")]
+    assert not (disk.data / "modelli" / model_fetch.REQUEST).exists()
+
+
+def test_a_request_while_downloading_adds_to_it(disk):
+    go = threading.Event()
+
+    def download(item, stopped):
+        if item == "whisper":
+            f.request(["kokoro"])
+            go.set()
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download)
+    f.request(["whisper"])
+    run(f, lambda: len(f.spoken) == 2)
+    assert disk.downloads == ["whisper", "kokoro"] and len(f.spoken) == 2   # one start, one end
+
+
+def test_turning_the_assistant_off_stops_and_forgets(disk):
+    started = threading.Event()
+    attempts = []
+
+    def download(item, stopped):
+        attempts.append(item)
+        if item == "whisper":
+            started.set()
+            while not stopped():
+                time.sleep(0.01)
+            return False
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download)
+    f.request(["whisper", "decisore", "piper:" + UGO])
+    t = threading.Thread(target=f.loop, daemon=True)
+    t.start()
+    assert started.wait(5)
+    f.limit(model_fetch.wanted(settings(reader__engine="piper", reader__voice_piper=UGO), PAOLA))
+    end = time.monotonic() + 5
+    while "piper:" + UGO not in disk.present and time.monotonic() < end:
+        time.sleep(0.01)
+    f.stop.set()
+    t.join(5)
+    assert attempts == ["whisper", "piper:" + UGO]   # the reader's voice stays asked for
+    assert model_fetch.requested() == []
+
+
+def test_without_network_it_tries_again_and_says_it_once(disk):
+    pauses = []
+
+    def download(item, stopped):
+        raise DownloadError("No network.")
+
+    f = fetcher(disk, download=download)
+    f._pause = lambda seconds: pauses.append(seconds) or (len(pauses) >= 5 and f.stop.set())
+    f.request(["whisper"])
+    run(f, lambda: len(pauses) >= 5)
+    assert pauses == [60, 300, 900, 3600, 3600]
+    assert f.spoken[1:] == ["No network. " + _("I will keep trying by myself.")]
+    assert model_fetch.requested() == ["whisper"]   # for the next start
+
+
+def test_a_new_request_ends_the_wait_at_once(disk):
+    calls = []
+
+    def download(item, stopped):
+        calls.append(item)
+        if len(calls) == 1:
+            raise DownloadError("No network.")
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download)
+    f.request(["whisper"])
+    t = threading.Thread(target=f.loop, daemon=True)
+    t.start()
+    end = time.monotonic() + 5
+    while not calls and time.monotonic() < end:
+        time.sleep(0.01)
+    time.sleep(0.1)          # waiting a minute now
+    f.request(["kokoro"])
+    while "kokoro" not in disk.present and time.monotonic() < end:
+        time.sleep(0.01)
+    f.stop.set()
+    t.join(5)
+    assert disk.downloads == ["whisper", "kokoro"] and not t.is_alive()
+
+
+def test_no_room_is_said_once_and_waits_for_the_next_start(disk):
+    calls, pauses = [], []
+
+    def full(item, stopped):
+        calls.append(item)
+        raise NoRoom("No room.")
+
+    f = fetcher(disk, download=full)
+    f._pause = pauses.append
+    f.request(["whisper"])
+    run(f, lambda: len(f.spoken) == 2)
+    time.sleep(0.2)
+    assert calls == ["whisper"] and pauses == []
+    assert f.spoken[1] == "No room. " + _("I will try again when Grillo starts again.")
+    then = fetcher(disk)   # the next start
+    run(then, lambda: disk.downloads == ["whisper"] and len(then.spoken) == 2)
+
+
+def test_one_error_per_session(disk):
+    def download(item, stopped):
+        raise (NoRoom("No room.") if item == "kokoro" else DownloadError("No network."))
+
+    f = fetcher(disk, download=download)
+    f._pause = lambda seconds: f.stop.set()
+    f.request(["kokoro"])
+    run(f, lambda: len(f.spoken) == 2)
+    f.stop.clear()
+    f.request(["whisper"])   # another try in the same session: it fails too
+    run(f, lambda: f.stop.is_set())
+    assert disk.downloads == [] and "No network." not in " ".join(f.spoken)
+    no_room = "No room. " + _("I will try again when Grillo starts again.")
+    assert [s for s in f.spoken if s.startswith("No room.")] == [no_room]
+
+
+def test_whisper_ready_starts_the_assistant_before_the_rest(disk):
+    events = []
+
+    def download(item, stopped):
+        events.append(("download", item))
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download, on_ready=lambda item: events.append(("ready", item)))
+    f.request(["piper:" + PAOLA, "classificatore", "decisore", "whisper"])
+    run(f, lambda: len(events) == 8)
+    assert events == [("download", "whisper"), ("ready", "whisper"), ("download", "decisore"), ("ready", "decisore"),
+                      ("download", "classificatore"), ("ready", "classificatore"),
+                      ("download", "piper:" + PAOLA), ("ready", "piper:" + PAOLA)]
+
+
+def test_updates_off_does_not_stop_a_request(disk):
+    f = fetcher(disk, settings(updates__mode="off"))
+    f.request(["whisper"])
+    run(f, lambda: disk.downloads == ["whisper"])
+
+
+def test_the_real_download_puts_the_groups_in_the_data_folder(disk, monkeypatch):
+    seen = []
+    monkeypatch.setattr(model_fetch, "download_group",
+                        lambda group, folder, stopped: seen.append((group, folder)) or True)
+    voices = []
+    monkeypatch.setattr(download_voices, "download", lambda voice, stopped=None: voices.append(voice["nome"]))
+    assert model_fetch.fetch("decisore", lambda: False) and model_fetch.fetch("piper:" + UGO, lambda: False)
+    assert seen == [("decisore", disk.data / "modelli")] and voices == [UGO]
+
+
+def test_a_voice_that_fails_is_a_download_error(disk, monkeypatch):
+    def broken(voice, stopped=None):
+        raise download_voices.VoiceError("Bad voice.")
+
+    monkeypatch.setattr(download_voices, "download", broken)
+    with pytest.raises(DownloadError, match="Bad voice."):
+        model_fetch.fetch("piper:" + UGO, lambda: False)
+    assert model_fetch.fetch("piper:" + UGO, lambda: True) is False   # stopped: not an error
+
+
+# --- the supervisor -------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def supervisor_(monkeypatch, disk):
+    from grillo import supervisor
+
+    monkeypatch.setattr(supervisor.sys, "platform", "win32")
+    values = dict(DEFAULTS)
+    monkeypatch.setattr(supervisor, "read", values.__getitem__)
+    monkeypatch.setattr(supervisor.settings.SETTINGS, "reload", lambda: None)
+    s = supervisor.Supervisor.__new__(supervisor.Supervisor)
+    s.exit, s.busy, s.restarted = threading.Event(), False, []
+    s.fetcher = SimpleNamespace(asked=[], kept=[], pending=lambda: [],
+                                request=lambda items: s.fetcher.asked.append(items),
+                                limit=lambda items: s.fetcher.kept.append(items),
+                                wanted=lambda: model_fetch.wanted(values.__getitem__, PAOLA))
+    s.restart = s.restarted.append
+    s.values = values
+    return s
+
+
+@pytest.mark.parametrize("asked", [True, False])
+def test_the_installers_request_comes_before_the_loop(supervisor_, asked):
+    s = supervisor_
+    s.values["general.start_assistant"] = True
+    s.download_asked = asked
+    order = []
+    s.fetcher.request = lambda items: order.append(("request", items))
+    s.fetcher.loop = lambda: order.append(("loop",))
+    s._start_models()
+    deadline = time.monotonic() + 5
+    while ("loop",) not in order and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert order == ([("request", ["whisper", "decisore", "classificatore"])] if asked else []) + [("loop",)]
+
+
+def test_nothing_of_this_runs_on_the_mac(supervisor_, monkeypatch):
+    from grillo import supervisor
+
+    monkeypatch.setattr(supervisor.sys, "platform", "darwin")
+    s = supervisor_
+    s.download_asked = True
+    s.fetcher.loop = lambda: pytest.fail("no loop on the Mac")
+    s.secure_notified = False
+    s._models_wanted = lambda keys: pytest.fail("no request on the Mac")
+    s._start_models()
+    s._settings_changed({"general.start_assistant"})
+    time.sleep(0.1)
+    assert s.fetcher.asked == []
+
+
+def test_the_daily_check_hears_the_voices_of_the_settings(supervisor_):
+    s = supervisor_
+    assert s._wanted_voices() == set()
+    s.values.update({"reader.engine": "piper", "general.start_assistant": True, "assistant.voice_engine": "kokoro",
+                     "assistant.voice_piper": UGO})
+    assert s._wanted_voices() == {UGO}
+    s.values["reader.voice_piper"] = SERENA
+    assert s._wanted_voices() == {UGO, SERENA}
+
+
+def test_a_change_of_the_five_keys_asks_for_what_is_missing(supervisor_):
+    s = supervisor_
+    s.values["general.start_assistant"] = True
+    s._models_wanted({"general.start_assistant"})
+    assert s.fetcher.asked == [["whisper", "decisore", "classificatore"]] and s.fetcher.kept == []
+
+
+def test_turning_the_assistant_off_keeps_only_the_readers_voice(supervisor_):
+    s = supervisor_
+    s.values.update({"reader.engine": "piper", "reader.voice_piper": UGO})
+    s._models_wanted({"general.start_assistant"})
+    assert s.fetcher.kept == [["piper:" + UGO]] and s.fetcher.asked == [["piper:" + UGO]]
+
+
+def test_other_keys_ask_for_nothing(supervisor_):
+    s = supervisor_
+    started = []
+    s._models_wanted = started.append
+    s.secure_notified = False
+    s._settings_changed({"listening.whisper", "reader.rate"})
+    time.sleep(0.2)
+    assert started == []
+    s._settings_changed({"reader.voice_piper", "reader.rate"})
+    deadline = time.monotonic() + 5
+    while not started and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert started == [{"reader.voice_piper", "reader.rate"}]
+
+
+def test_whisper_and_the_last_item_restart_the_assistant(supervisor_):
+    s = supervisor_
+    s.values.update({"general.start_assistant": True, "assistant.voice_engine": "kokoro"})
+    pending = ["decisore", "kokoro"]   # what is left when the item is ready
+    s.fetcher.pending = lambda: pending
+    s._models_ready("whisper")
+    pending.remove("decisore")
+    s._models_ready("decisore")   # kokoro is still to come: no restart
+    pending.remove("kokoro")
+    s._models_ready("kokoro")     # the last one
+    deadline = time.monotonic() + 5
+    while len(s.restarted) < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    time.sleep(0.1)
+    assert s.restarted == ["assistente", "assistente"]
+
+
+def test_the_assistant_restarts_only_when_it_is_not_busy(supervisor_):
+    s = supervisor_
+    s.values["general.start_assistant"] = True
+    s.busy = True
+    s._models_ready("whisper")
+    time.sleep(0.3)
+    assert s.restarted == []
+    s.busy = False
+    deadline = time.monotonic() + 5
+    while not s.restarted and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert s.restarted == ["assistente"]
+
+
+def test_a_readers_voice_restarts_the_reader(supervisor_):
+    s = supervisor_
+    s.values.update({"reader.engine": "piper", "reader.voice_piper": UGO})
+    s._models_ready("piper:" + UGO)
+    s._models_ready("piper:" + SERENA)   # not the reader's: nothing
+    deadline = time.monotonic() + 5
+    while not s.restarted and time.monotonic() < deadline:
+        time.sleep(0.01)
+    time.sleep(0.1)
+    assert s.restarted == ["nucleo"]
+    s.values["general.start_reader"] = False   # turned off: a voice does not start it
+    s._models_ready("piper:" + UGO)
+    time.sleep(0.2)
+    assert s.restarted == ["nucleo"]
+
+
+def test_an_assistant_turned_off_is_not_started_by_a_model(supervisor_):
+    s = supervisor_
+    s._models_ready("whisper")
+    time.sleep(0.2)
+    assert s.restarted == []
