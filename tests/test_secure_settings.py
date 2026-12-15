@@ -5,7 +5,6 @@ with every value checked and the limits that keep the voice audible."""
 
 import hashlib
 import json
-import sys
 
 import pytest
 
@@ -66,8 +65,17 @@ def test_validate_enforces_minimums():
 
 def test_engine_never_other_programs():
     assert _validate({"reader.engine": "sapi5_other"})["reader.engine"] == "sapi5"
-    assert _validate({"reader.engine": "kokoro"})["reader.engine"] == "piper"
-    assert _validate({"reader.engine": "onecore"})["reader.engine"] == "onecore"
+    assert _validate({"reader.engine": "kokoro"})["reader.engine"] == "sapi5"   # the default, onecore: see below
+    assert _validate({"reader.engine": "piper"})["reader.engine"] == "piper"
+
+
+def test_the_prompt_never_uses_onecore():
+    """OneCore as SYSTEM was never measured: on the prompt the Windows default (onecore) speaks with SAPI5, with or
+    without a Piper voice."""
+    for piper_ok in (_all, _none):
+        assert _validate({"reader.engine": "onecore"}, piper_ok)["reader.engine"] == "sapi5"
+        assert _validate({}, piper_ok)["reader.engine"] == "sapi5"
+    assert secure_settings.DEFAULTS["reader.engine"] == "onecore"
 
 
 def test_piper_voice_of_the_catalog_only():
@@ -118,11 +126,11 @@ def test_choices_match_the_schema():
     assert secure_settings.BRAILLE_TABLES == settings.SCHEMA["braille.table"].choices
     assert secure_settings.BRAILLE_DRIVERS == tuple(c for c in settings.SCHEMA["braille.driver"].choices
                                                     if c != "brltty")
-    # The secure desktop is only on Windows; on macOS the Grillo key has another default (Caps Lock alone).
-    other = {"general.language"} | ({"keyboard.grillo_key"} if sys.platform == "darwin" else set())
+    # The secure desktop is only on Windows: its defaults are those of Windows, also when the tests run on a Mac.
+    windows = settings._schema("win32")
     for key, value in secure_settings.DEFAULTS.items():
-        if key in settings.SCHEMA and key not in other:   # the language is never "auto" here
-            assert value == settings.SCHEMA[key].default, key
+        if key in windows and key != "general.language":   # the language is never "auto" here
+            assert value == windows[key].default, key
     assert [k for k in secure_settings.KEYS if k not in settings.SCHEMA] in ([], ["reader.secure_desktop"])
 
 

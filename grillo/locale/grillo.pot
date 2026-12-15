@@ -4135,6 +4135,10 @@ msgstr ""
 msgid "VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."
 msgstr ""
 
+#: grillo/settings.py
+msgid "Voices and assistant of the previous version kept"
+msgstr ""
+
 #: grillo/rotor.py grillo/settings.py
 msgid "Volume"
 msgstr ""

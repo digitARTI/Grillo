@@ -227,10 +227,15 @@ def _convert(v: str) -> str:
     return v.lower() if v.lower() in ("auto", "off") else v.upper()
 
 
-def _schema() -> dict[str, Setting]:
+def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     """Labels, helps and choice names only marked with N_(): here the language may not be decided yet
-    (see grillo/i18n.py). They are translated when read (Setting.label_text() ...)."""
+    (see grillo/i18n.py). They are translated when read (Setting.label_text() ...). platform: whose defaults (the
+    tests ask for those of Windows on a Mac too)."""
     s: list[Setting] = []
+    # On Windows the reader and the assistant speak with the Windows voices and the assistant waits for a request
+    # (nothing is downloaded unless asked; first_run.py keeps the old defaults for whoever has the models). On the
+    # Mac the defaults stay those of before.
+    windows = platform == "win32"
 
     def add(key, *args, **kw) -> None:
         # The values written by Grillo 0.1.x (migrate.VALUE_ALIASES) stay valid, in policies and .env too.
@@ -268,7 +273,7 @@ def _schema() -> dict[str, Setting]:
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),
         process="supervisore")
-    add("general.start_assistant", "si_no", True, N_("Start the assistant"), "generale",
+    add("general.start_assistant", "si_no", not windows, N_("Start the assistant"), "generale",
         N_("When off, Grillo is only the screen reader: no model, no microphone, no network."),
         process="supervisore")
     add("reader.secure_desktop", "si_no", True, N_("Read Windows prompts (User Account Control)"), "generale",
@@ -282,9 +287,11 @@ def _schema() -> dict[str, Setting]:
         process="lettore", immediately=True)
     add("general.first_start_done", "si_no", False, N_("First start wizard already done"), "generale",
         process="interfaccia", advanced=True)
+    add("general.old_defaults_kept", "si_no", False, N_("Voices and assistant of the previous version kept"),
+        "generale", process="supervisore", advanced=True)
 
     # --- Reader voice ---------------------------------------------------------------------------
-    add("reader.engine", "testo", "piper", N_("Voice engine"), "voce_lettore",
+    add("reader.engine", "testo", "onecore" if windows else "piper", N_("Voice engine"), "voce_lettore",
         N_("Piper: neural voice on the PC, the most natural. Windows OneCore: the modern Windows voices, the "
            'most responsive. Windows SAPI5: the Microsoft "Desktop" voices. Custom SAPI5: those installed by '
            "other programs, like Eloquence or Vocalizer. If the chosen engine has no voices, or Piper is "
@@ -333,7 +340,7 @@ def _schema() -> dict[str, Setting]:
 
     # --- Assistant voice ------------------------------------------------------------------------
     # Voice and transcription on the PC only (decision of 20/11/2026): no audio to network services.
-    add("assistant.voice_engine", "testo", "kokoro", N_("Voice engine"), "voce_assistente",
+    add("assistant.voice_engine", "testo", "reader" if windows else "kokoro", N_("Voice engine"), "voce_assistente",
         N_('All on the PC: Kokoro is the most natural, Piper starts sooner, "the reader voice" answers with '
            "the engine and voice chosen for the reader (Windows OneCore or SAPI5 too), and starts at once."),
         env=("TTS_BACKEND",), choices=("kokoro", "piper", "reader"),
@@ -348,7 +355,7 @@ def _schema() -> dict[str, Setting]:
            'the reader when its Piper voice is "same as the assistant".'), env=("PIPER_VOICE",))
 
     # --- Keyboard -------------------------------------------------------------------------------
-    add("keyboard.grillo_key", "testo", "capslock" if sys.platform == "darwin" else "both", N_("Grillo key"),
+    add("keyboard.grillo_key", "testo", "capslock" if platform == "darwin" else "both", N_("Grillo key"),
         "tastiera",
         N_("The key to hold down for the screen reader commands, like in NVDA."), process="lettore",
         immediately=True, choices=("both", "insert", "capslock", "applications", "scrolllock"),

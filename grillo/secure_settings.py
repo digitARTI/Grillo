@@ -44,7 +44,7 @@ KEYS: tuple[str, ...] = (
 # The values of settings.SCHEMA, written here as data (tests/test_secure_settings.py compares them with the schema).
 # reader.secure_desktop: on unless the user turns it off.
 DEFAULTS: dict[str, object] = {
-    "general.language": "en", "reader.engine": "piper", "reader.voice_piper": "", "reader.voice_onecore": "",
+    "general.language": "en", "reader.engine": "onecore", "reader.voice_piper": "", "reader.voice_onecore": "",
     "reader.voice_sapi5": "", "reader.rate": 3, "reader.volume": 100, "keyboard.grillo_key": "both",
     "keyboard.echo_characters": True, "keyboard.echo_words": True, "braille.enabled": True,
     "braille.manufacturer_drivers": True, "braille.driver": "auto", "braille.port": "auto", "braille.table": "",
@@ -87,8 +87,10 @@ def validate(data: object, root: Path, language: str, piper_ok: Callable[[Path, 
     values["general.language"] = data.get("general.language") if data.get("general.language") in LANGUAGES \
         else fallback
     engine = data.get("reader.engine")
-    engine = "sapi5" if engine == "sapi5_other" else engine
-    values["reader.engine"] = engine if engine in ENGINES else "piper"
+    engine = engine if engine in ENGINES or engine == "sapi5_other" else DEFAULTS["reader.engine"]
+    # sapi5_other: voices of other programs are not loaded as SYSTEM; onecore (the Windows default): OneCore as SYSTEM
+    # was never measured. SAPI5 speaks for both.
+    values["reader.engine"] = "sapi5" if engine in ("sapi5_other", "onecore") else engine
     names = {voice["nome"] for voice in model_urls.ALL_PIPER_VOICES}
     chosen = data.get("reader.voice_piper")
     base = languages.profile(values["general.language"]).piper_voice

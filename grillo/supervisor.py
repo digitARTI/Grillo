@@ -18,7 +18,8 @@ import sys
 import threading
 import time
 
-from . import aggiorna, core_launch, ease_of_access, i18n, install_mode, secure_settings, settings, updater, channel
+from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, secure_settings, settings, updater,
+               channel)
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -69,8 +70,10 @@ class Child:
 
 
 class Supervisor:
-    def __init__(self, processes: list[str] | None = None):
+    def __init__(self, processes: list[str] | None = None, download_asked: bool = False):
         self.processes = processes if processes is not None else self._to_start()
+        # The installer asked for the assistant's models (first_run.prepare): the downloads start without asking.
+        self.download_asked = download_asked
         self.children = {who: Child(who) for who in self.processes}
         self.exit = threading.Event()
         self.core_ready = threading.Event()
@@ -661,4 +664,7 @@ def main() -> int:
         print(_("Grillo is already open."))
         return 0
     log.info("Starting Grillo from %s", ROOT)
-    return Supervisor().run()
+    # Before the settings are read for the children: the defaults of before for whoever has Grillo, then the choices
+    # of the installer. The .env of a first start was already imported (settings.SETTINGS, opened on import).
+    download_asked = first_run.prepare(settings.SETTINGS)
+    return Supervisor(download_asked=download_asked).run()
