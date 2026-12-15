@@ -507,6 +507,7 @@ class Reader:
         self._heartbeat_at = 0.0              # the last "alive" sent to the supervisor (whole Grillo)
         self._window_generation = 0             # the voice generation when the whole window was requested
         self._window_done = 0                   # the last Grillo+B request whose reading has arrived
+        self._secure_title = ""                 # the prompt's title said by _secure_start (not said again)
         self._found_index = 0
         self._find = ""
         self._silent = False                # the last activation does not want "Fatto" (it comes from a web page)
@@ -1787,21 +1788,36 @@ class Reader:
     def _secure_start(self) -> None:
         """The copy on the secure desktop is ready: the prompt as Grillo+B reads it (title, then text, program,
         publisher, buttons read in the background, as read_window: a UI Automation call that hangs does not stop the
-        keys), then the element with the focus (_secure_window)."""
+        keys), then the element with the focus (_secure_window).
+        Nothing interrupts: the focus event may already be saying the first sentence the person hears, and the
+        reading is queued after it."""
         window = _front_window(True)
-        self.voice.say(_title(window) or _("Untitled window"))
-        self._window_generation = self.voice.generation()
+        self._window_generation = self.voice.generation()   # a key pressed meanwhile silences the rest
+        self._secure_title = _title(window) or _("Untitled window")
+        self.voice.say(self._secure_title, interrupt=False, generation=self._window_generation)
         self._in_background(lambda hwnd: (hwnd, _window_phrases(hwnd)), window, event="protetto_finestra")
 
     def _secure_window(self, n: int, was_read: tuple[int, list[str]] | str, t: float) -> None:
-        """The prompt read (see _secure_start): said as Grillo+B says it, then the focus, also on the bar."""
+        """The prompt read (see _secure_start): said as Grillo+B says it, then the focus, also on the bar.
+        No phrase twice: not the title already said, not a text right after itself with its role (a link's own
+        text child), not the focus right after the same last phrase (it still goes to the bar)."""
+        last = self._secure_title
+        if not isinstance(was_read, str):
+            window, texts = was_read
+            texts = _secure_phrases(self._secure_title, texts)
+            was_read = (window, texts)
+            last = texts[-1] if texts else last
+        else:
+            last = was_read
         self._window_read(n, was_read, t)
         if n != self._open_request:
             return   # meanwhile a command asked for something else: the focus is not said on top of it
         d = self._focus_now()
         if d:
             self._last_element = d
-            self.voice.say(phrase(d), interrupt=False)
+            text = phrase(d)
+            if _normalised(text) != _normalised(last):
+                self.voice.say(text, interrupt=False, generation=self._window_generation)
             self._element_to_braille(d)
 
     def _slow_reading(self, n: int, t: float) -> None:
@@ -2806,6 +2822,29 @@ def _window_phrases(window: int) -> list[str]:
         text = phrase(d)
         if not out or text != out[-1]:
             out.append(text)
+    return out
+
+
+def _normalised(text: str) -> str:
+    """For comparing two phrases: case and spaces do not count."""
+    return " ".join(str(text).split()).casefold()
+
+
+def _secure_phrases(title: str, texts: list[str]) -> list[str]:
+    """The prompt's phrases (_secure_window) without one said twice: the title (already said), and a text equal
+    to the previous phrase, or to the previous phrase without its last ", <role>" part (the link "Mostra altri
+    dettagli, collegamento" followed by its own text "Mostra altri dettagli")."""
+    out: list[str] = []
+    said = _normalised(title)
+    for text in texts:
+        t = _normalised(text)
+        if not t or (said and t == said):
+            continue
+        if out:
+            before = _normalised(out[-1])
+            if t == before or (", " in before and t == before.rsplit(", ", 1)[0]):
+                continue
+        out.append(text)
     return out
 
 

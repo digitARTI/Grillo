@@ -152,6 +152,67 @@ def test_the_prompt_is_read_in_the_background_then_the_focus(secure, fake_reader
     assert l.voice.spoken[-1] == reader.phrase({"nome": "No", "tipo": 50000})
 
 
+UAC_PHRASES = ["Controllo dell'account utente", "Chiudi, pulsante",
+               "Vuoi consentire a questa app di apportare modifiche al dispositivo?",
+               "Processore dei comandi di Windows", "Autore verificato: Microsoft Windows",
+               "Mostra altri dettagli, collegamento", "Mostra  altri DETTAGLI", "Sì, pulsante", "No, pulsante"]
+
+
+def _secure_prompt(l, monkeypatch, phrases, focus):
+    """_secure_start then the reading's job, with the window phrases and the focus given."""
+    from grillo import reader
+
+    monkeypatch.setattr(reader, "_window_phrases", lambda hwnd: list(phrases))
+    monkeypatch.setattr(reader, "_front_window", lambda secure: 0)
+    monkeypatch.setattr(reader, "_title", lambda hwnd: "Controllo dell'account utente")
+    monkeypatch.setattr(type(l), "_focus_now", lambda self: focus)
+    monkeypatch.setattr(reader, "phrase", lambda d: f"{d['nome']}, pulsante")
+    bar = []
+    monkeypatch.setattr(type(l), "_element_to_braille", lambda self, d: bar.append(d))
+    l.voice.origin = None
+    l._secure_start()
+    job = l._q.get(timeout=5)
+    assert job[0] == "protetto_finestra"
+    getattr(l, reader._JOBS[job[0]])(*job[1:])
+    return bar
+
+
+def test_the_prompt_reading_does_not_cut_what_is_being_said(secure, fake_reader, monkeypatch):
+    """At ready the focus may already be speaking (said by the focus event): nothing of the reading interrupts it."""
+    l = fake_reader
+    _secure_prompt(l, monkeypatch, UAC_PHRASES, {"nome": "No", "tipo": 50000})
+    assert l.voice.calls
+    assert all(not kw["interrupt"] for _text, kw in l.voice.calls), l.voice.calls
+
+
+def test_the_prompt_reading_says_no_phrase_twice(secure, fake_reader, monkeypatch):
+    """The title once, the link's own text not after the link, the focus not after the same last phrase."""
+    l = fake_reader
+    focus = {"nome": "No", "tipo": 50000}
+    bar = _secure_prompt(l, monkeypatch, UAC_PHRASES, focus)
+    assert l.voice.spoken == ["Controllo dell'account utente", "Chiudi, pulsante",
+                              "Vuoi consentire a questa app di apportare modifiche al dispositivo?",
+                              "Processore dei comandi di Windows", "Autore verificato: Microsoft Windows",
+                              "Mostra altri dettagli, collegamento", "Sì, pulsante", "No, pulsante"]
+    assert bar == [focus]   # the focus still goes to the bar
+    assert l._last_element == focus
+
+
+def test_the_prompt_focus_is_said_when_it_is_not_the_last_phrase(secure, fake_reader, monkeypatch):
+    l = fake_reader
+    bar = _secure_prompt(l, monkeypatch, UAC_PHRASES[:-1], {"nome": "No", "tipo": 50000})
+    assert l.voice.spoken[-2:] == ["Sì, pulsante", "No, pulsante"]
+    assert bar
+
+
+def test_the_secure_phrases_filter():
+    from grillo import reader
+
+    assert reader._secure_phrases("Titolo", ["titolo", "A, pulsante", "a", "B", "Titolo", "C, collegamento",
+                                             "c", "c"]) == ["A, pulsante", "B", "C, collegamento"]
+    assert reader._secure_phrases("", ["A", "A"]) == ["A"]
+
+
 def test_the_volume_starts_at_the_minimum_at_least(settings_tmp, secure):
     from grillo import secure_settings, speech
 
