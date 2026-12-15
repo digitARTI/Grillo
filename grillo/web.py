@@ -398,6 +398,7 @@ class Page:
     held = False  # macOS: a menu is open over the page, and the keys are the menu's (set from another thread)
     _elsewhere = False  # the engine has just said that the focus is outside the page (only on macOS: see in_page)
     _unlisted: tuple = ()  # the element with the focus, if it is in the page but not in the index (see _evaluate)
+    _cell: Cell | None = None  # the last one said by Ctrl+Alt+arrows
 
     def __init__(self, voice, keys, phrase: Callable[[dict], str], roles: dict, queue_up: Callable, engine=None):
         if engine is not None:
@@ -663,7 +664,8 @@ class Page:
             else:
                 to_activate = v.el if v is not None else self.engine.focused_element()
         elif vk in (_UP, _DOWN):
-            pos = self._find(lambda i: _readable(voices, i), vk == _UP)
+            already = self._said_of_cell() if vk == _DOWN else ()
+            pos = self._find(lambda i: i not in already and _readable(voices, i), vk == _UP)
             if pos is not None:
                 self._arrive(pos, t)
             elif vk == _DOWN and not index.complete:
@@ -778,6 +780,22 @@ class Page:
 
     # --- tables: Ctrl+Alt+arrows ---------------------------------------------------------------
 
+    def _said_of_cell(self) -> range:
+        """With the cursor on the cell just said by Ctrl+Alt+arrows, its first texts: Down does not repeat them. It
+        stops at a link or a button, which has more to say than its name."""
+        voices, start = self.index.voices, self.cursor + 1
+        if self._cell is None or not start or voices[start - 1].rid != self._cell.rid:
+            return range(0)
+        end, left = start, self._cell.text
+        while left and end < len(voices):
+            v = voices[end]
+            if v.name:
+                if v.kind != _TEXT or not f"{left} ".startswith(f"{v.name} "):
+                    break
+                left = left[len(v.name):].lstrip()
+            end += 1
+        return range(start, end)
+
     def _table(self, vk: int, t: float) -> None:
         voices = self.index.voices
         if not 0 <= self.cursor < len(voices):
@@ -801,7 +819,7 @@ class Page:
                          else _("row {number}").format(number=cell.row + 1))
             pos = self.index.by_rid.get(cell.rid)
             if pos is not None:
-                self.cursor, self._unlisted = pos, ()
+                self.cursor, self._unlisted, self._cell = pos, (), cell
             self.voice.say(", ".join(p for p in parts if p), since=t)
         except Exception as e:
             log.info("Table not read: %s", e)

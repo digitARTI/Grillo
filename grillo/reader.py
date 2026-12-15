@@ -1998,7 +1998,8 @@ class Reader:
 
     def change_mode(self) -> None:
         in_menu = platform.MAC and self.module.menu_open(self._last_element)
-        if platform.MAC and self.web.held and not in_menu and not events.menu_open():
+        if (platform.MAC and self.web.held and not in_menu and not events.menu_open()
+                and not events.menu_on_screen()):
             # A menu has closed without saying it: the keys of the page are off, and what is asked for is browse mode.
             self._menu_up = self.web.held = False
             self.signals.forget_menus()
