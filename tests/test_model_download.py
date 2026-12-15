@@ -5,6 +5,7 @@ small fake ones, served by a function in place of the real one, which honours Ra
 
 import hashlib
 import io
+import urllib.error
 import urllib.request
 
 import pytest
@@ -21,7 +22,7 @@ def fake_file(path: str, content: bytes, url: str = HF) -> ModelFile:
 
 
 ONE, TWO = b"primo modello " * 20000, b"secondo " * 3000  # ONE takes more than one block
-WHISPER = model_files._WHISPER_DIR
+WHISPER = model_files.WHISPER_DIR
 REVISION = model_files.WHISPER_REVISION
 
 
@@ -58,20 +59,22 @@ class Response:
         return self.body.read(n)
 
 
-def server(content: dict, *, ranges=True, wrong_start=False, drop_after=None, swap=None):
-    """A fake open_: Range honoured (206) unless ranges is False (200, the whole file). wrong_start: the 206 starts one
-    byte before what was asked. drop_after: the connection drops after that many bytes of the answer. swap: {url:
-    bytes} served instead (a web page)."""
+def server(content: dict, *, ranges=True, wrong_start=False, drop_after=None, swap=None, cut=None):
+    """A fake open_: Range honoured (206) unless ranges is False (200, the whole file), with Content-Length.
+    wrong_start: the 206 starts one byte before what was asked. drop_after: the connection drops after that many bytes
+    of the answer (an exception). cut: the answer ends cleanly after that many bytes, though its headers promised the
+    whole file (what http.client does when the other side closes). swap: {url: bytes} served instead (a web page)."""
     asked = []
 
     def open_(url, group, start):
         asked.append((url, start))
         data = (swap or {}).get(url, content[url])
-        if start and ranges:
-            begin = start - 1 if wrong_start else start
-            return Response(data[begin:], 206, {"Content-Range": f"bytes {begin}-{len(data) - 1}/{len(data)}"},
-                            drop_after)
-        return Response(data, 200, {}, drop_after)
+        begin = (start - 1 if wrong_start else start) if start and ranges else 0
+        body = data[begin:]
+        headers = {"Content-Length": str(len(body))}
+        if begin:
+            headers["Content-Range"] = f"bytes {begin}-{len(data) - 1}/{len(data)}"
+        return Response(body[:cut], 206 if begin else 200, headers, drop_after)
     open_.asked = asked
     return open_
 
@@ -172,6 +175,38 @@ def test_a_connection_that_drops_keeps_the_piece(tmp_path, groups):
     assert open_.asked[0][1] > 0 and (tmp_path / model_files.GROUPS["whisper"][0].path).read_bytes() == ONE
 
 
+@pytest.mark.parametrize("resumed", [False, True])
+def test_an_answer_that_ends_before_what_it_promised_keeps_the_piece(tmp_path, groups, resumed):
+    final = tmp_path / model_files.GROUPS["whisper"][0].path
+    part = final.with_name(final.name + ".parte")
+    if resumed:  # the 206 promises up to the end of the file (Content-Range)
+        final.parent.mkdir(parents=True)
+        part.write_bytes(ONE[:1000])
+    with pytest.raises(M.DownloadError, match="connessione"):
+        M.download_group("whisper", tmp_path, lambda: False, None, server(groups, cut=len(ONE) // 2))
+    piece = (1000 if resumed else 0) + len(ONE) // 2
+    assert part.read_bytes() == ONE[:piece]
+    open_ = server(groups)
+    assert M.download_group("whisper", tmp_path, lambda: False, None, open_)
+    assert open_.asked == [(model_files.GROUPS["whisper"][0].url, piece)] and final.read_bytes() == ONE
+
+
+def test_an_error_from_the_server_is_said_as_such(tmp_path, groups):
+    def open_(url, *_):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+    with pytest.raises(M.DownloadError, match="errore 404"):
+        M.download_group("decisore", tmp_path, lambda: False, None, open_)
+
+
+def test_a_disk_that_refuses_is_said_as_such(tmp_path, groups, monkeypatch):
+    def replace(*_):
+        raise PermissionError(13, "Access is denied")
+    monkeypatch.setattr(M.os, "replace", replace)
+    with pytest.raises(M.DownloadError, match="disco") as e:
+        M.download_group("decisore", tmp_path, lambda: False, None, server(groups))
+    assert not isinstance(e.value, M.NoRoom)
+
+
 def test_no_network_is_said_well(tmp_path, groups):
     def open_(*_):
         raise urllib.request.URLError("no network")
@@ -212,10 +247,11 @@ def test_no_room_counts_the_piece_already_there(tmp_path, groups, monkeypatch):
 def test_a_full_disk_is_no_room(tmp_path, groups, monkeypatch):
     import errno
 
-    def open_(*_):
+    def full(*_):
         raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(M, "open", full, raising=False)  # the .parte cannot be written
     with pytest.raises(M.NoRoom):
-        M.download_group("decisore", tmp_path, lambda: False, None, open_)
+        M.download_group("decisore", tmp_path, lambda: False, None, server(groups))
 
 
 def test_whisper_writes_its_ref_last(tmp_path, groups):

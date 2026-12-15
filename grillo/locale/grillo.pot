@@ -1714,6 +1714,10 @@ msgid ""
 "again."
 msgstr ""
 
+#: grillo/model_download.py
+msgid "I cannot write the models on the disk."
+msgstr ""
+
 #: grillo/aggiorna.py
 msgid "I could not apply the update: a Grillo folder was locked. I will try again at the next start."
 msgstr ""
@@ -3606,6 +3610,11 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "The selection cannot be read here"
+msgstr ""
+
+#: grillo/model_download.py
+#, python-brace-format
+msgid "The server of the models answered with error {code}: try again later."
 msgstr ""
 
 #: grillo/provider.py

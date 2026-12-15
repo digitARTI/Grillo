@@ -21,6 +21,7 @@ import shutil
 from http.client import HTTPException
 from pathlib import Path
 from typing import Callable
+from urllib.error import HTTPError
 from urllib.parse import urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -34,7 +35,7 @@ log = logging.getLogger("grillo.model_download")
 GITHUB = ("github.com", ".githubusercontent.com")  # the Kokoro files are assets of a GitHub release
 SPARE = 200 << 20  # room left on the disk after the download
 BLOCK = 1 << 16
-WHISPER_REF = f"{model_files._WHISPER_DIR}/refs/main"  # its content: the revision, without a newline
+WHISPER_REF = f"{model_files.WHISPER_DIR}/refs/main"  # its content: the revision, without a newline
 
 
 class DownloadError(Exception):
@@ -43,6 +44,18 @@ class DownloadError(Exception):
 
 class NoRoom(DownloadError):
     pass
+
+
+class _Network(Exception):
+    """The network failed (the cause says how): what is in the .parte stays."""
+
+
+def _network(call, *args):
+    """call(*args), with its network errors as _Network; the local disk's errors are not wrapped."""
+    try:
+        return call(*args)
+    except (OSError, HTTPException) as e:
+        raise _Network() from e
 
 
 def _allowed(url: str, group: str) -> bool:
@@ -88,6 +101,15 @@ def _offset(r) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def _end(r, offset: int) -> int | None:
+    """Where in the file the answer says its body ends (Content-Range, else Content-Length); None if it does not say."""
+    m = re.match(r"bytes \d+-(\d+)/", r.headers.get("Content-Range") or "") if r.status == 206 else None
+    if m:
+        return int(m.group(1)) + 1
+    length = r.headers.get("Content-Length")
+    return offset + int(length) if length and length.isdigit() else None
+
+
 def _size(path: Path) -> int | None:
     try:
         return path.stat().st_size
@@ -125,13 +147,18 @@ def download_group(group: str, folder: Path, stopped: Callable[[], bool],
     DownloadError (NoRoom if the disk is full) if it cannot: what was downloaded and right stays."""
     try:
         return _download_group(group, folder, stopped, progress, open_)
-    except DownloadError:
-        raise
-    except (OSError, HTTPException) as e:
-        log.info("Download of %s stopped: %s", group, e)
-        if getattr(e, "errno", None) == errno.ENOSPC:
+    except _Network as e:
+        cause = e.__cause__
+        log.info("Download of %s stopped: %r", group, cause)
+        if isinstance(cause, HTTPError):  # the server answered, with an error
+            raise DownloadError(_("The server of the models answered with error {code}: try again later.")
+                                .format(code=cause.code)) from cause
+        raise DownloadError(_("Cannot download the models: check the connection and try again.")) from cause
+    except OSError as e:  # the disk, not the network
+        log.warning("Download of %s: the disk: %r", group, e)
+        if e.errno == errno.ENOSPC:
             raise NoRoom(_("There is not enough room on the disk to download the models.")) from e
-        raise DownloadError(_("Cannot download the models: check the connection and try again.")) from e
+        raise DownloadError(_("I cannot write the models on the disk.")) from e
 
 
 def _download_group(group: str, folder: Path, stopped: Callable[[], bool], progress: Callable[[int], None] | None,
@@ -181,7 +208,7 @@ def _download(f: ModelFile, final: Path, group: str, done: int, stopped: Callabl
     final.parent.mkdir(parents=True, exist_ok=True)
     h = _sha256(part) if done else hashlib.sha256()
     while True:
-        with open_(f.url, group, done) as r:
+        with _network(open_, f.url, group, done) as r:
             offset = _offset(r)
             if offset != done:
                 if offset != 0 and done:  # not where it was asked: once more, from the beginning
@@ -192,8 +219,9 @@ def _download(f: ModelFile, final: Path, group: str, done: int, stopped: Callabl
                 if offset != 0:
                     break  # an answer that is not the file: the check below says so
                 done, h = 0, hashlib.sha256()  # the server sends the whole file
+            end = _end(r, offset)
             with open(part, "ab" if done else "wb") as out:
-                while block := r.read(BLOCK):
+                while block := _network(r.read, BLOCK):
                     if done + len(block) > f.size:
                         done = f.size + 1
                         break
@@ -203,6 +231,8 @@ def _download(f: ModelFile, final: Path, group: str, done: int, stopped: Callabl
                     report(done)
                     if done < f.size and stopped():  # a whole file takes its place: a whole .parte would be thrown away
                         return False
+            if end is not None and done < min(end, f.size):  # it promised more: the connection closed midway
+                raise _Network() from ConnectionError(f"{f.path}: the answer ended at byte {done} of {end}")
         break
     if done != f.size or h.hexdigest() != f.sha256:
         log.warning("%s: %d bytes of %d, SHA-256 %s", f.path, done, f.size, h.hexdigest())

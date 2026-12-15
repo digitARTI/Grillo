@@ -1820,6 +1820,10 @@ msgstr ""
 "Non riesco a scrivere in {folder}. Chiudi Grillo e gli altri programmi che usano quella cartella,"
 " poi riprova."
 
+#: grillo/model_download.py
+msgid "I cannot write the models on the disk."
+msgstr "Non riesco a scrivere i modelli sul disco."
+
 #: grillo/aggiorna.py
 msgid "I could not apply the update: a Grillo folder was locked. I will try again at the next start."
 msgstr ""
@@ -3798,6 +3802,11 @@ msgstr ""
 #: grillo/reader.py
 msgid "The selection cannot be read here"
 msgstr "Qui la selezione non si può leggere"
+
+#: grillo/model_download.py
+#, python-brace-format
+msgid "The server of the models answered with error {code}: try again later."
+msgstr "Il server dei modelli ha risposto con l'errore {code}: riprova più tardi."
 
 #: grillo/provider.py
 msgid "The service"

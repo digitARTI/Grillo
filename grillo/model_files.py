@@ -19,7 +19,7 @@ WHISPER_REPO, WHISPER_REVISION = "Systran/faster-whisper-small", "536b0662742c02
 CLASSIFIER_REPO, CLASSIFIER_REVISION = "intfloat/multilingual-e5-small", "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 DECIDER_REPO, DECIDER_REVISION = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", "1427fd652930e4ba29e8149678df786c240d8825"
 
-_WHISPER_DIR = "whisper/models--Systran--faster-whisper-small"  # where faster-whisper looks (its cache layout)
+WHISPER_DIR = "whisper/models--Systran--faster-whisper-small"  # where faster-whisper looks (its cache layout)
 _CLASSIFIER_DIR = "classificatore/multilingual-e5-small"
 _DECIDER_DIR = "decisore/mmarco-mMiniLMv2-L12"
 _ONNX = "onnx/model_qint8_avx512_vnni.onnx"
@@ -39,8 +39,8 @@ def _hf(repo: str, revision: str, file: str, path: str, key: str, size: int, sha
 
 
 def _whisper(file: str, size: int, sha256: str) -> ModelFile:
-    return _hf(WHISPER_REPO, WHISPER_REVISION, file, f"{_WHISPER_DIR}/snapshots/{WHISPER_REVISION}/{file}",
-               f"{_WHISPER_DIR}/{file}", size, sha256)
+    return _hf(WHISPER_REPO, WHISPER_REVISION, file, f"{WHISPER_DIR}/snapshots/{WHISPER_REVISION}/{file}",
+               f"{WHISPER_DIR}/{file}", size, sha256)
 
 
 def _plain(repo: str, revision: str, folder: str, file: str, size: int, sha256: str) -> ModelFile:
