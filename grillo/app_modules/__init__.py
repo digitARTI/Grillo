@@ -72,6 +72,10 @@ class Module:
         UI Automation says (which stays on the menu bar or on the box)."""
         if not (last and last.get("menu")):
             return False
+        from .. import platform
+
+        if platform.MAC:
+            return bool(platform.events.menu_open())
         from .. import menu
 
         return menu.opened(last.get("classe_menu"))
@@ -80,25 +84,25 @@ class Module:
 
     def text_at_cursor(self, d: dict, unit: int) -> str | None:
         """The character, word or line at the cursor of element d (None if it does not expose the text)."""
-        from .. import events
+        from ..platform import events
 
         return events.text_at_cursor(unit)
 
     def line_and_position(self, d: dict) -> tuple[str, int] | None:
         """The cursor line and how many characters come before the cursor (Backspace echo, bar), or None."""
-        from .. import events
+        from ..platform import events
 
         return events.line_and_position()
 
     def line_with_selection(self, d: dict) -> tuple[str, int, tuple[int, int] | None] | None:
         """Like line_and_position, plus the selected part of the line (dots 7 and 8 of the bar)."""
-        from .. import events
+        from ..platform import events
 
         return events.line_with_selection()
 
     def selection(self, d: dict) -> str:
         """The selected text in the element with the focus."""
-        from .. import events
+        from ..platform import events
 
         return events.selection()
 
@@ -200,11 +204,17 @@ class Registry:
             window_class = window_class or programs.window_class_of
         elif window_class is None:
             window_class = lambda hwnd: ""  # noqa: E731
+        from .. import platform
+        from .reaper import ReaperModule
+
+        if platform.MAC:
+            # The others ask UI Automation, IAccessible2, the console or the Java bridge: Windows only. REAPER only
+            # keeps its letters silent, which holds on the Mac too.
+            return cls([ReaperModule(reader)], Module(reader), window_name, window_class)
         from .audacity import AudacityModule
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
-        from .reaper import ReaperModule
         from .taskmgr import TaskManagerModule
         from .web import WebModule
 

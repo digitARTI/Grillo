@@ -7,7 +7,7 @@ import importlib
 import pytest
 
 READER_MODULES = ["keys", "key_guard", "events", "speech", "web", "page", "understand", "review", "touchpad",
-                  "labels", "commands", "app_modules.programs", "reader"]
+                  "labels", "commands", "app_modules.programs", "platform", "reader"]
 
 
 @pytest.mark.parametrize("name", READER_MODULES)

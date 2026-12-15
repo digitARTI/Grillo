@@ -17,15 +17,23 @@ import threading
 
 import ApplicationServices as AS
 import AppKit
-from CoreFoundation import CFHash
+from CoreFoundation import CFEqual, CFHash
+
+from . import load_now
 
 log = logging.getLogger("grillo.mac")
+load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeValue AXUIElementCopyMultipleAttributeValues "
+             "AXUIElementCopyParameterizedAttributeValue AXUIElementCreateApplication "
+             "AXUIElementCreateSystemWide AXUIElementGetPid AXUIElementIsAttributeSettable "
+             "AXUIElementPerformAction AXUIElementSetAttributeValue AXUIElementSetMessagingTimeout "
+             "AXValueCreate AXValueGetType AXValueGetValue")
 
 TIMEOUT = 1.5  # seconds an app has to answer: one that hangs does not block the assistant
 
 _lock = threading.Lock()
 _numbers: dict[tuple[int, int], int] = {}
-_windows: dict[int, tuple[int, object]] = {}  # number -> (pid, AX window)
+_windows: dict[int, tuple[int, object]] = {}  # number -> (pid, AX window), the most recently met last
+WINDOWS_MAX = 300  # windows remembered at most: the oldest met are forgotten (they get a new number if met again)
 _next = itertools.count(1)
 
 
@@ -39,6 +47,27 @@ def attr(el, name: str):
         err, value = AS.AXUIElementCopyAttributeValue(el, name, None)
     except Exception:
         return None
+    return value if err == 0 else None
+
+
+class Hung(Exception):
+    """The app did not answer within TIMEOUT (kAXErrorCannotComplete)."""
+
+
+CANNOT_COMPLETE = -25204
+
+
+def answer(el, name: str):
+    """Like attr, but an app that does not answer in time raises Hung: the caller stops asking it (every next
+    question would wait as long)."""
+    if el is None:
+        return None
+    try:
+        err, value = AS.AXUIElementCopyAttributeValue(el, name, None)
+    except Exception:
+        return None
+    if err == CANNOT_COMPLETE:
+        raise Hung(name)
     return value if err == 0 else None
 
 
@@ -90,6 +119,89 @@ def text(v) -> str:
     return v.strip() if isinstance(v, str) else ""
 
 
+def pid_of(el) -> int:
+    """The process of the app an element belongs to, or 0."""
+    try:
+        err, p = AS.AXUIElementGetPid(el, None)
+    except Exception:
+        return 0
+    return int(p) if err == 0 and p else 0
+
+
+def identity(el) -> int:
+    """A number for the element, the same while it lives (the hash of the accessibility object)."""
+    try:
+        return int(CFHash(el))
+    except Exception:
+        return hash(el)
+
+
+def same(a, b) -> bool:
+    """True if a and b are the same element of the app (two Python objects can wrap the same one)."""
+    if a is b:
+        return True
+    try:
+        return bool(CFEqual(a, b))
+    except Exception:
+        return a == b
+
+
+def text_range(v) -> tuple[int, int] | None:
+    """An AXValue range (AXSelectedTextRange) as (location, length), in UTF-16 units as macOS counts them."""
+    if v is None:
+        return None
+    try:
+        ok, r = AS.AXValueGetValue(v, AS.kAXValueCFRangeType, None)
+    except Exception:
+        return None
+    if not ok or r is None:
+        return None
+    try:
+        return int(r.location), int(r.length)
+    except AttributeError:
+        return int(r[0]), int(r[1])
+
+
+def param(el, name: str, arg):
+    """A parameterized attribute (AXLineForIndex, AXRangeForLine, AXStringForRange...), or None. A range is given as
+    (location, length) and comes back the same way."""
+    if el is None:
+        return None
+    try:
+        if isinstance(arg, tuple):
+            arg = AS.AXValueCreate(AS.kAXValueCFRangeType, arg)
+        err, value = AS.AXUIElementCopyParameterizedAttributeValue(el, name, arg, None)
+    except Exception:
+        return None
+    if err != 0 or value is None:
+        return None
+    if not isinstance(value, (str, int, float)):
+        return text_range(value) or value
+    return value
+
+
+def settable(el, name: str) -> bool:
+    try:
+        err, ok = AS.AXUIElementIsAttributeSettable(el, name, None)
+    except Exception:
+        return False
+    return err == 0 and bool(ok)
+
+
+def perform(el, action: str) -> bool:
+    try:
+        return AS.AXUIElementPerformAction(el, action) == 0
+    except Exception:
+        return False
+
+
+def set_value(el, name: str, value) -> bool:
+    try:
+        return AS.AXUIElementSetAttributeValue(el, name, value) == 0
+    except Exception:
+        return False
+
+
 def app(pid: int):
     el = AS.AXUIElementCreateApplication(pid)
     try:
@@ -101,13 +213,22 @@ def app(pid: int):
 
 # --- windows ------------------------------------------------------------------------
 
-def _number(pid: int, window) -> int:
+def number(pid: int, window) -> int:
+    """The number of a window of app pid: the same while the window lives (see the module's docstring)."""
     key = (pid, CFHash(window))
     with _lock:
         n = _numbers.get(key)
         if n is None:
             n = _numbers[key] = next(_next)
-        _windows[n] = (pid, window)
+        _windows.pop(n, None)
+        _windows[n] = (pid, window)  # at the end: the most recently met
+        if len(_windows) > WINDOWS_MAX:
+            old = list(_windows)[:len(_windows) - WINDOWS_MAX]
+            for m in old:
+                del _windows[m]
+            gone = set(old)
+            for k in [k for k, m in _numbers.items() if m in gone]:
+                del _numbers[k]
         return n
 
 
@@ -148,7 +269,7 @@ def foreground() -> int:
         return 0
     a = app(p)
     window = attr(a, "AXFocusedWindow") or attr(a, "AXMainWindow")
-    return _number(p, window) if window is not None else 0
+    return number(p, window) if window is not None else 0
 
 
 def title(w: int) -> str:
@@ -201,7 +322,7 @@ def windows() -> list[tuple[int, str]]:
             role, subrole, name, mini = attrs(window, ["AXRole", "AXSubrole", "AXTitle", "AXMinimized"])
             if role != "AXWindow" or mini or not text(name):
                 continue
-            found.append((_number(p, window), text(name)))
+            found.append((number(p, window), text(name)))
     return found
 
 
@@ -263,6 +384,30 @@ MAX_ELEMENTS = 6000  # elements visited at most per window: a huge web page does
 
 def kind(role: str | None, subrole: str | None) -> str | None:
     return SUBROLES.get(subrole or "") or ROLES.get(role or "")
+
+
+# AX roles (and subroles, which win) -> the control types of UI Automation, the numbers the reader's cards carry on
+# Windows (events.describe): so reader.py says an element of the Mac with the same words and rules.
+UIA_TYPES = {"AXButton": 50000, "AXDisclosureTriangle": 50000, "AXColorWell": 50000, "AXDockItem": 50000,
+             "AXCheckBox": 50002, "AXPopUpButton": 50003, "AXComboBox": 50003, "AXTextField": 50004,
+             "AXDateField": 50004, "AXLink": 50005, "AXImage": 50006, "AXRow": 50007, "AXList": 50008,
+             "AXMenu": 50009, "AXMenuBar": 50010, "AXMenuItem": 50011, "AXMenuBarItem": 50011,
+             "AXProgressIndicator": 50012, "AXBusyIndicator": 50012, "AXLevelIndicator": 50012,
+             "AXRadioButton": 50013, "AXScrollBar": 50014, "AXSlider": 50015, "AXIncrementor": 50016,
+             "AXStaticText": 50020, "AXHeading": 50020, "AXTabGroup": 50018, "AXToolbar": 50021,
+             "AXHelpTag": 50022, "AXOutline": 50023, "AXGroup": 50026, "AXRadioGroup": 50026,
+             "AXSplitGroup": 50026, "AXValueIndicator": 50027, "AXGrid": 50028, "AXCell": 50029,
+             "AXTextArea": 50030, "AXWebArea": 50030, "AXMenuButton": 50031, "AXWindow": 50032, "AXSheet": 50032,
+             "AXScrollArea": 50033, "AXDrawer": 50033, "AXLayoutArea": 50033, "AXBrowser": 50033,
+             "AXPopover": 50033, "AXApplication": 50033, "AXTable": 50036, "AXSplitter": 50038}
+UIA_SUBTYPES = {"AXTabButton": 50019, "AXSecureTextField": 50004, "AXSearchField": 50004, "AXToggle": 50000,
+                "AXSwitch": 50002, "AXOutlineRow": 50007, "AXTableRow": 50007, "AXDialog": 50032,
+                "AXSystemDialog": 50032, "AXFloatingWindow": 50032}
+UIA_CUSTOM = 50025  # what UI Automation says of an element it cannot classify (focus.NO_KIND)
+
+
+def uia_type(role: str | None, subrole: str | None) -> int:
+    return UIA_SUBTYPES.get(subrole or "") or UIA_TYPES.get(role or "") or UIA_CUSTOM
 
 
 def name_of(role, title, description, value, placeholder) -> str:

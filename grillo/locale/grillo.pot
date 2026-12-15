@@ -577,6 +577,12 @@ msgstr ""
 msgid "Caps Lock"
 msgstr ""
 
+#: grillo/mac/startup.py
+msgid ""
+"Caps Lock could not become the Grillo key, so the Grillo commands will not work. To close Grillo,"
+" press Control C where you started it."
+msgstr ""
+
 #: grillo/reader.py
 msgid "Caps Lock off"
 msgstr ""
@@ -1239,10 +1245,22 @@ msgstr ""
 msgid "Grillo can start by itself when you sign in to Windows."
 msgstr ""
 
+#: grillo/mac/startup.py
+msgid ""
+"Grillo cannot hear the keys yet: in System Settings, Privacy and security, Input monitoring, turn"
+" on the program you started Grillo from, then start Grillo again."
+msgstr ""
+
 #: grillo/__main__.py
 msgid ""
 "Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
 "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."
+msgstr ""
+
+#: grillo/mac/startup.py
+msgid ""
+"Grillo cannot read the windows yet: in System Settings, Privacy and security, Accessibility, turn"
+" on the program you started Grillo from, then start Grillo again."
 msgstr ""
 
 #: grillo/__main__.py
@@ -1410,6 +1428,10 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Grillo sounds"
+msgstr ""
+
+#: grillo/reader.py
+msgid "Grillo speaks again."
 msgstr ""
 
 #: grillo/installa.py
@@ -2248,6 +2270,12 @@ msgstr ""
 
 #: grillo/settings.py
 msgid "Ollama, on the PC"
+msgstr ""
+
+#: grillo/commands.py
+msgid ""
+"On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows Grillo cannot read. "
+"Pressed again, it turns VoiceOver off and Grillo speaks again."
 msgstr ""
 
 #: grillo/settings.py
@@ -3174,6 +3202,11 @@ msgid "The Grillo key"
 msgstr ""
 
 #: grillo/reader.py
+#, python-brace-format
+msgid "The Grillo key is {key}."
+msgstr ""
+
+#: grillo/reader.py
 msgid "The Grillo menu is not available"
 msgstr ""
 
@@ -3459,6 +3492,14 @@ msgstr ""
 msgid "The request to the update task is not valid: I am discarding it."
 msgstr ""
 
+#: grillo/mac/startup.py
+msgid "The safety net of Grillo did not start."
+msgstr ""
+
+#: grillo/mac/startup.py
+msgid "The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap."
+msgstr ""
+
 #: grillo/provider.py
 msgid "The service"
 msgstr ""
@@ -3740,6 +3781,10 @@ msgstr ""
 msgid "Touchpad mode did not start"
 msgstr ""
 
+#: grillo/reader.py
+msgid "Touchpad mode is not available on the Mac yet"
+msgstr ""
+
 #: grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
 msgstr ""
@@ -3943,6 +3988,26 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid "Voice to download"
+msgstr ""
+
+#: grillo/mac/startup.py grillo/reader.py
+msgid "VoiceOver could not be turned off: two voices will overlap."
+msgstr ""
+
+#: grillo/reader.py
+msgid "VoiceOver could not be turned on."
+msgstr ""
+
+#: grillo/reader.py
+msgid "VoiceOver on. Grillo plus F5 to come back to Grillo."
+msgstr ""
+
+#: grillo/mac/startup.py
+msgid "VoiceOver stays on."
+msgstr ""
+
+#: grillo/mac/startup.py
+msgid "VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."
 msgstr ""
 
 #: grillo/rotor.py grillo/settings.py
@@ -4285,7 +4350,7 @@ msgctxt "item with a check box"
 msgid "checked"
 msgstr ""
 
-#: grillo/java.py grillo/menu.py
+#: grillo/java.py grillo/mac/events.py grillo/menu.py
 msgctxt "menu item"
 msgid "checked"
 msgstr ""
@@ -4535,6 +4600,10 @@ msgstr ""
 #: grillo/braille_presentation.py grillo/reader.py
 msgctxt "item with a check box"
 msgid "half checked"
+msgstr ""
+
+#: grillo/commands.py
+msgid "hands the Mac to VoiceOver, and back"
 msgstr ""
 
 #: grillo/reader.py
@@ -5159,7 +5228,7 @@ msgstr ""
 msgid "study off"
 msgstr ""
 
-#: grillo/braille_presentation.py grillo/java.py grillo/menu.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/menu.py grillo/reader.py
 msgid "submenu"
 msgstr ""
 

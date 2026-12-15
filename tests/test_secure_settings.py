@@ -5,6 +5,7 @@ with every value checked and the limits that keep the voice audible."""
 
 import hashlib
 import json
+import sys
 
 import pytest
 
@@ -117,8 +118,10 @@ def test_choices_match_the_schema():
     assert secure_settings.BRAILLE_TABLES == settings.SCHEMA["braille.table"].choices
     assert secure_settings.BRAILLE_DRIVERS == tuple(c for c in settings.SCHEMA["braille.driver"].choices
                                                     if c != "brltty")
+    # The secure desktop is only on Windows; on macOS the Grillo key has another default (Caps Lock alone).
+    other = {"general.language"} | ({"keyboard.grillo_key"} if sys.platform == "darwin" else set())
     for key, value in secure_settings.DEFAULTS.items():
-        if key in settings.SCHEMA and key != "general.language":   # never "auto" here
+        if key in settings.SCHEMA and key not in other:   # the language is never "auto" here
             assert value == settings.SCHEMA[key].default, key
     assert [k for k in secure_settings.KEYS if k not in settings.SCHEMA] in ([], ["reader.secure_desktop"])
 

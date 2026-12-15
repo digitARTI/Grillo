@@ -1,0 +1,619 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The reader's element cards and text on macOS (grillo/mac/events.py), on fake accessibility trees: no real app
+is asked. Only on macOS (PyObjC)."""
+
+import sys
+import time
+
+import pytest
+
+if sys.platform != "darwin":
+    pytest.skip("solo su macOS", allow_module_level=True)
+pytest.importorskip("ApplicationServices")
+
+import threading  # noqa: E402
+
+from grillo import events as windows_events  # noqa: E402
+from grillo.i18n import pgettext  # noqa: E402
+from grillo.mac import ax, events  # noqa: E402
+
+
+class Node:
+    """A fake AX element: its attributes in a dictionary, its parameterized attributes worked out from AXValue."""
+
+    def __init__(self, role, children=(), **values):
+        self.values = {"AXRole": role, **values}
+        self.children = list(children)
+        self.parent = None
+        for c in self.children:
+            c.parent = self
+
+    def get(self, name):
+        if name == "AXChildren":
+            return self.children or None
+        if name == "AXParent":
+            return self.parent
+        return self.values.get(name)
+
+
+def units(s):
+    return len(s.encode("utf-16-le")) // 2
+
+
+def text_param(el, name, arg):
+    """AXLineForIndex, AXRangeForLine and AXStringForRange on the value of a fake text, as macOS gives them: the
+    positions in UTF-16 units."""
+    value = el.get("AXValue")
+    if not isinstance(value, str):
+        return None
+    lines, start = [], 0
+    for piece in value.splitlines(keepends=True) or [""]:
+        lines.append((start, units(piece)))
+        start += units(piece)
+    if name == "AXLineForIndex":
+        return next((i for i, (s, n) in enumerate(lines) if s <= arg < s + n), len(lines) - 1)
+    if name == "AXRangeForLine":
+        return lines[arg] if 0 <= arg < len(lines) else None
+    if name == "AXStringForRange":
+        return value.encode("utf-16-le")[arg[0] * 2:(arg[0] + arg[1]) * 2].decode("utf-16-le", "ignore")
+    return None
+
+
+@pytest.fixture
+def fake_ax(monkeypatch):
+    """ax answered by Node trees: elements of app 42, all in window number 7."""
+    monkeypatch.setattr(ax, "attr", lambda el, name: el.get(name) if el is not None else None)
+    monkeypatch.setattr(ax, "answer", lambda el, name: el.get(name) if el is not None else None)
+    monkeypatch.setattr(ax, "attrs", lambda el, names: [el.get(n) for n in names])
+    monkeypatch.setattr(ax, "pid_of", lambda el: 42)
+    monkeypatch.setattr(ax, "number", lambda pid, window: 7)
+    monkeypatch.setattr(ax, "param", text_param)
+    monkeypatch.setattr(ax, "text_range", lambda v: v)
+    monkeypatch.setattr(ax, "settable", lambda el, name: el.get("settable") is not False)
+    monkeypatch.setattr(ax, "point", lambda v: v)
+    monkeypatch.setattr(ax, "size", lambda v: v)
+    monkeypatch.setattr(ax, "awaken", lambda pid: False)
+    monkeypatch.setattr(ax, "focused_pid", lambda: 42)
+
+
+def card(role, **values):
+    return events.describe(Node(role, **values))
+
+
+# --- cards ----------------------------------------------------------------------------
+
+def test_a_checkbox_card(fake_ax):
+    d = card("AXCheckBox", AXTitle="Ricordami", AXValue=1, AXRoleDescription="casella di controllo",
+             AXPosition=(10, 20), AXSize=(100, 18), AXEnabled=True, AXWindow=Node("AXWindow"))
+    assert d["tipo"] == 50002 and d["nome"] == "Ricordami"
+    assert d["ha_spunta"] is True and d["spunta"] == 1
+    assert d["tipo_locale"] == "casella di controllo"
+    assert d["rect"] == (10, 20, 100, 18)  # x, y, width, height, as on Windows
+    assert d["abilitato"] is True and d["hwnd"] == 7 and d["pid"] == 42
+    assert not d["ha_valore"]  # the tick is not a value to say
+    assert set(d) == set(windows_events.PROPERTIES)  # the keys of the cards of Windows, no more
+    assert card("AXCheckBox", AXTitle="Tutti", AXValue=2)["spunta"] == 2  # mixed
+
+
+def test_a_ticked_menu_item_says_it_as_classic_menus(fake_ax):
+    d = card("AXMenuItem", AXTitle="Mostra barra", AXMenuItemMarkChar="✓")
+    assert set(d) == set(windows_events.PROPERTIES) | {"di_menu"}  # the one extra key, as menu.py and java.py give it
+    assert d["di_menu"] == [pgettext("menu item", "checked")]
+    assert "di_menu" not in card("AXMenuItem", AXTitle="Apri")
+
+
+def test_a_document_value_is_not_read_for_its_card(fake_ax, monkeypatch):
+    """Its value is all the text: the text functions read it, the card does not."""
+    asked = []
+    monkeypatch.setattr(ax, "attr", lambda el, name: asked.append(name) or el.get(name))
+    monkeypatch.setattr(ax, "attrs", lambda el, names: asked.extend(names) or [el.get(n) for n in names])
+    d = card("AXTextArea", AXValue="x" * 100000)
+    assert "AXValue" not in asked and d["tipo"] == 50030 and not d["ha_valore"] and d["valore"] == ""
+    assert card("AXTextField", AXValue="Anna")["valore"] == "Anna"
+
+
+def test_roles_map_to_uia_types(fake_ax):
+    assert card("AXButton", AXTitle="OK")["tipo"] == 50000
+    field = card("AXTextField", AXValue="Anna")
+    assert field["tipo"] == 50004 and field["ha_valore"] and field["valore"] == "Anna"
+    secret = card("AXTextField", AXSubrole="AXSecureTextField", AXValue="••••")
+    assert secret["tipo"] == 50004 and secret["password"] is True and secret["valore"] == ""
+    assert card("AXMenuItem", AXTitle="Apri")["tipo"] == 50011
+    assert card("AXRow", AXSubrole="AXOutlineRow")["tipo"] == 50007
+    assert card("AXRow", AXSubrole="AXTableRow")["tipo"] == 50007
+    assert card("AXRadioButton", AXSubrole="AXTabButton", AXTitle="Generale")["tipo"] == 50019
+    assert card("AXLink", AXTitle="Home")["tipo"] == 50005
+    assert card("AXWindow", AXSubrole="AXDialog", AXTitle="Salva")["tipo"] == 50032
+    assert card("AXSheet")["tipo"] == 50032
+    assert card("AXTextArea", AXValue="Caro Mario")["tipo"] == 50030  # a document
+    assert card("AXStaticText", AXValue="Nuovo messaggio")["nome"] == "Nuovo messaggio"  # its text is its name
+    assert card("AXSomethingNew")["tipo"] == 50025  # unknown: "custom", as UI Automation says
+    assert card("AXTextField", AXValue="x", settable=False)["sola_lettura"] is True
+
+
+def test_disclosure_and_selection_states(fake_ax):
+    opened, closed = card("AXPopUpButton", AXExpanded=True), card("AXPopUpButton", AXExpanded=False)
+    assert opened["ha_espansione"] and opened["espansione"] == 1
+    assert closed["ha_espansione"] and closed["espansione"] == 0
+    assert not card("AXButton", AXTitle="OK")["ha_espansione"]
+    triangle = card("AXDisclosureTriangle", AXValue=1)
+    assert triangle["ha_espansione"] and triangle["espansione"] == 1
+    row = card("AXRow", AXSelected=True)
+    assert row["ha_selezione"] and row["selezionato"] is True
+    assert card("AXRow", AXSelected=False)["selezionato"] is False
+    tab = card("AXRadioButton", AXSubrole="AXTabButton", AXValue=1)
+    assert tab["ha_selezione"] and tab["selezionato"] is True and not tab["ha_spunta"]
+    pressed = card("AXButton", AXSubrole="AXToggle", AXTitle="Grassetto", AXValue=1)
+    assert pressed["tipo"] == 50000 and pressed["ha_spunta"] and pressed["spunta"] == 1
+    assert card("AXButton", AXSubrole="AXToggle", AXValue=0)["spunta"] == 0
+    slider = card("AXSlider", AXValue=40)
+    assert slider["ha_intervallo"] and slider["intervallo"] == 40
+
+
+def test_a_row_is_named_by_its_cells(fake_ax):
+    row = Node("AXRow", AXSubrole="AXOutlineRow", children=[
+        Node("AXCell", children=[Node("AXTextField", AXValue="Documenti")]),
+        Node("AXCell", children=[Node("AXStaticText", AXValue="Oggi, 10:12")]),
+    ])
+    assert events.describe(row)["nome"] == "Documenti"
+
+
+# --- the focus ------------------------------------------------------------------------
+
+def test_the_focus_is_asked_to_the_app_in_front(fake_ax, monkeypatch):
+    button = Node("AXButton", AXTitle="Invia")
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=button) if pid == 42 else None)
+    d = events.focus_now()
+    assert d["nome"] == "Invia" and d["tipo"] == 50000
+    assert events.focus_element() is button
+
+
+def test_a_selected_row_counts_as_the_focus_of_its_list(fake_ax, monkeypatch):
+    """Finder: the arrows move the selection of the list, the focus stays on the list."""
+    row = Node("AXRow", AXSubrole="AXOutlineRow", AXSelected=True,
+               children=[Node("AXCell", children=[Node("AXTextField", AXValue="Foto")])])
+    outline = Node("AXOutline", AXSelectedRows=[row], children=[row])
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=outline))
+    d = events.focus_now()
+    assert d["nome"] == "Foto" and d["tipo"] == 50007
+
+
+def test_focus_lost_on_desktop_asks_the_main_window(fake_ax, monkeypatch):
+    field = Node("AXTextField", AXDescription="Cerca", AXValue="")
+    window = Node("AXWindow", AXTitle="Scrivania", AXFocusedUIElement=field, children=[field])
+    finder = Node("AXApplication", AXTitle="Finder", AXMainWindow=window)
+    monkeypatch.setattr(ax, "app", lambda pid: finder)
+    d = events.focus_now()
+    assert d["nome"] == "Cerca" and d["tipo"] == 50004
+
+
+def test_a_hung_app_does_not_hold_the_reader(fake_ax, monkeypatch):
+    def stuck(pid):
+        time.sleep(10)
+        return None
+
+    monkeypatch.setattr(ax, "app", stuck)
+    started = time.perf_counter()
+    assert events.focus_now() is None
+    assert time.perf_counter() - started < events.FOCUS_WAIT + 0.5
+
+
+def test_a_hung_app_is_asked_nothing_more(fake_ax, monkeypatch):
+    """The first question that runs out of time stops the others: each would wait as long."""
+    asked = []
+
+    def hung(el, name):
+        asked.append(name)
+        raise ax.Hung(name)
+
+    monkeypatch.setattr(ax, "answer", hung)
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication"))
+    monkeypatch.setattr(ax, "foreground", lambda: asked.append("foreground") or 7)
+    assert events.focus_now() is None and events.text_at_cursor(events.LINE) is None
+    assert asked == ["AXFocusedUIElement", "AXFocusedUIElement"]
+
+
+@pytest.mark.parametrize("ask, nothing", [
+    (events.selection, ""), (lambda: events.text_at_cursor(events.LINE), None), (events.line_and_position, None),
+    (events.line_with_selection, None), (events.text_from_here, None), (events.document_text, None),
+    (events.more_lines, False)])
+def test_text_questions_to_a_hung_app_do_not_hold_the_reader(fake_ax, monkeypatch, ask, nothing):
+    released = threading.Event()
+
+    def stuck(pid):
+        released.wait(10)
+        return None
+
+    monkeypatch.setattr(ax, "app", stuck)
+    monkeypatch.setattr(events, "FOCUS_WAIT", 1.0)
+    try:
+        started = time.perf_counter()
+        assert ask() == nothing
+        assert time.perf_counter() - started < events.FOCUS_WAIT + 0.5
+    finally:
+        released.set()  # the abandoned question ends, its thread too
+
+
+def test_menu_open_to_a_hung_app_does_not_hold_the_reader(fake_ax, monkeypatch):
+    released = threading.Event()
+
+    def stuck(pid):
+        released.wait(10)
+        return None
+
+    monkeypatch.setattr(ax, "app", stuck)
+    monkeypatch.setattr(events, "FOCUS_WAIT", 1.0)
+    try:
+        started = time.perf_counter()
+        assert events.menu_open() is False
+        assert time.perf_counter() - started < events.FOCUS_WAIT + 0.5
+    finally:
+        released.set()
+
+
+# --- text -----------------------------------------------------------------------------
+
+@pytest.fixture
+def text_field(fake_ax, monkeypatch):
+    """A text area with the focus; the test sets its value and its selection."""
+    area = Node("AXTextArea", AXValue="uno\ndue\ntre", AXSelectedTextRange=(5, 0))
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=area))
+    return area
+
+
+def test_line_and_position_from_ax_text(text_field):
+    assert events.line_and_position() == ("due", 1)
+    assert events.text_at_cursor(events.LINE) == "due"
+
+
+def test_word_and_character_at_cursor(text_field):
+    text_field.values.update(AXValue="Caro Mario,\nti scrivo", AXSelectedTextRange=(7, 0))
+    assert events.text_at_cursor(events.CHARACTER) == "r"
+    assert events.text_at_cursor(events.WORD) == "Mario"
+    text_field.values["AXSelectedTextRange"] = (0, 0)
+    assert events.text_at_cursor(events.WORD) == "Caro "
+    assert events.text_at_cursor(events.CHARACTER) == "C"
+
+
+def test_without_the_text_attributes_the_value_is_used(text_field, monkeypatch):
+    """Some apps give only AXValue and AXSelectedTextRange: the lines are those between two line breaks."""
+    monkeypatch.setattr(ax, "param", lambda el, name, arg: None)
+    assert events.line_and_position() == ("due", 1)
+    assert events.text_at_cursor(events.CHARACTER) == "u"
+    assert events.document_text() == "uno\ndue\ntre"
+
+
+def test_positions_are_in_python_characters(text_field):
+    """macOS counts an emoji as two units, Python as one character."""
+    text_field.values.update(AXValue="ok 😀 ciao", AXSelectedTextRange=(6, 0))  # before the "c"
+    assert events.line_and_position() == ("ok 😀 ciao", 5)
+    assert events.text_at_cursor(events.WORD) == "ciao"
+    text_field.values["AXSelectedTextRange"] = (3, 0)
+    assert events.text_at_cursor(events.CHARACTER) == "😀"
+
+
+def test_selection_and_the_line_with_it(text_field):
+    text_field.values.update(AXSelectedTextRange=(4, 2), AXSelectedText="du")
+    assert events.selection() == "du"
+    assert events.line_with_selection() == ("due", 0, (0, 2))
+    text_field.values["AXSelectedTextRange"] = (5, 0)
+    assert events.line_with_selection() == ("due", 1, None)
+
+
+def test_document_text_and_from_here(text_field):
+    assert events.document_text() == "uno\ndue\ntre"
+    assert events.document_text(5) == "uno\nd"
+    assert events.text_from_here() == "ue\ntre"
+    assert events.more_lines() is True
+
+
+def test_without_text_there_is_nothing_to_read(fake_ax, monkeypatch):
+    button = Node("AXButton", AXTitle="Invia")
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication", AXFocusedUIElement=button))
+    assert events.text_at_cursor(events.LINE) is None
+    assert events.line_and_position() is None
+    assert events.document_text() is None
+    assert events.selection() == ""
+    assert events.line_formatting() == [] and events.column_header() == "" and events.suggestion() is None
+
+
+# --- object navigation and windows ----------------------------------------------------
+
+def test_only_the_last_windows_met_are_remembered(monkeypatch):
+    import ApplicationServices as AS
+
+    monkeypatch.setattr(ax, "WINDOWS_MAX", 3)
+    monkeypatch.setattr(ax, "_windows", {})
+    monkeypatch.setattr(ax, "_numbers", {})
+    windows = [AS.AXUIElementCreateApplication(p) for p in (101, 102, 103, 104)]
+    numbers = [ax.number(1, w) for w in windows[:3]]
+    assert ax.number(1, windows[0]) == numbers[0]  # met again: now the most recent
+    fourth = ax.number(1, windows[3])
+    assert ax.element(numbers[1]) is None and len(ax._windows) == 3 and len(ax._numbers) == 3  # the oldest forgotten
+    assert ax.element(numbers[0]) is windows[0] and ax.element(fourth) is windows[3]
+
+
+def test_walk_moves_in_the_tree(fake_ax):
+    a, b = Node("AXButton", AXTitle="A"), Node("AXButton", AXTitle="B")
+    group = Node("AXGroup", children=[a, b])
+    window = Node("AXWindow", AXTitle="Posta", children=[group])
+    Node("AXApplication", children=[window])
+    assert events.walk(a, "dx") is b and events.walk(b, "sx") is a
+    assert events.walk(b, "dx") is None and events.walk(a, "sx") is None
+    assert events.walk(a, "su") is group and events.walk(group, "giu") is a
+    assert events.walk(window, "su") is None  # not up to the application
+    assert events.aggiorna(a) is a
+
+
+def test_activate_presses_or_selects(fake_ax, monkeypatch):
+    done = []
+    monkeypatch.setattr(ax, "attr_actions", lambda el: el.get("actions") or [])
+    monkeypatch.setattr(ax, "perform", lambda el, action: done.append((el.get("AXTitle"), action)) or True)
+    monkeypatch.setattr(ax, "set_value", lambda el, name, value: done.append((el.get("AXTitle"), name, value)) or True)
+    assert events.activate(Node("AXButton", AXTitle="Invia", actions=["AXPress"]))
+    assert events.activate(Node("AXRow", AXTitle="Riga"))
+    assert events.activate(Node("AXStaticText", AXTitle="Testo"))
+    assert done == [("Invia", "AXPress"), ("Riga", "AXSelected", True), ("Testo", "AXFocused", True)]
+
+
+@pytest.fixture
+def window(fake_ax, monkeypatch):
+    w = Node("AXWindow", AXTitle="Posta", AXPosition=(0, 0), AXSize=(400, 300), children=[
+        Node("AXButton", AXTitle="Invia", AXPosition=(10, 10), AXSize=(50, 20)),
+        Node("AXGroup", AXPosition=(0, 100), AXSize=(400, 200), children=[
+            Node("AXCheckBox", AXTitle="Ricevuta di lettura", AXValue=0, AXPosition=(10, 110), AXSize=(20, 20)),
+        ]),
+        Node("AXButton", AXTitle="Invia dopo", AXPosition=(10, 900), AXSize=(50, 20)),  # scrolled away
+    ])
+    monkeypatch.setattr(ax, "element", lambda n: w if n == 7 else None)
+    return w
+
+
+def test_descendants_are_the_visible_elements_in_order(window):
+    assert [(d["tipo"], d["nome"]) for d in events.descendants(7)] == [
+        (50000, "Invia"), (50026, ""), (50002, "Ricevuta di lettura")]
+    assert events.descendants(8) == []
+
+
+def test_find_looks_for_the_name_in_the_window(window):
+    found = events.find(7, "INVIA")
+    assert [ax.attr(el, "AXTitle") for el in found] == ["Invia"]
+    assert events.status_bar(7) == ""
+
+
+# --- signals and announcements ----------------------------------------------------------
+
+class Activation:
+    """A fake NSWorkspace notification of an app activated."""
+
+    def __init__(self, pid):
+        self.pid = pid
+
+    def userInfo(self):
+        app = type("App", (), {"processIdentifier": lambda _self: self.pid})()
+        return {"NSWorkspaceApplicationKey": app}
+
+
+@pytest.fixture
+def observers(fake_ax, monkeypatch):
+    """No real AXObserver: what is observed is written down; the app in front is front[0]."""
+    front, done = [42], []
+    monkeypatch.setattr(ax, "focused_pid", lambda: front[0])
+    monkeypatch.setattr(ax, "foreground", lambda: 7)
+    monkeypatch.setattr(events, "_observe", lambda pid, callback, names: done.append(("on", pid)) or f"obs{pid}")
+    monkeypatch.setattr(events, "_unobserve", lambda observer: done.append(("off", observer)))
+    return front, done
+
+
+@pytest.fixture
+def watching(observers):
+    """Signals and Announcements with what they say in lists; stopped at the end of the test."""
+    started = []
+
+    def make(kind, *args, **kwargs):
+        w = kind(*args, **kwargs)
+        started.append(w)
+        assert w.ready_flag.wait(2)
+        return w
+
+    yield make
+    for w in started:
+        w.stop()
+
+
+def soon(check, seconds=2.0):
+    """Waits for check() to be true: the notifications are read on another thread."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return True
+        time.sleep(0.01)
+    return check()
+
+
+@pytest.fixture
+def signals(watching):
+    said, menus = [], []
+    s = watching(events.Signals, lambda kind, t: said.append(kind), lambda d, t: menus.append(d))
+    s.said, s.menus = said, menus
+    return s
+
+
+def test_focus_notifications_become_focus_signals(signals):
+    button = Node("AXButton", AXTitle="Invia")
+    for name in ("AXFocusedUIElementChanged", "AXFocusedWindowChanged", "AXMainWindowChanged"):
+        signals.notification(button, name, None)
+    assert soon(lambda: len(signals.said) == 3)
+    assert signals.said == ["focus"] * 3
+    assert events._last_focus == (button, 7)  # remembered, for an app that does not say its focus
+
+
+def test_selection_rows_and_text_become_signals(signals):
+    outline = Node("AXOutline")
+    signals.notification(outline, "AXSelectedRowsChanged", None)
+    signals.notification(Node("AXList"), "AXSelectedChildrenChanged", None)
+    signals.notification(Node("AXTextField", AXFocused=True), "AXSelectedTextChanged", None)
+    signals.notification(Node("AXSlider", AXFocused=True), "AXValueChanged", None)
+    assert soon(lambda: len(signals.said) == 4)
+    assert signals.said == ["focus", "focus", "cursore", "cambio"]
+
+
+def test_spurious_notifications_are_dropped(signals):
+    """Finder: a hidden text area without a name; Safari: bursts on the web area."""
+    signals.notification(Node("AXTextArea", AXFocused=False), "AXSelectedTextChanged", None)
+    signals.notification(Node("AXWebArea", AXFocused=True), "AXSelectedTextChanged", None)
+    signals.notification(Node("AXSlider", AXFocused=True), "AXValueChanged", None)  # comes after them: they were read
+    assert soon(lambda: signals.said)
+    time.sleep(0.05)
+    assert signals.said == ["cambio"]
+
+
+def test_menu_items_go_to_on_menu(signals):
+    items = [Node("AXMenuItem", AXTitle="Taglia"), Node("AXMenuItem"),  # a separator
+             Node("AXMenuItem", AXTitle="Copia"), Node("AXMenuItem", AXTitle="Incolla")]
+    Node("AXMenu", children=items)
+    signals.notification(items[2], "AXMenuItemSelected", None)
+    signals.notification(items[3], "AXFocusedUIElementChanged", None)
+    assert soon(lambda: len(signals.menus) == 2)
+    copy, paste = signals.menus
+    assert copy["nome"] == "Copia" and copy["menu"] is True and copy["tipo"] == 50011
+    assert (copy["posizione"], copy["quanti"]) == (2, 3)  # the separator does not count
+    assert paste["nome"] == "Incolla" and paste["posizione"] == 3 and paste["di_menu"] == []
+    assert signals.said == []  # not a focus to ask again: the item is already said
+    assert events._last_focus == (items[3], 7)  # the focused item is remembered, as the other focus notifications
+
+
+def test_switching_app_observes_the_new_one(signals, observers):
+    front, done = observers
+    assert soon(lambda: done == [("on", 42)])
+    assert signals.said == []  # the first app: no signal
+    signals.activated(Activation(43))  # the app looked at is still 42: only NSWorkspace says 43
+    assert soon(lambda: "focus" in signals.said, events._TRUST_WORKSPACE - 0.1)
+    assert done == [("on", 42), ("off", "obs42"), ("on", 43)]
+    front[0] = 43
+    signals.activated(Activation(43))  # the same app again: nothing to do
+    time.sleep(0.1)
+    assert done == [("on", 42), ("off", "obs42"), ("on", 43)] and signals.said == ["focus"]
+
+
+def test_an_app_switch_is_seen_without_the_main_run_loop(signals, observers):
+    """No NSWorkspace notification (the main run loop does not run): the app in front is looked at often."""
+    front, done = observers
+    assert soon(lambda: done == [("on", 42)])
+    front[0] = 44
+    assert soon(lambda: "focus" in signals.said, events.POLL + 1)
+    assert done == [("on", 42), ("off", "obs42"), ("on", 44)]
+
+
+def test_an_app_that_could_not_be_observed_is_tried_again(observers, watching, monkeypatch):
+    """Hung or still starting: observed as soon as it can be, and its focus asked again."""
+    front, done = observers
+    failures = [1]
+
+    def observe(pid, callback, names):
+        if failures[0]:
+            failures[0] -= 1
+            done.append(("fail", pid))
+            return None
+        done.append(("on", pid))
+        return f"obs{pid}"
+
+    monkeypatch.setattr(events, "_observe", observe)
+    said = []
+    watching(events.Signals, lambda kind, t: said.append(kind))
+    assert soon(lambda: done == [("fail", 42), ("on", 42)] and said == ["focus"])
+
+
+def test_a_hung_app_is_not_asked_at_every_look(observers, watching, monkeypatch):
+    front, done = observers
+    monkeypatch.setattr(events, "_observe", lambda pid, callback, names: done.append(("fail", pid)))
+    watching(events.Signals, lambda kind, t: None)
+    time.sleep(1.2)  # tries at 0, 0.25, 0.75 (then 1.75): not every POLL
+    assert 2 <= len(done) <= 4 and set(done) == {("fail", 42)}
+
+
+def test_an_app_that_does_not_answer_is_not_observed(fake_ax, monkeypatch):
+    import ApplicationServices as AS
+
+    added = []
+    monkeypatch.setattr(AS, "AXObserverCreateWithInfoCallback", lambda pid, callback, refcon: (0, "observer"))
+    monkeypatch.setattr(AS, "AXObserverAddNotification", lambda *a: ax.CANNOT_COMPLETE)
+    monkeypatch.setattr(ax, "app", lambda pid: Node("AXApplication"))
+    monkeypatch.setattr(events, "CFRunLoopAddSource", lambda *a: added.append(a))
+    assert events._observe(42, None, ["AXFocusedUIElementChanged", "AXValueChanged"]) is None and added == []
+
+
+def test_announcements_are_said(watching):
+    said = []
+    a = watching(events.Announcements, lambda text, pid, t: said.append((text, pid)))
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested", {"AXAnnouncementKey": "Copiato"})
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested", {"AXAnnouncementKey": ""})  # nothing to say
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested",
+                   {"AXAnnouncementKey": "  Download\n completato "})
+    assert soon(lambda: len(said) == 2)
+    assert said == [("Copiato", 42), ("Download completato", 42)]
+
+
+def test_announcements_with_on_notification_keep_the_text_and_the_priority(watching):
+    said = []
+    a = watching(events.Announcements, lambda text, pid, t: said.append(("annuncio", text)),
+                 on_notification=lambda text, pid, activity, t, interrupt: said.append((text, pid, interrupt)))
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested",
+                   {"AXAnnouncementKey": "Riga 1\nRiga 2", "AXPriorityKey": 90})
+    a.notification(Node("AXApplication"), "AXAnnouncementRequested",
+                   {"AXAnnouncementKey": "Fatto", "AXPriorityKey": 50})
+    assert soon(lambda: len(said) == 2)
+    assert said == [("Riga 1\nRiga 2", 42, True), ("Fatto", 42, False)]
+
+
+def test_the_menu_bar_walked_with_the_keys_goes_to_on_menu(signals):
+    """Seen live in TextEdit (Ctrl+F2, arrows): the focus stays on the document and only the bar, then the open menu,
+    says that its selected child changed."""
+    titles = [Node("AXMenuBarItem", AXTitle=t) for t in ("Apple", "TextEdit", "File")]
+    bar = Node("AXMenuBar", children=titles, AXSelectedChildren=[titles[2]])
+    items = [Node("AXMenuItem", AXTitle="Nuovo"), Node("AXMenuItem", AXTitle="Apri…")]
+    menu = Node("AXMenu", children=items, AXSelectedChildren=[items[1]])
+    signals.notification(bar, "AXSelectedChildrenChanged", None)
+    signals.notification(menu, "AXSelectedChildrenChanged", None)
+    assert soon(lambda: len(signals.menus) == 2)
+    file_menu, open_item = signals.menus
+    assert file_menu["nome"] == "File" and (file_menu["posizione"], file_menu["quanti"]) == (3, 3)
+    assert open_item["nome"] == "Apri…" and open_item["posizione"] == 2
+    assert signals.said == []
+
+
+def test_a_menu_without_a_selected_child_says_nothing(signals):
+    signals.notification(Node("AXMenuBar", children=[Node("AXMenuBarItem", AXTitle="File")]),
+                         "AXSelectedChildrenChanged", None)  # the bar left with Esc
+    signals.notification(Node("AXList"), "AXSelectedChildrenChanged", None)  # not a menu: the focus is asked
+    assert soon(lambda: signals.said == ["focus"])
+    assert signals.menus == []
+
+
+def test_a_menu_is_open_while_the_bar_has_a_title_selected(fake_ax, monkeypatch):
+    titles = [Node("AXMenuBarItem", AXTitle="Apple"), Node("AXMenuBarItem", AXTitle="File")]
+    app = Node("AXApplication", children=[Node("AXMenuBar", children=titles)],
+               AXFocusedUIElement=Node("AXTextArea"))
+    app.values["AXMenuBar"] = app.children[0]
+    monkeypatch.setattr(ax, "app", lambda pid: app)
+    assert events.menu_open() is False
+    titles[1].values["AXSelected"] = True  # Ctrl+F2 and the arrows: the focus stays on the document
+    assert events.menu_open() is True
+    titles[1].values["AXSelected"] = False
+    app.values["AXFocusedUIElement"] = Node("AXMenu")  # a context menu
+    assert events.menu_open() is True
+
+
+def test_menu_items_are_not_expandable(fake_ax):
+    """Seen live: macOS answers AXExpanded False for every menu item, and the reader said "submenu" for each one
+    (twice for the titles of the bar, which have their menu)."""
+    new = Node("AXMenuItem", AXTitle="Nuovo", AXExpanded=False)
+    recent = Node("AXMenuItem", AXTitle="Apri recenti", AXExpanded=False, children=[Node("AXMenu")])
+    Node("AXMenu", children=[new, recent])
+    title = Node("AXMenuBarItem", AXTitle="File", AXExpanded=False, children=[Node("AXMenu")])
+    Node("AXMenuBar", children=[title])
+    assert not events.menu_card(new)["ha_espansione"] and events.menu_card(new)["di_menu"] == []
+    for d in (events.menu_card(recent), events.menu_card(title)):
+        assert not d["ha_espansione"] and d["di_menu"] == [events._("submenu")]
+    assert card("AXDisclosureTriangle", AXTitle="Dettagli", AXExpanded=True)["espansione"] == 1  # the others keep it

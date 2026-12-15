@@ -115,8 +115,9 @@ def watch(pid: int, heartbeat: Path, timeout: float = 5.0, every: float = 0.5, r
 
 
 def start(heartbeat: Path) -> subprocess.Popen:
-    """Starts the guardian, detached from this process (its own session), to watch the current process."""
-    beat(heartbeat)
+    """Starts the guardian, detached from this process (its own session), to watch the current process. The file
+    is written anew: a "bye" left by the last clean exit would make this guardian leave at once."""
+    _write(heartbeat, "beat")
     return subprocess.Popen(
         [sys.executable, "-m", "grillo.mac.guardian", "--pid", str(os.getpid()), "--heartbeat", str(heartbeat)],
         start_new_session=True,

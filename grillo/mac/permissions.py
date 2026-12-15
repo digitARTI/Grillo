@@ -4,8 +4,8 @@
 
 macOS gives them to the program the user started (Terminal, or the Grillo app), not to Python: the user turns
 them on once in System Settings. Without Accessibility the assistant neither reads the windows nor presses keys;
-without Screen recording it does not see the pixels (OCR, look_at_screen). The microphone is asked by macOS itself
-the first time Grillo listens.
+without Screen recording it does not see the pixels (OCR, look_at_screen). The screen reader also needs Input
+monitoring, to hear the keys. The microphone is asked by macOS itself the first time Grillo listens.
 """
 
 import logging
@@ -16,6 +16,7 @@ log = logging.getLogger("grillo.mac")
 PANES = {
     "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
     "screen": "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+    "input": "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
 }
 
 
@@ -34,6 +35,15 @@ def screen_recording(ask: bool = False) -> bool:
     if Quartz.CGPreflightScreenCaptureAccess():
         return True
     return bool(Quartz.CGRequestScreenCaptureAccess()) if ask else False
+
+
+def input_monitoring(ask: bool = False) -> bool:
+    """Whether the reader may hear the keys (its event tap). ask: macOS shows its request (once)."""
+    import Quartz
+
+    if Quartz.CGPreflightListenEventAccess():
+        return True
+    return bool(Quartz.CGRequestListenEventAccess()) if ask else False
 
 
 def open_pane(which: str) -> None:

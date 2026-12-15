@@ -88,8 +88,9 @@ def protection(hwnd: int) -> str | None:
     administrator rights: "administrator" (started as administrator) or "ui_access" (a program with uiAccess,
     such as Magnifier and Quick Assist). There Grillo hears no key and UI Automation sees almost nothing.
     With uiAccess (Grillo installed, see elevation.py) or as administrator Grillo reads them, so None.
-    When in doubt None: the warning must not be said for a normal window."""
-    if not hwnd or _io_elevated() or elevation.has_ui_access():
+    When in doubt None: the warning must not be said for a normal window. macOS has no such
+    protection: never there."""
+    if not WINDOWS or not hwnd or _io_elevated() or elevation.has_ui_access():
         return None
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))

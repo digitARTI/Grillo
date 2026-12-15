@@ -18,6 +18,7 @@ or {method: null} for a command with no key. active_ones() puts together the bas
 import json
 import logging
 import os
+import sys
 from collections.abc import Sequence
 from functools import reduce
 from pathlib import Path
@@ -63,7 +64,7 @@ def _plus(*parts: str) -> str:
 
 
 def _commands() -> dict[Key, tuple[str, str, str]]:
-    return {
+    table = {
         (False, False, VK["tab"]): ("read_focus", "Tab", _("the element that has focus")),
         (False, False, VK["t"]): ("read_title", "T", _("the window title")),
         (False, False, VK["b"]): ("read_window", "B", _("the whole window")),
@@ -122,6 +123,9 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, False, VK["giu"], True): ("rotor_down", _("Alt plus down arrow"), _("goes to the next one, following the rotor")),
         (False, True, VK["t"]): ("touchpad_mode", _("Shift plus T"), _("rotor on the touchpad: enter and leave")),
     }
+    if sys.platform == "darwin":
+        table[(False, False, VK["f5"])] = ("hand_to_voiceover", "F5", _("hands the Mac to VoiceOver, and back"))
+    return table
 
 
 # (ctrl, shift, key) -> (method, how the key is said, what it does). Where it exists, it is NVDA's key.
@@ -151,7 +155,8 @@ def _categories() -> list[tuple[str, list[str]]]:
                                "change_character_echo", "change_word_echo"]),
         (_("Assistant and model"), ["talk_to_assistant", "ask", "repeat_answer", "cancel", "describe_screen",
                                     "describe_image", "summarize"]),
-        (_("Grillo"), ["help", "menu", "update", "close"]),
+        (_("Grillo"), ["help", "menu", "update", "close"]
+                      + (["hand_to_voiceover"] if sys.platform == "darwin" else [])),
     ]
 
 
@@ -161,7 +166,7 @@ CATEGORIES: Sequence[tuple[str, list[str]]] = ListPerLanguage(_categories)
 
 def _explanations() -> dict[str, str]:
     twice = " " + _("Pressed twice, it spells; three times, it spells phonetically.")
-    return {
+    table = {
         "read_focus": _("Repeats the name, type and state of the element you are on, for example a button or a "
                          "field.") + twice,
         "read_title": _("Says the title of the window in front: useful to know which program you are in.") + twice,
@@ -244,6 +249,11 @@ def _explanations() -> dict[str, str]:
                                "touchpad and the mouse do not move the pointer: Esc to leave. It needs Windows 11 "
                                "and a precision touchpad."),
     }
+    if sys.platform == "darwin":
+        table["hand_to_voiceover"] = _("On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows "
+                                       "Grillo cannot read. Pressed again, it turns VoiceOver off and Grillo speaks "
+                                       "again.")
+    return table
 
 
 # A short explanation per command: the window shows it under the list and the reader says it on arriving there.

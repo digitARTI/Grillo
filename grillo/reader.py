@@ -23,7 +23,9 @@ from collections import deque
 from ctypes import wintypes
 from typing import Callable
 
-from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, events, focus, java, menu, review, receivers, touchpad, web
+from . import keys, braille, braille_hid, braille_presentation, braille_keys, braille_translate, understand, focus, java, menu, review, receivers, touchpad, web
+from . import platform
+from .platform import events, Keys  # the system's engines: events.py and keys.py on Windows, mac/ on macOS
 from .dictionary import Pronunciation
 from .labels import LABELS
 from .app_modules import FIELD, WRITABLE, Registry, programs
@@ -35,7 +37,7 @@ from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
 from .commands import COMMANDS
 from .rotor import Mode, Rotor
-from .keys import ALT, CTRL, SHIFT, VK, WIN, TablePerLanguage, Keys
+from .keys import ALT, CTRL, SHIFT, VK, WIN, TablePerLanguage
 
 log = logging.getLogger("grillo.reader")
 log_bar = logging.getLogger("grillo.barra.reader")  # it also ends up in logs/braille.log
@@ -180,6 +182,7 @@ _JOBS = {
     "blocco": "_lock_key",
     "selezione_mouse": "_mouse_selection",
     "tasto_conferma": "_confirm_key",
+    "voiceover_fatto": "_voiceover_switched",
 }
 # Reader jobs that come from a Windows or UI Automation event: the last field is when it arrived
 _FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica",
@@ -501,9 +504,13 @@ class Reader:
                                       lambda name, role, t: self._q.put(("scelta", name, role, t)),
                                       lambda: time.perf_counter() - self._key_at < AFTER_CHANGE)
         # Java programs (Swing): Windows sees only the frame, the rest is asked of Java (java.py).
+        # On macOS the engines the Mac does not have yet stay off (platform.Off): Java, receivers, web pages, bars.
         # Not on the secure desktop: there is no Java program nor browser there (their modules are left out, see _state).
-        self.java = None if secure else java.Bridge(lambda t: self._q.put(("guarda", t)),
-                                                    lambda d, t: self._q.put(("menu_java", d, t)))
+        if platform.MAC:
+            self.java = platform.Off()
+        else:
+            self.java = None if secure else java.Bridge(lambda t: self._q.put(("guarda", t)),
+                                                        lambda d, t: self._q.put(("menu_java", d, t)))
         self.announcements = events.Announcements(lambda text, pid, t: self._q.put(("annuncio", text, pid, t)),
                                       lambda t: self._q.put(("guarda", t)),
                                       lambda text, pid, att, t, interrupt:
@@ -511,21 +518,27 @@ class Reader:
         # What applications say directly to NVDA and JAWS (Sonarpad, for example).
         # with_receivers false (reader test benches and tests): they stay off, and the test PC does not
         # end up with NVDA's service open and JAWS's name registered.
-        self.receivers = receivers.Receivers(
-            self._q.put, lambda channel: with_receivers and read(f"reader.receive_{channel}"),
-            each=receivers.EVERY if with_receivers else 0)
-        self.intake = self.receivers.intake
+        if platform.MAC:
+            self.receivers, self.intake = platform.Off(), platform.Off()  # NVDA and JAWS are not on the Mac
+        else:
+            self.receivers = receivers.Receivers(
+                self._q.put, lambda channel: with_receivers and read(f"reader.receive_{channel}"),
+                each=receivers.EVERY if with_receivers else 0)
+            self.intake = self.receivers.intake
         self.keys = Keys(self._on_key, self._on_command, also_injected,
                            lambda ca, m, vk: self._q.put(("rapido", ca, m, vk, time.perf_counter())))
         self.keys.on_toggle = lambda vk, on: self._q.put(("blocco", vk, on, time.perf_counter()))
-        self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
+        if platform.MAC:
+            self.web = platform.Off()
+        else:
+            self.web = None if secure else web.Page(self.voice, self.keys, phrase, ROLES, self._q.put)
         # What goes on the braille bar (braille.py), and who looks for and keeps the bar connected (braille_hid.py).
         translate, how = braille_translate.choose(read("braille.table"))
         log_bar.info("Braille: %s", how)
         self.braille = braille.Braille(None, translate=translate, message_duration=read("braille.message_timeout"),
                                        empty_one=0)
         self.braille.presentation = braille_presentation.Presentation.from_file(_file_braille())
-        if read("braille.enabled"):
+        if read("braille.enabled") and not platform.MAC:
             # On the secure desktop: never BRLTTY (BrlAPI is a network connection), and the bar the user's Grillo
             # did not leave is not waited for.
             self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
@@ -542,6 +555,8 @@ class Reader:
         real_say = self.voice.say
 
         def say_with_echo(text, *a, **k):
+            if self.with_voiceover:
+                return  # the Mac is in VoiceOver's hands (Grillo+F5): one voice at a time
             real_say(text, *a, **k)
             if text and threading.current_thread() is self._thread:
                 self._note_spoken(str(text))
@@ -622,6 +637,8 @@ class Reader:
         self._found_index = 0
         self._find = ""
         self._silent = False                # the last activation does not want "Fatto" (it comes from a web page)
+        self.with_voiceover = False         # macOS, Grillo+F5: VoiceOver reads, Grillo is silent until Grillo+F5
+        self._voiceover_switch: threading.Thread | None = None  # Grillo+F5's switch of VoiceOver, while it runs
         self._typing_for = "cerca"             # what the text being typed to the reader is for
         self._open_request = 0                # the last thing asked of the model: old answers are thrown away
         self._spoken_choice: tuple[str, float] | None = None  # a chosen suggestion: said if the focus does not move
@@ -681,6 +698,8 @@ class Reader:
                                              self.keys.ready_flag))
 
     def _on_signal(self, kind: str, t: float) -> None:
+        if self.with_voiceover:
+            return
         # The "changes" arrive in bursts from the whole desktop: they count only right after a key.
         if kind == "cursore":
             if self._read:
@@ -710,6 +729,8 @@ class Reader:
     def _on_key(self, vk: int, ch: str) -> None:
         if vk in SHIFT | ALT | WIN:
             return  # alone they say nothing and do not interrupt: they are for composing other keys
+        if self.with_voiceover:
+            return  # VoiceOver echoes and interrupts itself
         self._input_at = time.perf_counter()
         self.voice.silence()
         self._q.put(("tasto", vk, ch, time.perf_counter(), bool(self.keys._down & CTRL),
@@ -1175,7 +1196,9 @@ class Reader:
             self.braille.connect(None)
             keys = keys | {"braille.enabled"}
         if "braille.enabled" in keys:
-            if read("braille.enabled") and self.bars is None and not self._bar_released:   # released: taken back on return
+            # released: taken back on return
+            if (read("braille.enabled") and self.bars is None and not self._bar_released
+                    and not platform.MAC):
                 self.bars = braille_hid.Finder(self._q.put, read("braille.cursor_blink"),
                                                  vendors=read("braille.manufacturer_drivers"),
                                                  exclude={read("board.port")}, driver=read("braille.driver"),
@@ -1760,7 +1783,7 @@ class Reader:
         if self.touchpad is not None:
             self._exit_touchpad()
             return
-        why = touchpad.available()
+        why = _("Touchpad mode is not available on the Mac yet") if platform.MAC else touchpad.available()
         if why:
             self.voice.say(why)
             return
@@ -1837,6 +1860,8 @@ class Reader:
     def _run_command(self, method: str, t: float, counted: bool) -> None:
         """Runs a command of the reader (keyboard, braille keys, channel). counted: the presses in a row of the
         same method count (a reading command pressed again spells); the assistant's channel always counts 1."""
+        if self.with_voiceover and method != "hand_to_voiceover":
+            return  # with VoiceOver on, Grillo only waits for Grillo+F5 (from the keyboard, the bar or the channel)
         self.voice.origin = t  # the delay is counted from the key, not from when the sentence is ready
         if self.secure and not command_gate.secure_allowed(method):
             log.info("Command refused on the secure desktop: %s", method)
@@ -2877,6 +2902,45 @@ class Reader:
         if self.voice.activate:
             self.voice.say(_("Speech on"))
 
+    def hand_to_voiceover(self) -> None:
+        """macOS: turns VoiceOver on and keeps Grillo silent (keys and voice), for the windows Grillo cannot read;
+        pressed again, turns VoiceOver off and Grillo speaks again."""
+        if not platform.MAC:
+            return
+        from .mac import safety
+
+        if self._voiceover_switch is not None and self._voiceover_switch.is_alive():
+            return  # the last press is still under way
+        on = not self.with_voiceover
+        if on:
+            self.voice.say(_("VoiceOver on. Grillo plus F5 to come back to Grillo."), force=True)
+        else:
+            self.with_voiceover = False
+
+        def switch() -> None:
+            # VoiceOver can take seconds to start or stop: not on the reader's thread, which must keep turning.
+            try:
+                safety.voiceover(on)
+                done = True
+            except Exception:
+                log.exception("VoiceOver not turned %s", "on" if on else "off")
+                done = False
+            self._q.put(("voiceover_fatto", on, done))
+
+        self._voiceover_switch = threading.Thread(target=switch, name="voiceover", daemon=True)
+        self._voiceover_switch.start()
+
+    def _voiceover_switched(self, on: bool, done: bool) -> None:
+        """The end of hand_to_voiceover's switch, back on the reader's thread."""
+        if on and done:
+            self.with_voiceover = True
+        elif on:
+            self.voice.say(_("VoiceOver could not be turned on."), force=True)
+        elif done:
+            self.voice.say(_("Grillo speaks again."), force=True)
+        else:
+            self.voice.say(_("VoiceOver could not be turned off: two voices will overlap."), force=True)
+
     def help(self) -> None:
         """Opens the commands window, divided by topic and with the keys to change. Without an interface
         (the reader alone, or the interface crashed) it says them aloud, one after the other."""
@@ -3042,7 +3106,9 @@ def reader_present(yes: bool) -> bool:
 def _other_readers() -> list[str]:
     import psutil
 
-    known = {"nvda.exe": "NVDA", "narrator.exe": _("Narrator"), "jfw.exe": "JAWS"}
+    # On the Mac the other reader is VoiceOver: Grillo turns it off at the start, but it can be turned on again.
+    known = {"voiceover": "VoiceOver"} if platform.MAC else {"nvda.exe": "NVDA", "narrator.exe": _("Narrator"),
+                                                             "jfw.exe": "JAWS"}
     return sorted({known[p.info["name"].lower()] for p in psutil.process_iter(["name"])
                    if (p.info["name"] or "").lower() in known})
 
@@ -3085,17 +3151,53 @@ def main(with_channel: bool = False) -> None:
         if ctypes.get_last_error() == 183:
             print(_("The Grillo reader is already open."))
             return
+    if not platform.MAC:
+        _serve(with_channel, [])
+        return
+    from .mac import startup
+
+    notes: list[str] = []  # what the start has to tell, said with the greeting (the voice is not ready before)
+    session = startup.begin(notes.append)  # permissions, VoiceOver off, Caps Lock remapped, the guardian
+    try:
+        _serve(with_channel, notes, session)
+    finally:
+        session.end()
+
+
+def _wait_closed(closed: threading.Event, seconds: float) -> bool:
+    """Waits up to seconds for the reader to close. On macOS the main thread turns the run loop meanwhile: the
+    notifications of the app in front (NSWorkspace) and of the keyboard layout arrive only there."""
+    if not platform.MAC:
+        return closed.wait(seconds)
+    from Foundation import NSDate, NSRunLoop
+
+    end = time.monotonic() + seconds
+    NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(seconds))
+    rest = end - time.monotonic()  # a run loop with nothing to run returns at once
+    return closed.wait(rest) if rest > 0 else closed.is_set()
+
+
+def _serve(with_channel: bool, notes: list[str], session=None) -> None:
+    """The reader from its start to its exit. notes: sentences to say after the greeting. session: macOS, the
+    guardian's beat (mac/startup.py), which from now on follows the reader's thread."""
     before = reader_present(True)
-    try:
-        receivers.remove_registration()  # the leftovers of a crash: JAWS's name with nobody behind it
-    except Exception:
-        log.exception("The JAWS registration left from before was not removed")
-    try:
-        touchpad.reset_if_needed()  # Grillo crashed in touchpad mode: the Windows gestures come back
-    except Exception:
-        log.exception("The touchpad gestures left from before were not restored")
-    reader = Reader()
-    _watch_secure_desktop(reader)
+    if not platform.MAC:  # NVDA, JAWS and the touchpad gestures are Windows things
+        try:
+            receivers.remove_registration()  # the leftovers of a crash: JAWS's name with nobody behind it
+        except Exception:
+            log.exception("The JAWS registration left from before was not removed")
+        try:
+            touchpad.reset_if_needed()  # Grillo crashed in touchpad mode: the Windows gestures come back
+        except Exception:
+            log.exception("The touchpad gestures left from before were not restored")
+    # GRILLO_ALSO_INJECTED=1: only for the live tests, which drive the reader with keys posted by a program.
+    reader = Reader(also_injected=platform.MAC and os.environ.get("GRILLO_ALSO_INJECTED") == "1")
+    if session is not None:
+        from .mac import startup
+
+        session.alive = startup.alive(reader)
+    if not platform.MAC:
+        _watch_secure_desktop(reader)
     core = None
     if with_channel:
         from .core import Core
@@ -3121,18 +3223,20 @@ def main(with_channel: bool = False) -> None:
         greeting = _("The Grillo reader has restarted.")
     else:
         greeting = _("Grillo is on. Press Grillo plus 1 for commands, plus N for the menu.")
+    if platform.MAC:
+        greeting += " " + _("The Grillo key is {key}.").format(key=reader.keys.grillo_name)
     if not getattr(reader.keys, "ok", True):
         greeting = _("Warning: the Grillo keyboard is not working. Close Grillo and open it again.")
     if others:
         greeting += " " + ngettext("{names} is also open: two voices will overlap.",
                                  "{names} are also open: two voices will overlap.",
                                  len(others)).format(names=_(" and ").join(others))
-    reader.voice.say(greeting)
+    reader.voice.say(" ".join([greeting] + notes))
     print(_("Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close.").format(key=reader.keys.grillo_name))
     try:
         known, last = set(others), time.monotonic()
-        while not reader.closed.wait(0.5):
-            if time.monotonic() - last > 30 and read("general.warn_other_readers"):
+        while not _wait_closed(reader.closed, 0.5):
+            if time.monotonic() - last > 30 and read("general.warn_other_readers") and not reader.with_voiceover:
                 last = time.monotonic()
                 try:  # another reader opened after Grillo: it is said once, not at every round
                     new_ones = set(_other_readers()) - known

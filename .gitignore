@@ -33,3 +33,7 @@ nativo/protetto/obj/
 
 # The single-instance lock of the assistant on macOS and Linux
 grillo.lock
+# The reader's lock and the guardian's heartbeat on macOS
+reader.lock
+reader.heartbeat
+reader.heartbeat.*

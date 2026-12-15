@@ -4,10 +4,12 @@
 (which browser it is), the learned labels and the per-program rules of the braille display.
 
 It is read with QueryFullProcessImageNameW, which needs only the lowest permission (PROCESS_QUERY_LIMITED_INFORMATION):
-no psutil. A process that cannot be opened (protected, already finished) has no name."""
+no psutil. A process that cannot be opened (protected, already finished) has no name. On macOS the name is the app's
+executable (textedit, finder, safari), read with psutil, and a window has no class."""
 
 import ctypes
 import ntpath
+import os
 import sys
 from ctypes import wintypes
 
@@ -29,6 +31,13 @@ _cache: dict[int, str] = {}
 
 def _read(pid: int) -> str:
     """The process's executable file name, in lowercase, or an empty string."""
+    if not WINDOWS:
+        import psutil
+
+        try:
+            return os.path.basename(psutil.Process(pid).exe()).lower()
+        except (psutil.Error, OSError):
+            return ""
     h = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
         return ""
@@ -77,6 +86,10 @@ def for_window(hwnd: int) -> str:
     """The name of the program the window belongs to; empty without a window."""
     if not hwnd:
         return ""
+    if not WINDOWS:  # macOS: the window number of grillo/mac/ax.py, whose app is known
+        from ..mac import ax
+
+        return name(ax.pid(hwnd))
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return name(pid.value)
@@ -84,8 +97,8 @@ def for_window(hwnd: int) -> str:
 
 def window_class_of(hwnd: int) -> str:
     """The window's class (ConsoleWindowClass, Chrome_WidgetWin_1...); empty without a window."""
-    if not hwnd:
-        return ""
+    if not hwnd or not WINDOWS:
+        return ""  # macOS windows have no class
     buf = ctypes.create_unicode_buffer(256)
     user32.GetClassNameW(hwnd, buf, 256)
     return buf.value

@@ -7,6 +7,7 @@ grillo/events.py: "selezionato"  # internal dict key of the element description,
 grillo/focus.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/focus.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/java.py: "selezionato"  # internal dict key of the element description, not spoken
+grillo/mac/events.py: "selezionato"  # internal dict key of the element description, not spoken
 grillo/reader.py: "selezionato"  # internal dict key of the element description, not spoken
 grillo/reader.py: "cerca"  # internal key or protocol field, not spoken
 grillo/reader.py: "lettore"  # internal key or protocol field, not spoken

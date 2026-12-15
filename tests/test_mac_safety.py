@@ -20,12 +20,15 @@ def _plist(pairs):
 
 class Runs:
     def __init__(self):
-        self.calls, self.answers, self.broken = [], {}, False
+        self.calls, self.answers, self.broken, self.timeouts = [], {}, False, {}
 
-    def __call__(self, args):
+    def __call__(self, args, timeout=None):
         self.calls.append(list(args))
+        self.timeouts[tuple(args)] = timeout
         if self.broken:
             raise subprocess.CalledProcessError(1, args)
+        if isinstance(self.answers.get(tuple(args)), BaseException):
+            raise self.answers[tuple(args)]
         return self.answers.get(tuple(args), "")
 
     def answer(self, args, text):
@@ -87,8 +90,46 @@ def test_voiceover_commands(runs):
     from grillo.mac import safety
     safety.voiceover(True)
     safety.voiceover(False)
-    assert runs.calls == [["open", "-b", "com.apple.VoiceOver"],
-                          ["osascript", "-e", 'tell application "VoiceOver" to quit']]
+    assert runs.calls == [["open", "-b", "com.apple.VoiceOver"], ["pkill", "-x", "VoiceOver"]]
+
+
+def test_voiceover_is_turned_off_quickly_and_without_an_automation_prompt(runs):
+    """An AppleScript to VoiceOver asks the user for the Automation permission, and waits for the answer while the
+    guardian watches: the process is ended instead, within QUIT_WITHIN seconds."""
+    from grillo.mac import safety
+    safety.voiceover(False)
+    assert not [c for c in runs.calls if c[0] == "osascript"]
+    assert 0 < runs.timeouts[("pkill", "-x", "VoiceOver")] <= 3 and safety.QUIT_WITHIN <= 3
+
+
+def test_voiceover_already_off_is_not_an_error(runs):
+    from grillo.mac import safety
+    runs.answer(["pkill", "-x", "VoiceOver"], subprocess.CalledProcessError(1, ["pkill"]))  # no such process
+    safety.voiceover(False)
+
+
+@pytest.mark.parametrize("failure", [subprocess.CalledProcessError(3, ["pkill"]),
+                                     subprocess.TimeoutExpired(["pkill"], 3)])
+def test_voiceover_not_turned_off_raises(runs, failure):
+    from grillo.mac import safety
+    runs.answer(["pkill", "-x", "VoiceOver"], failure)
+    with pytest.raises(subprocess.SubprocessError):
+        safety.voiceover(False)
+
+
+def test_a_command_is_stopped_at_its_timeout(monkeypatch):
+    from grillo.mac import safety
+    seen = {}
+
+    def run(args, **options):
+        seen.update(options)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    safety._run(["true"], timeout=2)
+    assert seen["timeout"] == 2
+    safety._run(["true"])
+    assert seen["timeout"] == 15
 
 
 def test_voiceover_running(runs):
