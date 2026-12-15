@@ -27,8 +27,9 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
   quindi nessun guadagno: per loro l'installazione resta per utente. Se un amministratore ha già installato per tutti
   gli utenti, un account standard usa quell'installazione, ma il suo lettore parte senza il lanciatore con uiAccess,
   come nell'installazione per utente.
-- Il desktop sicuro (la richiesta di permesso di Windows, la schermata di blocco e quella di accesso): serve Grillo
-  registrato nelle impostazioni di accessibilità di Windows, come fa NVDA. È un progetto a parte.
+- La schermata di blocco e quella di accesso: chiedono più della richiesta di permesso (impostazioni della macchina
+  quando non c'è un utente, nessuna password mai letta). Un progetto successivo, che riusa quello che costruisce la
+  richiesta.
 - Non si firma l'aggiornamento del solo codice: lo protegge la firma Ed25519, e non contiene eseguibili.
 
 ## Come funziona
@@ -195,13 +196,40 @@ qui; il nome ha un trattino e non i due punti, perché i due punti non sono amme
 «Avvia Grillo» alla fine non c'è: Grillo partirebbe elevato. Lo avvia la copia non elevata quando la finestra si
 chiude.
 
+**La richiesta di permesso di Windows (desktop sicuro).** Solo l'installazione per tutti gli utenti registra Grillo
+come tecnologia assistiva, come fa NVDA, così Windows lo avvia sulla richiesta (cosa legge è in
+[lettore.md](lettore.md#richieste-del-controllo-account-utente)):
+- la chiave `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo` (la vista a 64 bit), con otto
+  valori: `ApplicationName`, `Description`, `Profile`, `SimpleProfile`, `ATExe` (`grillo_protetto.exe`), `StartExe`
+  (`{app}\python\grillo_protetto.exe`), `StartParams` (`--secure-desktop`) e `TerminateOnDesktopSwitch` (0).
+  L'installazione per utente non scrive niente, e ogni riga della chiave si scrive solo se la cartella è
+  `Programmi\Grillo` (`AllUsersInProgramFiles`, la stessa regola che rifiuta `/DIR=` altrove): Windows avvia quel
+  programma come SYSTEM;
+- `python\grillo_protetto.exe`, un lanciatore nativo senza `uiAccess` (`nativo\grillo_protetto.exe` nel repository).
+  Windows lo avvia come SYSTEM sulla richiesta, e anche come l'utente sul desktop normale; esce subito se non è SYSTEM
+  sul desktop sicuro, e prima di caricare `python312.dll` controlla che la DLL e le sue cartelle fino a `Programmi`
+  possano essere cambiate solo da SYSTEM, dagli amministratori e da TrustedInstaller (proprietario e permessi; se no
+  esce con 132). Lo porta solo l'installatore completo (`nativo/` è in `NEEDS_BASE`), e il controllo del pacchetto
+  rifiuta un pacchetto che non lo ha;
+- la cartella `%PROGRAMDATA%\Grillo\stato\protetto`, fatta dall'installatore con i permessi dell'attività di sistema.
+  Contiene un `<SID>.json` per utente (la copia delle impostazioni di quell'utente, scritta solo dall'attività, leggibile
+  da SYSTEM e dagli amministratori) e `reader.log`;
+- il Grillo dell'utente scrive `HKCU\Software\Microsoft\Windows NT\CurrentVersion\AccessibilityTemp\grillo` (3 quando
+  parte, 2 quando finisce) e preme Win+U, che fa leggere il valore a Windows. Lo fa solo se la chiave `ATs` punta a
+  questa installazione e né NVDA né JAWS sono aperti.
+
+**Chi ha già l'installazione per tutti gli utenti deve rieseguire il nuovo installatore.** La chiave `ATs` è in `HKLM` e
+l'aggiornamento del solo codice non la scrive: darebbe all'attività di sistema un potere in più. Finché la chiave non
+c'è, il Grillo aggiornato non dice niente a Windows e tutto resta come oggi.
+
 **Installazione silenziosa da parte di un'IT.** `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 /ALLUSERS`, da un processo elevato: non chiede mai l'elevazione da sé (senza `/ALLUSERS` un'installazione silenziosa è
 per utente), e un installatore già elevato non tocca il profilo di nessun utente: niente collegamenti per utente,
 nessuna pulizia in un profilo, Grillo non si avvia. Nemmeno la pulizia dell'installazione per utente dell'account che
 installa.
 
-**Disinstallare per tutti gli utenti.** Toglie i file, l'attività `\Grillo\Aggiorna` e la sua cartella, la radice del
+**Disinstallare per tutti gli utenti.** Toglie i file, l'attività `\Grillo\Aggiorna` e la sua cartella, la chiave `ATs\grillo`, il valore `grillo` in `AccessibilityTemp`
+di chi disinstalla, la radice del
 certificato (per soggetto, e per impronta letta dal registro), `%PROGRAMDATA%\Grillo` (tranne i criteri della macchina,
 che ci restano da soli) e `HKLM\Software\Grillo`. **Lascia
 i dati personali di ogni utente** (la domanda sui dati si salta e `--clean-data` non gira): ognuno toglie i suoi dal

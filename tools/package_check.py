@@ -8,6 +8,7 @@ from pathlib import Path
 
 LAUNCHER = "grillo_lettore.exe"
 LAUNCHER_TWIN = "grillo_lettore_prova.exe"   # same program with uiAccess="false": only the tests use it
+SECURE_LAUNCHER = "grillo_protetto.exe"     # Windows starts it, as SYSTEM, for the prompts (nativo/protetto/)
 COMTYPES_GEN = Path("python") / "Lib" / "site-packages" / "comtypes" / "gen"
 # The modules comtypes generates for UIAutomationCore.dll, oleacc.dll and their dependency stdole2.tlb: each friendly
 # module and the wrapper it imports. With uiAccess the core imports only from this folder (grillo/elevation.py).
@@ -51,10 +52,12 @@ def pywin32_problem(package: Path) -> str | None:
 def package_problem(package: Path) -> str | None:
     """Why the package folder (tools/create_package.py) cannot go into the installer, or None: it must carry the reader
     launcher as python\\grillo_lettore.exe and never its test twin, which would ship a launcher without the permission
-    (or a test binary) to everybody; and the comtypes modules and pywin32 cache the core needs with uiAccess
+    (or a test binary) to everybody; the secure desktop launcher as python\\grillo_protetto.exe; and the comtypes modules and pywin32 cache the core needs with uiAccess
     (comtypes_problem, pywin32_problem)."""
     if not (package / "python" / LAUNCHER).is_file():
         return f"The package has no python\\{LAUNCHER}: the all-users install could not read apps started as administrator."
+    if not (package / "python" / SECURE_LAUNCHER).is_file():
+        return f"The package has no python\\{SECURE_LAUNCHER}: the all-users install could not read Windows prompts."
     twins = sorted(p.relative_to(package) for p in package.rglob(LAUNCHER_TWIN))
     if twins:
         return f"The package carries the test twin of the launcher ({', '.join(map(str, twins))}): remove it."

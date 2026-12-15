@@ -66,6 +66,15 @@ def test_a_uiaccess_window_is_protected(key_guard, window, monkeypatch):
     monkeypatch.setattr(elevation, "process_elevated", lambda process: False)
     monkeypatch.setattr(elevation, "process_ui_access", lambda process: True)
     assert key_guard.protected(window) is True
+    assert key_guard.protection(window) == "ui_access"
+
+
+def test_an_administrator_window_says_administrator(key_guard, window, monkeypatch):
+    from grillo import elevation
+
+    monkeypatch.setattr(elevation, "process_elevated", lambda process: True)
+    monkeypatch.setattr(elevation, "process_ui_access", lambda process: True)
+    assert key_guard.protection(window) == "administrator"
 
 
 def test_grillo_as_administrator_sees_everyone(key_guard, window, monkeypatch):
@@ -87,7 +96,7 @@ def test_grillo_with_uiaccess_reads_them_so_no_warning(key_guard, window, monkey
 def test_the_reader_says_why_it_is_silent(fake_reader, key_guard, monkeypatch, language):
     from grillo import reader
 
-    monkeypatch.setattr(key_guard, "protected", lambda hwnd: True)
+    monkeypatch.setattr(key_guard, "protection", lambda hwnd: "administrator")
     monkeypatch.setattr(reader, "_title", lambda hwnd: "Gestione attività")
     monkeypatch.setattr(reader, "_window_pid", lambda hwnd: 900)
     fake_reader._window = -1  # another window was in front before
@@ -102,7 +111,7 @@ def test_the_reader_says_why_it_is_silent(fake_reader, key_guard, monkeypatch, l
 def test_a_normal_window_has_no_warning(fake_reader, key_guard, monkeypatch, language):
     from grillo import reader
 
-    monkeypatch.setattr(key_guard, "protected", lambda hwnd: False)
+    monkeypatch.setattr(key_guard, "protection", lambda hwnd: None)
     monkeypatch.setattr(reader, "_title", lambda hwnd: "Blocco note")
     fake_reader._window = -1
     fake_reader._focus(dict(ELEMENT, nome="Testo", tipo=50030), 1.0)
@@ -112,7 +121,7 @@ def test_a_normal_window_has_no_warning(fake_reader, key_guard, monkeypatch, lan
 def test_after_the_warning_the_empty_panes_are_not_said(fake_reader, key_guard, monkeypatch):
     from grillo import reader
 
-    monkeypatch.setattr(key_guard, "protected", lambda hwnd: True)
+    monkeypatch.setattr(key_guard, "protection", lambda hwnd: "administrator")
     monkeypatch.setattr(reader, "_title", lambda hwnd: "Gestione attività")
     monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: 4242)  # without a desktop it would be 0
     monkeypatch.setattr(reader, "_window_pid", lambda hwnd: 900)
@@ -128,7 +137,7 @@ def test_a_second_window_of_the_same_program_is_not_warned_again(fake_reader, ke
 
     # Task Manager opens a passing window, then the real one: two windows, one program, one warning.
     front = [4242]
-    monkeypatch.setattr(key_guard, "protected", lambda hwnd: True)
+    monkeypatch.setattr(key_guard, "protection", lambda hwnd: "administrator")
     monkeypatch.setattr(reader, "_title", lambda hwnd: "Gestione attività")
     monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: front[0])
     monkeypatch.setattr(reader, "_window_pid", lambda hwnd: 900)
@@ -143,7 +152,7 @@ def test_another_protected_program_is_warned(fake_reader, key_guard, monkeypatch
     from grillo import reader
 
     front = [4242]
-    monkeypatch.setattr(key_guard, "protected", lambda hwnd: True)
+    monkeypatch.setattr(key_guard, "protection", lambda hwnd: "administrator")
     monkeypatch.setattr(reader, "_title", lambda hwnd: {4242: "Gestione attività"}.get(hwnd, "Monitoraggio risorse"))
     monkeypatch.setattr(reader.user32, "GetForegroundWindow", lambda: front[0])
     monkeypatch.setattr(reader, "_window_pid", lambda hwnd: hwnd)
@@ -153,3 +162,20 @@ def test_another_protected_program_is_warned(fake_reader, key_guard, monkeypatch
     fake_reader._focus(dict(ELEMENT, hwnd=78), 2.0)
     assert fake_reader.voice.spoken == [reader._protected_warning("Gestione attività"),
                                         reader._protected_warning("Monitoraggio risorse")]
+
+
+def test_a_uiaccess_app_is_not_called_an_administrator_window(fake_reader, key_guard, monkeypatch, language):
+    from grillo import reader
+
+    # Magnifier and Quick Assist have uiAccess: not started as administrator, Grillo installed reads them.
+    monkeypatch.setattr(key_guard, "protection", lambda hwnd: "ui_access")
+    monkeypatch.setattr(reader, "_title", lambda hwnd: "Lente di ingr.")
+    monkeypatch.setattr(reader, "_window_pid", lambda hwnd: 900)
+    fake_reader._window = -1
+    fake_reader._focus(dict(ELEMENT), 1.0)
+    said = " ".join(fake_reader.voice.spoken)
+    assert said == reader._protected_warning("Lente di ingr.", "ui_access")
+    assert reader._protected_warning("Lente di ingr.", "ui_access") != reader._protected_warning("Lente di ingr.")
+    if language == "it":
+        assert said == ("Lente di ingr.: app protetta da Windows. Grillo la legge solo se è installato per tutti gli "
+                        "utenti e usato da un account amministratore; Alt+Tab per uscire.")

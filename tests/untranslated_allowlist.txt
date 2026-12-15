@@ -24,6 +24,7 @@ grillo/reader.py: "finestra"  # internal key or protocol field, not spoken
 grillo/reader.py: "pagina"  # internal key or protocol field, not spoken
 grillo/reader.py: "qui"  # internal key or protocol field, not spoken
 grillo/reader.py: "ricevitori-chiudi"  # thread name, not spoken
+grillo/reader.py: "errore"  # reason returned by secure_desktop.until_done, written in the log, not spoken
 grillo/receivers.py: "testo"  # internal key or protocol field, not spoken
 grillo/rotor.py: "testo"  # internal context key, not spoken
 grillo/roles.py: "campo"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
@@ -41,6 +42,9 @@ grillo/speech.py: "coda voce"  # internal key of the speech timing stages (diagn
 grillo/speech.py: "lettore"  # internal key of the speech timing stages (diagnostics), not spoken
 grillo/speech.py: "voce-lettore"  # thread name, not spoken
 grillo/speech.py: "voce-detti"  # thread name, not spoken
+grillo/speech.py: "voce-piper"  # thread name, not spoken
+grillo/secure_desktop.py: "chiuso"  # reason returned by until_done, written in the log, not spoken
+grillo/secure_desktop.py: "errore"  # reason returned by until_done, written in the log, not spoken
 grillo/speech.py: "voce-muta"  # thread name, not spoken
 grillo/speech.py: "errore"  # internal sound name, not spoken
 grillo/speech.py: "fatto"  # internal sound name, not spoken

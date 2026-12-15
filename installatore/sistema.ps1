@@ -12,7 +12,7 @@
 #          Users may add files): its DACL is set protected first, then it is checked whole.
 #          Anything else with that name (a junction too) is renamed to Grillo.<random> (a rename follows nothing); a
 #          new folder is made under a random name with its protected DACL already in CreateDirectory, the machine
-#          policies of the old one copied into it by content, stato\esiti and stato\lavoro made, then it is renamed
+#          policies of the old one copied into it by content, stato\esiti, stato\lavoro and stato\protetto (the secure desktop copy: its settings and log) made, then it is renamed
 #          to Grillo: the rename fails if someone made a Grillo in the meantime (and it is tried again), so no folder
 #          of someone else is ever taken for ours. Only then is the old one deleted, if only SYSTEM and the
 #          administrators could ever write in it; if the name could not be taken, the old one stays, with the
@@ -49,7 +49,7 @@ Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Security"
 # inherited by files and folders, P = protected (nothing inherited from ProgramData).
 $SddlGrillo = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)'
 $SddlSotto = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)'
-$Sotto = @('stato', 'stato\esiti', 'stato\lavoro')
+$Sotto = @('stato', 'stato\esiti', 'stato\lavoro', 'stato\protetto')
 $Attivita = '\Grillo\Aggiorna'
 $SidAmmessi = @('S-1-5-18', 'S-1-5-32-544')  # SYSTEM, Administrators
 # Rights that let someone add, change or remove what is in a folder: WriteData, AppendData, WriteExtendedAttributes,

@@ -10,6 +10,8 @@ importing grillo.settings would open a settings file.
 import os
 from pathlib import Path
 
+from . import secure_mode
+
 ROOT = Path(__file__).resolve().parent.parent  # the same as settings.ROOT
 
 MARKER = "all-users.json"
@@ -20,8 +22,12 @@ def all_users(root: Path | None = None) -> bool:
 
 
 def data_dir(root: Path | None = None) -> Path:
-    """Where the user's data lives: the install folder, or %LOCALAPPDATA%\\Grillo (created if missing)."""
+    """Where the user's data lives: the install folder, or %LOCALAPPDATA%\\Grillo (created if missing). The copy on
+    the secure desktop (SYSTEM) has no profile of its own to use: %PROGRAMDATA%\\Grillo\\stato\\protetto, never created
+    here (the system task makes it, protected)."""
     root = root or ROOT
+    if secure_mode.ACTIVE:
+        return state_dir(root) / "protetto"
     if not all_users(root):
         return root
     path = Path(os.environ["LOCALAPPDATA"]) / "Grillo"

@@ -160,7 +160,9 @@ another reader already open.
 
 ## Known limits
 
-- It does not read apps started as administrator, nor the lock screen.
+- It does not read the lock screen or the sign-in screen. It reads apps started as administrator, and the Windows
+  permission prompt (User Account Control), only with the all-users install
+  ([docs/reader.md](docs/reader.md#windows-prompts-user-account-control)).
 - Some apps do not describe to Windows what happens and talk directly to NVDA or JAWS (Sonarpad, for example).
   Grillo receives those messages and reads them: it is a new feature, not yet tested with real NVDA and JAWS open
   together with Grillo. Details and limits in

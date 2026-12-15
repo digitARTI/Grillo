@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 
-from . import aggiorna, core_launch, updater, channel
+from . import aggiorna, core_launch, ease_of_access, i18n, secure_settings, settings, updater, channel
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -31,6 +31,7 @@ WINDOW = 300.0     # ...in these seconds
 EXIT_TIME = 3.0         # seconds a process has to close by itself before being stopped
 KILL_WAIT = 1.0         # seconds a stopped process has to be really gone
 CORE_WAIT = 20.0  # maximum seconds the assistant waits for the reader to be ready, at startup
+COPY_DELAY = 5.0        # seconds without other changes before the settings copy for the secure desktop is asked
 SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortcut sets it
 # The flag that starts each child (python -m grillo): parent and child come from the same grillo\ folder. The child
 # also accepts the Italian ones (--nucleo, --assistente, --interfaccia) that a supervisor up to 0.2.1 writes.
@@ -73,6 +74,15 @@ class Supervisor:
         self.core_ready = threading.Event()
         self._lock = threading.Lock()
         self.hub = channel.Hub(self._message)
+        self.secure_notified = False   # Windows was told (ease_of_access.notify) that this Grillo reads the secure desktop
+        # What the last copy of the settings for the secure desktop said for reader.secure_desktop (None: none asked
+        # by this supervisor). Turned off, the copy is asked once with it off, as the second net (exit code 144).
+        self._copy_says: bool | None = None
+        self._secure_lock = threading.Lock()
+        self._copy_lock = threading.Lock()
+        self._copy_due = 0.0                 # when the copy is asked (self._clock()); one thread waits for it
+        self._copy_running = False
+        self._clock, self._wait = time.monotonic, self.exit.wait
         self.busy = False  # the assistant is listening, thinking, speaking or waiting for a confirmation
         # The uiAccess launcher did not work (it did not start, or its core has no uiAccess): from now on the core
         # starts with Popen, and the fallback phrase is said once, to whoever has not heard it yet.
@@ -341,6 +351,7 @@ class Supervisor:
                 f.process = None
                 if who == "nucleo":
                     reset_touchpad()  # the reader does not come back to restore the touchpad gestures
+                    self._tell_windows_soon(who)   # no reader: nothing of this Grillo reads the prompt either
                 if who != "assistente" and aggiorna.on_trial(aggiorna._root()):  # just updated and already broken
                     threading.Thread(target=self.updater.fail, daemon=True).start()
                     continue
@@ -357,17 +368,21 @@ class Supervisor:
         if self.exit.is_set():
             return
         with self._lock:  # the check round must not see it fall and restart it as well
-            f = self.children.get(who)
-            if f is None:
-                if who in channel.PROCESSES:  # turned off in the settings and now on
-                    self.children[who] = Child(who)
-                    self.start(who)
-                return
-            f.give_up = False
-            f.starts.clear()
-            if f.process and f.process.poll() is None:
-                self._stop(f)
-            self._start_when_gone(f, True)
+            self._restart(who)
+        self._tell_windows_soon(who)
+
+    def _restart(self, who: str) -> None:
+        f = self.children.get(who)
+        if f is None:
+            if who in channel.PROCESSES:  # turned off in the settings and now on
+                self.children[who] = Child(who)
+                self.start(who)
+            return
+        f.give_up = False
+        f.starts.clear()
+        if f.process and f.process.poll() is None:
+            self._stop(f)
+        self._start_when_gone(f, True)
 
     def stop(self, who: str) -> None:
         """Turned off in the settings: it closes and does not restart."""
@@ -380,6 +395,7 @@ class Supervisor:
             f.process = None
             log.info("Stopped %s (turned off in the settings)", who)
             self._send_pid()
+        self._tell_windows_soon(who)
 
     # --- channel -------------------------------------------------------------------------------
 
@@ -410,6 +426,8 @@ class Supervisor:
                 return
             self.core_ready.set()
             self._say_fallback()
+        elif t == "impostazioni_cambiate":
+            self._settings_changed(set(msg.get("chiavi") or []))
         elif t == "esci":
             log.info("Exit asked by %s", since)
             self.exit.set()
@@ -427,6 +445,88 @@ class Supervisor:
         elif t == "stato?":
             self.hub.send(since, {"t": "risposta", "id": msg.get("id"), "processi": self.state(),
                                      "pid": self.pid()})
+
+    # --- secure desktop --------------------------------------------------------------------------
+
+    def _reader_running(self) -> bool:
+        """The screen reader of this Grillo runs: started (general.start_reader), not stopped from the settings and
+        not given up after falling too many times. Without it, nothing of this Grillo reads the prompt either."""
+        with self._lock:
+            f = self.children.get("nucleo")
+            return f is not None and f.process is not None and not f.give_up
+
+    def _tell_windows(self) -> None:
+        """Tells Windows this Grillo reads the secure desktop (or no longer does) as the settings say and as long as
+        its reader runs, and asks the system task for the copy of the settings that the reduced reader will use.
+        Off (by the setting or because the reader does not run) with this install's key registered, the copy is
+        asked too, once, with reader.secure_desktop off: if Windows starts it anyway (a value 3 left by a crash, or
+        a Win+U that did not arrive) it exits with 144. A failed copy goes in the log."""
+        with self._secure_lock:
+            if self.exit.is_set():
+                return
+            root = aggiorna._root()
+            enabled = bool(read("reader.secure_desktop")) and self._reader_running()
+            want = ease_of_access.wanted(root, enabled)
+            if want != self.secure_notified:
+                ease_of_access.notify(want)
+                self.secure_notified = want
+                ask = want
+            else:
+                ask = None
+            if ask is None and not enabled and self._copy_says is not False and ease_of_access.registered_here(root):
+                ask = False
+        if ask is not None:
+            self._ask_copy(secure=ask)
+
+    def _tell_windows_soon(self, who: str) -> None:
+        """The reader was stopped or started (the interface, general.start_reader): Windows hears it."""
+        if who == "nucleo" and not self.exit.is_set():
+            threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
+
+    def _ask_copy(self, secure: bool = True) -> bool:
+        """secure False: the copy says reader.secure_desktop off, whatever the user's file says (the reader does not
+        run). True if the system task copied it."""
+        # The values are saved by the reader or the interface, other processes: reread the file, the supervisor's
+        # memory is from its start. The language is the one Grillo decided at start (a change applies at restart).
+        settings.SETTINGS.reload()
+        source = read if secure else (lambda key: False if key == "reader.secure_desktop" else read(key))
+        outcome = secure_settings.request_copy(source, i18n.current_language())
+        if outcome.get("esito") != secure_settings.OUTCOME:
+            log.warning("The settings for the secure desktop were not copied: %s", outcome)
+            return False
+        self._copy_says = bool(secure and source("reader.secure_desktop"))
+        return True
+
+    def _settings_changed(self, keys: set[str]) -> None:
+        if "reader.secure_desktop" in keys:
+            settings.SETTINGS.reload()
+            threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
+        if self.secure_notified and keys & set(secure_settings.KEYS) and "reader.secure_desktop" not in keys:
+            self._copy_soon()
+
+    def _copy_soon(self) -> None:
+        """Every change of a setting the copy uses puts the request off by COPY_DELAY seconds: one request for a burst
+        of changes (the keys for the rate and the volume change one step at a time)."""
+        with self._copy_lock:
+            self._copy_due = self._clock() + COPY_DELAY
+            if self._copy_running:
+                return
+            self._copy_running = True
+        threading.Thread(target=self._copy_after_quiet, name="copia-protetta", daemon=True).start()
+
+    def _copy_after_quiet(self) -> None:
+        while True:
+            with self._copy_lock:
+                left = self._copy_due - self._clock()
+                if left <= 0 or self.exit.is_set():
+                    self._copy_running = False
+                    break
+            if self._wait(left):   # the supervisor is closing
+                with self._copy_lock:
+                    self._copy_running = False
+                return
+        if not self.exit.is_set() and self.secure_notified:
+            self._ask_copy()
 
     def _settings_from_start_menu(self) -> None:
         """The "Grillo Settings" shortcut sets an event: the interface opens the window."""
@@ -455,6 +555,7 @@ class Supervisor:
                 self.start(who)
         threading.Thread(target=self._settings_from_start_menu, name="evento-impostazioni", daemon=True).start()
         threading.Thread(target=self.updater.loop, name="aggiornamenti", daemon=True).start()
+        threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
         if self._notice:
             self._say(self._notice)
         try:
@@ -482,6 +583,10 @@ class Supervisor:
     def close(self) -> None:
         log.info("Closing Grillo")
         self.exit.set()
+        with self._secure_lock:
+            if self.secure_notified:   # Windows stops the copy on the secure desktop
+                ease_of_access.notify(False)
+                self.secure_notified = False
         self.hub.to_all({"t": "esci"})
         end = time.monotonic() + EXIT_TIME
         for f in self.children.values():

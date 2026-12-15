@@ -2206,6 +2206,10 @@ msgstr ""
 msgid "Normal touchpad"
 msgstr ""
 
+#: grillo/command_gate.py
+msgid "Not available on Windows prompts."
+msgstr ""
+
 #: grillo/reader.py
 msgid "Nothing inside"
 msgstr ""
@@ -2304,6 +2308,12 @@ msgstr ""
 
 #: grillo/chart_mode.py
 msgid "Only 60 seconds for this chart"
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
+"Only with Grillo installed for all the users. When a Windows prompt asks for permission, a "
+"reduced Grillo reads it with your voice and your braille display."
 msgstr ""
 
 #: grillo/commands.py
@@ -2486,6 +2496,10 @@ msgstr ""
 
 #: grillo/ui/windows.py
 msgid "Re&fresh"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Read Windows prompts (User Account Control)"
 msgstr ""
 
 #: grillo/overlay.py
@@ -5885,6 +5899,13 @@ msgstr ""
 #: grillo/reader.py
 #, python-brace-format
 msgid "{title}: administrator window. Grillo cannot hear the keys or read it here; Alt+Tab to leave it."
+msgstr ""
+
+#: grillo/reader.py
+#, python-brace-format
+msgid ""
+"{title}: app protected by Windows. Grillo reads it only when installed for all users and used "
+"from an administrator account; Alt+Tab to leave it."
 msgstr ""
 
 #: grillo/ui/windows.py

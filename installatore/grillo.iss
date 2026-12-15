@@ -223,6 +223,19 @@ Name: "{group}\{cm:UninstallShortcut}"; Filename: "{uninstallexe}"; Comment: "{c
 Name: "{group}\{cm:GoBackShortcut}"; Filename: "{app}\python\python.exe"; Parameters: "-I -m grillo.installa_passi --go-back --folder ""{app}"""; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:GoBackComment}"; Check: IsAdminInstallMode
 Name: "{userstartup}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: "-E -s -m avvio"; WorkingDir: "{app}"; IconFilename: "{app}\grillo\risorse\grillo.ico"; Comment: "{cm:StartupComment}"; Tasks: avvio; Check: not IsAdminInstallMode
 
+[Registry]
+; Windows reads this key to start Grillo on the secure desktop (the UAC prompt), as it does for NVDA. Only for all the
+; users in Program Files\Grillo (HKLM, AllUsersInProgramFiles): the copy it starts runs as SYSTEM, and its launcher
+; (132) and its Python code (143) refuse to start unless their folder is one only administrators can write. Gone with the uninstall (uninsdeletekey on the first line). No line for the per-user install.
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Grillo"; Flags: uninsdeletekey; Check: AllUsersInProgramFiles
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "Description"; ValueData: "Grillo screen reader"; Check: AllUsersInProgramFiles
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "Profile"; ValueData: "<HCIModel><Accommodation type=""severe vision"" /></HCIModel>"; Check: AllUsersInProgramFiles
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "SimpleProfile"; ValueData: "screenreader"; Check: AllUsersInProgramFiles
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "ATExe"; ValueData: "grillo_protetto.exe"; Check: AllUsersInProgramFiles
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "StartExe"; ValueData: "{app}\python\grillo_protetto.exe"; Check: AllUsersInProgramFiles
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "StartParams"; ValueData: "--secure-desktop"; Check: AllUsersInProgramFiles
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: dword; ValueName: "TerminateOnDesktopSwitch"; ValueData: "0"; Check: AllUsersInProgramFiles
+
 [Run]
 Filename: "{app}\python\python.exe"; Parameters: "-E -s -m compileall -q -j 0 ""{app}\python\Lib\site-packages"" ""{app}\grillo"""; WorkingDir: "{app}"; StatusMsg: "{cm:PreparingPython}"; Flags: runhidden
 ; Not for all the users: this installer runs as an administrator, and Grillo would too. The installer that asked
@@ -525,12 +538,20 @@ begin
     Result := True;
 end;
 
+// For all the users, in Program Files\Grillo: the only folder accepted (PrepareToInstall), and the only one where the
+// ATs key may point. Elsewhere (/DIR=C:\Grillo inherits Modify for the users) whoever replaced python312.dll would be
+// SYSTEM on the next prompt: each [Registry] line of the key checks it again.
+function AllUsersInProgramFiles(): Boolean;
+begin
+  Result := IsAdminInstallMode and (CompareText(RemoveBackslashUnlessRoot(ExpandConstant('{app}')), ExpandConstant('{commonpf64}\Grillo')) = 0);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   App: String;
 begin
   App := ExpandConstant('{app}');
-  if IsAdminInstallMode and (CompareText(RemoveBackslashUnlessRoot(App), ExpandConstant('{commonpf64}\Grillo')) <> 0) then
+  if IsAdminInstallMode and not AllUsersInProgramFiles() then
   begin
     Result := FmtMessage(CustomMessage('AllUsersFolder'), [App]);
     Exit;
@@ -702,6 +723,9 @@ begin
       RunScript('sistema.ps1', '-Azione Togli');
       RunScript('firma_locale.ps1', '-Azione Togli');
       RegDeleteKeyIncludingSubkeys(HKLM64, 'Software\Grillo');
+      // The value Windows keeps for the user who asked for Grillo at the UAC prompt (the elevated uninstaller is that
+      // user's own account); the key under ATs went with uninsdeletekey.
+      RegDeleteValue(HKCU, 'Software\Microsoft\Windows NT\CurrentVersion\AccessibilityTemp', 'grillo');
     end;
   end;
 end;

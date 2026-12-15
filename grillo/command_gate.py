@@ -16,6 +16,7 @@ import contextvars
 from typing import Callable
 
 from . import elevation
+from .i18n import N_
 
 # They send keys or clicks, or give focus or activate through UI Automation, directly or indirectly:
 # object_activate (events.activate: Invoke, Toggle, Select, Expand, SetFocus; web: SetFocus),
@@ -33,6 +34,34 @@ READING = frozenset({
     "quieter", "change_character_echo", "change_word_echo", "change_voice", "talk_to_assistant", "repeat_answer",
     "cancel", "menu", "help", "close", "rotor_right", "rotor_left", "touchpad_mode", "explore_chart",
 })
+
+# The only commands the copy on the secure desktop (Windows prompts, SYSTEM) runs: they read what UI Automation shows
+# or change Grillo's own voice. Nothing acts there (SendInput does not work on that desktop) and nothing reads pixels.
+SECURE_DESKTOP = frozenset({
+    "read_focus", "read_title", "read_window", "read_selection", "read_line", "read_word", "read_character",
+    "spell_last", "read_from_here", "read_position", "where_am_i", "read_time", "object_next", "object_previous",
+    "object_parent", "object_first_child", "object_current", "faster", "slower", "louder", "quieter",
+    "change_voice",
+})
+
+# Every other command, written out one by one: review reads from the pixels (OCR), object_activate and the rotors act,
+# cancel, help, menu and close open Grillo windows or keys, the echoes would be saved. A new command must be put in
+# one of the two lists (tests/test_command_gate.py).
+SECURE_REFUSED = frozenset({
+    "object_activate", "rotor_up", "rotor_down", "read_ocr", "review", "describe_screen", "describe_image",
+    "update", "label", "vision_label", "summarize", "ask", "read_status_bar", "find", "find_next", "find_previous",
+    "change_mode", "change_character_echo", "change_word_echo", "talk_to_assistant", "repeat_answer", "cancel",
+    "menu", "help", "close", "rotor_right", "rotor_left", "touchpad_mode", "explore_chart",
+})
+
+
+# What is spoken for a refused command (translate with _() where it is spoken).
+SECURE_REFUSAL = N_("Not available on Windows prompts.")
+
+
+def secure_allowed(name: str) -> bool:
+    """Whether a command may run in the copy on the secure desktop."""
+    return name in SECURE_DESKTOP
 
 # True while a command that arrived from the channel runs (in the reader's thread, see Reader._channel).
 # The ContextVar does not follow deferred callbacks (for example web.go_kind -> _wait_for(..., lambda: ...),

@@ -486,7 +486,8 @@ def test_without_a_user_file_it_applies_without_saving(fake_reader, settings_tmp
 def test_the_ui_is_told_of_the_change(fake_reader):
     fake_reader.channel = SimpleNamespace(send=fake_reader.sent.append)
     fake_reader.louder()
-    assert fake_reader.sent == [{"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": ["reader.volume"]}]
+    assert fake_reader.sent == [{"t": "impostazioni_cambiate", "a": "interfaccia", "chiavi": ["reader.volume"]},
+                                {"t": "impostazioni_cambiate", "a": "supervisore", "chiavi": ["reader.volume"]}]
 
 
 def test_blocked_volume_and_echo_return_none(language, fake_reader, settings_tmp, tmp_path):

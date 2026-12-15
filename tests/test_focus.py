@@ -208,6 +208,40 @@ def test_the_direction_marks_of_dates_are_removed():
     assert f.columns("Audacity", [_cell("Audacity", 50004), _cell(date)]) == ["12/12/2026"]
 
 
+def test_a_glued_name_gets_a_comma_after_its_heading():
+    # Windows Security: heading and state glued in the tile's name; the heading is an element inside.
+    name = "Protezione da virus e minacceAzione consigliata."
+    texts = ["", "Protezione da virus e minacce", "Configurare OneDrive per le opzioni di ripristino file."]
+    assert f.glued(name)
+    assert f.split_heading(name, texts) == "Protezione da virus e minacce, Azione consigliata."
+
+
+def test_a_name_is_split_only_after_the_whole_text_of_an_element_inside():
+    # A brand name glued on purpose: the elements inside carry the whole name, never a piece of it.
+    assert f.split_heading("TeraCopy", ["TeraCopy", "Copia file"]) == "TeraCopy"
+    assert f.split_heading("OneDrive", []) == "OneDrive"
+    # The heading must be followed at once by the uppercase letter.
+    assert f.split_heading("Opzioni famigliaNessuna", ["Opzioni"]) == "Opzioni famigliaNessuna"
+    assert not f.glued("Protezione account")
+
+
+def test_an_unnamed_element_takes_the_name_of_the_group_it_fills():
+    button = {"nome": "", "tipo": 50000, "rect": (1842, 38, 40, 40)}
+    group = {"nome": "Cerca", "tipo": 50026, "rect": (1842, 38, 40, 40)}
+    assert f.container_name(button, group) == "Cerca"
+    assert f.container_name(button, dict(group, rect=(0, 0, 400, 40))) == ""   # a bigger group: not its name
+    assert f.container_name(button, dict(group, tipo=50033)) == ""            # a pane, not a group
+    assert f.container_name(dict(button, nome="Chiudi"), group) == ""         # it has its own
+    assert f.container_name(button, None) == ""
+
+
+def test_a_name_loses_the_direction_marks_and_extra_spaces():
+    # Apps and features: «Audacity 3.7.9 91,0 MB 12/12/2026» with a mark before each number of the date.
+    name = "Audacity 3.7.9  91,0 MB \u200e12/\u200e12/\u200e2026"
+    assert f.plain(name) == "Audacity 3.7.9 91,0 MB 12/12/2026"
+    assert f.plain(None) == ""
+
+
 def test_a_long_cell_is_cut_and_spaces_are_joined():
     long = "parola " * 100
     (only,) = f.columns("x", [_cell("x"), _cell(long)])

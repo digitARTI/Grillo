@@ -22,13 +22,18 @@ Commands in the console (--console, also useful without a display):
   /esci            closes Grillo
 """
 
+import sys
+
+if __name__ == "__main__" and "--secure-desktop" in sys.argv[1:]:
+    from grillo.secure_desktop import run as _secure_run  # before any other module of Grillo (design, section 3)
+    _secure_run()
+
 import argparse
 import ctypes
 import locale
 import logging
 import os
 import queue
-import sys
 import threading
 import time
 from pathlib import Path
@@ -547,6 +552,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--start-file", help=argparse.SUPPRESS, dest="start_file")
     parser.add_argument("--assistant", action="store_true", help=argparse.SUPPRESS, dest="assistant")
     parser.add_argument("--interface", action="store_true", help=argparse.SUPPRESS, dest="ui")
+    # Handled at the top of this file, before the parser: never reached, but the parser must know it
+    parser.add_argument("--secure-desktop", action="store_true", help=argparse.SUPPRESS, dest="secure_desktop")
     # default=SUPPRESS: an alias that is not given leaves the English option's default alone
     hidden = {"help": argparse.SUPPRESS, "default": argparse.SUPPRESS}
     for who in ("impostazioni", "lettore", "nucleo", "assistente", "interfaccia"):

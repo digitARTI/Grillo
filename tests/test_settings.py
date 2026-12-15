@@ -17,6 +17,38 @@ def _due(tmp_path, monkeypatch):
     return settings._open(), settings._open()
 
 
+def test_the_secure_desktop_switch_is_offered_only_for_all_users():
+    """The per-user install sees no change: the switch for Windows prompts is only where it works."""
+    spec = settings.SCHEMA["reader.secure_desktop"]
+    assert settings.offered(spec, all_users=lambda: True) is True
+    assert settings.offered(spec, all_users=lambda: False) is False
+    assert settings.offered(settings.SCHEMA["general.start_reader"], all_users=lambda: False) is True
+    assert [k for k, s in settings.SCHEMA.items() if s.all_users_only] == ["reader.secure_desktop"]
+
+
+def test_secure_settings_ignore_the_user_profile(tmp_path, monkeypatch):
+    """The copy on the secure desktop (SYSTEM) never reads the user's profile nor the environment: only the
+    fixed values, then the policies and the defaults; nothing can be saved."""
+    import pytest
+
+    from grillo import secure_mode
+
+    user = tmp_path / "settings.json"
+    user.write_text(json.dumps({"values": {"reader.rate": 9}}), encoding="utf-8")
+    monkeypatch.setenv("GRILLO_SETTINGS", str(user))
+    monkeypatch.setenv("READER_RATE", "8")
+    monkeypatch.delenv("READER_VOLUME", raising=False)
+    monkeypatch.setattr(secure_mode, "ACTIVE", True)
+    monkeypatch.setattr(secure_mode, "_VALUES", {"reader.rate": 2})
+    s = settings._open()
+    assert s.user_file is None
+    assert s.value("reader.rate") == 2
+    assert s.value("reader.volume") == 100
+    with pytest.raises(RuntimeError):
+        s.set("reader.rate", 5)
+    assert json.loads(user.read_text(encoding="utf-8")) == {"values": {"reader.rate": 9}}
+
+
 def test_set_does_not_rewrite_what_another_saved(tmp_path, monkeypatch):
     core, ui = _due(tmp_path, monkeypatch)
     core.set("reader.rate", 5)              # from the rotor
