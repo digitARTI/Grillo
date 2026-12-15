@@ -130,9 +130,77 @@ def test_without_the_guardian_nothing_risky_is_changed(fakes, monkeypatch):
     monkeypatch.setattr(startup.guardian, "start", start)
     session = begin()
     assert not [c for c in calls if c[0] in ("voiceover", "remap")]  # VoiceOver stays on, Caps Lock as it was
-    assert said == [_("The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap.")]
+    assert said == [_("The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap."),
+                    NO_GRILLO_KEY()]
     session.end()
     assert not [c for c in calls if c[0] in ("voiceover", "remap")]
+
+
+def NO_GRILLO_KEY():
+    from grillo.i18n import _
+
+    return _("Caps Lock could not become the Grillo key, so the Grillo commands will not work. To close Grillo, "
+             "press Control C where you started it.")
+
+
+def test_without_the_guardian_voiceover_off_is_not_said_to_stay_on(fakes, monkeypatch):
+    from grillo import settings
+    from grillo.i18n import _
+
+    startup, begin, calls, state, said, heartbeat = fakes
+    settings.SETTINGS.set("keyboard.grillo_key", "insert")  # Caps Lock is not needed: nothing said of it
+
+    def start(hb):
+        raise OSError("no guardian")
+
+    monkeypatch.setattr(startup.guardian, "start", start)
+    begin()
+    assert said == [_("The safety net of Grillo did not start.")]
+
+
+def test_a_failed_remap_says_the_grillo_key_will_not_work(fakes, monkeypatch):
+    startup, begin, calls, state, said, heartbeat = fakes
+
+    def remap(on):
+        raise ValueError("hidutil: key mappings not understood")
+
+    monkeypatch.setattr(startup.safety, "remap_caps_lock", remap)
+    begin()
+    assert said == [NO_GRILLO_KEY()]
+
+
+@pytest.mark.parametrize("missing", ["accessibility", "input"])
+@pytest.mark.parametrize("voiceover_on", [True, False])
+def test_a_missing_permission_changes_nothing(fakes, missing, voiceover_on):
+    """Without a permission Grillo cannot read or cannot hear the keys: VoiceOver is the user's only voice, and Caps
+    Lock stays Caps Lock."""
+    from grillo.i18n import _
+
+    startup, begin, calls, state, said, heartbeat = fakes
+    state[missing], state["voiceover"] = False, voiceover_on
+    begin().end()
+    assert not [c for c in calls if c[0] in ("voiceover", "remap")]
+    assert len(said) == (2 if voiceover_on else 1)
+    assert (said[-1] == _("VoiceOver stays on.")) is voiceover_on
+
+
+def test_the_beat_starts_before_the_slow_steps(fakes, monkeypatch):
+    """Turning VoiceOver off can take seconds: the guardian, already watching, must hear the beat meanwhile."""
+    startup, begin, calls, state, said, heartbeat = fakes
+    state["voiceover"] = True
+    monkeypatch.setattr(startup, "BEAT_EVERY", 0.2)
+    beaten = []
+
+    def slow_voiceover(on):
+        end = time.monotonic() + 3
+        while ("beat", heartbeat) not in calls and time.monotonic() < end:
+            time.sleep(0.05)
+        beaten.append(("beat", heartbeat) in calls)
+        state["voiceover"] = on
+
+    monkeypatch.setattr(startup.safety, "voiceover", slow_voiceover)
+    begin()
+    assert beaten == [True]
 
 
 def test_a_stale_reader_gets_no_beat(fakes):
@@ -358,3 +426,68 @@ def test_hand_to_voiceover_and_back(monkeypatch, settings_tmp):
     finally:
         l.close()
         assert l.closed.wait(3)
+
+
+def test_hand_to_voiceover_does_not_hold_the_reader(monkeypatch, settings_tmp):
+    """VoiceOver can take seconds to start or stop: the switch runs off the reader's thread, which keeps turning (and
+    so the guardian keeps hearing the beat, see startup.alive)."""
+    reader = pytest.importorskip("grillo.reader")
+    from grillo import platform
+    from grillo.keys import VK
+    from grillo.mac import safety
+
+    class Keys(_Engine):
+        pass
+
+    released = threading.Event()
+    switched = []
+
+    def slow(on):
+        released.wait(10)
+        switched.append(on)
+
+    monkeypatch.setattr(safety, "voiceover", slow)
+    monkeypatch.setattr(reader, "Keys", Keys)
+    monkeypatch.setattr(platform.events, "Signals", _Engine)
+    monkeypatch.setattr(platform.events, "Announcements", _Engine)
+    monkeypatch.setattr(platform.events, "focus_now", lambda: {"nome": "OK", "tipo": 50000})
+    monkeypatch.setattr(reader, "_foreground", lambda: 0)
+    l = reader.Reader(voice=_Voice(), with_receivers=False)
+    try:
+        assert l.ready_flag(1)
+        keys = next(e for e in _Engine.made if isinstance(e, Keys) and e.callbacks[1] == l._on_command)
+        keys.callbacks[1](False, False, VK["f5"], False)
+        time.sleep(0.3)  # the switch has started, and waits
+        ran = []
+        monkeypatch.setitem(reader._JOBS, "prova", "_probe")
+        l._probe = lambda: ran.append(time.monotonic())
+        l._q.put(("prova",))
+        assert _until(lambda: ran)  # the reader's thread turns while VoiceOver starts
+        assert not l.with_voiceover  # not yet: VoiceOver is not there
+        released.set()
+        assert _until(lambda: switched == [True] and l.with_voiceover)
+    finally:
+        released.set()
+        l.close()
+        assert l.closed.wait(3)
+
+
+def test_grillo_also_injected_is_read_only_on_the_mac(monkeypatch, settings_tmp):
+    reader = pytest.importorskip("grillo.reader")
+    from grillo import platform
+
+    seen = []
+
+    class Reader:
+        def __init__(self, *a, also_injected=False, **k):
+            seen.append(also_injected)
+            self.closed = threading.Event()
+            self.closed.set()
+
+    monkeypatch.setenv("GRILLO_ALSO_INJECTED", "1")
+    monkeypatch.setattr(platform, "MAC", False)
+    monkeypatch.setattr(reader, "Reader", Reader)
+    monkeypatch.setattr(reader.receivers, "remove_registration", lambda: None)
+    monkeypatch.setattr(reader.touchpad, "reset_if_needed", lambda: None)
+    reader._serve(False, [])
+    assert seen == [False]  # on Windows the reader never takes the keys a program posts

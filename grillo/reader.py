@@ -179,6 +179,7 @@ _JOBS = {
     "blocco": "_lock_key",
     "selezione_mouse": "_mouse_selection",
     "tasto_conferma": "_confirm_key",
+    "voiceover_fatto": "_voiceover_switched",
 }
 # Reader jobs that come from a Windows or UI Automation event: the last field is when it arrived
 _FROM_EVENT = {"guarda", "cursore", "menu", "menu_java", "scelta", "annuncio", "notifica",
@@ -612,6 +613,7 @@ class Reader:
         self._find = ""
         self._silent = False                # the last activation does not want "Fatto" (it comes from a web page)
         self.with_voiceover = False         # macOS, Grillo+F5: VoiceOver reads, Grillo is silent until Grillo+F5
+        self._voiceover_switch: threading.Thread | None = None  # Grillo+F5's switch of VoiceOver, while it runs
         self._typing_for = "cerca"             # what the text being typed to the reader is for
         self._open_request = 0                # the last thing asked of the model: old answers are thrown away
         self._spoken_choice: tuple[str, float] | None = None  # a chosen suggestion: said if the focus does not move
@@ -1702,7 +1704,7 @@ class Reader:
         if self.touchpad is not None:
             self._exit_touchpad()
             return
-        why = _("Touchpad mode needs Windows 11") if platform.MAC else touchpad.available()
+        why = _("Touchpad mode is not available on the Mac yet") if platform.MAC else touchpad.available()
         if why:
             self.voice.say(why)
             return
@@ -2774,24 +2776,37 @@ class Reader:
             return
         from .mac import safety
 
-        if not self.with_voiceover:
+        if self._voiceover_switch is not None and self._voiceover_switch.is_alive():
+            return  # the last press is still under way
+        on = not self.with_voiceover
+        if on:
             self.voice.say(_("VoiceOver on. Grillo plus F5 to come back to Grillo."), force=True)
+        else:
+            self.with_voiceover = False
+
+        def switch() -> None:
+            # VoiceOver can take seconds to start or stop: not on the reader's thread, which must keep turning.
             try:
-                safety.voiceover(True)
+                safety.voiceover(on)
+                done = True
             except Exception:
-                log.exception("VoiceOver not turned on")
-                self.voice.say(_("VoiceOver could not be turned on."), force=True)
-                return
+                log.exception("VoiceOver not turned %s", "on" if on else "off")
+                done = False
+            self._q.put(("voiceover_fatto", on, done))
+
+        self._voiceover_switch = threading.Thread(target=switch, name="voiceover", daemon=True)
+        self._voiceover_switch.start()
+
+    def _voiceover_switched(self, on: bool, done: bool) -> None:
+        """The end of hand_to_voiceover's switch, back on the reader's thread."""
+        if on and done:
             self.with_voiceover = True
-            return
-        self.with_voiceover = False
-        try:
-            safety.voiceover(False)
-        except Exception:
-            log.exception("VoiceOver not turned off")
+        elif on:
+            self.voice.say(_("VoiceOver could not be turned on."), force=True)
+        elif done:
+            self.voice.say(_("Grillo speaks again."), force=True)
+        else:
             self.voice.say(_("VoiceOver could not be turned off: two voices will overlap."), force=True)
-            return
-        self.voice.say(_("Grillo speaks again."), force=True)
 
     def help(self) -> None:
         """Opens the commands window, divided by topic and with the keys to change. Without an interface
@@ -2998,7 +3013,7 @@ def _serve(with_channel: bool, notes: list[str], session=None) -> None:
         except Exception:
             log.exception("The touchpad gestures left from before were not restored")
     # GRILLO_ALSO_INJECTED=1: only for the live tests, which drive the reader with keys posted by a program.
-    reader = Reader(also_injected=os.environ.get("GRILLO_ALSO_INJECTED") == "1")
+    reader = Reader(also_injected=platform.MAC and os.environ.get("GRILLO_ALSO_INJECTED") == "1")
     if session is not None:
         from .mac import startup
 

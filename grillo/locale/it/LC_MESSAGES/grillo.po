@@ -600,6 +600,14 @@ msgstr "Non riesco a scaricare la voce {voice}: controlla la connessione e ripro
 msgid "Caps Lock"
 msgstr "Bloc Maiusc"
 
+#: grillo/mac/startup.py
+msgid ""
+"Caps Lock could not become the Grillo key, so the Grillo commands will not work. To close Grillo,"
+" press Control C where you started it."
+msgstr ""
+"Bloc Maiusc non è diventato il tasto Grillo, perciò i comandi di Grillo non funzionano. Per "
+"chiudere Grillo, premi Control C dove lo hai avviato."
+
 #: grillo/reader.py
 msgid "Caps Lock off"
 msgstr "Bloc Maiusc disattivato"
@@ -1298,8 +1306,9 @@ msgid ""
 "Grillo cannot read the windows or press keys yet: in System Settings, Privacy and security, "
 "Accessibility, turn on the program you started Grillo from (Terminal), then start Grillo again."
 msgstr ""
-"Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e "
-"sicurezza, Accessibilità, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia Grillo."
+"Grillo non può ancora leggere le finestre né premere tasti: in Impostazioni di Sistema, Privacy e"
+" sicurezza, Accessibilità, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia"
+" Grillo."
 
 #: grillo/mac/startup.py
 msgid ""
@@ -1314,8 +1323,9 @@ msgid ""
 "Grillo cannot see the screen yet: in System Settings, Privacy and security, Screen recording, "
 "turn on the program you started Grillo from (Terminal), then start Grillo again."
 msgstr ""
-"Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, Registrazione "
-"schermo, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia Grillo."
+"Grillo non può ancora vedere lo schermo: in Impostazioni di Sistema, Privacy e sicurezza, "
+"Registrazione schermo, attiva il programma da cui hai avviato Grillo (Terminale), poi riavvia "
+"Grillo."
 
 #: grillo/__main__.py
 msgid "Grillo cannot start. The details are in the Grillo logs folder."
@@ -3648,6 +3658,10 @@ msgid "The request to the update task is not valid: I am discarding it."
 msgstr "La richiesta all'attività di aggiornamento non è valida: la scarto."
 
 #: grillo/mac/startup.py
+msgid "The safety net of Grillo did not start."
+msgstr "La rete di sicurezza di Grillo non è partita."
+
+#: grillo/mac/startup.py
 msgid "The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap."
 msgstr ""
 "La rete di sicurezza di Grillo non è partita: VoiceOver resta acceso, e le due voci si "
@@ -3942,7 +3956,11 @@ msgstr "Troppo lungo da compitare"
 msgid "Touchpad mode did not start"
 msgstr "La modalità touchpad non è partita"
 
-#: grillo/reader.py grillo/touchpad.py
+#: grillo/reader.py
+msgid "Touchpad mode is not available on the Mac yet"
+msgstr "La modalità touchpad sul Mac non c'è ancora"
+
+#: grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
 msgstr "La modalità touchpad vuole Windows 11"
 
@@ -4172,6 +4190,10 @@ msgstr "Non sono riuscito ad accendere VoiceOver."
 #: grillo/reader.py
 msgid "VoiceOver on. Grillo plus F5 to come back to Grillo."
 msgstr "VoiceOver acceso. Grillo più F5 per tornare a Grillo."
+
+#: grillo/mac/startup.py
+msgid "VoiceOver stays on."
+msgstr "VoiceOver resta acceso."
 
 #: grillo/mac/startup.py
 msgid "VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver."

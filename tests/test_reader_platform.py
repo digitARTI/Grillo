@@ -147,4 +147,4 @@ def test_on_the_mac_touchpad_mode_stays_off(fake_reader):
 
     fake_reader.touchpad_mode()
     assert fake_reader.touchpad is None
-    assert _("Touchpad mode needs Windows 11") in fake_reader.voice.spoken
+    assert _("Touchpad mode is not available on the Mac yet") in fake_reader.voice.spoken

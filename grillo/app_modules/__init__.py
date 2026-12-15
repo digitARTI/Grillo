@@ -204,11 +204,17 @@ class Registry:
             window_class = window_class or programs.window_class_of
         elif window_class is None:
             window_class = lambda hwnd: ""  # noqa: E731
+        from .. import platform
+        from .reaper import ReaperModule
+
+        if platform.MAC:
+            # The others ask UI Automation, IAccessible2, the console or the Java bridge: Windows only. REAPER only
+            # keeps its letters silent, which holds on the Mac too.
+            return cls([ReaperModule(reader)], Module(reader), window_name, window_class)
         from .audacity import AudacityModule
         from .console import ConsoleModule
         from .java import JavaModule
         from .libreoffice import LibreOfficeModule
-        from .reaper import ReaperModule
         from .taskmgr import TaskManagerModule
         from .web import WebModule
 

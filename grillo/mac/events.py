@@ -778,7 +778,11 @@ class Signals(_Notifications):
 def menu_open() -> bool:
     """True while a menu of the app in front is in use: a title of its bar is selected (the bar walked with the keys,
     or a menu open from it), or its focus is in a menu (a context menu). Meanwhile its focus can stay on the
-    document."""
+    document. False if the app does not answer in time."""
+    return _ask(_menu_open_here, False)
+
+
+def _menu_open_here() -> bool:
     application = ax.app(ax.focused_pid())
     if ax.attr(ax.attr(application, "AXFocusedUIElement"), "AXRole") in _MENUS | _MENU_ROLES:
         return True

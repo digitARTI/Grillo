@@ -577,6 +577,12 @@ msgstr ""
 msgid "Caps Lock"
 msgstr ""
 
+#: grillo/mac/startup.py
+msgid ""
+"Caps Lock could not become the Grillo key, so the Grillo commands will not work. To close Grillo,"
+" press Control C where you started it."
+msgstr ""
+
 #: grillo/reader.py
 msgid "Caps Lock off"
 msgstr ""
@@ -3473,6 +3479,10 @@ msgid "The request to the update task is not valid: I am discarding it."
 msgstr ""
 
 #: grillo/mac/startup.py
+msgid "The safety net of Grillo did not start."
+msgstr ""
+
+#: grillo/mac/startup.py
 msgid "The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap."
 msgstr ""
 
@@ -3757,7 +3767,11 @@ msgstr ""
 msgid "Touchpad mode did not start"
 msgstr ""
 
-#: grillo/reader.py grillo/touchpad.py
+#: grillo/reader.py
+msgid "Touchpad mode is not available on the Mac yet"
+msgstr ""
+
+#: grillo/touchpad.py
 msgid "Touchpad mode needs Windows 11"
 msgstr ""
 
@@ -3972,6 +3986,10 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "VoiceOver on. Grillo plus F5 to come back to Grillo."
+msgstr ""
+
+#: grillo/mac/startup.py
+msgid "VoiceOver stays on."
 msgstr ""
 
 #: grillo/mac/startup.py

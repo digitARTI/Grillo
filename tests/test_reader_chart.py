@@ -2,6 +2,7 @@
 # Copyright (C) 2026 digitARTI
 """Grillo+Shift+G in the reader: the chart explorer with a fake module that gives two charts (Reader.for_tests)."""
 
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -295,6 +296,8 @@ def meter_reader(fake_reader, reader, monkeypatch, settings_tmp):
     from grillo import system_meter
     from grillo.app_modules import taskmgr
 
+    if sys.platform == "darwin":
+        pytest.skip("the Task Manager module is built only on Windows")
     MadeMeter.made = []
     monkeypatch.setattr(system_meter, "Meter", MadeMeter)
     monkeypatch.setattr(taskmgr, "alive", lambda: True)

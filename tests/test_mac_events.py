@@ -235,6 +235,23 @@ def test_text_questions_to_a_hung_app_do_not_hold_the_reader(fake_ax, monkeypatc
         released.set()  # the abandoned question ends, its thread too
 
 
+def test_menu_open_to_a_hung_app_does_not_hold_the_reader(fake_ax, monkeypatch):
+    released = threading.Event()
+
+    def stuck(pid):
+        released.wait(10)
+        return None
+
+    monkeypatch.setattr(ax, "app", stuck)
+    monkeypatch.setattr(events, "FOCUS_WAIT", 1.0)
+    try:
+        started = time.perf_counter()
+        assert events.menu_open() is False
+        assert time.perf_counter() - started < events.FOCUS_WAIT + 0.5
+    finally:
+        released.set()
+
+
 # --- text -----------------------------------------------------------------------------
 
 @pytest.fixture

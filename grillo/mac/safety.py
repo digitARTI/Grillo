@@ -23,9 +23,13 @@ _KEY = "HIDKeyboardModifierMapping"
 _EMPTY = re.compile(r"\(null\)|\(\s*\)|")  # what hidutil says when there are no mappings
 
 
-def _run(args: list[str]) -> str:
-    """Runs a command and returns its output; raises if it fails. The only door to the system (replaced in tests)."""
-    return subprocess.run(args, capture_output=True, text=True, timeout=15, check=True).stdout
+QUIT_WITHIN = 3  # seconds to end VoiceOver: the guardian is already watching while the reader starts
+
+
+def _run(args: list[str], timeout: float = 15) -> str:
+    """Runs a command and returns its output; raises if it fails or outlives timeout. The only door to the system
+    (replaced in tests)."""
+    return subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=True).stdout
 
 
 def _mappings() -> list[dict]:
@@ -72,11 +76,17 @@ def voiceover_running() -> bool:
 
 
 def voiceover(on: bool) -> None:
-    """Turns VoiceOver on or off."""
+    """Turns VoiceOver on or off. Off ends its process, within QUIT_WITHIN seconds: an AppleScript "quit" would ask
+    the user for the Automation permission and wait for the answer. VoiceOver already off is not an error; raises
+    subprocess.SubprocessError if it could not be ended."""
     if on:
         _run(["open", "-b", "com.apple.VoiceOver"])
-    else:
-        _run(["osascript", "-e", 'tell application "VoiceOver" to quit'])
+        return
+    try:
+        _run(["pkill", "-x", "VoiceOver"], timeout=QUIT_WITHIN)
+    except subprocess.CalledProcessError as e:
+        if e.returncode != 1:  # 1: no such process, VoiceOver is already off
+            raise
 
 
 def restore() -> None:

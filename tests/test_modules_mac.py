@@ -38,3 +38,15 @@ def test_the_default_module_asks_the_mac_whether_a_menu_is_open(monkeypatch):
     open_[0] = False
     assert m.menu_open(item) is False
     assert m.menu_open({"nome": "documento"}) is False  # the last thing said was not a menu item
+
+
+@pytest.mark.parametrize("program, module", [("audacity", "predefinito"), ("soffice.bin", "predefinito"),
+                                             ("taskmgr", "predefinito"), ("msedge", "predefinito"),
+                                             ("reaper", "reaper")])
+def test_on_the_mac_the_windows_modules_never_apply(program, module):
+    """Audacity, LibreOffice, the console, the Task Manager, Java and the web pages ask UI Automation, IAccessible2 or
+    the Java bridge: on the Mac they would crash. REAPER only keeps its letters silent, which holds everywhere."""
+    from grillo.app_modules import Registry
+
+    r = Registry.stock(None, window_name=lambda h: program)
+    assert r.for_device({"classe": "SunAwtFrame", "java": True}, 1).name == module
