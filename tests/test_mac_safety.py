@@ -37,6 +37,9 @@ class Runs:
     def fail_everything(self):
         self.broken = True
 
+    def sets(self):
+        return [c for c in self.calls if c[:3] == ["hidutil", "property", "--set"]]
+
     def last_set(self):
         sets = [c for c in self.calls if c[:3] == ["hidutil", "property", "--set"]]
         return json.loads(sets[-1][3])["UserKeyMapping"]
@@ -69,7 +72,7 @@ def test_remap_on_twice_does_not_duplicate(runs):
     from grillo.mac import safety
     runs.answer_get([GRILLO_PAIR])
     safety.remap_caps_lock(True)
-    assert runs.last_set() == [GRILLO_PAIR]
+    assert runs.sets() == []  # already as wanted: nothing is written
 
 
 def test_caps_lock_remapped(runs):
@@ -111,3 +114,50 @@ def test_restore_never_raises(runs):
     runs.fail_everything()
     safety.restore()
     assert ["open", "-b", "com.apple.VoiceOver"] in runs.calls  # the second step is tried even if the first fails
+
+
+OTHER = {"HIDKeyboardModifierMappingSrc": 0x700000064, "HIDKeyboardModifierMappingDst": 0x700000035}
+
+
+def test_remap_on_keeps_the_other_mappings_and_appends_grillo_s_pair(runs):
+    from grillo.mac import safety
+    runs.answer_get([OTHER])
+    safety.remap_caps_lock(True)
+    assert runs.last_set() == [OTHER, GRILLO_PAIR]
+
+
+def test_remap_off_without_grillo_s_pair_writes_nothing(runs):
+    from grillo.mac import safety
+    runs.answer_get([OTHER])
+    safety.remap_caps_lock(False)
+    assert runs.sets() == []
+
+
+@pytest.mark.parametrize("empty", ["", "(null)\n", "(\n)\n", "( )", "()"])
+def test_the_empty_answers_of_hidutil_mean_no_mappings(runs, empty):
+    from grillo.mac import safety
+    runs.answer(GET, empty)
+    safety.remap_caps_lock(True)
+    assert runs.last_set() == [GRILLO_PAIR]
+
+
+@pytest.mark.parametrize("garbled", [
+    "(\n    {\n        HIDKeyboardModifierMappingDst = 0x70000006D;\n    }\n)",  # hex, and half a pair
+    "(\n    {\n        HIDKeyboardModifierMappingSrc = 30064771129;\n    }\n)",  # half a pair
+    "<UserKeyMapping: HIDKeyboardModifierMapping something new>",
+])
+def test_an_unreadable_answer_never_wipes_the_user_s_mappings(runs, garbled):
+    from grillo.mac import safety
+    runs.answer(GET, garbled)
+    for on in (True, False):
+        with pytest.raises(ValueError):
+            safety.remap_caps_lock(on)
+    assert runs.sets() == []
+
+
+def test_restore_with_an_unreadable_answer_writes_nothing_and_still_turns_voiceover_on(runs):
+    from grillo.mac import safety
+    runs.answer(GET, "HIDKeyboardModifierMapping ???")
+    safety.restore()
+    assert runs.sets() == []
+    assert ["open", "-b", "com.apple.VoiceOver"] in runs.calls

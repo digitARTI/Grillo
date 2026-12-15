@@ -24,3 +24,17 @@ def test_the_reader_asks_the_platform_for_the_window_in_front(fake_reader, reade
 def test_on_the_mac_the_window_comes_from_desktop(reader, monkeypatch):
     monkeypatch.setattr(reader.desktop, "foreground", lambda: 7)
     assert reader._foreground() == 7
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a named mutex")
+def test_a_second_reader_does_not_get_the_reader_lock(reader, tmp_path):
+    first = reader._reader_lock(tmp_path)
+    assert first is not None
+    try:
+        assert reader._reader_lock(tmp_path) is None  # another reader is open
+        assert (tmp_path / "reader.lock").exists() and not (tmp_path / "grillo.lock").exists()
+    finally:
+        first.close()
+    again = reader._reader_lock(tmp_path)  # the first one has gone: the lock is free again
+    assert again is not None
+    again.close()

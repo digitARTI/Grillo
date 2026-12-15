@@ -2876,6 +2876,23 @@ def _other_readers() -> list[str]:
                    if (p.info["name"] or "").lower() in known})
 
 
+def _reader_lock(folder=None):
+    """Outside Windows, the single reader is a lock on reader.lock in the data folder (not grillo.lock, which the
+    whole Grillo holds while the reader runs as its core): the system releases it when the process ends, even if it
+    crashes. The open file, or None if another reader holds it."""
+    import fcntl
+
+    from .install_mode import data_dir
+
+    f = open((folder or data_dir()) / "reader.lock", "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 def main(with_channel: bool = False) -> None:
     """The reader alone (python -m grillo --reader: no keys or network needed), or the core
     of the whole Grillo (with_channel: started by the supervisor, see core.py)."""
@@ -2885,7 +2902,12 @@ def main(with_channel: bool = False) -> None:
 
         if not channel_key_present():
             raise SystemExit(EXIT_NO_CHANNEL)
-    if WINDOWS:  # on macOS the single process is the lock file of __main__._instance_lock
+    if not WINDOWS:
+        main.lock = _reader_lock()  # lives as long as the process
+        if main.lock is None:
+            print(_("The Grillo reader is already open."))
+            return
+    else:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.CreateMutexW.restype = ctypes.c_void_p
         main.mutex = kernel32.CreateMutexW(None, False, "Local\\GrilloLettore")  # lives as long as the process

@@ -19,6 +19,8 @@ _SRC = "HIDKeyboardModifierMappingSrc"
 _DST = "HIDKeyboardModifierMappingDst"
 GRILLO_PAIR = {_SRC: CAPS_LOCK, _DST: F18}
 _PAIR = re.compile(r"HIDKeyboardModifierMapping(Src|Dst)\s*=\s*(\d+)")
+_KEY = "HIDKeyboardModifierMapping"
+_EMPTY = re.compile(r"\(null\)|\(\s*\)|")  # what hidutil says when there are no mappings
 
 
 def _run(args: list[str]) -> str:
@@ -27,15 +29,21 @@ def _run(args: list[str]) -> str:
 
 
 def _mappings() -> list[dict]:
-    """The key mappings now in force, as read from `hidutil property --get UserKeyMapping` ((null) = none)."""
+    """The key mappings now in force, as read from `hidutil property --get UserKeyMapping` ((null) = none).
+    Raises ValueError if the answer speaks of mappings that cannot all be read: writing back what was understood
+    would wipe the user's own mappings."""
     out = _run(["hidutil", "property", "--get", "UserKeyMapping"])
+    if _EMPTY.fullmatch(out.strip()):
+        return []
     found = []
     current: dict = {}
     for kind, number in _PAIR.findall(out):
-        current["HIDKeyboardModifierMapping" + kind] = int(number)
+        current[_KEY + kind] = int(number)
         if len(current) == 2:
             found.append(current)
             current = {}
+    if _KEY in out and (not found or current or out.count(_KEY) != 2 * len(found)):
+        raise ValueError(f"hidutil: key mappings not understood: {out!r}")
     return found
 
 
@@ -45,9 +53,13 @@ def caps_lock_remapped() -> bool:
 
 
 def remap_caps_lock(on: bool) -> None:
-    """Adds or removes only Grillo's pair, leaving any other mapping of the user as it is."""
-    others = [m for m in _mappings() if m != GRILLO_PAIR]
+    """Adds or removes only Grillo's pair, leaving any other mapping of the user as it is. Writes nothing if the
+    mappings are already as wanted, or if they cannot be read (then _mappings() raises)."""
+    current = _mappings()
+    others = [m for m in current if m != GRILLO_PAIR]
     wanted = others + [dict(GRILLO_PAIR)] if on else others
+    if wanted == current:
+        return
     _run(["hidutil", "property", "--set", json.dumps({"UserKeyMapping": wanted})])
 
 
