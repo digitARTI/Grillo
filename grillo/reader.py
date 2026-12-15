@@ -1772,8 +1772,6 @@ class Reader:
 
     def _command(self, ctrl: bool, shift: bool, vk: int, t: float, alt: bool = False) -> None:
         name = self.commands.get(commands.key(ctrl, shift, vk, alt))
-        if name and self.with_voiceover and commands.method(name[0]) != "hand_to_voiceover":
-            return  # with VoiceOver on, Grillo only waits for Grillo+F5
         if name:
             log.info("Command: %s", name[0])
             self._run_command(commands.method(name[0]), t, True)
@@ -1781,6 +1779,8 @@ class Reader:
     def _run_command(self, method: str, t: float, counted: bool) -> None:
         """Runs a command of the reader (keyboard, braille keys, channel). counted: the presses in a row of the
         same method count (a reading command pressed again spells); the assistant's channel always counts 1."""
+        if self.with_voiceover and method != "hand_to_voiceover":
+            return  # with VoiceOver on, Grillo only waits for Grillo+F5 (from the keyboard, the bar or the channel)
         self.voice.origin = t  # the delay is counted from the key, not from when the sentence is ready
         self._presses = (self._press_counter.press(method, t, read("keyboard.repeat_time") / 1000)
                          if counted else 1)
@@ -2966,7 +2966,7 @@ def main(with_channel: bool = False) -> None:
     notes: list[str] = []  # what the start has to tell, said with the greeting (the voice is not ready before)
     session = startup.begin(notes.append)  # permissions, VoiceOver off, Caps Lock remapped, the guardian
     try:
-        _serve(with_channel, notes)
+        _serve(with_channel, notes, session)
     finally:
         session.end()
 
@@ -2984,8 +2984,9 @@ def _wait_closed(closed: threading.Event, seconds: float) -> bool:
     return closed.wait(rest) if rest > 0 else closed.is_set()
 
 
-def _serve(with_channel: bool, notes: list[str]) -> None:
-    """The reader from its start to its exit. notes: sentences to say after the greeting."""
+def _serve(with_channel: bool, notes: list[str], session=None) -> None:
+    """The reader from its start to its exit. notes: sentences to say after the greeting. session: macOS, the
+    guardian's beat (mac/startup.py), which from now on follows the reader's thread."""
     before = reader_present(True)
     if not platform.MAC:  # NVDA, JAWS and the touchpad gestures are Windows things
         try:
@@ -2997,6 +2998,10 @@ def _serve(with_channel: bool, notes: list[str]) -> None:
         except Exception:
             log.exception("The touchpad gestures left from before were not restored")
     reader = Reader()
+    if session is not None:
+        from .mac import startup
+
+        session.alive = startup.alive(reader)
     core = None
     if with_channel:
         from .core import Core

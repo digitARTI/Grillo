@@ -4,11 +4,14 @@
 
 begin() is called before the reader starts and Session.end() when it leaves, whatever happens in between. The
 guardian (guardian.py) starts first: from then on, if the reader dies or hangs, the keyboard and VoiceOver are
-put back. A thread beats the heartbeat every second; end() stops it before saying bye, so no late beat follows.
+put back. Without it nothing risky is done: VoiceOver stays on and Caps Lock as it is. A thread beats the heartbeat
+every second, but only while the reader's thread turns (Session.alive): a hung reader lets the heartbeat grow old and
+the guardian puts everything back. end() stops the beat before saying bye, so no late beat follows.
 """
 
 import logging
 import threading
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -19,14 +22,24 @@ from ..settings import read
 log = logging.getLogger("grillo.mac")
 
 BEAT_EVERY = 1.0  # seconds; the guardian waits 5 before judging the reader hung
+# Seconds without a turn of the reader's thread after which it no longer beats. The thread turns at least once a
+# second when idle; an app that does not answer holds it up to the AX timeout, far below this.
+ALIVE_WITHIN = 10.0
 _WITH_CAPS_LOCK = ("capslock", "both")  # the Grillo keys that need Caps Lock remapped to F18
 
 
+def alive(reader) -> Callable[[], bool]:
+    """Session.alive for a reader: true while its thread has turned in the last ALIVE_WITHIN seconds."""
+    return lambda: time.monotonic() - reader.last_alive < ALIVE_WITHIN
+
+
 class Session:
-    """What begin() changed, to put back in end()."""
+    """What begin() changed, to put back in end(). alive: asked before each beat (None: always alive); set it once
+    the reader is there, see alive()."""
 
     def __init__(self, heartbeat: Path, remapped: bool, voiceover_was_on: bool):
         self.heartbeat = heartbeat
+        self.alive: Callable[[], bool] | None = None
         self.remapped = remapped
         self.voiceover_was_on = voiceover_was_on
         self._stop = threading.Event()
@@ -37,6 +50,8 @@ class Session:
     def _beat(self) -> None:
         while not self._stop.wait(BEAT_EVERY):
             try:
+                if self.alive is not None and not self.alive():
+                    continue  # the reader is stuck: the heartbeat grows old and the guardian steps in
                 guardian.beat(self.heartbeat)
             except Exception:
                 log.exception("Heartbeat not written")
@@ -80,11 +95,17 @@ def begin(say: Callable[[str], None], heartbeat: Path | None = None) -> Session:
         from ..install_mode import data_dir
 
         heartbeat = data_dir() / "reader.heartbeat"
-    for step in (lambda: _permissions(say), lambda: guardian.start(heartbeat)):
-        try:
-            step()
-        except Exception:
-            log.exception("Reader start: a step failed")
+    try:
+        _permissions(say)
+    except Exception:
+        log.exception("Permissions not checked")
+    try:
+        guardian.start(heartbeat)
+    except Exception:
+        # Without the guardian a crash would leave the Mac silent with Caps Lock taken: nothing is changed.
+        log.exception("Guardian not started")
+        say(_("The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap."))
+        return Session(heartbeat, False, False)
     voiceover_was_on = False
     try:
         voiceover_was_on = safety.voiceover_running()

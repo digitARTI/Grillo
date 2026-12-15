@@ -76,11 +76,13 @@ def test_missing_input_monitoring_is_said_and_its_pane_opens(fakes):
 
 
 def test_voiceover_on_is_turned_off_and_said(fakes):
+    from grillo.i18n import _
+
     startup, begin, calls, state, said, heartbeat = fakes
     state["voiceover"] = True
     session = begin()
     assert ("voiceover", False) in calls
-    assert any("VoiceOver" in s for s in said)
+    assert said == [_("VoiceOver was on: Grillo has turned it off. Grillo plus F5 hands the Mac back to VoiceOver.")]
     session.end()
     assert calls[-1] == ("voiceover", True)  # it was on when Grillo started: it is on again when Grillo leaves
 
@@ -116,6 +118,49 @@ def test_on_the_mac_the_grillo_key_is_caps_lock_by_default(settings_tmp):
     assert read("keyboard.grillo_key") == "capslock"
 
 
+def test_without_the_guardian_nothing_risky_is_changed(fakes, monkeypatch):
+    from grillo.i18n import _
+
+    startup, begin, calls, state, said, heartbeat = fakes
+    state["voiceover"] = True
+
+    def start(hb):
+        raise OSError("no guardian")
+
+    monkeypatch.setattr(startup.guardian, "start", start)
+    session = begin()
+    assert not [c for c in calls if c[0] in ("voiceover", "remap")]  # VoiceOver stays on, Caps Lock as it was
+    assert said == [_("The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap.")]
+    session.end()
+    assert not [c for c in calls if c[0] in ("voiceover", "remap")]
+
+
+def test_a_stale_reader_gets_no_beat(fakes):
+    startup, begin, calls, state, said, heartbeat = fakes
+    session = begin()
+    alive = [True]
+    session.alive = lambda: alive[0]
+    time.sleep(1.3)
+    assert ("beat", heartbeat) in calls
+    alive[0] = False  # the reader's thread is stuck: the guardian must see the heartbeat grow old
+    time.sleep(0.2)
+    before = len(calls)
+    time.sleep(2.2)
+    assert ("beat", heartbeat) not in calls[before:]
+
+
+def test_the_reader_is_alive_while_its_thread_turns(monkeypatch):
+    from grillo.mac import startup
+
+    class Reader:
+        last_alive = time.monotonic()
+
+    alive = startup.alive(Reader)
+    assert alive()
+    Reader.last_alive = time.monotonic() - startup.ALIVE_WITHIN - 1
+    assert not alive()
+
+
 def test_end_stops_the_beat_before_bye(fakes):
     startup, begin, calls, state, said, heartbeat = fakes
     session = begin()
@@ -136,8 +181,11 @@ def test_main_begins_before_the_reader_and_ends_after(monkeypatch, settings_tmp)
     order = []
 
     class Session:
+        alive = None
+
         def end(self):
             order.append("end")
+            assert self.alive is not None  # the beat follows the reader's thread once the reader is there
 
     def begin(say):
         order.append("begin")
@@ -266,9 +314,12 @@ def test_hand_to_voiceover_and_back(monkeypatch, settings_tmp):
         voice.spoken.clear()
         signals.callbacks[0]("focus", time.perf_counter())
         on_key(VK["a"], "a")
+        ran = []
+        monkeypatch.setattr(l, "read_title", lambda: ran.append("read_title"), raising=False)
         on_command(False, False, VK["t"], False)  # Grillo+T: the title, not now
+        l._run_command("read_title", time.perf_counter(), False)  # nor from the braille keys or the channel
         time.sleep(0.5)
-        assert voice.spoken == []  # the reader is silent: VoiceOver speaks
+        assert voice.spoken == [] and ran == []  # the reader is silent: VoiceOver speaks
         on_command(False, False, VK["f5"], False)
         assert _until(lambda: switched == [True, False])
         assert _until(lambda: voice.spoken != [])  # Grillo speaks again

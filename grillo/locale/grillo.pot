@@ -3472,6 +3472,10 @@ msgstr ""
 msgid "The request to the update task is not valid: I am discarding it."
 msgstr ""
 
+#: grillo/mac/startup.py
+msgid "The safety net of Grillo did not start: VoiceOver stays on, and two voices will overlap."
+msgstr ""
+
 #: grillo/provider.py
 msgid "The service"
 msgstr ""
