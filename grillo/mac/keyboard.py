@@ -11,6 +11,11 @@ import time
 
 import Quartz as Q
 
+from . import load_now
+
+load_now(Q, "CGEventCreateKeyboardEvent CGEventCreateMouseEvent CGEventKeyboardSetUnicodeString CGEventPost "
+            "CGEventSetFlags")
+
 # Virtual key codes of the ANSI keyboard (Carbon's Events.h).
 LETTERS = {"a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12,
            "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23,

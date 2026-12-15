@@ -37,9 +37,11 @@ from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRe
 from .. import command_gate
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker  # noqa: F401  the same units and wait as Windows
 from ..i18n import _, pgettext
-from . import ax
+from . import ax, load_now
 
 log = logging.getLogger("grillo.mac")
+load_now(AS, "AXObserverAddNotification AXObserverCreateWithInfoCallback AXObserverGetRunLoopSource "
+             "AXUIElementCreateSystemWide AXUIElementSetMessagingTimeout")
 
 # Read together, in one call to the app, for each card. Not AXValue: a document's value is all its text (a big
 # TextEdit file at every focus), so it is asked apart, only for the roles whose value matters (_VALUE_ROLES).

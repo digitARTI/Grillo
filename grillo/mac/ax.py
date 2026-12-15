@@ -19,7 +19,14 @@ import ApplicationServices as AS
 import AppKit
 from CoreFoundation import CFEqual, CFHash
 
+from . import load_now
+
 log = logging.getLogger("grillo.mac")
+load_now(AS, "AXUIElementCopyActionNames AXUIElementCopyAttributeValue AXUIElementCopyMultipleAttributeValues "
+             "AXUIElementCopyParameterizedAttributeValue AXUIElementCreateApplication "
+             "AXUIElementCreateSystemWide AXUIElementGetPid AXUIElementIsAttributeSettable "
+             "AXUIElementPerformAction AXUIElementSetAttributeValue AXUIElementSetMessagingTimeout "
+             "AXValueCreate AXValueGetType AXValueGetValue")
 
 TIMEOUT = 1.5  # seconds an app has to answer: one that hangs does not block the assistant
 

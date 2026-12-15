@@ -13,7 +13,10 @@ import logging
 
 import Quartz as Q
 
+from . import load_now
+
 log = logging.getLogger("grillo.mac")
+load_now(Q, "CGEventKeyboardGetUnicodeString")
 
 # The keys that type no letter, by their place.
 _PLACE = {

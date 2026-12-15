@@ -27,11 +27,14 @@ import Quartz as Q
 from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRunInMode, CFRunLoopStop,
                             kCFRunLoopDefaultMode)
 
-from . import keymap
+from . import keymap, load_now
 from ..keys import ALT, CTRL, DOUBLE, GRILLO_KEYS, SHIFT, WIN
 from ..settings import read
 
 log = logging.getLogger("grillo.mac")
+load_now(Q, "CFMachPortCreateRunLoopSource CFMachPortInvalidate CGEventCreateKeyboardEvent CGEventGetFlags "
+            "CGEventGetIntegerValueField CGEventMaskBit CGEventPost CGEventSetFlags CGEventSourceCreate "
+            "CGEventTapCreate CGEventTapEnable CGEventTapIsEnabled")
 
 _ESC = 0x1B
 _CAPS = 0x14
