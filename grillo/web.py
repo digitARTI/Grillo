@@ -505,6 +505,10 @@ class Page:
         if self.held:  # looked at after: it may have been set meanwhile
             self.keys.quick_ones = None
 
+    def expect_focus(self, rid: tuple = ()) -> None:
+        """From now a focus on that element is the reader's doing (see moved_by_us); without one, no focus is."""
+        self._mine = (rid, time.perf_counter())
+
     def moved_by_us(self, rid: tuple) -> bool:
         """True if the focus on that element is the reader's doing, navigating in the page."""
         mine, when = self._mine

@@ -299,6 +299,50 @@ def test_a_drop_down_of_chrome(browser, modes, monkeypatch, focus_in_menu):
     assert l.voice.spoken == [reader.phrase(item), reader.phrase(browser.card)]
 
 
+def _choose_in_safari(b, value="Italia", key="invio"):
+    """"Francia" under the arrows, then Enter: the focus goes through a group, the menu closes, and the button still has
+    its old value."""
+    l = b.l
+    b.card = {**b.card, "ha_valore": True, "valore": "Italia"}
+    b.send(b.menu, "AXMenuOpened")
+    b.focus(b.item)
+    assert l.voice.spoken == [reader.phrase(events.menu_card(b.item))]
+    l.voice.spoken.clear()
+    l._key_at, l._vk = time.perf_counter(), VK[key]
+    l.now[0] = {**b.card, "valore": value}
+    b.focus(Node("AXGroup"))
+    b.send(b.menu, "AXMenuClosed")
+
+
+@pytest.mark.parametrize("just_reached", [False, True])
+def test_the_value_chosen_in_safari_is_said_once(browser, modes, just_reached):
+    l = browser.l
+    if just_reached:  # with its key, a moment before
+        l.web.cursor = -1
+        assert press(l, "c") and l.web.moved_by_us((browser.card["rid"],))
+        l.voice.spoken.clear()
+    _choose_in_safari(browser)
+    assert l.voice.spoken == []  # not "Italia"
+    _given_back_once(browser, modes)  # the keys do not wait for the value
+    l.now[0] = {**browser.card, "valore": "Francia"}
+    browser.send(browser.popup, "AXValueChanged")
+    browser.settle()
+    assert l.voice.spoken == [reader.phrase(l.now[0])]
+
+
+@pytest.mark.parametrize("value, key", [("Francia", "invio"), ("Italia", "esc")])
+def test_a_value_that_will_not_change_is_not_waited_for(browser, value, key):
+    _choose_in_safari(browser, value, key)
+    assert browser.l.voice.spoken == [reader.phrase(browser.l.now[0])]
+
+
+def test_a_value_that_does_not_come_is_waited_for_a_moment(browser):
+    _choose_in_safari(browser)
+    begin = time.perf_counter()
+    browser.settle()
+    assert browser.l.voice.spoken == [reader.phrase(browser.card)] and time.perf_counter() - begin < 1
+
+
 @pytest.mark.parametrize("gone", [False, True])
 def test_a_drop_down_of_firefox(browser, modes, gone):
     browser.send(browser.menu, "AXMenuOpened")

@@ -118,6 +118,7 @@ SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
 SLOW_READING = 1.5  # seconds after which Grillo+B says it is still reading (an MMC console takes 3-5 s)
+LATE_VALUE = 0.4  # seconds, macOS: a drop-down button gets the value chosen in its menu a little after the menu closes
 PASSING_DELAY = 0.25   # seconds the focus must stay on a window or a panel for it to be said (focus.py)
 AFTER_CHOICE = 0.08  # seconds: a chosen suggestion is said if meanwhile the focus has not gone elsewhere
 AFTER_CURSOR = 0.06  # seconds: if Windows does not say the cursor moved, it is read anyway
@@ -1386,6 +1387,8 @@ class Reader:
         if platform.MAC:
             if self.keys is not None:
                 self.keys.quick_ones = None  # the focus can stay on the page, but the keys are the menu's
+            if self.web is not None:
+                self.web.expect_focus()  # after the menu, the button the page had just reached is said again
             if not (u and u.get("menu")):
                 self._under_menu = u
         if (u and u.get("menu") and t - self._last_at < 0.3
@@ -1673,7 +1676,8 @@ class Reader:
             desktop = focus.root(d)
             # On macOS an item of an open menu: its own notification is coming, with its place in the menu (_menu).
             item = platform.MAC and self._menu_up and d.get("tipo") == menu.MENU_ITEM
-            if desktop or focus.is_passing(d) or focus.is_returning(self._last_element, d) or item:
+            late = platform.MAC and self._value_late(d)
+            if desktop or focus.is_passing(d) or focus.is_returning(self._last_element, d) or item or late:
                 if not (self._deferred and same(d, self._deferred[0])):
                     self._deferred = (d, now)
                 since = now - self._deferred[1]
@@ -1681,8 +1685,12 @@ class Reader:
                     if since < NO_ANSWER:
                         self._verify = now + 0.1
                     return
-                if since < PASSING_DELAY:
-                    self._verify = self._deferred[1] + PASSING_DELAY
+                delay = LATE_VALUE if late else PASSING_DELAY
+                if since < delay:
+                    self._verify = self._deferred[1] + delay
+                    if late:  # the page takes its keys back all the same
+                        self._focus_module(d)
+                        self.module.on_focus(d, window)
                     return
             self._deferred = None
             self._focus(d, now)
@@ -1702,6 +1710,12 @@ class Reader:
             self.voice.say(", ".join(new_ones), since=self._key_at)
             if not self.braille.with_cursor():
                 self._element_to_braille(d)  # the new tick or value also on the bar
+
+    def _value_late(self, d: dict) -> bool:
+        """macOS: an item of a menu has been chosen, and the drop-down button d does not have its value (yet)."""
+        u = self._last_element
+        return bool(u and u.get("menu") and self._vk != VK["esc"] and d.get("tipo") == _COMBO_BOX
+                    and " ".join(str(d.get("valore") or "").split()) != u.get("nome"))
 
     # --- web pages (web.py) ---------------------------------------------------------------------
 
