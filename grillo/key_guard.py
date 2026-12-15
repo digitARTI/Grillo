@@ -87,8 +87,9 @@ def protected(hwnd: int) -> bool:
     """True if the window belongs to a program that Windows protects from Grillo (UIPI): started as
     administrator, or with uiAccess, while Grillo has neither. There Grillo hears no key and UI Automation
     sees almost nothing. With uiAccess (Grillo installed, see elevation.py) or as administrator Grillo reads
-    them, so never. When in doubt false: the warning must not be said for a normal window."""
-    if not hwnd or _io_elevated() or elevation.has_ui_access():
+    them, so never. When in doubt false: the warning must not be said for a normal window. macOS has no such
+    protection: never there."""
+    if not WINDOWS or not hwnd or _io_elevated() or elevation.has_ui_access():
         return False
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
