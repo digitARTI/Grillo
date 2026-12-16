@@ -58,7 +58,7 @@ screen ([docs/assistant.md](assistant.md#engine-provider)). The reader works wit
 
 ## How much disk space does it take?
 
-The installer is under 500 MB: it has Python and the libraries, and no models
+The installer is about 195 MB: it has Python and the libraries, and no models
 ([docs/installer.md](installer.md#how-it-works)). Grillo speaks with the voices of Windows, which are already on the PC.
 
 What you add is downloaded only when you ask, and takes room too

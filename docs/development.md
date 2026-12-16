@@ -19,7 +19,7 @@ commit it comes from (`--commit SHA` if you do not build from a clone).
 ```
 
 It creates `dist\Grillo` with everything needed to read the screen and speak, without internet (the installer made
-from it is under 500 MB):
+from it is about 195 MB):
 - Python and the libraries copied from the `.venv`, that is the same versions tested here, without the parts of Qt
   that are not needed;
 - the code, with the compiled translations (`grillo\locale\*\LC_MESSAGES\grillo.mo`);

@@ -102,7 +102,7 @@ neither the users nor the updater (which reads only published releases). So an u
 come out. The script creates the draft with the three update files and starts the CI with the exact commit; the CI adds
 the signed installer; the owner checks and publishes.
 
-**The size.** The installer is under 500 MB: it has Python and the libraries, and no models. A release asset cannot
+**The size.** The installer is about 195 MB: it has Python and the libraries, and no models. A release asset cannot
 exceed 2 GiB; `create_installer.py` stops, with a message, if it goes over 2 GiB minus 64 MiB.
 
 **The locked models.** Every model Grillo can download has a fixed revision, a size and a SHA-256, in the code

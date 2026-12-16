@@ -105,7 +105,7 @@ il pacchetto completo (`BASE` più alta) non viene annunciato prima che l'instal
 firma falliscono non è uscito niente. Lo script crea la bozza con i tre file dell'aggiornamento e avvia la CI con
 il commit esatto; la CI aggiunge l'installatore firmato; il proprietario controlla e pubblica.
 
-**La dimensione.** L'installatore è sotto i 500 MB: ha Python e le librerie, e nessun modello. Un asset di una release
+**La dimensione.** L'installatore è di circa 195 MB: ha Python e le librerie, e nessun modello. Un asset di una release
 non supera 2 GiB; `create_installer.py` si ferma, con un messaggio, se supera 2 GiB meno 64 MiB.
 
 **I modelli bloccati.** Ogni modello che Grillo può scaricare ha una revisione fissata, una dimensione e uno SHA-256
