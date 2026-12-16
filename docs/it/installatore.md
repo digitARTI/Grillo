@@ -101,8 +101,9 @@ e si aggiunge a mano alla bozza, con il suo `.sha256`. Il workflow resta nel rep
 **L'ordine di pubblicazione.** Nessuno vede la versione nuova finché il proprietario non preme «Publish release» sulla
 bozza: né gli utenti, né l'aggiornatore (che legge solo le release pubblicate). Così un aggiornamento che richiede
 il pacchetto completo (`BASE` più alta) non viene annunciato prima che l'installatore ci sia, e se la build o la
-firma falliscono non è uscito niente. Lo script crea la bozza con i tre file dell'aggiornamento e avvia la CI con
-il commit esatto; la CI aggiunge l'installatore firmato; il proprietario controlla e pubblica.
+firma falliscono non è uscito niente. Lo script crea la bozza con i tre file dell'aggiornamento; il
+proprietario costruisce l'installatore dal commit esatto, lo aggiunge, controlla e pubblica
+([releasing.md](../releasing.md), in inglese).
 
 **La dimensione.** L'installatore è di circa 195 MB: ha Python e le librerie, e nessun modello. Un asset di una release
 non supera 2 GiB; `create_installer.py` si ferma, con un messaggio, se supera 2 GiB meno 64 MiB.
@@ -420,25 +421,21 @@ Un'installazione silenziosa non porta più l'assistente, come faceva il pacchett
   I criteri proteggono le impostazioni dagli altri utenti del PC, non dall'utente stesso: chi può impostare
   `GRILLO_POLICIES`, `GRILLO_CRITERI` o `PROGRAMDATA` nel proprio ambiente (o scrivere quella copia) può scegliere
   altri criteri per il proprio Grillo.
-- **Provare la build senza pubblicare:** da GitHub, scheda Actions, il workflow dell'installatore
-  (`rilascio.yml`), «Run workflow». Produce
-  l'installatore non firmato nell'artefatto della build (14 giorni). Il segreto `SIGNPATH_API_TOKEN` non serve.
-- **Pubblicare una versione:** `tools/publish_release.py X.Y.Z --key ~/.grillo-firma/uso.key` (`--chiave`,
-  l'opzione italiana della 0.2.1 e precedenti, funziona ancora). Crea la bozza e avvia la CI (input `version`,
-  `versione` fino alla 0.2.1); quando `gh run list --workflow=rilascio.yml` dice che è finita, apri la bozza e pubblicala.
-- **Provarlo in locale su Windows:** `winget install JRSoftware.InnoSetup`, poi `tools\create_package.py`
+- **Pubblicare una versione:** i passi sono in [releasing.md](../releasing.md), in inglese.
+- **Costruirlo senza pubblicare,** su Windows: `winget install JRSoftware.InnoSetup`, poi `tools\create_package.py`
   e `tools\create_installer.py X.Y.Z`.
 - **L'avvio automatico** è acceso di base nell'installatore (scelta del proprietario); chi usa già NVDA o JAWS lo
   toglie nella pagina dell'installatore o nelle impostazioni.
-- **Senza firma (oggi):** la CI carica sulla bozza `Grillo-Setup-X.Y.Z-unsigned.exe` e il suo `.sha256`, e scrive l'hash
-  nelle note. Il README spiega come superare gli avvisi di Windows. Per costruire la reputazione: pubblicare release, farsi
+- **Senza firma (oggi):** sulla bozza vanno `Grillo-Setup-X.Y.Z-unsigned.exe` e il suo `.sha256`, con l'hash nelle
+  note. Il README spiega come superare gli avvisi di Windows. Per costruire la reputazione: pubblicare release, farsi
   conoscere nella comunità, mandare ogni file a Microsoft come falso positivo se l'antivirus lo blocca, e in futuro
   valutare winget. Con una firma commerciale (per esempio Certum Open Source, per le persone fisiche) o con SignPath
-  accettato, basta il segreto e la CI firma da sola.
+  accettato, si riaccende il workflow che, con il segreto, firma da solo.
 - **Attivare la firma:** (1) verifica a due fattori su GitHub; (2) richiesta a SignPath Foundation (progetto,
   repository, [politica di firma](../../CODE_SIGNING_POLICY.md), in inglese); (3) in SignPath un progetto `grillo` con la politica
   `release-signing` e l'organizzazione collegata a GitHub; (4) nel repo il segreto `SIGNPATH_API_TOKEN` e la
-  variabile `SIGNPATH_ORGANIZATION_ID`. Da lì ogni release pubblicata firma e carica l'installatore da sola.
+  variabile `SIGNPATH_ORGANIZATION_ID`; (5) `gh workflow enable Installer`. Da lì `publish_release.py --ci` costruisce,
+  firma e carica l'installatore.
 - **Cambiare una libreria:** si rifà la risoluzione di `requirements-windows.lock`, si esegue
   `tools/generate_third_party.py` e si alza `BASE` in `grillo/version.py` se il codice nuovo non gira con le
   librerie vecchie.

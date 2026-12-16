@@ -29,9 +29,10 @@ past the Windows warning ([README](../README.md#installation)).
 
 ## Are updates safe if the installer is not signed?
 
-Updates download only Grillo's code, never executable programs. Each update comes with a manifest signed with
-Ed25519, whose key stays on the maintainer's computer; Grillo checks that signature, then the SHA-256 and the size of
-the zip, before installing anything ([docs/updates.md](updates.md#how-it-works),
+Most updates are only Grillo's code, in a zip without executable programs. Sometimes a new version needs the full
+installer: then Grillo asks first, downloads it, and opens it only when you press Grillo plus U again. Both come with a
+manifest signed with Ed25519, whose key stays on the maintainer's computer; Grillo checks that signature, then the
+SHA-256 and the size of the file, before installing or opening anything ([docs/updates.md](updates.md#how-it-works),
 [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md#code-only-updates)).
 
 ## What leaves my PC?

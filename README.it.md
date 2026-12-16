@@ -25,7 +25,7 @@
 
 | | |
 |---|---|
-| **Sistema** | Windows 10 e 11, installazione per utente senza amministratore |
+| **Sistema** | Windows 10 e 11; si installa per tutti gli utenti, o solo per te senza permessi di amministratore |
 | **Lingue** | italiano e inglese |
 | **Codice** | Python 3.12, interfaccia Qt (PySide6) |
 | **Accessibilità** | UI Automation, OCR di Windows e RapidOCR |
@@ -75,9 +75,18 @@ davvero un lettore di schermo ogni giorno: ogni segnalazione è benvenuta (vedi 
 ## Installazione
 
 Quando c'è una release, il modo normale è scaricare l'installatore dalla
-[pagina delle release](https://github.com/digitARTI/Grillo/releases) e aprirlo: l'installazione è per il tuo utente, senza
-permessi di amministratore, e usa le pagine standard di Windows, in italiano o in inglese. L'installatore **non è
-ancora firmato digitalmente** (vedi [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md), in inglese): il file si chiama
+[pagina delle release](https://github.com/digitARTI/Grillo/releases) e aprirlo. Usa le pagine standard di Windows, in
+italiano o in inglese, e installa in uno di due modi:
+
+- **Se il tuo account di Windows è amministratore,** Windows chiede il permesso e Grillo si installa per tutti gli utenti,
+  in `Program Files`. Solo così può leggere le app avviate come amministratore. Questa installazione aggiunge al PC un
+  certificato radice attendibile, creato lì e diverso su ogni PC, che serve a Windows per dare a Grillo quel permesso. La
+  sua chiave privata si cancella subito dopo l'uso, quindi nessuno può firmarci altro, e disinstallando Grillo il
+  certificato si toglie ([dettagli](docs/it/installatore.md#linstallazione-per-tutti-gli-utenti)).
+- **Se rispondi No, o il tuo account non è amministratore,** Grillo si installa solo per te, senza permessi di
+  amministratore e senza il certificato.
+
+L'installatore **non è ancora firmato digitalmente** (vedi [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md), in inglese): il file si chiama
 `Grillo-Setup-X.Y.Z-unsigned.exe` («unsigned» vuol dire non firmato; nella 0.1.x finiva con `-non-firmato`) e
 Windows, o l'antivirus, possono avvisare. Come fare, da tastiera:
 
@@ -114,7 +123,7 @@ Dal prompt dei comandi, nella cartella di Grillo:
 
 ```
 py -3.12 -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r requirements-windows.lock
 .venv\Scripts\python -m avvio
 ```
 
@@ -213,9 +222,10 @@ La guida in italiano:
   strumenti, conferme, servizi supportati.
 - [Configurazione e diari](docs/it/configurazione.md): impostazioni, lingua, chiavi, criteri
   dell'amministratore, file di log.
-- [Aggiornamenti dalle release](docs/it/aggiornamenti.md): come funzionano, come si pubblica una release firmata.
+- [Aggiornamenti dalle release](docs/it/aggiornamenti.md): come funzionano e come si controllano.
 - [Accessibilità: stato e lavoro da fare](docs/it/accessibilita.md): che cosa è stato controllato e che cosa manca.
 - [L'installatore firmato](docs/it/installatore.md): come si costruisce e si firma l'installatore.
+- [Sicurezza](SECURITY.md#in-italiano): come segnalare un problema in privato.
 - [Domande frequenti](docs/faq.md), per ora in inglese: altri lettori di schermo, installatore non firmato,
   privacy, servizi, spazio su disco, disinstallazione, lingue, braille, come segnalare un problema.
 
@@ -223,6 +233,7 @@ Per chi sviluppa, in inglese:
 
 - [Development, package and tests](docs/development.md): costruire il pacchetto, banchi di prova,
   firmware del display.
+- [Publishing a release](docs/releasing.md): i passi per pubblicare, le correzioni urgenti, le chiavi di firma.
 - [Compatibility contracts](docs/compat-contracts.md): i nomi che restano su disco dalla 0.1.x e che cosa
   succede a ciascuno.
 - [Grillo on macOS](docs/macos.md): un'anteprima, solo dal codice sorgente: l'assistente e una parte del lettore.

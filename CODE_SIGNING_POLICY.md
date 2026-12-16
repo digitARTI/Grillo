@@ -34,9 +34,19 @@ by SignPath Foundation».
 
 ## Code-only updates
 
-Grillo's updater downloads only the code, never executable programs, and verifies it with an Ed25519 signature that is
-different from this one (the key stays on the owner's computer). It is described in [docs/updates.md](docs/updates.md).
-It must not be confused with the Windows signature.
+Grillo's updater normally downloads only the code, in a zip that contains no executable programs. When a new version
+needs the full installer, Grillo asks first and then downloads the installer, which is an executable program; another key
+press opens it. In both cases Grillo checks an Ed25519 signature that is different from this one (the key stays on the
+owner's computer), the size and the SHA-256. It is described in [docs/updates.md](docs/updates.md). It must not be
+confused with the Windows signature.
+
+## The local certificate
+
+This is not a signature of ours on the release. When Grillo is installed for all the users, the installer creates on that
+PC a certificate valid only there, adds it to the trusted root certificates of the PC, signs with it
+`python\grillo_lettore.exe` (the launcher that lets Grillo read the apps started as administrator) and deletes the private
+key. The uninstaller removes the certificate. The per-user install does not add it. The steps, and how to see it or remove
+it, are in [docs/installer.md](docs/installer.md#the-all-users-install).
 
 ## Privacy
 
@@ -47,5 +57,4 @@ Credential Manager. Details in the [README](README.md#privacy), Privacy section.
 
 ## How to report a problem
 
-For a signed file that looks tampered with, or for a revocation request, open an issue on
-<https://github.com/digitARTI/Grillo/issues>.
+For a signed file that looks tampered with, or for a revocation request, follow [SECURITY.md](SECURITY.md).

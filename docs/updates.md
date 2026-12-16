@@ -27,7 +27,8 @@ matters more than convenience.
 ## How it works
 
 **Version.** `grillo/version.py` has `VERSION` (for example `0.2.0`) and `BASE` (an integer). `BASE` goes up when
-`requirements.txt` or the models change: a code-only update works only with the same `BASE`. The manifest also lists
+the new code does not work with the rest of the old package (libraries, `nativo\`, models): a code-only update works only
+with the same `BASE`. The manifest also lists
 the `pacchetti_minimi` (minimum packages: name and version) that the new code needs: Grillo compares them with the
 installed ones (`importlib.metadata`) and, if something is missing, falls back to the spoken notice alone, pointing to
 the full package.
@@ -54,9 +55,10 @@ for each: never in the repo nor in a release. The script `tools/generate_key.py`
 refuses to start if the secret key file is inside the repo folder, and before uploading it checks that no release
 file contains the bytes of the key.
 
-**Rotating the key.** A release signed with the key in use can bring a new list of public keys (for example the spare
-becomes the one in use). If the key in use is compromised it cannot be revoked remotely: whoever has already
-downloaded it moves to the full package, which brings the new list. That is why the spare exists.
+**Rotating the key.** A release signed with either key can bring a new list of public keys. If the key in use is lost or
+stolen, a release signed with the spare removes it from the list: whoever updates no longer accepts it. Older versions
+still do, until they update: it cannot be revoked remotely. The steps are in
+[releasing.md](releasing.md#the-signing-keys).
 
 **Check.** At start and then once a day, silently, in the supervisor: an anonymous request to
 `api.github.com/repos/digitARTI/Grillo/releases/latest`, with a generic `User-Agent` (`Grillo/version`). Network
@@ -218,34 +220,13 @@ asks an administrator again.
   list with the first one wrong and the second one right; a minimum package not satisfied; PyNaCl missing; a publishing
   script that refuses a key inside the repo.
 - Phases 1 and 2 cannot really be tested without Windows. A test on a Mac does not count as a test of the folder swap.
-- If the secret key is lost, the existing installations can no longer accept new versions: it must be kept, with a
-  copy.
+- If both secret keys are lost, the existing installations can no longer accept new versions: each must be kept in its
+  own place, with a copy ([releasing.md](releasing.md#the-signing-keys)).
 
 ## How to publish a release (for maintainers)
 
-1. `python tools/generate_key.py ~/.grillo-firma` (once): creates the key in use and the spare one outside the repo
-   (`uso.key` and `riserva.key`), and prints the two public keys to put in `KEYS` in `grillo/aggiorna.py`. Keep a copy
-   in a safe place: without the key in use no update can be published.
-2. If `requirements.txt` or the models changed, raise `BASE` in `grillo/version.py`; new code that needs new libraries
-   says so with the `pacchetti_minimi` of the manifest. Also raise `BASE` when new files are needed in `nativo\` or
-   `modelli\`, for example the English braille tables and voice that came with English: the code-only update
-   replaces only `grillo\`, so an older install would get code that looks for files it does not have. With a higher
-   `BASE`, Grillo 0.1.x says that the full package is needed, and the user runs the installer. Do not raise it for a file
-   the code can do without, such as `nativo\grillo_protetto.exe` (0.2.6 did, and Grillo plus U stopped for everyone:
-   0.2.7 went back to `BASE` 4; the next one is 6, never 5). `publish_release.py`
-   refuses to publish when `nativo/` or `modelli.sha256` changed since the previous release tag and `BASE` did not.
-3. `python tools/publish_release.py 0.2.0 --key ~/.grillo-firma/uso.key --dry-run` builds and checks everything in
-   `dist/release/` (the Italian flags of 0.2.1 and earlier, `--chiave`, `--note` and `--prova`, still work). Without
-   `--dry-run` it commits the new version in `grillo/version.py`, pushes it with `git push origin HEAD:main` (it first checks
-   that `origin/main` is an ancestor of `HEAD`, so it also works from a local branch such as `rilascio-0.2.1`), creates a **draft**
-   release on GitHub and starts the build of the signed installer ([installer.md](installer.md)); the release is
-   published by hand at the end. To rebuild the installer of an old release (0.2.1 or earlier), do not re-dispatch the
-   workflow from `main`: its file comes from `main` and calls `generate_third_party.py --check`, which old commits do not
-   know, so it fails. Dispatch the workflow file of that tag with its old input names: `gh workflow run rilascio.yml --ref vX.Y.Z …`.
-
-4. When the installer is built: `python tools/sign_installer.py X.Y.Z --key ~/.grillo-firma/uso.key --installer
-   Grillo-Setup-X.Y.Z-unsigned.exe`, then add the installer, its `.sha256` and the two files of `dist/release/` to the
-   draft. Without them Grillo plus U cannot offer the installer.
+The steps, when to raise `BASE`, urgent fixes and what to do if a key is lost or stolen are in
+[releasing.md](releasing.md).
 
 ## Test on Windows (to do)
 

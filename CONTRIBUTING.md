@@ -58,21 +58,40 @@ an Italian sentence written out in full only under `language == "it"`, as an anc
 
 ## How to test
 
-On Windows, with the `.venv` created as in the README, plus `requirements-dev.txt`:
+Python 3.12 is needed. On Windows, from Grillo's folder, the first time:
+
+```
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-windows.lock -r requirements-dev.txt
+```
+
+Use `requirements-windows.lock`, with the exact versions, and not `requirements.txt`: `tools\create_package.py` refuses
+other versions. Then, at every change:
 
 ```
 .venv\Scripts\python -m pytest -q tests
 .venv\Scripts\python -m ruff check
 .venv\Scripts\python tools\i18n.py check
-.venv\Scripts\python tools\check_settings.py
-.venv\Scripts\python tools\check_windows.py
-.venv\Scripts\python tools\check_unified.py
 ```
+
+All three must pass. The older scripts `tools\check_*.py` are not part of this: some have checks that no longer match the
+code (in December 2026 `check_settings.py`, `check_windows.py`, `check_unified.py` and `check_updates.py` fail in a few
+points even without changes).
 
 `ruff` looks only for real mistakes (names that do not exist, unused imports: the rules are in `pyproject.toml`), and
 the tests run it too when it is installed (`tests/test_lint.py`).
 
-The tests also run on macOS (`.venv/bin/python -m pytest -q tests`), where the `*_windows.py` files are skipped.
+The tests also run on macOS, where the `*_windows.py` files are skipped:
+
+```
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-mac.txt -r requirements-dev.txt
+.venv/bin/python -m pytest -q tests
+```
+
+There is no CI: whoever proposes a change runs the tests, and says in the pull request on which systems. A security
+problem is not reported in public: see [SECURITY.md](SECURITY.md).
+
 The tests use neither the keyboard nor the network. `tools\bench_*.py` and `tools\check_review.py`, instead, take the
 keyboard: do not run them while you work (see [docs/development.md](docs/development.md)).
 
