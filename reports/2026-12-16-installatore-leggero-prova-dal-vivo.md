@@ -25,18 +25,17 @@ togliere la rete solo a Grillo gli è stato dato un proxy chiuso; la rete del PC
 - **Annullare** dopo la scelta della voce non lascia file né programmi aperti. **Reinstallare** senza caselle non
   scarica niente. **Tornare alla versione precedente** dopo un aggiornamento del codice funziona.
 
-## Che cosa non va
+## Che cosa non andava, e com'è ora
 
-1. **All'avvio, 15 secondi di silenzio.** Dopo il doppio clic sull'installatore non si vede e non si sente niente per
-   15-16 secondi: chi non vede può pensare che non sia partito. Causa probabile: il piccolo file che elenca le voci
-   (`voci.ps1`) è l'ultimo dentro l'installatore compresso, e per prenderlo va decompresso tutto. Basta probabilmente
-   metterlo per primo nella sezione [Files] di `installatore/grillo.iss`.
-2. **Una casella di voce accende l'assistente senza dirlo.** Se si seleziona «Voce Piper» si accende anche
-   l'assistente, ma la voce dell'installatore dice solo «Voce Piper: casella selezionata». Se poi si toglie Piper,
-   l'assistente resta acceso: si scaricano 760 MB che forse nessuno voleva.
+1. **All'avvio, 15 secondi di silenzio.** Il piccolo file che elenca le voci era l'ultimo dentro l'installatore
+   compresso, e per prenderlo si decomprimeva tutto. Ora è il primo: la finestra della voce compare dopo 1 secondo e le
+   prime parole dopo 1,3. La prima volta che si apre un installatore appena creato ci sono voluti 8,5 secondi: 7,5
+   passano prima che parta il nostro codice, probabilmente per il controllo di Defender (non dimostrato).
+2. **Una casella di voce accendeva l'assistente senza dirlo.** Ora l'installatore dice anche l'altra casella che è
+   cambiata. Se poi si toglie Piper o Kokoro, l'assistente resta acceso finché non si toglie anche la sua casella.
+3. **Il motivo di un download di Piper non riuscito** ora è scritto nel registro.
 
-Altre cose piccole: «Preparo l'installazione» si sente due volte; quando un download di Piper non riesce, il registro
-non dice perché (al secondo tentativo, un minuto dopo, è andato).
+Resta «Preparo l'installazione» detto due volte: succedeva già nelle versioni precedenti.
 
 ## Che cosa resta da provare con orecchie o mani
 
