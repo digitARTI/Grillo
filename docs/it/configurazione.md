@@ -154,3 +154,10 @@ Ogni domanda, passaggio del modello (tempo, ragionamento, strumenti scelti) e
 risultato degli strumenti finisce in `logs\grillo.log` (ultimi 4 MB). Ogni processo ha il suo diario in `logs\`
 (vedi [assistente.md](assistente.md#grillo-intero)). I messaggi dei diari sono in inglese semplice, qualunque sia la
 lingua di Grillo.
+
+I diari non conservano i tuoi testi: quello che dici e scrivi, quello che Grillo ti legge, i titoli delle finestre e le
+risposte compaiono solo come lunghezza (`<12 characters>`). Per cercare un guasto puoi farli scrivere per intero con
+«Scrivi i testi nei diari» (`security.log_texts`, tra le impostazioni avanzate): poi spegnilo di nuovo, e rileggi i
+diari prima di mandarli a qualcuno. I diari scritti dalle versioni precedenti contengono ancora quei testi finché non
+vengono sostituiti, o finché non li cancelli. Un errore può comunque nominare un file o riportare un pezzo dei dati che
+lo hanno causato.

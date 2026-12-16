@@ -60,6 +60,24 @@ def test_build_puts_the_new_version_in_the_zip_and_the_manifest(tmp_path):
     assert {"versione", "base", "pacchetti_minimi", "file", "sha256", "dimensione", "note"} <= set(manifest)
 
 
+def test_the_secret_key_is_found_inside_a_compressed_file(tmp_path):
+    secret = "ab" * 32
+    z, clean = tmp_path / "grillo.zip", tmp_path / "pulito.zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("grillo/a.py", "x = 1\n" * 200)
+        zf.writestr("grillo/key.txt", f"{secret}\n" * 20)
+    with zipfile.ZipFile(clean, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("grillo/a.py", "x = 1\n" * 200)
+    assert P.contains_key(z, secret)
+    assert not P.contains_key(clean, secret)
+
+
+def test_changed_libraries_are_pointed_out():
+    note = P.libraries_note(["grillo/tts.py", "requirements-windows.lock"], "v1.0.0")
+    assert "requirements-windows.lock" in note and "v1.0.0" in note
+    assert P.libraries_note(["grillo/tts.py", "requirements-dev.txt"], "v1.0.0") is None
+
+
 def test_bench_llm_worker_keys_match_between_writer_and_readers():
     tree = ast.parse((ROOT / "tools" / "bench_llm.py").read_text(encoding="utf-8"))
     written, read = set(), set()

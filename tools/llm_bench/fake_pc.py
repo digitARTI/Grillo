@@ -639,6 +639,8 @@ class FakePc:
             "BringWindowToTop": bring,
         }.items():
             self._set(win32gui, name, fn)
+        self._set(tools, "_place", lambda h: ((d.windows[h].exe, d.windows[h].window_class) if h in d.windows
+                                              else (None, "")))
         self._set(win32process, "GetWindowThreadProcessId",
                   lambda h: (1, getattr(d.windows.get(h), "pid", 0)))
 
@@ -768,7 +770,8 @@ class FakePc:
         screen._where.clear()
         screen._resolved.clear()
         screen.last = screen.last_work = None
-        tools._typed.update(hwnd=0, text="")
+        tools.forget_typed()
+        tools.forget_said()
         page._last.clear()
         page._elements.clear()
         page._current = 0

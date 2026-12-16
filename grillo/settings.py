@@ -553,6 +553,11 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("When on, questions and answers stay even after Grillo closes, in the settings folder. When off, "
            "the history is there only while Grillo is open."), process="interfaccia", immediately=True)
 
+    add("security.log_texts", "si_no", False, N_("Write the texts in the logs"), "sicurezza",
+        N_("When off, the logs say how long a text is, not what it says. Turn it on only to look for a fault: the "
+           "logs then keep what you say and type, what Grillo reads to you and the answers. The Grillo report "
+           "includes the logs."), advanced=True)
+
     # --- Appearance -----------------------------------------------------------------------------
     add("appearance.overlay", "si_no", False, N_("Show the glass overlay"), "aspetto",
         N_("The panel at the bottom right with the state of the assistant, the microphone and the "
@@ -1008,6 +1013,43 @@ def import_values(data: Any) -> dict:
     if not isinstance(values, dict):
         raise ValueError('"values" is not an object')
     return values
+
+
+def new_addresses(values: dict, current: Callable[[str], Any]) -> list[tuple[str, str, str]]:
+    """(key, label, address) of the addresses of services that values would change: what is said to the assistant goes
+    there, and the saved keys too."""
+    found = []
+    for key, value in values.items():
+        spec, address = SCHEMA.get(key), str(value or "").strip()
+        if spec and key.endswith((".url", "_url")) and address and address != str(current(key) or "").strip():
+            found.append((key, spec.label_text(), address))
+    return found
+
+
+def loosened(values: dict, current: Callable[[str], Any]) -> list[tuple[str, str]]:
+    """(key, label) of the security switches that values would turn on."""
+    found = []
+    for key, value in values.items():
+        spec = SCHEMA.get(key)
+        if spec and spec.category == "sicurezza" and spec.kind == "si_no" and not current(key):
+            try:
+                on = spec.convert(value)[0]
+            except ValueError:
+                continue
+            if on:
+                found.append((key, spec.label_text()))
+    return found
+
+
+def in_the_clear(address: str) -> bool:
+    """An http:// address that is not on this PC: whoever is on the network can read what goes there."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(address.strip())
+        return parts.scheme.lower() != "https" and parts.hostname not in ("localhost", "127.0.0.1", "::1")
+    except ValueError:
+        return True
 
 
 def _fingerprint(f: Path) -> str:

@@ -21,6 +21,13 @@ msgid ""
 "The page is still being read: the rest comes with the next reading."
 msgstr ""
 
+#: grillo/tools.py
+#, python-brace-format
+msgid " ({n} word in all)"
+msgid_plural " ({n} words in all)"
+msgstr[0] ""
+msgstr[1] ""
+
 #: grillo/reader.py
 msgid " and "
 msgstr ""
@@ -2414,12 +2421,27 @@ msgstr ""
 
 #: grillo/tools.py
 #, python-brace-format
+msgid "Open {address}, which is on this computer or on your network"
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, a file of a type that could run a program"
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
 msgid "Open {name}, a file that runs a program"
 msgstr ""
 
 #: grillo/tools.py
 #, python-brace-format
 msgid "Open {name}, which is on another computer"
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {site}. The address can tell that site what I have read: {address}"
 msgstr ""
 
 #: grillo/commands.py
@@ -2534,6 +2556,21 @@ msgstr ""
 #: grillo/tools.py
 #, python-brace-format
 msgid "Press {keys} in \"{window}\""
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Press {keys} in \"{window}\" after the text: \"{text}\""
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Press {keys} in \"{window}\", where it can start a program"
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Press {keys} in \"{window}\", where it can start a program. The text is: \"{text}\""
 msgstr ""
 
 #: grillo/commands.py
@@ -2903,6 +2940,11 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "Search cancelled"
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Search in {folder}, which is on another computer"
 msgstr ""
 
 #: grillo/reader.py
@@ -3903,6 +3945,13 @@ msgstr ""
 msgid "This feature needs the model's key in Grillo's settings."
 msgstr ""
 
+#: grillo/ui/settings_window.py
+msgid ""
+"This file changes settings that concern your security. Your requests and the saved keys go to the"
+" addresses of the services. Do you accept these changes? Only if you trust whoever gave you the "
+"file."
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "This is a topic: choose one of its commands"
 msgstr ""
@@ -4269,6 +4318,13 @@ msgstr ""
 
 #: grillo/settings.py
 msgid ""
+"When off, the logs say how long a text is, not what it says. Turn it on only to look for a fault:"
+" the logs then keep what you say and type, what Grillo reads to you and the answers. The Grillo "
+"report includes the logs."
+msgstr ""
+
+#: grillo/settings.py
+msgid ""
 "When on, Grillo also recognizes by itself the displays with the manufacturer protocol, over USB "
 "and over Bluetooth (if they are paired in Windows): Help Tech (Handy Tech), Eurobraille, Baum and"
 " Orbit, HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are"
@@ -4360,6 +4416,15 @@ msgstr ""
 
 #: grillo/overlay.py
 msgid "Write"
+msgstr ""
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Write in \"{window}\": \"{text}\""
+msgstr ""
+
+#: grillo/settings.py
+msgid "Write the texts in the logs"
 msgstr ""
 
 #: grillo/overlay.py
@@ -5074,6 +5139,10 @@ msgstr ""
 
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not pressed"
+msgstr ""
+
+#: grillo/ui/settings_window.py
+msgid "not protected: others on the network can read it"
 msgstr ""
 
 #: grillo/ui/windows.py

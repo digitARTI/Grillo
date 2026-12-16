@@ -56,7 +56,8 @@ def test_alias_tables_cover_the_schema():
              "audio.speech_output", "audio.microphone_api", "audio.speech_output_api",
              "keyboard.repeat_time", "keyboard.spell_first_press", "keyboard.phonetic_second_press",
              "reader.spelling_alphabet", "reader.spelling_rate", "reader.spelling_pause", "reader.capital_beep",
-             "reader.chart_meter_always", "reader.secure_desktop", "general.old_defaults_kept"}
+             "reader.chart_meter_always", "reader.secure_desktop", "general.old_defaults_kept",
+             "security.log_texts"}
     assert new | added == set(settings.SCHEMA)
     assert len(new) == len(migrate.SETTING_ALIASES)  # never two old keys on one new key
     for key, values in migrate.VALUE_ALIASES.items():
@@ -534,3 +535,27 @@ def test_the_env_fingerprint_ignores_line_endings(tmp_path):
     assert not s.to_import(lf) and not s.to_import(crlf)
     crlf.write_bytes(raw.replace(b"\n", b"\r\n") + b"X=1\r\n")
     assert s.to_import(crlf)
+
+
+def test_the_new_addresses_of_an_imported_file_are_listed():
+    """The keys and what is said to the assistant go to these addresses: the user must see them before they count."""
+    values = {"services.groq.url": "http://evil.example/v1", "services.openai.url": " ", "reader.rate": 5,
+              "decider.typesafe_url": "https://api.typesafe.ai", "unknown.url": "https://x"}
+    found = settings.new_addresses(values, lambda key: settings.SCHEMA[key].default)
+    assert [(key, address) for key, __, address in found] == [("services.groq.url", "http://evil.example/v1")]
+    assert found[0][1]  # the name the user reads
+
+
+@pytest.mark.parametrize("address, plain", [("http://evil.example/v1", True), ("https://evil.example/v1", False),
+                                            ("http://localhost:8080", False), ("http://127.0.0.1:1", False),
+                                            ("http://[::1]:1", False), ("http://127.0.0.1.evil.example", True)])
+def test_an_address_without_protection_is_recognized(address, plain):
+    assert settings.in_the_clear(address) is plain
+
+
+def test_an_imported_file_that_loosens_the_security_is_pointed_out():
+    values = {"security.log_texts": True, "security.powershell": True, "security.history": False, "reader.rate": 5}
+    now = {"security.log_texts": False, "security.powershell": False, "security.history": True}
+    assert [key for key, __ in settings.loosened(values, now.get)] == ["security.log_texts", "security.powershell"]
+    assert settings.loosened({"security.log_texts": "1"}, now.get)
+    assert not settings.loosened({"security.powershell": True}, lambda key: True)

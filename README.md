@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo is in development (version 0.2.8) and is tested by its author. The installer is not signed yet.
+> Grillo is in development (version 0.2.9) and is tested by its author. The installer is not signed yet.
 > Tests by people who use a screen reader every day are the most useful contribution.
 
 ### At a glance
@@ -165,6 +165,8 @@ pages, screen review and the touchpad gestures.
 - If you use an online service as the brain, that service receives the questions, the text of the window the
   assistant is using and, only when needed, an image of the window. With Ollama or LM Studio nothing leaves.
 - Grillo remembers the apps it uses in `memoria\`, only on the PC and without the texts typed.
+- The logs keep the length of your texts, not the texts, unless you turn that on to look for a fault. See
+  [docs/configuration.md](docs/configuration.md#logs).
 - **Updates.** Once a day Grillo asks GitHub whether there is a new version: an anonymous request to `api.github.com`,
   with only the program name and the version. It is the first network request Grillo makes without you asking. It
   installs nothing unless you want it, and it can be turned off in the settings (Updates category) or in the guided

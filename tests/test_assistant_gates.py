@@ -38,7 +38,8 @@ def test_names_that_only_look_like_them_do_not(name):
     ("link «Contatti»", False), ("text field «Invia a»", False)])
 def test_enter_on_a_link_asks_like_on_a_button(monkeypatch, focus, asks):
     monkeypatch.setattr(tools.desktop, "foreground", lambda: 7)
-    monkeypatch.setattr(tools, "_typed", {"hwnd": 0, "text": ""})
+    monkeypatch.setattr(tools, "_place", lambda w: ("winword", ""))
+    tools.forget_typed()
     monkeypatch.setattr(screen, "focused_label", lambda: focus)
     assert tools._sends({"keys": "enter"}) is asks
 

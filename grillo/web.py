@@ -39,6 +39,7 @@ from typing import Callable
 
 from . import command_gate, events
 from .i18n import _, ngettext
+from .private_log import said
 from .settings import read
 from .keys import VK
 
@@ -482,9 +483,9 @@ class Page:
             self.cursor = -1
         self.index = index
         if partial:
-            log.info('Page "%s": first %d elements in %.0f ms', index.title[:60], len(index.voices), index.ms)
+            log.info('Page %s: first %d elements in %.0f ms', said(index.title, 60), len(index.voices), index.ms)
         else:
-            log.info('Page "%s": %d elements in %.0f ms (whole page in %.0f ms)', index.title[:60],
+            log.info('Page %s: %d elements in %.0f ms (whole page in %.0f ms)', said(index.title, 60),
                      len(index.voices), index.ms, index.ms_total)
         if focus:
             self._evaluate(focus)  # (if the focus went elsewhere, here the waiting key and reading are forgotten)
@@ -624,7 +625,7 @@ class Page:
             else:
                 self.engine.scroll_to(v.el)
         except Exception as e:
-            log.debug('Focus not moved to "%s": %s', v.name[:40], e)
+            log.debug('Focus not moved to %s: %s', said(v.name, 40), e)
 
     def _find(self, applies: Callable[[int], bool], back: bool) -> int | None:
         n = len(self.index.voices)

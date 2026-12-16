@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo è in sviluppo (versione 0.2.8) ed è provato dall'autore. L'installatore non è ancora firmato.
+> Grillo è in sviluppo (versione 0.2.9) ed è provato dall'autore. L'installatore non è ancora firmato.
 > Le prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
 
 ### Scheda tecnica
@@ -169,6 +169,8 @@ tasti delle pagine web, della revisione dello schermo e i gesti del touchpad.
   della finestra che l'assistente sta usando e, solo quando serve, un'immagine della finestra.
   Con Ollama o LM Studio non esce niente.
 - Grillo ricorda le app che usa in `memoria\`, solo sul PC e senza i testi scritti.
+- I diari conservano la lunghezza dei tuoi testi, non i testi, a meno che tu non lo accenda per cercare un guasto. Vedi
+  [docs/it/configurazione.md](docs/it/configurazione.md#log).
 - **Aggiornamenti.** Una volta al giorno Grillo chiede a GitHub se c'è una versione nuova: una richiesta anonima
   a `api.github.com`, con il solo nome del programma e la versione. È la prima richiesta di rete che Grillo
   fa senza che tu la chieda. Non installa niente senza che tu lo voglia, e si può spegnere

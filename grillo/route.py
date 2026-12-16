@@ -32,6 +32,7 @@ from pathlib import Path
 from . import model_files
 from .i18n import current_language
 from .languages import profile
+from .private_log import said
 
 log = logging.getLogger("grillo.route")
 
@@ -224,6 +225,6 @@ def command(text: str) -> str | None:
     p = _classifier.scores(text)
     found_item = _classifier.decide(p, text)
     best = max((c for c in p if c != BRAIN), key=p.get)
-    log.info('Classifier: "%s" -> %s (%s %.3f, brain %.3f, %.0f ms)', text[:80], found_item or BRAIN,
+    log.info('Classifier: "%s" -> %s (%s %.3f, brain %.3f, %.0f ms)', said(text), found_item or BRAIN,
              best, p[best], p.get(BRAIN, 0), (time.perf_counter() - t0) * 1000)
     return found_item

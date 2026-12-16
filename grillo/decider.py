@@ -22,6 +22,7 @@ import httpx
 
 from . import choice
 from .config import CONFIG
+from .private_log import said
 
 log = logging.getLogger("grillo.decider")
 
@@ -85,9 +86,9 @@ def _locale(goal: str, options: dict[str, str]) -> tuple[str, float]:
         log.warning("Local decider: model %s missing in %s", local_decider.model(), local_decider.folder())
         return "0", 0.0
     s = local_decider.choose(goal, options)
-    log.info('Local decider for "%s": %s (first %.2f, gap %.2f, %.0f ms; best %s)', goal,
+    log.info('Local decider for "%s": %s (first %.2f, gap %.2f, %.0f ms; best %s)', said(goal),
              s.choice or "none", s.score, s.gap, s.ms,
-             ", ".join(f"{options[k][:30]}={p:.2f}" for k, p in s.order[:3]))
+             ", ".join(f"{said(options[k], 30)}={p:.2f}" for k, p in s.order[:3]))
     return (s.choice, max(s.score, 0.5)) if s.choice else ("0", 0.0)
 
 

@@ -41,9 +41,12 @@ JUMP = 5.0          # a check round farther than this from the previous one: the
 _TOO_MANY = 2000  # messages queued towards a process that is not reading: beyond this they are dropped
 
 
+_started_by_supervisor = False  # known also after Link has removed the key from the environment
+
+
 def present() -> bool:
     """This process was started by the supervisor."""
-    return bool(os.environ.get(ENVIRONMENT))
+    return _started_by_supervisor or bool(os.environ.get(ENVIRONMENT))
 
 
 def _encode(msg: dict, data: bytes = b"") -> bytes:
@@ -191,7 +194,10 @@ class Link:
 
     def __init__(self, who: str, on_message: Callable[[dict, bytes], None],
                  on_closed: Callable[[], None] | None = None):
-        address, key = os.environ[ENVIRONMENT].split("|")
+        global _started_by_supervisor
+        # Out of the environment: the programs started from here must not receive it.
+        address, key = os.environ.pop(ENVIRONMENT).split("|")
+        _started_by_supervisor = True
         self.who = who
         self.on_message, self.on_closed = on_message, on_closed
         self.closed = threading.Event()

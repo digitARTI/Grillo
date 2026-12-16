@@ -1393,3 +1393,54 @@ def test_real_impersonation_with_the_token_of_this_process(env, monkeypatch):
         assert apply_pending._same_path(str(local), os.environ["LOCALAPPDATA"])
     assert thread_token() is None  # SYSTEM (here: this process) again before anything is written
     assert psutil.Process().username()
+
+
+# --- nothing but opening files while the thread is the user ---------------------------------------------------------
+
+def test_while_impersonating_nothing_is_logged_or_imported(env, monkeypatch, caplog):
+    """The user can map C: elsewhere for his own logon session: a traceback reads the sources again and an import loads
+    code, both through that map while the thread is him. What went wrong is logged after RevertToSelf."""
+    import builtins
+
+    wrong, real_import = [], builtins.__import__
+
+    def acting() -> bool:
+        return getattr(env.as_user, "sid", None) is not None
+
+    def watch(record) -> bool:
+        if acting():
+            wrong.append(f"logged: {record.getMessage()}")
+        if record.exc_info:
+            wrong.append("a traceback")
+        return True
+
+    def spy(name, *args, **kw):
+        if acting() and name and name not in sys.modules:
+            wrong.append(f"imported: {name}")
+        return real_import(name, *args, **kw)
+
+    def broken(fd):
+        raise OSError("this volume has no DOS name")
+
+    (env.inbox / "richiesta.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(apply_pending, "_final_path", broken)
+    monkeypatch.setattr(builtins, "__import__", spy)
+    apply_pending.log.addFilter(watch)
+    try:
+        with caplog.at_level("WARNING", logger="grillo.apply_pending"):
+            with pytest.raises(apply_pending.Refused):
+                apply_pending._read_request(apply_pending.User(SID), threading.Event())
+            with pytest.raises(apply_pending.Refused):
+                apply_pending._open_all(apply_pending.User(SID), {"richiesta.json": 4096}, threading.Event())
+    finally:
+        apply_pending.log.removeFilter(watch)
+    assert wrong == []
+    assert caplog.text.count("richiesta.json cannot be checked (OSError)") == 2
+
+
+def test_the_modules_used_as_the_user_are_loaded_while_still_system():
+    import inspect
+
+    body = inspect.getsource(apply_pending.impersonating)
+    assert body.index("_load_before()") < body.index("ImpersonateLoggedOnUser(user")
+    apply_pending._load_before()

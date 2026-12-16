@@ -29,6 +29,7 @@ from collections import Counter
 
 from .i18n import _
 from . import desktop, screen, tools, web
+from .private_log import said
 
 log = logging.getLogger("grillo.page")
 
@@ -172,7 +173,7 @@ def read(find: str = "") -> str:
     if left:
         out += f"\n… and {left} more: use read_page with find to look for something"
     out += end
-    log.info("Read the page «%s»: %d elements shown of %d", title, len(lines), len(voices))
+    log.info("Read the page «%s»: %d elements shown of %d", said(title), len(lines), len(voices))
     return out
 
 
@@ -248,7 +249,7 @@ def ask(question: str) -> str:
         return _("The page has no text to answer from.")
     from . import understand
 
-    log.info("Asked about the page «%s»: %s", idx.title, question[:80])
+    log.info("Asked about the page «%s»: %s", said(idx.title), said(question))
     return understand.answer_from(idx.title, question, text)
 
 
@@ -261,5 +262,5 @@ def goal(goal: str, tried: str = "") -> str:
         return _("There is no web page to look at: read a page first.")
     from . import understand
 
-    log.info("Asked about the goal «%s» on the page «%s»", goal[:80], idx.title)
+    log.info("Asked about the goal «%s» on the page «%s»", said(goal), said(idx.title))
     return understand.goal_from(idx.title, goal, _page_text(idx), tried)

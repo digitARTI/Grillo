@@ -149,3 +149,9 @@ in [updates.md](updates.md).
 Every question, model step (time, reasoning, tools chosen) and tool result ends up in `logs\grillo.log` (the last 4
 MB). Each process has its own log in `logs\` (see [assistant.md](assistant.md#the-whole-of-grillo)). Log messages are
 in plain English, whatever Grillo's language.
+
+The logs do not keep your texts: what you say and type, what Grillo reads to you, the window titles and the answers
+appear only as a length (`<12 characters>`). To look for a fault you can have them written whole with «Write the texts
+in the logs» (`security.log_texts`, among the advanced settings): turn it off again afterwards, and reread the logs
+before sending them to anyone. Logs written by earlier versions still hold those texts until they rotate, or you delete
+them. An error can still name a file or quote a piece of the data that caused it.

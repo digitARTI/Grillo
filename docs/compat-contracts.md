@@ -243,6 +243,7 @@ Categories: `generale`→`general`, `lettore`→`reader`, `assistente`→`assist
 | 367 | `braille.formattazione` | `braille.formatting` |
 | 371 | `braille.cursore_lampeggia` | `braille.cursor_blink` |
 | new | `reader.secure_desktop` (read the Windows permission prompt; default on) | unchanged: born in English, no Italian alias. Read by the supervisor (`grillo/ease_of_access.py`) and, as `secure_settings.KEYS` says, copied for the secure desktop (section 15) |
+| new | `security.log_texts` (write the texts in the logs; default off) | unchanged: born in English, no Italian alias |
 | 383-398 | `motori.<role>.<field>`, role `cervello`/`decisore`/`vista`, field `servizio`/`modello`/`indirizzo`/`chiave`/`ragionamento` (15 keys) | `engines.<role>.<field>`, role `brain`/`decider`/`vision`, field `service`/`model`/`url`/`key`/`reasoning` |
 | 400-413 | `servizi.<service>.<field>`, 9 services, field `chiave`/`indirizzo`/`modello`/`ragionamento` (36 keys) | `services.<service>.<field>`, service `compatibile`→`compatible`, field `key`/`url`/`model`/`reasoning` |
 | 418 | `decisore.motore` | `decider.engine` |

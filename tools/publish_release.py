@@ -47,8 +47,16 @@ def key_outside_repo(signing_key: Path, repo: Path = ROOT) -> bool:
 
 
 def contains_key(file: Path, secret_hex: str) -> bool:
-    data = file.read_bytes()
-    return bytes.fromhex(secret_hex) in data or secret_hex.encode() in data
+    """Whether the secret key is in the file, or in an entry of a zip (compressed, its bytes cannot be seen outside)."""
+    def found(data: bytes) -> bool:
+        return bytes.fromhex(secret_hex) in data or secret_hex.encode() in data
+
+    if found(file.read_bytes()):
+        return True
+    if not zipfile.is_zipfile(file):
+        return False
+    with zipfile.ZipFile(file) as z:
+        return any(found(z.read(name)) for name in z.namelist())
 
 
 # A code-only update replaces grillo\ alone: new files here need the full package, so a higher BASE.
@@ -81,6 +89,19 @@ def base_problem(changed: list[str], old_base: int | None, new_base: int, tag: s
             "Raise BASE in grillo/version.py: older versions will then say that the full package is needed.")
 
 
+LIBRARIES = ("requirements.txt", "requirements-windows.lock")
+
+
+def libraries_note(changed: list[str], tag: str) -> str | None:
+    """A note if the libraries changed since the tag: a code-only update does not bring them. It does not stop the
+    release: BASE goes up only if the new code does not run with the old ones."""
+    files = [f for f in changed if f in LIBRARIES]
+    if not files:
+        return None
+    return (f"NOTE: {', '.join(files)} changed since {tag}. Whoever updates only the code keeps the old libraries: if one "
+            "fixes a vulnerability, or the code needs it, raise BASE or ask for the full installer in the notes.")
+
+
 def check_base(repo: Path = ROOT) -> str | None:
     """base_problem() against the previous release tag; None if there is no tag to compare with."""
     if base_of((repo / "grillo" / "version.py").read_text(encoding="utf-8")) == 5:
@@ -89,6 +110,8 @@ def check_base(repo: Path = ROOT) -> str | None:
     if tag is None:
         return None
     changed = _git(repo, "diff", "--name-only", f"{tag}..HEAD").splitlines()
+    if note := libraries_note(changed, tag):
+        print(note)
     old = None
     for name in ("grillo/version.py", "grillo/versione.py"):  # versione.py up to 0.1.19
         r = subprocess.run(["git", "-C", str(repo), "show", f"{tag}:{name}"], capture_output=True, text=True)
