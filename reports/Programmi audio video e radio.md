@@ -1,6 +1,6 @@
 # Grillo nei programmi audio, video e radio: prima ascoltare, poi osservare
 
-Data: 10 dicembre 2026. Base: le note di ricerca (in inglese, fuori dal repo, nella cartella `research_notes/Programmi audio video e radio/` del branch di lavoro) e il codice al commit `775de57` (Version 0.2.2). Nel testo, **[verificato]** vuol dire letto nel codice o in una fonte citata; **[dedotto]** vuol dire ricavato dal codice o dalle fonti, ma non provato dal vivo.
+Data: 10 dicembre 2026. Base: le note di ricerca (in inglese, nella cartella `research_notes/Programmi audio video e radio/`) e il codice al commit `775de57` (Version 0.2.2). Nel testo, **[verificato]** vuol dire letto nel codice o in una fonte citata; **[dedotto]** vuol dire ricavato dal codice o dalle fonti, ma non provato dal vivo.
 
 ## 1. Sintesi
 
