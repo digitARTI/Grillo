@@ -84,7 +84,6 @@ def test_the_diameter_is_320(disc):
 
 
 def test_it_is_at_the_center_of_the_foreground_screen(disc, monkeypatch):
-    from PySide6.QtCore import QPoint
     from PySide6.QtGui import QGuiApplication
 
     screen = QGuiApplication.primaryScreen()

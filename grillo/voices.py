@@ -35,15 +35,6 @@ def _to_download() -> str:
     return _("(to download)")  # a catalog Piper voice that is not yet on the PC
 
 
-def __getattr__(name: str):
-    """DEFAULT and TO_DOWNLOAD are spoken texts: they are made when needed, in Grillo's language."""
-    if name == "DEFAULT":
-        return _default()
-    if name == "DA_SCARICARE":
-        return _to_download()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
 # The Kokoro voices (the assistant's voice) that Grillo offers, with the name shown: those of
 # Grillo's language are given by kokoro_voices().
 KOKORO_VOICE_CHOICES = (("if_sara", "Sara"), ("im_nicola", "Nicola"), ("af_heart", "Heart"), ("am_michael", "Michael"))

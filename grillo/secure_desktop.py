@@ -43,10 +43,9 @@ _DROPPED = ("GRILLO_", "PYTHON", "QT_")
 
 
 class NoText:
-    """(A logging filter, but not a subclass of logging.Filter: tools/rename_identifiers.py would need a new dump of
-    foreign classes, made on Windows.) The log of the secure copy keeps no text of what is on the prompt. The records of this module (fixed texts:
-    start, times, codes, outcome) pass as they are; of the other loggers only ERROR and above, rewritten to the
-    logger's name, the level and the class of the exception: no message, no argument, no traceback."""
+    """A logging filter: the log of the secure copy keeps no text of what is on the prompt. The records of this module
+    (fixed texts: start, times, codes, outcome) pass as they are; of the other loggers only ERROR and above, rewritten
+    to the logger's name, the level and the class of the exception: no message, no argument, no traceback."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         own = record.name == log.name

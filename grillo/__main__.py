@@ -209,7 +209,7 @@ class Grillo:
         self._state("thinking", _("Thinking..."), "dots")
         try:
             answer = self.brain.ask(text)
-        except Exception as e:
+        except Exception:
             log.exception("The model does not answer")
             self.speaker.prefetch(None)  # the voice prepared halfway through the answer is no longer needed
             return self._fail(_("My brain is not answering, try again in a moment"))

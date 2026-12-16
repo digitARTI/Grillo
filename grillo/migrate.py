@@ -214,11 +214,6 @@ SETTINGS_FILE, OLD_SETTINGS_FILE = "settings.json", "impostazioni.json"
 POLICIES_FILE, OLD_POLICIES_FILE = "policies.json", "criteri.json"
 
 
-def setting_key(key: str) -> str:
-    """The setting key now, for an old or a new one (an unknown key stays as it is)."""
-    return SETTING_ALIASES.get(key, key)
-
-
 def setting_value(key: str, value: Any) -> Any:
     """The value now, for the new key `key`: an old choice becomes the new one, anything else stays."""
     if isinstance(value, str):
