@@ -37,7 +37,7 @@ from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRe
                             CFRunLoopStop, kCFRunLoopDefaultMode, kCFRunLoopRunFinished)
 
 from .. import command_gate
-from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker  # noqa: F401  the same units and wait as Windows
+from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
 from ..i18n import _, pgettext
 from . import ax, load_now
 
@@ -305,11 +305,11 @@ def stalled() -> bool:
     return _asker.late
 
 
-def _ask(fn, default, wait: float | None = None):
+def _ask(fn, default, wait: float | None = None, asker: _Asker | None = None):
     """fn() on the asker's thread: its answer, or default if it fails or the app does not answer within wait
     (FOCUS_WAIT if not given)."""
     try:
-        answer = _asker.ask(fn, FOCUS_WAIT if wait is None else wait)
+        answer = (asker or _asker).ask(fn, FOCUS_WAIT if wait is None else wait)
     except Exception:
         return default
     return default if answer is None else answer
@@ -494,7 +494,7 @@ def more_lines(limit: int = 4000) -> bool:
 
 def document_text(limit: int = 12000) -> str | None:
     """All the text of the element that has the focus, from the start. None if it does not expose it."""
-    return _ask(lambda: _document_text_here(limit), None)
+    return _ask(lambda: _document_text_here(limit), None, asker=_background)  # asked behind the reader
 
 
 def suggestion() -> dict | None:

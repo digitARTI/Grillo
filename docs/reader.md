@@ -196,7 +196,9 @@ touchpad](#the-rotor-on-the-touchpad))
     that is there now: the chosen one, if it is there, otherwise the default one. It does not go back by itself to
     an output that returns later while another one is playing.
 - **A program that does not answer**: after about three seconds without an answer Grillo says «... is not
-  responding», once, and no longer waits for it at every key. When the program is back it says where you are.
+  responding», once. When Windows itself says that the program is hung (after about five seconds), Grillo no longer
+  waits for it at every key, and says where you are as soon as it is back. Otherwise, and on the Mac, every key may
+  wait up to three seconds, and you hear where you are at the next key.
 - In fields and documents the arrow keys read what is at the cursor: the character with right and left, the
   word with Ctrl, the line with up and down.
 - It says by itself what applications announce: Windows notifications, the notices that apps send to screen

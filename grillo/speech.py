@@ -77,16 +77,18 @@ _WORDS = re.compile(r"[^\s\\/]+[\\/]?|[\\/]")
 _PIECES = re.compile(r"(?<=[,;:.!?])\s+")  # where a sentence can be split without it being heard
 
 
-def _words(text: str) -> list[str]:
-    return [w[i:i + WORD_LETTERS] for w in _WORDS.findall(text) for i in range(0, len(w), WORD_LETTERS)]
+def _words(text: str) -> list[tuple[int, int]]:
+    """Where its words are, as (from, to)."""
+    return [(i, min(i + WORD_LETTERS, m.end())) for m in _WORDS.finditer(text)
+            for i in range(m.start(), m.end(), WORD_LETTERS)]
 
 
-def _cut(words: list[str], most: int) -> list[tuple[str, bool]]:
-    """Words in pieces of about the same length, none longer than most, as (text, breath): only the last one ends
-    where the sentence breathes."""
+def _cut(text: str, words: list[tuple[int, int]], most: int) -> list[tuple[str, bool]]:
+    """Those words of the text in pieces of about the same length, none longer than most, as (text, breath): only the
+    last one ends where the sentence breathes."""
     n = -(-len(words) // most)
     ends = [len(words) * i // n for i in range(n + 1)]
-    return [(" ".join(words[a:b]), b == len(words)) for a, b in zip(ends, ends[1:])]
+    return [(text[words[a][0]:words[b - 1][1]], b == len(words)) for a, b in zip(ends, ends[1:])]
 
 
 def piper_pieces(text: str) -> list[tuple[str, bool]]:
@@ -100,12 +102,9 @@ def piper_pieces(text: str) -> list[tuple[str, bool]]:
         # start by themselves. A small break is heard, but the sound arrives at once, and that is what counts
         # while moving around.
         if not out and len(words) > _LONG:
-            out.append((" ".join(words[:_START]), False))
+            out += [(piece[words[0][0]:words[_START - 1][1]], False)]
             words = words[_START:]
-        elif len(words) <= PIPER_WORDS and max(map(len, words)) < WORD_LETTERS:
-            out.append((piece, True))
-            continue
-        out += _cut(words, PIPER_WORDS)
+        out += _cut(piece, words, PIPER_WORDS)
     return out
 
 
@@ -130,7 +129,7 @@ def system_pieces(text: str) -> list[tuple[str, bool]]:
         if count + n > SYSTEM_WORDS:
             close()
         if n > SYSTEM_WORDS:
-            out += _cut(words, SYSTEM_WORDS)
+            out += _cut(piece, words, SYSTEM_WORDS)
         else:
             together.append(piece)
             count += n

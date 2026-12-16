@@ -196,7 +196,9 @@ touchpad](#il-rotore-sul-touchpad))
     momento: quella scelta, se c'è, altrimenti quella predefinita. Non torna da sola su un'uscita che ricompare più
     tardi mentre un'altra sta suonando.
 - **Un programma che non risponde**: dopo circa tre secondi senza risposta Grillo dice «... non risponde», una volta
-  sola, e non lo aspetta più a ogni tasto. Quando il programma torna, dice dove sei.
+  sola. Quando è Windows stesso a dichiarare il programma bloccato (dopo circa cinque secondi), Grillo non lo aspetta
+  più a ogni tasto e dice dove sei appena il programma torna. Negli altri casi, e sul Mac, ogni tasto può aspettare
+  fino a tre secondi, e senti dove sei al tasto successivo.
 - Nei campi e nei documenti le frecce leggono quello che c'è al cursore: il carattere con destra
   e sinistra, la parola con Ctrl, la riga con su e giù.
 - Dice da solo quello che le applicazioni annunciano: le notifiche di Windows, gli avvisi che

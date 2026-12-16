@@ -691,6 +691,7 @@ class Reader:
         self._menu_up = False  # macOS: a menu is open (set from the notifications' thread)
         self._without_page = 0  # macOS: the window in front, if its page could not be read (see _look_for_page)
         self._under_menu: dict | None = None  # macOS: the last element said before the items of a menu
+        self._late_since = (0, 0.0)  # the window whose program gives no answer, and since when (0: it answers)
         self._stalled = 0    # the window whose program was said not to respond, until it answers again
         self._protected = 0  # the process of the administrator window already warned about (see _protected_warning)
         self._said_suggestion: dict | None = None  # the result of a search field said last (see _say_suggestion)
@@ -1770,10 +1771,16 @@ class Reader:
             # The application does not respond (it is starting, it is busy): it retries for a while, instead of
             # staying silent until another event arrives.
             now = time.perf_counter()
-            self._mute_since = self._mute_since or asked
-            hung, silence = events.hung(), now - self._mute_since
-            if hung or (events.stalled() and silence >= NO_ANSWER):
+            self._mute_since = self._mute_since or now
+            hung = events.hung()
+            if hung or events.stalled():
                 window = events.behind_ghost(window)
+                if self._late_since[0] != window:
+                    self._late_since = (window, asked)
+                silence = now - self._late_since[1]
+                if not hung and silence < NO_ANSWER:
+                    self._verify = now + 0.1  # one slow answer is not enough: it may be starting
+                    return
                 if window != self._stalled:
                     self._stalled = window
                     self.voice.say(_stalled_warning(_title(window)), since=self._key_at)
@@ -1782,10 +1789,11 @@ class Reader:
                 if hung or silence < 2 * NO_ANSWER:
                     self._verify = now + HUNG_LOOK
                 return
+            self._late_since = (0, 0.0)
             if now - self._mute_since < NO_ANSWER:
                 self._verify = now + 0.1
             return
-        self._mute_since = 0.0
+        self._mute_since, self._late_since = 0.0, (0, 0.0)
         if self._stalled:
             if self._stalled == window:
                 self._last_element = None  # the program is back: where you are is said again

@@ -87,6 +87,12 @@ def test_a_word_without_end_is_cut_too():
     assert "".join(p for p, _ in pieces).replace(" ", "") == "x" * 1000
 
 
+def test_the_cut_changes_nothing_of_the_text():
+    text = "il 16/12/2026 e/o dopo in C:\\Documenti\\Contratti\\vecchi " + " ".join(WORDS[:60])
+    for pieces in (speech.piper_pieces("Nota, " + text), speech.system_pieces(text)):
+        assert len(pieces) > 1 and all(p in "Nota, " + text for p, _ in pieces)
+
+
 def test_the_system_voices_get_an_ordinary_sentence_whole():
     text = "Documento senza titolo, modifica, riga 3 di 20. Premi F2 per cambiare nome."
     assert speech.system_pieces(text) == [(text, True)]

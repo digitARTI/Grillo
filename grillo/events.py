@@ -220,6 +220,23 @@ class _Asker:
             if self._jobs is not jobs:
                 return  # abandoned while it was waiting for the app: a new thread took its place
 
+    def _start(self) -> queue.SimpleQueue:
+        """A new thread with its queue. With the lock held."""
+        self._jobs = queue.SimpleQueue()
+        self._thread = threading.Thread(target=self._worker, args=(self._jobs,), name=self._name, daemon=True)
+        self._thread.start()
+        return self._jobs
+
+    def _hand_over(self, jobs: queue.SimpleQueue, given_up: threading.Event) -> None:
+        """The questions of other threads that were waiting behind the stuck one go to a new thread. With the lock."""
+        while True:
+            try:
+                job = jobs.get_nowait()
+            except queue.Empty:
+                return
+            if job[2] is not given_up and len(self._abandoned) < _ABANDONED_MAX:
+                (self._jobs or self._start()).put(job)
+
     def ask(self, fn, wait: float):
         """The result of fn(), or None if it does not come within `wait` seconds (late says so). An exception of fn
         is raised here."""
@@ -231,10 +248,7 @@ class _Asker:
                 if len(self._abandoned) >= _ABANDONED_MAX:
                     self.late = True
                     return None  # the app holds them all: asking again would only add one more
-                self._jobs = queue.SimpleQueue()
-                self._thread = threading.Thread(target=self._worker, args=(self._jobs,), name=self._name,
-                                                daemon=True)
-                self._thread.start()
+                self._start()
             jobs = self._jobs
         box: list = []
         done, started = threading.Event(), time.perf_counter()
@@ -244,6 +258,7 @@ class _Asker:
                 if self._jobs is jobs:
                     self._jobs = None
                     self._abandoned.append(self._thread)
+                    self._hand_over(jobs, done)
                 self.late = True
             log.warning("UI Automation did not answer within %.1f s: question abandoned", wait)
             return None
@@ -256,6 +271,9 @@ class _Asker:
 
 
 _asker = _Asker("grillo-focus")
+# For the threads that work behind the reader (summarize): a slow program must not hold the reader's questions.
+_background = _Asker("grillo-background")
+LONG_WAIT = QUESTION_WAIT / 1000  # seconds for a question that gives a whole text
 
 
 def hung() -> bool:
@@ -283,13 +301,13 @@ def stalled() -> bool:
     return _asker.late or hung()
 
 
-def _ask(fn, default=None):
-    """fn() on the asker's thread: default if it fails, if the program does not answer within FOCUS_WAIT or if it is
-    hung (then it is not asked at all: every question would cost the whole wait)."""
+def _ask(fn, default=None, wait: float | None = None, asker: _Asker | None = None):
+    """fn() on the asker's thread: default if it fails, if the program does not answer within wait (FOCUS_WAIT if not
+    given) or if it is hung (then it is not asked at all: every question would cost the whole wait)."""
     if hung():
         return default
     try:
-        answer = _asker.ask(fn, FOCUS_WAIT)
+        answer = (asker or _asker).ask(fn, FOCUS_WAIT if wait is None else wait)
     except Exception:
         return default
     return default if answer is None else answer
@@ -697,9 +715,12 @@ def column_header() -> str:
         return ""
 
 
-@_timed()
 def text_from_here(limit: int = 30000) -> str | None:
     """From the cursor to the end of the text, for continuous reading."""
+    return _ask(lambda: _text_from_here(limit), None, LONG_WAIT)
+
+
+def _text_from_here(limit: int) -> str | None:
     try:
         text, here, classic = _focus_text()
         if classic:
@@ -716,16 +737,21 @@ def text_from_here(limit: int = 30000) -> str | None:
         return None
 
 
+@_timed(False)
 def more_lines(limit: int = 4000) -> bool:
     """The text of the element that has the focus wraps at least once (in the first limit characters).
     A search box, the only one with a list of suggestions below it, always has a single line."""
-    text = (document_text(limit) or "").rstrip("\r\n")
+    text = (_document_text_here(limit) or "").rstrip("\r\n")
     return "\n" in text or "\r" in text
 
 
-@_timed()
 def document_text(limit: int = 12000) -> str | None:
-    """All the text of the element that has the focus, from the start (to summarize it). None if it does not expose it."""
+    """All the text of the element that has the focus, from the start (to summarize it, on a thread behind the
+    reader). None if it does not expose it."""
+    return _ask(lambda: _document_text_here(limit), None, LONG_WAIT, _background)
+
+
+def _document_text_here(limit: int) -> str | None:
     try:
         text, _, classic = _focus_text()
         if classic:
@@ -778,20 +804,43 @@ def activate(el) -> bool:
         return False
     if hung():
         return False
+    press = _Press()
     try:
-        done = _asker.ask(lambda: _activate_here(el), FOCUS_WAIT)
+        done = _asker.ask(lambda: _activate_here(el, press), FOCUS_WAIT)
     except Exception:
         return False
-    return True if done is None else done  # not back in time: the press has been sent, and may have opened a dialog
+    # Not back in time: done if the press has been sent (it may have opened a dialog), otherwise it is not sent later.
+    return press.give_up() if done is None else done
 
 
-def _activate_here(el) -> bool:
+class _Press:
+    """Whether the press of activate() has been sent, and whether it still may be."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._sent = self._late = False
+
+    def send(self) -> bool:
+        """Just before pressing. False: nobody is waiting for it any more."""
+        with self._lock:
+            self._sent = self._sent or not self._late
+            return not self._late
+
+    def give_up(self) -> bool:
+        """Not to be sent any more. True if it already was."""
+        with self._lock:
+            self._late = True
+            return self._sent
+
+
+def _activate_here(el, press: _Press) -> bool:
     from comtypes.gen import UIAutomationClient as U  # after the gate: a refused command needs no UIA wrapper
 
     for pid, ui, method in ((10000, U.IUIAutomationInvokePattern, "Invoke"),
                                      (10015, U.IUIAutomationTogglePattern, "Toggle"),
                                      (10010, U.IUIAutomationSelectionItemPattern, "Select"),
                                      (10005, U.IUIAutomationExpandCollapsePattern, "Expand")):
+        sent = False
         try:
             pattern = el.GetCurrentPattern(pid)
             if pattern:
@@ -800,13 +849,19 @@ def _activate_here(el) -> bool:
                     # Already open: activating it closes it. A button that opens and closes a section of a
                     # web page exposes only this, and otherwise one could only open it.
                     method = "Collapse"
+                if not (sent := press.send()):
+                    return False
                 getattr(pattern, method)()
                 return True
         except Exception as e:
             if _timed_out(e):
-                return True  # sent, and the program is busy with it (a dialog it opened): nothing else on top of it
+                # Sent, and the program is busy with it (a dialog it opened): nothing else on top of it. Not sent:
+                # the program does not answer, and asking for the other ways would wait as long again.
+                return sent
             continue
     try:
+        if not press.send():
+            return False
         el.SetFocus()
         return True
     except Exception:
