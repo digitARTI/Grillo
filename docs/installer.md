@@ -173,13 +173,14 @@ session.
 3. signs `python\grillo_lettore.exe` (Authenticode, SHA-256, no timestamp);
 4. **deletes the private key** and the certificate from `LocalMachine\My`, and checks that they are gone;
 5. writes the fingerprint in `HKLM\Software\Grillo`, value `CertificatoLocale`;
-6. removes the root of the previous signature, read from that value.
+6. removes the root of the previous signature, and the copies of the certificate that Windows leaves in
+   `LocalMachine\CA` (the intermediate authorities) when it creates one.
 
 Every complete install redoes everything: the key is never kept. **Why a root certificate:** Windows checks that whoever
 signed is trusted, and there is no cheaper way to be trusted than to be in the roots of the PC. Grillo adds one that is
 limited to signing code and has no private key left, so it cannot sign anything more. **How to see it or remove it:**
 `certlm.msc`, «Trusted Root Certification Authorities», «Certificates». The uninstaller removes every root with that
-subject by itself. If a step fails the install completes anyway: the launcher stays unsigned, so without the permission,
+subject by itself, and the copies among the intermediate authorities (those left by the versions up to 0.2.7 too). If a step fails the install completes anyway: the launcher stays unsigned, so without the permission,
 and Grillo works as in the per-user install and says so. If the package already carries a launcher signed by a valid
 public authority, the six steps are skipped (the future path with a purchased certificate: only this step changes).
 

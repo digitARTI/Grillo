@@ -177,13 +177,15 @@ Le installazioni per utente di altri account si lasciano stare: il mutex è per 
 3. firma `python\grillo_lettore.exe` (Authenticode, SHA-256, senza marca temporale);
 4. **cancella la chiave privata** e il certificato da `LocalMachine\My`, e controlla che non ci siano più;
 5. scrive l'impronta in `HKLM\Software\Grillo`, valore `CertificatoLocale`;
-6. toglie la radice della firma precedente, letta da quel valore.
+6. toglie la radice della firma precedente, e le copie del certificato che Windows lascia in `LocalMachine\CA` (le
+   autorità intermedie) quando ne crea uno.
 
 Ogni installazione completa rifà tutto: la chiave non si conserva mai. **Perché una radice:** Windows controlla che chi
 ha firmato sia attendibile, e non c'è un modo più economico di essere attendibili che stare tra le radici del PC. Grillo
 ne aggiunge una limitata alla firma del codice e senza più la chiave privata, quindi non può firmare altro. **Come
 vederla o toglierla:** `certlm.msc`, «Autorità di certificazione radice attendibili», «Certificati». La
-disinstallazione toglie da sola ogni radice con quel soggetto. Se un passo fallisce l'installazione si completa lo
+disinstallazione toglie da sola ogni radice con quel soggetto, e le copie tra le autorità intermedie (anche quelle
+lasciate dalle versioni fino alla 0.2.7). Se un passo fallisce l'installazione si completa lo
 stesso: il lanciatore resta senza firma, quindi senza permesso, e Grillo funziona come nell'installazione per utente e
 lo dice. Se il pacchetto contiene già un lanciatore firmato da un'autorità pubblica valida, i sei passi si saltano (la
 strada futura con un certificato comprato: cambia solo questo passo).

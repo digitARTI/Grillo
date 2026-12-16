@@ -492,8 +492,8 @@ def _task_exists() -> bool:
     return subprocess.run(["schtasks", "/Query", "/TN", TASK], capture_output=True).returncode == 0
 
 
-def _our_roots() -> list[str]:
-    r = _ps(f"@(Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object {{ $_.Subject -eq '{SUBJECT}' }} | "
+def _our_roots(store: str = "Root") -> list[str]:
+    r = _ps(f"@(Get-ChildItem Cert:\\LocalMachine\\{store} | Where-Object {{ $_.Subject -eq '{SUBJECT}' }} | "
             "ForEach-Object { $_.Thumbprint }) -join ','")
     return [t for t in r.stdout.strip().split(",") if t]
 
@@ -570,6 +570,7 @@ $root = Get-Item 'Cert:\\LocalMachine\\Root\\{thumbprint}'
     sig = json.loads(r.stdout)
     assert sig == {"status": "Valid", "signer": thumbprint, "my": 0, "key": False, "eku": "1.3.6.1.5.5.7.3.3"}
     assert _our_roots() == [thumbprint]
+    assert _our_roots("CA") == []  # the copy New-SelfSignedCertificate leaves among the intermediate authorities
     log = (app / r"installatore\installazione.log").read_text(encoding="ascii", errors="replace")
     container = re.search(r"private key \(([^)]+)\) and certificate removed", log).group(1)
     r = _ps(f"[Security.Cryptography.CngKey]::Exists('{container}', "
@@ -638,6 +639,7 @@ def test_silent_uninstall_all_users_cleans_everything(all_users):
     assert _key(winreg.HKEY_LOCAL_MACHINE, AT_KEY) is None
     assert _value(winreg.HKEY_CURRENT_USER, TEMP_KEY, "grillo") is None
     assert _our_roots() == []
+    assert _our_roots("CA") == []
     assert not _task_exists()
     assert not (_program_data() / "Grillo").exists()
     assert not [p for p in _program_data().iterdir() if p.name.startswith("Grillo.")]

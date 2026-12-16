@@ -137,6 +137,15 @@ def test_the_signature_follows_the_design():
     assert "TimestampServer" not in FIRMA
 
 
+def test_the_intermediate_copies_go_with_the_roots():
+    # New-SelfSignedCertificate leaves a copy in LocalMachine\CA: the install and the uninstall both remove it.
+    roots = FIRMA[FIRMA.index("function TogliRadici"):FIRMA.index("function TogliCopie")]
+    copies = FIRMA[FIRMA.index("function TogliCopie"):FIRMA.index("function TogliValore")]
+    assert re.search(r"^    TogliCopie$", roots, re.M)
+    assert "Store 'CA'" in copies and "$c.Subject -eq $Soggetto" in copies and "$ca.Remove($c)" in copies
+    assert "TogliRadici ''" in FIRMA[FIRMA.index("function Togli {"):]
+
+
 @pytest.mark.parametrize("text", [FIRMA, SISTEMA], ids=["firma_locale", "sistema"])
 def test_the_scripts_load_modules_only_from_windows(text):
     # Run elevated from the user's environment: no module from a folder the user can write (PSModulePath).
