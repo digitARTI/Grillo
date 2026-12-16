@@ -466,6 +466,20 @@ def test_a_voice_that_fails_is_a_download_error(disk, monkeypatch):
     assert model_fetch.fetch("piper:" + UGO, lambda: True) is False   # stopped: not an error
 
 
+def test_the_true_reason_of_a_failed_voice_is_logged(disk, monkeypatch, caplog):
+    """The spoken sentence says only "check the connection": the log keeps what really happened."""
+    def broken(voice, stopped=None):
+        try:
+            raise ConnectionRefusedError(10061, "refused")
+        except OSError as e:
+            raise download_voices.VoiceError("Cannot download the voice.") from e
+
+    monkeypatch.setattr(download_voices, "download", broken)
+    with caplog.at_level("INFO", logger="grillo.model_fetch"), pytest.raises(DownloadError):
+        model_fetch.fetch("piper:" + UGO, lambda: False)
+    assert "piper:" + UGO in caplog.text and "ConnectionRefusedError" in caplog.text and "10061" in caplog.text
+
+
 def test_a_request_for_the_next_start_joins_the_one_there(disk):
     """The settings window without Grillo (--settings): the same file, read by the Fetcher at the next start."""
     model_fetch._save(["whisper"])

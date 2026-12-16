@@ -601,6 +601,20 @@ def test_the_voice_window_only_at_a_first_install_not_silent_not_elevated():
     assert ask < setup.index("(Code >= 100) and (Code <= 131)") < setup.index("WriteChoices(")
 
 
+def test_the_files_taken_during_the_setup_come_before_the_package():
+    """With SolidCompression, ExtractTemporaryFile decompresses everything before the file: voci.ps1 after the package
+    kept the voice window 15 s in silence. What [Code] extracts is first, and the package starts a new solid block."""
+    section = ISS.split("\n[Files]\n", 1)[1].split("\n[", 1)[0]
+    lines = [line for line in section.splitlines() if line.startswith("Source:")]
+    taken = [line for line in lines if "dontcopy" in line]
+    extracted = set(re.findall(r"ExtractTemporaryFile\('([^']+)'\)", ISS + SCELTA + VOCE))
+    assert extracted == {"voci.ps1"}
+    assert {re.search(r'Source: "([^"]+)"', line).group(1) for line in taken} == extracted
+    assert lines[:len(taken)] == taken
+    package = lines[len(taken)]
+    assert package.startswith('Source: "{#Source}\\*"') and "solidbreak" in package.split("Flags:", 1)[1].split(";")[0]
+
+
 def test_the_voices_helper_is_carried_and_never_waited_for_long():
     assert re.search(r'^Source: "voci\.ps1"; Flags: dontcopy$', ISS, re.M)
     assert '#include "scelta_voce.iss"' in ISS
@@ -658,10 +672,21 @@ def test_every_box_is_said_when_the_arrows_reach_it():
     assert "WizardForm.TasksList.OnKeyUp := @VoiceCheckBoxKey;" in start  # the list moves on keys without a click
     key = _code(VOCE, "procedure VoiceCheckBoxKey(")
     assert all(f"(Key = {vk})" in key for vk in (33, 34, 35, 36, 38, 40))
-    assert "WizardForm.TasksList.OnClickCheck := @VoiceCheckBoxMoved;" in start
     said = _code(VOCE, "function CheckBoxSentence(Index: Integer): String;")
     assert "ItemCaption[Index]" in said and "State[Index]" in said
     assert "wpSelectTasks" in VOCE and "AllCheckBoxes()" in VOCE
+
+
+def test_a_box_that_changes_another_says_it_too():
+    """Checking a voice checks the assistant too: the person must hear it (D2 of the live tests)."""
+    start = _code(VOCE, "procedure VoiceStart();")
+    assert "WizardForm.TasksList.OnClickCheck := @VoiceCheckBoxChanged;" in start
+    changed = _code(VOCE, "procedure VoiceCheckBoxChanged(Sender: TObject);")
+    assert "BoxesSaid[" in changed and "CheckBoxSentence(I)" in changed and "<> BoxesSaid[I]" in changed
+    assert "RememberBoxes()" in changed
+    page = VOCE.split("wpSelectTasks:", 1)[1].split("wpReady:", 1)[0]
+    assert "RememberBoxes()" in page or "AllCheckBoxes()" in page
+    assert "BoxesSaid[I] := CheckBoxSentence(I)" in _code(VOCE, "procedure RememberBoxes();")
 
 
 def test_the_new_messages_are_in_both_languages():

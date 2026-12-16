@@ -189,6 +189,8 @@ def fetch(item: str, stopped: Callable[[], bool]) -> bool:
     except download_voices.VoiceError as e:
         if stopped():
             return False
+        # The sentence is for the person; the log keeps what really happened (a refused connection, a full disk...).
+        log.warning("Download of %s stopped: %r", item, e.__cause__ if e.__cause__ is not None else e)
         raise DownloadError(str(e)) from e
     return True
 

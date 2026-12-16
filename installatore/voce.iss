@@ -21,6 +21,8 @@ var
   LastQuarter: Integer;
   // A sentence said once, after the first page's start: why the install stays for the user (InitializeSetup).
   VoiceNote: String;
+  // What each box of the options page said last (CheckBoxSentence): a box that changes another is heard with it.
+  BoxesSaid: array of String;
 
 function SystemParametersInfoW(uiAction, uiParam: Cardinal; var pvParam: Integer; fWinIni: Cardinal): Boolean;
   external 'SystemParametersInfoW@user32.dll stdcall';
@@ -213,12 +215,40 @@ begin
     VoiceCheckBoxMoved(Sender);
 end;
 
+procedure RememberBoxes();
+var
+  I: Integer;
+begin
+  SetArrayLength(BoxesSaid, WizardForm.TasksList.Items.Count);
+  for I := 0 to WizardForm.TasksList.Items.Count - 1 do
+    BoxesSaid[I] := CheckBoxSentence(I);
+end;
+
+// Space (or a click) changes a box: it is said, and so is every other box it changed (a voice of the assistant turns
+// the assistant on, turning the assistant off turns its voices off), in the same words.
+procedure VoiceCheckBoxChanged(Sender: TObject);
+var
+  I, Current: Integer;
+  Text: String;
+begin
+  Current := WizardForm.TasksList.ItemIndex;
+  if Current < 0 then
+    Exit;
+  Text := CheckBoxSentence(Current);
+  if GetArrayLength(BoxesSaid) = WizardForm.TasksList.Items.Count then
+    for I := 0 to WizardForm.TasksList.Items.Count - 1 do
+      if (I <> Current) and (CheckBoxSentence(I) <> BoxesSaid[I]) then
+        Text := Text + ' ' + CheckBoxSentence(I);
+  RememberBoxes();
+  Say(Text);
+end;
+
 procedure VoiceStart();
 begin
   LastQuarter := 0;
   WizardForm.TasksList.OnClick := @VoiceCheckBoxMoved;  // the mouse
   WizardForm.TasksList.OnKeyUp := @VoiceCheckBoxKey;
-  WizardForm.TasksList.OnClickCheck := @VoiceCheckBoxMoved;
+  WizardForm.TasksList.OnClickCheck := @VoiceCheckBoxChanged;
 end;
 
 procedure VoicePage(Page: Integer; Version: String);
@@ -244,8 +274,11 @@ begin
     wpSelectDir:
       Say(Start + FmtMessage(CustomMessage('VoiceFolder'), [WizardDirValue]));
     wpSelectTasks:
+    begin
+      RememberBoxes();
       // on one line: a line that starts with «[» would be read as a section of grillo.iss
       Say(Start + FmtMessage(CustomMessage('VoiceOptions'), [IntToStr(WizardForm.TasksList.Items.Count), AllCheckBoxes()]));
+    end;
     wpReady:
       Say(Start + CustomMessage('VoiceReady'));
     wpPreparing:

@@ -218,13 +218,16 @@ Name: "assistente\piper"; Description: "{cm:TaskPiper}"; Flags: unchecked dontin
 Name: "assistente\kokoro"; Description: "{cm:TaskKokoro}"; Flags: unchecked dontinheritcheck; Check: FirstInstall and ForWhoInstalls
 
 [Files]
-Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "Install Grillo.cmd,Installa Grillo.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
+; First what [Code] takes during the setup (ExtractTemporaryFile): with SolidCompression Inno decompresses everything
+; before the file it is asked for, and after the package the voice window waited 15 s in silence. The package then
+; starts a new solid block (solidbreak), so taking these never decompresses any of it.
+; The helper of the first question (scelta_voce.iss).
+Source: "voci.ps1"; Flags: dontcopy
+Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "Install Grillo.cmd,Installa Grillo.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion solidbreak
 ; All users: what runs elevated at install and uninstall, in Program Files where only the administrators write.
 Source: "firma_locale.ps1"; DestDir: "{app}\installatore"; Flags: ignoreversion; Check: IsAdminInstallMode
 Source: "sistema.ps1"; DestDir: "{app}\installatore"; Flags: ignoreversion; Check: IsAdminInstallMode
 Source: "aggiorna_attivita.xml"; DestDir: "{app}\installatore"; Flags: ignoreversion; Check: IsAdminInstallMode
-; The helper of the first question (scelta_voce.iss), taken to {tmp} only when it is asked.
-Source: "voci.ps1"; Flags: dontcopy
 
 [InstallDelete]
 ; A reinstall starts again from the package: away with the files of an old version and the leftovers of updates.
