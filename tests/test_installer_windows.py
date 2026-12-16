@@ -903,6 +903,71 @@ def probe(tmp_path_factory):
     return out / "probe.exe"
 
 
+# The pages of a whole silent setup that only copies a file to its own temporary folder: nothing stays on the PC.
+PAGES = """
+[Setup]
+AppName=Grillo pages
+AppVersion=1
+DefaultDirName={tmp}\\pages
+PrivilegesRequired=lowest
+Uninstallable=no
+CreateAppDir=yes
+OutputDir=@OUT@
+OutputBaseFilename=pages
+ShowLanguageDialog=no
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "it"; MessagesFile: "compiler:Languages\\Italian.isl"
+
+[CustomMessages]
+@MESSAGES@
+
+[Files]
+Source: "@INSTALLER@\\voci.ps1"; DestDir: "{app}"
+
+[Code]
+#include "@INSTALLER@\\voce.iss"
+
+procedure InitializeWizard();
+begin
+  VoiceStart();
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  VoicePage(CurPageID, '1');
+end;
+
+// With this function, as in grillo.iss, Inno shows the Preparing page.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+end;
+"""
+
+
+def test_each_page_is_said_once(tmp_path):
+    """Inno tells twice in a row that the Preparing page came: it was said twice."""
+    iscc = _iscc()
+    if not iscc:
+        pytest.skip("no Inno Setup (ISCC.exe)")
+    iss = (INSTALLER / "grillo.iss").read_text(encoding="utf-8")
+    messages = iss.split("\n[CustomMessages]\n", 1)[1].split("\n[", 1)[0]
+    (tmp_path / "pages.iss").write_text(PAGES.replace("@OUT@", str(tmp_path)).replace("@INSTALLER@", str(INSTALLER))
+                                        .replace("@MESSAGES@", messages), encoding="utf-8-sig")
+    r = subprocess.run([iscc, "/Q", str(tmp_path / "pages.iss")], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+    voice_log = tmp_path / "voce.log"
+    r = subprocess.run([str(tmp_path / "pages.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/LANG=en",
+                        f"/VOICELOG={voice_log}"], timeout=120)
+    assert r.returncode == 0
+    said = voice_log.read_text(encoding="mbcs", errors="replace").splitlines()
+    m = _messages("en")
+    for name in ("VoicePreparing", "VoiceInstalling"):
+        assert said.count(m[name]) == 1, (name, said)
+
+
 def _probe(exe: Path, *parameters: str) -> None:
     subprocess.run([str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/LANG=en", *parameters], timeout=120)
 

@@ -86,14 +86,13 @@ Grillo parte nella lingua di Windows (impostazione `general.language`, `auto` di
 
 **I workflow su GitHub sono spenti** (dicembre 2026): ogni controllo e ogni build si fanno in locale.
 `tools/publish_release.py` crea la bozza senza avviare la CI; l'installatore si costruisce su un PC Windows con gli
-stessi passi del workflow qui sotto (`tools\create_package.py --commit SHA`, `tools\create_installer.py X.Y.Z`; il
-workflow esegue anche `tools\download_models.py`, che al pacchetto non serve più) e si aggiunge a mano alla bozza, con
-il suo `.sha256`. Il workflow resta nel repo per quando la firma con SignPath sarà possibile:
+stessi passi del workflow qui sotto (`tools\create_package.py --commit SHA`, `tools\create_installer.py X.Y.Z`)
+e si aggiunge a mano alla bozza, con il suo `.sha256`. Il workflow resta nel repo per quando la firma con SignPath sarà possibile:
 `gh workflow enable Installer` lo riaccende e `publish_release.py --ci` lo avvia.
 
 **La build** ([.github/workflows/rilascio.yml](../../.github/workflows/rilascio.yml)), per ora spenta, che `tools/publish_release.py --ci` avvia dopo aver creato la bozza di release:
 1. runner Windows di GitHub, Python 3.12, librerie dal file di versioni bloccate;
-2. `tools/download_models.py`, `tools/create_package.py` e la compilazione con `iscc`;
+2. `tools/create_package.py` e la compilazione con `iscc`;
 3. l'installatore va a SignPath con l'azione ufficiale, che lo firma e lo restituisce;
 4. il file firmato si aggiunge alla **bozza** di release, accanto ai tre file dell'aggiornamento firmato con la chiave
    Ed25519, che continua a prepararsi dal computer del proprietario con `tools/publish_release.py`: quella chiave

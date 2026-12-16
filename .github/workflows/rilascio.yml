@@ -51,19 +51,6 @@ jobs:
           .venv\Scripts\python -m pip install --disable-pip-version-check -r requirements-windows.lock
           .venv\Scripts\python tools\generate_third_party.py --check
 
-      - name: Models
-        shell: pwsh
-        run: |
-          # The download from Hugging Face can drop halfway: every file is checked, and it tries again.
-          foreach ($i in 1..3) {
-            .venv\Scripts\python tools\download_models.py
-            if ($LASTEXITCODE -eq 0) { break }
-            Start-Sleep -Seconds 20
-          }
-          if ($LASTEXITCODE -ne 0) { throw "Models not downloaded, or different from modelli.sha256" }
-          # faster-whisper must find the locked model in the cache again, without network
-          .venv\Scripts\python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='modelli/whisper', local_files_only=True); print('whisper ok')"
-
       - name: Package and installer
         shell: pwsh
         run: |
@@ -103,7 +90,7 @@ jobs:
         run: |
           # With SignPath's signature the signed file is uploaded; without, the one built here, with «-unsigned» in
           # the name (0.1.x had «-non-firmato») and its SHA-256 next to it, so whoever downloads it can check it.
-          # Drafts cannot be found by tag: the id is looked up, and the files are uploaded with curl (1.6 GB).
+          # Drafts cannot be found by tag: the id is looked up, and the files are uploaded with curl (about 195 MB).
           $firmato = $env:FIRMA -ne ''
           $file = if ($firmato) { Get-ChildItem dist\firmato\Grillo-Setup-*.exe } else { Get-ChildItem dist\installatore\Grillo-Setup-*.exe }
           $nome = if ($firmato) { $file.Name } else { $file.BaseName + '-unsigned.exe' }
