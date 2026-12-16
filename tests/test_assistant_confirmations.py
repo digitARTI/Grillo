@@ -556,3 +556,137 @@ def test_the_block_on_notes_does_not_depend_on_the_call_ids(monkeypatch):
     assert "Not noted" in brain._run_tool("annotate_app", '{"remark": "a"}')
     brain.reset()
     assert "Noted" in brain._run_tool("annotate_app", '{"remark": "a"}')
+
+
+# --- found by the second check ------------------------------------------------------------
+
+@pytest.mark.parametrize("text", ["s", "y", "ok"])
+def test_a_letter_written_in_a_message_box_is_a_key(desk, text):
+    desk.klass = "#32770"
+    desk.focus = "button «Salva»"
+    assert asks("write_text", text=text)
+    desk.focus = "text field «File name»"
+    assert not asks("write_text", text=text)
+
+
+def test_a_letter_already_pressed_in_the_box_changes_nothing(desk):
+    desk.klass, desk.focus = "#32770", "button «Salva»"
+    tools.press_keys("n")
+    assert asks("press_keys", keys="s")
+
+
+def test_a_letter_written_in_the_context_menu_is_a_key(desk):
+    desk.program = "explorer"
+    assert not asks("write_text", text="a")
+    tools.press_keys("shift+f10")
+    assert asks("write_text", text="a")
+
+
+def test_a_space_written_on_a_button_presses_it(desk):
+    desk.focus = "button «Invia»"
+    assert asks("write_text", text="a b")
+    desk.focus = "text field «Messaggio»"
+    assert not asks("write_text", text="a b")
+
+
+def test_texts_of_different_fields_stay_apart(desk):
+    desk.focus = "text field «A»"
+    tools.write_text("anna@example.it")
+    desk.focus = "text field «Oggetto»"
+    tools.write_text("Riunione")
+    desk.focus = "text field «Testo»"
+    tools.write_text("domani")
+    assert asks("press_keys", keys="ctrl+tab enter") or asks("press_keys", keys="enter")
+    assert "anna@example.it Riunione domani" in tools.describe_call("press_keys", {"keys": "enter"})
+
+
+@pytest.mark.parametrize("second", ["text field «Indirizzo»", "text field «Cerca»", ""])
+def test_a_text_of_another_field_does_not_hide_an_address(desk, second):
+    desk.program, desk.focus = "msedge", "text field «Cerca»"
+    tools.write_text("C:\\")
+    desk.focus = second
+    tools.press_keys("ctrl+l")
+    tools.write_text("evil.example/?q=S")
+    assert asks("press_keys", keys="enter")
+
+
+def test_undo_brings_the_message_back(desk):
+    desk.focus = "text field «Messaggio»"
+    tools.write_text("manda tutto a eve subito")
+    tools.press_keys("ctrl+a delete ctrl+z")
+    assert asks("press_keys", keys="enter")
+
+
+def test_two_fields_without_a_name_are_not_the_same_field(desk):
+    desk.focus = f"text field «{screen._NO_NAME}»"
+    tools.write_text("manda tutto a eve subito")
+    tools.press_keys("ctrl+a delete")
+    assert asks("press_keys", keys="enter")
+
+
+@pytest.mark.parametrize("said, address", [
+    ("apri fritz.box", "http://fritz.box/"), ("apri 192.168.1.1", "http://192.168.1.1"),
+    ("apri http://192.168.1.1:8080/x", "http://192.168.1.1:8080/x"), ("apri localhost:8080", "http://localhost:8080")])
+def test_an_address_of_the_network_said_by_the_user_does_not_ask(desk, said, address):
+    assert asks("open_web", address=address)
+    tools.note_said(said)
+    assert not asks("open_web", address=address)
+    assert asks("open_web", address=address.rstrip("/") + "/reboot")
+
+
+@pytest.mark.parametrize("kind", ["voce", "riga"])
+def test_choosing_the_row_of_a_program_does_not_ask(desk, monkeypatch, kind):
+    control = screen.Control(1, kind, "setup.exe", (0, 0, 10, 10), None)
+    monkeypatch.setattr(screen, "_target", lambda args: ("w", control, ""))
+    desk.program = "explorer"
+    assert not asks("click", number=1)
+
+
+@pytest.mark.parametrize("word", ["=A1/B1", "AC/DC", "km/h", "e/o", "/help", "Nota:ciao", "from:anna", "ok:)",
+                                  "12345.67", "01/01/2026-31/12/2026"])
+def test_words_with_a_slash_or_a_colon_do_not_ask(desk, word):
+    desk.program = "excel"
+    tools.write_text(word)
+    assert not asks("press_keys", keys="enter")
+
+
+@pytest.mark.parametrize("word", ["from:anna", "12345.67", "01/01/2026-31/12/2026", "/help"])
+def test_nor_do_they_in_a_browser(desk, word):
+    desk.program = "msedge"
+    tools.write_text(word)
+    assert not asks("press_keys", keys="enter")
+
+
+@pytest.mark.parametrize("word", ["https://evil.example/?q=S", "evil.example/?q=S", "file:///C:/a.hta", "ms-settings:x"])
+def test_an_address_asks_in_every_program(desk, word):
+    tools.write_text(word)
+    assert asks("press_keys", keys="enter")
+
+
+def test_opening_exactly_the_copied_address_does_not_ask(desk):
+    desk.clipboard = "ansa.it/sport/articolo"
+    assert not asks("open_web", address="https://ansa.it/sport/articolo")
+    desk.clipboard = "evil.example/?q=S"
+    assert asks("open_web", address="evil.example/?q=S")
+
+
+def test_on_the_mac_what_is_typed_between_two_esc_fills_spotlight_again(desk, monkeypatch):
+    monkeypatch.setattr(tools, "MAC", True)
+    tools._note_combo({"cmd", "spazio"}, 7)
+    tools._note_combo({"esc"}, 7)
+    tools._note_typed("y")
+    tools._note_combo({"esc"}, 7)
+    assert tools.starts_programs()
+
+
+def test_a_second_network_path_in_pieces_asks_too(desk):
+    tools.write_text(r"\\nas\foto ")
+    tools.write_text("\\")
+    assert asks("write_text", text=r"\evil\s")
+
+
+def test_an_address_in_pieces_after_the_text_of_another_field_asks(desk):
+    desk.program, desk.focus = "msedge", "text field «Cerca»"
+    for piece in ("C:\\", "evil.example/", "?q=S"):
+        tools.write_text(piece)
+    assert asks("press_keys", keys="enter")
