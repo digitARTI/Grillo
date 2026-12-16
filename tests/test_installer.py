@@ -190,7 +190,9 @@ def test_the_all_users_steps_run_the_scripts_from_the_install():
 
 
 def test_the_relaunch_is_elevated_with_allusers():
-    assert "ShellExec('runas', ExpandConstant('{srcexe}')" in ISS
+    # Inno refuses ShellExec of {srcexe} (error 5) and Windows never asked: the installer calls Windows by itself.
+    assert "RunAgainAsAdmin('/ALLUSERS /RELAUNCHED=' + Waiting + RelaunchParams(), Code)" in ISS
+    assert "ShellExecuteExW@shell32.dll" in ISS and "ShellExec('runas'" not in ISS
     assert "'/ALLUSERS /RELAUNCHED=' + Waiting + RelaunchParams()" in ISS
     assert "HasParam('/CURRENTUSER')" in ISS and "WizardSilent" in ISS
     assert "S-1-5-32-544" in ISS  # the Administrators group, also with a split token
