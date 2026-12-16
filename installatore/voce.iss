@@ -8,6 +8,9 @@
 // grillo.iss). If a screen reader is already open it stays silent, so as not to cover it. In silent mode
 // (/SILENT, /VERYSILENT) it does not speak.
 //
+// The first question of a first install, the voice Grillo speaks with, is scelta_voce.iss: it speaks with the voices
+// of the list, before any sentence of this one.
+//
 // For tests: with the parameter /VOICELOG=file (or /VOCELOG=file, the old name) every sentence is also written
 // to that file, the voice has volume zero and it speaks in silent mode too. So it can be checked without
 // listening.
@@ -169,27 +172,53 @@ begin
   StringChangeEx(Result, '&', '', True);
 end;
 
-function CheckBoxState(Task: String): String;
+// A check box of the options page as it is on screen: its label (with the megabytes of a download) and its state. Which
+// boxes there are depends on the install (the assistant's only at a first one), so it reads the list itself. A box
+// with some of its boxes below checked (grey) is checked: its task is selected.
+function CheckBoxSentence(Index: Integer): String;
+var
+  Caption, State: String;
 begin
-  if WizardIsTaskSelected(Task) then
-    Result := CustomMessage('VoiceChecked')
+  Caption := WizardForm.TasksList.ItemCaption[Index];
+  StringChangeEx(Caption, '&', '', True);
+  if WizardForm.TasksList.State[Index] = cbUnchecked then
+    State := CustomMessage('VoiceNotChecked')
   else
-    Result := CustomMessage('VoiceNotChecked');
+    State := CustomMessage('VoiceChecked');
+  Result := FmtMessage(CustomMessage('VoiceBox'), [Caption, State]);
 end;
 
-procedure VoiceCheckBoxChanged(Sender: TObject);
+// Every box of the options page, in order: what the page says when it opens.
+function AllCheckBoxes(): String;
+var
+  I: Integer;
 begin
-  // The check boxes are in the order of [Tasks] in grillo.iss: 0 avvio, 1 desktop.
-  if WizardForm.TasksList.ItemIndex = 1 then
-    Say(Spoken('TaskDesktop') + ': ' + CheckBoxState('desktop') + '.')
-  else
-    Say(Spoken('TaskStartup') + ': ' + CheckBoxState('avvio') + '.');
+  Result := '';
+  for I := 0 to WizardForm.TasksList.Items.Count - 1 do
+    Result := Result + CheckBoxSentence(I) + ' ';
+end;
+
+// The arrows reach a box, or Space changes it: the box is said with its state.
+procedure VoiceCheckBoxMoved(Sender: TObject);
+begin
+  if WizardForm.TasksList.ItemIndex >= 0 then
+    Say(CheckBoxSentence(WizardForm.TasksList.ItemIndex));
+end;
+
+// The check list moves its selection by itself on the arrows, Home, End and the page keys, without a click event: the
+// box reached is said when the key is released.
+procedure VoiceCheckBoxKey(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if (Key = 33) or (Key = 34) or (Key = 35) or (Key = 36) or (Key = 38) or (Key = 40) then
+    VoiceCheckBoxMoved(Sender);
 end;
 
 procedure VoiceStart();
 begin
   LastQuarter := 0;
-  WizardForm.TasksList.OnClickCheck := @VoiceCheckBoxChanged;
+  WizardForm.TasksList.OnClick := @VoiceCheckBoxMoved;  // the mouse
+  WizardForm.TasksList.OnKeyUp := @VoiceCheckBoxKey;
+  WizardForm.TasksList.OnClickCheck := @VoiceCheckBoxMoved;
 end;
 
 procedure VoicePage(Page: Integer; Version: String);
@@ -216,7 +245,7 @@ begin
       Say(Start + FmtMessage(CustomMessage('VoiceFolder'), [WizardDirValue]));
     wpSelectTasks:
       // on one line: a line that starts with «[» would be read as a section of grillo.iss
-      Say(Start + FmtMessage(CustomMessage('VoiceOptions'), [Spoken('TaskStartup'), CheckBoxState('avvio'), Spoken('TaskDesktop')]));
+      Say(Start + FmtMessage(CustomMessage('VoiceOptions'), [IntToStr(WizardForm.TasksList.Items.Count), AllCheckBoxes()]));
     wpReady:
       Say(Start + CustomMessage('VoiceReady'));
     wpPreparing:

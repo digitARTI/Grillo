@@ -312,7 +312,7 @@ def test_started_elevated_by_others_the_per_user_options_are_hidden():
     code = ISS.split("function ShouldSkipPage", 1)[1].split("\nend;", 1)[0]
     assert "(PageID = wpSelectTasks) and not ForWhoInstalls()" in code
     tasks = [line for line in ISS.split("\n[Tasks]\n", 1)[1].split("\n[", 1)[0].splitlines() if line.startswith("Name:")]
-    assert len(tasks) == 2 and all("Check: ForWhoInstalls" in line for line in tasks)
+    assert len(tasks) == 5 and all(re.search(r"Check: (FirstInstall and )?ForWhoInstalls$", line) for line in tasks)
 
 
 def test_the_all_users_uninstall_says_the_data_stays():
@@ -407,3 +407,165 @@ def test_stopping_grillo_spares_the_uninstaller_that_asked_for_it(tmp_path, monk
     assert passi.stop_running(root) == 2
     assert grillo.terminated and reader.terminated
     assert not uninstaller.terminated and not elsewhere.terminated
+
+
+# --- the light installer: the voice first, then what to add (design 2026-12-15) -------------------------------------
+
+SCELTA = (INSTALLER / "scelta_voce.iss").read_text(encoding="utf-8") if (INSTALLER / "scelta_voce.iss").exists() else ""
+VOCE = (INSTALLER / "voce.iss").read_text(encoding="utf-8")
+BOXES = ("assistente", "assistente\\piper", "assistente\\kokoro")
+
+
+def _tasks() -> dict[str, dict[str, str]]:
+    section = ISS.split("\n[Tasks]\n", 1)[1].split("\n[", 1)[0]
+    lines = [line for line in section.splitlines() if line.startswith("Name:")]
+    parsed = [dict(re.findall(r'(\w+): ("(?:[^"]|"")*"|[^;]*?)(?:;|$)', line)) for line in lines]
+    return {p["Name"].strip('"'): {k: v.strip().strip('"') for k, v in p.items()} for p in parsed}
+
+
+def _code(text: str, head: str) -> str:
+    """The body of a [Code] routine, from its head to its «end;» at the start of a line."""
+    return text.split(head, 1)[1].split("\nend;", 1)[0]
+
+
+def test_the_three_boxes():
+    tasks = _tasks()
+    assert list(tasks)[:2] == ["avvio", "desktop"]  # the old names never change, and stay first
+    assert list(tasks)[2:] == list(BOXES)
+    for name in BOXES:
+        flags = tasks[name].get("Flags", "").split()
+        assert "unchecked" in flags, name
+        assert tasks[name]["Check"] == "FirstInstall and ForWhoInstalls", name
+    assert "dontinheritcheck" not in tasks["assistente"].get("Flags", "")
+    for name in BOXES[1:]:
+        assert "dontinheritcheck" in tasks[name]["Flags"].split(), name  # the assistant alone downloads no voice
+    assert "function FirstInstall(): Boolean;" in ISS
+
+
+def test_the_models_are_never_deleted_by_a_reinstall():
+    section = ISS.split("\n[InstallDelete]\n", 1)[1].split("\n[", 1)[0]
+    assert not [line for line in section.splitlines() if "modelli" in line.lower() and not line.startswith(";")]
+    assert "modelli" not in ISS.split("\n[UninstallDelete]\n", 1)[1].split("\n[", 1)[0].replace("{app}", "")
+
+
+def test_moving_to_all_users_keeps_the_assistant_s_models():
+    code = _code(ISS, "procedure RemovePerUserInstall(Dir: String);")
+    kept = set(re.findall(r"CompareText\(Find\.Name, '(\w+)'\) <> 0", code))
+    assert kept == {"whisper", "classificatore", "decisore", "kokoro"}
+
+
+def test_the_exit_code_carries_the_boxes():
+    setup = _code(ISS, "function InitializeSetup(): Boolean;")
+    assert "(Code >= 100) and (Code <= 131)" in setup
+    exit_code = _code(ISS, "function GetCustomSetupExitCode(): Integer;")
+    added = dict(re.findall(r"WizardIsTaskSelected\('([^']+)'\) then\s+Result := Result \+ (\d+);", exit_code))
+    assert added == {"avvio": "1", "desktop": "2", "assistente": "4", "assistente\\piper": "8",
+                     "assistente\\kokoro": "16"}
+    assert 100 + sum(int(v) for v in added.values()) == 131
+    # The installer that waits reads them back with the same values, and only after a first install.
+    for bit in ("4", "8", "16"):
+        assert f"((Code - 100) and {bit}) <> 0" in setup, bit
+
+
+def test_the_elevated_copy_learns_it_is_a_first_install_from_its_parent():
+    relaunch = _code(ISS, "function RelaunchParams(): String;")
+    assert "(Pos('/FIRST', U) = 1)" in relaunch and "' /FIRST=yes'" in relaunch
+    first = _code(ISS, "function DetectFirstInstall(): Boolean;")
+    admin, user = first.split("else", 1)
+    assert "{param:FIRST|no}" in admin and "Relaunched()" in admin
+    assert "HKCU" not in admin and "PerUserInstalled" not in admin  # elevated: nothing of the profile is read
+    assert "PerUserInstalled()" in user and "RegKeyExists(HKCU, UninstallKey)" in user
+    assert "AllUsersDir() = ''" in user and "RegKeyExists(HKLM64, UninstallKey)" in user
+
+
+def _megabytes(message: str) -> int:
+    return int(re.search(r"(\d+) MB", message).group(1))
+
+
+def test_the_megabytes_of_the_boxes_are_those_of_the_catalog():
+    model_files = pytest.importorskip("grillo.model_files")
+    download_voices = pytest.importorskip("grillo.download_voices")
+    from grillo.languages import profile
+
+    assistant = sum(model_files.size(group) for group in ("whisper", "decisore", "classificatore")) / 1e6
+    expected = {"TaskAssistant": assistant, "TaskKokoro": model_files.size("kokoro") / 1e6}
+    for lang in ("en", "it"):
+        voice = download_voices.from_catalog(profile(lang).piper_voice)
+        expected["TaskPiper"] = sum(voice["dimensione"].values()) / 1e6
+        for name, size in expected.items():
+            message = re.search(rf"^{lang}\.{name}=(.*)$", ISS, re.M).group(1)
+            assert abs(_megabytes(message) - size) <= 5, (lang, name, size)
+
+
+def test_the_choices_file_is_the_one_grillo_reads():
+    first_run = pytest.importorskip("grillo.first_run")
+    code = _code(SCELTA, "procedure WriteChoices(")
+    assert "ExpandConstant('{localappdata}\\Grillo\\" + first_run.CHOICES + "')" in code
+    keys = re.findall(r'\\?"(\w+)\\?": ', code) or re.findall(r'"(\w+)": ', code)
+    assert keys == ["versione", "assistente", "piper", "kokoro", "motore", "voce"]
+    assert '"versione": ' + str(first_run.VERSION) in code
+    escape = _code(SCELTA, "function JsonText(S: String): String;")
+    assert "'\\\\'" in escape and "'\\\"'" in escape  # the backslash and the quote are escaped
+
+
+def test_the_choices_are_written_only_by_the_copy_that_is_not_elevated():
+    post = _code(ISS, "procedure CurStepChanged(CurStep: TSetupStep);")
+    assert re.search(r"if \(not IsAdminInstallMode\) and FirstInstall\(\) and[^;]*WriteChoices\(", post, re.S)
+    # When silent and nothing was asked, nothing is written: the account's settings stay as they are.
+    assert "not WizardSilent" in post
+    setup = _code(ISS, "function InitializeSetup(): Boolean;")
+    assert setup.count("WriteChoices(") == 1 and "if FirstInstall() then" in setup
+    assert "WriteChoices" not in _code(ISS, "function GetCustomSetupExitCode(): Integer;")
+
+
+def test_the_voice_window_only_at_a_first_install_not_silent_not_elevated():
+    setup = _code(ISS, "function InitializeSetup(): Boolean;")
+    head = setup.split("if IsAdminInstallMode or WizardSilent", 1)[0]  # before anything else, also /CURRENTUSER
+    assert re.search(r"if FirstInstall\(\) and not WizardSilent and not IsAdminInstallMode and not IsAdmin then",
+                     head)
+    assert "AskTheVoice()" in head and head.index("DetectFirstInstall()") < head.index("AskTheVoice()")
+    assert setup.index("AskTheVoice()") < setup.index("ShellExec('runas'")
+
+
+def test_the_voices_helper_is_carried_and_never_waited_for_long():
+    assert re.search(r'^Source: "voci\.ps1"; Flags: dontcopy$', ISS, re.M)
+    assert '#include "scelta_voce.iss"' in ISS
+    assert ISS.index('#include "voce.iss"') < ISS.index('#include "scelta_voce.iss"')
+    start = _code(SCELTA, "function StartHelper(): Boolean;")
+    assert "{sysnative}\\WindowsPowerShell\\v1.0\\powershell.exe" in start  # 64-bit, like Grillo
+    assert "ewNoWait" in start and "ewWaitUntilTerminated" not in start
+    assert "-ExecutionPolicy Bypass" in start and "-Padre ' + IntToStr(GetCurrentProcessId())" in start
+    assert "HelperTimeout = 5000;" in SCELTA
+    # Commands are written aside and renamed, as voci.ps1 wants.
+    send = _code(SCELTA, "procedure HelperSend(Command: String);")
+    assert "comando.tmp" in send and "RenameFile(" in send
+
+
+def test_the_voice_window_lists_only_the_voices_grillo_can_use():
+    rows = _code(SCELTA, "procedure ReadVoices(var Notes: String);")
+    assert "'solo32'" in rows and "'fine'" in rows
+    families = pytest.importorskip("grillo.voices").FAMILIES
+    for family in families:
+        assert f"'{family}'" in SCELTA, family
+
+
+def test_every_box_is_said_when_the_arrows_reach_it():
+    start = _code(VOCE, "procedure VoiceStart();")
+    assert "WizardForm.TasksList.OnClick := @VoiceCheckBoxMoved;" in start
+    assert "WizardForm.TasksList.OnKeyUp := @VoiceCheckBoxKey;" in start  # the list moves on keys without a click
+    key = _code(VOCE, "procedure VoiceCheckBoxKey(")
+    assert all(f"(Key = {vk})" in key for vk in (33, 34, 35, 36, 38, 40))
+    assert "WizardForm.TasksList.OnClickCheck := @VoiceCheckBoxMoved;" in start
+    said = _code(VOCE, "function CheckBoxSentence(Index: Integer): String;")
+    assert "ItemCaption[Index]" in said and "State[Index]" in said
+    assert "wpSelectTasks" in VOCE and "AllCheckBoxes()" in VOCE
+
+
+def test_the_new_messages_are_in_both_languages():
+    names = {lang: set(re.findall(rf"^{lang}\.(\w+)=", ISS, re.M)) for lang in ("en", "it")}
+    for new in ("TaskAssistant", "TaskPiper", "TaskKokoro", "VoiceQuestion", "VoiceTry", "VoiceSample",
+                "VoiceHelp", "VoiceNoneInLanguage", "VoiceOnly32Bit", "VoiceFamilyOnecore", "VoiceFamilySapi5",
+                "VoiceFamilyOther", "VoiceBox"):
+        assert new in names["en"] and new in names["it"], new
+    used = set(re.findall(r"CustomMessage\('(\w+)'\)", SCELTA + VOCE + ISS))
+    assert used <= names["en"], used - names["en"]
