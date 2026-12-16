@@ -105,7 +105,9 @@ _REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
 
 class Refused(Exception):
-    """The request is not valid. The text is English, translated by whoever says it."""
+    """The request is not valid. The text is English, translated by whoever says it. why: for the log only, written by
+    whoever catches it once the thread is SYSTEM again (see impersonating)."""
+    why = ""
 
 
 class TimedOut(Exception):
@@ -119,8 +121,10 @@ class User:
     token: object = None
 
 
-def _refused() -> Refused:
-    return Refused(_("The request to the update task is not valid: I am discarding it."))
+def _refused(why: str = "") -> Refused:
+    refused = Refused(_("The request to the update task is not valid: I am discarding it."))
+    refused.why = why
+    return refused
 
 
 # --- what the handle says (Windows; elsewhere enough for the tests) -------------------------------------------------
@@ -216,7 +220,7 @@ def _open_checked(path: Path, sid: str, maximum: int) -> tuple[int, os.stat_resu
     """A descriptor of the file at path, opened by handle (as the user, by whoever calls): plain, one link, no reparse
     point, its final path exactly path, its owner sid or the Administrators group (an elevated supervisor of that user;
     an administrator writing in someone else's profile is already an administrator: he gains nothing), at most maximum
-    bytes. Refused otherwise; FileNotFoundError if it is not there."""
+    bytes. Refused otherwise; FileNotFoundError if it is not there. Nothing is logged here: see impersonating."""
     try:
         fd = _open_handle(path)
     except FileNotFoundError:
@@ -226,19 +230,15 @@ def _open_checked(path: Path, sid: str, maximum: int) -> tuple[int, os.stat_resu
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or getattr(st, "st_file_attributes", 0) & _REPARSE:
-            log.warning("Request of %s: %s is not a plain file", sid, path.name)
-            raise _refused()
+            raise _refused(f"{path.name} is not a plain file")
         try:
             final, owner = _final_path(fd), _owner_sid(fd)
-        except Exception:
-            log.warning("Request of %s: %s cannot be checked", sid, path.name, exc_info=True)
-            raise _refused() from None
+        except Exception as e:
+            raise _refused(f"{path.name} cannot be checked ({type(e).__name__})") from None
         if not _same_path(final, str(path)):
-            log.warning("Request of %s: %s is somewhere else", sid, path.name)
-            raise _refused()
+            raise _refused(f"{path.name} is somewhere else")
         if owner not in (sid, ADMINISTRATORS_SID):
-            log.warning("Request of %s: %s belongs to someone else", sid, path.name)
-            raise _refused()
+            raise _refused(f"{path.name} belongs to someone else")
         if st.st_size > maximum:
             raise _refused()
         return fd, st
@@ -545,12 +545,33 @@ def sessions() -> list[User]:
     return users
 
 
+def _load_before() -> None:
+    """Loads what the code inside impersonating() uses, while the thread is still SYSTEM."""
+    import ctypes
+    import ctypes.wintypes  # noqa: F401
+
+    _refused()  # the catalog of the texts
+    if sys.platform == "win32":
+        import msvcrt  # noqa: F401
+
+        import win32security  # noqa: F401
+
+        for name in ("kernel32", "shell32", "ole32"):
+            ctypes.WinDLL(name)
+
+
 @contextmanager
 def impersonating(user: User) -> Iterator[Path]:
     """This thread runs as the user (ImpersonateLoggedOnUser) until the end of the block, then as SYSTEM again
-    (RevertToSelf). It gives his %LOCALAPPDATA%, as Windows knows it for his token."""
+    (RevertToSelf). It gives his %LOCALAPPDATA%, as Windows knows it for his token.
+
+    Inside the block files are opened and nothing else. Windows looks up C: in the drive map of the logon session the
+    thread acts for, and the user can change his: an import, or a traceback (Python reads the source lines again, and
+    the encoding a source declares is an import too) would then run his code as SYSTEM. So no log and no import in
+    there: _load_before() has loaded the modules, and a refusal carries its reason out (Refused.why, _logged)."""
     if sys.platform != "win32":
         raise OSError("Impersonation is Windows only")
+    _load_before()
     import win32security
 
     win32security.ImpersonateLoggedOnUser(user.token)
@@ -561,6 +582,17 @@ def impersonating(user: User) -> Iterator[Path]:
         yield local
     finally:
         win32security.RevertToSelf()
+
+
+@contextmanager
+def _logged(sid: str) -> Iterator[None]:
+    """Around an impersonating() block: the reason of a refusal goes to the log once the thread is SYSTEM again."""
+    try:
+        yield
+    except Refused as e:
+        if e.why:
+            log.warning("Request of %s: %s", sid, e.why)
+        raise
 
 
 def _inbox(local: Path) -> Path:
@@ -616,7 +648,7 @@ def _timed(work: Callable[[threading.Event], object], sid: str, seconds: float |
 
 def _read_request(user: User, cancelled: threading.Event) -> tuple[int, bytes] | None:
     """(time, content) of the user's richiesta.json, opened as him and read as SYSTEM; None if there is none."""
-    with impersonating(user) as local:
+    with _logged(user.sid), impersonating(user) as local:
         try:
             fd, st = _open_checked(_inbox(local) / REQUEST, user.sid, MAX_REQUEST)
         except FileNotFoundError:
@@ -634,7 +666,7 @@ def _open_all(user: User, files: dict[str, int], cancelled: threading.Event) -> 
     """The files of a request opened as the user: (name, maximum, descriptor, size)."""
     opened: list[tuple[str, int, int, int]] = []
     try:
-        with impersonating(user) as local:
+        with _logged(user.sid), impersonating(user) as local:
             for name, maximum in files.items():
                 try:
                     fd, st = _open_checked(_inbox(local) / name, user.sid, maximum)
