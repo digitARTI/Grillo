@@ -207,7 +207,7 @@ class _Asker:
         self._jobs: queue.SimpleQueue | None = None
         self._thread: threading.Thread | None = None
         self._abandoned: list[threading.Thread] = []
-        self.late = False  # the last question had no answer in time
+        self.late = False  # the last question had no answer, after a long wait
 
     def _worker(self, jobs: queue.SimpleQueue) -> None:
         while True:
@@ -237,7 +237,7 @@ class _Asker:
                 self._thread.start()
             jobs = self._jobs
         box: list = []
-        done = threading.Event()
+        done, started = threading.Event(), time.perf_counter()
         jobs.put((fn, box, done))
         if not done.wait(wait):
             with self._lock:
@@ -247,8 +247,9 @@ class _Asker:
                 self.late = True
             log.warning("UI Automation did not answer within %.1f s: question abandoned", wait)
             return None
-        self.late = False
         ok, value = box[0]
+        # UI Automation gives up by itself after CONNECTION_WAIT, and the question then fails or finds nothing.
+        self.late = (not ok or value is None) and time.perf_counter() - started >= CONNECTION_WAIT / 1000
         if not ok:
             raise value
         return value

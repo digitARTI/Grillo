@@ -29,6 +29,18 @@ def test_the_asker_remembers_that_the_last_question_had_no_answer():
     stuck.set()
 
 
+def test_a_question_that_fails_after_a_long_wait_counts_as_without_an_answer(monkeypatch):
+    """UI Automation gives up by itself after CONNECTION_WAIT, before the asker does."""
+    monkeypatch.setattr(shared, "CONNECTION_WAIT", 100)
+    asker = shared._Asker("prova")
+    asker.ask(lambda: time.sleep(0.12), 1.0)
+    assert asker.late
+    with pytest.raises(ValueError):
+        asker.ask(lambda: (_ for _ in ()).throw(ValueError()), 1.0)
+    assert not asker.late                        # an error at once is an answer
+    assert asker.ask(lambda: time.sleep(0.12) or 5, 1.0) == 5 and not asker.late
+
+
 def test_a_question_inside_a_question_does_not_wait_for_itself():
     asker = shared._Asker("prova")
     assert asker.ask(lambda: asker.ask(lambda: 3, 0.5), 1.0) == 3 and not asker.late
@@ -83,6 +95,20 @@ def test_a_late_answer_is_not_asked_for_for_ever(looking, monkeypatch):
     looking.state.stalled = True
     looking.look()
     assert looking.said == ["Contabilità non risponde"] and looking._verify == 0.0
+
+
+def test_one_slow_question_is_not_yet_a_program_that_does_not_answer(looking):
+    looking.state.stalled = True                              # an application that is starting
+    looking.look()
+    assert looking.said == [] and looking._verify > 0
+
+
+def test_the_wait_counts_from_the_start_of_the_question(looking, monkeypatch):
+    monkeypatch.setattr(reader, "NO_ANSWER", 0.1)
+    looking.state.stalled = True
+    looking._focus_now = lambda: time.sleep(0.12)
+    looking.look()
+    assert looking.said == ["Contabilità non risponde"] and looking._verify > time.perf_counter()
 
 
 def test_when_the_program_is_back_the_focus_is_said_again(looking):

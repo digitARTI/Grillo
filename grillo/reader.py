@@ -1750,6 +1750,7 @@ class Reader:
             return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
         if platform.MAC and self.with_voiceover:
             return  # VoiceOver reads, and the keys are its own
+        asked = time.perf_counter()
         d = self._focus_now()
         window = _foreground()
         if platform.MAC:
@@ -1769,14 +1770,17 @@ class Reader:
             # The application does not respond (it is starting, it is busy): it retries for a while, instead of
             # staying silent until another event arrives.
             now = time.perf_counter()
-            self._mute_since = self._mute_since or now
-            if events.stalled():
+            self._mute_since = self._mute_since or asked
+            hung, silence = events.hung(), now - self._mute_since
+            if hung or (events.stalled() and silence >= NO_ANSWER):
                 if window != self._stalled:
                     self._stalled = window
                     self.voice.say(_stalled_warning(_title(window)), since=self._key_at)
-                if events.hung():
-                    self._verify = now + HUNG_LOOK  # looking costs nothing: the focus is said when it is back
-                    return
+                # Looking at a hung program costs nothing, and the focus is said when it is back. Otherwise every look
+                # costs the whole wait: only until Windows has had the time to say that it is hung (5 s).
+                if hung or silence < 2 * NO_ANSWER:
+                    self._verify = now + HUNG_LOOK
+                return
             if now - self._mute_since < NO_ANSWER:
                 self._verify = now + 0.1
             return

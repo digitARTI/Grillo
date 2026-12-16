@@ -189,6 +189,14 @@ touchpad](#il-rotore-sul-touchpad))
   `READER_RATE` (da -10 a 10) e `READER_VOLUME` valgono per tutti i motori. Su Windows la voce si sceglie alla
   prima installazione, tra quelle trovate in Windows, o nella prima pagina della procedura guidata. Chi aveva già
   Grillo con Piper tiene Piper ([installatore.md](installatore.md#voci-e-modelli-a-richiesta)).
+  - Un testo lungo viene sintetizzato a pezzi (con Piper al massimo 12 parole, con le altre voci 40, tagliando alla
+    punteggiatura quando c'è): così un tasto non aspetta mai la fine di una frase lunga. La lettura continua tiene
+    pronti al massimo 12 secondi di audio.
+  - Se l'uscita audio sparisce (cuffie spente), dopo circa due secondi la voce riprende dall'uscita che c'è in quel
+    momento: quella scelta, se c'è, altrimenti quella predefinita. Non torna da sola su un'uscita che ricompare più
+    tardi mentre un'altra sta suonando.
+- **Un programma che non risponde**: dopo circa tre secondi senza risposta Grillo dice «... non risponde», una volta
+  sola, e non lo aspetta più a ogni tasto. Quando il programma torna, dice dove sei.
 - Nei campi e nei documenti le frecce leggono quello che c'è al cursore: il carattere con destra
   e sinistra, la parola con Ctrl, la riga con su e giù.
 - Dice da solo quello che le applicazioni annunciano: le notifiche di Windows, gli avvisi che

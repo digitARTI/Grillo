@@ -20,7 +20,8 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
 - **Grillo+D, Grillo+R**: describes or summarizes the screen (the reader collects, the assistant asks the model)
 - **Grillo+H**: says the last answer again
 - **Grillo+U**: checks for a new version of Grillo and installs it (see [updates](updates.md))
-- **Grillo+Esc**: stops the assistant's work
+- **Grillo+Esc**: stops the assistant's work: at once while the model is answering, otherwise when the action in
+  progress has finished
 - **Grillo+N**: the Grillo menu: settings, commands, dictionary, history, overlay, diagnostics
 - **Grillo+Q twice**: closes Grillo
 - **Control, or any key**: silences reading and answer

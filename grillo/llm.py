@@ -172,25 +172,28 @@ class _Call:
 
     def stop(self) -> None:
         self._stopped.set()
-        self._arrived.put(("stop", None))
+        self._give("stop")
+
+    def _give(self, kind: str, what=None) -> None:
+        self._arrived.put((kind, what))
 
     def _run(self, api, stream: bool, kw: dict) -> None:
         try:
             if not stream:
-                return self._arrived.put(("item", provider.create(api, "cervello", **kw)))
+                return self._give("item", provider.create(api, "cervello", **kw))
             answer = provider.create(api, "cervello", stream=True, **kw)
             for chunk in () if self._stopped.is_set() else answer:
                 if self._stopped.is_set():
                     break
-                self._arrived.put(("item", chunk))
+                self._give("item", chunk)
             if self._stopped.is_set():
                 answer.close()
         except Exception as e:
             if self._stopped.is_set():
                 log.debug("The cancelled call ended with an error", exc_info=True)
-            self._arrived.put(("error", e))
+            self._give("error", e)
         finally:
-            self._arrived.put(("end", None))
+            self._give("end")
 
     def __iter__(self):
         while True:

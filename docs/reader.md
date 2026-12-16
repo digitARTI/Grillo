@@ -189,6 +189,14 @@ touchpad](#the-rotor-on-the-touchpad))
   `READER_RATE` (from -10 to 10) and `READER_VOLUME` apply to every engine. On Windows the voice is chosen at the
   first install, among those found in Windows, or on the first page of the guided setup. Whoever already had Grillo
   with Piper keeps Piper ([installer.md](installer.md#voices-and-models-on-request)).
+  - A long text is synthesized in pieces (with Piper at most 12 words, with the other voices 40, cut at the
+    punctuation when there is some), so a key is never kept waiting by a long sentence. Continuous reading keeps at
+    most 12 seconds of sound ready.
+  - If the audio output vanishes (headphones turned off), after about two seconds the voice goes on from the output
+    that is there now: the chosen one, if it is there, otherwise the default one. It does not go back by itself to
+    an output that returns later while another one is playing.
+- **A program that does not answer**: after about three seconds without an answer Grillo says «... is not
+  responding», once, and no longer waits for it at every key. When the program is back it says where you are.
 - In fields and documents the arrow keys read what is at the cursor: the character with right and left, the
   word with Ctrl, the line with up and down.
 - It says by itself what applications announce: Windows notifications, the notices that apps send to screen
