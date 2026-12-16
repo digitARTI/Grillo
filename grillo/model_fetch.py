@@ -37,6 +37,9 @@ REQUEST = "richiesta.json"
 VERSION = 1
 MAX_FILE = 4096
 RETRIES = (60.0, 300.0, 900.0, 3600.0)   # seconds between the tries without network; then the last one again
+# The settings that change which items are needed (wanted): a change of one made by the person brings a download.
+KEYS = frozenset({"general.start_assistant", "assistant.voice_engine", "assistant.voice_piper", "reader.engine",
+                  "reader.voice_piper"})
 
 
 def _voice(item: str) -> dict | None:
@@ -87,6 +90,20 @@ def for_reader(read: Callable[[str], Any], default_voice: str) -> list[str]:
 def wanted(read: Callable[[str], Any], default_voice: str) -> list[str]:
     """Every item the settings use, in the order of the download, once each."""
     return _unique(for_assistant(read, default_voice) + for_reader(read, default_voice))
+
+
+def brought(keys: set[str], read: Callable[[str], Any], default_voice: str) -> list[str]:
+    """What a change of these KEYS brings, with the values of read: turning the assistant on, everything the settings
+    use; its voice, its voice items; the reader's, the reader's Piper voice. The supervisor asks for it (also what is
+    on the disk: missing() says what is not), the settings window confirms its megabytes first."""
+    items = []
+    if "general.start_assistant" in keys and read("general.start_assistant"):
+        items += wanted(read, default_voice)
+    if keys & {"assistant.voice_engine", "assistant.voice_piper"}:
+        items += [i for i in for_assistant(read, default_voice) if i == "kokoro" or i.startswith(PIPER)]
+    if keys & {"reader.engine", "reader.voice_piper"}:
+        items += for_reader(read, default_voice)
+    return _unique(items)
 
 
 def _present(item: str) -> bool:
@@ -194,17 +211,21 @@ class Fetcher:
             return list(self._load())
 
     def request(self, items: list[str]) -> None:
-        """Adds to the request what of items is missing; nothing, if everything is there."""
+        """Adds to the request what of items is missing; nothing, if everything is there. Asking again for what is
+        already asked for (the menu item) tries it now, and the waits start again from the shortest."""
         with self._lock:
             current = self._load()
-            new = missing([i for i in _unique(items) if _known(i) and i not in current])
-            if not new:
+            asked = [i for i in _unique(items) if _known(i)]
+            new = missing([i for i in asked if i not in current])
+            again = [i for i in asked if i in current]
+            if not new and not again:
                 return
-            self._items = _sorted(current + new)
+            if new:
+                self._items = _sorted(current + new)
+                _save(self._items)
             self._no_room, self._failures = False, 0
             self._requests += 1
-            _save(self._items)
-        log.info("Models asked for: %s", ", ".join(new))
+        log.info("Models asked for: %s", ", ".join(new + again))
         self._wake.set()
 
     def limit(self, items: list[str]) -> None:

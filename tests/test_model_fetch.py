@@ -330,6 +330,52 @@ def test_a_new_request_starts_the_waits_again(disk):
     assert pauses == [60, 300, 60, 300]
 
 
+def test_asking_again_for_what_waits_starts_the_waits_again(disk):
+    pauses = []
+
+    def download(item, stopped):
+        raise DownloadError("No network.")
+
+    f = fetcher(disk, download=download)
+
+    def pause(seconds):
+        pauses.append(seconds)
+        if len(pauses) == 2:
+            f.request(["whisper"])   # the menu item, for what is already asked for
+        if len(pauses) == 4:
+            f.stop.set()
+
+    f._pause = pause
+    f.request(["whisper"])
+    run(f, lambda: len(pauses) >= 4)
+    assert pauses == [60, 300, 60, 300]
+
+
+def test_asking_again_for_what_waits_ends_the_wait_at_once(disk):
+    calls = []
+
+    def download(item, stopped):
+        calls.append(item)
+        if len(calls) == 1:
+            raise DownloadError("No network.")
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download)
+    f.request(["whisper"])
+    t = threading.Thread(target=f.loop, daemon=True)
+    t.start()
+    end = time.monotonic() + 5
+    while not calls and time.monotonic() < end:
+        time.sleep(0.01)
+    time.sleep(0.1)          # waiting a minute now
+    f.request(["whisper"])
+    while "whisper" not in disk.present and time.monotonic() < end:
+        time.sleep(0.01)
+    f.stop.set()
+    t.join(5)
+    assert disk.downloads == ["whisper"] and not t.is_alive()
+
+
 def test_a_request_during_a_download_with_no_room_is_not_lost(disk):
     def download(item, stopped):
         if item == "kokoro":

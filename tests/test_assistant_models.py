@@ -152,7 +152,7 @@ def test_on_windows_kokoro_and_whisper_small_never_download_by_themselves(folder
     monkeypatch.setitem(sys.modules, "piper", SimpleNamespace(PiperVoice=None))   # no Piper voice on the disk either
     assert _speaker(tts, monkeypatch)._kokoro is None
     assert kokoro == []
-    assert not (folders.root / "modelli" / "kokoro").exists() and not (folders.data / "kokoro").exists()
+    assert not (folders.root / "kokoro").exists() and not (folders.data / "kokoro").exists()
 
 
 def test_another_whisper_still_downloads(folders, monkeypatch, whisper):

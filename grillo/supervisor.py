@@ -41,8 +41,7 @@ SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortc
 CHILD_FLAGS = {"nucleo": "--core", "assistente": "--assistant", "interfaccia": "--interface"}
 # The settings that change which models and voices are needed (model_fetch.wanted): a change of one of them made by the
 # person in the window (which confirms the megabytes first) asks for what it brings and is missing (_models_wanted).
-MODEL_KEYS = frozenset({"general.start_assistant", "assistant.voice_engine", "assistant.voice_piper", "reader.engine",
-                        "reader.voice_piper"})
+MODEL_KEYS = model_fetch.KEYS
 # Where a value of one of them must come from to be a request: the person's own file, or the default it went back to;
 # not a policy of the machine nor the environment.
 OWN_ORIGINS = ("utente", "predefinita")
@@ -606,15 +605,7 @@ class Supervisor:
         if "general.start_assistant" in keys and not read("general.start_assistant"):
             self.fetcher.limit(self.fetcher.wanted())
         own = {k for k in keys & MODEL_KEYS if settings.SETTINGS.origin(k) in OWN_ORIGINS}
-        assistant = model_fetch.for_assistant(read, default)
-        items = []
-        if "general.start_assistant" in own and read("general.start_assistant"):
-            items += model_fetch.wanted(read, default)
-        if own & {"assistant.voice_engine", "assistant.voice_piper"}:
-            items += [i for i in assistant if i == "kokoro" or i.startswith(model_fetch.PIPER)]
-        if own & {"reader.engine", "reader.voice_piper"}:
-            items += model_fetch.for_reader(read, default)
-        self.fetcher.request(model_fetch.missing(items))
+        self.fetcher.request(model_fetch.missing(model_fetch.brought(own, read, default)))
         if own != keys & MODEL_KEYS:
             self.fetcher.tell_what_is_missing()
 

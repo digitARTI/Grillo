@@ -9,14 +9,17 @@ would silence it). The choices take effect at the end, with
 """
 
 import logging
+import sys
 import threading
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-                               QSpinBox, QWizard, QWizardPage)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QMessageBox, QPushButton, QSpinBox, QWizard, QWizardPage)
 
 from .. import settings as I
+from .. import voices as V
 from ..i18n import _, ngettext
+from ..languages import is_voice_language, profile
 from ..settings import read
 from ..keys import GRILLO_KEYS
 from .settings_window import fill_devices, name_widget
@@ -53,6 +56,7 @@ class _Page(QWizardPage):
 
 class _AssistantPage(_Page):
     def initializePage(self) -> None:
+        self.guide.assistant.setText(self.guide.assistant_text())  # the voice chosen before may change the megabytes
         super().initializePage()
         self.guide.find_models(by_itself=True, announce=False)  # silent: the page is speaking
 
@@ -78,6 +82,26 @@ class Guide(QWizard):
                     "and an assistant does things for you when you ask by voice. Here you choose the few things "
                     "needed to start: Next to go on, Escape to leave everything as it is."))
         self.addPage(p)
+
+        # The voice, if nobody chose it: the installer asks it only at the first install, of the account that installs.
+        self.voice, self._voice_shown = None, None
+        found = self._found_voices() if I.SETTINGS.origin("reader.engine") == "predefinita" else []
+        if found:
+            p = _Page(self, _("Grillo's voice"), _("Choose the voice Grillo speaks with, among those found in Windows: "
+                        "move with the arrows and Grillo reads their names. Other voices, Piper among them, are in "
+                        "the settings: Grillo menu, Settings, Reader voice."))
+            self.voice = QListWidget()
+            names = [e["nome"] for e in found]
+            for e in found:
+                twice = names.count(e["nome"]) > 1   # the same name in two engines: the engine says which one
+                row = QListWidgetItem(f"{e['nome']} ({self._engine_name(e['famiglia'])})" if twice else e["nome"])
+                row.setData(Qt.UserRole, (e["famiglia"], e["nome"]))
+                self.voice.addItem(row)
+            self.voice.setCurrentRow(self._current_voice(found))
+            self._voice_shown = self.voice.currentRow()
+            name_widget(self.voice, _("Voice"))
+            p.form.addRow(_("&Voice:"), self.voice)
+            self.addPage(p)
 
         p = _Page(self, _("The Grillo key"), _("Held down together with another key, it gives commands to Grillo, "
                     "as in NVDA. For example Grillo plus T reads the window title. If you also use NVDA, JAWS or "
@@ -117,10 +141,12 @@ class Guide(QWizard):
         p = _AssistantPage(self, _("The assistant"), _(
             "The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
             "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it here "
-            "and press Test the connection. The key stays in the Windows credentials of your user. If you do not "
-            "need the assistant, uncheck the check box: Grillo stays a screen reader, without the network."))
-        self.assistant = QCheckBox(_("Use the &assistant too"))
+            "and press Test the connection. The key stays in the Windows credentials of your user. To use the "
+            "assistant, check the check box: what it needs and is missing is downloaded in the background after "
+            "Finish. Without it Grillo stays a screen reader, without the network."))
+        self.assistant = QCheckBox()
         self.assistant.setChecked(read("general.start_assistant"))
+        self.assistant.setText(self.assistant_text())
         spec = I.SCHEMA["engines.brain.service"]
         self.service = QComboBox()
         for s, name in zip(spec.choices, spec.choice_texts()):
@@ -184,6 +210,64 @@ class Guide(QWizard):
         self.addPage(_Page(self, _("Done"), _("Press Finish to save. Grillo plus N opens the Grillo menu, with the "
                                               "settings and this guide; Grillo plus 1 opens the commands.")))
         self.resize(620, 420)
+
+    @staticmethod
+    def _found_voices() -> list[dict]:
+        """The Windows voices found (voices.listing): those of Grillo's language first, each group by engine and
+        name. None off Windows, where the Mac keeps its voice."""
+        if sys.platform != "win32":
+            return []
+        try:
+            found = [e for e in V.listing() if e.get("nome") and e.get("famiglia") in V.FAMILIES]
+        except Exception:
+            log.exception("Windows voices not listed")
+            return []
+        families = list(V.FAMILIES)
+        return sorted(found, key=lambda e: (not is_voice_language(str(e.get("lingua") or "")),
+                                            str(e["nome"]).casefold(), families.index(e["famiglia"])))
+
+    @staticmethod
+    def _engine_name(family: str) -> str:
+        spec = I.SCHEMA["reader.engine"]
+        return spec.choice_texts()[spec.choices.index(family)]
+
+    @staticmethod
+    def _current_voice(found: list[dict]) -> int:
+        """The row of the voice the reader speaks with now: the chosen one of its engine, otherwise (the default) the
+        first of that engine in Grillo's language, as the reader chooses it."""
+        family = read("reader.engine")
+        rows = [i for i, e in enumerate(found) if e["famiglia"] == family]
+        if not rows:
+            return 0
+        position = V.locate([found[i]["nome"] for i in rows], str(read(V.FAMILIES[family]) or ""))
+        return rows[position or 0]
+
+    def _voice_choice(self) -> dict:
+        """The engine and the voice chosen on the voice page; nothing if it is not there or the voice is the one shown
+        at first (the reader keeps speaking as it does)."""
+        if self.voice is None or self.voice.currentItem() is None or self.voice.currentRow() == self._voice_shown:
+            return {}
+        family, name = self.voice.currentItem().data(Qt.UserRole)
+        return {"reader.engine": family, V.FAMILIES[family]: name}
+
+    def assistant_text(self) -> str:
+        """The assistant's box, with the megabytes it downloads if ticking it brings a download (finishing the guide
+        with the box ticked is the request: the supervisor asks for what is missing)."""
+        text = _("Use the &assistant too")
+        if read("general.start_assistant"):
+            return text   # already on: ticking it asks for nothing
+        from .. import model_fetch
+
+        values = {**self._voice_choice(), "general.start_assistant": True}
+        try:
+            items = model_fetch.missing(model_fetch.brought({"general.start_assistant"},
+                                                            lambda k: values[k] if k in values else read(k),
+                                                            profile().piper_voice))
+            mb = model_fetch.megabytes(items)
+        except Exception:
+            log.exception("Models of the assistant")
+            return text
+        return _("Use the &assistant too (it downloads about {mb} megabytes)").format(mb=mb) if items else text
 
     def _key_placeholder(self) -> None:
         service = self.service.currentData()
@@ -274,7 +358,7 @@ class Guide(QWizard):
                "general.start_assistant": self.assistant.isChecked(),
                "engines.brain.service": service, "listening.microphone": self.microphone.currentData(),
                "audio.speech_output": self.output.currentData()}
-        return {**out, **self._engine()}
+        return {**out, **self._voice_choice(), **self._engine()}
 
     def _engine(self) -> dict:
         """Service, address, key and model of the brain as they are written on the page."""
@@ -287,12 +371,13 @@ class Guide(QWizard):
         return out
 
     def _save(self, choices: dict) -> list[str]:
+        """Saves what changed; the engine chosen on the voice page always: from now on it is the person's own."""
         changed_ones = []
         for k, v in choices.items():
             if I.SETTINGS.locked(k) or I.SETTINGS.origin(k) == "ambiente":
                 continue
             try:
-                if I.SCHEMA[k].kind == "segreto" or v != I.SETTINGS.value(k):
+                if I.SCHEMA[k].kind == "segreto" or k == "reader.engine" or v != I.SETTINGS.value(k):
                     I.SETTINGS.set(k, v)
                     changed_ones.append(k)
             except (ValueError, I.Locked) as e:

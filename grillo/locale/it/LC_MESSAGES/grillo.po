@@ -168,6 +168,10 @@ msgstr "&Prova"
 msgid "&Update Grillo"
 msgstr "&Aggiorna Grillo"
 
+#: grillo/ui/guide.py
+msgid "&Voice:"
+msgstr "&Voce:"
+
 #: grillo/ui/windows.py
 msgid "(changed)"
 msgstr "(cambiato)"
@@ -721,6 +725,16 @@ msgstr "Scegli il modello del cervello."
 msgid "Choose the model with the arrow keys in the Model field."
 msgstr "Scegli il modello con le frecce nel campo Modello."
 
+#: grillo/ui/guide.py
+msgid ""
+"Choose the voice Grillo speaks with, among those found in Windows: move with the arrows and "
+"Grillo reads their names. Other voices, Piper among them, are in the settings: Grillo menu, "
+"Settings, Reader voice."
+msgstr ""
+"Scegli la voce con cui parla Grillo, tra quelle trovate in Windows: spostati con le frecce e "
+"Grillo ne legge i nomi. Altre voci, tra cui Piper, sono nelle impostazioni: menu di Grillo, "
+"Impostazioni, Voce del lettore."
+
 #: grillo/ui/settings_window.py
 msgid "Clear"
 msgstr "Cancella"
@@ -1065,7 +1079,11 @@ msgstr "Freccia giù, freccia su"
 msgid "Download of {voice} stopped"
 msgstr "Scaricamento di {voice} interrotto"
 
-#: grillo/assistant.py grillo/model_fetch.py
+#: grillo/ui/__init__.py
+msgid "Download the &missing models…"
+msgstr "Scarica i &modelli mancanti…"
+
+#: grillo/assistant.py grillo/model_fetch.py grillo/ui/__init__.py
 msgid "Download the missing models"
 msgstr "Scarica i modelli mancanti"
 
@@ -1073,20 +1091,6 @@ msgstr "Scarica i modelli mancanti"
 #, python-brace-format
 msgid "Downloading Grillo {version}."
 msgstr "Scarico Grillo {version}."
-
-#: grillo/ui/settings_window.py
-msgid "Downloading the voice"
-msgstr "Scarico la voce"
-
-#: grillo/ui/settings_window.py
-#, python-brace-format
-msgid "Downloading {names}"
-msgstr "Scarico {names}"
-
-#: grillo/ui/settings_window.py
-#, python-brace-format
-msgid "Downloading {names}…"
-msgstr "Scarico {names}…"
 
 #: grillo/settings.py
 msgid "Empty: like the service; no for the models that do not accept it."
@@ -1581,6 +1585,10 @@ msgstr ""
 msgid "Grillo's keyboard works again."
 msgstr "La tastiera di Grillo si era staccata: ora funziona di nuovo."
 
+#: grillo/ui/guide.py
+msgid "Grillo's voice"
+msgstr "La voce di Grillo"
+
 #: grillo/installa.py
 #, python-brace-format
 msgid ""
@@ -1727,11 +1735,11 @@ msgstr "Sto scaricando l'installatore: {percent} per cento."
 #: grillo/model_fetch.py
 #, python-brace-format
 msgid ""
-"I am downloading what your settings need, about {mb} megabytes. You can "
-"keep working: I will tell you when it is ready."
+"I am downloading what your settings need, about {mb} megabytes. You can keep working: I will tell"
+" you when it is ready."
 msgstr ""
-"Scarico quello che serve alle tue impostazioni, circa {mb} megabyte. Puoi"
-" continuare a lavorare: ti avviso quando è pronto."
+"Scarico quello che serve alle tue impostazioni, circa {mb} megabyte. Puoi continuare a lavorare: "
+"ti avviso quando è pronto."
 
 #: grillo/updater.py
 msgid "I am going back to the previous version. I am restarting, I will be back in a few seconds."
@@ -1802,10 +1810,6 @@ msgstr "Sullo schermo non leggo scritte."
 #: grillo/updater.py
 msgid "I cannot check for updates now. Try again later."
 msgstr "Non riesco a controllare gli aggiornamenti adesso. Riprova più tardi."
-
-#: grillo/ui/settings_window.py
-msgid "I cannot download the voice."
-msgstr "Non riesco a scaricare la voce."
 
 #: grillo/ui/windows.py
 #, python-brace-format
@@ -2296,6 +2300,10 @@ msgstr "Modello"
 msgid "Model ({role})"
 msgstr "Modello ({role})"
 
+#: grillo/ui/settings_window.py
+msgid "Models to download"
+msgstr "Modelli da scaricare"
+
 #: grillo/reader.py
 msgid "Monday"
 msgstr "lunedì"
@@ -2431,6 +2439,10 @@ msgstr "Non disponibile sulle richieste di Windows."
 #: grillo/reader.py
 msgid "Nothing inside"
 msgstr "Non contiene altro"
+
+#: grillo/ui/__init__.py
+msgid "Nothing is missing: your settings have what they need."
+msgstr "Non manca niente: le tue impostazioni hanno quello che serve."
 
 #: grillo/reader.py
 #, python-brace-format
@@ -3270,12 +3282,8 @@ msgstr "Qualcosa è andato storto."
 
 #: grillo/model_fetch.py
 #, python-brace-format
-msgid ""
-"Something your settings need is missing. To download it, choose {item} in"
-" the Grillo menu."
-msgstr ""
-"Manca qualcosa che serve alle tue impostazioni. Per scaricarlo, scegli "
-"{item} nel menu di Grillo."
+msgid "Something your settings need is missing. To download it, choose {item} in the Grillo menu."
+msgstr "Manca qualcosa che serve alle tue impostazioni. Per scaricarlo, scegli {item} nel menu di Grillo."
 
 #: grillo/llm.py
 msgid "Sorry, I got muddled. Can you say it again?"
@@ -3614,14 +3622,15 @@ msgstr ""
 msgid ""
 "The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
 "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it "
-"here and press Test the connection. The key stays in the Windows credentials of your user. If you"
-" do not need the assistant, uncheck the check box: Grillo stays a screen reader, without the "
-"network."
+"here and press Test the connection. The key stays in the Windows credentials of your user. To use"
+" the assistant, check the check box: what it needs and is missing is downloaded in the background"
+" after Finish. Without it Grillo stays a screen reader, without the network."
 msgstr ""
 "L'assistente capisce quello che chiedi a voce e lo fa sul PC: serve un servizio di intelligenza "
 "artificiale con la tua chiave personale, che ti dà chi ti ha dato Grillo. Scrivila qui e premi "
-"Prova il collegamento. La chiave resta nelle credenziali di Windows del tuo utente. Se "
-"l'assistente non ti serve, togli la spunta: Grillo resta un lettore di schermo, senza rete."
+"Prova il collegamento. La chiave resta nelle credenziali di Windows del tuo utente. Per usare "
+"l'assistente, metti la spunta: quello che gli serve e manca si scarica in sottofondo dopo Fine. "
+"Senza, Grillo resta un lettore di schermo, senza rete."
 
 #: grillo/assistant.py
 #, python-brace-format
@@ -3965,17 +3974,6 @@ msgid_plural "The voices {names} are available."
 msgstr[0] "È disponibile la voce {names}."
 msgstr[1] "Sono disponibili le voci {names}."
 
-#: grillo/ui/settings_window.py
-#, python-brace-format
-msgid ""
-"The voice {names} is not on the PC. Shall I download it now from Hugging Face? It is about {mb} "
-"megabytes."
-msgid_plural ""
-"The voices {names} are not on the PC. Shall I download them now from Hugging Face? They are about"
-" {mb} megabytes."
-msgstr[0] "La voce {names} non è sul PC. La scarico adesso da Hugging Face? Sono circa {mb} megabyte."
-msgstr[1] "Le voci {names} non sono sul PC. Le scarico adesso da Hugging Face? Sono circa {mb} megabyte."
-
 #: grillo/reader.py
 msgid "The window has changed: exploration closed"
 msgstr "La finestra è cambiata: esplorazione chiusa"
@@ -4077,6 +4075,15 @@ msgstr "Ci penso..."
 #: grillo/overlay.py
 msgid "Thinking…"
 msgstr "Ci penso…"
+
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid ""
+"This change needs about {mb} megabytes, downloaded from the internet in the background: Grillo "
+"tells you when they are ready. Shall I download them? With No the setting stays as it was."
+msgstr ""
+"Questa modifica ha bisogno di circa {mb} megabyte, scaricati da internet in sottofondo: Grillo ti"
+" avvisa quando sono pronti. Li scarico? Con No l'impostazione resta com'era."
 
 #: grillo/ui/windows.py
 msgid "This command already has its basic key"
@@ -4330,6 +4337,11 @@ msgstr "Usa una barra braille"
 msgid "Use the &assistant too"
 msgstr "Usa anche l'a&ssistente"
 
+#: grillo/ui/guide.py
+#, python-brace-format
+msgid "Use the &assistant too (it downloads about {mb} megabytes)"
+msgstr "Usa anche l'a&ssistente (scarica circa {mb} megabyte)"
+
 #: grillo/settings.py
 #, python-brace-format
 msgid "User's file: {file}"
@@ -4343,24 +4355,17 @@ msgstr "V, tenuto premuto"
 msgid "Vision service"
 msgstr "Servizio della vista"
 
+#: grillo/ui/guide.py
+msgid "Voice"
+msgstr "Voce"
+
 #: grillo/commands.py
 msgid "Voice and echo"
 msgstr "Voce ed eco"
 
-#: grillo/ui/settings_window.py
-#, python-brace-format
-msgid "Voice downloaded: {names}"
-msgid_plural "Voices downloaded: {names}"
-msgstr[0] "Voce scaricata: {names}"
-msgstr[1] "Voci scaricate: {names}"
-
 #: grillo/settings.py
 msgid "Voice engine"
 msgstr "Motore della voce"
-
-#: grillo/ui/settings_window.py
-msgid "Voice not downloaded"
-msgstr "Voce non scaricata"
 
 #: grillo/updater.py
 #, python-brace-format
@@ -4372,10 +4377,6 @@ msgstr[1] "Voci pronte: {names}. Si scelgono nelle impostazioni, Voce del lettor
 #: grillo/ui/guide.py
 msgid "Voice speed"
 msgstr "Velocità della voce"
-
-#: grillo/ui/settings_window.py
-msgid "Voice to download"
-msgstr "Voce da scaricare"
 
 #: grillo/mac/startup.py grillo/reader.py
 msgid "VoiceOver could not be turned off: two voices will overlap."
@@ -4635,6 +4636,15 @@ msgstr "Hai collegato una barra ALVA di Optelec: Grillo non la sa ancora usare"
 #, python-brace-format
 msgid "You:     {text}"
 msgstr "Tu:     {text}"
+
+#: grillo/ui/__init__.py
+#, python-brace-format
+msgid ""
+"Your settings need about {mb} megabytes that are not on the PC. Shall I download them now? They "
+"are downloaded in the background, and Grillo tells you when they are ready."
+msgstr ""
+"Alle tue impostazioni servono circa {mb} megabyte che non sono sul PC. Li scarico adesso? Si "
+"scaricano in sottofondo, e Grillo ti avvisa quando sono pronti."
 
 #: grillo/settings.py
 msgid "a name is needed, not a path: ignored in this mode"

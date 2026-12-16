@@ -160,6 +160,10 @@ msgstr ""
 msgid "&Update Grillo"
 msgstr ""
 
+#: grillo/ui/guide.py
+msgid "&Voice:"
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid "(changed)"
 msgstr ""
@@ -692,6 +696,13 @@ msgstr ""
 msgid "Choose the model with the arrow keys in the Model field."
 msgstr ""
 
+#: grillo/ui/guide.py
+msgid ""
+"Choose the voice Grillo speaks with, among those found in Windows: move with the arrows and "
+"Grillo reads their names. Other voices, Piper among them, are in the settings: Grillo menu, "
+"Settings, Reader voice."
+msgstr ""
+
 #: grillo/ui/settings_window.py
 msgid "Clear"
 msgstr ""
@@ -1027,27 +1038,17 @@ msgstr ""
 msgid "Download of {voice} stopped"
 msgstr ""
 
-#: grillo/assistant.py grillo/model_fetch.py
+#: grillo/ui/__init__.py
+msgid "Download the &missing models…"
+msgstr ""
+
+#: grillo/assistant.py grillo/model_fetch.py grillo/ui/__init__.py
 msgid "Download the missing models"
 msgstr ""
 
 #: grillo/updater.py
 #, python-brace-format
 msgid "Downloading Grillo {version}."
-msgstr ""
-
-#: grillo/ui/settings_window.py
-msgid "Downloading the voice"
-msgstr ""
-
-#: grillo/ui/settings_window.py
-#, python-brace-format
-msgid "Downloading {names}"
-msgstr ""
-
-#: grillo/ui/settings_window.py
-#, python-brace-format
-msgid "Downloading {names}…"
 msgstr ""
 
 #: grillo/settings.py
@@ -1502,6 +1503,10 @@ msgstr ""
 msgid "Grillo's keyboard works again."
 msgstr ""
 
+#: grillo/ui/guide.py
+msgid "Grillo's voice"
+msgstr ""
+
 #: grillo/installa.py
 #, python-brace-format
 msgid ""
@@ -1627,8 +1632,8 @@ msgstr ""
 #: grillo/model_fetch.py
 #, python-brace-format
 msgid ""
-"I am downloading what your settings need, about {mb} megabytes. You can "
-"keep working: I will tell you when it is ready."
+"I am downloading what your settings need, about {mb} megabytes. You can keep working: I will tell"
+" you when it is ready."
 msgstr ""
 
 #: grillo/updater.py
@@ -1697,10 +1702,6 @@ msgstr ""
 
 #: grillo/updater.py
 msgid "I cannot check for updates now. Try again later."
-msgstr ""
-
-#: grillo/ui/settings_window.py
-msgid "I cannot download the voice."
 msgstr ""
 
 #: grillo/ui/windows.py
@@ -2165,6 +2166,10 @@ msgstr ""
 msgid "Model ({role})"
 msgstr ""
 
+#: grillo/ui/settings_window.py
+msgid "Models to download"
+msgstr ""
+
 #: grillo/reader.py
 msgid "Monday"
 msgstr ""
@@ -2297,6 +2302,10 @@ msgstr ""
 
 #: grillo/reader.py
 msgid "Nothing inside"
+msgstr ""
+
+#: grillo/ui/__init__.py
+msgid "Nothing is missing: your settings have what they need."
 msgstr ""
 
 #: grillo/reader.py
@@ -3113,9 +3122,7 @@ msgstr ""
 
 #: grillo/model_fetch.py
 #, python-brace-format
-msgid ""
-"Something your settings need is missing. To download it, choose {item} in"
-" the Grillo menu."
+msgid "Something your settings need is missing. To download it, choose {item} in the Grillo menu."
 msgstr ""
 
 #: grillo/llm.py
@@ -3441,9 +3448,9 @@ msgstr ""
 msgid ""
 "The assistant understands what you ask by voice and does it on the PC: it needs an artificial "
 "intelligence service with your personal key, which whoever gave you Grillo gives you. Write it "
-"here and press Test the connection. The key stays in the Windows credentials of your user. If you"
-" do not need the assistant, uncheck the check box: Grillo stays a screen reader, without the "
-"network."
+"here and press Test the connection. The key stays in the Windows credentials of your user. To use"
+" the assistant, check the check box: what it needs and is missing is downloaded in the background"
+" after Finish. Without it Grillo stays a screen reader, without the network."
 msgstr ""
 
 #: grillo/assistant.py
@@ -3768,17 +3775,6 @@ msgid_plural "The voices {names} are available."
 msgstr[0] ""
 msgstr[1] ""
 
-#: grillo/ui/settings_window.py
-#, python-brace-format
-msgid ""
-"The voice {names} is not on the PC. Shall I download it now from Hugging Face? It is about {mb} "
-"megabytes."
-msgid_plural ""
-"The voices {names} are not on the PC. Shall I download them now from Hugging Face? They are about"
-" {mb} megabytes."
-msgstr[0] ""
-msgstr[1] ""
-
 #: grillo/reader.py
 msgid "The window has changed: exploration closed"
 msgstr ""
@@ -3875,6 +3871,13 @@ msgstr ""
 
 #: grillo/overlay.py
 msgid "Thinking…"
+msgstr ""
+
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid ""
+"This change needs about {mb} megabytes, downloaded from the internet in the background: Grillo "
+"tells you when they are ready. Shall I download them? With No the setting stays as it was."
 msgstr ""
 
 #: grillo/ui/windows.py
@@ -4113,6 +4116,11 @@ msgstr ""
 msgid "Use the &assistant too"
 msgstr ""
 
+#: grillo/ui/guide.py
+#, python-brace-format
+msgid "Use the &assistant too (it downloads about {mb} megabytes)"
+msgstr ""
+
 #: grillo/settings.py
 #, python-brace-format
 msgid "User's file: {file}"
@@ -4126,23 +4134,16 @@ msgstr ""
 msgid "Vision service"
 msgstr ""
 
+#: grillo/ui/guide.py
+msgid "Voice"
+msgstr ""
+
 #: grillo/commands.py
 msgid "Voice and echo"
 msgstr ""
 
-#: grillo/ui/settings_window.py
-#, python-brace-format
-msgid "Voice downloaded: {names}"
-msgid_plural "Voices downloaded: {names}"
-msgstr[0] ""
-msgstr[1] ""
-
 #: grillo/settings.py
 msgid "Voice engine"
-msgstr ""
-
-#: grillo/ui/settings_window.py
-msgid "Voice not downloaded"
 msgstr ""
 
 #: grillo/updater.py
@@ -4154,10 +4155,6 @@ msgstr[1] ""
 
 #: grillo/ui/guide.py
 msgid "Voice speed"
-msgstr ""
-
-#: grillo/ui/settings_window.py
-msgid "Voice to download"
 msgstr ""
 
 #: grillo/mac/startup.py grillo/reader.py
@@ -4395,6 +4392,13 @@ msgstr ""
 #: grillo/__main__.py
 #, python-brace-format
 msgid "You:     {text}"
+msgstr ""
+
+#: grillo/ui/__init__.py
+#, python-brace-format
+msgid ""
+"Your settings need about {mb} megabytes that are not on the PC. Shall I download them now? They "
+"are downloaded in the background, and Grillo tells you when they are ready."
 msgstr ""
 
 #: grillo/settings.py
