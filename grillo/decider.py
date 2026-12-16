@@ -82,7 +82,7 @@ def _locale(goal: str, options: dict[str, str]) -> tuple[str, float]:
     from . import local_decider
 
     if not local_decider.available():
-        log.warning("Local decider: model %s missing in %s", local_decider.model(), local_decider.FOLDER)
+        log.warning("Local decider: model %s missing in %s", local_decider.model(), local_decider.folder())
         return "0", 0.0
     s = local_decider.choose(goal, options)
     log.info('Local decider for "%s": %s (first %.2f, gap %.2f, %.0f ms; best %s)', goal,

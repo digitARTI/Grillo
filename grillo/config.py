@@ -38,7 +38,8 @@ class Config:
     confirm_wait: int = read("security.confirm_timeout")  # seconds
 
     models_dir: Path = ROOT / "modelli"
-    # Whisper downloads its models at the first use: for an all-users install they go to the user's data.
+    # Where faster-whisper downloads a Whisper at the first use (for an all-users install, the user's data): on Windows
+    # only the sizes other than small, which comes checked from model_fetch.py (see stt.py).
     whisper_dir: Path = (data_dir() / "modelli" / "whisper") if all_users() else (ROOT / "modelli" / "whisper")
 
     @property

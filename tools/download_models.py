@@ -26,22 +26,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from grillo import model_files as M  # noqa: E402
 from grillo import model_urls as U  # noqa: E402
 
 MODELS = ROOT / "modelli"
 LIST = ROOT / "modelli.sha256"
 HF = "https://huggingface.co/{repo}/resolve/{revision}/{file}"
-REVISIONS = {  # commits of the Hugging Face repositories, as of 2026-12-03
-    "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1": "1427fd652930e4ba29e8149678df786c240d8825",
-    "intfloat/multilingual-e5-small": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
-    "Systran/faster-whisper-small": "536b0662742c02347bc0e980a01041f333bce120",
+REVISIONS = {  # commits of the Hugging Face repositories (the assistant's ones are in grillo/model_files.py)
+    M.DECIDER_REPO: M.DECIDER_REVISION,
+    M.CLASSIFIER_REPO: M.CLASSIFIER_REVISION,
+    M.WHISPER_REPO: M.WHISPER_REVISION,
     **U.PIPER_REVISIONS,  # the Piper voices: the same ones Grillo uses to download the missing ones
 }
-# (repo, file in the repo, where it goes under modelli\)
-DECIDER = [("cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", f, f"decisore/mmarco-mMiniLMv2-L12/{f}")
-            for f in ("config.json", "tokenizer.json", "onnx/model_qint8_avx512_vnni.onnx")]
-CLASSIFIER = [("intfloat/multilingual-e5-small", f, f"classificatore/multilingual-e5-small/{f}")
-                  for f in ("onnx/model_qint8_avx512_vnni.onnx", "onnx/tokenizer.json")]
+# What the assistant downloads besides Whisper: the catalog's files (url, where under modelli\)
+CLASSIFIER = M.GROUPS["classificatore"]
+DECIDER = M.GROUPS["decisore"]
+KOKORO = M.GROUPS["kokoro"]
 WHISPER_FILE = ["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"]  # come faster-whisper
 
 
@@ -100,8 +100,8 @@ def files_to_check(reader_only: bool) -> dict[str, Path]:
         return voices
     for p in sorted((MODELS / "kokoro").glob("*")) if (MODELS / "kokoro").is_dir() else []:
         voices[f"kokoro/{p.name}"] = p
-    for _, _, where in CLASSIFIER + DECIDER:
-        voices[where] = MODELS / where
+    for f in CLASSIFIER + DECIDER:
+        voices[f.key] = MODELS / f.path
     for folder in sorted((MODELS / "whisper").glob("models--*/snapshots/*")):
         for p in sorted(folder.iterdir()):
             voices[f"whisper/{folder.parent.parent.name}/{p.name}"] = p
@@ -159,13 +159,13 @@ def main() -> int:
                     MODELS / "piper" / (voice["nome"] + ext))
     if not a.reader_only:
         print("Kokoro voice")
-        for name in (U.KOKORO_MODEL, U.KOKORO_VOICES):
-            download(U.KOKORO_URL.format(name=name), MODELS / "kokoro" / name)
+        for f in KOKORO:
+            download(f.url, MODELS / f.path)
         print("Whisper")
         whisper(read("listening.whisper"))
         print("Spoken-command classifier and decider")
-        for repo, file, where in CLASSIFIER + DECIDER:
-            download(HF.format(repo=repo, revision=REVISIONS[repo], file=file), MODELS / where)
+        for f in CLASSIFIER + DECIDER:
+            download(f.url, MODELS / f.path)
     return check(files_to_check(a.reader_only), a.generate_hash)
 
 

@@ -6,38 +6,43 @@ For people who want to build the package, measure performance or change the code
 
 ## Package for installing
 
-Before building the package you need the models in `modelli\`: `tools\download_models.py` downloads them all (Piper
-and Kokoro voices, Whisper, the classifier of spoken commands and the decider) at locked revisions, and checks every
-file against `modelli.sha256`. It does not download again those already there. The package also contains `LICENSE`,
-`THIRD_PARTY.md` and `SOURCE_CODE.txt`, with the commit it comes from (`--commit SHA` if you do not build from a
-clone).
+The package has no models: Grillo speaks with the Windows voices and downloads the other voices and the assistant's
+models only when the person asks for them, each file checked against `modelli.sha256`
+([installer.md](installer.md#voices-and-models-on-request)). `tools\download_models.py` is for development: it
+downloads them all into `modelli\` (Piper and Kokoro voices, Whisper, the classifier of spoken commands and the
+decider) at locked revisions, and checks every file against `modelli.sha256`. It does not download again those
+already there. The package contains `LICENSE`, `THIRD_PARTY.md`, `modelli.sha256` and `SOURCE_CODE.txt`, with the
+commit it comes from (`--commit SHA` if you do not build from a clone).
 
 ```
 .venv\Scripts\python tools\create_package.py [--zip]
 ```
 
-It creates `dist\Grillo` (about 1.4 GB) with everything needed, without internet:
+It creates `dist\Grillo` with everything needed to read the screen and speak, without internet (the installer made
+from it is about 195 MB):
 - Python and the libraries copied from the `.venv`, that is the same versions tested here, without the parts of Qt
   that are not needed;
 - the code, with the compiled translations (`grillo\locale\*\LC_MESSAGES\grillo.mo`);
-- the models chosen in the settings and the catalog voices: the Piper voices (Italian and English), Whisper and
-  Kokoro. With `--reader-only` there is only Piper, about 1 GB less, and the assistant is off by default
-  (`policies.json`);
 - a `.env` with the settings of this PC **without any key**. Everyone puts their own key in the first start wizard
   or in the settings (Assistant engines), and Grillo keeps it in the Windows Credential Manager of their user.
   Without a key the reader works and the assistant says how to enter one. `create_package.py` stops if the value of
   a key of the development `.env` ends up in the package, and if the `.env` names a voice (`KOKORO_VOICE`,
   `PIPER_VOICE`, `READER_PIPER_VOICE`, `READER_VOICE`): the package is for every language, and an empty voice is the
-  default of the user's language. Choose your own voice in Grillo's settings, not in the `.env`;
+  default of the user's language. Choose your own voice in Grillo's settings, not in the `.env`. The voice engines
+  (`TTS_BACKEND`, `READER_ENGINE` and their old names) are left out: the defaults, the Windows voices, apply;
 - «Install Grillo.cmd» and `README.txt` (English, then Italian).
 
+`--reader-only` (`--solo-lettore`), which used to leave out the assistant's models, is still accepted and changes
+nothing.
+
 Whoever installs opens «Install Grillo.cmd» and clicks Install ([grillo/installa.py](../grillo/installa.py)). Grillo
-goes in `%LOCALAPPDATA%\Grillo` without administrator rights. The installation puts the whole of Grillo in the
-Windows startup (it can be turned off in the settings). In the Start menu it puts «Grillo», «Grillo Settings» and
-«Uninstall Grillo» (named in Grillo's language: «Impostazioni di Grillo» and «Disinstalla Grillo» in Italian),
-then starts Grillo. At the first start the guided setup begins. Reinstalling updates the program
-and keeps settings, memory of the apps and logs. Uninstalling removes everything, including the user's settings and
-the `Grillo:*` keys in the Credential Manager. The normal way to install is now the installer
+goes in `%LOCALAPPDATA%\Grillo` without administrator rights. The installation puts the whole of Grillo in the Windows
+startup (it can be turned off in the settings). In the Start menu it puts «Grillo», «Grillo Settings» and «Uninstall
+Grillo» (named in Grillo's language: «Impostazioni di Grillo» and «Disinstalla Grillo» in Italian), then starts Grillo.
+At the first start the guided setup begins: it asks the voice, among those of Windows, and whether to add the assistant,
+saying how many megabytes it downloads. Reinstalling updates the program and keeps settings, memory of the apps, logs
+and the voices and models already downloaded. Uninstalling removes everything, including the user's settings and the
+`Grillo:*` keys in the Credential Manager. The normal way to install is now the installer
 ([installer.md](installer.md)); the package is what the installer contains.
 
 The agent ([grillo/agent.py](../grillo/agent.py)) starts when you sign in to Windows and takes a few MB. When a

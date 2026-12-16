@@ -6,7 +6,7 @@ Two steps, and when in doubt the sentence goes to the brain (a wrong command exe
 worse than a second of waiting):
 
 1. a fixed, narrow grammar: the cleaned-up sentence is exactly one of the known ones;
-2. the local classifier (multilingual-e5-small, MIT license, in modelli\\classificatore): the
+2. the local classifier (multilingual-e5-small, MIT license, in modelli\\classificatore, see folder()): the
    sentence said in one's own words ("mi dici in che finestra sono?" / "can you tell me which window I am in?") is compared by meaning
    with the examples of each command and with those of the requests for the assistant. It becomes a command
    only if:
@@ -29,6 +29,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import model_files
 from .i18n import current_language
 from .languages import profile
 
@@ -65,10 +66,16 @@ def grammar(text: str) -> str | None:
 # --- 2. local classifier ---------------------------------------------------------------------
 
 BRAIN = "cervello"
-FOLDER = Path(__file__).resolve().parent.parent / "modelli" / "classificatore" / "multilingual-e5-small"
+_MODEL = Path("classificatore") / "multilingual-e5-small"
 MODEL_FILE = "model_qint8_avx512_vnni.onnx"
 THRESHOLD = 0.85   # minimum similarity with an example of the command
 MARGIN = 0.0   # by how much it must beat the most similar request for the assistant
+
+
+def folder() -> Path:
+    """The model's folder: in the install or in the user's data (model_files.find), looked up when used; the install's
+    one when neither has it whole."""
+    return (model_files.find("classificatore") or model_files.folders()[0]) / _MODEL
 
 
 def examples_of(language: str | None = None) -> dict[str, list[str]]:
@@ -81,18 +88,19 @@ def examples_of(language: str | None = None) -> dict[str, list[str]]:
 class Embedding:
     """The model: sentences -> normalized vectors (mean over tokens, as e5 wants, with "query: ")."""
 
-    def __init__(self, folder: Path = FOLDER, file: str = MODEL_FILE, threads: int = 0):
+    def __init__(self, where: Path | None = None, file: str = MODEL_FILE, threads: int = 0):
         import onnxruntime
         from tokenizers import Tokenizer
 
-        self.tok = Tokenizer.from_file(str(folder / "onnx" / "tokenizer.json"))
+        where = where or folder()
+        self.tok = Tokenizer.from_file(str(where / "onnx" / "tokenizer.json"))
         self.tok.enable_truncation(64)
         self.pad = self.tok.token_to_id("<pad>") or 1
         options = onnxruntime.SessionOptions()
         options.enable_cpu_mem_arena = False  # 16 MB less, same speed (measured)
         if threads:
             options.intra_op_num_threads, options.inter_op_num_threads = threads, 1
-        self.onnx_session = onnxruntime.InferenceSession(str(folder / "onnx" / file), sess_options=options,
+        self.onnx_session = onnxruntime.InferenceSession(str(where / "onnx" / file), sess_options=options,
                                                  providers=["CPUExecutionProvider"])
         self.inputs = {i.name for i in self.onnx_session.get_inputs()}
 
@@ -190,11 +198,12 @@ def prepare(wait: bool = False) -> None:
             if not read("smart.classifier"):
                 log.info("Spoken-command classifier: turned off in the settings")
                 return
-            if not (FOLDER / "onnx" / MODEL_FILE).exists():
-                log.info("Spoken-command classifier: model missing (%s), only the grammar applies", FOLDER)
+            where = folder()
+            if not (where / "onnx" / MODEL_FILE).exists():
+                log.info("Spoken-command classifier: model missing (%s), only the grammar applies", where)
                 return
             t0 = time.perf_counter()
-            _classifier = Classifier(Embedding(), threshold=read("smart.command_threshold"))
+            _classifier = Classifier(Embedding(where), threshold=read("smart.command_threshold"))
             log.info("Spoken-command classifier ready in %.1f s (%d examples)", time.perf_counter() - t0,
                      len(_classifier.classes))
         except Exception:

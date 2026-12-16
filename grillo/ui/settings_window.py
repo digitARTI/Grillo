@@ -13,10 +13,9 @@ import logging
 import re
 import threading
 
-from PySide6.QtCore import QEventLoop, QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QProgressDialog,
-                               QPushButton,
+                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox, QPushButton,
                                QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import settings as I
@@ -101,8 +100,6 @@ def _piper_name(name: str) -> str:
 
 class _Result(QObject):
     ready_flag = Signal(str)
-    advance = Signal(int)          # the download of a voice, from 0 to 100
-    voices_done = Signal(str)     # "" if it went well, otherwise the error to say
     models = Signal(str, list, str, bool)  # service, models, error, announce
 
 
@@ -470,93 +467,45 @@ class SettingsWindow(QDialog):
         w.setPlaceholderText(_secret_missing() + " " + _("(cleared with Apply)"))
         self.ui.say(_("The key is cleared when you press Apply"))
 
-    _PIPER_VOICE_KEYS = ("reader.voice_piper", "assistant.voice_piper")
+    def _models_to_download(self) -> set[str]:
+        """A change that brings a download (model_fetch.brought, as the supervisor asks for it once the change is
+        saved) is confirmed first, with the megabytes, No by default. No puts the saved values of those settings back
+        on the screen too, and they are not saved. Yes saves them: Grillo downloads in the background and says when it
+        is ready. With Grillo not running (--settings) the request is written for its next start, and the question
+        says so. Returns the keys not to save."""
+        from .. import model_fetch
 
-    def _voices_to_download(self) -> set[str]:
-        """The chosen Piper voices that are not yet on the PC: ask and download them (with progress, which can be
-        cancelled). Returns the keys not to save: refused or not downloaded."""
-        from .. import download_voices
-
-        needed: dict[str, dict] = {}
-        for k in self._PIPER_VOICE_KEYS:
-            w = self.controls.get(k)
-            name = self._value(k) if w is not None and not w.property("fissata") else None
-            voice = download_voices.from_catalog(name) if name and name != I.SETTINGS.value(k) else None
-            if voice and not download_voices.present(voice, download_voices.folder()):
-                needed[k] = voice
-        if not needed:
+        changed = {k for k in model_fetch.KEYS if k in self.controls and not self.controls[k].property("fissata")
+                   and self._value(k) != I.SETTINGS.value(k)}
+        if not changed:
             return set()
-        voices_ = list({v["nome"]: v for v in needed.values()}.values())
-        which, mb = download_voices.names(voices_), download_voices.megabyte(voices_)
-        question = ngettext("The voice {names} is not on the PC. Shall I download it now from Hugging Face? It is about "
-                           "{mb} megabytes.",
-                           "The voices {names} are not on the PC. Shall I download them now from Hugging Face? They "
-                           "are about {mb} megabytes.", len(voices_)).format(names=which, mb=mb)
-        r = QMessageBox.question(self, _("Voice to download"), question, QMessageBox.Yes | QMessageBox.No,
-                                 QMessageBox.Yes)
-        error = "no" if r != QMessageBox.Yes else self._download(voices_, which)
-        if not error:
+        default = profile().piper_voice
+        bringing = {k for k in changed if model_fetch.missing(model_fetch.brought({k}, self._chosen, default))}
+        items = model_fetch.missing(model_fetch.brought(bringing, self._chosen, default))
+        if not items:
             return set()
-        for k in needed:  # the previous voice comes back: the new one is not there
-            w = self.controls[k]
-            w.setCurrentIndex(max(0, w.findData(str(I.SETTINGS.value(k) or ""))))
-        if error != "no":
-            QMessageBox.warning(self, _("Voice not downloaded"), error)
-        return set(needed)
-
-    def _download(self, voices_: list[dict], which: str) -> str:
-        """Download the voices in a thread, with a progress window. "" if it went well, otherwise the error."""
-        from .. import download_voices
-
-        wait = QProgressDialog(_("Downloading {names}…").format(names=which), _("Cancel"), 0, 100, self)
-        wait.setWindowTitle(_("Downloading the voice"))
-        wait.setWindowModality(Qt.WindowModal)
-        wait.setMinimumDuration(0)
-        name_widget(wait, _("Downloading {names}").format(names=which))
-        stopped = threading.Event()
-        wait.canceled.connect(stopped.set)
-        turn = QEventLoop()
-        outcome: list[str] = []
-
-        def finished(e: str) -> None:
-            outcome.append(e)
-            turn.quit()
-
-        self._result.advance.connect(wait.setValue)
-        self._result.voices_done.connect(finished)
-
-        def work() -> None:
-            try:
-                download_voices.download_all(voices_, progress=lambda x: self._result.advance.emit(int(x * 100)),
-                                           stopped=stopped.is_set)
-                self._result.voices_done.emit("")
-            except download_voices.VoiceError as e:
-                self._result.voices_done.emit(str(e))
-            except Exception:
-                log.exception("Voice download failed")
-                self._result.voices_done.emit(_("I cannot download the voice."))
-
-        self.ui.say(_("Downloading {names}").format(names=which))
-        threading.Thread(target=work, name="scarica-voci", daemon=True).start()
-        if not outcome:
-            turn.exec()
-        self._result.advance.disconnect(wait.setValue)
-        self._result.voices_done.disconnect(finished)
-        wait.close()
-        if not outcome[0]:
-            downloaded = {v["nome"] for v in voices_}
-            for k in self._PIPER_VOICE_KEYS:  # they are no longer "(to download)"
-                w = self.controls.get(k)
-                for i in range(w.count() if isinstance(w, QComboBox) else 0):
-                    if w.itemData(i) in downloaded:
-                        w.setItemText(i, w.itemText(i).replace(" " + voices.DA_SCARICARE, ""))
-            self.ui.say(ngettext("Voice downloaded: {names}", "Voices downloaded: {names}", len(voices_)).format(
-                names=which))
-        return outcome[0]
+        alone = getattr(self.ui, "alone", False)
+        if alone:
+            question = _("This change needs about {mb} megabytes, downloaded from the internet in the background when "
+                         "Grillo starts: it tells you when they are ready. Shall I download them? With No the "
+                         "setting stays as it was.").format(mb=model_fetch.megabytes(items))
+        else:
+            question = _("This change needs about {mb} megabytes, downloaded from the internet in the background: "
+                         "Grillo tells you when they are ready. Shall I download them? With No the setting stays as "
+                         "it was.").format(mb=model_fetch.megabytes(items))
+        r = QMessageBox.question(self, _("Models to download"), question, QMessageBox.Yes | QMessageBox.No,
+                                 QMessageBox.No)
+        if r == QMessageBox.Yes:
+            if alone:
+                model_fetch.ask_at_start(items)
+            return set()
+        self.aggiorna(sorted(bringing))
+        self._show_advanced(self.advanced.isChecked())   # aggiorna is silent: the fields of the engine follow it
+        return bringing
 
     def applica(self) -> bool:
         changed_ones, errors = [], []
-        skip = self._voices_to_download()
+        skip = self._models_to_download()
         for key, w in self.controls.items():
             if w.property("fissata") or key in skip:
                 continue

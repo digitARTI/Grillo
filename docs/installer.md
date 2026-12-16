@@ -37,8 +37,9 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
 - it starts without administrator rights (`PrivilegesRequired=lowest`) and, by default, installs per-user in
   `%LOCALAPPDATA%\Grillo`; on an administrator account it asks once, by itself, to install for all the users (see
   [The all-users install](#the-all-users-install));
-- it contains the same tree that `tools/create_package.py` produces (`python\`, `grillo\`, `modelli\`, `avvio.py`,
-  licenses), compressed with LZMA2;
+- it contains the same tree that `tools/create_package.py` produces (`python\`, `grillo\`, `avvio.py`, licenses,
+  `modelli.sha256`), compressed with LZMA2. It has no voices and no models: Grillo downloads them only when the person
+  asks (see [Voices and models on request](#voices-and-models-on-request));
 - if Grillo is open, it uses Inno's «close the applications», with the standard window;
 - after the copy it prepares Python's `.pyc` files as `installa.py` does, removes the leftovers of old updates
   (`grillo.vecchia`, `aggiornamenti`) and creates the shortcuts in the Start menu: «Grillo» (which runs
@@ -50,6 +51,8 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
   and one to start it at the end. A reinstall or an update keeps the previous choices; the desktop icon is on by
   default only on a first install: on an upgrade the desktop option is off, and an existing desktop shortcut is left in place. So updating an install that never offered it (0.1.1-0.1.10) does not add one. The Ctrl+Alt+G key is on the Start menu shortcut, which is always there: Windows
   reads these keys only from shortcuts in the Start menu and on the desktop, and it works even without the icon;
+- at a first install only, a first window that asks which voice Grillo speaks with, and three check boxes, off by
+  default, for the assistant and its voices (see [Voices and models on request](#voices-and-models-on-request));
 - uninstalling (`unins000.exe`) removes the folder, and asks whether to also remove the settings, the memory of the
   apps and the keys in the Credential Manager. **The default answer is «No», even in silent mode:** whoever uninstalls
   to reinstall, or a tool that does it silently, does not lose their keys. To remove them without questions:
@@ -59,9 +62,9 @@ pages (tested for years with NVDA and JAWS), built in a repeatable way from the 
 **The installer's voice** (`installatore/voce.iss`, included in `grillo.iss`). Whoever installs Grillo for the first
 time often does not have a screen reader yet. The installer and the uninstaller say by themselves, with a Windows voice
 in the installer's language (SAPI, no extra files), which page you are on and what to press:
-- at the opening the version and «Enter to go on, Esc to cancel»; then every page (folder, options with the state of
-  the automatic start check box, «ready»), the progress in quarters during the copy, the preparation of Python and the
-  end;
+- at the opening the version and «Enter to go on, Esc to cancel»; then every page (folder, options, «ready»), the
+  progress in quarters during the copy, the preparation of Python and the end. The options page says how many check
+  boxes it has and each one with its state; then the arrows say every box they reach, and Space says the new state;
 - when uninstalling, the confirmation, the question about the data («the answer already chosen is No») and that Grillo
   has been removed;
 - **it is silent if a screen reader is open** (NVDA, JAWS, Narrator, or a reader that declares itself to Windows,
@@ -80,10 +83,10 @@ Grillo starts in the language of Windows (setting `general.language`, `auto` by 
 
 **The workflows on GitHub are turned off** (December 2026): every check and build runs locally.
 `tools/publish_release.py` creates the draft without starting the CI; the installer is built on a Windows PC with the
-same steps as the workflow below (`tools\download_models.py`, `tools\create_package.py --commit SHA`,
-`tools\create_installer.py X.Y.Z`) and added to the draft, with its `.sha256`, by hand. The workflow stays in the
-repo for when signing with SignPath becomes possible: `gh workflow enable Installer` turns it on again, and
-`publish_release.py --ci` starts it.
+same steps as the workflow below (`tools\create_package.py --commit SHA`, `tools\create_installer.py X.Y.Z`; the
+workflow also runs `tools\download_models.py`, which the package no longer needs) and added to the draft, with its
+`.sha256`, by hand. The workflow stays in the repo for when signing with SignPath becomes possible:
+`gh workflow enable Installer` turns it on again, and `publish_release.py --ci` starts it.
 
 **The build** ([.github/workflows/rilascio.yml](../.github/workflows/rilascio.yml)), turned off for now, which
 `tools/publish_release.py --ci` starts after creating the draft release:
@@ -99,13 +102,15 @@ neither the users nor the updater (which reads only published releases). So an u
 come out. The script creates the draft with the three update files and starts the CI with the exact commit; the CI adds
 the signed installer; the owner checks and publishes.
 
-**The size.** A release asset cannot exceed 2 GiB: the installer is about 1.5 GiB. `create_installer.py` stops, with a
-message, if it goes over 2 GiB minus 64 MiB. If one more model made it overflow, the largest one would be downloaded at
-the first start instead of being in the package.
+**The size.** The installer is about 195 MB: it has Python and the libraries, and no models. A release asset cannot
+exceed 2 GiB; `create_installer.py` stops, with a message, if it goes over 2 GiB minus 64 MiB.
 
-**The locked models.** `tools/download_models.py` downloads every Hugging Face repository at a precise commit and
-compares every file with its SHA-256 in `modelli.sha256`: a different file stops the build. To update a model, change
-the commit in `REVISIONS` and regenerate the list with `--generate-hash`, checking the diff.
+**The locked models.** Every model Grillo can download has a fixed revision, a size and a SHA-256, in the code
+(`grillo/model_files.py`, and `grillo/model_urls.py` for the Piper voices), and they must match `modelli.sha256`
+(`tests/test_model_files.py` checks it). `modelli.sha256` goes in the package. `tools/download_models.py` stays for
+development: it downloads every repository at a precise commit and compares every file with `modelli.sha256`. To
+update a model, change the commit in `REVISIONS` and regenerate the list with `--generate-hash`, checking the diff;
+a new `modelli.sha256` needs a higher `BASE`.
 
 **The CI.** The Inno Setup version is fixed (6.7.1, the same as the runner image). It starts only by hand
 (`workflow_dispatch`): never from pull requests or forks, so the SignPath secret is not available to other people's
@@ -156,6 +161,8 @@ users can write. The marker of this install is the file `all-users.json` in its 
 **Whoever goes from per-user to all-users.** Reinstalling as administrator moves to the new install: the per-user files,
 shortcuts, uninstall entry and sign-in shortcut are removed (by the non-elevated copy, in the user's profile); settings,
 keys and memory in `%APPDATA%` stay; the Piper voices already downloaded are copied (`installa_passi --copy-voices`).
+The assistant's models (`modelli\whisper`, `classificatore`, `decisore`, `kokoro`) stay where they are, in
+`%LOCALAPPDATA%\Grillo\modelli`: the all-users install looks for them there.
 Two Grillo that fight over the mutex never stay. Per-user installs of other accounts are left alone: the mutex is per
 session.
 
@@ -166,13 +173,14 @@ session.
 3. signs `python\grillo_lettore.exe` (Authenticode, SHA-256, no timestamp);
 4. **deletes the private key** and the certificate from `LocalMachine\My`, and checks that they are gone;
 5. writes the fingerprint in `HKLM\Software\Grillo`, value `CertificatoLocale`;
-6. removes the root of the previous signature, read from that value.
+6. removes the root of the previous signature, and the copies of the certificate that Windows leaves in
+   `LocalMachine\CA` (the intermediate authorities) when it creates one.
 
 Every complete install redoes everything: the key is never kept. **Why a root certificate:** Windows checks that whoever
 signed is trusted, and there is no cheaper way to be trusted than to be in the roots of the PC. Grillo adds one that is
 limited to signing code and has no private key left, so it cannot sign anything more. **How to see it or remove it:**
 `certlm.msc`, «Trusted Root Certification Authorities», «Certificates». The uninstaller removes every root with that
-subject by itself. If a step fails the install completes anyway: the launcher stays unsigned, so without the permission,
+subject by itself, and the copies among the intermediate authorities (those left by the versions up to 0.2.7 too). If a step fails the install completes anyway: the launcher stays unsigned, so without the permission,
 and Grillo works as in the per-user install and says so. If the package already carries a launcher signed by a valid
 public authority, the six steps are skipped (the future path with a purchased certificate: only this step changes).
 
@@ -222,14 +230,17 @@ installer already elevated touches no user's profile: no per-user shortcuts, no 
 started. The cleanup of the per-user install of the account that installs is not done either. The same holds for the
 installer started with «Run as administrator» without `/ALLUSERS`: it starts the all-users one with `/RELAUNCHED=no`,
 which hides those options and does not say that Grillo starts; Windows asks nothing, so the voice does not announce it.
+**A silent install no longer brings the assistant** (before, the package had all its models): see
+[Silent installs](#silent-installs).
 
 **Uninstalling for all the users.** Removes the files, the task `\Grillo\Aggiorna` and its folder, the key `ATs\grillo`, the value `grillo` in
 `AccessibilityTemp` of the account that uninstalls, the root certificate
 (by subject, and by the fingerprint in the registry), `%PROGRAMDATA%\Grillo` (but the machine policies, which stay
 there alone) and `HKLM\Software\Grillo`. **It leaves the
 personal data of every user** (the question about the data is skipped, and `--clean-data` is not run): each user removes
-theirs from their own account, with `python -m grillo.installa_passi --clean-data`. The inbox folders are in the profiles
-and go with each user's data.
+theirs from their own account, with `python -m grillo.installa_passi --clean-data`: settings, memory, keys, and the
+models that account downloaded into `%LOCALAPPDATA%\Grillo\modelli` with their request (`richiesta.json`); only the
+names Grillo downloads, never through a link. The inbox folders are in the profiles and go with each user's data.
 
 **Risks that remain** (the technical list is in [reader.md](reader.md#risks-that-remain-technical)): to verify on Windows
 11 24H2, with antivirus programs other than Defender, and with a standard account. The machine policies
@@ -248,6 +259,108 @@ runs the installer. Then there are two Grillo shortcuts with the same **Ctrl+Alt
 user's own), and which one Windows starts is not defined. Only one Grillo runs at a time in a session (the mutex), but
 the per-user one does not read apps started as administrator. To keep only the all-users one, remove «Grillo» of that
 account from Settings, Apps (the per-user entry), or install again as administrator and confirm the prompt.
+
+## Voices and models on request
+
+Design: [reports/2026-12-15-installatore-leggero-design.md](../reports/2026-12-15-installatore-leggero-design.md). Windows only:
+on the Mac the defaults and the downloads stay as they were.
+
+The package has no voices and no models. Grillo speaks with a voice of Windows from the first start, also without
+internet. The other voices and the assistant's models are downloaded by Grillo, never by the installer, and only when
+the person asks for them.
+
+**The first question: the voice.** At a first install that is not silent, before the Windows permission prompt, a
+window asks «Which voice should Grillo speak with?» (`installatore/scelta_voce.iss`):
+- the list has the voices Grillo can use: the Windows OneCore voices, Microsoft's SAPI5 voices and the 64-bit SAPI5
+  voices of other programs. First those in the installer's language, then the others, with their language. The first
+  one is already chosen: Enter is enough;
+- moving with the arrows, each voice says its name and a sentence. With another screen reader open the voices speak
+  only with «Try the voice», so as not to talk over it;
+- voices made only for 32-bit programs are named in a note: Grillo cannot use them. If no voice is in the installer's
+  language, the note says so, and you can go on with another one;
+- Escape asks whether to cancel the installation.
+
+The installer is a 32-bit program, Grillo a 64-bit one: a helper, `installatore/voci.ps1`, started with the 64-bit
+PowerShell, lists the voices and makes them speak. If it cannot start, or the list is not ready within 5 seconds, the
+window does not appear, the install goes on and Grillo uses its default voice. The window does not appear in an update,
+in a silent install or in an installer started already elevated. Whoever did not see it (an install from the zip, the
+other accounts of the PC, an installer started as administrator) finds the same question as the first page of the
+guided setup.
+
+**The check boxes.** On the options page, only at a first install, and only for the account that installs (like the
+shortcuts), three boxes, all off:
+- «Add the voice assistant (downloads about 760 MB at the first start)», task `assistente`: Whisper, the classifier
+  of spoken commands and the decider;
+- «Piper voice for the assistant (about 63 MB)», task `assistente\piper`;
+- «Kokoro voice for the assistant (about 354 MB)», task `assistente\kokoro`.
+
+The assistant can be checked alone. Checking a voice checks the assistant too; unchecking the assistant unchecks the
+voices. The megabytes are those of `grillo/model_files.py` and of the Piper voice of the language
+(`tests/test_installer.py` checks them). At the first start they become settings of the account that installed:
+- the assistant alone: `general.start_assistant` on, and `assistant.voice_engine` `reader`, the voice chosen for the
+  reader;
+- with Piper: `assistant.voice_engine` `piper`; with Kokoro: `kokoro`;
+- with both voices: Kokoro, and the Piper voice of Grillo's language in reserve (`assistant.voice_piper`);
+- no box: `general.start_assistant` off.
+
+The voice chosen in the first window becomes `reader.engine` and its voice. These values win over the settings left
+by an older install, and never over a setting locked by the IT. So a reinstall after an uninstall that kept the data
+asks again, and the new answers count.
+
+**How the choices reach Grillo.** The installer that is not elevated writes them in the profile of whoever installs,
+`%LOCALAPPDATA%\Grillo\scelte-installazione.json`, after a first install that went well (also with `/DIR=`). The
+elevated copy of the all-users install reads nothing in the profile: the first copy tells it that this is a first
+install with `/FIRST=yes`, and it gives the boxes back in its exit code, 100 plus 1 (start at sign-in), 2 (desktop),
+4 (assistant), 8 (Piper) and 16 (Kokoro). At its first start Grillo reads the file as data, with a closed list of
+values (`grillo/first_run.py`), deletes it and applies it. The exact formats are in
+[compat-contracts.md](compat-contracts.md#16-the-light-installer).
+
+**The download** ([grillo/model_fetch.py](../grillo/model_fetch.py), [grillo/model_download.py](../grillo/model_download.py)).
+Grillo downloads in the background what was asked for: Whisper first, then the decider, the classifier and the voice.
+- It says the megabytes when it starts and tells when everything is ready; never percentages, and one error per
+  session. As soon as Whisper is there the assistant starts; until then Grillo plus V answers that the assistant is
+  getting ready. Without the classifier the spoken commands use the fixed grammar, and without the decider the brain
+  chooses, as before.
+- Without network it tries again after 1, 5 and 15 minutes, then every hour, and at the next start. With no room on
+  the disk it tries again at the next start. The request is remembered in `modelli\richiesta.json` of the user's data
+  until everything is there.
+- Every file comes from a fixed revision and takes its place only when its size and SHA-256 match `modelli.sha256`.
+  An interrupted download goes on from where it stopped. The room on the disk is checked first.
+- Only these hosts, over https, also after a redirect: `huggingface.co`, `*.huggingface.co` and `*.hf.co`; for Kokoro
+  also `github.com` and `*.githubusercontent.com`, where its files are published.
+
+**What counts as a request:** the installer's boxes; the guided setup, whose assistant box says the megabytes; a
+change in the settings, which asks first with the megabytes (No is the default, and No keeps the setting as it was);
+the item «Download the missing models…» of the Grillo menu, which says the megabytes and asks. Turning updates off
+does not stop it: the person asked. If something the settings use is missing and nobody asked for it, Grillo says so
+once at start and points to that menu item. **A change made by a machine policy is not a request**: each account
+confirms with that menu item. Turning the assistant off stops its download.
+
+**Where the files go.** The Piper voices go in `{app}\modelli\piper`, where the reader with `uiAccess` loads them; in
+the all-users install the system task puts them there, as before. Whisper, the classifier, the decider and Kokoro are
+loaded only by the assistant: they go in the user's data folder, `modelli\` (in a per-user install the install
+folder, for all the users `%LOCALAPPDATA%\Grillo\modelli`). They are looked for first in `{app}\modelli`, where
+whoever updates from an older package has them. With more accounts, each one downloads its own.
+
+**Whoever already has Grillo.** The installer no longer deletes `{app}\modelli`, and neither does `installa.py`. At
+the first start of this version, once per account, before starting the reader, Grillo keeps the defaults of before for
+what is really on the disk, where nobody chose a value and no policy sets it: the Piper voice of Grillo's language →
+`reader.engine` `piper`; Kokoro → `assistant.voice_engine` `kokoro`; Whisper → `general.start_assistant` on. The
+setting `general.old_defaults_kept` remembers that it was done. So an update, normal or silent, keeps the same voices
+and the assistant, and downloads nothing. `BASE` does not change: a code-only update is enough.
+
+**The Windows permission prompt.** The copy of Grillo on the prompt speaks with SAPI5 when the settings say OneCore,
+the new default (OneCore as SYSTEM was never measured), and also when it has no readable copy of the settings.
+
+### Silent installs
+
+A silent install no longer brings the assistant, as the package before did: the boxes are off.
+- **Per user:** `/MERGETASKS="assistente"` turns the assistant on, `/MERGETASKS="assistente,assistente\kokoro"` also
+  Kokoro, `assistente\piper` Piper. They count only at a first install; an update keeps the choices already made. A
+  silent install without them writes nothing for Grillo: the settings stay at their defaults.
+- **For all the users** (`/ALLUSERS`, from an elevated process): no box and no voice question. The IT sets
+  `general.start_assistant` (and the voice engines, if it wants) in the machine policies, and each account confirms
+  the download with «Download the missing models» in the Grillo menu: Grillo tells it at start what is missing.
 
 ## Compatibility with the updater
 
@@ -268,8 +381,9 @@ account from Settings, Apps (the per-user entry), or install again as administra
 
 ## Risks
 
-- An installer of about 1.6 GB: GitHub's runners can take it, but the build is long (twenty or thirty minutes) and
-  downloading the models from there can fail: the script retries and checks the sizes.
+- The voices of Windows sound less natural than Piper, and they are the first voice whoever installs hears. The voice
+  page of the guided setup says that other voices are in the settings.
+- A company network can block Hugging Face or GitHub: there the assistant does not start, and the reader works.
 - The uninstaller `unins000.exe` will not be signed (it is generated during compilation, before the remote signing):
   it is a known limit.
 - **To test with a screen reader:** the uninstall question must be read in full, have «No» as the default answer and
@@ -285,8 +399,9 @@ account from Settings, Apps (the per-user entry), or install again as administra
   `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, from an elevated process. An installer
   started already elevated touches no user's profile: no desktop or sign-in shortcut, no per-user install removed,
   Grillo not started; the page of those options is hidden, since nobody would apply them. Every user finds Grillo in
-  the common Start menu. The uninstall for all the users leaves each user's data in their profile (each one removes
-  it as himself: `python -m grillo.installa_passi --clean-data`); the voice says so. The machine policies in
+  the common Start menu.
+  The assistant is off by default: see [Silent installs](#silent-installs).
+  The uninstall for all the users leaves each user's data in their profile (each one removes it as himself: `python -m grillo.installa_passi --clean-data`); the voice says so. The machine policies in
   `%PROGRAMDATA%\Grillo` stay, at the install and at the uninstall, if an administrator put them there (see the
   risks); the install log says `kept:` or `not kept:` for each, and those not kept are moved to a `Grillo.<random>`
   folder it names. Grillo itself reads them only if the file and the folder belong to SYSTEM or the Administrators

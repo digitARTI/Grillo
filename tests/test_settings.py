@@ -3,6 +3,7 @@
 """Tests of settings saved by two processes (the Reader and the interface) on the same file."""
 
 import json
+import sys
 
 from grillo import settings
 
@@ -15,6 +16,17 @@ def _due(tmp_path, monkeypatch):
         for name in spec.env:
             monkeypatch.delenv(name, raising=False)
     return settings._open(), settings._open()
+
+
+def test_the_defaults_of_windows_and_of_the_mac():
+    """On Windows the reader and the assistant speak with the Windows voices and the assistant waits for a request:
+    nothing is downloaded unless asked. On the Mac the defaults stay those of before."""
+    keys = ("reader.engine", "assistant.voice_engine", "general.start_assistant", "general.old_defaults_kept")
+    windows, mac = settings._schema("win32"), settings._schema("darwin")
+    assert [windows[k].default for k in keys] == ["onecore", "reader", False, False]
+    assert [mac[k].default for k in keys] == ["piper", "kokoro", True, False]
+    assert windows["general.old_defaults_kept"].advanced and windows["general.old_defaults_kept"].kind == "si_no"
+    assert settings.SCHEMA["reader.engine"].default == ("onecore" if sys.platform == "win32" else "piper")
 
 
 def test_the_secure_desktop_switch_is_offered_only_for_all_users():

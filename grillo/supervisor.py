@@ -18,7 +18,8 @@ import sys
 import threading
 import time
 
-from . import aggiorna, core_launch, ease_of_access, i18n, install_mode, secure_settings, settings, updater, channel
+from . import (aggiorna, core_launch, ease_of_access, first_run, i18n, install_mode, model_fetch, secure_settings,
+               settings, updater, channel)
 from .channel import JUMP, STUCK_AFTER
 from .config import INSTANCE_MUTEX, ROOT
 from .i18n import _
@@ -38,6 +39,13 @@ SETTINGS_EVENT = "Local\\GrilloApriImpostazioni"  # the "Grillo Settings" shortc
 # The flag that starts each child (python -m grillo): parent and child come from the same grillo\ folder. The child
 # also accepts the Italian ones (--nucleo, --assistente, --interfaccia) that a supervisor up to 0.2.1 writes.
 CHILD_FLAGS = {"nucleo": "--core", "assistente": "--assistant", "interfaccia": "--interface"}
+# The settings that change which models and voices are needed (model_fetch.wanted): a change of one of them made by the
+# person in the window (which confirms the megabytes first) asks for what it brings and is missing (_models_wanted).
+MODEL_KEYS = model_fetch.KEYS
+# Where a value of one of them must come from to be a request: the person's own file, or the default it went back to;
+# not a policy of the machine nor the environment.
+OWN_ORIGINS = ("utente", "predefinita")
+BUSY_POLL = 1.0  # seconds between two looks at the assistant, waiting for it to finish before restarting it
 
 
 def reset_touchpad() -> None:
@@ -69,8 +77,10 @@ class Child:
 
 
 class Supervisor:
-    def __init__(self, processes: list[str] | None = None):
+    def __init__(self, processes: list[str] | None = None, download_asked: bool = False):
         self.processes = processes if processes is not None else self._to_start()
+        # The installer asked for the assistant's models (first_run.prepare): the downloads start without asking.
+        self.download_asked = download_asked
         self.children = {who: Child(who) for who in self.processes}
         self.exit = threading.Event()
         self.core_ready = threading.Event()
@@ -97,9 +107,12 @@ class Supervisor:
         # 0.1.x, which an update does not replace (docs/compat-contracts.md, 6.1).
         notice, old_notice = os.environ.pop("GRILLO_NOTICE", ""), os.environ.pop("GRILLO_AVVISO", "")
         self._notice = notice or old_notice
+        # The models and voices asked for, downloaded in the background (Windows only).
+        self.fetcher = model_fetch.Fetcher(self._say, self.exit, read, self._models_ready)
         self.updater = updater.Updater(
             self._say, lambda: self.busy, self.relaunch, self.exit, self._healthy, aggiorna._root(),
-            open_installer=self._open_installer, may_install=self._may_install)
+            open_installer=self._open_installer, may_install=self._may_install,
+            wanted_voices=self._wanted_voices if sys.platform == "win32" else None)
 
     def _healthy(self) -> bool:
         # The reader and the interface count: an assistant that falls for its own reasons (microphone, service off)
@@ -469,6 +482,9 @@ class Supervisor:
             self.busy = bool(msg.get("v"))
         elif t == "aggiorna":
             threading.Thread(target=self.updater.request, name="aggiorna", daemon=True).start()
+        elif t == "scarica_modelli":
+            if sys.platform == "win32":
+                threading.Thread(target=self._models_asked, name="scarica-modelli", daemon=True).start()
         elif t == "torna_indietro":
             threading.Thread(target=self.updater.back, name="indietro", daemon=True).start()
         elif t == "ferma":
@@ -529,6 +545,8 @@ class Supervisor:
         return True
 
     def _settings_changed(self, keys: set[str]) -> None:
+        if sys.platform == "win32" and keys & MODEL_KEYS:
+            threading.Thread(target=self._models_wanted, args=(keys,), name="modelli-richiesti", daemon=True).start()
         if "reader.secure_desktop" in keys:
             settings.SETTINGS.reload()
             threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
@@ -559,6 +577,72 @@ class Supervisor:
         if not self.exit.is_set() and self.secure_notified:
             self._ask_copy()
 
+    # --- models ----------------------------------------------------------------------------------
+
+    def _start_models(self) -> None:
+        """After the reader: the download thread, with the installer's request if there is one (before the thread,
+        which would otherwise say the models are missing). The request kept from before is first cut to what the
+        settings use now: they may have changed while Grillo was closed (the assistant turned off, a reinstall
+        without boxes, a policy), and nobody wants those megabytes any more."""
+        if sys.platform != "win32" or self.exit.is_set():
+            return
+        try:
+            self.fetcher.limit(self.fetcher.wanted())
+        except Exception:   # the downloads must not stop Grillo
+            log.exception("The request of the models was not compared with the settings")
+        if self.download_asked:
+            self.fetcher.request(model_fetch.missing(self.fetcher.wanted()))
+        threading.Thread(target=self.fetcher.loop, name="modelli", daemon=True).start()
+
+    def _wanted_voices(self) -> set[str]:
+        """The Piper voices the settings use: the only ones the daily check of the updates names."""
+        return {i[len(model_fetch.PIPER):] for i in self.fetcher.wanted() if i.startswith(model_fetch.PIPER)}
+
+    def _models_wanted(self, keys: set[str]) -> None:
+        """One of MODEL_KEYS changed. Only what the changed keys bring is asked for, and only if the value is the
+        person's own (from the window, or put back to the default): a policy of the machine is not a request, and what
+        it leaves missing is said with the usual sentence. Turning the assistant on brings everything the settings use;
+        its voice, its voice items; the reader's, the reader's Piper voice. Every change first forgets what the
+        settings no longer use and stops it if it is being downloaded (the assistant turned off, Kokoro left for
+        another voice); what they still use stays."""
+        settings.SETTINGS.reload()   # written by the interface, another process
+        from .languages import profile
+
+        default = profile().piper_voice
+        self.fetcher.limit(self.fetcher.wanted())
+        own = {k for k in keys & MODEL_KEYS if settings.SETTINGS.origin(k) in OWN_ORIGINS}
+        self.fetcher.request(model_fetch.missing(model_fetch.brought(own, read, default)))
+        if own != keys & MODEL_KEYS:
+            self.fetcher.tell_what_is_missing()
+
+    def _models_asked(self) -> None:
+        """From the Grillo menu, "Download the missing models" (confirmed there): everything the settings use."""
+        settings.SETTINGS.reload()
+        self.fetcher.request(model_fetch.missing(self.fetcher.wanted()))
+
+    def _models_ready(self, item: str) -> None:
+        """A model was downloaded: whoever uses it restarts to load it. The assistant when Whisper is there (it can
+        listen), when its voice is (Kokoro, or its Piper voice: also while another model keeps failing) and when its
+        last model is; the reader for its Piper voice."""
+        from .languages import profile
+
+        default = profile().piper_voice
+        if item in model_fetch.for_reader(read, default) and read("general.start_reader"):
+            threading.Thread(target=self.restart, args=("nucleo",), name="nucleo-modelli", daemon=True).start()
+        assistant = model_fetch.for_assistant(read, default)
+        voice = next((i for i in assistant if i == "kokoro" or i.startswith(model_fetch.PIPER)), None)  # not the reserve
+        if item in assistant and (item in ("whisper", voice) or not set(assistant) & set(self.fetcher.pending())):
+            threading.Thread(target=self._restart_when_idle, args=("assistente",), name="assistente-modelli",
+                             daemon=True).start()
+
+    def _restart_when_idle(self, who: str) -> None:
+        """Never in the middle of an answer or a confirmation: it waits until the assistant is done."""
+        while self.busy:
+            if self.exit.wait(BUSY_POLL):
+                return
+        if not self.exit.is_set():
+            self.restart(who)
+
     def _settings_from_start_menu(self) -> None:
         """The "Grillo Settings" shortcut sets an event: the interface opens the window."""
         k = ctypes.windll.kernel32
@@ -586,6 +670,7 @@ class Supervisor:
                 self.start(who)
         threading.Thread(target=self._settings_from_start_menu, name="evento-impostazioni", daemon=True).start()
         threading.Thread(target=self.updater.loop, name="aggiornamenti", daemon=True).start()
+        self._start_models()
         threading.Thread(target=self._tell_windows, name="desktop-protetto", daemon=True).start()
         if self._notice:
             self._say(self._notice)
@@ -661,4 +746,7 @@ def main() -> int:
         print(_("Grillo is already open."))
         return 0
     log.info("Starting Grillo from %s", ROOT)
-    return Supervisor().run()
+    # Before the settings are read for the children: the defaults of before for whoever has Grillo, then the choices
+    # of the installer. The .env of a first start was already imported (settings.SETTINGS, opened on import).
+    download_asked = first_run.prepare(settings.SETTINGS)
+    return Supervisor(download_asked=download_asked).run()

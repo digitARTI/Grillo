@@ -492,8 +492,8 @@ def _task_exists() -> bool:
     return subprocess.run(["schtasks", "/Query", "/TN", TASK], capture_output=True).returncode == 0
 
 
-def _our_roots() -> list[str]:
-    r = _ps(f"@(Get-ChildItem Cert:\\LocalMachine\\Root | Where-Object {{ $_.Subject -eq '{SUBJECT}' }} | "
+def _our_roots(store: str = "Root") -> list[str]:
+    r = _ps(f"@(Get-ChildItem Cert:\\LocalMachine\\{store} | Where-Object {{ $_.Subject -eq '{SUBJECT}' }} | "
             "ForEach-Object { $_.Thumbprint }) -join ','")
     return [t for t in r.stdout.strip().split(",") if t]
 
@@ -570,6 +570,7 @@ $root = Get-Item 'Cert:\\LocalMachine\\Root\\{thumbprint}'
     sig = json.loads(r.stdout)
     assert sig == {"status": "Valid", "signer": thumbprint, "my": 0, "key": False, "eku": "1.3.6.1.5.5.7.3.3"}
     assert _our_roots() == [thumbprint]
+    assert _our_roots("CA") == []  # the copy New-SelfSignedCertificate leaves among the intermediate authorities
     log = (app / r"installatore\installazione.log").read_text(encoding="ascii", errors="replace")
     container = re.search(r"private key \(([^)]+)\) and certificate removed", log).group(1)
     r = _ps(f"[Security.Cryptography.CngKey]::Exists('{container}', "
@@ -638,6 +639,7 @@ def test_silent_uninstall_all_users_cleans_everything(all_users):
     assert _key(winreg.HKEY_LOCAL_MACHINE, AT_KEY) is None
     assert _value(winreg.HKEY_CURRENT_USER, TEMP_KEY, "grillo") is None
     assert _our_roots() == []
+    assert _our_roots("CA") == []
     assert not _task_exists()
     assert not (_program_data() / "Grillo").exists()
     assert not [p for p in _program_data().iterdir() if p.name.startswith("Grillo.")]
@@ -668,3 +670,309 @@ def test_silent_install_stays_per_user(tmp_path):
         if uninstaller.exists():
             _uninstall(uninstaller, tmp_path / "uninstall.log", [uninstaller])
     assert not (folder / "grillo").exists()
+
+
+# --- the light installer: a first per-user install, silent (design 2026-12-15) ------------------------------------
+# They install for this account only, in %LOCALAPPDATA%\Grillo, and uninstall at the end: with
+# GRILLO_PROVA_PER_UTENTE=1 (or GRILLO_PROVA_INSTALLATORE=1), never over a Grillo already there. Any installer built by
+# tools/create_installer.py does (or a small one with a stand-in package: only the installer's own steps count here).
+
+per_user = pytest.mark.skipif("1" not in (os.environ.get("GRILLO_PROVA_PER_UTENTE"), os.environ.get("GRILLO_PROVA_INSTALLATORE")),
+                              reason="installs Grillo for this user: only with GRILLO_PROVA_PER_UTENTE=1")
+OFF = {"versione": 1, "assistente": False, "piper": False, "kokoro": False, "motore": "", "voce": ""}
+
+
+def _per_user_dir() -> Path:
+    return Path(os.environ["LOCALAPPDATA"]) / "Grillo"
+
+
+@pytest.fixture
+def first_install(tmp_path):
+    """install(*parameters) -> (exit code, log text): the installer, silent, for this user. Uninstalled at the end."""
+    folder = _per_user_dir()
+    if folder.exists() or _key(winreg.HKEY_CURRENT_USER, APP_ID_KEY) or _key(winreg.HKEY_LOCAL_MACHINE, APP_ID_KEY):
+        pytest.skip("Grillo is already here for this user or for all the users: not touched")
+    exe = _installer()
+    runs = []
+
+    def install(*parameters: str) -> tuple[int, str]:
+        log = tmp_path / f"install-{len(runs)}.log"
+        runs.append(log)
+        code = _run([str(exe), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}", *parameters])
+        return code, _text(log)
+
+    try:
+        yield install
+    finally:
+        uninstaller = folder / "unins000.exe"
+        if uninstaller.exists():
+            _uninstall(uninstaller, tmp_path / "uninstall.log", [uninstaller])
+        if folder.exists():  # what the tests put there (the models, the choices file)
+            import shutil
+
+            shutil.rmtree(folder, ignore_errors=True)
+    assert not folder.exists() and _key(winreg.HKEY_CURRENT_USER, APP_ID_KEY) is None
+
+
+def _choices() -> dict | None:
+    file = _per_user_dir() / "scelte-installazione.json"
+    if not file.exists():
+        return None
+    data = json.loads(file.read_text(encoding="utf-8-sig"))
+    first_run = pytest.importorskip("grillo.first_run")
+    assert first_run._read(file) == data  # exactly what Grillo accepts at its first start
+    return data
+
+
+@per_user
+def test_silent_first_install_writes_no_request(first_install):
+    code, log = first_install()
+    assert code == 0, log[-4000:]
+    assert "First install: 1" in log
+    # Nothing asked: no choices for Grillo (the assistant stays off, its default) and no model anywhere.
+    assert _choices() is None
+    assert not (_per_user_dir() / "modelli").exists()
+    assert (_per_user_dir() / "grillo" / "installa.py").is_file()
+
+
+@per_user
+def test_silent_with_mergetasks_writes_the_request(first_install):
+    code, log = first_install('/MERGETASKS=assistente,assistente\\kokoro')
+    assert code == 0, log[-4000:]
+    assert _choices() == {**OFF, "assistente": True, "kokoro": True}
+    assert not (_per_user_dir() / "modelli").exists()  # the installer downloads nothing: Grillo does, at its start
+
+
+@per_user
+def test_a_voice_box_turns_the_assistant_on(first_install):
+    code, log = first_install('/MERGETASKS=assistente\\piper')
+    assert code == 0, log[-4000:]
+    assert _choices() == {**OFF, "assistente": True, "piper": True}
+
+
+@per_user
+def test_an_upgrade_keeps_models_and_choices(first_install):
+    code, log = first_install("/MERGETASKS=assistente")
+    assert code == 0, log[-4000:]
+    choices = _per_user_dir() / "scelte-installazione.json"
+    written = choices.read_bytes()  # Grillo has not started yet: the file of the first install is still there
+    assert _choices() == {**OFF, "assistente": True}
+    models = _per_user_dir() / "modelli"
+    kept = [models / "whisper" / "model.bin", models / "kokoro" / "kokoro.onnx", models / "piper" / "voce.onnx"]
+    for file in kept:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"x")
+    # An update (Grillo+U runs the installer silent too): the boxes are not there, nothing is written for Grillo.
+    code, log = first_install('/MERGETASKS=assistente,assistente\\kokoro')
+    assert code == 0, log[-4000:]
+    assert "First install: 0" in log
+    assert choices.read_bytes() == written  # neither rewritten with the new boxes nor removed
+    assert all(file.read_bytes() == b"x" for file in kept)
+
+
+def _messages(lang: str) -> dict[str, str]:
+    iss = (INSTALLER / "grillo.iss").read_text(encoding="utf-8")
+    return dict(re.findall(rf"^{lang}\.(\w+)=(.*)$", iss, re.M))
+
+
+@per_user
+def test_every_box_is_said(first_install, tmp_path):
+    voice_log = tmp_path / "voce.log"
+    code, log = first_install(f"/VOICELOG={voice_log}")
+    assert code == 0, log[-4000:]
+    said = voice_log.read_text(encoding="mbcs", errors="replace")  # SaveStringToFile: the ANSI code page
+    lang = "it" if "Opzioni" in said else "en"
+    m = _messages(lang)
+    boxes = [("TaskStartup", True), ("TaskDesktop", True), ("TaskAssistant", False), ("TaskPiper", False),
+             ("TaskKokoro", False)]
+    for name, on in boxes:
+        sentence = m["VoiceBox"].replace("%1", m[name].replace("&", "")).replace(
+            "%2", m["VoiceChecked" if on else "VoiceNotChecked"])
+        assert sentence in said, (sentence, said)
+    for megabytes in ("760 MB", "63 MB", "354 MB"):
+        assert megabytes in said
+    assert m["VoiceOptions"].split("%1")[0] + "5" in said  # «Options, 5 check boxes.»
+
+
+# --- scelta_voce.iss inside a small installer of the test's own, that installs nothing --------------------------------
+
+def _iscc() -> str | None:
+    sys.path.insert(0, str(ROOT / "tools"))
+    try:
+        from create_installer import find_iscc
+    finally:
+        sys.path.pop(0)
+    found = find_iscc()
+    if found:
+        return found
+    tools = Path(r"C:\Tools\InnoSetup\ISCC.exe")
+    return str(tools) if tools.is_file() else None
+
+
+def _pascal(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+# The installer's [Code] routines, called from InitializeSetup, which then ends the setup: nothing is installed.
+PROBE = """
+[Setup]
+AppName=Grillo probe
+AppVersion=1
+DefaultDirName={localappdata}\\GrilloProbe
+PrivilegesRequired=lowest
+Uninstallable=no
+OutputDir=@OUT@
+OutputBaseFilename=probe
+ShowLanguageDialog=no
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "it"; MessagesFile: "compiler:Languages\\Italian.isl"
+
+[CustomMessages]
+@MESSAGES@
+
+[Files]
+Source: "@INSTALLER@\\voci.ps1"; Flags: dontcopy
+
+[Code]
+#include "@INSTALLER@\\voce.iss"
+#include "@INSTALLER@\\scelta_voce.iss"
+
+procedure Rows(Target: String);
+var
+  Form: TSetupForm;
+  Notes: String;
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Form := CreateCustomForm(400, 300, False, False);
+  VoiceList := TNewListBox.Create(Form);
+  VoiceList.Parent := Form;
+  ReadVoices(Notes);
+  SetArrayLength(Lines, VoiceList.Items.Count + 1);
+  Lines[0] := Notes;
+  for I := 0 to VoiceList.Items.Count - 1 do
+    Lines[I + 1] := IntToStr(VoiceRows[I]) + #9 + VoiceList.Items[I];
+  SaveStringsToUTF8File(Target, Lines, False);
+  Form.Free();
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Started: Boolean;
+begin
+  Result := False;
+  if ExpandConstant('{param:FAKE|}') <> '' then
+  begin
+    LoadStringsFromFile(ExpandConstant('{param:FAKE}'), HelperLines);
+    Rows(ExpandConstant('{param:OUT}'));
+  end
+  else if ExpandConstant('{param:HELPER|}') <> '' then
+  begin
+    Started := StartHelper();
+    SaveStringToFile(ExpandConstant('{param:HELPER}'), IntToStr(Ord(Started)) + ' ' + HelperFolder, False);
+    if Started then
+      Rows(ExpandConstant('{param:OUT}'));
+    HelperStop();
+  end
+  else
+  begin
+    ChosenEngine := @ENGINE@;
+    ChosenVoice := @VOICE@;
+    WriteChoices(True, False, True);
+  end;
+end;
+"""
+ODD_VOICE = 'Voce "di prova" \\ già ✓'
+
+
+@pytest.fixture(scope="module")
+def probe(tmp_path_factory):
+    iscc = _iscc()
+    if not iscc:
+        pytest.skip("no Inno Setup (ISCC.exe)")
+    out = tmp_path_factory.mktemp("probe")
+    iss = (INSTALLER / "grillo.iss").read_text(encoding="utf-8")
+    messages = iss.split("\n[CustomMessages]\n", 1)[1].split("\n[", 1)[0]
+    text = (PROBE.replace("@OUT@", str(out)).replace("@INSTALLER@", str(INSTALLER)).replace("@MESSAGES@", messages)
+            .replace("@ENGINE@", _pascal("sapi5_other")).replace("@VOICE@", _pascal(ODD_VOICE)))
+    (out / "probe.iss").write_text(text, encoding="utf-8-sig")
+    r = subprocess.run([iscc, "/Q", str(out / "probe.iss")], capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return out / "probe.exe"
+
+
+def _probe(exe: Path, *parameters: str) -> None:
+    subprocess.run([str(exe), "/SILENT", "/SUPPRESSMSGBOXES", "/LANG=en", *parameters], timeout=120)
+
+
+def _voices_helpers() -> list[str]:
+    r = _ps("@(Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -like "
+            "'*\\voci\\*' -and $_.CommandLine -like '*voci.ps1*' } | ForEach-Object { $_.ProcessId }) -join ','")
+    return [p for p in r.stdout.strip().split(",") if p]
+
+
+def test_the_installer_lists_the_voices_through_the_helper(probe, tmp_path):
+    before = _voices_helpers()
+    started, rows = tmp_path / "started.txt", tmp_path / "rows.txt"
+    begin = time.monotonic()
+    _probe(probe, f"/HELPER={started}", f"/OUT={rows}", f"/VOICELOG={tmp_path / 'voce.log'}")
+    assert time.monotonic() - begin < 30
+    flag, folder = started.read_text(encoding="ascii").split(" ", 1)
+    assert flag == "1"  # the 32-bit installer started the 64-bit helper and had its list in time
+    lines = rows.read_text(encoding="utf-8-sig").splitlines()
+    voices = lines[1:]
+    assert voices, lines
+    listing = [line.split("\t") for line in (Path(folder) / "voci.txt").read_text(encoding="utf-8-sig").splitlines()
+               if line != "fine"] if Path(folder).exists() else None
+    for row in voices:
+        number, label = row.split("\t", 1)
+        if listing:
+            family, name, _language = listing[int(number) - 1]
+            assert family != "solo32" and label.startswith(name + " ("), (row, listing)
+    # The helper ends with the setup (esci, or its parent gone).
+    end = time.monotonic() + 10
+    while time.monotonic() < end and set(_voices_helpers()) - set(before):
+        time.sleep(0.2)
+    assert not set(_voices_helpers()) - set(before)
+
+
+def test_the_voices_of_the_language_come_first_and_the_32_bit_ones_are_named(probe, tmp_path):
+    fake = tmp_path / "voci.txt"
+    fake.write_bytes("onecore\tMicrosoft Elsa - Italian (Italy)\t410\r\nsolo32\tOld Voice\t409\r\n"
+                     "sapi5_other\tEloquence\tTab\tName\t409\r\nsapi5\tMicrosoft Zira Desktop\t409\r\nfine\r\n"
+                     .encode("utf-8-sig"))  # as voci.ps1 writes it
+    rows = tmp_path / "rows.txt"
+    _probe(probe, f"/FAKE={fake}", f"/OUT={rows}")
+    lines = rows.read_text(encoding="utf-8-sig").splitlines()
+    m = _messages("en")
+    assert lines[0] == m["VoiceOnly32Bit"].replace("%1", "Old Voice")  # English voices are there: no other note
+    numbers = [line.split("\t", 1)[0] for line in lines[1:]]
+    assert numbers == ["3", "4", "1"]  # the lines of voci.txt, English first, the 32-bit one left out
+    assert lines[2] == "4\tMicrosoft Zira Desktop (SAPI5)"
+    assert lines[1] == "3\tEloquence\tTab\tName (SAPI5, another program)"  # a name with tabs stays whole
+    assert lines[3].startswith("1\tMicrosoft Elsa - Italian (Italy) (Windows, ")  # with its language
+    # No voice in the installer's language: it is said.
+    fake.write_bytes("onecore\tMicrosoft Elsa - Italian (Italy)\t410\r\nfine\r\n".encode("utf-8-sig"))
+    _probe(probe, f"/FAKE={fake}", f"/OUT={rows}")
+    assert rows.read_text(encoding="utf-8-sig").splitlines()[0] == m["VoiceNoneInLanguage"]
+
+
+@per_user
+def test_the_choices_file_carries_any_voice_name(probe, tmp_path):
+    folder = _per_user_dir()
+    if folder.exists():
+        pytest.skip("there is a Grillo folder for this user: not touched")
+    try:
+        _probe(probe)
+        file = folder / "scelte-installazione.json"
+        data = json.loads(file.read_text(encoding="utf-8-sig"))
+        assert data == {**OFF, "assistente": True, "kokoro": True, "motore": "sapi5_other", "voce": ODD_VOICE}
+        # Grillo takes the file; a name with a backslash or a quote is then refused as a voice, by first_run.
+        first_run = pytest.importorskip("grillo.first_run")
+        assert first_run._read(file) == data
+    finally:
+        import shutil
+
+        shutil.rmtree(folder, ignore_errors=True)

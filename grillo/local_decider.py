@@ -8,7 +8,7 @@ only if the best is high enough (the threshold) and beats the second (the margin
 of these" and the candidates go back to the brain, which chooses by number. A wrong click made with
 confidence is worse than one more step.
 
-The models are in modelli\\decisore\\<name>\\ (config.json, tokenizer.json, onnx\\<file>). Apache-2.0
+The models are in modelli\\decisore\\<name>\\ (config.json, tokenizer.json, onnx\\<file>), see folder(). Apache-2.0
 license. Measurements and the choice of model: tools/bench_local_decider.py (to try another model:
 add it to MODELS and pass it with --models).
 """
@@ -19,9 +19,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import model_files
+
 log = logging.getLogger("grillo.local_decider")
 
-FOLDER = Path(__file__).resolve().parent.parent / "modelli" / "decisore"
 # name -> ONNX file inside <name>\onnx, threshold (minimum score of the best) and margin (by how much it must
 # beat the second), tuned with the bench: zero wrong clicks, then more cases decided.
 # On 20/11/2026 on the bench cases, with the rule on the words first (alone: 30/72 and 15/20):
@@ -33,14 +34,20 @@ MODELS = {
 DEFAULT_VALUE = "mmarco-mMiniLMv2-L12"
 
 
+def folder() -> Path:
+    """modelli\\decisore: in the install or in the user's data (model_files.find), looked up when used; the install's
+    one when neither has the whole model."""
+    return (model_files.find("decisore") or model_files.folders()[0]) / "decisore"
+
+
 class Reranker:
     """Pairs (question, text) -> score between 0 and 1."""
 
-    def __init__(self, name: str = DEFAULT_VALUE, folder: Path = FOLDER, threads: int = 0, max_token: int = 96):
+    def __init__(self, name: str = DEFAULT_VALUE, where: Path | None = None, threads: int = 0, max_token: int = 96):
         import onnxruntime
         from tokenizers import Tokenizer
 
-        base = folder / name
+        base = (where or folder()) / name
         self.name = name
         self.tok = Tokenizer.from_file(str(base / "tokenizer.json"))
         self.tok.enable_truncation(max_token)
@@ -92,7 +99,7 @@ _lock = threading.Lock()
 
 def available(name: str | None = None) -> bool:
     name = name or model()
-    return name in MODELS and (FOLDER / name / "onnx" / MODELS[name][0]).exists()
+    return name in MODELS and (folder() / name / "onnx" / MODELS[name][0]).exists()
 
 
 def model() -> str:

@@ -140,7 +140,8 @@ def values(tmp: Path) -> None:
           settings2.problems.get("reader.volume", ""))
     trial("integer with a decimal comma: rejected", settings2.value("reader.rate") == 3 and "reader.rate" in settings2.problems,
           settings2.problems.get("reader.rate", ""))
-    trial("choice that does not exist: default", settings2.value("reader.engine") == "piper", settings2.problems.get("reader.engine", ""))
+    trial("choice that does not exist: default", settings2.value("reader.engine") == I.SCHEMA["reader.engine"].default,
+          settings2.problems.get("reader.engine", ""))
     trial("alias: SAPI is sapi5", (spec.value("reader.engine"), spec.value("decider.engine")) == ("sapi5", "llm"))
     trial("choices ignore case: OpenRouter", spec.value("engines.brain.service") == "openrouter")
     trial("port: com7 becomes COM7", spec.value("board.port") == "COM7", spec.value("board.port"))

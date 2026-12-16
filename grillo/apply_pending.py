@@ -33,9 +33,10 @@ first, at most MAX_REQUESTS_PER_RUN per run:
    the minimum packages, the entries of the zip (no binaries), a version newer than the installed one and not
    discarded; then the folders are swapped as aggiorna.applica does (the zip is extracted into grillo.nuova, next
    to grillo, on the same volume) and the .pyc are prepared (Python cannot write them in Program Files);
-   voce: the SHA-256 comes from the installed catalog (Piper) or from the installed modelli.sha256 (Kokoro),
-   never from the inbox; impostazioni_protette: protetto.json is read as data only, checked key by key
-   (secure_settings.validate: no path, no program, no unknown key, the minimums of volume and rate) and written to
+   voce: the SHA-256 comes from the installed catalog (Piper) or from the installed modelli.sha256 (Kokoro, asked
+   only by older versions: this one downloads it into the user's data), never from the inbox;
+   impostazioni_protette: protetto.json is read as data only, checked key by key (secure_settings.validate: no
+   path, no program, no unknown key, the minimums of volume and rate) and written to
    stato\protetto\<SID>.json for the copy of Grillo on the UAC prompt (secure_desktop.py), SYSTEM and the
    Administrators only; a Grillo running for someone else does not matter here;
 4. the outcome goes to a new file, stato\esiti\<SID>.<id>.json, readable by that user only; his older ones

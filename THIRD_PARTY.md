@@ -119,13 +119,18 @@ Generated from `requirements-windows.lock` with `tools/generate_third_party.py`:
 - winrt-Windows.Storage.Streams 10.0.28000.2957: MIT
 <!-- fine-librerie -->
 
-## Models (downloaded with `tools\download_models.py` or put in the package in `modelli\`)
+## Models (not in the package: Grillo downloads them when the person asks; in development `tools\download_models.py`)
+
+The packages up to 0.2.7 had these models inside. Since the light installer none is distributed with Grillo: each one
+is downloaded from its source (Hugging Face; the Kokoro files from the kokoro-onnx releases on GitHub) at a fixed
+revision, and checked against `modelli.sha256`. Their licenses and attributions stay those below.
+
 
 - Whisper for faster-whisper (`Systran/faster-whisper-small`, transcription): MIT (model card).
 - Kokoro-82M (the assistant's voice): Apache-2.0 (card `hexgrad/Kokoro-82M` and README of kokoro-onnx). The files
   `kokoro-v1.0.onnx` and `voices-v1.0.bin` are those published by the kokoro-onnx project (MIT) in its release
   `model-files-v1.0`; `voices-v1.0.bin` also contains the English voices used (`af_heart`, `am_michael`).
-- Piper voices in the package (list in `grillo/model_urls.py`, downloaded at a fixed revision):
+- Piper voices of the catalog (list in `grillo/model_urls.py`, downloaded at a fixed revision):
   - `it_IT-paola-medium` (the Italian default), from the `rhasspy/piper-voices` collection: CC0 training data,
     according to the voice card.
   - `it_IT-serena-medium`, from the `rhasspy/piper-voices` collection: training data
@@ -138,7 +143,7 @@ Generated from `requirements-windows.lock` with `tools/generate_third_party.py`:
     countries as well»).
   **The other Piper voices have different licenses** (for example `it_IT-riccardo-x_low` refers to the M-AILABS
   dataset; among the English ones `en_US-lessac` and `en_US-amy` refer to licenses to be read, `en_US-ryan` and
-  `en_US-hfc_*` are non-commercial). Whoever adds a voice reads its card before distributing it.
+  `en_US-hfc_*` are non-commercial). Whoever adds a voice to the catalog reads its card first.
 - multilingual-e5-small (`intfloat/multilingual-e5-small`, classifier of spoken commands): MIT.
 - mmarco-mMiniLMv2-L12-H384-v1 (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, the decider on the PC): Apache-2.0.
 - RapidOCR's OCR models: derived from the PaddleOCR models (Baidu), Apache-2.0, as declared in the file

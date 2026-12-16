@@ -18,11 +18,12 @@ python -m grillo --settings opens only the settings, when Grillo is not running.
 
 import ctypes
 import logging
+import sys
 import threading
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from .. import channel, settings, overlay
 from ..i18n import N_, _
@@ -43,6 +44,8 @@ MENU_ITEMS = [
     ("voce", N_("Pause &voice")),
     ("diagnostica", N_("Diagnosti&cs…")),
     ("guida", N_("&Guided setup…")),
+    # Windows only: the Mac downloads its models as before.
+    *([("modelli", N_("Download the &missing models…"))] if sys.platform == "win32" else []),
     ("aggiorna", N_("&Update Grillo")),
     ("indietro", N_("Go &back to the previous version")),
     ("esci", N_("&Exit Grillo")),
@@ -61,6 +64,17 @@ def bring_to_front(w) -> None:
     user32.SetForegroundWindow(int(w.winId()))
     w.activateWindow()
 
+
+
+def ask(title: str, text: str, question: bool = True) -> bool:
+    """A message box in front of the others (it opens from the menu, whose window is gone): with question Yes and No,
+    Yes by default (the person chose the item); otherwise only OK. True for Yes."""
+    box = QMessageBox(QMessageBox.Question if question else QMessageBox.Information, title, text,
+                      QMessageBox.Yes | QMessageBox.No if question else QMessageBox.Ok)
+    if question:
+        box.setDefaultButton(QMessageBox.Yes)
+    bring_to_front(box)
+    return box.exec() == QMessageBox.Yes
 
 
 def announce_qt(text: str) -> None:
@@ -230,6 +244,9 @@ class Interface(QObject):
         if what == "voce":
             self.send("nucleo", {"t": "comando", "nome": "change_voice"})
             return
+        if what == "modelli":
+            self._missing_models()
+            return
         factories = {
             "menu": lambda: windows.MenuGrillo(self),
             "impostazioni": lambda: SettingsWindow(self),
@@ -246,6 +263,24 @@ class Interface(QObject):
         if w is None or not w.isVisible():
             w = self._windows[what] = factories[what]()
         bring_to_front(w)
+
+    def _missing_models(self) -> None:
+        """"Download the missing models": what the settings use and is not on the disk, with its megabytes, asked
+        first; the supervisor downloads it in the background. With nothing missing it says so and asks nothing."""
+        from .. import model_fetch
+        from ..languages import profile
+
+        settings.SETTINGS.reload()   # the reader may have changed the voice
+        title = _("Download the missing models")
+        items = model_fetch.missing(model_fetch.wanted(read, profile().piper_voice))
+        if not items:
+            ask(title, _("Nothing is missing: your settings have what they need."), question=False)
+            return
+        text = _("Your settings need about {mb} megabytes that are not on the PC. Shall I download them now? They "
+                 "are downloaded in the background, and Grillo tells you when they are ready.").format(
+                     mb=model_fetch.megabytes(items))
+        if ask(title, text):
+            self.send("supervisore", {"t": "scarica_modelli"})
 
     # --- settings changed ----------------------------------------------------------------
 
@@ -287,6 +322,7 @@ class _SettingsOnly:
     """Grillo is not running: the settings window alone, without a channel."""
 
     pid: dict = {}
+    alone = True   # nobody hears a change now: a download confirmed in the window starts with Grillo
 
     def send(self, a: str, msg: dict) -> None:
         pass

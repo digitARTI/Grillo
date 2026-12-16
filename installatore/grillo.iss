@@ -97,6 +97,33 @@ en.TaskStartup=Start Grillo when you &sign in to Windows
 it.TaskStartup=Avvia Grillo all'&accesso a Windows
 en.TaskDesktop=Put Grillo on the &desktop
 it.TaskDesktop=Metti Grillo sul &desktop
+; The assistant and its voices, only at a first install: the megabytes are those of grillo/model_files.py and of the
+; Piper voice of the language (tests/test_installer.py checks them), downloaded by Grillo at its first start.
+en.TaskAssistant=Add the voice &assistant (downloads about 760 MB at the first start)
+it.TaskAssistant=Aggiungi l'assistente &vocale (scarica circa 760 MB al primo avvio)
+en.TaskPiper=&Piper voice for the assistant (about 63 MB)
+it.TaskPiper=Voce &Piper per l'assistente (circa 63 MB)
+en.TaskKokoro=&Kokoro voice for the assistant (about 354 MB)
+it.TaskKokoro=Voce &Kokoro per l'assistente (circa 354 MB)
+; The first question (scelta_voce.iss): which Windows voice Grillo speaks with.
+en.VoiceQuestion=&Which voice should Grillo speak with?
+it.VoiceQuestion=&Con quale voce deve parlare Grillo?
+en.VoiceTry=&Try the voice
+it.VoiceTry=&Prova la voce
+en.VoiceHelp=The up and down arrows choose a voice, and each one says its name. Enter goes on with the chosen voice, Escape cancels the installation.
+it.VoiceHelp=Le frecce su e giù scelgono una voce, e ognuna dice il suo nome. Invio va avanti con la voce scelta, Esc annulla l'installazione.
+en.VoiceSample=This is how Grillo will speak.
+it.VoiceSample=Così parlerà Grillo.
+en.VoiceFamilyOnecore=Windows
+it.VoiceFamilyOnecore=Windows
+en.VoiceFamilySapi5=SAPI5
+it.VoiceFamilySapi5=SAPI5
+en.VoiceFamilyOther=SAPI5, another program
+it.VoiceFamilyOther=SAPI5, altro programma
+en.VoiceNoneInLanguage=There is no English voice on this PC: you can go on with one of the others.
+it.VoiceNoneInLanguage=Su questo PC non c'è una voce italiana: puoi andare avanti con una delle altre.
+en.VoiceOnly32Bit=Grillo cannot use these voices, made only for 32-bit programs: %1.
+it.VoiceOnly32Bit=Grillo non può usare queste voci, fatte solo per programmi a 32 bit: %1.
 ; [Run]
 en.PreparingPython=Getting Python ready for the first start...
 it.PreparingPython=Preparo Python per il primo avvio...
@@ -130,8 +157,10 @@ en.VoiceStaysPerUser=Grillo is installed for your user only: it will not read th
 it.VoiceStaysPerUser=Grillo si installa solo per il tuo utente: non leggerà le app avviate come amministratore.
 en.VoiceFolder=Install folder: %1. Press Enter to keep it.
 it.VoiceFolder=Cartella di installazione: %1. Premi Invio per tenerla.
-en.VoiceOptions=Options. %1: check box %2. Down arrow: %3. Space changes the check box, Enter goes on.
-it.VoiceOptions=Opzioni. %1: casella %2. Freccia giù: %3. Spazio cambia la casella, Invio va avanti.
+en.VoiceOptions=Options, %1 check boxes. %2The arrows move among them, Space changes a check box, Enter goes on.
+it.VoiceOptions=Opzioni, %1 caselle. %2Le frecce si spostano tra le caselle, Spazio cambia una casella, Invio va avanti.
+en.VoiceBox=%1: check box %2.
+it.VoiceBox=%1: casella %2.
 en.VoiceReady=All ready. Press Enter to install, Escape to cancel.
 it.VoiceReady=Tutto pronto. Premi Invio per installare, Esc per annullare.
 en.VoicePreparing=Getting the installation ready.
@@ -177,9 +206,24 @@ it.VoiceDataStays=I dati personali di ogni utente restano nelle loro cartelle.
 ; for everyone, not for its own account).
 Name: "avvio"; Description: "{cm:TaskStartup}"; Check: ForWhoInstalls
 Name: "desktop"; Description: "{cm:TaskDesktop}"; Flags: checkedonce; Check: ForWhoInstalls
+; The assistant and its voices (design 2026-12-15, «L'installatore»), off by default: the package has no models, and
+; Grillo downloads them at its first start only if they are asked for here. Only at a first install (FirstInstall):
+; whoever has Grillo changes them in the settings, and an update never touches them. A voice turns the assistant on;
+; the assistant turns no voice on (dontinheritcheck) and can be checked alone (checkablealone: without it Inno unchecks
+; a box whose boxes below are all unchecked); turning it off turns them off. When silent they are off, and
+; /MERGETASKS="assistente,assistente\kokoro" turns them on. They reach Grillo through scelte-installazione.json
+; (WriteChoices): for all the users the elevated copy gives them back in its exit code.
+Name: "assistente"; Description: "{cm:TaskAssistant}"; Flags: unchecked checkablealone; Check: FirstInstall and ForWhoInstalls
+Name: "assistente\piper"; Description: "{cm:TaskPiper}"; Flags: unchecked dontinheritcheck; Check: FirstInstall and ForWhoInstalls
+Name: "assistente\kokoro"; Description: "{cm:TaskKokoro}"; Flags: unchecked dontinheritcheck; Check: FirstInstall and ForWhoInstalls
 
 [Files]
-Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "Install Grillo.cmd,Installa Grillo.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion
+; First what [Code] takes during the setup (ExtractTemporaryFile): with SolidCompression Inno decompresses everything
+; before the file it is asked for, and after the package the voice window waited 15 s in silence. The package then
+; starts a new solid block (solidbreak), so taking these never decompresses any of it.
+; The helper of the first question (scelta_voce.iss).
+Source: "voci.ps1"; Flags: dontcopy
+Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "Install Grillo.cmd,Installa Grillo.cmd"; Flags: recursesubdirs createallsubdirs ignoreversion solidbreak
 ; All users: what runs elevated at install and uninstall, in Program Files where only the administrators write.
 Source: "firma_locale.ps1"; DestDir: "{app}\installatore"; Flags: ignoreversion; Check: IsAdminInstallMode
 Source: "sistema.ps1"; DestDir: "{app}\installatore"; Flags: ignoreversion; Check: IsAdminInstallMode
@@ -187,9 +231,9 @@ Source: "aggiorna_attivita.xml"; DestDir: "{app}\installatore"; Flags: ignorever
 
 [InstallDelete]
 ; A reinstall starts again from the package: away with the files of an old version and the leftovers of updates.
+; Never {app}\modelli: the package has no models any more, and those there (downloaded, or of an older package) stay.
 Type: filesandordirs; Name: "{app}\grillo"
 Type: filesandordirs; Name: "{app}\python"
-Type: filesandordirs; Name: "{app}\modelli"
 Type: filesandordirs; Name: "{app}\grillo.vecchia"
 Type: filesandordirs; Name: "{app}\grillo.guasta"
 Type: filesandordirs; Name: "{app}\aggiornamenti"
@@ -260,6 +304,11 @@ Type: dirifempty; Name: "{group}"
 [Code]
 // The installer's voice: which page it is on and what to press, for whoever does not have a screen reader yet.
 #include "voce.iss"
+// The first question of a first install, the voice, and the file of the choices.
+#include "scelta_voce.iss"
+
+var
+  FirstTime: Boolean;  // a first install (DetectFirstInstall, once, in InitializeSetup)
 
 const
   // Where Windows lists an install of this AppId: HKCU for the user, HKLM (64-bit view) for all the users.
@@ -327,13 +376,17 @@ begin
     P := ParamStr(I);
     U := Uppercase(P);
     if not ((Pos('/SL5=', U) = 1) or (Pos('/SPAWNWND=', U) = 1) or (Pos('/NOTIFYWND=', U) = 1)
-            or (Pos('/DEBUGWND=', U) = 1) or (U = '/ALLUSERS') or (U = '/CURRENTUSER') or (Pos('/RELAUNCHED', U) = 1)) then
+            or (Pos('/DEBUGWND=', U) = 1) or (U = '/ALLUSERS') or (U = '/CURRENTUSER') or (Pos('/RELAUNCHED', U) = 1)
+            or (Pos('/FIRST', U) = 1)) then
     begin
       if Pos(' ', P) > 0 then
         P := '"' + P + '"';
       Result := Result + ' ' + P;
     end;
   end;
+  // The elevated copy does not look in the profile: it learns from here whether this is a first install.
+  if FirstTime then
+    Result := Result + ' /FIRST=yes';
 end;
 
 // The account is in the Administrators group (S-1-5-32-544), also when UAC splits its token and the group is there
@@ -377,6 +430,25 @@ begin
   end;
 end;
 
+// No Grillo here yet, for this account or for all the users (an old zip install too): only then the voice question
+// and the assistant's boxes. The elevated copy reads nothing of the profile: the installer that asked Windows tells it
+// with /FIRST=yes (RelaunchParams).
+function DetectFirstInstall(): Boolean;
+begin
+  if IsAdminInstallMode then
+    Result := Relaunched() and (ExpandConstant('{param:FIRST|no}') = 'yes') and (AllUsersDir() = '')
+              and not RegKeyExists(HKLM64, UninstallKey)
+  else
+    Result := not PerUserInstalled() and not RegKeyExists(HKCU, UninstallKey) and (AllUsersDir() = '')
+              and not RegKeyExists(HKLM64, UninstallKey);
+end;
+
+// The Check of the assistant's boxes: decided before any file changes, so the end of the install sees the same answer.
+function FirstInstall(): Boolean;
+begin
+  Result := FirstTime;
+end;
+
 // The desktop and Startup shortcuts the person chose in the all-users installer (Choice: 1 Startup, 2 desktop), made
 // as the user. The uninstall for all the users is elevated and leaves them (docs: they point nowhere afterwards).
 procedure MakeUserShortcuts(Folder: String; Choice: Integer);
@@ -413,8 +485,9 @@ end;
 
 // The per-user install, removed by the installer that asked Windows, as the user and never as an administrator (an
 // administrator deleting in a folder the user can change could be led elsewhere by a junction). The program goes;
-// memoria, logs, overlay.ini and aggiornamenti stay, and so does modelli\whisper: for all the users the assistant
-// keeps Whisper in the same place, %LOCALAPPDATA%\Grillo\modelli\whisper.
+// memoria, logs, overlay.ini and aggiornamenti stay, and so do the assistant's models (modelli\whisper, classificatore,
+// decisore, kokoro): for all the users the assistant finds them in the same place, %LOCALAPPDATA%\Grillo\modelli, its
+// data folder. The Piper voices go: AllUsersSteps copied them to the install.
 procedure RemovePerUserInstall(Dir: String);
 var
   Find: TFindRec;
@@ -428,7 +501,9 @@ begin
   if FindFirst(Dir + '\modelli\*', Find) then
   try
     repeat
-      if (Find.Name <> '.') and (Find.Name <> '..') and (CompareText(Find.Name, 'whisper') <> 0) then
+      if (Find.Name <> '.') and (Find.Name <> '..') and (CompareText(Find.Name, 'whisper') <> 0)
+         and (CompareText(Find.Name, 'classificatore') <> 0) and (CompareText(Find.Name, 'decisore') <> 0)
+         and (CompareText(Find.Name, 'kokoro') <> 0) then
       begin
         if Find.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
           DelTree(Dir + '\modelli\' + Find.Name, True, True, True)
@@ -461,7 +536,7 @@ begin
     FindClose(Find);
   end;
   RegDeleteKeyIncludingSubkeys(HKCU, UninstallKey);
-  Log('The per-user install in ' + Dir + ' is removed; memoria, logs, overlay.ini, aggiornamenti and modelli\whisper stay.');
+  Log('The per-user install in ' + Dir + ' is removed; memoria, logs, overlay.ini, aggiornamenti and the assistant''s models stay.');
 end;
 
 // The shortcuts of this account's per-user install (the same names: Ctrl+Alt+G must start one Grillo only), removed
@@ -529,7 +604,9 @@ end;
 var
   ComeBack: Boolean;  // InitializeSetup stopped the per-user Grillo: if nothing is installed, it starts again
 
-// Not elevated, interactive, not /CURRENTUSER, and the account is an administrator: the installer starts again with
+// First, at a first install that is not silent and not elevated (also with /CURRENTUSER): the voice Grillo speaks with
+// (scelta_voce.iss), before Windows' question, so the window is the same in both modes. Cancelling it ends the setup.
+// Then: not elevated, interactive, not /CURRENTUSER, and the account is an administrator: the installer starts again with
 // /ALLUSERS through Windows' «runas» question, said by the voice first. If it starts, this one waits for it and
 // closes: it then removes the per-user install (as the user) and starts Grillo for all the users. If Windows says no or
 // fails, the install goes on for the user, and the voice says what that means.
@@ -540,6 +617,15 @@ var
   Waiting: String;
 begin
   Result := True;
+  FirstTime := DetectFirstInstall();
+  Log(Format('First install: %d', [Ord(FirstTime)]));
+  // Started elevated, nobody would hear the answer as the user: Grillo's guide asks it at the first start.
+  if FirstInstall() and not WizardSilent and not IsAdminInstallMode and not IsAdmin then
+    if not AskTheVoice() then
+    begin
+      Result := False;
+      Exit;
+    end;
   if IsAdminInstallMode or WizardSilent or HasParam('/CURRENTUSER') or not InAdministrators() then
     Exit;
   // Started as an administrator already: nothing of the user's install is run or removed by this one.
@@ -563,13 +649,16 @@ begin
     Log(Format('The all-users installer ended with %d', [Code]));
     if Elevated then
       Log('Started elevated: the profile is not touched (no per-user removal, no shortcuts)')
-    // 100 + the choice of shortcuts (GetCustomSetupExitCode): the install for all the users is done.
-    else if (Code >= 100) and (Code <= 103) and (AllUsersDir() <> '') then
+    // 100 + the boxes (GetCustomSetupExitCode): the install for all the users is done.
+    else if (Code >= 100) and (Code <= 131) and (AllUsersDir() <> '') then
     begin
       RemovePerUserShortcuts();
       if PerUserInstalled() then
         RemovePerUserInstall(PerUserDir());
       MakeUserShortcuts(AllUsersDir(), Code - 100);
+      // As the user, before Grillo starts: the elevated copy did not touch the profile.
+      if FirstInstall() then
+        WriteChoices(((Code - 100) and 4) <> 0, ((Code - 100) and 8) <> 0, ((Code - 100) and 16) <> 0);
       StartGrillo(AllUsersDir());
     end
     else if Stopped then
@@ -710,11 +799,18 @@ begin
     VoiceAfterCopy();
     if IsAdminInstallMode then
       AllUsersSteps();
+    // For the user, after a first install that went well (and before the «Start Grillo» of the last page). Silent and
+    // with no box asked, nothing: the settings of an account that already had Grillo stay as they are.
+    if (not IsAdminInstallMode) and FirstInstall() and ((not WizardSilent) or WizardIsTaskSelected('assistente')
+       or WizardIsTaskSelected('assistente\piper') or WizardIsTaskSelected('assistente\kokoro')) then
+      WriteChoices(WizardIsTaskSelected('assistente'), WizardIsTaskSelected('assistente\piper'),
+                   WizardIsTaskSelected('assistente\kokoro'));
   end;
 end;
 
-// The installer that asked Windows waits for this one: 100 + 1 if Grillo starts at sign-in, + 2 for the desktop. It
-// makes those shortcuts as the user (InitializeSetup).
+// The installer that asked Windows waits for this one: 100 + 1 if Grillo starts at sign-in, + 2 for the desktop, + 4 for
+// the assistant, + 8 for its Piper voice, + 16 for Kokoro (100 to 131). It makes those shortcuts and writes the choices
+// file as the user (InitializeSetup). Inno asks for this code only when the install ended well.
 function GetCustomSetupExitCode(): Integer;
 begin
   Result := 0;
@@ -725,6 +821,12 @@ begin
       Result := Result + 1;
     if WizardIsTaskSelected('desktop') then
       Result := Result + 2;
+    if WizardIsTaskSelected('assistente') then
+      Result := Result + 4;
+    if WizardIsTaskSelected('assistente\piper') then
+      Result := Result + 8;
+    if WizardIsTaskSelected('assistente\kokoro') then
+      Result := Result + 16;
   end;
 end;
 
@@ -735,6 +837,7 @@ end;
 
 procedure DeinitializeSetup();
 begin
+  HelperStop();  // already stopped after the voice question; here only if something went wrong in between
   if ComeBack then
     StartGrillo(PerUserDir());  // cancelled before copying anything: the user is not left without a reader
   VoiceWait(5000);  // the last sentence finishes even if the window closes at once

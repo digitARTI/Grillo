@@ -29,8 +29,8 @@
 | **Languages** | English and Italian |
 | **Code** | Python 3.12, Qt interface (PySide6) |
 | **Accessibility** | UI Automation, Windows OCR and RapidOCR |
-| **Voice** | Kokoro and Piper, on the PC |
-| **Transcription** | faster-whisper, on the PC |
+| **Voice** | the Windows voices; Piper and Kokoro on the PC, downloaded when you choose them |
+| **Transcription** | faster-whisper, on the PC, downloaded with the assistant |
 | **Assistant** | services compatible with OpenAI, or Ollama and LM Studio on the PC |
 | **Braille** | HID displays, others being tested |
 | **License** | GPL-3.0 or later |
@@ -88,6 +88,24 @@ digitally signed yet** (see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)): i
 
 These steps have not been tested with a screen reader yet.
 
+### Voices and the assistant
+
+The installer has no voices and no models of its own: Grillo speaks with the voices of Windows from the first start,
+even without internet.
+
+- At a first install, the first window asks which voice Grillo speaks with. It lists the voices found in Windows: the
+  up and down arrows choose one, and each says its name. Enter goes on.
+- The options page has three check boxes, all off: «Add the voice assistant» (it downloads about 760 MB), «Piper voice
+  for the assistant» (about 63 MB) and «Kokoro voice for the assistant» (about 354 MB). You can check the assistant
+  alone. Checking a voice checks the assistant too.
+- What you check is downloaded at the first start, in the background. Grillo says how many megabytes, and tells you
+  when everything is ready. Without internet it tries again later, and the reader works anyway.
+- The voice question and the check boxes appear only at a first install. Later you change them in the settings or in
+  the guided setup, and the Grillo menu has «Download the missing models».
+
+On Windows Grillo never downloads a model you did not ask for. More in
+[docs/installer.md](docs/installer.md#voices-and-models-on-request).
+
 ### From the source code
 
 From the command prompt, in Grillo's folder:
@@ -98,16 +116,18 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m avvio
 ```
 
-The first time, Grillo downloads into `modelli\` the Whisper transcription model (about 480 MB), the Kokoro voice
-(about 350 MB) and a fallback Piper voice. It needs the network only once.
+Grillo starts with a Windows voice. When you turn on the assistant, in the guided setup or in the settings, Grillo
+downloads into `modelli\` what it needs: the Whisper transcription model, the classifier of spoken commands and the
+decider, about 760 MB, and the Piper or Kokoro voice if you choose one.
 
 To make a package to install on other PCs, without internet, see [docs/development.md](docs/development.md).
 
 ## First start
 
-At the first start a guided setup begins, which you use with the keyboard alone. It asks for the voice and the speed
-and, if you want the assistant, the service, the address and the key. Grillo finds the list of the service's models
-by itself. The key does not go in any file: it stays in the Windows Credential Manager, in the user's profile.
+At the first start a guided setup begins, which you use with the keyboard alone. It asks for the voice, if the installer
+did not, and the speed. Then it asks whether you want the assistant: the check box says how many megabytes it downloads.
+If you check it, it also asks for the service, the address and the key. Grillo finds the list of the service's models by
+itself. The key does not go in any file: it stays in the Windows Credential Manager, in the user's profile.
 
 To open the settings at any time: Grillo key + N, then «Settings».
 
@@ -149,6 +169,9 @@ pages, screen review and the touchpad gestures.
   with only the program name and the version. It is the first network request Grillo makes without you asking. It
   installs nothing unless you want it, and it can be turned off in the settings (Updates category) or in the guided
   setup. See [docs/updates.md](docs/updates.md).
+- **Voices and models.** On Windows Grillo downloads them only when you ask: from Hugging Face (`huggingface.co`), and
+  the Kokoro voice from GitHub. Each file is checked against its size and SHA-256 before it is used, except the Whisper
+  base and medium models, which faster-whisper downloads by itself when you choose them.
 
 ## If you already use another screen reader
 

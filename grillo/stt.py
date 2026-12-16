@@ -4,17 +4,31 @@
 
 import logging
 import threading
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
 import sounddevice as sd
 
+from . import model_files
 from .config import CONFIG
 from .languages import profile
 
 log = logging.getLogger("grillo.stt")
 
 RATE = 16000
+SMALL = "small"   # the Whisper of the catalog (model_files.GROUPS["whisper"])
+_SNAPSHOT = Path(model_files.GROUPS["whisper"][0].path).parent   # under modelli\, the folder faster-whisper loads
+
+
+class WhisperMissing(RuntimeError):
+    """Windows: Whisper small is not on the disk yet; the supervisor downloads it when the person asks."""
+
+
+def whisper_missing() -> bool:
+    """The assistant cannot listen until a download brings Whisper (Windows, Whisper small)."""
+    return (model_files.downloaded_on_request() and CONFIG.whisper_model == SMALL
+            and model_files.find("whisper") is None)
 
 
 class Recorder:
@@ -88,13 +102,22 @@ class Transcriber:
     def _load_whisper(self) -> None:
         from faster_whisper import WhisperModel
 
-        log.info("Loading Whisper '%s' (the first time it downloads it)...", CONFIG.whisper_model)
-        folder = CONFIG.whisper_dir
-        # If it is already there (for example in the package for colleagues) it asks nothing from the internet:
-        # in a company the update check can hang for a long time.
-        have = any(folder.glob(f"models--*--faster-whisper-{CONFIG.whisper_model}/snapshots/*/model.bin"))
-        self._whisper = WhisperModel(CONFIG.whisper_model, device="cpu", compute_type="int8",
-                                     download_root=str(folder), local_files_only=have)
+        model, folder = CONFIG.whisper_model, CONFIG.whisper_dir
+        found = model_files.find("whisper") if model == SMALL else None
+        if found is not None:
+            # The catalog's files, in the install or in the user's data: loaded from their folder, nothing asked
+            # from the internet.
+            model = str(found / _SNAPSHOT)
+            folder, have = found / "whisper", True
+        elif model == SMALL and model_files.downloaded_on_request():
+            raise WhisperMissing(f"Whisper {SMALL} is missing in {', '.join(map(str, model_files.folders()))}")
+        else:
+            # If it is already there (for example in the package for colleagues) it asks nothing from the internet:
+            # in a company the update check can hang for a long time.
+            have = any(folder.glob(f"models--*--faster-whisper-{model}/snapshots/*/model.bin"))
+        log.info("Loading Whisper '%s'%s...", CONFIG.whisper_model, "" if have else " (the first time it downloads it)")
+        self._whisper = WhisperModel(model, device="cpu", compute_type="int8", download_root=str(folder),
+                                     local_files_only=have)
 
     def __call__(self, audio: np.ndarray) -> str:
         if len(audio) < RATE * 0.4:  # under 0.4 s: accidental press

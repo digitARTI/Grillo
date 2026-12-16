@@ -11,12 +11,14 @@
 #       3. python\grillo_lettore.exe signed (Authenticode, SHA-256, no timestamp);
 #       4. the private key and the certificate removed from LocalMachine\My, and checked to be gone;
 #       5. the thumbprint in HKLM\SOFTWARE\Grillo, value CertificatoLocale;
-#       6. the root of the previous signature removed (every root with this subject but the new one).
+#       6. the root of the previous signature removed (every root with this subject but the new one), and the copies
+#          Windows leaves in LocalMachine\CA.
 #     If the launcher is already validly signed by someone else (a certificate bought one day), nothing is done.
 #     If a step fails the key is removed all the same, no root of ours is left, and the exit code is 1: the
 #     installer goes on, and Grillo works as before, without uiAccess.
 #   firma_locale.ps1 -Azione Togli [-Diario <log>]
-#       the uninstall: every root with this subject removed, and the value CertificatoLocale.
+#       the uninstall: every root with this subject removed, its copies in LocalMachine\CA, and the value
+#       CertificatoLocale.
 #   -ASecco: says what it would do, and touches nothing (no store, no registry, no file).
 #
 # The texts of the log are English and ASCII: the installer copies them into its own log.
@@ -65,7 +67,8 @@ function Store([string]$Nome) {
     return $s
 }
 
-# Every root of ours but the one to keep (thumbprint, or '' for none).
+# Every root of ours but the one to keep (thumbprint, or '' for none), and every copy of ours among the intermediate
+# authorities.
 function TogliRadici([string]$Tenere) {
     $root = New-Object Security.Cryptography.X509Certificates.X509Store('Root', 'LocalMachine')
     $root.Open('ReadWrite')
@@ -77,6 +80,24 @@ function TogliRadici([string]$Tenere) {
             }
         }
     } finally { $root.Close() }
+    TogliCopie
+}
+
+# New-SelfSignedCertificate also leaves a copy of each certificate, without key, in LocalMachine\CA (the intermediate
+# authorities). It gives no trust and nothing uses it: none stays, not even that of the root in use. A failure here
+# does not undo a good signature.
+function TogliCopie {
+    try {
+        $ca = Store 'CA'
+        try {
+            foreach ($c in @($ca.Certificates)) {
+                if ($c.Subject -eq $Soggetto) {
+                    $ca.Remove($c)
+                    Scrivi ('intermediate copy removed: ' + $c.Thumbprint)
+                }
+            }
+        } finally { $ca.Close() }
+    } catch { Scrivi ('intermediate copies not removed: ' + $_.Exception.Message) }
 }
 
 function TogliValore {

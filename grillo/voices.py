@@ -160,12 +160,11 @@ def migrate(spec, installed: list[dict]) -> list[str]:
 
 # --- the Piper voices (files in modelli\piper) -------------------------------------------------------
 
-def _labels(all_ones: bool = False) -> dict[str, str]:
-    """The catalog voices in Grillo's language (all of them: of all languages), name -> how it reads."""
-    from .model_urls import PIPER_CATALOG, ALL_PIPER_VOICES
+def _labels() -> dict[str, str]:
+    """The catalog voices in Grillo's language, name -> how it reads."""
+    from .model_urls import PIPER_CATALOG
 
-    voices = ALL_PIPER_VOICES if all_ones else PIPER_CATALOG[profile().code]
-    return {voice["nome"]: voice["etichetta"] for voice in voices}
+    return {voice["nome"]: voice["etichetta"] for voice in PIPER_CATALOG[profile().code]}
 
 
 def piper_present(folder) -> list[str]:
@@ -193,9 +192,3 @@ def piper_choices(present_ones: list[str], current: str = "", empty_one: str | N
 def piper_index(lines: list[tuple[str, str]], current: str) -> int:
     return next((i for i, (value, __) in enumerate(lines) if value == current), 0)
 
-
-def package_piper(choices) -> list[str]:
-    """The Piper voices to put in the package: all those of the catalog, of all languages, in their order,
-    plus those chosen in the settings of whoever builds the package (a voice added by hand)."""
-    note = list(_labels(all_ones=True))
-    return note + sorted(n for n in set(choices) if n and n not in note)

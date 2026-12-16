@@ -70,14 +70,31 @@ With real keys, away from the keyboard: `tools\bench_settings.py`, which goes th
 reader.
 
 
+## The assistant's models
+
+On Windows the assistant is off by default, and its models are not in the installer. When you turn it on, in the
+installer, in the guided setup or in the settings, Grillo downloads in the background what it needs and is missing:
+- Whisper `small`, for listening (about 486 MB);
+- the decider on the PC (about 136 MB) and the classifier of spoken commands (about 135 MB);
+- the voice, if you choose Kokoro (about 354 MB; the default voice is `af_heart` in English and `if_sara` in
+  Italian) or Piper (about 63 MB). By default the assistant speaks with the reader's voice, which needs nothing.
+
+Grillo says how many megabytes at the start and tells you when everything is ready. As soon as Whisper is there the
+assistant starts; until then Grillo+V answers that it is getting ready. Without the classifier the spoken commands use
+the fixed grammar, and without the decider the brain chooses. If a model is missing and nobody asked for it, the Grillo
+menu has «Download the missing models…». The other Whisper sizes (`base`, `medium`), chosen in the settings, are
+downloaded by faster-whisper as before. How the download works, the allowed hosts and where the files go:
+[installer.md](installer.md#voices-and-models-on-request). On the Mac nothing changes: the assistant is on, and it
+downloads Whisper and Kokoro the first time.
+
 ## The assistant alone
 
 ```
 avvia.bat
 ```
 
-The first time it downloads into `modelli/` the Whisper model (`small`, about 480 MB), the Kokoro voice (about
-350 MB; the default voice is `af_heart` in English and `if_sara` in Italian) and the fallback Piper voice.
+On Windows it uses the models already on the PC and does not download Whisper or Kokoro by itself: start the whole of
+Grillo once and turn the assistant on.
 
 You use it like this:
 

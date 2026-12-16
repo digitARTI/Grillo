@@ -226,3 +226,4 @@ grillo/mac/system.py: "gestione attività"  # program names as Italian users say
 grillo/mac/system.py: "monitoraggio attività"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
 grillo/mac/system.py: "impostazioni"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
 grillo/mac/system.py: "impostazioni di sistema"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
+grillo/first_run.py: "voce"  # a key of the choices file the installer writes (data, never said)

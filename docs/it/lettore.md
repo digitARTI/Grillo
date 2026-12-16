@@ -177,16 +177,18 @@ touchpad](#il-rotore-sul-touchpad))
 - La voce (`grillo/speech.py`) è sintetizzata in memoria e suonata a bassa latenza. Il motore si
   sceglie con `reader.engine` nelle impostazioni o con `READER_ENGINE` nel `.env` (i nomi `LETTORE_*` della
   0.1.x valgono ancora):
-  - `piper` (predefinito): voce neurale in locale, quella di `PIPER_VOICE` o un'altra indicata
+  - `piper` (predefinito sul Mac): voce neurale in locale, quella di `PIPER_VOICE` o un'altra indicata
     con `READER_PIPER_VOICE`. Primo suono dopo 40-160 ms sulle frasi del lettore, fino a 450 ms su una
     frase lunga senza virgole. Si carica in 5-7 s all'avvio. Se il modello non è in
     `modelli/piper` il lettore usa Windows OneCore.
-  - `onecore`: le voci moderne di Windows, le più pronte (circa 50 ms). `READER_VOICE` (un pezzo
+  - `onecore` (predefinito su Windows): le voci moderne di Windows, le più pronte (circa 50 ms). `READER_VOICE` (un pezzo
     del nome, es. `Elsa`) sceglie quale.
   - `sapi5`: le voci SAPI5 di Microsoft (le «Desktop»); `sapi5_other` (prima `sapi5_altre`, che vale ancora): le SAPI5 personalizzate,
     installate da altri programmi (Eloquence, Vocalizer...). La voce si sceglie nelle impostazioni.
     Un motore senza voci ripiega su OneCore. Il vecchio `windows` vale `onecore`.
-  `READER_RATE` (da -10 a 10) e `READER_VOLUME` valgono per tutti i motori.
+  `READER_RATE` (da -10 a 10) e `READER_VOLUME` valgono per tutti i motori. Su Windows la voce si sceglie alla
+  prima installazione, tra quelle trovate in Windows, o nella prima pagina della procedura guidata. Chi aveva già
+  Grillo con Piper tiene Piper ([installatore.md](installatore.md#voci-e-modelli-a-richiesta)).
 - Nei campi e nei documenti le frecce leggono quello che c'è al cursore: il carattere con destra
   e sinistra, la parola con Ctrl, la riga con su e giù.
 - Dice da solo quello che le applicazioni annunciano: le notifiche di Windows, gli avvisi che
@@ -275,12 +277,12 @@ touchpad](#il-rotore-sul-touchpad))
     sente il nodo scelto ma non sempre i figli; l'eco di Backspace non dice il carattere cancellato.
 - **Aree di testo nelle pagine web**: freccia su e giù leggono la riga del cursore
   ([grillo/lines.py](../../grillo/lines.py)), anche se il browser come «riga» restituisce tutto il campo.
-- **Voci Piper**: nel pacchetto ci sono Paola (predefinita per l'italiano), Serena e Ugo in italiano, e
-  Linda (predefinita per l'inglese). Si scelgono dalle impostazioni, «Voce Piper», che elenca le voci presenti
-  in `modelli\piper`; una voce messa lì a mano (file `.onnx` e `.onnx.json`) compare con il nome del file. Le
-  voci del catalogo che mancano (per esempio su un PC installato prima della 0.1.6) compaiono «(da scaricare)»
-  e si scaricano scegliendole o con Grillo più U (vedi
-  [aggiornamenti.md](aggiornamenti.md), «Voci nuove»).
+- **Voci Piper**: nel catalogo ci sono Paola (predefinita per l'italiano), Serena e Ugo in italiano, e Linda
+  (predefinita per l'inglese). Su Windows il pacchetto non ne ha: si scelgono dalle impostazioni, «Voce Piper», dove
+  quelle che mancano compaiono «(da scaricare)». Applica dice quanti megabyte sono e chiede; con Sì Grillo scarica la
+  voce in sottofondo e ti avvisa quando è pronta, con No l'impostazione resta com'era. L'elenco ha anche le voci in
+  `modelli\piper`: una voce messa lì a mano (file `.onnx` e `.onnx.json`) compare con il nome del file. Vedi
+  [aggiornamenti.md](aggiornamenti.md), «Voci nuove».
 - **Voci di Windows** ([grillo/voices.py](../../grillo/voices.py)): tre motori, ognuno con il suo elenco di
   voci installate nelle impostazioni (prima quelle della lingua di Grillo): «Windows OneCore» (le voci moderne),
   «Windows SAPI5» (le SAPI5 di Microsoft) e «SAPI5 personalizzate» (le SAPI5 a 64 bit di altri
@@ -534,7 +536,9 @@ password, non fa l'eco di quello che ci scrivi e non lo registra.
   (lingua, voce, velocità, volume, tasto Grillo, eco e braille) in una cartella che solo il sistema e gli amministratori
   possono scrivere. La richiesta non usa mai la cartella del tuo profilo, e per farlo non chiede nessun permesso. Il
   volume non scende mai sotto il 40%, qualunque cosa dicano le impostazioni. Se la voce Piper che usi non è pronta
-  entro due secondi, o nessuna è utilizzabile, parla con la voce di Windows (SAPI).
+  entro due secondi, o nessuna è utilizzabile, parla con la voce di Windows (SAPI). Usa SAPI anche quando le tue
+  impostazioni dicono Windows OneCore, il predefinito su Windows (OneCore sulla richiesta non è ancora stato provato), e
+  quando non ha una copia leggibile delle tue impostazioni.
 - **Per spegnerla**: Impostazioni, Generale, «Leggere le richieste di Windows (Controllo account utente)» (solo
   nell'installazione per tutti gli utenti: in quella per utente la casella non c'è). Spenta, Grillo non dice a Windows
   di essere aperto e sulla richiesta non parte niente; se Windows avvia lo stesso la copia (dopo un arresto improvviso,

@@ -66,6 +66,26 @@ quello vecchio, vince il nuovo. `GRILLO_SETTINGS` e `GRILLO_POLICIES` (o `GRILLO
 .venv\Scripts\python tools\check_settings.py            le prove (senza tasti né rete)
 ```
 
+### Voci e assistente su Windows
+
+Su Windows il pacchetto non ha modelli, quindi tre predefiniti non sono quelli del Mac:
+- `reader.engine`: `onecore` su Windows (le voci di Windows), `piper` sul Mac;
+- `assistant.voice_engine`: `reader` su Windows (motore e voce del lettore, anche una SAPI5 personalizzata),
+  `kokoro` sul Mac;
+- `general.start_assistant`: spento su Windows, acceso sul Mac.
+
+Valgono anche per chi installa dallo zip e per gli altri account del PC. Al primo avvio le scelte dell'installatore
+diventano impostazioni dell'account che ha installato, e vincono sui valori rimasti da un'installazione precedente
+([installatore.md](installatore.md#voci-e-modelli-a-richiesta)). Chi aveva già Grillo tiene i predefiniti di prima per
+quello che c'è sul disco: `general.old_defaults_kept` (avanzata) dice che è stato fatto, una volta per account. Il
+`.env` del pacchetto non nomina motori della voce (`TTS_BACKEND`, `READER_ENGINE` e i loro nomi vecchi): importati,
+diventerebbero scelte dell'utente.
+
+Un'impostazione che ha bisogno di un download (l'assistente, una voce Piper o Kokoro) è una richiesta solo quando la fa
+la persona: nella finestra, che prima chiede con i megabyte, o nella procedura guidata. **Un valore fissato dai criteri
+della macchina non è una richiesta**: se `general.start_assistant` è acceso in `policies.json`, ogni account conferma
+il download con «Scarica i modelli mancanti…» nel menu di Grillo, e Grillo dice all'avvio che cosa manca.
+
 ### Lingua
 
 Grillo parla e scrive in italiano e in inglese. L'impostazione `general.language` (categoria Generale, «Lingua di

@@ -41,10 +41,12 @@ leaves it. With an online service as the assistant's brain, that service receive
 window the assistant is using and, only when needed, an image of the window. With Ollama or LM Studio nothing leaves
 ([README](../README.md#privacy), [docs/assistant.md](assistant.md#engine-provider)).
 
-The only request Grillo makes without you asking is the daily check for a new version: an anonymous request to
-`api.github.com`, which you can turn off in the settings ([docs/updates.md](updates.md),
-[docs/configuration.md](configuration.md#updates)). Service keys stay in the Windows Credential Manager, not in a file
-([README](../README.md#first-start)).
+On Windows voices and models are downloaded only when you ask for them, from Hugging Face, and the Kokoro voice from
+GitHub ([docs/installer.md](installer.md#voices-and-models-on-request)); on the Mac the assistant still downloads its
+models by itself the first time it needs them. The only request Grillo makes without you asking is
+the daily check for a new version: an anonymous request to `api.github.com`, which you can turn off in the settings
+([docs/updates.md](updates.md), [docs/configuration.md](configuration.md#updates)). Service keys stay in the Windows
+Credential Manager, not in a file ([README](../README.md#first-start)).
 
 ## Which assistant services are supported?
 
@@ -56,12 +58,17 @@ screen ([docs/assistant.md](assistant.md#engine-provider)). The reader works wit
 
 ## How much disk space does it take?
 
-The installer is about 1.6 GB, because it contains Python, the libraries and the models
-([docs/installer.md](installer.md#risks)). The models are the Whisper transcription model (about 480 MB), the Kokoro
-voice (about 350 MB), a fallback Piper voice ([docs/assistant.md](assistant.md#the-assistant-alone)) and the decider
-model (113 MB plus its tokenizer, [docs/assistant.md](assistant.md#quick-decider)). A package built with
-`--reader-only` has only Piper and is about 1 GB smaller ([docs/development.md](development.md)). Updates do not
-download the whole package again, only the code ([docs/updates.md](updates.md#why)).
+The installer is about 195 MB: it has Python and the libraries, and no models
+([docs/installer.md](installer.md#how-it-works)). Grillo speaks with the voices of Windows, which are already on the PC.
+
+What you add is downloaded only when you ask, and takes room too
+([docs/assistant.md](assistant.md#the-assistants-models)):
+- the assistant: about 760 MB (the Whisper transcription model, the classifier of spoken commands and the decider);
+- a Piper voice: about 63 MB;
+- the Kokoro voice: about 354 MB.
+
+On a PC with more accounts and the all-users install, each account that turns on the assistant downloads its own
+models. Updates do not download the whole package again, only the code ([docs/updates.md](updates.md#why)).
 
 ## How do I uninstall it?
 

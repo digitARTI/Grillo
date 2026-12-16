@@ -4,10 +4,12 @@
 No network: the "downloaded" files are fake, served by a function in place of the real one."""
 
 import copy
+import errno
 import hashlib
 import io
 import pathlib
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -116,6 +118,50 @@ def test_the_network_that_falls_is_said_well(tmp_path):
         S.download(voice, tmp_path, open_=open_)
 
 
+def test_a_full_disk_is_said_before_downloading(tmp_path, monkeypatch):
+    voice, file = fake_voice()
+    monkeypatch.setattr(S.shutil, "disk_usage", lambda where: SimpleNamespace(free=S.SPARE))
+    open_ = serve(file)
+    with pytest.raises(S.NoRoomForVoice, match="spazio"):
+        S.download(voice, tmp_path, open_=open_)
+    assert open_.asked == [] and list(tmp_path.iterdir()) == []
+
+
+def test_a_disk_that_fills_up_is_not_the_connection(tmp_path, monkeypatch):
+    voice, file = fake_voice()
+
+    class Full:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def write(self, data):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(S, "open", lambda path, mode: Full(), raising=False)
+    with pytest.raises(S.NoRoomForVoice, match="spazio"):
+        S.download(voice, tmp_path, open_=serve(file))
+
+
+@pytest.mark.parametrize("outcome", [{"esito": "rifiutato", "messaggio": "The voice is not in the catalog"},
+                                     {"esito": "errore", "messaggio": "FileNotFoundError"}])
+def test_a_voice_the_system_task_does_not_install_is_a_refusal(tmp_path, monkeypatch, outcome):
+    """All-users install: the task refused, or could not run. Its own reason, and nothing left in the staging."""
+    from grillo import install_mode, system_task
+
+    voice, file = fake_voice()
+    monkeypatch.setattr(install_mode, "all_users", lambda root=None: True)
+    monkeypatch.setattr(install_mode, "data_dir", lambda root=None: tmp_path)
+    monkeypatch.setattr(S, "folder", lambda: tmp_path / "app")
+    monkeypatch.setattr(system_task, "request", lambda action, files: outcome)
+    with pytest.raises(S.TaskRefused) as e:
+        S.download(voice, open_=serve(file))
+    assert str(e.value) == system_task.text(outcome)
+    assert list((tmp_path / "voci_da_installare").iterdir()) == []
+
+
 def test_can_be_interrupted(tmp_path):
     voice, file = fake_voice()
     with pytest.raises(S.VoiceError, match="interrotto"):
@@ -144,7 +190,7 @@ def catalog(monkeypatch):
     return (a, b), {**action, **fb}
 
 
-def new(tmp_path, monkeypatch, file, mode="ask", r=None, outcome="ok"):
+def new(tmp_path, monkeypatch, file, mode="ask", r=None, outcome="ok", wanted_voices=None):
     def check(*_a, **_k):
         aggiorna.last_outcome = outcome
         return r
@@ -152,7 +198,7 @@ def new(tmp_path, monkeypatch, file, mode="ask", r=None, outcome="ok"):
     spoken_texts = []
     g = updater.Updater(spoken_texts.append, lambda: False, lambda: None, threading.Event(), lambda: True,
                                   tmp_path / "radice", version="0.2.0", base=2, mode=lambda: mode,
-                                  voices_folder=tmp_path / "piper", open_item=serve(file))
+                                  voices_folder=tmp_path / "piper", open_item=serve(file), wanted_voices=wanted_voices)
     return g, spoken_texts
 
 
@@ -166,6 +212,42 @@ def test_the_missing_voices_are_announced_once(tmp_path, monkeypatch, catalog):
     g, spoken_texts = new(tmp_path, monkeypatch, file, mode="notify")
     g.check_and_announce()
     assert spoken_texts == ["È disponibile la voce Bruno."]
+
+
+def test_the_daily_check_names_only_the_wanted_voices(tmp_path, monkeypatch, catalog):
+    (a, b), file = catalog
+    g, spoken_texts = new(tmp_path, monkeypatch, file, wanted_voices=lambda: {b["nome"], "it_IT-altra-medium"})
+    g.check_and_announce()
+    assert spoken_texts == ["È disponibile la voce Bruno. Tasto Grillo più U per scaricarla."]
+    g, spoken_texts = new(tmp_path, monkeypatch, file, wanted_voices=set)   # none wanted: nothing to say
+    g.check_and_announce()
+    g.request()
+    assert spoken_texts == ["Grillo è già aggiornato, versione 0.2.0."] and not g.open_item.asked
+
+
+def test_the_same_voice_is_never_downloaded_twice_at_once(tmp_path, catalog):
+    """The supervisor's two downloaders (Grillo plus U and the requested models) share one lock: the second finds
+    the voice there."""
+    (a, _b), file = catalog
+    inside, go, asked = threading.Event(), threading.Event(), []
+
+    def slow(address):
+        asked.append(address)
+        inside.set()
+        go.wait(5)
+        return serve(file)(address)
+
+    first = threading.Thread(target=S.download, args=(a, tmp_path), kwargs={"open_": slow})
+    first.start()
+    assert inside.wait(5)
+    second = threading.Thread(target=S.download, args=(a, tmp_path), kwargs={"open_": slow})
+    second.start()
+    second.join(0.2)
+    assert second.is_alive()   # waiting for the first
+    go.set()
+    first.join(5)
+    second.join(5)
+    assert len(asked) == 2 and S.present(a, tmp_path)   # the two files of one download only
 
 
 def test_with_updates_off_nothing_is_announced_and_nothing_is_downloaded(tmp_path, monkeypatch, catalog):

@@ -3,7 +3,9 @@
 r"""The installation steps without windows: closing Grillo and removing the user's data.
 
     python -m grillo.installa_passi --stop --folder DIR         closes Grillo if it runs from DIR
-    python -m grillo.installa_passi --clean-data                removes the user's settings, memory and keys
+    python -m grillo.installa_passi --clean-data                removes the user's settings, memory and keys (and, in
+                                                                an all-users install, the models the account
+                                                                downloaded)
     python -I -m grillo.installa_passi --apply-pending --folder DIR
                                                                 the system task \Grillo\Aggiorna (all-users install,
                                                                 as SYSTEM): carries out the requests in the inbox
@@ -71,13 +73,61 @@ def stop_running(folder: Path) -> int:
     return len(found)
 
 
-def remove_user_data() -> None:
-    """Settings, dictionary and history in %APPDATA%\\Grillo, and the Grillo:* keys of the Credential
-    Manager: after uninstalling nothing is left."""
+def remove_downloads(root: Path | None = None) -> int:
+    """All-users install (root, else this code's install): the models the account running this downloaded into its
+    data folder, %LOCALAPPDATA%\\Grillo\\modelli, and their request (model_fetch.REQUEST); the folders they leave
+    empty go too. Only those names, never through a symbolic link or a junction. In a per-user install they are in the
+    install folder, which the uninstaller removes: nothing here. The files removed."""
+    from . import install_mode, model_files
+    from .apply_pending import _is_link
+
+    if not install_mode.all_users(root):
+        return 0
+    data = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Grillo"
+    base = data / "modelli"
+    names = [f.path for group in model_files.GROUPS.values() for f in group]
+    names += [f"{model_files.WHISPER_DIR}/refs/main", "richiesta.json"]
+    names += [name + ".parte" for name in names]
+
+    def plain(path: Path) -> bool:   # path and every folder from data down to it exist and lead nowhere else
+        try:
+            inside = [data / p for p in reversed(path.relative_to(data).parents[:-1])]
+            return all(not _is_link(p) for p in (data, *inside, path))
+        except OSError:
+            return False
+
+    removed = 0
+    for name in names:
+        path = base / name
+        if plain(path) and path.is_file():
+            try:
+                path.unlink()
+                removed += 1
+            except OSError as e:
+                log.warning("Not removed %s: %s", path, e)
+    folders = {p for name in names for p in (base / name).parents if p == base or base in p.parents}
+    for folder in sorted(folders, key=lambda p: len(p.parts), reverse=True):
+        if plain(folder):
+            try:
+                folder.rmdir()   # only if empty: anything else stays
+            except OSError:
+                pass
+    if removed:
+        log.info("Removed %d downloaded model files from %s", removed, base)
+    return removed
+
+
+def remove_user_data(root: Path | None = None) -> None:
+    """Settings, dictionary and history in %APPDATA%\\Grillo, the models downloaded into the account's data folder
+    (remove_downloads), and the Grillo:* keys of the Credential Manager: after uninstalling nothing is left."""
     folder = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Grillo"
     if folder.name == "Grillo" and folder.is_dir():
         shutil.rmtree(folder, ignore_errors=True)
         log.info("Removed %s", folder)
+    try:
+        remove_downloads(root)
+    except Exception as e:
+        log.warning("Downloaded models not removed: %s", e)
     try:
         import pywintypes
         import win32cred
@@ -201,7 +251,7 @@ def main() -> None:
     if args.stop and args.folder:
         print(f"Stopped {stop_running(args.folder)} processes")
     if args.clean_data:
-        remove_user_data()
+        remove_user_data(args.folder)
 
 
 if __name__ == "__main__":

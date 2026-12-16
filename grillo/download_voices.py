@@ -18,9 +18,12 @@ installed catalog and puts it in place.
 Standard library only: the supervisor and the settings window use it.
 """
 
+import errno
 import hashlib
 import logging
 import os
+import shutil
+import threading
 from pathlib import Path
 from typing import Callable
 from urllib.parse import quote, urljoin, urlparse
@@ -28,17 +31,29 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from . import install_mode, system_task
 from .i18n import _
-from .model_urls import HF_URL, KOKORO_MODEL, KOKORO_URL, KOKORO_VOICES, PIPER_REVISIONS, PIPER_VOICES, ENGLISH_PIPER_VOICES
+from .model_urls import HF_URL, PIPER_REVISIONS, PIPER_VOICES, ENGLISH_PIPER_VOICES
 
 log = logging.getLogger("grillo.download_voices")
 
 # Hugging Face redirects large files to its distribution network (for example us.aws.cdn.hf.co).
 ALLOWED = ("huggingface.co", ".huggingface.co", ".hf.co")
 _EXTENSIONS = (("onnx", ".onnx"), ("json", ".onnx.json"))
+# One download at a time in a process: in the supervisor Grillo plus U (updater.py) and the requested models
+# (model_fetch.py) may ask for the same voice, and two would write the same .parte files.
+_ONE_AT_A_TIME = threading.Lock()
+SPARE = 200 << 20  # room left on the disk after the download, as for the models (model_download.SPARE)
 
 
 class VoiceError(Exception):
     """The text is already fit to be said to the user."""
+
+
+class NoRoomForVoice(VoiceError):
+    """The disk is full: trying again before some room is made would only fail again."""
+
+
+class TaskRefused(VoiceError):
+    """All-users install: the system task did not put the voice in place (it refused, or could not run)."""
 
 
 def folder() -> Path:
@@ -122,15 +137,17 @@ def download(voice: dict, where: Path | None = None, progress: Callable[[float],
             stopped: Callable[[], bool] | None = None, open_=_open) -> None:
     """Downloads the voice's files into where, checked. A half-downloaded or wrong file does not stay; the .json, which
     makes the voice appear in the lists, is put last. progress: from 0 to 1. stop: True to
-    quit (VoiceError). If the voice is already there it does nothing."""
+    quit (VoiceError). If the voice is already there it does nothing; if another thread is downloading a voice, it
+    waits for it first."""
     to_task = where is None and install_mode.all_users()
     where = folder() if where is None else where
-    if present(voice, where):
-        return
-    if to_task:
-        _download_for_task(voice, progress, stopped, open_)
-        return
-    _download_into(voice, where, progress, stopped, open_)
+    with _ONE_AT_A_TIME:
+        if present(voice, where):
+            return
+        if to_task:
+            _download_for_task(voice, progress, stopped, open_)
+            return
+        _download_into(voice, where, progress, stopped, open_)
 
 
 def _download_for_task(voice: dict, progress, stopped, open_) -> None:
@@ -145,13 +162,20 @@ def _download_for_task(voice: dict, progress, stopped, open_) -> None:
             (staging / n).unlink(missing_ok=True)
     if outcome.get("esito") != "voce_installata":
         log.warning("Voice %s not installed by the task: %s", voice["nome"], outcome)
-        raise VoiceError(system_task.text(outcome))
+        raise TaskRefused(system_task.text(outcome))
     log.info("Voice %s installed by the system task", voice["nome"])
+
+
+def _no_room(voice: dict) -> NoRoomForVoice:
+    return NoRoomForVoice(_("There is not enough room on the disk to download the voice {voice}.")
+                          .format(voice=voice["etichetta"]))
 
 
 def _download_into(voice: dict, where: Path, progress, stopped, open_) -> None:
     where.mkdir(parents=True, exist_ok=True)
     total = sum(voice["dimensione"].values())
+    if shutil.disk_usage(where).free < total + SPARE:
+        raise _no_room(voice)
     done = 0
     ready_ones: list[tuple[Path, Path]] = []
     try:
@@ -174,6 +198,8 @@ def _download_into(voice: dict, where: Path, progress, stopped, open_) -> None:
                         if progress:
                             progress((done + n) / total)
             except OSError as e:
+                if e.errno == errno.ENOSPC:   # the disk filled up meanwhile: not the connection
+                    raise _no_room(voice) from e
                 raise VoiceError(_("Cannot download the voice {voice}: check the connection and try again.")
                                  .format(voice=voice["etichetta"])) from e
             if n != expected or h.hexdigest() != voice["sha256"][key]:
@@ -201,26 +227,3 @@ def download_all(voices: list[dict], where: Path | None = None, progress: Callab
         done += weight
         ok.append(v)
     return ok
-
-
-def install_kokoro(fetch=None) -> None:
-    """All-users install: the two Kokoro files, downloaded in the user's folder and put in modelli\\kokoro by the
-    system task, which checks them against modelli.sha256 of the install. VoiceError if it does not install them."""
-    import urllib.request
-
-    staging = install_mode.data_dir() / "voci_da_installare"
-    staging.mkdir(parents=True, exist_ok=True)
-    files = [staging / name for name in (KOKORO_MODEL, KOKORO_VOICES)]
-    try:
-        for f in files:
-            log.info("Downloading %s...", f.name)
-            (fetch or urllib.request.urlretrieve)(KOKORO_URL.format(name=f.name), f)
-        outcome = system_task.request({"azione": "voce", "nome": "kokoro"}, files, timeout=600.0)
-    finally:
-        for f in files:
-            f.unlink(missing_ok=True)
-    if outcome.get("esito") != "voce_installata":
-        log.warning("Kokoro not installed by the task: %s", outcome.get("esito"))
-        error = VoiceError(system_task.text(outcome))
-        error.outcome = str(outcome.get("esito", ""))  # tts.py remembers a refusal, not a task that was busy
-        raise error

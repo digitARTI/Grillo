@@ -94,3 +94,150 @@ def test_piper_assistant_voice_without_it_not_installed(open_, settings_tmp, lan
     # In the assistant's list the same voice does have the mark, for whoever chooses it.
     assistant = dict((d, t) for t, d in _choices(w.controls["assistant.voice_piper"]))
     assert assistant["xx_XX-nessuna-low"] != "xx_XX-nessuna-low"
+
+
+@pytest.fixture
+def nothing_on_the_disk(monkeypatch, tmp_path):
+    from grillo import download_voices, install_mode, model_files
+
+    monkeypatch.setattr(model_files, "find", lambda group: None)
+    monkeypatch.setattr(download_voices, "present", lambda voice, where: False)
+    monkeypatch.setattr(install_mode, "data_dir", lambda root=None: tmp_path)
+
+
+@pytest.fixture
+def answer(monkeypatch):
+    """QMessageBox.question answered by the test: the questions asked, with their default button."""
+    from PySide6.QtWidgets import QMessageBox
+
+    state = SimpleNamespace(asked=[], reply=QMessageBox.No)
+
+    def question(parent, title, text, buttons=None, default=None):
+        state.asked.append((title, text, default))
+        return state.reply
+
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(question))
+    return state
+
+
+def _window(open_, changed):
+    w = open_("en")
+    w.ui.settings_changed = lambda keys: changed.extend(keys) or []
+    return w
+
+
+def test_turning_the_assistant_on_in_the_settings_asks_first(open_, settings_tmp, nothing_on_the_disk, answer):
+    from PySide6.QtWidgets import QMessageBox
+
+    from grillo import model_fetch
+    from grillo.i18n import _
+
+    changed = []
+    w = _window(open_, changed)
+    box = w.controls["general.start_assistant"]
+    assert not box.isChecked()
+    box.setChecked(True)
+    w.applica()
+    mb = model_fetch.megabytes(["whisper", "decisore", "classificatore"])
+    assert [(t, d) for t, __, d in answer.asked] == [(_("Models to download"), QMessageBox.No)]
+    assert f" {mb} " in answer.asked[0][1]
+    # No: off on the screen too, not saved, nothing said to the others (the supervisor would download).
+    assert not box.isChecked()
+    assert settings_tmp.value("general.start_assistant") is False and changed == []
+
+    answer.reply = QMessageBox.Yes
+    box.setChecked(True)
+    w.applica()
+    assert settings_tmp.value("general.start_assistant") is True and changed == ["general.start_assistant"]
+
+
+def test_without_grillo_running_yes_asks_for_the_next_start(open_, settings_tmp, nothing_on_the_disk, answer,
+                                                           tmp_path):
+    """--settings with Grillo closed: nobody would download now. The question says the download starts with Grillo,
+    and Yes leaves the request where Grillo reads it at its start."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from grillo import model_fetch
+    from grillo.ui import _SettingsOnly
+
+    w = open_("en")
+    w.ui = _SettingsOnly()
+    answer.reply = QMessageBox.Yes
+    w.controls["general.start_assistant"].setChecked(True)
+    w.applica()
+    assert len(answer.asked) == 1 and "when Grillo starts" in answer.asked[0][1]
+    assert settings_tmp.value("general.start_assistant") is True
+    assert model_fetch.requested() == ["whisper", "decisore", "classificatore"]
+    assert (tmp_path / "modelli" / model_fetch.REQUEST).is_file()
+
+
+def test_with_grillo_running_no_request_is_written(open_, settings_tmp, nothing_on_the_disk, answer, tmp_path):
+    from PySide6.QtWidgets import QMessageBox
+
+    w = _window(open_, [])
+    answer.reply = QMessageBox.Yes
+    w.controls["general.start_assistant"].setChecked(True)
+    w.applica()
+    assert "when Grillo starts" not in answer.asked[0][1]
+    assert not (tmp_path / "modelli").exists()   # the supervisor asks for it, as it hears the change
+
+
+def test_a_piper_voice_is_one_question_with_its_megabytes(open_, settings_tmp, nothing_on_the_disk, answer):
+    from grillo import download_voices, model_fetch
+
+    changed = []
+    w = _window(open_, changed)
+    w.controls["reader.engine"].setCurrentIndex(w.controls["reader.engine"].findData("piper"))
+    voice = w.controls["reader.voice_piper"]
+    name = next(voice.itemData(i) for i in range(voice.count()) if voice.itemData(i))
+    voice.setCurrentIndex(voice.findData(name))
+    w.applica()
+    assert len(answer.asked) == 1
+    assert f" {model_fetch.megabytes(['piper:' + name])} " in answer.asked[0][1]
+    assert download_voices.from_catalog(name) is not None
+    assert w.controls["reader.engine"].currentData() == "onecore" and voice.currentData() == ""
+    assert changed == []
+
+
+def test_a_change_that_downloads_nothing_asks_nothing(open_, settings_tmp, nothing_on_the_disk, answer):
+    changed = []
+    w = _window(open_, changed)
+    w.controls["reader.engine"].setCurrentIndex(w.controls["reader.engine"].findData("sapi5"))
+    w.applica()
+    assert answer.asked == [] and changed == ["reader.engine"]
+
+
+@pytest.mark.parametrize("language, row", [("it", "Scarica i modelli mancanti"), ("en", "Download the missing models")])
+def test_the_menu_says_what_is_missing_and_asks(qapp, settings_tmp, nothing_on_the_disk, monkeypatch, language, row):
+    from grillo import i18n, model_fetch
+    from grillo import ui as module
+    from grillo.i18n import _
+    from grillo.ui.windows import MenuGrillo
+
+    i18n.set_language(language)
+    keys = [k for k, __ in module.MENU_ITEMS]
+    assert keys.index("modelli") == keys.index("aggiorna") - 1
+    assert dict(module.MENU_ITEMS)["modelli"] == "Download the &missing models…"
+    sent, asked = [], []
+    fake = SimpleNamespace(send=lambda a, m: sent.append((a, m)), say=lambda text, **k: None)
+    fake._missing_models = lambda: module.Interface._missing_models(fake)
+    menu = MenuGrillo(fake)
+    assert row in [menu.listing.item(i).text() for i in range(menu.listing.count())]
+    menu.close()
+
+    def ask(title, text, question=True):
+        asked.append((title, text, question))
+        return True
+
+    monkeypatch.setattr(module, "ask", ask)
+    module.Interface.open_(fake, "modelli")   # nothing is missing: it says so and sends nothing
+    assert asked == [(_("Download the missing models"), _("Nothing is missing: your settings have what they need."),
+                      False)] and sent == []
+
+    asked.clear()
+    settings_tmp.set("general.start_assistant", True)
+    module.Interface.open_(fake, "modelli")
+    mb = model_fetch.megabytes(["whisper", "decisore", "classificatore"])
+    assert len(asked) == 1 and asked[0][2] is True and f" {mb} " in asked[0][1]
+    assert sent == [("supervisore", {"t": "scarica_modelli"})]
+    i18n.set_language("it")

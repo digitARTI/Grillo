@@ -293,6 +293,7 @@ def test_secure_imports_stay_lean():
 def test_piper_too_slow_uses_windows(settings_tmp, secure, monkeypatch):
     from grillo import speech, voices
 
+    settings_tmp.set("reader.engine", "piper")   # no longer the Windows default: the copy says Piper
     assert settings_tmp.value("reader.engine") == "piper"
 
     def slow(self):

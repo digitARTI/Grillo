@@ -180,17 +180,3 @@ def test_every_package_voice_has_a_pinned_revision_and_hash():
         for ext in (".onnx", ".onnx.json"):
             assert f"  piper/{voice['nome']}{ext}\n" in entries
 
-
-def test_the_package_has_all_the_catalog_voices_and_the_chosen_ones():
-    # Not only the voice in use: the settings let you choose Paola, Serena and Ugo, and they must all be there.
-    # The package is one for all languages: the default English voice is there too.
-    names = v.package_piper({"it_IT-paola-medium", ""})
-    assert names == ["it_IT-paola-medium", "it_IT-serena-medium", "it_IT-ugo-medium", "en_US-ljspeech-medium"]
-    assert v.package_piper({"en_US-amy-low"})[-1] == "en_US-amy-low" and len(v.package_piper({"en_US-amy-low"})) == 5
-
-
-def test_the_package_uses_the_voices_list():
-    import pathlib
-
-    code = (pathlib.Path(__file__).resolve().parent.parent / "tools" / "create_package.py").read_text(encoding="utf-8")
-    assert "package_piper(" in code

@@ -6,7 +6,8 @@ The real work is done by aggiorna.py. Here are the rules that touch the user: no
 updates are off; the announcement only once; never a restart while the assistant is working or a
 confirmation is waiting; always a sentence said before restarting, because someone who cannot see would be left without a voice.
 The Piper voices of the catalog that are missing on the PC (download_voices.py) follow the same rules: they are announced
-once, downloaded only with Grillo plus U, never with updates off.
+once, downloaded only with Grillo plus U, never with updates off. On Windows only those the settings use (wanted_voices,
+from model_fetch.py) count: the others are not announced nor downloaded.
 It imports nothing from Windows or the supervisor: everything comes from the constructor, so it can be tested on any PC.
 
 In the all-users install (Program Files) the code cannot be written by the user: the update is downloaded and checked
@@ -43,12 +44,14 @@ class Updater:
                  version: str | None = None, base: int | None = None, mode: Callable[[], str] | None = None,
                  voices_folder: Path | None = None, open_item=None,
                  open_installer: Callable[[Path], object] | None = None, installer_folder: Path | None = None,
-                 may_install: Callable[[], bool] = lambda: True):
+                 may_install: Callable[[], bool] = lambda: True,
+                 wanted_voices: Callable[[], set[str]] | None = None):
         self.say, self.busy, self.relaunch, self.stopped, self.healthy, self.root = say, busy, relaunch, stopped, healthy, root
         self.source, self.keys, self.version, self.base = source, keys, version, base
         self.mode = mode or (lambda: read("updates.mode"))
         self.voices_folder, self.open_item = voices_folder, open_item
         self.open_installer, self.may_install = open_installer, may_install
+        self.wanted_voices = wanted_voices   # the names of the voices that count; None: all the catalog's
         # Not in the install folder: the installer replaces or removes it while it runs.
         self.installer_folder = installer_folder or Path(tempfile.gettempdir()) / "Grillo-installatore"
         self._offered: tuple[str, float] = ("", 0.0)   # the installer offered, and until when a second press accepts it
@@ -81,7 +84,11 @@ class Updater:
 
     def _missing_voices(self) -> list[dict]:
         try:
-            return download_voices.missing_ones(self.voices_folder)
+            voices = download_voices.missing_ones(self.voices_folder)
+            if self.wanted_voices is not None:
+                names = self.wanted_voices()
+                voices = [v for v in voices if v["nome"] in names]
+            return voices
         except Exception:
             log.exception("Voice check")
             return []
