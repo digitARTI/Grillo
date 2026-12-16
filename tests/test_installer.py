@@ -437,6 +437,7 @@ def test_the_three_boxes():
         assert "unchecked" in flags, name
         assert tasks[name]["Check"] == "FirstInstall and ForWhoInstalls", name
     assert "dontinheritcheck" not in tasks["assistente"].get("Flags", "")
+    assert "checkablealone" in tasks["assistente"]["Flags"].split()  # the assistant without any of its voices
     for name in BOXES[1:]:
         assert "dontinheritcheck" in tasks[name]["Flags"].split(), name  # the assistant alone downloads no voice
     assert "function FirstInstall(): Boolean;" in ISS
@@ -567,5 +568,8 @@ def test_the_new_messages_are_in_both_languages():
                 "VoiceHelp", "VoiceNoneInLanguage", "VoiceOnly32Bit", "VoiceFamilyOnecore", "VoiceFamilySapi5",
                 "VoiceFamilyOther", "VoiceBox"):
         assert new in names["en"] and new in names["it"], new
+    for lang in ("en", "it"):  # it says there is none and that one can go on: no directions elsewhere
+        none = re.search(rf"^{lang}\.VoiceNoneInLanguage=(.*)$", ISS, re.M).group(1)
+        assert "Windows" not in none and none.count(".") == 1, none
     used = set(re.findall(r"CustomMessage\('(\w+)'\)", SCELTA + VOCE + ISS))
     assert used <= names["en"], used - names["en"]

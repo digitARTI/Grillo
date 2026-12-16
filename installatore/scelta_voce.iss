@@ -321,10 +321,16 @@ begin
       Answer := Form.ShowModal();
       if Answer = mrOk then
       begin
-        VoiceFields(HelperLines[VoiceRows[VoiceList.ItemIndex] - 1], Family, Name, Language);
-        ChosenEngine := Family;
-        ChosenVoice := Name;
-        Log('Voice chosen: ' + Family + ', ' + Name);
+        // No row selected (it cannot be emptied from the keyboard, but just in case): Grillo's default voice.
+        if (VoiceList.ItemIndex >= 0) and (VoiceList.ItemIndex < GetArrayLength(VoiceRows)) then
+        begin
+          VoiceFields(HelperLines[VoiceRows[VoiceList.ItemIndex] - 1], Family, Name, Language);
+          ChosenEngine := Family;
+          ChosenVoice := Name;
+          Log('Voice chosen: ' + Family + ', ' + Name);
+        end
+        else
+          Log('No voice selected: Grillo keeps its default voice');
       end
       else
       begin

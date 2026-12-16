@@ -120,8 +120,8 @@ en.VoiceFamilySapi5=SAPI5
 it.VoiceFamilySapi5=SAPI5
 en.VoiceFamilyOther=SAPI5, another program
 it.VoiceFamilyOther=SAPI5, altro programma
-en.VoiceNoneInLanguage=There is no English voice on this PC: choose one of the others. You can add voices in the Windows settings, Time and language, Speech.
-it.VoiceNoneInLanguage=Su questo PC non c'è una voce italiana: scegline una delle altre. Puoi aggiungere voci nelle impostazioni di Windows, Data/ora e lingua, Voce.
+en.VoiceNoneInLanguage=There is no English voice on this PC: you can go on with one of the others.
+it.VoiceNoneInLanguage=Su questo PC non c'è una voce italiana: puoi andare avanti con una delle altre.
 en.VoiceOnly32Bit=Grillo cannot use these voices, made only for 32-bit programs: %1.
 it.VoiceOnly32Bit=Grillo non può usare queste voci, fatte solo per programmi a 32 bit: %1.
 ; [Run]
@@ -209,10 +209,11 @@ Name: "desktop"; Description: "{cm:TaskDesktop}"; Flags: checkedonce; Check: For
 ; The assistant and its voices (design 2026-12-15, «L'installatore»), off by default: the package has no models, and
 ; Grillo downloads them at its first start only if they are asked for here. Only at a first install (FirstInstall):
 ; whoever has Grillo changes them in the settings, and an update never touches them. A voice turns the assistant on;
-; the assistant turns no voice on (dontinheritcheck); turning it off turns them off. When silent they are off, and
+; the assistant turns no voice on (dontinheritcheck) and can be checked alone (checkablealone: without it Inno unchecks
+; a box whose boxes below are all unchecked); turning it off turns them off. When silent they are off, and
 ; /MERGETASKS="assistente,assistente\kokoro" turns them on. They reach Grillo through scelte-installazione.json
 ; (WriteChoices): for all the users the elevated copy gives them back in its exit code.
-Name: "assistente"; Description: "{cm:TaskAssistant}"; Flags: unchecked; Check: FirstInstall and ForWhoInstalls
+Name: "assistente"; Description: "{cm:TaskAssistant}"; Flags: unchecked checkablealone; Check: FirstInstall and ForWhoInstalls
 Name: "assistente\piper"; Description: "{cm:TaskPiper}"; Flags: unchecked dontinheritcheck; Check: FirstInstall and ForWhoInstalls
 Name: "assistente\kokoro"; Description: "{cm:TaskKokoro}"; Flags: unchecked dontinheritcheck; Check: FirstInstall and ForWhoInstalls
 

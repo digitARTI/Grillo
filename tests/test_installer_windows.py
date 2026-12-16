@@ -750,8 +750,11 @@ def test_a_voice_box_turns_the_assistant_on(first_install):
 
 @per_user
 def test_an_upgrade_keeps_models_and_choices(first_install):
-    code, log = first_install()
+    code, log = first_install("/MERGETASKS=assistente")
     assert code == 0, log[-4000:]
+    choices = _per_user_dir() / "scelte-installazione.json"
+    written = choices.read_bytes()  # Grillo has not started yet: the file of the first install is still there
+    assert _choices() == {**OFF, "assistente": True}
     models = _per_user_dir() / "modelli"
     kept = [models / "whisper" / "model.bin", models / "kokoro" / "kokoro.onnx", models / "piper" / "voce.onnx"]
     for file in kept:
@@ -761,7 +764,7 @@ def test_an_upgrade_keeps_models_and_choices(first_install):
     code, log = first_install('/MERGETASKS=assistente,assistente\\kokoro')
     assert code == 0, log[-4000:]
     assert "First install: 0" in log
-    assert _choices() is None
+    assert choices.read_bytes() == written  # neither rewritten with the new boxes nor removed
     assert all(file.read_bytes() == b"x" for file in kept)
 
 
