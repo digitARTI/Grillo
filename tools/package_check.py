@@ -52,12 +52,16 @@ def pywin32_problem(package: Path) -> str | None:
 def package_problem(package: Path) -> str | None:
     """Why the package folder (tools/create_package.py) cannot go into the installer, or None: it must carry the reader
     launcher as python\\grillo_lettore.exe and never its test twin, which would ship a launcher without the permission
-    (or a test binary) to everybody; the secure desktop launcher as python\\grillo_protetto.exe; and the comtypes modules and pywin32 cache the core needs with uiAccess
-    (comtypes_problem, pywin32_problem)."""
+    (or a test binary) to everybody; the secure desktop launcher as python\\grillo_protetto.exe; no modelli\\ folder, which
+    would make the installer heavy again (the models are downloaded when the person asks for them); and the comtypes
+    modules and pywin32 cache the core needs with uiAccess (comtypes_problem, pywin32_problem)."""
     if not (package / "python" / LAUNCHER).is_file():
         return f"The package has no python\\{LAUNCHER}: the all-users install could not read apps started as administrator."
     if not (package / "python" / SECURE_LAUNCHER).is_file():
         return f"The package has no python\\{SECURE_LAUNCHER}: the all-users install could not read Windows prompts."
+    if (package / "modelli").exists():
+        return ("The package carries a modelli folder: the installer must stay light (the models are downloaded when "
+                "the person asks for them). Remove it, or build the package again with tools/create_package.py.")
     twins = sorted(p.relative_to(package) for p in package.rglob(LAUNCHER_TWIN))
     if twins:
         return f"The package carries the test twin of the launcher ({', '.join(map(str, twins))}): remove it."

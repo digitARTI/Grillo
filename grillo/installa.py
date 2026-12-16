@@ -44,7 +44,9 @@ from .installa_passi import is_grillo_dir, stop_running, remove_user_data
 log = logging.getLogger("grillo.installa")
 
 DEFAULT_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Grillo"
-SYNCED = ("grillo", "python", "modelli")  # put back identical to the package (old files removed)
+# Put back identical to the package (old files removed). Not modelli\: the package has no models, and the voices and
+# models there were downloaded at the person's request (or came with an older package): a reinstall keeps them.
+SYNCED = ("grillo", "python")
 # The package files of 0.2 and of 0.1.x (create_package.py): they stay in the package.
 NOT_COPIED = {"logs", "memoria", "overlay.ini", "Install Grillo.cmd", "README.txt",
               "Installa Grillo.cmd", "LEGGIMI.txt"}
@@ -383,7 +385,7 @@ class Window(ui.GlassCard):
                 "the logs, your settings and the saved keys.").format(folder=self.dst))
         else:
             self._show(_("Install Grillo"), _(
-                "Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 1.4 GB, "
+                "Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 800 MB, "
                 "no administrator permissions needed).\n\nThen it starts by itself when you sign in to Windows: it "
                 "reads the screen while you use the keyboard, and answers if you speak to it holding down the Grillo "
                 "key (Insert) plus V.").format(folder=self.dst))

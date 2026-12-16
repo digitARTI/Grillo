@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Creates Grillo's package for colleagues: everything needed, without internet.
+"""Creates Grillo's package for colleagues: everything needed to read the screen and speak, without internet.
 
-    .venv\\Scripts\\python tools\\create_package.py [--output dist\\Grillo] [--zip] [--reader-only]
+    .venv\\Scripts\\python tools\\create_package.py [--output dist\\Grillo] [--zip]
 
 In the package:
 - python\\    the .venv's Python (3.12) without tests, tkinter and documentation, with the libraries
@@ -11,17 +11,18 @@ In the package:
              and comtypes\\gen generated for UI Automation and MSAA (the core with uiAccess imports only from there),
              and win32com\\gen_py with an empty index (pywin32's cache, never in %TEMP%);
 - grillo\\    the code, with the icon and the compiled translations (locale\\*\\LC_MESSAGES\\grillo.mo);
-- modelli\\   the Piper voices of the catalog (Paola, Serena, Ugo) and the chosen ones, the Whisper and Kokoro chosen in the
-             settings, the spoken-command classifier (e5-small int8, 130 MB) and the
-             on-PC decider (mMiniLM int8, 130 MB); with --reader-only only Piper: about 1 GB less;
 - .env       the settings of this PC's .env **without keys** (since 19/11/2026, a decision of the
              owner): everyone puts their own in the first-start wizard or in the
              settings, and it ends up in their user's Credential Manager. At first start
              Grillo imports the .env into the settings the user has not set. Board and microphone
              automatic, decider on the PC; no voice (empty: the default of the user's language), and
-             the package is not built if the .env names one;
-- policies.json with --reader-only: the assistant off by default;
+             the package is not built if the .env names one; no voice engine (the default: the Windows voices);
+- modelli.sha256, the SHA-256 of every model Grillo can download;
 - «Install Grillo.cmd», README.txt (English, then Italian) and SOURCE_CODE.txt.
+
+No models: Grillo speaks with the Windows voices, and the other voices and the assistant's models are downloaded
+only when the person asks for them (grillo/model_fetch.py), each checked against modelli.sha256. --reader-only,
+which left out the assistant's models, is still accepted and changes nothing.
 
 It goes in a shared folder (or the .zip is passed on): the colleague opens «Install Grillo.cmd»
 and follows the window (see grillo/installa.py).
@@ -54,7 +55,7 @@ def dotenv_values(*args, **kwargs):
 
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))  # to read Grillo's settings (the models to put in the package)
+sys.path.insert(0, str(ROOT))  # to read Grillo's settings (the .env variables it knows)
 FLAGS = "-E -s"  # the package's Python ignores PYTHONPATH & co. and the user's libraries
 
 LIB_SKIP = {"site-packages", "test", "idlelib", "tkinter", "turtledemo", "ensurepip", "lib2to3"}
@@ -110,6 +111,12 @@ and N), Settings, Assistant engines.
 
 The key stays in the Windows Credential Manager of your user, not in a file. Without a key
 Grillo works anyway as a screen reader.
+
+Voices and downloads
+The package has no voices of its own: Grillo speaks with the voices of Windows. Other voices
+(Piper, Kokoro) and the models of the assistant are downloaded from the internet only when you
+choose them, in the guided setup or in the settings; the Grillo menu also has «Download the
+missing models». Without internet Grillo works and speaks anyway.
 
 The main commands
 While you move with the keyboard Grillo says where you are. Commands are given by holding down
@@ -175,6 +182,12 @@ Grillo (tasto Grillo e N), Impostazioni, Motori dell'assistente.
 
 La chiave resta nella Gestione credenziali di Windows del tuo utente, non in un file. Senza
 chiave Grillo funziona lo stesso come lettore di schermo.
+
+Voci e download
+Il pacchetto non ha voci sue: Grillo parla con le voci di Windows. Le altre voci (Piper, Kokoro)
+e i modelli dell'assistente si scaricano da internet solo quando li scegli, nella procedura
+guidata o nelle impostazioni; il menu di Grillo ha anche «Scarica i modelli mancanti». Senza
+internet Grillo funziona e parla lo stesso.
 
 I comandi principali
 Mentre ti sposti con la tastiera Grillo dice dove sei. I comandi si danno tenendo premuto il
@@ -409,6 +422,15 @@ def voice_variables() -> set[str]:
     return {e for key, spec in SCHEMA.items() if re.search(r"\.voice_(?!engine$)", key) for e in spec.env}
 
 
+def engine_variables() -> set[str]:
+    """The .env variables that choose a voice engine, with their old names. The engine is left to the default (the
+    Windows voices, which need no download): one named here would be imported at the first start and ask for a voice
+    nobody downloaded."""
+    from grillo.settings import SCHEMA
+
+    return {e for key in ("reader.engine", "assistant.voice_engine") for e in SCHEMA[key].env}
+
+
 def pinned_voices(text: str) -> list[str]:
     """The voice variables that have a value in the text of a .env."""
     import io
@@ -425,7 +447,8 @@ def write_env(dst: Path) -> None:
     event_source = ROOT / ".env" if (ROOT / ".env").exists() else ROOT / ".env.example"  # whoever clones has no .env
     values = dotenv_values(event_source)
     secrets = secret_names()
-    out, removed, old_cells = [], [], []
+    engines = engine_variables()
+    out, removed, old_cells, engines_left = [], [], [], []
     for line in event_source.read_text(encoding="utf-8").splitlines():
         body = line.strip().lstrip("#").strip()  # commented lines too: an old key is still a key
         key = body.split("=", 1)[0].strip().removeprefix("export ").strip()
@@ -434,6 +457,9 @@ def write_env(dst: Path) -> None:
             continue
         if "=" in line and not line.lstrip().startswith("#") and key not in _BY_VARIABLE:
             old_cells.append(key)  # no longer used (STT_BACKEND, RIZZO_URL...): not needed by colleagues
+            continue
+        if "=" in line and not line.lstrip().startswith("#") and key in engines:
+            engines_left.append(key)
             continue
         if "=" in line and not line.lstrip().startswith("#") and key in ENV_PACKAGE:
             line = f"{key}={ENV_PACKAGE[key]}"
@@ -451,60 +477,8 @@ def write_env(dst: Path) -> None:
                          "(KOKORO_VOICE=) and choose your voice in Grillo's settings, then build again")
     (dst / ".env").write_text(text, encoding="utf-8")
     log(f"  .env without keys (removed: {', '.join(sorted(removed)) or 'none'}; no longer used: "
-        f"{', '.join(sorted(old_cells)) or 'none'})")
-
-
-def copy_models(dst: Path, reader_only: bool = False) -> None:
-    from grillo.settings import read  # the same settings Grillo runs with here
-
-    from grillo.voices import package_piper  # all the voices the settings let you choose
-
-    for voice in package_piper({read("assistant.voice_piper"), read("reader.voice_piper")}):
-        for ext in (".onnx", ".onnx.json"):
-            src = ROOT / "modelli" / "piper" / (voice + ext)
-            if not src.exists():
-                raise SystemExit(f"Piper voice {src.name} is missing in modelli/piper: run tools/download_models.py")
-            (dst / "piper").mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst / "piper" / src.name)
-    if reader_only:
-        return
-    whisper = read("listening.whisper")
-    found = list((ROOT / "modelli" / "whisper").glob(f"models--*--faster-whisper-{whisper}"))
-    if not found:
-        raise SystemExit(f"Whisper model '{whisper}' is missing in modelli/whisper: start Grillo once")
-    for folder in found:
-        shutil.copytree(folder, dst / "whisper" / folder.name, ignore=shutil.ignore_patterns(".locks"))
-    if read("assistant.voice_engine") == "kokoro":
-        for name in ("kokoro-v1.0.onnx", "voices-v1.0.bin"):  # the same as grillo/tts.py
-            src = ROOT / "modelli" / "kokoro" / name
-            if not src.exists():
-                raise SystemExit(f"{name} is missing in modelli/kokoro: start Grillo once")
-            (dst / "kokoro").mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst / "kokoro" / name)
-    # The spoken-command classifier (route.py): only the int8 version and the tokenizer,
-    # 130 MB. If it is missing it is not an error: the assistant uses only the fixed grammar.
-    from grillo import route
-
-    origin = route.folder() / "onnx"
-    if (origin / route.MODEL_FILE).exists():
-        target = dst / "classificatore" / route.folder().name / "onnx"
-        target.mkdir(parents=True, exist_ok=True)
-        for name in (route.MODEL_FILE, "tokenizer.json"):
-            shutil.copy2(origin / name, target / name)
-    else:
-        log(f"  (classifier missing in {origin}: the package has only the spoken-command grammar)")
-    # The on-PC decider (local_decider.py), about 130 MB: without it, when the word rule is not
-    # enough, the candidates go back to the brain.
-    from grillo import local_decider
-
-    model_name = read("decider.local_model") or local_decider.DEFAULT_VALUE
-    if not local_decider.available(model_name):  # the package has DECIDER=locale (ENV_PACKAGE): the model is needed
-        raise SystemExit(f"The decider {model_name} is missing in {local_decider.folder()}: see tools/bench_local_decider.py")
-    origin = local_decider.folder() / model_name
-    for part in ("config.json", "tokenizer.json", f"onnx/{local_decider.MODELS[model_name][0]}"):
-        target = dst / "decisore" / model_name / part
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(origin / part, target)
+        f"{', '.join(sorted(old_cells)) or 'none'}; voice engine left to the default: "
+        f"{', '.join(sorted(engines_left)) or 'none'})")
 
 
 def check_package(out: Path) -> None:
@@ -523,7 +497,7 @@ def main() -> None:
     add_flag(parser, "--ignore-lock", "--ignora-lock", action="store_true",
                         help="build even if the .venv libraries are not those of requirements-windows.lock")
     add_flag(parser, "--reader-only", "--solo-lettore", action="store_true",
-                        help="without Whisper and Kokoro, with the assistant off by default (it is turned on from the settings)", dest='reader_only')
+                        help="changes nothing: the package has no models (kept for older scripts)", dest='reader_only')
     args = parser.parse_args()
     if not args.ignore_lock:
         different = check_lock()
@@ -570,15 +544,14 @@ def main() -> None:
     # liblouis for braille (grillo/braille_translate.py): a separate, replaceable DLL (LGPL), with the Italian
     # tables and the license. Without it, braille uses the fallback table.
     shutil.copytree(ROOT / "nativo" / "liblouis", out / "nativo" / "liblouis", dirs_exist_ok=True)
-    log("Models" + (" (reader only)" if args.reader_only else ""))
-    copy_models(out / "modelli", args.reader_only)
-    write_env(out)
     if args.reader_only:
-        (out / "policies.json").write_text('{"defaults": {"general.start_assistant": false}}\n', encoding="utf-8")
+        log("--reader-only changes nothing: the package has no models")
+    write_env(out)
     for name in ("LICENSE", "THIRD_PARTY.md"):  # GPL and LGPL obligations: the license travels with the files
         shutil.copy2(ROOT / name, out / name)
-    # The SHA-256 of the models: in the all-users install the system task checks a Kokoro download against it
-    # (grillo/apply_pending.py). Outside grillo\, so a code update never changes it (it changes with BASE).
+    # The SHA-256 of the models: every download is checked against it, and in the all-users install the system task
+    # checks a Kokoro download (grillo/apply_pending.py). Outside grillo\, so a code update never changes it (it changes
+    # with BASE).
     shutil.copy2(ROOT / "modelli.sha256", out / "modelli.sha256")
     commit = args.commit or subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     from grillo import version
@@ -587,7 +560,7 @@ def main() -> None:
                                    .replace("\n", "\r\n"), encoding="utf-8")
     (out / INSTALL_CMD_NAME).write_text(INSTALL_CMD.replace("\n", "\r\n"), encoding="ascii")
     (out / README_NAME).write_text(README.replace("\n", "\r\n"), encoding="utf-8-sig")
-    for part in ("python", "grillo", "modelli"):
+    for part in ("python", "grillo"):
         log(f"  {part:8} {size_of(out / part) / 2**20:7.0f} MB")
     check_package(out)
     log(f"Package ready in {out} ({size_of(out) / 2**30:.2f} GB)")

@@ -1510,7 +1510,7 @@ msgstr ""
 #: grillo/installa.py
 #, python-brace-format
 msgid ""
-"Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 1.4 GB, "
+"Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 800 MB, "
 "no administrator permissions needed).\n"
 "\n"
 "Then it starts by itself when you sign in to Windows: it reads the screen while you use the "

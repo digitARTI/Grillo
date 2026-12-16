@@ -152,7 +152,6 @@ def test_settings_lists_follow_language(english):
     assert download_voices.from_catalog("it_IT-paola-medium")  # a voice of another language can still be chosen
     installed = [{"nome": "Elsa", "lingua": "410"}, {"nome": "Zira", "lingua": "409"}, {"nome": "Hazel", "lingua": "809"}]
     assert [v for v, _ in voices.choices(installed)] == ["", "Hazel", "Zira", "Elsa"]
-    assert "it_IT-paola-medium" in voices.package_piper(set())  # the package has every language
 
 
 def test_italian_settings_lists_as_before():
