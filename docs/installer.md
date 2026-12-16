@@ -83,15 +83,14 @@ Grillo starts in the language of Windows (setting `general.language`, `auto` by 
 
 **The workflows on GitHub are turned off** (December 2026): every check and build runs locally.
 `tools/publish_release.py` creates the draft without starting the CI; the installer is built on a Windows PC with the
-same steps as the workflow below (`tools\create_package.py --commit SHA`, `tools\create_installer.py X.Y.Z`; the
-workflow also runs `tools\download_models.py`, which the package no longer needs) and added to the draft, with its
-`.sha256`, by hand. The workflow stays in the repo for when signing with SignPath becomes possible:
+same steps as the workflow below (`tools\create_package.py --commit SHA`, `tools\create_installer.py X.Y.Z`)
+and added to the draft, with its `.sha256`, by hand. The workflow stays in the repo for when signing with SignPath becomes possible:
 `gh workflow enable Installer` turns it on again, and `publish_release.py --ci` starts it.
 
 **The build** ([.github/workflows/rilascio.yml](../.github/workflows/rilascio.yml)), turned off for now, which
 `tools/publish_release.py --ci` starts after creating the draft release:
 1. GitHub's Windows runner, Python 3.12, libraries from the file of locked versions;
-2. `tools/download_models.py`, `tools/create_package.py` and the compilation with `iscc`;
+2. `tools/create_package.py` and the compilation with `iscc`;
 3. the installer goes to SignPath with the official action, which signs it and gives it back;
 4. the signed file is added to the **draft** release, next to the three files of the update signed with the Ed25519
    key, which is still prepared on the owner's computer with `tools/publish_release.py`: that key never goes to CI.

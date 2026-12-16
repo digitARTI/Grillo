@@ -694,7 +694,7 @@ def test_a_box_that_changes_another_says_it_too():
     assert "BoxesSaid[" in changed and "CheckBoxSentence(I)" in changed and "<> BoxesSaid[I]" in changed
     assert "RememberBoxes()" in changed
     page = VOCE.split("wpSelectTasks:", 1)[1].split("wpReady:", 1)[0]
-    assert "RememberBoxes()" in page or "AllCheckBoxes()" in page
+    assert "RememberBoxes()" in page and "AllCheckBoxes()" in page
     assert "BoxesSaid[I] := CheckBoxSentence(I)" in _code(VOCE, "procedure RememberBoxes();")
 
 

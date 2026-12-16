@@ -19,6 +19,7 @@ var
   Voice: Variant;
   VoiceTried, VoiceOk, GrilloStopped, StartSaid: Boolean;
   LastQuarter: Integer;
+  LastPage: Integer;  // the page said last (VoicePage); no page has the number 0
   // A sentence said once, after the first page's start: why the install stays for the user (InitializeSetup).
   VoiceNote: String;
   // What each box of the options page said last (CheckBoxSentence): a box that changes another is heard with it.
@@ -255,6 +256,10 @@ procedure VoicePage(Page: Integer; Version: String);
 var
   Start: String;
 begin
+  // Inno tells twice in a row that the Preparing page came: a page is said when it comes, not again while it stays.
+  if Page = LastPage then
+    Exit;
+  LastPage := Page;
   Start := '';
   if not StartSaid then  // on the first page that appears, whichever it is
   begin
