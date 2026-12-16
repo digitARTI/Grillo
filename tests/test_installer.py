@@ -595,7 +595,10 @@ def test_the_voice_window_only_at_a_first_install_not_silent_not_elevated():
     assert re.search(r"if FirstInstall\(\) and not WizardSilent and not IsAdminInstallMode and not IsAdmin then",
                      head)
     assert "AskTheVoice()" in head and head.index("DetectFirstInstall()") < head.index("AskTheVoice()")
-    assert setup.index("AskTheVoice()") < setup.index("ShellExec('runas'")
+    # Before the voice announces Windows' question and before the question itself; the codes and the choices after.
+    ask = setup.index("RunAgainAsAdmin(")
+    assert setup.index("AskTheVoice()") < setup.index("VoiceAskAdmin()") < ask
+    assert ask < setup.index("(Code >= 100) and (Code <= 131)") < setup.index("WriteChoices(")
 
 
 def test_the_voices_helper_is_carried_and_never_waited_for_long():
