@@ -65,7 +65,7 @@ WORD_LETTERS = 60   # a longer "word" (a key, an address without slashes) counts
 AHEAD = 12.0        # seconds of sound ready in advance, at most: a whole document is not synthesized at once
 AHEAD_LOOK = 0.5    # seconds between two looks at how much of it has been played
 VOICE_WAITS = (2.0, 5.0, 10.0, 30.0)  # seconds between one attempt and the next when the voice does not start
-OUTPUT_LOOK = 0.5        # macOS, seconds between two looks at the audio output (_watch_output)
+OUTPUT_LOOK = 0.5        # seconds between two looks at the audio output (_watch_output)
 OUTPUT_QUIET = 4         # looks in a row without a request for audio: the output has vanished
 PREPARE_AFTER = 2.0      # seconds of silence after which the voice prepares a short sentence in advance
 SECURE_PIPER_WAIT = 2.0  # seconds: on the secure desktop, Piper not ready by then means the Windows voice
@@ -626,6 +626,7 @@ class Speaker:
             log.info("The reader voice started at attempt %d", attempts + 1)
             self.silence_reading()  # the sentences accumulated meanwhile are old
         self._stream = stream  # it must live as long as the reader
+        self._watch(hz)
 
         def windows(text: str, v: int, fixed: bool = False):
             # Short sentences from memory, as with Piper: the Windows voices are fast, but a letter
@@ -649,8 +650,7 @@ class Speaker:
         from .mac import apple_voice
 
         self._stream, hz, _ = self._open()
-        if not self.mute:
-            threading.Thread(target=self._watch_output, args=(hz,), name="audio-output", daemon=True).start()
+        self._watch(hz)
 
         def apple(text: str, v: int, fixed: bool = False):
             # From memory like the Windows voices: a letter said before is there at once.
@@ -868,6 +868,19 @@ class Speaker:
             return self._injected(22050), 22050, 22
         if not WINDOWS:
             return self._open_mac()
+        for device, hz, channels in self._outputs():
+            try:
+                return self._open_output(device, hz, channels), hz, _SAPI_FORMATS[hz]
+            except Exception as e:
+                log.info("Audio output %s at %d Hz not available (%s)", device, hz, e)
+        log.warning("No audio output: the reader stays silent until there is one")
+        error_signal()
+        return self._injected(48000), 48000, _SAPI_FORMATS[48000]  # the rate is for good: the voice is made for it
+
+    @staticmethod
+    def _outputs(rate: int | None = None) -> list[tuple[int | None, int, int]]:
+        """Windows: the outputs to try, in order, as (device, rate, channels). rate: only at that one (the voice is
+        already made for it)."""
         import sounddevice as sd
 
         from . import audio_devices
@@ -877,28 +890,26 @@ class Speaker:
         chosen = audio_devices.resolve(audio_devices.OUTPUT, read("audio.speech_output"),
                                         read("audio.speech_output_api"))
         if chosen is not None:
-            tries.append((chosen, 48000, _SAPI_FORMATS[48000], 2))
-            if (hz := audio_devices.device_rate(chosen)) in _SAPI_FORMATS and hz != 48000:
-                tries.append((chosen, hz, _SAPI_FORMATS[hz], 2))
+            tries.append((chosen, rate or 48000, 2))
+            if not rate and (hz := audio_devices.device_rate(chosen)) in _SAPI_FORMATS and hz != 48000:
+                tries.append((chosen, hz, 2))
         for api in sd.query_hostapis():
             if "WASAPI" in api["name"] and api["default_output_device"] >= 0:
-                tries.append((api["default_output_device"], 48000, 38, 2))  # 38 = 48 kHz, 16 bit, mono
-        tries.append((None, 22050, 22, 1))                                   # 22 = 22 kHz, 16 bit, mono
-        for device, hz, data_format, channels in tries:
-            try:
-                # WASAPI opens only at the device's rate (a Bluetooth headset at 32 kHz did not open at
-                # 48): with auto_convert Windows converts it.
-                stream = sd.OutputStream(device=device, samplerate=hz, channels=channels, dtype="int16",
-                                         latency="low", callback=self._play,
-                                         extra_settings=audio_devices.extra_settings(device))
-                stream.start()
-                self._output = float(stream.latency)
-                return stream, hz, data_format
-            except Exception as e:
-                log.info("Audio output %s at %d Hz not available (%s)", device, hz, e)
-        log.warning("No audio output: the reader stays silent")
-        error_signal()
-        return self._injected(22050), 22050, 22
+                tries.append((api["default_output_device"], rate or 48000, 2))
+        tries.append((None, rate or 22050, 1))
+        return tries
+
+    def _open_output(self, device: int | None, hz: int, channels: int):
+        """An output of Windows, already playing. Raises if it does not open."""
+        import sounddevice as sd
+
+        from . import audio_devices
+
+        # WASAPI opens only at the device's rate (a Bluetooth headset at 32 kHz did not open at
+        # 48): with auto_convert Windows converts it.
+        return self._started(sd.OutputStream(device=device, samplerate=hz, channels=channels, dtype="int16",
+                                             latency="low", callback=self._play,
+                                             extra_settings=audio_devices.extra_settings(device)))
 
     def _open_mac(self):
         """The audio stream on the Mac: CoreAudio's default output at 48 kHz, otherwise at 22 kHz. The
@@ -916,7 +927,10 @@ class Speaker:
         """The Mac's default output, already playing. Raises if there is none."""
         import sounddevice as sd
 
-        stream = sd.OutputStream(samplerate=hz, channels=1, dtype="int16", latency="low", callback=self._play)
+        return self._started(sd.OutputStream(samplerate=hz, channels=1, dtype="int16", latency="low",
+                                             callback=self._play))
+
+    def _started(self, stream):
         try:
             stream.start()
         except Exception:
@@ -925,11 +939,19 @@ class Speaker:
         self._output = float(stream.latency)
         return stream
 
+    def _watch(self, hz: int) -> None:
+        if not self.mute:
+            threading.Thread(target=self._watch_output, args=(hz,), name="audio-output", daemon=True).start()
+
     def _watch_output(self, hz: int) -> None:
-        """macOS, on a thread of its own: an output that vanishes (headphones turned off) just stops asking for the
+        """On a thread of its own: an output that vanishes (headphones turned off) just stops asking for the
         audio, without an error, and one that was not there at the start can arrive later. After OUTPUT_QUIET looks
         without a request the default output is opened again, and so on until one plays. The looks are counted,
         not the seconds: a process that was held back as a whole has missed its looks too."""
+        if WINDOWS:
+            import pythoncom
+
+            pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)  # PortAudio starts again from here
         seen, quiet, lost = self._turns, 0, self._stream is None
         while not self._unwatched.wait(OUTPUT_LOOK):
             if self._stream is not None and self._turns != seen:
@@ -954,10 +976,10 @@ class Speaker:
             seen = self._turns
 
     def _reopen(self, hz: int) -> None:
-        """Opens the default output again, at the rate the voice is made for (CoreAudio converts it). PortAudio
-        lists the outputs only when it starts, so it is started again: that kills every stream of the process, and
-        the reader has only this one (stt.py and tts.py are the assistant's, another process). Never with
-        self._lock held: closing waits for the callback, which takes it."""
+        """Opens the output again, at the rate the voice is made for (the system converts it): the default one, on
+        Windows the chosen one first. PortAudio lists the outputs only when it starts, so it is started again: that
+        kills every stream of the process, and the reader has only this one (stt.py and tts.py are the assistant's,
+        another process). Never with self._lock held: closing waits for the callback, which takes it."""
         import sounddevice as sd
 
         old, self._stream = self._stream, None
@@ -972,7 +994,16 @@ class Speaker:
         except Exception:
             log.debug("PortAudio was not running", exc_info=True)  # the last start failed
         sd._initialize()
-        self._stream = self._open_default(hz)
+        if not WINDOWS:
+            self._stream = self._open_default(hz)
+            return
+        for n, (device, rate, channels) in enumerate(tries := self._outputs(hz)):
+            try:
+                self._stream = self._open_output(device, rate, channels)
+                return
+            except Exception:
+                if n == len(tries) - 1:
+                    raise
 
     def stop_output_watch(self) -> None:
         """The output is no longer opened again (the tests)."""
