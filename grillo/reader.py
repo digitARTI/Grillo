@@ -128,6 +128,7 @@ REPEATED = 2.0        # seconds within which the same notice is not repeated
 SAME_NOTICE = 0.3     # seconds within which the same notice from the app in use counts as one that arrived by two routes
 WHILE_APPEARING = 0.6  # seconds in which the same element, if it only changes place on the screen, is not repeated
 NO_ANSWER = 3.0  # seconds in which it retries if to the question "who has the focus?" Windows answers with the desktop
+HUNG_LOOK = 1.0  # seconds between two looks at a program Windows says is hung (see events.hung)
 SLOW_READING = 1.5  # seconds after which Grillo+B says it is still reading (an MMC console takes 3-5 s)
 PRESSED_EVERY, PRESSED_WAIT = 0.05, 0.5  # seconds, macOS: how often and how long a tick just pressed is looked at
 # Seconds, macOS: how often and how long the name of a protected field is waited for before saying that it has the keys
@@ -690,6 +691,8 @@ class Reader:
         self._menu_up = False  # macOS: a menu is open (set from the notifications' thread)
         self._without_page = 0  # macOS: the window in front, if its page could not be read (see _look_for_page)
         self._under_menu: dict | None = None  # macOS: the last element said before the items of a menu
+        self._late_since = (0, 0.0)  # the window whose program gives no answer, and since when (0: it answers)
+        self._stalled = 0    # the window whose program was said not to respond, until it answers again
         self._protected = 0  # the process of the administrator window already warned about (see _protected_warning)
         self._said_suggestion: dict | None = None  # the result of a search field said last (see _say_suggestion)
         self._word = ""
@@ -1748,6 +1751,7 @@ class Reader:
             return  # with a menu open UI Automation stays on the bar or the box (or Java where it was): the item said counts
         if platform.MAC and self.with_voiceover:
             return  # VoiceOver reads, and the keys are its own
+        asked = time.perf_counter()
         d = self._focus_now()
         window = _foreground()
         if platform.MAC:
@@ -1768,10 +1772,32 @@ class Reader:
             # staying silent until another event arrives.
             now = time.perf_counter()
             self._mute_since = self._mute_since or now
+            hung = events.hung()
+            if hung or events.stalled():
+                window = events.behind_ghost(window)
+                if self._late_since[0] != window:
+                    self._late_since = (window, asked)
+                silence = now - self._late_since[1]
+                if not hung and silence < NO_ANSWER:
+                    self._verify = now + 0.1  # one slow answer is not enough: it may be starting
+                    return
+                if window != self._stalled:
+                    self._stalled = window
+                    self.voice.say(_stalled_warning(_title(window)), since=self._key_at)
+                # Looking at a hung program costs nothing, and the focus is said when it is back. Otherwise every look
+                # costs the whole wait: only until Windows has had the time to say that it is hung (5 s).
+                if hung or silence < 2 * NO_ANSWER:
+                    self._verify = now + HUNG_LOOK
+                return
+            self._late_since = (0, 0.0)
             if now - self._mute_since < NO_ANSWER:
                 self._verify = now + 0.1
             return
-        self._mute_since = 0.0
+        self._mute_since, self._late_since = 0.0, (0, 0.0)
+        if self._stalled:
+            if self._stalled == window:
+                self._last_element = None  # the program is back: where you are is said again
+            self._stalled = 0
         u = self._last_element
         if (u and u.get("classe_menu") == menu.DROPDOWN and d.get("tipo") == _COMBO_BOX
                 and " ".join(str(d.get("valore") or "").split()) == u.get("nome")):
@@ -3405,6 +3431,11 @@ def _window_pid(hwnd: int) -> int:
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     return pid.value
+
+
+def _stalled_warning(title: str) -> str:
+    """For a program that does not answer: without this the user hears silence and does not know why."""
+    return _("{app} is not responding").format(app=title) if title else _("The program is not responding")
 
 
 def _protected_warning(title: str, why: str | None = "administrator") -> str:

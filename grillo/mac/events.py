@@ -37,7 +37,7 @@ from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRe
                             CFRunLoopStop, kCFRunLoopDefaultMode, kCFRunLoopRunFinished)
 
 from .. import command_gate
-from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker  # noqa: F401  the same units and wait as Windows
+from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
 from ..i18n import _, pgettext
 from . import ax, load_now
 
@@ -290,11 +290,26 @@ def _chars(s: str, units: int) -> int:
     return len(s.encode("utf-16-le")[:max(0, units) * 2].decode("utf-16-le", "ignore"))
 
 
-def _ask(fn, default, wait: float | None = None):
+def hung() -> bool:
+    """macOS does not say it: only a question without an answer tells (stalled)."""
+    return False
+
+
+def behind_ghost(window: int) -> int:
+    """The window itself: macOS puts no copy over a hung one."""
+    return window
+
+
+def stalled() -> bool:
+    """The program in front does not answer: the last question had no answer in time."""
+    return _asker.late
+
+
+def _ask(fn, default, wait: float | None = None, asker: _Asker | None = None):
     """fn() on the asker's thread: its answer, or default if it fails or the app does not answer within wait
     (FOCUS_WAIT if not given)."""
     try:
-        answer = _asker.ask(fn, FOCUS_WAIT if wait is None else wait)
+        answer = (asker or _asker).ask(fn, FOCUS_WAIT if wait is None else wait)
     except Exception:
         return default
     return default if answer is None else answer
@@ -479,7 +494,7 @@ def more_lines(limit: int = 4000) -> bool:
 
 def document_text(limit: int = 12000) -> str | None:
     """All the text of the element that has the focus, from the start. None if it does not expose it."""
-    return _ask(lambda: _document_text_here(limit), None)
+    return _ask(lambda: _document_text_here(limit), None, asker=_background)  # asked behind the reader
 
 
 def suggestion() -> dict | None:

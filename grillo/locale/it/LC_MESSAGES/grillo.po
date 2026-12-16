@@ -3862,6 +3862,10 @@ msgstr ""
 msgid "The path is too long. Choose a folder closer to the root of the disk."
 msgstr "Il percorso è troppo lungo. Scegli una cartella più vicina alla radice del disco."
 
+#: grillo/reader.py
+msgid "The program is not responding"
+msgstr "Il programma non risponde"
+
 #: grillo/supervisor.py
 msgid "The reader"
 msgstr "Il lettore"
@@ -6098,6 +6102,11 @@ msgstr "sì"
 #: grillo/settings.py
 msgid "yes, the .env counts too"
 msgstr "sì, vale anche il .env"
+
+#: grillo/reader.py
+#, python-brace-format
+msgid "{app} is not responding"
+msgstr "{app} non risponde"
 
 #: grillo/spelling.py
 #, python-brace-format

@@ -5,6 +5,7 @@
 import datetime as dt
 import json
 import logging
+import queue
 import re
 import threading
 import time
@@ -156,6 +157,56 @@ class _Reply:
         self.text, self.reasoning, self.calls, self.finish = text, reasoning, calls, finish
 
 
+class _Cancelled(Exception):
+    """The user stopped the request while the model was answering."""
+
+
+class _Call:
+    """One call to the model on a thread of its own, so that cancelling does not wait for the service. Iterating gives
+    what arrives; after stop() it raises _Cancelled, and the thread closes the answer as soon as it hears of it."""
+
+    def __init__(self, api, stream: bool, kw: dict):
+        self._arrived: queue.SimpleQueue = queue.SimpleQueue()
+        self._stopped = threading.Event()
+        threading.Thread(target=self._run, args=(api, stream, kw), name="grillo-model", daemon=True).start()
+
+    def stop(self) -> None:
+        self._stopped.set()
+        self._give("stop")
+
+    def _give(self, kind: str, what=None) -> None:
+        self._arrived.put((kind, what))
+
+    def _run(self, api, stream: bool, kw: dict) -> None:
+        try:
+            if not stream:
+                return self._give("item", provider.create(api, "cervello", **kw))
+            answer = provider.create(api, "cervello", stream=True, **kw)
+            for chunk in () if self._stopped.is_set() else answer:
+                if self._stopped.is_set():
+                    break
+                self._give("item", chunk)
+            if self._stopped.is_set():
+                answer.close()
+        except Exception as e:
+            if self._stopped.is_set():
+                log.debug("The cancelled call ended with an error", exc_info=True)
+            self._give("error", e)
+        finally:
+            self._give("end")
+
+    def __iter__(self):
+        while True:
+            kind, what = self._arrived.get()
+            if self._stopped.is_set():
+                raise _Cancelled
+            if kind == "error":
+                raise what
+            if kind == "end":
+                return
+            yield what
+
+
 class Brain:
     def __init__(self, api: OpenAI, confirm: Callable[[str], bool], on_tool: Callable[[str], None],
                  on_text: Callable[[str | None], None] | None = None):
@@ -179,12 +230,16 @@ class Brain:
         self._busy = threading.Lock()  # one request at a time
         self._granted = 0  # steps granted to the request in progress (see _more_steps)
         self._gen = 0  # grows at every reset: a request in progress notices and stops
+        self._call: _Call | None = None  # the call to the model in progress (see cancel)
         self._read_others = False  # a tool of _WRITTEN_BY_OTHERS has been used in this conversation
         self._since = 0.0  # start of the request in progress (time.time), for the app map
 
     def cancel(self) -> None:
-        """Stops the request in progress at the next step (the display's Cancel key)."""
+        """Stops the request in progress (the display's Cancel key, Grillo+Esc): at once if the model is answering,
+        otherwise when the tool in progress has finished."""
         self._gen += 1
+        if call := self._call:
+            call.stop()
 
     def reset(self) -> None:
         self._gen += 1
@@ -242,11 +297,17 @@ class Brain:
             # After a few idle blows it is better that it reasons a bit more.
             effort = "medium" if self._bad_streak >= 2 else "low"
             t0 = time.monotonic()
-            reply = self._complete(
-                messages=[{"role": "system", "content": system}] + self._history,
-                tools=tools.schemas() + PLAN_TOOLS,
-                **provider.arguments("cervello", MAX_TOKENS, effort),
-            )
+            try:
+                reply = self._complete(
+                    gen,
+                    messages=[{"role": "system", "content": system}] + self._history,
+                    tools=tools.schemas() + PLAN_TOOLS,
+                    **provider.arguments("cervello", MAX_TOKENS, effort),
+                )
+            except _Cancelled:
+                if self._on_text:
+                    self._on_text(None)  # the voice may have the half answer ready
+                return self._abort()
             log.info("Step %d: %.1fs (%s), end=%s, reasoning %d characters, tools=%s, text=%r",
                      step, time.monotonic() - t0, effort, reply.finish, len(reply.reasoning),
                      [c["function"]["name"] for c in reply.calls], said(reply.text))
@@ -289,16 +350,25 @@ class Brain:
         self._trim()
         return answer
 
-    def _complete(self, **kw) -> _Reply:
+    def _complete(self, gen: int, **kw) -> _Reply:
+        """One answer of the model. gen: the request's, _Cancelled if it has been stopped meanwhile."""
+        self._call = call = _Call(self._api, bool(self._on_text), kw)
+        try:
+            if gen != self._gen:  # stopped just before there was a call to stop
+                call.stop()
+            return self._recompose(call)
+        finally:
+            self._call = None
+
+    def _recompose(self, call: _Call) -> _Reply:
         if not self._on_text:
-            r = provider.create(self._api, "cervello", **kw)
-            choice = r.choices[0]
+            choice = next(iter(call)).choices[0]
             msg = choice.message
             return _Reply(msg.content or "", provider.reasoning(msg.model_extra),
                           [c.model_dump() for c in msg.tool_calls or []], choice.finish_reason)
         # When streaming: the reasoning arrives first, then the text and any tool calls.
         text, reasoning, calls, finish = "", [], {}, None
-        for chunk in provider.create(self._api, "cervello", stream=True, **kw):
+        for chunk in call:
             if not chunk.choices:
                 continue
             choice = chunk.choices[0]

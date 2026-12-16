@@ -649,7 +649,7 @@ def test_on_windows_a_look_asks_nothing_of_the_mac(monkeypatch):
     monkeypatch.setattr(reader.platform, "MAC", False)
     monkeypatch.setattr(reader, "_foreground", lambda: 7)
     l = SimpleNamespace(module=SimpleNamespace(menu_open=lambda last: False), _last_element=None, _window=7,
-                        _focus_now=lambda: None, _mute_since=0.0, _verify=0.0)
+                        _focus_now=lambda: None, _mute_since=0.0, _stalled=0, _late_since=(0, 0.0), _verify=0.0)
     reader.Reader._look_again(l)
     assert l._verify
 

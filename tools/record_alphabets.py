@@ -86,7 +86,7 @@ def main() -> int:
             while self._queue.unfinished_tasks and time.monotonic() < end:
                 time.sleep(0.005)
             with self._lock:
-                pcm, self._audio = self._audio, np.zeros(0, np.int16)
+                pcm = self._audio.take(len(self._audio))
             return pcm
 
     speaker = Recorder(mute=True)
