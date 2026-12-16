@@ -481,6 +481,51 @@ begin
   RemoveDir(Group);
 end;
 
+type
+  TShellExecuteInfo = record
+    cbSize, fMask: DWORD;
+    Wnd: HWND;
+    lpVerb, lpFile, lpParameters, lpDirectory: String;
+    nShow: Integer;
+    hInstApp: THandle;
+    lpIDList: DWORD;
+    lpClass: String;
+    hkeyClass: THandle;
+    dwHotKey: DWORD;
+    hMonitor, hProcess: THandle;
+  end;
+
+function ShellExecuteEx(var Info: TShellExecuteInfo): BOOL; external 'ShellExecuteExW@shell32.dll stdcall setuponly';
+function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD; external 'WaitForSingleObject@kernel32.dll stdcall setuponly';
+function GetExitCodeProcess(Handle: THandle; var Code: DWORD): BOOL; external 'GetExitCodeProcess@kernel32.dll stdcall setuponly';
+function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall setuponly';
+
+// This same installer again, through Windows' question. Not with ShellExec: Inno refuses to start {srcexe} with it
+// (error 5, and Windows asks nothing). True and the exit code, or False and the Windows error (1223: the user said no).
+function RunAgainAsAdmin(Params: String; var Code: Integer): Boolean;
+var
+  Info: TShellExecuteInfo;
+  Ended: DWORD;
+begin
+  Info.cbSize := SizeOf(Info);
+  Info.fMask := $00000040 or $00000400;  // SEE_MASK_NOCLOSEPROCESS, SEE_MASK_FLAG_NO_UI
+  Info.lpVerb := 'runas';
+  Info.lpFile := ExpandConstant('{srcexe}');
+  Info.lpParameters := Params;
+  Info.nShow := SW_SHOWNORMAL;
+  Result := ShellExecuteEx(Info);
+  Code := DLLGetLastError;
+  if not Result then
+    Exit;
+  Code := -1;
+  if Info.hProcess = 0 then
+    Exit;
+  WaitForSingleObject(Info.hProcess, $FFFFFFFF);
+  if GetExitCodeProcess(Info.hProcess, Ended) then
+    Code := Ended;
+  CloseHandle(Info.hProcess);
+end;
+
 var
   ComeBack: Boolean;  // InitializeSetup stopped the per-user Grillo: if nothing is installed, it starts again
 
@@ -513,8 +558,7 @@ begin
     Waiting := 'yes';
     VoiceAskAdmin();
   end;
-  if ShellExec('runas', ExpandConstant('{srcexe}'), '/ALLUSERS /RELAUNCHED=' + Waiting + RelaunchParams(), '',
-               SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then
+  if RunAgainAsAdmin('/ALLUSERS /RELAUNCHED=' + Waiting + RelaunchParams(), Code) then
   begin
     Log(Format('The all-users installer ended with %d', [Code]));
     if Elevated then
