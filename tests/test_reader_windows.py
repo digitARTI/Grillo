@@ -171,7 +171,7 @@ def fake(reader, monkeypatch):
     L = reader.Reader
     f = SimpleNamespace(voice=FakeVoice(), web=SimpleNamespace(on_focus=lambda d, fin: False), _last_element=None,
                         _last_at=0.0, _key_at=0.0, _verify=0.0, _nav=None, _line=None, _deferred=None,
-                        _tab=None, _spoken_choice=None, _mute_since=0.0, _vk=0, _read=None, _col_focus=None,
+                        _tab=None, _spoken_choice=None, _mute_since=0.0, _stalled=0, _vk=0, _read=None, _col_focus=None,
                         _announced={}, _fields_window=0, _protected=0,
                         _window=reader.user32.GetForegroundWindow())
     f._focus = lambda d, t: L._focus(f, d, t)

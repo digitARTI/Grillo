@@ -290,6 +290,16 @@ def _chars(s: str, units: int) -> int:
     return len(s.encode("utf-16-le")[:max(0, units) * 2].decode("utf-16-le", "ignore"))
 
 
+def hung() -> bool:
+    """macOS does not say it: only a question without an answer tells (stalled)."""
+    return False
+
+
+def stalled() -> bool:
+    """The program in front does not answer: the last question had no answer in time."""
+    return _asker.late
+
+
 def _ask(fn, default, wait: float | None = None):
     """fn() on the asker's thread: its answer, or default if it fails or the app does not answer within wait
     (FOCUS_WAIT if not given)."""
