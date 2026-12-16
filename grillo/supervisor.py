@@ -581,9 +581,15 @@ class Supervisor:
 
     def _start_models(self) -> None:
         """After the reader: the download thread, with the installer's request if there is one (before the thread,
-        which would otherwise say the models are missing)."""
+        which would otherwise say the models are missing). The request kept from before is first cut to what the
+        settings use now: they may have changed while Grillo was closed (the assistant turned off, a reinstall
+        without boxes, a policy), and nobody wants those megabytes any more."""
         if sys.platform != "win32" or self.exit.is_set():
             return
+        try:
+            self.fetcher.limit(self.fetcher.wanted())
+        except Exception:   # the downloads must not stop Grillo
+            log.exception("The request of the models was not compared with the settings")
         if self.download_asked:
             self.fetcher.request(model_fetch.missing(self.fetcher.wanted()))
         threading.Thread(target=self.fetcher.loop, name="modelli", daemon=True).start()
@@ -596,14 +602,14 @@ class Supervisor:
         """One of MODEL_KEYS changed. Only what the changed keys bring is asked for, and only if the value is the
         person's own (from the window, or put back to the default): a policy of the machine is not a request, and what
         it leaves missing is said with the usual sentence. Turning the assistant on brings everything the settings use;
-        its voice, its voice items; the reader's, the reader's Piper voice. Turning the assistant off forgets its
-        models and stops the one being downloaded; the reader's Piper voice stays."""
+        its voice, its voice items; the reader's, the reader's Piper voice. Every change first forgets what the
+        settings no longer use and stops it if it is being downloaded (the assistant turned off, Kokoro left for
+        another voice); what they still use stays."""
         settings.SETTINGS.reload()   # written by the interface, another process
         from .languages import profile
 
         default = profile().piper_voice
-        if "general.start_assistant" in keys and not read("general.start_assistant"):
-            self.fetcher.limit(self.fetcher.wanted())
+        self.fetcher.limit(self.fetcher.wanted())
         own = {k for k in keys & MODEL_KEYS if settings.SETTINGS.origin(k) in OWN_ORIGINS}
         self.fetcher.request(model_fetch.missing(model_fetch.brought(own, read, default)))
         if own != keys & MODEL_KEYS:
@@ -616,14 +622,16 @@ class Supervisor:
 
     def _models_ready(self, item: str) -> None:
         """A model was downloaded: whoever uses it restarts to load it. The assistant when Whisper is there (it can
-        listen) and when its last model is; the reader for its Piper voice."""
+        listen), when its voice is (Kokoro, or its Piper voice: also while another model keeps failing) and when its
+        last model is; the reader for its Piper voice."""
         from .languages import profile
 
         default = profile().piper_voice
         if item in model_fetch.for_reader(read, default) and read("general.start_reader"):
             threading.Thread(target=self.restart, args=("nucleo",), name="nucleo-modelli", daemon=True).start()
         assistant = model_fetch.for_assistant(read, default)
-        if item in assistant and (item == "whisper" or not set(assistant) & set(self.fetcher.pending())):
+        voice = next((i for i in assistant if i == "kokoro" or i.startswith(model_fetch.PIPER)), None)  # not the reserve
+        if item in assistant and (item in ("whisper", voice) or not set(assistant) & set(self.fetcher.pending())):
             threading.Thread(target=self._restart_when_idle, args=("assistente",), name="assistente-modelli",
                              daemon=True).start()
 

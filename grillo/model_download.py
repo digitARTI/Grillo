@@ -218,6 +218,9 @@ def _download(f: ModelFile, final: Path, group: str, done: int, stopped: Callabl
                     continue
                 if offset != 0:
                     break  # an answer that is not the file: the check below says so
+                if _end(r, 0) != f.size:  # a whole answer that is not the file (a web page): the piece stays
+                    raise _Network() from ConnectionError(f"{f.path}: asked from byte {done}, a whole answer of "
+                                                          f"{_end(r, 0)} bytes instead of {f.size}")
                 done, h = 0, hashlib.sha256()  # the server sends the whole file
             end = _end(r, offset)
             with open(part, "ab" if done else "wb") as out:

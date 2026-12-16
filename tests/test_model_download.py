@@ -144,6 +144,27 @@ def test_a_web_page_instead_of_the_file_leaves_nothing(tmp_path, groups, page):
     assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
 
 
+@pytest.mark.parametrize("length", [True, False])
+def test_a_web_page_instead_of_a_resumed_file_keeps_the_piece(tmp_path, groups, length):
+    """A 200 to a request with Range whose length is not the file's (or unknown): nothing of the page is written, the
+    piece stays for the next try, and the file is not put in place."""
+    final = tmp_path / model_files.GROUPS["whisper"][0].path
+    final.parent.mkdir(parents=True)
+    part = final.with_name(final.name + ".parte")
+    part.write_bytes(ONE[:1000])
+    page = b"<html>Sign in to the network</html>"
+
+    def open_(url, group, start):
+        return Response(page, 200, {"Content-Length": str(len(page))} if length else {}, None)
+
+    with pytest.raises(M.DownloadError, match="connessione"):
+        M.download_group("whisper", tmp_path, lambda: False, None, open_)
+    assert part.read_bytes() == ONE[:1000] and not final.exists()
+    open_ = server(groups)
+    assert M.download_group("whisper", tmp_path, lambda: False, None, open_)
+    assert open_.asked == [(model_files.GROUPS["whisper"][0].url, 1000)] and final.read_bytes() == ONE
+
+
 def test_a_piece_that_is_wrong_at_the_end_is_thrown_away_and_the_next_try_is_clean(tmp_path, groups):
     final = tmp_path / model_files.GROUPS["whisper"][0].path
     final.parent.mkdir(parents=True)

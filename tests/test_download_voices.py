@@ -4,10 +4,12 @@
 No network: the "downloaded" files are fake, served by a function in place of the real one."""
 
 import copy
+import errno
 import hashlib
 import io
 import pathlib
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -114,6 +116,50 @@ def test_the_network_that_falls_is_said_well(tmp_path):
         raise OSError("rete giù")
     with pytest.raises(S.VoiceError, match="controlla la connessione"):
         S.download(voice, tmp_path, open_=open_)
+
+
+def test_a_full_disk_is_said_before_downloading(tmp_path, monkeypatch):
+    voice, file = fake_voice()
+    monkeypatch.setattr(S.shutil, "disk_usage", lambda where: SimpleNamespace(free=S.SPARE))
+    open_ = serve(file)
+    with pytest.raises(S.NoRoomForVoice, match="spazio"):
+        S.download(voice, tmp_path, open_=open_)
+    assert open_.asked == [] and list(tmp_path.iterdir()) == []
+
+
+def test_a_disk_that_fills_up_is_not_the_connection(tmp_path, monkeypatch):
+    voice, file = fake_voice()
+
+    class Full:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def write(self, data):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(S, "open", lambda path, mode: Full(), raising=False)
+    with pytest.raises(S.NoRoomForVoice, match="spazio"):
+        S.download(voice, tmp_path, open_=serve(file))
+
+
+@pytest.mark.parametrize("outcome", [{"esito": "rifiutato", "messaggio": "The voice is not in the catalog"},
+                                     {"esito": "errore", "messaggio": "FileNotFoundError"}])
+def test_a_voice_the_system_task_does_not_install_is_a_refusal(tmp_path, monkeypatch, outcome):
+    """All-users install: the task refused, or could not run. Its own reason, and nothing left in the staging."""
+    from grillo import install_mode, system_task
+
+    voice, file = fake_voice()
+    monkeypatch.setattr(install_mode, "all_users", lambda root=None: True)
+    monkeypatch.setattr(install_mode, "data_dir", lambda root=None: tmp_path)
+    monkeypatch.setattr(S, "folder", lambda: tmp_path / "app")
+    monkeypatch.setattr(system_task, "request", lambda action, files: outcome)
+    with pytest.raises(S.TaskRefused) as e:
+        S.download(voice, open_=serve(file))
+    assert str(e.value) == system_task.text(outcome)
+    assert list((tmp_path / "voci_da_installare").iterdir()) == []
 
 
 def test_can_be_interrupted(tmp_path):

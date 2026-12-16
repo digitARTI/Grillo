@@ -12,7 +12,9 @@ The groups go into <data>\modelli, never into the install folder; a Piper voice 
 (download_voices.download, through the system task in an all-users install).
 
 What is said: at the start the megabytes, at the end that it is ready, one error per session; never percentages.
-Without network it tries again after RETRIES; with no room on the disk at the next start. Whisper first: once it is
+Without network it tries again after RETRIES; with no room on the disk (also for a Piper voice) at the next start. A
+Piper voice the system task of an all-users install does not put in place is not downloaded again in this session
+(Refused): its reason is said once; the menu item asks for it again. Whisper first: once it is
 there the assistant can start (on_ready), the rest follows.
 
 Standard library only (the supervisor runs it in a thread): no models are loaded here. The assistant reads the
@@ -163,13 +165,27 @@ def _save(items: list[str]) -> None:
         log.warning("Request of the models not saved in %s: %s", f, e)
 
 
+class Refused(DownloadError):
+    """The system task did not put a Piper voice in place: final for the session (each try would download it again)."""
+
+
+def ask_at_start(items: list[str]) -> None:
+    """The settings window without Grillo running (--settings): what was confirmed there joins the request, written as
+    the Fetcher writes it; the download starts with Grillo."""
+    _save(_sorted(_unique(requested() + [i for i in items if _known(i)])))
+
+
 def fetch(item: str, stopped: Callable[[], bool]) -> bool:
-    """Downloads one item, checked. False if stopped; DownloadError (NoRoom) if it cannot."""
+    """Downloads one item, checked. False if stopped; DownloadError (NoRoom, Refused) if it cannot."""
     voice = _voice(item)
     if voice is None:
         return download_group(item, install_mode.data_dir() / "modelli", stopped)
     try:
         download_voices.download(voice, stopped=stopped)
+    except download_voices.NoRoomForVoice as e:
+        raise NoRoom(str(e)) from e
+    except download_voices.TaskRefused as e:
+        raise Refused(str(e)) from e
     except download_voices.VoiceError as e:
         if stopped():
             return False
@@ -192,6 +208,8 @@ class Fetcher:
         self._error_said = False
         self._no_room = False            # until a new request, or the next start
         self._failed: set[str] = set()   # failed in this round: the others go first, then the wait
+        self._refused: set[str] = set()  # Refused: not tried again in this session, unless asked again
+        self._refusal_said = False
         self._failures = 0               # rounds in a row in which everything failed (RETRIES)
         self._requests = 0               # requests so far: one arriving during a download counts after it
         self._seen = 0                   # ...the value when the item being downloaded was chosen
@@ -224,6 +242,7 @@ class Fetcher:
                 self._items = _sorted(current + new)
                 _save(self._items)
             self._no_room, self._failures = False, 0
+            self._refused -= set(asked)
             self._requests += 1
         log.info("Models asked for: %s", ", ".join(new + again))
         self._wake.set()
@@ -266,6 +285,14 @@ class Fetcher:
                 self.say(announce)
             try:
                 done = self.download(item, lambda: self.stopped.is_set() or self._withdrawn)
+            except Refused as e:   # downloading it again would not help: its reason, said once
+                with self._lock:
+                    self._refused.add(item)
+                log.warning("Models: %s", e)
+                if not self._refusal_said:
+                    self._refusal_said = True
+                    self.say(str(e))
+                continue
             except NoRoom as e:
                 with self._lock:
                     self._failed.add(item)
@@ -308,8 +335,9 @@ class Fetcher:
             if not items:
                 self._started, self._failures = False, 0
                 self._failed.clear()
-            todo = [i for i in items if i not in self._failed]
-            if items and not todo and not self._no_room:
+            active = [i for i in items if i not in self._refused]
+            todo = [i for i in active if i not in self._failed]
+            if active and not todo and not self._no_room:
                 self._failed.clear()
                 pause = RETRIES[min(self._failures, len(RETRIES) - 1)]
                 self._failures += 1

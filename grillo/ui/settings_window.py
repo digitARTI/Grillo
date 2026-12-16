@@ -471,7 +471,8 @@ class SettingsWindow(QDialog):
         """A change that brings a download (model_fetch.brought, as the supervisor asks for it once the change is
         saved) is confirmed first, with the megabytes, No by default. No puts the saved values of those settings back
         on the screen too, and they are not saved. Yes saves them: Grillo downloads in the background and says when it
-        is ready. Returns the keys not to save."""
+        is ready. With Grillo not running (--settings) the request is written for its next start, and the question
+        says so. Returns the keys not to save."""
         from .. import model_fetch
 
         changed = {k for k in model_fetch.KEYS if k in self.controls and not self.controls[k].property("fissata")
@@ -483,12 +484,20 @@ class SettingsWindow(QDialog):
         items = model_fetch.missing(model_fetch.brought(bringing, self._chosen, default))
         if not items:
             return set()
-        question = _("This change needs about {mb} megabytes, downloaded from the internet in the background: Grillo "
-                     "tells you when they are ready. Shall I download them? With No the setting stays as it "
-                     "was.").format(mb=model_fetch.megabytes(items))
+        alone = getattr(self.ui, "alone", False)
+        if alone:
+            question = _("This change needs about {mb} megabytes, downloaded from the internet in the background when "
+                         "Grillo starts: it tells you when they are ready. Shall I download them? With No the "
+                         "setting stays as it was.").format(mb=model_fetch.megabytes(items))
+        else:
+            question = _("This change needs about {mb} megabytes, downloaded from the internet in the background: "
+                         "Grillo tells you when they are ready. Shall I download them? With No the setting stays as "
+                         "it was.").format(mb=model_fetch.megabytes(items))
         r = QMessageBox.question(self, _("Models to download"), question, QMessageBox.Yes | QMessageBox.No,
                                  QMessageBox.No)
         if r == QMessageBox.Yes:
+            if alone:
+                model_fetch.ask_at_start(items)
             return set()
         self.aggiorna(sorted(bringing))
         self._show_advanced(self.advanced.isChecked())   # aggiorna is silent: the fields of the engine follow it

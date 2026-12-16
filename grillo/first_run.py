@@ -47,13 +47,15 @@ def choices_file() -> Path:
 def _piper_of_before() -> bool:
     """The Piper voice of Grillo's language is in the install. In an all-users install the new version puts it there
     whenever any account asks for it, and a second account must not inherit that choice: there it counts only next
-    to another model of the old package."""
+    to another model of the old package, in the install or in the account's data folder (where the move from a
+    per-user install leaves them: RemovePerUserInstall in installatore/grillo.iss). A new account's data folder is
+    empty: it inherits nothing."""
     voice = download_voices.from_catalog(profile().piper_voice)
     if voice is None or not download_voices.present(voice, install_mode.ROOT / "modelli" / "piper"):
         return False
     if not install_mode.all_users():
         return True
-    return any(model_files.find(group) == install_mode.ROOT / "modelli" for group in _OLD_PACKAGE)
+    return any(model_files.find(group) is not None for group in _OLD_PACKAGE)
 
 
 def keep_old_defaults(spec: settings.Settings) -> list[str]:

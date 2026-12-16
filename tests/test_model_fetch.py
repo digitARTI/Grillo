@@ -419,6 +419,43 @@ def test_the_real_download_puts_the_groups_in_the_data_folder(disk, monkeypatch)
     assert seen == [("decisore", disk.data / "modelli")] and voices == [UGO]
 
 
+@pytest.mark.parametrize("raised, expected", [
+    (download_voices.NoRoomForVoice("No room."), NoRoom), (download_voices.TaskRefused("Refused."), model_fetch.Refused)])
+def test_a_voice_s_full_disk_and_the_task_s_refusal_keep_their_kind(disk, monkeypatch, raised, expected):
+    def broken(voice, stopped=None):
+        raise raised
+
+    monkeypatch.setattr(download_voices, "download", broken)
+    with pytest.raises(expected, match=str(raised)):
+        model_fetch.fetch("piper:" + UGO, lambda: False)
+
+
+def test_a_refused_voice_is_not_downloaded_again_in_this_session(disk):
+    """All-users install: the system task said no. Each try would download the 63 MB again: it is said once, with its
+    reason, the others go on, and nothing waits to try it again; the menu item (asking again) tries it."""
+    attempts, pauses = [], []
+
+    def download(item, stopped):
+        attempts.append(item)
+        if item.startswith("piper:"):
+            raise model_fetch.Refused("The task said no.")
+        return disk.download(item, stopped)
+
+    f = fetcher(disk, download=download)
+    f._pause = pauses.append
+    f.request(["piper:" + UGO, "whisper"])
+    run(f, lambda: len(f.spoken) == 2)
+    time.sleep(0.2)
+    assert attempts == ["whisper", "piper:" + UGO] and pauses == []
+    assert f.spoken[1:] == ["The task said no."]
+    assert f.pending() == ["piper:" + UGO] == model_fetch.requested()   # for the next start
+    f.stop.clear()
+    f.request(["piper:" + UGO])   # asked again
+    run(f, lambda: attempts.count("piper:" + UGO) == 2)
+    time.sleep(0.1)
+    assert f.spoken[1:] == ["The task said no."] and pauses == []
+
+
 def test_a_voice_that_fails_is_a_download_error(disk, monkeypatch):
     def broken(voice, stopped=None):
         raise download_voices.VoiceError("Bad voice.")
@@ -427,6 +464,17 @@ def test_a_voice_that_fails_is_a_download_error(disk, monkeypatch):
     with pytest.raises(DownloadError, match="Bad voice."):
         model_fetch.fetch("piper:" + UGO, lambda: False)
     assert model_fetch.fetch("piper:" + UGO, lambda: True) is False   # stopped: not an error
+
+
+def test_a_request_for_the_next_start_joins_the_one_there(disk):
+    """The settings window without Grillo (--settings): the same file, read by the Fetcher at the next start."""
+    model_fetch._save(["whisper"])
+    model_fetch.ask_at_start(["kokoro", "piper:" + UGO, "whisper", "nonsense"])
+    assert model_fetch.requested() == ["whisper", "kokoro", "piper:" + UGO]
+    f = fetcher(disk, read=settings(general__start_assistant=True, assistant__voice_engine="kokoro",
+                                    reader__engine="piper", reader__voice_piper=UGO))
+    run(f, lambda: len(disk.downloads) == 3)
+    assert disk.downloads == ["whisper", "kokoro", "piper:" + UGO] and model_fetch.requested() == []
 
 
 # --- the supervisor -------------------------------------------------------------------------------------------------
@@ -461,12 +509,44 @@ def test_the_installers_request_comes_before_the_loop(supervisor_, asked):
     s.download_asked = asked
     order = []
     s.fetcher.request = lambda items: order.append(("request", items))
+    s.fetcher.limit = lambda items: order.append(("limit", items))
     s.fetcher.loop = lambda: order.append(("loop",))
     s._start_models()
     deadline = time.monotonic() + 5
     while ("loop",) not in order and time.monotonic() < deadline:
         time.sleep(0.01)
-    assert order == ([("request", ["whisper", "decisore", "classificatore"])] if asked else []) + [("loop",)]
+    assistant = ["whisper", "decisore", "classificatore"]
+    assert order == [("limit", assistant)] + ([("request", assistant)] if asked else []) + [("loop",)]
+
+
+@pytest.mark.parametrize("asked", [True, False])
+def test_a_request_kept_from_before_follows_the_settings_of_now(supervisor_, disk, asked):
+    """richiesta.json asks for the assistant and Kokoro, but the assistant was turned off while Grillo was closed (or
+    a reinstall without boxes, or a policy): at the start nothing is announced nor downloaded, and the file goes."""
+    s = supervisor_
+    s.download_asked = asked
+    model_fetch._save(["whisper", "decisore", "classificatore", "kokoro"])
+    f = fetcher(disk, read=s.values.__getitem__)
+    f.loop = lambda: None
+    s.fetcher = f
+    s._start_models()
+    assert f.pending() == [] and model_fetch.requested() == []
+    assert not (disk.data / "modelli" / model_fetch.REQUEST).exists()
+    f.tell_what_is_missing()
+    assert f._next() == (None, None, "")   # what the loop does first: nothing to download, nothing to say
+    assert f.spoken == [] and disk.downloads == []
+
+
+def test_a_request_kept_from_before_keeps_what_the_settings_use(supervisor_, disk):
+    s = supervisor_
+    s.download_asked = False
+    s.values.update({"general.start_assistant": True, "assistant.voice_engine": "reader"})
+    model_fetch._save(["whisper", "decisore", "classificatore", "kokoro"])
+    f = fetcher(disk, read=s.values.__getitem__)
+    f.loop = lambda: None
+    s.fetcher = f
+    s._start_models()
+    assert f.pending() == ["whisper", "decisore", "classificatore"] == model_fetch.requested()
 
 
 def test_nothing_of_this_runs_on_the_mac(supervisor_, monkeypatch):
@@ -498,7 +578,8 @@ def test_a_change_of_the_five_keys_asks_for_what_is_missing(supervisor_):
     s = supervisor_
     s.values["general.start_assistant"] = True
     s._models_wanted({"general.start_assistant"})
-    assert s.fetcher.asked == [["whisper", "decisore", "classificatore"]] and s.fetcher.kept == []
+    assert s.fetcher.asked == [["whisper", "decisore", "classificatore"]]
+    assert s.fetcher.kept == [["whisper", "decisore", "classificatore"]]   # what the settings use stays asked for
 
 
 def test_turning_the_assistant_off_keeps_only_the_readers_voice(supervisor_):
@@ -517,7 +598,41 @@ def test_only_what_the_changed_keys_bring_is_asked_for(supervisor_):
     s._models_wanted({"general.start_assistant"})
     assert s.fetcher.asked == [["piper:" + UGO], ["kokoro", "piper:" + SERENA],
                                ["whisper", "decisore", "classificatore", "kokoro", "piper:" + SERENA, "piper:" + UGO]]
-    assert s.fetcher.told == [] and s.fetcher.kept == []
+    assert s.fetcher.told == []
+    every = ["whisper", "decisore", "classificatore", "kokoro", "piper:" + SERENA, "piper:" + UGO]
+    assert s.fetcher.kept == [["whisper", "decisore", "classificatore", "piper:" + UGO], every, every]
+
+
+def test_leaving_kokoro_stops_its_download(supervisor_, disk):
+    """The assistant's voice changed from Kokoro to the reader's while Kokoro is being downloaded: its 354 MB stop
+    and it is no longer asked for; what the assistant still uses stays."""
+    s = supervisor_
+    s.values.update({"general.start_assistant": True, "assistant.voice_engine": "kokoro"})
+    started, ended = threading.Event(), []
+
+    def slow(item, stopped):
+        if item != "kokoro":
+            return disk.download(item, stopped)
+        started.set()
+        while not stopped():
+            time.sleep(0.01)
+        ended.append(item)
+        return False
+
+    disk.present.update({"whisper", "decisore", "classificatore"})
+    s.fetcher = f = fetcher(disk, read=s.values.__getitem__, download=slow)
+    f.request(["kokoro"])
+    t = threading.Thread(target=f.loop, daemon=True)
+    t.start()
+    assert started.wait(5)
+    s.values["assistant.voice_engine"] = "reader"
+    s._models_wanted({"assistant.voice_engine"})
+    deadline = time.monotonic() + 5
+    while not ended and time.monotonic() < deadline:
+        time.sleep(0.01)
+    f.stop.set()
+    t.join(5)
+    assert ended == ["kokoro"] and f.pending() == [] and model_fetch.requested() == []
 
 
 def test_the_assistants_voice_asks_nothing_with_the_assistant_off(supervisor_):
@@ -587,6 +702,28 @@ def test_whisper_and_the_last_item_restart_the_assistant(supervisor_):
         time.sleep(0.01)
     time.sleep(0.1)
     assert s.restarted == ["assistente", "assistente"]
+
+
+@pytest.mark.parametrize("engine, item", [("kokoro", "kokoro"), ("piper", "piper:" + PAOLA)])
+def test_the_assistants_voice_restarts_it_while_another_model_keeps_failing(supervisor_, engine, item):
+    s = supervisor_
+    s.values.update({"general.start_assistant": True, "assistant.voice_engine": engine})
+    s.fetcher.pending = lambda: ["classificatore"]   # failing again and again
+    s._models_ready(item)
+    deadline = time.monotonic() + 5
+    while not s.restarted and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert s.restarted == ["assistente"]
+
+
+def test_the_reserve_voice_waits_for_the_last_model(supervisor_):
+    """With Kokoro the Piper voice is only in reserve: Kokoro restarts the assistant, the reserve does not again."""
+    s = supervisor_
+    s.values.update({"general.start_assistant": True, "assistant.voice_engine": "kokoro", "assistant.voice_piper": UGO})
+    s.fetcher.pending = lambda: ["classificatore"]
+    s._models_ready("piper:" + UGO)
+    time.sleep(0.2)
+    assert s.restarted == []
 
 
 def test_the_assistant_restarts_only_when_it_is_not_busy(supervisor_):

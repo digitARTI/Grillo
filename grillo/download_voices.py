@@ -18,9 +18,11 @@ installed catalog and puts it in place.
 Standard library only: the supervisor and the settings window use it.
 """
 
+import errno
 import hashlib
 import logging
 import os
+import shutil
 import threading
 from pathlib import Path
 from typing import Callable
@@ -39,10 +41,19 @@ _EXTENSIONS = (("onnx", ".onnx"), ("json", ".onnx.json"))
 # One download at a time in a process: in the supervisor Grillo plus U (updater.py) and the requested models
 # (model_fetch.py) may ask for the same voice, and two would write the same .parte files.
 _ONE_AT_A_TIME = threading.Lock()
+SPARE = 200 << 20  # room left on the disk after the download, as for the models (model_download.SPARE)
 
 
 class VoiceError(Exception):
     """The text is already fit to be said to the user."""
+
+
+class NoRoomForVoice(VoiceError):
+    """The disk is full: trying again before some room is made would only fail again."""
+
+
+class TaskRefused(VoiceError):
+    """All-users install: the system task did not put the voice in place (it refused, or could not run)."""
 
 
 def folder() -> Path:
@@ -151,13 +162,20 @@ def _download_for_task(voice: dict, progress, stopped, open_) -> None:
             (staging / n).unlink(missing_ok=True)
     if outcome.get("esito") != "voce_installata":
         log.warning("Voice %s not installed by the task: %s", voice["nome"], outcome)
-        raise VoiceError(system_task.text(outcome))
+        raise TaskRefused(system_task.text(outcome))
     log.info("Voice %s installed by the system task", voice["nome"])
+
+
+def _no_room(voice: dict) -> NoRoomForVoice:
+    return NoRoomForVoice(_("There is not enough room on the disk to download the voice {voice}.")
+                          .format(voice=voice["etichetta"]))
 
 
 def _download_into(voice: dict, where: Path, progress, stopped, open_) -> None:
     where.mkdir(parents=True, exist_ok=True)
     total = sum(voice["dimensione"].values())
+    if shutil.disk_usage(where).free < total + SPARE:
+        raise _no_room(voice)
     done = 0
     ready_ones: list[tuple[Path, Path]] = []
     try:
@@ -180,6 +198,8 @@ def _download_into(voice: dict, where: Path, progress, stopped, open_) -> None:
                         if progress:
                             progress((done + n) / total)
             except OSError as e:
+                if e.errno == errno.ENOSPC:   # the disk filled up meanwhile: not the connection
+                    raise _no_room(voice) from e
                 raise VoiceError(_("Cannot download the voice {voice}: check the connection and try again.")
                                  .format(voice=voice["etichetta"])) from e
             if n != expected or h.hexdigest() != voice["sha256"][key]:

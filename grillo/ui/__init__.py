@@ -322,6 +322,7 @@ class _SettingsOnly:
     """Grillo is not running: the settings window alone, without a channel."""
 
     pid: dict = {}
+    alone = True   # nobody hears a change now: a download confirmed in the window starts with Grillo
 
     def send(self, a: str, msg: dict) -> None:
         pass

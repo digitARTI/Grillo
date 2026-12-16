@@ -95,14 +95,16 @@ def test_a_first_install_keeps_the_new_defaults(tmp_path, disk):
     assert _saved(tmp_path) == {"general.old_defaults_kept": True}
 
 
+@pytest.mark.parametrize("where", ["app", "data"])
 @pytest.mark.parametrize("old_model, piper_counts", [
     (None, False), ("whisper", True), ("kokoro", True), ("classificatore", True), ("decisore", True)])
-def test_for_all_users_piper_alone_is_not_an_old_install(tmp_path, disk, old_model, piper_counts):
+def test_for_all_users_piper_alone_is_not_an_old_install(tmp_path, disk, old_model, piper_counts, where):
     """In an all-users install the new version puts Piper in Program Files when any account asks for it: a second
-    account must not inherit that choice. Only a model of the old package next to it says the install is old."""
+    account must not inherit that choice. Only a model of the old package next to it says the install is old: in
+    the install, or in the account's data folder, where the move from a per-user install leaves them."""
     disk.all_users, disk.piper = True, True
     if old_model:
-        disk.found[old_model] = disk.root / "modelli"
+        disk.found[old_model] = (disk.root if where == "app" else disk.data) / "modelli"
     spec = _settings(tmp_path)
     written = first_run.keep_old_defaults(spec)
     assert ("reader.engine" in written) is piper_counts
@@ -110,12 +112,40 @@ def test_for_all_users_piper_alone_is_not_an_old_install(tmp_path, disk, old_mod
 
 
 def test_for_all_users_the_models_of_the_account_count(tmp_path, disk):
-    """Kokoro and Whisper in the account's own data folder keep the assistant's defaults, not Piper's."""
+    """Kokoro and Whisper in the account's own data folder keep the assistant's defaults, and Piper's too."""
     disk.all_users, disk.piper = True, True
     disk.found = {"kokoro": disk.data / "modelli", "whisper": disk.data / "modelli"}
     spec = _settings(tmp_path)
-    assert first_run.keep_old_defaults(spec) == ["assistant.voice_engine", "general.start_assistant",
-                                                 "general.old_defaults_kept"]
+    assert first_run.keep_old_defaults(spec) == [*THREE, "general.old_defaults_kept"]
+
+
+def test_an_administrator_moving_to_all_users_keeps_the_piper_reader(tmp_path, disk, monkeypatch):
+    """The state RemovePerUserInstall leaves (installatore/grillo.iss): Piper copied to Program Files, the other models
+    of the old package kept in %LOCALAPPDATA%\\Grillo\\modelli. The first start keeps reading with Piper, and the
+    downloads do not ask for that voice again."""
+    from grillo import model_fetch
+    from grillo.languages import profile
+
+    disk.all_users, disk.piper = True, True
+    disk.found = {g: disk.data / "modelli" for g in model_files.GROUPS}
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sys, "platform", "win32")
+    spec = _settings(tmp_path)
+    assert first_run.prepare(spec) is False   # no choices file: a move, not a first install
+    assert {k: spec.value(k) for k in THREE} == OLD
+    assert {k: spec.origin(k) for k in THREE} == dict.fromkeys(THREE, "utente")   # kept, also when a default changes
+    wanted = model_fetch.wanted(spec.value, profile().piper_voice)
+    assert "piper:" + profile().piper_voice in wanted and "kokoro" in wanted and "whisper" in wanted
+
+
+def test_a_new_account_of_an_all_users_install_inherits_nothing(tmp_path, disk, monkeypatch):
+    """Piper in Program Files, asked for by another account; this account's data folder is empty."""
+    disk.all_users, disk.piper = True, True
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sys, "platform", "win32")
+    spec = _settings(tmp_path)
+    assert first_run.prepare(spec) is False
+    assert {k: spec.origin(k) for k in THREE} == dict.fromkeys(THREE, "predefinita")
 
 
 def _choices(tmp_path, assistant=False, piper=False, kokoro=False, engine="", voice="", **other) -> Path:

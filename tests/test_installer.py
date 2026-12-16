@@ -11,6 +11,7 @@ import shlex
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -267,6 +268,73 @@ def test_copy_voices_does_not_follow_links(catalog, tmp_path):
 def test_copy_voices_without_an_old_folder(tmp_path):
     pytest.importorskip("grillo.apply_pending")
     assert _installa_passi().copy_voices(tmp_path / "missing", tmp_path / "new") == []
+
+
+@pytest.fixture
+def account(tmp_path, monkeypatch):
+    """An all-users install in tmp_path/app and the profile of the account in tmp_path/profilo, with what a light
+    install downloaded there and the account's own files; the Credential Manager is not touched."""
+    from grillo import model_files
+
+    app, local = tmp_path / "app", tmp_path / "profilo" / "Local"
+    app.mkdir()
+    (app / "all-users.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "profilo" / "Roaming"))
+    monkeypatch.setitem(sys.modules, "win32cred", None)   # import fails: the real keys stay
+    base = local / "Grillo" / "modelli"
+    ours = [base / f.path for f in model_files.GROUPS["kokoro"] + model_files.GROUPS["whisper"][:1]]
+    ours += [base / (model_files.GROUPS["decisore"][0].path + ".parte"), base / "richiesta.json",
+             base / model_files.WHISPER_DIR / "refs" / "main"]
+    others = [base / "kokoro" / "mia-voce.bin", local / "Grillo" / "criteri-macchina.json", base / "appunti.txt"]
+    for f in ours + others:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x")
+    return SimpleNamespace(app=app, base=base, ours=ours, others=others)
+
+
+def test_clean_data_removes_the_downloads_of_the_account(account):
+    passi = _installa_passi()
+    passi.remove_user_data(account.app)
+    assert [f for f in account.ours if f.exists()] == []
+    assert all(f.exists() for f in account.others)   # only the names Grillo downloads
+    assert not (account.base / "whisper").exists() and not (account.base / "decisore").exists()  # emptied, gone
+    assert (account.base / "kokoro").is_dir()
+
+
+def test_clean_data_leaves_a_per_user_install_to_the_uninstaller(account):
+    passi = _installa_passi()
+    (account.app / "all-users.json").unlink()
+    passi.remove_user_data(account.app)
+    assert all(f.exists() for f in account.ours + account.others)
+
+
+def test_clean_data_never_follows_a_link(account, tmp_path):
+    passi = _installa_passi()
+    elsewhere = tmp_path / "altrove"
+    elsewhere.mkdir()
+    (elsewhere / "kokoro-v1.0.onnx").write_bytes(b"x")
+    (elsewhere / "richiesta.json").write_bytes(b"x")
+    kokoro = account.base / "kokoro"
+    for f in kokoro.iterdir():
+        f.unlink()
+    kokoro.rmdir()
+    try:
+        kokoro.symlink_to(elsewhere, target_is_directory=True)
+    except OSError:
+        pytest.skip("this account cannot make symbolic links")
+    passi.remove_user_data(account.app)
+    assert sorted(p.name for p in elsewhere.iterdir()) == ["kokoro-v1.0.onnx", "richiesta.json"]
+    assert kokoro.is_symlink()
+
+
+def test_clean_data_flag_passes_the_folder(monkeypatch, tmp_path):
+    passi = _installa_passi()
+    seen = []
+    monkeypatch.setattr(passi, "remove_user_data", lambda root=None: seen.append(root))
+    monkeypatch.setattr(sys, "argv", ["installa_passi", "--clean-data", "--folder", str(tmp_path)])
+    passi.main()
+    assert seen == [tmp_path]
 
 
 def test_copy_voices_flag():
@@ -540,6 +608,35 @@ def test_the_voices_helper_is_carried_and_never_waited_for_long():
     # Commands are written aside and renamed, as voci.ps1 wants.
     send = _code(SCELTA, "procedure HelperSend(Command: String);")
     assert "comando.tmp" in send and "RenameFile(" in send
+
+
+def test_cancelling_after_the_voice_leaves_no_file_and_no_process():
+    """Cancelling the setup after choosing the voice (in the voice window, or later in the wizard) leaves no choices
+    file and no helper running. The live check on a PC is the release's."""
+    # The choices file has one writer, WriteChoices, called only after an install that ended well.
+    code = [line for line in (SCELTA + VOCE + ISS).splitlines() if not line.lstrip().startswith(("//", ";"))]
+    named = [line for line in code if "scelte-installazione.json" in line]
+    assert len(named) == 1 and named[0].strip() in _code(SCELTA, "procedure WriteChoices(")
+    assert len(re.findall(r"\bWriteChoices\(", SCELTA)) == 1 and "WriteChoices" not in VOCE  # its definition only
+    calls = [m.start() for m in re.finditer(r"\bWriteChoices\(", ISS)]
+    assert len(calls) == 2
+    setup = _code(ISS, "function InitializeSetup(): Boolean;")
+    after_elevated = setup.split("(Code >= 100) and (Code <= 131)", 1)[1]
+    assert "WriteChoices(" in after_elevated   # Inno gives 100-131 only when the elevated install ended well
+    # Cancelled in the voice window: the setup ends before anything else, the choices only in memory.
+    asked = setup.split("if not AskTheVoice() then", 1)[1]
+    assert re.match(r"\s*begin\s*Result := False;\s*Exit;\s*end;", asked)
+    post = _code(ISS, "procedure CurStepChanged(CurStep: TSetupStep);")
+    assert post.index("if CurStep = ssPostInstall then") < post.index("WriteChoices(")   # after the files are copied
+    # The helper: stopped after the window, whatever the answer; again when the setup ends however it ends; it ends by
+    # itself when the installer is gone; and it lives in {tmp}, which Inno empties.
+    ask = _code(SCELTA, "function AskTheVoice(): Boolean;")
+    assert ask.rstrip().endswith("HelperStop();") and "except" in ask
+    assert "HelperStop();" in _code(ISS, "procedure DeinitializeSetup();")
+    assert "HelperSend('esci');" in _code(SCELTA, "procedure HelperStop();")
+    assert "ExpandConstant('{tmp}\\voci')" in _code(SCELTA, "function StartHelper(): Boolean;")
+    voci = (INSTALLER / "voci.ps1").read_text(encoding="utf-8-sig")
+    assert "while (-not $installatore.HasExited)" in voci and "if ($campi[0] -eq 'esci')" in voci
 
 
 def test_the_voice_window_lists_only_the_voices_grillo_can_use():

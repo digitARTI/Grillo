@@ -4063,6 +4063,11 @@ msgstr "Non c'è abbastanza spazio sul disco per scaricare l'installatore."
 msgid "There is not enough room on the disk to download the models."
 msgstr "Non c'è abbastanza spazio sul disco per scaricare i modelli."
 
+#: grillo/download_voices.py
+#, python-brace-format
+msgid "There is not enough room on the disk to download the voice {voice}."
+msgstr "Non c'è abbastanza spazio sul disco per scaricare la voce {voice}."
+
 #: grillo/installa.py
 msgid "There is not enough space on the disk. Free some and try again."
 msgstr "Non c'è abbastanza spazio sul disco. Liberane un po' e riprova."
@@ -4078,6 +4083,16 @@ msgstr "Ci penso..."
 #: grillo/overlay.py
 msgid "Thinking…"
 msgstr "Ci penso…"
+
+#: grillo/ui/settings_window.py
+#, python-brace-format
+msgid ""
+"This change needs about {mb} megabytes, downloaded from the internet in the background when "
+"Grillo starts: it tells you when they are ready. Shall I download them? With No the setting stays"
+" as it was."
+msgstr ""
+"Questa modifica ha bisogno di circa {mb} megabyte, scaricati da internet in sottofondo quando "
+"Grillo si avvia: ti avvisa quando sono pronti. Li scarico? Con No l'impostazione resta com'era."
 
 #: grillo/ui/settings_window.py
 #, python-brace-format

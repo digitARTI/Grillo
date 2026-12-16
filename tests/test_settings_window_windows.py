@@ -151,6 +151,37 @@ def test_turning_the_assistant_on_in_the_settings_asks_first(open_, settings_tmp
     assert settings_tmp.value("general.start_assistant") is True and changed == ["general.start_assistant"]
 
 
+def test_without_grillo_running_yes_asks_for_the_next_start(open_, settings_tmp, nothing_on_the_disk, answer,
+                                                           tmp_path):
+    """--settings with Grillo closed: nobody would download now. The question says the download starts with Grillo,
+    and Yes leaves the request where Grillo reads it at its start."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from grillo import model_fetch
+    from grillo.ui import _SettingsOnly
+
+    w = open_("en")
+    w.ui = _SettingsOnly()
+    answer.reply = QMessageBox.Yes
+    w.controls["general.start_assistant"].setChecked(True)
+    w.applica()
+    assert len(answer.asked) == 1 and "when Grillo starts" in answer.asked[0][1]
+    assert settings_tmp.value("general.start_assistant") is True
+    assert model_fetch.requested() == ["whisper", "decisore", "classificatore"]
+    assert (tmp_path / "modelli" / model_fetch.REQUEST).is_file()
+
+
+def test_with_grillo_running_no_request_is_written(open_, settings_tmp, nothing_on_the_disk, answer, tmp_path):
+    from PySide6.QtWidgets import QMessageBox
+
+    w = _window(open_, [])
+    answer.reply = QMessageBox.Yes
+    w.controls["general.start_assistant"].setChecked(True)
+    w.applica()
+    assert "when Grillo starts" not in answer.asked[0][1]
+    assert not (tmp_path / "modelli").exists()   # the supervisor asks for it, as it hears the change
+
+
 def test_a_piper_voice_is_one_question_with_its_megabytes(open_, settings_tmp, nothing_on_the_disk, answer):
     from grillo import download_voices, model_fetch
 
