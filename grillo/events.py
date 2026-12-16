@@ -267,6 +267,17 @@ def hung() -> bool:
         return False
 
 
+def behind_ghost(hwnd: int) -> int:
+    """The window itself, or the hung one it stands for: after some seconds Windows hides a hung window behind a copy
+    of its own, with «(Not Responding)» in the title. The call is not documented: without it, the copy."""
+    try:
+        ask = ctypes.windll.user32.HungWindowFromGhostWindow
+        ask.restype, ask.argtypes = wintypes.HWND, (wintypes.HWND,)
+        return int(ask(hwnd) or 0) or hwnd
+    except Exception:
+        return hwnd
+
+
 def stalled() -> bool:
     """The program in front does not answer: Windows says it is hung, or the last question had no answer in time."""
     return _asker.late or hung()

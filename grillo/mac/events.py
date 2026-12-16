@@ -295,6 +295,11 @@ def hung() -> bool:
     return False
 
 
+def behind_ghost(window: int) -> int:
+    """The window itself: macOS puts no copy over a hung one."""
+    return window
+
+
 def stalled() -> bool:
     """The program in front does not answer: the last question had no answer in time."""
     return _asker.late

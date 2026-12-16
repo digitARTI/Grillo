@@ -1773,6 +1773,7 @@ class Reader:
             self._mute_since = self._mute_since or asked
             hung, silence = events.hung(), now - self._mute_since
             if hung or (events.stalled() and silence >= NO_ANSWER):
+                window = events.behind_ghost(window)
                 if window != self._stalled:
                     self._stalled = window
                     self.voice.say(_stalled_warning(_title(window)), since=self._key_at)

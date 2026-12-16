@@ -122,6 +122,19 @@ def test_when_the_program_is_back_the_focus_is_said_again(looking):
     assert looking.said[-1] == "Contabilità non risponde"     # hung again: said again
 
 
+def test_the_copy_windows_puts_over_a_hung_window_is_the_same_program(looking, monkeypatch):
+    """After some seconds Windows hides the window behind a copy of its own, «Title (Not Responding)»."""
+    monkeypatch.setattr(reader.events, "behind_ghost", lambda hwnd: 7 if hwnd == 70 else hwnd, raising=False)
+    looking.state.hung = True
+    looking.look()
+    looking.state.window = 70
+    looking.look()
+    assert looking.said == ["Contabilità non risponde"]
+    looking.state.window, looking.state.hung, looking.answer = 7, False, dict(OK)
+    looking.look()
+    assert looking.said == ["Contabilità non risponde", "OK"]
+
+
 def test_an_application_still_starting_is_not_called_hung(looking):
     looking.look()                                            # no focus yet, but it answers
     assert looking.said == [] and looking._verify > 0
