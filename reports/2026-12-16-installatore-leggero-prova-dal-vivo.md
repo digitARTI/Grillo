@@ -22,6 +22,11 @@ togliere la rete solo a Grillo gli è stato dato un proxy chiuso; la rete del PC
 - **La voce:** nella prima finestra ci sono le voci di Windows, le SAPI5 di Microsoft, una SAPI5 «di un altro
   programma» (finta, creata per la prova) e la nota sulle voci solo a 32 bit. Con NVDA aperto le voci parlano solo con
   «Prova la voce». Grillo parte con la voce scelta.
+- **Per tutti, partendo da adminmatto senza diritti di amministratore** (provata alle 13:27, con il «Sì» alla richiesta
+  di Windows premuto da uno script e la rete chiusa a Grillo): voce Elsa scelta nella prima finestra, casella Kokoro
+  accesa nell'installatore da amministratore, che ha detto anche quella dell'assistente. Le scelte sono arrivate a
+  Grillo: partito senza diritti di amministratore, con la voce Elsa, l'assistente acceso e Kokoro tra i modelli da
+  scaricare. Dalla richiesta di Windows alla fine, meno di due minuti.
 - **Annullare** dopo la scelta della voce non lascia file né programmi aperti. **Reinstallare** senza caselle non
   scarica niente. **Tornare alla versione precedente** dopo un aggiornamento del codice funziona.
 
@@ -41,17 +46,20 @@ Resta «Preparo l'installazione» detto due volte: succedeva già nelle versioni
 
 - Ascoltare davvero l'installatore e Grillo dalle casse.
 - L'assistente che risponde con Kokoro: sul PC non c'è una chiave dell'assistente, né un microfono da usare.
-- L'installazione per tutti partendo da un account normale: serve qualcuno che risponda «Sì» alla richiesta di
-  Windows. Le due metà sono state provate separatamente.
 - La voce di Grillo sulla richiesta di Windows senza Piper: la copia di Grillo parte ed è pronta in meno di un secondo,
   con la voce SAPI5, ma che cosa dice va sentito.
 - Una vera voce SAPI5 di un altro programma, e un PC con solo voci a 32 bit.
 
 ## Il PC alla fine
 
-Com'era all'inizio: niente Grillo installato, niente certificato, niente attività, niente in ProgramData. Le cartelle di
+Niente Grillo installato, niente attività, niente in ProgramData, niente certificato tra le autorità principali. Le cartelle di
 Grillo di adminmatto sono state rimesse identiche. Era rimasto un valore `grillo` nel registro di adminmatto
 (AccessibilityTemp): trovato in un controllo successivo e tolto.
+
+**Un difetto trovato nell'ultima prova, presente anche prima di questo ramo:** a ogni installazione per tutti Windows mette una copia del
+certificato di Grillo anche tra le autorità intermedie, e la disinstallazione non la toglie. È senza chiave privata e da
+lì non dà fiducia a niente, ma resta. Quella dell'ultima prova è stata tolta; sul PC ce ne sono ancora 25, di prove dal
+12 al 16 dicembre (anche di queste e di altre sessioni), lasciate dove sono.
 
 Tra le 03:07 e le 03:50 un'altra sessione provava NVDA sullo stesso schermo. I risultati vengono dai registri e i due
 difetti corretti sono stati riprovati dopo, a schermo libero; le altre prove di quella fascia non sono state ripetute.
