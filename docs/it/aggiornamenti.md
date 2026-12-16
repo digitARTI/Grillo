@@ -4,8 +4,8 @@ Stato: realizzato; da provare su Windows con un lettore di schermo (vedi «Prova
 
 ## Perché
 
-Chi usa Grillo deve poter ricevere le correzioni, comprese quelle di accessibilità, senza riscaricare il
-pacchetto da 1,2 GB. Grillo vede lo schermo e ogni tasto premuto: un aggiornamento manomesso sarebbe grave,
+Chi usa Grillo deve poter ricevere le correzioni, comprese quelle di accessibilità, senza riscaricare tutto il
+pacchetto. Grillo vede lo schermo e ogni tasto premuto: un aggiornamento manomesso sarebbe grave,
 quindi la verifica conta più della comodità.
 
 ## Obiettivi
@@ -70,13 +70,15 @@ l'avrebbe mai, perché gli aggiornamenti portano solo il codice. Allora:
 
 - se non c'è codice nuovo e mancano voci del catalogo, Grillo lo dice una volta («È disponibile la voce
   Ugo. Tasto Grillo più U per scaricarla»; in modo «avvisa» senza il tasto). Per saperlo guarda solo la
-  cartella `modelli\piper`: nessuna richiesta in più;
+  cartella `modelli\piper`: nessuna richiesta in più. Su Windows contano solo le voci che le tue impostazioni usano:
+  il pacchetto non ha voci, e le altre non si annunciano;
 - con tasto Grillo più U, se il codice è già aggiornato, le scarica da Hugging Face (`huggingface.co` e la
   sua rete `*.hf.co`, solo https, anche dopo i reindirizzamenti) e controlla dimensione e SHA-256: un file
   che non combacia si scarta e non resta niente a metà. Gli SHA-256 stanno nel codice firmato;
 - nelle impostazioni le voci che mancano compaiono come «Serena (da scaricare)»: scegliendone una, Applica
-  chiede se scaricarla (con la dimensione) e mostra l'avanzamento, che si può annullare. Se si rifiuta o non
-  riesce, resta la voce di prima;
+  chiede se scaricarla, con i megabyte. Con Sì Grillo la scarica in sottofondo e dice quando è pronta; con No resta
+  la voce di prima. Lo stesso vale per l'assistente e i suoi modelli
+  ([installatore.md](installatore.md#voci-e-modelli-a-richiesta));
 - con gli aggiornamenti spenti Grillo non annuncia e Grillo più U non scarica; dalle impostazioni si può
   sempre, perché lo chiede l'utente e c'è la domanda.
 
@@ -168,12 +170,14 @@ chi chiede: il sistema non vi scrive, non rinomina e non cancella mai niente.
 
 Rifiuta di applicare se un Grillo di quell'installazione gira per **un altro utente**, in qualsiasi sessione (risponde
 «occupato» e Grillo riprova alla richiesta successiva). Il Grillo di chi chiede, in qualsiasi sua sessione, non conta:
-resta aperto durante lo scambio, e si riavvia dopo. Il Grillo nuovo dice poi «Grillo è aggiornato alla versione X.» come sempre. La
-stessa attività installa le voci Piper del catalogo in `modelli\piper` (e Kokoro in `modelli\kokoro`): gli SHA-256
-vengono dal codice installato, mai dalla cartella d'arrivo. Il modello Whisper, che usa solo l'assistente, va in
-`%LOCALAPPDATA%\Grillo\modelli\whisper`. Se le cartelle di sistema `%PROGRAMDATA%\Grillo` e `stato` non sono quelle che
-l'attività ha fatto, o c'è una voce strana (un altro proprietario, un collegamento), l'attività si ferma e nel diario
-dice quale voce togliere: la toglie a mano un amministratore (l'attività non cancella mai quello che non ha creato).
+resta aperto durante lo scambio, e si riavvia dopo. Il Grillo nuovo dice poi «Grillo è aggiornato alla versione X.» come
+sempre. La stessa attività installa le voci Piper del catalogo in `modelli\piper`: gli SHA-256 vengono dal codice
+installato, mai dalla cartella d'arrivo. Accetta ancora Kokoro (`modelli\kokoro`, controllato con il `modelli.sha256`
+installato) dalle versioni precedenti, che glielo chiedevano. I modelli che usa solo l'assistente (Whisper, il
+classificatore, il decisore e Kokoro) vanno nel `%LOCALAPPDATA%\Grillo\modelli` di ogni utente. Se le cartelle di
+sistema `%PROGRAMDATA%\Grillo` e `stato` non sono quelle che l'attività ha fatto, o c'è una voce strana (un altro
+proprietario, un collegamento), l'attività si ferma e nel diario dice quale voce togliere: la toglie a mano un
+amministratore (l'attività non cancella mai quello che non ha creato).
 
 **Tornare indietro.** L'attività **non torna mai indietro**: rifiuta la richiesta. Torna indietro solo un amministratore,
 con `python -I -m grillo.installa_passi --go-back --folder <installazione>`, elevato, in un passo verso

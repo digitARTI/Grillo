@@ -386,9 +386,10 @@ class Window(ui.GlassCard):
         else:
             self._show(_("Install Grillo"), _(
                 "Grillo, the screen reader and voice assistant, installs for your user in {folder} (about 800 MB, "
-                "no administrator permissions needed).\n\nThen it starts by itself when you sign in to Windows: it "
-                "reads the screen while you use the keyboard, and answers if you speak to it holding down the Grillo "
-                "key (Insert) plus V.").format(folder=self.dst))
+                "no administrator permissions needed).\n\nThen it starts by itself when you sign in to Windows and "
+                "reads the screen while you use the keyboard, with a Windows voice. You turn on the assistant in the "
+                "guided setup of the first start: it downloads what it needs, then answers if you speak to it holding "
+                "down the Grillo key (Insert) plus V.").format(folder=self.dst))
         self.restyle()
         self.adjustSize()
         area = QGuiApplication.primaryScreen().availableGeometry()

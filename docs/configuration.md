@@ -64,6 +64,26 @@ none with `none` (or `nessuno`).
 .venv\Scripts\python tools\check_settings.py            the tests (no keys, no network)
 ```
 
+### Voices and the assistant on Windows
+
+On Windows the package has no models, so three defaults are not those of the Mac:
+- `reader.engine`: `onecore` on Windows (the Windows voices), `piper` on the Mac;
+- `assistant.voice_engine`: `reader` on Windows (the reader's engine and voice, a custom SAPI5 too), `kokoro` on the
+  Mac;
+- `general.start_assistant`: off on Windows, on on the Mac.
+
+They apply to whoever installs from the zip and to the other accounts of the PC too. At the first start the installer's
+choices become settings of the account that installed, and win over the values left by an older install
+([installer.md](installer.md#voices-and-models-on-request)). Whoever already had Grillo keeps the defaults of before
+for what is on the disk: `general.old_defaults_kept` (advanced) says this was done, once per account. The package's
+`.env` names no voice engine (`TTS_BACKEND`, `READER_ENGINE` and their old names): imported, they would become
+choices of the user.
+
+A setting that needs a download (the assistant, a Piper or Kokoro voice) is a request only when the person makes it:
+in the window, which asks first with the megabytes, or in the guided setup. **A value set by the machine policies is
+not a request**: if `general.start_assistant` is on in `policies.json`, each account confirms the download with
+«Download the missing models…» in the Grillo menu, and Grillo says at start what is missing.
+
 ### Language
 
 Grillo speaks and writes English and Italian. The setting `general.language` (General category, «Grillo language»)

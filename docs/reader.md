@@ -177,16 +177,18 @@ touchpad](#the-rotor-on-the-touchpad))
 - The voice (`grillo/speech.py`) is synthesized in memory and played with low latency. You choose the engine
   with `reader.engine` in the settings, or with `READER_ENGINE` in the `.env` (the `LETTORE_*` names of 0.1.x
   still work):
-  - `piper` (default): a neural voice on the PC, the one in `PIPER_VOICE` or another one set with
+  - `piper` (the default on the Mac): a neural voice on the PC, the one in `PIPER_VOICE` or another one set with
     `READER_PIPER_VOICE`. First sound after 40-160 ms on the reader's sentences, up to 450 ms on a long sentence
     with no commas. It loads in 5-7 s at start. If the model is not in `modelli/piper`, the reader uses
     Windows OneCore.
-  - `onecore`: the modern Windows voices, the quickest (about 50 ms). `READER_VOICE` (a part of the name, for
-    example `Aria` or `Elsa`) chooses which one.
+  - `onecore` (the default on Windows): the modern Windows voices, the quickest (about 50 ms). `READER_VOICE` (a
+    part of the name, for example `Aria` or `Elsa`) chooses which one.
   - `sapi5`: Microsoft's SAPI5 voices (the «Desktop» ones); `sapi5_other` (formerly `sapi5_altre`, which
     still works): custom SAPI5 voices, installed by other programs (Eloquence, Vocalizer...). You choose the
     voice in the settings. An engine with no voices falls back to OneCore. The old `windows` means `onecore`.
-  `READER_RATE` (from -10 to 10) and `READER_VOLUME` apply to every engine.
+  `READER_RATE` (from -10 to 10) and `READER_VOLUME` apply to every engine. On Windows the voice is chosen at the
+  first install, among those found in Windows, or on the first page of the guided setup. Whoever already had Grillo
+  with Piper keeps Piper ([installer.md](installer.md#voices-and-models-on-request)).
 - In fields and documents the arrow keys read what is at the cursor: the character with right and left, the
   word with Ctrl, the line with up and down.
 - It says by itself what applications announce: Windows notifications, the notices that apps send to screen
@@ -271,11 +273,12 @@ touchpad](#the-rotor-on-the-touchpad))
     node but not always its children; the Backspace echo does not say the deleted character.
 - **Text areas in web pages**: up and down arrow read the line with the cursor
   ([grillo/lines.py](../grillo/lines.py)), even if the browser returns the whole field as the «line».
-- **Piper voices**: the package has Paola (the Italian default), Serena and Ugo in Italian, and Linda (the
-  English default). You choose them in the settings, «Piper voice», which lists the voices in `modelli\piper`;
-  a voice put there by hand (files `.onnx` and `.onnx.json`) appears with the file name. The catalog voices
-  that are missing (for example on a PC installed before 0.1.6) appear as «(to download)» and are downloaded when
-  you choose them, or with Grillo + U (see [updates.md](updates.md), «New voices»).
+- **Piper voices**: the catalog has Paola (the Italian default), Serena and Ugo in Italian, and Linda (the English
+  default). On Windows the package has none: you choose them in the settings, «Piper voice», where the missing ones
+  appear as «(to download)». Apply says how many megabytes and asks; with Yes Grillo downloads the voice in the
+  background and tells you when it is ready, with No the setting stays as it was. The list also has the voices in
+  `modelli\piper`: a voice put there by hand (files `.onnx` and `.onnx.json`) appears with the file name. See
+  [updates.md](updates.md), «New voices».
 - **Windows voices** ([grillo/voices.py](../grillo/voices.py)): three engines, each with its own list of
   installed voices in the settings (the voices of Grillo's language first): «Windows OneCore» (the modern
   voices), «Windows SAPI5» (Microsoft's SAPI5 voices) and «Custom SAPI5» (the 64-bit SAPI5 voices of other
@@ -517,7 +520,8 @@ you type in it and never records it.
   volume, Grillo key, echoes and braille) to a folder that only the system and the administrators can write. The prompt
   never uses your profile folder, and asks for no permission to do this. The volume is never under 40%, whatever the
   settings say. If you use a Piper voice that is not ready within two seconds, or none is usable, it speaks with the
-  Windows voice (SAPI).
+  Windows voice (SAPI). It also uses SAPI when your settings say Windows OneCore, the default on Windows (OneCore has
+  not been tried on the prompt yet), and when it has no readable copy of your settings.
 - **To turn it off**: Settings, General, «Read Windows prompts (User Account Control)» (only in the all-users install:
   in a per-user install the switch is not there). With it off, Grillo does not tell Windows that it is open, and
   nothing starts on the prompt; if Windows starts the copy anyway (after a crash, say), the copy reads that it is off

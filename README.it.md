@@ -29,8 +29,8 @@
 | **Lingue** | italiano e inglese |
 | **Codice** | Python 3.12, interfaccia Qt (PySide6) |
 | **Accessibilità** | UI Automation, OCR di Windows e RapidOCR |
-| **Voce** | Kokoro e Piper, sul PC |
-| **Trascrizione** | faster-whisper, sul PC |
+| **Voce** | le voci di Windows; Piper e Kokoro sul PC, scaricate quando le scegli |
+| **Trascrizione** | faster-whisper, sul PC, scaricato con l'assistente |
 | **Assistente** | servizi compatibili con OpenAI, oppure Ollama e LM Studio sul PC |
 | **Braille** | barre HID, altre in prova |
 | **Licenza** | GPL-3.0 o successiva |
@@ -90,6 +90,24 @@ Windows, o l'antivirus, possono avvisare. Come fare, da tastiera:
 
 Questi passi non sono ancora stati provati con un lettore di schermo.
 
+### Le voci e l'assistente
+
+L'installatore non ha voci né modelli suoi: Grillo parla con le voci di Windows dal primo avvio, anche senza
+internet.
+
+- Alla prima installazione la prima finestra chiede con quale voce deve parlare Grillo. Elenca le voci trovate in
+  Windows: le frecce su e giù ne scelgono una, e ognuna dice il suo nome. Invio va avanti.
+- La pagina delle opzioni ha tre caselle, tutte spente: «Aggiungi l'assistente vocale» (scarica circa 760 MB), «Voce
+  Piper per l'assistente» (circa 63 MB) e «Voce Kokoro per l'assistente» (circa 354 MB). Puoi spuntare solo
+  l'assistente. Spuntare una voce spunta anche l'assistente.
+- Quello che spunti si scarica al primo avvio, in sottofondo. Grillo dice quanti megabyte sono, e ti avvisa quando è
+  tutto pronto. Senza internet riprova più tardi, e il lettore funziona lo stesso.
+- La domanda sulla voce e le caselle compaiono solo alla prima installazione. Dopo si cambiano nelle impostazioni o
+  nella procedura guidata, e il menu di Grillo ha «Scarica i modelli mancanti».
+
+Grillo non scarica mai un modello che non hai chiesto. Altro in
+[docs/it/installatore.md](docs/it/installatore.md#voci-e-modelli-a-richiesta).
+
 ### Dal codice sorgente
 
 Dal prompt dei comandi, nella cartella di Grillo:
@@ -100,18 +118,19 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m avvio
 ```
 
-La prima volta Grillo scarica in `modelli\` il modello di trascrizione Whisper (circa 480 MB), la
-voce Kokoro (circa 350 MB) e una voce Piper di ripiego. Serve la rete una volta sola.
+Grillo parte con una voce di Windows. Quando accendi l'assistente, nella procedura guidata o nelle impostazioni,
+Grillo scarica in `modelli\` quello che gli serve: il modello di trascrizione Whisper, il classificatore dei comandi
+detti e il decisore, circa 760 MB, e la voce Piper o Kokoro se ne scegli una.
 
 Per fare un pacchetto da installare su altri PC, senza internet, vedi
 [docs/development.md](docs/development.md) (in inglese).
 
 ## Primo avvio
 
-Al primo avvio parte una procedura guidata, che si usa solo con la tastiera. Chiede la voce e la
-velocità e, se si vuole l'assistente, il servizio, l'indirizzo e la chiave. Grillo cerca da solo
-l'elenco dei modelli del servizio. La chiave non va in nessun file: resta nella Gestione
-credenziali di Windows, nel profilo dell'utente.
+Al primo avvio parte una procedura guidata, che si usa solo con la tastiera. Chiede la voce, se non l'ha chiesta
+l'installatore, e la velocità. Poi chiede se vuoi l'assistente: la casella dice quanti megabyte scarica. Se la spunti,
+chiede anche il servizio, l'indirizzo e la chiave. Grillo cerca da solo l'elenco dei modelli del servizio. La chiave non
+va in nessun file: resta nella Gestione credenziali di Windows, nel profilo dell'utente.
 
 Per aprire le impostazioni in qualsiasi momento: tasto Grillo + N, poi «Impostazioni».
 
@@ -155,6 +174,8 @@ tasti delle pagine web, della revisione dello schermo e i gesti del touchpad.
   fa senza che tu la chieda. Non installa niente senza che tu lo voglia, e si può spegnere
   dalle impostazioni (categoria Aggiornamenti) o dalla procedura guidata. Vedi
   [docs/it/aggiornamenti.md](docs/it/aggiornamenti.md).
+- **Voci e modelli.** Grillo li scarica solo quando li chiedi: da Hugging Face (`huggingface.co`), e la voce Kokoro
+  da GitHub. Ogni file è controllato prima di usarlo.
 
 ## Se usi già un altro lettore di schermo
 

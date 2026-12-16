@@ -5,7 +5,7 @@ Status: done; to be tested on Windows with a screen reader (see «Test on Window
 
 ## Why
 
-People who use Grillo must be able to receive fixes, including accessibility fixes, without downloading the 1.2 GB
+People who use Grillo must be able to receive fixes, including accessibility fixes, without downloading the whole
 package again. Grillo sees the screen and every key pressed: a tampered update would be serious, so verification
 matters more than convenience.
 
@@ -71,13 +71,15 @@ never have it, because updates bring only the code. So:
 
 - if there is no new code and catalog voices are missing, Grillo says so once («The voice Ugo is available. Press
   Grillo plus U to download it»; in «notify» mode without the key). To know it, it looks only at the `modelli\piper`
-  folder: no extra request;
+  folder: no extra request. On Windows only the voices your settings use count: the package has no voices, and the
+  others are not announced;
 - with Grillo plus U, if the code is already up to date, it downloads them from Hugging Face (`huggingface.co` and its
   network `*.hf.co`, https only, also after redirects) and checks size and SHA-256: a file that does not match is
   dropped and nothing is left half done. The SHA-256 values are in the signed code;
 - in the settings the missing voices appear as «Serena (to download)»: if you choose one, Apply asks whether to
-  download it (with the size) and shows the progress, which can be cancelled. If you refuse or it does not succeed,
-  the previous voice stays;
+  download it, with the megabytes. With Yes Grillo downloads it in the background and says when it is ready; with No
+  the previous voice stays. The same goes for the assistant and its models
+  ([installer.md](installer.md#voices-and-models-on-request));
 - with updates off Grillo does not announce and Grillo plus U does not download; from the settings you always can,
   because the user asks and there is the question.
 
@@ -166,12 +168,14 @@ folder of arrival is cleaned by whoever asks: the system never writes, renames o
 
 It refuses to apply while a Grillo of that install is running for **another user**, in any session (it answers «busy»
 and Grillo tries again at the next request). The Grillo of whoever asks, in any of their sessions, does not count: it is
-still open during the swap, and restarts after it. The new Grillo then says «Grillo is updated to version X.» as always. The same
-task installs the Piper voices of the catalog in `modelli\piper` (and Kokoro in `modelli\kokoro`): the SHA-256 values
-come from the installed code, never from the arrival folder. The Whisper model, which only the assistant uses, goes in
-`%LOCALAPPDATA%\Grillo\modelli\whisper`. If the system folders `%PROGRAMDATA%\Grillo` and `stato` are not what the task
-made, or there is a strange entry in them (another owner, a link), the task stops and says in its log which entry to
-remove: an administrator removes it by hand (the task never deletes what it did not create).
+still open during the swap, and restarts after it. The new Grillo then says «Grillo is updated to version X.» as always.
+The same task installs the Piper voices of the catalog in `modelli\piper`: the SHA-256 values come from the installed
+code, never from the arrival folder. It still accepts Kokoro (`modelli\kokoro`, checked against the installed
+`modelli.sha256`) from older versions, which asked it for that. The models that only the assistant uses (Whisper, the
+classifier, the decider and Kokoro) go in each user's `%LOCALAPPDATA%\Grillo\modelli`. If the system folders
+`%PROGRAMDATA%\Grillo` and `stato` are not what the task made, or there is a strange entry in them (another owner, a
+link), the task stops and says in its log which entry to remove: an administrator removes it by hand (the task never
+deletes what it did not create).
 
 **Going back.** The task **never goes back**: it refuses the request. Only an administrator goes back, with
 `python -I -m grillo.installa_passi --go-back --folder <install>`, elevated, in one step to `grillo.vecchia`, and the

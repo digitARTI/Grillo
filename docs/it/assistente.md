@@ -71,14 +71,32 @@ Con tasti veri, lontano dalla tastiera: `tools\bench_settings.py`, che percorre 
 impostazioni con il lettore di Grillo.
 
 
+## I modelli dell'assistente
+
+Su Windows l'assistente è spento di base, e i suoi modelli non sono nell'installatore. Quando lo accendi,
+nell'installatore, nella procedura guidata o nelle impostazioni, Grillo scarica in sottofondo quello che gli serve e
+manca:
+- Whisper `small`, per ascoltare (circa 486 MB);
+- il decisore sul PC (circa 136 MB) e il classificatore dei comandi detti (circa 135 MB);
+- la voce, se scegli Kokoro (circa 354 MB; la voce predefinita è `if_sara` in italiano e `af_heart` in inglese) o
+  Piper (circa 63 MB). Di base l'assistente parla con la voce del lettore, che non ha bisogno di niente.
+
+Grillo dice quanti megabyte all'inizio e ti avvisa quando è tutto pronto. Appena c'è Whisper l'assistente parte; fino
+ad allora Grillo+V risponde che si sta preparando. Senza classificatore i comandi detti usano la grammatica fissa, e
+senza decisore sceglie il cervello. Se manca un modello e nessuno l'ha chiesto, il menu di Grillo ha «Scarica i modelli
+mancanti…». Le altre misure di Whisper (`base`, `medium`), scelte nelle impostazioni, le scarica faster-whisper come
+prima. Come funziona il download, gli host ammessi e dove vanno i file:
+[installatore.md](installatore.md#voci-e-modelli-a-richiesta). Sul Mac non cambia niente: l'assistente è acceso, e la
+prima volta scarica Whisper e Kokoro.
+
 ## L'assistente da solo
 
 ```
 avvia.bat
 ```
 
-La prima volta scarica in `modelli/` il modello Whisper (`small`, ~480 MB), la voce Kokoro
-(~350 MB; la voce predefinita è `if_sara` in italiano e `af_heart` in inglese) e la voce Piper di ripiego.
+Su Windows usa i modelli già sul PC e non scarica Whisper o Kokoro da solo: avvia una volta Grillo intero e accendi
+l'assistente.
 
 Si usa così:
 

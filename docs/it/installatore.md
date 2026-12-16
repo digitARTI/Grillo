@@ -38,8 +38,9 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 - parte senza permessi di amministratore (`PrivilegesRequired=lowest`) e di base installa per l'utente in
   `%LOCALAPPDATA%\Grillo`; su un account amministratore chiede da sé, una volta, di installare per tutti gli utenti
   (vedi [L'installazione per tutti gli utenti](#linstallazione-per-tutti-gli-utenti));
-- contiene lo stesso albero che produce `tools/create_package.py` (`python\`, `grillo\`, `modelli\`,
-  `avvio.py`, licenze), compresso con LZMA2;
+- contiene lo stesso albero che produce `tools/create_package.py` (`python\`, `grillo\`, `avvio.py`, licenze,
+  `modelli.sha256`), compresso con LZMA2. Non ha voci né modelli: Grillo li scarica solo quando la persona li chiede
+  (vedi [Voci e modelli a richiesta](#voci-e-modelli-a-richiesta));
 - se Grillo è aperto, usa il «chiudi le applicazioni» di Inno, con la finestra standard;
 - dopo la copia prepara i `.pyc` di Python come fa `installa.py`, toglie gli avanzi di vecchi aggiornamenti
   (`grillo.vecchia`, `aggiornamenti`) e crea i collegamenti nel menu Start: «Grillo» (che lancia
@@ -52,6 +53,8 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
   collegamento già sul desktop resta dov'è. Così aggiornare un'installazione che non la offriva
   (0.1.1-0.1.10) non ne aggiunge una. Il tasto Ctrl+Alt+G sta sul collegamento del menu Start, che c'è sempre:
   Windows legge questi tasti solo dai collegamenti nel menu Start e sul desktop, e funziona anche senza l'icona;
+- solo alla prima installazione, una prima finestra che chiede con quale voce parla Grillo, e tre caselle, spente di
+  base, per l'assistente e le sue voci (vedi [Voci e modelli a richiesta](#voci-e-modelli-a-richiesta));
 - la disinstallazione (`unins000.exe`) toglie la cartella, e chiede se togliere anche impostazioni, memoria delle
   app e chiavi nella Gestione credenziali. **La risposta predefinita è «No», anche in modalità silenziosa:** chi
   disinstalla per reinstallare, o uno strumento che lo fa in silenzio, non perde le sue chiavi. Per toglierle senza
@@ -61,9 +64,10 @@ Windows (collaudate da anni con NVDA e JAWS), costruito in modo ripetibile dal c
 **La voce dell'installatore** (`installatore/voce.iss`, incluso in `grillo.iss`). Chi installa Grillo per la prima
 volta spesso non ha ancora un lettore di schermo. L'installatore e il disinstallatore dicono da soli, con una voce
 di Windows nella lingua dell'installatore (SAPI, nessun file in più), a che pagina si è e che cosa premere:
-- all'apertura la versione e «Invio per andare avanti, Esc per annullare»; poi ogni pagina (cartella, opzioni con
-  lo stato della casella dell'avvio automatico, «tutto pronto»), l'avanzamento a quarti durante la copia, la
-  preparazione di Python e la fine;
+- all'apertura la versione e «Invio per andare avanti, Esc per annullare»; poi ogni pagina (cartella, opzioni,
+  «tutto pronto»), l'avanzamento a quarti durante la copia, la preparazione di Python e la fine. La pagina delle
+  opzioni dice quante caselle ha e ognuna con il suo stato; poi le frecce dicono ogni casella a cui arrivano, e Spazio
+  dice il nuovo stato;
 - nella disinstallazione la conferma, la domanda sui dati («la risposta già scelta è No») e «Grillo è stato tolto»;
 - **tace se un lettore di schermo è aperto** (NVDA, JAWS, Assistente vocale, o un lettore che si dichiara a Windows,
   Grillo compreso finché non viene fermato) e in modalità silenziosa;
@@ -82,10 +86,10 @@ Grillo parte nella lingua di Windows (impostazione `general.language`, `auto` di
 
 **I workflow su GitHub sono spenti** (dicembre 2026): ogni controllo e ogni build si fanno in locale.
 `tools/publish_release.py` crea la bozza senza avviare la CI; l'installatore si costruisce su un PC Windows con gli
-stessi passi del workflow qui sotto (`tools\download_models.py`, `tools\create_package.py --commit SHA`,
-`tools\create_installer.py X.Y.Z`) e si aggiunge a mano alla bozza, con il suo `.sha256`. Il workflow resta nel repo
-per quando la firma con SignPath sarà possibile: `gh workflow enable Installer` lo riaccende e
-`publish_release.py --ci` lo avvia.
+stessi passi del workflow qui sotto (`tools\create_package.py --commit SHA`, `tools\create_installer.py X.Y.Z`; il
+workflow esegue anche `tools\download_models.py`, che al pacchetto non serve più) e si aggiunge a mano alla bozza, con
+il suo `.sha256`. Il workflow resta nel repo per quando la firma con SignPath sarà possibile:
+`gh workflow enable Installer` lo riaccende e `publish_release.py --ci` lo avvia.
 
 **La build** ([.github/workflows/rilascio.yml](../../.github/workflows/rilascio.yml)), per ora spenta, che `tools/publish_release.py --ci` avvia dopo aver creato la bozza di release:
 1. runner Windows di GitHub, Python 3.12, librerie dal file di versioni bloccate;
@@ -101,13 +105,15 @@ il pacchetto completo (`BASE` più alta) non viene annunciato prima che l'instal
 firma falliscono non è uscito niente. Lo script crea la bozza con i tre file dell'aggiornamento e avvia la CI con
 il commit esatto; la CI aggiunge l'installatore firmato; il proprietario controlla e pubblica.
 
-**La dimensione.** Un asset di una release non supera 2 GiB: l'installatore è di circa 1,5 GiB. `create_installer.py`
-si ferma, con un messaggio, se supera 2 GiB meno 64 MiB. Se un modello in più lo facesse sforare, quello più grande
-si scarica al primo avvio invece di stare nel pacchetto.
+**La dimensione.** L'installatore è sotto i 500 MB: ha Python e le librerie, e nessun modello. Un asset di una release
+non supera 2 GiB; `create_installer.py` si ferma, con un messaggio, se supera 2 GiB meno 64 MiB.
 
-**I modelli bloccati.** `tools/download_models.py` scarica ogni repository di Hugging Face a un commit preciso e
-confronta ogni file con il suo SHA-256 in `modelli.sha256`: un file diverso ferma la build. Per aggiornare un
-modello si cambia il commit in `REVISIONS` e si rigenera la lista con `--generate-hash`, controllando il diff.
+**I modelli bloccati.** Ogni modello che Grillo può scaricare ha una revisione fissata, una dimensione e uno SHA-256
+nel codice (`grillo/model_files.py`, e `grillo/model_urls.py` per le voci Piper), e devono essere uguali a
+`modelli.sha256` (lo controlla `tests/test_model_files.py`). `modelli.sha256` va nel pacchetto.
+`tools/download_models.py` resta per lo sviluppo: scarica ogni repository a un commit preciso e confronta ogni file con
+`modelli.sha256`. Per aggiornare un modello si cambia il commit in `REVISIONS` e si rigenera la lista con
+`--generate-hash`, controllando il diff; un `modelli.sha256` nuovo vuole una `BASE` più alta.
 
 **La CI.** La versione di Inno Setup è fissata (6.7.1, la stessa dell'immagine del runner). Parte solo a mano (`workflow_dispatch`): mai da pull request o da fork, quindi il segreto di SignPath non
 è disponibile a codice di altri. Le azioni sono fissate per commit, il token ha permessi di sola lettura tranne
@@ -159,7 +165,9 @@ cartella.
 **Chi passa da per utente a per tutti gli utenti.** Reinstallando da amministratore si passa alla nuova installazione:
 i file per utente, i collegamenti, la voce di disinstallazione e il collegamento di avvio all'accesso si tolgono (li
 toglie la copia non elevata, nel profilo dell'utente); impostazioni, chiavi e memoria in `%APPDATA%` restano; le voci
-Piper già scaricate si copiano (`installa_passi --copy-voices`). Non restano mai due Grillo che si contendono il mutex.
+Piper già scaricate si copiano (`installa_passi --copy-voices`). I modelli dell'assistente (`modelli\whisper`,
+`classificatore`, `decisore`, `kokoro`) restano dove sono, in `%LOCALAPPDATA%\Grillo\modelli`: l'installazione per
+tutti li cerca lì. Non restano mai due Grillo che si contendono il mutex.
 Le installazioni per utente di altri account si lasciano stare: il mutex è per sessione.
 
 **Il certificato locale.** Dopo la copia dei file l'installatore elevato (`installatore/firma_locale.ps1`):
@@ -226,7 +234,8 @@ c'è, il Grillo aggiornato non dice niente a Windows e tutto resta come oggi.
 /ALLUSERS`, da un processo elevato: non chiede mai l'elevazione da sé (senza `/ALLUSERS` un'installazione silenziosa è
 per utente), e un installatore già elevato non tocca il profilo di nessun utente: niente collegamenti per utente,
 nessuna pulizia in un profilo, Grillo non si avvia. Nemmeno la pulizia dell'installazione per utente dell'account che
-installa.
+installa. **Un'installazione silenziosa non porta più l'assistente** (prima il pacchetto aveva tutti i suoi modelli):
+vedi [Installazioni silenziose](#installazioni-silenziose).
 
 **Disinstallare per tutti gli utenti.** Toglie i file, l'attività `\Grillo\Aggiorna` e la sua cartella, la chiave `ATs\grillo`, il valore `grillo` in `AccessibilityTemp`
 di chi disinstalla, la radice del
@@ -256,6 +265,108 @@ volta (il mutex), ma quello per utente non legge le app avviate come amministrat
 togli il «Grillo» di quell'account da Impostazioni, App (la voce per utente), oppure installa di nuovo da
 amministratore e conferma la finestra.
 
+## Voci e modelli a richiesta
+
+Progetto: [reports/2026-12-15-installatore-leggero-design.md](../../reports/2026-12-15-installatore-leggero-design.md).
+Solo Windows: sul Mac i predefiniti e i download restano quelli di prima.
+
+Il pacchetto non ha voci né modelli. Grillo parla con una voce di Windows dal primo avvio, anche senza internet. Le
+altre voci e i modelli dell'assistente li scarica Grillo, mai l'installatore, e solo quando la persona li chiede.
+
+**La prima domanda: la voce.** Alla prima installazione non silenziosa, prima della richiesta di permesso di Windows,
+una finestra chiede «Con quale voce deve parlare Grillo?» (`installatore/scelta_voce.iss`):
+- l'elenco ha le voci che Grillo può usare: le voci OneCore di Windows, le voci SAPI5 di Microsoft e le voci SAPI5 a 64
+  bit di altri programmi. Prima quelle nella lingua dell'installatore, poi le altre, con la loro lingua. La prima è già
+  scelta: basta Invio;
+- spostandosi con le frecce, ogni voce dice il suo nome e una frase. Con un altro lettore di schermo aperto le voci
+  parlano solo con «Prova la voce», per non sovrapporsi;
+- le voci fatte solo per programmi a 32 bit sono nominate in una nota: Grillo non le può usare. Se nessuna voce è
+  nella lingua dell'installatore, la nota lo dice, e si può andare avanti con un'altra;
+- Esc chiede se annullare l'installazione.
+
+L'installatore è un programma a 32 bit, Grillo a 64: un aiutante, `installatore/voci.ps1`, avviato con il PowerShell a
+64 bit, elenca le voci e le fa parlare. Se non parte, o l'elenco non è pronto entro 5 secondi, la finestra non compare,
+l'installazione va avanti e Grillo usa la sua voce predefinita. La finestra non compare in un aggiornamento, in
+un'installazione silenziosa o in un installatore avviato già elevato. Chi non l'ha vista (un'installazione dallo zip,
+gli altri account del PC, un installatore avviato come amministratore) trova la stessa domanda come prima pagina della
+procedura guidata.
+
+**Le caselle.** Nella pagina delle opzioni, solo alla prima installazione, e solo per l'account che installa (come i
+collegamenti), tre caselle, tutte spente:
+- «Aggiungi l'assistente vocale (scarica circa 760 MB al primo avvio)», task `assistente`: Whisper, il classificatore
+  dei comandi detti e il decisore;
+- «Voce Piper per l'assistente (circa 63 MB)», task `assistente\piper`;
+- «Voce Kokoro per l'assistente (circa 354 MB)», task `assistente\kokoro`.
+
+L'assistente si può spuntare da solo. Spuntare una voce spunta anche l'assistente; togliere l'assistente toglie le voci.
+I megabyte sono quelli di `grillo/model_files.py` e della voce Piper della lingua (li controlla
+`tests/test_installer.py`). Al primo avvio diventano impostazioni dell'account che ha installato:
+- solo l'assistente: `general.start_assistant` acceso, e `assistant.voice_engine` `reader`, la voce scelta per il
+  lettore;
+- con Piper: `assistant.voice_engine` `piper`; con Kokoro: `kokoro`;
+- con tutte e due le voci: Kokoro, e la voce Piper della lingua di Grillo di riserva (`assistant.voice_piper`);
+- nessuna casella: `general.start_assistant` spento.
+
+La voce scelta nella prima finestra diventa `reader.engine` con la sua voce. Questi valori vincono sulle impostazioni
+rimaste da un'installazione precedente, e mai su un'impostazione bloccata dall'IT. Così una reinstallazione dopo una
+disinstallazione che ha tenuto i dati chiede di nuovo, e valgono le risposte nuove.
+
+**Come arrivano le scelte a Grillo.** L'installatore non elevato le scrive nel profilo di chi installa,
+`%LOCALAPPDATA%\Grillo\scelte-installazione.json`, dopo una prima installazione andata bene (anche con `/DIR=`). La
+copia elevata dell'installazione per tutti non legge niente nel profilo: la prima copia le dice che è una prima
+installazione con `/FIRST=yes`, e lei restituisce le caselle nel suo codice d'uscita, 100 più 1 (avvio all'accesso), 2
+(desktop), 4 (assistente), 8 (Piper) e 16 (Kokoro). Al primo avvio Grillo legge il file come dati, con un elenco chiuso
+di valori (`grillo/first_run.py`), lo cancella e lo applica. I formati esatti sono in
+[compat-contracts.md](../compat-contracts.md#16-the-light-installer) (in inglese).
+
+**Il download** ([grillo/model_fetch.py](../../grillo/model_fetch.py), [grillo/model_download.py](../../grillo/model_download.py)).
+Grillo scarica in sottofondo quello che è stato chiesto: prima Whisper, poi il decisore, il classificatore e la voce.
+- Dice i megabyte quando comincia e avvisa quando è tutto pronto; mai percentuali, e un solo errore per sessione.
+  Appena c'è Whisper l'assistente parte; fino ad allora Grillo più V risponde che l'assistente si sta preparando. Senza
+  classificatore i comandi detti usano la grammatica fissa, e senza decisore sceglie il cervello, come prima.
+- Senza rete riprova dopo 1, 5 e 15 minuti, poi ogni ora, e al prossimo avvio. Senza spazio sul disco riprova al
+  prossimo avvio. La richiesta si ricorda in `modelli\richiesta.json` dei dati dell'utente finché non c'è tutto.
+- Ogni file viene da una revisione fissata e va al suo posto solo quando dimensione e SHA-256 sono uguali a
+  `modelli.sha256`. Un download interrotto riprende da dove si era fermato. Prima si controlla lo spazio sul disco.
+- Solo questi host, in https, anche dopo un reindirizzamento: `huggingface.co`, `*.huggingface.co` e `*.hf.co`; per
+  Kokoro anche `github.com` e `*.githubusercontent.com`, dove sono pubblicati i suoi file.
+
+**Che cosa vale come richiesta:** le caselle dell'installatore; la procedura guidata, la cui casella dell'assistente
+dice i megabyte; un cambio nelle impostazioni, che prima chiede con i megabyte (la risposta già scelta è No, e No lascia
+l'impostazione com'era); la voce «Scarica i modelli mancanti…» del menu di Grillo, che dice i megabyte e chiede. Gli
+aggiornamenti spenti non lo fermano: la persona l'ha chiesto. Se manca qualcosa che le impostazioni usano e nessuno
+l'ha chiesto, Grillo lo dice una volta all'avvio e rimanda a quella voce del menu. **Un cambio fatto da un criterio
+della macchina non è una richiesta**: ogni account conferma con quella voce del menu. Spegnere l'assistente ferma il
+suo download.
+
+**Dove vanno i file.** Le voci Piper vanno in `{app}\modelli\piper`, dove le carica il lettore con `uiAccess`;
+nell'installazione per tutti le mette lì l'attività di sistema, come prima. Whisper, il classificatore, il decisore e
+Kokoro li carica solo l'assistente: vanno nella cartella dei dati dell'utente, `modelli\` (nell'installazione per
+utente la cartella dell'installazione, per tutti `%LOCALAPPDATA%\Grillo\modelli`). Si cercano prima in
+`{app}\modelli`, dove li ha chi aggiorna da un pacchetto precedente. Con più account, ognuno scarica i suoi.
+
+**Chi ha già Grillo.** L'installatore non cancella più `{app}\modelli`, e nemmeno `installa.py`. Al primo avvio di
+questa versione, una volta per account, prima di avviare il lettore, Grillo tiene i predefiniti di prima per quello che
+c'è davvero sul disco, dove nessuno ha scelto un valore e nessun criterio lo fissa: la voce Piper della lingua di
+Grillo → `reader.engine` `piper`; Kokoro → `assistant.voice_engine` `kokoro`; Whisper → `general.start_assistant`
+acceso. L'impostazione `general.old_defaults_kept` ricorda che è stato fatto. Così un aggiornamento, normale o
+silenzioso, tiene le stesse voci e l'assistente, e non scarica niente. `BASE` non cambia: basta l'aggiornamento del solo
+codice.
+
+**La richiesta di permesso di Windows.** La copia di Grillo sulla richiesta parla con SAPI5 quando le impostazioni
+dicono OneCore, il nuovo predefinito (OneCore come SYSTEM non è mai stato misurato), e anche quando non ha una copia
+leggibile delle impostazioni.
+
+### Installazioni silenziose
+
+Un'installazione silenziosa non porta più l'assistente, come faceva il pacchetto di prima: le caselle sono spente.
+- **Per utente:** `/MERGETASKS="assistente"` accende l'assistente, `/MERGETASKS="assistente,assistente\kokoro"` anche
+  Kokoro, `assistente\piper` Piper. Valgono solo alla prima installazione; un aggiornamento tiene le scelte già fatte.
+  Un'installazione silenziosa senza questi non scrive niente per Grillo: le impostazioni restano ai predefiniti.
+- **Per tutti gli utenti** (`/ALLUSERS`, da un processo elevato): né caselle né domanda sulla voce. L'IT fissa
+  `general.start_assistant` (e i motori delle voci, se vuole) nei criteri della macchina, e ogni account conferma il
+  download con «Scarica i modelli mancanti» nel menu di Grillo: Grillo gli dice all'avvio che cosa manca.
+
 ## Compatibilità con l'aggiornatore
 
 - La cartella e il collegamento sono quelli che l'aggiornatore già conosce (`grillo\`, `avvio.py`).
@@ -276,8 +387,9 @@ amministratore e conferma la finestra.
 
 ## Rischi
 
-- Un installatore da circa 1,6 GB: i runner di GitHub reggono, ma la build è lunga (venti o trenta minuti) e il
-  download dei modelli da lì può fallire: lo script ripete e controlla le dimensioni.
+- Le voci di Windows suonano meno naturali di Piper, e sono la prima voce che sente chi installa. La pagina della voce
+  nella procedura guidata dice che altre voci sono nelle impostazioni.
+- Una rete aziendale può bloccare Hugging Face o GitHub: lì l'assistente non parte, e il lettore funziona.
 - Il disinstallatore `unins000.exe` non sarà firmato (si genera durante la compilazione, prima della firma
   remota): è un limite noto.
 - **Da provare con un lettore di schermo:** la domanda della disinstallazione deve essere letta per intero, avere
@@ -292,8 +404,9 @@ amministratore e conferma la finestra.
 - **Installazione per tutti gli utenti fatta da un'IT** (vedi [L'installazione per tutti gli utenti](#linstallazione-per-tutti-gli-utenti)): `Grillo-Setup-X.Y.Z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, da un processo elevato. Un
   installatore avviato già elevato non tocca il profilo di nessun utente: niente collegamenti sul desktop o all'accesso,
   nessuna installazione per utente tolta, Grillo non si avvia; la pagina di quelle opzioni è nascosta, perché nessuno
-  le applicherebbe. Ogni utente trova Grillo nel menu Start comune. La disinstallazione per tutti gli utenti lascia i
-  dati di ogni utente nel suo profilo (ognuno li toglie da sé: `python -m grillo.installa_passi --clean-data`); la voce
+  le applicherebbe. Ogni utente trova Grillo nel menu Start comune.
+  L'assistente è spento di base: vedi [Installazioni silenziose](#installazioni-silenziose).
+  La disinstallazione per tutti gli utenti lascia i dati di ogni utente nel suo profilo (ognuno li toglie da sé: `python -m grillo.installa_passi --clean-data`); la voce
   lo dice. I criteri della macchina in `%PROGRAMDATA%\Grillo` restano, all'installazione e alla disinstallazione, se
   li ha messi un amministratore (vedi i rischi); il diario dell'installazione dice `kept:` o `not kept:` per ciascuno, e
   quelli non conservati vanno in una cartella `Grillo.<casuale>` che il diario nomina. Grillo stesso li legge solo se
