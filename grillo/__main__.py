@@ -46,6 +46,7 @@ from .config import CONFIG, INSTANCE_MUTEX, ROOT
 from .i18n import _, ngettext
 from .install_mode import data_dir
 from .languages import profile
+from .private_log import said
 
 log = logging.getLogger("grillo")
 
@@ -203,7 +204,7 @@ class Grillo:
 
     def _answer(self, text: str) -> None:
         print("\n" + _("You:     {text}").format(text=text))
-        log.info("Question: %s", text)
+        log.info("Question: %s", said(text))
         self._text("user", text)
         self._state("thinking", _("Thinking..."), "dots")
         try:
@@ -213,7 +214,7 @@ class Grillo:
             self.speaker.prefetch(None)  # the voice prepared halfway through the answer is no longer needed
             return self._fail(_("My brain is not answering, try again in a moment"))
         print(f"Grillo: {answer}\n")
-        log.info("Answer: %s", answer)
+        log.info("Answer: %s", said(answer))
         self._last = answer
         self._text("grillo", answer)
         self._speak_only(answer)

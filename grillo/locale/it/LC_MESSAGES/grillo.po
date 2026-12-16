@@ -27,6 +27,13 @@ msgstr ""
 "\n"
 "La pagina è ancora in lettura: il resto arriva alla prossima lettura."
 
+#: grillo/tools.py
+#, python-brace-format
+msgid " ({n} word in all)"
+msgid_plural " ({n} words in all)"
+msgstr[0] " ({n} parola in tutto)"
+msgstr[1] " ({n} parole in tutto)"
+
 #: grillo/reader.py
 msgid " and "
 msgstr " e "
@@ -2559,6 +2566,16 @@ msgstr ""
 
 #: grillo/tools.py
 #, python-brace-format
+msgid "Open {address}, which is on this computer or on your network"
+msgstr "Apro {address}, che si trova su questo computer o nella tua rete"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {name}, a file of a type that could run a program"
+msgstr "Apro {name}, un file di un tipo che potrebbe eseguire un programma"
+
+#: grillo/tools.py
+#, python-brace-format
 msgid "Open {name}, a file that runs a program"
 msgstr "Apro {name}, un file che esegue un programma"
 
@@ -2566,6 +2583,11 @@ msgstr "Apro {name}, un file che esegue un programma"
 #, python-brace-format
 msgid "Open {name}, which is on another computer"
 msgstr "Apro {name}, che si trova su un altro computer"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Open {site}. The address can tell that site what I have read: {address}"
+msgstr "Apro {site}. L'indirizzo può comunicare a quel sito quello che ho letto: {address}"
 
 #: grillo/commands.py
 msgid ""
@@ -2688,6 +2710,21 @@ msgstr "Tasto Grillo più U per aggiornare."
 #, python-brace-format
 msgid "Press {keys} in \"{window}\""
 msgstr "Premo {keys} in «{window}»"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Press {keys} in \"{window}\" after the text: \"{text}\""
+msgstr "Premo {keys} in «{window}» dopo il testo: «{text}»"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Press {keys} in \"{window}\", where it can start a program"
+msgstr "Premo {keys} in «{window}», dove può avviare un programma"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Press {keys} in \"{window}\", where it can start a program. The text is: \"{text}\""
+msgstr "Premo {keys} in «{window}», dove può avviare un programma. Il testo è: «{text}»"
 
 #: grillo/commands.py
 msgid "Pressed twice, it spells; three times, it spells phonetically."
@@ -3063,6 +3100,11 @@ msgstr "Bloc Scorr attivato"
 #: grillo/reader.py
 msgid "Search cancelled"
 msgstr "Ricerca annullata"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Search in {folder}, which is on another computer"
+msgstr "Cerco in {folder}, che si trova su un altro computer"
 
 #: grillo/reader.py
 msgid "Search. Type and press Enter."
@@ -4111,6 +4153,14 @@ msgstr "Questo comando ha già il suo tasto di base"
 msgid "This feature needs the model's key in Grillo's settings."
 msgstr "Per questa funzione serve la chiave del modello nelle impostazioni di Grillo."
 
+#: grillo/ui/settings_window.py
+msgid ""
+"This file changes the address of a service. Your requests and the saved key go to that address. "
+"Accept only if you trust whoever gave you the file."
+msgstr ""
+"Questo file cambia l'indirizzo di un servizio. Le tue richieste e la chiave salvata vanno a "
+"quell'indirizzo. Accetta solo se ti fidi di chi ti ha dato il file."
+
 #: grillo/ui/windows.py
 msgid "This is a topic: choose one of its commands"
 msgstr "Questo è un argomento: scegli uno dei suoi comandi"
@@ -4495,6 +4545,16 @@ msgstr "Spento, l'assistente non può eseguire comandi PowerShell, neanche con l
 
 #: grillo/settings.py
 msgid ""
+"When off, the logs say how long a text is, not what it says. Turn it on only to look for a fault:"
+" the logs then keep what you say and type, what Grillo reads to you and the answers. The Grillo "
+"report includes the logs."
+msgstr ""
+"Spento, i diari dicono quanto è lungo un testo, non che cosa dice. Accendilo solo per cercare un "
+"guasto: i diari allora conservano quello che dici e scrivi, quello che Grillo ti legge e le "
+"risposte. Il rapporto di Grillo comprende i diari."
+
+#: grillo/settings.py
+msgid ""
 "When on, Grillo also recognizes by itself the displays with the manufacturer protocol, over USB "
 "and over Bluetooth (if they are paired in Windows): Help Tech (Handy Tech), Eurobraille, Baum and"
 " Orbit, HumanWare Brailliant. It only tries the devices it recognizes by make and model. They are"
@@ -4605,6 +4665,15 @@ msgstr "Parole"
 #: grillo/overlay.py
 msgid "Write"
 msgstr "Scrivi"
+
+#: grillo/tools.py
+#, python-brace-format
+msgid "Write in \"{window}\": \"{text}\""
+msgstr "Scrivo in «{window}»: «{text}»"
+
+#: grillo/settings.py
+msgid "Write the texts in the logs"
+msgstr "Scrivi i testi nei diari"
 
 #: grillo/overlay.py
 msgid "Write to Grillo"
@@ -5323,6 +5392,10 @@ msgstr "non previsto (account standard)"
 #: grillo/braille_presentation.py grillo/reader.py
 msgid "not pressed"
 msgstr "non premuto"
+
+#: grillo/ui/settings_window.py
+msgid "not protected: others on the network can read it"
+msgstr "non protetto: altri sulla rete possono leggerlo"
 
 #: grillo/ui/windows.py
 msgid "not readable (fell back)"

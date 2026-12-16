@@ -227,3 +227,7 @@ grillo/mac/system.py: "monitoraggio attività"  # program names as Italian users
 grillo/mac/system.py: "impostazioni"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
 grillo/mac/system.py: "impostazioni di sistema"  # program names as Italian users say them, mapped to the Mac's apps (data; English names are in the same dict)
 grillo/first_run.py: "voce"  # a key of the choices file the installer writes (data, never said)
+grillo/screen.py: "\\b(?:trasferisci|transfer|installa|install|disinstalla|uninstall|consenti|allow|submit|purchase|erase|exit|quit|order now|prenota ora|book now|run anyway|esegui comunque|apri file|open file|accetta (?:i termini|le condizioni)|accept the terms|senden|absenden|löschen|entfernen|kaufen|bezahlen|bestellen|installieren|deinstallieren|envoyer|supprimer|payer|acheter|commander|désinstaller|enviar|eliminar|borrar|pagar|comprar|desinstalar|excluir)\\b"  # button names in the user's apps, looked for as they are
+grillo/screen.py: "sì"  # button names in the user's apps, looked for as they are
+grillo/tools.py: "annulla"  # button names in the user's apps, looked for as they are
+grillo/tools.py: "chiudi"  # button names in the user's apps, looked for as they are

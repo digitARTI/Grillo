@@ -12,14 +12,16 @@ import datetime as dt
 import inspect
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
 import webbrowser
+from collections import deque
 from pathlib import Path
 from typing import Callable
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, unquote, urlsplit
 
 import psutil
 
@@ -110,7 +112,16 @@ def describe_call(name: str, args: dict) -> str:
         path = str(args.get("name", "")).strip()
         if _on_network(path):
             return _("Open {name}, which is on another computer").format(name=path)
+        suffix = _suffix(path)
+        if suffix and suffix not in _RUNS:
+            return _("Open {name}, a file of a type that could run a program").format(name=path)
         return _("Open {name}, a file that runs a program").format(name=path)
+    if name == "find_file":
+        return _("Search in {folder}, which is on another computer").format(folder=args.get("folder", ""))
+    if name == "open_web":
+        return _describe_web(str(args.get("address", "")))
+    if name in ("write_text", "write_clipboard"):
+        return _('Write in "{window}": "{text}"').format(window=_where_typed(), text=_shortened(args.get("text", "")))
     if name == "run_powershell":
         return _("Run: {command}").format(command=args.get("command", ""))
     if name == "close_program" and MAC:
@@ -128,10 +139,19 @@ def describe_call(name: str, args: dict) -> str:
                 names=", ".join(names), n=len(procs))
         return _("Close {name}").format(name=args.get("name", ""))
     if name == "press_keys":
-        where = (_active_title() or _("the active window"))[:50]
-        if _typed["text"] and _has(args, _SEND_KEYS):
-            return _('Send in "{window}" the message: "{text}"').format(window=where, text=_typed["text"][-160:])
-        return _('Press {keys} in "{window}"').format(keys=args.get("keys", ""), window=where)
+        where, keys = _where_typed(), args.get("keys", "")
+        text = _text_at_enter(args) if _has(args, _SEND_KEYS) else ""
+        if _launches(args):
+            if text:
+                return _('Press {keys} in "{window}", where it can start a program. The text is: "{text}"').format(
+                    keys=keys, window=where, text=_shortened(text))
+            return _('Press {keys} in "{window}", where it can start a program').format(keys=keys, window=where)
+        if len(text.split()) >= 3:
+            return _('Send in "{window}" the message: "{text}"').format(window=where, text=_shortened(text))
+        if text:
+            return _('Press {keys} in "{window}" after the text: "{text}"').format(
+                keys=keys, window=where, text=_shortened(text))
+        return _('Press {keys} in "{window}"').format(keys=keys, window=where)
     if name == "shutdown_pc":
         action = args.get("action", "")
         if action == "riavvia":
@@ -140,6 +160,19 @@ def describe_call(name: str, args: dict) -> str:
             return _("Put the PC to sleep")
         return _("Shut down the PC")
     return f"{name} {json.dumps(args, ensure_ascii=False)}"
+
+
+def _where_typed() -> str:
+    return (_active_title() or _("the active window"))[:50]
+
+
+def _shortened(text: str) -> str:
+    """A text to confirm: whole up to 600 characters; longer, its start and its end, and how long it is."""
+    text = str(text)
+    if len(text) <= 600:
+        return text
+    n = len(text.split())
+    return f"{text[:400]} … {text[-150:]}" + ngettext(" ({n} word in all)", " ({n} words in all)", n).format(n=n)
 
 
 # --- Programs and windows ------------------------------------------------------
@@ -197,24 +230,41 @@ _RUNS = {".exe", ".msi", ".msp", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".vbs
          ".dmg", ".command", ".tool", ".terminal", ".workflow", ".sh"}
 
 
+# Files that only a reader or a player opens. Any other type asks: the ones that run something are too many to list.
+_DOCUMENTS = {".pdf", ".txt", ".md", ".log", ".csv", ".tsv", ".json", ".xml", ".rtf", ".epub", ".mobi", ".azw3",
+              ".doc", ".docx", ".odt", ".pages", ".xls", ".xlsx", ".ods", ".numbers", ".ppt", ".pptx", ".pps", ".ppsx",
+              ".odp", ".key", ".htm", ".html", ".mht", ".eml", ".msg", ".ics", ".vcf", ".srt", ".brf",
+              ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".svg",
+              ".mp3", ".wav", ".flac", ".ogg", ".opus", ".m4a", ".m4b", ".aac", ".wma", ".aiff", ".mid",
+              ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".webm", ".m4v", ".mpg", ".mpeg", ".m3u", ".m3u8", ".pls",
+              ".zip", ".7z", ".rar", ".tar", ".gz", ".rpp", ".aup3"}
+
+
+def _suffix(name: str) -> str:
+    # Windows ignores the dots and the spaces at the end: "setup.exe." is setup.exe.
+    return Path(str(name).rstrip(". ")).suffix.lower()
+
+
 def _on_network(name: str) -> bool:
     """A path of another computer (\\\\server\\share), from how it is written."""
-    return name.strip().replace("\\", "/").startswith("//")
+    return name.strip().replace("\\", "/").startswith(("//", "/??/"))
 
 
 def _opens_code(args: dict) -> bool:
-    """Asks for confirmation for a path that runs a program, and for any path of another computer: there even
-    looking whether it exists sends the user's credentials. A program by its name ("Word") does not ask."""
+    """Asks for confirmation for a path that is not a folder or a known document, and for any path of another computer:
+    there even looking whether it exists sends the user's credentials. A program by its name ("Word") does not ask."""
     name = str(args.get("name", ""))
     if _on_network(name):
         return True
     path = Path(name).expanduser()
     if not name.strip() or not path.exists():
         return False
-    # Windows ignores the dots and the spaces at the end: "setup.exe." is setup.exe.
-    suffix = Path(str(path).rstrip(". ")).suffix.lower()
-    # On the Mac a program without extension runs in Terminal.
-    return suffix in _RUNS or (MAC and not suffix and path.is_file() and os.access(path, os.X_OK))
+    suffix = _suffix(str(path))
+    if path.is_dir():
+        return suffix in _RUNS  # the apps of the Mac are folders
+    if not suffix:  # on the Mac a program without extension runs in Terminal
+        return MAC and path.is_file() and os.access(path, os.X_OK)
+    return suffix not in _DOCUMENTS
 
 
 @tool("Opens a program, a folder or a file on the PC. Use the common name (e.g. 'Word', 'Chrome', 'calculator', "
@@ -450,59 +500,195 @@ _SYNONYMS = {"enter": "invio", "delete": "canc", "space": "spazio", "giù": "giu
              "up": "su", "down": "giu", "left": "sinistra", "right": "destra", "pageup": "pagsu", "pagedown": "paggiu",
              "pgup": "pagsu", "pgdn": "paggiu", "escape": "esc", "del": "canc", "return": "invio",
              # The Mac's keys: Command, and Option that is Alt. Win on a Mac is Command, in the same place.
-             "command": "cmd", "⌘": "cmd", "option": "alt", "opt": "alt", "⌥": "alt",
-             **({"win": "cmd"} if MAC else {})}
+             "command": "cmd", "⌘": "cmd", "option": "alt", "opt": "alt", "⌥": "alt"}
 # Shortcuts that send, delete forever or close: they always ask for confirmation.
 _RISKY_COMBOS = [{"alt", "s"}, {"ctrl", "invio"}, {"alt", "f4"}, {"ctrl", "w"}, {"shift", "canc"},
                  {"ctrl", "shift", "canc"},
+                 {"win", "x"},  # the menu where single letters open a terminal or shut down
                  # On the Mac: send, close the window, quit the app, move to the Trash, empty it.
                  {"cmd", "invio"}, {"cmd", "w"}, {"cmd", "q"}, {"cmd", "backspace"}, {"cmd", "canc"},
                  {"cmd", "shift", "backspace"}]
-# Text typed or pasted in the active window since the last Enter: Enter after a text that looks like
-# a message (at least 3 words) sends it. It is reset at Enter and when the window changes.
-_typed = {"hwnd": 0, "text": ""}
+# Programs where Enter runs what was typed. With PowerShell turned off in the settings Enter is refused here.
+_TERMINALS = {"cmd", "powershell", "pwsh", "powershell_ise", "wt", "windowsterminal", "conhost", "openconsole", "mintty",
+              "alacritty", "wezterm-gui", "putty", "ssh", "wsl", "bash", "terminal", "iterm2", "kitty", "ghostty", "warp"}
+_TERMINAL_CLASSES = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"}
+# Programs where Enter opens whatever is chosen or written: Start, Explorer and its Run dialog, the editors with a
+# terminal inside.
+_LAUNCHERS = {"explorer", "searchhost", "searchapp", "searchui", "startmenuexperiencehost", "shellexperiencehost",
+              "taskmgr", "mmc", "powertoys.powerlauncher", "powerlauncher", "finder", "spotlight", "alfred", "raycast",
+              "script editor", "code", "code - insiders", "vscodium", "cursor", "devenv", "pycharm64", "idea64"}
+# Shortcuts that open a place where programs are started, and those that only change window.
+_OPENERS = [{"win"}, {"win", "r"}, {"win", "s"}, {"win", "q"}, {"win", "x"}, {"ctrl", "esc"}, {"cmd", "spazio"}]
+_SWITCHERS = [{"win"}, {"alt", "tab"}, {"ctrl", "esc"}, {"cmd", "spazio"}, {"cmd", "tab"}]
+_CANCEL = {"annulla", "cancel", "chiudi", "close", "no"}
+# Text typed or pasted in each window since its last Enter: Enter after a text that looks like a message (at least
+# 3 words) sends it.
+_typed: dict[int, str] = {}
+# Start, Run or Spotlight has been opened from the keyboard, and Enter or Esc has not been pressed yet. They can take a
+# moment to come in front, and on the Mac Spotlight is never the window in front.
+_launcher = {"open": False}
+
+
+def forget_typed() -> None:
+    _typed.clear()
+    _launcher["open"] = False
 
 
 def _active_title() -> str:
     return desktop.title(desktop.foreground())
 
 
+def _place(w: int) -> tuple[str | None, str]:
+    """(program, window class) of a window: the program in lower case without .exe, None if it cannot be known."""
+    try:
+        program = psutil.Process(desktop.pid(w)).name().lower().removesuffix(".exe")
+    except Exception:
+        program = None
+    try:
+        return program, desktop.class_name(w)
+    except Exception:
+        return program, ""
+
+
+def _in_terminal() -> bool:
+    program, klass = _place(desktop.foreground())
+    return program in _TERMINALS or klass in _TERMINAL_CLASSES
+
+
+def starts_programs() -> bool:
+    """In the window in front Enter can start a program. True too if the program cannot be known."""
+    if _launcher["open"]:
+        return True
+    program, klass = _place(desktop.foreground())
+    return program is None or program in _TERMINALS | _LAUNCHERS or klass in _TERMINAL_CLASSES
+
+
+def click_starts_programs(kind: str, name: str) -> bool:
+    """A click that can start a program: a button of the Run dialog (except Cancel), or anything in Start, in Explorer or
+    in a terminal after a text was typed there."""
+    if name.strip().lower() in _CANCEL or not starts_programs():
+        return False
+    program, klass = _place(desktop.foreground())
+    return (kind == "pulsante" and (program, klass) == ("explorer", "#32770")) or bool(_typed.get(desktop.foreground()))
+
+
+def _key_name(key: str) -> str:
+    name = _SYNONYMS.get(key.strip().lower(), key.strip().lower())
+    return "cmd" if MAC and name == "win" else name
+
+
 def _combos(args: dict) -> list[set[str]]:
-    return [{_SYNONYMS.get(k.strip().lower(), k.strip().lower()) for k in combo.split("+") if k.strip()}
-            for combo in str(args.get("keys", "")).split()]
+    return [{_key_name(k) for k in combo.split("+") if k.strip()} for combo in str(args.get("keys", "")).split()]
 
 
 def _has(args: dict, keys: set[str]) -> bool:
     return any(c & keys for c in _combos(args))
 
 
+def _pastes(combo: set[str]) -> bool:
+    return {"cmd" if MAC else "ctrl", "v"} <= combo
+
+
+def _letter(combo: set[str]) -> str:
+    """The character that a combination writes, or ''."""
+    keys = combo - {"shift"}
+    key = next(iter(keys)) if len(keys) == 1 else ""
+    return " " if key == "spazio" else key if len(key) == 1 else ""
+
+
 def _note_typed(text: str) -> None:
-    hwnd = desktop.foreground()
-    if hwnd != _typed["hwnd"]:
-        _typed.update(hwnd=hwnd, text="")
-    _typed["text"] = (_typed["text"] + " " + text).strip()
+    w = desktop.foreground()
+    _typed[w] = (_typed.get(w, "") + " " + text).strip()
+
+
+def _note_combo(combo: set[str], w: int) -> None:
+    """After a combination pressed with the window w in front: what it wrote, opened or sent."""
+    if _pastes(combo):
+        _note_typed(_clipboard())
+    elif letter := _letter(combo):
+        _typed[w] = _typed.get(w, "") + letter
+    if any(o == combo for o in _OPENERS):
+        _launcher["open"] = True
+    elif combo & (_SEND_KEYS | {"esc"}):
+        _launcher["open"] = False
+    if combo & _SEND_KEYS:
+        _typed.pop(w, None)
+
+
+def _text_at_enter(args: dict) -> str:
+    """What will have been written in the window when the sequence gets to Enter: the text already typed, the letters and
+    the pastes of the sequence itself."""
+    text = _typed.get(desktop.foreground(), "")
+    for combo in _combos(args):
+        if _pastes(combo):
+            text += " " + _clipboard()  # ctrl+v and then Enter: what is pasted counts too
+        elif not combo & _SEND_KEYS:
+            text += _letter(combo)
+    return text.strip()
+
+
+def _launches(args: dict) -> bool:
+    """The sequence can start a program."""
+    combos = _combos(args)
+    if any(c & _SEND_KEYS for c in combos):
+        first = next(i for i, c in enumerate(combos) if c & _SEND_KEYS)
+        if any(s <= c for c in combos[:first] for s in _SWITCHERS) or starts_programs():
+            return True
+    if any({"cmd"} < c and c & {"o", "giu"} for c in combos) and _place(desktop.foreground())[0] == "finder":
+        return True
+    if any(c in ({"ctrl", "m"}, {"ctrl", "j"}) for c in combos) and _in_terminal():
+        return True  # Enter, for a terminal
+    return any(_pastes(c) for c in combos) and _has_break(_clipboard()) and starts_programs()
+
+
+def _blind_press(combos: list[set[str]]) -> bool:
+    """Tab and then Enter or space in the same sequence: they would press something nobody has looked at."""
+    tabs = [i for i, c in enumerate(combos) if c in ({"tab"}, {"shift", "tab"})]
+    return bool(tabs) and any(c & (_SEND_KEYS | {"spazio"}) for c in combos[tabs[0] + 1:])
 
 
 def _sends(args: dict) -> bool:
-    """Asks for confirmation for: Enter after a text that looks like a message; the shortcuts that send,
-    delete or close; Enter or space when the active field is a button or a link like Send or Delete.
-    Enter after a single word (a search, a name) passes without confirmation."""
+    """Asks for confirmation for: Enter where it can start a program, after a text that looks like a message or an
+    address that can carry something out; the shortcuts that send, delete or close; Enter or space when the active field
+    is a button or a link like Send or Delete. Enter after a single word (a search, a name) passes without confirmation."""
     combos = _combos(args)
-    if any(set(r) <= c for c in combos for r in _RISKY_COMBOS):
+    if _blind_press(combos):
+        return False  # press_keys refuses it
+    if any(set(r) <= c for c in combos for r in _RISKY_COMBOS) or _launches(args):
         return True
     if not _has(args, _SEND_KEYS | {"spazio"}):
         return False
-    typed = _typed["text"] if _typed["hwnd"] == desktop.foreground() else ""
-    paste = "cmd" if MAC else "ctrl"
-    if _has(args, {paste}) and any({paste, "v"} <= c for c in combos):
-        typed += " " + _clipboard()  # ctrl+v and then Enter: what is pasted counts too
-    if _has(args, _SEND_KEYS) and len(typed.split()) >= 3:
-        return True
+    if _has(args, _SEND_KEYS):
+        text = _text_at_enter(args)
+        if len(text.split()) >= 3 or any(_ADDRESS.fullmatch(word) and _carries(word) for word in text.split()):
+            return True
     from . import screen  # the button or the link that has the focus: Enter or space press it
 
     focus = screen.focused_label()
-    return focus.startswith(tuple(screen.kind_name(k) + " «" for k in ("pulsante", "link"))) and bool(
-        screen._DANGER.search(focus) or any(f"«{c}»" in focus.lower() for c in screen._CLOSE))
+    pressed = focus.startswith(tuple(screen.kind_name(k) + " «" for k in ("pulsante", "link")))
+    name = focus.partition("«")[2].partition("»")[0]
+    return pressed and (screen.commits(name) or click_starts_programs(
+        "pulsante" if focus.startswith(screen.kind_name("pulsante")) else "link", name))
+
+
+def _has_break(text: str) -> bool:
+    return bool(re.search(r"[\r\n]", text))
+
+
+def _writes(args: dict) -> bool:
+    """A text that acts by itself: a line break where Enter starts a program, or the path of another computer (Explorer
+    and the file dialogs look for it while it is written, and send the user's credentials)."""
+    text = str(args.get("text", ""))
+    if _on_network(text) or re.search(r"(?:^|[\s\"'=(])\\\\[^\\\s]", text):
+        return True
+    return _has_break(text) and starts_programs()
+
+
+def _refused_in_terminal() -> str:
+    """Why Enter is not pressed in a terminal, or ''."""
+    if read("security.powershell") or not _in_terminal():
+        return ""
+    return "Error: running commands is turned off in Grillo's settings: use another way or tell the user"
 
 
 def _clipboard() -> str:
@@ -515,11 +701,11 @@ def _clipboard() -> str:
 
 
 _PRESS_KEYS = ("Presses keys or shortcuts in the active window. Combinations with +, sequences separated by spaces "
-               "(e.g. 'ctrl+e', 'ctrl+a delete', 'tab tab enter'). Keys: ctrl shift alt win enter tab esc backspace "
+               "(e.g. 'ctrl+e', 'ctrl+a delete'). Tab and Enter go in two calls: first see where the focus is. Keys: ctrl shift alt win enter tab esc backspace "
                "delete up down left right home end pageup pagedown space f1-f12, letters and digits.")
 if MAC:
     _PRESS_KEYS = ("Presses keys or shortcuts in the active window of the Mac. Combinations with +, sequences "
-                   "separated by spaces (e.g. 'cmd+f', 'cmd+a delete', 'tab tab enter'). On the Mac the shortcuts "
+                   "separated by spaces (e.g. 'cmd+f', 'cmd+a delete'). Tab and Enter go in two calls: first see where the focus is. On the Mac the shortcuts "
                    "use cmd where Windows uses ctrl (cmd+c, cmd+v, cmd+s). Keys: cmd ctrl alt (option) shift enter "
                    "tab esc backspace delete up down left right home end pageup pagedown space f1-f12, letters "
                    "and digits.")
@@ -527,22 +713,26 @@ if MAC:
 
 @tool(_PRESS_KEYS, risky=_sends, keys="keys to press")
 def press_keys(keys: str) -> str:
+    combos = _combos({"keys": keys})
+    if _blind_press(combos):
+        return "Error: press Tab alone, read in the Effect where the focus is, then press Enter in another call"
+    if any(c & _SEND_KEYS or c in ({"ctrl", "m"}, {"ctrl", "j"}) or (_pastes(c) and _has_break(_clipboard()))
+           for c in combos) and (refused := _refused_in_terminal()):
+        return refused
     if MAC:
         return _press_keys_mac(keys)
     for combo in str(keys).split():
-        combo_keys = [_SYNONYMS.get(k.strip().lower(), k.strip().lower()) for k in combo.split("+") if k.strip()]
+        combo_keys = [_key_name(k) for k in combo.split("+") if k.strip()]
         codes = [_VK.get(k) or (ord(k.upper()) if len(k) == 1 and k.isalnum() else None) for k in combo_keys]
         if None in codes:
             return f"Unknown key in '{combo}'"
-        if set(combo_keys) == {"ctrl", "v"}:
-            _note_typed(_clipboard())
+        w = desktop.foreground()
         for c in codes:
             _send_key(c)
         for c in reversed(codes):
             _send_key(c, flags=2)  # KEYEVENTF_KEYUP
         time.sleep(0.12)
-        if any(k in _SEND_KEYS for k in combo_keys):
-            _typed["text"] = ""
+        _note_combo(set(combo_keys), w)
     return f"Pressed {keys} in «{_active_title()}»"
 
 
@@ -551,23 +741,25 @@ def _press_keys_mac(keys: str) -> str:
 
     combos = []
     for combo in str(keys).split():
-        combo_keys = [_SYNONYMS.get(k.strip().lower(), k.strip().lower()) for k in combo.split("+") if k.strip()]
+        combo_keys = [_key_name(k) for k in combo.split("+") if k.strip()]
         if any(keyboard.code(k) is None for k in combo_keys):
             return f"Unknown key in '{combo}'"
         combos.append(combo_keys)
     for combo_keys in combos:  # all checked first: a wrong key does not leave half of the sequence done
-        if set(combo_keys) == {"cmd", "v"}:
-            _note_typed(_clipboard())
+        w = desktop.foreground()
         keyboard.combo(combo_keys)
         time.sleep(0.12)
-        if any(k in _SEND_KEYS for k in combo_keys):
-            _typed["text"] = ""
+        _note_combo(set(combo_keys), w)
     return f"Pressed {keys} in «{_active_title()}»"
 
 
 @tool("Writes a text in the active window as if the user typed it (it does not send it: to send, use "
-      "press_keys with enter).", text="text to write")
+      "press_keys with enter).", risky=_writes, text="text to write")
 def write_text(text: str) -> str:
+    # Only the line break, and as Shift+Enter: a carriage return or an escape typed as a character acts like its key.
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]", "", re.sub(r"\r\n?", "\n", str(text)))
+    if _has_break(text) and (refused := _refused_in_terminal()):
+        return refused
     _note_typed(text)
     if MAC:
         from .mac import keyboard
@@ -589,6 +781,7 @@ def write_text(text: str) -> str:
 # --- Files ----------------------------------------------------------------------
 
 @tool("Searches files by name in the user's folders (Desktop, Documents, Downloads, etc.).",
+      risky=lambda args: _on_network(str(args.get("folder", ""))),
       text="part of the file name", folder="folder to start from (optional)")
 def find_file(text: str, folder: str = "") -> str:
     roots = [Path(folder).expanduser()] if folder else [
@@ -729,8 +922,11 @@ def read_clipboard() -> str:
 
 
 @tool("Copies a text to the clipboard; if paste is true it also pastes it in the active window.",
+      risky=lambda args: bool(args.get("paste")) and _writes(args),
       text="text to copy", paste="true to paste it at once")
 def write_clipboard(text: str, paste: bool = False) -> str:
+    if paste and _has_break(text) and (refused := _refused_in_terminal()):
+        return refused
     import pyperclip
 
     pyperclip.copy(text)
@@ -749,11 +945,82 @@ def write_clipboard(text: str, paste: bool = False) -> str:
     return "Pasted" if paste else "Copied to the clipboard"
 
 
-@tool("Opens a site or a web search in the browser.", address="URL to open or text to search for")
-def open_web(address: str) -> str:
-    url = address if address.startswith(("http://", "https://")) else (
+def _url(address: str) -> str:
+    return address if address.startswith(("http://", "https://")) else (
         "https://" + address if "." in address and " " not in address
         else "https://www.google.com/search?q=" + quote_plus(address))
+
+
+# The searches of these sites stay with them: (host, start of the path). Not their redirects (google.com/url).
+_SEARCHES = [("google.com", "/search"), ("google.it", "/search"), ("google.com", "/maps"), ("google.it", "/maps"),
+             ("bing.com", "/search"), ("duckduckgo.com", "/"), ("youtube.com", "/results"), ("youtube.com", "/watch"),
+             ("amazon.com", "/s"), ("amazon.it", "/s"), ("wikipedia.org", "/w/index.php")]
+_LOCAL_NAMES = (".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa", ".host.docker.internal")
+_ADDRESS = re.compile(r"(?:https?://\S+|[\w-]+(?:\.[\w-]+)+(?:[:/?#]\S*)?)", re.I)
+_links: deque[str] = deque(maxlen=2000)  # the addresses the user has said or typed to Grillo
+
+
+def forget_said() -> None:
+    _links.clear()
+
+
+def note_said(text: str) -> None:
+    """The addresses in a request of the user: opening one of them as it is carries nothing of his, because the model has
+    put nothing in it. Not those that a page shows: a page also shows what was typed in it."""
+    for found in re.findall(_ADDRESS, text):
+        _links.append(_url(re.split(r"[«»\"'<>]", found)[0].rstrip(".,;:!?)]}")))
+
+
+def _site(url: str) -> str:
+    """The host an address really leads to, or '' if it cannot be told."""
+    try:
+        return (urlsplit(url.replace("\\", "/")).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+def _is_local(host: str) -> bool:
+    """This PC or the user's network, from how the host is written: any number is asked about, and a name without dots."""
+    return ("." not in host or ":" in host or host.endswith(_LOCAL_NAMES)
+            or re.fullmatch(r"(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+))*", host) is not None)
+
+
+def _carries(address: str) -> bool:
+    """Asks for confirmation for an address that could carry out what Grillo has read (a page can ask the model to put it
+    there), or that gives an order to something in the user's network."""
+    url = _url(address.strip())
+    host = _site(url)
+    if not host or _is_local(host) or "\\" in url:  # not every program reads a backslash the same way
+        return True
+    parts = urlsplit(url.replace("\\", "/"))
+    if parts.username is not None:
+        return True
+    if url in _links:
+        return False
+    copied = _clipboard().strip()
+    if len(copied) >= 4 and copied.lower() in unquote(url.replace("+", " ")).lower() and address.strip() != copied:
+        return True
+    site = host.removeprefix("www.")
+    if not parts.fragment and any((site == h or (h == "wikipedia.org" and site.endswith("." + h)))
+                                  and (parts.path == p or (p != "/" and parts.path.startswith(p + "/")))
+                                  for h, p in _SEARCHES):
+        return False
+    return bool(parts.query or parts.fragment) or len(parts.path) > 60 or len(host) > 50
+
+
+def _describe_web(address: str) -> str:
+    url = _url(address.strip())
+    host = _site(url) or url
+    if _is_local(host):
+        return _("Open {address}, which is on this computer or on your network").format(address=_shortened(url))
+    return _("Open {site}. The address can tell that site what I have read: {address}").format(
+        site=host, address=_shortened(url))
+
+
+@tool("Opens a site or a web search in the browser.", risky=lambda args: _carries(str(args.get("address", ""))),
+      address="URL to open or text to search for")
+def open_web(address: str) -> str:
+    url = _url(address)
     webbrowser.open(url)
     return f"Opened {url}"
 

@@ -35,6 +35,7 @@ from .consequences import SETTLE_STEP, Settler, Snapshot, changed, generic_phras
 from .gestures import Gestures
 from . import chart_mode, command_gate, commands, desktop, elevation, key_guard, secure_mode, secure_settings, settings, spelling
 from .i18n import _, current_language, ngettext, pgettext
+from .private_log import said
 from .settings import read
 from .speech import SPEED, VOLUME, Speaker, error_signal
 from .commands import COMMANDS
@@ -903,7 +904,7 @@ class Reader:
             in_front = front_processes()
             if pid not in in_front:
                 log.debug("Announcement from an app not in the foreground (%d, in front %s): %s", pid, sorted(in_front),
-                          text[:80])
+                          said(text))
                 return
         now = time.perf_counter()
         # Pruning uses the longer window on purpose: a different route or a Windows notice still needs the entry.
@@ -917,7 +918,7 @@ class Reader:
         if now - self._spoken_by_apps.get(receivers.clean(text), -REPEATED) < REPEATED:
             return  # the app has just said it to NVDA or JAWS too: once is enough
         self._announced[text] = (now, route)
-        log.info("Announcement: %s", text[:120])
+        log.info("Announcement: %s", said(text))
         # Normally after what is being said: a notice must not cut the sentence being listened to.
         self.voice.say(text[:600], interrupt=interrupt, since=t)
         self.braille.message(text[:600], time.perf_counter())
@@ -931,7 +932,7 @@ class Reader:
         used, the focus module is asked first (Windows Terminal output belongs to the console module);
         otherwise it is a notice like the others."""
         if pid and pid not in front_processes():
-            log.debug("Notification from an app not in the foreground (%d): %s", pid, text[:80])
+            log.debug("Notification from an app not in the foreground (%d): %s", pid, said(text))
             return
         if self.module.notice(text, activity, t):
             return
@@ -966,9 +967,9 @@ class Reader:
         generation = self.voice.generation()
         if not self._backlog.accept(text, now, generation, stop=not self.voice.speak()):
             # An app that speaks faster than it can be said: the rest is lost.
-            log.info("Too much speech waiting, discarded (%s): %s", channel, text[:80])
+            log.info("Too much speech waiting, discarded (%s): %s", channel, said(text))
             return
-        log.info("Spoken by an app (%s): %s", channel, text[:120])
+        log.info("Spoken by an app (%s): %s", channel, said(text))
         self.braille.message(text[:600], now)
         for chunk in receivers.in_chunks(text):   # in pieces: between one and the next a key stops the voice
             self.voice.say(chunk, interrupt=False, since=t, generation=generation)
@@ -1476,7 +1477,7 @@ class Reader:
         if (tab and t - tab[1] < AFTER_CHANGE and d.get("tipo") != _TAB and tab[0] != d.get("nome")):
             text = _("tab {name}. {text}").format(name=tab[0], text=text)  # Ctrl+Tab: which page we ended up in
         self._last_element, self._last_at = d, t
-        log.info("Focus: %s", text)
+        log.info("Focus: %s", said(text))
         self.voice.say(text, since=since)
         # After speaking: the line where the cursor is, to say what Backspace deletes.
         self._line = self.module.line_and_position(d) if self.module.follows_bar_cursor(d) else None
@@ -1505,7 +1506,7 @@ class Reader:
         since = self._key_at if t - self._key_at < 1.0 else t
         self._last_element, self._last_at, self._line = d, t, None
         text = phrase(d)
-        log.info("Menu: %s", text)
+        log.info("Menu: %s", said(text))
         self.voice.say(text, since=since)
         self._element_to_braille(d)
         if in_page:  # after its name: the page says the mode
@@ -1668,7 +1669,7 @@ class Reader:
             phrase = generic_phrase(self._fields, before, shown)
         if not phrase:
             return
-        log.info("Consequence (%s): %s", kind, phrase)
+        log.info("Consequence (%s): %s", kind, said(phrase))
         self.voice.say(phrase, interrupt=False, since=t)
         self.braille.message(phrase, time.perf_counter())
 
@@ -1690,7 +1691,7 @@ class Reader:
         self._last_element = d  # the field's new text is that of the result: it is not said as a change
         if not same(item, self._said_suggestion):
             self._said_suggestion = item
-            log.info("Suggestion: %s", phrase(item))
+            log.info("Suggestion: %s", said(phrase(item)))
             self.voice.say(phrase(item), since=self._key_at)
         return True
 
@@ -1821,7 +1822,7 @@ class Reader:
         if new_ones:
             if platform.MAC and self._pressed and self._pressed.rid == d.get("rid"):
                 self._pressed = None  # said here
-            log.info("Changed: %s", new_ones)
+            log.info("Changed: %s", said(new_ones))
             self.voice.say(", ".join(new_ones), since=self._key_at)
             if not self.braille.with_cursor():
                 self._element_to_braille(d)  # the new tick or value also on the bar
@@ -1853,7 +1854,7 @@ class Reader:
             # An empty field that the arrow filled (the last message of a chat), after the line was read as empty.
             new = " ".join((self.module.text_at_cursor(d, events.LINE) or new).split())[:_VALUE_MAX]
         self._last_element, self._read = d, None   # the line of the cursor is this value: not said again
-        log.info("Value changed: %s", new[:80])
+        log.info("Value changed: %s", said(new))
         self.voice.say(new or _("empty"), since=self._key_at)
         # The caret does not move, so no event brings the new line to the bar (as in _focus).
         self._line = self.module.line_and_position(d) if self.module.follows_bar_cursor(d) else None
@@ -1992,7 +1993,7 @@ class Reader:
             return
         if has_focus:
             self._last_element = d  # the next look at the focus finds nothing new
-        log.info("Pressed: %s", new_ones)
+        log.info("Pressed: %s", said(new_ones))
         # In the queue: if meanwhile the page announced something, it must not be cut.
         self.voice.say(", ".join(new_ones), interrupt=False, since=pressed.when)
 
@@ -2485,7 +2486,7 @@ class Reader:
 
     def _without_focus(self) -> None:
         text, self._col_focus = self._col_focus[0], None
-        log.info("Page: %s", text)
+        log.info("Page: %s", said(text))
         self.voice.say(text, interrupt=False)
 
     def _channel(self, msg: dict) -> None:

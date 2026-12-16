@@ -1401,19 +1401,18 @@ def test_while_impersonating_nothing_is_logged_or_imported(env, monkeypatch, cap
     """The user can map C: elsewhere for his own logon session: a traceback reads the sources again and an import loads
     code, both through that map while the thread is him. What went wrong is logged after RevertToSelf."""
     import builtins
-    import logging
 
     wrong, real_import = [], builtins.__import__
 
     def acting() -> bool:
         return getattr(env.as_user, "sid", None) is not None
 
-    class Watch(logging.Handler):
-        def emit(self, record):
-            if acting():
-                wrong.append(f"logged: {record.getMessage()}")
-            if record.exc_info:
-                wrong.append("a traceback")
+    def watch(record) -> bool:
+        if acting():
+            wrong.append(f"logged: {record.getMessage()}")
+        if record.exc_info:
+            wrong.append("a traceback")
+        return True
 
     def spy(name, *args, **kw):
         if acting() and name and name not in sys.modules:
@@ -1426,8 +1425,7 @@ def test_while_impersonating_nothing_is_logged_or_imported(env, monkeypatch, cap
     (env.inbox / "richiesta.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(apply_pending, "_final_path", broken)
     monkeypatch.setattr(builtins, "__import__", spy)
-    watch = Watch()
-    apply_pending.log.addHandler(watch)
+    apply_pending.log.addFilter(watch)
     try:
         with caplog.at_level("WARNING", logger="grillo.apply_pending"):
             with pytest.raises(apply_pending.Refused):
@@ -1435,7 +1433,7 @@ def test_while_impersonating_nothing_is_logged_or_imported(env, monkeypatch, cap
             with pytest.raises(apply_pending.Refused):
                 apply_pending._open_all(apply_pending.User(SID), {"richiesta.json": 4096}, threading.Event())
     finally:
-        apply_pending.log.removeHandler(watch)
+        apply_pending.log.removeFilter(watch)
     assert wrong == []
     assert caplog.text.count("richiesta.json cannot be checked (OSError)") == 2
 

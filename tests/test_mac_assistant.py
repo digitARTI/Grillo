@@ -138,7 +138,8 @@ def keys_sent(monkeypatch):
     monkeypatch.setattr(tools, "_active_title", lambda: "TextEdit")
     monkeypatch.setattr(desktop, "foreground", lambda: 7)
     monkeypatch.setattr(tools.time, "sleep", lambda s: None)
-    tools._typed.update(hwnd=0, text="")
+    monkeypatch.setattr(tools, "_place", lambda w: ("textedit", ""))
+    tools.forget_typed()
     return sent
 
 

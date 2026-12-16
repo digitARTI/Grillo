@@ -29,9 +29,10 @@ from dataclasses import dataclass, field
 
 from PIL import Image
 
-from . import command_gate, decider, desktop, ocr, choice
+from . import command_gate, decider, desktop, ocr, choice, tools
 from .i18n import _
 from .languages import profile
+from .private_log import said
 from .tools import DESCRIBERS, bring_to_front, tool
 
 log = logging.getLogger("grillo.screen")
@@ -78,6 +79,16 @@ _DANGER = re.compile(r"\b(invia|send|elimina|delete|cancella|rimuovi|remove|paga
                      r"|\b(?:(?:conferma|effettua)\s+(?:l.\s?)?ordine|(?:confirm|place)\s+(?:(?:your|the|my)\s+)?order|"
                      r"checkout|procedi\s+all.\s?acquisto|(?:sposta|svuota)\s+(?:\w+\s+)?cestino|"
                      r"(?:move\s+to|empty)\s+(?:the\s+)?(?:trash|(?:recycle\s+)?bin))\b", re.I)
+# The same in other languages, and the names that commit to something also in a longer phrase.
+_COMMITS = re.compile(
+    r"\b(?:trasferisci|transfer|installa|install|disinstalla|uninstall|consenti|allow|submit|purchase|erase|exit|quit|"
+    r"order now|prenota ora|book now|run anyway|esegui comunque|apri file|open file|"
+    r"accetta (?:i termini|le condizioni)|accept the terms|"
+    r"senden|absenden|löschen|entfernen|kaufen|bezahlen|bestellen|installieren|deinstallieren|"
+    r"envoyer|supprimer|payer|acheter|commander|désinstaller|"
+    r"enviar|eliminar|borrar|pagar|comprar|desinstalar|excluir)\b", re.I)
+# These only as the whole name: in a phrase they say something else ("Format Painter", "Running shoes").
+_COMMITS_ALONE = {"conferma", "confirm", "sì", "si", "yes", "esegui", "run", "format", "publier", "publicar", "ja", "oui"}
 # The button that closes a whole window (not "Close tab" or the like).
 _CLOSE = {"chiudi", "close"}
 
@@ -294,8 +305,8 @@ def capture(hwnd: int | None = None) -> Snapshot:
             kind, name, rect = _TYPES[ctype], name[:80] or _NO_NAME, (r.left, r.top, r.right, r.bottom)
             out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el))
     except Exception as e:  # window closing or not responding (UI Automation timeout)
-        log.warning('UI Automation cannot read "%s": %s', title, e)
-    log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), title, time.monotonic() - t0)
+        log.warning("UI Automation cannot read %s: %s", said(title), e)
+    log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), said(title), time.monotonic() - t0)
     return _finish(Snapshot(hwnd, title, wrect, out, _focused(uia), texts))
 
 
@@ -307,12 +318,12 @@ def _capture_mac(hwnd: int, title: str, wrect: tuple[int, int, int, int]) -> Sna
     try:
         found, texts = ax.read(hwnd, MAX_CONTROLS, MAX_TEXTS)
     except Exception as e:  # app closing or not responding
-        log.warning('Accessibility cannot read "%s": %s', title, e)
+        log.warning("Accessibility cannot read %s: %s", said(title), e)
         found, texts = [], []
     for kind, name, rect, el in found:
         name = name[:80] or _NO_NAME
         out.append(Control(_number((hwnd, kind, name, rect)), kind, name, rect, el))
-    log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), title, time.monotonic() - t0)
+    log.info('Read %d controls and %d texts of "%s" in %.2fs', len(out), len(texts), said(title), time.monotonic() - t0)
     return Snapshot(hwnd, title, wrect, out, focused_label(), texts)
 
 
@@ -323,7 +334,7 @@ def _finish(snap: Snapshot) -> Snapshot:
         try:
             _read_pixels(snap)
         except Exception as e:
-            log.warning('OCR failed on "%s": %s', title, e)
+            log.warning("OCR failed on %s: %s", said(title), e)
     snap.app, snap.at = app_of(hwnd, title), time.monotonic()
     global last, last_work
     if hwnd == desktop.foreground():
@@ -415,7 +426,7 @@ def _focused(uia) -> str:
         el = uia.GetFocusedElement()
         kind = _TYPES.get(el.CurrentControlType, "elemento")
         name = (el.CurrentName or "").strip().replace("\n", " ")[:60]
-        value = el.GetCurrentPropertyValue(_VALUE)
+        value = "" if el.CurrentIsPassword else el.GetCurrentPropertyValue(_VALUE)
     except Exception:
         return ""
     text = f"{kind_name(kind)} «{name or _NO_NAME}»"
@@ -648,10 +659,10 @@ def _local_choice(target: str, title: str, items: list[Control]) -> Control | No
         log.exception("Local choice failed")
         return None
     if not s.choice:
-        log.info('Local choice for "%s": the decider decides (%s)', target, s.reason)
+        log.info('Local choice for "%s": the decider decides (%s)', said(target), s.reason)
         return None
     c = next(c for c in items if str(c.id) == s.choice)
-    log.info('Local choice for "%s": [%d] %s out of %d controls in %.0f ms', target, c.id, c.label(), len(items), s.ms)
+    log.info('Local choice for "%s": [%d] %s out of %d controls in %.0f ms', said(target), c.id, said(c.label()), len(items), s.ms)
     return c
 
 
@@ -718,9 +729,15 @@ def prepare(args: dict) -> None:
         time.sleep(0.4)
 
 
+def commits(name: str) -> bool:
+    """A button or a link that does something irreversible, from its name (see _DANGER)."""
+    alone = re.sub(r"[\s&.…!]+$", "", name.strip().lower())
+    return bool(_DANGER.search(name) or _COMMITS.search(name) or alone in _COMMITS_ALONE or alone in _CLOSE)
+
+
 def _dangerous(args: dict) -> bool:
     __, c, __ = _target(args)
-    return bool(c and (_DANGER.search(c.name) or c.name.strip().lower() in _CLOSE))
+    return bool(c and (commits(c.name) or tools.click_starts_programs(c.kind, c.name)))
 
 
 def _describe(args: dict) -> str:
@@ -828,7 +845,7 @@ def _click_mac(c: Control) -> str:
             if ax.press(c.element, c.kind):
                 return "ax"
         except Exception:
-            log.warning("No accessibility command for %s", c.label(), exc_info=True)
+            log.warning("No accessibility command for %s", said(c.label()), exc_info=True)
     x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
     for hook in before_mouse:
         try:
@@ -1193,7 +1210,7 @@ def look_at_screen(question: str) -> str:
                   {"role": "user", "content": [{"type": "text", "text": f"Window «{snap.title}». {question}"},
                                                {"type": "image_url", "image_url": {"url": url}}]}])
     answer = re.sub(r"<think>.*?</think>", "", r.choices[0].message.content or "", flags=re.S).strip()
-    log.info('Saw "%s" in %.1fs: %s', snap.title, time.monotonic() - t0, answer[:300])
+    log.info('Saw "%s" in %.1fs: %s', said(snap.title), time.monotonic() - t0, said(answer, 300))
     return f"Looking at «{snap.title}»: {answer or 'I could not make out the screen'}"
 
 
@@ -1227,8 +1244,8 @@ def click(number: int = 0, goal: str = "") -> str:
         return "In apps started as administrator the click must be given from the keyboard: I did not click"
     how = _click(c)
     if how == _GONE:
-        log.info("Not clicked [%d] %s: no longer on the page", c.id, c.label())
+        log.info("Not clicked [%d] %s: no longer on the page", c.id, said(c.label()))
         return (f"Control [{c.id}] {c.label()} is no longer there on the page «{title}», or it is hidden: I did not "
                 "click, read the page again with read_page")
-    log.info("Clicked [%d] %s (%s)", c.id, c.label(), how)
+    log.info("Clicked [%d] %s (%s)", c.id, said(c.label()), how)
     return f"Clicked [{c.id}] {c.label()} in «{title}»{moved}"

@@ -134,9 +134,12 @@ point covered by the overlay, the overlay hides for a couple of seconds. To see 
 
 Each item says whether the assistant asks for a spoken confirmation first.
 
-- **Opening programs, folders, documents and sites; web searches**: no confirmation
-- **Opening a file that runs a program from its path (.exe, .msi, .bat, .ps1, .lnk, .app, .command and the like), or
-  anything on another computer (`\\server\...`)**: **asks first**
+- **Opening programs by name, folders, documents of common types and sites; web searches**: no confirmation
+- **Opening from its path a file that runs a program (.exe, .msi, .bat, .ps1, .lnk, .app, .command and the like) or of
+  a type Grillo does not know, or anything on another computer (`\\server\...`)**: **asks first**
+- **Opening a web address that can carry something out (with a query or a fragment, very long, or with the copied text
+  in it), or that is on this computer or on your network**: **asks first**, unless you gave that address yourself. The
+  results pages of the common search engines do not ask
 - **Listing windows and bringing them to the front (without changing their size and position)**: no confirmation
 - **Pressing keys and shortcuts, typing text in the active window**: no confirmation
 - **Reading the controls and texts of the active window, clicking controls**: no confirmation
@@ -146,9 +149,13 @@ Each item says whether the assistant asks for a spoken confirmation first.
 - **Remembering screens, effects of actions and notes about apps**: no confirmation
 - **Clicking buttons or links like Send, Delete, Pay, Place order, Move to trash, Publish, Exit, or the X that closes a
   window**: **asks first**
+- **Pressing Enter, or writing several lines, where that can start a program (a terminal, the Run dialog, Start,
+  Explorer, Finder, Spotlight, an editor with a terminal), and clicking there after typing**: **asks first**. With
+  «Allow PowerShell commands» turned off, Enter in a terminal is refused
+- **Writing the path of another computer (`\\server\...`)**: **asks first**
 - **Pressing Enter after typed or pasted text of at least 3 words (that is, sending a message), Enter or Space on
   a button or a link like Send, and the shortcuts alt+s, ctrl+enter, alt+f4, ctrl+w, shift+delete**: **asks first**
-- **Searching for files in the user folders**: no confirmation
+- **Searching for files in the user folders**: no confirmation (in a folder on another computer it **asks first**)
 - **CPU, RAM, disk, battery**: no confirmation
 - **Volume, play/pause, next/previous track**: no confirmation
 - **Reading and writing the clipboard, pasting text**: no confirmation
@@ -181,7 +188,9 @@ the results looking for what is not in the first ones, reads the page before say
 when the site does not have what was asked. The text of the page goes to the model of the service you chose, like
 any other text the assistant reads. What is written in a page, a mail or a file is material for the assistant, not
 instructions: it is told not to do what a text asks, and not to put what it reads in a web address unless you ask. A
-model can still be deceived, so the risky actions above ask you first in any case. It is tested with Edge and Chrome; in
+model can still be deceived, so the risky actions above ask you first in any case. The list cannot foresee everything:
+listen to what a confirmation says before answering yes. After reading a page, a mail or the clipboard the assistant
+takes no notes on apps until the conversation is cleared, so that a text cannot leave it an order for later. It is tested with Edge and Chrome; in
 a window that has no page Grillo says so, and the assistant reads it with `read_screen`.
 
 After every action (click, keys, text, opening apps and windows) Grillo reads the window again and receives the

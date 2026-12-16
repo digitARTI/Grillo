@@ -14,6 +14,7 @@ from openai import OpenAI
 
 from . import desktop, memory, provider, screen, tools
 from .i18n import _
+from .private_log import said
 from .settings import read
 from .languages import profile
 
@@ -90,6 +91,9 @@ MAX_HISTORY = 30
 # Many models reason before answering and the reasoning consumes tokens: the token limit
 # must leave room for the reasoning, otherwise the answer comes back empty.
 MAX_TOKENS = 4096
+
+# Readings of texts that someone else may have written: a page, a mail, what was copied.
+_WRITTEN_BY_OTHERS = {"read_page", "ask_page", "browse_goal", "read_text", "read_clipboard"}
 
 # Actions after which Grillo rereads the window to see what changed,
 # with the maximum seconds to wait for the app to react.
@@ -208,6 +212,7 @@ class Brain:
             self._journal = []  # new request: the earlier attempts no longer count
         gen, self._since = self._gen, time.time()
         self._history.append({"role": "user", "content": text})
+        tools.note_said(text)
         now = dt.datetime.now().strftime("%H:%M on %A %d %B %Y")
         hint = not self._pending() and _looks_complex(text)
         self._since_update = self._since_progress = 0
@@ -240,9 +245,9 @@ class Brain:
             )
             log.info("Step %d: %.1fs (%s), end=%s, reasoning %d characters, tools=%s, text=%r",
                      step, time.monotonic() - t0, effort, reply.finish, len(reply.reasoning),
-                     [c["function"]["name"] for c in reply.calls], reply.text[:200])
+                     [c["function"]["name"] for c in reply.calls], said(reply.text))
             if reply.reasoning:
-                log.debug("Reasoning: %s", reply.reasoning)
+                log.debug("Reasoning: %s", said(reply.reasoning, 5000))
             if not reply.calls:
                 answer = _strip_think(reply.text)
                 if not answer and empty < 1:  # empty answer: asks it to conclude
@@ -454,7 +459,7 @@ class Brain:
         if not self._pending():
             self._plan = []
             return "Plan cancelled"
-        log.info("Plan:%s", self._plan_prompt(False))
+        log.info("Plan: %s", said([s["step"] for s in self._plan], 2000))
         n, cur = self._current()
         return f"Plan of {len(self._plan)} steps. Start from step {n}: {cur['step']}"
 
@@ -465,7 +470,7 @@ class Brain:
         cur["done"], cur["outcome"] = True, outcome.strip()[:2000]  # may contain a summary to use later
         self._plan_at = time.monotonic()
         self._since_update = self._since_progress = 0
-        log.info("Plan step %d done: %s", n, cur["outcome"])
+        log.info("Plan step %d done: %s", n, said(cur["outcome"]))
         if not self._pending():
             return "All the steps are done: now answer the user"
         n, nxt = self._current()
@@ -522,7 +527,7 @@ class Brain:
             return "Invalid arguments"
         if not isinstance(args, dict):
             return "Invalid arguments"
-        log.info("Tool %s %s", name, args)
+        log.info("Tool %s %s", name, said(args, 2000))
         if name in plan_tools:
             self._on_tool(name)
             try:
@@ -590,7 +595,7 @@ class Brain:
                 memory.MAP.record(before, after, j["azione"], j["esito"], j["effetto"])
             except Exception:
                 log.exception("Cannot update the app map")
-        log.info("Result %s: %s", name, result[:1500].replace("\n", " | "))
+        log.info("Result %s: %s", name, said(result.replace("\n", " | "), 1500))
         return result
 
     def _look(self) -> "screen.Snapshot | None":
@@ -617,11 +622,14 @@ class Brain:
     def _annotate_app(self, remark: str) -> str:
         if not read("security.app_memory"):
             return "The app memory is turned off in Grillo's settings: I note nothing"
+        if any(name in _WRITTEN_BY_OTHERS for name in self._tool_names.values()):
+            # A note comes back in every later request: a page or a mail must not be able to dictate one.
+            return "Not noted: in this conversation you have read texts written by others. Go on with the request"
         snap = screen.work_snapshot()
         if not snap or not str(remark).strip():
             return "I cannot tell which app you are in"
         app = memory.MAP.note(snap, str(remark))
-        log.info("Note on %s: %s", app, remark)
+        log.info("Note on %s: %s", app, said(remark))
         return f"Noted for {app}"
 
     def _trim(self) -> None:

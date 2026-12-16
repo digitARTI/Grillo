@@ -24,6 +24,7 @@ from . import understand, settings, route, provider, screen, tools
 from .channel import Link
 from .dictionary import Pronunciation
 from .i18n import _
+from .private_log import said
 
 log = logging.getLogger("grillo.assistant")
 
@@ -245,7 +246,7 @@ def main(Grillo) -> None:
         name = route.command(text)
         if not name or not audio.core:
             return False
-        log.info("Reader command spoken aloud: %s -> %s", text, name)
+        log.info("Reader command spoken aloud: %s -> %s", said(text), name)
         col.send({"t": "comando", "a": "nucleo", "nome": name})
         return True
 

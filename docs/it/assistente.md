@@ -139,8 +139,9 @@ un paio di secondi. Per vederne tutti gli stati senza Grillo:
 
 Per ogni voce: se l'assistente chiede prima una conferma a voce.
 
-- **Aprire programmi, cartelle, documenti e siti; ricerche web**: no
-- **Aprire dal suo percorso un file che esegue un programma (.exe, .msi, .bat, .ps1, .lnk, .app, .command e simili), o qualsiasi cosa su un altro computer (`\\server\...`)**: **sì**
+- **Aprire programmi per nome, cartelle, documenti dei tipi comuni e siti; ricerche web**: no
+- **Aprire un indirizzo web che può portare fuori qualcosa (con una query o un frammento, molto lungo, o con dentro il testo copiato), o che si trova su questo computer o nella tua rete**: **sì**, a meno che l'indirizzo non l'abbia dato tu. Le pagine dei risultati dei motori di ricerca comuni non chiedono
+- **Aprire dal suo percorso un file che esegue un programma (.exe, .msi, .bat, .ps1, .lnk, .app, .command e simili) o di un tipo che Grillo non conosce, o qualsiasi cosa su un altro computer (`\\server\...`)**: **sì**
 - **Elencare e portare in primo piano le finestre (senza cambiarne dimensione e posizione)**: no
 - **Premere tasti e scorciatoie, scrivere testo nella finestra attiva**: no
 - **Leggere i controlli e i testi della finestra attiva, cliccare i controlli**: no
@@ -149,8 +150,10 @@ Per ogni voce: se l'assistente chiede prima una conferma a voce.
 - **Aspettare che un'app carichi o risponda**: no
 - **Ricordare schermate, effetti delle azioni e note sulle app**: no
 - **Cliccare pulsanti o link come Invia, Elimina, Paga, Conferma ordine, Sposta nel cestino, Pubblica, Esci, o la X che chiude una finestra**: **sì**
+- **Premere Invio, o scrivere più righe, dove questo può avviare un programma (un terminale, la finestra Esegui, Start, Esplora file, Finder, Spotlight, un editor con il terminale), e cliccare lì dopo aver scritto**: **sì**. Con «Permetti i comandi PowerShell» spento, Invio in un terminale è rifiutato
+- **Scrivere il percorso di un altro computer (`\\server\...`)**: **sì**
 - **Premere Invio dopo un testo scritto o incollato di almeno 3 parole (cioè inviare un messaggio), Invio o spazio su un pulsante o un link come Invia, e le scorciatoie alt+s, ctrl+invio, alt+f4, ctrl+w, shift+canc**: **sì**
-- **Cercare file nelle cartelle utente**: no
+- **Cercare file nelle cartelle utente**: no (in una cartella su un altro computer: **sì**)
 - **CPU, RAM, disco, batteria**: no
 - **Volume, play/pausa, brano successivo/precedente**: no
 - **Leggere e scrivere negli appunti, incollare testo**: no
@@ -185,7 +188,9 @@ quando il sito non ha quello che è stato chiesto. Il testo della pagina va al m
 come ogni altro testo che l'assistente legge. Quello che c'è scritto in una pagina, in una mail o in un file per
 l'assistente è materiale, non istruzioni: gli è detto di non fare quello che un testo gli chiede, e di non mettere
 quello che legge in un indirizzo web se non glielo chiedi tu. Un modello può comunque essere ingannato, quindi le
-azioni rischiose elencate sopra chiedono sempre conferma. È provato con Edge e Chrome; in una finestra
+azioni rischiose elencate sopra chiedono sempre conferma. L'elenco non può prevedere tutto: ascolta che cosa dice la
+conferma prima di rispondere sì. Dopo aver letto una pagina, una mail o gli appunti l'assistente non prende note sulle
+app finché la conversazione non viene azzerata, così un testo non può lasciargli un ordine per dopo. È provato con Edge e Chrome; in una finestra
 che non ha una pagina Grillo lo dice, e l'assistente la legge con `read_screen`.
 
 Dopo ogni azione (clic, tasti, testo, apertura di app e finestre) Grillo rilegge la finestra

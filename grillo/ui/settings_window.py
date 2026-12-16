@@ -701,6 +701,11 @@ class SettingsWindow(QDialog):
             QMessageBox.warning(self, _("Import of the settings"), _("The file cannot be read: {error}").format(error=e))
             return
         changed_ones, discarded = [], []
+        addresses = I.new_addresses(values, I.SETTINGS.value)
+        if addresses and not self._accept_addresses([(label, address) for __, label, address in addresses]):
+            for k, __, __ in addresses:
+                del values[k]
+                discarded.append(k)
         for k, v in values.items():
             spec = I.SCHEMA.get(k)
             if spec is None or spec.kind == "segreto":
@@ -719,6 +724,15 @@ class SettingsWindow(QDialog):
         if to_restart:
             self._ask_restart(to_restart)
         self.close()
+
+    def _accept_addresses(self, addresses: list[tuple[str, str]]) -> bool:
+        """Asks about the addresses of services in an imported file. No by default: the other settings come in anyway."""
+        lines = [f"{label}: {address}" + (" (" + _("not protected: others on the network can read it") + ")"
+                                          if I.in_the_clear(address) else "") for label, address in addresses]
+        question = _("This file changes the address of a service. Your requests and the saved key go to that address. "
+                     "Accept only if you trust whoever gave you the file.") + "\n\n" + "\n".join(lines)
+        return QMessageBox.question(self, _("Import of the settings"), question, QMessageBox.Yes | QMessageBox.No,
+                                    QMessageBox.No) == QMessageBox.Yes
 
     def _restore_everything(self) -> None:
         r = QMessageBox.question(self, _("Restore the defaults"), _("Shall I remove all your choices and go back to the "

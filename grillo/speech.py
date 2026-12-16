@@ -45,6 +45,7 @@ import numpy as np
 
 from . import events  # noqa: F401  sets multithreaded COM before pythoncom is loaded
 from . import secure_mode, secure_settings, voices
+from .private_log import said
 from .settings import read
 from .languages import is_voice_language
 
@@ -436,7 +437,7 @@ class Speaker:
                             self.spoken.append(text)
                     first = False
             except Exception:
-                log.exception("Speech synthesis failed for %r", text[:80])
+                log.exception("Speech synthesis failed for %s", said(text, 80))
             if pause and not first and not assistant:
                 with self._lock:
                     if gen == self._gen:  # not after an interrupted sentence
@@ -573,7 +574,7 @@ class Speaker:
             elif backup is not None:
                 list(backup(text, v, fixed=True))
         except Exception as e:
-            log.debug("Short phrase %r not prepared: %s", text, e)
+            log.debug("Short phrase %s not prepared: %s", said(text), e)
 
     def _load_piper_in_time(self):
         """On the secure desktop the prompt is already there: Piper if it is ready within SECURE_PIPER_WAIT,
