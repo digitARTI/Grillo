@@ -237,8 +237,9 @@ which hides those options and does not say that Grillo starts; Windows asks noth
 (by subject, and by the fingerprint in the registry), `%PROGRAMDATA%\Grillo` (but the machine policies, which stay
 there alone) and `HKLM\Software\Grillo`. **It leaves the
 personal data of every user** (the question about the data is skipped, and `--clean-data` is not run): each user removes
-theirs from their own account, with `python -m grillo.installa_passi --clean-data`. The inbox folders are in the profiles
-and go with each user's data.
+theirs from their own account, with `python -m grillo.installa_passi --clean-data`: settings, memory, keys, and the
+models that account downloaded into `%LOCALAPPDATA%\Grillo\modelli` with their request (`richiesta.json`); only the
+names Grillo downloads, never through a link. The inbox folders are in the profiles and go with each user's data.
 
 **Risks that remain** (the technical list is in [reader.md](reader.md#risks-that-remain-technical)): to verify on Windows
 11 24H2, with antivirus programs other than Defender, and with a standard account. The machine policies

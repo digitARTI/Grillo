@@ -41,8 +41,9 @@ leaves it. With an online service as the assistant's brain, that service receive
 window the assistant is using and, only when needed, an image of the window. With Ollama or LM Studio nothing leaves
 ([README](../README.md#privacy), [docs/assistant.md](assistant.md#engine-provider)).
 
-Voices and models are downloaded only when you ask for them, from Hugging Face, and the Kokoro voice from GitHub
-([docs/installer.md](installer.md#voices-and-models-on-request)). The only request Grillo makes without you asking is
+On Windows voices and models are downloaded only when you ask for them, from Hugging Face, and the Kokoro voice from
+GitHub ([docs/installer.md](installer.md#voices-and-models-on-request)); on the Mac the assistant still downloads its
+models by itself the first time it needs them. The only request Grillo makes without you asking is
 the daily check for a new version: an anonymous request to `api.github.com`, which you can turn off in the settings
 ([docs/updates.md](updates.md), [docs/configuration.md](configuration.md#updates)). Service keys stay in the Windows
 Credential Manager, not in a file ([README](../README.md#first-start)).

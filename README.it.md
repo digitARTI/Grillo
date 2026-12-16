@@ -105,7 +105,7 @@ internet.
 - La domanda sulla voce e le caselle compaiono solo alla prima installazione. Dopo si cambiano nelle impostazioni o
   nella procedura guidata, e il menu di Grillo ha «Scarica i modelli mancanti».
 
-Grillo non scarica mai un modello che non hai chiesto. Altro in
+Su Windows Grillo non scarica mai un modello che non hai chiesto. Altro in
 [docs/it/installatore.md](docs/it/installatore.md#voci-e-modelli-a-richiesta).
 
 ### Dal codice sorgente
@@ -174,8 +174,9 @@ tasti delle pagine web, della revisione dello schermo e i gesti del touchpad.
   fa senza che tu la chieda. Non installa niente senza che tu lo voglia, e si può spegnere
   dalle impostazioni (categoria Aggiornamenti) o dalla procedura guidata. Vedi
   [docs/it/aggiornamenti.md](docs/it/aggiornamenti.md).
-- **Voci e modelli.** Grillo li scarica solo quando li chiedi: da Hugging Face (`huggingface.co`), e la voce Kokoro
-  da GitHub. Ogni file è controllato prima di usarlo.
+- **Voci e modelli.** Su Windows Grillo li scarica solo quando li chiedi: da Hugging Face (`huggingface.co`), e la
+  voce Kokoro da GitHub. Ogni file è controllato, dimensione e SHA-256, prima di usarlo, tranne i modelli Whisper base e
+  medium, che faster-whisper scarica da sé quando li scegli.
 
 ## Se usi già un altro lettore di schermo
 

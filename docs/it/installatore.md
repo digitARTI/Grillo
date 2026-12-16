@@ -242,8 +242,10 @@ di chi disinstalla, la radice del
 certificato (per soggetto, e per impronta letta dal registro), `%PROGRAMDATA%\Grillo` (tranne i criteri della macchina,
 che ci restano da soli) e `HKLM\Software\Grillo`. **Lascia
 i dati personali di ogni utente** (la domanda sui dati si salta e `--clean-data` non gira): ognuno toglie i suoi dal
-proprio account, con `python -m grillo.installa_passi --clean-data`. Le cartelle d'arrivo stanno nei profili e vanno con
-i dati di ciascuno.
+proprio account, con `python -m grillo.installa_passi --clean-data`: impostazioni, memoria, chiavi, e i modelli che
+quell'account ha scaricato in `%LOCALAPPDATA%\Grillo\modelli` con la loro richiesta (`richiesta.json`); solo i nomi
+che Grillo scarica, mai attraverso un collegamento. Le cartelle d'arrivo stanno nei profili e vanno con i dati di
+ciascuno.
 
 **Rischi che restano** (l'elenco tecnico è in [lettore.md](lettore.md#rischi-che-restano-parte-tecnica)): da verificare su
 Windows 11 24H2, con antivirus diversi da Defender e con un account standard. I criteri della macchina

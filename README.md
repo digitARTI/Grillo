@@ -103,7 +103,7 @@ even without internet.
 - The voice question and the check boxes appear only at a first install. Later you change them in the settings or in
   the guided setup, and the Grillo menu has «Download the missing models».
 
-Grillo never downloads a model you did not ask for. More in
+On Windows Grillo never downloads a model you did not ask for. More in
 [docs/installer.md](docs/installer.md#voices-and-models-on-request).
 
 ### From the source code
@@ -169,8 +169,9 @@ pages, screen review and the touchpad gestures.
   with only the program name and the version. It is the first network request Grillo makes without you asking. It
   installs nothing unless you want it, and it can be turned off in the settings (Updates category) or in the guided
   setup. See [docs/updates.md](docs/updates.md).
-- **Voices and models.** Grillo downloads them only when you ask: from Hugging Face (`huggingface.co`), and the
-  Kokoro voice from GitHub. Each file is checked before it is used.
+- **Voices and models.** On Windows Grillo downloads them only when you ask: from Hugging Face (`huggingface.co`), and
+  the Kokoro voice from GitHub. Each file is checked against its size and SHA-256 before it is used, except the Whisper
+  base and medium models, which faster-whisper downloads by itself when you choose them.
 
 ## If you already use another screen reader
 
