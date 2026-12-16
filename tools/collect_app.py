@@ -24,7 +24,6 @@ import subprocess
 import sys
 import time
 from ctypes import wintypes
-from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 

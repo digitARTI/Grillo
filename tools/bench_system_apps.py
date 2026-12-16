@@ -46,7 +46,7 @@ import win32con  # noqa: E402
 import win32gui  # noqa: E402
 import win32process  # noqa: E402
 
-from bench_reader import CTRL, DOWN, INS, SHIFT, TAB, in_foreground  # noqa: E402
+from bench_reader import CTRL, DOWN, INS, TAB, in_foreground  # noqa: E402
 from grillo import events, screen  # noqa: E402
 from grillo.dictionary import Pronunciation  # noqa: E402
 from grillo.reader import Reader, reader_present  # noqa: E402

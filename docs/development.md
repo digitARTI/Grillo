@@ -84,7 +84,7 @@ as written and then respelled, and collects those to review: respellings can onl
 again with every voice.
 
 The workflows on GitHub are turned off: every check runs locally. Before merging a change, run `tests\` on macOS and
-on a Windows PC, with the libraries the tests need (Pillow, the base of PySide6, pyserial, Babel) at the versions of
+on a Windows PC, with the libraries the tests need (Pillow, the base of PySide6, pyserial, Babel, ruff) at the versions of
 `requirements-windows.lock` and `requirements-dev.txt`. Without the NVDA client library the tests that use it
 (SSML, huge messages, simultaneous calls, 32 bits) are skipped: run them by hand before a release.
 ([.github/workflows/prove.yml](../.github/workflows/prove.yml) still holds the old CI steps, if it is turned on

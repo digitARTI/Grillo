@@ -62,12 +62,15 @@ On Windows, with the `.venv` created as in the README, plus `requirements-dev.tx
 
 ```
 .venv\Scripts\python -m pytest -q tests
-.venv\Scripts\python -m pyflakes grillo tools
+.venv\Scripts\python -m ruff check
 .venv\Scripts\python tools\i18n.py check
 .venv\Scripts\python tools\check_settings.py
 .venv\Scripts\python tools\check_windows.py
 .venv\Scripts\python tools\check_unified.py
 ```
+
+`ruff` looks only for real mistakes (names that do not exist, unused imports: the rules are in `pyproject.toml`), and
+the tests run it too when it is installed (`tests/test_lint.py`).
 
 The tests also run on macOS (`.venv/bin/python -m pytest -q tests`), where the `*_windows.py` files are skipped.
 The tests use neither the keyboard nor the network. `tools\bench_*.py` and `tools\check_review.py`, instead, take the

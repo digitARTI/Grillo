@@ -578,14 +578,14 @@ $root = Get-Item 'Cert:\\LocalMachine\\Root\\{thumbprint}'
             "[Security.Cryptography.CngKeyOpenOptions]::MachineKey)")
     assert r.stdout.strip() == "False", (container, r.stdout, r.stderr)
     # The task.
-    r = _ps(f"""
+    r = _ps("""
 $s = New-Object -ComObject Schedule.Service
 $s.Connect()
 $t = $s.GetFolder('\\Grillo').GetTask('Aggiorna')
 $d = $t.Definition
-@{{ user = $d.Principal.UserId; multiple = $d.Settings.MultipleInstances; limit = $d.Settings.ExecutionTimeLimit;
+@{ user = $d.Principal.UserId; multiple = $d.Settings.MultipleInstances; limit = $d.Settings.ExecutionTimeLimit;
    triggers = $d.Triggers.Count; sd = $t.GetSecurityDescriptor(4); path = $d.Actions.Item(1).Path;
-   arguments = $d.Actions.Item(1).Arguments }} | ConvertTo-Json
+   arguments = $d.Actions.Item(1).Arguments } | ConvertTo-Json
 """)
     assert r.returncode == 0, r.stderr
     task = json.loads(r.stdout)

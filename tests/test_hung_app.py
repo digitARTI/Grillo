@@ -42,7 +42,7 @@ def test_a_question_that_fails_after_a_long_wait_counts_as_without_an_answer(mon
 
 
 def test_a_question_waiting_behind_one_that_is_stuck_is_still_asked():
-    asker, stuck, out = shared._Asker("prova"), threading.Event(), []
+    asker, stuck = shared._Asker("prova"), threading.Event()
     first = threading.Thread(target=lambda: asker.ask(lambda: stuck.wait(10), 0.2))
     first.start()
     time.sleep(0.05)

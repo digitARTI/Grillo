@@ -9,9 +9,9 @@ Works only on its own files in C:\Tests\teracopy (src, dst). It reuses the tour 
 import argparse, collections, json, os, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-import win32clipboard, win32con, win32gui, win32process
+import win32clipboard, win32con, win32gui
 import bench_system_apps as b
-from bench_system_apps import Tour, opened, close, key, combo, grillo, TAB, DOWN, UP, ESC, ENTER, SHIFT, CTRL, ALT
+from bench_system_apps import opened, close, key, combo, grillo, TAB, DOWN, UP, ESC, ENTER, SHIFT, CTRL
 from grillo.dictionary import Pronunciation
 from grillo.reader import Reader, reader_present
 from grillo.speech import Speaker
@@ -531,7 +531,7 @@ def main():
             t0 = time.monotonic()
             try:
                 r = SCENES[name](reader, name)
-            except Exception as e:
+            except Exception:
                 import traceback
                 r = traceback.format_exc()
             if isinstance(r, str):

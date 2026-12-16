@@ -10,7 +10,7 @@ import pytest
 from grillo import i18n
 from grillo.app_modules import Module, Registry
 from grillo.app_modules import taskmgr
-from grillo.app_modules.taskmgr import ChartRef, TaskManagerModule, build_charts, page_charts
+from grillo.app_modules.taskmgr import TaskManagerModule, build_charts, page_charts
 from grillo.chart import Chart
 
 

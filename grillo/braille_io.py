@@ -6,8 +6,8 @@ Three pieces, with the same ideas as NVDA's hwIo so that drivers can be ported f
 
 - `HidPort`: an HID device opened shared. `receive(report)` arrives from a reading thread
   with each whole input report (the first byte is the report number); `write(data)` pads with
-  zeros up to the length of the output report (`write_size`) and sends it; `read_feature`,
-  `set_feature`, `set_output_report` as HidD_*.
+  zeros up to the length of the output report (`write_size`) and sends it; `read_feature`
+  and `set_output_report` as HidD_*.
 - `SerialPort`: a serial port (USB, or Bluetooth that Windows shows as COM) with pyserial.
   `receive(byte)` arrives with one byte at a time, and inside `receive` you can call `read(n)` for the
   rest of the packet, as in NVDA.
@@ -108,16 +108,6 @@ class HidPort:
         if not hid.HidD_GetFeature(self._hs, buf, len(buf)):
             raise OSError(ctypes.get_last_error(), "HidD_GetFeature failed")
         return bytes(buf)
-
-    def set_feature(self, data: bytes) -> None:
-        hid = h._win()[0]
-        if not hasattr(hid.HidD_SetFeature, "argtypes") or hid.HidD_SetFeature.argtypes is None:
-            hid.HidD_SetFeature.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.ULONG]
-            hid.HidD_SetFeature.restype = wintypes.BOOLEAN
-        data = bytes(data).ljust(self.dim_feature, b"\0")
-        buf = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
-        if not hid.HidD_SetFeature(self._hs, buf, len(buf)):
-            raise OSError(ctypes.get_last_error(), "HidD_SetFeature failed")
 
     def wait_for(self, seconds: float) -> bool:
         return self._wait.wait_for(seconds)
