@@ -690,3 +690,10 @@ def test_an_address_in_pieces_after_the_text_of_another_field_asks(desk):
     for piece in ("C:\\", "evil.example/", "?q=S"):
         tools.write_text(piece)
     assert asks("press_keys", keys="enter")
+
+
+def test_without_a_window_in_front_the_program_is_unknown(monkeypatch):
+    """The process 0 is the system's own: it says nothing of who gets the keys."""
+    monkeypatch.setattr(tools.desktop, "pid", lambda w: 0)
+    monkeypatch.setattr(tools.desktop, "class_name", lambda w: "")
+    assert tools._place(0)[0] is None

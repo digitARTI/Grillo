@@ -569,7 +569,8 @@ def _active_title() -> str:
 def _place(w: int) -> tuple[str | None, str]:
     """(program, window class) of a window: the program in lower case without .exe, None if it cannot be known."""
     try:
-        program = psutil.Process(desktop.pid(w)).name().lower().removesuffix(".exe")
+        pid = desktop.pid(w)  # 0: no window, or it does not say
+        program = psutil.Process(pid).name().lower().removesuffix(".exe") if pid else None
     except Exception:
         program = None
     try:
