@@ -137,9 +137,9 @@ def _output(speech):
     import numpy as np
 
     V = speech.Speaker
-    v = SimpleNamespace(_lock=threading.Lock(), _audio=np.zeros(0, np.int16), _wait=None, _marks=[],
+    v = SimpleNamespace(_lock=threading.Lock(), _audio=speech.Samples(), _wait=None, _marks=[],
                         _ass=collections.deque(), _spoken_texts=None, measures=[], phases=[], _output=0.0, _gen=0,
-                        _turns=0)
+                        _turns=0, _room=threading.Event())
     v.play = lambda n: V._play(v, np.zeros((n, 1), np.int16), n)
     v.silence = lambda: V.silence_reading(v)
     return v, np
@@ -148,9 +148,9 @@ def _output(speech):
 def test_on_start_is_called_when_the_sentence_starts_playing_not_before(speech):
     v, np = _output(speech)
     started_ones = []
-    v._audio = np.ones(100, np.int16)                       # the previous sentence, still to be played
+    v._audio.append(np.ones(100, np.int16))                       # the previous sentence, still to be played
     v._marks = [[0, lambda: started_ones.append("prima")], [100, lambda: started_ones.append("seconda")]]
-    v._audio = np.concatenate((v._audio, np.ones(50, np.int16)))
+    v._audio.append(np.ones(50, np.int16))
     v.play(60)
     assert started_ones == ["prima"]
     v.play(39)
@@ -162,7 +162,7 @@ def test_on_start_is_called_when_the_sentence_starts_playing_not_before(speech):
 def test_after_the_reading_is_silenced_the_queued_sentences_no_longer_start(speech):
     v, np = _output(speech)
     started_ones = []
-    v._audio = np.ones(100, np.int16)
+    v._audio.append(np.ones(100, np.int16))
     v._marks = [[50, lambda: started_ones.append("x")]]
     v.silence()
     v.play(200)
@@ -262,7 +262,7 @@ def test_spelling_piece_is_slower_and_followed_by_silence(speech, monkeypatch):
     normal = len(v._audio)
     v.say("bi", speed_offset=-2, pause_ms=250)
     _settled(v)
-    audio, pause = v._audio, v._hz * 250 // 1000
+    audio, pause = v._audio.whole(), v._hz * 250 // 1000
     assert normal > 0 and len(audio) - pause > normal
     assert not audio[-pause:].any()
 
@@ -292,7 +292,7 @@ def test_beep_goes_before_its_sentence_in_order(speech, monkeypatch):
     before = len(v._audio)
     v.say("bi", interrupt=False, beep="maiuscola")
     _settled(v)
-    audio, beep = v._audio, speech._sound("maiuscola", v._hz)
+    audio, beep = v._audio.whole(), speech._sound("maiuscola", v._hz)
     assert before and audio[:before].any()                      # "a" first
     assert np.array_equal(audio[before:before + len(beep)], beep)  # then the beep
     assert audio[before + len(beep):].any()                     # then "bi"

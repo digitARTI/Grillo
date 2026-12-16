@@ -58,6 +58,12 @@ _THRESHOLD = 250        # amplitude below which it is silence (16-bit samples)
 SPEED = (-10, 10)
 VOLUME = (10, 100)  # with silence we would not know how to come back
 _LONG, _START = 7, 4  # a piece with more than 7 words starts from the first 4
+# Words synthesized in one go, at most: a key waits for the piece in progress. Piper: 12 words about 0.1-0.2 s, 160
+# words 1.8 s. The system voices: 40 words 60 ms, 300 words 1 s.
+PIPER_WORDS, SYSTEM_WORDS = 12, 40
+WORD_LETTERS = 60   # a longer "word" (a key, an address without slashes) counts as several
+AHEAD = 12.0        # seconds of sound ready in advance, at most: a whole document is not synthesized at once
+AHEAD_LOOK = 0.5    # seconds between two looks at how much of it has been played
 VOICE_WAITS = (2.0, 5.0, 10.0, 30.0)  # seconds between one attempt and the next when the voice does not start
 OUTPUT_LOOK = 0.5        # macOS, seconds between two looks at the audio output (_watch_output)
 OUTPUT_QUIET = 4         # looks in a row without a request for audio: the output has vanished
@@ -69,6 +75,107 @@ SECURE_PIPER_WAIT = 2.0  # seconds: on the secure desktop, Piper not ready by th
 _REMEMBER, _SHORT_CHUNK = 300, 40
 _WORDS = re.compile(r"[^\s\\/]+[\\/]?|[\\/]")
 _PIECES = re.compile(r"(?<=[,;:.!?])\s+")  # where a sentence can be split without it being heard
+
+
+def _words(text: str) -> list[str]:
+    return [w[i:i + WORD_LETTERS] for w in _WORDS.findall(text) for i in range(0, len(w), WORD_LETTERS)]
+
+
+def _cut(words: list[str], most: int) -> list[tuple[str, bool]]:
+    """Words in pieces of about the same length, none longer than most, as (text, breath): only the last one ends
+    where the sentence breathes."""
+    n = -(-len(words) // most)
+    ends = [len(words) * i // n for i in range(n + 1)]
+    return [(" ".join(words[a:b]), b == len(words)) for a, b in zip(ends, ends[1:])]
+
+
+def piper_pieces(text: str) -> list[tuple[str, bool]]:
+    """A sentence as Piper gets it, as (piece, breath): comma by comma, and none longer than PIPER_WORDS."""
+    out: list[tuple[str, bool]] = []
+    for piece in _PIECES.split(text):
+        if not piece.strip():
+            continue
+        words = _words(piece)  # slashes count as spaces: a path is a single, very long word
+        # A long start without commas (a path, a whole sentence) would make us wait half a second: the first words
+        # start by themselves. A small break is heard, but the sound arrives at once, and that is what counts
+        # while moving around.
+        if not out and len(words) > _LONG:
+            out.append((" ".join(words[:_START]), False))
+            words = words[_START:]
+        elif len(words) <= PIPER_WORDS and max(map(len, words)) < WORD_LETTERS:
+            out.append((piece, True))
+            continue
+        out += _cut(words, PIPER_WORDS)
+    return out
+
+
+def system_pieces(text: str) -> list[tuple[str, bool]]:
+    """A sentence as the Windows and Apple voices get it, as (piece, breath): whole up to SYSTEM_WORDS, then as many
+    words as fit up to a punctuation mark. Without punctuation it is cut where the words end."""
+    if len(text) <= SYSTEM_WORDS or len(_words(text)) <= SYSTEM_WORDS:
+        return [(text, True)]
+    out: list[tuple[str, bool]] = []
+    together, count = [], 0
+
+    def close() -> None:
+        nonlocal together, count
+        if together:
+            out.append((" ".join(together), True))
+        together, count = [], 0
+
+    for piece in _PIECES.split(text):
+        n = len(words := _words(piece))
+        if not n:
+            continue
+        if count + n > SYSTEM_WORDS:
+            close()
+        if n > SYSTEM_WORDS:
+            out += _cut(words, SYSTEM_WORDS)
+        else:
+            together.append(piece)
+            count += n
+    close()
+    return out
+
+
+class Samples:
+    """Audio waiting to be played, in the pieces it arrived in: adding one or taking a few milliseconds does not copy
+    the rest. The caller holds the lock."""
+
+    def __init__(self):
+        self._pieces: collections.deque[np.ndarray] = collections.deque()
+        self._length = 0
+
+    def __len__(self) -> int:
+        return self._length
+
+    def append(self, pcm: np.ndarray) -> None:
+        if len(pcm):
+            self._pieces.append(pcm)
+            self._length += len(pcm)
+
+    def take(self, n: int) -> np.ndarray:
+        """The next n samples, or those there are."""
+        parts, missing = [], n
+        while missing and self._pieces:
+            first = self._pieces[0]
+            if len(first) > missing:
+                self._pieces[0] = first[missing:]
+                first = first[:missing]
+            else:
+                self._pieces.popleft()
+            parts.append(first)
+            missing -= len(first)
+        self._length -= n - missing
+        return np.concatenate(parts) if parts else np.zeros(0, np.int16)
+
+    def whole(self) -> np.ndarray:
+        """All of it, without taking it (for the tests and the tools)."""
+        return np.concatenate(self._pieces) if self._pieces else np.zeros(0, np.int16)
+
+    def clear(self) -> None:
+        self._pieces.clear()
+        self._length = 0
 
 
 def _speed(v: int) -> int:
@@ -162,7 +269,8 @@ class Speaker:
         self._gen = 0                     # changes at every silence_reading(): old sentences are discarded
         self._gen_ass = 0                 # the same for the assistant's answers
         self._lock = threading.Lock()
-        self._audio = np.zeros(0, np.int16)
+        self._audio = Samples()
+        self._room = threading.Event()    # set when the reading is silenced: who waits for room (_wait_for_room) looks
         # The assistant's answer: [number, audio] in pieces, and [number, None] at the end of each.
         self._ass: collections.deque = collections.deque()
         self._spoken_texts: queue.Queue = queue.Queue()
@@ -276,7 +384,7 @@ class Speaker:
         if self.volume < 100:
             pcm = (pcm.astype(np.int32) * self.volume // 100).astype(np.int16)
         with self._lock:
-            self._audio = np.concatenate((self._audio, pcm))
+            self._audio.append(pcm)
 
     def silence(self) -> None:
         """A user key: everyone quiet, reading and assistant."""
@@ -286,9 +394,10 @@ class Speaker:
     def silence_reading(self) -> None:
         with self._lock:
             self._gen += 1
-            self._audio = np.zeros(0, np.int16)
+            self._audio.clear()
             self._wait = None
             self._marks.clear()
+        self._room.set()
 
     def silence_assistant(self) -> None:
         with self._lock:
@@ -432,16 +541,17 @@ class Speaker:
                             self._wait = (text, since, stages)
                         if first and on_start is not None:
                             self._marks.append([len(self._audio), on_start])  # it starts after what is already there
-                        self._audio = np.concatenate((self._audio, pcm))
+                        self._audio.append(pcm)
                         if first:
                             self.spoken.append(text)
                     first = False
+                    self._wait_for_room(gen, hz)
             except Exception:
                 log.exception("Speech synthesis failed for %s", said(text, 80))
             if pause and not first and not assistant:
                 with self._lock:
                     if gen == self._gen:  # not after an interrupted sentence
-                        self._audio = np.concatenate((self._audio, np.zeros(pause, np.int16)))
+                        self._audio.append(np.zeros(pause, np.int16))
             if assistant:
                 with self._lock:
                     if finished and gen == self._gen_ass:
@@ -449,6 +559,16 @@ class Speaker:
                         finished = None
                 if finished is not None:
                     self._spoken_texts.put((n, "interrotto"))
+
+    def _wait_for_room(self, gen: int, hz: int) -> None:
+        """Until less than AHEAD seconds of sound are waiting, or the reading is silenced. Only the reading: the
+        assistant's answers are short, and waiting here for them would hold back the reader."""
+        while True:
+            self._room.clear()
+            with self._lock:
+                if gen != self._gen or len(self._audio) < AHEAD * hz:
+                    return
+            self._room.wait(AHEAD_LOOK)
 
     def _start_windows(self):
         """The Windows voices (SAPI5, OneCore): the first one that really speaks, and the audio stream. Returns
@@ -510,15 +630,16 @@ class Speaker:
         def windows(text: str, v: int, fixed: bool = False):
             # Short sentences from memory, as with Piper: the Windows voices are fast, but a letter
             # from memory is there at once.
-            def synthesize() -> np.ndarray:
+            def synthesize(piece: str, breath: bool) -> np.ndarray:
                 mem = win32com.client.Dispatch("SAPI.SpMemoryStream")
                 mem.Format.Type = data_format
                 voice.AudioOutputStream = mem
                 voice.Rate = v
-                voice.Speak(text, _NON_XML)
-                return _trim(np.frombuffer(bytes(mem.GetData()), dtype=np.int16), hz)
+                voice.Speak(piece, _NON_XML)
+                return _trim(np.frombuffer(bytes(mem.GetData()), dtype=np.int16), hz, breath)
 
-            yield self._remembered_or((text, v, True), fixed, synthesize)
+            for piece, breath in system_pieces(text):
+                yield self._remembered_or((piece, v, breath), fixed, lambda: synthesize(piece, breath))
 
         return hz, windows, lambda: voice.Voice.GetDescription()
 
@@ -533,7 +654,9 @@ class Speaker:
 
         def apple(text: str, v: int, fixed: bool = False):
             # From memory like the Windows voices: a letter said before is there at once.
-            yield self._remembered_or((text, v, True), fixed, lambda: _trim(apple_voice.synthesize(text, v, hz), hz))
+            for piece, breath in system_pieces(text):
+                yield self._remembered_or((piece, v, breath), fixed,
+                                          lambda: _trim(apple_voice.synthesize(piece, v, hz), hz, breath))
 
         return hz, apple, apple_voice.voice_name
 
@@ -636,17 +759,8 @@ class Speaker:
         """One piece at a time: the first plays while the others are synthesized (Piper runs at about
         ten times real time, so between one piece and the next there is no gap). v: the speed, the voice's one if None."""
         v = self.speed if v is None else v
-        chunks = [p for p in _PIECES.split(text) if p.strip()]
-        # A long start without commas (a path, a whole sentence) would make us wait half a
-        # second: the first words start by themselves. A small break is heard, but the sound arrives
-        # at once, and that is what counts while moving around.
-        attached = False
-        # Slashes count as spaces: a path is a single, very long word.
-        if chunks and len(words := _WORDS.findall(chunks[0])) > _LONG:
-            chunks[:1] = [" ".join(words[:_START]), " ".join(words[_START:])]
-            attached = True
-        for n, chunk in enumerate(chunks):
-            pcm = self._chunk(piper, chunk, v, not (attached and n == 0), hz)
+        for chunk, breath in piper_pieces(text):
+            pcm = self._chunk(piper, chunk, v, breath, hz)
             if pcm is not None:
                 yield pcm
 
@@ -885,7 +999,7 @@ class Speaker:
         with self._lock:
             wait = None
             if len(self._audio):
-                chunk, self._audio = self._audio[:frames], self._audio[frames:]
+                chunk = self._audio.take(frames)
                 wait, self._wait = self._wait, None
                 for mark_one in self._marks:
                     if mark_one[0] < len(chunk):
@@ -908,7 +1022,7 @@ class Speaker:
                     else:
                         missing -= len(pcm)
                         self._ass.popleft()
-                chunk = np.concatenate(parts) if parts else self._audio[:0]
+                chunk = np.concatenate(parts) if parts else np.zeros(0, np.int16)
         for n in ended_up:
             self._spoken_texts.put((n, "finito"))
         for f in started_ones:
