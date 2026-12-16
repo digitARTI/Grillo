@@ -18,7 +18,7 @@
 </div>
 
 > [!NOTE]
-> Grillo è in sviluppo (versione 0.2.8) ed è provato dall'autore. L'installatore non è ancora firmato.
+> Grillo è in sviluppo (versione 0.2.9) ed è provato dall'autore. L'installatore non è ancora firmato.
 > Le prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
 
 ### Scheda tecnica
