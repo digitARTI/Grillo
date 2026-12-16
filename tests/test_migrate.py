@@ -551,3 +551,11 @@ def test_the_new_addresses_of_an_imported_file_are_listed():
                                             ("http://[::1]:1", False), ("http://127.0.0.1.evil.example", True)])
 def test_an_address_without_protection_is_recognized(address, plain):
     assert settings.in_the_clear(address) is plain
+
+
+def test_an_imported_file_that_loosens_the_security_is_pointed_out():
+    values = {"security.log_texts": True, "security.powershell": True, "security.history": False, "reader.rate": 5}
+    now = {"security.log_texts": False, "security.powershell": False, "security.history": True}
+    assert [key for key, __ in settings.loosened(values, now.get)] == ["security.log_texts", "security.powershell"]
+    assert settings.loosened({"security.log_texts": "1"}, now.get)
+    assert not settings.loosened({"security.powershell": True}, lambda key: True)

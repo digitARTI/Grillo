@@ -82,13 +82,17 @@ _DANGER = re.compile(r"\b(invia|send|elimina|delete|cancella|rimuovi|remove|paga
 # The same in other languages, and the names that commit to something also in a longer phrase.
 _COMMITS = re.compile(
     r"\b(?:trasferisci|transfer|installa|install|disinstalla|uninstall|consenti|allow|submit|purchase|erase|exit|quit|"
-    r"order now|prenota ora|book now|run anyway|esegui comunque|apri file|open file|"
+    r"order now|prenota ora|book now|dona ora|donate now|run anyway|esegui comunque|apri file|open file|"
+    r"conferm[ao]\s+\w+|confirm\s+\w+|completa (?:l.\s?)?(?:ordine|acquisto|pagamento)|"
+    r"complete (?:(?:your|the|my) )?(?:order|purchase|payment)|autorizza|authori[sz]e|approva|approve|"
+    r"abilita contenuto|enable content|attiva modifica|enable editing|"
     r"accetta (?:i termini|le condizioni)|accept the terms|"
     r"senden|absenden|löschen|entfernen|kaufen|bezahlen|bestellen|installieren|deinstallieren|"
     r"envoyer|supprimer|payer|acheter|commander|désinstaller|"
     r"enviar|eliminar|borrar|pagar|comprar|desinstalar|excluir)\b", re.I)
 # These only as the whole name: in a phrase they say something else ("Format Painter", "Running shoes").
-_COMMITS_ALONE = {"conferma", "confirm", "sì", "si", "yes", "esegui", "run", "format", "publier", "publicar", "ja", "oui"}
+_COMMITS_ALONE = {"conferma", "confirm", "sì", "si", "yes", "esegui", "run", "format", "publier", "publicar", "ja", "oui",
+                  "mantieni", "keep", "firma", "sign", "abbonati", "dona", "donate"}
 # The button that closes a whole window (not "Close tab" or the like).
 _CLOSE = {"chiudi", "close"}
 
@@ -623,6 +627,12 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
 
         element = page.resolve(n)
         if element is not None:
+            try:  # a site can reuse the same button for the next step: the name of now counts, if it asks
+                live = " ".join((element.CurrentName or "").split())
+            except Exception:
+                live = ""
+            if live and live != name and commits(live, kind):
+                name = live
             # An element of a page, read with read_page: it is in hand, and reading the window
             # again would be slow and ambiguous (a page has many links with the same name).
             return desktop.title(hwnd), Control(n, kind, name, rect, element), ""
@@ -729,15 +739,21 @@ def prepare(args: dict) -> None:
         time.sleep(0.4)
 
 
-def commits(name: str) -> bool:
-    """A button or a link that does something irreversible, from its name (see _DANGER)."""
-    alone = re.sub(r"[\s&.…!]+$", "", name.strip().lower())
-    return bool(_DANGER.search(name) or _COMMITS.search(name) or alone in _COMMITS_ALONE or alone in _CLOSE)
+def commits(name: str, kind: str = "pulsante") -> bool:
+    """A control that does something irreversible, from its name (see _DANGER). Not a field, a tab or a row, which a
+    click only chooses, nor a long name that only talks about it: a headline, the subject of a mail."""
+    name = name.replace("&", "").strip()
+    words = len(name.split())
+    if kind in ("campo di testo", "scheda", "riga") or kind not in ("pulsante", "link", "voce di menu") and words > 4:
+        return False
+    alone = re.sub(r"[\s.…!]+$", "", name.lower())
+    return bool(_DANGER.search(name) or alone in _COMMITS_ALONE or alone in _CLOSE
+                or _COMMITS.search(name) and (kind != "link" or words <= 3))
 
 
 def _dangerous(args: dict) -> bool:
     __, c, __ = _target(args)
-    return bool(c and (commits(c.name) or tools.click_starts_programs(c.kind, c.name)))
+    return bool(c and (commits(c.name, c.kind) or tools.click_starts_programs(c.kind, c.name)))
 
 
 def _describe(args: dict) -> str:

@@ -4155,11 +4155,13 @@ msgstr "Per questa funzione serve la chiave del modello nelle impostazioni di Gr
 
 #: grillo/ui/settings_window.py
 msgid ""
-"This file changes the address of a service. Your requests and the saved key go to that address. "
-"Accept only if you trust whoever gave you the file."
+"This file changes settings that concern your security. Your requests and the saved keys go to the"
+" addresses of the services. Do you accept these changes? Only if you trust whoever gave you the "
+"file."
 msgstr ""
-"Questo file cambia l'indirizzo di un servizio. Le tue richieste e la chiave salvata vanno a "
-"quell'indirizzo. Accetta solo se ti fidi di chi ti ha dato il file."
+"Questo file cambia impostazioni che riguardano la tua sicurezza. Le tue richieste e le chiavi "
+"salvate vanno agli indirizzi dei servizi. Accetti questi cambiamenti? Solo se ti fidi di chi ti "
+"ha dato il file."
 
 #: grillo/ui/windows.py
 msgid "This is a topic: choose one of its commands"

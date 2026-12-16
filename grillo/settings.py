@@ -1026,6 +1026,21 @@ def new_addresses(values: dict, current: Callable[[str], Any]) -> list[tuple[str
     return found
 
 
+def loosened(values: dict, current: Callable[[str], Any]) -> list[tuple[str, str]]:
+    """(key, label) of the security switches that values would turn on."""
+    found = []
+    for key, value in values.items():
+        spec = SCHEMA.get(key)
+        if spec and spec.category == "sicurezza" and spec.kind == "si_no" and not current(key):
+            try:
+                on = spec.convert(value)[0]
+            except ValueError:
+                continue
+            if on:
+                found.append((key, spec.label_text()))
+    return found
+
+
 def in_the_clear(address: str) -> bool:
     """An http:// address that is not on this PC: whoever is on the network can read what goes there."""
     from urllib.parse import urlsplit

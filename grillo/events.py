@@ -21,6 +21,7 @@ from ctypes import wintypes
 from typing import Callable
 
 from . import command_gate, edit_text, focus, menu, lines, secure_mode
+from .private_log import said
 
 # comtypes and pythoncom, when they are loaded, initialize COM on the thread that loads them, and
 # usually in "apartment" mode: there the UI Automation events arrive only if the thread pumps
@@ -1055,7 +1056,7 @@ class Announcements:
                 def HandleAutomationEvent(self, sender, eventId):
                     t = time.perf_counter()
                     try:
-                        log.debug('Event %s from "%s" (%s)', eventId, (sender.CachedName or "")[:60],
+                        log.debug('Event %s from %s (%s)', eventId, said(sender.CachedName or ""),
                                   sender.CachedClassName)
                         if eventId == announcements._WINDOW:
                             if "Toast" not in (sender.CachedClassName or ""):
@@ -1073,7 +1074,7 @@ class Announcements:
                 def HandleNotificationEvent(self, sender, kind, processing, text, activity):
                     t = time.perf_counter()
                     try:
-                        log.debug('Notification "%s" (%s)', (text or "")[:60], activity)
+                        log.debug('Notification %s (%s)', said(text or ""), activity)
                         pid = int(sender.CachedProcessId or 0)
                         # NotificationProcessing (UIAutomationCore, checked in comtypes): ImportantAll 0,
                         # ImportantMostRecent 1, All 2, MostRecent 3, CurrentThenMostRecent 4. The "most recent"

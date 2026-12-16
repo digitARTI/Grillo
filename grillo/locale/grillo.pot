@@ -3947,8 +3947,9 @@ msgstr ""
 
 #: grillo/ui/settings_window.py
 msgid ""
-"This file changes the address of a service. Your requests and the saved key go to that address. "
-"Accept only if you trust whoever gave you the file."
+"This file changes settings that concern your security. Your requests and the saved keys go to the"
+" addresses of the services. Do you accept these changes? Only if you trust whoever gave you the "
+"file."
 msgstr ""
 
 #: grillo/ui/windows.py

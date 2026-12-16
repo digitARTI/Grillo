@@ -93,7 +93,7 @@ MAX_HISTORY = 30
 MAX_TOKENS = 4096
 
 # Readings of texts that someone else may have written: a page, a mail, what was copied.
-_WRITTEN_BY_OTHERS = {"read_page", "ask_page", "browse_goal", "read_text", "read_clipboard"}
+_WRITTEN_BY_OTHERS = {"read_page", "ask_page", "browse_goal", "read_text", "read_clipboard", "look_at_screen"}
 
 # Actions after which Grillo rereads the window to see what changed,
 # with the maximum seconds to wait for the app to react.
@@ -179,6 +179,7 @@ class Brain:
         self._busy = threading.Lock()  # one request at a time
         self._granted = 0  # steps granted to the request in progress (see _more_steps)
         self._gen = 0  # grows at every reset: a request in progress notices and stops
+        self._read_others = False  # a tool of _WRITTEN_BY_OTHERS has been used in this conversation
         self._since = 0.0  # start of the request in progress (time.time), for the app map
 
     def cancel(self) -> None:
@@ -187,6 +188,9 @@ class Brain:
 
     def reset(self) -> None:
         self._gen += 1
+        self._read_others = False
+        tools.forget_typed()
+        tools.forget_said()
         self._history.clear()
         self._tool_names.clear()
         self._plan = []
@@ -534,6 +538,7 @@ class Brain:
                 return plan_tools[name](**args)
             except (TypeError, AttributeError) as e:
                 return f"Invalid arguments: {e}"
+        self._read_others = self._read_others or name in _WRITTEN_BY_OTHERS
         if name == "click":
             screen.prepare(args)  # a click on another window: bring it to the front before evaluating it
         risky = t["rischioso"](args) if callable(t["rischioso"]) else t["rischioso"]
@@ -622,7 +627,7 @@ class Brain:
     def _annotate_app(self, remark: str) -> str:
         if not read("security.app_memory"):
             return "The app memory is turned off in Grillo's settings: I note nothing"
-        if any(name in _WRITTEN_BY_OTHERS for name in self._tool_names.values()):
+        if self._read_others:
             # A note comes back in every later request: a page or a mail must not be able to dictate one.
             return "Not noted: in this conversation you have read texts written by others. Go on with the request"
         snap = screen.work_snapshot()

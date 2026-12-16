@@ -701,9 +701,12 @@ class SettingsWindow(QDialog):
             QMessageBox.warning(self, _("Import of the settings"), _("The file cannot be read: {error}").format(error=e))
             return
         changed_ones, discarded = [], []
-        addresses = I.new_addresses(values, I.SETTINGS.value)
-        if addresses and not self._accept_addresses([(label, address) for __, label, address in addresses]):
-            for k, __, __ in addresses:
+        delicate = {key: f"{label}: {address}" + (" (" + _("not protected: others on the network can read it") + ")"
+                                                  if I.in_the_clear(address) else "")
+                    for key, label, address in I.new_addresses(values, I.SETTINGS.value)}
+        delicate.update((key, f"{label}: " + _("yes")) for key, label in I.loosened(values, I.SETTINGS.value))
+        if delicate and not self._accept_delicate(list(delicate.values())):
+            for k in delicate:
                 del values[k]
                 discarded.append(k)
         for k, v in values.items():
@@ -725,12 +728,12 @@ class SettingsWindow(QDialog):
             self._ask_restart(to_restart)
         self.close()
 
-    def _accept_addresses(self, addresses: list[tuple[str, str]]) -> bool:
-        """Asks about the addresses of services in an imported file. No by default: the other settings come in anyway."""
-        lines = [f"{label}: {address}" + (" (" + _("not protected: others on the network can read it") + ")"
-                                          if I.in_the_clear(address) else "") for label, address in addresses]
-        question = _("This file changes the address of a service. Your requests and the saved key go to that address. "
-                     "Accept only if you trust whoever gave you the file.") + "\n\n" + "\n".join(lines)
+    def _accept_delicate(self, lines: list[str]) -> bool:
+        """Asks about the addresses of services and the security switches of an imported file. No by default: the other
+        settings come in anyway."""
+        question = _("This file changes settings that concern your security. Your requests and the saved keys go to the "
+                     "addresses of the services. Do you accept these changes? Only if you trust whoever gave you the "
+                     "file.") + "\n\n" + "\n".join(lines)
         return QMessageBox.question(self, _("Import of the settings"), question, QMessageBox.Yes | QMessageBox.No,
                                     QMessageBox.No) == QMessageBox.Yes
 

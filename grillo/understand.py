@@ -21,6 +21,7 @@ from ctypes import wintypes
 from . import events
 from .i18n import _
 from .languages import profile
+from .private_log import said
 
 log = logging.getLogger("grillo.understand")
 WINDOWS = sys.platform == "win32"
@@ -109,7 +110,7 @@ def ocr_text(hwnd: int) -> list[str]:
         top = center
     if line:
         lines.append(" ".join(line))
-    log.info('OCR of "%s": %d lines in %.0f ms', title(hwnd)[:40], len(lines), (time.perf_counter() - t0) * 1000)
+    log.info('OCR of %s: %d lines in %.0f ms', said(title(hwnd)), len(lines), (time.perf_counter() - t0) * 1000)
     return lines
 
 
@@ -200,7 +201,7 @@ def _ask(role: str, system: str, request: str, image: str = "", max_token: int =
             answer = " ".join(re.sub(r"[*#`_]+", "", answer).split())
             log.info("Answer from %s in %.1f s, end=%s, reasoning %d characters: %s", provider.profile(role),
                      time.perf_counter() - t0, choice.finish_reason,
-                     len(provider.reasoning(getattr(choice.message, "model_extra", None))), answer[:200])
+                     len(provider.reasoning(getattr(choice.message, "model_extra", None))), said(answer))
             if answer or choice.finish_reason != "length":
                 break
             # The reasoning took all the tokens and the answer stayed empty: a second

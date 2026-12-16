@@ -1418,7 +1418,7 @@ class Reader:
     def _suggestion(self) -> None:
         """The suggestion chosen with the arrows under a field: the focus stayed in the field, so it is said."""
         (name, t), self._spoken_choice = self._spoken_choice, None
-        log.info("Choice: %s", name)
+        log.info("Choice: %s", said(name))
         self.voice.say(name, since=self._key_at if t - self._key_at < 1.0 else t)
 
     def _focus(self, d: dict, t: float) -> None:

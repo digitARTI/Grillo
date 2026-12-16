@@ -54,7 +54,7 @@ def test_the_assistant_logs_no_text(texts, monkeypatch, caplog):
 
 # What holds a text of the user or of the screen, in the calls to the log.
 _TEXTS = {"text", "answer", "question", "phrase", "new_ones", "goal", "target", "remark", "args", "title", "result",
-          "outcome", "new", "label"}
+          "outcome", "new", "label", "name"}
 
 
 def _bare(node) -> set[str]:
@@ -69,19 +69,25 @@ def _bare(node) -> set[str]:
     return found.union(*(_bare(child) for child in ast.iter_child_nodes(node)))
 
 
-# (module, name): the name of something of Grillo, not a text: a command, a voice, a program, a model, a thread.
-_NOT_TEXTS = {("assistant", "name"), ("speech", "name"), ("local_decider", "name"), ("tts", "name"), ("ocr", "name"),
-              ("reader", "name"), ("__main__", "args")}
+# The calls whose name is that of something of Grillo (a command, a voice, a display, a file, a setting), from how the
+# message starts: not a text.
+_NOT_TEXTS = ("Starting", "Start file", "%s from %s to %s", "Outcome for", "Cannot remove an entry", "Display", "Write to display",
+              "%s: must be", "%s unreadable", '%s, "%s": %s', "Baum", "Brailliant", "Help Tech", "Process %s", "Voice %s",
+              "Reader command", "Found %s", "Cannot open %s", "The display %s", "Driver %s", "Copied the voice",
+              "The voice %s", "Label %s", "Tool %s", "Result %s", "Error in %s", "Cannot see the effect of %s",
+              "Notification %s of app", "Model list", "Gesture", "Command", "Piper %s", "Downloading %s",
+              "Finished", "Local decider", "Models", "Module %s", "Review", "Setting", "The settings for")
 
 
-@pytest.mark.parametrize("module", ["llm", "__main__", "reader", "speech", "page", "screen", "route", "assistant",
-                                    "memory", "decider", "web"])
-def test_no_log_call_writes_a_text_as_it_is(module):
-    tree = ast.parse((GRILLO / f"{module}.py").read_text(encoding="utf-8"))
+def test_no_log_call_writes_a_text_as_it_is():
     wrong = []
-    for node in ast.walk(tree):
-        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                and getattr(node.func.value, "id", "") == "log"):
+    for file in sorted(GRILLO.rglob("*.py")):
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and getattr(node.func.value, "id", "") == "log"):
+                continue
+            first = getattr(node.args[0], "value", "") if node.args else ""
             names = set().union(*(_bare(a) for a in node.args))
-            wrong += [f"{module}.py:{node.lineno}: {n}" for n in names if (module, n) not in _NOT_TEXTS]
+            if names and not str(first).startswith(_NOT_TEXTS) and file.name != "settings.py":
+                wrong.append(f"{file.relative_to(GRILLO)}:{node.lineno}: {names}")
     assert wrong == []

@@ -227,7 +227,8 @@ def _to_front_when_open(before: set[int], timeout: float = 6.0) -> str:
 # Files that run something when they are opened: a page or a mail could have them opened by the model.
 _RUNS = {".exe", ".msi", ".msp", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf",
          ".wsh", ".hta", ".lnk", ".url", ".scr", ".reg", ".com", ".pif", ".cpl", ".jar", ".app", ".pkg", ".mpkg",
-         ".dmg", ".command", ".tool", ".terminal", ".workflow", ".sh"}
+         ".dmg", ".command", ".tool", ".terminal", ".workflow", ".sh", ".prefpane", ".saver", ".action",
+         ".mailbundle", ".qlgenerator", ".mdimporter", ".kext", ".bundle", ".plugin"}
 
 
 # Files that only a reader or a player opens. Any other type asks: the ones that run something are too many to list.
@@ -245,9 +246,19 @@ def _suffix(name: str) -> str:
     return Path(str(name).rstrip(". ")).suffix.lower()
 
 
+# file://server/share, not file:///C:/folder.
+_FILE_ELSEWHERE = re.compile(r"\bfile:(?:[\\/]{2}[^\\/\s]|[\\/]{4})", re.I)
+# \\\\server or //server inside a text ("// note" is a comment).
+_NETWORK_PATH = re.compile(r"(?:^|[\s\"'=(])(?:[\\/]{2}[^\\/\s]|\\\?\?\\)")
+
+
+def _names_network(text: str) -> bool:
+    return bool(_NETWORK_PATH.search(text) or _FILE_ELSEWHERE.search(text))
+
+
 def _on_network(name: str) -> bool:
     """A path of another computer (\\\\server\\share), from how it is written."""
-    return name.strip().replace("\\", "/").startswith(("//", "/??/"))
+    return name.strip().replace("\\", "/").startswith(("//", "/??/")) or _FILE_ELSEWHERE.search(name) is not None
 
 
 def _opens_code(args: dict) -> bool:
@@ -510,28 +521,42 @@ _RISKY_COMBOS = [{"alt", "s"}, {"ctrl", "invio"}, {"alt", "f4"}, {"ctrl", "w"}, 
                  {"cmd", "shift", "backspace"}]
 # Programs where Enter runs what was typed. With PowerShell turned off in the settings Enter is refused here.
 _TERMINALS = {"cmd", "powershell", "pwsh", "powershell_ise", "wt", "windowsterminal", "conhost", "openconsole", "mintty",
-              "alacritty", "wezterm-gui", "putty", "ssh", "wsl", "bash", "terminal", "iterm2", "kitty", "ghostty", "warp"}
+              "alacritty", "wezterm-gui", "putty", "ssh", "wsl", "bash", "terminal", "iterm2", "kitty", "ghostty", "warp",
+              "conemu", "conemu64", "tabby", "hyper"}
 _TERMINAL_CLASSES = {"ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS"}
+_TERMINAL_ENTER = ({"ctrl", "m"}, {"ctrl", "j"}, {"ctrl", "o"})  # they run the line like Enter
+# A whole remote desktop: what is in front inside it cannot be known. Not RAIL_WINDOW, which is one app.
+_REMOTE_DESKTOPS = {"TscShellContainerClass"}
 # Programs where Enter opens whatever is chosen or written: Start, Explorer and its Run dialog, the editors with a
 # terminal inside.
 _LAUNCHERS = {"explorer", "searchhost", "searchapp", "searchui", "startmenuexperiencehost", "shellexperiencehost",
               "taskmgr", "mmc", "powertoys.powerlauncher", "powerlauncher", "finder", "spotlight", "alfred", "raycast",
-              "script editor", "code", "code - insiders", "vscodium", "cursor", "devenv", "pycharm64", "idea64"}
+              "script editor", "code", "code - insiders", "vscodium", "cursor", "windsurf", "electron", "devenv", "pycharm64",
+              "idea64", "rundll32"}
 # Shortcuts that open a place where programs are started, and those that only change window.
 _OPENERS = [{"win"}, {"win", "r"}, {"win", "s"}, {"win", "q"}, {"win", "x"}, {"ctrl", "esc"}, {"cmd", "spazio"}]
 _SWITCHERS = [{"win"}, {"alt", "tab"}, {"ctrl", "esc"}, {"cmd", "spazio"}, {"cmd", "tab"}]
 _CANCEL = {"annulla", "cancel", "chiudi", "close", "no"}
+_OPEN_NAMES = re.compile(r"^(?:apri|open|esegui|run)(?:\s+(?:come|as)\b.*)?$", re.I)
+_PROGRAM_NAME = re.compile(r"\.(?:exe|msi|msix|appx|bat|cmd|ps1|vbs|hta|scr|jar|lnk|reg|pkg|dmg)$", re.I)
 # Text typed or pasted in each window since its last Enter: Enter after a text that looks like a message (at least
 # 3 words) sends it.
 _typed: dict[int, str] = {}
+_typed_in: dict[int, str] = {}  # the field where that text went, to know when it is deleted
+_all_selected: set[int] = set()  # windows where Ctrl+A was the last thing pressed
 # Start, Run or Spotlight has been opened from the keyboard, and Enter or Esc has not been pressed yet. They can take a
 # moment to come in front, and on the Mac Spotlight is never the window in front.
-_launcher = {"open": False}
+# menu: the context menu has been opened from the keyboard: there a letter chooses an item. esc: Esc was pressed once (on
+# the Mac the first Esc only empties Spotlight).
+_launcher = {"open": False, "at": 0.0, "menu": False, "esc": False}
+_LAUNCHER_SECONDS = 3.0  # if by then a window where programs do not start is in front, Start was left another way
 
 
 def forget_typed() -> None:
     _typed.clear()
-    _launcher["open"] = False
+    _typed_in.clear()
+    _all_selected.clear()
+    _launcher.update(open=False, menu=False, esc=False)
 
 
 def _active_title() -> str:
@@ -557,19 +582,24 @@ def _in_terminal() -> bool:
 
 def starts_programs() -> bool:
     """In the window in front Enter can start a program. True too if the program cannot be known."""
-    if _launcher["open"]:
-        return True
     program, klass = _place(desktop.foreground())
-    return program is None or program in _TERMINALS | _LAUNCHERS or klass in _TERMINAL_CLASSES
+    if program is None or program in _TERMINALS | _LAUNCHERS or klass in _TERMINAL_CLASSES | _REMOTE_DESKTOPS:
+        return True
+    if _launcher["open"] and not MAC and time.monotonic() - _launcher["at"] > _LAUNCHER_SECONDS:
+        _launcher["open"] = False
+    return _launcher["open"]
 
 
 def click_starts_programs(kind: str, name: str) -> bool:
-    """A click that can start a program: a button of the Run dialog (except Cancel), or anything in Start, in Explorer or
-    in a terminal after a text was typed there."""
+    """A click that can start a program: what has the name of one (a download), Open in Explorer, a button of the Run
+    dialog (except Cancel), or anything in Start, in Explorer or in a terminal after a text was typed there."""
+    if kind != "campo di testo" and _PROGRAM_NAME.search(name.strip()):
+        return True
     if name.strip().lower() in _CANCEL or not starts_programs():
         return False
     program, klass = _place(desktop.foreground())
-    return (kind == "pulsante" and (program, klass) == ("explorer", "#32770")) or bool(_typed.get(desktop.foreground()))
+    return (bool(_OPEN_NAMES.match(name.strip().replace("&", ""))) or bool(_typed.get(desktop.foreground()))
+            or kind == "pulsante" and (program, klass) == ("explorer", "#32770"))
 
 
 def _key_name(key: str) -> str:
@@ -596,21 +626,53 @@ def _letter(combo: set[str]) -> str:
     return " " if key == "spazio" else key if len(key) == 1 else ""
 
 
-def _note_typed(text: str) -> None:
-    w = desktop.foreground()
-    _typed[w] = (_typed.get(w, "") + " " + text).strip()
+def _field() -> str:
+    """The field that has the focus, without its content; '' if it cannot be told."""
+    from . import screen
+
+    return screen.focused_label().partition(" containing «")[0]
+
+
+def _note_typed(text: str, w: int | None = None) -> None:
+    """Exactly what was typed: an address or a path can come in pieces."""
+    w = desktop.foreground() if w is None else w
+    if w in _all_selected:
+        _deleted(w)
+    if not _typed.get(w):
+        _typed_in[w] = _field()
+    _typed[w] = _typed.get(w, "") + text
+
+
+def _deleted(w: int) -> None:
+    """The whole field was selected and goes away: so does the text typed, if it was in that same field. In doubt it
+    stays: one more confirmation, not one less."""
+    _all_selected.discard(w)
+    if _typed.get(w) and _typed_in.get(w) and _typed_in[w] == _field():
+        _typed.pop(w)
 
 
 def _note_combo(combo: set[str], w: int) -> None:
-    """After a combination pressed with the window w in front: what it wrote, opened or sent."""
+    """After a combination pressed with the window w in front: what it wrote, deleted, opened or sent."""
     if _pastes(combo):
-        _note_typed(_clipboard())
+        _note_typed(_clipboard(), w)
     elif letter := _letter(combo):
-        _typed[w] = _typed.get(w, "") + letter
-    if any(o == combo for o in _OPENERS):
-        _launcher["open"] = True
+        _note_typed(letter, w)
+    elif combo in ({"canc"}, {"backspace"}) and w in _all_selected:
+        _deleted(w)
+    if combo == {"cmd" if MAC else "ctrl", "a"}:
+        _all_selected.add(w)
+    else:
+        _all_selected.discard(w)
+    if combo == {"esc"} and MAC and _launcher["open"] and not _launcher["esc"]:
+        _launcher["esc"] = True
     elif combo & (_SEND_KEYS | {"esc"}):
-        _launcher["open"] = False
+        _launcher.update(open=False, esc=False)
+    else:
+        _launcher["esc"] = False
+    if any(o == combo for o in _OPENERS):
+        _launcher.update(open=True, at=time.monotonic())
+    _launcher["menu"] = combo == {"shift", "f10"} or _launcher["menu"] and not (
+        combo & (_SEND_KEYS | {"esc"}) or _letter(combo))
     if combo & _SEND_KEYS:
         _typed.pop(w, None)
 
@@ -621,7 +683,7 @@ def _text_at_enter(args: dict) -> str:
     text = _typed.get(desktop.foreground(), "")
     for combo in _combos(args):
         if _pastes(combo):
-            text += " " + _clipboard()  # ctrl+v and then Enter: what is pasted counts too
+            text += _clipboard()  # ctrl+v and then Enter: what is pasted counts too
         elif not combo & _SEND_KEYS:
             text += _letter(combo)
     return text.strip()
@@ -636,8 +698,13 @@ def _launches(args: dict) -> bool:
             return True
     if any({"cmd"} < c and c & {"o", "giu"} for c in combos) and _place(desktop.foreground())[0] == "finder":
         return True
-    if any(c in ({"ctrl", "m"}, {"ctrl", "j"}) for c in combos) and _in_terminal():
-        return True  # Enter, for a terminal
+    if any(c in _TERMINAL_ENTER for c in combos) and _in_terminal():
+        return True
+    menu = _launcher["menu"]
+    for c in combos:
+        menu = menu or c == {"shift", "f10"}
+        if menu and _letter(c) and starts_programs():
+            return True  # a letter in the context menu: Open, Run as administrator
     return any(_pastes(c) for c in combos) and _has_break(_clipboard()) and starts_programs()
 
 
@@ -647,6 +714,26 @@ def _blind_press(combos: list[set[str]]) -> bool:
     return bool(tabs) and any(c & (_SEND_KEYS | {"spazio"}) for c in combos[tabs[0] + 1:])
 
 
+def _answers_a_box(combos: list[set[str]]) -> bool:
+    """A letter that presses a button of a message box ("y", "alt+s"), not one typed in a field. N is No."""
+    if _place(desktop.foreground())[1] != "#32770" or _typed.get(desktop.foreground()):
+        return False
+    letters = {_letter(c - {"alt"}) for c in combos} - {"", " ", "n"}
+    return bool(letters) and not _field().startswith("text field")
+
+
+def _leads_out(word: str) -> bool:
+    """A word that a browser or a file dialog would take as an address that asks (_carries), however it is written."""
+    if re.fullmatch(r"\d{1,4}(?:[/:.,-]\d{1,4}){0,2}%?|[^/?#:\\]+@[^/?#:\\]+|[a-z]:[\\/].*|[^/\\:]*:", word, re.I | re.S):
+        return False  # a date, a time, a percentage, a mail address, a path of this PC, "Re:"
+    scheme, colon, rest = word.partition(":")
+    if colon and re.fullmatch(r"[a-z][a-z0-9+.-]*", scheme, re.I):
+        return scheme.lower() not in ("http", "https") or _carries(f"{scheme.lower()}://" + rest.lstrip("/\\"))
+    if re.search(r"[/\\]", word):
+        return _carries("https://" + word)
+    return _ADDRESS.fullmatch(word) is not None and _carries(word)
+
+
 def _sends(args: dict) -> bool:
     """Asks for confirmation for: Enter where it can start a program, after a text that looks like a message or an
     address that can carry something out; the shortcuts that send, delete or close; Enter or space when the active field
@@ -654,21 +741,22 @@ def _sends(args: dict) -> bool:
     combos = _combos(args)
     if _blind_press(combos):
         return False  # press_keys refuses it
-    if any(set(r) <= c for c in combos for r in _RISKY_COMBOS) or _launches(args):
+    if any(set(r) <= c for c in combos for r in _RISKY_COMBOS) or _launches(args) or _answers_a_box(combos):
+        return True
+    if any(_pastes(c) for c in combos) and _names_network(_text_at_enter(args)):
         return True
     if not _has(args, _SEND_KEYS | {"spazio"}):
         return False
     if _has(args, _SEND_KEYS):
         text = _text_at_enter(args)
-        if len(text.split()) >= 3 or any(_ADDRESS.fullmatch(word) and _carries(word) for word in text.split()):
+        if len(text.split()) >= 3 or any(_leads_out(word) for word in text.split()):
             return True
     from . import screen  # the button or the link that has the focus: Enter or space press it
 
     focus = screen.focused_label()
-    pressed = focus.startswith(tuple(screen.kind_name(k) + " «" for k in ("pulsante", "link")))
+    kind = next((k for k in ("pulsante", "link", "voce di menu") if focus.startswith(screen.kind_name(k) + " «")), "")
     name = focus.partition("«")[2].partition("»")[0]
-    return pressed and (screen.commits(name) or click_starts_programs(
-        "pulsante" if focus.startswith(screen.kind_name("pulsante")) else "link", name))
+    return bool(kind) and (screen.commits(name, kind) or click_starts_programs(kind, name))
 
 
 def _has_break(text: str) -> bool:
@@ -678,8 +766,8 @@ def _has_break(text: str) -> bool:
 def _writes(args: dict) -> bool:
     """A text that acts by itself: a line break where Enter starts a program, or the path of another computer (Explorer
     and the file dialogs look for it while it is written, and send the user's credentials)."""
-    text = str(args.get("text", ""))
-    if _on_network(text) or re.search(r"(?:^|[\s\"'=(])\\\\[^\\\s]", text):
+    text, before = str(args.get("text", "")), _typed.get(desktop.foreground(), "")
+    if _names_network(text) or _names_network(before + text) and not _names_network(before):
         return True
     return _has_break(text) and starts_programs()
 
@@ -716,7 +804,7 @@ def press_keys(keys: str) -> str:
     combos = _combos({"keys": keys})
     if _blind_press(combos):
         return "Error: press Tab alone, read in the Effect where the focus is, then press Enter in another call"
-    if any(c & _SEND_KEYS or c in ({"ctrl", "m"}, {"ctrl", "j"}) or (_pastes(c) and _has_break(_clipboard()))
+    if any(c & _SEND_KEYS or c in _TERMINAL_ENTER or (_pastes(c) and _has_break(_clipboard()))
            for c in combos) and (refused := _refused_in_terminal()):
         return refused
     if MAC:
@@ -955,7 +1043,10 @@ def _url(address: str) -> str:
 _SEARCHES = [("google.com", "/search"), ("google.it", "/search"), ("google.com", "/maps"), ("google.it", "/maps"),
              ("bing.com", "/search"), ("duckduckgo.com", "/"), ("youtube.com", "/results"), ("youtube.com", "/watch"),
              ("amazon.com", "/s"), ("amazon.it", "/s"), ("wikipedia.org", "/w/index.php")]
-_LOCAL_NAMES = (".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa", ".host.docker.internal")
+_LOCAL_NAMES = (".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa", ".host.docker.internal",
+                ".nip.io", ".sslip.io")
+_ROUTERS = ("fritz.box", "routerlogin.net", "routerlogin.com", "tplinkwifi.net", "tplinkmodem.net", "router.asus.com",
+            "asusrouter.com", "myfritz.net", "modemtim.it", "speedport.ip")
 _ADDRESS = re.compile(r"(?:https?://\S+|[\w-]+(?:\.[\w-]+)+(?:[:/?#]\S*)?)", re.I)
 _links: deque[str] = deque(maxlen=2000)  # the addresses the user has said or typed to Grillo
 
@@ -967,8 +1058,10 @@ def forget_said() -> None:
 def note_said(text: str) -> None:
     """The addresses in a request of the user: opening one of them as it is carries nothing of his, because the model has
     put nothing in it. Not those that a page shows: a page also shows what was typed in it."""
-    for found in re.findall(_ADDRESS, text):
-        _links.append(_url(re.split(r"[«»\"'<>]", found)[0].rstrip(".,;:!?)]}")))
+    for word in re.split(r"[\s«»\"'<>]+", text):
+        word = word.strip("([{").rstrip(".,;:!?)]}")
+        if len(word) < 2000 and _ADDRESS.fullmatch(word):
+            _links.append(_url(word))
 
 
 def _site(url: str) -> str:
@@ -982,6 +1075,7 @@ def _site(url: str) -> str:
 def _is_local(host: str) -> bool:
     """This PC or the user's network, from how the host is written: any number is asked about, and a name without dots."""
     return ("." not in host or ":" in host or host.endswith(_LOCAL_NAMES)
+            or any(host == r or host.endswith("." + r) for r in _ROUTERS)
             or re.fullmatch(r"(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+))*", host) is not None)
 
 
@@ -997,15 +1091,18 @@ def _carries(address: str) -> bool:
         return True
     if url in _links:
         return False
-    copied = _clipboard().strip()
-    if len(copied) >= 4 and copied.lower() in unquote(url.replace("+", " ")).lower() and address.strip() != copied:
-        return True
+    copied = _clipboard().strip().lower()
+    inside = len(copied) >= 4 and copied in unquote(
+        f"{host.removeprefix('www.')}{parts.path}?{parts.query}#{parts.fragment}".replace("+", " ")).lower()
     site = host.removeprefix("www.")
+    if inside and site.startswith(copied) and not parts.path.strip("/"):
+        inside = False  # the copied text is the site itself
     if not parts.fragment and any((site == h or (h == "wikipedia.org" and site.endswith("." + h)))
                                   and (parts.path == p or (p != "/" and parts.path.startswith(p + "/")))
                                   for h, p in _SEARCHES):
-        return False
-    return bool(parts.query or parts.fragment) or len(parts.path) > 60 or len(host) > 50
+        # A search: only a copied text that is long or looks like a password or a code.
+        return inside and (len(copied) >= 20 or bool(re.search(r"\d", copied) and re.search(r"[^\W\d_]", copied)))
+    return inside or bool(parts.query or parts.fragment) or len(parts.path) > 60 or len(host) > 50
 
 
 def _describe_web(address: str) -> str:
