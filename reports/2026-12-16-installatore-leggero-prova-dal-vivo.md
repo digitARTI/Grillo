@@ -50,5 +50,9 @@ Resta «Preparo l'installazione» detto due volte: succedeva già nelle versioni
 ## Il PC alla fine
 
 Com'era all'inizio: niente Grillo installato, niente certificato, niente attività, niente in ProgramData. Le cartelle di
-Grillo di adminmatto sono state rimesse identiche. I dettagli, con tutte le righe di prova, sono nel rapporto in inglese
-della sessione.
+Grillo di adminmatto sono state rimesse identiche. Era rimasto un valore `grillo` nel registro di adminmatto
+(AccessibilityTemp): trovato in un controllo successivo e tolto.
+
+Tra le 03:07 e le 03:50 un'altra sessione provava NVDA sullo stesso schermo. I risultati vengono dai registri e i due
+difetti corretti sono stati riprovati dopo, a schermo libero; le altre prove di quella fascia non sono state ripetute.
+I dettagli, con tutte le righe di prova, sono nel rapporto in inglese della sessione.
