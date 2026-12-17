@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from grillo import review, settings, spelling
+from grillo import machine_policies, review, settings, spelling
 
 ROOT = Path(__file__).resolve().parent.parent
 WINDOW = (0, 0, 1000, 1000)
@@ -61,6 +61,6 @@ def test_what_has_no_name_of_ours_keeps_the_unicode_one():
 
 
 def test_the_reason_why_the_policies_do_not_count_is_translated_and_the_log_stays_english(language):
-    e = settings.Untrusted(settings.N_("{path} is a link"), path="C:\\x")
+    e = machine_policies.Untrusted(settings.N_("{path} is a link"), path="C:\\x")
     assert str(e) == "C:\\x is a link"
     assert e.text() == ("C:\\x è un collegamento" if language == "it" else "C:\\x is a link")

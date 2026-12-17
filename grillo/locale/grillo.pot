@@ -5629,12 +5629,12 @@ msgstr ""
 msgid "the Grillo menu: settings, history, exit"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/credentials.py
 #, python-brace-format
 msgid "the Keychain did not delete {name} (error {status})"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/credentials.py
 #, python-brace-format
 msgid "the Keychain did not save {name} (error {status})"
 msgstr ""
@@ -5663,7 +5663,7 @@ msgstr ""
 msgid "the container"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "the content of the file is locked by another program (Windows error {error})"
 msgstr ""
@@ -6185,62 +6185,62 @@ msgid_plural "{n} voices in the list."
 msgstr[0] ""
 msgstr[1] ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} belongs to {owner}, not to SYSTEM or the Administrators"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} cannot be checked ({error})"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} cannot be opened (Windows error {error})"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} does not answer (held by another program)"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} has an access rule that cannot be checked (type {kind})"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} has more than one name"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} has no access list: anyone can change it"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} is a link"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} is held open by another program"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} is not a file"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} is not a folder"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{path} is too big"
 msgstr ""
@@ -6282,7 +6282,7 @@ msgstr ""
 msgid "{question}. Press Y for yes, N for no."
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{reason}, and this profile has no copy of it"
 msgstr ""
@@ -6344,12 +6344,12 @@ msgstr ""
 msgid "{service}: reasoning"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{sid} can change {path}"
 msgstr ""
 
-#: grillo/settings.py
+#: grillo/machine_policies.py
 #, python-brace-format
 msgid "{sid} can replace what is in {path}"
 msgstr ""

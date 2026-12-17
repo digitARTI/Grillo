@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from grillo import migrate, settings
+from grillo import credentials, migrate, settings
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).with_name("fixtures")
@@ -268,9 +268,9 @@ def test_import_env_with_old_names(tmp_path):
 
 def test_credentials_keep_their_old_targets():
     """Decision 2: the 13 keys of 0.1.x stay at «Grillo:<old key>» forever."""
-    assert len(settings.CREDENTIAL_TARGETS) == 13
+    assert len(credentials.CREDENTIAL_TARGETS) == 13
     secrets = {k for k, spec in settings.SCHEMA.items() if spec.kind == "segreto"}
-    assert set(settings.CREDENTIAL_TARGETS) == secrets
+    assert set(credentials.CREDENTIAL_TARGETS) == secrets
     c = settings.Credentials()
     assert c._name("services.openai.key") == "Grillo:servizi.openai.chiave"
     assert c._name("services.compatible.key") == "Grillo:servizi.compatibile.chiave"
