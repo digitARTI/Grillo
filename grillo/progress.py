@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""Progress bars: what to say of a long operation from what its bar shows over time.
+
+The reader gives `ProgressWatch` a look at the windows with a bar about once a second (see progress_probe.py and
+reader_progress.py); here it is decided whether the bar is a wait at all (a bar that stands still is the space on a
+disk, the battery, a volume), which tens to say, and how it ended. Pure logic: it can be tried anywhere.
+"""
+
+import re
+from dataclasses import dataclass, field
+
+from .i18n import _
+
+TEN = 10                # points between one announcement and the next
+BETWEEN = 5.0           # seconds between two announcements, at least
+SHORTEST = 3.0          # seconds: a shorter operation says nothing, the focus speaks for it
+STILL_WAITING = 30.0    # seconds between two «Operation in progress» of a bar without a percentage
+STALLED = 30.0          # seconds without moving after which it is said
+AT_MAXIMUM = 1.0        # seconds at the maximum before it counts as the end: an installer starts again from zero
+NEW_PHASE = 10.0        # points lost in one go: a new phase. Less is a bar that trembles
+WINDOWS_MAX = 4         # operations followed together
+TEXTS_MAX, TEXTS_LONG = 3, 300   # new texts said at the end, and their characters in all
+
+
+@dataclass(frozen=True)
+class Bar:
+    key: tuple              # RuntimeId, or (hwnd,) without one
+    name: str
+    percent: float | None   # None: no percentage
+    area: int
+
+
+@dataclass(frozen=True)
+class Look:
+    """One look at a window."""
+
+    window: int
+    title: str
+    front: bool
+    alive: bool             # the window still exists
+    answered: bool          # False: the program did not answer, nothing is concluded
+    bars: tuple[Bar, ...] = ()
+    texts: tuple[str, ...] = ()   # its visible texts, when they were asked
+
+
+@dataclass(frozen=True)
+class Said:
+    kind: str               # "progress" | "end"
+    window: int
+    text: str
+
+
+@dataclass
+class _Wait:
+    key: tuple
+    percent: float | None
+    start: float            # when it began to move (without a percentage: when it was seen)
+    since: float            # when the value last changed
+    front_at: float         # when its window was last in front
+    title: str = ""
+    front: bool = True
+    grown: int = 0          # how many times the value grew
+    real: bool = False      # it is a wait: from here on its end is said
+    ten: int = 0            # the last ten said or passed
+    said_at: float = float("-inf")
+    stalled: bool = False
+    maximum_at: float | None = None
+    ended: bool = False
+    texts: tuple[str, ...] = field(default=())
+
+
+def _bare(text: str) -> str:
+    return " ".join(re.sub(r"\d+", "", text).split())
+
+
+def new_texts(before: tuple[str, ...], after: tuple[str, ...]) -> list[str]:
+    """The texts that were not there before. One whose digits alone changed (a time left, a count) is not new."""
+    known, out, room = {_bare(t) for t in before}, [], TEXTS_LONG
+    for text in after:
+        text = " ".join(text.split())[:room]
+        if not text or _bare(text) in known:
+            continue
+        known.add(_bare(text))
+        out.append(text)
+        room -= len(text)
+        if len(out) == TEXTS_MAX or room <= 0:
+            break
+    return out
+
+
+def say_percent(value: float) -> str:
+    return _("{percent} percent").format(percent=int(value))
+
+
+def _plain_title(title: str) -> str:
+    """Without the percentage some titles carry («Completing: 25%»): it would be an old one."""
+    return re.sub(r"[\s:(\-]*\d+(?:[.,]\d+)?\s*%\)?[\s:\-]*", " ", title).strip()
+
+
+@dataclass
+class ProgressWatch:
+    """The operations followed, by window."""
+
+    waits: dict[int, _Wait] = field(default_factory=dict)
+
+    def tracked(self) -> set[int]:
+        """The windows to look at again."""
+        return set(self.waits)
+
+    def waiting(self) -> bool:
+        """A wait is under way."""
+        return any(w.real and not w.ended for w in self.waits.values())
+
+    def look(self, looks: list[Look], now: float) -> list[Said]:
+        out = []
+        for one in looks:
+            said = self._one(one, now)
+            if said:
+                out.append(said)
+        while len(self.waits) > WINDOWS_MAX:
+            del self.waits[min(self.waits, key=lambda h: self.waits[h].front_at)]
+        return out
+
+    def _one(self, look: Look, now: float) -> Said | None:
+        w = self.waits.get(look.window)
+        if w and look.alive:
+            w.title, w.front = look.title or w.title, look.front
+            if look.front:
+                w.front_at = now
+        if not look.alive:
+            return self._gone(look, w, now, _("The window of the operation closed"))
+        if not look.answered:
+            return None
+        if not look.bars:
+            if w and w.percent is None:
+                return self._gone(look, w, now, _("Wait over"))
+            return self._gone(look, w, now, w and _("Progress bar gone at {percent}").format(
+                percent=say_percent(w.percent or 0)))
+        bar = next((b for b in look.bars if w and b.key == w.key), None) or max(
+            look.bars, key=lambda b: (bool(b.name), b.area))
+        if w is None:
+            if look.front:   # a bar never seen in front is nobody's wait
+                self.waits[look.window] = _Wait(bar.key, bar.percent, now, now, now, look.title, texts=look.texts)
+            return None
+        self._move(w, bar, now)
+        if look.texts and w.maximum_at is None:
+            w.texts = look.texts
+        if not w.real and not look.front:
+            del self.waits[look.window]
+            return None
+        return self._say(look, w, now)
+
+    def _move(self, w: _Wait, bar: Bar, now: float) -> None:
+        """The new value of the bar in the wait."""
+        old, new, w.key, w.percent = w.percent, bar.percent, bar.key, bar.percent
+        if new is None:
+            w.maximum_at = None
+            w.real = w.real or now - w.start >= SHORTEST
+            return
+        if w.ended and new < 100:   # the same bar again, for another operation
+            w.start, w.since, w.grown, w.real, w.ended, w.stalled = now, now, 0, False, False, False
+            w.ten, w.maximum_at = int(new // TEN) * TEN, None
+            return
+        if old is None or old - new >= NEW_PHASE:
+            w.ten, w.since, w.stalled = int(new // TEN) * TEN, now, False
+        elif new > old:
+            w.grown, w.since, w.stalled = w.grown + 1, now, False
+        elif not w.grown and not w.real:
+            w.start = now     # it has not started yet
+        w.real = w.real or w.grown >= 2
+        if new < 100:
+            w.maximum_at = None
+        elif w.maximum_at is None:
+            w.maximum_at = now
+
+    def _say(self, look: Look, w: _Wait, now: float) -> Said | None:
+        if w.ended or not w.real:
+            return None
+        if w.maximum_at is not None:
+            return self._end(look, w, now, _("Completed")) if now - w.maximum_at >= AT_MAXIMUM else None
+        if not w.front or now - w.start < SHORTEST:
+            return None
+        text = ""
+        if w.percent is None:
+            if now - w.said_at >= STILL_WAITING:
+                text = _("Operation in progress")
+        elif now - w.since >= STALLED:
+            if not w.stalled:
+                w.stalled, text = True, _("Stalled at {percent}").format(percent=say_percent(w.percent))
+        else:
+            ten = int(w.percent // TEN) * TEN
+            if ten > w.ten and now - w.said_at >= BETWEEN:
+                w.ten, text = ten, say_percent(ten)
+        if not text:
+            return None
+        w.said_at = now
+        return Said("progress", look.window, text)
+
+    def _gone(self, look: Look, w: _Wait | None, now: float, outcome: str | None) -> Said | None:
+        """The bar or its window is no longer there."""
+        if w is None:
+            return None
+        del self.waits[look.window]
+        if w.ended or not w.real:
+            return None
+        return self._end(look, w, now, _("Completed") if w.maximum_at is not None else outcome or "")
+
+    def _end(self, look: Look, w: _Wait, now: float, outcome: str) -> Said | None:
+        w.ended = True
+        if (w.maximum_at or now) - w.start < SHORTEST:
+            return None
+        text = ". ".join(t.rstrip(".") for t in new_texts(w.texts, look.texts)) if w.texts else ""
+        text = text or outcome
+        title = "" if w.front else _plain_title(w.title)
+        return Said("end", look.window, f"{title}: {text}" if title else text)
