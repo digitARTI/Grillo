@@ -4,6 +4,8 @@
 
 import json
 import threading
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -31,7 +33,8 @@ def test_the_ping_tells_the_display_grillos_language(monkeypatch, language):
         if len(sleeps) > 1:
             raise _Stop
 
-    monkeypatch.setattr(device.time, "sleep", sleep)
+    # Only device.py's clock: the other threads of the tests go on sleeping.
+    monkeypatch.setattr(device, "time", SimpleNamespace(sleep=sleep, strftime=time.strftime))
     monkeypatch.setattr(i18n, "current_language", lambda: language)
     board = device.Device.__new__(device.Device)  # without __init__: it starts the threads
     board._ser, board._lock = _Port(), threading.Lock()
