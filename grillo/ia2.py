@@ -17,7 +17,7 @@ Design: docs/superpowers/specs/2026-12-05-libreoffice-design.md.
 import logging
 import os
 
-from . import elevation
+from . import elevation, unexpected
 
 log = logging.getLogger("grillo.ia2")
 
@@ -118,6 +118,7 @@ def has_caret(object) -> bool:
     try:
         return _text(object).caretOffset >= 0
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -162,4 +163,5 @@ def selection(object) -> str:
         a, b = t.selection(0)
         return t.text(min(a, b), max(a, b)) or ""  # selecting backwards, the ends arrive swapped
     except Exception:
+        unexpected.note()
         return ""

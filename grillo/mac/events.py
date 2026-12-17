@@ -36,7 +36,7 @@ import Quartz
 from CoreFoundation import (CFRunLoopAddSource, CFRunLoopGetCurrent, CFRunLoopRemoveSource, CFRunLoopRunInMode,
                             CFRunLoopStop, kCFRunLoopDefaultMode, kCFRunLoopRunFinished)
 
-from .. import command_gate
+from .. import command_gate, unexpected
 from ..events import CHARACTER, FOCUS_WAIT, LINE, WORD, _Asker, _background  # noqa: F401  the same units and wait as Windows
 from ..i18n import _, pgettext
 from . import ax, load_now
@@ -263,6 +263,7 @@ def focus_now() -> dict | None:
     try:
         return _asker.ask(_focus_now_here, FOCUS_WAIT)
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -275,6 +276,7 @@ def focus_element():
     try:
         return _asker.ask(_focused, FOCUS_WAIT)
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -311,6 +313,7 @@ def _ask(fn, default, wait: float | None = None, asker: _Asker | None = None):
     try:
         answer = (asker or _asker).ask(fn, FOCUS_WAIT if wait is None else wait)
     except Exception:
+        unexpected.note()
         return default
     return default if answer is None else answer
 
@@ -368,6 +371,7 @@ def _selection_here() -> str | None:
         s = ax.attr(el, "AXSelectedText")
         return s if isinstance(s, str) else _slice(el, start, length)  # raw: a selected space is said too
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -392,6 +396,7 @@ def _text_at_cursor_here(unit: int) -> str | None:
                 return m.group()
         return ""
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -404,6 +409,7 @@ def _line_and_position_here() -> tuple[str, int] | None:
         line, begin = _line(el, start)
         return line, _chars(line, start - begin)
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -418,6 +424,7 @@ def _line_with_selection_here() -> tuple[str, int, tuple[int, int] | None] | Non
         long = len(_slice(el, start, length))
         return line, at, ((at, min(len(line), at + long)) if long else None)
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -439,6 +446,7 @@ def _from_cursor_here(limit: int = 30000) -> str | None:
             return None
         return _slice(el, start, min(limit, max(0, _length(el) - start)))
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -456,6 +464,7 @@ def _document_text_here(limit: int = 12000) -> str | None:
             return None
         return _slice(el, 0, min(limit, _length(el)))
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -523,6 +532,7 @@ def walk(el, toward: str):
         i += 1 if toward == "dx" else -1
         return brothers[i] if 0 <= i < len(brothers) else None
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -694,6 +704,7 @@ class _Notifications:
         try:
             pid = int(notification.userInfo()[AppKit.NSWorkspaceApplicationKey].processIdentifier())
         except Exception:
+            unexpected.note()
             return
         self._wanted.put(pid)
         self._wake.set()
@@ -782,6 +793,7 @@ class _Notifications:
         try:
             return ax.focused_pid()
         except Exception:
+            unexpected.note()
             return 0
 
     def _follow(self, pid: int) -> None:

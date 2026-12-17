@@ -23,7 +23,7 @@ import threading
 import time
 from typing import Callable
 
-from . import elevation
+from . import elevation, unexpected
 from .i18n import _, pgettext
 
 log = logging.getLogger("grillo.java")
@@ -177,7 +177,7 @@ class Bridge:
                 ctypes.windll.user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
                 executable = psutil.Process(pid.value).exe()
             except Exception:
-                pass
+                unexpected.note()
             for path in where_to_look(executable):
                 if path.lower() in self._tried or not os.path.exists(path):
                     continue
@@ -283,7 +283,7 @@ class Bridge:
                 try:
                     self._dll.releaseJavaObject(vm, o)
                 except Exception:
-                    pass
+                    unexpected.note()
 
     # --- questions ---------------------------------------------------------------------------------
 
@@ -397,6 +397,7 @@ class Bridge:
             states = info.states_en_US.lower() if info is not None else ""
             return "armed" in states or "selected" in states
         except Exception:
+            unexpected.note()
             return False
 
     def text_at_cursor(self, unit: int) -> str | None:

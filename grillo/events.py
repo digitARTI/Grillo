@@ -21,7 +21,7 @@ import time
 from ctypes import wintypes
 from typing import Callable
 
-from . import command_gate, edit_text, focus, menu, lines, secure_mode
+from . import command_gate, edit_text, focus, menu, lines, secure_mode, unexpected
 from .private_log import said
 
 # comtypes and pythoncom, when they are loaded, initialize COM on the thread that loads them, and
@@ -102,6 +102,7 @@ def uia():
                 try:  # the version with notifications (Windows 10 1709 and later)
                     new = comtypes.client.CreateObject(U.CUIAutomation8, interface=U.IUIAutomation5)
                 except Exception:
+                    unexpected.note()
                     new = comtypes.client.CreateObject(U.CUIAutomation, interface=U.IUIAutomation)
                 try:
                     # An app that does not answer must not leave the reader mute: by itself Windows waits
@@ -129,6 +130,7 @@ def describe(el) -> dict:
         try:
             d[name] = el.GetCachedPropertyValue(pid)
         except Exception:
+            unexpected.note()
             d[name] = None
     d["nome"] = focus.plain(d["nome"])  # also without the direction marks of dates
     r = d["rect"]
@@ -177,7 +179,7 @@ def _col_focus():
                 and last[0].CurrentHasKeyboardFocus):
             return last[0]
     except Exception:
-        pass  # the event's element is gone: Windows's answer stays
+        unexpected.note()  # the event's element is gone: Windows's answer stays
     return el
 
 
@@ -215,6 +217,7 @@ class _Asker:
             try:
                 box.append((True, fn()))
             except BaseException as e:
+                unexpected.note()
                 box.append((False, e))
             done.set()
             if self._jobs is not jobs:
@@ -282,6 +285,7 @@ def hung() -> bool:
     try:
         return bool(ctypes.windll.user32.IsHungAppWindow(wintypes.HWND(_in_front())))
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -293,6 +297,7 @@ def behind_ghost(hwnd: int) -> int:
         ask.restype, ask.argtypes = wintypes.HWND, (wintypes.HWND,)
         return int(ask(hwnd) or 0) or hwnd
     except Exception:
+        unexpected.note()
         return hwnd
 
 
@@ -309,6 +314,7 @@ def _ask(fn, default=None, wait: float | None = None, asker: _Asker | None = Non
     try:
         answer = (asker or _asker).ask(fn, FOCUS_WAIT if wait is None else wait)
     except Exception:
+        unexpected.note()
         return default
     return default if answer is None else answer
 
@@ -334,6 +340,7 @@ def _focus_now_here() -> dict | None:
         el = _col_focus()
         d = describe(el)
     except Exception:
+        unexpected.note()
         return None
     if d.get("tipo") == TOOLBAR:
         button = _only_button(el)
@@ -375,6 +382,7 @@ def _focus_now_here() -> dict | None:
         try:
             text = " ".join(str(el.GetCurrentPropertyValue(CLASSIC_VALUE) or "").split())
         except Exception:
+            unexpected.note()
             text = ""
         if text:
             d["nome"], d["paragrafo"] = text[:2000], True
@@ -467,6 +475,7 @@ def _columns(el, name: str) -> list[str]:
         children = el.FindAllBuildCache(2, u.CreateTrueCondition(), cache())  # 2 = the children
         cells = [describe(children.GetElement(i)) for i in range(min(children.Length, focus.COLUMNS_MAX + 1))]
     except Exception:
+        unexpected.note()
         return []
     return focus.columns(name, cells)
 
@@ -479,6 +488,7 @@ def _inner_texts(el) -> list[str]:
         names = (found.GetElement(i).GetCachedPropertyValue(PROPERTIES["nome"]) for i in range(min(found.Length, 12)))
         return [str(n) for n in names if n]
     except Exception:
+        unexpected.note()
         return []
 
 
@@ -489,6 +499,7 @@ def _parent(el) -> dict | None:
         parent = uia().RawViewWalker.GetParentElementBuildCache(el, cache())
         return describe(parent) if parent is not None else None
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -501,7 +512,7 @@ def _only_button(el):
             if child.GetCachedPropertyValue(30003) == BUTTON:
                 return child
     except Exception:
-        pass
+        unexpected.note()
     return None
 
 
@@ -518,6 +529,7 @@ def _without_items(el, kinds: tuple[int, ...]) -> bool:
         # It stops at the first item found, so it costs little even in a full folder.
         return not el.FindFirst(4, condition)
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -532,6 +544,7 @@ def _chosen_item(el) -> str:
         choices = pattern.QueryInterface(IUIAutomationSelectionPattern).GetCurrentSelection()
         return " ".join(str(choices.GetElement(0).CurrentName or "").split()) if choices.Length else ""
     except Exception:
+        unexpected.note()
         return ""
 
 
@@ -565,6 +578,7 @@ def selection() -> str | None:
         pieces = (zone.GetElement(i).GetText(SELECTION_MAX) for i in range(zone.Length))
         return " ".join(p for p in pieces if p)[:SELECTION_MAX]
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -601,6 +615,7 @@ def text_at_cursor(unit: int) -> str | None:
             text = lines.line_at(text, len(before.GetText(2000) or ""))
         return text
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -619,6 +634,7 @@ def line_and_position() -> tuple[str, int] | None:
         before.MoveEndpointByRange(1, here, 0)  # the end of "before" at the start of the cursor
         return line.GetText(4000) or "", len(before.GetText(4000) or "")
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -640,6 +656,7 @@ def line_with_selection() -> tuple[str, int, tuple[int, int] | None] | None:
         long = len(here.GetText(4000) or "")
         return text, begin, ((begin, min(len(text), begin + long)) if long else None)
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -658,6 +675,7 @@ def _formatted(zone) -> bool:
         below = zone.GetAttributeValue(_UNDERLINED)
         return isinstance(below, int) and not isinstance(below, bool) and below != 0
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -692,6 +710,7 @@ def line_formatting(maximum: int = 200) -> list[tuple[int, int]]:
             chunk.MoveEndpointByRange(0, chunk, 1)      # empty, at the end of this run
         return out
     except Exception:
+        unexpected.note()
         return []
 
 
@@ -712,6 +731,7 @@ def column_header() -> str:
         names = [" ".join(str(headers.GetElement(i).CurrentName or "").split()) for i in range(min(headers.Length, 3))]
         return " ".join(n for n in names if n)
     except Exception:
+        unexpected.note()
         return ""
 
 
@@ -734,6 +754,7 @@ def _text_from_here(limit: int) -> str | None:
             everything = zone
         return everything.GetText(limit) or ""
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -758,6 +779,7 @@ def _document_text_here(limit: int) -> str | None:
             return classic.document(limit)
         return None if text is None else text.DocumentRange.GetText(limit) or ""
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -795,6 +817,7 @@ def walk(el, toward: str):
                  "dx": w.GetNextSiblingElementBuildCache, "sx": w.GetPreviousSiblingElementBuildCache}[toward]
         return step(el, cache()) or None
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -808,6 +831,7 @@ def activate(el) -> bool:
     try:
         done = _asker.ask(lambda: _activate_here(el, press), FOCUS_WAIT)
     except Exception:
+        unexpected.note()
         return False
     # Not back in time: done if the press has been sent (it may have opened a dialog), otherwise it is not sent later.
     return press.give_up() if done is None else done
@@ -854,6 +878,7 @@ def _activate_here(el, press: _Press) -> bool:
                 getattr(pattern, method)()
                 return True
         except Exception as e:
+            unexpected.note()
             if _timed_out(e):
                 # Sent, and the program is busy with it (a dialog it opened): nothing else on top of it. Not sent:
                 # the program does not answer, and asking for the other ways would wait as long again.
@@ -865,6 +890,7 @@ def _activate_here(el, press: _Press) -> bool:
         el.SetFocus()
         return True
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -919,6 +945,7 @@ def status_bar(hwnd: int) -> str:
         names = [describe(children.GetElement(i))["nome"] for i in range(children.Length)]
         return ", ".join(dict.fromkeys(n for n in names if n)) or (bar.CurrentName or "")
     except Exception:
+        unexpected.note()
         return ""
 
 
@@ -956,6 +983,7 @@ class UiaField:
             try:
                 return self._text(self._element)
             except Exception as e:
+                unexpected.note()
                 if self._hung(e, started):
                     return None   # the program does not answer: looking for the field again would wait as long
                 self._element = None   # the element went away (the window was rebuilt): look for it again
