@@ -10,6 +10,7 @@ keys. PyNaCl is needed.
 import hashlib
 import json
 import re
+import os
 import sys
 import tempfile
 import threading
@@ -20,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+os.environ["GRILLO_LANGUAGE"] = "it"   # the sentences checked here are the Italian ones
 
 from nacl.signing import SigningKey  # noqa: E402
 
@@ -164,6 +166,9 @@ def who_updates(tmp: Path, source, pub: str, name: str) -> None:
     from grillo import updater as G
 
     G.RESTART_WAIT = 0.01
+    # No voice of the catalog is missing: otherwise, on a PC without them, «already up to date» would really download them
+    # from the network into modelli\\piper.
+    G.download_voices.missing_ones = lambda *a, **k: []
 
     def new(mode="ask", busy=False, version="0.1.0", release_name=name):
         root = tmp / f"ag-{len(spoken_all)}"

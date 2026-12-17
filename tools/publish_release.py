@@ -278,8 +278,8 @@ def main() -> int:
     if r.returncode:
         return r.returncode
     if not a.ci:
-        print(f"\nDraft created, CI not started. Build the installer from {sha} on a Windows PC (the steps of\n"
-              ".github/workflows/rilascio.yml), add it and its .sha256 to the draft, then publish it by hand.")
+        print(f"\nDraft created, CI not started. Build the installer from {sha} on a Windows PC,\n"
+              "sign it, add its files to the draft and publish by hand: the steps are in docs/releasing.md.")
         return 0
     r = subprocess.run(["gh", "workflow", "run", "rilascio.yml", "-f", f"version={a.version}", "-f", f"tag=v{a.version}",
                         "-f", f"commit={sha}"])

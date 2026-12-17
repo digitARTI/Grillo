@@ -25,7 +25,7 @@
 
 | | |
 |---|---|
-| **System** | Windows 10 and 11, per-user install without administrator rights |
+| **System** | Windows 10 and 11; installs for all the users, or only for you without administrator rights |
 | **Languages** | English and Italian |
 | **Code** | Python 3.12, Qt interface (PySide6) |
 | **Accessibility** | UI Automation, Windows OCR and RapidOCR |
@@ -74,9 +74,18 @@ every report is welcome (see «Contributing»).
 ## Installation
 
 When there is a release, the normal way is to download the installer from the
-[releases page](https://github.com/digitARTI/Grillo/releases) and open it: the installation is for your user,
-without administrator rights, and uses the standard Windows pages, in English or Italian. The installer **is not
-digitally signed yet** (see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)): its name is
+[releases page](https://github.com/digitARTI/Grillo/releases) and open it. It uses the standard Windows pages, in
+English or Italian, and installs in one of two ways:
+
+- **If your Windows account is an administrator,** Windows asks for permission and Grillo installs for all the users, in
+  `Program Files`. Only this way can it read the apps started as administrator. This install adds to the PC a trusted
+  root certificate, made there and different on every PC, that Windows needs to give Grillo that permission. Its private
+  key is deleted right after use, so nothing else can be signed with it, and uninstalling Grillo removes it
+  ([details](docs/installer.md#the-all-users-install)).
+- **If you answer No, or your account is not an administrator,** Grillo installs only for you, without administrator
+  rights and without the certificate.
+
+The installer **is not digitally signed yet** (see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)): its name is
 `Grillo-Setup-X.Y.Z-unsigned.exe`, and Windows, or the antivirus, may warn you. What to do, from the keyboard:
 
 - After the download select the file, press Alt and Enter, Tab to the «Unblock» check box, press Space and then Enter.
@@ -112,7 +121,7 @@ From the command prompt, in Grillo's folder:
 
 ```
 py -3.12 -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m pip install -r requirements-windows.lock
 .venv\Scripts\python -m avvio
 ```
 
@@ -206,10 +215,12 @@ another reader already open.
 - [The assistant and the whole application](docs/assistant.md): how the processes work together, tools,
   confirmations, supported services.
 - [Configuration and logs](docs/configuration.md): settings, language, keys, administrator policies, log files.
-- [Updates from the releases](docs/updates.md): how they work, how a signed release is published.
+- [Updates from the releases](docs/updates.md): how they work and how they are checked.
 - [Accessibility: status and work to do](docs/accessibility.md): what has been checked and what is missing.
 - [Development, package and tests](docs/development.md): building the package, test benches, display firmware.
 - [The signed installer](docs/installer.md): how the installer is built and signed.
+- [Publishing a release](docs/releasing.md): the steps, urgent fixes, the signing keys.
+- [Security](SECURITY.md): how to report a problem in private.
 - [Compatibility contracts](docs/compat-contracts.md): the names that stay on disk from Grillo 0.1.x, and what
   happens to each one.
 - [Grillo on macOS](docs/macos.md): a preview, only from the source code: the assistant and part of the screen reader.

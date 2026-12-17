@@ -26,8 +26,8 @@ quindi la verifica conta più della comodità.
 ## Come funziona
 
 **Versione.** `grillo/version.py` ha `VERSION` (per esempio `0.2.0`) e `BASE` (un intero). `BASE` sale
-quando cambiano `requirements.txt` o i modelli: un aggiornamento del solo codice funziona solo con la
-stessa `BASE`. Il manifesto elenca anche i `pacchetti_minimi` (nome e versione) che il codice nuovo
+quando il codice nuovo non funziona con il resto del pacchetto vecchio (librerie, `nativo\`, modelli): un aggiornamento
+del solo codice funziona solo con la stessa `BASE`. Il manifesto elenca anche i `pacchetti_minimi` (nome e versione) che il codice nuovo
 richiede: Grillo li confronta con quelli installati (`importlib.metadata`) e, se manca qualcosa, ripiega
 sul solo avviso a voce con il rimando al pacchetto completo.
 
@@ -51,10 +51,10 @@ le crea, `tools/publish_release.py` costruisce zip, manifesto e firma e li caric
 Lo script rifiuta di partire se il file della chiave segreta sta dentro la cartella del repo, e prima di
 caricare controlla che nessun file della release contenga i byte della chiave.
 
-**Ruotare la chiave.** Una release firmata con la chiave in uso può portare un nuovo elenco di chiavi
-pubbliche (per esempio la riserva diventa quella in uso). Se la chiave in uso è compromessa non si può
-revocare da lontano: chi l'ha già scaricata va sul pacchetto completo, che porta l'elenco nuovo. Per
-questo la riserva esiste.
+**Cambiare chiave.** Una release firmata con una delle due chiavi può portare un elenco nuovo di chiavi pubbliche. Se la
+chiave in uso si perde o viene rubata, una release firmata con la riserva la toglie dall'elenco: chi aggiorna non la
+accetta più. Le versioni vecchie la accettano finché non si aggiornano: non si può revocare da lontano. I passi sono in
+[releasing.md](../releasing.md#the-signing-keys), in inglese.
 
 **Controllo.** All'avvio e poi una volta al giorno, in silenzio, nel supervisore: una richiesta anonima a
 `api.github.com/repos/digitARTI/Grillo/releases/latest`, con un `User-Agent` generico (`Grillo/versione`).
@@ -221,36 +221,13 @@ l'installatore completo per tutti gli utenti chiede di nuovo un amministratore.
   soddisfatto; PyNaCl assente; script di pubblicazione che rifiuta una chiave dentro il repo.
 - Le fasi 1 e 2 non si possono provare davvero senza Windows. Una prova su Mac non vale come prova
   dello scambio di cartelle.
-- Se la chiave segreta si perde, le installazioni esistenti non possono più accettare nuove versioni: va
-  conservata con una copia.
+- Se si perdono tutte e due le chiavi segrete, le installazioni esistenti non possono più accettare nuove versioni: ognuna
+  va conservata in un posto suo, con una copia ([releasing.md](../releasing.md#the-signing-keys), in inglese).
 
 ## Come si pubblica una release (per chi mantiene il progetto)
 
-1. `python tools/generate_key.py ~/.grillo-firma` (una volta): crea la chiave in uso e quella di riserva fuori
-   dal repo (`uso.key` e `riserva.key`), e stampa le due chiavi pubbliche da mettere in `KEYS` in `grillo/aggiorna.py`. Conservane una
-   copia in un posto sicuro: senza la chiave in uso non si pubblica nessun aggiornamento.
-2. Se `requirements.txt` o i modelli sono cambiati, alza `BASE` in `grillo/version.py`; il codice nuovo
-   che richiede librerie nuove lo dice con i `pacchetti_minimi` del manifesto. Alza `BASE` anche quando servono
-   file nuovi in `nativo\` o `modelli\`, per esempio le tabelle braille e la voce inglesi arrivate con l'inglese:
-   l'aggiornamento del solo codice sostituisce solo `grillo\`, e un'installazione più vecchia avrebbe codice che
-   cerca file che non ha. Con una `BASE` più alta Grillo 0.1.x dice che serve il pacchetto completo, e chi lo usa
-   lancia l'installatore. Non alzarla per un file di cui il codice può fare a meno, come `nativo\grillo_protetto.exe`
-   (la 0.2.6 l'ha fatto e Grillo più U si è fermato per tutti: la 0.2.7 è tornata alla `BASE` 4; la prossima è 6, mai
-   5). `publish_release.py` si rifiuta di pubblicare se `nativo/` o `modelli.sha256` sono
-   cambiati dall'ultimo tag di release e `BASE` no.
-3. `python tools/publish_release.py 0.2.0 --key ~/.grillo-firma/uso.key --dry-run` costruisce e controlla
-   tutto in `dist/release/` (le opzioni italiane della 0.2.1 e precedenti, `--chiave`, `--note` e `--prova`,
-   funzionano ancora). Senza `--dry-run` fa il commit della versione nuova in `grillo/version.py`, lo manda con
-   `git push origin HEAD:main` (prima controlla che `origin/main` sia un antenato di `HEAD`, quindi funziona anche da un
-   ramo locale come `rilascio-0.2.1`), crea una **bozza** di release e avvia la build dell'installatore firmato
-   ([installatore.md](installatore.md)); la release si pubblica a mano alla fine.
-   Per rifare l'installatore di una release vecchia (0.2.1 o precedente) non rilanciare il workflow da `main`: il file
-   viene da `main` e chiama `generate_third_party.py --check`, che i commit vecchi non conoscono, quindi fallisce. Lancia
-   il workflow del file di quel tag, con i nomi vecchi degli input: `gh workflow run rilascio.yml --ref vX.Y.Z …`.
-
-4. Quando l'installatore è costruito: `python tools/sign_installer.py X.Y.Z --key ~/.grillo-firma/uso.key --installer
-   Grillo-Setup-X.Y.Z-unsigned.exe`, poi aggiungi alla bozza l'installatore, il suo `.sha256` e i due file di
-   `dist/release/`. Senza, Grillo più U non può proporre l'installatore.
+I passi, quando alzare `BASE`, le correzioni urgenti e che cosa fare se una chiave si perde o viene rubata sono in
+[releasing.md](../releasing.md), in inglese.
 
 ## Prova su Windows (da fare)
 

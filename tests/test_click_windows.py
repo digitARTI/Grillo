@@ -33,8 +33,12 @@ class Element:
 
 @pytest.fixture
 def screen():
+    import comtypes.client
+
     from grillo import screen
 
+    # In Grillo, finding the control has already generated the UI Automation interfaces: here nobody has, in a new .venv.
+    comtypes.client.GetModule("UIAutomationCore.dll")
     return screen
 
 

@@ -98,8 +98,8 @@ and added to the draft, with its `.sha256`, by hand. The workflow stays in the r
 **The order of publication.** Nobody sees the new version until the owner presses «Publish release» on the draft:
 neither the users nor the updater (which reads only published releases). So an update that needs the full package
 (higher `BASE`) is not announced before the installer is there, and if the build or the signature fail nothing has
-come out. The script creates the draft with the three update files and starts the CI with the exact commit; the CI adds
-the signed installer; the owner checks and publishes.
+come out. The script creates the draft with the three update files; the owner builds the installer from the exact commit,
+adds it, checks and publishes ([releasing.md](releasing.md)).
 
 **The size.** The installer is about 195 MB: it has Python and the libraries, and no models. A release asset cannot
 exceed 2 GiB; `create_installer.py` stops, with a message, if it goes over 2 GiB minus 64 MiB.
@@ -410,24 +410,20 @@ A silent install no longer brings the assistant, as the package before did: the 
   The policies protect the settings from the other users of the PC, not from the user himself: whoever can set
   `GRILLO_POLICIES`, `GRILLO_CRITERI` or `PROGRAMDATA` in his own environment (or write that copy) can choose other
   policies for his own Grillo.
-- **Test the build without publishing:** on GitHub, Actions tab, the installer workflow (`rilascio.yml`), «Run
-  workflow». It produces the unsigned installer in the build artifact (14 days). The `SIGNPATH_API_TOKEN` secret is not
-  needed.
-- **Publish a version:** `tools/publish_release.py X.Y.Z --key ~/.grillo-firma/uso.key` (`--chiave`, the Italian
-  flag of 0.2.1 and earlier, still works). It creates the draft and starts the CI (input `version`, `versione` up to
-  0.2.1); when `gh run list --workflow=rilascio.yml` says it has finished, open the draft and publish it.
-- **Test it locally on Windows:** `winget install JRSoftware.InnoSetup`, then `tools\create_package.py` and
+- **Publish a version:** the steps are in [releasing.md](releasing.md).
+- **Build it without publishing,** on Windows: `winget install JRSoftware.InnoSetup`, then `tools\create_package.py` and
   `tools\create_installer.py X.Y.Z`.
 - **The automatic start** is on by default in the installer (the owner's choice); whoever already uses NVDA or JAWS
   turns it off in the installer page or in the settings.
-- **Without a signature (today):** the CI uploads to the draft `Grillo-Setup-X.Y.Z-unsigned.exe` and its `.sha256`,
-  and writes the hash in the notes. The README explains how to get past the Windows warnings. To build reputation:
+- **Without a signature (today):** the draft gets `Grillo-Setup-X.Y.Z-unsigned.exe` and its `.sha256`, with the hash in
+  the notes. The README explains how to get past the Windows warnings. To build reputation:
   publish releases, become known in the community, send every file to Microsoft as a false positive if the antivirus
   blocks it, and in the future consider winget. With a commercial signature (for example Certum Open Source, for
-  individuals) or with SignPath accepted, the secret is enough and the CI signs by itself.
+  individuals) or with SignPath accepted, the workflow is turned on again and, with the secret, signs by itself.
 - **Turn on signing:** (1) two-factor authentication on GitHub; (2) a request to the SignPath Foundation (project,
   repository, [signing policy](../CODE_SIGNING_POLICY.md)); (3) in SignPath a project `grillo` with the policy
   `release-signing` and the organization connected to GitHub; (4) in the repo the secret `SIGNPATH_API_TOKEN` and the
-  variable `SIGNPATH_ORGANIZATION_ID`. From then on every published release signs and uploads the installer by itself.
+  variable `SIGNPATH_ORGANIZATION_ID`; (5) `gh workflow enable Installer`. From then on `publish_release.py --ci` builds,
+  signs and uploads the installer.
 - **Change a library:** resolve `requirements-windows.lock` again, run `tools/generate_third_party.py`, and raise
   `BASE` in `grillo/version.py` if the new code does not run with the old libraries.
