@@ -20,10 +20,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+os.environ["GRILLO_LANGUAGE"] = "it"   # the sentences checked here are the Italian ones
 
 from grillo import settings as I  # noqa: E402
 
 outcomes: list[tuple[str, bool, str]] = []
+
+
+NO_LOGON_SESSION = 1312   # ERROR_NO_SUCH_LOGON_SESSION
+not_tried: list[tuple[str, str]] = []
 
 
 def trial(name: str, ok: bool, detail_text: str = "") -> None:
@@ -132,7 +137,9 @@ def values(tmp: Path) -> None:
                 environment={"LETTORE_VOLUME": "-5"})
     trial("limits: 15 becomes 10, with the notice", spec.value("reader.rate") == 10 and "reader.rate" in spec.problems,
           spec.problems.get("reader.rate", ""))
-    trial("limits: -5 from the environment becomes 0", spec.value("reader.volume") == 0, str(spec.value("reader.volume")))
+    # Never 0: with a silent reader there is no going back by voice.
+    trial("limits: -5 from the environment becomes 10, the lowest volume", spec.value("reader.volume") == 10,
+          str(spec.value("reader.volume")))
     settings2 = new(tmp / "v2", user={"reader.volume": "abc", "reader.rate": 3.5, "reader.engine": "pippo"},
                  package={"defaults": {"reader.volume": 80}})
     trial("wrong type: skipped, the level below applies", settings2.value("reader.volume") == 80
@@ -309,6 +316,7 @@ def installed_start(tmp: Path) -> None:
 
 def real_credentials() -> None:
     """The Windows Credential Manager, with a test name that is then deleted."""
+    name = "real credentials: write, reread, replace, delete"
     c = I.Credentials("GrilloProva:")
     k = "services.openai.key"
     try:
@@ -319,10 +327,12 @@ def real_credentials() -> None:
         c.write(k, "seconda")
         second = c.read(k)
         c.delete(k)
-        trial("real credentials: write, reread, replace, delete",
-              (before, was_read, second, c.read(k)) == ("", "chiave-àè-✓-" + "x" * 200, "seconda", ""))
+        trial(name, (before, was_read, second, c.read(k)) == ("", "chiave-àè-✓-" + "x" * 200, "seconda", ""))
     except Exception as e:
-        trial("real credentials: write, reread, replace, delete", False, f"{type(e).__name__}: {e}")
+        if getattr(e, "winerror", None) == NO_LOGON_SESSION:
+            not_tried.append((name, "an SSH session has no Credential Manager: run it from the desktop"))
+        else:
+            trial(name, False, f"{type(e).__name__}: {e}")
     finally:
         try:
             c.delete(k)
@@ -366,8 +376,10 @@ def main() -> None:
     cost()
     for name, ok, detail_text in outcomes:
         print(f"{'ok ' if ok else 'NO '} {name}" + (f"  [{detail_text}]" if detail_text else ""))
+    for name, why in not_tried:
+        print(f"--  {name}  [not tried: {why}]")
     failed = sum(not ok for _, ok, _ in outcomes)
-    print(f"\n{len(outcomes) - failed} of {len(outcomes)}")
+    print(f"\n{len(outcomes) - failed} of {len(outcomes)}" + (f", {len(not_tried)} not tried" if not_tried else ""))
     sys.exit(1 if failed else 0)
 
 

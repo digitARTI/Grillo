@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+os.environ["GRILLO_LANGUAGE"] = "it"   # the sentences checked here are the Italian ones
 sys.path.append(str(Path(__file__).resolve().parent))
 
 import outcome  # noqa: E402
@@ -139,8 +140,8 @@ def check_models(app, ui, guide) -> None:
     g = guide.Guide(ui)
     g.service.setCurrentIndex(g.service.findData("compatible"))
     g.address.setText(url)
-    g.key.setText("giusta")
-    g.key.editingFinished.emit()  # as when leaving the field
+    g.service_key.setText("giusta")
+    g.service_key.editingFinished.emit()  # as when leaving the field
     found_ones = wait_until(app, lambda: g.model.count() == 2)
     step("wizard: once the key is entered, the models arrive by themselves (without embedding)", found_ones and
           [g.model.itemText(i) for i in range(g.model.count())] == ["modello-a", "modello-b"]
@@ -149,7 +150,7 @@ def check_models(app, ui, guide) -> None:
     step("wizard: the chosen model goes into the brain settings", g._engine().get("engines.brain.model") ==
           "modello-b" and g._engine().get("services.compatible.url") == url)
     spoken_texts = len(ui.spoken_texts)
-    g.key.setText("sbagliata")
+    g.service_key.setText("sbagliata")
     g.find_models(by_itself=False)
     rejected = wait_until(app, lambda: any("non è valida" in d for d in ui.spoken_texts[spoken_texts:]))
     step("wizard: with a wrong key it says so", rejected, "; ".join(ui.spoken_texts[spoken_texts:])[:120])
@@ -176,8 +177,8 @@ def tries() -> None:
 
     ui = FakeUi()
     w = SettingsWindow(ui)
-    missing = [k for k in I.SCHEMA if k not in w.controls]
-    step("settings: every key of the schema has its control", not missing, ", ".join(missing) or
+    missing = [k for k, spec in I.SCHEMA.items() if I.offered(spec) and k not in w.controls]
+    step("settings: every key offered on this PC has its control", not missing, ", ".join(missing) or
           f"{len(w.controls)} controls, {w.categories.count()} categories")
     step("settings: all controls have a name", not without_name(w), ", ".join(without_name(w)))
     voice = w.controls["reader.voice_onecore"]
@@ -210,7 +211,7 @@ def tries() -> None:
     while after is not w.categories and not (after.focusPolicy() & 0x1 and after.isEnabled()):
         after = after.nextInFocusChain()
     step("settings: Tab from the list goes to the first control of the page",
-          w.pages.isAncestorOf(after) and after is w.controls["general.warn_other_readers"],
+          w.pages.isAncestorOf(after) and after is w.controls[w._page_keys[0][0]],
           f"{type(after).__name__} «{after.accessibleName()}»")
     w.show()
     wrong = []
@@ -323,9 +324,9 @@ def tries() -> None:
         forward = g.key_not_needed()
         step("wizard: without a key it asks before going on", stop and forward and len(questions) == 2
               and "chiave di OpenAI" in questions[0], questions[0][:70] if questions else "no question")
-        g.key.setText("una-chiave-scritta")
+        g.service_key.setText("una-chiave-scritta")
         with_key = g.key_not_needed()
-        g.key.clear()
+        g.service_key.clear()
         g.assistant.setChecked(False)
         without_assistant = g.key_not_needed()
         step("wizard: with the key typed or without the assistant it does not ask", with_key and without_assistant
@@ -360,4 +361,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    if sys.platform != "win32":
+        sys.exit("Windows only")
     main()

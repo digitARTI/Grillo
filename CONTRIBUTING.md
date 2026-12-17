@@ -74,9 +74,9 @@ other versions. Then, at every change:
 .venv\Scripts\python tools\i18n.py check
 ```
 
-All three must pass. The older scripts `tools\check_*.py` are not part of this: some have checks that no longer match the
-code (in December 2026 `check_settings.py`, `check_windows.py`, `check_unified.py` and `check_updates.py` fail in a few
-points even without changes).
+All three must pass. The tests also run `tools\check_settings.py`, `check_updates.py`, `check_startup.py`,
+`check_windows.py` and `check_unified.py` (`tests/test_check_scripts.py`): run one by itself to read its steps. A step that
+needs a model or a desktop session this PC does not have is listed as «not tried».
 
 `ruff` looks only for real mistakes (names that do not exist, unused imports: the rules are in `pyproject.toml`), and
 the tests run it too when it is installed (`tests/test_lint.py`).
