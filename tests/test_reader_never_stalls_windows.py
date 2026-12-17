@@ -27,7 +27,7 @@ def events():
 def _signals(events, places=10):
     s = events.Signals.__new__(events.Signals)  # without the threads: only the callback is tested
     s._queue, s._lost = queue.Queue(places), 0
-    s.on_menu = s.on_choice = s.wants_choice = None
+    s.on_change = s.on_menu = s.on_choice = s.wants_choice = None
     s.spoken_texts = []
     s.on_signal = lambda kind, t: s.spoken_texts.append(kind)
     return s

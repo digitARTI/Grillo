@@ -500,3 +500,11 @@ def test_the_texts_are_asked_every_five_seconds(wait):
         wait.l._progress_turn(float(t))
         wait.look(t, t * 2)
     assert 3 <= sum(a.texts for a in wait.probe.asked) <= 5
+
+
+def test_a_message_on_the_braille_bar_does_not_slow_the_turns(wait):
+    """The loop slept until the message went away, four seconds, and the outcome waited with it."""
+    wait.l.braille.deadline = lambda: 104.0
+    assert wait.l._sleep(100.0) == 1.0
+    wait.l.braille.deadline = lambda: 100.25
+    assert wait.l._sleep(100.0) == 0.25

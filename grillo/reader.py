@@ -587,6 +587,19 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
 
     # --- the work --------------------------------------------------------------------------
 
+    def _sleep(self, now: float) -> float:
+        """Seconds until the nearest deadline; at most WATCH_EVERY, or a message on the bar would stop _watch_turn."""
+        deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
+                                self._active[0] + AFTER_KEY if self._active else 0.0,
+                                self._pressed_look if self._pressed else 0.0, self._secure_look,
+                                self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
+                                self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
+                                (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
+                                self._settle_next[0] if self._settle_next else 0.0,
+                                self._mouse_sel + MOUSE_SELECTION if self._mouse_sel else 0.0,
+                                self.braille.deadline() or 0.0) if s]
+        return max(0.0, min([*deadlines, now + WATCH_EVERY]) - now)
+
     def _run(self) -> None:
         for __ in _turns(self.closed):
             self.last_alive = time.monotonic()
@@ -600,17 +613,8 @@ class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
             except Exception:
                 log.exception("System meter")
             self._watch_turn(now)
-            deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
-                                    self._active[0] + AFTER_KEY if self._active else 0.0,
-                                    self._pressed_look if self._pressed else 0.0, self._secure_look,
-                                    self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
-                                    self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
-                                    (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
-                                    self._settle_next[0] if self._settle_next else 0.0,
-                                    self._mouse_sel + MOUSE_SELECTION if self._mouse_sel else 0.0,
-                                    self.braille.deadline() or 0.0) if s]
             try:
-                ev = self._q.get(timeout=max(0.0, min(deadlines) - now) if deadlines else 1.0)
+                ev = self._q.get(timeout=self._sleep(now))
             except queue.Empty:
                 now = time.perf_counter()
                 self.voice.mark(now)

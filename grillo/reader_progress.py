@@ -21,7 +21,7 @@ SEARCH_EVERY = 5.0     # seconds between two searches for a bar in the window in
                        # sends no event
 SLOW_SEARCH = 0.2      # seconds: a search that takes longer is done only every SLOW_EVERY
 TEXTS_EVERY = 5.0      # seconds between two readings of the texts of the window of an operation
-OUTCOME_KEPT = 60.0    # seconds an outcome waits for the voice to be free
+OUTCOME_KEPT = 600.0   # seconds an outcome waits for the voice to be free
 SLOW_EVERY = 30.0
 REPEATED = 2.0         # seconds: an outcome the program has just announced by itself is not said again
 AFTER_END = 5.0        # seconds after the end in which the focus is looked at every second

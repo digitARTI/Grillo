@@ -46,7 +46,8 @@ def window():
     children = []
 
     def open_one(style=0):
-        p = subprocess.Popen([sys.executable, "-c", CHILD, str(style)], stdout=subprocess.PIPE, text=True)
+        p = subprocess.Popen([sys.executable, "-c", CHILD, str(style)], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         children.append(p)
         return tuple(map(int, p.stdout.readline().split()))
 
