@@ -3,7 +3,7 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
-## Not released yet
+## 0.2.12 (2026-12-17)
 
 - The voice speaks at once at start: while Piper loads, the sentences are said by the system voice.
 - macOS: after a minute of silence Grillo lets the audio output rest, and the Mac can go to sleep by itself.

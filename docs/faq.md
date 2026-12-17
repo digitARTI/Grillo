@@ -111,7 +111,7 @@ expected ([CONTRIBUTING.md](../CONTRIBUTING.md#how-to-propose-a-change)). Logs a
 installation, in plain English ([docs/configuration.md](configuration.md#logs)). For an app Grillo cannot read, run
 `tools\diagnosi.bat`, in Grillo's folder, with Grillo open: it writes what the reader receives, with the screen texts
 masked and without recording the keyboard, into a file that stays on your PC, and says which. It comes with the
-installer from the version after 0.2.11 (an update with Grillo plus U does not bring it); before, it is only in the
+installer from 0.2.12 (an update with Grillo plus U does not bring it); before, it is only in the
 source code
 ([docs/reader.md](reader.md#start-and-commands)). Reports from people who use a screen reader every day are the most
 useful ([README](../README.md#project-status)).

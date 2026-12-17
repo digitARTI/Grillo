@@ -395,7 +395,7 @@ touchpad](#il-rotore-sul-touchpad))
   - **Programmi GTK** (Geany, GIMP, Inkscape): su Windows non espongono niente a nessun lettore
     di schermo. Resta la revisione dello schermo (Grillo+Maiuscolo+R).
 - **App che il lettore non legge**: `tools\diagnosi.bat`, nella cartella di Grillo, si lancia con Grillo aperto (c'è con
-  l'installatore dalla versione dopo la 0.2.11, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
+  l'installatore dalla versione 0.2.12, non con un aggiornamento; prima, solo con il codice sorgente). Per ogni finestra su cui ci si sposta scrive che cosa riceve il lettore:
   processo, elemento col focus, albero degli elementi, che cosa troverebbe Grillo+B, e gli eventi
   di Windows e di UI Automation. I testi dello schermo sono mascherati (`--texts` li mostra); la
   tastiera non viene registrata. I file `tools\diagnosi-*.txt` restano sul PC (sono nel `.gitignore`).
