@@ -18,7 +18,8 @@
 </div>
 
 > [!NOTE]
-> Grillo è in sviluppo (versione 0.2.12) ed è provato dall'autore. L'installatore non è ancora firmato.
+> Grillo è in sviluppo (versione 0.2.12) ed è provato dall'autore e, nell'uso reale,
+> dalla redazione di Radio Risorse. L'installatore non è ancora firmato.
 > Le prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
 
 ### Scheda tecnica
@@ -58,7 +59,8 @@ dire qualcosa mentre l'assistente parla, la risposta si ferma e poi riprende.
 
 ## Stato del progetto
 
-Grillo funziona solo su Windows 10 e 11. È usato e provato dall'autore. Grillo parla e scrive in italiano e
+Grillo funziona solo su Windows 10 e 11. È usato e provato dall'autore, e provato nell'uso reale dalla
+redazione di Radio Risorse. Grillo parla e scrive in italiano e
 in inglese: segue la lingua di Windows (italiano se Windows è in italiano, altrimenti inglese), e la lingua si
 può scegliere dalle impostazioni. La guida per chi usa Grillo è in italiano in [docs/it](docs/it/lettore.md);
 la documentazione per chi sviluppa è in inglese. Un progetto aperto ha bisogno di prove fatte da chi usa

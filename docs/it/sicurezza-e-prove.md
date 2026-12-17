@@ -1,7 +1,7 @@
 # Sicurezza e prove
 
 Che cosa può vedere e fare Grillo sul tuo PC, che cosa installa, che cosa esce dal PC, che cosa è stato provato e che cosa
-no. Da leggere prima di installarlo. Controllato sulla versione 0.2.11. Torna al [README](../../README.it.md).
+no. Da leggere prima di installarlo. Controllato sulla versione 0.2.12. Torna al [README](../../README.it.md).
 
 ## In breve
 

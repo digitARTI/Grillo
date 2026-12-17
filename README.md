@@ -18,7 +18,8 @@
 </div>
 
 > [!NOTE]
-> Grillo is in development (version 0.2.12) and is tested by its author. The installer is not signed yet.
+> Grillo is in development (version 0.2.12) and is tested by its author and, in real use,
+> by the editorial team of Radio Risorse. The installer is not signed yet.
 > Tests by people who use a screen reader every day are the most useful contribution.
 
 ### At a glance
@@ -57,7 +58,8 @@ something while the assistant is speaking, the answer stops and then goes on.
 
 ## Project status
 
-Grillo works only on Windows 10 and 11. It is used and tested by its author. Grillo speaks and writes English and
+Grillo works only on Windows 10 and 11. It is used and tested by its author, and tested in real use by
+the editorial team of Radio Risorse, in Italy. Grillo speaks and writes English and
 Italian: it follows the Windows display language (Italian if Windows is in Italian, English otherwise), and you can
 choose the language in the settings. The documentation is in English, and the user guide is also
 [in Italian](docs/it/lettore.md). An open project needs tests by people who really use a screen reader every day:

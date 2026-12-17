@@ -1,7 +1,7 @@
 # Safety and testing
 
 What Grillo can see and do on your PC, what it installs, what leaves the PC, and what has and has not been tried. Read it
-before installing. Checked against version 0.2.11. Back to the [README](../README.md).
+before installing. Checked against version 0.2.12. Back to the [README](../README.md).
 
 ## In short
 
