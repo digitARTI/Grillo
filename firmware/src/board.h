@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 digitARTI
-// Pin e driver dell'ESP32-2432S028 ("Cheap Yellow Display").
+// Pins and drivers of the ESP32-2432S028 ("Cheap Yellow Display").
 #pragma once
 
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
 
-// LED RGB sul retro, attivo basso.
+// RGB LED on the back, active low.
 constexpr int PIN_LED_R = 4;
 constexpr int PIN_LED_G = 16;
 constexpr int PIN_LED_B = 17;
@@ -23,11 +23,11 @@ class LGFX : public lgfx::LGFX_Device {
 
  public:
   LGFX() {
-    {  // Display su HSPI
+    {  // Display on HSPI
       auto cfg = bus.config();
       cfg.spi_host = HSPI_HOST;
       cfg.spi_mode = 0;
-      cfg.freq_write = 27000000;  // più alto dà glitch su alcune schede
+      cfg.freq_write = 27000000;  // higher gives glitches on some boards
       cfg.freq_read = 16000000;
       cfg.pin_sclk = 14;
       cfg.pin_mosi = 13;
@@ -50,7 +50,7 @@ class LGFX : public lgfx::LGFX_Device {
 #endif
       panel.config(cfg);
     }
-    {  // Retroilluminazione
+    {  // Backlight
       auto cfg = light.config();
       cfg.pin_bl = 21;
       cfg.freq = 12000;
@@ -58,7 +58,7 @@ class LGFX : public lgfx::LGFX_Device {
       light.config(cfg);
       panel.setLight(&light);
     }
-    {  // Touch resistivo XPT2046, su pin separati (VSPI)
+    {  // XPT2046 resistive touch, on separate pins (VSPI)
       auto cfg = touch.config();
       cfg.spi_host = VSPI_HOST;
       cfg.freq = 1000000;
@@ -68,8 +68,8 @@ class LGFX : public lgfx::LGFX_Device {
       cfg.pin_cs = 33;
       cfg.pin_int = 36;
       cfg.bus_shared = false;
-      // Su questa scheda il touch è ruotato di 180° rispetto allo schermo: entrambi gli assi
-      // sono invertiti. Valori di partenza: la calibrazione salvata (calibra_touch.bat) li sostituisce.
+      // On this board the touch is rotated by 180° from the screen: both axes are
+      // inverted. Starting values: the saved calibration (calibra_touch.bat) replaces them.
       cfg.x_min = 3900;
       cfg.x_max = 300;
       cfg.y_min = 3700;

@@ -11,12 +11,12 @@
 The IA2 object is the one of the last classic focus event (events.last_classic_focus), and counts only if it
 is in the foreground window: so a dialog or the sidebar is not mixed up with the document.
 Without the LibreOffice library the module does what the default does.
-Design: docs/superpowers/specs/2026-12-05-libreoffice-design.md.
 """
 
 import ctypes
 import time
 
+from .. import unexpected
 from ..i18n import _
 from . import Module
 
@@ -64,6 +64,7 @@ class LibreOfficeModule(Module):
         try:
             return object.role()
         except Exception:
+            unexpected.note()
             return None
 
     def _with_caret(self):
@@ -91,7 +92,7 @@ class LibreOfficeModule(Module):
             elif role == PARAGRAPH and not d.get("nome"):
                 d["nome"], d["paragrafo"] = _("empty"), True
         except Exception:
-            pass  # the object is gone: what UI Automation says stays
+            unexpected.note()  # the object is gone: what UI Automation says stays
         return d
 
     def on_focus(self, d: dict, window: int) -> bool:

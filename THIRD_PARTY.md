@@ -7,8 +7,11 @@ listed below, each under its own license.
 inside the Windows packages (`pip` with the `win_amd64` platform) were read; for the models, the cards on Hugging Face
 and the source repositories. The versions are those locked in `requirements-windows.lock`, from which the list below is
 generated. They change from one version to the next, so before distributing a package with other versions check again
-(`pip-licenses` in the `.venv`, and `tools/generate_third_party.py`). The license texts of every library travel inside
-the package, in the `*.dist-info` folders of `python\Lib\site-packages`.
+(`pip-licenses` in the `.venv`, and `tools/generate_third_party.py`). The license texts of the libraries travel inside
+the package, in the `*.dist-info` folders of `python\Lib\site-packages` (onnxruntime's in its own folder). Checked on
+17 December 2026: the Windows packages of ctranslate2, espeakng-loader, flatbuffers, pyserial and tokenizers carry none,
+so theirs, taken from their repositories, are in the `licenses` folder; espeak-ng's, GPL-3.0, is the same text as
+`LICENSE`.
 
 ## What applies to whoever distributes a package
 
@@ -25,7 +28,7 @@ the package, in the `*.dist-info` folders of `python\Lib\site-packages`.
   compiled from those and from `nativo/nvdactl/nvdactl.c` (Grillo's, GPL-3.0-or-later) with MinGW-w64: inside there are
   the startup parts of MinGW-w64 (public domain and permissive licenses) and of libgcc (GPL-3.0 with the runtime library
   exception). The code of the service inside NVDA, which is GPL-2.0, was not copied. How to recompile it:
-  [nativo/nvdactl/LEGGIMI.md](nativo/nvdactl/LEGGIMI.md) (in Italian).
+  [nativo/nvdactl/README.md](nativo/nvdactl/README.md).
 
 - **liblouis 3.40.0** (`nativo/liblouis/`): braille translation. LGPL-2.1-or-later (text in
   `nativo/liblouis/COPYING.LESSER`). The DLL and the Italian tables (`it-it-comp6.utb`, `it-it-comp8.utb` and the files
@@ -38,6 +41,16 @@ the package, in the `*.dist-info` folders of `python\Lib\site-packages`.
   allows, is under the GPL-3.0-or-later, with the names of the authors of the table.
 - **HID braille display driver** (`grillo/braille_hid.py`): written for Grillo on the model of
   `hidBrailleStandard.py` and `hwIo/hid.py` of NVDA (NV Access, GPL-2.0-or-later); it is not copied code.
+- **Braille drivers ported from NVDA** (https://github.com/nvaccess/nvda, `source/brailleDisplayDrivers/`), licensed
+  GPL-2.0-or-later and used here under GPL-3.0-or-later. These are derived code; each file carries its notes:
+  - `grillo/braille_vendors/baum.py`, from `baum.py`: Copyright (C) 2010-2026 NV Access Limited, Babbage B.V.,
+    Leonard de Ruijter.
+  - `grillo/braille_vendors/brailliant.py`, from `brailliantB.py`: Copyright (C) 2012-2026 NV Access Limited,
+    Babbage B.V., Leonard de Ruijter.
+  - `grillo/braille_vendors/eurobraille.py`, from `eurobraille/`: Copyright (C) 2017-2026 NV Access Limited,
+    Babbage B.V., Eurobraille, Cyrille Bougot, Leonard de Ruijter.
+  - `grillo/braille_vendors/handytech.py`, from `handyTech.py`: Copyright (C) 2008-2026 NV Access Limited, Bram
+    Duvigneau, Babbage B.V., Felix Grützmacher (Handy Tech Elektronik GmbH), Leonard de Ruijter, Bill Dengler.
 
 ## Python libraries (the 73 in the package, direct and indirect)
 
@@ -148,8 +161,8 @@ revision, and checked against `modelli.sha256`. Their licenses and attributions 
 - mmarco-mMiniLMv2-L12-H384-v1 (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, the decider on the PC): Apache-2.0.
 - RapidOCR's OCR models: derived from the PaddleOCR models (Baidu), Apache-2.0, as declared in the file
   `MODEL_LICENSES.md` inside the rapidocr package. Grillo's package contains those rapidocr brings with it; the default
-  OCR is Windows's, and the PP-OCRv5 models Grillo asks for when `rapidocr` is chosen are downloaded at first use from a
-  RapidOCR source, with the same license declared by PaddleOCR.
+  OCR is Windows's, and the PP-OCRv5 models Grillo asks for when `rapidocr` is chosen are downloaded at first use, by the
+  rapidocr library itself, from ModelScope (`www.modelscope.cn`), with the same license declared by PaddleOCR.
 
 ## Data and fonts
 

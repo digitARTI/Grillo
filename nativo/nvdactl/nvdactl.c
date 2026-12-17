@@ -1,21 +1,21 @@
 /*
- * grillo_nvdactl: ospita il servizio locale a cui parla nvdaControllerClient.dll e passa
- * al lettore di Grillo quello che le applicazioni dicono a NVDA.
+ * grillo_nvdactl: hosts the local service that nvdaControllerClient.dll talks to and passes
+ * to Grillo's reader what applications say to NVDA.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 digitARTI
- * Le interfacce (nvdaController.idl) sono di NV Access, LGPL 2.1.
+ * The interfaces (nvdaController.idl) are by NV Access, LGPL 2.1.
  *
- * È un programma a parte, figlio del lettore, perché Windows lascia il nome del servizio al
- * processo che l'ha aperto finché quel processo vive: per lasciarlo a NVDA bisogna uscire.
+ * It is a separate program, a child of the reader, because Windows leaves the name of the service to the
+ * process that opened it for as long as that process lives: to leave it to NVDA, it must exit.
  *
- * Verso il lettore, su standard output, una riga UTF-8 per volta:
- *     pronto                 il servizio è aperto
- *     errore <codice>        non è stato possibile aprirlo (1740: il nome è di un altro), poi esce
- *     testo<TAB><testo>      speakText
+ * To the reader, on standard output, one UTF-8 line at a time:
+ *     pronto                 the service is open
+ *     errore <code>          it could not be opened (1740: the name belongs to another process), then it exits
+ *     testo<TAB><text>       speakText
  *     ssml<TAB><ssml>        speakSsml
- *     braille<TAB><testo>    brailleMessage
- * Esce quando lo standard input si chiude (il lettore è uscito o caduto).
+ *     braille<TAB><text>     brailleMessage
+ * It exits when standard input closes (the reader has exited or crashed).
  */
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
@@ -24,25 +24,25 @@
 #include <stdlib.h>
 #include "servizio.h"
 
-/* Manca nelle intestazioni di MinGW. */
+/* Missing from the MinGW headers. */
 RPC_STATUS RPC_ENTRY RpcServerRegisterIf3(RPC_IF_HANDLE, UUID *, RPC_MGR_EPV *, unsigned int, unsigned int,
                                           unsigned int, RPC_IF_CALLBACK_FN *, void *);
 
 void __RPC_FAR *__RPC_USER MIDL_user_allocate(SIZE_T n) { return malloc(n); }
 void __RPC_USER MIDL_user_free(void __RPC_FAR *p) { free(p); }
 
-#define MASSIMO 20000 /* caratteri di un messaggio che si passano al lettore: il resto si butta qui */
+#define MASSIMO 20000 /* characters of a message passed to the reader: the rest is dropped here */
 
 static HANDLE uscita;
 static CRITICAL_SECTION blocco;
 
-/* Una riga verso il lettore. A capo e tabulazioni nel testo diventano spazi: una riga, un messaggio. */
+/* A line to the reader. Line breaks and tabs in the text become spaces: one line, one message. */
 static void riga(const char *tipo, const wchar_t *testo) {
     int n = 0, lung = 0, i, caratteri = 0;
     char *utf8 = NULL;
     DWORD scritti;
     if (testo) {
-        /* Chi chiama non è fidato: si guarda solo l'inizio, qualunque sia la lunghezza. */
+        /* The caller is not trusted: only the beginning is looked at, whatever the length. */
         while (caratteri < MASSIMO && testo[caratteri]) caratteri++;
         if (caratteri > 0) n = WideCharToMultiByte(CP_UTF8, 0, testo, caratteri, NULL, 0, NULL, NULL);
         if (n > 0 && (utf8 = malloc(n)) != NULL) {
@@ -91,7 +91,7 @@ int main(void) {
     ProcessIdToSessionId(GetCurrentProcessId(), &sessione);
     GetUserObjectInformationW(GetThreadDesktop(GetCurrentThreadId()), UOI_NAME, desktop, sizeof(desktop), NULL);
     swprintf(nome, 320, L"NvdaCtlr.%lu.%ls", sessione, desktop);
-    /* Come NVDA: tutti, e le app nei contenitori. */
+    /* As NVDA: everyone, and the apps in containers. */
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:(A;;GA;;;wd)(A;;GA;;;AC)", SDDL_REVISION_1, &psd, NULL))
         st = GetLastError();
     else
@@ -99,14 +99,14 @@ int main(void) {
     interfacce[0] = nvdaController_NvdaController_v1_0_s_ifspec;
     interfacce[1] = nvdaController_NvdaController2_v1_0_s_ifspec;
     interfacce[2] = nvdaController_NvdaController3_v1_0_s_ifspec;
-    /* Tenendo il blocco, «pronto» esce prima di qualunque messaggio: le interfacce ascoltano
-       dal momento in cui sono registrate, e la prima riga deve essere la nostra. */
+    /* By holding the lock, "pronto" goes out before any message: the interfaces listen
+       from the moment they are registered, and the first line must be ours. */
     EnterCriticalSection(&blocco);
     for (i = 0; st == RPC_S_OK && i < 3; i++)
         st = RpcServerRegisterIf3(interfacce[i], NULL, NULL, RPC_IF_AUTOLISTEN | RPC_IF_ALLOW_CALLBACKS_WITH_NO_AUTH,
                                   RPC_C_LISTEN_MAX_CALLS_DEFAULT, 0, NULL, psd);
     if (st != RPC_S_OK) {
-        /* Anche 1740: il nome è di un altro processo (NVDA vero, un altro Grillo). Non si resta in mezzo. */
+        /* 1740 too: the name belongs to another process (the real NVDA, another Grillo). It does not stay in the way. */
         snprintf(msg, sizeof(msg), "errore %ld", (long)st);
         riga(msg, NULL);
         LeaveCriticalSection(&blocco);
@@ -115,7 +115,7 @@ int main(void) {
     riga("pronto", NULL);
     LeaveCriticalSection(&blocco);
     while (ReadFile(ingresso, scarto, sizeof(scarto), &letti, NULL) && letti > 0)
-        ;  /* si aspetta solo che il lettore chiuda */
+        ;  /* it only waits for the reader to close */
     for (i = 0; i < 3; i++) RpcServerUnregisterIf(interfacce[i], NULL, 1);
     return 0;
 }

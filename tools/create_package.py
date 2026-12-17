@@ -488,6 +488,18 @@ def check_package(out: Path) -> None:
         raise SystemExit("The package is wrong: " + problem)
 
 
+def copy_extras(out: Path) -> None:
+    """What travels with the program besides the program."""
+    for name in ("LICENSE", "THIRD_PARTY.md"):  # GPL and LGPL obligations: the license travels with the files
+        shutil.copy2(ROOT / name, out / name)
+    # The texts of the libraries whose Windows package does not carry its own.
+    shutil.copytree(ROOT / "licenses", out / "licenses", dirs_exist_ok=True)
+    # The diagnosis that docs/faq.md asks for when an app is not read. Outside grillo\\: only the installer brings it.
+    (out / "tools").mkdir(exist_ok=True)
+    for name in ("diagnosi.bat", "diagnose_app.py", "cliflags.py"):
+        shutil.copy2(ROOT / "tools" / name, out / "tools" / name)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create the Grillo package for colleagues.")
     add_flag(parser, "--output", "--uscita", type=Path, default=ROOT / "dist" / "Grillo", help="package folder", dest='output')
@@ -547,8 +559,7 @@ def main() -> None:
     if args.reader_only:
         log("--reader-only changes nothing: the package has no models")
     write_env(out)
-    for name in ("LICENSE", "THIRD_PARTY.md"):  # GPL and LGPL obligations: the license travels with the files
-        shutil.copy2(ROOT / name, out / name)
+    copy_extras(out)
     # The SHA-256 of the models: every download is checked against it, and in the all-users install the system task
     # checks a Kokoro download (grillo/apply_pending.py). Outside grillo\, so a code update never changes it (it changes
     # with BASE).

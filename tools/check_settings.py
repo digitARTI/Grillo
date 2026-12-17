@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""Tests of the settings (phase 1 of PIANO_APPLICAZIONE_UNICA.md): precedence, policies, values
+"""Tests of the settings: precedence, policies, values
 out of bounds, missing keys, .env import, damaged file.
 
     .venv\\Scripts\\python tools\\check_settings.py

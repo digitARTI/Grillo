@@ -37,7 +37,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import command_gate, events
+from . import command_gate, events, unexpected
 from .i18n import _, ngettext
 from .private_log import said
 from .settings import read
@@ -49,6 +49,7 @@ user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None  # on
 
 BROWSER = {"msedge.exe", "chrome.exe"}
 OLD_VALUE = read("web.reread_after")  # seconds after which, at a key, the index is rebuilt (in the background)
+REREAD_SHARE = 5  # a page is reread after at least this many times the time its reading takes
 MINE = 1.5       # seconds within which a focus on the element just reached is the reader's doing
 FIRST_COUNT = 200     # elements read by the first step: more than the first screen, for the first keys
 FIRST_STEP = 0.2  # seconds at most for the first step, even if it has not reached FIRST_COUNT
@@ -170,6 +171,7 @@ def _add(index: Index, el) -> None:
         try:
             value[name] = el.GetCachedPropertyValue(pid)
         except Exception:
+            unexpected.note()
             value[name] = None
     v = Entry()
     v.el, v.rid = el, _rid(value["rid"])
@@ -594,7 +596,7 @@ class Page:
                 if card is not None:
                     return self.phrase(card)
             except Exception:
-                pass
+                unexpected.note()
         if v.kind == _TABLE:
             try:
                 size = self.engine.table_size(v.el)
@@ -607,7 +609,7 @@ class Page:
                                          "{name}, table, {n} rows, {columns} columns", lines)
                     return spoken.format(name=v.name, n=lines, columns=columns).lstrip(", ")
             except Exception:
-                pass
+                unexpected.note()
         return ", ".join(p for p in (v.name, self.roles.get(v.kind, "")) if p) or _("unnamed item")
 
     def _arrive(self, pos: int, t: float, text: str | None = None) -> None:
@@ -660,7 +662,7 @@ class Page:
                     if command_gate.input_allowed():
                         self.engine.focus(v.el)
                 except Exception:
-                    pass
+                    unexpected.note()
                 self.voice.say(_("focus mode"), since=t)
             else:
                 to_activate = v.el if v is not None else self.engine.focused_element()
@@ -698,7 +700,9 @@ class Page:
         return True
 
     def _if_stale(self, index: Index) -> None:
-        if time.perf_counter() - index.when > OLD_VALUE:
+        # A page that takes long to read (10,000 elements: seconds) is reread less often, or the browser and the
+        # reader would do nothing else.
+        if time.perf_counter() - index.when > max(OLD_VALUE, REREAD_SHARE * index.ms_total / 1000):
             self._request(index.hwnd)
 
     def from_rotor(self, vk_kind: int, back: bool, t: float) -> None:

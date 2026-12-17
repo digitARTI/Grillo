@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from ..chart import Chart, Series, resample
+from .. import unexpected
 from ..i18n import _
 from . import Module
 
@@ -276,6 +277,7 @@ class UiaNode:
         try:
             return getattr(self._el, prop)
         except Exception:
+            unexpected.note()
             return default
 
     @property
@@ -302,6 +304,7 @@ class UiaNode:
         try:
             return bool(self._el.GetCurrentPropertyValue(30079))
         except Exception:
+            unexpected.note()
             return False
 
     @property
@@ -334,6 +337,7 @@ def alive() -> bool:
 
         return bool(ctypes.windll.user32.FindWindowW("TaskManagerWindow", None))
     except Exception:
+        unexpected.note()
         return False
 
 

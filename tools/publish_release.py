@@ -11,7 +11,8 @@ workflows on GitHub are turned off, so the installer is built on a Windows PC an
 starts rilascio.yml, if it is turned on again). The release is published by hand, at the end. With --dry-run it
 builds and checks everything without touching anything. Without --dry-run the tree must be clean. It refuses to start if the key file is
 inside the repository, and to upload if a release file contains the bytes of the secret key. It also refuses
-(with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not.
+(with --dry-run too) when nativo/ or modelli.sha256 changed since the last release tag but BASE did not; the documents
+(*.md) and the sources of the programs in nativo/ do not count.
 The Italian spellings of 0.2.1 and earlier (--chiave, --note, --prova) still work, hidden from --help.
 """
 
@@ -61,6 +62,19 @@ def contains_key(file: Path, secret_hex: str) -> bool:
 
 # A code-only update replaces grillo\ alone: new files here need the full package, so a higher BASE.
 NEEDS_BASE = ("nativo/", "modelli.sha256")
+# Not these, in nativo/: the documents, which no code reads, and the sources of the programs, which are not in the
+# package. The programs built from them (nativo/*.exe) are in the repo too, and count.
+PROGRAM_SOURCES = ("nativo/lettore/", "nativo/nvdactl/", "nativo/protetto/")
+SOURCE_SUFFIXES = (".c", ".idl", ".acf", ".manifest", ".ps1")
+
+
+def needs_base(file: str) -> bool:
+    """Whether a change to this file of the repo reaches the installs only with the full package."""
+    if file.startswith("nativo/") and file.endswith(".md"):
+        return False
+    if file.startswith(PROGRAM_SOURCES) and file.endswith(SOURCE_SUFFIXES):
+        return False
+    return file.startswith(NEEDS_BASE)
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -80,7 +94,7 @@ def base_of(text: str) -> int | None:
 
 def base_problem(changed: list[str], old_base: int | None, new_base: int, tag: str) -> str | None:
     """An explanation if files outside grillo\\ changed since the tag but BASE did not; otherwise None."""
-    outside = sorted(f for f in changed if f.startswith(NEEDS_BASE))
+    outside = sorted(f for f in changed if needs_base(f))
     if not outside or old_base is None or new_base > old_base:
         return None
     shown = ", ".join(outside[:5]) + (f" and {len(outside) - 5} more" if len(outside) > 5 else "")
@@ -109,7 +123,8 @@ def check_base(repo: Path = ROOT) -> str | None:
     tag = previous_tag(repo)
     if tag is None:
         return None
-    changed = _git(repo, "diff", "--name-only", f"{tag}..HEAD").splitlines()
+    # --no-renames: of a file moved elsewhere, the old name too.
+    changed = _git(repo, "diff", "--name-only", "--no-renames", f"{tag}..HEAD").splitlines()
     if note := libraries_note(changed, tag):
         print(note)
     old = None

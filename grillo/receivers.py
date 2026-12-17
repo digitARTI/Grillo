@@ -5,7 +5,7 @@
 Some applications (Sonarpad is the case we started from) do not describe to Windows what
 happens: they call the screen reader they know. Here Grillo takes the place of whoever
 receives, on two channels:
-- "nvda": the local service that nvdaControllerClient.dll talks to (see nativo/nvdactl/LEGGIMI.md);
+- "nvda": the local service that nvdaControllerClient.dll talks to (see nativo/nvdactl/README.md);
 - "jaws": the COM object FreedomSci.JawsApi, called by name.
 Both deliver the text to Intake, which puts it in the reader's queue.
 

@@ -23,6 +23,7 @@ import objc
 import AppKit
 from CoreFoundation import CFEqual
 
+from .. import unexpected
 from ..app_modules import programs
 from . import load_now
 
@@ -70,6 +71,7 @@ def attr(el, name: str):
     try:
         err, value = AS.AXUIElementCopyAttributeValue(el, name, None)
     except Exception:
+        unexpected.note()
         return None
     return value if err == 0 else None
 
@@ -89,6 +91,7 @@ def answer(el, name: str):
     try:
         err, value = AS.AXUIElementCopyAttributeValue(el, name, None)
     except Exception:
+        unexpected.note()
         return None
     if err == CANNOT_COMPLETE:
         raise Hung(name)
@@ -101,6 +104,7 @@ def attrs(el, names: list[str], strict: bool = False) -> list:
     try:
         err, values = AS.AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
     except Exception:
+        unexpected.note()
         return [None] * len(names)
     if strict and err == CANNOT_COMPLETE:
         raise Hung(names[0])
@@ -114,6 +118,7 @@ def _is_error(v) -> bool:
     try:
         return AS.AXValueGetType(v) == AS.kAXValueAXErrorType
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -122,6 +127,7 @@ def point(v) -> tuple[float, float] | None:
         ok, p = AS.AXValueGetValue(v, AS.kAXValueCGPointType, None)
         return (p.x, p.y) if ok else None
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -130,6 +136,7 @@ def size(v) -> tuple[float, float] | None:
         ok, s = AS.AXValueGetValue(v, AS.kAXValueCGSizeType, None)
         return (s.width, s.height) if ok else None
     except Exception:
+        unexpected.note()
         return None
 
 
@@ -151,6 +158,7 @@ def pid_of(el) -> int:
     try:
         err, p = AS.AXUIElementGetPid(el, None)
     except Exception:
+        unexpected.note()
         return 0
     return int(p) if err == 0 and p else 0
 
@@ -184,6 +192,7 @@ def same(a, b) -> bool:
     try:
         return bool(CFEqual(a, b))
     except Exception:
+        unexpected.note()
         return a == b
 
 
@@ -194,6 +203,7 @@ def text_range(v) -> tuple[int, int] | None:
     try:
         ok, r = AS.AXValueGetValue(v, AS.kAXValueCFRangeType, None)
     except Exception:
+        unexpected.note()
         return None
     if not ok or r is None:
         return None
@@ -213,6 +223,7 @@ def param(el, name: str, arg):
             arg = AS.AXValueCreate(AS.kAXValueCFRangeType, arg)
         err, value = AS.AXUIElementCopyParameterizedAttributeValue(el, name, arg, None)
     except Exception:
+        unexpected.note()
         return None
     if err != 0 or value is None:
         return None
@@ -225,6 +236,7 @@ def settable(el, name: str) -> bool:
     try:
         err, ok = AS.AXUIElementIsAttributeSettable(el, name, None)
     except Exception:
+        unexpected.note()
         return False
     return err == 0 and bool(ok)
 
@@ -235,6 +247,7 @@ def perform(el, action: str, late: bool = False) -> bool:
     try:
         return AS.AXUIElementPerformAction(el, action) in ((0, CANNOT_COMPLETE) if late else (0,))
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -242,6 +255,7 @@ def set_value(el, name: str, value) -> bool:
     try:
         return AS.AXUIElementSetAttributeValue(el, name, value) == 0
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -250,7 +264,7 @@ def app(pid: int):
     try:
         AS.AXUIElementSetMessagingTimeout(el, TIMEOUT)
     except Exception:
-        pass
+        unexpected.note()
     return el
 
 
@@ -302,7 +316,7 @@ def focused_pid() -> int:
             if err == 0 and p:
                 return int(p)
         except Exception:
-            pass
+            unexpected.note()
     return front_pid()
 
 
@@ -402,6 +416,7 @@ def ancestors() -> set[int]:
         try:
             p = p.parent()
         except Exception:
+            unexpected.note()
             break
     return found
 
@@ -581,6 +596,7 @@ def attr_names(el) -> list[str]:
     try:
         err, names = AS.AXUIElementCopyAttributeNames(el, None)
     except Exception:
+        unexpected.note()
         return []
     return list(names or []) if err == 0 else []
 
@@ -589,5 +605,6 @@ def attr_actions(el) -> list[str]:
     try:
         err, names = AS.AXUIElementCopyActionNames(el, None)
     except Exception:
+        unexpected.note()
         return []
     return list(names or []) if err == 0 else []

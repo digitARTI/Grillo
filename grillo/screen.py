@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 from PIL import Image
 
-from . import command_gate, decider, desktop, ocr, choice, tools
+from . import command_gate, decider, desktop, ocr, choice, tools, unexpected
 from .i18n import _
 from .languages import profile
 from .private_log import said
@@ -167,6 +167,7 @@ def app_of(hwnd: int, title: str) -> str:
     try:
         exe = psutil.Process(desktop.pid(hwnd)).name().lower().removesuffix(".exe")
     except Exception:
+        unexpected.note()
         return "sconosciuta"  # also the file name of the app map (memory.py): it does not change
     if exe in _HOSTS:
         name = re.sub(r"\s*\(.*?\)", "", title).split(" - ")[-1]
@@ -196,6 +197,7 @@ def is_own(hwnd: int) -> bool:
             return pid.value in OWN
         return False
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -212,6 +214,7 @@ def _is_own_mac(w: int) -> bool:
             return True
         return p in ax.ancestors() and OWN_TITLE in desktop.title(w)
     except Exception:
+        unexpected.note()
         return False
 
 
@@ -275,6 +278,7 @@ def capture(hwnd: int | None = None) -> Snapshot:
         title = desktop.title(hwnd)
         wrect = desktop.rect(hwnd)
     except Exception:  # window closed in the meantime
+        unexpected.note()
         return Snapshot(hwnd, "", (0, 0, 1, 1), [], "")
     if MAC:
         return _finish(_capture_mac(hwnd, title, wrect))
@@ -414,6 +418,7 @@ def focused_label() -> str:
     try:
         hit = ax.focused()
     except Exception:
+        unexpected.note()
         return ""
     if not hit:
         return ""
@@ -432,6 +437,7 @@ def _focused(uia) -> str:
         name = (el.CurrentName or "").strip().replace("\n", " ")[:60]
         value = "" if el.CurrentIsPassword else el.GetCurrentPropertyValue(_VALUE)
     except Exception:
+        unexpected.note()
         return ""
     text = f"{kind_name(kind)} «{name or _NO_NAME}»"
     if isinstance(value, str) and value.strip():
@@ -630,6 +636,7 @@ def _by_number(n: int) -> tuple[str, Control | None, str]:
             try:  # a site can reuse the same button for the next step: the name of now counts, if it asks
                 live = " ".join((element.CurrentName or "").split())
             except Exception:
+                unexpected.note()
                 live = ""
             if live and live != name and commits(live, kind):
                 name = live
@@ -788,7 +795,7 @@ def _click(c: Control) -> str:
             el.SetFocus()
             return "uia"
         except Exception:
-            pass
+            unexpected.note()
     invoke = (_INVOKE, U.IUIAutomationInvokePattern, "Invoke")
     select = (_SELECT, U.IUIAutomationSelectionItemPattern, "Select")
     # An item, a row, a tab: a click selects it. Invoke on them is the double click: in Services it opened
@@ -804,6 +811,7 @@ def _click(c: Control) -> str:
                 getattr(pattern.QueryInterface(iface), action)()
                 return "uia"
         except Exception:
+            unexpected.note()
             continue
     # No accessibility command: a real mouse click at the center of the control.
     x, y = (c.rect[0] + c.rect[2]) // 2, (c.rect[1] + c.rect[3]) // 2
@@ -835,7 +843,7 @@ def _point_on_page(el, hwnd: int) -> tuple[int, int] | None:
         if pattern:
             pattern.QueryInterface(U.IUIAutomationScrollItemPattern).ScrollIntoView()
     except Exception:
-        pass  # it does not scroll: where it is now decides
+        unexpected.note()  # it does not scroll: where it is now decides
     try:
         place = None
         for __ in range(8):  # the browser scrolls a little later, and some pages slowly: until it is still
@@ -847,6 +855,7 @@ def _point_on_page(el, hwnd: int) -> tuple[int, int] | None:
             time.sleep(0.1)
         window = desktop.rect(hwnd)
     except Exception:
+        unexpected.note()
         return None
     x, y = (place[0] + place[2]) // 2, (place[1] + place[3]) // 2
     inside = window[0] <= x < window[2] and window[1] <= y < window[3]

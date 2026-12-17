@@ -8,7 +8,6 @@ in bursts: the collector joins them and gives them after CALM seconds of silence
 from the first (for output that does not stop). A key throws away those waiting.
 
 Above is the part that does not depend on Windows; the real module is ConsoleModule, further down.
-Design: docs/superpowers/specs/2026-12-05-console-design.md.
 """
 
 import logging

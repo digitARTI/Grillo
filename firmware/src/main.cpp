@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 digitARTI
-// Grillo: il display dell'assistente vocale.
+// Grillo: the display of the voice assistant.
 //
-// Il PC comanda lo stato via USB seriale (una riga JSON per messaggio, vedi
-// grillo/device.py); il display disegna l'interfaccia e manda indietro i
-// tocchi: tieni premuto per parlare, Annulla / Conferma per le azioni rischiose.
+// The PC sets the state over USB serial (one JSON line per message, see
+// grillo/device.py); the display draws the interface and sends back the
+// touches: hold to speak, Cancel / Confirm for the risky actions.
 //
-// Due disposizioni: a riposo la sfera è al centro con un suggerimento sotto;
-// durante una conversazione scivola a sinistra e a destra compare il testo.
-// L'ESP32 non ha PSRAM: la sfera ha il suo sprite, che si sposta sullo
-// schermo, e il pannello del testo si disegna a strisce.
+// Two layouts: at rest the sphere is in the center with a hint below it;
+// during a conversation it slides to the left and the text appears on the right.
+// The ESP32 has no PSRAM: the sphere has its own sprite, which moves on the
+// screen, and the text panel is drawn in strips.
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -24,11 +24,11 @@
 static LGFX tft;
 static LGFX_Sprite bar(&tft), stage(&tft), card(&tft), strip(&tft);
 
-constexpr const char *FW_VERSION = "0.3";
+constexpr const char *FW_VERSION = "0.4";
 constexpr int W = 320, H = 240, BAR_H = 28;
 constexpr int STAGE_W = 168, STAGE_H = 164;
-constexpr int CENTER_X = (W - STAGE_W) / 2, CENTER_Y = BAR_H;     // sfera al centro
-constexpr int SIDE_X = -4, SIDE_Y = BAR_H + (H - BAR_H - STAGE_H) / 2;  // sfera a sinistra
+constexpr int CENTER_X = (W - STAGE_W) / 2, CENTER_Y = BAR_H;     // sphere in the center
+constexpr int SIDE_X = -4, SIDE_Y = BAR_H + (H - BAR_H - STAGE_H) / 2;  // sphere on the left
 constexpr int CARD_X = 8, CARD_Y = 194, CARD_W = 304, CARD_H = 42;
 constexpr int PANEL_X = 166, PANEL_Y = 34, PANEL_W = 148, PANEL_H = 200, STRIP_H = 40;
 constexpr uint32_t PC_TIMEOUT_MS = 8000, CONVERSATION_MS = 30000;
@@ -37,10 +37,10 @@ constexpr int USER_LINE_H = 15, ANSWER_LINE_H = 19;
 
 enum class State { Waiting, Idle, Listening, Thinking, Speaking, Confirm, Error };
 
-// Icona sotto la sfera al posto del testo: verde ok, gialla al lavoro, rossa problema.
+// Icon below the sphere instead of text: green ok, yellow at work, red problem.
 enum class Icon { None, Mic, Speaker, Check, Dots, Gear, Question, Alert, Cross };
 
-// --- colori -------------------------------------------------------------------
+// --- colors -------------------------------------------------------------------
 
 struct Col {
   float r, g, b;
@@ -57,25 +57,45 @@ static const Col TEXT = {240, 244, 250};
 static const Col MUTED = {128, 142, 166};
 static const Col WHITE = {255, 255, 255};
 
-// Ogni stato ha due tinte sature: la principale e quella verso cui sfuma.
+// Each state has two saturated hues: the main one and the one it fades to.
 struct Pal { Col a, b; };
 
 static Pal palOf(State s) {
   switch (s) {
-    case State::Idle:      return {{20, 230, 200}, {60, 255, 140}};   // verde acqua → menta
-    case State::Listening: return {{0, 205, 255}, {70, 105, 255}};    // ciano → blu elettrico
-    case State::Thinking:  return {{180, 90, 255}, {255, 80, 200}};   // viola → fucsia
-    case State::Speaking:  return {{40, 255, 130}, {190, 255, 60}};   // verde neon → lime
-    case State::Confirm:   return {{255, 184, 0}, {255, 110, 30}};    // ambra → arancio
-    case State::Error:     return {{255, 60, 80}, {255, 40, 160}};    // rosso → rosa
+    case State::Idle:      return {{20, 230, 200}, {60, 255, 140}};   // aqua green → mint
+    case State::Listening: return {{0, 205, 255}, {70, 105, 255}};    // cyan → electric blue
+    case State::Thinking:  return {{180, 90, 255}, {255, 80, 200}};   // purple → fuchsia
+    case State::Speaking:  return {{40, 255, 130}, {190, 255, 60}};   // neon green → lime
+    case State::Confirm:   return {{255, 184, 0}, {255, 110, 30}};    // amber → orange
+    case State::Error:     return {{255, 60, 80}, {255, 40, 160}};    // red → pink
     default:               return {{100, 115, 140}, {80, 90, 125}};
   }
 }
 
-// --- stato ------------------------------------------------------------------------
+// --- language ---------------------------------------------------------------------
+
+// The display's own texts, in Grillo's languages. The PC says which one in its "ping"; the board
+// remembers it in the flash, and speaks English until it has heard one.
+struct Texts {
+  const char *code;  // as in the "lang" field of the ping
+  const char *waiting, *startGrillo, *holdToSpeak;
+  const char *confirmTitle, *cancel, *confirm;
+  const char *tapCrosses, *tapWith;
+  const char *you;
+};
+static const Texts LANGUAGES[] = {
+  {"en", "Waiting for the PC", "Start Grillo on the PC", "Hold the screen and speak",
+   "Confirm?", "Cancel", "Confirm",
+   "Tap the center of each cross", "with a fingertip or a stylus", "YOU"},
+  {"it", "In attesa del PC", "Avvia Grillo sul PC", "Tieni premuto lo schermo e parla",
+   "Confermi?", "Annulla", "Conferma",
+   "Tocca il centro di ogni crocetta", "con la punta del dito o un pennino", "TU"}};
+static const Texts *texts = &LANGUAGES[0];
+
+// --- state ------------------------------------------------------------------------
 
 static State state = State::Waiting;
-static String statusMsg = "In attesa del PC";
+static String statusMsg = texts->waiting;
 static Pal pal = palOf(State::Waiting);
 static float level = 0, levelShown = 0, bars[BARS];
 static uint32_t lastRx = 0, lastHello = 0, lastConversation = 0;
@@ -85,24 +105,24 @@ static uint32_t iconSince = 0;
 static String clockText, statsText;
 static bool barDirty = true;
 
-// Conversazione: ultima domanda e ultima risposta.
+// Conversation: last question and last answer.
 static String userText, answerText;
 static std::vector<String> userLines, answerLines;
-static int answerTotal = 0;      // caratteri (code point) della risposta
-static float answerReveal = 0;   // quanti ne sono già visibili
+static int answerTotal = 0;      // characters (code points) of the answer
+static float answerReveal = 0;   // how many are already visible
 
-// Disposizione: 0 = sfera al centro, 1 = sfera a sinistra e testo a destra.
+// Layout: 0 = sphere in the center, 1 = sphere on the left and text on the right.
 static float layoutT = 0;
 static int stageX = CENTER_X, stageY = CENTER_Y;
-static bool stageShown = false, cardShown = false, panelShown = false;
-static int panelFirst = -1, panelLine = -1;  // finestra e riga in scrittura dell'ultimo disegno
+static bool stageShown = false, cardShown = false, cardDirty = false, panelShown = false;
+static int panelFirst = -1, panelLine = -1;  // window and line being written in the last drawing
 
 struct Rect { int x, y, w, h; bool hit(int px, int py) const { return px >= x && px < x + w && py >= y && py < y + h; } };
 static const Rect BTN_NO = {32, 164, 120, 44}, BTN_YES = {168, 164, 120, 44};
-static int pressedBtn = 0;  // 0 nessuno, -1 annulla, 1 conferma
+static int pressedBtn = 0;  // 0 none, -1 cancel, 1 confirm
 static bool confirmDirty = false, touching = false, talkSent = false;
 
-// --- testo UTF-8 ----------------------------------------------------------------
+// --- UTF-8 text ----------------------------------------------------------------
 
 static int cpCount(const String &s) {
   int n = 0;
@@ -118,7 +138,7 @@ static String cpPrefix(const String &s, int n) {
   return s.substring(0, i);
 }
 
-// Divide il testo in righe che stanno in maxW pixel, andando a capo tra le parole.
+// Splits the text into lines that fit in maxW pixels, breaking between words.
 static std::vector<String> wrap(LGFX_Sprite &g, const String &text, int maxW) {
   std::vector<String> lines;
   String line, word;
@@ -143,7 +163,7 @@ static bool conversationActive(uint32_t now) {
   return (userText.length() || answerText.length()) && now - lastConversation < CONVERSATION_MS;
 }
 
-// --- barra in alto ----------------------------------------------------------------
+// --- top bar ----------------------------------------------------------------
 
 static void drawLogo(LGFX_Sprite &g, float x, float y, Pal p) {
   for (int side = -1; side <= 1; side += 2) {
@@ -181,7 +201,7 @@ static void renderBar() {
   bar.pushSprite(0, 0);
 }
 
-// --- icone di stato ---------------------------------------------------------------------
+// --- state icons ---------------------------------------------------------------------
 
 static Icon parseIcon(const char *s) {
   static const struct { const char *name; Icon icon; } NAMES[] = {
@@ -207,9 +227,9 @@ static void setIcon(Icon i) {
 }
 
 static const Col GREEN = {60, 255, 140}, YELLOW = {255, 205, 40}, RED = {255, 70, 90};
-static const Col SPENTA = {44, 54, 74};  // spia spenta
+static const Col LIGHT_OFF = {44, 54, 74};  // a light that is off
 
-// I disegni delle spie, centrati in (x, y), circa 14 px.
+// The drawings of the lights, centered in (x, y), about 14 px.
 static void glyphPc(LGFX_Sprite &g, float x, float y, uint16_t c) {
   g.fillSmoothRoundRect(x - 6, y - 5, 12, 8, 1, c);
   g.fillRect(x - 4.5f, y - 3.5f, 9, 5, BG.c565());
@@ -228,7 +248,7 @@ static void glyphMic(LGFX_Sprite &g, float x, float y, uint16_t c) {
 }
 
 static void glyphDots(LGFX_Sprite &g, float x, float y, Col c, bool on, float t) {
-  for (int k = 0; k < 3; k++) {  // accesi in sequenza quando la spia è attiva
+  for (int k = 0; k < 3; k++) {  // lit in sequence when the light is on
     float b = on ? 0.35f + 0.65f * fmaxf(0, sinf(t * 6 - k * 0.9f)) : 1;
     g.drawSpot(x - 5 + k * 5, y, on ? 1.4f + 0.7f * b : 1.6f, mixc(BG, c, b).c565());
   }
@@ -268,36 +288,36 @@ static void glyphResult(LGFX_Sprite &g, float x, float y, uint16_t c, Icon i) {
       g.setTextColor(c);
       g.drawString("?", x, y + 1);
       break;
-    default:  // punto esclamativo
+    default:  // exclamation mark
       g.drawWideLine(x, y - 5.5f, x, y + 1, 1.1f, c);
       g.drawSpot(x, y + 4.8f, 1.4f, c);
   }
 }
 
-// Cruscotto: sei spie in fila sotto la sfera, accese a seconda dello stato.
+// Dashboard: six lights in a row below the sphere, lit according to the state.
 static void drawDashboard(LGFX_Sprite &g, float cx, float y, float t, uint32_t now) {
-  // Spunta, croce e punto di domanda sono di passaggio: dopo 2,5 s la spia si spegne.
+  // Check, cross and question mark are temporary: after 2.5 s the light goes off.
   if ((icon == Icon::Check || icon == Icon::Cross || icon == Icon::Question) && now - iconSince > 2500)
     setIcon(defaultIcon(state));
 
   bool waiting = state == State::Waiting;
   bool result = icon == Icon::Check || icon == Icon::Cross || icon == Icon::Question || icon == Icon::Alert;
   Col resultCol = icon == Icon::Check ? GREEN : icon == Icon::Question ? YELLOW : RED;
-  struct Spia { bool on; Col c; } spie[6] = {
-    {!waiting || sinf(t * 5) > 0, waiting ? RED : GREEN},  // PC: rossa lampeggiante se scollegato
+  struct Light { bool on; Col c; } lights[6] = {
+    {!waiting || sinf(t * 5) > 0, waiting ? RED : GREEN},  // PC: blinking red if disconnected
     {state == State::Listening, GREEN},
     {icon == Icon::Dots, YELLOW},
     {icon == Icon::Gear, YELLOW},
     {state == State::Speaking, GREEN},
     {result, resultCol},
   };
-  // Appena una spia si accende fa un piccolo lampo.
+  // When a light comes on it gives a small flash.
   float flash = 1 + 0.6f * fmaxf(0, 1 - (now - iconSince) / 250.f);
 
   for (int i = 0; i < 6; i++) {
     float x = cx - 60 + i * 24;
-    const Spia &s = spie[i];
-    Col c = s.on ? s.c : SPENTA;
+    const Light &s = lights[i];
+    Col c = s.on ? s.c : LIGHT_OFF;
     if (s.on) {
       float k = (i == 0 ? 0.28f : 0.38f) * (i == 5 || i == 2 || i == 3 ? flash : 1);
       lgfx::rgb888_t halo[] = {mixc(BG, s.c, fminf(k, 0.7f)).c888(), BG.c888()};
@@ -315,7 +335,7 @@ static void drawDashboard(LGFX_Sprite &g, float cx, float y, float t, uint32_t n
   }
 }
 
-// --- la sfera ------------------------------------------------------------------------
+// --- the sphere ------------------------------------------------------------------------
 
 static float noise(int i, float t) {
   return 0.5f + 0.25f * sinf(i * 1.7f + t * 9.1f) + 0.25f * cosf(i * 0.63f - t * 5.3f);
@@ -329,7 +349,7 @@ static void drawAntennae(float cx, float cy, float r, float t) {
     float xc = cx + side * r * 0.55f, yc = cy - r - 20;
     float x1 = cx + side * (r * 1.0f + wob), y1 = cy - r - 30 + fabsf(wob);
     float px = x0, py = y0;
-    for (int k = 1; k <= 8; k++) {  // curva di Bézier quadratica, sempre più sottile
+    for (int k = 1; k <= 8; k++) {  // quadratic Bézier curve, thinner and thinner
       float u = k / 8.f, a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, d = u * u;
       float nx = a * x0 + b * xc + d * x1, ny = a * y0 + b * yc + d * y1;
       stage.drawWedgeLine(px, py, nx, ny, 1.7f - (k - 1) * 0.11f, 1.7f - k * 0.11f, mixc(pal.a, pal.b, u).c565());
@@ -341,7 +361,7 @@ static void drawAntennae(float cx, float cy, float r, float t) {
 }
 
 static void drawOrbit(float cx, float cy, float r, float t, bool front) {
-  // Tre particelle su ellissi inclinate, con la scia: davanti o dietro la sfera.
+  // Three particles on tilted ellipses, with a trail: in front of or behind the sphere.
   for (int k = 0; k < 3; k++) {
     float tilt = k * 1.047f + 0.3f, ca = cosf(tilt), sa = sinf(tilt);
     float rx = r + 20, ry = (r + 20) * 0.36f;
@@ -377,12 +397,12 @@ static void renderStage(uint32_t now, int x, int y) {
 
   stage.fillSprite(BG.c565());
 
-  // Alone di fondo, dalla tinta principale a quella secondaria.
+  // Background glow, from the main hue to the secondary one.
   float glowK = state == State::Waiting ? 0.1f : 0.32f + lv * 0.18f;
   lgfx::rgb888_t glow[] = {mixc(BG, pal.a, glowK).c888(), mixc(BG, pal.b, glowK * 0.45f).c888(), BG.c888()};
   stage.drawGradientSpot(cx, cy, 66 + lv * 8, stage.createGradient(glow));
 
-  // Anello di barre radiali: onda lenta a riposo, voce quando ascolta o parla.
+  // Ring of radial bars: a slow wave at rest, the voice when it listens or speaks.
   bool ring = state == State::Idle || state == State::Listening || state == State::Speaking || state == State::Error;
   lgfx::rgb888_t barGrad[] = {mixc(BG, pal.a, 0.7f).c888(), pal.a.c888(), mixc(pal.b, WHITE, 0.25f).c888()};
   for (int i = 0; i < BARS; i++) {
@@ -400,7 +420,7 @@ static void renderStage(uint32_t now, int x, int y) {
   if (state == State::Thinking) drawOrbit(cx, cy, r, t, false);
   if (state != State::Waiting) drawAntennae(cx, cy, r, t);
 
-  // La sfera: quasi bianca al centro, tinta principale, bordo nella secondaria.
+  // The sphere: almost white in the center, the main hue, the edge in the secondary one.
   lgfx::rgb888_t core[] = {mixc(pal.a, WHITE, 0.55f).c888(), pal.a.c888(), pal.b.c888(), mixc(pal.b, BG, 0.25f).c888()};
   stage.drawGradientSpot(cx, cy, r, stage.createGradient(core));
   lgfx::rgb888_t shine[] = {mixc(pal.a, WHITE, 0.9f).c888(), mixc(pal.a, WHITE, 0.5f).c888()};
@@ -410,7 +430,7 @@ static void renderStage(uint32_t now, int x, int y) {
 
   drawDashboard(stage, cx, STAGE_H - 10, t, now);
 
-  // Lo sprite si sposta: ripulisce la parte di schermo che lascia libera.
+  // The sprite moves: it cleans the part of the screen it leaves free.
   if (stageShown) {
     uint16_t bg = BG.c565();
     if (x < stageX) tft.fillRect(x + STAGE_W, stageY, stageX - x, STAGE_H, bg);
@@ -422,7 +442,7 @@ static void renderStage(uint32_t now, int x, int y) {
   stageX = x, stageY = y, stageShown = true;
 }
 
-// --- suggerimento sotto la sfera (disposizione centrale) ------------------------------
+// --- hint below the sphere (central layout) ------------------------------
 
 static void renderCard() {
   card.fillSprite(BG.c565());
@@ -430,12 +450,12 @@ static void renderCard() {
   card.fillSmoothRoundRect(1, 1, CARD_W - 2, CARD_H - 2, 13, SURFACE.c565());
   card.setTextDatum(textdatum_t::middle_center);
   card.setTextColor(MUTED.c565());
-  card.drawString(state == State::Waiting ? "Avvia Grillo sul PC" : "Tieni premuto lo schermo e parla",
+  card.drawString(state == State::Waiting ? texts->startGrillo : texts->holdToSpeak,
                   CARD_W / 2, CARD_H / 2);
   card.pushSprite(CARD_X, CARD_Y);
 }
 
-// --- pannello della conversazione (disposizione laterale) ------------------------------
+// --- conversation panel (side layout) ------------------------------
 
 static int answerTop() {
   int shownUser = min<int>(userLines.size(), 3);
@@ -444,7 +464,7 @@ static int answerTop() {
 
 static int answerRows() { return (PANEL_H - answerTop() - 22) / ANSWER_LINE_H; }
 
-// Righe della risposta da mostrare: durante la scrittura la finestra segue il testo.
+// Lines of the answer to show: during the writing the window follows the text.
 static void answerWindow(int &first, int &line) {
   int budget = (int)answerReveal, used = 0;
   line = 0;
@@ -463,7 +483,7 @@ static void setUserText(const String &text) {
   strip.loadFont(font_small);
   userLines = wrap(strip, text, PANEL_W - 28);
   strip.unloadFont();
-  panelFirst = -1;  // da ridisegnare tutto
+  panelFirst = -1;  // to be redrawn in full
 }
 
 static void setAnswerText(const String &text) {
@@ -472,7 +492,7 @@ static void setAnswerText(const String &text) {
   answerLines = wrap(strip, text, PANEL_W - 28);
   strip.unloadFont();
   answerTotal = cpCount(text);
-  answerReveal = 0;  // si scrive una lettera alla volta
+  answerReveal = 0;  // written one letter at a time
   panelFirst = -1;
 }
 
@@ -486,11 +506,11 @@ static void drawPanelStrip(int y0) {
 
   g.setTextDatum(textdatum_t::top_left);
   int shownUser = min<int>(userLines.size(), 3);
-  if (shownUser) {  // la domanda, in piccolo
+  if (shownUser) {  // the question, in small letters
     g.loadFont(font_small);
     if (visible(10, 16)) {
       g.setTextColor(MUTED.c565());
-      g.drawString("TU", 14, 12 + dy);
+      g.drawString(texts->you, 14, 12 + dy);
     }
     g.setTextColor(mixc(TEXT, MUTED, 0.4f).c565());
     for (int i = 0; i < shownUser; i++) {
@@ -503,7 +523,7 @@ static void drawPanelStrip(int y0) {
     g.unloadFont();
   }
 
-  if (!answerLines.empty()) {  // la risposta, con la barretta colorata a sinistra
+  if (!answerLines.empty()) {  // the answer, with the small colored bar on the left
     int top = answerTop(), first, line;
     answerWindow(first, line);
     const Pal sp = palOf(State::Speaking);
@@ -533,7 +553,7 @@ static void drawPanelStrip(int y0) {
   g.pushSprite(PANEL_X, PANEL_Y + y0);
 }
 
-// Ridisegna solo le strisce che cambiano: tutte se la finestra scorre, altrimenti la riga in scrittura.
+// Redraws only the strips that change: all if the window scrolls, otherwise the line being written.
 static void renderPanel(bool full) {
   int first, line;
   answerWindow(first, line);
@@ -548,9 +568,9 @@ static void renderPanel(bool full) {
   panelFirst = first, panelLine = line;
 }
 
-// --- conferma ---------------------------------------------------------------------
+// --- confirmation ---------------------------------------------------------------------
 
-// Lo schermo intero non sta in RAM: la conferma si disegna a strisce di 40 righe.
+// The whole screen does not fit in RAM: the confirmation is drawn in strips of 40 rows.
 static void drawConfirm(LGFX_Sprite &g, int dy) {
   const Pal p = palOf(State::Confirm);
   const Col dim = {3, 5, 10};
@@ -569,7 +589,7 @@ static void drawConfirm(LGFX_Sprite &g, int dy) {
   g.loadFont(font_big);
   g.setTextDatum(textdatum_t::middle_left);
   g.setTextColor(TEXT.c565());
-  g.drawString("Confermi?", 74, 68 + dy);
+  g.drawString(texts->confirmTitle, 74, 68 + dy);
   g.unloadFont();
 
   g.loadFont(font_body);
@@ -579,7 +599,7 @@ static void drawConfirm(LGFX_Sprite &g, int dy) {
   for (size_t i = 0; i < lines.size() && i < 3; i++) g.drawString(lines[i], 34, 96 + i * 20 + dy);
   g.unloadFont();
 
-  // Pulsanti a pillola: Annulla col bordo, Conferma pieno con sfumatura.
+  // Pill buttons: Cancel with a border, Confirm filled.
   Col noBorder = pressedBtn == -1 ? MUTED : BORDER;
   g.fillSmoothRoundRect(BTN_NO.x, BTN_NO.y + dy, BTN_NO.w, BTN_NO.h, 22, mixc(noBorder, WHITE, 0.15f).c565());
   g.fillSmoothRoundRect(BTN_NO.x + 1, BTN_NO.y + 1 + dy, BTN_NO.w - 2, BTN_NO.h - 2, 21,
@@ -589,9 +609,9 @@ static void drawConfirm(LGFX_Sprite &g, int dy) {
   g.loadFont(font_title);
   g.setTextDatum(textdatum_t::middle_center);
   g.setTextColor(TEXT.c565());
-  g.drawString("Annulla", BTN_NO.x + BTN_NO.w / 2, BTN_NO.y + BTN_NO.h / 2 + 1 + dy);
+  g.drawString(texts->cancel, BTN_NO.x + BTN_NO.w / 2, BTN_NO.y + BTN_NO.h / 2 + 1 + dy);
   g.setTextColor(lgfx::color565(40, 20, 0));
-  g.drawString("Conferma", BTN_YES.x + BTN_YES.w / 2, BTN_YES.y + BTN_YES.h / 2 + 1 + dy);
+  g.drawString(texts->confirm, BTN_YES.x + BTN_YES.w / 2, BTN_YES.y + BTN_YES.h / 2 + 1 + dy);
   g.unloadFont();
 }
 
@@ -606,7 +626,7 @@ static void renderConfirm() {
   full.deleteSprite();
 }
 
-// --- seriale ------------------------------------------------------------------------
+// --- serial ------------------------------------------------------------------------
 
 static void send(const char *json) { Serial.println(json); }
 
@@ -627,7 +647,7 @@ static void redrawAll() {
 
 static void setState(State s, const String &msg) {
   bool wasConfirm = state == State::Confirm;
-  if ((s == State::Waiting) != (state == State::Waiting)) barDirty = true, cardShown = false;  // cambia anche il suggerimento
+  if ((s == State::Waiting) != (state == State::Waiting)) barDirty = true, cardShown = false;  // the hint changes too
   state = s;
   statusMsg = msg;
   if (s != State::Idle && s != State::Waiting) lastConversation = millis();
@@ -640,7 +660,39 @@ static void setState(State s, const String &msg) {
   if (s == State::Listening || s == State::Thinking) level = 0;
 }
 
-// Calibrazione del touch: crocette agli angoli, i valori restano nella flash.
+// Takes the language with this code; false if it is not known (or is already the current one).
+static bool takeLanguage(const char *code) {
+  for (auto &l : LANGUAGES) {
+    if (strcmp(code, l.code) || &l == texts) continue;
+    if (state == State::Waiting) statusMsg = l.waiting;
+    texts = &l;
+    return true;
+  }
+  return false;
+}
+
+static void loadLanguage() {
+  Preferences prefs;
+  prefs.begin("grillo", true);
+  takeLanguage(prefs.getString("lang", "").c_str());
+  prefs.end();
+}
+
+// The language in the PC's ping: "" from a PC that does not send it, and nothing changes. The flash is
+// written only here, when the language changes.
+static void setLanguage(const char *code) {
+  if (!takeLanguage(code)) return;
+  Preferences prefs;
+  prefs.begin("grillo", false);
+  prefs.putString("lang", code);
+  prefs.end();
+  // What is on screen is drawn again with the new texts.
+  cardDirty = true;
+  panelFirst = -1;
+  if (state == State::Confirm) confirmDirty = true;
+}
+
+// Touch calibration: crosses in the corners; the values stay in the flash.
 static void loadTouchCalibration() {
   Preferences prefs;
   uint16_t cal[8];
@@ -654,9 +706,9 @@ static void calibrateTouch() {
   tft.loadFont(font_body);
   tft.setTextDatum(textdatum_t::middle_center);
   tft.setTextColor(TEXT.c565(), BG.c565());
-  tft.drawString("Tocca il centro di ogni crocetta", W / 2, H / 2 - 10);
+  tft.drawString(texts->tapCrosses, W / 2, H / 2 - 10);
   tft.setTextColor(MUTED.c565(), BG.c565());
-  tft.drawString("con la punta del dito o un pennino", W / 2, H / 2 + 12);
+  tft.drawString(texts->tapWith, W / 2, H / 2 + 12);
   tft.unloadFont();
   uint16_t cal[8];
   tft.calibrateTouch(cal, palOf(State::Idle).a.c565(), BG.c565(), 14);
@@ -690,12 +742,13 @@ static void handleLine(const String &line) {
   } else if (!strcmp(t, "calibrate")) {
     calibrateTouch();
   } else if (!strcmp(t, "ping")) {
+    setLanguage(doc["lang"] | "");
     String clk = doc["time"] | "";
     String stats;
     if (doc["cpu"].is<int>()) stats = "CPU " + String((int)doc["cpu"]) + "%   RAM " + String((int)doc["ram"]) + "%";
     if (clk != clockText || stats != statsText) { clockText = clk; statsText = stats; barDirty = true; }
   }
-  // Qualsiasi messaggio dice che il PC c'è.
+  // Any message says that the PC is there.
   if (state == State::Waiting) setState(State::Idle, ""), setIcon(Icon::None);
 }
 
@@ -709,7 +762,7 @@ static void pollSerial() {
   uint32_t now = millis();
   if (state != State::Waiting && now - lastRx > PC_TIMEOUT_MS) {
     if (state == State::Confirm) setState(State::Idle, "");
-    setState(State::Waiting, "In attesa del PC");
+    setState(State::Waiting, texts->waiting);
     setIcon(Icon::None);
   }
   if (state == State::Waiting && now - lastHello > 2000) {
@@ -728,7 +781,7 @@ static void pollTouch() {
   if (tft.getTouch(&tp) > 0) { hits++; misses = 0; lx = tp.x; ly = tp.y; }
   else { misses++; hits = 0; }
 
-  if (!touching && hits >= 2) {  // pressione stabile
+  if (!touching && hits >= 2) {  // steady press
     touching = true;
     if (state == State::Confirm) {
       pressedBtn = BTN_YES.hit(lx, ly) ? 1 : BTN_NO.hit(lx, ly) ? -1 : 0;
@@ -737,7 +790,7 @@ static void pollTouch() {
       send("{\"t\":\"talk\",\"s\":\"down\"}");
       talkSent = true;
     }
-  } else if (touching && misses >= 3) {  // rilascio
+  } else if (touching && misses >= 3) {  // release
     touching = false;
     if (talkSent) {
       send("{\"t\":\"talk\",\"s\":\"up\"}");
@@ -750,14 +803,14 @@ static void pollTouch() {
 
 // --- LED --------------------------------------------------------------------------
 
-static void setLed(Col c, float f) {  // LED RGB sul retro, attivo basso e soffuso
+static void setLed(Col c, float f) {  // RGB LED on the back, active low and dimmed
   f = constrain(f, 0.f, 1.f) * 0.12f;
   analogWrite(PIN_LED_R, 255 - int(c.r * f));
   analogWrite(PIN_LED_G, 255 - int(c.g * f));
   analogWrite(PIN_LED_B, 255 - int(c.b * f));
 }
 
-// --- avvio --------------------------------------------------------------------------
+// --- startup --------------------------------------------------------------------------
 
 void setup() {
   Serial.begin(115200);
@@ -769,6 +822,7 @@ void setup() {
   tft.setRotation(1);
   tft.setBrightness(200);
   loadTouchCalibration();
+  loadLanguage();
   tft.fillScreen(BG.c565());
   for (auto *s : {&bar, &stage, &card, &strip}) s->setColorDepth(16);
   bar.createSprite(W, BAR_H);
@@ -796,13 +850,13 @@ void loop() {
   float dt = min<uint32_t>(now - lastTick, 100);
   lastTick = now;
 
-  // I colori sfumano in qualche fotogramma verso quelli dello stato nuovo.
+  // The colors fade in a few frames to those of the new state.
   Pal target = palOf(state);
   Col prev = pal.a;
   pal = {mixc(pal.a, target.a, 0.14f), mixc(pal.b, target.b, 0.14f)};
   if (fabsf(prev.r - pal.a.r) + fabsf(prev.g - pal.a.g) + fabsf(prev.b - pal.a.b) > 1.5f) barDirty = true;
 
-  // Cambio di disposizione: prima si libera lo spazio, poi la sfera scivola.
+  // Change of layout: first the space is cleared, then the sphere slides.
   bool side = conversationActive(now);
   if (side && cardShown) { tft.fillRect(CARD_X, CARD_Y, CARD_W, CARD_H, BG.c565()); cardShown = false; }
   if (!side && panelShown) { tft.fillRect(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, BG.c565()); panelShown = false; }
@@ -813,10 +867,10 @@ void loop() {
 
   if (barDirty) { barDirty = false; renderBar(); }
 
-  if (layoutT == 0 && !cardShown) { renderCard(); cardShown = true; }
+  if (layoutT == 0 && (!cardShown || cardDirty)) { renderCard(); cardShown = true; cardDirty = false; }
   if (layoutT == 1) {
     bool revealing = answerReveal < answerTotal;
-    if (revealing) answerReveal = min<float>(answerTotal, answerReveal + dt * 0.045f);  // ~45 caratteri al secondo
+    if (revealing) answerReveal = min<float>(answerTotal, answerReveal + dt * 0.045f);  // ~45 characters per second
     if (!panelShown || panelFirst < 0) { renderPanel(true); panelShown = true; }
     else if (revealing) renderPanel(false);
   }

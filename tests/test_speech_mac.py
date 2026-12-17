@@ -119,3 +119,60 @@ def test_the_apple_voice_speaks_from_the_voice_thread():
 def test_the_apple_voice_goes_faster_with_the_reader_speed():
     factors = [apple_voice._factor(v) for v in range(-10, 11)]
     assert factors == sorted(factors) and factors[0] == 0.5 and factors[-1] == 2 and apple_voice._factor(0) == 1
+
+
+# --- Piper that takes long to load ---------------------------------------------------------------
+
+@pytest.fixture
+def slow_piper(settings, monkeypatch):
+    """Piper loads when the test says so; meanwhile there is the Apple voice (fake)."""
+    settings["reader.engine"] = "piper"
+    monkeypatch.setattr(speech, "PIPER_WAIT", 0.05)
+    arrived, backup = threading.Event(), []
+    piper = FakePiper()
+
+    def load(self):
+        arrived.wait(10)
+        self._piper_cfg, self._piper_name = (lambda **k: None), "Piper finto"
+        return load.gives
+
+    load.gives = piper
+
+    def synthesize(text, rate, hz):
+        backup.append(text)
+        return np.full(hz // 100, 1000, np.int16)
+
+    monkeypatch.setattr(speech.Speaker, "_load_piper", load)
+    monkeypatch.setattr(apple_voice, "synthesize", synthesize)
+    monkeypatch.setattr(apple_voice, "voice_name", lambda: "Alice finta")
+    yield arrived, backup, piper, load
+    arrived.set()
+
+
+def _until(check, seconds=3.0) -> bool:
+    end = time.monotonic() + seconds
+    while not check() and time.monotonic() < end:
+        time.sleep(0.01)
+    return bool(check())
+
+
+def test_while_piper_loads_the_backup_voice_speaks(slow_piper):
+    arrived, backup, piper, _ = slow_piper
+    speaker = speech.Speaker(mute=True)
+    assert speaker._ready.wait(2) and speaker.engine == "apple"
+    speaker.say("ciao")
+    assert _said(speaker, "ciao") and "ciao" in backup and "ciao" not in piper.synthesized
+    arrived.set()
+    assert _until(lambda: speaker.engine == "piper")
+    speaker.say("ciao")   # in memory with the other voice: it must not come from there
+    assert _until(lambda: "ciao" in piper.synthesized)
+
+
+def test_if_piper_then_fails_the_backup_voice_stays(slow_piper):
+    arrived, backup, _, load = slow_piper
+    load.gives = None
+    speaker = speech.Speaker(mute=True)
+    assert speaker._ready.wait(2)
+    arrived.set()
+    speaker.say("dopo")
+    assert _said(speaker, "dopo") and "dopo" in backup and speaker.engine == "apple"
