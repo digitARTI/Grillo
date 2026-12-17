@@ -213,6 +213,7 @@ another reader already open.
 
 - [Frequently asked questions](docs/faq.md): other screen readers, the unsigned installer, privacy, services, disk
   space, uninstalling, languages, braille, reporting a problem.
+- [Safety and testing](docs/safety-and-testing.md): what Grillo installs, what leaves the PC, what has been tried.
 - [The screen reader](docs/reader.md): commands, voice, web pages, screen review, braille display.
 - [The assistant and the whole application](docs/assistant.md): how the processes work together, tools,
   confirmations, supported services.

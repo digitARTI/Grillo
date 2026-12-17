@@ -219,6 +219,7 @@ avvisa a voce all'avvio se trova un altro lettore già aperto.
 
 La guida in italiano:
 
+- [Sicurezza e prove](docs/it/sicurezza-e-prove.md): che cosa installa Grillo, che cosa esce dal PC, che cosa è stato provato.
 - [Il lettore di schermo](docs/it/lettore.md): comandi, voce, pagine web, revisione dello schermo, barra braille.
 - [L'assistente e l'applicazione intera](docs/it/assistente.md): come lavorano insieme i processi,
   strumenti, conferme, servizi supportati.
