@@ -162,7 +162,18 @@ def test_at_most_four():
     w = ProgressWatch()
     for n in range(5):
         w.look([look(5, window=n)], float(n))
+        w.look([look(6, window=n)], n + 0.5)
     assert w.tracked() == {1, 2, 3, 4}
+
+
+def test_a_bar_that_stands_still_or_has_ended_is_not_tracked():
+    w = ProgressWatch()
+    run(w, (0, 60), (1, 60))
+    assert not w.tracked()          # looked at only when its window is searched
+    run(w, (2, 62))
+    assert w.tracked() == {W}
+    run(w, (6, 100), (7, 100))
+    assert not w.tracked()
 
 
 def test_a_window_without_bars_is_not_tracked():

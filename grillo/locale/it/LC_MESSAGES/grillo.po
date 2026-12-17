@@ -798,6 +798,10 @@ msgstr "Comando"
 msgid "Commands"
 msgstr "Comandi"
 
+#: grillo/progress.py
+msgid "Completed"
+msgstr "Completato"
+
 #: grillo/overlay.py
 msgid "Confirm"
 msgstr "Conferma"
@@ -2538,6 +2542,10 @@ msgid "Only 60 seconds for this chart"
 msgstr "Solo 60 secondi per questo grafico"
 
 #: grillo/settings.py
+msgid "Only the end"
+msgstr "Solo la fine"
+
+#: grillo/settings.py
 msgid ""
 "Only with Grillo installed for all the users. When a Windows prompt asks for permission, a "
 "reduced Grillo reads it with your voice and your braille display."
@@ -2581,6 +2589,10 @@ msgstr ""
 #: grillo/commands.py
 msgid "Opens this window, with all the commands divided by topic."
 msgstr "Apre questa finestra, con tutti i comandi divisi per argomento."
+
+#: grillo/progress.py
+msgid "Operation in progress"
+msgstr "Operazione in corso"
 
 #: grillo/settings.py
 msgid "Other service compatible with OpenAI"
@@ -2744,6 +2756,15 @@ msgstr "Processi:"
 #: grillo/installa.py
 msgid "Progress"
 msgstr "Avanzamento"
+
+#: grillo/progress.py
+#, python-brace-format
+msgid "Progress bar gone at {percent}"
+msgstr "Barra di avanzamento scomparsa al {percent}"
+
+#: grillo/settings.py
+msgid "Progress of operations"
+msgstr "Avanzamento delle operazioni"
 
 #: grillo/settings.py
 msgid "Pronounce common English words correctly"
@@ -3393,6 +3414,11 @@ msgstr "Diviso a {time}"
 msgid "Spoken command threshold"
 msgstr "Soglia dei comandi detti"
 
+#: grillo/progress.py
+#, python-brace-format
+msgid "Stalled at {percent}"
+msgstr "Fermo al {percent}"
+
 #: grillo/settings.py
 msgid "Standard HID"
 msgstr "Standard HID"
@@ -4036,6 +4062,10 @@ msgstr "La finestra è cambiata: revisione annullata"
 msgid "The window has changed: screen review closed"
 msgstr "La finestra è cambiata: revisione chiusa"
 
+#: grillo/progress.py
+msgid "The window of the operation closed"
+msgstr "Finestra dell'operazione chiusa"
+
 #: grillo/ui/windows.py
 msgid ""
 "The words the voice gets wrong, and how to say them. \"Exact match\" applies only to the word "
@@ -4457,6 +4487,10 @@ msgstr "Voce ed eco"
 msgid "Voice engine"
 msgstr "Motore della voce"
 
+#: grillo/settings.py
+msgid "Voice every 10%"
+msgstr "Voce ogni 10%"
+
 #: grillo/updater.py
 #, python-brace-format
 msgid "Voice ready: {names}. You choose it in the settings, under Reader voice or Assistant voice."
@@ -4496,6 +4530,10 @@ msgstr "Volume"
 #, python-brace-format
 msgid "Volume {value}"
 msgstr "Volume {value}"
+
+#: grillo/progress.py
+msgid "Wait over"
+msgstr "Attesa terminata"
 
 #: grillo/__main__.py
 msgid "Wait until I have finished, then start a new conversation."
@@ -4538,6 +4576,10 @@ msgstr "mercoledì"
 #: grillo/ui/guide.py
 msgid "Welcome to Grillo"
 msgstr "Benvenuto in Grillo"
+
+#: grillo/settings.py
+msgid "What Grillo says by itself of the progress bars: a copy, an installation."
+msgstr "Che cosa dice Grillo da solo delle barre di avanzamento: una copia, un'installazione."
 
 #: grillo/settings.py
 msgid ""
@@ -6510,7 +6552,7 @@ msgstr ""
 "{path} non è stato creato dall'attività di Grillo: non è cambiato niente. Deve toglierlo un "
 "amministratore (basta reinstallare Grillo)."
 
-#: grillo/app_modules/teracopy.py
+#: grillo/app_modules/teracopy.py grillo/progress.py
 #, python-brace-format
 msgid "{percent} percent"
 msgstr "{percent} per cento"

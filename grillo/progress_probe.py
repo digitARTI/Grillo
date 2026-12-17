@@ -96,7 +96,7 @@ class Probe:
             return Look(hwnd, _title(hwnd), front, True, False)
         if bars:
             self._with_bars.add(hwnd)
-        # At the end the window may say how it went.
-        ending = had and not bars or any(b.percent is not None and b.percent >= 100 for b in bars)
-        found = events.window_texts(hwnd) if texts or ending else ()
+        # The first time, to know them; and at the end, when the window may say how it went.
+        changed = had != bool(bars) or any(b.percent is not None and b.percent >= 100 for b in bars)
+        found = events.window_texts(hwnd) if texts or changed else ()
         return Look(hwnd, _title(hwnd), front, True, True, tuple(bars), found)

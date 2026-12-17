@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The reader's long waits (Windows): when to look at the progress bars, and how what they say reaches the voice and
+the braille bar. What to say is decided in progress.py; who asks the programs is progress_probe.py, on its own thread."""
+
+import ctypes
+import logging
+import time
+from ctypes import wintypes
+
+from . import platform
+from .private_log import said
+from .progress import Look, ProgressWatch
+from .settings import read
+
+log = logging.getLogger("grillo.reader")
+
+SEARCH_EVERY = 5.0     # seconds between two searches for a bar in the window in front: one without a percentage
+                       # sends no event
+SLOW_SEARCH = 0.2      # seconds: a search that takes longer is done only every SLOW_EVERY
+SLOW_EVERY = 30.0
+REPEATED = 2.0         # seconds: an outcome the program has just announced by itself is not said again
+_VALUE = 0x800E        # the Windows event of a value that changed
+
+
+def _root(hwnd: int) -> int:
+    """The top window that holds hwnd."""
+    return int(ctypes.windll.user32.GetAncestor(wintypes.HWND(hwnd), 2) or 0)  # GA_ROOT
+
+
+def _make_probe(done):
+    from .progress_probe import Probe
+
+    return Probe(done)
+
+
+class ProgressFollow:
+    """The part of Reader (reader.py) about long waits: it uses its voice, its bar and its look at the focus."""
+
+    def _progress_state(self) -> None:
+        self._probe = None                  # who asks the programs (None: macOS, secure desktop, tests)
+        self._waits = ProgressWatch()
+        self._progress_waiting = ""         # an announcement waiting for the voice to be free: only the newest
+        self._progress_window = 0           # the window in front at the last search
+        self._progress_searched = float("-inf")  # when that search was
+        self._progress_took = 0.0           # and how long it took
+        self._progress_moved = False        # a value changed in the window in front
+
+    def _progress_start(self) -> None:
+        if platform.MAC or self.secure:
+            return
+        self._probe = _make_probe(lambda looks, focused, took: self._q.put(
+            ("avanzamento", looks, focused, took, time.perf_counter())))
+        self.signals.on_change = self._progress_changed
+
+    def _progress_changed(self, kind: int, hwnd: int) -> None:
+        """From the thread of the Windows events, in bursts: it only leaves a note for the next turn."""
+        if kind == _VALUE and not self._progress_moved and hwnd and _root(hwnd) == self._front():
+            self._progress_moved = True
+
+    def _progress_turn(self, now: float) -> None:
+        """About once a second, from _watch_turn."""
+        if self._probe is None:
+            return
+        self._progress_speak()
+        if read("reader.progress") == "off":
+            self._waits = ProgressWatch()
+            return
+        front = self._front()
+        windows = self._waits.tracked()
+        followed = front in windows
+        search = bool(front) and self._search_due(front, now)
+        if search:
+            windows.add(front)
+        if windows and self._probe.ask(sorted(windows), front, search and followed, False) and search:
+            self._progress_window, self._progress_searched, self._progress_moved = front, now, False
+
+    def _search_due(self, front: int, now: float) -> bool:
+        if front != self._progress_window:
+            return True
+        passed = now - self._progress_searched
+        if self._progress_moved and passed >= max(0.9, min(SEARCH_EVERY, 10 * self._progress_took)):
+            return True
+        return passed >= (SLOW_EVERY if self._progress_took > SLOW_SEARCH else SEARCH_EVERY)
+
+    def _progress_read(self, looks: list[Look], focused: dict | None, took: float, t: float) -> None:
+        """What the probe found."""
+        self._progress_took = took
+        mode = read("reader.progress")
+        if mode == "off":
+            return
+        for one in self._waits.look(looks, t):
+            if one.kind == "end":
+                self._progress_end(one.text, one.window, t)
+            elif mode == "voice":
+                self._progress_waiting = one.text
+        self._progress_speak()
+
+    def _progress_speak(self) -> None:
+        """The announcement that waits, if nobody is speaking or listening: it never covers anything."""
+        if not self._progress_waiting or self.voice.speak() or self.voice.assistant_speaks() or self._speaking:
+            return
+        text, self._progress_waiting = self._progress_waiting, ""
+        log.info("Progress: %s", said(text))
+        self.voice.say(text, interrupt=False)
+        self.braille.message(text, time.perf_counter())
+
+    def _progress_end(self, text: str, window: int, t: float) -> None:
+        """How the operation went. In front it is said together with where the focus is now."""
+        self._progress_waiting = ""
+        when = self._announced.get(text, (float("-inf"), ""))[0]
+        if t - when < REPEATED:
+            return
+        log.info("End of the operation: %s", said(text))
+        if window == self._front() and not self.voice.speak():
+            self._speak_with_focus(text)
+            self._verify = time.perf_counter()
+        else:
+            self.voice.say(text, interrupt=False)
+        self.braille.message(text, time.perf_counter())

@@ -57,7 +57,7 @@ def test_alias_tables_cover_the_schema():
              "keyboard.repeat_time", "keyboard.spell_first_press", "keyboard.phonetic_second_press",
              "reader.spelling_alphabet", "reader.spelling_rate", "reader.spelling_pause", "reader.capital_beep",
              "reader.chart_meter_always", "reader.secure_desktop", "general.old_defaults_kept",
-             "security.log_texts"}
+             "security.log_texts", "reader.progress"}
     assert new | added == set(settings.SCHEMA)
     assert len(new) == len(migrate.SETTING_ALIASES)  # never two old keys on one new key
     for key, values in migrate.VALUE_ALIASES.items():

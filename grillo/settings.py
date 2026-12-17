@@ -269,6 +269,10 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         N_("Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. "
            "On: it measures always, so the history is there before you open it."), process="lettore",
         immediately=True)
+    add("reader.progress", "testo", "voice", N_("Progress of operations"), "generale",
+        N_("What Grillo says by itself of the progress bars: a copy, an installation."), process="lettore",
+        immediately=True, choices=("voice", "end", "off"),
+        choice_names=(N_("Voice every 10%"), N_("Only the end"), N_("Off")))
     add("general.start_reader", "si_no", True, N_("Start the screen reader"), "generale",
         N_("When off, Grillo is only the assistant: it does not read the screen while you move with the "
            "keyboard."),

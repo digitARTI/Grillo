@@ -65,10 +65,19 @@ def test_percent():
 def test_a_window_is_read(desk):
     (look,), focused, took = desk.ask([7])
     assert (look.window, look.title, look.front, look.alive, look.answered) == (7, "Title", True, True, True)
-    assert look.bars == (BAR,) and look.texts == () and focused is None and took >= 0
+    assert look.bars == (BAR,) and focused is None and took >= 0
+
+
+def test_texts_the_first_time_a_bar_is_seen(desk):
+    desk.bars = lambda hwnd: []
+    assert desk.ask([7])[0][0].texts == ()
+    desk.bars = lambda hwnd: [BAR]
+    assert desk.ask([7])[0][0].texts == ("Copying",)
+    assert desk.ask([7])[0][0].texts == ()
 
 
 def test_texts_and_focus_only_when_asked(desk):
+    assert desk.ask([7]) and desk.ask([7])[0][0].texts == ()
     (look,), focused, _took = desk.ask([7], texts=True, focus=True)
     assert look.texts == ("Copying",) and focused == {"nome": "Next"}
 

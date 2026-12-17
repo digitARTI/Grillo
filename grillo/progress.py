@@ -105,8 +105,8 @@ class ProgressWatch:
     waits: dict[int, _Wait] = field(default_factory=dict)
 
     def tracked(self) -> set[int]:
-        """The windows to look at again."""
-        return set(self.waits)
+        """The windows to look at every second: not those whose bar stands still or has ended."""
+        return {h for h, w in self.waits.items() if not w.ended and (w.real or w.grown or w.percent is None)}
 
     def waiting(self) -> bool:
         """A wait is under way."""

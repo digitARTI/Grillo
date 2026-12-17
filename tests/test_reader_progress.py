@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The reader and long waits (grillo/reader_progress.py): the progress, the end and the focus after it, in voice and
+in braille. The looks of the probe are faked: they run on macOS too (Reader.for_tests)."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from grillo import i18n, settings
+from grillo.progress import Bar, Look
+
+NEXT = {"nome": "Avanti", "tipo": 50000, "rect": (0, 0, 80, 20), "hwnd": 5, "pid": 9, "rid": (1, 5), "abilitato": True}
+FINISH = {**NEXT, "nome": "Fine"}
+W, OTHER = 3, 4
+
+
+class FakeProbe:
+    def __init__(self):
+        self.asked, self.free = [], True
+
+    def ask(self, windows, front, texts, focus):
+        if self.free:
+            self.asked.append(SimpleNamespace(windows=list(windows), front=front, texts=texts, focus=focus))
+        return self.free
+
+
+@pytest.fixture
+def reader():
+    return pytest.importorskip("grillo.reader")
+
+
+@pytest.fixture
+def wait(fake_reader, reader, monkeypatch):
+    """The reader with the focus on «Avanti» in window W. look(t, percent, ...): what the probe found at time t."""
+    i18n.set_language("it")
+    l = fake_reader
+    d = SimpleNamespace(l=l, focus=dict(NEXT), front=W, busy=False, shown=[], probe=FakeProbe())
+    monkeypatch.setattr(reader, "_foreground", lambda: d.front)
+    monkeypatch.setattr(l, "_focus_now", lambda: dict(d.focus) if d.focus else None)
+    monkeypatch.setattr(l, "_focus_module", lambda e: None)
+    monkeypatch.setattr(l.module, "on_focus", lambda e, window: False)
+    monkeypatch.setattr(reader.menu, "opened", lambda class_name=None: False)
+    monkeypatch.setattr(reader.key_guard, "protection", lambda window: None)
+    monkeypatch.setattr(l.braille, "message", lambda text, now, duration=None: d.shown.append(text))
+    l.voice.speak = lambda: d.busy
+    l.voice.assistant_speaks = lambda: False
+    l._probe, l._window, l._last_element = d.probe, W, dict(NEXT)
+
+    def look(t, percent, window=W, focused=None, took=0.03, **changes):
+        bars = () if percent == "gone" else (Bar((1,), "", percent, 100),)
+        one = Look(**{"window": window, "title": "Setup", "front": window == d.front, "alive": True, "answered": True,
+                      "bars": bars, **changes})
+        l._progress_read([one], focused, took, float(t))
+
+    def settle():
+        """What the reader's loop does when its deadlines are over."""
+        if l._verify:
+            l._verify = 0.0
+            l._look_again()
+        if l._col_focus:
+            l._without_focus()
+
+    def complete():
+        for t, percent in ((0, 0), (1, 5), (4, 8), (8, 100), (9, 100)):
+            look(t, percent)
+
+    d.look, d.settle, d.complete, d.said = look, settle, complete, l.voice.spoken
+    return d
+
+
+def test_progress_does_not_interrupt(wait):
+    for t, percent in ((0, 0), (1, 5), (6, 12)):
+        wait.look(t, percent)
+    assert wait.said == ["10 per cento"] == wait.shown
+    assert wait.l.voice.calls[-1][1]["interrupt"] is False
+
+
+def test_while_speaking_only_the_newest_waits(wait):
+    wait.busy = True
+    for t, percent in ((0, 0), (1, 5), (6, 12), (12, 23)):
+        wait.look(t, percent)
+    assert wait.said == []
+    wait.busy = False
+    wait.l._progress_turn(13.0)
+    assert wait.said == ["20 per cento"]
+
+
+def test_it_does_not_speak_over_the_assistant(wait):
+    wait.l.voice.assistant_speaks = lambda: True
+    for t, percent in ((0, 0), (1, 5), (6, 12)):
+        wait.look(t, percent)
+    assert wait.said == []
+
+
+def test_a_key_drops_the_waiting_progress(wait):
+    wait.busy = True
+    for t, percent in ((0, 0), (1, 5), (6, 12)):
+        wait.look(t, percent)
+    wait.l._key(0x09, "", 6.5)
+    wait.busy = False
+    wait.l._progress_turn(13.0)
+    assert wait.said == []
+
+
+def test_the_outcome_comes_before_the_focus(wait):
+    wait.complete()
+    wait.focus = dict(FINISH)
+    wait.settle()
+    assert wait.said == ["Completato. Fine, pulsante"]
+    assert "Completato" in wait.shown
+
+
+def test_the_outcome_alone_if_the_focus_stays(wait):
+    wait.complete()
+    wait.settle()
+    assert wait.said == ["Completato"]
+
+
+def test_the_outcome_does_not_cut_what_is_being_said(wait):
+    wait.busy = True
+    wait.complete()
+    assert wait.said == ["Completato"] and wait.l.voice.calls[-1][1]["interrupt"] is False
+    assert wait.l._verify == 0.0
+
+
+def test_the_outcome_takes_the_place_of_the_waiting_progress(wait):
+    wait.busy = True
+    for t, percent in ((0, 0), (1, 5), (6, 42), (8, 100), (9, 100)):
+        wait.look(t, percent)
+    wait.busy = False
+    wait.l._progress_turn(13.0)
+    assert wait.said == ["Completato"]
+
+
+def test_the_outcome_the_program_has_just_announced_is_not_repeated(wait, reader):
+    wait.l._announced["Completato"] = (8.5, "announcement")
+    wait.complete()
+    wait.settle()
+    assert wait.said == []
+
+
+def test_the_outcome_in_the_background_does_not_look_at_the_focus(wait):
+    wait.look(0, 0)
+    wait.look(1, 5)
+    wait.front = OTHER
+    for t, percent in ((4, 30), (8, 100), (9, 100)):
+        wait.look(t, percent)
+    assert wait.said == ["Setup: Completato"] and wait.l._verify == 0.0
+
+
+def test_only_the_end(wait):
+    settings.SETTINGS.set("reader.progress", "end")
+    for t, percent in ((0, 0), (1, 5), (6, 42), (8, 100), (9, 100)):
+        wait.look(t, percent)
+    wait.settle()
+    assert wait.said == ["Completato"]
+
+
+def test_off(wait):
+    settings.SETTINGS.set("reader.progress", "off")
+    wait.l._progress_turn(1.0)
+    assert wait.probe.asked == []
+    wait.complete()
+    assert wait.said == []
+
+
+def test_the_window_in_front_is_searched_at_once_then_now_and_then(wait):
+    for t in range(1, 8):
+        wait.l._progress_turn(float(t))
+        wait.look(t, "gone")
+    assert len(wait.probe.asked) == 2    # at 1 and at 6
+    wait.front = OTHER
+    wait.l._progress_turn(8.0)
+    assert wait.probe.asked[-1].windows == [OTHER]
+
+
+def test_a_followed_window_is_read_every_second(wait):
+    for t in range(1, 5):
+        wait.l._progress_turn(float(t))
+        wait.look(t, t * 2)
+    assert len(wait.probe.asked) >= 3
+
+
+def test_a_burst_of_values_asks_once(wait, reader, monkeypatch):
+    wait.l._progress_turn(1.0)
+    wait.look(1, "gone")
+    monkeypatch.setattr("grillo.reader_progress._root", lambda hwnd: W)
+    for _i in range(500):
+        wait.l._progress_changed(0x800E, 77)
+    for t in (2.0, 2.2, 2.4):
+        wait.l._progress_turn(t)
+    assert len(wait.probe.asked) == 2
+
+
+def test_a_value_in_another_window_asks_nothing(wait, monkeypatch):
+    wait.l._progress_turn(1.0)
+    wait.look(1, "gone")
+    monkeypatch.setattr("grillo.reader_progress._root", lambda hwnd: 99)
+    wait.l._progress_changed(0x800E, 77)
+    wait.l._progress_turn(2.0)
+    assert len(wait.probe.asked) == 1
+
+
+def test_the_search_slows_down_when_it_is_slow(wait):
+    wait.l._progress_turn(1.0)
+    wait.look(1, "gone", took=0.3)
+    for t in range(2, 33):
+        wait.l._progress_turn(float(t))
+    assert len(wait.probe.asked) == 2    # at 1 and at 31
+
+
+def test_a_refused_question_is_asked_again(wait):
+    wait.probe.free = False
+    wait.l._progress_turn(1.0)
+    wait.probe.free = True
+    wait.l._progress_turn(2.0)
+    assert len(wait.probe.asked) == 1
+
+
+def test_never_on_mac_nor_secure(fake_reader, reader, monkeypatch):
+    import grillo.reader_progress as rp
+
+    made = []
+    monkeypatch.setattr(rp, "_make_probe", lambda done: made.append(done) or FakeProbe())
+    fake_reader.signals = SimpleNamespace()
+    for mac, secure, expected in ((True, False, 0), (False, True, 0), (False, False, 1)):
+        monkeypatch.setattr(rp.platform, "MAC", mac)
+        fake_reader.secure = secure
+        fake_reader._progress_start()
+        assert len(made) == expected
+    assert fake_reader.signals.on_change == fake_reader._progress_changed
