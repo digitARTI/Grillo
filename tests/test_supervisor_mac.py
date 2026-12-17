@@ -1,0 +1,323 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 digitARTI
+"""The supervisor on the Mac: one Grillo at a time, the children started in order and restarted, SIGUSR1 for the
+settings, the voice when the reader is not there. The children are small fake scripts that link to the channel; no
+real Grillo starts and nothing speaks."""
+
+import logging
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+import types
+
+import pytest
+
+from grillo import instance, supervisor
+from grillo.i18n import _
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the Mac's supervisor: not on Windows")
+
+# A fake child: links to the channel, writes what happens to the file in $FAKE_LOG, and acts by its mode.
+FAKE = r"""
+import os, sys, threading, time
+from grillo import channel
+
+who, mode, path = sys.argv[1:4]
+
+def note(text):
+    with open(path, "a") as f:
+        f.write(f"{who} {text}\n")
+
+note("start")
+if mode == "crash":
+    sys.exit(3)
+done = threading.Event()
+
+def on_message(msg, data):
+    t = msg.get("t")
+    if t == "esci":
+        done.set()
+    elif t == "apri":
+        note("apri " + msg.get("cosa", ""))
+        if mode == "quit_on_open":
+            link.send({"t": "esci", "a": "supervisore"})
+
+link = channel.Link(who, on_message)
+if who == "nucleo":
+    time.sleep(0.5)
+    note("ready")
+    link.send({"t": "pronto", "a": "supervisore"})
+done.wait(30)
+link.close()
+"""
+
+
+@pytest.fixture
+def log_file(tmp_path):
+    return tmp_path / "fake.log"
+
+
+@pytest.fixture
+def make(monkeypatch, log_file, tmp_path):
+    """Supervisor(processes, modes): modes says how each fake child behaves ("good" by default)."""
+    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    made: list[supervisor.Supervisor] = []
+
+    def build(processes, modes=None):
+        modes = modes or {}
+        s = supervisor.Supervisor(processes=processes)
+        monkeypatch.setattr(s, "_command", lambda who: [sys.executable, "-c", FAKE, who, modes.get(who, "good"),
+                                                        str(log_file)])
+        monkeypatch.setattr(supervisor, "CORE_WAIT", 10.0)
+        spoken: list[str] = []
+        monkeypatch.setattr(s, "_say_without_core", spoken.append)
+        s.spoken = spoken
+        made.append(s)
+        return s
+
+    yield build
+    for s in made:
+        s.exit.set()
+        for f in s.children.values():
+            if f.process is not None and f.process.poll() is None:
+                f.process.kill()
+                f.process.wait(5)
+        s.hub.close()
+
+
+def lines(path) -> list[str]:
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def wait_for(condition, timeout=15.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def run_in_thread(s):
+    result = []
+    t = threading.Thread(target=lambda: result.append(s.run()), daemon=True)
+    t.start()
+    return t, result
+
+
+def test_second_lock_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    assert instance.holder() == 0
+    first = instance.lock()
+    try:
+        assert first is not None
+        assert instance.lock() is None
+        assert instance.holder() == os.getpid()
+    finally:
+        first.close()
+    assert instance.holder() == 0
+    second = instance.lock()
+    assert second is not None
+    second.close()
+
+
+def test_holder_sees_the_lock_of_another_process(tmp_path, monkeypatch):
+    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    code = ("import sys; from grillo import instance; instance.data_dir = lambda: __import__('pathlib').Path(sys.argv[1]);"
+            " f = instance.lock(); print('locked', flush=True); sys.stdin.readline()")
+    p = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         text=True)
+    try:
+        assert p.stdout.readline().strip() == "locked"
+        assert instance.holder() == p.pid
+        assert instance.lock() is None
+    finally:
+        p.stdin.write("\n")
+        p.stdin.close()
+        p.wait(10)
+    assert instance.holder() == 0
+
+
+def test_core_starts_first_then_the_others(make, log_file):
+    s = make(["nucleo", "interfaccia", "assistente"])
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: {"interfaccia start", "assistente start"} <= set(lines(log_file)))
+    order = lines(log_file)
+    assert order[0] == "nucleo start"
+    assert order.index("nucleo ready") < order.index("interfaccia start")
+    assert order.index("nucleo ready") < order.index("assistente start")
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_fallen_child_restarts_then_gives_up(make, log_file):
+    s = make(["interfaccia"], {"interfaccia": "crash"})
+    t, _result = run_in_thread(s)
+    f = s.children["interfaccia"]
+    assert wait_for(lambda: f.give_up, 30)
+    assert len(f.starts) == supervisor.RESTARTS + 1
+    assert lines(log_file).count("interfaccia start") == supervisor.RESTARTS + 1
+    assert _("{who} keeps closing: I am not restarting it any more. "
+             "Look at the diagnostics in the Grillo menu.").format(who=_("The interface")) in s.spoken
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+
+
+def test_close_stops_children_and_removes_socket(make, log_file):
+    s = make(["nucleo", "interfaccia"])
+    t, result = run_in_thread(s)
+    assert wait_for(lambda: "interfaccia start" in lines(log_file))
+    assert wait_for(lambda: all(f.connected for f in s.children.values()))
+    address = s.hub.address
+    processes = [f.process for f in s.children.values()]
+    assert os.path.exists(address)
+    s.exit.set()
+    t.join(20)
+    assert result == [0]
+    assert all(p.poll() is not None for p in processes)
+    assert not os.path.exists(address)
+    assert not os.path.exists(os.path.dirname(address))
+
+
+def test_sigusr1_opens_settings(make, log_file):
+    s = make(["nucleo", "interfaccia"], {"interfaccia": "quit_on_open"})
+    before = signal.getsignal(signal.SIGUSR1)
+    # run() in the main thread: that is where a signal handler can be installed
+    killer = threading.Timer(60, s.exit.set)
+    killer.start()
+
+    def poke():
+        if wait_for(lambda: s.children["interfaccia"].connected and "interfaccia start" in lines(log_file)):
+            os.kill(os.getpid(), signal.SIGUSR1)
+
+    threading.Thread(target=poke, daemon=True).start()
+    try:
+        assert s.run() == 0
+    finally:
+        killer.cancel()
+    assert "interfaccia apri impostazioni" in lines(log_file)
+    assert signal.getsignal(signal.SIGUSR1) == before
+
+
+def test_no_windows_calls_on_mac(make, log_file, monkeypatch):
+    errors = []
+    monkeypatch.setattr(threading, "excepthook", lambda a: errors.append(a.exc_value))
+    s = make(["nucleo", "interfaccia"])
+    t, _result = run_in_thread(s)
+    assert wait_for(lambda: s.core_ready.is_set() and "interfaccia start" in lines(log_file))
+    time.sleep(1.0)  # the threads started by run() get their turn
+    s.exit.set()
+    t.join(20)
+    assert not t.is_alive()
+    assert errors == []
+    assert s._tell_windows() is None
+
+
+def test_console_refused_while_whole_grillo_runs(tmp_path, monkeypatch, capsys):
+    from grillo import __main__ as entry
+
+    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(entry, "logs_dir", lambda: tmp_path / "logs")
+    monkeypatch.setattr(entry, "_assistant_modules", lambda: None)
+    monkeypatch.setattr(sys, "argv", ["grillo", "--console"])
+    root = logging.getLogger()
+    handlers, threading_hook = list(root.handlers), threading.excepthook
+    held = instance.lock()
+    try:
+        entry.main()
+    finally:
+        held.close()
+        for h in list(root.handlers):
+            if h not in handlers:
+                root.removeHandler(h)
+                h.close()
+        threading.excepthook = threading_hook
+    assert _("Grillo is already open.") in capsys.readouterr().out
+
+
+def test_ctrl_c_during_start_closes_all(make, log_file, monkeypatch):
+    s = make(["nucleo", "interfaccia", "assistente"])
+
+    def interrupted(deadline):
+        assert wait_for(lambda: "nucleo start" in lines(log_file))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(s, "_wait_for_core", interrupted)
+    assert s.run() == 0
+    assert all(f.process is None or f.process.poll() is not None for f in s.children.values())
+    assert not os.path.exists(s.hub.address)
+    assert "assistente start" not in lines(log_file)
+
+
+def test_say_without_core_uses_the_voice_of_the_language(monkeypatch, capsys):
+    from grillo import languages
+    class Voice:
+        def __init__(self, name, language):
+            self._name, self._language = name, language
+
+        def name(self):
+            return self._name
+
+        def language(self):
+            return self._language
+
+        def identifier(self):
+            return "com.apple.voice." + self._name
+
+        def quality(self):
+            return 1
+
+    voices = [Voice("Alice", "it-IT"), Voice("Samantha", "en-US")]
+    fake = types.SimpleNamespace(AVSpeechSynthesisVoice=types.SimpleNamespace(speechVoices=lambda: voices))
+    monkeypatch.setitem(sys.modules, "AVFoundation", fake)
+    monkeypatch.setattr(languages, "profile", lambda: types.SimpleNamespace(code="it"))
+    started = []
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: started.append((cmd, kw)))
+    s = supervisor.Supervisor(processes=[])
+    try:
+        s._say_without_core("Ciao")
+        assert started[0][0] == ["say", "-v", "Alice", "Ciao"]
+        assert "Ciao" in capsys.readouterr().out
+        voices[:] = [Voice("Samantha", "en-US")]
+        s._say_without_core("Hello")
+        assert started[1][0] == ["say", "Hello"]
+    finally:
+        s.hub.close()
+
+
+def test_say_goes_without_core_only_when_the_core_is_not_ready(monkeypatch):
+    s = supervisor.Supervisor(processes=["nucleo"])
+    try:
+        spoken = []
+        monkeypatch.setattr(s, "_say_without_core", spoken.append)
+        s._say("one")
+        assert spoken == ["one"]
+        s.core_ready.set()
+        s._say("two")
+        assert spoken == ["one"]
+        s.children["nucleo"].give_up = True
+        s._say("three")
+        assert spoken == ["one", "three"]
+    finally:
+        s.hub.close()
+
+
+def test_settings_are_asked_of_the_running_grillo(tmp_path, monkeypatch):
+    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    assert not supervisor.already_open()
+    assert not supervisor.open_settings_in_grillo()
+    got = threading.Event()
+    before = signal.signal(signal.SIGUSR1, lambda number, frame: got.set())
+    held = instance.lock()
+    try:
+        assert supervisor.already_open()
+        assert supervisor.open_settings_in_grillo()
+        assert got.wait(5)
+    finally:
+        held.close()
+        signal.signal(signal.SIGUSR1, before)

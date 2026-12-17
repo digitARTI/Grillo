@@ -41,7 +41,7 @@ from logging.handlers import RotatingFileHandler
 
 import psutil
 
-from . import settings
+from . import instance, settings
 from .config import CONFIG, INSTANCE_MUTEX, ROOT
 from .i18n import _, ngettext
 from .install_mode import data_dir
@@ -455,20 +455,6 @@ def run_overlay(args: argparse.Namespace, started: float) -> int:
     return app.exec()
 
 
-def _instance_lock():
-    """Outside Windows, the single Grillo is a lock on a file of the data folder: the system releases it when the
-    process ends, even if it crashes. The open file, or None if another Grillo holds it."""
-    import fcntl
-
-    f = open(data_dir() / "grillo.lock", "a")
-    try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        f.close()
-        return None
-    return f
-
-
 def mac_permissions() -> None:
     """On macOS: says which permissions of Privacy and security are missing and opens their page. Grillo starts
     anyway: without them it talks, but it does not read the windows or press keys."""
@@ -672,7 +658,7 @@ def main() -> None:
         _instance = kernel32.CreateMutexW(None, False, INSTANCE_MUTEX)
         already = ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
     else:
-        _instance = _instance_lock()
+        _instance = instance.lock()
         already = _instance is None
     if already:
         log.info("Grillo is already open: not starting another one")

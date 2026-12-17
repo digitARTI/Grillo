@@ -53,6 +53,9 @@ class FakeHub:
     def environment(self):
         return {"GRILLO_CHANNEL": "pipe|chiave"}
 
+    def close(self):
+        pass
+
     def send(self, who, msg, data=b""):
         self.sent.append((who, msg))
         if msg.get("t") == "esci" and who in self.processes and self.processes[who].returncode is None:
@@ -117,6 +120,7 @@ def make(tmp_path, monkeypatch):
         monkeypatch.setattr(core_launch, "token_kind", lambda: "limited")
         monkeypatch.setattr(supervisor, "EXIT_TIME", 0.05)
         s = supervisor.Supervisor(list(processes))
+        monkeypatch.setattr(s, "_say_without_core", lambda text: None)  # on the Mac: no real voice from a test
         original_start = s.start
 
         def start(who, restarting=False):  # the hub's fake closes the process that gets "esci"

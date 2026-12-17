@@ -220,13 +220,13 @@ def test_grillo_s_terminal_window_is_its_own_and_the_others_are_not(monkeypatch)
 
 
 def test_a_second_grillo_does_not_start(monkeypatch, tmp_path):
-    from grillo import __main__ as main
+    from grillo import instance
 
-    monkeypatch.setattr(main, "data_dir", lambda: tmp_path)
-    first = main._instance_lock()
-    assert first is not None and main._instance_lock() is None
+    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    first = instance.lock()
+    assert first is not None and instance.lock() is None
     first.close()
-    assert main._instance_lock() is not None
+    assert instance.lock() is not None
 
 
 def test_the_glass_card_stays_on_screen_when_grillo_is_not_the_active_app(tmp_path, monkeypatch):
