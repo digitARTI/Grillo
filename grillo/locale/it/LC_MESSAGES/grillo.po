@@ -5031,7 +5031,7 @@ msgstr "doppio clic"
 
 #: grillo/commands.py grillo/reader.py
 msgid "down arrow"
-msgstr "freccia in giù"
+msgstr "freccia giù"
 
 #: grillo/braille_presentation.py grillo/reader.py grillo/screen.py
 msgid "edit"
@@ -5268,7 +5268,7 @@ msgstr "a sinistra"
 
 #: grillo/commands.py grillo/reader.py
 msgid "left arrow"
-msgstr "freccia a sinistra"
+msgstr "freccia sinistra"
 
 #: grillo/reader.py
 msgid "less than"
@@ -5650,7 +5650,7 @@ msgstr "a destra"
 
 #: grillo/commands.py grillo/reader.py
 msgid "right arrow"
-msgstr "freccia a destra"
+msgstr "freccia destra"
 
 #: grillo/commands.py
 msgid "right click"
@@ -6168,7 +6168,7 @@ msgstr "finestra senza titolo"
 
 #: grillo/commands.py grillo/reader.py
 msgid "up arrow"
-msgstr "freccia in su"
+msgstr "freccia su"
 
 #: grillo/chart.py
 msgid "values measured by Grillo"

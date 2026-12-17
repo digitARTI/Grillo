@@ -335,7 +335,7 @@ touchpad](#il-rotore-sul-touchpad))
 - **Etichette imparate** ([grillo/labels.py](../../grillo/labels.py)): per i controlli che non
   hanno un nome, come le icone.
   - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.
-  - Grillo+Maiuscolo+E chiede il nome alla vista sul ritaglio dell'elemento: Invio lo salva.
+  - Grillo+Maiuscolo+E chiede il nome al modello sul ritaglio dell'elemento: Invio lo salva.
   - Da lì il lettore usa quel nome. Le etichette stanno in `labels.json` accanto alle
     impostazioni (`etichette.json` nella 0.1.x: si copia al primo avvio).
   - Un elemento si riconosce da programma, tipo e AutomationId; se l'AutomationId manca, da

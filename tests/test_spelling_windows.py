@@ -287,7 +287,7 @@ def test_the_common_symbols_have_italian_names():
                 "…": "puntini di sospensione", "–": "trattino medio", "—": "lineetta",
                 "‘": "virgoletta singola aperta", "’": "apostrofo", "“": "virgolette aperte",
                 "”": "virgolette chiuse", "·": "punto centrale", "•": "pallino", "©": "copyright",
-                "®": "marchio registrato", "™": "trademark", " ": "spazio"}
+                "®": "marchio registrato", "™": "marchio", " ": "spazio"}
     for c, name in expected.items():
         assert reader.CHARACTERS[c] == name, c
         assert reader.character(c) == name

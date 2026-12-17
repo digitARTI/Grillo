@@ -427,7 +427,7 @@ def test_a_byte_lock_on_windows_falls_back_to_the_copy(tmp_path, monkeypatch):
         (tmp_path / "Local" / "Grillo" / "criteri-macchina.json").unlink()
         monkeypatch.setattr(settings, "_busy_until", 0.0)
         s = settings._open()
-        assert s.origin("reader.rate") != "bloccata" and "locked by another program" in s.problems["_criteri"]
+        assert s.origin("reader.rate") != "bloccata" and "bloccato da un altro programma" in s.problems["_criteri"]
     finally:
         holder.communicate("\n", timeout=30)
 
@@ -460,7 +460,7 @@ def test_a_locked_machine_policies_file_on_windows(tmp_path, monkeypatch):
         assert _locked()  # from the copy, after the wait
         (tmp_path / "Local" / "Grillo" / "criteri-macchina.json").unlink()
         s = settings._open()
-        assert s.origin("reader.rate") != "bloccata" and "held open by another program" in s.problems["_criteri"]
+        assert s.origin("reader.rate") != "bloccata" and "tenuto aperto da un altro programma" in s.problems["_criteri"]
     finally:
         holder.communicate("\n", timeout=30)
 
