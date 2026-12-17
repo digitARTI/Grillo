@@ -20,6 +20,7 @@ from .progress import Look
 log = logging.getLogger("grillo.progress")
 
 # TeraCopy has its own module (app_modules/teracopy.py); the bars of a page are not followed.
+QUICK = 0.3   # seconds: a program that takes longer for its bar is not asked its texts too
 SKIPPED = {"TeraCopy3", "Chrome_WidgetWin_1", "MozillaWindowClass"}
 
 
@@ -50,6 +51,7 @@ class Probe:
         self._jobs: queue.SimpleQueue = queue.SimpleQueue()
         self._busy = threading.Event()
         self._with_bars: set[int] = set()   # the windows that had a bar at the last look
+        self._texts_read: set[int] = set()  # and those whose texts of before the end are known
         threading.Thread(target=self._run, name="grillo-progress-probe", daemon=True).start()
 
     def ask(self, windows: list[int], front: int, texts: bool, focus: bool) -> bool:
@@ -86,10 +88,13 @@ class Probe:
         had = hwnd in self._with_bars
         self._with_bars.discard(hwnd)
         if not _alive(hwnd):
+            self._texts_read.discard(hwnd)
             return Look(hwnd, "", False, False, True)
         if _class_name(hwnd) in SKIPPED:
             return None
+        began = time.perf_counter()
         bars = None if _hung(hwnd) else events.progress_bars(hwnd)
+        quick = time.perf_counter() - began < QUICK
         if bars is None:
             if had:
                 self._with_bars.add(hwnd)
@@ -97,6 +102,13 @@ class Probe:
         if bars:
             self._with_bars.add(hwnd)
         # The first time, to know them; and at the end, when the window may say how it went.
-        changed = had != bool(bars) or any(b.percent is not None and b.percent >= 100 for b in bars)
-        found = events.window_texts(hwnd) if texts or changed else ()
+        known = hwnd in self._texts_read
+        ending = known and (had and not bars or any(b.percent is not None and b.percent >= 100 for b in bars))
+        found = ()
+        if quick and (texts or ending or bars and not known):
+            found = events.window_texts(hwnd)
+            if bars:
+                self._texts_read.add(hwnd)
+            else:
+                self._texts_read.discard(hwnd)
         return Look(hwnd, _title(hwnd), front, True, True, tuple(bars), found)

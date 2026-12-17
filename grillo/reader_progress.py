@@ -103,7 +103,9 @@ class ProgressFollow:
         if front != self._progress_window:
             return True
         passed = now - self._progress_searched
-        if self._progress_moved and passed >= max(0.9, min(SEARCH_EVERY, 10 * self._progress_took)):
+        # A bar already found is only read again, which costs little: no need to spare the program.
+        pause = 0.0 if self._waits.knows(front) else min(SEARCH_EVERY, 10 * self._progress_took)
+        if self._progress_moved and passed >= max(0.9, pause):
             return True
         return passed >= (SLOW_EVERY if self._progress_took > SLOW_SEARCH else SEARCH_EVERY)
 
@@ -125,6 +127,8 @@ class ProgressFollow:
         """The active element, asked without a key: if it is not the one last said, the reader looks at it."""
         if max(self._key_at, self._input_at) > self._focus_asked:
             return   # a key meanwhile: what it does counts
+        if self._waits.ending(self._front()):
+            return   # in a moment the outcome, and the focus after it
         if focus.empty(d) or focus.root(d) or d.get("tipo") == focus.WINDOW:
             self._nothing_active(t)
             return

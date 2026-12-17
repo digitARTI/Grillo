@@ -76,6 +76,16 @@ def test_texts_the_first_time_a_bar_is_seen(desk):
     assert desk.ask([7])[0][0].texts == ()
 
 
+def test_the_texts_wait_until_the_program_answers_quickly(desk, monkeypatch):
+    """Windows's copy dialog takes seconds to answer when the copy starts: its texts would hold the percentage."""
+    monkeypatch.setattr(progress_probe, "QUICK", 0.05)
+    desk.bars = lambda hwnd: time.sleep(0.1) or [BAR]
+    assert desk.ask([7])[0][0].texts == () and desk.got[-1][0][0].bars == (BAR,)
+    desk.bars = lambda hwnd: [BAR]
+    assert desk.ask([7])[0][0].texts == ("Copying",)
+    assert desk.ask([7])[0][0].texts == ()
+
+
 def test_texts_and_focus_only_when_asked(desk):
     assert desk.ask([7]) and desk.ask([7])[0][0].texts == ()
     (look,), focused, _took = desk.ask([7], texts=True, focus=True)

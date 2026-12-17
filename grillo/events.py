@@ -279,7 +279,7 @@ _asker = _Asker("grillo-focus")
 _background = _Asker("grillo-background")
 # For the progress bars (progress_probe.py): looked at by themselves, they must hold nobody else.
 _progress = _Asker("grillo-progress")
-PROGRESS_WAIT = 1.0  # seconds for each of their questions
+PROGRESS_WAIT = 4.0  # seconds for each of their questions: the first one to a copy of Windows takes almost two
 LONG_WAIT = QUESTION_WAIT / 1000  # seconds for a question that gives a whole text
 
 

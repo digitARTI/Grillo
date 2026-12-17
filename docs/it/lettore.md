@@ -205,6 +205,24 @@ touchpad](#il-rotore-sul-touchpad))
   le app mandano ai lettori di schermo (il risultato della Calcolatrice) e le aree di una finestra
   o di una pagina che si aggiornano. Dalle app solo se sono in primo piano, e in coda alla frase
   in corso.
+- **Operazioni lunghe (Windows)**: in una copia o in un'installazione Grillo dice da solo a che punto è la barra, ogni
+  10% e al massimo ogni cinque secondi, poi com'è finita e dove si trova ora il focus («Completato. Fine, pulsante»).
+  - Una barra senza percentuale: «Operazione in corso», ripetuto ogni 30 secondi. Una che resta ferma per 30 secondi:
+    «Fermo al 40 per cento», una volta.
+  - Alla fine senti l'esito che la finestra mostra, se ce n'è uno nuovo, altrimenti «Completato». Una barra che
+    sparisce prima della fine non viene data per completata: «Barra di avanzamento scomparsa al 69 per cento», oppure
+    «Finestra dell'operazione chiusa». Le copie di Windows e molti installatori chiudono la finestra poco prima del
+    100%, e finiscono così.
+  - Se passi a un'altra finestra le percentuali si fermano, e la fine viene detta con il nome della finestra.
+  - Se alla fine nessun elemento ha il focus: «Nessun elemento attivo, premi Tab». Viene detto anche un pulsante che
+    cambia nome o si disattiva senza un tasto (Avanti che diventa Fine).
+  - Le percentuali non interrompono mai: aspettano che la voce sia libera, e si sente solo la più recente. Compaiono
+    anche sulla barra braille.
+  - Impostazione «Avanzamento delle operazioni» (`reader.progress`, categoria Generale): `voice`, quella di partenza,
+    `end` per la sola fine, `off`.
+  - Limiti: non sul Mac né sulle richieste di Windows; non le barre dentro le pagine web e le app fatte con Chrome,
+    Edge o Firefox; non quelle che un programma disegna da sé senza dirlo a Windows. Le operazioni sotto i tre secondi
+    non vengono annunciate. TeraCopy ha i suoi annunci.
 - `tools/bench_reader_app.py` fa la stessa prova su applicazioni vere: Blocco note, Esplora
   file, Calcolatrice, una pagina in Edge e una notifica di Windows.
 - Il lettore si fa svegliare dagli eventi classici di Windows, che arrivano pochi millisecondi

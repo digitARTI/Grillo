@@ -5,6 +5,8 @@ What changed in each version, in short. The whole notes, in English and Italian,
 
 ## Not released yet
 
+- Windows: in copies and installations Grillo says how far the progress bar is, every 10%, then how it ended and where
+  the focus is. Setting «Progress of operations»: voice, only the end, off.
 - The display firmware builds again with the current ESP32 tools, whose versions are now fixed.
 
 ## 0.2.12 (2026-12-17)

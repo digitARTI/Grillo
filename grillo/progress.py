@@ -113,6 +113,15 @@ class ProgressWatch:
         """A wait is under way (in that window, if given)."""
         return any(w.real and not w.ended for h, w in self.waits.items() if window in (None, h))
 
+    def knows(self, window: int) -> bool:
+        """A bar has been seen in that window."""
+        return window in self.waits
+
+    def ending(self, window: int) -> bool:
+        """The bar of that window is at the maximum, and it is not sure yet that this is the end."""
+        w = self.waits.get(window)
+        return bool(w and w.real and not w.ended and w.maximum_at is not None)
+
     def look(self, looks: list[Look], now: float) -> list[Said]:
         out = []
         for one in looks:

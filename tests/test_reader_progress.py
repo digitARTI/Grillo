@@ -368,3 +368,24 @@ def test_the_focus_is_not_asked_five_seconds_after_the_end(probed):
     for t in range(14, 18):
         probed.turn(t)
     assert not any(a.focus for a in probed.probe.asked)
+
+
+def test_the_focus_changed_with_the_bar_at_the_maximum_waits_for_the_outcome(probed):
+    settings.SETTINGS.set("reader.progress", "end")
+    for t, percent in ((1, 0), (2, 5), (3, 20)):
+        probed.l._progress_moved = True
+        probed.turn(t, percent)
+    probed.focus = dict(FINISH)      # together with the last value: the end is sure only a second later
+    probed.l._progress_changed(NAME, NEXT["hwnd"])
+    for t in (6, 7, 8):
+        probed.turn(t, 100)
+    assert probed.said == ["Completato. Fine, pulsante"]
+
+
+def test_a_bar_already_found_is_read_at_once_even_after_a_slow_search(wait):
+    """Windows's copy dialog: the first search takes almost two seconds, reading the bar again 30 ms."""
+    wait.l._progress_turn(1.0)
+    wait.look(3, 10, took=1.9)
+    wait.l._progress_moved = True
+    wait.l._progress_turn(4.0)
+    assert len(wait.probe.asked) == 2
