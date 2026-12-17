@@ -11,8 +11,9 @@ from .install_mode import data_dir
 NAME = "grillo.lock"
 
 
-def lock(name: str = NAME):
-    """The open file with the lock and this process's PID written in it, or None if another process holds it."""
+def lock(name: str = NAME, role: str = ""):
+    """The open file with the lock and this process's PID written in it, then the role (for example "supervisor":
+    only a supervisor takes SIGUSR1 to open the settings), or None if another process holds it."""
     import fcntl
 
     f = open(data_dir() / name, "a")
@@ -22,26 +23,32 @@ def lock(name: str = NAME):
         f.close()
         return None
     f.truncate(0)
-    f.write(str(os.getpid()))
+    f.write(f"{os.getpid()} {role}".strip())
     f.flush()
     return f
 
 
 def holder(name: str = NAME) -> int:
     """The PID of the process that holds the lock, 0 if nobody does. It looks by trying the lock for a moment."""
+    return holder_role(name)[0]
+
+
+def holder_role(name: str = NAME) -> tuple[int, str]:
+    """(PID, role) of the process that holds the lock; (0, "") if nobody does."""
     import fcntl
 
     try:
         f = open(data_dir() / name, "r")
     except OSError:
-        return 0
+        return 0, ""
     with f:
         try:
             fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except OSError:
+            parts = f.read().split()
             try:
-                return int(f.read().strip() or 0)
-            except ValueError:
-                return 0
+                return int(parts[0]), (parts[1] if len(parts) > 1 else "")
+            except (IndexError, ValueError):
+                return 0, ""
         fcntl.flock(f, fcntl.LOCK_UN)
-        return 0
+        return 0, ""

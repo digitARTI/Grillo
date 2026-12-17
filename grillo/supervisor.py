@@ -87,6 +87,7 @@ class Supervisor:
         self.children = {who: Child(who) for who in self.processes}
         self.exit = threading.Event()
         self._signal_before = None   # SIGUSR1's handler before ours (the Mac), put back when closing
+        self._open_pending = threading.Event()   # the settings were asked for and the interface was not linked yet
         self.core_ready = threading.Event()
         self._lock = threading.Lock()
         self.hub = channel.Hub(self._message)
@@ -485,6 +486,7 @@ class Supervisor:
             self.hub.send(since, {"t": "pid", "pid": self.pid()})
             if since == "interfaccia":
                 self._say_fallback()
+                self._open_settings_now()
         elif t == "scollegato":
             if since in self.children:
                 self.children[since].connected = False
@@ -688,17 +690,30 @@ class Supervisor:
             if k.WaitForSingleObject(ctypes.c_void_p(event), 1000) == 0:
                 self.hub.send("interfaccia", {"t": "apri", "cosa": "impostazioni"})
 
+    def _open_settings_now(self) -> None:
+        """The interface opens the window; if it is not linked yet, the request waits for it (_message)."""
+        if self._open_pending.is_set() and self.hub.send("interfaccia", {"t": "apri", "cosa": "impostazioni"}):
+            self._open_pending.clear()
+
     def _settings_from_signal(self) -> None:
         """The Mac: `python -m grillo --settings` sends SIGUSR1 to the running Grillo, and the interface opens the window.
-        Only the main thread can install a handler; the work goes to a thread, out of the signal's own context."""
+        Only the main thread can install a handler; the work goes to a thread, out of the signal's own context. A
+        request that came before (main() holds it from the lock on) or before the interface is linked is kept."""
+        def ask() -> None:
+            self._open_pending.set()
+            self._open_settings_now()
+
         def opened(number, frame):
-            threading.Thread(target=self.hub.send, args=("interfaccia", {"t": "apri", "cosa": "impostazioni"}),
-                             name="settings-signal", daemon=True).start()
+            threading.Thread(target=ask, name="settings-signal", daemon=True).start()
 
         try:
             self._signal_before = signal.signal(signal.SIGUSR1, opened)
         except ValueError:   # not the main thread
             log.warning("Not in the main thread: the settings cannot be opened by signal")
+            return
+        if _early_request.is_set():
+            _early_request.clear()
+            opened(signal.SIGUSR1, None)
 
     # --- life ----------------------------------------------------------------------------------
 
@@ -784,8 +799,12 @@ def open_settings_in_grillo() -> bool:
     if not already_open():
         return False
     if sys.platform != "win32":
+        # Only a supervisor takes the signal: a console Grillo has no handler for it and SIGUSR1 would end it
+        pid, role = instance.holder_role()
+        if role != "supervisor":
+            return False
         try:
-            os.kill(instance.holder(), signal.SIGUSR1)
+            os.kill(pid, signal.SIGUSR1)
         except OSError:
             return False
         return True
@@ -800,6 +819,7 @@ def open_settings_in_grillo() -> bool:
 
 
 _mutex = None
+_early_request = threading.Event()   # SIGUSR1 came while main() was still getting ready
 
 
 def main() -> int:
@@ -810,8 +830,12 @@ def main() -> int:
         _mutex = kernel32.CreateMutexW(None, False, INSTANCE_MUTEX)
         already = ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
     else:
-        _mutex = instance.lock()   # kept open as long as this process lives: the system releases it at the end
+        # Kept open as long as this process lives: the system releases it at the end. The handler comes at once:
+        # SIGUSR1's default action ends the process, and the start (permissions, first run) takes time.
+        _mutex = instance.lock(role="supervisor")
         already = _mutex is None
+        if not already:
+            signal.signal(signal.SIGUSR1, lambda number, frame: _early_request.set())
     if already:
         log.info("Grillo is already open: not starting another one")
         print(_("Grillo is already open."))

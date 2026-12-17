@@ -313,7 +313,7 @@ def test_settings_are_asked_of_the_running_grillo(tmp_path, monkeypatch):
     assert not supervisor.open_settings_in_grillo()
     got = threading.Event()
     before = signal.signal(signal.SIGUSR1, lambda number, frame: got.set())
-    held = instance.lock()
+    held = instance.lock(role="supervisor")
     try:
         assert supervisor.already_open()
         assert supervisor.open_settings_in_grillo()
@@ -321,3 +321,57 @@ def test_settings_are_asked_of_the_running_grillo(tmp_path, monkeypatch):
     finally:
         held.close()
         signal.signal(signal.SIGUSR1, before)
+
+
+def test_settings_are_not_signalled_to_a_console_grillo(tmp_path, monkeypatch):
+    """A console Grillo has no handler for SIGUSR1, which would end it: only a supervisor is signalled."""
+    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    got = threading.Event()
+    before = signal.signal(signal.SIGUSR1, lambda number, frame: got.set())
+    held = instance.lock()   # no role: a console or overlay Grillo
+    try:
+        assert supervisor.already_open()
+        assert not supervisor.open_settings_in_grillo()
+        assert not got.wait(0.5)
+    finally:
+        held.close()
+        signal.signal(signal.SIGUSR1, before)
+
+
+def test_signal_before_the_interface_links_is_held_and_delivered(make, log_file):
+    s = make(["nucleo", "interfaccia"], {"interfaccia": "quit_on_open"})
+    supervisor._early_request.set()   # SIGUSR1 came while main() was still starting
+    killer = threading.Timer(60, s.exit.set)
+    killer.start()
+    try:
+        assert s.run() == 0
+    finally:
+        killer.cancel()
+        supervisor._early_request.clear()
+    assert "interfaccia apri impostazioni" in lines(log_file)
+    assert not s._open_pending.is_set()
+
+
+def test_main_installs_the_handler_right_after_the_lock(tmp_path, monkeypatch):
+    monkeypatch.setattr(instance, "data_dir", lambda: tmp_path)
+    before = signal.getsignal(signal.SIGUSR1)
+    seen = []
+
+    def stop(settings_):
+        seen.append(signal.getsignal(signal.SIGUSR1))
+        os.kill(os.getpid(), signal.SIGUSR1)   # the request arrives during the start
+        raise SystemExit
+
+    monkeypatch.setattr(supervisor.first_run, "prepare", stop)
+    monkeypatch.setattr("grillo.__main__.mac_permissions", lambda: None)
+    supervisor._early_request.clear()
+    try:
+        with pytest.raises(SystemExit):
+            supervisor.main()
+        assert seen[0] != before and supervisor._early_request.wait(2)
+        assert instance.holder_role()[1] == "supervisor"
+    finally:
+        supervisor._early_request.clear()
+        signal.signal(signal.SIGUSR1, before)
+        supervisor._mutex.close()
+        supervisor._mutex = None
