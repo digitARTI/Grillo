@@ -65,7 +65,7 @@ importanti. L'elenco completo è in [assistente.md](assistente.md).
 | **Richiesta di permesso di Windows** | Provata su Windows 10, in italiano |
 | **Barre braille** | Solo prove automatiche, mai una barra vera |
 | **Antivirus diversi da Microsoft Defender** | Non provati |
-| **Uso reale, oltre all'autore** | Provato dalla redazione di Radio Risorse. Altre persone che usano uno screen reader ogni giorno sono l'aiuto che serve di più |
+| **Persone che usano uno screen reader ogni giorno** | Provato nell'uso reale dalla redazione di Radio Risorse: sono tutti non vedenti, e gestiscono la radio e le loro attività quotidiane con lo screen reader. Altre persone che lo provano sono l'aiuto che serve di più |
 
 Le prove automatiche sono più di 2.500. Si lanciano su Windows e su Mac prima di una versione, sui computer dell'autore:
 quelle su GitHub per ora sono spente. Che cosa non è stato provato in una versione è scritto nelle sue
