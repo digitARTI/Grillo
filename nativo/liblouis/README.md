@@ -7,6 +7,9 @@ LGPL-2.1-or-later license (text in `COPYING.LESSER`).
   (https://github.com/liblouis/liblouis/releases/tag/v3.40.0), folder `bin`, without changes.
   SHA-256 of the file here: `ae19af5aa5e07fb22a2085f9fd5128aaf2a3ea324de50edb63791816d2e94845`.
   The source code is at https://github.com/liblouis/liblouis (tag `v3.40.0`).
+  Compared on 2026-12-17 with the official zip (SHA-256
+  `3a72c502598f3eff4692a26421754491818b280f6b8f858ef148baaa1d076bb6`, the one GitHub shows): the DLL and all
+  the tables below are identical.
 - `tables/`: from the same zip (`share/liblouis/tables`), without changes, only the Italian tables
   `it-it-comp6.utb` and `it-it-comp8.utb` with the files they include; the English tables `en-ueb-g1.ctb` and
   `en-us-comp8.ctb`, with the files they include, from the `tables` folder of the tag `v3.40.0` on GitHub, without
