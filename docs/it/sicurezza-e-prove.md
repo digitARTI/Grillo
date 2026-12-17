@@ -77,6 +77,9 @@ Grillo è fatto da una persona sola, digitARTI. Le versioni si preparano sui com
 aggiornamenti hanno una firma Ed25519 che Grillo controlla prima di installarli ([aggiornamenti.md](aggiornamenti.md)). La
 firma prova chi ha pubblicato l'aggiornamento, non che il codice sia senza difetti.
 
+Il codice è scritto con l'aiuto di strumenti AI, come si vede nella cronologia. Le scelte e la responsabilità di ogni
+versione sono dell'autore.
+
 Puoi controllare da te:
 
 - il codice e tutta la sua storia sono [pubblici](https://github.com/digitARTI/Grillo), e il lettore si può avviare

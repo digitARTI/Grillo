@@ -76,6 +76,9 @@ Grillo is made by one person, digitARTI. The releases are built on the author's 
 an Ed25519 signature that Grillo checks before installing them ([updates.md](updates.md#security)). That signature proves
 who published the update; it does not prove that the code has no faults.
 
+The code is written with the help of AI tools, as the history shows. The choices and the responsibility for every release
+are the author's.
+
 You can check for yourself:
 
 - the code and its whole history are [public](https://github.com/digitARTI/Grillo), and you can start the reader
