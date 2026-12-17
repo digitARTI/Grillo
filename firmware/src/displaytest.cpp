@@ -23,7 +23,7 @@ class TestLGFX : public lgfx::LGFX_Device {
  public:
   void use(const Variant &v) {
     auto b = bus.config();
-    b.spi_host = HSPI_HOST;
+    b.spi_host = SPI2_HOST;
     b.spi_mode = 0;
     b.freq_write = 27000000;
     b.pin_sclk = 14; b.pin_mosi = 13; b.pin_miso = 12; b.pin_dc = 2;

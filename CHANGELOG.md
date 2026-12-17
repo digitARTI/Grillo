@@ -3,6 +3,10 @@
 What changed in each version, in short. The whole notes, in English and Italian, with the installers, are on the
 [releases page](https://github.com/digitARTI/Grillo/releases).
 
+## Not released yet
+
+- The display firmware builds again with the current ESP32 tools, whose versions are now fixed.
+
 ## 0.2.12 (2026-12-17)
 
 - The voice speaks at once at start: while Piper loads, the sentences are said by the system voice.

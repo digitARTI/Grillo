@@ -25,7 +25,7 @@ class LGFX : public lgfx::LGFX_Device {
   LGFX() {
     {  // Display on HSPI
       auto cfg = bus.config();
-      cfg.spi_host = HSPI_HOST;
+      cfg.spi_host = SPI2_HOST;
       cfg.spi_mode = 0;
       cfg.freq_write = 27000000;  // higher gives glitches on some boards
       cfg.freq_read = 16000000;
@@ -60,7 +60,7 @@ class LGFX : public lgfx::LGFX_Device {
     }
     {  // XPT2046 resistive touch, on separate pins (VSPI)
       auto cfg = touch.config();
-      cfg.spi_host = VSPI_HOST;
+      cfg.spi_host = SPI3_HOST;
       cfg.freq = 1000000;
       cfg.pin_sclk = 25;
       cfg.pin_mosi = 32;
