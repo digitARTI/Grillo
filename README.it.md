@@ -18,8 +18,9 @@
 </div>
 
 > [!NOTE]
-> Grillo è in sviluppo (versione 0.2.12) ed è provato dall'autore. L'installatore non è ancora firmato.
-> Le prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
+> Grillo è in sviluppo (versione 0.2.12) ed è provato dall'autore e, nell'uso reale,
+> dalla redazione di Radio Risorse. L'installatore non è ancora firmato.
+> Altre prove di chi usa un lettore di schermo ogni giorno sono il contributo più utile.
 
 ### Scheda tecnica
 
@@ -58,7 +59,8 @@ dire qualcosa mentre l'assistente parla, la risposta si ferma e poi riprende.
 
 ## Stato del progetto
 
-Grillo funziona solo su Windows 10 e 11. È usato e provato dall'autore. Grillo parla e scrive in italiano e
+Grillo funziona solo su Windows 10 e 11. È usato e provato dall'autore, e provato nell'uso reale dalla
+redazione di Radio Risorse, tutta di persone non vedenti che lavorano ogni giorno con lo screen reader. Grillo parla e scrive in italiano e
 in inglese: segue la lingua di Windows (italiano se Windows è in italiano, altrimenti inglese), e la lingua si
 può scegliere dalle impostazioni. La guida per chi usa Grillo è in italiano in [docs/it](docs/it/lettore.md);
 la documentazione per chi sviluppa è in inglese. Un progetto aperto ha bisogno di prove fatte da chi usa
@@ -209,7 +211,7 @@ avvisa a voce all'avvio se trova un altro lettore già aperto.
   (Sonarpad, per esempio). Grillo riceve quei messaggi e li legge: è una funzione nuova, non ancora
   provata con NVDA e JAWS veri aperti insieme a Grillo. Dettagli e limiti in
   [docs/it/lettore.md](docs/it/lettore.md#app-che-parlano-solo-a-nvda-o-a-jaws).
-- La barra braille è provata solo in automatico: con le barre dello standard HID, e in modo sperimentale con
+- La barra braille è stata provata con una barra vera su una versione precedente. Le altre prove sono automatiche: con le barre dello standard HID, e in modo sperimentale con
   quelle Help Tech, Eurobraille, Baum e Brailliant. Vedi [docs/it/lettore.md](docs/it/lettore.md#barra-braille).
 - Nelle app in sessione remota e in quelle disegnate a mano usa l'OCR di Windows: legge le scritte
   ma non conosce il tipo dei controlli.
@@ -219,6 +221,7 @@ avvisa a voce all'avvio se trova un altro lettore già aperto.
 
 La guida in italiano:
 
+- [Sicurezza e prove](docs/it/sicurezza-e-prove.md): che cosa installa Grillo, che cosa esce dal PC, che cosa è stato provato.
 - [Il lettore di schermo](docs/it/lettore.md): comandi, voce, pagine web, revisione dello schermo, barra braille.
 - [L'assistente e l'applicazione intera](docs/it/assistente.md): come lavorano insieme i processi,
   strumenti, conferme, servizi supportati.

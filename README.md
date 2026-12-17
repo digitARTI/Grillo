@@ -18,8 +18,9 @@
 </div>
 
 > [!NOTE]
-> Grillo is in development (version 0.2.12) and is tested by its author. The installer is not signed yet.
-> Tests by people who use a screen reader every day are the most useful contribution.
+> Grillo is in development (version 0.2.12) and is tested by its author and, in real use,
+> by the editorial team of Radio Risorse. The installer is not signed yet.
+> More tests by people who use a screen reader every day are the most useful contribution.
 
 ### At a glance
 
@@ -57,7 +58,8 @@ something while the assistant is speaking, the answer stops and then goes on.
 
 ## Project status
 
-Grillo works only on Windows 10 and 11. It is used and tested by its author. Grillo speaks and writes English and
+Grillo works only on Windows 10 and 11. It is used and tested by its author, and tested in real use by
+the editorial team of Radio Risorse, in Italy, who are all blind and work with a screen reader every day. Grillo speaks and writes English and
 Italian: it follows the Windows display language (Italian if Windows is in Italian, English otherwise), and you can
 choose the language in the settings. The documentation is in English, and the user guide is also
 [in Italian](docs/it/lettore.md). An open project needs tests by people who really use a screen reader every day:
@@ -203,7 +205,7 @@ another reader already open.
   Grillo receives those messages and reads them: it is a new feature, not yet tested with real NVDA and JAWS open
   together with Grillo. Details and limits in
   [docs/reader.md](docs/reader.md#apps-that-talk-only-to-nvda-or-jaws).
-- The braille display is tested only automatically: with the displays of the HID standard, and experimentally with
+- The braille display was tried with a real one on an earlier version. The other tests are automatic: with the displays of the HID standard, and experimentally with
   the Help Tech, Eurobraille, Baum and Brailliant ones. See [docs/reader.md](docs/reader.md#braille-display).
 - In apps in a remote session and in those drawn by hand it uses Windows OCR: it reads the text but does not know the
   type of the controls.
@@ -213,6 +215,7 @@ another reader already open.
 
 - [Frequently asked questions](docs/faq.md): other screen readers, the unsigned installer, privacy, services, disk
   space, uninstalling, languages, braille, reporting a problem.
+- [Safety and testing](docs/safety-and-testing.md): what Grillo installs, what leaves the PC, what has been tried.
 - [The screen reader](docs/reader.md): commands, voice, web pages, screen review, braille display.
 - [The assistant and the whole application](docs/assistant.md): how the processes work together, tools,
   confirmations, supported services.
