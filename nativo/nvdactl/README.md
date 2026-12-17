@@ -35,10 +35,15 @@ SHA-256 of the program in the repo:
 |---|---|
 | `grillo_nvdactl.exe` | `a4d7bcd4bcf2293d91a437d761f52fe6d311ac946a253303a80bf21063392276` |
 
-It says which file was checked in, not that it comes from this source: this copy was built with the build time inside, and
-the compiler version was not noted, so a new build has another SHA-256. The script now leaves the build time out: whoever
-replaces the program writes here its SHA-256 and the output of `gcc --version`, and raises `BASE`
-([docs/releasing.md](../../docs/releasing.md)).
+It comes from this source. On 2026-12-17 it was built again with the same compiler, from the source of the day it was
+made and from today's (only the comments had changed): of 97,754 bytes, only the build time and the checksum of the
+file header, which depends on it, are different. The script now leaves the build time out, so two builds give the same file,
+also in different folders: `2991b331ad2d81c9e4e69fae5b3504c364c580a451de2b8ede76cc7808a0531b`. The program in the repo
+was not replaced: it does the same, and a new file here needs a higher `BASE` ([docs/releasing.md](../../docs/releasing.md)).
+
+To get the same bytes you need the same versions, from the archive https://repo.msys2.org/mingw/mingw64/ (packages
+`mingw-w64-x86_64-…`): `gcc`, `libgcc` and `libstdc++` 16.2.0-4, `binutils` 2.47-3, and `crt`, `headers`, `winpthreads`,
+`libwinpthread` and `tools` 14.0.0.r426.g4564ee4b5-1. Whoever replaces the program writes here its SHA-256 and the versions used.
 
 `widl` does not know the `[callback]` attribute: the script removes from the working copy of the IDL the
 single line of `onSsmlMarkReached`, which Grillo never calls. It is the last function of its
