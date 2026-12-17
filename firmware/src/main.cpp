@@ -813,8 +813,8 @@ static void setLed(Col c, float f) {  // RGB LED on the back, active low and dim
 // --- startup --------------------------------------------------------------------------
 
 void setup() {
+  Serial.setRxBufferSize(2048);  // before begin: with the port open it is refused, and 256 bytes remain
   Serial.begin(115200);
-  Serial.setRxBufferSize(2048);
   pinMode(PIN_LED_R, OUTPUT);
   pinMode(PIN_LED_G, OUTPUT);
   pinMode(PIN_LED_B, OUTPUT);

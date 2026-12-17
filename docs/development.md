@@ -213,6 +213,11 @@ This board has an ST7789 controller (default environment `cyd_st7789`). The olde
 for those use `pio run -e cyd -t upload`. When in doubt, `pio run -e displaytest -t upload` shows the variants A–D
 one after another: the one that looks clean tells you the right controller.
 
+`platformio.ini` fixes the versions of the ESP32 platform and of the libraries: with «the newest» the firmware stopped
+building by itself. After raising them, build all three environments and try the display, the touch and the LED on a board.
+Firmware 0.4 was built on 2026-12-17 with these versions, and also with the platform 9.0.0. In Espressif's emulator (QEMU,
+`-machine esp32`) it starts, answers on the serial port and remembers the language; it has not been on a board yet.
+
 The serial protocol (JSON lines) is described in [grillo/device.py](../grillo/device.py).
 
 If touch responds in the wrong place, `calibra_touch.bat` (with Grillo closed) shows crosses to touch: the calibration

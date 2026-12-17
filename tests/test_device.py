@@ -2,9 +2,12 @@
 # Copyright (C) 2026 digitARTI
 """The serial messages to the display (grillo/device.py), with a fake port."""
 
+import configparser
 import json
+import re
 import threading
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -44,3 +47,13 @@ def test_the_ping_tells_the_display_grillos_language(monkeypatch, language):
     ping = json.loads(line)
     assert ping["t"] == "ping" and ping["lang"] == language
     assert set(ping) == {"t", "time", "cpu", "ram", "lang"}
+
+
+def test_the_firmware_is_built_with_fixed_versions():
+    """With «the newest» it stopped building by itself: the ESP32 platform 9 no longer knows names of the older ones."""
+    ini = configparser.ConfigParser()
+    ini.read(Path(__file__).parents[1] / "firmware" / "platformio.ini", encoding="utf-8")
+    wanted = [ini["env"]["platform"], *ini["env"]["lib_deps"].split()]
+    assert len(wanted) == 3
+    for name in wanted:
+        assert re.fullmatch(r"[\w/]+@\d+\.\d+\.\d+", name), name
