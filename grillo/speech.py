@@ -69,6 +69,8 @@ OUTPUT_LOOK = 0.5        # seconds between two looks at the audio output (_watch
 OUTPUT_QUIET = 4         # looks in a row without a request for audio: the output has vanished
 PREPARE_AFTER = 2.0      # seconds of silence after which the voice prepares a short sentence in advance
 SECURE_PIPER_WAIT = 2.0  # seconds: on the secure desktop, Piper not ready by then means the Windows voice
+PIPER_WAIT = 1.0         # seconds: Piper not ready by then, the system voice speaks until it is
+OUTPUT_IDLE = 120        # Mac: looks in a row (a minute) without anything to play: the output is paused
 # Sentence pieces synthesized with Piper kept in memory: going back to an element (Tab forward and
 # back in a window) the name and role are not synthesized again. Only short pieces: a
 # line of text is unlikely to repeat, and each second of audio at 48 kHz weighs about 100 kB.
@@ -280,6 +282,9 @@ class Speaker:
         self._output = 0.0                # latency declared by the audio stream, in seconds
         self._hz = 0                      # frequency of the audio stream, when the voice is ready
         self._stream = None               # the audio stream (None when mute): kept alive here
+        self._late_piper: queue.Queue | None = None  # Piper still loading: it arrives here (_load_piper_in_time)
+        self._paused = False              # Mac: the output is stopped, there has been nothing to play (_pause_output)
+        self._pausing = threading.Lock()  # to stop and start it; never asked for with _lock held
         self._turns = 0                   # times the audio was asked for (_play): a dead output stops asking
         self._consumer: threading.Thread | None = None  # who takes the audio while there is no stream (_injected)
         self._unwatched = threading.Event()  # set: the output is no longer watched (_watch_output)
@@ -374,6 +379,7 @@ class Speaker:
         with self._lock:
             self._ass.append([n, pcm])
             self._ass.append([n, None])
+        self._resume_output()
 
     def sound(self, name: str) -> None:
         """A short sound in place of a word: listening, thinking, error, done."""
@@ -384,6 +390,7 @@ class Speaker:
             pcm = (pcm.astype(np.int32) * self.volume // 100).astype(np.int16)
         with self._lock:
             self._audio.append(pcm)
+        self._resume_output()
 
     def silence(self) -> None:
         """A user key: everyone quiet, reading and assistant."""
@@ -481,13 +488,10 @@ class Speaker:
             log.info("The engine %s is only on Windows: using Piper", engine)
         piper = None
         if engine == "piper" or not WINDOWS:
-            piper = self._load_piper_in_time() if secure_mode.ACTIVE else self._load_piper()
-        if WINDOWS:
-            self.engine = "piper" if piper else self._family
-        else:
-            self.engine = "piper" if piper else "apple"
-            if not piper:
-                self._warm_apple(backup)
+            piper = self._load_piper_in_time()
+        self.engine = "piper" if piper else self._family if WINDOWS else "apple"
+        if not WINDOWS and not piper and self._late_piper is None:
+            self._warm_apple(backup)
         self._hz = hz
         log.info("Reader voice: %s, %d Hz, output %.0f ms", self._piper_name if piper else backup_name(),
                  hz, self._output * 1000)
@@ -503,7 +507,9 @@ class Speaker:
                 # With the voice idle for a while it prepares the short sentences, one at a time: never while the
                 # reader is in use, where it would steal the processor from the real sentence (measured with 0.3 s of
                 # waiting: a key arriving during a preparation waited up to 130 ms more).
-                gen, text, since, n, stages = self._queue.get(timeout=PREPARE_AFTER if self._to_prepare else None)
+                # Nor with the system voice while Piper is still loading: Piper would not use them.
+                gen, text, since, n, stages = self._queue.get(
+                    timeout=PREPARE_AFTER if self._to_prepare and self._late_piper is None else None)
             except queue.Empty:
                 try:
                     self._prepare_one(piper, hz, backup)
@@ -511,6 +517,15 @@ class Speaker:
                     log.exception("Preparation of the short sentences failed")  # the voice thread must not end
                 continue
             done_one = True
+            if self._late_piper is not None and not self._late_piper.empty():
+                piper, self._late_piper = self._late_piper.get(), None
+                if piper:
+                    log.info("From now on the reader speaks with %s", self._piper_name)
+                    self._cache, self._recent = {}, collections.OrderedDict()  # they are of the other voice
+                    self._to_prepare = self._series()
+                    self.engine = "piper"
+                elif not WINDOWS:
+                    self._warm_apple(backup)
             stages["presa"] = time.perf_counter()
             on_start = stages.pop("al_via", None)
             v = _speed(self.speed + stages.pop("_velocita", 0))
@@ -522,6 +537,7 @@ class Speaker:
                     self._spoken_texts.put((n, "interrotto"))
                 continue  # in the meantime a key arrived: it is no longer needed
             first, finished = True, True
+            self._resume_output()  # before the synthesis: it starts meanwhile
             try:
                 for pcm in (self._synthesize_piper(piper, text, hz, v) if piper else backup(text, v)):
                     if first and beep and not assistant:
@@ -699,15 +715,26 @@ class Speaker:
             log.debug("Short phrase %s not prepared: %s", said(text), e)
 
     def _load_piper_in_time(self):
-        """On the secure desktop the prompt is already there: Piper if it is ready within SECURE_PIPER_WAIT,
-        otherwise None and the Windows voice for the whole session (the late load is thrown away)."""
-        loaded: list = []
-        loading = threading.Thread(target=lambda: loaded.append(self._load_piper()), name="voce-piper", daemon=True)
-        loading.start()
-        loading.join(SECURE_PIPER_WAIT)
-        if loaded:
-            return loaded[0]
-        log.warning("Piper not ready in %.1f s: the Windows voice for this session", SECURE_PIPER_WAIT)
+        """Piper if it is ready within PIPER_WAIT, otherwise None: from cold it takes seconds, and meanwhile the
+        system voice speaks. When it is ready it arrives in _late_piper, and the voice changes between two sentences.
+        On the secure desktop the prompt is already there and the session is short: after SECURE_PIPER_WAIT the
+        Windows voice stays (the late load is thrown away)."""
+        arriving: queue.Queue = queue.Queue()
+
+        def load() -> None:
+            arriving.put(self._load_piper())
+            self._wake()
+
+        threading.Thread(target=load, name="voce-piper", daemon=True).start()
+        try:
+            return arriving.get(timeout=SECURE_PIPER_WAIT if secure_mode.ACTIVE else PIPER_WAIT)
+        except queue.Empty:
+            pass
+        if secure_mode.ACTIVE:
+            log.warning("Piper not ready in %.1f s: the Windows voice for this session", SECURE_PIPER_WAIT)
+        else:
+            log.info("Piper not ready in %.1f s: the system voice speaks until it is", PIPER_WAIT)
+            self._late_piper = arriving
         return None
 
     def _load_piper(self):
@@ -951,8 +978,14 @@ class Speaker:
             import pythoncom
 
             pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)  # PortAudio starts again from here
-        seen, quiet, lost = self._turns, 0, self._stream is None
+        seen, quiet, lost, idle = self._turns, 0, self._stream is None, 0
         while not self._unwatched.wait(OUTPUT_LOOK):
+            idle = 0 if WINDOWS or self._stream is None or self._busy() else idle + 1
+            if idle >= OUTPUT_IDLE and not self._paused:
+                self._pause_output()
+            if self._paused:
+                seen, quiet = self._turns, 0  # it does not ask for audio because we stopped it
+                continue
             if self._stream is not None and self._turns != seen:
                 seen, quiet = self._turns, 0
                 if lost:
@@ -973,6 +1006,34 @@ class Speaker:
                 if self._consumer is None or not self._consumer.is_alive():
                     self._injected(hz)  # what is said meanwhile is lost, not kept for later
             seen = self._turns
+
+    def _busy(self) -> bool:
+        """There is something to play, or a sentence being prepared."""
+        with self._lock:
+            return bool(len(self._audio) or self._ass) or self._queue.unfinished_tasks > 0
+
+    def _pause_output(self) -> None:
+        """Mac: an open output, even a silent one, keeps the computer from going to sleep by itself."""
+        with self._pausing:
+            if self._busy():
+                return
+            try:
+                self._stream.stop()
+                self._paused = True
+            except Exception:
+                log.debug("Audio output not paused", exc_info=True)
+
+    def _resume_output(self) -> None:
+        """There is something to play: a paused output starts again (30 ms, measured on an M1)."""
+        if not self._paused:
+            return
+        with self._pausing:
+            if self._paused:
+                self._paused = False
+                try:
+                    self._stream.start()
+                except Exception as e:  # it has vanished meanwhile: _watch_output opens another one
+                    log.info("The paused audio output does not start again (%s)", e)
 
     def _reopen(self, hz: int) -> None:
         """Opens the output again, at the rate the voice is made for (the system converts it): the default one, on

@@ -68,6 +68,7 @@ class FakeStream:
         self.alive = self.open = True
 
     def start(self):
+        self.alive = True
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self):
@@ -75,6 +76,9 @@ class FakeStream:
         while self.alive and self.open:
             self.callback(out, len(out), None, None)
             time.sleep(0.005)
+
+    def stop(self):
+        self.alive = False
 
     def abort(self):
         pass
@@ -183,3 +187,22 @@ def test_on_windows_the_chosen_output_is_looked_for_first(sounding, monkeypatch)
     sound.there = True
     assert _until(lambda: len(sound.streams) == 2)
     assert sound.asked[0] == (7, speaker._hz, 2)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="only the Mac: an open output keeps it awake")
+def test_after_a_long_silence_the_output_is_paused_and_the_voice_starts_it_again(sounding, monkeypatch):
+    monkeypatch.setattr(speech, "OUTPUT_IDLE", 5)
+    sound = FakeSound()
+    speaker = sounding(sound)
+    stream = sound.streams[0]
+    assert _until(lambda: not stream.alive)
+    time.sleep(0.3)  # many looks: a paused output is not a lost one
+    assert len(sound.streams) == 1 and not stream.alive
+    turns = speaker._turns
+    speaker.say("ciao")
+    assert _until(lambda: "ciao" in speaker.spoken and speaker._turns > turns and not speaker.play())
+    assert len(sound.streams) == 1
+    assert _until(lambda: not stream.alive)  # and again
+    turns = speaker._turns
+    speaker.sound("fatto")
+    assert _until(lambda: speaker._turns > turns)
