@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from grillo import reader_text
 from grillo.i18n import _, ngettext
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
@@ -69,7 +70,7 @@ def test_spaces_new_lines_and_long_pieces_are_said_in_words(language, reader):
     change = reader.selection_change
     assert change("ciao", "ciao ", True) == selected(reader.character(" "))
     assert change("riga", "riga\r\n", True) == selected(_("new line"))
-    long = "x" * (reader.SAID_SELECTION + 1)
+    long = "x" * (reader_text.SAID_SELECTION + 1)
     n = len(long)
     assert change("", long, True) == ngettext("{n} character selected", "{n} characters selected", n).format(n=n)
     assert change(long, "", True) == ngettext("{n} character unselected", "{n} characters unselected", n).format(n=n)

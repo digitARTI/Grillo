@@ -611,7 +611,7 @@ def test_until_done_ends_when_the_desktop_cannot_be_read(caplog):
 
 
 def test_serve_activates_the_secure_mode_and_starts_the_reader(monkeypatch):
-    """After the checks: the secure mode with its values, the defences of elevation, then reader.main_secure()."""
+    """After the checks: the secure mode with its values, the defences of elevation, then reader_start.main_secure()."""
     import types
 
     from grillo import secure_mode
@@ -623,12 +623,12 @@ def test_serve_activates_the_secure_mode_and_starts_the_reader(monkeypatch):
     monkeypatch.setattr(secure_desktop.elevation, "prepare_comtypes",
                         lambda: calls.append(("comtypes", secure_mode.ACTIVE, sys.coinit_flags)))
     monkeypatch.setattr(secure_desktop.elevation, "pywin32_gen_protected", lambda: calls.append(("pywin32",)))
-    fake = types.ModuleType("grillo.reader")
+    fake = types.ModuleType("grillo.reader_start")
     fake.main_secure = lambda: calls.append(("reader",)) or 7
     import grillo
 
-    monkeypatch.setitem(sys.modules, "grillo.reader", fake)
-    monkeypatch.setattr(grillo, "reader", fake, raising=False)
+    monkeypatch.setitem(sys.modules, "grillo.reader_start", fake)
+    monkeypatch.setattr(grillo, "reader_start", fake, raising=False)
     assert secure_desktop._serve({}) == 7
     assert calls == [("comtypes", True, 0), ("pywin32",), ("reader",)]
 
@@ -643,14 +643,14 @@ def test_serve_that_fails_returns_a_code_and_keeps_only_the_class(monkeypatch, c
     monkeypatch.setattr(sys, "coinit_flags", None, raising=False)
     monkeypatch.setattr(secure_desktop.elevation, "prepare_comtypes", lambda: None)
     monkeypatch.setattr(secure_desktop.elevation, "pywin32_gen_protected", lambda: None)
-    fake = types.ModuleType("grillo.reader")
+    fake = types.ModuleType("grillo.reader_start")
 
     def broken():
         raise RuntimeError("segreto")
 
     fake.main_secure = broken
-    monkeypatch.setitem(sys.modules, "grillo.reader", fake)
-    monkeypatch.setattr(grillo, "reader", fake, raising=False)
+    monkeypatch.setitem(sys.modules, "grillo.reader_start", fake)
+    monkeypatch.setattr(grillo, "reader_start", fake, raising=False)
     with caplog.at_level(logging.ERROR, logger="grillo.secure_desktop"):
         assert secure_desktop._serve({}) == 1
     assert "RuntimeError" in caplog.text and "segreto" not in caplog.text

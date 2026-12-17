@@ -35,8 +35,11 @@ def _methods_and_table():
     tree = _reader()
     methods, table = set(), None
     for node in tree.body:
-        if isinstance(node, ast.ClassDef) and node.name in ("Lettore", "Reader"):  # before and after the rename
-            methods |= {n.name for n in node.body if isinstance(n, ast.FunctionDef)}
+        if isinstance(node, ast.ClassDef) and node.name == "Reader":
+            parts = {b.id for b in node.bases}  # the parts in files of their own (reader_braille.py...)
+            others = [n for f in GRILLO.glob("reader_*.py") for n in ast.parse(f.read_text(encoding="utf-8")).body
+                      if isinstance(n, ast.ClassDef) and n.name in parts]
+            methods |= {n.name for c in [node, *others] for n in c.body if isinstance(n, ast.FunctionDef)}
         if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
                 and node.targets[0].id == "_JOBS"):
             table = ast.literal_eval(node.value)

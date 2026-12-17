@@ -26,7 +26,7 @@ class _FakeFinder:
 
 @pytest.fixture
 def handover(fake_reader, monkeypatch):
-    from grillo import braille, braille_hid, reader
+    from grillo import braille, braille_hid, reader, reader_braille, reader_start
 
     _FakeFinder.made = []
     monkeypatch.setattr(braille_hid, "Finder", _FakeFinder)
@@ -39,7 +39,8 @@ def handover(fake_reader, monkeypatch):
     fake_reader.connected = connected
     fake_reader.settings = {"braille.enabled": True}
     real = reader.read
-    monkeypatch.setattr(reader, "read", lambda key: fake_reader.settings.get(key, real(key)))
+    for module in (reader, reader_braille, reader_start):
+        monkeypatch.setattr(module, "read", lambda key: fake_reader.settings.get(key, real(key)))
     return fake_reader
 
 
@@ -115,7 +116,7 @@ def test_settings_do_not_create_a_finder_while_the_bar_is_handed_over(handover):
 
 def test_a_dead_watch_gives_the_bar_back(handover, monkeypatch):
     import threading
-    from grillo import ease_of_access, input_desktop, install_mode, reader
+    from grillo import ease_of_access, input_desktop, install_mode, reader, reader_start
 
     handover._look_again = lambda: None
     handover._q = __import__("queue").Queue()
@@ -134,7 +135,7 @@ def test_a_dead_watch_gives_the_bar_back(handover, monkeypatch):
     ended = threading.Event()
     monkeypatch.setattr(input_desktop, "DesktopWatch", lambda on_change, **k: real(
         on_change, every=0.01, probe=probe, on_end=lambda: (k["on_end"](), ended.set())))
-    reader._watch_secure_desktop(handover)
+    reader_start._watch_secure_desktop(handover)
     jobs = []
     assert ended.wait(5)
     while not handover._q.empty():
@@ -148,19 +149,19 @@ def test_a_dead_watch_gives_the_bar_back(handover, monkeypatch):
 @pytest.mark.parametrize("all_users,wanted,registered", [(False, True, True), (True, False, True),
                                                          (True, True, False)])
 def test_no_watch_unless_all_three_conditions_hold(handover, monkeypatch, all_users, wanted, registered):
-    from grillo import ease_of_access, input_desktop, install_mode, reader
+    from grillo import ease_of_access, input_desktop, install_mode, reader_start
 
     made = []
     monkeypatch.setattr(input_desktop, "DesktopWatch", lambda *a, **k: made.append(1))
     monkeypatch.setattr(install_mode, "all_users", lambda: all_users)
     monkeypatch.setattr(ease_of_access, "registered", lambda root: registered)
     handover.settings["reader.secure_desktop"] = wanted
-    reader._watch_secure_desktop(handover)
+    reader_start._watch_secure_desktop(handover)
     assert made == []
 
 
 def test_a_failure_starting_the_watch_does_not_propagate(handover, monkeypatch):
-    from grillo import ease_of_access, input_desktop, install_mode, reader
+    from grillo import ease_of_access, input_desktop, install_mode, reader_start
 
     monkeypatch.setattr(install_mode, "all_users", lambda: True)
     monkeypatch.setattr(ease_of_access, "registered", lambda root: True)
@@ -170,7 +171,7 @@ def test_a_failure_starting_the_watch_does_not_propagate(handover, monkeypatch):
         raise OSError("x")
 
     monkeypatch.setattr(input_desktop, "DesktopWatch", boom)
-    reader._watch_secure_desktop(handover)
+    reader_start._watch_secure_desktop(handover)
 
 
 def _guard(keys):

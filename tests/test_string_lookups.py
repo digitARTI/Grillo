@@ -190,10 +190,20 @@ def _table(tree: ast.Module, name: str):
     raise AssertionError(f"{name} not found")
 
 
+def _reader_classes() -> list[ast.ClassDef]:
+    """Reader and the parts it is made of, each in a file of its own (reader_braille.py...)."""
+    reader = next(n for n in _tree("reader.py").body if isinstance(n, ast.ClassDef) and n.name == "Reader")
+    parts = {b.id for b in reader.bases}
+    found = [n for f in sorted(GRILLO.glob("reader_*.py")) for n in _tree(f.name).body
+             if isinstance(n, ast.ClassDef) and n.name in parts]
+    assert len(found) == len(parts)
+    return [reader, *found]
+
+
 def _reader_attributes() -> set[str]:
-    cls = next(n for n in _tree("reader.py").body if isinstance(n, ast.ClassDef) and n.name == "Reader")
-    attrs = {n.name for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    for n in ast.walk(cls):
+    classes = _reader_classes()
+    attrs = {n.name for cls in classes for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    for n in (n for cls in classes for n in ast.walk(cls)):
         if (isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and isinstance(n.value, ast.Name)
                 and n.value.id == "self"):
             attrs.add(n.attr)

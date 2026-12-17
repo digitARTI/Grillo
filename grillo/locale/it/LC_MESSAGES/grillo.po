@@ -34,7 +34,7 @@ msgid_plural " ({n} words in all)"
 msgstr[0] " ({n} parola in tutto)"
 msgstr[1] " ({n} parole in tutto)"
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 msgid " and "
 msgstr " e "
 
@@ -392,7 +392,7 @@ msgstr "Applica e manda una domanda breve al servizio del cervello"
 msgid "Applies the voice settings and says a test sentence"
 msgstr "Applica le impostazioni della voce e dice una frase di prova"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "April"
 msgstr "aprile"
 
@@ -464,7 +464,7 @@ msgstr "Sistema audio del microfono"
 msgid "Audio system of the speech output"
 msgstr "Sistema audio dell'uscita della voce"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "August"
 msgstr "agosto"
 
@@ -546,12 +546,12 @@ msgstr "Porta della scheda"
 msgid "Braille"
 msgstr "Braille"
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 #, python-brace-format
 msgid "Braille display connected: {name}, {size}"
 msgstr "Barra braille collegata: {name}, {size}"
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 msgid "Braille display disconnected"
 msgstr "Barra braille scollegata"
 
@@ -601,11 +601,11 @@ msgstr ""
 "Bloc Maiusc non è diventato il tasto Grillo, perciò i comandi di Grillo non funzionano. Per "
 "chiudere Grillo, premi Control C dove lo hai avviato."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Caps Lock off"
 msgstr "Bloc Maiusc disattivato"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Caps Lock on"
 msgstr "Bloc Maiusc attivato"
 
@@ -737,7 +737,7 @@ msgstr "Cancello tutta la cronologia delle conversazioni?"
 msgid "Clear {setting}"
 msgstr "Cancella {setting}"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "Click on"
 msgstr "Clic su"
 
@@ -932,7 +932,7 @@ msgstr "Scuro"
 msgid "Data copied"
 msgstr "Dati copiati"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "December"
 msgstr "dicembre"
 
@@ -1021,7 +1021,7 @@ msgstr ""
 "poche cose che servono. Tasto Grillo più N apre il menu; Grillo è anche nel menu Start, con le "
 "sue impostazioni."
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "Double click on"
 msgstr "Doppio clic su"
 
@@ -1085,7 +1085,7 @@ msgstr "Vuoto: {model}."
 msgid "Empty: {url}."
 msgstr "Vuoto: {url}."
 
-#: grillo/app_modules/audacity.py grillo/commands.py grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/commands.py grillo/reader_review.py
 msgid "End"
 msgstr "Fine"
 
@@ -1151,7 +1151,7 @@ msgstr "Esplora la finestra senza spostare il focus: va all'elemento prima e lo 
 msgid "Export the settings"
 msgstr "Esporta le impostazioni"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "February"
 msgstr "febbraio"
 
@@ -1171,7 +1171,7 @@ msgstr "Cerca i modelli"
 msgid "First chart"
 msgstr "Primo grafico"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "First line"
 msgstr "Prima riga"
 
@@ -1205,7 +1205,7 @@ msgstr "Per i motori in rete."
 msgid "Formatting on dots 7 and 8"
 msgstr "Formattazione sui punti 7 e 8"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Friday"
 msgstr "venerdì"
 
@@ -1390,7 +1390,7 @@ msgstr "Grillo è tornato alla versione {version}"
 msgid "Grillo is installed"
 msgstr "Grillo è installato"
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 msgid "Grillo is on. Press Grillo plus 1 for commands, plus N for the menu."
 msgstr "Grillo attivo. Tasto Grillo più 1 per i comandi, più N per il menu."
 
@@ -1482,12 +1482,12 @@ msgstr "Processi di Grillo"
 msgid "Grillo pronunciation dictionary"
 msgstr "Dizionario di pronuncia di Grillo"
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 #, python-brace-format
 msgid "Grillo reader on. Grillo key ({key}) + 1: commands; + Q: close."
 msgstr "Lettore di Grillo attivo. Tasto Grillo ({key}) + 1: comandi; + Q: chiudi."
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 msgid "Grillo reader on. Press Grillo plus 1 for commands."
 msgstr "Lettore di Grillo attivo. Tasto Grillo più 1 per i comandi."
 
@@ -1762,15 +1762,15 @@ msgstr "Sto ancora lavorando alla richiesta di prima: aspetta che abbia finito."
 msgid "I can't activate it"
 msgstr "Non riesco ad attivarlo"
 
-#: grillo/reader.py
+#: grillo/reader_chart.py
 msgid "I can't copy the data"
 msgstr "Non riesco a copiare i dati"
 
-#: grillo/reader.py
+#: grillo/reader_chart.py
 msgid "I can't find a chart here"
 msgstr "Non trovo un grafico qui"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "I can't find anything on the screen"
 msgstr "Sullo schermo non trovo niente"
 
@@ -1778,7 +1778,7 @@ msgstr "Sullo schermo non trovo niente"
 msgid "I can't read apps started as administrator."
 msgstr "Non posso leggere le app avviate come amministratore."
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "I can't read the screen"
 msgstr "Non riesco a leggere lo schermo"
 
@@ -2050,7 +2050,7 @@ msgstr ""
 "Si riempie da solo con i modelli del servizio quando ci sono indirizzo e chiave. Vuoto: quello "
 "predefinito del servizio, se ce l'ha."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "It is {hour}:{minute:02d}, {weekday} {month} {day}"
 msgstr "Sono le {hour} e {minute:02d}, {weekday} {day} {month}"
@@ -2075,15 +2075,15 @@ msgstr "JEV di TypeSafe"
 msgid "JEV model"
 msgstr "Modello JEV"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "January"
 msgstr "gennaio"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "July"
 msgstr "luglio"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "June"
 msgstr "giugno"
 
@@ -2154,7 +2154,7 @@ msgstr "Ultimo grafico"
 msgid "Last code"
 msgstr "Ultimo codice"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "Last line"
 msgstr "Ultima riga"
 
@@ -2250,7 +2250,7 @@ msgstr "M, Maiuscolo più M"
 msgid "Manufacturer drivers (experimental)"
 msgstr "Driver dei produttori (sperimentali)"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "March"
 msgstr "marzo"
 
@@ -2258,7 +2258,7 @@ msgstr "marzo"
 msgid "Maximum wait (seconds)"
 msgstr "Attesa massima (secondi)"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "May"
 msgstr "maggio"
 
@@ -2295,7 +2295,7 @@ msgstr "Modello ({role})"
 msgid "Models to download"
 msgstr "Modelli da scaricare"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Monday"
 msgstr "lunedì"
 
@@ -2303,7 +2303,7 @@ msgstr "lunedì"
 msgid "More"
 msgstr "Altro"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "Mouse moved here"
 msgstr "Mouse qui"
 
@@ -2320,7 +2320,7 @@ msgstr "Il mio cervello non risponde, riprova tra poco"
 msgid "Name for {element}."
 msgstr "Nome per {element}."
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 msgid "Narrator"
 msgstr "Assistente vocale"
 
@@ -2353,7 +2353,7 @@ msgstr "Nessun contenitore"
 msgid "No conversation yet."
 msgstr "Ancora nessuna conversazione."
 
-#: grillo/reader.py
+#: grillo/reader_chart.py
 msgid "No data yet, try again in a second"
 msgstr "Nessun dato ancora, riprova tra un secondo"
 
@@ -2435,7 +2435,7 @@ msgstr "Non contiene altro"
 msgid "Nothing is missing: your settings have what they need."
 msgstr "Non manca niente: le tue impostazioni hanno quello che serve."
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 #, python-brace-format
 msgid "Nothing starts with {letter}"
 msgstr "Niente che comincia con {letter}"
@@ -2448,7 +2448,7 @@ msgstr "Niente da compitare"
 msgid "Notify only"
 msgstr "Solo avviso"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "November"
 msgstr "novembre"
 
@@ -2461,11 +2461,11 @@ msgstr "Adesso"
 msgid "Now {now}. Minimum {low}, {low_ago}. Maximum {high}, {high_ago}. Mean {mean}. {trend}."
 msgstr "Adesso {now}. Minimo {low}, {low_ago}. Massimo {high}, {high_ago}. Media {mean}. {trend}."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Num Lock off"
 msgstr "Bloc Num disattivato"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Num Lock on"
 msgstr "Bloc Num attivato"
 
@@ -2481,7 +2481,7 @@ msgstr "Ok, procedo..."
 msgid "Object presentation"
 msgstr "Presentazione degli elementi"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "October"
 msgstr "ottobre"
 
@@ -2974,11 +2974,11 @@ msgstr "Ripristina &tutte le impostazioni predefinite"
 msgid "Restore the defaults"
 msgstr "Ripristina"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "Reviewing the screen"
 msgstr "Rivedo lo schermo"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "Right click on"
 msgstr "Clic destro su"
 
@@ -3028,7 +3028,7 @@ msgstr "Come la voce Piper dell'assistente"
 msgid "Same voice as the assistant ({voice})"
 msgstr "Come la voce Piper dell'assistente ({voice})"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Saturday"
 msgstr "sabato"
 
@@ -3068,7 +3068,7 @@ msgstr "Dice il titolo della finestra e l'elemento su cui sei, insieme."
 msgid "Says today's time and date."
 msgstr "Dice l'ora e la data di oggi."
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "Screen review closed"
 msgstr "Revisione chiusa"
 
@@ -3076,7 +3076,7 @@ msgstr "Revisione chiusa"
 msgid "Screen review, without the Grillo key"
 msgstr "Revisione dello schermo, senza tasto Grillo"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 #, python-brace-format
 msgid "Screen review, {n} element. Arrow keys to move, Enter to click, Escape to leave."
 msgid_plural "Screen review, {n} elements. Arrow keys to move, Enter to click, Escape to leave."
@@ -3087,11 +3087,11 @@ msgstr[1] "Revisione, {n} elementi. Frecce per scorrere, Invio per cliccare, Esc
 msgid "Scroll Lock"
 msgstr "Bloc Scorr"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Scroll Lock off"
 msgstr "Bloc Scorr disattivato"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Scroll Lock on"
 msgstr "Bloc Scorr attivato"
 
@@ -3160,7 +3160,7 @@ msgstr "Manda al modello solo l'immagine o l'elemento dove sei arrivato e te lo 
 msgid "Sends the screen to the model and tells you what is there."
 msgstr "Manda la schermata al modello e ti dice cosa c'è."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "September"
 msgstr "settembre"
 
@@ -3397,7 +3397,7 @@ msgstr "Soglia dei comandi detti"
 msgid "Standard HID"
 msgstr "Standard HID"
 
-#: grillo/app_modules/audacity.py grillo/chart_mode.py grillo/reader.py
+#: grillo/app_modules/audacity.py grillo/chart_mode.py grillo/reader_review.py
 msgid "Start"
 msgstr "Inizio"
 
@@ -3463,11 +3463,11 @@ msgstr "Mi fermo..."
 msgid "Stops what the assistant is doing."
 msgstr "Ferma quello che l'assistente sta facendo."
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 msgid "Study mode off"
 msgstr "Modalità studio spenta"
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 msgid "Study mode: the routing keys say the character"
 msgstr "Modalità studio: i tasti di instradamento dicono il carattere"
 
@@ -3480,7 +3480,7 @@ msgstr "Nome proposto: {name}. Invio per salvarlo, Esc per lasciar stare."
 msgid "Summarizing"
 msgstr "Riassumo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Sunday"
 msgstr "domenica"
 
@@ -3537,7 +3537,7 @@ msgstr "Le cartelle di Grillo in ProgramData non sono sicure: non è cambiato ni
 msgid "The Grillo key"
 msgstr "Il tasto Grillo"
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 #, python-brace-format
 msgid "The Grillo key is {key}."
 msgstr "Il tasto Grillo è {key}."
@@ -3546,11 +3546,11 @@ msgstr "Il tasto Grillo è {key}."
 msgid "The Grillo menu is not available"
 msgstr "Il menu di Grillo non è disponibile"
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 msgid "The Grillo reader has restarted."
 msgstr "Il lettore di Grillo si è riavviato."
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 msgid "The Grillo reader is already open."
 msgstr "Il lettore di Grillo è già aperto."
 
@@ -3863,7 +3863,7 @@ msgstr ""
 msgid "The path is too long. Choose a folder closer to the root of the disk."
 msgstr "Il percorso è troppo lungo. Scegli una cartella più vicina alla radice del disco."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "The program is not responding"
 msgstr "Il programma non risponde"
 
@@ -4024,15 +4024,15 @@ msgid_plural "The voices {names} are available."
 msgstr[0] "È disponibile la voce {names}."
 msgstr[1] "Sono disponibili le voci {names}."
 
-#: grillo/reader.py
+#: grillo/reader_chart.py
 msgid "The window has changed: exploration closed"
 msgstr "La finestra è cambiata: esplorazione chiusa"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "The window has changed: screen review cancelled"
 msgstr "La finestra è cambiata: revisione annullata"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 msgid "The window has changed: screen review closed"
 msgstr "La finestra è cambiata: revisione chiusa"
 
@@ -4197,11 +4197,11 @@ msgstr "Questa è la voce del lettore di Grillo, alla velocità che hai scelto."
 msgid "This version is not newer than the installed one: I am discarding it"
 msgstr "Questa versione non è più nuova di quella installata: la scarto"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "This window"
 msgstr "Questa finestra"
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 msgid "This window does not accept typing from the display"
 msgstr "Questa finestra non accetta la scrittura dalla barra"
 
@@ -4209,7 +4209,7 @@ msgstr "Questa finestra non accetta la scrittura dalla barra"
 msgid "Through BRLTTY"
 msgstr "Attraverso BRLTTY"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Thursday"
 msgstr "giovedì"
 
@@ -4269,7 +4269,7 @@ msgstr ""
 msgid "Try the rate"
 msgstr "Prova la velocità"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Tuesday"
 msgstr "martedì"
 
@@ -4519,7 +4519,7 @@ msgstr "Avvisa se è aperto un altro lettore di schermo"
 msgid "Warning, {service} does not have {models}."
 msgstr "Attenzione, {service} non ha {models}."
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 msgid "Warning: the Grillo keyboard is not working. Close Grillo and open it again."
 msgstr "Attenzione: la tastiera di Grillo non funziona. Chiudi Grillo e riaprilo."
 
@@ -4531,7 +4531,7 @@ msgstr "Pagine web"
 msgid "Web pages, without the Grillo key"
 msgstr "Pagine web, senza tasto Grillo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Wednesday"
 msgstr "mercoledì"
 
@@ -4635,7 +4635,7 @@ msgstr "Modello Whisper"
 msgid "Who answers."
 msgstr "Chi risponde."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "Win+X menu"
 msgstr "Menu Win+X"
 
@@ -4775,11 +4775,11 @@ msgstr "attiva l'elemento"
 msgid "all the text from here on"
 msgstr "tutto il testo da qui in poi"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "and sign"
 msgstr "e commerciale"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "apostrophe"
 msgstr "apostrofo"
 
@@ -4791,7 +4791,7 @@ msgstr "à"
 msgid "asks the model to name the current element"
 msgstr "chiede al modello il nome dell'elemento corrente"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "at"
 msgstr "chiocciola"
 
@@ -4799,7 +4799,7 @@ msgstr "chiocciola"
 msgid "auto finds it by itself, off turns it off, or a port like COM7."
 msgstr "auto la cerca da sola, off la spegne, oppure una porta come COM7."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "backslash"
 msgstr "barra rovesciata"
 
@@ -4807,7 +4807,7 @@ msgstr "barra rovesciata"
 msgid "backslash key"
 msgstr "barra rovesciata"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "backtick"
 msgstr "accento grave"
 
@@ -4830,7 +4830,7 @@ msgctxt "place in the window"
 msgid "bottom right"
 msgstr "in basso a destra"
 
-#: grillo/reader.py grillo/screen.py
+#: grillo/reader_text.py grillo/screen.py
 msgid "box"
 msgstr "riquadro"
 
@@ -4846,24 +4846,24 @@ msgstr "cervello"
 msgid "browse mode"
 msgstr "modalità navigazione"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "bullet"
 msgstr "pallino"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/roles.py grillo/screen.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/roles.py grillo/screen.py
 msgid "button"
 msgstr "pulsante"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "calendar"
 msgstr "calendario"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "capital {letter}"
 msgstr "{letter} maiuscola"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "caret"
 msgstr "accento circonflesso"
 
@@ -4876,7 +4876,7 @@ msgstr "al centro"
 msgid "character echo"
 msgstr "eco dei caratteri"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/screen.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/screen.py
 msgid "check box"
 msgstr "casella di controllo"
 
@@ -4885,15 +4885,15 @@ msgctxt "role found on screen"
 msgid "check box"
 msgstr "casella"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "check mark"
 msgstr "segno di spunta"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/roles.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/roles.py
 msgid "checked"
 msgstr "selezionata"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "checked"
 msgstr "spuntato"
@@ -4911,11 +4911,11 @@ msgstr "controlla se c'è una versione nuova di Grillo e la installa"
 msgid "clicks the element"
 msgstr "clicca l'elemento"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "close brace"
 msgstr "chiusa graffa"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "close bracket"
 msgstr "chiusa quadra"
 
@@ -4923,15 +4923,15 @@ msgstr "chiusa quadra"
 msgid "close bracket key"
 msgstr "ì"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "close guillemet"
 msgstr "virgolette caporali chiuse"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "close parenthesis"
 msgstr "chiusa tonda"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "close quote"
 msgstr "virgolette chiuse"
 
@@ -4939,11 +4939,11 @@ msgstr "virgolette chiuse"
 msgid "closes Grillo"
 msgstr "chiude Grillo"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "collapsed"
 msgstr "compresso"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "colon"
 msgstr "due punti"
 
@@ -4952,7 +4952,7 @@ msgstr "due punti"
 msgid "column {number}"
 msgstr "colonna {number}"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/screen.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/screen.py
 msgid "combo box"
 msgstr "casella combinata"
 
@@ -4961,7 +4961,7 @@ msgctxt "role found on screen"
 msgid "combo box"
 msgstr "tendina"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "comma"
 msgstr "virgola"
 
@@ -4977,15 +4977,15 @@ msgstr "complementare"
 msgid "copies the data of the chart, to paste into a spreadsheet"
 msgstr "copia i dati del grafico, da incollare in un foglio di calcolo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "copyright"
 msgstr "copyright"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "cubed"
 msgstr "al cubo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "dash"
 msgstr "trattino"
 
@@ -4993,7 +4993,7 @@ msgstr "trattino"
 msgid "decider"
 msgstr "decisore"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "degrees"
 msgstr "gradi"
 
@@ -5005,11 +5005,11 @@ msgstr "descrive l'immagine o l'elemento corrente, con il modello"
 msgid "describes the screen, with the model"
 msgstr "descrive la schermata, con il modello"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "divided by"
 msgstr "diviso"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "document"
 msgstr "documento"
 
@@ -5017,11 +5017,11 @@ msgstr "documento"
 msgid "does its normal job, for example Caps Lock"
 msgstr "fa il suo mestiere normale, per esempio Bloc Maiusc"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "dollar"
 msgstr "dollaro"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "dot"
 msgstr "punto"
 
@@ -5029,31 +5029,32 @@ msgstr "punto"
 msgid "double click"
 msgstr "doppio clic"
 
-#: grillo/commands.py grillo/reader.py
+#: grillo/commands.py grillo/reader_text.py
 msgid "down arrow"
 msgstr "freccia giù"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/screen.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/screen.py
 msgid "edit"
 msgstr "campo di testo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "element"
 msgstr "elemento"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "ellipsis"
 msgstr "puntini di sospensione"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "em dash"
 msgstr "lineetta"
 
-#: grillo/app_modules/libreoffice.py grillo/reader.py grillo/spelling.py grillo/ui/settings_window.py
+#: grillo/app_modules/libreoffice.py grillo/reader.py grillo/reader_braille.py grillo/reader_text.py
+#: grillo/spelling.py grillo/ui/settings_window.py
 msgid "empty"
 msgstr "vuoto"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgctxt "spreadsheet cell"
 msgid "empty"
 msgstr "vuota"
@@ -5062,7 +5063,7 @@ msgstr "vuota"
 msgid "empty cell"
 msgstr "vuota"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "en dash"
 msgstr "trattino medio"
 
@@ -5070,7 +5071,7 @@ msgstr "trattino medio"
 msgid "end"
 msgstr "fine"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "equals"
 msgstr "uguale"
 
@@ -5078,15 +5079,15 @@ msgstr "uguale"
 msgid "equals key"
 msgstr "più"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "euro"
 msgstr "euro"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "exclamation mark"
 msgstr "punto esclamativo"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "expanded"
 msgstr "espanso"
 
@@ -5138,23 +5139,23 @@ msgstr "va al precedente, secondo il rotore"
 msgid "grave accent key"
 msgstr "ò"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "greater than"
 msgstr "maggiore"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "grid"
 msgstr "griglia"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "group"
 msgstr "gruppo"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "half checked"
 msgstr "selezionata in parte"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "half checked"
 msgstr "spuntato in parte"
@@ -5163,19 +5164,19 @@ msgstr "spuntato in parte"
 msgid "hands the Mac to VoiceOver, and back"
 msgstr "passa il Mac a VoiceOver, e ritorno"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "hash"
 msgstr "cancelletto"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "header"
 msgstr "intestazione"
 
-#: grillo/reader.py grillo/screen.py
+#: grillo/reader_text.py grillo/screen.py
 msgid "icon"
 msgstr "icona"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "image"
 msgstr "immagine"
 
@@ -5207,11 +5208,11 @@ msgstr "nei criteri bloccati"
 msgid "in the user's file"
 msgstr "nel file dell'utente"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "inverted exclamation mark"
 msgstr "punto esclamativo rovesciato"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "inverted question mark"
 msgstr "punto interrogativo rovesciato"
 
@@ -5266,11 +5267,11 @@ msgctxt "place in the window"
 msgid "left"
 msgstr "a sinistra"
 
-#: grillo/commands.py grillo/reader.py
+#: grillo/commands.py grillo/reader_text.py
 msgid "left arrow"
 msgstr "freccia sinistra"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "less than"
 msgstr "minore"
 
@@ -5282,11 +5283,11 @@ msgstr "minore"
 msgid "like Grillo plus Alt plus up or down arrow"
 msgstr "come Grillo più Alt più freccia su o giù"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/screen.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/screen.py
 msgid "link"
 msgstr "collegamento"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "list"
 msgstr "elenco"
 
@@ -5306,15 +5307,15 @@ msgstr "principale"
 msgid "maximum"
 msgstr "massimo"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "menu"
 msgstr "menu"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "menu bar"
 msgstr "barra dei menu"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "menu button"
 msgstr "pulsante con menu"
 
@@ -5322,7 +5323,7 @@ msgstr "pulsante con menu"
 msgid "menu item"
 msgstr "voce di menu"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "middle dot"
 msgstr "punto centrale"
 
@@ -5408,7 +5409,7 @@ msgstr "porta solo il mouse sopra l'elemento"
 msgid "navigation"
 msgstr "navigazione"
 
-#: grillo/reader.py
+#: grillo/reader.py grillo/reader_text.py
 msgid "new line"
 msgstr "a capo"
 
@@ -5424,7 +5425,7 @@ msgstr "nessun dato"
 msgid "no key"
 msgstr "nessun tasto"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "no selection"
 msgstr "nessuna selezione"
 
@@ -5432,11 +5433,11 @@ msgstr "nessuna selezione"
 msgid "none"
 msgstr "nessuno"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/roles.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/roles.py
 msgid "not checked"
 msgstr "non selezionata"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgctxt "item with a check box"
 msgid "not checked"
 msgstr "non spuntato"
@@ -5449,7 +5450,7 @@ msgstr "non previsto (installazione per utente)"
 msgid "not expected (standard account)"
 msgstr "non previsto (account standard)"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "not pressed"
 msgstr "non premuto"
 
@@ -5461,7 +5462,7 @@ msgstr "non protetto: altri sulla rete possono leggerlo"
 msgid "not readable (fell back)"
 msgstr "non le leggo (ripiegato)"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "not selected"
 msgstr "non selezionato"
 
@@ -5486,7 +5487,7 @@ msgstr "adesso"
 msgid "off"
 msgstr "spento"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgctxt "switch"
 msgid "off"
 msgstr "disattivato"
@@ -5495,7 +5496,7 @@ msgstr "disattivato"
 msgid "on"
 msgstr "attivo"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgctxt "switch"
 msgid "on"
 msgstr "attivato"
@@ -5508,15 +5509,15 @@ msgstr "nelle pagine web, navigazione o scrittura"
 msgid "one element at a time"
 msgstr "un elemento alla volta"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "one half"
 msgstr "un mezzo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "open brace"
 msgstr "aperta graffa"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "open bracket"
 msgstr "aperta quadra"
 
@@ -5524,19 +5525,19 @@ msgstr "aperta quadra"
 msgid "open bracket key"
 msgstr "apostrofo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "open guillemet"
 msgstr "virgolette caporali aperte"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "open parenthesis"
 msgstr "aperta tonda"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "open quote"
 msgstr "virgolette aperte"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "open single quote"
 msgstr "virgoletta singola aperta"
 
@@ -5544,11 +5545,11 @@ msgstr "virgoletta singola aperta"
 msgid "page header"
 msgstr "intestazione della pagina"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "paragraph mark"
 msgstr "segno di paragrafo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "password"
 msgstr "password"
 
@@ -5565,7 +5566,7 @@ msgstr "punta"
 msgid "peak {value}"
 msgstr "punta {value}"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "percent"
 msgstr "percento"
 
@@ -5573,11 +5574,11 @@ msgstr "percento"
 msgid "period key"
 msgstr "punto"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "plus"
 msgstr "più"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "plus or minus"
 msgstr "più o meno"
 
@@ -5590,27 +5591,27 @@ msgstr "punto {i} di {n}"
 msgid "position and selection in the program"
 msgstr "posizione e selezione nel programma"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "pound"
 msgstr "sterlina"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "pressed"
 msgstr "premuto"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "progress bar"
 msgstr "barra di avanzamento"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "question mark"
 msgstr "punto interrogativo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "quote"
 msgstr "virgolette"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/screen.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/screen.py
 msgid "radio button"
 msgstr "pulsante di opzione"
 
@@ -5619,7 +5620,7 @@ msgctxt "role found on screen"
 msgid "radio button"
 msgstr "opzione"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "read only"
 msgstr "sola lettura"
 
@@ -5635,7 +5636,7 @@ msgstr "rilegge il grafico, con i valori più nuovi"
 msgid "region"
 msgstr "regione"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "registered"
 msgstr "marchio registrato"
 
@@ -5648,7 +5649,7 @@ msgctxt "place in the window"
 msgid "right"
 msgstr "a destra"
 
-#: grillo/commands.py grillo/reader.py
+#: grillo/commands.py grillo/reader_text.py
 msgid "right arrow"
 msgstr "freccia destra"
 
@@ -5690,7 +5691,7 @@ msgstr "attivo, non collegato"
 msgid "screen review: text and icons from the pixels, to move through and click"
 msgstr "revisione dello schermo: scritte e icone dai pixel, da scorrere e cliccare"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "scroll bar"
 msgstr "barra di scorrimento"
 
@@ -5702,11 +5703,11 @@ msgstr "ricerca"
 msgid "searches for an element by name"
 msgstr "cerca un elemento per nome"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "section sign"
 msgstr "paragrafo"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "selected"
 msgstr "selezionato"
 
@@ -5715,12 +5716,12 @@ msgctxt "option found on screen"
 msgid "selected"
 msgstr "scelta"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "selected {text}"
 msgstr "selezionato {text}"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "semicolon"
 msgstr "punto e virgola"
 
@@ -5748,7 +5749,7 @@ msgstr "fa tacere la voce"
 msgid "silences the voice (any other key also stops the sentence)"
 msgstr "fa tacere la voce (anche ogni altro tasto interrompe la frase)"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "slash"
 msgstr "barra"
 
@@ -5756,7 +5757,7 @@ msgstr "barra"
 msgid "slash key"
 msgstr "ù"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "slider"
 msgstr "cursore"
 
@@ -5764,7 +5765,7 @@ msgstr "cursore"
 msgid "slower voice"
 msgstr "voce più lenta"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "space"
 msgstr "spazio"
 
@@ -5780,15 +5781,15 @@ msgstr "compita l'ultima cosa detta"
 msgid "spiky"
 msgstr "a picchi"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "spin button"
 msgstr "casella numerica"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "squared"
 msgstr "al quadrato"
 
-#: grillo/reader.py
+#: grillo/reader.py grillo/reader_text.py
 msgid "star"
 msgstr "asterisco"
 
@@ -5796,7 +5797,7 @@ msgstr "asterisco"
 msgid "starts Grillo when it is off, from anywhere"
 msgstr "avvia Grillo quando è spento, da qualsiasi punto"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "status bar"
 msgstr "barra di stato"
 
@@ -5816,15 +5817,16 @@ msgstr "fermo, troppi crolli"
 msgid "stops the assistant's work"
 msgstr "ferma il lavoro dell'assistente"
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 msgid "study"
 msgstr "studio"
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 msgid "study off"
 msgstr "studio spento"
 
-#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/menu.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/java.py grillo/mac/events.py grillo/menu.py
+#: grillo/reader_text.py
 msgid "submenu"
 msgstr "sottomenu"
 
@@ -5832,7 +5834,7 @@ msgstr "sottomenu"
 msgid "summarizes the page or document, with the model"
 msgstr "riassume la pagina o il documento, con il modello"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "switch"
 msgstr "interruttore"
 
@@ -5840,16 +5842,16 @@ msgstr "interruttore"
 msgid "symbol"
 msgstr "simbolo"
 
-#: grillo/braille_presentation.py grillo/reader.py grillo/roles.py grillo/screen.py
+#: grillo/braille_presentation.py grillo/reader_text.py grillo/roles.py grillo/screen.py
 msgid "tab"
 msgstr "scheda"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgctxt "character"
 msgid "tab"
 msgstr "tabulazione"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "tab control"
 msgstr "schede"
 
@@ -5858,7 +5860,7 @@ msgstr "schede"
 msgid "tab {name}. {text}"
 msgstr "scheda {name}. {text}"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "table"
 msgstr "tabella"
 
@@ -5870,7 +5872,7 @@ msgstr "parla all'assistente finché lo tieni"
 msgid "text"
 msgstr "testo"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgctxt "found on screen"
 msgid "text"
 msgstr "scritta"
@@ -6090,23 +6092,23 @@ msgstr "il titolo della finestra"
 msgid "the word with the cursor"
 msgstr "la parola dove sta il cursore"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "tilde"
 msgstr "tilde"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "times"
 msgstr "per"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "title bar"
 msgstr "barra del titolo"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "tool bar"
 msgstr "barra degli strumenti"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "tool tip"
 msgstr "suggerimento"
 
@@ -6125,11 +6127,11 @@ msgctxt "place in the window"
 msgid "top right"
 msgstr "in alto a destra"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "trademark"
 msgstr "marchio"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "tree view"
 msgstr "albero"
 
@@ -6145,11 +6147,11 @@ msgstr "gira il rotore indietro"
 msgid "turns the rotor forward"
 msgstr "gira il rotore in avanti"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "unavailable"
 msgstr "non disponibile"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "underscore"
 msgstr "trattino basso"
 
@@ -6157,7 +6159,7 @@ msgstr "trattino basso"
 msgid "unnamed item"
 msgstr "elemento senza nome"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "unselected {text}"
 msgstr "deselezionato {text}"
@@ -6166,7 +6168,7 @@ msgstr "deselezionato {text}"
 msgid "untitled window"
 msgstr "finestra senza titolo"
 
-#: grillo/commands.py grillo/reader.py
+#: grillo/commands.py grillo/reader_text.py
 msgid "up arrow"
 msgstr "freccia su"
 
@@ -6178,7 +6180,7 @@ msgstr "valori misurati da Grillo"
 msgid "values read from the drawing, approximate"
 msgstr "valori letti dal disegno, approssimati"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "vertical bar"
 msgstr "barra verticale"
 
@@ -6198,7 +6200,7 @@ msgstr "dove sono"
 msgid "whether they are now on or off"
 msgstr "se ora sono attivati o disattivati"
 
-#: grillo/braille_presentation.py grillo/reader.py
+#: grillo/braille_presentation.py grillo/reader_text.py
 msgid "window"
 msgstr "finestra"
 
@@ -6206,7 +6208,7 @@ msgstr "finestra"
 msgid "word echo"
 msgstr "eco delle parole"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 msgid "yen"
 msgstr "yen"
 
@@ -6218,7 +6220,7 @@ msgstr "sì"
 msgid "yes, the .env counts too"
 msgstr "sì, vale anche il .env"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "{app} is not responding"
 msgstr "{app} non risponde"
@@ -6298,12 +6300,12 @@ msgstr "{item}, {number} di {total}"
 msgid "{key}: keys do not go in the file, I ignored it (use the credentials)"
 msgstr "{key}: le chiavi non vanno nel file, l'ho ignorata (usa le credenziali)"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 #, python-brace-format
 msgid "{kind}, after {text}"
 msgstr "{kind}, dopo {text}"
 
-#: grillo/reader.py
+#: grillo/reader_review.py
 #, python-brace-format
 msgid "{kind}, before {text}"
 msgstr "{kind}, prima di {text}"
@@ -6333,14 +6335,14 @@ msgstr "{model}, scritto in {setting}"
 msgid "{names} and {last}"
 msgstr "{names} e {last}"
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 #, python-brace-format
 msgid "{names} has also been opened: two voices will overlap."
 msgid_plural "{names} have also been opened: two voices will overlap."
 msgstr[0] "Attenzione: è stato aperto anche {names}, le due voci si sovrappongono."
 msgstr[1] "Attenzione: sono stati aperti anche {names}, le due voci si sovrappongono."
 
-#: grillo/reader.py
+#: grillo/reader_start.py
 #, python-brace-format
 msgid "{names} is also open: two voices will overlap."
 msgid_plural "{names} are also open: two voices will overlap."
@@ -6371,21 +6373,21 @@ msgid_plural "{name}, table, {n} rows, {columns} columns"
 msgstr[0] "{name}, tabella, {n} riga, {columns} colonne"
 msgstr[1] "{name}, tabella, {n} righe, {columns} colonne"
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 #, python-brace-format
 msgid "{n} cell"
 msgid_plural "{n} cells"
 msgstr[0] "{n} cella"
 msgstr[1] "{n} celle"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "{n} character selected"
 msgid_plural "{n} characters selected"
 msgstr[0] "selezionato {n} carattere"
 msgstr[1] "selezionati {n} caratteri"
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "{n} character unselected"
 msgid_plural "{n} characters unselected"
@@ -6518,7 +6520,7 @@ msgstr "{percent} per cento"
 msgid "{percent} percent."
 msgstr "{percent} per cento."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "{position} of {total}"
 msgstr "{position} di {total}"
@@ -6543,7 +6545,7 @@ msgstr "{question}. Premi S per sì, N per no."
 msgid "{reason}, and this profile has no copy of it"
 msgstr "{reason}, e questo profilo non ne ha una copia"
 
-#: grillo/reader.py
+#: grillo/reader_braille.py
 #, python-brace-format
 msgid "{rows} rows of {cells} cells"
 msgstr "{rows} righe da {cells} celle"
@@ -6625,14 +6627,14 @@ msgstr "{title}. Premi Invio per installare, Esc per annullare."
 msgid "{title}. Press Enter to uninstall, Escape to cancel."
 msgstr "{title}. Premi Invio per disinstallare, Esc per annullare."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid "{title}: administrator window. Grillo cannot hear the keys or read it here; Alt+Tab to leave it."
 msgstr ""
 "{title}: finestra da amministratore. Qui Grillo non sente i tasti e non può leggerla; Alt+Tab per"
 " uscire."
 
-#: grillo/reader.py
+#: grillo/reader_text.py
 #, python-brace-format
 msgid ""
 "{title}: app protected by Windows. Grillo reads it only when installed for all users and used "

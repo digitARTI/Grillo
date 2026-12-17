@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from grillo import reader_text
 from grillo.i18n import _, pgettext
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="serve Windows")
@@ -44,9 +45,9 @@ def test_a_switch_is_called_switch_and_is_on_or_off(language, reader):
 
 def test_the_parts_of_an_element_are_those_of_the_sentence_with_their_field(language, reader):
     d = {"nome": "Mostra file nascosti", "tipo": 50024, "ha_spunta": True, "spunta": 1, "posizione": 1, "quanti": 22}
-    assert reader.parts(d) == [("nome", "Mostra file nascosti"), ("stato", pgettext("item with a check box", "checked")), ("posizione", pos(1, 22))]
+    assert reader_text.parts(d) == [("nome", "Mostra file nascosti"), ("stato", pgettext("item with a check box", "checked")), ("posizione", pos(1, 22))]
     d = {"nome": "Ricordami", "tipo": 50002, "ha_spunta": True, "spunta": 0}
-    assert reader.parts(d) == [("nome", "Ricordami"), ("ruolo", _("check box")), ("stato", _("not checked"))]
+    assert reader_text.parts(d) == [("nome", "Ricordami"), ("ruolo", _("check box")), ("stato", _("not checked"))]
     assert reader.phrase(d) == f"Ricordami, {_('check box')}, {_('not checked')}"
     if language == "it":  # anchor: the Italian catalog
         assert reader.phrase(d) == "Ricordami, casella di controllo, non selezionata"
@@ -56,12 +57,12 @@ def test_a_row_of_a_classic_list_says_its_other_columns_after_the_name(reader):
     # Disk Management: the volume, then layout, type, file system, status, capacity, free space.
     d = {"nome": "(C:)", "tipo": 50007, "ha_selezione": True, "selezionato": True,
          "colonne": ["Semplice", "Di base", "NTFS", "237,81 GB", "28 %"]}
-    assert reader.parts(d)[:3] == [("nome", "(C:)"), ("nome", "Semplice"), ("nome", "Di base")]
+    assert reader_text.parts(d)[:3] == [("nome", "(C:)"), ("nome", "Semplice"), ("nome", "Di base")]
     assert reader.phrase(d) == "(C:), Semplice, Di base, NTFS, 237,81 GB, 28 %"
 
 
 def test_an_element_without_name_or_role_has_the_type_as_role(language, reader):
-    assert reader.parts({"tipo": 50025, "tipo_locale": "riquadro"}) == [("ruolo", "riquadro")]
+    assert reader_text.parts({"tipo": 50025, "tipo_locale": "riquadro"}) == [("ruolo", "riquadro")]
     assert reader.phrase({"tipo": 50025}) == _("element")
 
 

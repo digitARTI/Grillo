@@ -30,15 +30,16 @@ def test_on_the_mac_the_window_comes_from_desktop(reader, monkeypatch):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a named mutex")
-def test_a_second_reader_does_not_get_the_reader_lock(reader, tmp_path):
-    first = reader._reader_lock(tmp_path)
+def test_a_second_reader_does_not_get_the_reader_lock(tmp_path):
+    reader_start = pytest.importorskip("grillo.reader_start")
+    first = reader_start._reader_lock(tmp_path)
     assert first is not None
     try:
-        assert reader._reader_lock(tmp_path) is None  # another reader is open
+        assert reader_start._reader_lock(tmp_path) is None  # another reader is open
         assert (tmp_path / "reader.lock").exists() and not (tmp_path / "grillo.lock").exists()
     finally:
         first.close()
-    again = reader._reader_lock(tmp_path)  # the first one has gone: the lock is free again
+    again = reader_start._reader_lock(tmp_path)  # the first one has gone: the lock is free again
     assert again is not None
     again.close()
 

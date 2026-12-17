@@ -612,7 +612,7 @@ def test_esc_goes_to_the_reader_only_if_asked(monkeypatch):
 # --- the restore at Reader start and from the supervisor ---
 
 def test_the_reader_puts_the_touchpad_back_before_starting(monkeypatch):
-    reader = pytest.importorskip("grillo.reader")
+    reader = pytest.importorskip("grillo.reader_start")
     done = []
 
     class Stopped(Exception):
@@ -635,7 +635,7 @@ def test_the_reader_puts_the_touchpad_back_before_starting(monkeypatch):
 
 
 def test_the_reader_starts_even_if_the_restore_fails(monkeypatch):
-    reader = pytest.importorskip("grillo.reader")
+    reader = pytest.importorskip("grillo.reader_start")
     done = []
 
     class Stopped(Exception):

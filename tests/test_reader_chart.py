@@ -190,8 +190,9 @@ def test_the_meter_follows_the_foreground(fake_reader, reader, monkeypatch):
     l = fake_reader
     window = [7]
     monkeypatch.setattr(reader, "_foreground", lambda: window[0])
-    monkeypatch.setattr(reader.programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
-    from grillo.app_modules import taskmgr
+    from grillo.app_modules import programs, taskmgr
+
+    monkeypatch.setattr(programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
 
     monkeypatch.setattr(taskmgr, "alive", lambda: True)
     ticks = []

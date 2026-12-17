@@ -8,7 +8,7 @@ grillo/focus.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, no
 grillo/focus.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/java.py: "selezionato"  # internal dict key of the element description, not spoken
 grillo/mac/events.py: "selezionato"  # internal dict key of the element description, not spoken
-grillo/reader.py: "selezionato"  # internal dict key of the element description, not spoken
+grillo/reader_text.py: "selezionato"  # internal dict key of the element description, not spoken
 grillo/reader.py: "cerca"  # internal key or protocol field, not spoken
 grillo/reader.py: "lettore"  # internal key or protocol field, not spoken
 grillo/reader.py: "indietro"  # internal key of a braille display key name, not spoken
@@ -16,6 +16,7 @@ grillo/reader.py: "avanti"  # internal key of a braille display key name, not sp
 grillo/reader.py: "scheda"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/reader.py: "voce"  # internal key returned by fuoco.cosa_e_la_scelta, not spoken
 grillo/reader.py: "testo"  # internal key or protocol field, not spoken
+grillo/reader_review.py: "testo"  # internal key or protocol field, not spoken
 grillo/reader.py: "attivo"  # key or value of a message between Grillo processes, not spoken
 grillo/reader.py: "apri"  # key or value of a message between Grillo processes, not spoken
 grillo/reader.py: "cosa"  # key or value of a message between Grillo processes, not spoken
@@ -24,7 +25,8 @@ grillo/reader.py: "finestra"  # internal key or protocol field, not spoken
 grillo/reader.py: "pagina"  # internal key or protocol field, not spoken
 grillo/reader.py: "qui"  # internal key or protocol field, not spoken
 grillo/reader.py: "ricevitori-chiudi"  # thread name, not spoken
-grillo/reader.py: "errore"  # reason returned by secure_desktop.until_done, written in the log, not spoken
+grillo/reader_start.py: "ricevitori-chiudi"  # thread name, not spoken
+grillo/reader_start.py: "errore"  # reason returned by secure_desktop.until_done, written in the log, not spoken
 grillo/receivers.py: "testo"  # internal key or protocol field, not spoken
 grillo/rotor.py: "testo"  # internal context key, not spoken
 grillo/roles.py: "campo"  # internal role/state key of the role rules (spoken through ruolo_detto and stato_detto)
