@@ -64,7 +64,7 @@ that matter. The whole list is in [assistant.md](assistant.md#what-it-can-do).
 | **Windows permission prompt** | Tried on Windows 10, in Italian |
 | **Braille displays** | Only automatic tests, never a real display |
 | **Antivirus programs other than Microsoft Defender** | Not tried |
-| **People who use a screen reader every day** | No organized test yet: this is the help we need most |
+| **Real use, beyond the author** | Tested by the editorial team of Radio Risorse. More people who use a screen reader every day are the help we need most |
 
 There are more than 2,500 automatic tests. They are run on Windows and on a Mac before a release, on the author's own
 computers: the ones on GitHub are turned off at the moment. What has not been tried in a version is written in its
