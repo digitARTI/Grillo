@@ -508,3 +508,18 @@ def test_a_message_on_the_braille_bar_does_not_slow_the_turns(wait):
     assert wait.l._sleep(100.0) == 1.0
     wait.l.braille.deadline = lambda: 100.25
     assert wait.l._sleep(100.0) == 0.25
+
+
+def test_nothing_is_said_right_after_a_key(wait, monkeypatch):
+    """Ctrl has just silenced the voice, or the key's own sentence is about to start."""
+    from grillo import reader_progress
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(reader_progress, "time", SimpleNamespace(perf_counter=lambda: clock.now))
+    wait.look(0, 0)
+    wait.look(1, 5)
+    wait.l._key_at = 99.8
+    wait.look(6, 12)
+    assert wait.said == []
+    clock.now = 101.0
+    wait.l._progress_turn(101.0)
+    assert wait.said == ["10 per cento"]

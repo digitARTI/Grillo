@@ -23,6 +23,7 @@ SLOW_SEARCH = 0.2      # seconds: a search that takes longer is done only every 
 TEXTS_EVERY = 5.0      # seconds between two readings of the texts of the window of an operation
 OUTCOME_KEPT = 600.0   # seconds an outcome waits for the voice to be free
 SLOW_EVERY = 30.0
+AFTER_A_KEY = 1.0      # seconds after a key: it may have silenced the voice, or be about to speak
 REPEATED = 2.0         # seconds: an outcome the program has just announced by itself is not said again
 AFTER_END = 5.0        # seconds after the end in which the focus is looked at every second
 NOTHING_ACTIVE = 1.0   # seconds without an active element after the end before it is said
@@ -190,6 +191,8 @@ class ProgressFollow:
     def _progress_speak(self) -> None:
         """What waits, if nobody is speaking or listening: it never covers anything. The end comes first."""
         if self.voice.speak() or self.voice.assistant_speaks() or self._speaking or self._col_focus:
+            return
+        if time.perf_counter() - self._key_at < AFTER_A_KEY:
             return
         self._outcome_voice = False
         if self._outcome:
