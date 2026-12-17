@@ -32,6 +32,13 @@ def _hung(hwnd: int) -> bool:
     return bool(ctypes.windll.user32.IsHungAppWindow(wintypes.HWND(hwnd)))
 
 
+def _hidden(hwnd: int) -> bool:
+    """Minimised, or on another virtual desktop: its bars count as out of the screen."""
+    cloaked = wintypes.DWORD(0)
+    ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(cloaked), 4)  # DWMWA_CLOAKED
+    return bool(cloaked.value or ctypes.windll.user32.IsIconic(wintypes.HWND(hwnd)))
+
+
 def _class_name(hwnd: int) -> str:
     buf = ctypes.create_unicode_buffer(128)
     ctypes.windll.user32.GetClassNameW(wintypes.HWND(hwnd), buf, 128)
@@ -93,7 +100,7 @@ class Probe:
         if _class_name(hwnd) in SKIPPED:
             return None
         began = time.perf_counter()
-        bars = None if _hung(hwnd) else events.progress_bars(hwnd)
+        bars = None if _hung(hwnd) else events.progress_bars(hwnd, hidden=_hidden(hwnd))
         quick = time.perf_counter() - began < QUICK
         if bars is None:
             if had:
@@ -103,9 +110,9 @@ class Probe:
             self._with_bars.add(hwnd)
         # The first time, to know them; and at the end, when the window may say how it went.
         known = hwnd in self._texts_read
-        ending = known and (had and not bars or any(b.percent is not None and b.percent >= 100 for b in bars))
+        ending = had and not bars or any(b.percent is not None and b.percent >= 100 for b in bars)
         found = ()
-        if quick and (texts or ending or bars and not known):
+        if ending or quick and (texts or bars and not known):
             found = events.window_texts(hwnd)
             if bars:
                 self._texts_read.add(hwnd)

@@ -45,6 +45,15 @@ def wait(fake_reader, reader, monkeypatch):
     monkeypatch.setattr(l.braille, "message", lambda text, now, duration=None: d.shown.append(text))
     l.voice.speak = lambda: d.busy
     l.voice.assistant_speaks = lambda: False
+    say = l.voice.say
+
+    def heard(text, *a, on_start=None, **k):
+        """The real voice tells when the sentence starts to play."""
+        say(text, *a, **k)
+        if on_start:
+            on_start()
+
+    l.voice.say = heard
     l._probe, l._window, l._last_element = d.probe, W, dict(NEXT)
 
     def look(t, percent, window=W, focused=None, took=0.03, **changes):
@@ -120,8 +129,11 @@ def test_the_outcome_alone_if_the_focus_stays(wait):
 def test_the_outcome_does_not_cut_what_is_being_said(wait):
     wait.busy = True
     wait.complete()
+    assert wait.said == []
+    wait.busy = False
+    wait.l._progress_turn(10.0)
+    wait.settle()
     assert wait.said == ["Completato"] and wait.l.voice.calls[-1][1]["interrupt"] is False
-    assert wait.l._verify == 0.0
 
 
 def test_the_outcome_takes_the_place_of_the_waiting_progress(wait):
@@ -130,6 +142,7 @@ def test_the_outcome_takes_the_place_of_the_waiting_progress(wait):
         wait.look(t, percent)
     wait.busy = False
     wait.l._progress_turn(13.0)
+    wait.settle()
     assert wait.said == ["Completato"]
 
 
@@ -186,6 +199,7 @@ def test_a_burst_of_values_asks_once(wait, reader, monkeypatch):
     wait.l._progress_turn(1.0)
     wait.look(1, "gone")
     monkeypatch.setattr("grillo.reader_progress._root", lambda hwnd: W)
+    monkeypatch.setattr("grillo.reader_progress._is_bar", lambda hwnd: False)
     for _i in range(500):
         wait.l._progress_changed(0x800E, 77)
     for t in (2.0, 2.2, 2.4):
@@ -389,3 +403,100 @@ def test_a_bar_already_found_is_read_at_once_even_after_a_slow_search(wait):
     wait.l._progress_moved = True
     wait.l._progress_turn(4.0)
     assert len(wait.probe.asked) == 2
+
+
+# --- the outcome is never lost ---------------------------------------------------------------------------------
+
+def test_the_outcome_waits_outside_the_queue_of_the_voice(wait):
+    """In the queue any key would throw it away."""
+    wait.busy = True
+    wait.complete()
+    assert wait.said == []
+    wait.l._key(0x28, "", 10.0)
+    wait.busy = False
+    wait.l._progress_turn(11.0)
+    wait.settle()
+    assert wait.said == ["Completato"]
+    wait.l._progress_turn(12.0)
+    assert wait.said == ["Completato"]
+
+
+def test_an_outcome_silenced_before_it_plays_is_said_again(wait):
+    wait.look(0, 0)
+    wait.look(1, 5)
+    wait.front = OTHER
+    starts = []
+    say = wait.l.voice.say
+    wait.l.voice.say = lambda text, *a, on_start=None, **k: (starts.append(on_start), say(text, *a, **k))[1]   # no start
+    for t, percent in ((4, 30), (8, 100), (9, 100)):
+        wait.look(t, percent)
+    wait.l._progress_turn(10.0)     # a key has emptied the queue: the voice is free and it was never heard
+    assert wait.said == ["Setup: Completato"] * 2
+    starts[-1]()
+    wait.l._progress_turn(11.0)
+    assert wait.said == ["Setup: Completato"] * 2
+
+
+def test_the_focus_does_not_cut_the_outcome(probed):
+    settings.SETTINGS.set("reader.progress", "end")
+    for t, percent in ((1, 0), (2, 5), (3, 20), (6, 100), (7, 100)):
+        probed.l._progress_moved = True
+        probed.turn(t, percent)
+    probed.busy = True               # it is being said
+    probed.focus = dict(FINISH)
+    for t in range(8, 16):
+        probed.turn(t)
+    assert probed.said == ["Completato"]
+    probed.busy = False
+    probed.turn(16)
+    assert probed.said == ["Completato", "Fine, pulsante"]
+
+
+def test_no_active_element_after_the_window_closes(probed):
+    settings.SETTINGS.set("reader.progress", "end")
+    for t, percent in ((1, 0), (2, 5), (3, 20), (6, 60)):
+        probed.l._progress_moved = True
+        probed.turn(t, percent)
+    probed.front = probed.l._window = OTHER
+    probed.l._last_element = probed.focus = dict(WINDOW_ONLY)
+    probed.look(7, "gone", alive=False, front=False)
+    for t in (8, 9, 10, 11):
+        probed.turn(t)
+    assert probed.said == ["Finestra dell'operazione chiusa", "Nessun elemento attivo, premi Tab"]
+
+
+# --- the cost for the programs ----------------------------------------------------------------------------------
+
+def test_slow_searches_stay_rare_even_while_typing(wait):
+    """Every key typed in a large document can send a value event."""
+    wait.l._progress_turn(1.0)
+    wait.look(1, "gone", took=4.0)
+    for t in range(2, 62):
+        n = len(wait.probe.asked)
+        wait.l._progress_moved = True
+        wait.l._progress_turn(float(t))
+        if len(wait.probe.asked) > n:
+            wait.look(t, "gone", took=4.0)
+    assert len(wait.probe.asked) == 3
+
+
+def test_the_event_of_a_real_bar_is_looked_at_at_once(wait, monkeypatch):
+    from grillo import reader_progress
+    monkeypatch.setattr(reader_progress, "_root", lambda hwnd: W)
+    monkeypatch.setattr(reader_progress, "_is_bar", lambda hwnd: hwnd == 77)
+    wait.l._progress_turn(1.0)
+    wait.look(1, "gone", took=0.4)
+    wait.l._progress_changed(0x800E, 5)
+    wait.l._progress_turn(3.0)
+    assert len(wait.probe.asked) == 1
+    wait.l._progress_changed(0x800E, 77)
+    wait.l._progress_turn(4.0)
+    assert len(wait.probe.asked) == 2
+
+
+def test_the_texts_are_asked_every_five_seconds(wait):
+    for t in range(1, 22):
+        wait.l._progress_moved = True
+        wait.l._progress_turn(float(t))
+        wait.look(t, t * 2)
+    assert 3 <= sum(a.texts for a in wait.probe.asked) <= 5

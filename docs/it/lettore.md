@@ -209,7 +209,8 @@ touchpad](#il-rotore-sul-touchpad))
   10% e al massimo ogni cinque secondi, poi com'è finita e dove si trova ora il focus («Completato. Fine, pulsante»).
   - Una barra senza percentuale: «Operazione in corso», ripetuto ogni 30 secondi. Una che resta ferma per 30 secondi:
     «Fermo al 40 per cento», una volta.
-  - Alla fine senti l'esito che la finestra mostra, se ce n'è uno nuovo, altrimenti «Completato». Una barra che
+  - Alla fine senti l'esito che la finestra mostra, se ce n'è uno nuovo, altrimenti «Completato». Se un testo
+    nuovo c'era già prima della fine, un errore o il nome di un file, senti «Operazione terminata» e il testo. Una barra che
     sparisce prima della fine non viene data per completata: «Barra di avanzamento scomparsa al 69 per cento», oppure
     «Finestra dell'operazione chiusa». Le copie di Windows e molti installatori chiudono la finestra poco prima del
     100%, e finiscono così.
@@ -222,7 +223,8 @@ touchpad](#il-rotore-sul-touchpad))
     `end` per la sola fine, `off`.
   - Limiti: non sul Mac né sulle richieste di Windows; non le barre dentro le pagine web e le app fatte con Chrome,
     Edge o Firefox; non quelle che un programma disegna da sé senza dirlo a Windows. Le operazioni sotto i tre secondi
-    non vengono annunciate. TeraCopy ha i suoi annunci.
+    non vengono annunciate. Un lettore musicale che mostra la posizione del brano con una barra di avanzamento viene
+    preso per un'operazione. TeraCopy ha i suoi annunci.
 - `tools/bench_reader_app.py` fa la stessa prova su applicazioni vere: Blocco note, Esplora
   file, Calcolatrice, una pagina in Edge e una notifica di Windows.
 - Il lettore si fa svegliare dagli eventi classici di Windows, che arrivano pochi millisecondi

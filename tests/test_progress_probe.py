@@ -23,9 +23,10 @@ def desk(monkeypatch):
     monkeypatch.setattr(progress_probe, "_alive", lambda h: h in d.windows)
     monkeypatch.setattr(progress_probe, "_class_name", lambda h: d.windows.get(h, ""))
     monkeypatch.setattr(progress_probe, "_title", lambda h: "Title")
+    monkeypatch.setattr(progress_probe, "_hidden", lambda h: False)
     monkeypatch.setattr(progress_probe, "_hung", lambda h: h in d.hung)
 
-    def bars(hwnd):
+    def bars(hwnd, hidden=False):
         d.asked.append(hwnd)
         return d.bars(hwnd)
 
@@ -205,3 +206,57 @@ def test_a_bar_found_without_a_size_is_not_taken(windows):
     bar.gone()
     windows.append(bar)
     assert events._bars_here(7) == []
+
+
+def test_a_bar_that_appears_later_is_found(windows, monkeypatch):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(events, "time", SimpleNamespace(perf_counter=lambda: clock.now))
+    windows.append(FakeBar((42, 1), 40.0))
+    events._bars_here(7)
+    windows.append(FakeBar((42, 2), 10.0))
+    assert len(events._bars_here(7)) == 1   # only read again
+    clock.now += events.SEARCH_AGAIN + 1
+    assert len(events._bars_here(7)) == 2
+
+
+def test_nothing_found_after_the_connection_time_is_no_answer(windows, monkeypatch):
+    """UI Automation gives up on a blocked program, and then finds nothing."""
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(events, "time", SimpleNamespace(perf_counter=lambda: clock.now))
+    real = events.uia()
+
+    def slow():
+        clock.now += events.CONNECTION_WAIT / 1000
+        return real
+    assert events._bars_here(7) == []
+    monkeypatch.setattr(events, "uia", lambda: SimpleNamespace(**{**vars(real), "CreateAndCondition": lambda *_a: slow()
+                                                                   and None}))
+    assert events._bars_here(7) is None
+
+
+def test_the_bar_of_a_minimised_window_is_read_again(windows):
+    bar = FakeBar((42, 1), 40.0)
+    windows.append(bar)
+    events._bars_here(7)
+    bar.values |= {30022: True, 30001: (0, 0, 0, 0), 30047: 60.0}
+    windows.clear()
+    assert [b.percent for b in events._bars_here(7, hidden=True)] == [60.0]
+    assert [b.percent for b in events._bars_here(7, hidden=True)] == [60.0]
+    bar.gone()
+    assert events._bars_here(7, hidden=True) is None   # nothing is concluded of what cannot be seen
+
+
+def test_a_minimised_window_is_read_as_hidden(desk, monkeypatch):
+    hidden_ones = []
+    monkeypatch.setattr(events, "progress_bars", lambda hwnd, hidden: hidden_ones.append(hidden) or [BAR])
+    desk.ask([7])
+    monkeypatch.setattr(progress_probe, "_hidden", lambda hwnd: True)
+    desk.ask([7])
+    assert hidden_ones == [False, True]
+
+
+def test_the_texts_of_the_end_are_read_even_if_slow(desk, monkeypatch):
+    desk.ask([7])
+    monkeypatch.setattr(progress_probe, "QUICK", 0.05)
+    desk.bars = lambda hwnd: time.sleep(0.1) or []
+    assert desk.ask([7])[0][0].texts == ("Copying",)

@@ -208,7 +208,8 @@ touchpad](#the-rotor-on-the-touchpad))
   10% and at most every five seconds, then how it ended and where the focus is now («Completed. Finish, button»).
   - A bar without a percentage: «Operation in progress», repeated every 30 seconds. One that stops for 30 seconds:
     «Stalled at 40 percent», once.
-  - At the end you hear the outcome the window shows, if there is a new one, otherwise «Completed». A bar that goes
+  - At the end you hear the outcome the window shows, if there is a new one, otherwise «Completed». If a new text was already
+    there before the end, an error or the name of a file, you hear «Operation ended» and the text. A bar that goes
     away before the end is not called completed: «Progress bar gone at 69 percent», or «The window of the operation
     closed». Windows's copies and many installers close their window just before 100%, and end this way.
   - If you move to another window the percentages stop, and the end is said with the name of the window.
@@ -220,7 +221,8 @@ touchpad](#the-rotor-on-the-touchpad))
     only, `off`.
   - Limits: not on the Mac nor on the Windows prompts; not the bars inside web pages and apps made with Chrome, Edge or
     Firefox; not those a program draws by itself without telling Windows. Operations shorter than three seconds
-    are not announced. TeraCopy has its own announcements.
+    are not announced. A player that shows the position of a song with a progress bar is taken for an operation.
+    TeraCopy has its own announcements.
 - `tools/bench_reader_app.py` runs the same test on real applications: Notepad, File Explorer, Calculator, a
   page in Edge and a Windows notification.
 - The reader is woken by the classic Windows events, which arrive a few milliseconds after the key, and

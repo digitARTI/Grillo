@@ -233,3 +233,70 @@ def test_one_step_back_does_not_stop_a_long_operation():
 def test_an_installer_of_many_phases_is_still_a_wait():
     phases = [p for _n in range(4) for p in (0, 25, 50, 75, 99)]
     assert ends(run(ProgressWatch(), *enumerate([*phases, 100, 100]))) == [(21, "Completed")]
+
+
+# --- what the window shows at the end -------------------------------------------------------------------------
+
+COPY, ERROR = "Copying files", "Error: 3 files could not be copied"
+
+
+def texts(*seen):
+    return {"texts": seen}
+
+
+def test_an_error_shown_before_the_end_is_said():
+    said = run(ProgressWatch(), (0, 0, texts(COPY)), (4, 50, texts(COPY)), (7, 80, texts(COPY, ERROR)),
+               (8, 100, texts(COPY, ERROR)), (9, 100, texts(COPY, ERROR)))
+    assert ends(said) == [(9, f"Operation ended. {ERROR}")]
+
+
+def test_a_count_that_leaves_zero_is_said():
+    said = run(ProgressWatch(), (0, 0, texts("Failed: 0")), (4, 50), (8, 100, texts("Failed: 3")),
+               (9, 100, texts("Failed: 3")))
+    assert ends(said) == [(9, "Failed: 3")]
+
+
+@pytest.mark.parametrize("before, after", [("0%", "100%"), ("Time: 0:00", "Time: 0:45"), ("0 of 50", "50 of 50"),
+                                           ("Time left: 10 s", "Time left: 0 s"), ("0", "3")])
+def test_an_ordinary_counter_is_still_not_new(before, after):
+    assert new_texts((before,), (after,)) == []
+
+
+def test_texts_never_read_before_the_end_do_not_become_completed():
+    said = run(ProgressWatch(), (0, 0), (4, 50), (8, 100, texts(ERROR)), (9, 100, texts(ERROR)))
+    assert ends(said) == [(9, f"Operation ended. {ERROR}")]
+
+
+# --- several bars, and a bar that goes back -------------------------------------------------------------------
+
+def both(w, *steps, names=("", "")):
+    """steps: (seconds, percent of the first bar, percent of the second one)."""
+    out = []
+    for t, a, b in steps:
+        bars = (Bar((1,), names[0], a, 100), Bar((2,), names[1], b, 100))
+        out += [(t, s.kind, s.text) for s in w.look([Look(W, "Setup", True, True, True, bars)], t)]
+    return out
+
+
+def test_the_end_of_one_file_is_not_the_end_of_all():
+    said = both(ProgressWatch(), (0, 0, 0), (1, 20, 5), (4, 80, 20), (5, 100, 30), (6, 100, 30), (7, 10, 32),
+                (8, 50, 40), (12, 100, 60), (13, 100, 60), (20, 100, 100), (21, 100, 100))
+    assert ends(said) == [(21, "Completed")] and ("progress", "60 percent") in [s[1:] for s in said]
+
+
+def test_a_still_bar_does_not_hide_the_one_that_moves():
+    said = both(ProgressWatch(), *((t, 40, min(100, t * 5)) for t in range(23)), names=("Disk", ""))
+    assert (2 < said[0][0] < 8) and ends(said) == [(21, "Completed")]
+
+
+def test_the_end_of_an_installation_rolled_back_is_said():
+    up = [(t, t * 10) for t in range(7)]
+    down = [(7 + n, 50 - 10 * n) for n in range(5)]
+    said = run(ProgressWatch(), *[(t, p, texts("Installing")) for t, p in up + down],
+               (13, GONE, texts("Setup failed")))
+    assert ends(said) == [(13, "Setup failed")]
+
+
+def test_a_bar_that_goes_back_slowly_is_not_stalled():
+    said = run(ProgressWatch(), (0, 0), (1, 20), (2, 60), *((2 + n, 60 - n) for n in range(1, 50)))
+    assert not [text for _t, _kind, text in said if text.startswith("Stalled")]

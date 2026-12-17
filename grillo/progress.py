@@ -50,6 +50,16 @@ class Said:
     kind: str               # "progress" | "end"
     window: int
     text: str
+    front: bool = False     # its window was in front at the last look
+
+
+@dataclass
+class _Seen:
+    """One bar of the window, followed or not."""
+
+    percent: float | None
+    grown: int = 0
+    fell: bool = False      # it started again: the bar of one file, beside that of all
 
 
 @dataclass
@@ -62,14 +72,17 @@ class _Wait:
     title: str = ""
     front: bool = True
     grown: int = 0          # how many times the value grew
-    fallen: int = 0         # and how many times it fell from halfway: a level (a microphone) does it all the time
+    fallen: int = 0         # and how many times it turned back from halfway: a level (a microphone) always does
+    rising: bool = False    # the last change was a growth
     real: bool = False      # it is a wait: from here on its end is said
     ten: int = 0            # the last ten said or passed
     said_at: float = float("-inf")
     stalled: bool = False
     maximum_at: float | None = None
     ended: bool = False
-    texts: tuple[str, ...] = field(default=())
+    texts: tuple[str, ...] = ()   # those of the start
+    last: tuple[str, ...] = ()    # and the last ones before the end
+    bars: dict[tuple, _Seen] = field(default_factory=dict)
 
 
 def bare(text: str) -> str:
@@ -77,14 +90,25 @@ def bare(text: str) -> str:
     return " ".join(re.sub(r"\d+", "", text).split())
 
 
+def _counts(text: str) -> bool | None:
+    """Whether the text counts something; None if it is not a count (a percentage, a time, no words, no digits)."""
+    numbers = re.findall(r"\d+", text)
+    if not numbers or not bare(text) or re.search(r"\d\s*%|%\s*\d|\d:\d", text):
+        return None
+    return any(int(n) for n in numbers)
+
+
 def new_texts(before: tuple[str, ...], after: tuple[str, ...]) -> list[str]:
-    """The texts that were not there before. One whose digits alone changed (a time left, a count) is not new."""
+    """The texts that were not there before. One whose digits alone changed (a time left, a count) is not new, unless it
+    counted nothing and now does: «Failed: 0» and then «Failed: 3»."""
     known, out, room = {bare(t) for t in before}, [], TEXTS_LONG
+    nothing = {bare(t) for t in before if _counts(t) is False}
     for text in after:
         text = " ".join(text.split())[:room]
-        if not text or bare(text) in known:
+        if not text or bare(text) in known - nothing or bare(text) in known and not _counts(text):
             continue
         known.add(bare(text))
+        nothing.discard(bare(text))
         out.append(text)
         room -= len(text)
         if len(out) == TEXTS_MAX or room <= 0:
@@ -149,19 +173,46 @@ class ProgressWatch:
                 return self._gone(look, w, now, _("Wait over"))
             return self._gone(look, w, now, w and _("Progress bar gone at {percent}").format(
                 percent=say_percent(w.percent or 0)))
-        bar = next((b for b in look.bars if w and b.key == w.key), None) or max(
-            look.bars, key=lambda b: (bool(b.name), b.area))
         if w is None:
+            bar = max(look.bars, key=lambda b: (bool(b.name), b.area))
             if look.front:   # a bar never seen in front is nobody's wait
-                self.waits[look.window] = _Wait(bar.key, bar.percent, now, now, now, look.title, texts=look.texts)
+                self.waits[look.window] = _Wait(bar.key, bar.percent, now, now, now, look.title, texts=look.texts,
+                                                last=look.texts, bars={b.key: _Seen(b.percent) for b in look.bars})
             return None
-        self._move(w, bar, now)
+        self._move(w, self._which(w, look.bars, now), now)
         if look.texts and w.maximum_at is None:
-            w.texts = look.texts
+            # The first ones stay those of the start: an error shown halfway is still new at the end.
+            w.texts, w.last = w.texts or look.texts, look.texts
         if not w.real and not look.front:
             del self.waits[look.window]
             return None
         return self._say(look, w, now)
+
+    def _which(self, w: _Wait, bars: tuple[Bar, ...], now: float) -> Bar:
+        """The bar that tells the operation: one that moves and, of two, that of all the files and not of each one."""
+        before, w.bars = w.bars, {}
+        for b in bars:
+            seen = w.bars[b.key] = before.get(b.key) or _Seen(b.percent)
+            if b.percent is not None and seen.percent is not None:
+                seen.grown += b.percent > seen.percent
+                seen.fell = seen.fell or seen.percent - b.percent >= NEW_PHASE
+            seen.percent = b.percent
+
+        def worth(b: Bar) -> tuple:
+            s = w.bars[b.key]
+            moves = s.grown > 0
+            return (moves, moves and (s.percent or 0) < 100, not s.fell, b.key == w.key, bool(b.name), b.area)
+
+        best = max(bars, key=worth)
+        if best.key == w.key or w.key not in w.bars:   # the same one, or the one that has taken its place
+            return best
+        old = before.get(best.key)
+        w.key, w.percent, w.grown, w.fallen = best.key, old.percent if old else None, w.bars[best.key].grown, 0
+        w.rising, w.maximum_at, w.stalled, w.since = False, None, False, now
+        w.ten = int((best.percent or 0) // TEN) * TEN if w.real else 0
+        if not w.real:
+            w.start = now
+        return best
 
     def _move(self, w: _Wait, bar: Bar, now: float) -> None:
         """The new value of the bar in the wait."""
@@ -173,17 +224,22 @@ class ProgressWatch:
         if w.ended and new < 100:   # the same bar again, for another operation
             w.start, w.since, w.real, w.ended, w.stalled = now, now, False, False, False
             w.grown = w.fallen = 0
+            w.texts = w.last = ()
             w.ten, w.maximum_at = int(new // TEN) * TEN, None
             return
-        if old is not None and old < NEAR_END and old - new >= NEW_PHASE / 2:
-            w.fallen += 1
+        if old is not None and old < NEAR_END and old - new >= NEW_PHASE / 2 and w.rising:
+            w.fallen += 1   # once for a whole way back: an installation that is undone goes back to zero
+        if old is not None and new != old:
+            w.rising = new > old
         if old is None or old - new >= NEW_PHASE:
             w.ten, w.since, w.stalled = int(new // TEN) * TEN, now, False
         elif new > old:
             w.grown, w.since, w.stalled = w.grown + 1, now, False
+        elif new < old:
+            w.since, w.stalled = now, False
         elif not w.grown and not w.real:
             w.start = now     # it has not started yet
-        # An operation may go back once or twice, a level falls as often as it grows.
+        # An operation may turn back once or twice, a level does it as often as it grows.
         w.real = (w.real or w.grown >= 2) and w.fallen * 4 <= w.grown
         if new < 100:
             w.maximum_at = None
@@ -226,7 +282,10 @@ class ProgressWatch:
         w.ended = True
         if (w.maximum_at or now) - w.start < SHORTEST:
             return None
-        text = ". ".join(t.rstrip(".") for t in new_texts(w.texts, look.texts)) if w.texts else ""
-        text = text or outcome
+        new = new_texts(w.texts, look.texts)
+        text = ". ".join(t.rstrip(".") for t in new) or outcome
+        if new and (not w.texts or not new_texts(w.last, look.texts)):
+            # Already there before the end, or who knows since when: a file's name or an error. Never «Completed».
+            text = _("Operation ended") + ". " + text
         title = "" if w.front else _plain_title(w.title)
-        return Said("end", look.window, f"{title}: {text}" if title else text)
+        return Said("end", look.window, f"{title}: {text}" if title else text, w.front)

@@ -31,7 +31,8 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import outcome  # noqa: E402
 
 TITLE = "Prova avanzamento"
-SCENARIOS = ("percent", "marquee", "vanish", "phases", "closed", "focus-disabled", "focus-renamed", "background")
+SCENARIOS = ("percent", "marquee", "vanish", "phases", "closed", "focus-disabled", "focus-renamed", "background",
+             "minimised", "blocked", "two-bars", "error")
 OPERATION = 12.0      # seconds of each operation
 AFTER = 6.0           # seconds listened to after the end
 RANGE = {"value": 30047, "minimum": 30049, "maximum": 30050}
@@ -66,6 +67,8 @@ def child(scenario: str) -> None:
     win32gui.CreateWindow("Button", "Annulla", visible | win32con.WS_TABSTOP, 160, 110, 120, 30, w, 0, 0, None)
     if scenario == "marquee":
         win32gui.SendMessage(bar, PBM_SETMARQUEE, 1, 30)
+    one_file = win32gui.CreateWindow("msctls_progress32", "", visible, 20, 80, 400, 24, w, 0, 0,
+                                     None) if scenario == "two-bars" else 0
     end = 70 if scenario in ("vanish", "closed") else 100
 
     def tick() -> None:
@@ -85,11 +88,20 @@ def child(scenario: str) -> None:
             if scenario != "marquee" and step != state["step"]:
                 state["step"] = step
                 win32gui.SendMessage(bar, PBM_SETPOS, step, 0)
-            if scenario == "background" and part > 0.3 and "other" not in state:
+            if one_file:   # four files: each one stays at the maximum for a second and a half
+                win32gui.SendMessage(one_file, PBM_SETPOS, min(100, int(part * 4 % 1 * 200)), 0)
+            if scenario == "blocked" and part > 0.4 and "slept" not in state:
+                state["slept"] = time.sleep(7)
+            if scenario == "error" and part > 0.8 and "error" not in state:
+                state["error"] = win32gui.CreateWindow("Static", "Errore: 3 file non copiati", visible, 20, 150, 400,
+                                                       20, w, 0, 0, None)
+            if scenario in ("background", "minimised") and part > 0.3 and "other" not in state:
                 state["other"] = win32gui.CreateWindow(
                     c.lpszClassName, "Altra finestra", win32con.WS_OVERLAPPEDWINDOW | win32con.WS_VISIBLE,
                     700, 200, 300, 150, 0, 0, 0, None)
                 win32gui.SetForegroundWindow(state["other"])
+                if scenario == "minimised":
+                    win32gui.ShowWindow(w, win32con.SW_SHOWMINNOACTIVE)
             return
         state["done"] = True
         if scenario == "closed":
@@ -98,6 +110,8 @@ def child(scenario: str) -> None:
             win32gui.DestroyWindow(bar)
         else:
             win32gui.SendMessage(bar, PBM_SETPOS, 100, 0)
+            if one_file:
+                win32gui.SendMessage(one_file, PBM_SETPOS, 100, 0)
             if scenario == "focus-disabled":
                 win32gui.EnableWindow(button, False)
             elif scenario == "focus-renamed":

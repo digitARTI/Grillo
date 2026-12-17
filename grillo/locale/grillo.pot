@@ -2451,6 +2451,10 @@ msgid "Opens this window, with all the commands divided by topic."
 msgstr ""
 
 #: grillo/progress.py
+msgid "Operation ended"
+msgstr ""
+
+#: grillo/progress.py
 msgid "Operation in progress"
 msgstr ""
 

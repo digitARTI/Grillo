@@ -943,7 +943,8 @@ _MINIMUM, _MAXIMUM, _OFFSCREEN = 30049, 30050, 30022
 _PBS_MARQUEE, _GWL_STYLE = 0x08, -16
 BARS_MAX, PROGRESS_TEXTS = 5, 60
 _bar_request = None      # the request with the properties of a bar (see _bars_here)
-_bars_known: dict[int, list] = {}   # window -> the elements of its bars: read again without searching
+SEARCH_AGAIN = 10.0      # seconds in which the bars found are only read again
+_bars_known: dict[int, tuple[list, float]] = {}   # window -> the elements of its bars, and until when they do
 
 
 def percent(value, low, high) -> float | None:
@@ -955,12 +956,13 @@ def percent(value, low, high) -> float | None:
     return round(min(100.0, max(0.0, part)), 6) if part == part else None
 
 
-def progress_bars(hwnd: int) -> list[Bar] | None:
-    """The visible progress bars of a window; None if the program does not answer within PROGRESS_WAIT."""
-    return _ask(lambda: _bars_here(hwnd), None, PROGRESS_WAIT, _progress)
+def progress_bars(hwnd: int, hidden: bool = False) -> list[Bar] | None:
+    """The visible progress bars of a window; None if the program does not answer within PROGRESS_WAIT. hidden: the
+    window is minimised, and only the bars already known can be read (None if there are none)."""
+    return _ask(lambda: _bars_here(hwnd, hidden), None, PROGRESS_WAIT, _progress)
 
 
-def _bars_here(hwnd: int) -> list[Bar]:
+def _bars_here(hwnd: int, hidden: bool = False) -> list[Bar] | None:
     """The bars already found are only read again: a search takes 300 ms in an installer (Inno Setup)."""
     global _bar_request
     u = uia()
@@ -969,25 +971,37 @@ def _bars_here(hwnd: int) -> list[Bar]:
         for pid in (*PROPERTIES.values(), _MINIMUM, _MAXIMUM, _OFFSCREEN):
             request.AddProperty(pid)
         _bar_request = request
-    known = _bars_known.pop(hwnd, None)
-    if known:
+    began = time.perf_counter()
+    known, again = _bars_known.pop(hwnd, (None, 0.0))
+    if known and (hidden or began < again):
         try:
             elements = [el.BuildUpdatedCache(_bar_request) for el in known]
             bars = [_bar(el) for el in elements]
             # Some elements that have gone answer all the same, with nothing (the Windows settings).
-            if all(bar.area for bar in bars) and not any(el.GetCachedPropertyValue(_OFFSCREEN) for el in elements):
-                _bars_known[hwnd] = elements
+            if hidden:
+                there = all(bar.key != (0,) for bar in bars)
+            else:
+                there = all(bar.area for bar in bars) and not any(
+                    el.GetCachedPropertyValue(_OFFSCREEN) for el in elements)
+            if there:
+                _bars_known[hwnd] = elements, again
                 return bars
         except Exception as e:  # one of them has gone: the window is searched again
             log.debug("A progress bar has gone: %s", e)
+    if hidden:
+        return None
     wanted = u.CreateAndCondition(u.CreatePropertyCondition(30003, PROGRESS_BAR),
                                   u.CreatePropertyCondition(_OFFSCREEN, False))
     found = u.ElementFromHandle(hwnd).FindAllBuildCache(4, wanted, _bar_request)
     elements = [found.GetElement(i) for i in range(min(found.Length, BARS_MAX))]
+    took = time.perf_counter() - began
     if elements:
         while len(_bars_known) >= BARS_MAX:
             _bars_known.pop(next(iter(_bars_known)))
-        _bars_known[hwnd] = elements
+        # Now and then a whole search all the same: another bar may have appeared beside this one.
+        _bars_known[hwnd] = elements, began + took + max(SEARCH_AGAIN, 50 * took)
+    elif took >= CONNECTION_WAIT / 1000:
+        return None   # UI Automation has given up on the program: it does not mean that there are no bars
     return [bar for bar in map(_bar, elements) if bar.area]
 
 
