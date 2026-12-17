@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 digitARTI
-"""The reader's start and exit on macOS (grillo/mac/startup.py and reader.main): the permissions, VoiceOver, the Caps
+"""The reader's start and exit on macOS (grillo/mac/startup.py and reader_start.main): the permissions, VoiceOver, the Caps
 Lock remap, the guardian and its beat, and Grillo+F5 that hands the Mac to VoiceOver and back. Nothing real is
 touched: safety, the guardian and the permissions are fakes."""
 
@@ -245,7 +245,7 @@ def test_end_puts_everything_back_then_says_bye_and_beats_no_more(fakes):
 
 
 def test_main_begins_before_the_reader_and_ends_after(monkeypatch, settings_tmp):
-    reader = pytest.importorskip("grillo.reader")
+    reader = pytest.importorskip("grillo.reader_start")
     from grillo.mac import startup
 
     order = []
@@ -278,7 +278,7 @@ def test_main_begins_before_the_reader_and_ends_after(monkeypatch, settings_tmp)
 
 @pytest.mark.parametrize("value, expected", [("1", True), ("", False), (None, False)])
 def test_grillo_also_injected_lets_the_live_tests_drive_the_reader(monkeypatch, settings_tmp, value, expected):
-    reader = pytest.importorskip("grillo.reader")
+    reader = pytest.importorskip("grillo.reader_start")
     from grillo.mac import startup
 
     seen = []
@@ -307,7 +307,7 @@ def test_grillo_also_injected_lets_the_live_tests_drive_the_reader(monkeypatch, 
 
 
 def test_on_the_mac_the_wait_turns_the_run_loop(monkeypatch):
-    reader = pytest.importorskip("grillo.reader")
+    reader = pytest.importorskip("grillo.reader_start")
     import Foundation
 
     turned = []
@@ -331,7 +331,7 @@ def test_on_the_mac_the_wait_turns_the_run_loop(monkeypatch):
 
 
 def test_on_the_mac_voiceover_is_the_other_reader(monkeypatch):
-    reader = pytest.importorskip("grillo.reader")
+    reader = pytest.importorskip("grillo.reader_start")
     import psutil
 
     class P:
@@ -475,7 +475,7 @@ def test_hand_to_voiceover_does_not_hold_the_reader(monkeypatch, settings_tmp):
 
 
 def test_grillo_also_injected_is_read_only_on_the_mac(monkeypatch, settings_tmp):
-    reader = pytest.importorskip("grillo.reader")
+    reader = pytest.importorskip("grillo.reader_start")
     from grillo import platform
 
     seen = []

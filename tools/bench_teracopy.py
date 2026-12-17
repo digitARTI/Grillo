@@ -13,7 +13,8 @@ import win32clipboard, win32con, win32gui
 import bench_system_apps as b
 from bench_system_apps import opened, close, key, combo, grillo, TAB, DOWN, UP, ESC, ENTER, SHIFT, CTRL
 from grillo.dictionary import Pronunciation
-from grillo.reader import Reader, reader_present
+from grillo.reader import Reader
+from grillo.reader_start import reader_present
 from grillo.speech import Speaker
 
 TC = r"C:\Program Files\TeraCopy\TeraCopy.exe"

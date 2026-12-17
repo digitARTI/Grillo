@@ -275,7 +275,7 @@ import sys
 sys.path.insert(0, ".")
 from grillo import secure_mode
 secure_mode.activate({})
-import grillo.reader
+import grillo.reader_start
 print(sorted(m for m in sys.modules if m.startswith("grillo.")))
 """
 HEAVY = {"grillo.tts", "grillo.llm", "grillo.provider", "grillo.assistant", "grillo.stt", "grillo.ocr",

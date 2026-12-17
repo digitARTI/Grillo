@@ -49,7 +49,8 @@ import win32process  # noqa: E402
 from bench_reader import CTRL, DOWN, INS, TAB, in_foreground  # noqa: E402
 from grillo import events, screen  # noqa: E402
 from grillo.dictionary import Pronunciation  # noqa: E402
-from grillo.reader import Reader, reader_present  # noqa: E402
+from grillo.reader import Reader  # noqa: E402
+from grillo.reader_start import reader_present  # noqa: E402
 from grillo.speech import Speaker  # noqa: E402
 
 user32 = ctypes.windll.user32

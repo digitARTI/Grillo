@@ -190,8 +190,9 @@ def test_the_meter_follows_the_foreground(fake_reader, reader, monkeypatch):
     l = fake_reader
     window = [7]
     monkeypatch.setattr(reader, "_foreground", lambda: window[0])
-    monkeypatch.setattr(reader.programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
-    from grillo.app_modules import taskmgr
+    from grillo.app_modules import programs, taskmgr
+
+    monkeypatch.setattr(programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
 
     monkeypatch.setattr(taskmgr, "alive", lambda: True)
     ticks = []
@@ -294,7 +295,7 @@ class MadeMeter:
 @pytest.fixture
 def meter_reader(fake_reader, reader, monkeypatch, settings_tmp):
     from grillo import system_meter
-    from grillo.app_modules import taskmgr
+    from grillo.app_modules import programs, taskmgr
 
     if sys.platform == "darwin":
         pytest.skip("the Task Manager module is built only on Windows")
@@ -303,7 +304,7 @@ def meter_reader(fake_reader, reader, monkeypatch, settings_tmp):
     monkeypatch.setattr(taskmgr, "alive", lambda: True)
     window = [9]
     monkeypatch.setattr(reader, "_foreground", lambda: window[0])
-    monkeypatch.setattr(reader.programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
+    monkeypatch.setattr(programs, "for_window", lambda hwnd: "taskmgr" if hwnd == 7 else "notepad")
     module = next(m for m in fake_reader.app_modules.app_modules if isinstance(m, taskmgr.TaskManagerModule))
     return SimpleNamespace(l=fake_reader, window=window, module=module, settings=settings_tmp)
 

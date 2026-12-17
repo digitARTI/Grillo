@@ -33,7 +33,7 @@ from .settings import ROOT
 log = logging.getLogger("grillo.core_launch")
 
 LAUNCHER = Path("python") / "grillo_lettore.exe"
-# The exit code of a core without the channel key (reader.main): only this one makes the supervisor give up the
+# The exit code of a core without the channel key (reader_start.main): only this one makes the supervisor give up the
 # launcher. Any other early exit (the GrilloLettore mutex of a core still closing...) is an ordinary crash.
 EXIT_NO_CHANNEL = 3
 

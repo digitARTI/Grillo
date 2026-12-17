@@ -5,7 +5,7 @@
 import json
 import sys
 
-from grillo import settings
+from grillo import machine_policies, settings
 
 
 def _due(tmp_path, monkeypatch):
@@ -136,16 +136,16 @@ def _machine(tmp_path, monkeypatch, write=True):
     monkeypatch.setenv("GRILLO_SETTINGS", str(tmp_path / "settings.json"))
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path / "ProgramData"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
-    monkeypatch.setattr(settings, "_BUSY_SECONDS", 0.3)
-    monkeypatch.setattr(settings, "_busy_until", 0.0)
-    monkeypatch.setattr(settings, "_busy_file", None)
-    monkeypatch.setattr(settings, "_stuck", {})
+    monkeypatch.setattr(machine_policies, "_BUSY_SECONDS", 0.3)
+    monkeypatch.setattr(machine_policies, "_busy_until", 0.0)
+    monkeypatch.setattr(machine_policies, "_busy_file", None)
+    monkeypatch.setattr(machine_policies, "_stuck", {})
     for name in ("GRILLO_POLICIES", "GRILLO_CRITERI"):
         monkeypatch.delenv(name, raising=False)
     for spec in settings.SCHEMA.values():
         for name in spec.env:
             monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(settings, "_untrusted_logged", set())
+    monkeypatch.setattr(machine_policies, "logged_reasons", set())
     policies = tmp_path / "ProgramData" / "Grillo" / "policies.json"
     if write:
         policies.parent.mkdir(parents=True)
@@ -167,12 +167,12 @@ class FakeWindows:
         self.block = None
         self.slow = 0.0
         monkeypatch.setattr(settings, "_WINDOWS", True)
-        monkeypatch.setattr(settings, "_win_open", self.open)
-        monkeypatch.setattr(settings, "_win_info", self.info)
-        monkeypatch.setattr(settings, "_win_security", lambda h: (self.owners.get(h.name, ADMINS),
+        monkeypatch.setattr(machine_policies, "_win_open", self.open)
+        monkeypatch.setattr(machine_policies, "_win_info", self.info)
+        monkeypatch.setattr(machine_policies, "_win_security", lambda h: (self.owners.get(h.name, ADMINS),
                                                                  self.aces.get(h.name, [])))
-        monkeypatch.setattr(settings, "_win_read", self.read_handle)
-        monkeypatch.setattr(settings, "_win_close", self.closed.append)
+        monkeypatch.setattr(machine_policies, "_win_read", self.read_handle)
+        monkeypatch.setattr(machine_policies, "_win_close", self.closed.append)
 
     def open(self, path, directory):
         self.opened.append(path.name)
@@ -183,7 +183,7 @@ class FakeWindows:
 
             time.sleep(self.slow)
         if path.name in self.busy:
-            raise settings.Busy(settings.N_("{path} is held open by another program"), path=path)
+            raise machine_policies.Busy(settings.N_("{path} is held open by another program"), path=path)
         if not path.exists():
             if self.on_missing:
                 self.on_missing()
@@ -316,8 +316,8 @@ def test_a_locked_byte_range_is_busy(monkeypatch):
 
     monkeypatch.setattr(ctypes, "WinDLL", lambda *a, **k: Kernel(), raising=False)
     monkeypatch.setattr(ctypes, "get_last_error", lambda: 33, raising=False)
-    with pytest.raises(settings.Busy):
-        settings._win_read(1, 100)
+    with pytest.raises(machine_policies.Busy):
+        machine_policies._win_read(1, 100)
 
 
 def test_after_a_busy_file_the_process_does_not_wait_again(tmp_path, monkeypatch):
@@ -380,11 +380,11 @@ def test_a_stuck_reader_is_not_started_again(tmp_path, monkeypatch):
     finally:
         fake.block.set()
     end = time.monotonic() + 5
-    while time.monotonic() < end and any(t.is_alive() for t in settings._stuck.values()):
+    while time.monotonic() < end and any(t.is_alive() for t in machine_policies._stuck.values()):
         time.sleep(0.05)
     fake.block = None
     fake.opened.clear()
-    monkeypatch.setattr(settings, "_busy_until", 0.0)
+    monkeypatch.setattr(machine_policies, "_busy_until", 0.0)
     assert _locked() and fake.opened.count("policies.json") == 1  # once it is free, read again
 
 
@@ -393,7 +393,7 @@ def test_with_the_memory_of_a_busy_file_a_slow_one_still_gets_its_time(tmp_path,
 
     _machine(tmp_path, monkeypatch)
     fake = FakeWindows(monkeypatch)
-    monkeypatch.setattr(settings, "_busy_until", time.monotonic() + 10)  # another file was busy a moment ago
+    monkeypatch.setattr(machine_policies, "_busy_until", time.monotonic() + 10)  # another file was busy a moment ago
     fake.slow = 1.0  # a slow disk, not a lock
     s = settings._open()
     assert s.origin("reader.rate") == "bloccata" and "_criteri" not in s.problems
@@ -425,7 +425,7 @@ def test_a_byte_lock_on_windows_falls_back_to_the_copy(tmp_path, monkeypatch):
         assert holder.stdout.readline().strip() == "locked"
         assert _locked()  # from the copy, after the wait
         (tmp_path / "Local" / "Grillo" / "criteri-macchina.json").unlink()
-        monkeypatch.setattr(settings, "_busy_until", 0.0)
+        monkeypatch.setattr(machine_policies, "_busy_until", 0.0)
         s = settings._open()
         assert s.origin("reader.rate") != "bloccata" and "bloccato da un altro programma" in s.problems["_criteri"]
     finally:

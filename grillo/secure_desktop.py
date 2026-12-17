@@ -374,7 +374,7 @@ def _settings() -> dict[str, object]:
 
 def _serve(values: dict[str, object]) -> int:
     """After the checks: the secure mode with these values, the defences of a protected process (as
-    __main__.prepare_core), then the reduced reader (reader.main_secure). Its exit code; EXIT_FAILED on an error."""
+    __main__.prepare_core), then the reduced reader (reader_start.main_secure). Its exit code; EXIT_FAILED on an error."""
     try:
         secure_mode.activate(values)
         if values.get("general.language"):
@@ -383,9 +383,9 @@ def _serve(values: dict[str, object]) -> int:
         sys.coinit_flags = 0
         elevation.prepare_comtypes()
         elevation.pywin32_gen_protected()
-        from . import reader
+        from . import reader_start
 
-        return reader.main_secure()
+        return reader_start.main_secure()
     except Exception as error:
         log.error("The reduced reader stopped: %s", type(error).__name__)
         return EXIT_FAILED
