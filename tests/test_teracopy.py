@@ -43,7 +43,7 @@ def test_the_end_says_how_it_went_as_teracopy_writes_it():
 
 
 def test_without_the_status_the_end_is_still_said():
-    assert run(CopyWatch(), (0, "54,0% done (1,0 GB/s) - TeraCopy"), (1, "TeraCopy 4")) == ["Copy over"]
+    assert run(CopyWatch(), (0, "54,0% done (1,0 GB/s) - TeraCopy"), (1, "TeraCopy 4")) == ["Copy finished"]
 
 
 def test_a_window_already_idle_says_nothing():
@@ -54,7 +54,7 @@ def test_a_pause_is_said_once_after_a_few_seconds_and_the_restart_too():
     said = run(CopyWatch(), (0, "9,3% done (1,4 MB/s) - TeraCopy"), (1, "9,3% done (0 B/s) - TeraCopy"),
                (2, "9,3% done (0 B/s) - TeraCopy"), (4, "9,3% done (0 B/s) - TeraCopy"),
                (5, "9,3% done (0 B/s) - TeraCopy"), (6, "13,2% done (1,5 MB/s) - TeraCopy"))
-    assert said == ["Copy standing still at 9 percent", "Copy resumed"]
+    assert said == ["Copy stalled at 9 percent", "Copy resumed"]
 
 
 def test_a_copy_waiting_for_an_answer_is_not_said_standing_still():

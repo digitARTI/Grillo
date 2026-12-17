@@ -183,7 +183,7 @@ class FakeWindows:
 
             time.sleep(self.slow)
         if path.name in self.busy:
-            raise settings.Busy(f"{path} is held open by another program")
+            raise settings.Busy(settings.N_("{path} is held open by another program"), path=path)
         if not path.exists():
             if self.on_missing:
                 self.on_missing()
@@ -212,7 +212,7 @@ def test_machine_policies_only_if_an_administrator_owns_them(tmp_path, monkeypat
     fake.owners["policies.json"] = USER
     with caplog.at_level(logging.WARNING, logger="grillo.settings"):
         s = settings._open()
-        assert s.origin("reader.rate") != "bloccata" and "not to SYSTEM or the Administrators" in s.problems["_criteri"]
+        assert s.origin("reader.rate") != "bloccata" and "non a SYSTEM o agli Administrators" in s.problems["_criteri"]
         assert not _locked()
     assert len([r for r in caplog.records if "ignored" in r.getMessage()]) == 1
     fake.owners["policies.json"] = "S-1-5-18"
@@ -270,7 +270,7 @@ def test_a_locked_machine_policies_file_falls_back_to_the_last_good_copy(tmp_pat
     # Held open (sharing 0) by a standard user before any good read: no copy, so not trusted, and said why.
     fake.busy.add("policies.json")
     s = settings._open()
-    assert s.origin("reader.rate") != "bloccata" and "no copy of it" in s.problems["_criteri"]
+    assert s.origin("reader.rate") != "bloccata" and "non ne ha una copia" in s.problems["_criteri"]
     assert not copy.exists()
     # A good read keeps a copy in the user's profile; held open again, the copy counts.
     fake.busy.clear()
@@ -427,7 +427,7 @@ def test_a_byte_lock_on_windows_falls_back_to_the_copy(tmp_path, monkeypatch):
         (tmp_path / "Local" / "Grillo" / "criteri-macchina.json").unlink()
         monkeypatch.setattr(settings, "_busy_until", 0.0)
         s = settings._open()
-        assert s.origin("reader.rate") != "bloccata" and "locked by another program" in s.problems["_criteri"]
+        assert s.origin("reader.rate") != "bloccata" and "bloccato da un altro programma" in s.problems["_criteri"]
     finally:
         holder.communicate("\n", timeout=30)
 
@@ -460,7 +460,7 @@ def test_a_locked_machine_policies_file_on_windows(tmp_path, monkeypatch):
         assert _locked()  # from the copy, after the wait
         (tmp_path / "Local" / "Grillo" / "criteri-macchina.json").unlink()
         s = settings._open()
-        assert s.origin("reader.rate") != "bloccata" and "held open by another program" in s.problems["_criteri"]
+        assert s.origin("reader.rate") != "bloccata" and "tenuto aperto da un altro programma" in s.problems["_criteri"]
     finally:
         holder.communicate("\n", timeout=30)
 
@@ -507,7 +507,7 @@ def test_machine_policies_of_a_user_are_ignored_on_windows(tmp_path, monkeypatch
     user = subprocess.run(["whoami"], capture_output=True, text=True, check=True).stdout.strip()
     subprocess.run(["icacls", str(policies), "/setowner", user], check=True, capture_output=True)
     s = settings._open()
-    assert s.origin("reader.rate") != "bloccata" and "not to SYSTEM or the Administrators" in s.problems["_criteri"]
+    assert s.origin("reader.rate") != "bloccata" and "non a SYSTEM o agli Administrators" in s.problems["_criteri"]
     # Back to the Administrators, but Users may now change it.
     subprocess.run(["icacls", str(policies), "/setowner", "*S-1-5-32-544"], check=True, capture_output=True)
     assert _locked()
@@ -548,7 +548,7 @@ def test_a_criteri_json_added_by_a_user_does_not_override_the_it_policies(tmp_pa
     fake.owners["criteri.json"] = USER
     s = settings._open()
     assert s.origin("reader.rate") == "bloccata" and s.value("reader.rate") == 7
-    assert "not to SYSTEM or the Administrators" in s.problems["_criteri"]
+    assert "non a SYSTEM o agli Administrators" in s.problems["_criteri"]
     fake.owners["criteri.json"] = ADMINS  # the IT's own criteri.json still wins, as before
     s = settings._open()
     assert s.value("reader.rate") == 3

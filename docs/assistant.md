@@ -45,7 +45,7 @@ Keys, always with the Grillo key (Insert or Caps Lock) held down:
 - **Context.** The assistant can have the `reader_context` tool: window, focus and page headings taken from
   the reader, without reading the window again. It is off by default: on the test suite the model used it in 4
   tasks out of 30 without saving screen readings, and it costs tokens on every question. You turn it on in the
-  settings, Smart features, «Give the assistant what the screen reader knows» (`smart.reader_context`). It
+  settings, Smart features, «Share the screen reader's context with the assistant» (`smart.reader_context`). It
   exists only with the reader on, so the test suite does not see it.
   **Apps started as administrator.** With the all-users install ([reader.md](reader.md#apps-started-as-administrator))
   the reader reads those windows, and `reader_context` returns their text like that of the other windows, because the
@@ -245,7 +245,7 @@ At most 80 screens and 400 transitions per app: beyond that, the least used are 
 At every step the model receives the «Where you are» section, for example: you are on «Inbox» in olk; the other
 times, from here, «Chat» opened the panel and «Assistant» on the left led to «error». It is a hint, not a shortcut:
 the Effect always checks. To make it forget an app, delete its file. You can turn the memory off in the settings,
-«Remember how apps are made» (`security.app_memory`).
+«Remember app layouts» (`security.app_memory`).
 
 
 ## Long requests
@@ -285,7 +285,7 @@ On the cases of `tools\bench_local_decider.py`, with the word rule in front:
 `tools\bench_decider.py local llm jev` compares the engines on fake cases, without touching the screen.
 
 Before the decider there is the word rule ([grillo/choice.py](../grillo/choice.py)).
-- It is on by default: you turn it off in the settings (Smart features, «Choose on the PC the control to click») or
+- It is on by default: you turn it off in the settings (Smart features, «Choose the control to click locally, on the PC») or
   with `GRILLO_LOCAL_CHOICE=0` (or `GRILLO_SCELTA_LOCALE=0`).
 - If only one candidate has all the words of the request, it chooses it at once. For example «Giulia's email about
   the quote», or «the Save button» for «Save (Ctrl+S)».

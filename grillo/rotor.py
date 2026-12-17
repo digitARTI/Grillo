@@ -19,7 +19,7 @@ def _names() -> dict[str, str]:
     """How each mode is said, in the current language (the keys stay in Italian, they are internal)."""
     return {"titoli": _("Headings"), "collegamenti": _("Links"), "campi": _("Fields"),
             "pulsanti": _("Buttons"), "riferimenti": _("Landmarks"), "caratteri": _("Characters"),
-            "parole": _("Words"), "righe": _("Lines"), "velocita": _("Speed"), "volume": _("Volume"),
+            "parole": _("Words"), "righe": _("Lines"), "velocita": _("Rate"), "volume": _("Volume"),
             "eco_caratteri": _("Character echo"), "eco_parole": _("Word echo")}
 
 

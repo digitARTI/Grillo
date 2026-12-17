@@ -492,7 +492,7 @@ def test_speed_is_saved(language, fake_reader, settings_tmp):
     fake_reader.faster()
     assert settings_tmp.value("reader.rate") == 4  # default 3
     assert fake_reader.voice.speed == 4
-    assert fake_reader.voice.spoken[-1] == _("Speed {value}").format(value=4)
+    assert fake_reader.voice.spoken[-1] == _("Rate {value}").format(value=4)
 
 
 def test_the_saved_speed_stays_in_the_file(fake_reader, settings_tmp):
@@ -669,7 +669,7 @@ def test_up_down_on_the_speed_saves(language, fake_reader, settings_tmp):
     fake_reader.rotor_up()
     fake_reader.rotor_up()
     assert settings_tmp.value("reader.rate") == 4
-    assert fake_reader.voice.spoken == [_("Speed {value}").format(value=v) for v in (2, 3, 4)]
+    assert fake_reader.voice.spoken == [_("Rate {value}").format(value=v) for v in (2, 3, 4)]
 
 
 def test_up_down_on_the_volume(language, fake_reader, settings_tmp):
@@ -697,7 +697,7 @@ def test_blocked_setting_the_rotor_adds_nothing(language, fake_reader, policies_
 def test_the_disc_knows_where_the_rotor_is(language, fake_reader):
     fake_reader.channel = SimpleNamespace(send=fake_reader.sent.append)
     fake_reader.rotor_right()
-    modes = [_("Speed"), _("Volume"), _("Character echo"), _("Word echo")]
+    modes = [_("Rate"), _("Volume"), _("Character echo"), _("Word echo")]
     assert fake_reader.sent == [{"t": "rotore", "a": "interfaccia", "modi": modes, "scelto": 1, "valore": "100"}]
     fake_reader.rotor_down()
     assert fake_reader.sent[-1] == {"t": "rotore", "a": "interfaccia", "modi": modes, "scelto": 1, "valore": "90"}

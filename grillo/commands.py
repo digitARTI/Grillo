@@ -73,11 +73,11 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
                                  _("screen review: text and icons from the pixels, to move through and click")),
         (False, False, VK["d"]): ("describe_screen", "D", _("describes the screen, with the model")),
         (False, True, VK["d"]): ("describe_image", _("Shift plus D"),
-                                 _("describes the image or element I have reached, with the model")),
+                                 _("describes the current image or element, with the model")),
         (False, False, VK["u"]): ("update", "U", _("checks for a new version of Grillo and installs it")),
-        (False, False, VK["e"]): ("label", "E", _("give a name to the element I have reached")),
+        (False, False, VK["e"]): ("label", "E", _("gives a name to the current element")),
         (False, True, VK["e"]): ("vision_label", _("Shift plus E"),
-                                 _("asks the model to name the element I have reached")),
+                                 _("asks the model to name the current element")),
         (False, False, VK["r"]): ("summarize", "R", _("summarizes the page or document, with the model")),
         (False, False, VK["g"]): ("ask", "G", _("a question about the screen, with the model")),
         (False, True, VK["g"]): ("explore_chart", _("Shift plus G"),
@@ -95,8 +95,8 @@ def _commands() -> dict[Key, tuple[str, str, str]]:
         (False, True, VK["sinistra"]): ("object_previous", _("Shift plus left arrow"), _("the previous element")),
         (False, True, VK["su"]): ("object_parent", _("Shift plus up arrow"), _("the container")),
         (False, True, VK["giu"]): ("object_first_child", _("Shift plus down arrow"), _("the first element inside")),
-        (False, True, VK["o"]): ("object_current", _("Shift plus O"), _("the element I have reached")),
-        (False, False, VK["invio"]): ("object_activate", _("Enter"), _("activates the element I have reached")),
+        (False, True, VK["o"]): ("object_current", _("Shift plus O"), _("the current element in object navigation")),
+        (False, False, VK["invio"]): ("object_activate", _("Enter"), _("activates the current element")),
         (True, False, VK["f"]): ("find", _("Control plus F"), _("searches for an element by name")),
         (False, False, VK["f3"]): ("find_next", "F3", _("the next result")),
         (False, True, VK["f3"]): ("find_previous", _("Shift plus F3"), _("the previous result")),
@@ -169,8 +169,8 @@ def _explanations() -> dict[str, str]:
     table = {
         "read_focus": _("Repeats the name, type and state of the element you are on, for example a button or a "
                          "field.") + twice,
-        "read_title": _("Says the title of the window in front: useful to know which program you are in.") + twice,
-        "read_window": _("Reads, one after another, all the named elements in the window in front."),
+        "read_title": _("Says the title of the foreground window: useful to know which program you are in.") + twice,
+        "read_window": _("Reads, one after another, all the named elements in the foreground window."),
         "read_line": _("In a field or a document, reads the line with the cursor.") + twice,
         "read_from_here": _("In a field or a document, reads all the text from the cursor on. Any key stops it."),
         "read_selection": _("Reads the text you selected, for example with Shift and the arrow keys.") + twice,
@@ -201,13 +201,13 @@ def _explanations() -> dict[str, str]:
         "find_previous": _("After a search, goes back to the previous result."),
         "read_ocr": _("Recognizes the text drawn in the window and reads it one piece after another. Useful "
                        "when the program tells the reader nothing."),
-        "review": _("Turns the window into a list of text and icons recognized from the pixels, to move through "
-                       "with the arrow keys and click with Enter. Esc leaves. All its keys are in the topic "
-                       "\"Screen review, without the Grillo key\"."),
-        "explore_chart": _("In the Performance tab of Task Manager, explores the chart you are on point by "
-                           "point: the value of each second, the highest and lowest, the trend. Grillo measures "
-                           "the values itself while Task Manager is open. Esc leaves. All its keys are in the "
-                           "topic \"Chart exploration, without the Grillo key\"."),
+        "review": _("Turns the window into a list of text and icons recognized from the pixels, to move through with "
+                    'the arrow keys and click with Enter. Escape leaves. All its keys are in the topic "Screen '
+                    'review, without the Grillo key".'),
+        "explore_chart": _("In the Performance tab of Task Manager, explores the chart you are on point by point: "
+                           "the value of each second, the highest and lowest, the trend. Grillo measures the values "
+                           'itself while Task Manager is open. Escape leaves. All its keys are in the topic "Chart '
+                           'exploration, without the Grillo key".'),
         "label": _("Gives a name to an element that has none, like an icon: type the name and press Enter. "
                        "From then on the reader uses it."),
         "vision_label": _("Like Grillo plus E, but the model suggests the name by looking at the element: Enter "
@@ -240,14 +240,14 @@ def _explanations() -> dict[str, str]:
                            "buttons and landmarks; in text fields characters, words and lines; always speed, "
                            "volume and echo. It uses the left Alt: the right Alt is AltGr."),
         "rotor_left": _("Turns the rotor to the previous mode and says the name of the mode."),
-        "rotor_up": _("Does backwards what the rotor says: the previous heading or link, the character before, or "
-                       "raises the speed or the volume or turns the echo on and off. What you change stays saved."),
-        "rotor_down": _("Does forwards what the rotor says: the next heading or link, the character after, or "
-                        "lowers the speed or the volume or turns the echo on and off. What you change stays saved."),
-        "touchpad_mode": _("Turns the rotor on the touchpad on and off, with the VoiceOver gestures: the "
-                               "gestures are in the topic \"Rotor on the touchpad, gestures\". While it is on, the "
-                               "touchpad and the mouse do not move the pointer: Esc to leave. It needs Windows 11 "
-                               "and a precision touchpad."),
+        "rotor_up": _("Goes to the previous item for the rotor mode (heading, link, character), or raises the rate "
+                      "or the volume, or turns the echo on and off. What you change stays saved."),
+        "rotor_down": _("Goes to the next item for the rotor mode (heading, link, character), or lowers the rate or "
+                        "the volume, or turns the echo on and off. What you change stays saved."),
+        "touchpad_mode": _("Turns the rotor on the touchpad on and off, with the VoiceOver gestures: the gestures "
+                           'are in the topic "Rotor on the touchpad, gestures". While it is on, the touchpad and the '
+                           "mouse do not move the pointer: Escape to leave. It needs Windows 11 and a precision "
+                           "touchpad."),
     }
     if sys.platform == "darwin":
         table["hand_to_voiceover"] = _("On the Mac, turns VoiceOver on and keeps Grillo silent, for the windows "
@@ -408,10 +408,10 @@ def _chart_keys() -> list[tuple[str, str]]:
 
 def _touchpad_gestures() -> list[tuple[str, str]]:
     return [
-        (_("Turn two fingers"), _("turn the rotor, one mode every 30 degrees or so: clockwise goes forward")),
+        (_("Rotate two fingers"), _("turn the rotor, one mode every 30 degrees or so: clockwise goes forward")),
         (_("One finger up or down"), _("like Grillo plus Alt plus up or down arrow")),
         (_("One finger right or left"), _("the element after or before")), (_("Double tap"), _("activates the element")),
-        (_("Tap with two fingers"), _("silences the voice")), ("Esc", _("leaves touchpad mode")),
+        (_("Two-finger tap"), _("silences the voice")), ("Esc", _("leaves touchpad mode")),
     ]
 
 
@@ -420,7 +420,7 @@ def _always_keys() -> list[tuple[str, str]]:
         ("Control", _("silences the voice (any other key also stops the sentence)")),
         (_("Grillo key twice"), _("does its normal job, for example Caps Lock")),
         (_("Control plus Alt plus G"), _("starts Grillo when it is off, from anywhere")),
-        (_("Y confirms; N or Esc cancels"), _("in an assistant confirmation: confirms, or cancels")),
+        (_("Y, or N or Escape"), _("in an assistant confirmation: confirms, or cancels")),
         (_("Arrow keys in text fields"), _("the character to the right and left, the line up and down, the word "
                                            "with Control")),
         (_("Shift with the arrows, Home, End, Page Up or Page Down in text fields"),

@@ -252,19 +252,19 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         choice_names=(N_("Ask"), N_("Notify only"), N_("Off")))
     # "English" and "Italiano": the names of the languages, each in its own language, are not translated.
     add("general.language", "testo", "auto", N_("Grillo language"), "generale",
-        N_("The language Grillo speaks and writes. Automatic: Italian if Windows is in Italian, otherwise "
+        N_("The language Grillo speaks and writes. Automatic: Italian if the system is in Italian, otherwise "
            "English. The change applies the next time Grillo starts."), process="supervisore",
-        choices=("auto", "en", "it"), choice_names=(N_("Automatic (Windows language)"), "English", "Italiano"))
-    add("general.warn_other_readers", "si_no", True, N_("Warn if another screen reader is open"),
-        "generale", N_("When it starts, Grillo tells you if NVDA, JAWS or Narrator are open too: the two voices "
+        choices=("auto", "en", "it"), choice_names=(N_("Automatic (system language)"), "English", "Italiano"))
+    add("general.warn_other_readers", "si_no", True, N_("Warn if another screen reader is running"),
+        "generale", N_("When it starts, Grillo tells you if NVDA, JAWS or Narrator are running too: the two voices "
                        "would overlap."), process="lettore")
     add("reader.receive_nvda", "si_no", True, N_("Receive the messages meant for NVDA"), "generale",
         N_("Some applications do not describe to Windows what happens: they tell NVDA directly. When on, "
            "Grillo receives those messages and reads them. If NVDA is open, Grillo steps aside."),
         process="lettore")
     add("reader.receive_jaws", "si_no", True, N_("Receive the messages meant for JAWS"), "generale",
-        N_("As above, for the applications that talk to JAWS. If JAWS is installed or open, Grillo steps "
-           "aside."), process="lettore")
+        N_("Some applications do not describe to Windows what happens: they tell JAWS directly. When on, Grillo says "
+           "those messages. If JAWS is installed or running, Grillo steps aside."), process="lettore")
     add("reader.chart_meter_always", "si_no", False, N_("Measure the system charts always"), "generale",
         N_("Grillo measures CPU, memory, disk, network and GPU only while Task Manager is open. "
            "On: it measures always, so the history is there before you open it."), process="lettore",
@@ -300,7 +300,7 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         choice_names=("Piper", "Windows OneCore", "Windows SAPI5", N_("Custom SAPI5")),
         alias={"windows": "onecore", "sapi": "sapi5", "sapi5_custom": "sapi5_other", "personalizzate": "sapi5_other"})
     add("reader.voice_piper", "testo", "", N_("Piper voice"), "voce_lettore",
-        N_("Choose from the voices in modelli\\piper: the package has the voices of your language."),
+        N_("Choose from the Piper voices already on the PC, or one to download."),
         process="lettore", env=("READER_PIPER_VOICE", "LETTORE_PIPER"))
     add("reader.voice_onecore", "testo", "", N_("Windows OneCore voice"), "voce_lettore",
         N_("Choose from the modern voices installed in Windows. Default: the first voice in your language."),
@@ -311,7 +311,7 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("reader.voice_sapi5_other", "testo", "", N_("Custom SAPI5 voice"), "voce_lettore",
         N_("Choose from the 64-bit SAPI5 voices installed by other programs. Default: the first voice in "
            "your language."), process="lettore")
-    add("reader.english_words", "si_no", True, N_("Common English words said well"), "voce_lettore",
+    add("reader.english_words", "si_no", True, N_("Pronounce common English words correctly"), "voce_lettore",
         N_("Grillo knows the English words most used in programs, like download and browser, and has your "
            "voice say them well. It also applies to the assistant voice. The words in your "
            "pronunciation dictionary always win."), process="tutti", immediately=True)
@@ -320,9 +320,9 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
     add("reader.volume", "intero", 100, N_("Volume"), "voce_lettore", N_("From 10 to 100."), process="lettore",
         immediately=True, env=("READER_VOLUME", "LETTORE_VOLUME"), minimum=10, maximum=100)  # with silence there is no going back by voice
     add("reader.piper_threads", "intero", 0, N_("Piper threads"), "voce_lettore",
-        N_("Applies with the Piper engine. How many cores it uses to synthesize; 0: all. On an idle PC all "
-           'is faster (measured on 2026-11-18: 70 ms against 95 with 2 for "Send, button"); with few, the '
-           "rest of the processor is left to the app being read."), process="lettore", minimum=0, maximum=16,
+        N_("Used by the Piper engine: how many processor cores it speaks with; 0 means all. On an idle PC all of "
+           'them is faster (measured on 2026-11-18: 70 ms against 95 with 2 for "Send, button"); with only a few, '
+           "the rest of the processor is left to the app being read."), process="lettore", minimum=0, maximum=16,
         advanced=True)
     add("reader.spelling_alphabet", "testo", "traditional", N_("Phonetic alphabet"), "voce_lettore",
         N_("The words used to spell phonetically, when a reading command is pressed three times."),
@@ -361,10 +361,10 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         immediately=True, choices=("both", "insert", "capslock", "applications", "scrolllock"),
         choice_names=(N_("Insert and Caps Lock"), N_("Insert"), N_("Caps Lock"), N_("The Applications key"),
                      N_("Scroll Lock")))
-    add("keyboard.echo_characters", "si_no", True, N_("Speak typed characters"), "tastiera",
+    add("keyboard.echo_characters", "si_no", True, N_("Character echo"), "tastiera",
         N_("Says each character you type. You can also change it with Grillo+2."), process="lettore",
         immediately=True)
-    add("keyboard.echo_words", "si_no", True, N_("Speak typed words"), "tastiera",
+    add("keyboard.echo_words", "si_no", True, N_("Word echo"), "tastiera",
         N_("Says each word you finish. You can also change it with Grillo+3."), process="lettore", immediately=True)
     add("keyboard.repeat_time", "intero", 500, N_("Time to press a command again (milliseconds)"), "tastiera",
         N_("Pressing a reading command again within this time spells what it read: twice spells, three times "
@@ -527,10 +527,10 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
         "intelligenti", N_('"Which window am I in?" becomes Grillo+T without going through the model. When '
                            "in doubt the sentence goes to the assistant. When off, only the exact sentences "
                            'work ("read the title").'))
-    add("smart.local_choice", "si_no", True, N_("Choose on the PC the control to click"), "intelligenti",
+    add("smart.local_choice", "si_no", True, N_("Choose the control to click locally, on the PC"), "intelligenti",
         N_("When the assistant describes a control in words and only one has those words, Grillo chooses it at "
            "once, without asking the model. When in doubt the model decides."), env=("GRILLO_LOCAL_CHOICE", "GRILLO_SCELTA_LOCALE"))
-    add("smart.reader_context", "si_no", False, N_("Give the assistant what the screen reader knows"),
+    add("smart.reader_context", "si_no", False, N_("Share the screen reader's context with the assistant"),
         "intelligenti", N_("The reader_context tool: window, focus and page headings taken from the screen "
                            "reader. Off by default: on the test suite the model used it in 4 tasks out of 30 "
                            "without saving screen readings, and it costs 115 tokens for each question "
@@ -546,7 +546,7 @@ def _schema(platform: str = sys.platform) -> dict[str, Setting]:
            "turned off."), minimum=10, maximum=120)
     add("security.powershell", "si_no", True, N_("Allow PowerShell commands"), "sicurezza",
         N_("When off, the assistant cannot run PowerShell commands, not even with a confirmation."))
-    add("security.app_memory", "si_no", True, N_("Remember how apps are made"), "sicurezza",
+    add("security.app_memory", "si_no", True, N_("Remember app layouts"), "sicurezza",
         N_("The assistant notes the screens and the actions that worked in memoria\\ to be faster the next "
            "time."))
     add("security.history", "si_no", False, N_("Save the conversation history"), "sicurezza",
@@ -678,14 +678,14 @@ class MacCredentials(Credentials):
             status, __ = S.SecItemAdd({**self._query(key), S.kSecValueData: data,
                                        S.kSecAttrLabel: f"Grillo: {label}"}, None)
         if status != 0:
-            raise OSError(f"the Keychain did not save {self._name(key)} (error {status})")
+            raise OSError(_("the Keychain did not save {name} (error {status})").format(name=self._name(key), status=status))
 
     def delete(self, key: str) -> None:
         import Security as S
 
         status = S.SecItemDelete(self._query(key))
         if status not in (0, S.errSecItemNotFound):
-            raise OSError(f"the Keychain did not delete {self._name(key)} (error {status})")
+            raise OSError(_("the Keychain did not delete {name} (error {status})").format(name=self._name(key), status=status))
 
 
 # --- The settings -------------------------------------------------------------------------
@@ -879,7 +879,7 @@ class Settings:
         except FileNotFoundError:
             return None
         except Untrusted as e:
-            self.problems["_criteri"] = _("{file} ignored: {reason}").format(file=f, reason=e)
+            self.problems["_criteri"] = _("{file} ignored: {reason}").format(file=f, reason=e.text())
             if str(e) not in _untrusted_logged:
                 _untrusted_logged.add(str(e))
                 log.warning("Machine policies %s ignored: %s", f, e)
@@ -1112,7 +1112,16 @@ _untrusted_logged: set[str] = set()
 
 
 class Untrusted(Exception):
-    """The machine policies file is there but an administrator did not (only) put it there: the reason."""
+    """The machine policies file is there but an administrator did not (only) put it there: the reason, as an N_()
+    message with its values. str() gives it in English, for the log; text() in Grillo's language."""
+
+    def __init__(self, message: str, **values):
+        super().__init__(message.format(**values))
+        self.message, self.values = message, values
+
+    def text(self) -> str:
+        return _(self.message).format(**{k: v.text() if isinstance(v, Untrusted) else v
+                                         for k, v in self.values.items()})
 
 
 class Busy(Untrusted):
@@ -1147,8 +1156,8 @@ def _win_open(path: Path, directory: bool):
         if error in (2, 3):  # ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
             return None
         if error in (32, 33):  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
-            raise Busy(f"{path} is held open by another program")
-        raise Untrusted(f"{path} cannot be opened (Windows error {error})")
+            raise Busy(N_("{path} is held open by another program"), path=path)
+        raise Untrusted(N_("{path} cannot be opened (Windows error {error})"), path=path, error=error)
     return handle
 
 
@@ -1205,7 +1214,8 @@ def _win_read(handle, size: int) -> bytes:
         if not k32.ReadFile(handle, ctypes.byref(buffer), size + 1 - len(data), ctypes.byref(read), None):
             error = ctypes.get_last_error()
             if error in (32, 33):  # a byte range locked by someone else (LockFileEx): busy, as an exclusive open
-                raise Busy(f"the content of the file is locked by another program (Windows error {error})")
+                raise Busy(N_("the content of the file is locked by another program (Windows error {error})"),
+                           error=error)
             raise ctypes.WinError(error)
         if not read.value:
             break
@@ -1226,26 +1236,27 @@ def _check(handle, path: Path, directory: bool) -> None:
     """Untrusted if the open entry is not what an administrator alone put there."""
     attributes, links, size = _win_info(handle)
     if attributes & _REPARSE:
-        raise Untrusted(f"{path} is a link")
+        raise Untrusted(N_("{path} is a link"), path=path)
     if bool(attributes & _DIRECTORY) != directory:
-        raise Untrusted(f"{path} is not a {'folder' if directory else 'file'}")
+        raise Untrusted(N_("{path} is not a folder") if directory else N_("{path} is not a file"), path=path)
     if not directory and links != 1:
-        raise Untrusted(f"{path} has more than one name")
+        raise Untrusted(N_("{path} has more than one name"), path=path)
     if not directory and size > _MAX_POLICIES:
-        raise Untrusted(f"{path} is too big")
+        raise Untrusted(N_("{path} is too big"), path=path)
     owner, aces = _win_security(handle)
     if owner not in _ADMIN_OWNERS:
-        raise Untrusted(f"{path} belongs to {owner}, not to SYSTEM or the Administrators")
+        raise Untrusted(N_("{path} belongs to {owner}, not to SYSTEM or the Administrators"), path=path, owner=owner)
     if aces is None:
-        raise Untrusted(f"{path} has no access list: anyone can change it")
+        raise Untrusted(N_("{path} has no access list: anyone can change it"), path=path)
     rights = _FOLDER_RIGHTS if directory else _FILE_RIGHTS
     for kind, flags, mask, sid in aces:
         if kind == 1 or flags & 0x08:  # a deny ACE, or one only inherited by what is inside
             continue
         if kind != 0:
-            raise Untrusted(f"{path} has an access rule that cannot be checked (type {kind})")
+            raise Untrusted(N_("{path} has an access rule that cannot be checked (type {kind})"), path=path, kind=kind)
         if mask & rights and sid not in _ADMIN_OWNERS:
-            raise Untrusted(f"{sid} can {'replace what is in' if directory else 'change'} {path}")
+            raise Untrusted(N_("{sid} can replace what is in {path}") if directory else N_("{sid} can change {path}"),
+                            sid=sid, path=path)
 
 
 # After a Busy, the other reads of this process (the other name, the next opening of the settings) try only once,
@@ -1267,7 +1278,7 @@ def read_machine_policies(file: Path) -> bytes | None:
     left = _stuck.get(file)
     if left is not None and left.is_alive():
         _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
-        raise Busy(f"{file} does not answer (held by another program)")
+        raise Busy(N_("{path} does not answer (held by another program)"), path=file)
     _stuck.pop(file, None)
     seconds = 0.0 if time.monotonic() < _busy_until else _BUSY_SECONDS
     result: dict[str, Any] = {}
@@ -1293,7 +1304,7 @@ def read_machine_policies(file: Path) -> bytes | None:
     if thread.is_alive():
         _stuck[file] = thread
         _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
-        raise Busy(f"{file} does not answer (held by another program)")
+        raise Busy(N_("{path} does not answer (held by another program)"), path=file)
     error = result.get("error")
     if isinstance(error, Busy):
         _busy_until, _busy_file = time.monotonic() + _BUSY_MEMORY, file
@@ -1321,7 +1332,8 @@ def _read_machine_policies_once(file: Path) -> bytes | None:
     except Untrusted:
         raise
     except Exception as e:
-        raise Untrusted(f"{file} cannot be checked ({type(e).__name__}: {e})") from None
+        raise Untrusted(N_("{path} cannot be checked ({error})"), path=file,
+                        error=f"{type(e).__name__}: {e}") from None
     finally:
         _win_close(folder)
 
@@ -1377,7 +1389,7 @@ def machine_policies(file: Path) -> tuple[bytes | None, bool]:
     except Busy as e:
         copy = _read_copy().get(file.name)
         if copy is None:
-            raise Busy(f"{e}, and this profile has no copy of it") from None
+            raise Busy(N_("{reason}, and this profile has no copy of it"), reason=e) from None
         reason = f"{e}: the last copy read is used"
         if reason not in _untrusted_logged:
             _untrusted_logged.add(reason)
@@ -1489,7 +1501,13 @@ def read(key: str) -> Any:
 
 def offered(spec: Setting, all_users: Callable[[], bool] | None = None) -> bool:
     """Whether the settings window shows spec here: those for the all-users install only (reader.secure_desktop)
-    stay hidden in a per-user install, where they would do nothing."""
+    stay hidden in a per-user install, where they would do nothing. So does the phonetic alphabet in a language that has
+    only one (English: NATO)."""
+    if spec.key == "reader.spelling_alphabet":
+        from . import spelling
+        from .i18n import current_language
+
+        return len(spelling.load(current_language())["alphabets"]) > 1
     if not spec.all_users_only:
         return True
     if all_users is None:

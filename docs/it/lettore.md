@@ -11,7 +11,7 @@ cambia dopo un tasto (una spunta, un valore) e fa l'eco di lettere e parole ment
 
 I comandi si danno tenendo premuto il **tasto Grillo** e seguono quelli di NVDA dove esistono. Il tasto
 Grillo è Ins o Bloc Maiusc; dalle impostazioni (categoria Tastiera, «Tasto Grillo») si può tenere uno solo
-dei due, oppure scegliere il tasto Applicazioni o Bloc Scorr, che NVDA, JAWS e Narrator non usano. Premuto
+dei due, oppure scegliere il tasto Applicazioni o Bloc Scorr, che NVDA, JAWS e l'Assistente vocale di Windows non usano. Premuto
 due volte di fila fa il suo mestiere normale.
 
 Sono gli stessi della finestra dei comandi (Grillo + 1), divisi per argomento allo stesso modo; lì ogni
@@ -335,7 +335,7 @@ touchpad](#il-rotore-sul-touchpad))
 - **Etichette imparate** ([grillo/labels.py](../../grillo/labels.py)): per i controlli che non
   hanno un nome, come le icone.
   - Grillo+E dà un nome all'elemento: lo scrivi e premi Invio.
-  - Grillo+Maiuscolo+E chiede il nome alla vista sul ritaglio dell'elemento: Invio lo salva.
+  - Grillo+Maiuscolo+E chiede il nome al modello sul ritaglio dell'elemento: Invio lo salva.
   - Da lì il lettore usa quel nome. Le etichette stanno in `labels.json` accanto alle
     impostazioni (`etichette.json` nella 0.1.x: si copia al primo avvio).
   - Un elemento si riconosce da programma, tipo e AutomationId; se l'AutomationId manca, da
@@ -549,7 +549,7 @@ password, non fa l'eco di quello che ci scrivi e non lo registra.
   entro due secondi, o nessuna è utilizzabile, parla con la voce di Windows (SAPI). Usa SAPI anche quando le tue
   impostazioni dicono Windows OneCore, il predefinito su Windows (OneCore sulla richiesta non è ancora stato provato), e
   quando non ha una copia leggibile delle tue impostazioni.
-- **Per spegnerla**: Impostazioni, Generale, «Leggere le richieste di Windows (Controllo account utente)» (solo
+- **Per spegnerla**: Impostazioni, Generale, «Leggi le richieste di Windows (Controllo account utente)» (solo
   nell'installazione per tutti gli utenti: in quella per utente la casella non c'è). Spenta, Grillo non dice a Windows
   di essere aperto e sulla richiesta non parte niente; se Windows avvia lo stesso la copia (dopo un arresto improvviso,
   per esempio), la copia legge che è spenta ed esce subito. Lo stesso succede quando Grillo fa solo l'assistente

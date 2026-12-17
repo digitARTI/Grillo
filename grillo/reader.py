@@ -55,7 +55,7 @@ def _roles() -> dict[int, str]:
     return {50000: _("button"), 50001: _("calendar"), 50002: _("check box"), 50003: _("combo box"),
             50004: _("edit"), 50005: _("link"), 50006: _("image"), 50008: _("list"), 50009: _("menu"),
             50010: _("menu bar"), 50012: _("progress bar"), 50013: _("radio button"),
-            50014: _("scroll bar"), 50015: _("slider"), 50016: _("spin box"), 50017: _("status bar"),
+            50014: _("scroll bar"), 50015: _("slider"), 50016: _("spin button"), 50017: _("status bar"),
             50018: _("tab control"), 50019: _("tab"), 50021: _("tool bar"), 50022: _("tool tip"),
             50023: _("tree view"), 50026: _("group"), 50028: _("grid"), 50030: _("document"),
             50031: _("menu button"), 50032: _("window"), 50034: _("header"), 50035: _("header"),
@@ -107,7 +107,10 @@ CHARACTERS = TablePerLanguage(_characters)
 def _spelling_symbols() -> dict[str, str]:
     """How spelling says the characters that are not letters or digits (see spelling.pieces)."""
     return {**CHARACTERS, "\n": _("new line"), "\r": _("new line"), "\r\n": _("new line"),
-            "\t": pgettext("character", "tab")}
+            "\t": pgettext("character", "tab"), "←": _("left arrow"), "→": _("right arrow"), "↑": _("up arrow"),
+            "↓": _("down arrow"), "×": _("times"), "÷": _("divided by"), "±": _("plus or minus"), "✓": _("check mark"),
+            "²": _("squared"), "³": _("cubed"), "½": _("one half"), "¿": _("inverted question mark"),
+            "¡": _("inverted exclamation mark"), "¶": _("paragraph mark")}
 
 
 def _days() -> list[str]:
@@ -469,7 +472,7 @@ def _review_kind(e) -> str:
         from .roles import spoken_role
 
         return spoken_role(e.role)
-    return {"scritta": _("caption"), "icona": _("icon"), "riquadro": _("box")}.get(e.kind, e.kind)
+    return {"scritta": pgettext("found on screen", "text"), "icona": _("icon"), "riquadro": _("box")}.get(e.kind, e.kind)
 
 
 def _dialog_texts(window: int, d: dict) -> list[str]:
@@ -2148,7 +2151,7 @@ class Reader:
         self.touchpad, self._gestures = tp, Gestures(self._gesture)
         self.keys.on_esc = lambda: self._esc_touchpad(tp)
         self._touchpad_show(True)
-        self.voice.say(_("Rotor on the touchpad, the mouse is frozen too. Esc to leave"))
+        self.voice.say(_("Rotor on the touchpad, the mouse is frozen too. Escape to leave"))
         if read("general.sounds"):
             self.voice.sound("rotore")
 
@@ -2850,7 +2853,7 @@ class Reader:
             return
         self._proposal, self._typing_for = (d, name), "proposta"
         self._take_keys()
-        self.voice.say(_("Suggested name: {name}. Enter to save it, Esc to leave it.").format(name=name))
+        self.voice.say(_("Suggested name: {name}. Enter to save it, Escape to leave it.").format(name=name))
 
     def describe_image(self) -> None:
         d = self._element_here()
@@ -2907,8 +2910,8 @@ class Reader:
         self._rev_i = 0
         self._find, self._typing_for = "", "revisione"
         self._take_keys()
-        self.voice.say(ngettext("Screen review, {n} element. Arrow keys to move, Enter to click, Esc to leave.",
-                              "Screen review, {n} elements. Arrow keys to move, Enter to click, Esc to leave.",
+        self.voice.say(ngettext("Screen review, {n} element. Arrow keys to move, Enter to click, Escape to leave.",
+                              "Screen review, {n} elements. Arrow keys to move, Enter to click, Escape to leave.",
                               len(elements)).format(n=len(elements)))
         self.voice.say(self._review_phrase(0), interrupt=False)
 
@@ -3281,11 +3284,11 @@ class Reader:
 
     def faster(self) -> None:
         if (v := self.speed_of(+1)) is not None:
-            self.voice.say(_("Speed {value}").format(value=v))
+            self.voice.say(_("Rate {value}").format(value=v))
 
     def slower(self) -> None:
         if (v := self.speed_of(-1)) is not None:
-            self.voice.say(_("Speed {value}").format(value=v))
+            self.voice.say(_("Rate {value}").format(value=v))
 
     def louder(self) -> None:
         if (v := self.volume_of(+10)) is not None:

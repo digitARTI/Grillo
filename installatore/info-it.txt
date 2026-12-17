@@ -6,6 +6,6 @@ Alla fine puoi avviare Grillo. Al primo avvio una procedura guidata chiede le po
 
 Una volta al giorno Grillo chiede in modo anonimo a GitHub se c'è una versione nuova: una richiesta senza dati su di te, che si spegne dalle impostazioni. Non installa niente senza che tu lo chieda.
 
-Se usi già NVDA, JAWS o Narrator: usano gli stessi tasti di Grillo, Ins e Bloc Maiusc. Tieni acceso un solo lettore, oppure scegli per Grillo il tasto Applicazioni o Bloc Scorr nelle impostazioni.
+Se usi già NVDA, JAWS o l'Assistente vocale di Windows: usano gli stessi tasti di Grillo, Ins e Bloc Maiusc. Tieni acceso un solo lettore, oppure scegli per Grillo il tasto Applicazioni o Bloc Scorr nelle impostazioni.
 
 Il codice sorgente e le licenze di tutte le componenti sono su https://github.com/digitARTI/Grillo e nei file LICENSE e THIRD_PARTY.md dentro la cartella di installazione.

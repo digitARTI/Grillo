@@ -226,7 +226,8 @@ def text(outcome: dict) -> str:
     """What to say for an outcome that is not a success."""
     kind = outcome.get("esito")
     if kind == "occupato":
-        return _("Grillo is open for another user of this PC: I cannot change it now. Try again when it is closed there.")
+        return _("Grillo is running for another user of this PC: I cannot change it now. Try again when it is closed "
+                 "there.")
     if kind == "tempo_scaduto":
         return _("The Grillo update task did not answer. Try again later.")
     if kind in ("rifiutato", "niente", "non_applicato") and outcome.get("messaggio"):

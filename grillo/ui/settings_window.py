@@ -698,7 +698,7 @@ class SettingsWindow(QDialog):
             with open(name, encoding="utf-8-sig") as f:
                 values = I.import_values(json.load(f))
         except (OSError, ValueError, AttributeError) as e:
-            QMessageBox.warning(self, _("Import of the settings"), _("The file cannot be read: {error}").format(error=e))
+            QMessageBox.warning(self, _("Import settings"), _("The file cannot be read: {error}").format(error=e))
             return
         changed_ones, discarded = [], []
         delicate = {key: f"{label}: {address}" + (" (" + _("not protected: others on the network can read it") + ")"
@@ -720,7 +720,7 @@ class SettingsWindow(QDialog):
             except (ValueError, I.Locked):
                 discarded.append(k)
         to_restart = self.ui.settings_changed(changed_ones)
-        QMessageBox.information(self, _("Import of the settings"),
+        QMessageBox.information(self, _("Import settings"),
                                 ngettext("Imported {n} setting", "Imported {n} settings", len(changed_ones)).format(
                                     n=len(changed_ones))
                                 + (_("; discarded: {keys}").format(keys=", ".join(discarded)) if discarded else "") + ".")
@@ -734,7 +734,7 @@ class SettingsWindow(QDialog):
         question = _("This file changes settings that concern your security. Your requests and the saved keys go to the "
                      "addresses of the services. Do you accept these changes? Only if you trust whoever gave you the "
                      "file.") + "\n\n" + "\n".join(lines)
-        return QMessageBox.question(self, _("Import of the settings"), question, QMessageBox.Yes | QMessageBox.No,
+        return QMessageBox.question(self, _("Import settings"), question, QMessageBox.Yes | QMessageBox.No,
                                     QMessageBox.No) == QMessageBox.Yes
 
     def _restore_everything(self) -> None:

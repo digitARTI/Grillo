@@ -124,14 +124,17 @@ en.VoiceNoneInLanguage=There is no English voice on this PC: you can go on with 
 it.VoiceNoneInLanguage=Su questo PC non c'è una voce italiana: puoi andare avanti con una delle altre.
 en.VoiceOnly32Bit=Grillo cannot use these voices, made only for 32-bit programs: %1.
 it.VoiceOnly32Bit=Grillo non può usare queste voci, fatte solo per programmi a 32 bit: %1.
+; The name Windows shows among its assistive technologies
+en.ATDescription=Grillo screen reader
+it.ATDescription=Lettore di schermo Grillo
 ; [Run]
 en.PreparingPython=Getting Python ready for the first start...
 it.PreparingPython=Preparo Python per il primo avvio...
 en.RunGrillo=&Start Grillo
 it.RunGrillo=&Avvia Grillo
 ; Uninstalling
-en.RemoveDataQuestion=Do I also remove Grillo's settings, the apps' memory, the logs and the saved keys? Answer No if you want to reinstall Grillo and find them again.
-it.RemoveDataQuestion=Tolgo anche le impostazioni, la memoria delle app, i log e le chiavi salvate di Grillo? Rispondi No se vuoi reinstallare Grillo e ritrovarle.
+en.RemoveDataQuestion=Also remove Grillo's settings, the apps' memory, the logs and the saved keys? Answer No if you want to reinstall Grillo and find them again.
+it.RemoveDataQuestion=Tolgo anche le impostazioni, la memoria delle app, i diari e le chiavi salvate di Grillo? Rispondi No se vuoi reinstallare Grillo e ritrovarle.
 ; The installer's voice (voce.iss). VoiceLanguages: the SAPI language ids (hex) of the voices to try, in order.
 en.VoiceLanguages=409 809 c09 1009 1409 1809 4009
 it.VoiceLanguages=410 810
@@ -148,8 +151,9 @@ it.VoiceInfo=Grillo è un lettore di schermo e un assistente vocale. Si installa
 en.VoiceInfoAllUsers=Grillo is a screen reader and a voice assistant. It is installed for all the users of this PC, so it can also read the apps started as administrator. Press Enter to go on, Escape to cancel.
 it.VoiceInfoAllUsers=Grillo è un lettore di schermo e un assistente vocale. Si installa per tutti gli utenti del PC, così legge anche le app avviate come amministratore. Premi Invio per andare avanti, Esc per annullare.
 ; Said before Windows asks (the UAC window is on the secure desktop: no voice of ours can read it). Alt+Y / Alt+S:
-; the «Yes» / «Sì» button of that window, in the Windows language, which is also the installer's.
-en.VoiceAskAdmin=Your account is an administrator: I install Grillo for all the users of this PC, so it can also read the apps started as administrator. Windows now asks for permission in a window I cannot read: press Alt and Y to say yes, or Escape to say no.
+; the «Yes» / «Sì» button of that window, in the Windows language. Who hears Italian has Windows in Italian; who hears
+; English may have it in any other language, where the letter is another one.
+en.VoiceAskAdmin=Your account is an administrator: I install Grillo for all the users of this PC, so it can also read the apps started as administrator. Windows now asks for permission in a window I cannot read: press Alt and Y to say yes, or Escape to say no. If Windows is not in English, instead of Y press the first letter of yes in its language.
 it.VoiceAskAdmin=Il tuo account è amministratore: installo Grillo per tutti gli utenti del PC, così legge anche le app avviate come amministratore. Ora Windows chiede il permesso in una finestra che non posso leggere: premi Alt e S per dire sì, oppure Esc per dire no.
 en.StaysAllUsers=Grillo is installed for all the users of this PC: only an administrator can update it. Nothing was changed.
 it.StaysAllUsers=Grillo è installato per tutti gli utenti di questo PC: solo un amministratore può aggiornarlo. Non è cambiato niente.
@@ -274,7 +278,7 @@ Name: "{userstartup}\Grillo"; Filename: "{app}\python\pythonw.exe"; Parameters: 
 ; users in Program Files\Grillo (HKLM, AllUsersInProgramFiles): the copy it starts runs as SYSTEM, and its launcher
 ; (132) and its Python code (143) refuse to start unless their folder is one only administrators can write. Gone with the uninstall (uninsdeletekey on the first line). No line for the per-user install.
 Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Grillo"; Flags: uninsdeletekey; Check: AllUsersInProgramFiles
-Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "Description"; ValueData: "Grillo screen reader"; Check: AllUsersInProgramFiles
+Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "Description"; ValueData: "{cm:ATDescription}"; Check: AllUsersInProgramFiles
 Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "Profile"; ValueData: "<HCIModel><Accommodation type=""severe vision"" /></HCIModel>"; Check: AllUsersInProgramFiles
 Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "SimpleProfile"; ValueData: "screenreader"; Check: AllUsersInProgramFiles
 Root: HKLM64; Subkey: "SOFTWARE\Microsoft\Windows NT\CurrentVersion\Accessibility\ATs\grillo"; ValueType: string; ValueName: "ATExe"; ValueData: "grillo_protetto.exe"; Check: AllUsersInProgramFiles

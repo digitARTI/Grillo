@@ -191,7 +191,7 @@ tasti delle pagine web, della revisione dello schermo e i gesti del touchpad.
 
 ## Se usi già un altro lettore di schermo
 
-NVDA, JAWS e Narrator usano Ins e, a volte, Bloc Maiusc, gli stessi tasti di Grillo. Con due
+NVDA, JAWS e l'Assistente vocale di Windows usano Ins e, a volte, Bloc Maiusc, gli stessi tasti di Grillo. Con due
 lettori accesi le voci si sovrappongono e i tasti possono essere presi da uno solo dei due.
 Tieni acceso un lettore alla volta, oppure scegli per Grillo un solo tasto (Ins o Bloc Maiusc)
 diverso da quello dell'altro lettore, oppure il tasto Applicazioni o Bloc Scorr, che gli altri lettori non usano:

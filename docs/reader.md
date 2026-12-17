@@ -152,11 +152,11 @@ On the Mac the Alt key is Option: in tables you press Control + Option + arrow k
 **Rotor on the touchpad, gestures** (after Grillo + Shift + T; details in [The rotor on the
 touchpad](#the-rotor-on-the-touchpad))
 
-- **Turn two fingers**: turns the rotor, one mode every 30 degrees or so: clockwise goes forward
+- **Rotate two fingers**: turns the rotor, one mode every 30 degrees or so: clockwise goes forward
 - **One finger up or down**: like Grillo + Alt + up or down arrow
 - **One finger right or left**: the element after or before
 - **Double tap**: activates the element
-- **Tap with two fingers**: silences the voice
+- **Two-finger tap**: silences the voice
 - **Esc**: leaves touchpad mode
 
 **Always, without the Grillo key**
@@ -164,7 +164,7 @@ touchpad](#the-rotor-on-the-touchpad))
 - **Control**: silences the voice (any other key also stops the sentence)
 - **Grillo key twice**: does its normal job, for example Caps Lock
 - **Control plus Alt plus G**: starts Grillo when it is off, from anywhere (available after installing)
-- **Y confirms; N or Esc cancels**: in an assistant confirmation: confirms, or cancels
+- **Y, or N or Escape**: in an assistant confirmation: confirms, or cancels
 - **Arrow keys in text fields**: the character to the right and left, the line up and down, the word with Control
 - **Shift with the arrows, Home, End, Page Up or Page Down in text fields**: the piece just selected or unselected, as in NVDA
 - **Control plus A in text fields**: what is now selected
@@ -312,7 +312,7 @@ touchpad](#the-rotor-on-the-touchpad))
   - It applies to navigation: control names, menus, titles, notices, web pages. The text of a field or a
     document is read as it is written: the arrow keys, the word echo while you type, the line, the selection
     and «read from here» use only the user's dictionary.
-  - You turn it off in the settings, «Common English words said well» (`reader.english_words`). It applies to
+  - You turn it off in the settings, «Pronounce common English words correctly» (`reader.english_words`). It applies to
     the assistant's voice too.
 - **File names** ([grillo/file_names.py](../grillo/file_names.py)): Piper, unlike the Windows voices, does not
   normalize the text, and «IMG_20240312_154502.jpg» reaches it as a single word.
@@ -574,7 +574,7 @@ the Grillo key held down, like the other commands, and with the **left Alt**: on
 is AltGr.
 
 - **Grillo + Alt + right and left arrow**: turns the rotor to the next and previous mode. It says the name of
-  the mode and, for settings, the value («Speed, 3»). After the last one it goes back to the first.
+  the mode and, for settings, the value («Rate, 3»). After the last one it goes back to the first.
 - **Grillo + Alt + up and down arrow**: does what the mode says, backwards with up and forwards with down. For
   settings, up raises and down lowers.
 
@@ -615,7 +615,7 @@ How to test it by hand (with Grillo open):
 ### The rotor on the touchpad
 
 **Grillo + Shift + T** turns touchpad mode on, and off. It says «Rotor on the touchpad, the mouse is frozen too.
-Esc to leave»; when it leaves, «Normal touchpad». **Esc** also leaves. With Esc and with Grillo + Shift + T the
+Escape to leave»; when it leaves, «Normal touchpad». **Esc** also leaves. With Esc and with Grillo + Shift + T the
 mouse is released at once, even if the reader is busy with an application that does not answer.
 
 While it is on, the touchpad no longer moves the pointer and does not click: it is only for the gestures. The
@@ -629,7 +629,7 @@ Gestures:
 - **One finger sliding right or left**: the next or previous element. Inside a page in browse mode it is the
   down or up arrow; elsewhere, like Grillo + Shift + right or left arrow (without moving the focus).
 - **Double tap** with one finger: activates the element (Enter on the page, elsewhere like Grillo + Enter).
-- **Tap with two fingers**: silences the voice, like Ctrl.
+- **Two-finger tap**: silences the voice, like Ctrl.
 
 Limits:
 

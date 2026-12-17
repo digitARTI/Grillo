@@ -49,9 +49,9 @@ def _choices(combo):
 
 @pytest.mark.parametrize("language, expected", [
     ("it", {"titolo": "Impostazioni di Grillo", "categoria": "Generale", "lettore": "Avvia il lettore di schermo",
-            "annulla": "Annulla", "automatica": "Automatica (lingua di Windows)"}),
+            "annulla": "Annulla", "automatica": "Automatica (lingua del sistema)"}),
     ("en", {"titolo": "Grillo settings", "categoria": "General", "lettore": "Start the screen reader",
-            "annulla": "Cancel", "automatica": "Automatic (Windows language)"}),
+            "annulla": "Cancel", "automatica": "Automatic (system language)"}),
 ])
 def test_texts_in_the_grillo_language(open_, language, expected):
     from PySide6.QtWidgets import QDialogButtonBox

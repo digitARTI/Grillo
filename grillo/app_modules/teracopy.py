@@ -61,7 +61,7 @@ class CopyWatch:
             if p is None:
                 if c is not None and c.moved:
                     how = status(hwnd)
-                    out.append(_("TeraCopy: {status}").format(status=how) if how else _("Copy over"))
+                    out.append(_("TeraCopy: {status}").format(status=how) if how else _("Copy finished"))
                 self.copies.pop(hwnd, None)
                 continue
             still = bool(STILL.search(title))
@@ -75,7 +75,7 @@ class CopyWatch:
                 c.moved = c.moved or p > 0 or not still
             elif (c.moved and not c.still_said and hwnd not in asking and now - c.since >= STILL_AFTER):
                 c.still_said = True
-                out.append(_("Copy standing still at {percent}").format(percent=say_percent(p)))
+                out.append(_("Copy stalled at {percent}").format(percent=say_percent(p)))
         for hwnd in [h for h in self.copies if h not in titles]:
             c = self.copies.pop(hwnd)
             if c.moved:

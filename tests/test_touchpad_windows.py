@@ -440,7 +440,7 @@ def test_the_touchpad_mode_enters_and_exits_with_the_same_key(language, reader_t
     l = reader_tp
     l.touchpad_mode()
     assert l.touchpad.active and l.keys.on_esc is not None
-    assert l.voice.spoken[0] == _("Rotor on the touchpad, the mouse is frozen too. Esc to leave")
+    assert l.voice.spoken[0] == _("Rotor on the touchpad, the mouse is frozen too. Escape to leave")
     if language == "it":  # anchor
         assert l.voice.spoken[0] == "Rotore sul touchpad, anche il mouse è fermo. Esc per uscire"
     tp = l.touchpad

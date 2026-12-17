@@ -20,7 +20,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 
 from . import command_gate
-from .i18n import _
+from .i18n import _, pgettext
 
 log = logging.getLogger("grillo.review")
 
@@ -68,9 +68,15 @@ def zone(rect: tuple[int, int, int, int], window: tuple[int, int, int, int]) -> 
     """Where an element is in the window, in words: "top left", "center"."""
     x = ((rect[0] + rect[2]) / 2 - window[0]) / max(1, window[2] - window[0])
     y = ((rect[1] + rect[3]) / 2 - window[1]) / max(1, window[3] - window[1])
-    v = "in alto" if y < 0.2 else "in basso" if y > 0.8 else ""
-    o = "a sinistra" if x < 0.25 else "a destra" if x > 0.75 else ""
-    return " ".join(p for p in (v, o) if p) or "al centro"
+    row = 0 if y < 0.2 else 2 if y > 0.8 else 1
+    column = 0 if x < 0.25 else 2 if x > 0.75 else 1
+    # Whole phrases: the words and their order change with the language.
+    return ((pgettext("place in the window", "top left"), pgettext("place in the window", "top"),
+             pgettext("place in the window", "top right")),
+            (pgettext("place in the window", "left"), pgettext("place in the window", "center"),
+             pgettext("place in the window", "right")),
+            (pgettext("place in the window", "bottom left"), pgettext("place in the window", "bottom"),
+             pgettext("place in the window", "bottom right")))[row][column]
 
 
 def lines(elements: list[Element]) -> list[int]:
