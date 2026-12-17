@@ -1,6 +1,6 @@
 # Barre di avanzamento, fine delle attese e focus
 
-Stato: da approvare. Riferimento del codice: main a dddd184. Riguarda il lettore su Windows.
+Stato: approvato dal proprietario il 2026-12-17. Riferimento del codice: main a dddd184. Riguarda il lettore su Windows.
 
 ## Perché
 
@@ -20,7 +20,7 @@ Cause lette nel codice, non ancora riprodotte dal vivo:
 
 - L'avanzamento si dice a voce, ogni 10%.
 
-Tutto il resto di questo documento è una proposta.
+Il resto è stato proposto e approvato insieme al documento.
 
 ## Obiettivi
 
