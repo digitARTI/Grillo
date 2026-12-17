@@ -11,7 +11,9 @@ PC -> ESP32
                                    alert cross (red); msg is visible only in the confirmation
   {"t":"text","role":"user|grillo","msg":"..."}
   {"t":"level","v":0-100}          microphone or voice level, to animate the sphere
-  {"t":"ping","time":"HH:MM","cpu":12,"ram":45}   every 3 s
+  {"t":"ping","time":"HH:MM","cpu":12,"ram":45,"lang":"en|it"}   every 3 s;
+                                   lang is Grillo's language, for the display's own texts: the board
+                                   remembers it. Firmware up to 0.3 ignores it
 
 ESP32 -> PC
   {"t":"hello","fw":"grillo","ver":"..."}
@@ -30,6 +32,8 @@ from typing import Callable
 import psutil
 import serial
 from serial.tools import list_ports
+
+from . import i18n
 
 log = logging.getLogger("grillo.device")
 
@@ -112,13 +116,14 @@ class Device:
             self._send({"t": "level", "v": int(max(0, min(100, v)))})
 
     def _heartbeat(self) -> None:
-        # Every 3 s: time and PC load for the top bar. With no news from the
-        # PC for 8 s the display shows "In attesa del PC" (waiting for the PC).
+        # Every 3 s: time and PC load for the top bar, and the language of the display's texts.
+        # With no news from the PC for 8 s the display goes back to waiting for the PC.
         psutil.cpu_percent()
         while True:
             time.sleep(3)
             self._send({"t": "ping", "time": time.strftime("%H:%M"),
-                        "cpu": round(psutil.cpu_percent()), "ram": round(psutil.virtual_memory().percent)})
+                        "cpu": round(psutil.cpu_percent()), "ram": round(psutil.virtual_memory().percent),
+                        "lang": i18n.current_language()})
 
     def port_present(self) -> bool:
         """The board's port is still there (the board is plugged in), even if it is not open."""

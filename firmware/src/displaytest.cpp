@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 digitARTI
-// Test del display: alterna 4 configurazioni del controller per capire
-// quale monta la scheda. Si carica con:  pio run -e displaytest -t upload
+// Display test: it goes through 4 configurations of the controller, to find out
+// which one the board has. Upload it with:  pio run -e displaytest -t upload
 #include <Arduino.h>
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
@@ -9,9 +9,9 @@
 struct Variant { const char *name, *desc; bool st7789, invert; };
 static const Variant VARIANTS[] = {
   {"A", "ILI9341", false, false},
-  {"B", "ILI9341 invertito", false, true},
+  {"B", "ILI9341 inverted", false, true},
   {"C", "ST7789", true, false},
-  {"D", "ST7789 invertito", true, true},
+  {"D", "ST7789 inverted", true, true},
 };
 
 class TestLGFX : public lgfx::LGFX_Device {
@@ -60,7 +60,7 @@ void loop() {
     tft.fillRect(2 * w / 3, h - 60, w - 2 * w / 3, 60, TFT_BLUE);
     tft.setTextColor(TFT_WHITE);
     tft.setFont(&fonts::FreeSansBold12pt7b);
-    tft.drawString("ALTO SINISTRA", 6, 6);
+    tft.drawString("TOP LEFT", 6, 6);
     tft.setFont(&fonts::FreeSansBold24pt7b);
     tft.setTextDatum(textdatum_t::middle_center);
     tft.drawString(v.name, w / 2, h / 2 - 20);
@@ -68,11 +68,11 @@ void loop() {
     tft.setFont(&fonts::efontJA_16);
     tft.drawString(v.desc, 6, h / 2 + 20);
     tft.setTextColor(TFT_BLACK);
-    tft.drawString("ROSSO", 8, h - 40);
-    tft.drawString("VERDE", w / 3 + 8, h - 40);
+    tft.drawString("RED", 8, h - 40);
+    tft.drawString("GREEN", w / 3 + 8, h - 40);
     tft.setTextColor(TFT_WHITE);
-    tft.drawString("BLU", 2 * w / 3 + 8, h - 40);
-    Serial.printf("Variante %s (%s)\n", v.name, v.desc);
+    tft.drawString("BLUE", 2 * w / 3 + 8, h - 40);
+    Serial.printf("Variant %s (%s)\n", v.name, v.desc);
     delay(6000);
   }
 }
