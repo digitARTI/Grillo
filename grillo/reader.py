@@ -39,6 +39,7 @@ from .speech import SPEED, VOLUME, Speaker
 from .commands import COMMANDS
 from .reader_braille import BrailleBar, _command_methods, _file_braille, _file_braille_keys
 from .reader_chart import METER_EVERY, ChartKeys
+from .reader_progress import ProgressFollow
 from .reader_keys import _EXTENDED, _KEY_UP, _MOVES, AFTER_KEY
 from .reader_review import ScreenReview
 from .reader_text import (CHARACTERS, ROLES, _COMBO_BOX, _FIELD, _RADIO, _TAB, _already_said, _deleted, _normalised,
@@ -92,6 +93,7 @@ WATCH_EVERY = 1.0     # seconds between one look and the next at what the progra
 # The jobs of the reader's queue: (name, *args) -> method
 _JOBS = {
     "annuncio": "_announcement",
+    "avanzamento": "_progress_read",
     "barra": "_bar",
     "barra_avviso": "_bar_notice",
     "barra_tasti": "_bar_keys",
@@ -291,9 +293,9 @@ def _turns(closed: threading.Event):
             yield
 
 
-class Reader(BrailleBar, ChartKeys, ScreenReview):
-    """The reader: the queue of what happens, and what it says. Three parts of it are in files of their own
-    (reader_braille.py, reader_chart.py, reader_review.py); its start and its end are in reader_start.py."""
+class Reader(BrailleBar, ChartKeys, ProgressFollow, ScreenReview):
+    """The reader: the queue of what happens, and what it says. Four parts of it are in files of their own
+    (reader_braille.py, reader_chart.py, reader_progress.py, reader_review.py); its start and its end are in reader_start.py."""
 
     def __init__(self, voice: Speaker | None = None, also_injected: bool = False, with_receivers: bool = True,
                  secure: bool = False):
@@ -313,6 +315,7 @@ class Reader(BrailleBar, ChartKeys, ScreenReview):
         self.signals = events.Signals(self._on_signal, lambda d, t: self._q.put(("menu", d, t)),
                                       lambda name, role, t: self._q.put(("scelta", name, role, t)),
                                       lambda: time.perf_counter() - self._key_at < AFTER_CHANGE)
+        self._progress_start()
         # Java programs (Swing): Windows sees only the frame, the rest is asked of Java (java.py).
         # On macOS the engines the Mac does not have yet stay off (platform.Off): Java, receivers, bars.
         # Not on the secure desktop: there is no Java program nor browser there (their modules are left out, see _state).
@@ -426,6 +429,7 @@ class Reader(BrailleBar, ChartKeys, ScreenReview):
         self._meter_control = None         # and who decides when it runs (system_meter.MeterControl)
         self._meter_window = 0             # the foreground window at the last look at the meter
         self._watch_at = 0.0               # when the modules were last asked what their programs did (Module.watch)
+        self._progress_state()
         self._meter_at = -METER_EVERY       # and when that look was
         self._exit_at = 0.0                 # the first Grillo+Q: at the second it closes
         self.closed = threading.Event()
@@ -583,6 +587,19 @@ class Reader(BrailleBar, ChartKeys, ScreenReview):
 
     # --- the work --------------------------------------------------------------------------
 
+    def _sleep(self, now: float) -> float:
+        """Seconds until the nearest deadline; at most WATCH_EVERY, or a message on the bar would stop _watch_turn."""
+        deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
+                                self._active[0] + AFTER_KEY if self._active else 0.0,
+                                self._pressed_look if self._pressed else 0.0, self._secure_look,
+                                self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
+                                self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
+                                (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
+                                self._settle_next[0] if self._settle_next else 0.0,
+                                self._mouse_sel + MOUSE_SELECTION if self._mouse_sel else 0.0,
+                                self.braille.deadline() or 0.0) if s]
+        return max(0.0, min([*deadlines, now + WATCH_EVERY]) - now)
+
     def _run(self) -> None:
         for __ in _turns(self.closed):
             self.last_alive = time.monotonic()
@@ -596,17 +613,8 @@ class Reader(BrailleBar, ChartKeys, ScreenReview):
             except Exception:
                 log.exception("System meter")
             self._watch_turn(now)
-            deadlines = [s for s in (self._verify, self._read[1] + AFTER_CURSOR if self._read else 0.0,
-                                    self._active[0] + AFTER_KEY if self._active else 0.0,
-                                    self._pressed_look if self._pressed else 0.0, self._secure_look,
-                                    self._spoken_choice[1] + AFTER_CHOICE if self._spoken_choice else 0.0,
-                                    self._col_focus[1] + COL_FOCUS if self._col_focus else 0.0,
-                                    (self._gestures.deadline() or 0.0) if self._gestures else 0.0,
-                                    self._settle_next[0] if self._settle_next else 0.0,
-                                    self._mouse_sel + MOUSE_SELECTION if self._mouse_sel else 0.0,
-                                    self.braille.deadline() or 0.0) if s]
             try:
-                ev = self._q.get(timeout=max(0.0, min(deadlines) - now) if deadlines else 1.0)
+                ev = self._q.get(timeout=self._sleep(now))
             except queue.Empty:
                 now = time.perf_counter()
                 self.voice.mark(now)
@@ -989,6 +997,7 @@ class Reader(BrailleBar, ChartKeys, ScreenReview):
             self._formats = None     # Ctrl+B, I, U: the line's formatting changes, the text does not
         self._key_at, self._vk = t, vk
         self._read = None
+        self._progress_waiting = ""   # said late it would come on top of what the key does
         selecting = shift and vk in _MOVES and vk != 0x2E
         if not selecting and vk not in CTRL | SHIFT | ALT | WIN and not (ctrl and vk in _KEEP_SELECTION):
             self._selected = ""   # typing, moving or cutting: the selection is gone
@@ -2349,6 +2358,10 @@ class Reader(BrailleBar, ChartKeys, ScreenReview):
                     self.braille.message(", ".join(texts), time.perf_counter())
             except Exception:
                 log.exception("Module %s: watch", m.name)
+        try:
+            self._progress_turn(now)
+        except Exception:
+            log.exception("Progress bars")
 
     # spoken search: it is typed to the reader, not into the document
 

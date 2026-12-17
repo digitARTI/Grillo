@@ -771,6 +771,10 @@ msgstr ""
 msgid "Commands"
 msgstr ""
 
+#: grillo/progress.py
+msgid "Completed"
+msgstr ""
+
 #: grillo/overlay.py
 msgid "Confirm"
 msgstr ""
@@ -2211,6 +2215,10 @@ msgstr ""
 msgid "No"
 msgstr ""
 
+#: grillo/reader_progress.py
+msgid "No active element, press Tab"
+msgstr ""
+
 #: grillo/reader.py
 msgid "No container"
 msgstr ""
@@ -2398,6 +2406,10 @@ msgid "Only 60 seconds for this chart"
 msgstr ""
 
 #: grillo/settings.py
+msgid "Only the end"
+msgstr ""
+
+#: grillo/settings.py
 msgid ""
 "Only with Grillo installed for all the users. When a Windows prompt asks for permission, a "
 "reduced Grillo reads it with your voice and your braille display."
@@ -2436,6 +2448,14 @@ msgstr ""
 
 #: grillo/commands.py
 msgid "Opens this window, with all the commands divided by topic."
+msgstr ""
+
+#: grillo/progress.py
+msgid "Operation ended"
+msgstr ""
+
+#: grillo/progress.py
+msgid "Operation in progress"
 msgstr ""
 
 #: grillo/settings.py
@@ -2591,6 +2611,15 @@ msgstr ""
 
 #: grillo/installa.py
 msgid "Progress"
+msgstr ""
+
+#: grillo/progress.py
+#, python-brace-format
+msgid "Progress bar gone at {percent}"
+msgstr ""
+
+#: grillo/settings.py
+msgid "Progress of operations"
 msgstr ""
 
 #: grillo/settings.py
@@ -3233,6 +3262,11 @@ msgstr ""
 msgid "Spoken command threshold"
 msgstr ""
 
+#: grillo/progress.py
+#, python-brace-format
+msgid "Stalled at {percent}"
+msgstr ""
+
 #: grillo/settings.py
 msgid "Standard HID"
 msgstr ""
@@ -3837,6 +3871,10 @@ msgstr ""
 msgid "The window has changed: screen review closed"
 msgstr ""
 
+#: grillo/progress.py
+msgid "The window of the operation closed"
+msgstr ""
+
 #: grillo/ui/windows.py
 msgid ""
 "The words the voice gets wrong, and how to say them. \"Exact match\" applies only to the word "
@@ -4228,6 +4266,10 @@ msgstr ""
 msgid "Voice engine"
 msgstr ""
 
+#: grillo/settings.py
+msgid "Voice every 10%"
+msgstr ""
+
 #: grillo/updater.py
 #, python-brace-format
 msgid "Voice ready: {names}. You choose it in the settings, under Reader voice or Assistant voice."
@@ -4266,6 +4308,10 @@ msgstr ""
 #: grillo/reader.py
 #, python-brace-format
 msgid "Volume {value}"
+msgstr ""
+
+#: grillo/progress.py
+msgid "Wait over"
 msgstr ""
 
 #: grillo/__main__.py
@@ -4308,6 +4354,10 @@ msgstr ""
 
 #: grillo/ui/guide.py
 msgid "Welcome to Grillo"
+msgstr ""
+
+#: grillo/settings.py
+msgid "What Grillo says by itself of the progress bars: a copy, an installation."
 msgstr ""
 
 #: grillo/settings.py
@@ -6252,7 +6302,7 @@ msgid ""
 "(reinstalling Grillo does it)."
 msgstr ""
 
-#: grillo/app_modules/teracopy.py
+#: grillo/app_modules/teracopy.py grillo/progress.py
 #, python-brace-format
 msgid "{percent} percent"
 msgstr ""

@@ -23,6 +23,7 @@ from typing import Callable
 
 from . import command_gate, edit_text, focus, menu, lines, secure_mode, unexpected
 from .private_log import said
+from .progress import Bar
 
 # comtypes and pythoncom, when they are loaded, initialize COM on the thread that loads them, and
 # usually in "apartment" mode: there the UI Automation events arrive only if the thread pumps
@@ -276,6 +277,9 @@ class _Asker:
 _asker = _Asker("grillo-focus")
 # For the threads that work behind the reader (summarize): a slow program must not hold the reader's questions.
 _background = _Asker("grillo-background")
+# For the progress bars (progress_probe.py): looked at by themselves, they must hold nobody else.
+_progress = _Asker("grillo-progress")
+PROGRESS_WAIT = 4.0  # seconds for each of their questions: the first one to a copy of Windows takes almost two
 LONG_WAIT = QUESTION_WAIT / 1000  # seconds for a question that gives a whole text
 
 
@@ -934,6 +938,104 @@ def descendants(hwnd: int, limit: int = 400) -> list[dict]:
         return []
 
 
+PROGRESS_BAR, _TEXT = 50012, 50020
+_MINIMUM, _MAXIMUM, _OFFSCREEN = 30049, 30050, 30022
+_PBS_MARQUEE, _GWL_STYLE = 0x08, -16
+BARS_MAX, PROGRESS_TEXTS = 5, 60
+_bar_request = None      # the request with the properties of a bar (see _bars_here)
+SEARCH_AGAIN = 10.0      # seconds in which the bars found are only read again
+_bars_known: dict[int, tuple[list, float]] = {}   # window -> the elements of its bars, and until when they do
+
+
+def percent(value, low, high) -> float | None:
+    """Where a bar is, from 0 to 100; None if its numbers do not say it."""
+    try:
+        part = (float(value) - float(low)) / (float(high) - float(low)) * 100
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    return round(min(100.0, max(0.0, part)), 6) if part == part else None
+
+
+def progress_bars(hwnd: int, hidden: bool = False) -> list[Bar] | None:
+    """The visible progress bars of a window; None if the program does not answer within PROGRESS_WAIT. hidden: the
+    window is minimised, and only the bars already known can be read (None if there are none)."""
+    return _ask(lambda: _bars_here(hwnd, hidden), None, PROGRESS_WAIT, _progress)
+
+
+def _bars_here(hwnd: int, hidden: bool = False) -> list[Bar] | None:
+    """The bars already found are only read again: a search takes 300 ms in an installer (Inno Setup)."""
+    global _bar_request
+    u = uia()
+    if _bar_request is None:
+        request = u.CreateCacheRequest()
+        for pid in (*PROPERTIES.values(), _MINIMUM, _MAXIMUM, _OFFSCREEN):
+            request.AddProperty(pid)
+        _bar_request = request
+    began = time.perf_counter()
+    known, again = _bars_known.pop(hwnd, (None, 0.0))
+    if known and (hidden or began < again):
+        try:
+            elements = [el.BuildUpdatedCache(_bar_request) for el in known]
+            bars = [_bar(el) for el in elements]
+            # Some elements that have gone answer all the same, with nothing (the Windows settings).
+            if hidden:
+                there = all(bar.key != (0,) for bar in bars)
+            else:
+                there = all(bar.area for bar in bars) and not any(
+                    el.GetCachedPropertyValue(_OFFSCREEN) for el in elements)
+            if there:
+                _bars_known[hwnd] = elements, again
+                return bars
+        except Exception as e:  # one of them has gone: the window is searched again
+            log.debug("A progress bar has gone: %s", e)
+    if hidden:
+        return None
+    wanted = u.CreateAndCondition(u.CreatePropertyCondition(30003, PROGRESS_BAR),
+                                  u.CreatePropertyCondition(_OFFSCREEN, False))
+    found = u.ElementFromHandle(hwnd).FindAllBuildCache(4, wanted, _bar_request)
+    elements = [found.GetElement(i) for i in range(min(found.Length, BARS_MAX))]
+    took = time.perf_counter() - began
+    if elements:
+        while len(_bars_known) >= BARS_MAX:
+            _bars_known.pop(next(iter(_bars_known)))
+        # Now and then a whole search all the same: another bar may have appeared beside this one.
+        _bars_known[hwnd] = elements, began + took + max(SEARCH_AGAIN, 50 * took)
+    elif took >= CONNECTION_WAIT / 1000:
+        return None   # UI Automation has given up on the program: it does not mean that there are no bars
+    return [bar for bar in map(_bar, elements) if bar.area]
+
+
+def _bar(el) -> Bar:
+    d = describe(el)
+    own = int(d.get("hwnd") or 0)
+    value = None
+    # A classic bar that only runs back and forth says all the same that it is at zero: its style tells.
+    running = own and "progress" in str(d.get("classe") or "").lower() and (
+        ctypes.windll.user32.GetWindowLongW(wintypes.HWND(own), _GWL_STYLE) & _PBS_MARQUEE)
+    if d.get("ha_intervallo") and not running:
+        value = percent(d.get("intervallo"), el.GetCachedPropertyValue(_MINIMUM), el.GetCachedPropertyValue(_MAXIMUM))
+    rect = d.get("rect") or (0, 0, 0, 0)
+    return Bar(tuple(d.get("rid") or ()) or (own,), d.get("nome") or "", value, rect[2] * rect[3])
+
+
+def window_texts(hwnd: int) -> tuple[str, ...]:
+    """The texts and labels a window shows, in order."""
+    def read_them() -> tuple[str, ...]:
+        u = uia()
+        wanted = u.CreateAndCondition(u.CreatePropertyCondition(30003, _TEXT),
+                                      u.CreatePropertyCondition(_OFFSCREEN, False))
+        found = u.ElementFromHandle(hwnd).FindAllBuildCache(4, wanted, cache())
+        names = (focus.plain(found.GetElement(i).CachedName) for i in range(min(found.Length, PROGRESS_TEXTS)))
+        return tuple(n for n in names if n)
+
+    return _ask(read_them, (), PROGRESS_WAIT, _progress)
+
+
+def focus_probed() -> dict | None:
+    """Like focus_now, for the thread of the progress bars: it does not hold the reader's own questions."""
+    return _ask(_focus_now_here, None, PROGRESS_WAIT, _progress)
+
+
 @_timed("")
 def status_bar(hwnd: int) -> str:
     try:
@@ -1050,6 +1152,8 @@ _WINEVENTPROC = (ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, winty
 _FOREGROUND, _FOCUS, _SELECTION = 0x0003, 0x8005, 0x8006
 # selection (three variants), state, name, value: an item chosen with the arrows, a check mark, a slider
 _CHANGES = {0x8006, 0x8007, 0x8008, 0x800A, 0x800C, 0x800E}
+STATE_CHANGED, NAME_CHANGED, VALUE_CHANGED = 0x800A, 0x800C, 0x800E
+_PROGRESS_CHANGES = {STATE_CHANGED, NAME_CHANGED, VALUE_CHANGED}
 # the text cursor that moves: the "position" of the cursor object, or the text selection
 _POSITION, _TEXT_CURSOR, _TEXT_SELECTION = 0x800B, -8, 0x8014
 # The event ranges hooked: only the ones needed. "Position" also arrives at every mouse movement
@@ -1085,8 +1189,12 @@ class Signals:
     def __init__(self, on_signal: Callable[[str, float], None],
                  on_menu: Callable[[dict, float], None] | None = None,
                  on_choice: Callable[[str, int, float], None] | None = None,
-                 wants_choice: Callable[[], bool] | None = None):
+                 wants_choice: Callable[[], bool] | None = None,
+                 on_change: Callable[[int, int], None] | None = None):
         self.on_signal = on_signal
+        # on_change(kind, window): a value, a state or a name changed in that window, with or without a key before
+        # (progress bars, see reader_progress.py). From the thread that reads the events: it must return at once.
+        self.on_change = on_change
         self.on_menu = on_menu  # on_menu(item, instant): the focus is on an item of a classic menu
         # on_choice(name, role, instant): something was chosen without taking the focus (a suggestion
         # under a field, a window's tab). It is read only when wants_choice() says yes: every
@@ -1135,6 +1243,8 @@ class Signals:
             if voice:
                 self.on_menu(voice, t)
                 return
+        if kind in _PROGRESS_CHANGES and self.on_change:
+            self.on_change(kind, int(hwnd or 0))
         if kind == _SELECTION and self.on_choice and self.wants_choice and self.wants_choice():
             choice = menu.choice(hwnd, object, child)
             if choice:

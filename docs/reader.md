@@ -204,6 +204,25 @@ touchpad](#the-rotor-on-the-touchpad))
 - It says by itself what applications announce: Windows notifications, the notices that apps send to screen
   readers (the result in Calculator) and the areas of a window or page that update. From apps only when they
   are in the foreground, and after the sentence being said.
+- **Long operations (Windows)**: in a copy or an installation Grillo says by itself how far the progress bar is, every
+  10% and at most every five seconds, then how it ended and where the focus is now («Completed. Finish, button»).
+  - A bar without a percentage: «Operation in progress», repeated every 30 seconds. One that stops for 30 seconds:
+    «Stalled at 40 percent», once.
+  - At the end you hear the outcome the window shows, if there is a new one, otherwise «Completed». If a new text was already
+    there before the end, an error or the name of a file, you hear «Operation ended» and the text. A bar that goes
+    away before the end is not called completed: «Progress bar gone at 69 percent», or «The window of the operation
+    closed». Windows's copies and many installers close their window just before 100%, and end this way.
+  - If you move to another window the percentages stop, and the end is said with the name of the window.
+  - If nothing has the focus after the end: «No active element, press Tab». A button that changes name or is disabled
+    without a key (Next that becomes Finish) is said too.
+  - The percentages never interrupt: they wait for the voice to be free, and only the newest is said. They are on the
+    braille display as well.
+  - Setting «Progress of operations» (`reader.progress`, General category): `voice`, the default, `end` for the end
+    only, `off`.
+  - Limits: not on the Mac nor on the Windows prompts; not the bars inside web pages and apps made with Chrome, Edge or
+    Firefox; not those a program draws by itself without telling Windows. Operations shorter than three seconds
+    are not announced. A player that shows the position of a song with a progress bar is taken for an operation.
+    TeraCopy has its own announcements.
 - `tools/bench_reader_app.py` runs the same test on real applications: Notepad, File Explorer, Calculator, a
   page in Edge and a Windows notification.
 - The reader is woken by the classic Windows events, which arrive a few milliseconds after the key, and
